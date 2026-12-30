@@ -377,7 +377,7 @@ export const JobMargin = Schema.Struct({
   /** `soldQty` at the item's quoted cost, kept on the order line. Null when never costed. */
   quotedCost: Schema.NullOr(Schema.Number),
   /**
-   * Material, labour and outwork, as in `JobCosts`, of the job and any split off it. Null when
+   * Material, labour, outwork and landed charges, as in `JobCosts`, of the job and any split off it. Null when
    * nothing is recorded yet.
    */
   actualCost: Schema.NullOr(Schema.Number),
@@ -397,6 +397,11 @@ export class JobCosts extends Schema.Class<JobCosts>("JobCosts")({
   labour: Schema.Number,
   /** Outwork received, at its purchase order price, in the order's currency. */
   outwork: Schema.Number,
+  /**
+   * Charges on what was bought for it, in Canadian dollars: supplier invoice charges that name
+   * the job (duty, a broker's fee), and its share by value of those on its purchase orders.
+   */
+  landed: Schema.Number,
   /** The board's cost, planned and issued; null when the job's spec names no board. */
   board: Schema.NullOr(JobBoardCosting),
 }) {}

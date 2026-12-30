@@ -68,6 +68,8 @@ export class Supplier extends Schema.Class<Supplier>("Supplier")({
   homeImport: SupplierHomeImport,
   /** Default nominal (ledger) code for its purchases; free text, blank for none. */
   defaultNominal: Schema.String,
+  /** Its payment terms as it states them ("Net 30"): they fill an invoice's due date (`dueDate`). */
+  paymentTerms: Schema.String,
   /** Name of the contact marked main, if any. */
   mainContactName: Schema.NullOr(Schema.String),
   notes: Schema.String,
@@ -112,6 +114,7 @@ const SupplierFields = {
   buyerCode: Schema.optionalKey(Schema.NullOr(Code)),
   homeImport: Schema.optionalKey(SupplierHomeImport),
   defaultNominal: Schema.optionalKey(Schema.String),
+  paymentTerms: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
   notes: Schema.optionalKey(Schema.String),
   inactive: Schema.optionalKey(Schema.Boolean),
 };

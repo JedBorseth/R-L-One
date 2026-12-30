@@ -666,6 +666,7 @@ export class FreightService extends Context.Service<
             taxRatePct: yield* invoices.taxRate(stored.taxCode),
             costPrice: 0,
             isCharge: true,
+            chargeFor: "freight",
           });
         }
         yield* sql`

@@ -1,6 +1,6 @@
 ---
 title: Export invoices for accounting
-summary: Download issued and posted invoices and credit notes as a CSV file, one row per line, by invoice or posting date.
+summary: Download issued and posted invoices and credit notes as a CSV file, one row per line, and check its control totals by day, account and tax code against QuickBooks.
 screens: ["/finance/export"]
 roles: [accounts, manager, admin]
 ---
@@ -20,6 +20,18 @@ Finance → **Invoice export**. Needs `invoicing.view`; money needs `prices.view
 2. **Date used**: **Invoice date**, or **Posting date** (then only invoices marked posted count).
 3. Click **Download CSV**. RL One says "… invoice lines exported".
 
+## Control totals
+
+Click **Control totals** (needs `prices.view`) to see what the file for those dates comes to: how many
+invoices and credit notes, before tax, tax and total for each currency, then **By day**, **By account**
+and **By tax code**. After keying, the same totals in QuickBooks should match.
+
+**Look at these before keying** lists invoices with a line on no account or no tax code, no exchange
+rate, lines that don't add up to the total, or **Amended since it was issued**: a file you made before
+that day has the old values.
+
+[Supplier invoices](../purchasing-stock/match-a-supplier-invoice.md) has the same button for bills.
+
 ## What's in the file
 
 One row per invoice line, with the invoice's values: invoice no, type, status, invoice date,
@@ -32,7 +44,9 @@ the invoice's goods, tax and total.
 
 ## Good to know
 
-- Credit notes count negative (quantity and money), so the file adds up.
+- Credit notes count negative (quantity and money), so the lines' goods and tax values add up. The
+  invoice's goods, taxes and total repeat on each of its lines, so don't add those: for GST and PST
+  use [Sales tax](sales-tax.md).
 - Pending (To issue) and void invoices are never in it.
 - "No issued invoices or credit notes in those dates." means nothing to export.
 - Posting a batch can download the same file for just that batch
@@ -46,3 +60,4 @@ Replaces Export Invoice Details (`PCKs013`).
 ## Related
 
 - [Invoices](invoices.md)
+- [Sales tax](sales-tax.md)

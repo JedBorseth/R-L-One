@@ -191,14 +191,35 @@ export class StockValuationLine extends Schema.Class<StockValuationLine>("StockV
   kind: StockPartKind,
   description: Schema.String,
   quantity: Schema.Number,
+  /** `value / quantity`. */
+  averageCost: Schema.Number,
   value: Schema.Number,
+  /** The account its stock is held in: the item's own, else its style's; "" when none is set. */
+  assetAccount: Schema.String,
 }) {}
 
-/** Quantity and value per part at the end of `asAt`, rebuilt from the movement ledger. */
+/**
+ * Quantity and value per part at the end of `asAt`, rebuilt from the movement ledger, with the
+ * three inventory figures a bank asks for: raw material, work in progress and finished goods.
+ */
 export class StockValuation extends Schema.Class<StockValuation>("StockValuation")({
   asAt: IsoDate,
   lines: Schema.Array(StockValuationLine),
+  /** Everything on pallets: `rawValue + finishedValue`. Work in progress is not in it. */
   totalValue: Schema.Number,
+  /** Board, rolls and other supplies. */
+  rawValue: Schema.Number,
+  finishedValue: Schema.Number,
+  /**
+   * Material issued to jobs open at the end of `asAt`, at cost, less the share of each job that
+   * was made by then. No labour, outwork or overhead. Null when the valuation is of one kind of
+   * stock or one part.
+   */
+  workInProgress: Schema.NullOr(Schema.Struct({ value: Schema.Number, jobs: Schema.Int })),
+  /** The stock on pallets by the account it is held in, by account; "" is stock with none. */
+  accounts: Schema.Array(
+    Schema.Struct({ assetAccount: Schema.String, parts: Schema.Int, value: Schema.Number }),
+  ),
 }) {}
 
 /**

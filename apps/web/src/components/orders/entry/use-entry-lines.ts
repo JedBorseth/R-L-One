@@ -79,6 +79,7 @@ export function useEntryLines(orderDate?: string) {
       (charge): ChargeDraft => ({
         key: nextKey.current++,
         lineKey: key,
+        chargeType: "",
         description: charge.description,
         value: String(quotedChargeValue(quoted(charge), parseQuantity(draft.quantity ?? ""))),
         recurring: false,
@@ -124,7 +125,14 @@ export function useEntryLines(orderDate?: string) {
   const addCharge = () =>
     setCharges((prev) => [
       ...prev,
-      { key: nextKey.current++, lineKey: null, description: "", value: "", recurring: false },
+      {
+        key: nextKey.current++,
+        lineKey: null,
+        chargeType: "",
+        description: "",
+        value: "",
+        recurring: false,
+      },
     ]);
   const updateCharge = (key: number, patch: Partial<ChargeDraft>) =>
     setCharges((prev) =>

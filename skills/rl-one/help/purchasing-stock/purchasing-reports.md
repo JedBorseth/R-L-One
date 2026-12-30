@@ -1,13 +1,13 @@
 ---
 title: Purchasing reports
-summary: Outstanding POs, POs by supplier, unallocated purchase receipts, supplier price differences and supplier returns, to filter, print and download.
-screens: ["/reports/outstanding-purchase-orders", "/reports/purchase-orders-by-supplier", "/reports/unallocated-purchase-receipts", "/reports/supplier-price-differences", "/reports/supplier-returns"]
+summary: Outstanding POs, POs by supplier, unallocated purchase receipts, supplier price differences, landed costs (freight, duty, tariffs) and supplier returns, to filter, print and download.
+screens: ["/reports/outstanding-purchase-orders", "/reports/purchase-orders-by-supplier", "/reports/unallocated-purchase-receipts", "/reports/supplier-price-differences", "/reports/landed-costs", "/reports/supplier-returns"]
 roles: [purchasing, accounts, manager, admin, estimating, sales, production, readonly]
 ---
 
 # Purchasing reports
 
-Five reports under **Reports**. Each filters on screen, prints landscape and downloads CSV.
+Six reports under **Reports**. Each filters on screen, prints landscape and downloads CSV.
 Values show only with `costs.view`.
 
 In the first two reports each line's value is in its PO's currency (the **Currency** column) and
@@ -43,6 +43,7 @@ goods-received-not-invoiced accrual. Needs `costs.view`.
 - Columns: **Received**, **GRN**, **PO / line**, **Advice no.**, **Part**, **Received qty**,
   **Invoiced qty**, **Not invoiced**, **Unit**, **Value**, **Home value** (in CAD at the PO's
   exchange rate).
+- A charge on a PO that has come in, and that no invoice bills yet, is a row of its own (**Charge: …**).
 - Clear them by [matching supplier invoices](match-a-supplier-invoice.md).
 
 ## Supplier price differences
@@ -56,8 +57,23 @@ from [matched supplier invoices](match-a-supplier-invoice.md). Needs `costs.view
   for one), **Part**, **Description**, **Quantity**, **At PO price**, **Invoiced value**,
   **Difference** (above zero, they billed more), **Currency** and **Difference (CAD)** at the PO's
   exchange rate, blank when there is none.
-- A charge is on no PO: a supplier can bill one delivery for several.
-- Stock and job costs stay at the PO price: the report is where to see the difference.
+- A charge is on a PO only when it was entered for one: a supplier can bill one delivery for several.
+  One that bills a charge already on the PO shows only when the amount differs.
+- A supplier's credit note shows below zero.
+- Stock stays at the PO price: the report is where to see the difference. A charge for a PO or a job is
+  in that job's cost.
+
+## Landed costs
+
+What imported or tariffed goods really came to: the purchase orders with a charge beside the goods.
+Needs `costs.view`.
+
+- **Ordered from** (the last 90 days to start) / **Ordered to** and **Supplier**.
+- Columns: **Ordered**, **PO**, **Jobs**, **Charges** (each with who billed it, or "to be billed"),
+  **Goods received** (at the PO price), **To be billed**, **Billed**, **Landed** (the three together) and
+  **Added** (the charges as a share of the goods). In Canadian dollars, before tax.
+- A charge is on a PO when it is on the PO's own **Charges**, or a supplier's invoice names the PO.
+- The jobs a PO buys for share its charges by value, in their **Cost so far**.
 
 ## Supplier returns
 
@@ -71,7 +87,7 @@ Goods sent back to suppliers over the dates, per supplier. Needs `purchasing.vie
 ## Coming from the old system
 
 Replaces Outstanding P/Orders (`PCKp025`), P/Orders by Supplier (`PCKp040`, and the enquiry `PCKe007`), Unallocated
-Purchase Receipts (`PCKp066`) and Supplier Returns (`PCKp062`). There is no report runner: they
+Purchase Receipts (`PCKp066`) and Supplier Returns (`PCKp062`). Landed costs is new. There is no report runner: they
 are screens.
 
 ## Related

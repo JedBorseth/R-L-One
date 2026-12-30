@@ -62,6 +62,7 @@ import {
   SendIcon,
   ShapesIcon,
   ShieldCheckIcon,
+  ShipIcon,
   ShoppingBasketIcon,
   ShoppingCartIcon,
   SmartphoneIcon,
@@ -836,6 +837,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["csv", "invoice details", "quickbooks", "accounting feed"],
       },
       {
+        title: "Sales tax",
+        to: "/finance/sales-tax",
+        requires: "prices.view",
+        icon: PercentIcon,
+        keywords: ["gst", "pst", "hst", "tax return", "filing", "remittance"],
+      },
+      {
         title: "Credit overrides",
         to: "/finance/credit-overrides",
         requires: "sales.view",
@@ -918,6 +926,14 @@ export const navSections: ReadonlyArray<NavSection> = [
         requires: "costs.view",
         icon: ScaleIcon,
         keywords: ["variance", "invoice variance", "overcharged", "surcharge", "delivery charges"],
+      },
+      {
+        title: "Landed costs",
+        group: purchaseReports,
+        to: "/reports/landed-costs",
+        requires: "costs.view",
+        icon: ShipIcon,
+        keywords: ["duty", "freight", "broker", "customs", "tariff", "import costs"],
       },
       {
         title: "Supplier returns",

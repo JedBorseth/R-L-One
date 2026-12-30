@@ -270,6 +270,41 @@ layer(TestLive, { timeout: "60 seconds" })("inventory import", (it) => {
       }),
   );
 
+  it.effect("keeps the list's accounts on each item, and says which are not its style's", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const source = zz("SRC");
+      const customerCode = yield* fixtures.customer();
+      const { specNo, specVersionId } = yield* fixtures.spec(customerCode);
+      const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+      const income = yield* fixtures.referenceCode("income_account", zz("IA"));
+      const unknown = zz("NO");
+      const report = yield* run(source, [
+        {
+          ...item("ZZ1", { kind: "item", itemNo: specNo }, 5, 3),
+          accounts: { asset: "ZZ-1530", revenue: income, cost: "ZZ-5010" },
+        },
+        {
+          ...item("ZZ2", { kind: "other" }, 5, 3),
+          accounts: { asset: "ZZ-1540", revenue: unknown },
+        },
+        item("ZZ3", { kind: "other" }, 5, 3),
+      ]);
+      expect(report.accounts).toMatchObject({ kept: 2, unknownIncome: [unknown], clashes: [] });
+      const rows = yield* sql`
+        SELECT own_income, own_asset, own_cost FROM part_accounts WHERE part_id = ${partId}
+      `;
+      expect(rows).toEqual([{ own_income: income, own_asset: "ZZ-1530", own_cost: "ZZ-5010" }]);
+
+      // A list without accounts leaves them; no list has none to report.
+      const later = yield* run(source, [item("ZZ1", { kind: "item", itemNo: specNo }, 6, 3)]);
+      expect(later.accounts).toBeNull();
+      expect(
+        yield* sql`SELECT 1 FROM part_accounts WHERE part_id = ${partId} AND own_asset <> ''`,
+      ).toHaveLength(1);
+    }),
+  );
+
   it.effect("a dry run says what it would do and leaves nothing behind", () =>
     Effect.gen(function* () {
       const source = zz("SRC");

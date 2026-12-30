@@ -43,7 +43,7 @@ Purchasing → Suppliers → **New supplier**; on a supplier's page, **Edit**. N
 
 When editing you also get **Purchase tax code**, **Status** (Active / Inactive), **Buyer**
 (from Setup › Code tables), **Home or import**, **Default nominal code** (the ledger account its
-purchases usually go to) and **Notes**. Click **Save changes**.
+purchases usually go to), **Payment terms** and **Notes**. Click **Save changes**.
 
 ## Good to know
 
@@ -55,7 +55,10 @@ purchases usually go to) and **Notes**. Click **Save changes**.
   province is then not checked against the country; it must still be two letters or blank.
   Type the country before the province: two letters that are also a state or province change
   a CA or US country to match.
-- The default nominal is free text: a sundry PO line takes it when its own nominal is left blank.
+- The default nominal is free text: a sundry PO line takes it when its own nominal is left blank, and
+  a supplier invoice's lines start with it.
+- **Payment terms** (edit the supplier) are free text too, like "Net 30" or "45 days": they fill the
+  due date of its [invoices](match-a-supplier-invoice.md). Terms with no number of days fill none.
 - The tolerance is used at goods in: deliveries more than this over the order are refused, and
   lines closed more than this short are flagged to ask for the rest.
 

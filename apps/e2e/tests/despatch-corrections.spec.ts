@@ -2,7 +2,7 @@ import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import { newJob, rpc, stubPrint } from "./print-helpers.ts";
-import { newTaxCode } from "./quotes-helpers.ts";
+import { newTaxCode, testCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
@@ -93,6 +93,13 @@ test("explains that a shipment whose invoice is issued stands, and points to a c
 
 test("adds and corrects an order's charges without adding a line", async ({ page, request }) => {
   const { orderNo } = await newJob(request);
+  const item = testCode(12);
+  await rpc(request, "upsertReferenceCode", {
+    kind: "charge_type",
+    code: item,
+    description: `ZZ die ${item}`,
+    attributes: { price: 85 },
+  });
   await page.goto(`/orders/${orderNo}`);
   // A cold dev server compiles the order page on first load.
   await expect(page.getByRole("heading", { name: "Charges", exact: true })).toBeVisible({
@@ -127,8 +134,15 @@ test("adds and corrects an order's charges without adding a line", async ({ page
   dialog = page.getByRole("dialog", { name: `Charges on order ${orderNo}` });
   await dialog.getByLabel("Charge 1 value").fill("135.5");
   await dialog.getByRole("button", { name: "Remove charge 2" }).click();
+  // A charge item fills its name and usual price.
+  await dialog.getByRole("button", { name: "Add charge" }).click();
+  await dialog.getByRole("combobox", { name: "Charge 2 type" }).click();
+  await page.getByRole("option", { name: `ZZ die ${item}` }).click();
+  await expect(dialog.getByLabel("Charge 2 description")).toHaveValue(`ZZ die ${item}`);
+  await expect(dialog.getByLabel("Charge 2 value")).toHaveValue("85");
   await dialog.getByRole("button", { name: "Save charges" }).click();
   await expect(dialog).toBeHidden();
+  await expect(panel).toContainText("$85.00");
   await expect(panel).toContainText("$135.50");
   await expect(panel).not.toContainText("ZZ pallets");
 });

@@ -10,7 +10,8 @@ export const SETUP_TOOLS: ReadonlyArray<McpTool> = [
       "attributes, active. Kinds include tax_code, rep, unit, currency, " +
       "delivery_code, zone, pallet_type, warehouse, location, reason, waste_reason, " +
       "downtime_reason, lost_reason, charge_type (charge items: income account, price, unit and tax " +
-      "code), income_account (the accounts invoice lines are charged to; isDefault marks the " +
+      "code), supplier_charge (what suppliers bill besides goods, with its expense " +
+      "account), income_account (the accounts invoice lines are charged to; isDefault marks the " +
       "default), crm_task_type, ink (stock inks) and outcome (what came of a customer contact). Retired codes are left out unless " +
       "includeInactive is true.",
     defaults: { limit: PAGE },

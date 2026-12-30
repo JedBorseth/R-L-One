@@ -1061,13 +1061,28 @@ function Lines({
                                 <span className="text-muted-foreground text-[11px] whitespace-nowrap">
                                   Account
                                 </span>
-                                <IncomeAccountSelect
-                                  className="h-7 w-full min-w-0 text-xs"
-                                  label={`Income account, line ${n}`}
-                                  accounts={accounts}
-                                  value={field.state.value || defaultAccount}
-                                  onChange={field.handleChange}
-                                />
+                                {/* An item's or an order charge's comes from Setup > Codes >
+                                    Income accounts, which the server reads as it saves. */}
+                                <form.Subscribe
+                                  selector={(s) => {
+                                    const line = s.values.lines[i];
+                                    return (
+                                      line !== undefined && (line.partId > 0 || fromOrder(line))
+                                    );
+                                  }}
+                                >
+                                  {(byItem) => (
+                                    <IncomeAccountSelect
+                                      className="h-7 w-full min-w-0 text-xs"
+                                      label={`Income account, line ${n}`}
+                                      accounts={accounts}
+                                      allowNone={byItem}
+                                      noneLabel="As set for this item"
+                                      value={field.state.value || (byItem ? "" : defaultAccount)}
+                                      onChange={field.handleChange}
+                                    />
+                                  )}
+                                </form.Subscribe>
                               </div>
                             )}
                           </form.Field>

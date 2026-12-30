@@ -1,7 +1,7 @@
 # Finance routines
 
 How RL One does the old system's finance special routines: the accounting calendar and period
-end, the invoice export file, income accounts and charge items, amending issued invoices and
+end, the invoice export file, the sales tax summary, income accounts and charge items, amending issued invoices and
 credit-check overrides. The RPCs
 are `FinanceRpcs` ([api-phase-1.md](api-phase-1.md)); the screens are under **Finance** in the
 sidebar.
@@ -14,8 +14,8 @@ twelve calendar months beginning on the 1st of a month. The old system's 'Calend
 Number For Week 1' is kept for a weeks year and shown, nothing more.
 
 - **Finance > Accounting periods** lists the years and their periods with each one's state:
-  closed, current or future, who closed it and when, and how many invoices issued in it are
-  not posted yet.
+  closed, current or future, who closed it and when, how many invoices issued in it are not
+  posted yet, and how many supplier invoices dated in it are not.
 - **Create the first year** makes the first year. It sets the current period: the one today
   falls in (the first period if the year has not started, the last if it has ended).
 - **Create next year** (UTLm009a) makes the year after the last one, shaped the same, starting
@@ -27,9 +27,20 @@ Number For Week 1' is kept for a weeks year and shown, nothing more.
 
 **Close period** closes the current period after 'Are You Sure You Wish To Close The Current
 Period?', and the next period becomes current. It cannot be undone, and it is recorded with
-who closed it and how many invoices in it were still not posted. The last period of a year
+who closed it, how many invoices in it were still not posted, how many sales invoices dated up to
+its last day were still pending and how many supplier invoices were not posted. The last period of a year
 closes only once the next year's calendar exists. Closing does not wait for every invoice to
 be posted: an unposted invoice keeps its period and is posted later.
+
+A **pending** invoice is different: issued after the close, it goes into the next period, whatever
+its date. So the dialog warns first when there are any. The Current period box lists what to finish
+before closing, each with a link: pending invoices, issued ones not posted, supplier invoices not
+posted, and goods received and not invoiced at the period's last day (the accrual).
+
+A supplier invoice keeps no period of its own: its date says which it is in. So once a period is
+closed, no supplier invoice or credit note can be entered with a date in it or moved into it
+(`requireOpenPeriod`): the message gives the first date allowed. One entered before the period closed
+can still be corrected and marked posted.
 
 Not built: the old system's 'Re-number Retained Items' and 'Clearing Periods' options. What they
 did is not documented, and RL One has no retained-items ledger for them to act on.
@@ -49,8 +60,8 @@ invoice from another period, naming it, and posts nothing.
 ## Invoice export (PCKs013)
 
 **Purchasing > Supplier invoices > Export CSV** downloads the lines of the supplier invoices the
-filters match (`exportPurchaseInvoiceLines`), for accounting to key or import. It carries no tax,
-because RL One records none on a supplier invoice, and marks nothing posted.
+filters match (`exportPurchaseInvoiceLines`), for accounting to key or import, with the job or PO a
+charge is for, and the invoice's tax and total. Credit notes count below zero. It marks nothing posted.
 
 **Finance > Invoice export** downloads a CSV file of issued and posted invoices and credit
 notes, one row per invoice line with the invoice's values, by invoice date or posting date
@@ -71,6 +82,37 @@ It is a plain file. RL One now connects to QuickBooks Online (Setup > QuickBooks
 [quickbooks.md](quickbooks.md)), but what it should send over that link is still open
 (go-live questionnaire A3, A4).
 
+## Control totals
+
+What a file comes to, to check against QuickBooks once it is keyed: **Control totals** on Finance >
+Invoice export (`getPostingTotals`, the same dates; needs `prices.view`) and on Supplier invoices
+(`getSupplierPostingTotals`, the same filters). Both add up the very lines the file has
+(`finance/postingTotals.ts`), so the two can't disagree.
+
+- For each currency: how many invoices and credit notes, before tax, tax and total. Money is never
+  added across currencies.
+- The same by day, by account and by tax code. A document counts once in each, however many lines it
+  has there. A supplier invoice's tax is on the invoice, not its lines, so by account shows none.
+- **Look at these before keying**: documents with a line on no account, a line or a supplier invoice
+  with no tax code, no exchange rate, a total its lines don't add up to, or an amendment since it was
+  issued (a file made before then has its old values; RL One keeps no record of files made).
+
+## Sales tax
+
+**Finance > Sales tax** (`getSalesTaxSummary`, needs `prices.view`) gives the figures for the GST and
+PST returns: the tax charged on issued and posted invoices dated from one day to another, less credit
+notes, all in C$. The invoice export repeats an invoice's taxes on each of its lines, so adding its
+tax columns up counts an invoice of three lines three times; this counts each invoice once.
+
+- A code of two taxes (GST + PST) is split as the printed invoice splits it (`taxBreakdown`).
+- A foreign-currency invoice counts at its own exchange rate, rounded to the cent for each tax code
+  on it. One with no rate is named and left out.
+- Pending invoices dated in the period are counted in a warning, not in the figures.
+- **Tax paid to suppliers** is below it for staff with `costs.view`: the tax on the supplier invoices
+  dated in the period, less their credit notes, split the same way, at the rate of the PO an invoice
+  bills or the Bank of Canada's. It says how many have no tax recorded. Which of it can be claimed back
+  is accounting's to say, and bills keyed only in the accounting system are not in it.
+
 ## Income accounts and charge items
 
 Every invoice line is charged to an **income account**: the account accounting keys it to in
@@ -90,15 +132,49 @@ never prints on the customer's invoice.
 - Staff with `invoicing.edit` (Accounts) may add, change and retire both tables, as well as
   staff with `setup.edit`; the other code tables stay with setup.
 - Which account a line gets: on a manual invoice, the one chosen on the line (the charge
-  item's to start with), else the default. Despatch invoice lines, their order charges and
-  freight lines take the default. A credit note line takes the account of the line it credits.
+  item's to start with). Any other line takes the item's own account (**Items with their own
+  accounts**, `item_accounts`), or the charge item's when it bills an order's charge that is one. Then
+  the account set for what it bills under **What goes
+  to each account** (Setup > Codes > Income accounts, `income_account_rules`): the item's style,
+  whatever its flute; items with no style (bought-in goods); pallets; an order's charges; freight.
+  Where none is set, or the one set has been retired, it takes the default. A credit note line takes the account of the line it credits.
   Lines raised before any account existed have none.
 - The account can be changed while the invoice is pending (**Edit**) and, until it is posted,
   by **Amend**, which records the change like any other amendment.
 
-Not built: order charges (plates, dies, freight on a sales order) are typed text, not charge
-items, so they bill to the default account; giving them a charge item would let them carry
-their own.
+The same two tables give each style, and board, rolls and other supplies, a **stock account** and a
+**cost of sales account**, free text as expense accounts are. Inventory value totals stock by the first;
+the second is for accounting to read. An item whose own account is not its style's is marked.
+
+An order's charges (plates, dies, freight on a sales order) can each be a charge item, which fills
+its description and price; the description stays free text. The one-time charges a quote puts on an
+order name no charge item, so they go to the account set for an order's charges.
+
+## Supplier invoices
+
+**Purchasing > Supplier invoices** matches a supplier's bill to the goods received
+(`PurchaseInvoiceRpcs`). What accounting reads from it:
+
+- **Expense account** on every line, free text as accounting keys it (the ledger is in QuickBooks).
+  A receipt's line starts with the PO line's account, else the supplier's **Default nominal code**.
+  A charge starts with the account of the **supplier charge** picked: a code table on Setup > Codes
+  (`supplier_charge`: freight, tariff, setup) that Accounts may edit.
+- **Due date** from the supplier's **Payment terms** ("Net 30") unless typed. The list filters by
+  **Due by** a day, soonest first, with the total by currency.
+- **Edit** corrects an entered invoice's number, dates, internal ref, notes and accounts, with either
+  `purchasing.edit` or `invoicing.edit`; History keeps what they were. It never changes what was
+  matched. A posted invoice does not change.
+- **Mark posted** takes several at once from the list, with one reference and a file of their lines.
+
+- **Accounts and Purchasing both match** them ([departures.md](departures.md), "Supplier invoices are
+  matched in RL One").
+- **Tax** is recorded on the invoice, an amount for each tax code, as the supplier printed it. It starts
+  at the supplier's tax code. The list shows before tax, tax and total.
+- **Record credit note** keys a supplier's credit note: on its own, or against an invoice, clearing the
+  follow-ups that asked for it. It counts below zero everywhere.
+- **Charges**: those on the supplier's purchase orders wait to be billed and are added with one press.
+  Any other can name a PO (duty, a broker's fee) or a job, whose cost it goes on
+  ([departures.md](departures.md), "Landed cost").
 
 ## Amending issued invoices (PCKs025, SOPe002)
 

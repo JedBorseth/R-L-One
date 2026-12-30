@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import { AlertCircleIcon, Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ChargeTypeSelect } from "@/components/orders/charge-type-select";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -22,6 +23,7 @@ import { salesOrdersKey, setOrderChargesAtom } from "@/rpc/orders";
 
 interface ChargeRow {
   readonly key: number;
+  chargeType: string;
   description: string;
   value: string;
   recurring: boolean;
@@ -52,7 +54,7 @@ export function EditChargesDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Charges on order {order.orderNo}</DialogTitle>
           <DialogDescription>
@@ -85,6 +87,7 @@ function ChargesForm({
       .filter((c) => !c.invoiced)
       .map((c) => ({
         key: nextKey++,
+        chargeType: c.chargeType ?? "",
         description: c.description,
         value: c.value === null ? "" : String(c.value),
         recurring: c.recurring,
@@ -111,7 +114,12 @@ function ChargesForm({
         setError(`Enter the value of "${description}".`);
         return;
       }
-      charges.push({ description, value, recurring: row.recurring });
+      charges.push({
+        description,
+        value,
+        recurring: row.recurring,
+        ...(row.chargeType ? { chargeType: row.chargeType } : {}),
+      });
     }
     setBusy(true);
     const exit = await save({
@@ -163,14 +171,20 @@ function ChargesForm({
           <p className="text-muted-foreground text-sm">No charges waiting to be invoiced.</p>
         )}
         {rows.map((row, i) => (
-          <div key={row.key} className="flex items-center gap-2">
+          <div key={row.key} className="flex flex-wrap items-center gap-2">
+            <ChargeTypeSelect
+              charge={row}
+              label={`Charge ${i + 1} type`}
+              disabled={!billable}
+              onChange={(change) => update(row.key, change)}
+            />
             <Input
               aria-label={`Charge ${i + 1} description`}
               placeholder="e.g. Print plates"
               value={row.description}
               disabled={!billable}
               onChange={(e) => update(row.key, { description: e.target.value })}
-              className="min-w-0 flex-1"
+              className="min-w-40 flex-1"
             />
             <Input
               aria-label={`Charge ${i + 1} value`}
@@ -212,7 +226,7 @@ function ChargesForm({
             onClick={() =>
               setRows((current) => [
                 ...current,
-                { key: nextKey++, description: "", value: "", recurring: false },
+                { key: nextKey++, chargeType: "", description: "", value: "", recurring: false },
               ])
             }
           >

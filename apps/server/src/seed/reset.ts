@@ -141,7 +141,11 @@ export const resetSeeded = Effect.gen(function* () {
       SELECT gl.id FROM goods_receipt_lines gl JOIN goods_receipts g ON g.grn_no = gl.grn_no
       WHERE g.po_no IN (SELECT po_no FROM seed_pos)`;
     yield* sql`DELETE FROM supplier_returns WHERE grn_line_id IN (${seedGrnLines})`;
-    yield* sql`DELETE FROM purchase_invoice_lines WHERE grn_line_id IN (${seedGrnLines})`;
+    yield* sql`
+      DELETE FROM purchase_invoice_lines
+      WHERE grn_line_id IN (${seedGrnLines}) OR charge_po_no IN (SELECT po_no FROM seed_pos)
+         OR charge_wo_no IN (SELECT wo_no FROM seed_jobs)
+    `;
     yield* sql`
       DELETE FROM purchase_invoices pi WHERE supplier_code IN ${s}
         AND NOT EXISTS (SELECT 1 FROM purchase_invoice_lines il WHERE il.invoice_id = pi.id

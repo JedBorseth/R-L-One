@@ -16,6 +16,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { InvoiceDetail, InvoiceNo, InvoiceStatus, InvoiceType } from "./Invoice.ts";
+import { PostingTotals } from "./PostingTotals.ts";
 
 /**
  * Finance routines: the accounting calendar and period end (UTLm009, UTLm009a, SOPs010),
@@ -50,6 +51,11 @@ export const AccountingPeriod = Schema.Struct({
   closedBy: Schema.NullOr(Schema.String),
   /** Invoices and credit notes issued in the period that are not posted yet. */
   unposted: Schema.Int,
+  /**
+   * Supplier invoices dated in the period that are not posted yet. A supplier invoice keeps no
+   * period of its own: its date says which one it is in.
+   */
+  supplierUnposted: Schema.Int,
 });
 export type AccountingPeriod = typeof AccountingPeriod.Type;
 
@@ -78,6 +84,8 @@ export const AccountingCalendar = Schema.Struct({
   nextYearNo: Schema.NullOr(AccountYearNo),
   /** Pending (not yet issued) invoices dated on or before the current period's last day. */
   pendingInCurrent: Schema.Int,
+  /** Supplier invoices not posted yet, dated on or before the current period's last day. */
+  supplierUnpostedInCurrent: Schema.Int,
 });
 export type AccountingCalendar = typeof AccountingCalendar.Type;
 
@@ -168,6 +176,8 @@ export const InvoiceExportRow = Schema.Struct({
   taxRatePct: Schema.Number,
   taxValue: Schema.NullOr(Schema.Number),
   costPrice: Schema.NullOr(Schema.Number),
+  /** The cost of sales account of the line's item, as it is set now; "" for none. */
+  costAccount: Schema.String,
   invoiceGoods: Schema.NullOr(Schema.Number),
   invoiceTax: Schema.NullOr(Schema.Number),
   /**
@@ -178,6 +188,175 @@ export const InvoiceExportRow = Schema.Struct({
   invoiceTotal: Schema.NullOr(Schema.Number),
 });
 export type InvoiceExportRow = typeof InvoiceExportRow.Type;
+
+// ---- Sales tax -------------------------------------------------------------------------------
+
+/** The day `from` to the day `to`, both counted, by invoice date. */
+export const SalesTaxPayload = Schema.Struct({ from: IsoDate, to: IsoDate });
+
+/**
+ * One tax at one rate on one tax code: GST 5% on code GP. All in Canadian dollars. A code of two
+ * taxes has a line for each, over the same sales.
+ */
+export const SalesTaxLine = Schema.Struct({
+  /** "GST", "PST"; "No tax" for lines with no tax code. */
+  name: Schema.String,
+  ratePct: Schema.Number,
+  /** "" for lines with no tax code. */
+  taxCode: Schema.String,
+  taxCodeName: Schema.String,
+  /** Goods and charges before tax: invoiced, credited (above 0), and invoiced less credited. */
+  invoicedGoods: Schema.Number,
+  creditedGoods: Schema.Number,
+  goods: Schema.Number,
+  invoicedTax: Schema.Number,
+  creditedTax: Schema.Number,
+  tax: Schema.Number,
+});
+export type SalesTaxLine = typeof SalesTaxLine.Type;
+
+/** One tax over every code that charges it: the figure for its return. */
+export const SalesTaxTotal = Schema.Struct({
+  name: Schema.String,
+  /** The sales it was charged on, less credits. */
+  taxable: Schema.Number,
+  tax: Schema.Number,
+});
+export type SalesTaxTotal = typeof SalesTaxTotal.Type;
+
+/** One tax paid to suppliers, less their credit notes, in Canadian dollars. */
+export const SalesTaxPaid = Schema.Struct({
+  /** "GST", "PST": as on the sales side. */
+  name: Schema.String,
+  tax: Schema.Number,
+});
+export type SalesTaxPaid = typeof SalesTaxPaid.Type;
+
+/**
+ * The tax charged on issued and posted invoices, less credit notes, for a filing period. Each
+ * invoice counts once however many lines it has, its tax split as its printed summary is. A
+ * foreign-currency invoice counts at its own exchange rate, rounded to the cent per tax code.
+ */
+export const SalesTaxSummary = Schema.Struct({
+  /** By tax name, then code. */
+  lines: Schema.Array(SalesTaxLine),
+  /** Taxes charged above 0%, by name. */
+  taxes: Schema.Array(SalesTaxTotal),
+  /** Every sale before tax, less credits, taxed or not. */
+  sales: Schema.Number,
+  invoiceCount: Schema.Int,
+  creditNoteCount: Schema.Int,
+  /** Invoices and credit notes dated in the period not issued yet: not in any figure. */
+  pendingCount: Schema.Int,
+  /** Foreign-currency documents with no exchange rate, so not in any figure. */
+  withoutRate: Schema.Array(InvoiceNo),
+  /**
+   * The tax on supplier invoices dated in the period, by name; null for staff without
+   * `costs.view`. Which of it can be claimed back (GST and HST, not PST) is accounting's to say.
+   */
+  paid: Schema.NullOr(
+    Schema.Struct({
+      taxes: Schema.Array(SalesTaxPaid),
+      invoiceCount: Schema.Int,
+      /** Supplier invoices in the period with no tax recorded. */
+      withoutTax: Schema.Int,
+      /** Foreign-currency ones with tax and no exchange rate, so not in any figure. */
+      withoutRate: Schema.Int,
+    }),
+  ),
+});
+export type SalesTaxSummary = typeof SalesTaxSummary.Type;
+
+// ---- Which accounts a line and its stock get --------------------------------------------------
+
+/**
+ * What a rule covers: the items of one style, items with no style (bought-in goods), a line that
+ * is not an item (pallets, an order's charges, freight), or stock that is no item (board, rolls,
+ * other supplies). The lines that are not items have an income account only, and that stock an
+ * asset and a cost account only.
+ */
+export const IncomeAccountFor = Schema.Literals([
+  "style",
+  "noStyle",
+  "pallets",
+  "orderCharge",
+  "freight",
+  "board",
+  "rolls",
+  "supplies",
+]);
+export type IncomeAccountFor = typeof IncomeAccountFor.Type;
+
+/** What a rule's stock and cost of sales accounts cover: not a line that is no item. */
+export const keepsStock = (appliesTo: IncomeAccountFor) =>
+  appliesTo !== "pallets" && appliesTo !== "orderCharge" && appliesTo !== "freight";
+/** What a rule's income account covers: not stock that is no item. */
+export const earnsIncome = (appliesTo: IncomeAccountFor) =>
+  appliesTo !== "board" && appliesTo !== "rolls" && appliesTo !== "supplies";
+
+/** An account as accounting numbers it: free text, since the ledger is in QuickBooks. */
+const LedgerAccount = Schema.String.check(Schema.isMaxLength(40));
+
+/** One thing sold or stocked, and the accounts it is charged to. */
+export const IncomeAccountRule = Schema.Struct({
+  appliesTo: IncomeAccountFor,
+  /** The style number, whatever its flute; "" unless `appliesTo` is `style`. */
+  styleNo: Schema.String,
+  /** The style's description; "" unless `appliesTo` is `style`. */
+  styleDescription: Schema.String,
+  /** Null: the default income account. */
+  incomeAccount: Schema.NullOr(Schema.String),
+  incomeAccountName: Schema.String,
+  /** False for an account since retired: its lines go to the default account. */
+  accountActive: Schema.Boolean,
+  /** What its stock is held in, and what it is charged to once sold; "" for none. */
+  assetAccount: Schema.String,
+  costAccount: Schema.String,
+});
+export type IncomeAccountRule = typeof IncomeAccountRule.Type;
+
+export const SetIncomeAccountRulePayload = Schema.Struct({
+  appliesTo: IncomeAccountFor,
+  /** Required for `style`. */
+  styleNo: Schema.optionalKey(Schema.String),
+  /** An active `income_account` code; null goes back to the default account. */
+  incomeAccount: Schema.optionalKey(Schema.NullOr(Code)),
+  /** "" clears it. */
+  assetAccount: Schema.optionalKey(LedgerAccount),
+  costAccount: Schema.optionalKey(LedgerAccount),
+});
+export type SetIncomeAccountRulePayload = typeof SetIncomeAccountRulePayload.Type;
+
+/** The accounts of one item or stock part that has its own, beside its style's. */
+export const ItemAccounts = Schema.Struct({
+  /** The stock part; for an item, its latest version's. */
+  partId: RowId,
+  partNo: Schema.String,
+  description: Schema.String,
+  /** Its style; "" for stock that is no item. */
+  styleNo: Schema.String,
+  /** Its own accounts: null or "" follows the style. */
+  incomeAccount: Schema.NullOr(Schema.String),
+  assetAccount: Schema.String,
+  costAccount: Schema.String,
+  /** The style's, or its kind of stock's. */
+  styleIncomeAccount: Schema.NullOr(Schema.String),
+  styleAssetAccount: Schema.String,
+  styleCostAccount: Schema.String,
+  /** One of its own is not the one its style has. */
+  differs: Schema.Boolean,
+});
+export type ItemAccounts = typeof ItemAccounts.Type;
+
+/** An item's own accounts; null or "" follows its style, and all three so takes them off. */
+export const SetItemAccountsPayload = Schema.Struct({
+  partId: RowId,
+  /** An active `income_account` code. */
+  incomeAccount: Schema.NullOr(Code),
+  assetAccount: LedgerAccount,
+  costAccount: LedgerAccount,
+});
+export type SetItemAccountsPayload = typeof SetItemAccountsPayload.Type;
 
 // ---- Amending issued invoices ----------------------------------------------------------------
 
@@ -324,6 +503,33 @@ export class FinanceRpcs extends RpcGroup.make(
     payload: InvoiceExportPayload,
     success: Schema.Array(InvoiceExportRow),
     error: ValidationFailed,
+  }),
+  /** Control totals for the lines `exportInvoiceLines` would give. */
+  Rpc.make("getPostingTotals", {
+    payload: InvoiceExportPayload,
+    success: PostingTotals,
+    error: ValidationFailed,
+  }),
+  /** GST, PST and the other taxes charged in a filing period, for the tax return. */
+  Rpc.make("getSalesTaxSummary", {
+    payload: SalesTaxPayload,
+    success: SalesTaxSummary,
+    error: ValidationFailed,
+  }),
+  /** Every live style, then the lines that are not items, each with its income account. */
+  Rpc.make("listIncomeAccountRules", { success: Schema.Array(IncomeAccountRule) }),
+  /** Lines raised from now on go to it; lines already on invoices keep theirs. */
+  Rpc.make("setIncomeAccountRule", {
+    payload: SetIncomeAccountRulePayload,
+    success: Schema.Array(IncomeAccountRule),
+    error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
+  }),
+  /** Items and stock parts with accounts of their own, those that differ from the style first. */
+  Rpc.make("listItemAccounts", { success: Schema.Array(ItemAccounts) }),
+  Rpc.make("setItemAccounts", {
+    payload: SetItemAccountsPayload,
+    success: Schema.Array(ItemAccounts),
+    error: Schema.Union([NotFound, UnknownReference]),
   }),
   Rpc.make("amendIssuedInvoice", {
     payload: AmendIssuedInvoicePayload,

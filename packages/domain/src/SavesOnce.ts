@@ -31,6 +31,7 @@ export const SAVES_ONCE = [
   "adjustPalletStock",
   "adjustStock",
   "allocatePurchaseInvoice",
+  "recordSupplierCredit",
   "applyPriceIncrease",
   "applySpecRecost",
   "applySupplierPriceChange",

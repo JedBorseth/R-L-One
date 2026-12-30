@@ -34,6 +34,9 @@ Needs `purchasing.edit`.
    arrives Friday").
 4. Click **Clear follow-up**.
 
+One asking for a credit clears itself when the supplier's credit note is recorded against it
+([Supplier invoices](match-a-supplier-invoice.md), **Record credit note**), which Accounts can do too.
+
 A cleared follow-up stays in the list as history, with who cleared it and when.
 
 ## Coming from the old system

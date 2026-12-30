@@ -48,11 +48,17 @@ On **Details**:
   or a new one's number ("number to come" until the maker gives it), then **For items**,
   **Specification** (die type or colours, and what the maker needs), **Drawing** (the approved
   CAD or artwork) and **Checked**.
+- **Charges** (costs only): what the supplier adds beside the lines (a tariff, freight, ink, a setup).
+  Below them, what other suppliers' invoices charge on this PO (duty, a broker's fee), and what its
+  goods landed at. **Edit charges** adds or changes them until the PO is printed: pick the type (from
+  Supplier charges on [Code tables](../general/code-tables.md)), then the description and amount. They
+  print on the PO and wait to be billed when its invoice
+  [is matched](match-a-supplier-invoice.md); one already billed names its invoice and can't be changed.
 - **Files** (tooling POs): the CADs and artwork that go to the die maker or plate supplier with
   the PO; the printed PO lists them. See
   [Tooling to order and tooling POs](tooling-to-order.md).
 - **Goods received**: every GRN booked against the PO, with **Cancel receipt** on each.
-- **Summary**: value, **Received**, **Outstanding**, currency (costs only; others see lines
+- **Summary**: value (with its charges), **Received**, **Outstanding**, **Charges**, currency (costs only; others see lines
   received and to come).
 - **Cost vs charge** (tooling POs, costs only): each line's cost next to the charge billed to
   the customer for it, and the difference.
@@ -69,6 +75,7 @@ On **Details**:
 | **Mark as sent** | Records how it went to the supplier | `purchasing.edit` |
 | **Cancel PO** | Cancels every line | Nothing received yet |
 | **Edit** | Order address, deliver to, exchange rate, notes (with **Add standard note**, when there is a standard note), and a sundry PO's sales order | Not locked |
+| **Edit charges** (or **Add charges**) | The supplier's charges beside the lines | `purchasing.edit` and `costs.view`, not locked |
 | **Add line** | Adds a sundry, product or board line | Sundry, stocked-product or board PO, not locked |
 | **Receive goods** | Books a receipt | A line still to come, or complete |
 | **Unlock** | Unlocks a printed or sent PO | Locked |

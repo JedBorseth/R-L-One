@@ -32,7 +32,10 @@ charge.
 ## Steps
 
 1. Press **Edit charges** (or **Add charge** while entering an order).
-2. For each charge, type a description ("e.g. Print plates") and its value.
+2. For each charge, pick what it is in the first box to fill its description and usual price, then change
+   either if this one differs. Leave **Other charge** and type a description ("e.g. Print plates") and
+   value for anything else. The list is **Charge items** on
+   [Code tables](../general/code-tables.md); with none there, the box doesn't show.
 3. Tick **Every shipment** for a charge billed with each shipment; leave it unticked to bill it
    once, with the next shipment.
 4. **Add charge** for another; the bin button removes one.
@@ -40,6 +43,9 @@ charge.
 
 ## Good to know
 
+- The charge item decides which income account the charge's invoice line goes to
+  ([income accounts and charge items](../despatch-finance/income-accounts-and-charge-items.md)). It
+  isn't printed; the description is.
 - An item's **first order** fills in the one-time charges from its quote (plates, dies,
   tooling). A charge priced per quantity break is offered at the amount for the line's quantity,
   and follows the quantity until you type over it; one that charges nothing at that quantity is

@@ -130,7 +130,7 @@ export class SupplierRepo extends Context.Service<
                board_max_cover_weeks::float8 AS "boardMaxCoverWeeks",
                board_breaks_per_order AS "boardBreaksPerOrder",
                buyer_code AS "buyerCode", home_import AS "homeImport",
-               default_nominal AS "defaultNominal",
+               default_nominal AS "defaultNominal", payment_terms AS "paymentTerms",
                (SELECT nullif(trim(concat_ws(' ', c.forename, c.surname)), '')
                 FROM supplier_contacts c
                 WHERE c.supplier_code = suppliers.code AND c.is_main) AS "mainContactName",

@@ -1,12 +1,14 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { IsoDate } from "@rl-one/domain";
-import { createFileRoute } from "@tanstack/react-router";
+import type { InvoiceExportPayload, IsoDate } from "@rl-one/domain";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import { DownloadIcon, Loader2Icon } from "lucide-react";
+import { CalculatorIcon, DownloadIcon, Loader2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { downloadInvoiceExport } from "@/components/finance/invoice-export";
+import { PostingTotalsView } from "@/components/finance/posting-totals";
 import { Page, Section } from "@/components/page";
+import { QueryView } from "@/components/query-view";
 import { FormAlert } from "@/components/stock/form-alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,9 +20,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { formatInteger, monthKey, todayIso } from "@/lib/format";
-import { exportInvoiceLinesLookup } from "@/rpc/finance";
+import { date, formatInteger, monthKey, todayIso } from "@/lib/format";
+import { exportInvoiceLinesLookup, postingTotalsAtom } from "@/rpc/finance";
 
 export const Route = createFileRoute("/_staff/finance/export")({ component: ExportPage });
 
@@ -41,14 +44,24 @@ function ExportPage() {
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
 
-  const download = async () => {
+  const canTotal = useAccess().canCall("getPostingTotals");
+  /** The dates the control totals below are of; null until asked for. */
+  const [totalled, setTotalled] = useState<InvoiceExportPayload | null>(null);
+
+  /** What the form asks for, or null with what is wrong now on show. */
+  const asked = (): InvoiceExportPayload | null => {
     setError(null);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
       setError("Enter both dates.");
-      return;
+      return null;
     }
+    return { from: from as IsoDate, to: to as IsoDate, dateUsed };
+  };
+  const download = async () => {
+    const payload = asked();
+    if (!payload) return;
     setBusy(true);
-    const exit = await run({ payload: { from: from as IsoDate, to: to as IsoDate, dateUsed } });
+    const exit = await run({ payload });
     setBusy(false);
     if (Exit.isFailure(exit)) {
       setError(describeExit(exit));
@@ -113,14 +126,49 @@ function ExportPage() {
             in the file.
           </p>
           <FormAlert message={error} />
-          <div>
+          <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={busy || !ready}>
               {busy ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
               Download CSV
             </Button>
+            {canTotal && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!ready}
+                onClick={() => setTotalled(asked())}
+              >
+                <CalculatorIcon />
+                Control totals
+              </Button>
+            )}
           </div>
         </form>
       </Section>
+      {totalled && (
+        <Section
+          title="Control totals"
+          description={`What the file for ${date(totalled.from)} to ${date(totalled.to)}, by ${totalled.dateUsed === "posting" ? "posting" : "invoice"} date, comes to. Check these against QuickBooks after keying it.`}
+        >
+          <QueryView atom={postingTotalsAtom(totalled)}>
+            {(totals) => (
+              <PostingTotalsView
+                totals={totals}
+                accountHeading="Income account"
+                documentLink={(e) => (
+                  <Link
+                    to="/invoices/$invoiceNo"
+                    params={{ invoiceNo: String(e.id) }}
+                    className="underline"
+                  >
+                    {e.documentNo}
+                  </Link>
+                )}
+              />
+            )}
+          </QueryView>
+        </Section>
+      )}
     </Page>
   );
 }

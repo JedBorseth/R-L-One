@@ -164,13 +164,21 @@ export const fullAck = decode({
   ],
   charges: [
     {
+      chargeType: null,
       id: 901,
       description: "Print plates, 2 colours",
       value: 640,
       recurring: false,
       invoiced: false,
     },
-    { id: 902, description: "Cutting die", value: 1150, recurring: false, invoiced: false },
+    {
+      chargeType: null,
+      id: 902,
+      description: "Cutting die",
+      value: 1150,
+      recurring: false,
+      invoiced: false,
+    },
   ],
   documents: [
     { lineNos: [1, 2], reference: "ZZ-SPEC-BERRY-REV-C", url: "", notes: "" },
@@ -219,7 +227,14 @@ export const usdNoPoAck = decode({
     }),
   ],
   charges: [
-    { id: 903, description: "Freight to Bellingham", value: 185, recurring: true, invoiced: false },
+    {
+      chargeType: null,
+      id: 903,
+      description: "Freight to Bellingham",
+      value: 185,
+      recurring: true,
+      invoiced: false,
+    },
   ],
   total: 2732,
 });
@@ -251,6 +266,7 @@ export const pricesHiddenAck = decode({
   ],
   charges: [
     {
+      chargeType: null,
       id: 904,
       description: "Window patch tooling",
       value: null,
@@ -333,7 +349,14 @@ const megaAck = (orderNo: number, n: number, total: number) =>
       }),
     ),
     charges: [
-      { id: 905, description: "Print plates", value: 420, recurring: false, invoiced: false },
+      {
+        chargeType: null,
+        id: 905,
+        description: "Print plates",
+        value: 420,
+        recurring: false,
+        invoiced: false,
+      },
     ],
     total,
   });

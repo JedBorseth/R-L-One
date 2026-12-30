@@ -1,6 +1,6 @@
 ---
 title: Match a supplier invoice
-summary: Allocate a supplier's invoice to the goods received it bills, with split receipts, price differences and charges, then mark it posted.
+summary: Allocate a supplier's invoice to the goods received it bills, with its charges, duty, tax and due date, record a supplier's credit note, check control totals, and mark one or several posted.
 screens: ["/supplier-invoices", "/supplier-invoices/new", "/supplier-invoices/$id"]
 roles: [purchasing, accounts, manager, admin]
 ---
@@ -13,31 +13,69 @@ yet matched is the goods-received-not-invoiced accrual. Nothing is sent to Quick
 ## Where
 
 Purchasing → **Supplier invoices** (needs `costs.view`). **Allocate invoice** needs
-`purchasing.edit` too (Purchasing / Stores, Manager, Admin). **Mark posted** needs
-`invoices.issue` (Accounts, Manager, Admin).
+`purchasing.edit` or `invoicing.edit` too (Accounts, Purchasing / Stores, Manager, Admin), and so do
+**Record credit note**, **Edit** and **Clear**. **Mark posted** needs `invoices.issue` (Accounts,
+Manager, Admin).
 
 ## Steps
 
 1. Click **Allocate invoice**.
-2. Enter the **Supplier code**, **Supplier invoice no.** and **Invoice date** (today to start
-   with), and optionally **Internal ref** and **Due date** (not before the invoice date).
+2. Pick the **Supplier** (search by name or code), and enter the **Supplier invoice no.** and
+   **Invoice date** (today to start with), and optionally an **Internal ref**. The **Due date**
+   fills in from the supplier's payment terms; type another, or clear it for none.
 3. **Receipts not yet invoiced** lists the supplier's receipt lines with something still to
    match (**To match**, **Unit cost**, **PO value**). Tick each receipt the invoice bills.
 4. To bill only part of one, type a **Quantity** (a split). Where the supplier charged a
    different amount, type the **Invoiced value**; the **Variance** shows.
-5. Under **Charges**, **Add charge** for delivery or anything else with no receipt behind it:
-   a description and a value. Amounts can have a thousands comma, like 1,250.50.
-6. Check **Allocate**: Receipts, Charges, **Invoice total** and **Variance from PO prices**.
-   If there is a variance, tick **Accept the difference from the PO prices**.
-7. Click **Allocate invoice**.
+5. **Expense account** on each ticked receipt is what accounting keys the line to. It starts with
+   the PO line's nominal, else the supplier's default nominal; change it if this one differs.
+6. Under **Charges**, **Add charge** for delivery or anything else with no receipt behind it.
+   Pick the **Type of charge** (freight, a tariff, a setup) to fill the description and expense
+   account, or type them, then the value. Amounts can have a thousands comma, like 1,250.50.
+   - Charges already on the supplier's POs (a tariff, freight, ink) are listed first: press **On this
+     invoice** to bill one. A different amount counts as a variance.
+   - **For PO** or **For job** says what a charge is for, and puts it in that job's cost, or shares it
+     between the PO's jobs. When every receipt ticked is on one PO, a new charge starts on it.
+7. **Tax**: the supplier's tax code to start with, at its rate on the goods and charges. Type the
+   amount if the bill says otherwise, or **Add tax** for a second code.
+8. Check **Allocate**: Receipts, Charges, **Before tax**, **Tax**, **Invoice total** and **Variance
+   from PO prices**. If there is a variance, tick **Accept the difference from the PO prices**.
+9. Click **Allocate invoice**.
+
+## Duty and a broker's bill
+
+Enter the broker or carrier as a supplier. Click **Allocate invoice**, pick them, tick no receipts, and
+**Add charge** for the duty and the fee, each **For PO** with the number of the PO the goods came in
+on. The jobs that PO bought for share it by value, and
+[Landed costs](purchasing-reports.md) shows what the goods came to.
+
+## Record a supplier's credit note
+
+1. On **Supplier invoices** click **Record credit note**, or open the invoice it corrects and click it
+   there.
+2. Enter the **Credit note no.** and date as the supplier printed them.
+3. **Waiting for credit from …** lists goods sent back, damaged or over-delivered that the supplier
+   owes a credit for: press **Credited** on each one this note covers. Saving clears it from
+   [Supplier follow-ups](supplier-follow-ups.md).
+4. Under **What is credited** give each line a description and an amount **above 0**, and its expense
+   account. **For PO** or **For job** says what it was for.
+5. Check **Tax credited** and the total, then **Record credit note**.
+
+A credit note counts below zero in every total and file. It doesn't move stock:
+[return the goods](return-goods-to-supplier.md) from their receipt.
 
 ## The invoice's page
 
 Shows the supplier, dates and references, and each line: **GRN**, **Received**, **PO / line**,
-**Advice no.**, **Part**, **Quantity**, **PO value**, **Invoiced**, **Variance**, **Nominal**.
+**Advice no.**, **Part**, **Quantity**, **PO value**, **Invoiced**, **Variance**, **Expense account**. Money in
+another currency says so ("$40.00 USD"). Beside them: **Before tax**, each **Tax** and the **Total**
+to pay; a credit note also names the invoice it corrects.
 
 - **Clear** takes a receipt or charge off the invoice; the receipt goes back on the list
   waiting for an invoice. Clearing the last line removes the invoice.
+- **Edit** corrects the supplier's number, the dates, the internal ref, the notes, the tax and each
+  line's expense account while the invoice is entered. **History** keeps what they were. To change a
+  receipt or a charge's value, **Clear** the line and allocate it again.
 - **Mark posted** once accounting has keyed it, with an optional **Accounting reference**. A
   posted invoice no longer changes.
 - **Documents** keeps the supplier's own invoice (a PDF or a scan), **Comments** what is said about
@@ -46,18 +84,34 @@ Shows the supplier, dates and references, and each line: **GRN**, **Received**, 
 ## The list
 
 To open one invoice, press ⌘K and type its number, your internal ref or a PO it bills (needs
-`costs.view`). Filter by **Supplier code**, **Invoice no.**, **Status** (entered or posted) and **Dated from /
-to**. Columns: **Invoice no.**, **Supplier**, **Date**, **Due**, **Internal ref**, **POs**,
-**Lines**, **Total**, **Variance**, **Status**.
+`costs.view`). Filter by **Supplier**, **Invoice no.**, **Type** (invoices or credit notes),
+**Status** (entered or posted), **Dated from / to** and **Due by**. The line under the filters says how many match and what they come to, in each
+currency. Columns: **Invoice no.**, **Supplier**, **Date**, **Due**, **Internal ref**, **POs**,
+**Lines**, **Before tax**, **Tax**, **Total**, **Variance**, **Status**.
+
+**What is due:** set **Due by** to a day. The list shows what is due by then, soonest first, with the
+total, and says how many have no due date. RL One doesn't know what has been paid.
+
+**Several at once:** tick entered invoices (the box in the heading ticks all that are loaded), then
+**Mark posted** in the bar at the bottom. They share one **Accounting reference**, and it can
+download the CSV of just those. If one of them can't be posted, none is.
+
+**Control totals** says what the invoices the filters match come to: how many, before tax, tax and total
+for each currency, then by day, expense account and tax code. Check them against QuickBooks after
+keying. **Look at these before keying** lists invoices with a line on no account, no tax recorded, no
+exchange rate, or that don't add up.
 
 **Export CSV** downloads every line of the invoices the filters match, for accounting to key or
 import into QuickBooks: invoice number and dates, supplier, currency and exchange rate, GRN, PO
-and line, product, expense account, quantity, PO value and invoiced value. Delivery and other
-charges are rows with **Charge** Y. To hand over only what is new, filter **Status** to entered,
-export, then **Mark posted** each one once it is keyed.
+and line, job, product, expense account, quantity, PO value, invoiced value, and the invoice's tax and
+total to pay. Delivery and other charges are rows with **Charge** Y; a credit note's amounts are below
+zero. To hand over only what is new, filter **Status** to entered,
+export, then tick them and **Mark posted** once they are keyed.
 
 ## Good to know
 
+- An invoice or credit note can't be dated in a [closed accounting
+  period](../despatch-finance/close-a-period.md): RL One says the first date it can have.
 - Allocating more lines to an entered invoice with the same number adds them to it. Case and
   spaces in the number don't matter ("inv-77" is INV-77). Once you stop typing in the **Supplier
   invoice no.** box, the page says if that invoice is already entered, so a re-keyed invoice is caught.
@@ -76,9 +130,11 @@ export, then **Mark posted** each one once it is keyed.
 ## Coming from the old system
 
 Replaces Allocate PO Invoice (`PCKt017`, with `PCKt017d` charges and `PCKt017s` splits). The
-supplier's invoice number is recorded only here, not typed on the order book.
+supplier's invoice number is recorded only here, not typed on the order book. Expense accounts on
+board and charges, due dates from terms, tax, credit notes, control totals and **Edit** are new.
 
 ## Related
 
+- [Code tables](../general/code-tables.md) (Supplier charges)
 - [PO order book](po-order-book.md)
 - [Delivery and finance area](../despatch-finance/README.md)

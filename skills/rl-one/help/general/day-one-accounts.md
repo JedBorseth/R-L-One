@@ -1,6 +1,6 @@
 ---
 title: "Day one: Accounts"
-summary: For accounts staff, what your dashboard shows and the things you'll do most (issue and post invoices, credit notes, supplier invoices, periods and credit overrides).
+summary: For accounts staff, what your dashboard shows and the things you'll do most (issue and post invoices, credit notes, supplier invoices, sales tax, periods and credit overrides).
 screens: []
 roles: [accounts]
 ---
@@ -8,7 +8,7 @@ roles: [accounts]
 # Day one: Accounts
 
 With **Accounts** you create manual invoices, issue and post invoices, raise credit notes and
-voids, amend issued invoices (with a reason), keep the accounting calendar and close periods,
+voids, match suppliers' invoices to goods received, amend issued invoices (with a reason), keep the accounting calendar and close periods,
 and give credit overrides for accounts on stop. You see prices and costs and view every other
 area.
 
@@ -29,16 +29,21 @@ The **Accounts** dashboard: "Invoices to issue and post, the period you're in an
 3. **Export invoice details** for accounting ([Invoice export](../despatch-finance/invoice-export.md)).
 4. **Credit notes and voids**, including for customer returns
    ([Credit a return](../despatch-finance/credit-a-return.md)).
-5. **Match supplier invoices** to POs and post them
-   ([Match a supplier invoice](../purchasing-stock/match-a-supplier-invoice.md)).
+5. **Match supplier invoices to the goods received**, with their tax, and record suppliers' credit
+   notes. Then see what is due, check the **Control totals**, export the lines and mark one or several
+   posted ([Supplier invoices](../purchasing-stock/match-a-supplier-invoice.md)). Purchasing / Stores
+   can match them too.
 6. **Credit overrides** for customers on stop
    ([Credit overrides](../despatch-finance/credit-overrides.md)).
-7. **Close the period** ([Accounting periods](../despatch-finance/accounting-periods.md)).
+7. **GST and PST for the return**, charged and paid ([Sales tax](../despatch-finance/sales-tax.md)).
+8. **Close the period** ([Close a period](../despatch-finance/close-a-period.md)).
 
 ## Good to know
 
 - Company details printed on invoices (address, tax registrations, how to pay) are on
   [Company details](company-details.md); only an Admin changes them.
+- You keep three [code tables](code-tables.md): Income accounts (and which account each style goes
+  to), Charge items and Supplier charges.
 - Tax rates are tax codes on [Code tables](code-tables.md).
 
 ## Related

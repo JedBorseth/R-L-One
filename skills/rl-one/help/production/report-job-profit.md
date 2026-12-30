@@ -29,8 +29,9 @@ costs alone.
 - **Sold**: what shipped. While the order line still has some to ship, what was ordered.
 - **Sales**: Sold at the line's price.
 - **Quoted cost**: Sold at the cost the item was quoted at when the line was ordered or last amended.
-- **Material**, **Labour**, **Outwork**, and **Actual cost**, the three together: the same figures as
-  the job's **Cost so far**.
+- **Material**, **Labour**, **Outwork**, **Landed charges** (its share of the freight, duty, tariff and
+  other supplier charges on what was bought for it), and **Actual cost**, the four together: the same
+  figures as the job's **Cost so far**.
 - **Gross profit**: Sales less Actual cost. **Margin** is that as a share of Sales, and **Quoted
   margin** the share the quote expected.
 

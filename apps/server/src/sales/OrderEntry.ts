@@ -31,6 +31,7 @@ import { BoughtInPurchasing } from "../queues/BoughtInPurchasing.ts";
 import { QueueRepo } from "../queues/QueueRepo.ts";
 import { HOUSE_SPEC } from "../shared/houseAccount.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
+import { References } from "../shared/References.ts";
 import { CallOffRepo } from "./CallOffRepo.ts";
 import { amountIn, HOME, orderCurrency, type SaleCurrency, saleCurrencyFor } from "./currency.ts";
 import { lastOrderOf } from "./lastOrder.ts";
@@ -132,6 +133,7 @@ export class OrderEntry extends Context.Service<
       const decisions = yield* BoardDecisions;
       const queues = yield* QueueRepo;
       const boughtIn = yield* BoughtInPurchasing;
+      const references = yield* References;
 
       /**
        * What an entered line is priced in: its saved order's currency and rate, else what a
@@ -463,11 +465,19 @@ export class OrderEntry extends Context.Service<
           placed.push(lineId);
         }
         for (const charge of charges) {
+          yield* references
+            .check("chargeType", "charge_type", charge.chargeType)
+            .pipe(
+              Effect.mapError(
+                (e) => new ValidationFailed({ message: `"${e.value}" is not a known charge item` }),
+              ),
+            );
           yield* sql`
             INSERT INTO sales_order_charges ${sql.insert({
               order_no: order.orderNo,
               description: charge.description,
               value: charge.value,
+              charge_type: charge.chargeType ?? null,
               recurring: charge.recurring ?? false,
             })}
           `.pipe(Effect.orDie);

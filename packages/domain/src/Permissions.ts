@@ -198,7 +198,7 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
   accounts: {
     label: "Accounts",
     description:
-      "Invoicing, credit notes, posting, amending issued invoices, period end and credit overrides. Sees prices and costs.",
+      "Invoicing, credit notes, matching supplier invoices, posting, amending issued invoices, period end and credit overrides. Sees prices and costs.",
     permissions: [
       ...views,
       "invoicing.edit",

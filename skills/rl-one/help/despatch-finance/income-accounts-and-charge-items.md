@@ -1,6 +1,6 @@
 ---
 title: Income accounts and charge items
-summary: Set up the accounts invoice lines are charged to, and the charge items (admin fee, tariff charge) a manual invoice line can bill.
+summary: Set up the accounts invoice lines are charged to, which income, stock and cost accounts each style or item goes to, and the charge items (admin fee, tariff charge) an invoice or order can bill.
 screens: ["/setup/codes"]
 roles: [accounts, manager, admin]
 ---
@@ -23,9 +23,31 @@ code tables stay with Manager and Admin.
 1. Pick **Income accounts** in **Code table**.
 2. **Code**: the account's number or short name as QuickBooks has it (1–20 letters, digits,
    spaces and `_ . / -`). **Description**: what it is ("Product sales").
-3. Tick **Default income account** for the one goods lines go to. The first account you add
+3. Tick **Default income account** for the one lines go to when nothing below says otherwise. The first account you add
    becomes the default; ticking another moves it there.
 4. **Save**.
+
+## Say what goes to each account
+
+Below the accounts, **What goes to each account** lists every live style, then **Items with no style
+(bought-in goods)**, **Pallets charged**, **Charges on an order** and **Freight**. Pick an account
+beside each one that shouldn't go to the default; it saves as you pick. New invoice lines get it by
+themselves. Lines already on invoices keep the account they have.
+
+- A style is one row whatever its flute.
+- Pick **The default (…)** to take a style's account off again.
+- An account you retire stays shown, with a note: its lines go to the default until you pick another.
+- **Stock account** and **Cost of sales account** are the other two accounts of what is stocked, typed
+  as your books have them; they save when you leave the box. **Board in stock**, **Rolls in stock** and
+  **Other supplies in stock** have those two only.
+  [Inventory value](../purchasing-stock/valuation-and-minimums.md) is totalled by stock account.
+
+## Items with their own accounts
+
+Under that, **Items with their own accounts** lists the items that don't follow their style. One in
+amber isn't the account its style has: check which is right. **Add item** picks an item and its
+accounts, and a row opens to change them. An account left empty follows the style; with all three empty
+the item comes off the list. Loading stock from the accounting system can fill this list.
 
 ## Add a charge item
 
@@ -41,9 +63,10 @@ code tables stay with Manager and Admin.
 - On a [manual invoice](raise-a-manual-invoice.md), the line's **Part or charge** picker lists
   the charge items first, then the customer's parts, then the stock items. Picking a charge item
   fills the description, price, per, tax and **Account**; you can still change any of them.
-- Which account a line gets: on a manual invoice, the one on the line; on a shipment invoice
-  (goods, order charges and freight), the default; on a credit note, the account of the line it
-  credits. Invoices raised before you set up accounts have none.
+- Which account a line gets: the one picked on a manual invoice's line; on a credit note, the account
+  of the line it credits; the item's own; the charge item's, for an order's charge; otherwise the one set under **What goes to each account**, else the
+  default. A manual invoice line for a part or an order says **As set for this item** until you pick
+  another. Invoices raised before you set up accounts have none.
 - The account shows on the [invoice page](invoice-page.md), the invoice sheet and in the
   [invoice export](invoice-export.md) file (**Income Account**, **Income Account Name**). It is
   never printed on the customer's invoice.
@@ -53,8 +76,8 @@ code tables stay with Manager and Admin.
 - Retire an account or charge item rather than delete it: invoices keep it, new lines can't
   pick it. Retiring the default account makes the next account (by sort order) the default.
 - RL One doesn't post to QuickBooks yet: the account is for you to read when keying invoices in.
-- Charges typed on a sales order (plates, dies) are not charge items, so they go to the default
-  account.
+- A [charge on a sales order](../sales/order-charges.md) can be a charge item too, and goes to its
+  account. One left as **Other charge** goes to the account set for **Charges on an order**.
 
 ## Coming from the old system
 

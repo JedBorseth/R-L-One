@@ -1,6 +1,6 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { PurchaseInvoice, PurchaseInvoiceLine } from "@rl-one/domain";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { BookCheckIcon, Loader2Icon, XIcon } from "lucide-react";
 import { useId, useState } from "react";
@@ -8,9 +8,17 @@ import { toast } from "sonner";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
-import { GoodsReceiptLink, PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import {
+  GoodsReceiptLink,
+  JobLink,
+  PartLink,
+  PurchaseOrderLink,
+  SupplierLink,
+} from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
+import { EditSupplierInvoiceAction } from "@/components/purchasing/edit-supplier-invoice";
+import { RecordSupplierCreditAction } from "@/components/purchasing/supplier-credit";
 import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -27,7 +35,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { date, dateTime, money, qty, text } from "@/lib/format";
+import { date, dateTime, formatMoneyIn, qty, text } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { purchasingKey } from "@/rpc/purchasing";
 import {
@@ -41,24 +49,31 @@ export const Route = createFileRoute("/_staff/supplier-invoices/$id")({
   component: SupplierInvoicePage,
 });
 
-const lineColumns: ReadonlyArray<Column<PurchaseInvoiceLine>> = [
+/** The lines, their money in the invoice's currency. */
+const lineColumns = (
+  currencyCode: string,
+  isCredit: boolean,
+): ReadonlyArray<Column<PurchaseInvoiceLine>> => [
   {
     header: "GRN",
-    cell: (l) => (l.grnNo === null ? "Charge" : <GoodsReceiptLink grnNo={l.grnNo} />),
+    cell: (l) =>
+      l.grnNo === null ? isCredit ? "Credit" : "Charge" : <GoodsReceiptLink grnNo={l.grnNo} />,
     sort: (l) => l.grnNo,
   },
   { header: "Received", cell: (l) => date(l.receivedOn), sort: (l) => l.receivedOn },
   {
     header: "PO / line",
     cell: (l) =>
-      l.poNo === null ? (
+      l.worksOrderNo !== null ? (
+        <JobLink woNo={l.worksOrderNo}>Job {l.worksOrderNo}</JobLink>
+      ) : l.poNo === null ? (
         "—"
       ) : (
         <PurchaseOrderLink poNo={l.poNo}>
-          {l.poNo}/{l.lineNo}
+          {l.lineNo === null ? l.poNo : `${l.poNo}/${l.lineNo}`}
         </PurchaseOrderLink>
       ),
-    sort: (l) => (l.poNo === null ? null : `${l.poNo}/${l.lineNo}`),
+    sort: (l) => (l.poNo === null ? null : `${l.poNo}/${l.lineNo ?? ""}`),
   },
   {
     header: "Advice no.",
@@ -89,18 +104,31 @@ const lineColumns: ReadonlyArray<Column<PurchaseInvoiceLine>> = [
   },
   {
     header: "PO value",
-    cell: (l) => (l.grnLineId === null ? "" : money(l.receiptValue)),
+    cell: (l) =>
+      l.grnLineId === null && l.poChargeId === null
+        ? ""
+        : formatMoneyIn(l.receiptValue, currencyCode),
     numeric: true,
-    sort: (l) => (l.grnLineId === null ? null : l.receiptValue),
+    sort: (l) => (l.grnLineId === null && l.poChargeId === null ? null : l.receiptValue),
   },
-  { header: "Invoiced", cell: (l) => money(l.value), numeric: true, sort: (l) => l.value },
+  {
+    header: "Invoiced",
+    cell: (l) => formatMoneyIn(l.value, currencyCode),
+    numeric: true,
+    sort: (l) => l.value,
+  },
   {
     header: "Variance",
-    cell: (l) => (Math.abs(l.variance) >= 0.005 ? money(l.variance) : ""),
+    cell: (l) => (Math.abs(l.variance) >= 0.005 ? formatMoneyIn(l.variance, currencyCode) : ""),
     numeric: true,
     sort: (l) => l.variance,
   },
-  { header: "Nominal", priority: 2, cell: (l) => l.nominal || "—", sort: (l) => l.nominal },
+  {
+    header: "Expense account",
+    priority: 1,
+    cell: (l) => l.nominal || "—",
+    sort: (l) => l.nominal,
+  },
 ];
 
 /** Clears a receipt or charge off an entered invoice ("Clear Receipt From Allocation List?"). */
@@ -239,7 +267,9 @@ function MarkPostedAction({ invoice }: { readonly invoice: PurchaseInvoice }) {
 function SupplierInvoicePage() {
   const access = useAccess();
   const canClear = access.canCall("removePurchaseInvoiceLine");
+  const canEdit = access.canCall("updatePurchaseInvoice");
   const canPost = access.canCall("markPurchaseInvoicesPosted");
+  const canCredit = access.canCall("recordSupplierCredit");
   const { id } = Route.useParams();
   const number = Number(id);
   if (!Number.isInteger(number) || number <= 0) {
@@ -256,15 +286,23 @@ function SupplierInvoicePage() {
     >
       {(invoice) => {
         const entered = invoice.status === "entered";
+        const isCredit = invoice.type === "credit_note";
+        const columns = lineColumns(invoice.currencyCode, isCredit);
         return (
           <Page
-            title={`Supplier invoice ${invoice.invoiceNo}`}
+            title={`Supplier ${isCredit ? "credit note" : "invoice"} ${invoice.invoiceNo}`}
             description={
               entered
-                ? "Matched to the receipts below. Mark it posted once accounting has keyed it."
+                ? `${isCredit ? "Counts below zero in every total." : "Matched to the receipts below."} Mark it posted once accounting has keyed it.`
                 : `Posted ${dateTime(invoice.postedAt)}${invoice.postedByName ? ` by ${invoice.postedByName}` : ""}${invoice.postingRef ? `, reference ${invoice.postingRef}` : ""}. It no longer changes.`
             }
-            actions={entered && canPost ? <MarkPostedAction invoice={invoice} /> : null}
+            actions={
+              <>
+                {canCredit && !isCredit && <RecordSupplierCreditAction invoice={invoice} />}
+                {entered && canEdit && <EditSupplierInvoiceAction invoice={invoice} />}
+                {entered && canPost && <MarkPostedAction invoice={invoice} />}
+              </>
+            }
           >
             <RecordTabs
               kind="supplierInvoice"
@@ -275,22 +313,53 @@ function SupplierInvoicePage() {
                   label: "Details",
                   content: (
                     <>
-                      <Section title="Invoice">
+                      <Section title={isCredit ? "Credit note" : "Invoice"}>
                         <DetailList
                           items={[
                             ["Supplier", <SupplierLink code={invoice.supplierCode} />],
                             ["Supplier name", invoice.supplierName],
-                            ["Invoice date", date(invoice.invoiceDate)],
+                            ...(invoice.creditedInvoiceId === null
+                              ? []
+                              : ([
+                                  [
+                                    "Corrects invoice",
+                                    <Link
+                                      to="/supplier-invoices/$id"
+                                      params={{ id: String(invoice.creditedInvoiceId) }}
+                                      className="underline"
+                                    >
+                                      {invoice.creditedInvoiceNo}
+                                    </Link>,
+                                  ],
+                                ] as const)),
+                            [
+                              isCredit ? "Credit note date" : "Invoice date",
+                              date(invoice.invoiceDate),
+                            ],
                             ["Due date", date(invoice.dueDate)],
                             ["Internal ref", text(invoice.internalRef)],
                             ["Status", <StatusBadge status={invoice.status} />],
-                            ["Total", `${money(invoice.total)} ${invoice.currencyCode}`],
-                            ["Charges", money(invoice.charges)],
-                            ["Variance from PO prices", money(invoice.variance)],
+                            ["Before tax", formatMoneyIn(invoice.total, invoice.currencyCode)],
+                            ...(invoice.taxes.length === 0
+                              ? ([["Tax", "None recorded"]] as const)
+                              : invoice.taxes.map(
+                                  (t) =>
+                                    [
+                                      `Tax, ${t.taxCodeName || t.taxCode}`,
+                                      formatMoneyIn(t.value, invoice.currencyCode),
+                                    ] as const,
+                                )),
+                            ["Total", formatMoneyIn(invoice.payable, invoice.currencyCode)],
+                            ["Charges", formatMoneyIn(invoice.charges, invoice.currencyCode)],
+                            [
+                              "Variance from PO prices",
+                              formatMoneyIn(invoice.variance, invoice.currencyCode),
+                            ],
                             [
                               "Entered",
                               `${dateTime(invoice.createdAt)}${invoice.createdByName ? ` by ${invoice.createdByName}` : ""}`,
                             ],
+                            ["Notes", text(invoice.notes)],
                           ]}
                         />
                       </Section>
@@ -300,13 +369,13 @@ function SupplierInvoicePage() {
                           columns={
                             entered && canClear
                               ? [
-                                  ...lineColumns,
+                                  ...columns,
                                   {
                                     header: <span className="sr-only">Actions</span>,
                                     cell: (l) => <ClearLineAction invoice={invoice} line={l} />,
                                   },
                                 ]
-                              : lineColumns
+                              : columns
                           }
                           rowKey={(l) => l.id}
                           empty="No lines."

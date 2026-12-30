@@ -296,6 +296,7 @@ export const loadSeed = Effect.gen(function* () {
       taxCode: "HST13",
       isOutworker: supplier.isOutworker ?? false,
       buyerCode: board ? "BRDBUY" : "GENBUY",
+      paymentTerms: board ? "Net 30" : "Net 45",
       defaultNominal: board ? "5000" : supplier.isOutworker ? "5200" : "5300",
       notes: supplier.notes,
     });

@@ -125,6 +125,7 @@ export const purchaseFollowUpsAtom = (filter: {
 export const clearPurchaseFollowUpAtom = RlOneClient.mutation("clearPurchaseFollowUp");
 
 export const updatePurchaseOrderAtom = RlOneClient.mutation("updatePurchaseOrder");
+export const setPurchaseOrderChargesAtom = RlOneClient.mutation("setPurchaseOrderCharges");
 export const addPurchaseOrderLineAtom = RlOneClient.mutation("addPurchaseOrderLine");
 export const updatePurchaseOrderLineAtom = RlOneClient.mutation("updatePurchaseOrderLine");
 export const completePurchaseOrderLineAtom = RlOneClient.mutation("completePurchaseOrderLine");

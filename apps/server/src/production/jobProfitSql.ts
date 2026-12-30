@@ -11,6 +11,10 @@ import { LABOUR_COST } from "./rows.ts";
 export const MATERIAL_COST = `coalesce((SELECT sum(i.quantity * i.unit_cost)
   FROM material_issues i WHERE i.wo_no = w.wo_no), 0)`;
 
+/** Charges on what was bought for job `w` (freight, duty, a tariff): `job_landed_costs`. */
+export const LANDED_COST = `coalesce((SELECT sum(lc.value)
+  FROM job_landed_costs lc WHERE lc.wo_no = w.wo_no), 0)`;
+
 /** What the line sells: what it shipped once it is complete, and what was ordered until then. */
 export const SOLD_QTY = `(CASE WHEN l.status = 'complete' THEN l.despatched_qty
                               ELSE l.quantity END)`;
@@ -51,9 +55,10 @@ export const SALES_VALUE = `(priced_value(${SOLD_QTY}, l.price, l.price_unit_cod
  */
 export const QUOTED_COST = `(nullif(l.cost_price, 0) * ${SOLD_QTY})`;
 
-/** Material, labour and outwork, as the job's page adds them up, of all the line's jobs. */
+/** Material, labour, outwork and landed charges, as the job's page adds them up, of all the line's jobs. */
 const ACTUAL_COST = `(round(${withSplits(MATERIAL_COST)}, 2) + round(${withSplits(LABOUR_COST)}, 2)
-                      + round(${withSplits(OUTWORK_COST)}, 2))`;
+                      + round(${withSplits(OUTWORK_COST)}, 2)
+                      + round(${withSplits(LANDED_COST)}, 2))`;
 
 /** The job's `JobMargin`; null for one with no sale of its own. */
 export const JOB_MARGIN_JSON = `(CASE WHEN ${IS_SOLD} THEN json_build_object(

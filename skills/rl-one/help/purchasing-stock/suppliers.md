@@ -52,7 +52,7 @@ A tab with something in it is tinted and shows how many; see
 [A record's tabs](../general/record-tabs.md).
 
 The **Details** panel on the right lists phone, fax, email, **PO email**, currency, tax code,
-**Buyer**, **Home or import**, **Default nominal**, main contact, and **Board orders**: the
+**Buyer**, **Home or import**, **Default nominal**, **Payment terms**, main contact, and **Board orders**: the
 board minimum in MSF, the small-order premium under it (when known), and the shipping tolerance
 (for example "5 MSF minimum, ships ±10%"), with its board lead time and "price breaks on the
 whole order" when set; and **Stock sheet cover**: the weeks of usage stock sheet orders aim for

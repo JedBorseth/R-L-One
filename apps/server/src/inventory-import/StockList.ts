@@ -45,6 +45,18 @@ export const StockListItem = Schema.Struct({
   quantity: NotNegative,
   /** Cost of one unit; null when the list has none. */
   unitCost: Schema.NullOr(NotNegative),
+  /**
+   * The accounts the accounting system has the item on, kept as the item's own
+   * (`item_accounts`). Left out: nothing is known of them, and what RL One has stays.
+   */
+  accounts: Schema.optionalKey(
+    Schema.Struct({
+      asset: Schema.optionalKey(Schema.String),
+      /** Kept only when it is an income account code in RL One. */
+      revenue: Schema.optionalKey(Schema.String),
+      cost: Schema.optionalKey(Schema.String),
+    }),
+  ),
   target: StockTarget,
 });
 export type StockListItem = typeof StockListItem.Type;

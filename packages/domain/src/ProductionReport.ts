@@ -297,7 +297,9 @@ export const JobProfitLine = Schema.Struct({
   material: Schema.Number,
   labour: Schema.Number,
   outwork: Schema.Number,
-  /** The three together; null when nothing was recorded on the job. */
+  /** Freight, duty and other supplier charges on what was bought for it. */
+  landed: Schema.Number,
+  /** The four together; null when nothing was recorded on the job. */
   actualCost: Schema.NullOr(Schema.Number),
 });
 export type JobProfitLine = typeof JobProfitLine.Type;

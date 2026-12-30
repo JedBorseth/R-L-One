@@ -24,7 +24,7 @@ import { keys, RlOneClient } from "@/rpc-client";
  * classification's margin range and nominal, a delivery price, a pallet's weight, the default
  * warehouse, a customer location's customer, a cost centre's costing and budgets, an operation's flags, an outside process's
  * expense codes, the CRM task type raised to follow up a quote, a rep's email and phone, the default
- * income account, a charge item's account, price, unit and tax), as the add/change form edits them. Other kinds keep whatever they hold:
+ * income account, a charge item's account, price, unit and tax, a supplier charge's expense account), as the add/change form edits them. Other kinds keep whatever they hold:
  * the form leaves their attributes alone.
  */
 export type AttributeKind =
@@ -41,7 +41,8 @@ export type AttributeKind =
   | "crm_task_type"
   | "rep"
   | "income_account"
-  | "charge_type";
+  | "charge_type"
+  | "supplier_charge";
 
 export const attributeKindOf = (kind: ReferenceCodeKind): AttributeKind | null => {
   switch (kind) {
@@ -58,6 +59,7 @@ export const attributeKindOf = (kind: ReferenceCodeKind): AttributeKind | null =
     case "rep":
     case "income_account":
     case "charge_type":
+    case "supplier_charge":
       return kind;
     case "delivery_code":
     case "zone":
@@ -351,6 +353,11 @@ export function buildAttributes(kind: ReferenceCodeKind, draft: AttributeDraft):
       };
       break;
     }
+    case "supplier_charge": {
+      const nominal = draft.nominal.trim();
+      attributes = nominal ? { nominal } : {};
+      break;
+    }
     case "outside_process": {
       const codes = draft.expenseCodes.map((c) => c.trim()).filter(Boolean);
       attributes = codes.length > 0 ? { expenseCodes: codes } : {};
@@ -437,7 +444,9 @@ export function describeAttributes(
     case "crm_task_type":
       return a.defaultTask === true ? "Initial default task" : "—";
     case "income_account":
-      return a.isDefault === true ? "Default: goods lines are charged here" : "—";
+      return a.isDefault === true
+        ? "Default: lines with no account of their own are charged here"
+        : "—";
     case "charge_type": {
       const parts = [
         ...(a.price !== undefined
@@ -448,6 +457,8 @@ export function describeAttributes(
       ];
       return parts.join(" · ");
     }
+    case "supplier_charge":
+      return a.nominal ? `Expense account ${String(a.nominal)}` : "—";
     case "outside_process":
       return Array.isArray(a.expenseCodes) && a.expenseCodes.length > 0
         ? `Expense ${(a.expenseCodes as ReadonlyArray<unknown>).map(String).join(", ")}`
@@ -585,10 +596,24 @@ export function AttributeFields({
         <FlagField
           id="code-default"
           label="Default income account"
-          hint="Goods lines, and any line with no account of its own, are charged to it. One account is the default; ticking this moves it here."
+          hint="Every line with no account of its own, and none from the list below, is charged to it. One account is the default; ticking this moves it here."
           checked={value.isDefault}
           onChange={(isDefault) => set({ isDefault })}
         />
+      );
+    case "supplier_charge":
+      return (
+        <div className="grid gap-2 sm:w-64">
+          <Label htmlFor="code-nominal">Expense account</Label>
+          <Input
+            id="code-nominal"
+            value={value.nominal}
+            onChange={(e) => set({ nominal: e.target.value })}
+          />
+          <p className="text-muted-foreground text-xs">
+            As accounting keys it. Picking this charge on a supplier invoice fills it in.
+          </p>
+        </div>
       );
     case "charge_type":
       return (

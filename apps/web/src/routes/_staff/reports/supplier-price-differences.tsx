@@ -30,7 +30,8 @@ const groupBy: Record<Grouping, ReportGrouping<PurchaseVariance>> = {
   },
   po: {
     key: (r) => String(r.poNo ?? ""),
-    label: (rows) => (rows[0]!.poNo === null ? "Charges, on no PO" : `PO ${rows[0]!.poNo}`),
+    label: (rows) =>
+      rows[0]!.poNo === null ? "Charges and credits, on no PO" : `PO ${rows[0]!.poNo}`,
   },
   job: {
     key: (r) => String(r.worksOrderNo ?? ""),
@@ -57,13 +58,13 @@ const columns: ReadonlyArray<ReportColumn<PurchaseVariance>> = [
   },
   {
     header: "PO / line",
-    value: (r) => (r.poNo === null ? "" : `${r.poNo}/${r.lineNo}`),
+    value: (r) => (r.poNo === null ? "" : r.lineNo === null ? r.poNo : `${r.poNo}/${r.lineNo}`),
     cell: (r) =>
       r.poNo === null ? (
         "—"
       ) : (
         <PurchaseOrderLink poNo={r.poNo}>
-          {r.poNo}/{r.lineNo}
+          {r.lineNo === null ? r.poNo : `${r.poNo}/${r.lineNo}`}
         </PurchaseOrderLink>
       ),
   },
@@ -76,14 +77,14 @@ const columns: ReadonlyArray<ReportColumn<PurchaseVariance>> = [
   { header: "Description", value: (r) => r.description, className: "max-w-xs truncate" },
   {
     header: "Quantity",
-    value: (r) => (r.kind === "charge" ? "" : r.quantity),
-    cell: (r) => (r.kind === "charge" ? "—" : `${formatNumber(r.quantity)} ${r.unitCode ?? ""}`),
+    value: (r) => (r.kind === "price" ? r.quantity : ""),
+    cell: (r) => (r.kind !== "price" ? "—" : `${formatNumber(r.quantity)} ${r.unitCode ?? ""}`),
     numeric: true,
   },
   {
     header: "At PO price",
     value: (r) => r.poValue,
-    cell: (r) => (r.kind === "charge" ? "—" : formatMoney(r.poValue)),
+    cell: (r) => (r.kind === "price" || r.poValue !== 0 ? formatMoney(r.poValue) : "—"),
     numeric: true,
   },
   {
@@ -122,7 +123,7 @@ function SupplierPriceDifferencesPage() {
   return (
     <OrderReportPage
       title="Supplier price differences"
-      description="Supplier invoice lines billed off the PO price, and charges no PO covers. Stock and job costs stay at the PO price."
+      description="Supplier invoice lines billed off the PO price, charges beside the goods, and credit notes. Stock stays at the PO price; a charge for a PO or a job is in that job's cost."
       filename="supplier-price-differences"
       atom={purchaseVariancesAtom({ supplierCode, invoicedFrom: from, invoicedTo: to })}
       columns={columns}

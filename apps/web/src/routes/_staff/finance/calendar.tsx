@@ -6,7 +6,7 @@ import type {
   AccountYearStructure,
   IsoDate,
 } from "@rl-one/domain";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { CalendarPlusIcon, LockIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
@@ -70,6 +70,11 @@ const periodColumns: ReadonlyArray<Column<AccountingPeriod>> = [
   },
   { header: "Issued, not posted", cell: (p) => formatInteger(p.unposted), numeric: true },
   {
+    header: "Supplier invoices, not posted",
+    cell: (p) => formatInteger(p.supplierUnposted),
+    numeric: true,
+  },
+  {
     header: "Closed",
     cell: (p) =>
       p.closedAt === null
@@ -95,6 +100,11 @@ function CalendarPage() {
   );
 }
 
+type Closing = Pick<
+  AccountingCalendar,
+  "current" | "next" | "pendingInCurrent" | "supplierUnpostedInCurrent"
+>;
+
 type Editing =
   | { readonly mode: "create" }
   | { readonly mode: "edit"; readonly year: AccountingYear };
@@ -104,7 +114,7 @@ function CalendarView({ calendar }: { readonly calendar: AccountingCalendar }) {
   const [editing, setEditing] = useState<Editing | null>(null);
   // The period (and the one after it) as they were when Close was pressed: if a colleague
   // closes it meanwhile, confirming is refused instead of closing the next one too.
-  const [closing, setClosing] = useState<Pick<AccountingCalendar, "current" | "next"> | null>(null);
+  const [closing, setClosing] = useState<Closing | null>(null);
   const [adding, setAdding] = useState(false);
   const createNext = useAtomSet(createNextAccountingYearMutation, { mode: "promiseExit" });
   const current = calendar.current;
@@ -145,10 +155,7 @@ function CalendarView({ calendar }: { readonly calendar: AccountingCalendar }) {
               </Button>
             )}
             {canCall("closeAccountingPeriod") && current && (
-              <Button
-                onClick={() => setClosing({ current, next: calendar.next })}
-                disabled={calendar.next === null}
-              >
+              <Button onClick={() => setClosing(calendar)} disabled={calendar.next === null}>
                 <LockIcon />
                 Close period {periodLabel(current.yearNo, current.periodNo)}
               </Button>
@@ -164,12 +171,11 @@ function CalendarView({ calendar }: { readonly calendar: AccountingCalendar }) {
               {date(current.startsOn)} to {date(current.endsOn)}
             </p>
             <p className="text-muted-foreground">
-              {formatInteger(current.unposted)} issued and not posted in it;{" "}
-              {formatInteger(calendar.pendingInCurrent)} pending invoices dated up to its last day.
               {calendar.next
-                ? ` Period end moves on to ${periodLabel(calendar.next.yearNo, calendar.next.periodNo)}.`
-                : " It is the last period in the calendar: create next year before closing it."}
+                ? `Period end moves on to ${periodLabel(calendar.next.yearNo, calendar.next.periodNo)}.`
+                : "It is the last period in the calendar: create next year before closing it."}
             </p>
+            <MonthEndList calendar={calendar} period={current} />
           </div>
         ) : (
           <p className="text-muted-foreground text-sm">
@@ -215,6 +221,8 @@ function CalendarView({ calendar }: { readonly calendar: AccountingCalendar }) {
         <ClosePeriodDialog
           period={closing.current}
           next={closing.next}
+          pending={closing.pendingInCurrent}
+          supplierUnposted={closing.supplierUnpostedInCurrent}
           onClose={() => setClosing(null)}
         />
       )}
@@ -222,13 +230,75 @@ function CalendarView({ calendar }: { readonly calendar: AccountingCalendar }) {
   );
 }
 
+/** What to finish before period end, each with where it is done. */
+function MonthEndList({
+  calendar,
+  period,
+}: {
+  readonly calendar: AccountingCalendar;
+  readonly period: AccountingPeriod;
+}) {
+  const { canCall } = useAccess();
+  const link = "font-medium underline underline-offset-2";
+  return (
+    <div className="mt-3 grid gap-1.5" data-testid="month-end-list">
+      <h3 className="font-medium">Before closing it</h3>
+      <ul className="grid list-disc gap-1 pl-5">
+        <li>
+          <Link to="/invoices" search={{ view: "issue" }} className={link}>
+            {counted(calendar.pendingInCurrent, "pending sales invoice")}
+          </Link>{" "}
+          dated up to {date(period.endsOn)}: issue {calendar.pendingInCurrent === 1 ? "it" : "them"}{" "}
+          first, or {calendar.pendingInCurrent === 1 ? "it goes" : "they go"} into the next period.
+        </li>
+        <li>
+          <Link to="/invoices" search={{ view: "post" }} className={link}>
+            {counted(period.unposted, "issued invoice")}
+          </Link>{" "}
+          in the period not marked posted.
+        </li>
+        {canCall("listPurchaseInvoices") && (
+          <li>
+            <Link
+              to="/supplier-invoices"
+              search={{ status: "entered", to: period.endsOn }}
+              className={link}
+            >
+              {counted(calendar.supplierUnpostedInCurrent, "supplier invoice")}
+            </Link>{" "}
+            dated up to {date(period.endsOn)} not marked posted.
+          </li>
+        )}
+        {canCall("listUnallocatedReceipts") && (
+          <li>
+            <Link
+              to="/reports/unallocated-purchase-receipts"
+              search={{ asOf: period.endsOn }}
+              className={link}
+            >
+              Goods received and not invoiced
+            </Link>{" "}
+            at {date(period.endsOn)}, to accrue.
+          </li>
+        )}
+      </ul>
+    </div>
+  );
+}
+
+const counted = (n: number, one: string) => `${formatInteger(n)} ${one}${n === 1 ? "" : "s"}`;
+
 function ClosePeriodDialog({
   period,
   next,
+  pending,
+  supplierUnposted,
   onClose,
 }: {
   readonly period: AccountingPeriod;
   readonly next: AccountingPeriod | null;
+  readonly pending: number;
+  readonly supplierUnposted: number;
   readonly onClose: () => void;
 }) {
   const close = useAtomSet(closeAccountingPeriodMutation, { mode: "promiseExit" });
@@ -243,8 +313,23 @@ function ClosePeriodDialog({
           Are you sure you wish to close the current period? Invoices issued from now on go into{" "}
           {next ? periodLabel(next.yearNo, next.periodNo) : "the next period"}. This cannot be
           undone.
+          {pending > 0 && (
+            <strong
+              className="text-warning-ink mt-2 block font-medium"
+              data-testid="pending-warning"
+            >
+              {counted(pending, "sales invoice")} dated up to {date(period.endsOn)}{" "}
+              {pending === 1 ? "is" : "are"} still pending. Close now and{" "}
+              {pending === 1 ? "it goes" : "they go"} into{" "}
+              {next ? periodLabel(next.yearNo, next.periodNo) : "the next period"} when issued: to
+              keep {pending === 1 ? "it" : "them"} in this one, cancel and issue{" "}
+              {pending === 1 ? "it" : "them"} first.
+            </strong>
+          )}
           {period.unposted > 0 &&
             ` ${formatInteger(period.unposted)} invoices issued in it are not posted yet; they keep this period.`}
+          {supplierUnposted > 0 &&
+            ` ${counted(supplierUnposted, "supplier invoice")} dated in it or before ${supplierUnposted === 1 ? "is" : "are"} not posted yet.`}
           {period.endsOn > todayIso() && ` The period runs until ${date(period.endsOn)}.`}
         </>
       }

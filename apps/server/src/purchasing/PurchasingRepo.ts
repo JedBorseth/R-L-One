@@ -34,6 +34,8 @@ import {
   PurchaseOrder,
   PurchaseOrderBookLine,
   type PurchaseOrderCategory,
+  PurchaseOrderCharge,
+  type PurchaseOrderChargeInput,
   PurchaseOrderLine,
   type PurchaseOrderLineSort,
   type PurchaseOrderLineStatus,
@@ -496,6 +498,7 @@ const decodeJsonReceiptSummaries = decodeJsonRows(GoodsReceiptSummary);
 const decodeReceiptLines = rowsOf(GoodsReceiptLine);
 const decodeFollowUps = rowsOf(PurchaseFollowUp);
 const decodeJsonFollowUps = decodeJsonRows(PurchaseFollowUp);
+const decodeJsonCharges = decodeJsonRows(PurchaseOrderCharge);
 const decodeJsonSends = decodeJsonRows(PurchaseOrderSend);
 const decodeJsonAddress = Schema.decodeUnknownEffect(
   Schema.toCodecJson(Schema.NullOr(PrintedAddress)),
@@ -541,6 +544,11 @@ export class PurchasingRepo extends Context.Service<
     readonly updatePurchaseOrder: (
       input: UpdatePurchaseOrderInput,
     ) => Effect.Effect<PurchaseOrder, NotFound | InvalidState | ValidationFailed>;
+    /** Every charge the PO is to have, in place of what it has. */
+    readonly setPurchaseOrderCharges: (
+      poNo: number,
+      charges: ReadonlyArray<PurchaseOrderChargeInput>,
+    ) => Effect.Effect<PurchaseOrder, NotFound | InvalidState | UnknownReference, CurrentUser>;
     readonly addPurchaseOrderLine: (
       poNo: number,
       line: NewPurchaseOrderLine,
@@ -725,7 +733,9 @@ export class PurchasingRepo extends Context.Service<
                po.created_at AS "createdAt",
                (SELECT u.name FROM auth_user u WHERE u.id = po.created_by) AS "createdByName",
                po.updated_at AS "updatedAt",
-               t.total_value::float8 AS "totalValue", t.line_count AS "lineCount", t.outstanding,
+               (t.total_value + (SELECT coalesce(sum(oc.value), 0) FROM purchase_order_charges oc
+                                 WHERE oc.po_no = po.po_no))::float8 AS "totalValue",
+               t.line_count AS "lineCount", t.outstanding,
                (SELECT count(*)::int FROM purchase_follow_ups f
                 JOIN purchase_order_lines fl ON fl.id = f.po_line_id
                 WHERE fl.po_no = po.po_no AND f.cleared_at IS NULL) AS "openFollowUps",
@@ -881,6 +891,15 @@ export class PurchasingRepo extends Context.Service<
                           ps.files
                    FROM purchase_order_sends ps WHERE ps.po_no = h."poNo"
                  ) x), '[]'::json) AS sends,
+                 coalesce((SELECT json_agg(x ORDER BY x.id) FROM (
+                   SELECT oc.id, oc.charge_type AS "chargeType", oc.description,
+                          oc.value::float8 AS value, oc.nominal, bi.id AS "invoiceId",
+                          bi.invoice_no AS "invoiceNo"
+                   FROM purchase_order_charges oc
+                   LEFT JOIN purchase_invoice_lines bl ON bl.po_charge_id = oc.id
+                   LEFT JOIN purchase_invoices bi ON bi.id = bl.invoice_id
+                   WHERE oc.po_no = h."poNo"
+                 ) x), '[]'::json) AS charges,
                  (SELECT ${sql.literal(SHIP_TO_ADDRESS)}
                   FROM (SELECT 1) one
                   LEFT JOIN sales_orders so ON so.order_no = h."salesOrderNo"
@@ -906,6 +925,7 @@ export class PurchasingRepo extends Context.Service<
             const receipts = yield* decodeJsonReceiptSummaries(row.receipts);
             const followUps = yield* decodeJsonFollowUps(row.followUps);
             const sends = yield* decodeJsonSends(row.sends);
+            const charges = yield* decodeJsonCharges(row.charges);
             const customerDeliveryAddress = yield* decodeJsonAddress(
               row.customerDeliveryAddress,
             ).pipe(Effect.orDie);
@@ -919,6 +939,7 @@ export class PurchasingRepo extends Context.Service<
             return new PurchaseOrder({
               ...header,
               customerDeliveryAddress,
+              charges,
               lines,
               receipts,
               followUps,
@@ -1941,6 +1962,99 @@ export class PurchasingRepo extends Context.Service<
             `.pipe(Effect.orDie);
           }
           return yield* getPurchaseOrder(input.poNo);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      const setPurchaseOrderCharges = Effect.fn("PurchasingRepo.setPurchaseOrderCharges")(
+        function* (poNo: number, charges: ReadonlyArray<PurchaseOrderChargeInput>) {
+          const header = yield* lockHeader(poNo);
+          yield* refuseWhilePrinted(header.poNo, header.printedAt);
+          const refuse = (message: string) =>
+            new InvalidState({ entity: "PurchaseOrder", key: String(poNo), message });
+          if (header.status === "cancelled") {
+            return yield* refuse(`PO ${poNo} is cancelled: it takes no charges`);
+          }
+          // Locked, then read in a later statement: an invoice billing one locks it as well.
+          yield* sql`
+            SELECT id FROM purchase_order_charges WHERE po_no = ${poNo} ORDER BY id FOR UPDATE
+          `.pipe(Effect.orDie);
+          const had = (yield* getPurchaseOrder(poNo)).charges;
+          const kept = charges.map((charge) => had.find((c) => c.id === charge.id));
+          const missing = charges.find((c, i) => c.id !== undefined && !kept[i]);
+          if (missing) {
+            return yield* new NotFound({ entity: "PurchaseOrderCharge", key: String(missing.id) });
+          }
+          for (const old of had) {
+            if (old.invoiceNo === null) continue;
+            const now = charges.find((c) => c.id === old.id);
+            if (
+              !now ||
+              now.description.trim() !== old.description ||
+              Math.abs(now.value - (old.value ?? 0)) >= 0.005 ||
+              (now.chargeType ?? null) !== old.chargeType
+            ) {
+              return yield* refuse(
+                `"${old.description}" is on supplier invoice ${old.invoiceNo}: take it off the invoice before changing it`,
+              );
+            }
+          }
+          const [supplier] = yield* sql`
+            SELECT default_nominal AS value FROM suppliers WHERE code = ${header.supplierCode}
+          `.pipe(
+            Effect.flatMap(
+              Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ value: Schema.String }))),
+            ),
+            Effect.orDie,
+          );
+          const typeNominals = yield* sql`
+            SELECT code, coalesce(attributes ->> 'nominal', '') AS nominal
+            FROM reference_codes WHERE kind = 'supplier_charge'
+          `.pipe(
+            Effect.flatMap(
+              Schema.decodeUnknownEffect(
+                Schema.Array(Schema.Struct({ code: Schema.String, nominal: Schema.String })),
+              ),
+            ),
+            Effect.orDie,
+          );
+          const stay = new Set(charges.flatMap((c) => c.id ?? []));
+          const gone = had.filter((c) => !stay.has(c.id)).map((c) => c.id);
+          if (gone.length > 0) {
+            yield* sql`DELETE FROM purchase_order_charges WHERE id IN ${sql.in(gone)}`.pipe(
+              Effect.orDie,
+            );
+          }
+          for (const [i, charge] of charges.entries()) {
+            const old = kept[i];
+            const chargeType = charge.chargeType ?? null;
+            // One it has already may be a charge retired since.
+            if (chargeType !== (old?.chargeType ?? null)) {
+              yield* references.check("chargeType", "supplier_charge", chargeType);
+            }
+            const nominal =
+              charge.nominal?.trim() ??
+              // Its own while it is the same kind of charge; another kind brings another account.
+              (old?.chargeType === chargeType ? old.nominal : undefined) ??
+              (typeNominals.find((t) => t.code === chargeType)?.nominal || supplier!.value);
+            const row = {
+              charge_type: chargeType,
+              description: charge.description.trim(),
+              value: qty(charge.value),
+              nominal,
+            };
+            yield* (
+              old
+                ? sql`UPDATE purchase_order_charges SET ${sql.update(row)} WHERE id = ${old.id}`
+                : sql`INSERT INTO purchase_order_charges
+                    ${sql.insert({ ...row, po_no: poNo, created_by: yield* actorId })}`
+            ).pipe(Effect.orDie);
+          }
+          yield* sql`UPDATE purchase_orders SET updated_at = now() WHERE po_no = ${poNo}`.pipe(
+            Effect.orDie,
+          );
+          return yield* getPurchaseOrder(poNo).pipe(Effect.orDie);
         },
         sql.withTransaction,
         Effect.catchTag("SqlError", Effect.die),
@@ -3150,6 +3264,7 @@ export class PurchasingRepo extends Context.Service<
       );
 
       return PurchasingRepo.of({
+        setPurchaseOrderCharges,
         listToPrint,
         listBoardOrdersToPrint,
         markPrinted,

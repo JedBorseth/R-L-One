@@ -1928,6 +1928,7 @@
         "getPurchaseOrder",
         "createPurchaseOrder",
         "updatePurchaseOrder",
+        "setPurchaseOrderCharges",
         "addPurchaseOrderLine",
         "updatePurchaseOrderLine",
         "completePurchaseOrderLine",
@@ -2280,6 +2281,7 @@
         "getPurchaseOrder",
         "createPurchaseOrder",
         "updatePurchaseOrder",
+        "setPurchaseOrderCharges",
         "addPurchaseOrderLine",
         "updatePurchaseOrderLine",
         "completePurchaseOrderLine",
@@ -2334,6 +2336,7 @@
         "getPurchaseOrder",
         "createPurchaseOrder",
         "updatePurchaseOrder",
+        "setPurchaseOrderCharges",
         "addPurchaseOrderLine",
         "updatePurchaseOrderLine",
         "completePurchaseOrderLine",
@@ -2365,6 +2368,7 @@
         "getPurchaseOrder",
         "createPurchaseOrder",
         "updatePurchaseOrder",
+        "setPurchaseOrderCharges",
         "addPurchaseOrderLine",
         "updatePurchaseOrderLine",
         "completePurchaseOrderLine",
@@ -2535,28 +2539,34 @@
         "exportPurchaseInvoiceLines",
         "getPurchaseInvoice",
         "markPurchaseInvoicesPosted",
-        "listPurchaseVariances"
+        "listPurchaseVariances",
+        "updatePurchaseInvoice",
+        "purchaseInvoiceTotals",
+        "recordSupplierCredit",
+        "listUnbilledPurchaseCharges",
+        "listLandedCosts",
+        "getSupplierPostingTotals"
       ],
       "screens": [
         "apps/web/src/routes/_staff/supplier-invoices/index.tsx",
         "apps/web/src/routes/_staff/supplier-invoices/new.tsx",
         "apps/web/src/routes/_staff/supplier-invoices/$id.tsx",
-        "apps/web/src/routes/_staff/reports/supplier-price-differences.tsx"
+        "apps/web/src/routes/_staff/reports/supplier-price-differences.tsx",
+        "apps/web/src/routes/_staff/reports/landed-costs.tsx"
       ],
-      "gaps": [
-        "Tax on a supplier invoice is not recorded (the total is receipts and charges); it waits on where supplier invoices are matched and posted (go-live questionnaire A5)."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/supplier-invoices.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Matching happens in RL One as the old system does: supplier, supplier invoice number, internal ref, invoice and due dates; the supplier's receipts not yet invoiced to tick, all of each or part of it (`PCKt017s` split), the invoiced value where it differs from the PO price (accepted explicitly, the old system's match tolerance is 0), and charges with no receipt (`PCKt017d` delivery). Clear from the invoice removes a line. Nothing is posted to an accounting system: Export CSV gives accounting the lines as a file, and Mark posted records that accounting has keyed it, as markInvoicesPosted does for sales invoices (SAGEpops001 is unchanged). Where matching finally happens, RL One or QuickBooks Online, is open (go-live questionnaire A5). Allocating needs purchasing.edit and costs.view; marking posted needs invoices.issue. Supplier price differences lists what was billed off the PO price, and charges, by supplier, PO or job."
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Matching happens in RL One as the old system does: supplier, supplier invoice number, internal ref, invoice and due dates; the supplier's receipts not yet invoiced to tick, all of each or part of it (`PCKt017s` split), the invoiced value where it differs from the PO price (accepted explicitly, the old system's match tolerance is 0), and charges with no receipt (`PCKt017d` delivery). Clear from the invoice removes a line. Nothing is posted to an accounting system: Export CSV gives accounting the lines as a file, and Mark posted records that accounting has keyed it, as markInvoicesPosted does for sales invoices (SAGEpops001 is unchanged). Matching stays in RL One and Accounts may do it (docs/departures.md, \"Supplier invoices are matched in RL One\"). Allocating needs purchasing.edit or invoicing.edit, and costs.view; marking posted needs invoices.issue. Supplier price differences lists what was billed off the PO price, and charges, by supplier, PO or job. Every line has an expense account (the PO line's, else the supplier's default nominal; a charge's from the Supplier charges code table); the due date fills from the supplier's payment terms; the list filters by due date with totals; an entered invoice's number, dates, reference, notes and accounts can be corrected (docs/departures.md, \"Supplier invoices: expense accounts, terms and corrections\"); several are marked posted at once. Tax is recorded by tax code and a supplier's credit note is a document of its own. A charge can bill one on the PO, or name a PO or a job, whose cost it goes on (docs/departures.md, \"Landed cost\"). None can be dated in a closed period. Control totals give counts and totals to check against QuickBooks."
     },
     "SAGEpops001": {
       "area": "finance",
       "plan": "later",
-      "why": "Matching supplier invoices to receipts and marking them posted are built (PCKt017). Whether matching stays in RL One or moves to QuickBooks Online (A5) and what is sent to it (A3) are still open, so nothing is sent. Accounting runs on QuickBooks Online (go-live questionnaire A1, 2026-12-14).",
+      "why": "Matching supplier invoices to receipts and marking them posted are built (PCKt017). Matching stays in RL One; what is sent to QuickBooks Online (A3) is still open, so nothing is sent: a file and control totals to check it against are the hand-off. Accounting runs on QuickBooks Online (go-live questionnaire A1, 2026-12-14).",
       "rpcs": [
-        "markPurchaseInvoicesPosted"
+        "markPurchaseInvoicesPosted",
+        "getSupplierPostingTotals"
       ],
       "screens": [
         "apps/web/src/routes/_staff/supplier-invoices/index.tsx",
@@ -3201,7 +3211,7 @@
       "gaps": [
         "Finished stock can only be valued at pallet cost, not at selling price, board cost or total spec cost (`value_using`); which to offer waits on the month-end valuation method (go-live questionnaire A17)."
       ],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Values at the cost the system already holds, each pallet's own unit cost, and the report says so: the month-end valuation method is still open (go-live questionnaire A17)."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Values at the cost the system already holds, each pallet's own unit cost, and the report says so: the month-end valuation method is still open (go-live questionnaire A17). Inventory value adds raw material, work in progress and finished goods figures, and stock by asset account."
     },
     "PCKp017": {
       "area": "reports",
@@ -3220,7 +3230,7 @@
         "apps/e2e/tests/stock.spec.ts"
       ],
       "gaps": [],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Values at the cost the system already holds, each pallet's own unit cost, and the report says so: the month-end valuation method is still open (go-live questionnaire A17)."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Values at the cost the system already holds, each pallet's own unit cost, and the report says so: the month-end valuation method is still open (go-live questionnaire A17). Inventory value adds raw material, work in progress and finished goods figures, and stock by asset account."
     },
     "PCKp022": {
       "area": "reports",
@@ -3367,21 +3377,20 @@
         "returnToSupplier",
         "listSupplierReturns",
         "cancelSupplierReturn",
-        "cancelGoodsReceipt"
+        "cancelGoodsReceipt",
+        "recordSupplierCredit"
       ],
       "screens": [
         "apps/web/src/routes/_staff/goods-in/$grnNo.tsx",
         "apps/web/src/routes/_staff/reports/supplier-returns.tsx",
         "apps/web/src/routes/_staff/supplier-returns/$returnId.print.tsx"
       ],
-      "gaps": [
-        "A supplier's credit note against a return is not recorded; whether supplier credits are kept in RL One or in QuickBooks Online waits on go-live questionnaire A5."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/record-panels.spec.ts",
         "apps/e2e/tests/supplier-invoices.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Return to supplier (`PCKt001err`) is on each line of a goods received note: quantity, reason, kept in stock for a credit (\"Retain Stock\") or not, and whether the supplier sends the goods again; stock, the PO line and a credit follow-up are put right in one transaction. A whole receipt booked by mistake is reversed with Cancel receipt (`PCKt006` Delete). Returns on outwork and back-to-back job lines are refused (docs/departures.md, \"Supplier invoice numbers come from matching\"). Each return prints a returns note (/supplier-returns/<return>/print) to go back with the goods: the supplier, our PO and GRN, their delivery note, the item, quantity and reason, and whether to replace or credit it."
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Return to supplier (`PCKt001err`) is on each line of a goods received note: quantity, reason, kept in stock for a credit (\"Retain Stock\") or not, and whether the supplier sends the goods again; stock, the PO line and a credit follow-up are put right in one transaction. A whole receipt booked by mistake is reversed with Cancel receipt (`PCKt006` Delete). Returns on outwork and back-to-back job lines are refused (docs/departures.md, \"Supplier invoice numbers come from matching\"). Each return prints a returns note (/supplier-returns/<return>/print) to go back with the goods: the supplier, our PO and GRN, their delivery note, the item, quantity and reason, and whether to replace or credit it. The supplier's credit note is recorded on Supplier invoices and clears the return's follow-up."
     },
     "WIPp028": {
       "area": "reports",
@@ -3466,7 +3475,8 @@
       "area": "finance",
       "plan": "phase-1",
       "rpcs": [
-        "listUnallocatedReceipts"
+        "listUnallocatedReceipts",
+        "listUnbilledPurchaseCharges"
       ],
       "screens": [
         "apps/web/src/routes/_staff/reports/unallocated-purchase-receipts.tsx"
@@ -3475,7 +3485,7 @@
       "e2e": [
         "apps/e2e/tests/supplier-invoices.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Receipts no supplier invoice covers, as at a day (receipts, returns and invoices dated on or before it), per supplier, valued at the PO price in the PO's and the home currency: the goods-received-not-invoiced accrual."
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Receipts no supplier invoice covers, as at a day (receipts, returns and invoices dated on or before it), per supplier, valued at the PO price in the PO's and the home currency: the goods-received-not-invoiced accrual. Charges on their POs still to be billed are listed too."
     },
     "PCKm025": {
       "area": "transport",
@@ -4000,16 +4010,25 @@
       "area": "finance",
       "plan": "phase-1",
       "rpcs": [
-        "exportInvoiceLines"
+        "exportInvoiceLines",
+        "getSalesTaxSummary",
+        "listIncomeAccountRules",
+        "setIncomeAccountRule",
+        "getPostingTotals",
+        "listItemAccounts",
+        "setItemAccounts"
       ],
       "screens": [
         "apps/web/src/routes/_staff/finance/export.tsx",
-        "apps/web/src/routes/_staff/invoices/index.tsx"
+        "apps/web/src/routes/_staff/invoices/index.tsx",
+        "apps/web/src/routes/_staff/finance/sales-tax.tsx",
+        "apps/web/src/routes/_staff/setup/codes.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/finance.spec.ts"
+        "apps/e2e/tests/finance.spec.ts",
+        "apps/e2e/tests/charge-items.spec.ts"
       ],
-      "notes": "A plain CSV, one row per invoice line, by invoice or posting date; posting a batch downloads it for the batch. After the invoice tax total it has one column per tax charged (Invoice GST, PST, HST, QST), split as the printed invoice is, and each line names its income account. What QuickBooks should receive is still open (A3, A4), so no QuickBooks link."
+      "notes": "A plain CSV, one row per invoice line, by invoice or posting date; posting a batch downloads it for the batch. After the invoice tax total it has one column per tax charged (Invoice GST, PST, HST, QST), split as the printed invoice is, and each line names its income account. What QuickBooks should receive is still open (A3, A4), so no QuickBooks link. Each line's income account comes from a map by style and kind of charge (Setup > Codes > Income accounts), else the default; an item's own account and an order charge's charge item come before the map. Control totals give the file's counts and totals by day, account and tax code, and what to look at before keying. Sales tax adds up GST and PST for a filing period, each invoice once."
     },
     "PCKs011": {
       "area": "reports",
@@ -4125,7 +4144,8 @@
       ],
       "gaps": [
         "Period end's 'Re-number Retained Items' and 'Clearing Periods' options are not built: what they do is undocumented and RL One has no retained-items ledger."
-      ]
+      ],
+      "notes": "Before closing, the screen lists what is left (pending, issued not posted and supplier invoices, goods received not invoiced), and the confirmation warns of pending invoices, which would go into the next period. A supplier invoice or credit note cannot be dated in a closed period."
     },
     "UTLm009": {
       "area": "finance",

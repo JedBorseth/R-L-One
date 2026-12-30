@@ -59,6 +59,7 @@ import { Route as StaffExpectedDeliveriesForkliftRouteImport } from './routes/_s
 import { Route as StaffFinanceCalendarRouteImport } from './routes/_staff/finance/calendar'
 import { Route as StaffFinanceCreditOverridesRouteImport } from './routes/_staff/finance/credit-overrides'
 import { Route as StaffFinanceExportRouteImport } from './routes/_staff/finance/export'
+import { Route as StaffFinanceSalesTaxRouteImport } from './routes/_staff/finance/sales-tax'
 import { Route as StaffGoodsInIndexRouteImport } from './routes/_staff/goods-in/index'
 import { Route as StaffGoodsInGrnNoRouteImport } from './routes/_staff/goods-in/$grnNo'
 import { Route as StaffGoodsInBySupplierRouteImport } from './routes/_staff/goods-in/by-supplier'
@@ -100,6 +101,7 @@ import { Route as StaffReportsExportsRouteImport } from './routes/_staff/reports
 import { Route as StaffReportsFinishedStockCoverRouteImport } from './routes/_staff/reports/finished-stock-cover'
 import { Route as StaffReportsFinishedStockValuationRouteImport } from './routes/_staff/reports/finished-stock-valuation'
 import { Route as StaffReportsJobProfitRouteImport } from './routes/_staff/reports/job-profit'
+import { Route as StaffReportsLandedCostsRouteImport } from './routes/_staff/reports/landed-costs'
 import { Route as StaffReportsMaterialStockRouteImport } from './routes/_staff/reports/material-stock'
 import { Route as StaffReportsMaterialStockValuationRouteImport } from './routes/_staff/reports/material-stock-valuation'
 import { Route as StaffReportsMinimumStockRouteImport } from './routes/_staff/reports/minimum-stock'
@@ -461,6 +463,11 @@ const StaffFinanceExportRoute = StaffFinanceExportRouteImport.update({
   path: '/finance/export',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffFinanceSalesTaxRoute = StaffFinanceSalesTaxRouteImport.update({
+  id: '/finance/sales-tax',
+  path: '/finance/sales-tax',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffGoodsInIndexRoute = StaffGoodsInIndexRouteImport.update({
   id: '/goods-in/',
   path: '/goods-in/',
@@ -674,6 +681,11 @@ const StaffReportsFinishedStockValuationRoute =
 const StaffReportsJobProfitRoute = StaffReportsJobProfitRouteImport.update({
   id: '/reports/job-profit',
   path: '/reports/job-profit',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffReportsLandedCostsRoute = StaffReportsLandedCostsRouteImport.update({
+  id: '/reports/landed-costs',
+  path: '/reports/landed-costs',
   getParentRoute: () => StaffRoute,
 } as any)
 const StaffReportsMaterialStockRoute =
@@ -1275,6 +1287,7 @@ export interface FileRoutesByFullPath {
   '/finance/calendar': typeof StaffFinanceCalendarRoute
   '/finance/credit-overrides': typeof StaffFinanceCreditOverridesRoute
   '/finance/export': typeof StaffFinanceExportRoute
+  '/finance/sales-tax': typeof StaffFinanceSalesTaxRoute
   '/goods-in/$grnNo': typeof StaffGoodsInGrnNoRoute
   '/goods-in/by-supplier': typeof StaffGoodsInBySupplierRoute
   '/invoices/$invoiceNo': typeof StaffInvoicesInvoiceNoRoute
@@ -1306,6 +1319,7 @@ export interface FileRoutesByFullPath {
   '/reports/finished-stock-cover': typeof StaffReportsFinishedStockCoverRoute
   '/reports/finished-stock-valuation': typeof StaffReportsFinishedStockValuationRoute
   '/reports/job-profit': typeof StaffReportsJobProfitRoute
+  '/reports/landed-costs': typeof StaffReportsLandedCostsRoute
   '/reports/material-stock': typeof StaffReportsMaterialStockRoute
   '/reports/material-stock-valuation': typeof StaffReportsMaterialStockValuationRoute
   '/reports/minimum-stock': typeof StaffReportsMinimumStockRoute
@@ -1470,6 +1484,7 @@ export interface FileRoutesByTo {
   '/finance/calendar': typeof StaffFinanceCalendarRoute
   '/finance/credit-overrides': typeof StaffFinanceCreditOverridesRoute
   '/finance/export': typeof StaffFinanceExportRoute
+  '/finance/sales-tax': typeof StaffFinanceSalesTaxRoute
   '/goods-in/$grnNo': typeof StaffGoodsInGrnNoRoute
   '/goods-in/by-supplier': typeof StaffGoodsInBySupplierRoute
   '/invoices/$invoiceNo': typeof StaffInvoicesInvoiceNoRoute
@@ -1501,6 +1516,7 @@ export interface FileRoutesByTo {
   '/reports/finished-stock-cover': typeof StaffReportsFinishedStockCoverRoute
   '/reports/finished-stock-valuation': typeof StaffReportsFinishedStockValuationRoute
   '/reports/job-profit': typeof StaffReportsJobProfitRoute
+  '/reports/landed-costs': typeof StaffReportsLandedCostsRoute
   '/reports/material-stock': typeof StaffReportsMaterialStockRoute
   '/reports/material-stock-valuation': typeof StaffReportsMaterialStockValuationRoute
   '/reports/minimum-stock': typeof StaffReportsMinimumStockRoute
@@ -1667,6 +1683,7 @@ export interface FileRoutesById {
   '/_staff/finance/calendar': typeof StaffFinanceCalendarRoute
   '/_staff/finance/credit-overrides': typeof StaffFinanceCreditOverridesRoute
   '/_staff/finance/export': typeof StaffFinanceExportRoute
+  '/_staff/finance/sales-tax': typeof StaffFinanceSalesTaxRoute
   '/_staff/goods-in/$grnNo': typeof StaffGoodsInGrnNoRoute
   '/_staff/goods-in/by-supplier': typeof StaffGoodsInBySupplierRoute
   '/_staff/invoices/$invoiceNo': typeof StaffInvoicesInvoiceNoRoute
@@ -1698,6 +1715,7 @@ export interface FileRoutesById {
   '/_staff/reports/finished-stock-cover': typeof StaffReportsFinishedStockCoverRoute
   '/_staff/reports/finished-stock-valuation': typeof StaffReportsFinishedStockValuationRoute
   '/_staff/reports/job-profit': typeof StaffReportsJobProfitRoute
+  '/_staff/reports/landed-costs': typeof StaffReportsLandedCostsRoute
   '/_staff/reports/material-stock': typeof StaffReportsMaterialStockRoute
   '/_staff/reports/material-stock-valuation': typeof StaffReportsMaterialStockValuationRoute
   '/_staff/reports/minimum-stock': typeof StaffReportsMinimumStockRoute
@@ -1864,6 +1882,7 @@ export interface FileRouteTypes {
     | '/finance/calendar'
     | '/finance/credit-overrides'
     | '/finance/export'
+    | '/finance/sales-tax'
     | '/goods-in/$grnNo'
     | '/goods-in/by-supplier'
     | '/invoices/$invoiceNo'
@@ -1895,6 +1914,7 @@ export interface FileRouteTypes {
     | '/reports/finished-stock-cover'
     | '/reports/finished-stock-valuation'
     | '/reports/job-profit'
+    | '/reports/landed-costs'
     | '/reports/material-stock'
     | '/reports/material-stock-valuation'
     | '/reports/minimum-stock'
@@ -2059,6 +2079,7 @@ export interface FileRouteTypes {
     | '/finance/calendar'
     | '/finance/credit-overrides'
     | '/finance/export'
+    | '/finance/sales-tax'
     | '/goods-in/$grnNo'
     | '/goods-in/by-supplier'
     | '/invoices/$invoiceNo'
@@ -2090,6 +2111,7 @@ export interface FileRouteTypes {
     | '/reports/finished-stock-cover'
     | '/reports/finished-stock-valuation'
     | '/reports/job-profit'
+    | '/reports/landed-costs'
     | '/reports/material-stock'
     | '/reports/material-stock-valuation'
     | '/reports/minimum-stock'
@@ -2255,6 +2277,7 @@ export interface FileRouteTypes {
     | '/_staff/finance/calendar'
     | '/_staff/finance/credit-overrides'
     | '/_staff/finance/export'
+    | '/_staff/finance/sales-tax'
     | '/_staff/goods-in/$grnNo'
     | '/_staff/goods-in/by-supplier'
     | '/_staff/invoices/$invoiceNo'
@@ -2286,6 +2309,7 @@ export interface FileRouteTypes {
     | '/_staff/reports/finished-stock-cover'
     | '/_staff/reports/finished-stock-valuation'
     | '/_staff/reports/job-profit'
+    | '/_staff/reports/landed-costs'
     | '/_staff/reports/material-stock'
     | '/_staff/reports/material-stock-valuation'
     | '/_staff/reports/minimum-stock'
@@ -2778,6 +2802,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffFinanceExportRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/finance/sales-tax': {
+      id: '/_staff/finance/sales-tax'
+      path: '/finance/sales-tax'
+      fullPath: '/finance/sales-tax'
+      preLoaderRoute: typeof StaffFinanceSalesTaxRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/goods-in/': {
       id: '/_staff/goods-in/'
       path: '/goods-in'
@@ -3063,6 +3094,13 @@ declare module '@tanstack/react-router' {
       path: '/reports/job-profit'
       fullPath: '/reports/job-profit'
       preLoaderRoute: typeof StaffReportsJobProfitRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/reports/landed-costs': {
+      id: '/_staff/reports/landed-costs'
+      path: '/reports/landed-costs'
+      fullPath: '/reports/landed-costs'
+      preLoaderRoute: typeof StaffReportsLandedCostsRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/reports/material-stock': {
@@ -3822,6 +3860,7 @@ interface StaffRouteChildren {
   StaffFinanceCalendarRoute: typeof StaffFinanceCalendarRoute
   StaffFinanceCreditOverridesRoute: typeof StaffFinanceCreditOverridesRoute
   StaffFinanceExportRoute: typeof StaffFinanceExportRoute
+  StaffFinanceSalesTaxRoute: typeof StaffFinanceSalesTaxRoute
   StaffGoodsInGrnNoRoute: typeof StaffGoodsInGrnNoRoute
   StaffGoodsInBySupplierRoute: typeof StaffGoodsInBySupplierRoute
   StaffInvoicesInvoiceNoRoute: typeof StaffInvoicesInvoiceNoRoute
@@ -3853,6 +3892,7 @@ interface StaffRouteChildren {
   StaffReportsFinishedStockCoverRoute: typeof StaffReportsFinishedStockCoverRoute
   StaffReportsFinishedStockValuationRoute: typeof StaffReportsFinishedStockValuationRoute
   StaffReportsJobProfitRoute: typeof StaffReportsJobProfitRoute
+  StaffReportsLandedCostsRoute: typeof StaffReportsLandedCostsRoute
   StaffReportsMaterialStockRoute: typeof StaffReportsMaterialStockRoute
   StaffReportsMaterialStockValuationRoute: typeof StaffReportsMaterialStockValuationRoute
   StaffReportsMinimumStockRoute: typeof StaffReportsMinimumStockRoute
@@ -4003,6 +4043,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffFinanceCalendarRoute: StaffFinanceCalendarRoute,
   StaffFinanceCreditOverridesRoute: StaffFinanceCreditOverridesRoute,
   StaffFinanceExportRoute: StaffFinanceExportRoute,
+  StaffFinanceSalesTaxRoute: StaffFinanceSalesTaxRoute,
   StaffGoodsInGrnNoRoute: StaffGoodsInGrnNoRoute,
   StaffGoodsInBySupplierRoute: StaffGoodsInBySupplierRoute,
   StaffInvoicesInvoiceNoRoute: StaffInvoicesInvoiceNoRoute,
@@ -4036,6 +4077,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffReportsFinishedStockValuationRoute:
     StaffReportsFinishedStockValuationRoute,
   StaffReportsJobProfitRoute: StaffReportsJobProfitRoute,
+  StaffReportsLandedCostsRoute: StaffReportsLandedCostsRoute,
   StaffReportsMaterialStockRoute: StaffReportsMaterialStockRoute,
   StaffReportsMaterialStockValuationRoute:
     StaffReportsMaterialStockValuationRoute,

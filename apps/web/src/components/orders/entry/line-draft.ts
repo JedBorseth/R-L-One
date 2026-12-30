@@ -77,6 +77,8 @@ export interface ChargeDraft {
   readonly key: number;
   /** The line whose quote it came from: it goes when the line does. */
   readonly lineKey: number | null;
+  /** The charge item it is (Setup > Codes), or "" for any other charge. */
+  readonly chargeType: string;
   readonly description: string;
   readonly value: string;
   readonly recurring: boolean;
@@ -212,4 +214,5 @@ export const chargeInput = (charge: ChargeDraft): SalesOrderChargeInput => ({
   description: charge.description.trim(),
   value: parseNumber(charge.value)!,
   recurring: charge.recurring,
+  ...(charge.chargeType ? { chargeType: charge.chargeType } : {}),
 });

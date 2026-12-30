@@ -1,6 +1,8 @@
+import type { InvoiceExportPayload, IsoDate } from "@rl-one/domain";
 import { wholeListAtom } from "@/lib/paged-list";
 import { invoicesKey } from "@/rpc/invoices";
-import { RlOneClient } from "@/rpc-client";
+import { purchasingKey } from "@/rpc/purchasing";
+import { keys, RlOneClient } from "@/rpc-client";
 
 /**
  * Atoms for the finance routines: the accounting calendar and period end, credit-check
@@ -11,9 +13,9 @@ export const calendarKey = "accountingCalendar";
 export const creditOverridesKey = "creditOverrides";
 export const amendmentsKey = (invoiceNo: number) => `invoiceAmendments:${invoiceNo}`;
 
-/** Issuing and posting change the counts of unposted invoices per period. */
+/** Issuing, posting and supplier invoices change the counts of what a period has left to do. */
 export const accountingCalendarAtom = RlOneClient.query("getAccountingCalendar", undefined, {
-  reactivityKeys: [calendarKey, invoicesKey],
+  reactivityKeys: [calendarKey, invoicesKey, purchasingKey],
 });
 
 export const createAccountingYearMutation = RlOneClient.mutation("createAccountingYear");
@@ -23,6 +25,32 @@ export const closeAccountingPeriodMutation = RlOneClient.mutation("closeAccounti
 
 /** Read on demand (a download), so it leaves the cached screens fresh. */
 export const exportInvoiceLinesLookup = RlOneClient.lookup("exportInvoiceLines");
+
+/** What those lines come to by day, account and tax code, and the documents to look at first. */
+export const postingTotalsAtom = (payload: InvoiceExportPayload) =>
+  RlOneClient.query("getPostingTotals", payload, { reactivityKeys: [invoicesKey] });
+
+/** GST, PST and the other taxes charged on invoices dated in a filing period. */
+export const salesTaxAtom = (from: IsoDate, to: IsoDate) =>
+  RlOneClient.query(
+    "getSalesTaxSummary",
+    { from, to },
+    {
+      reactivityKeys: [invoicesKey, purchasingKey],
+    },
+  );
+
+export const incomeAccountRulesKey = "incomeAccountRules";
+/** Which income account each style, and each line that is not an item, is charged to. */
+export const incomeAccountRulesAtom = RlOneClient.query("listIncomeAccountRules", undefined, {
+  reactivityKeys: [incomeAccountRulesKey, keys.referenceCodes],
+});
+export const setIncomeAccountRuleAtom = RlOneClient.mutation("setIncomeAccountRule");
+/** Items and stock parts with accounts of their own, those unlike their style's first. */
+export const itemAccountsAtom = RlOneClient.query("listItemAccounts", undefined, {
+  reactivityKeys: [incomeAccountRulesKey, keys.referenceCodes],
+});
+export const setItemAccountsAtom = RlOneClient.mutation("setItemAccounts");
 
 export const amendIssuedInvoiceMutation = RlOneClient.mutation("amendIssuedInvoice");
 export const invoiceAmendmentsAtom = (invoiceNo: number) =>

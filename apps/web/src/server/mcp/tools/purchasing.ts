@@ -230,10 +230,13 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
   readTool("listPurchaseInvoices", {
     title: "List supplier invoices",
     description:
-      "Supplier invoices entered in RL One, newest first: number, dates, total, charges, the " +
-      "POs billed, and variance (what was invoiced less the PO price; above 0 is overcharged). " +
+      "Supplier invoices entered in RL One, newest first: number, dates, total (before tax), tax, " +
+      "payable (with tax), charges, the POs billed, and variance (what was invoiced less the PO " +
+      "price; above 0 is overcharged). A type of credit_note is a supplier's credit: its amounts " +
+      "are below 0. Pass type for one or the other. " +
       "status is entered, or posted once accounting has keyed it. Filter by supplierCode, poNo, " +
-      "invoicedFrom, invoicedTo, or search for part of the invoice number. RL One does not record " +
+      "invoicedFrom, invoicedTo, dueBy (what is due by a day, soonest first), or search for part of " +
+      "the invoice number. RL One does not record " +
       "whether an invoice has been paid.",
     defaults: { limit: PAGE },
   }),
@@ -241,10 +244,11 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
     title: "List supplier price differences",
     description:
       "What suppliers billed off the PO price, by invoice date: receipt lines invoiced at another " +
-      "value (kind price) and extra charges such as delivery (kind charge), with the PO, the job " +
+      "value (kind price), extra charges such as delivery (kind charge) and credits, with the PO, the job " +
       "it was bought for, the value at the PO price, the value invoiced and the difference " +
       "(homeDifference is in CAD; above 0 the supplier billed more). Narrow by supplierCode, " +
-      "invoicedFrom and invoicedTo. These differences are not in stock or job costs.",
+      "invoicedFrom and invoicedTo. These differences are not in stock costs; a charge for a PO or " +
+      "a job is in that job's cost.",
   }),
   readTool("listUnallocatedReceipts", {
     title: "List goods received, not yet invoiced",

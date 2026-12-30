@@ -21,7 +21,7 @@ README: what the area is for, its screens and its words.
 - [Company details](general/company-details.md): RL Packaging's name, address, contact details, tax registrations, payment details, the stock board overage, the yield tolerance for finished jobs, how often ink is counted and the revenue-per-labour-hour target, as printed on invoices, credit notes and BOLs.
 - [Connect Claude](general/connect-claude.md): Connect RL One to Claude so it can run your daily brief, look things up for you, raise a complaint from an email, add comments and files, and make other changes if you allow it, as you, in Claude for Team, Pro or Max, or Claude Code.
 - [Dashboard panels and morning numbers](general/dashboard-panels.md): What each panel and figure on the dashboards shows (board decisions sent back, late, at risk, orders taken, sales, load, stock below minimum, on stop, accounting period, orders by stage, supplier on-time, morning numbers, my orders this week, orders I'm following, quote figures, quote follow-ups, ready to send, lead times).
-- [Day one: Accounts](general/day-one-accounts.md): For accounts staff, what your dashboard shows and the things you'll do most (issue and post invoices, credit notes, supplier invoices, periods and credit overrides).
+- [Day one: Accounts](general/day-one-accounts.md): For accounts staff, what your dashboard shows and the things you'll do most (issue and post invoices, credit notes, supplier invoices, sales tax, periods and credit overrides).
 - [Day one: Admin and managers](general/day-one-admin.md): For admins, managers and read-only users, the Overview dashboard, every role's dashboard, and the admin jobs (users, roles, setup and company details).
 - [Day one: Driver](general/day-one-driver.md): For drivers, signing in on your phone and using driver mode for your own trips and deliveries.
 - [Day one: Production / Planning](general/day-one-production.md): For planners and production managers, what your dashboard shows and the things you'll do most (jobs, planning, bookings and stock).
@@ -233,7 +233,7 @@ README: what the area is for, its screens and its words.
 - [Inventory audit](purchasing-stock/stock-audit.md): Every stock movement, newest first, with its type, reference and reason.
 - [Inventory by location](purchasing-stock/stock-by-location.md): Where stock is, added up from its pallets: each part's stock at each location, or warehouse by warehouse and bin by bin with the oldest pallet. Downloads as CSV and prints.
 - [Item codes on board POs](purchasing-stock/board-po-item-codes.md): Board ordered for a customer's item goes to the supplier as the PO number with a disguised item code after it (70158-Z1014A), so the load tag says which item it is for without naming the customer.
-- [Match a supplier invoice](purchasing-stock/match-a-supplier-invoice.md): Allocate a supplier's invoice to the goods received it bills, with split receipts, price differences and charges, then mark it posted.
+- [Match a supplier invoice](purchasing-stock/match-a-supplier-invoice.md): Allocate a supplier's invoice to the goods received it bills, with its charges, duty, tax and due date, record a supplier's credit note, check control totals, and mark one or several posted.
 - [Order board for jobs (Board to order)](purchasing-stock/board-to-order.md): Check RL One's proposed board PO lines for jobs short of board, change what you need, and raise one board PO per supplier.
 - [Order board with or without mill scores](purchasing-stock/order-board-with-or-without-mill-scores.md): Choose whether a job's board sheets come from the mill scored with the item's mill scores (the default) or plain, and change it on the PO line before it is printed.
 - [Order bought-in order lines and kit parts](purchasing-stock/order-bought-in-and-kit-parts.md): Raise POs for sales order lines of bought-in products, and for bought-in parts that kit jobs are short of.
@@ -243,7 +243,7 @@ README: what the area is for, its screens and its words.
 - [Print board orders](purchasing-stock/print-board-orders.md): See the board POs not yet printed, on a Stock board tab and a Job orders tab, and print one or a whole tab in one run.
 - [Print or send a purchase order](purchasing-stock/send-a-purchase-order.md): Print a PO or download its PDF for the supplier, and record that it was sent and how.
 - [Purchase orders](purchasing-stock/purchase-orders.md): The purchase order list: what is open, due and overdue, value on order, and where new POs start.
-- [Purchasing reports](purchasing-stock/purchasing-reports.md): Outstanding POs, POs by supplier, unallocated purchase receipts, supplier price differences and supplier returns, to filter, print and download.
+- [Purchasing reports](purchasing-stock/purchasing-reports.md): Outstanding POs, POs by supplier, unallocated purchase receipts, supplier price differences, landed costs (freight, duty, tariffs) and supplier returns, to filter, print and download.
 - [Raise a purchase order](purchasing-stock/raise-a-purchase-order.md): Raise a PO for sundries, bought-in stocked products or stock board sheets, then add its lines.
 - [Read stock valuations](purchasing-stock/stock-valuation-reports.md): Material and finished stock valued as at any day, at pallet cost, rebuilt from the stock audit.
 - [Receive a delivery by supplier](purchasing-stock/receive-by-supplier.md): Book one supplier delivery note against lines of several POs at once.
@@ -265,7 +265,7 @@ README: what the area is for, its screens and its words.
 - [Transfer and allocate stock](purchasing-stock/transfer-and-allocate-stock.md): Move free stock to another part, or hold a pallet for a job and free it again.
 - [Trim](purchasing-stock/trim.md): Keep usable offcuts as trim at $0, by size, grade and PO; move a job's leftovers or stock board to trim, set the trim cut-off, and mark rack trim a job used.
 - [Used in warehouse](purchasing-stock/used-in-warehouse.md): Take stock boxes our own warehouse team used out of stock, recorded as warehouse use, and list the parts the warehouse uses together.
-- [Valuation and minimums](purchasing-stock/valuation-and-minimums.md): Stock value as at any date, by part, and the parts below their minimum.
+- [Valuation and minimums](purchasing-stock/valuation-and-minimums.md): Stock value as at any date, with raw material, work in progress and finished goods figures and totals by asset account, and the parts below their minimum.
 
 ## Delivery, invoicing and finance
 
@@ -281,7 +281,7 @@ README: what the area is for, its screens and its words.
 - [Cancel a BOL](despatch-finance/cancel-a-bol.md): Undo a shipment that didn't go or went on the wrong note, while its invoice is still pending.
 - [Change a delivery record](despatch-finance/change-a-delivery-record.md): Put right a delivery recorded wrong (the outcome, who received it or the note), keeping the record as it was.
 - [Change delivery or freight on a BOL](despatch-finance/change-delivery-or-freight.md): Change how a BOL goes (method, window, freight terms, carrier) or its freight line after it is made.
-- [Close an accounting period (period end)](despatch-finance/close-a-period.md): Close the current period so invoices issued from now on go into the next one.
+- [Close an accounting period (period end)](despatch-finance/close-a-period.md): What to finish first (pending invoices, supplier invoices, goods not invoiced), then close the period so invoices issued from now on go into the next one.
 - [Collect from a supplier in driver mode](despatch-finance/driver-collections.md): On a collection trip, mark each pick-up collected, or collected only in part, from the phone.
 - [Collection stop on a delivery trip](despatch-finance/collection-stops.md): Have a delivery trip call at a supplier on the way and bring purchase order lines back.
 - [Collection trips](despatch-finance/collection-trips.md): Runs on our own trucks to fetch purchase order lines from suppliers; list them and start one.
@@ -301,10 +301,10 @@ README: what the area is for, its screens and its words.
 - [Driver mode](despatch-finance/driver-mode.md): The driver's phone screen: today's trips and stops in order, with navigation, calling and recording each delivery.
 - [Driver mode with no signal](despatch-finance/driver-mode-offline.md): How deliveries recorded without signal wait on the phone and send themselves, and what to do when one is refused.
 - [Email proof of delivery to the customer](despatch-finance/email-proof-of-delivery.md): Which customers are emailed the signed proof when our driver delivers, who it goes to, and how to send one by hand from the BOL.
-- [Export invoices for accounting](despatch-finance/invoice-export.md): Download issued and posted invoices and credit notes as a CSV file, one row per line, by invoice or posting date.
+- [Export invoices for accounting](despatch-finance/invoice-export.md): Download issued and posted invoices and credit notes as a CSV file, one row per line, and check its control totals by day, account and tax code against QuickBooks.
 - [Fix a wrong shipment or invoice (which correction?)](despatch-finance/which-correction.md): Pick the right fix for a wrong BOL or invoice: cancel, edit, amend, credit or void, depending on its status.
 - [Freight setup (delivery charges and post codes)](despatch-finance/freight-setup.md): Choose how freight is added to shipment invoices, keep the default pallet delivery costs, and map post codes to zones.
-- [Income accounts and charge items](despatch-finance/income-accounts-and-charge-items.md): Set up the accounts invoice lines are charged to, and the charge items (admin fee, tariff charge) a manual invoice line can bill.
+- [Income accounts and charge items](despatch-finance/income-accounts-and-charge-items.md): Set up the accounts invoice lines are charged to, which income, stock and cost accounts each style or item goes to, and the charge items (admin fee, tariff charge) an invoice or order can bill.
 - [Invoices](despatch-finance/invoices.md): The invoice register, with what accounts still has to issue or post to QuickBooks, monthly figures and the batch actions.
 - [Issue and post invoices](despatch-finance/issue-and-post-invoices.md): Mark checked invoices as issued (sent to the customer), then posted once keyed into QuickBooks, with the export file.
 - [Not delivered (a load that came back)](despatch-finance/not-delivered.md): Record that a load couldn't be delivered and came back, with why, then put its BOL on another trip.
@@ -324,6 +324,7 @@ README: what the area is for, its screens and its words.
 - [Record a customer return](despatch-finance/record-a-customer-return.md): Take goods back against the BOL they went out on, restock or scrap each line, and reopen the order if they ship again.
 - [Record a delivery (proof of delivery)](despatch-finance/record-a-delivery.md): At the customer's door, record who received the load, whether it was all good, a signature and an optional photo.
 - [Record a delivery from the office](despatch-finance/record-delivery-from-the-office.md): Record how a carrier's delivery or a customer pickup went, on the BOL: who received it, any problem, a signature or the signed BOL.
+- [Sales tax for a filing period](despatch-finance/sales-tax.md): The GST, PST and other tax charged on invoices between two dates, less credit notes, and the tax paid to suppliers, for the tax returns.
 - [Send a blind BOL](despatch-finance/blind-bol.md): Ship on a customer's behalf with a packing slip that shows no RL Packaging name, logo or address.
 - [Set up a driver for driver mode](despatch-finance/set-up-a-driver.md): Add a driver with their work email and give their account the Driver role, so their phone shows their own trips.
 - [Ship a back-to-back line direct from the supplier](despatch-finance/ship-direct-from-supplier.md): Ship a line bought on a back-to-back PO that the supplier delivers straight to the customer, taking no stock.

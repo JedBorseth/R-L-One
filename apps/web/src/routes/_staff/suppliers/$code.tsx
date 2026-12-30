@@ -666,6 +666,7 @@ function DetailsPanel({ supplier }: { readonly supplier: Supplier }) {
           {supplier.homeImport === "import" ? "Import" : "Home"}
         </Detail>
         <Detail label="Default nominal">{supplier.defaultNominal || null}</Detail>
+        <Detail label="Payment terms">{supplier.paymentTerms || null}</Detail>
         <Detail label="Main contact">{supplier.mainContactName}</Detail>
         <Detail label="Board orders">
           {`${formatNumber(supplier.boardMinMsf)} MSF minimum${

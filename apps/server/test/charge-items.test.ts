@@ -1,5 +1,11 @@
 import { expect, layer } from "@effect/vitest";
-import { DespatchRpcs, FinanceRpcs, InvoiceRpcs, ReferenceRpcs } from "@rl-one/domain";
+import {
+  DespatchRpcs,
+  FinanceRpcs,
+  InvoiceRpcs,
+  ReferenceRpcs,
+  SalesOrderRpcs,
+} from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
@@ -9,6 +15,7 @@ import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { FinanceHandlers } from "../src/finance/handlers.ts";
 import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { ReferenceHandlers } from "../src/reference/handlers.ts";
+import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
 import { asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
 
@@ -43,10 +50,16 @@ const account = (isDefault = false) =>
   });
 
 /** A despatch invoice for 100 boxes at 2.00, plus an order charge. */
-const despatchInvoice = (customerCode: string) =>
+const despatchInvoice = (customerCode: string, styleNo?: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const { specVersionId } = yield* fixtures.spec(customerCode);
+    if (styleNo !== undefined) {
+      yield* sql`
+        UPDATE spec_versions SET style_id = (SELECT min(id) FROM styles WHERE style_no = ${styleNo})
+        WHERE id = ${specVersionId}
+      `;
+    }
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     const orderNo = yield* (yield* Sequences).next("sales_order");
     yield* sql`INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customerCode})`;
@@ -74,7 +87,15 @@ const despatchInvoice = (customerCode: string) =>
   }).pipe(Effect.orDie);
 
 layer(
-  testLayer(Layer.mergeAll(ReferenceHandlers, InvoiceHandlers, DespatchHandlers, FinanceHandlers)),
+  testLayer(
+    Layer.mergeAll(
+      ReferenceHandlers,
+      InvoiceHandlers,
+      DespatchHandlers,
+      FinanceHandlers,
+      SalesOrderHandlers,
+    ),
+  ),
 )("charge items and income accounts", (it) => {
   it.effect("keeps one default income account and checks a charge item's codes", () =>
     rolledBack(
@@ -278,6 +299,174 @@ layer(
         field: "lines[0].incomeAccount",
       });
     }),
+  );
+
+  it.effect("charges a line to the account of its item's style, or of what it is", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const codes = yield* RpcTest.makeClient(ReferenceRpcs);
+        const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+        const finance = yield* RpcTest.makeClient(FinanceRpcs);
+        const { customerCode } = yield* customer();
+        const [byDefault, boxes, charges, boughtIn] = [
+          yield* account(true),
+          yield* account(),
+          yield* account(),
+          yield* account(),
+        ];
+        const styleNo = zz("ST").slice(0, 10);
+        yield* sql`INSERT INTO flutes (code) VALUES ('ZZF') ON CONFLICT (code) DO NOTHING`;
+        yield* sql`
+          INSERT INTO styles (style_no, flute_code, description)
+          VALUES (${styleNo}, 'ZZF', 'ZZ tray')
+        `;
+        const invoiceLines = Effect.gen(function* () {
+          const invoiceNo = yield* despatchInvoice(customerCode, styleNo);
+          return (yield* invoices.getInvoice({ invoiceNo })).lines.map((l) => l.incomeAccount);
+        });
+
+        yield* finance.setIncomeAccountRule({ appliesTo: "style", styleNo, incomeAccount: boxes });
+        const rules = yield* finance.setIncomeAccountRule({
+          appliesTo: "orderCharge",
+          incomeAccount: charges,
+        });
+        expect(rules.find((r) => r.styleNo === styleNo)).toMatchObject({
+          appliesTo: "style",
+          styleDescription: "ZZ tray",
+          incomeAccount: boxes,
+          incomeAccountName: `Account ${boxes}`,
+          accountActive: true,
+        });
+        expect(yield* invoiceLines).toEqual([boxes, charges]);
+
+        // A bought-in item has no style.
+        yield* finance.setIncomeAccountRule({ appliesTo: "noStyle", incomeAccount: boughtIn });
+        const [part] = yield* sql`
+          INSERT INTO parts (part_no, kind, description) VALUES (${zz("O")}, 'other', 'ZZ tape')
+          RETURNING id
+        `.pipe(Effect.flatMap(decodeIds));
+        const manual = yield* invoices.createManualInvoice({
+          customerCode,
+          lines: [
+            { description: "ZZ tape", quantity: 1, price: 5, costPrice: 1, partId: part!.id },
+            { description: "ZZ sundries", quantity: 1, price: 5 },
+          ],
+        });
+        expect(manual.lines.map((l) => l.incomeAccount)).toEqual([boughtIn, byDefault]);
+
+        // A retired account is passed over, and so is a rule taken off.
+        yield* codes.setReferenceCodeActive({
+          kind: "income_account",
+          code: boxes,
+          active: false,
+        });
+        const listed = yield* finance.listIncomeAccountRules();
+        expect(listed.find((r) => r.styleNo === styleNo)?.accountActive).toBe(false);
+        yield* finance.setIncomeAccountRule({ appliesTo: "orderCharge", incomeAccount: null });
+        expect(yield* invoiceLines).toEqual([byDefault, byDefault]);
+
+        const retired = yield* finance
+          .setIncomeAccountRule({ appliesTo: "pallets", incomeAccount: boxes })
+          .pipe(Effect.flip);
+        expect(retired._tag).toBe("UnknownReference");
+        const noStyle = yield* finance
+          .setIncomeAccountRule({ appliesTo: "style", styleNo: zz("NO"), incomeAccount: charges })
+          .pipe(Effect.flip);
+        expect(noStyle._tag).toBe("NotFound");
+        const readOnly = yield* finance
+          .setIncomeAccountRule({ appliesTo: "pallets", incomeAccount: charges })
+          .pipe(asRoles(["readonly"]), Effect.flip);
+        expect(readOnly._tag).toBe("Forbidden");
+      }),
+    ),
+  );
+
+  it.effect("charges an order's charge to its charge item, and an item to its own account", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const codes = yield* RpcTest.makeClient(ReferenceRpcs);
+        const finance = yield* RpcTest.makeClient(FinanceRpcs);
+        const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+        const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+        const standard = yield* account(true);
+        const tooling = yield* account();
+        const own = yield* account();
+        const chargeType = zz("CH");
+        yield* codes.upsertReferenceCode({
+          kind: "charge_type",
+          code: chargeType,
+          description: "ZZ tooling",
+          attributes: { incomeAccount: tooling },
+        });
+        const { customerCode } = yield* customer();
+        const invoiceNo = yield* despatchInvoice(customerCode);
+        const lineAccounts = (no: number) =>
+          invoices
+            .getInvoice({ invoiceNo: no })
+            .pipe(Effect.map((i) => i.lines.map((l) => l.incomeAccount)));
+        expect(yield* lineAccounts(invoiceNo)).toEqual([standard, standard]);
+
+        const [line] = (yield* invoices.getInvoice({ invoiceNo })).lines;
+        yield* finance.setItemAccounts({
+          partId: line!.partId!,
+          incomeAccount: own,
+          assetAccount: "",
+          costAccount: "ZZ-5010",
+        });
+        const [order] = yield* sql`
+          INSERT INTO sales_orders (order_no, customer_code)
+          VALUES (${yield* (yield* Sequences).next("sales_order")}, ${customerCode})
+          RETURNING order_no AS id
+        `.pipe(Effect.flatMap(decodeIds));
+        const [orderLine] = yield* sql`
+          INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                         due_on)
+          VALUES (${order!.id}, 1, ${line!.partId!}, 'sales_only', 10, 2, '2026-12-01')
+          RETURNING id
+        `.pipe(Effect.flatMap(decodeIds));
+        const unknown = yield* orders
+          .setOrderCharges({
+            orderNo: order!.id,
+            charges: [{ description: "ZZ", value: 1, chargeType: zz("NO") }],
+          })
+          .pipe(Effect.flip);
+        expect(unknown._tag).toBe("UnknownReference");
+        const saved = yield* orders.setOrderCharges({
+          orderNo: order!.id,
+          charges: [{ description: "ZZ cutting die, 2 up", value: 90, chargeType }],
+        });
+        expect(saved).toMatchObject([{ description: "ZZ cutting die, 2 up", chargeType }]);
+        yield* (yield* StockLedger).receive({
+          type: "production_receipt",
+          partId: line!.partId!,
+          quantity: 10,
+          unitCost: 1,
+          reference: "test stock",
+        });
+        const despatch = yield* (yield* RpcTest.makeClient(DespatchRpcs)).createDespatch({
+          customerCode,
+          lines: [{ salesOrderLineId: orderLine!.id, quantity: 10 }],
+        });
+        expect(yield* lineAccounts(despatch.invoiceNo!)).toEqual([own, tooling]);
+
+        // The file names what the goods cost is charged to; the totals agree with the file.
+        yield* invoices.issueInvoices({ invoiceNos: [despatch.invoiceNo!] });
+        const input = { invoiceNos: [despatch.invoiceNo!] };
+        const rows = yield* finance.exportInvoiceLines(input);
+        expect(rows.map((r) => r.costAccount)).toEqual(["ZZ-5010", ""]);
+        const totals = yield* finance.getPostingTotals(input);
+        expect(totals.currencies).toMatchObject([{ invoices: 1, net: 110, total: 115.5 }]);
+        expect(totals.byAccount.map((a) => [a.key, a.net]).sort()).toEqual(
+          [
+            [own, 20],
+            [tooling, 90],
+          ].sort(),
+        );
+        expect(totals.exceptions).toEqual([]);
+      }),
+    ),
   );
 
   it.effect("charges despatch lines to the default and a credit to the line it credits", () =>

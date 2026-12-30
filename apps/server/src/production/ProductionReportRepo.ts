@@ -28,6 +28,7 @@ import {
   ALL_COMPLETE,
   ALL_COMPLETED_AT,
   IS_SOLD,
+  LANDED_COST,
   MATERIAL_COST,
   QUOTED_COST,
   SALES_VALUE,
@@ -616,7 +617,7 @@ export class ProductionReportRepo extends Context.Service<
           ...followFilters(sql, input, { customer: "c.code", order: "so.order_no" }),
         ];
         return yield* sql`
-          SELECT j.*, nullif(j.material + j.labour + j.outwork, 0) AS "actualCost"
+          SELECT j.*, nullif(j.material + j.labour + j.outwork + j.landed, 0) AS "actualCost"
           FROM (
             SELECT w.wo_no AS "woNo", ${sql.literal(ALL_COMPLETED_AT)}::date::text AS "completedOn",
                    c.code AS "customerCode", c.name AS "customerName",
@@ -628,7 +629,8 @@ export class ProductionReportRepo extends Context.Service<
                    round(${sql.literal(QUOTED_COST)}, 2)::float8 AS "quotedCost",
                    round(${sql.literal(withSplits(MATERIAL_COST))}, 2)::float8 AS material,
                    round(${sql.literal(withSplits(LABOUR_COST))}, 2)::float8 AS labour,
-                   round(${sql.literal(withSplits(OUTWORK_COST))}, 2)::float8 AS outwork
+                   round(${sql.literal(withSplits(OUTWORK_COST))}, 2)::float8 AS outwork,
+                   round(${sql.literal(withSplits(LANDED_COST))}, 2)::float8 AS landed
             FROM works_orders w
             JOIN sales_order_lines l ON l.id = w.sales_order_line_id
             JOIN sales_orders so ON so.order_no = l.order_no

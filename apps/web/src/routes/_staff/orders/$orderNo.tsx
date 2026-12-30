@@ -1389,6 +1389,12 @@ function ChargesPanel({ order }: { readonly order: SalesOrder }) {
                 <div className="truncate">{charge.description}</div>
                 <div className="text-muted-foreground mt-0.5 flex gap-2 text-xs">
                   <span>{charge.recurring ? "Every shipment" : "Once"}</span>
+                  {charge.chargeType !== null && (
+                    <>
+                      <span aria-hidden>·</span>
+                      <span>{charge.chargeType}</span>
+                    </>
+                  )}
                   {charge.invoiced && (
                     <>
                       <span aria-hidden>·</span>

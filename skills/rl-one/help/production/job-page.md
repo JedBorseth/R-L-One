@@ -87,8 +87,8 @@ On **Details**:
 - **Customer's sheets**, on a labour-only job (its item names no board of ours, isn't bought in and
   isn't a kit): the sheets the customer has sent in for it, with **Receive sheets**. See
   [A customer's own sheets](../purchasing-stock/receive-goods.md#a-customers-own-sheets).
-- **Cost so far** (only if you can see costs): material, labour, outwork, and board planned
-  against issued.
+- **Cost so far** (only if you can see costs): material, labour, outwork, freight, duty and other
+  supplier charges on what was bought for the job, and board planned against issued.
 - **Margin** (only if you can see both selling prices and costs): the **Selling value** of the order
   line, the **Quoted cost** and the **Actual cost** so far, each with its profit and margin %. It
   goes by what was ordered until the line has shipped in full, then by what shipped. Tax, order
