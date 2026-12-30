@@ -7,10 +7,18 @@ import {
   emptyResult,
   priceBreaks,
   quotedPriceFor,
+  quotingSettings,
   round,
   sentPriceOverrides,
   unpricedBoardMessage,
 } from "../../src/quoting/index.ts";
+
+describe("quotingSettings", () => {
+  it("keeps terms somebody cleared blank, and gives the default ones when none were saved", () => {
+    expect(quotingSettings({ terms: "", overheadPct: 5 }).terms).toBe("");
+    expect(quotingSettings({ overheadPct: 5 }).terms).toMatch(/^Prices are in Canadian dollars/);
+  });
+});
 
 const col = (over: Partial<CalcColumn>): CalcColumn => ({
   key: "q500",

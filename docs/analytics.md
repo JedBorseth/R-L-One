@@ -40,11 +40,17 @@ passes them on to PostHog without RL One's cookies, so ad blockers leave them al
 - **Clicks** are autocaptured with `mask_all_text` and `mask_all_element_attributes`: which
   element, never its text.
 - **Replays** mask all text (`maskTextSelector: "*"`) and every input, and block images,
-  canvases, videos and frames. Console logs are not recorded.
+  canvases, videos and frames. Attributes that hold words (labels, tooltips, placeholders) are
+  starred out and links keep only their path (`replayAttribute`). Console logs and network
+  requests are not recorded. Nothing was replayed before 30 December 2026: the setting that
+  turned feature flags off also stopped the SDK reading the project's settings, which is where
+  replay is switched on.
 - **Addresses** lose their query string and fragment before they are sent
   (`withoutQueryStrings`), since list searches put what was typed there.
 - **Errors**: uncaught exceptions are captured (`capture_exceptions`).
-- Feature flags, surveys, product tours, conversations and web experiments are off.
+- Feature flags, surveys, product tours, conversations, web experiments, heatmaps, dead clicks
+  and web vitals are off. Flags are turned off with `advanced_disable_feature_flags`; never use
+  `advanced_disable_flags`, which stops replays too.
 - Signing out calls `posthog.reset()`, so the next person on a shared machine starts afresh.
 
 ## The backend

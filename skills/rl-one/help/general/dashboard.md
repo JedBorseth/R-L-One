@@ -31,6 +31,7 @@ Overview → **Dashboard**, or click **RL One** at the top of the sidebar.
 - **Several roles**: you get a tab for each dashboard, starting on the first in the order above
   the roles are listed (Sales before Production). Click a tab to switch.
 - **Admins and managers** get every dashboard as a tab, starting on Overview.
+- RL One remembers the tab you picked last, on that computer, and opens on it next time.
 - **Drivers** have no dashboard: RL One opens on driver mode.
 
 ## What's on it

@@ -59,6 +59,10 @@ test("a receipt keeps what is typed when lines are shown, cancelled or left empt
   await expect(first).toHaveValue("40");
   await expect(dialog.getByLabel("Supplier advice note")).toHaveValue("ZZ-ADV-1");
 
+  // Every line starts blank; line 2's delivery is typed too.
+  await expect(second).toHaveValue("");
+  await second.fill("5");
+
   // Somebody else cancels line 2 meanwhile: it stays, marked, until its quantity is cleared.
   await rpc(request, "cancelPurchaseOrderLine", { id: po.lines[1]!.id });
   await expect(dialog.getByText("Cancelled by somebody else")).toBeVisible(SEEN);

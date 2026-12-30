@@ -112,7 +112,8 @@ function MachineScreen({
   // Ctrl+K (⌘K) searches as on the office screens, for what the floor looks up.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
+      // Autofill fires key presses that have no key.
+      if (event.key?.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
         setSearching((open) => !open);
       }

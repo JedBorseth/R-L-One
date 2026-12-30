@@ -16,7 +16,7 @@ import { useMyRepCode, useRepNames } from "@/components/customers/rep-label";
 import { OrderStageBadge, orderStageLabel } from "@/components/orders/order-stage";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { type Whose, WhoseToggle } from "@/components/whose-toggle";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatDue, formatInteger, formatMoneyCompact, weekAhead } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
@@ -39,8 +39,6 @@ const SHOWN = 8;
 
 const row = "hover:bg-muted/60 flex items-baseline gap-2 rounded-md px-2 py-1.5 text-sm";
 
-type Whose = "mine" | "everyone";
-
 /** A panel that shows the viewer's own or everyone's. */
 type WhosePanel = "ready-to-send" | "my-orders";
 
@@ -61,37 +59,6 @@ const storeWhose = (panel: WhosePanel, userId: string, whose: Whose) => {
     // The panel works without remembering.
   }
 };
-
-/** Mine / Everyone, for a panel's header. */
-function WhoseToggle({
-  label,
-  whose,
-  onChange,
-}: {
-  readonly label: string;
-  readonly whose: Whose;
-  readonly onChange: (whose: Whose) => void;
-}) {
-  return (
-    <ToggleGroup
-      type="single"
-      variant="outline"
-      size="sm"
-      aria-label={label}
-      value={whose}
-      onValueChange={(v) => {
-        if (v === "mine" || v === "everyone") onChange(v);
-      }}
-    >
-      <ToggleGroupItem value="mine" className="h-7 px-2 text-xs">
-        Mine
-      </ToggleGroupItem>
-      <ToggleGroupItem value="everyone" className="h-7 px-2 text-xs">
-        Everyone
-      </ToggleGroupItem>
-    </ToggleGroup>
-  );
-}
 
 /** Open orders with a line due by `dueBy`, of one rep's customers or everyone's. */
 const ordersDueQuery = (dueBy: string, repCode: string | null) =>

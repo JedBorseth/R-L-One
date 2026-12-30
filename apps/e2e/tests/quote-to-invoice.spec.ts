@@ -331,6 +331,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     await page.goto(`/purchasing/${poNo}`);
     await page.getByRole("button", { name: "Receive goods" }).click({ timeout: 30_000 });
     const receive = page.getByRole("dialog", { name: "Receive goods" });
+    await receive.getByRole("button", { name: "Receive all" }).click();
     await receive.getByLabel("Supplier advice note").fill(`ZZ-ADV-${code}`);
     await receive.getByRole("button", { name: "Book receipt" }).click();
     await expect(receive).toBeHidden();

@@ -25,6 +25,35 @@ async function choose(page: Page, scope: Locator, label: string, option: string)
   await page.getByRole("option", { name: option, exact: true }).click();
 }
 
+test("opens on your own tasks, with everyone's one click away", async ({ page, request }) => {
+  const type = await newTaskType(request);
+  const customer = await newCustomer(request);
+  const task = (assignedTo: string | null, notes: string) =>
+    rpc(request, "createCrmTask", {
+      customerCode: customer.code,
+      taskTypeCode: type.code,
+      // Long overdue: the most urgent are listed first, whatever else is open.
+      dueOn: "2020-01-02",
+      assignedTo,
+      notes,
+    });
+  const mine = `ZZ mine to chase ${customer.code}`;
+  const nobodys = `ZZ nobody's to chase ${customer.code}`;
+  await task(TEST_EMAIL, mine);
+  await task(null, nobodys);
+
+  await page.goto("/crm");
+  const whose = page.getByRole("radiogroup", { name: "Whose tasks" });
+  await expect(page.getByRole("row").filter({ hasText: mine })).toBeVisible({ timeout: 20_000 });
+  await expect(whose.getByRole("radio", { name: "Mine" })).toBeChecked();
+  await expect(page.getByRole("combobox", { name: "Assigned to" })).toHaveValue(TEST_EMAIL);
+  await expect(page.getByRole("row").filter({ hasText: nobodys })).toHaveCount(0);
+
+  await whose.getByRole("radio", { name: "Everyone" }).click();
+  await expect(page.getByRole("row").filter({ hasText: nobodys })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("combobox", { name: "Assigned to" })).toHaveValue("");
+});
+
 test("adds, edits and completes a task on the CRM screen", async ({ page, request }) => {
   const type = await newTaskType(request);
   const customer = await newCustomer(request);
