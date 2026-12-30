@@ -1,14 +1,15 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
+import { createTestMachine } from "./print-helpers.ts";
 import { boardOnFile, newCustomer, newQuote, openQuote, rpc, testCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
 /**
  * Converting a quote into a job that can be bought for and made (docs/quote-to-invoice-gaps.md
- * 1.1 to 1.6, 2.5): the convert dialog carries the quote's board, style and packing, warns
- * of steps with no machine, raises the order by default, and the job reaches Board to order. A
+ * 1.1 to 1.6, 2.5): the convert dialog carries the quote's board, style and packing, asks for
+ * the machine of a step with none, says what stops it beside its button, raises the order by default, and the job reaches Board to order. A
  * kitted quote asks for its components; a partition is one item, its pieces underneath (card 121).
  * Made-up ZZ data only.
  */
@@ -48,6 +49,7 @@ test("a converted slotted quote's job shows on Board to order, with its board, s
   test.setTimeout(120_000);
   const { grade, book } = await boardOnFile(request);
   const customer = await newCustomer(request);
+  const machine = await createTestMachine(request, { description: "ZZ hand bench" });
   await rpc(request, "createDeliveryAddress", {
     customerCode: customer.code,
     name: "ZZ Dock",
@@ -66,18 +68,28 @@ test("a converted slotted quote's job shows on Board to order, with its board, s
   await expect(dialog.getByRole("combobox", { name: "Delivery address" })).toContainText("ZZ Dock");
   await expect(dialog.getByText("credit", { exact: true })).toBeVisible();
 
-  // The "to be decided" step has no machine: the dialog says so and links to the rates.
-  const warning = dialog.getByRole("alert");
-  await expect(warning).toContainText("to be decided");
-  await expect(warning.getByRole("link", { name: "Setup › Quoting rates" })).toHaveAttribute(
-    "href",
-    "/setup/quoting-rates",
-  );
+  // The style is the quote's, in its board's flute, without picking it again.
+  await expect(dialog.getByRole("combobox", { name: "Style" })).toContainText(/201 · C ·/);
+  // The "to be decided" step has no machine: the dialog asks for one, and goes on without it.
+  await expect(
+    dialog
+      .getByRole("group", { name: "Machines to pick" })
+      .getByRole("combobox", { name: /to be decided/ }),
+  ).toBeVisible();
 
   // Raising the order is the default for someone who may enter orders.
   await expect(dialog.getByRole("checkbox", { name: "Also raise a sales order" })).toBeChecked();
   await dialog.getByRole("textbox", { name: "Customer PO / reference" }).fill("ZZ-PO-JOB");
-  await dialog.getByRole("button", { name: "Create item and order" }).click();
+
+  // A quantity nobody quoted: the button is off, and what stops it is said beside it.
+  const create = dialog.getByRole("button", { name: "Create item and order" });
+  const quantity = dialog.getByRole("textbox", { name: "Quantity", exact: true });
+  await quantity.fill("500");
+  await expect(create).toBeDisabled();
+  await expect(dialog.getByRole("alert")).toContainText("The quote has no price for 500");
+  await quantity.fill("1000");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await create.click();
   await expect(dialog).toHaveCount(0);
 
   const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
@@ -105,6 +117,16 @@ test("a converted slotted quote's job shows on Board to order, with its board, s
   await expect(fact("Closure")).toContainText(/glue/i);
   await expect(page.getByText(/^Blank \d/)).toBeVisible();
   await expect(page.getByRole("link", { name: `From quote ${quote.reference}` })).toBeVisible();
+
+  // The step left without a machine goes on the route from here, once someone picks one.
+  const missing = page.getByRole("region", { name: "Steps not on the route" });
+  await missing.getByRole("combobox", { name: /to be decided/ }).selectOption(machine);
+  await missing.getByRole("button", { name: "Add to the route" }).click();
+  await expect(
+    page.getByText(new RegExp(`^Steps added to item .* and job ${woNo}$`)),
+  ).toBeVisible();
+  await expect(missing.getByText(/to be decided/)).toHaveCount(0);
+  await expect(page.getByRole("listitem").filter({ hasText: machine }).first()).toBeVisible();
 
   // The job is on Board to order, to buy from the mill.
   await page.goto("/board-to-order");
@@ -364,7 +386,7 @@ test("an old quote converts with the increase since, to its own Ship to, at the 
 
   // 2,000 was never quoted: the 1,000 price is offered, as order entry offers it.
   await dialog.getByRole("textbox", { name: "Quantity", exact: true }).fill("2000");
-  await expect(dialog.getByText(/The quote has no price for 2,000/)).toBeVisible();
+  await expect(dialog.getByRole("alert")).toContainText("The quote has no price for 2,000");
   await dialog.getByRole("button", { name: /^Use quoted break of 1,000/ }).click();
   await expect(dialog.getByText(/the 1,000 break's price/)).toBeVisible();
   await dialog.getByRole("button", { name: "Create item and order" }).click();

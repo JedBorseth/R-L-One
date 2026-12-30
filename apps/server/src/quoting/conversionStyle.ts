@@ -1,0 +1,223 @@
+import { fluteWall } from "@rl-one/domain/quoting";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import type * as SqlClient from "effect/sql/SqlClient";
+import { copyStyle } from "../estimating/copyStyle.ts";
+import { decodeRows } from "../estimating/sqlSupport.ts";
+
+/**
+ * The RL One style a quote's style words mean (docs/quoting.md, "The quote's style on its
+ * item"). A style is kept per flute, and the item takes its flute from it, so a quote whose
+ * style RL One has only in other flutes gets it added in the quote's own, copied from the
+ * nearest one, rather than none or one that says the wrong flute.
+ */
+
+const StyleRow = Schema.Struct({
+  id: Schema.Int,
+  styleNo: Schema.String,
+  fluteCode: Schema.String,
+  description: Schema.String,
+  live: Schema.Boolean,
+  nonCorrugated: Schema.Boolean,
+});
+type StyleRow = typeof StyleRow.Type;
+const FluteRow = Schema.Struct({
+  code: Schema.String,
+  description: Schema.String,
+  boardFlutes: Schema.Array(Schema.String),
+});
+type FluteRow = typeof FluteRow.Type;
+const decodeStyles = decodeRows(StyleRow);
+const decodeFlutes = decodeRows(FluteRow);
+
+/** The style a conversion uses: a row RL One has, or one it adds. */
+export interface ConversionStyleChoice {
+  /** Null when converting adds it. */
+  readonly id: number | null;
+  readonly styleNo: string;
+  readonly fluteCode: string;
+  readonly description: string;
+  /** The row it is copied from; null for a style RL One has in no flute. */
+  readonly copyOf: number | null;
+}
+
+interface Word {
+  readonly is: RegExp;
+  /**
+   * What RL One's style may be called, best first: a style number (FEFCO's, with or without its
+   * leading zero, as RL numbers them) or a word of its number or name.
+   */
+  readonly known: ReadonlyArray<string>;
+  /** The number and name it is added under when RL One has none of them. */
+  readonly own: readonly [string, string];
+}
+
+/** Every style word a quote type gives (`SpecDraft.style`), most particular first. */
+const WORDS: ReadonlyArray<Word> = [
+  {
+    is: /^RSC$/,
+    known: ["201", "RSC", "REGULAR SLOTTED"],
+    own: ["201", "Regular slotted carton"],
+  },
+  { is: /^HSC$/, known: ["200", "HSC", "HALF SLOTTED"], own: ["200", "Half slotted carton"] },
+  {
+    is: /^FOL TOP RSC BOTTOM$/,
+    known: ["204"],
+    own: ["204", "Full overlap top, regular slotted bottom"],
+  },
+  { is: /^FOL$/, known: ["203", "FOL", "FULL OVERLAP"], own: ["203", "Full overlap carton"] },
+  { is: /^TWO PIECE$/, known: ["2201", "TWO PIECE", "2 PIECE", "2PC"], own: ["2201", "Two-piece"] },
+  { is: /MAILER/, known: ["427", "MAILER", "101", "DIE CUT"], own: ["427", "Die-cut mailer"] },
+  // RL keeps its trays with the telescope boxes, style 300.
+  { is: /^TRAY$/, known: ["TRAY", "300"], own: ["TRAY", "Tray"] },
+  { is: /WRAP/, known: ["409", "WRAP", "WRAPAROUND"], own: ["409", "Five-panel wrap"] },
+  { is: /^SLEEVE$/, known: ["503", "SLEEVE"], own: ["503", "Sleeve"] },
+  { is: /^DIE[- ]CUT$/, known: ["101", "DIE CUT", "102"], own: ["101", "Die cut"] },
+  { is: /^PARTITION/, known: ["933", "PARTITION", "PARTITIONS"], own: ["933", "Partition"] },
+  { is: /^PAD$/, known: ["901", "PAD", "PADS"], own: ["901", "Pad"] },
+  { is: /^SHEET$/, known: ["SHEET", "SHEETS", "901", "PAD"], own: ["SHEET", "Sheet"] },
+  { is: /^LAMINATED$/, known: ["LAMINATED", "LAM"], own: ["LAMINATED", "Laminated"] },
+  { is: /^KIT$/, known: ["KIT", "KITTING"], own: ["KIT", "Kit"] },
+  { is: /^DISPLAY$/, known: ["DISPLAY"], own: ["DISPLAY", "Display"] },
+  { is: /^INSERT$/, known: ["INSERT", "INSERTS"], own: ["INSERT", "Insert"] },
+  { is: /^MANUAL BLANK$/, known: ["MANUAL"], own: ["MANUAL", "Manual blank"] },
+];
+/** Anything typed on a custom quote that is none of them. */
+const OTHER: Word = { is: /./, known: ["CUSTOM"], own: ["CUSTOM", "Custom"] };
+
+/** A flute for a style of something that is not corrugated board (a kit). */
+const NO_FLUTE = "NA";
+
+const plain = (text: string) =>
+  text
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, " ")
+    .trim();
+const number = (styleNo: string) => styleNo.toUpperCase().replace(/^0+(?=\d)/, "");
+const says = (text: string, word: string) => ` ${plain(text)} `.includes(` ${plain(word)} `);
+
+/** The live styles a word means, all of one number, best name first; none when it has none. */
+const stylesOf = (styles: ReadonlyArray<StyleRow>, word: Word): ReadonlyArray<StyleRow> => {
+  const live = styles.filter((st) => st.live);
+  for (const name of word.known) {
+    const hit =
+      live.find((st) => number(st.styleNo) === name) ??
+      (/^\d+$/.test(name) ? undefined : live.find((st) => says(st.description, name)));
+    if (hit) return live.filter((st) => st.styleNo === hit.styleNo);
+  }
+  return [];
+};
+
+/** OrderlineBOX's own code for a double-wall flute (its D is BC) reads as the flute's letters. */
+const isSameFlute = (flutes: ReadonlyArray<FluteRow>, code: string, wanted: string) => {
+  if (code.toUpperCase() === wanted) return true;
+  const row = flutes.find((f) => f.code === code);
+  return (
+    row !== undefined &&
+    (row.boardFlutes.join("").toUpperCase() === wanted || says(row.description, wanted))
+  );
+};
+
+/**
+ * The style for a quote's style words in the flute it is quoted in (null: no corrugated board).
+ * Null only when the quote names no style.
+ */
+export const chooseStyle = (
+  styles: ReadonlyArray<StyleRow>,
+  flutes: ReadonlyArray<FluteRow>,
+  quoteStyle: string,
+  flute: string | null,
+): ConversionStyleChoice | null => {
+  const text = quoteStyle.trim().toUpperCase();
+  if (text === "") return null;
+  const word = WORDS.find((w) => w.is.test(text)) ?? OTHER;
+  const wanted = flute?.trim().toUpperCase() || null;
+  const siblings = stylesOf(styles, word);
+  const use = (st: StyleRow): ConversionStyleChoice => ({
+    id: st.id,
+    styleNo: st.styleNo,
+    fluteCode: st.fluteCode,
+    description: st.description,
+    copyOf: null,
+  });
+  if (wanted === null) {
+    const any = siblings.find((st) => st.nonCorrugated) ?? siblings[0];
+    if (any) return use(any);
+  }
+  const fluteCode = wanted ?? NO_FLUTE;
+  const styleNo = siblings[0]?.styleNo ?? word.own[0];
+  // One switched off is still that style in that flute: there can be no second.
+  const own = styles.find(
+    (st) => st.styleNo === styleNo && st.fluteCode.toUpperCase() === fluteCode,
+  );
+  if (own) return use(own);
+  const from =
+    siblings.find((st) => isSameFlute(flutes, st.fluteCode, fluteCode)) ??
+    siblings.find((st) => fluteWall(st.fluteCode) === fluteWall(fluteCode)) ??
+    siblings[0];
+  if (from === undefined) {
+    return { id: null, styleNo, fluteCode, description: word.own[1], copyOf: null };
+  }
+  // RL's style names start with their flute ("C Full Overlap Slotted Carton").
+  const [first = "", ...rest] = from.description.split(" ");
+  const named =
+    first !== "" && (first === from.fluteCode || isSameFlute(flutes, from.fluteCode, first));
+  return {
+    id: null,
+    styleNo,
+    fluteCode,
+    description: named ? [fluteCode, ...rest].join(" ") : from.description,
+    copyOf: from.id,
+  };
+};
+
+export const readStyles = Effect.fn("readStyles")(function* (sql: SqlClient.SqlClient) {
+  const styles = yield* decodeStyles(sql`
+    SELECT id, style_no AS "styleNo", flute_code AS "fluteCode", description, live,
+           non_corrugated AS "nonCorrugated"
+    FROM styles ORDER BY style_no, flute_code
+  `);
+  const flutes = yield* decodeFlutes(sql`
+    SELECT code, description, board_flutes AS "boardFlutes" FROM flutes
+  `);
+  return { styles, flutes };
+});
+
+/**
+ * The chosen style's id, adding it (and its flute, when RL One has no record of it) first when
+ * it is a new one. Joins the caller's transaction.
+ */
+export const ensureStyle = Effect.fn("ensureStyle")(function* (
+  sql: SqlClient.SqlClient,
+  style: ConversionStyleChoice,
+) {
+  if (style.id !== null) return style.id;
+  const { styleNo, fluteCode, description } = style;
+  // A flute the old system had under another code (its D is BC) lends its thickness, stack and
+  // glue flap.
+  const { flutes } = yield* readStyles(sql);
+  const like = flutes.find((f) => f.code !== fluteCode && isSameFlute(flutes, f.code, fluteCode));
+  const letters = fluteCode !== NO_FLUTE && fluteWall(fluteCode) === "DW" ? [...fluteCode] : [];
+  yield* sql`
+    INSERT INTO flutes (code, description, board_flutes, glue_flap_16ths, thickness_16ths,
+                        stack_height, take_up)
+    SELECT ${fluteCode}, ${fluteCode === NO_FLUTE ? "Not corrugated" : `${fluteCode} flute`},
+           ${letters.slice(0, 3)}::text[], coalesce(f.glue_flap_16ths, 0),
+           coalesce(f.thickness_16ths, 0), coalesce(f.stack_height, 0), coalesce(f.take_up, 0)
+    FROM (SELECT 1) one LEFT JOIN flutes f ON f.code = ${like?.code ?? null}
+    ON CONFLICT (code) DO NOTHING
+  `;
+  const copied = style.copyOf === null ? null : yield* copyStyle(sql, style.copyOf, style);
+  if (copied !== null) return copied;
+  // Its sizes are typed: the engine has no blank layout for a style RL One did not know.
+  yield* sql`
+    INSERT INTO styles (style_no, flute_code, description, dims_mode, manual_dimensions,
+                        non_corrugated)
+    VALUES (${styleNo}, ${fluteCode}, ${description}, 'manual', true, ${fluteCode === NO_FLUTE})
+    ON CONFLICT (style_no, flute_code) DO NOTHING
+  `;
+  const [row] = yield* sql<{ id: number }>`
+    SELECT id FROM styles WHERE style_no = ${styleNo} AND flute_code = ${fluteCode}
+  `;
+  return row!.id;
+}, Effect.orDie);

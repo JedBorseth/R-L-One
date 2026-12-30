@@ -26,6 +26,7 @@ import { OrderStatusBadge, ShippedBar } from "@/components/orders/order-status";
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
 import { SpecSourceQuote } from "@/components/quotes/converted-spec";
 import { MinOrderDialog } from "@/components/specs/min-order-dialog";
+import { MissingSteps } from "@/components/specs/missing-steps";
 import { PalletPriceDialog } from "@/components/specs/pallet-price-dialog";
 import { SpecAiConversion } from "@/components/specs/spec-ai-conversion";
 import { SpecCostingPanel } from "@/components/specs/spec-costing";
@@ -273,6 +274,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
       />
 
       <SpecAiConversion spec={spec} />
+      <MissingSteps specNo={spec.specNo} versionNo={spec.versionNo} notes={spec.jobNotes} />
     </>
   );
 

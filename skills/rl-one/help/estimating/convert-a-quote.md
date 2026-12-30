@@ -40,8 +40,10 @@ requote. Greyed while the quote still needs approval or AI checking.
      counts in roll demand and can have a roll planned. If the dialog says the grade is added when
      it converts, it goes on the board list from the roll grade's supplier. If it says no roll
      grade matches, set one up first or pick a board; you can still convert without.
-   - **Inner sleeve board** (laminated quotes), **Style** (matched from the quote's style),
-     **Pallet quantity**, **Pallet type** and **Die number** (blank = new die). Change any of them.
+   - **Style**: the quote's own, in its flute. "RL One doesn't have it in BC yet: converting adds it
+     to Styles" means it is copied from the same style in another flute. Nothing to do; change it
+     only if the job is made another way.
+   - **Inner sleeve board** (laminated quotes), **Pallet quantity**, **Pallet type** and **Die number** (blank = new die). Change any of them.
    - **Pallet type** is matched from the quote's pallet size to the pallet types on Setup › Code
      tables. If it says no type matches, pick one: without it the item's jobs are left out of
      [Pallets to order](../purchasing-stock/empty-pallets.md).
@@ -58,8 +60,11 @@ requote. Greyed while the quote still needs approval or AI checking.
    - **Charges to be confirmed**: plates or tooling quoted without an amount. Type what each costs
      the customer, or leave it blank: it isn't charged until someone adds it to the order's
      charges, and the item's internal notes say so.
-   - Route steps whose quoting rate names no RL One machine are listed, with a link to Setup ›
-     Quoting rates. The job notes name them, so the job sheet tells the floor.
+   - **Machines to pick**: shown when a quoted step's rate names no machine. Pick where each step
+     runs and it goes on the route. "Kept on the rate, so the next quote won't ask" steps are asked
+     once; "For this job only" ones (to be decided, hand stripping, hand assembly) every time. You
+     can leave one blank: it stays off the route, planning won't see it and the job sheet names it.
+     Add it later from the item ([Item page](item-page.md#steps-not-on-the-route)).
 4. **Customer** shows the credit status; check the **Delivery address**: it starts at the quote's
    **Ship to**, or the customer's default address when the quote has none.
 5. **Also raise a sales order** (ticked for staff who can enter orders). **Order** starts at **A new
@@ -80,6 +85,8 @@ requote. Greyed while the quote still needs approval or AI checking.
      stock sheets or a supplier; unticked, they go to Board to order. It starts as
      [Document numbers](../general/document-numbers.md) says.
 6. Click **Create item and order** (or **Create item and add to order …**, or **Create item**).
+   When it is greyed, the box just above it says what is missing, such as "The quote has no price
+   for 2,000". If RL One refuses the conversion, the same box says why and nothing was saved.
 
 The quote shows "Converted to item … with order …" with links to both.
 

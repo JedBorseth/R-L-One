@@ -69,6 +69,8 @@ export * from "./price-extras.ts";
 export * from "./quote-boards.ts";
 export * from "./quote-size.ts";
 export * from "./rate-extras.ts";
+export * from "./route-machines.ts";
+export * from "./route-notes.ts";
 export * from "./spec-costing.ts";
 export * from "./stock-grades.ts";
 export * from "./stock-sheet-prices.ts";
