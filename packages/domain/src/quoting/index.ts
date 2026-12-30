@@ -62,6 +62,7 @@ export * from "./pallet-type.ts";
 export * from "./price-extras.ts";
 export * from "./quote-boards.ts";
 export * from "./quote-size.ts";
+export * from "./rate-extras.ts";
 export * from "./spec-costing.ts";
 export * from "./stock-grades.ts";
 export * from "./stock-sheet-prices.ts";
@@ -80,7 +81,7 @@ export type * from "./types.ts";
 
 /**
  * What every quote type takes beside its own fields: plates, dies and tooling billed once, and
- * outside work and bought-in parts in the unit price.
+ * the extras in the unit price (handholes, count & band, outside work, bought-in parts).
  */
 const priced = <I extends BaseInputs>(engine: QuoteEngine<I>) =>
   withOneTimeCharges(withPriceExtras(engine));

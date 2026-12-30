@@ -158,7 +158,10 @@ export interface CustomInputs extends BaseInputs {
   readonly print?: CustomPrint;
   /** The number of the existing cutting die it runs on; left out when none is given. */
   readonly dieRef?: string;
-  /** Hand holes, recorded for the item; cutting them is one of the operations. */
+  /**
+   * Hand holes only recorded for the item, on a quote saved when cutting them was one of the
+   * operations. Ticked now, they are priced as on every type (`rateExtras`).
+   */
   readonly handHoles?: true;
   readonly board: ReadonlyArray<CustomBoardLine>;
   readonly ops: ReadonlyArray<CustomOp>;
@@ -345,15 +348,6 @@ export const CUSTOM_STARTERS: ReadonlyArray<{
       ["wc_pack", "Bundle & pallet"],
     ],
   },
-];
-
-/** Extras offered as chips: [what, per]. The cost is typed. */
-export const CUSTOM_EXTRA_CHIPS: ReadonlyArray<readonly [string, "unit" | "job"]> = [
-  ["Hot-melt glue", "unit"],
-  ["Tape", "unit"],
-  ["Ink", "job"],
-  ["Printed label", "unit"],
-  ["Outside service", "job"],
 ];
 
 /** A labour + overhead share of cost at or above this flags a labour-heavy job. */
@@ -1011,7 +1005,13 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
   }));
 
   // Warnings
-  if (!I.board.length && !I.ops.length && !I.extras.length) {
+  if (
+    !I.board.length &&
+    !I.ops.length &&
+    !I.extras.length &&
+    !I.priceExtras?.length &&
+    !I.rateExtras?.length
+  ) {
     warnings.push("Add a board line, an operation or an extra to price this quote.");
   }
   const top = breaks.reduce<CustomBreak | null>(

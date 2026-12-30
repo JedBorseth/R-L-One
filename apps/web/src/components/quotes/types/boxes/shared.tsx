@@ -436,7 +436,7 @@ export function PrintSection({
   );
 }
 
-/** Machine ticks, gluing difficulty and extras; each one's cost shows on hover. */
+/** Machine ticks and gluing difficulty; each one's cost shows on hover. */
 export function MachinesSection({
   inputs,
   set,
@@ -458,7 +458,6 @@ export function MachinesSection({
       !exclude.includes(m.key) &&
       (st.machineKeys === null || st.machineKeys.includes(m.key) || inputs.machines[m.key]),
   );
-  const onJumbo = !!(inputs.machines.jumbo || inputs.machines.jumboprint);
   const tick = (key: string, on: boolean) => set({ machines: { ...inputs.machines, [key]: on } });
   const costs = offered.map((m) => {
     const c = boxMachineCost(m, ctx.settings);
@@ -470,9 +469,17 @@ export function MachinesSection({
           : null,
     };
   });
-  const extras = st.extras ? Object.entries(R.extras) : [];
-  const extraText = (x: (typeof extras)[number][1]) =>
-    `${unitPriceText(x.perPc)}/pc + ${x.setupMin} min${x.jumboOnly ? ", Jumbo only" : ""}`;
+  const difficulty = inputs.machines.gluing && (
+    <div className="flex items-center gap-2">
+      <span className="text-muted-foreground text-xs font-medium">Gluing difficulty</span>
+      <Segmented
+        label="Gluing difficulty"
+        value={String(inputs.difficulty)}
+        options={["1", "2", "3", "4"].map((v) => ({ value: v, label: v }))}
+        onChange={(v) => set({ difficulty: Number(v) })}
+      />
+    </div>
+  );
   return (
     <QuoteSection
       title="Making it"
@@ -484,16 +491,13 @@ export function MachinesSection({
               {m.label}: {rate ?? "no rate"}
             </li>
           ))}
-          {extras.map(([k, x]) => (
-            <li key={k}>
-              {x.label}: {extraText(x)}
-            </li>
-          ))}
           <li>Gluing difficulty multiplies the gluing cost.</li>
         </ul>
       }
     >
-      {costs.length > 0 && (
+      {costs.length === 0 ? (
+        difficulty
+      ) : (
         <InlineField label="Machines">
           {costs.map(({ m, rate }) => (
             <CheckChip
@@ -508,43 +512,10 @@ export function MachinesSection({
               )}
             </CheckChip>
           ))}
+          {difficulty}
         </InlineField>
       )}
       {children}
-      {(extras.length > 0 || inputs.machines.gluing) && (
-        <div className="flex flex-wrap gap-x-5 gap-y-2">
-          {extras.length > 0 && (
-            <InlineField label="Extras">
-              {extras.map(([k, x]) => (
-                <CheckChip
-                  key={k}
-                  checked={!!inputs.extras[k]}
-                  disabled={x.jumboOnly && !onJumbo}
-                  title={
-                    x.jumboOnly && !onJumbo
-                      ? "Cut on the Jumbo: tick Jumbo plain or Jumbo printing"
-                      : extraText(x)
-                  }
-                  onChange={(on) => set({ extras: { ...inputs.extras, [k]: on } })}
-                >
-                  {x.label}
-                </CheckChip>
-              ))}
-            </InlineField>
-          )}
-          {inputs.machines.gluing && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-muted-foreground text-xs font-medium">Gluing difficulty</span>
-              <Segmented
-                label="Gluing difficulty"
-                value={String(inputs.difficulty)}
-                options={["1", "2", "3", "4"].map((v) => ({ value: v, label: v }))}
-                onChange={(v) => set({ difficulty: Number(v) })}
-              />
-            </div>
-          )}
-        </div>
-      )}
     </QuoteSection>
   );
 }

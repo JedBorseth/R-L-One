@@ -1,4 +1,11 @@
 import { marginOf, num, numOr, priceFromMargin, r2, unitPriceText } from "./common.ts";
+import {
+  BAND_EXTRA,
+  HAND_HOLES_EXTRA,
+  rateExtraLines,
+  rateExtraWords,
+  readRateExtras,
+} from "./rate-extras.ts";
 import type {
   BaseInputs,
   CalcColumn,
@@ -14,12 +21,25 @@ import type {
  * Outside work and bought-in parts in the unit price (docs/quoting.md, "Outside work and
  * bought-in parts"): a coating a supplier puts on, a handle or foam bought in and resold. Each is
  * a cost per piece or per order, in CAD or US$, with its shipping in, and either marked up (at its
- * own gross profit or the break's) or passed on at cost.
+ * own gross profit or the break's) or passed on at cost. The extras with a rate, such as handholes
+ * (`rate-extras.ts`), are priced with them on the types whose own calculation has none.
  */
 
-export const MAX_PRICE_EXTRAS = 8;
+export const MAX_PRICE_EXTRAS = 16;
 export const PRICE_EXTRA_LABEL_MAX = 60;
 export const PRICE_EXTRA_SUPPLIER_MAX = 60;
+
+/** What "Add an extra" offers, the same on every quote type: what each starts as. The cost is typed. */
+export const PRICE_EXTRA_CHOICES: ReadonlyArray<
+  { readonly text: string } & Pick<PriceExtra, "kind" | "label" | "per">
+> = [
+  { text: "Outside work", kind: "outside", label: "", per: "piece" },
+  { text: "Bought-in part", kind: "bought_in", label: "", per: "piece" },
+  { text: "Hot-melt glue", kind: "bought_in", label: "Hot-melt glue", per: "piece" },
+  { text: "Tape", kind: "bought_in", label: "Tape", per: "piece" },
+  { text: "Ink", kind: "bought_in", label: "Ink", per: "order" },
+  { text: "Printed label", kind: "bought_in", label: "Printed label", per: "piece" },
+];
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -147,12 +167,17 @@ export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): Q
   normalize: (raw, ctx) => {
     const inputs = engine.normalize(raw, ctx);
     const list = readExtras(isRecord(raw) ? raw.priceExtras : undefined);
-    return list.length === 0 ? inputs : { ...inputs, priceExtras: list };
+    const ticked = readRateExtras(isRecord(raw) ? raw.rateExtras : undefined, engine.id, inputs);
+    return {
+      ...inputs,
+      ...(ticked.length > 0 ? { rateExtras: ticked } : {}),
+      ...(list.length > 0 ? { priceExtras: list } : {}),
+    };
   },
   calc: (inputs, ctx): CalcResult => {
     const result = engine.calc(inputs, ctx);
     // A row nobody has priced yet adds nothing.
-    const extras = (inputs.priceExtras ?? [])
+    const extras = [...rateExtraLines(engine.id, inputs, ctx), ...(inputs.priceExtras ?? [])]
       .filter((x) => x.cost > 0 || num(x.shipping) > 0)
       .map((x) => inCad(x, ctx));
     if (extras.length === 0) return result;
@@ -165,7 +190,7 @@ export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): Q
           key: `px${i}`,
           label: rowLabel(x),
           fmt: "money4",
-          ...(i === 0 ? { section: "Outside work and bought-in parts" } : {}),
+          ...(i === 0 ? { section: "Extras" } : {}),
         }),
       ),
       { key: "pxCost", label: "Total cost with these", fmt: "money4" },
@@ -195,21 +220,34 @@ export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): Q
       })),
     };
   },
+  describe: (inputs, ctx) => {
+    const d = engine.describe(inputs, ctx);
+    const words = rateExtraWords(inputs, ctx);
+    return words.length === 0 ? d : { ...d, lines: [...d.lines, ...words] };
+  },
   toSpec: (inputs, column, ctx): SpecDraft => {
     const draft = engine.toSpec(inputs, column, ctx);
+    const ticked = inputs.rateExtras ?? [];
     const extras = inputs.priceExtras ?? [];
-    if (extras.length === 0) return draft;
+    if (extras.length === 0 && ticked.length === 0) return draft;
     return {
       ...draft,
+      ...(ticked.includes(HAND_HOLES_EXTRA) ? { handHoles: "full_cut" as const } : {}),
       jobNotes: [
         ...draft.jobNotes,
-        "Outside work and bought-in parts priced:",
-        ...extras.map(noteOf),
+        ...(ticked.includes(BAND_EXTRA) ? ["Count and band"] : []),
+        ...(extras.length > 0
+          ? ["Outside work and bought-in parts priced:", ...extras.map(noteOf)]
+          : []),
       ],
-      outsideWork: [
-        ...(draft.outsideWork ?? []),
-        ...extras.map((x) => ({ kind: x.kind, label: labelFrom(x) })),
-      ],
+      ...(extras.length > 0
+        ? {
+            outsideWork: [
+              ...(draft.outsideWork ?? []),
+              ...extras.map((x) => ({ kind: x.kind, label: labelFrom(x) })),
+            ],
+          }
+        : {}),
     };
   },
 });

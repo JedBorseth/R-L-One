@@ -564,7 +564,6 @@ export function QuoteEditor({
     draft.ownTerms ?? "",
     draft.ordering.reorderFrequency,
   ].some((t) => t.trim() !== "");
-  const priceExtras = draft.inputs.priceExtras?.length ?? 0;
   const extraCharges = draft.inputs.oneTimeCharges?.length ?? 0;
   // All on one row at 1440 px wide: what a button says is kept to what the prices beside it don't.
   const more: ReadonlyArray<MoreSection> = [
@@ -581,13 +580,6 @@ export function QuoteEditor({
           },
         ]
       : []),
-    {
-      key: "extras",
-      title: "Extras",
-      says: priceExtras > 0 ? String(priceExtras) : undefined,
-      filled: priceExtras > 0,
-      content: <ExtrasFields inputs={draft.inputs} onChange={setInputs} readOnly={readOnly} />,
-    },
     // A custom quote has its tooling charges in its own form; every quote has the ticks.
     {
       key: "tooling",
@@ -708,6 +700,15 @@ export function QuoteEditor({
           <BoardCompareOff off={boardPrices}>
             <Form {...form} />
           </BoardCompareOff>
+        </div>
+        <div className="border-t pt-2 compact:pt-1">
+          <ExtrasFields
+            quoteType={quoteType}
+            inputs={draft.inputs}
+            onChange={setInputs}
+            ctx={ctx}
+            readOnly={readOnly}
+          />
         </div>
         <MoreSections sections={more} open={openMore} onToggle={toggleMore} />
       </div>

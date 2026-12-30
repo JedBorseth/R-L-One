@@ -133,10 +133,9 @@ const withRow = (
 };
 
 /**
- * The inputs of a quote with a supplier's cost on it, where its type keeps such costs: the
- * one-time charges, a Custom quote's extras, a Kitted one's other costs, or the outside work and
- * bought-in parts of every other type. A row already called `name` is replaced, so using a price
- * twice doesn't count it twice. Null when the quote holds no more of them.
+ * The inputs of a quote with a supplier's cost on it: with the one-time charges, or with the
+ * extras every type has. A row already called `name` is replaced, also one in the list of its own
+ * an older Custom or Kitted quote has, so using a price twice doesn't count it twice. Null when the quote holds no more of them.
  */
 export const withSupplierCost = (
   quote: { readonly quoteType: string; readonly inputs: unknown },
@@ -161,14 +160,15 @@ export const withSupplierCost = (
       ),
     );
   }
-  if (quote.quoteType === "custom") {
+  const inOwn = (rows: unknown) => list(rows).some((r) => sameName(r.desc, name));
+  if (quote.quoteType === "custom" && inOwn(inputs.extras)) {
     const row = { desc: name, cost: cost.amount, per: perOrder ? "job" : "unit", markup };
     return put(
       "extras",
       withRow(list(inputs.extras), row, (r) => sameName(r.desc, name), Number.POSITIVE_INFINITY),
     );
   }
-  if (quote.quoteType === "kitting") {
+  if (quote.quoteType === "kitting" && inOwn(inputs.costs)) {
     const row = { desc: name, amount: cost.amount, per: perOrder ? "job" : "kit" };
     return put(
       "costs",

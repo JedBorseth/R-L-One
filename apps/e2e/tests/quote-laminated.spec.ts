@@ -133,8 +133,9 @@ test("a laminated quote is die cut, with outside work and parts in its price", a
   const cut = await each();
 
   // A part passed on at cost adds what it costs, to the cent.
-  const extras = await openMore(page, "Extras");
-  await extras.getByRole("button", { name: "Bought-in part" }).click();
+  const extras = page.getByRole("region", { name: "Extras" });
+  await extras.getByRole("button", { name: "Add an extra" }).click();
+  await page.getByRole("menuitem", { name: "Bought-in part" }).click();
   await extras.getByRole("textbox", { name: "Extra 1" }).fill("ZZ handle");
   await extras.getByRole("textbox", { name: "ZZ handle cost" }).fill("0.25");
   await extras
@@ -147,9 +148,7 @@ test("a laminated quote is die cut, with outside work and parts in its price", a
   await page.reload();
   await expect(cutting.getByRole("textbox", { name: "New die (one-time)" })).toHaveValue("350");
   await expect(cutting.getByRole("textbox", { name: "Number out on the die" })).toHaveValue("2");
-  await expect(
-    (await openMore(page, "Extras")).getByRole("textbox", { name: "Extra 1" }),
-  ).toHaveValue("ZZ handle");
+  await expect(extras.getByRole("textbox", { name: "Extra 1" })).toHaveValue("ZZ handle");
 });
 
 test("a laminated quote has hand holes, and its pallets counted for a price each", async ({
@@ -158,7 +157,7 @@ test("a laminated quote has hand holes, and its pallets counted for a price each
   await page.goto("/quotes/new");
   await page.getByRole("button", { name: /^Laminated/ }).click();
   await expect(page).toHaveURL(/\/quotes\/\d+$/);
-  const handHoles = page.getByRole("checkbox", { name: "Hand holes" });
+  const handHoles = page.getByRole("checkbox", { name: "Handholes" });
   await handHoles.check();
 
   const pallets = await openMore(page, "Pallets and freight");
@@ -174,9 +173,9 @@ test("a laminated quote has hand holes, and its pallets counted for a price each
   await page.reload();
   await expect(handHoles).toBeChecked();
 
-  // Quoted by the blank there is no box to put them in.
+  // Quoted by the blank it has them still.
   await page.getByRole("checkbox", { name: "Quote by the blank size" }).check();
-  await expect(handHoles).toHaveCount(0);
+  await expect(handHoles).toBeChecked();
 });
 
 test("a laminated quote is joined from two sheets, glued, cut two ways and priced by MSF", async ({

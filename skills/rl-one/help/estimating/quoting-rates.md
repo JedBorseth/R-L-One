@@ -151,7 +151,7 @@ The box table holds:
   out quantity per pallet and per truck. **Bundle qty, boxes** and **Bundle qty, flat** are the
   bundle quantity a box quote uses when its own is blank (0 = not bundled): boxes start at none,
   flat work at 25. The worked-out quantity per pallet rounds down to whole bundles.
-- **Margin, printing, extras and pads**: including **Starting gross profit**, the margin new box
+- **Margin, printing and extras**: the handholes and count & band every quote type can tick, **Starting gross profit**, the margin new box
   quotes and item costing start from, and **Custom ink set-up, each**: $ for each custom ink colour
   on a quote, spread over the run like other set-up. 0 charges nothing.
 - **Die cut**: gap between blanks (0 = common-line), sheet edge, the stripping machine.

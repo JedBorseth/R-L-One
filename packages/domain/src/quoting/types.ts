@@ -467,6 +467,11 @@ export interface BaseInputs {
   readonly piecesPerPallet?: number;
   /** The colours a partition or sheet is printed in (`job-print.ts`); left out when plain. */
   readonly jobPrint?: JobPrint;
+  /**
+   * The Boxes rates' extras ticked on a type whose own calculation has no field for them, by key
+   * ("handholes", "band"; `rate-extras.ts`). Left out when none is ticked.
+   */
+  readonly rateExtras?: ReadonlyArray<string>;
   /** Outside work and bought-in parts in the unit price (`price-extras.ts`); left out when none. */
   readonly priceExtras?: ReadonlyArray<PriceExtra>;
   /**

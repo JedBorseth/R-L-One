@@ -133,7 +133,7 @@ original quote files and the note of where it was read from and who checked it.
 - Only the customer's own open orders are offered. A line added to one ships to that order's
   delivery address, is billed in that order's currency, and takes its PO unless you type another.
 - **Outside work and bought-in parts** priced on the quote are named in the item's job notes, so
-  the job sheet shows them; so are a custom quote's extras and a kitted quote's other costs. Nothing
+  the job sheet shows them; so are **Count & band**, a custom quote's cost lines and a kitted quote's other costs. Nothing
   is bought for them: raise the PO as usual.
 - Overs are never carried to the job: board is ordered for quantity ÷ number up.
 - A quote whose material has no price at a chosen break (or the ordered one), or with a size

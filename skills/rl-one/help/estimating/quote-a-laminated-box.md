@@ -30,7 +30,7 @@ kitted). Needs `estimating.edit` (Sales / CSR, Order desk, Quoting, Manager, Adm
    length**, **Inside width**, **Inside depth** (the sleeve's height) and **Glue tab**. The
    inner starts at the outer's size ("the outer's size until you change it"); change any of its
    sizes and it has its own. **Same as the outer** puts it back.
-   Tick **Hand holes** under **Box** when it has them: they are cut in both pieces, on the Jumbo.
+   Tick **Handholes** under **Extras** when it has them: they are cut in both pieces, on the Jumbo.
 4. Pick each piece's board. Type **Your $/MSF** to price a board yourself.
 5. Check the **Laminating** figures: crew, rate, set-up, speed, glue and spoilage.
 6. Set the quantities and prices, and **Save**.

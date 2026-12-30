@@ -2,6 +2,8 @@ import {
   type CalcColumn,
   type CustomLaminationInputs,
   type DieProcessInputs,
+  extraTicks,
+  HAND_HOLES_EXTRA,
   inchesText,
   LAMINATION_DEFAULT_RATES,
   LAMINATION_FLAPS,
@@ -21,6 +23,7 @@ import {
   laminationPieceBlanks,
   laminationPieceDims,
   mergeRates,
+  withExtraTick,
 } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -342,14 +345,21 @@ export function LaminationForm(props: Props) {
   const made = first?.values.made;
   const byBlank = laminationByBlank(inputs);
   const toggleBlank = (on: boolean) => {
-    if (!on) return set({ sizeBy: "inside" });
     // Start the blank from the one the outer's style and size lay out.
     const was = laminationOuterBlank(inputs, ctx);
-    set({
-      sizeBy: "blank",
-      blankW: n(inputs.blankW) > 0 ? inputs.blankW : r3(was.w),
-      blankL: n(inputs.blankL) > 0 ? inputs.blankL : r3(was.l),
-    });
+    const next: LaminationInputs = on
+      ? {
+          ...inputs,
+          sizeBy: "blank",
+          blankW: n(inputs.blankW) > 0 ? inputs.blankW : r3(was.w),
+          blankL: n(inputs.blankL) > 0 ? inputs.blankL : r3(was.l),
+        }
+      : { ...inputs, sizeBy: "inside" };
+    // Handholes are priced differently each way: the tick stays as it was.
+    const holed = extraTicks("lamination", inputs, ctx).some(
+      (t) => t.key === HAND_HOLES_EXTRA && t.on,
+    );
+    onChange(withExtraTick("lamination", next, HAND_HOLES_EXTRA, holed));
   };
   return (
     <QuoteForm readOnly={readOnly}>
@@ -381,18 +391,6 @@ export function LaminationForm(props: Props) {
             <InchInput label="Inside width" value={inputs.W} onChange={(v) => set({ W: v })} />
             <InchInput label="Inside depth" value={inputs.D} onChange={(v) => set({ D: v })} />
           </FieldGrid>
-          {!byBlank && (
-            <CheckChip
-              checked={inputs.handHoles === true}
-              title="Cut in both pieces on the Jumbo, at the Boxes rates' price for handholes"
-              onChange={(on) => {
-                const { handHoles: _, ...rest } = inputs;
-                onChange(on ? { ...rest, handHoles: true } : rest);
-              }}
-            >
-              Hand holes
-            </CheckChip>
-          )}
         </div>
       </QuoteSection>
 

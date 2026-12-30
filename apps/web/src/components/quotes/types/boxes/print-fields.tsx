@@ -103,7 +103,7 @@ export function InkFields({
 
   return (
     <div className="@container space-y-3">
-      <div className="space-y-1.5 compact:space-y-1">
+      <div className="relative space-y-1.5 compact:space-y-1">
         <div
           aria-hidden
           className={cn(ROW, "text-muted-foreground text-xs font-medium [&>span]:truncate")}
@@ -179,14 +179,14 @@ export function InkFields({
             ))}
           </datalist>
         )}
-        {/* On one line with the rest of the print, so a colour list costs the page little height. */}
+        {/* Adding a colour sits level with the headings where there is room, so it costs no height. */}
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <Button
             id={addId}
             type="button"
             variant="link"
             size="sm"
-            className="h-8 px-0 has-[>svg]:px-0 compact:h-7"
+            className="h-8 px-0 has-[>svg]:px-0 @md:absolute @md:top-0 @md:right-0 @md:h-4 @md:gap-1 @md:text-xs compact:h-7 compact:@md:h-4"
             disabled={inks.length >= max}
             title={inks.length >= max ? `At most ${max} colours` : undefined}
             onClick={() => {

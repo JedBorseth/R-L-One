@@ -15,6 +15,7 @@ import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { withBreakGp, withBreakValue, withoutBreak } from "@/components/quotes/editor/breaks";
+import { ExtrasFields } from "@/components/quotes/editor/extras-fields";
 import { PricePanel, type RememberedColumns } from "@/components/quotes/editor/price-panel";
 import { PriceTable } from "@/components/quotes/price-table";
 import { QUOTE_TYPE_UI } from "@/components/quotes/types";
@@ -160,6 +161,7 @@ function CostingDialog({
           <div className="grid min-w-0 items-start gap-x-6 gap-y-4 lg:grid-cols-[minmax(0,1fr)_26rem]">
             <div className="grid min-w-0 gap-4">
               <Form {...form} />
+              <ExtrasFields quoteType={quoteType} {...form} />
               {Shipping && <Shipping {...form} />}
               {StockSheets && <StockSheets {...form} />}
             </div>

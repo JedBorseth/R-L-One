@@ -463,16 +463,7 @@ export function PadForm(props: BoxFormProps) {
       </QuoteSection>
       <BoardSection {...props} set={set} />
       <PrintSection inputs={inputs} set={set} ctx={ctx} />
-      <MachinesSection inputs={inputs} set={set} ctx={ctx}>
-        <InlineField label="Packing">
-          <CheckChip checked={inputs.band} onChange={(band) => set({ band })}>
-            Count & band
-            <span className="text-muted-foreground text-xs font-normal">
-              +${R.bandPerPc.toFixed(3)} per pad
-            </span>
-          </CheckChip>
-        </InlineField>
-      </MachinesSection>
+      <MachinesSection inputs={inputs} set={set} ctx={ctx} />
       <OrderSheetSection
         inputs={inputs}
         set={set}

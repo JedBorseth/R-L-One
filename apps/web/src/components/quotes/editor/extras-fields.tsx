@@ -1,15 +1,26 @@
+import type { QuoteTypeId } from "@rl-one/domain";
 import {
   type BaseInputs,
+  extraTicks,
   MAX_PRICE_EXTRAS,
+  PRICE_EXTRA_CHOICES,
   PRICE_EXTRA_LABEL_MAX,
   PRICE_EXTRA_SUPPLIER_MAX,
   type PriceExtra,
   priceExtraLabel,
+  type QuotingContext,
+  withExtraTick,
 } from "@rl-one/domain/quoting";
-import { PlusIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, PlusIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { NumberInput, QuoteForm, QuoteSection, Segmented } from "../fields";
+import { CheckChip, NumberInput, QuoteForm, QuoteSection, Segmented } from "../fields";
 import { withOptional } from "../types/flags";
 
 const KINDS: ReadonlyArray<{ readonly value: PriceExtra["kind"]; readonly label: string }> = [
@@ -30,18 +41,24 @@ const PRICED = [
 ] as const;
 
 /**
- * Outside work and bought-in parts that go in the unit price (docs/quoting.md, "Outside work and
- * bought-in parts"): a coating a supplier puts on, a handle bought in.
+ * What goes in the unit price beside the job itself (docs/quoting.md, "Extras"): handholes and
+ * count & band at the Boxes rates, and typed lines for outside work and bought-in parts. The same
+ * section, in the same place, on every quote type and on an item's costing.
  */
 export function ExtrasFields({
+  quoteType,
   inputs,
   onChange,
+  ctx,
   readOnly,
 }: {
+  readonly quoteType: QuoteTypeId;
   readonly inputs: BaseInputs;
   readonly onChange: (inputs: BaseInputs) => void;
+  readonly ctx: QuotingContext;
   readonly readOnly: boolean;
 }) {
+  const ticks = extraTicks(quoteType, inputs, ctx);
   const list = inputs.priceExtras ?? [];
   const set = (next: ReadonlyArray<PriceExtra>) => {
     const { priceExtras: _, ...rest } = inputs;
@@ -55,17 +72,67 @@ export function ExtrasFields({
   return (
     <QuoteForm readOnly={readOnly}>
       <QuoteSection
-        title="In the price"
+        title="Extras"
+        hint="in the unit price"
+        className="[&>header]:pt-1!"
         help={
-          <p>
-            Work another company does and parts we buy in, for each piece or for the whole order.
-            With margin, each quantity's margin is added, or the line's own; at cost, the customer
-            pays what we pay. A US$ cost is converted at the quote's buying rate, and shipping is
-            spread over the order. The customer sees one unit price. What is billed once, such as a
-            die, goes under Tooling.
-          </p>
+          <>
+            <ul className="space-y-0.5 tabular-nums">
+              {ticks.map((t) => (
+                <li key={t.key}>
+                  {t.label}: {t.rate}
+                </li>
+              ))}
+            </ul>
+            <p>
+              The rest are typed: work another company does and parts we buy in, for each piece or
+              for the whole order. With margin, each quantity's margin is added, or the line's own;
+              at cost, the customer pays what we pay. A US$ cost is converted at the quote's buying
+              rate, and shipping is spread over the order. The customer sees one unit price. What is
+              billed once, such as a die, goes under Tooling.
+            </p>
+          </>
         }
       >
+        <div className="flex flex-wrap items-center gap-2">
+          {ticks.map((t) => {
+            const aside = t.needs && !t.on ? t.needs : t.unpriced ? "noted, not priced" : null;
+            return (
+              <CheckChip
+                key={t.key}
+                checked={t.on}
+                // One already ticked can always be taken off.
+                disabled={t.needs !== undefined && !t.on}
+                title={t.rate}
+                onChange={(on) => onChange(withExtraTick(quoteType, inputs, t.key, on))}
+              >
+                {t.label}
+                {aside && <span className="text-xs font-normal">{aside}</span>}
+              </CheckChip>
+            );
+          })}
+          {list.length < MAX_PRICE_EXTRAS && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="outline" size="xs">
+                  <PlusIcon />
+                  Add an extra
+                  <ChevronDownIcon />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                {PRICE_EXTRA_CHOICES.map(({ text, ...extra }) => (
+                  <DropdownMenuItem
+                    key={text}
+                    onSelect={() => set([...list, { ...extra, cost: 0, markup: true }])}
+                  >
+                    {text}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
         {list.length > 0 && (
           <ul aria-label="Outside work and bought-in parts" className="space-y-2">
             {list.map((x, i) => {
@@ -171,24 +238,6 @@ export function ExtrasFields({
               );
             })}
           </ul>
-        )}
-        {list.length < MAX_PRICE_EXTRAS && (
-          <div className="flex flex-wrap gap-1.5">
-            {KINDS.map(({ value: kind, label }) => (
-              <Button
-                key={kind}
-                type="button"
-                variant="outline"
-                size="xs"
-                onClick={() =>
-                  set([...list, { kind, label: "", cost: 0, per: "piece", markup: true }])
-                }
-              >
-                <PlusIcon />
-                {label}
-              </Button>
-            ))}
-          </div>
         )}
       </QuoteSection>
     </QuoteForm>

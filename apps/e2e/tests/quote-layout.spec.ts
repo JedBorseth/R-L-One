@@ -164,6 +164,35 @@ test("moving between tabs keeps unsaved changes, and leaving still asks", async 
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
 });
 
+test("every quote type has the same extras", async ({ page, request }) => {
+  // One priced as a box is, one with a form of its own, and the one that is all typed costs.
+  for (const quoteType of ["pad", "partition", "kitting"]) {
+    const quote = await newQuote(request, { quoteType, title: `ZZ extras ${quoteType}` });
+    await openQuote(page, quote);
+    const extras = page.getByRole("region", { name: "Extras" });
+    await expect(extras.getByRole("checkbox")).toHaveCount(2);
+    await extras.getByRole("checkbox", { name: "Handholes" }).check();
+    await extras.getByRole("checkbox", { name: "Count & band" }).check();
+    await extras.getByRole("button", { name: "Add an extra" }).click();
+    await expect(page.getByRole("menuitem")).toHaveText([
+      "Outside work",
+      "Bought-in part",
+      "Hot-melt glue",
+      "Tape",
+      "Ink",
+      "Printed label",
+    ]);
+    await page.getByRole("menuitem", { name: "Tape" }).click();
+    await extras.getByRole("textbox", { name: "Tape cost" }).fill("0.1");
+    await page.getByRole("button", { name: /^Save/ }).click();
+    await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+    await page.reload();
+    await expect(extras.getByRole("checkbox", { name: "Handholes" })).toBeChecked();
+    await expect(extras.getByRole("checkbox", { name: "Count & band" })).toBeChecked();
+    await expect(extras.getByRole("textbox", { name: "Tape cost" })).toHaveValue("0.1");
+  }
+});
+
 test("a slotted box quote fits a 1440 × 900 screen in compact view", async ({
   browser,
   request,
