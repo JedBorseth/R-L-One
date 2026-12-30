@@ -233,7 +233,8 @@ mill scores than it takes, or has two closer than its gap; it never refuses. A b
 many scores its price includes (`extraScore`): a sheet with more gets a warning to check the charge,
 since the books give no price for them. An upgrade priced per 1,000 lineal ft goes in the price once
 the sheet's width is known (12,000 ÷ width in inches is the lineal ft in an MSF). The insert charge
-(`insertCharge`) is shown on the book and not priced: the lists don't say when it applies.
+(`insertCharge`, a % with a minimum) is added only when a quote asks for it: see "The supplier's insert
+charge" under Board prices by supplier.
 
 **Flutes (departs from rl-erp).** A book prices a grade by wall: the supplier's single-wall
 price holds for B, C, E or any single-wall flute, and the double-wall price for any double-wall
@@ -332,6 +333,15 @@ have none; nor does hex. Supplier prices are costs: the panel needs `prices.view
   now and at the break. A break is reached at ⌈tier minimum MSF × 1000 ÷ sq ft per sheet⌉
   sheets. With several sheet lines (partitions' long and short pieces) every line is scaled in
   proportion and rounded up, so the pieces still pair up, and the panel gives each line's count.
+- **The supplier's insert charge.** When a supplier that makes the board lists one, the panel has a
+  tick, **Add the supplier's insert charge**, off by default (`BoardSpec.insertCharge`): the lists
+  don't say when it applies. Ticked, each quantity pays the book's % of that board's cost as the
+  quote prices it, or the book's minimum if that is more (US$ at the quote's rate), once an order,
+  spread over the pieces. Set-up charges are not part of what the % is taken on. It has its own
+  costing row on every type, so it earns the margin and is in the board bills above, and Auto counts
+  it when it picks a supplier. Each board of a quote has its own tick. It is not added to a typed
+  $/MSF, a typed board or a board the customer supplies, and it does not make a price a small-order
+  price. `insertChargeOf`.
 - **Upgrades by supplier** (the owner's follow-up: every supplier "with upgrade options for all
   of them"). A table with a column per supplier that makes the plain board and a row per option
   any book lists for it: white and coated tops, the upgrades (33# medium, WRA, wax, non-skid by

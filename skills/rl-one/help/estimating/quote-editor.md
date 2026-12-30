@@ -355,7 +355,10 @@ kept their rates follows the quoting settings until you type one.
   partition, one for each piece, layer or board line of a laminated or custom quote; needs `prices.view` and `costs.view`):
   every supplier's price for this board by tier, which tier each quantity lands in, breaks worth
   ordering a few more sheets for, and an upgrades table by supplier. **Use** switches supplier;
-  **Add** puts an upgrade on the board.
+  **Add** puts an upgrade on the board. Tick **Add the supplier's insert charge** when this order
+  will pay one: the price book's % of the board's cost, or its minimum if that is more, once an
+  order, as its own row in the cost breakdown. It starts off, each board has its own tick, and it
+  shows only when a supplier of the board lists the charge.
 
 ## The other tabs
 

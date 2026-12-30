@@ -3,6 +3,8 @@ import {
   type BoardResolution,
   CUSTOM_BOARD_TEXT,
   customBoardPart,
+  INSERT_CHARGE_TEXT,
+  insertChargeOf,
   STOCK_COST_TEXT,
 } from "../board.ts";
 import {
@@ -660,6 +662,8 @@ export interface CustomBreak {
   readonly sheets: number;
   readonly sqft: number;
   readonly boardCost: number;
+  /** The suppliers' insert charges on the lines that ask for them, CAD. */
+  readonly insertCost: number;
   readonly labourHrs: number;
   readonly crewHrs: number;
   readonly labourCost: number;
@@ -684,6 +688,8 @@ export interface CustomBreak {
     readonly source: CustomCostSource;
     readonly perMSF: number | null;
     readonly setup: number;
+    /** The supplier's insert charge on this line, CAD; not in `cost`. */
+    readonly insert: number;
     readonly cost: number;
     readonly sqft: number;
     readonly msf: number;
@@ -721,12 +727,14 @@ export const customBreak = (
     const sqft = sheets * sqftOf(ln.sheetW, ln.sheetL);
     const c = customLineSheetCost(ln, ctx, sqft / 1000);
     const setup = sheets > 0 ? c.setup : 0;
+    const insert = c.source === "book" ? insertChargeOf(c.resolution, sheets * c.costPerSheet) : 0;
     return {
       sheets,
       costPerSheet: c.costPerSheet,
       source: c.source,
       perMSF: c.perMSF,
       setup,
+      insert,
       cost: sheets * c.costPerSheet + setup,
       sqft,
       msf: sqft / 1000,
@@ -736,6 +744,7 @@ export const customBreak = (
   const sheetsByLine = lines.map((l) => l.sheets);
   const sheets = sheetsByLine.reduce((a, b) => a + b, 0);
   const boardCost = lines.reduce((a, l) => a + l.cost, 0);
+  const insertCost = lines.reduce((a, l) => a + l.insert, 0);
   const sqft = lines.reduce((a, l) => a + l.sqft, 0);
 
   const opsDetail = I.ops.map((op) => {
@@ -775,8 +784,9 @@ export const customBreak = (
   const freightCost = I.freight.billing === "include" ? I.freight.cost : 0;
   const freightSeparate = I.freight.billing === "include" ? 0 : I.freight.cost;
 
-  const totalCost = boardCost + labourCost + overheadCost + extrasCost + toolingCost + freightCost;
-  const marginBase = boardCost + labourCost + overheadCost + extrasMarkup;
+  const totalCost =
+    boardCost + insertCost + labourCost + overheadCost + extrasCost + toolingCost + freightCost;
+  const marginBase = boardCost + insertCost + labourCost + overheadCost + extrasMarkup;
   const passThrough = extrasPass + toolAmort + freightCost;
 
   let calcPrice = qty > 0 ? marginBase / (1 - margin) + passThrough : 0;
@@ -795,6 +805,7 @@ export const customBreak = (
     sheets,
     sqft: r2(sqft),
     boardCost: r2(boardCost),
+    insertCost: r2(insertCost),
     labourHrs: r2(labourHrs),
     crewHrs: r2(crewHrs),
     labourCost: r2(labourCost),
@@ -865,6 +876,16 @@ const ROWS: ReadonlyArray<CalcRow> = [
   { key: "separate", label: "Billed separately", fmt: "money" },
 ];
 
+/** The rows, with the insert charge under the board when a line has one. */
+const rowsOf = (columns: ReadonlyArray<CalcColumn>): ReadonlyArray<CalcRow> =>
+  columns.some((c) => c.values.insertCharge)
+    ? ROWS.flatMap((r) =>
+        r.key === "boardCost"
+          ? [r, { key: "insertCharge", label: INSERT_CHARGE_TEXT, fmt: "money" as const }]
+          : [r],
+      )
+    : ROWS;
+
 const lineName = (ln: CustomBoardLine, i: number) => ln.desc || `Board line ${i + 1}`;
 
 /**
@@ -931,6 +952,7 @@ const columnValues = (b: CustomBreak): Record<string, number | string | null> =>
     labourHrs: b.labourHrs,
     crewHrs: b.crewHrs,
     boardCost: b.boardCost,
+    ...(b.insertCost > 0 ? { insertCharge: b.insertCost } : {}),
     labourCost: b.labourCost,
     overheadCost: b.overheadCost,
     extrasCost: b.extrasCost,
@@ -1109,7 +1131,7 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
 
   return {
     columns,
-    rows: ROWS,
+    rows: rowsOf(columns),
     summary,
     warnings: [...new Set(warnings)],
     nearBreaks: [],

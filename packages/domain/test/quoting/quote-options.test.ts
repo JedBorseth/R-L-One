@@ -3,6 +3,7 @@ import type { QuoteTypeId } from "../../src/Quote.ts";
 import {
   customRates,
   makeQuotingContext,
+  quoteBoards,
   quoteEngine,
   quoteEngines,
   runQuote,
@@ -119,6 +120,105 @@ describe("a small run's board price", () => {
   });
   it("never raises a $/MSF somebody typed", () => {
     expect(pad(ctx, { msfOverride: 300 }).perMSF).toBe(300);
+  });
+});
+
+describe("the supplier's insert charge", () => {
+  const charging = (currency = "CAD", insertCharge = { pct: 5, min: 25 }, tier = {}) => {
+    const b = book([{ key: "a", label: "all", minMsf: 0, ...tier }]);
+    return contextOf([{ ...b, currency, body: { ...b.body, setup: [], insertCharge } }], {
+      fxAuto: false,
+      fxUSDCAD: 1.5,
+    });
+  };
+  /** The inputs with the tick on every board they buy. */
+  const ticked = (v: AnyInputs): AnyInputs =>
+    Array.isArray(v)
+      ? v.map(ticked)
+      : v && typeof v === "object"
+        ? Object.fromEntries(
+            Object.entries(v).map(([k, x]) => [
+              k,
+              k === "board" && !Array.isArray(x)
+                ? { ...(x as object), insertCharge: true }
+                : ticked(x),
+            ]),
+          )
+        : v;
+  const buys = [
+    "slotted",
+    "pad",
+    "tray",
+    "wrap",
+    "specialty",
+    "diecut",
+    "partition",
+    "lamination",
+    "custom_lamination",
+    "custom",
+  ] as const;
+  /** Every insert charge row, for the whole order. */
+  const charged = (type: QuoteTypeId, c: ReturnType<typeof col>) =>
+    Object.entries(c.values)
+      .filter(([k]) => /insert/i.test(k))
+      .map(([, v]) => Number(v) * (type === "custom" ? 1 : c.qty));
+
+  it("is added once an order for each board that ticks it, on every type that buys board", () => {
+    const at = charging("CAD", { pct: 0, min: 40 });
+    for (const type of buys) {
+      const off = job(type, [2000], at);
+      const run = runQuote(type, ticked(off), at);
+      const [plain, on] = [col(type, off, at), run.result.columns[0]!];
+      const each = charged(type, on);
+      expect(charged(type, plain), type).toEqual([]);
+      expect(each.length, type).toBe(quoteBoards(type, run.inputs).length);
+      for (const c of each) expect(c, type).toBeCloseTo(40, 6);
+      // Custom rounds its cost a unit to four places.
+      expect((on.costPerPc - plain.costPerPc) * 2000, type).toBeCloseTo(40 * each.length, 0);
+      expect(on.pricePerPc, type).toBeGreaterThan(plain.pricePerPc);
+      const labels = run.result.rows.filter((r) => /insert charge/i.test(r.label));
+      expect(labels.length, type).toBe(each.length);
+      for (const r of labels) expect(on.values[r.key], type).toBeGreaterThan(0);
+    }
+  });
+  it("is the book's % of the board's cost, or its minimum when that is more", () => {
+    const at = charging();
+    const pads = (qty: number) => col("pad", ticked(job("pad", [qty], at)), at);
+    const big = pads(20000);
+    const board = Number(big.values.material) - Number(big.values.boardSetup);
+    expect(board * 20000 * 0.05).toBeGreaterThan(25);
+    expect(Number(big.values.insertCharge)).toBeCloseTo(board * 0.05, 9);
+    expect(Number(pads(10).values.insertCharge) * 10).toBeCloseTo(25, 9);
+  });
+  it("is in the book's currency", () => {
+    const at = charging("USD", { pct: 0, min: 20 });
+    const c = col("pad", ticked(job("pad", [2000], at)), at);
+    expect(Number(c.values.insertCharge) * 2000).toBeCloseTo(30, 6);
+  });
+  it("is not added to a typed $/MSF, and does not stand in for a small-order price", () => {
+    const at = charging();
+    const typed = ticked({ ...job("pad", [2000], at), msfOverride: 300 });
+    expect(col("pad", typed, at).values.insertCharge).toBeUndefined();
+    const from5 = charging("CAD", { pct: 5, min: 25 }, { key: "b", label: "5+", minMsf: 5 });
+    const small = col("pad", { ...ticked(job("pad", [100], from5)), L: 24, W: 24 }, from5).values;
+    expect(small.boardRule).toMatch(/× 1\.2/);
+  });
+  it("counts when Auto picks a supplier", () => {
+    const cheap = {
+      ...book([{ key: "a", label: "all", minMsf: 0 }]),
+      code: "zc",
+      name: "ZZ cheap",
+    };
+    const dear = { ...cheap, code: "zd", name: "ZZ dear" };
+    const at = contextOf([
+      { ...cheap, body: { ...cheap.body, setup: [], insertCharge: { pct: 0, min: 5000 } } },
+      {
+        ...dear,
+        body: { ...dear.body, setup: [], grades: [{ ...cheap.body.grades[0], prices: [210] }] },
+      },
+    ]);
+    expect(at.board.resolve(board, 10).bookCode).toBe("zc");
+    expect(at.board.resolve({ ...board, insertCharge: true }, 10).bookCode).toBe("zd");
   });
 });
 

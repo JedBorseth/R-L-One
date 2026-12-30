@@ -5,6 +5,8 @@ import {
   CUSTOMER_BOARD_TEXT,
   customBoardPart,
   defaultBoardSpec,
+  INSERT_CHARGE_TEXT,
+  insertChargeOf,
 } from "../board.ts";
 import {
   benefitsTotal,
@@ -966,6 +968,8 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
   const boardWarnings: Array<string> = [];
   let msfPrice = 0;
   let boardSetup = 0;
+  /** Each sheet's book price: the insert charge is once an order, on the whole board. */
+  const bought: Array<BoardResolution> = [];
   let firstBp: BoardResolution | null = null;
   let unpriced: string | null = null;
   let material = 0;
@@ -994,6 +998,7 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
         if (r.ok) {
           perMSF = r.perMSF;
           setupOnce = Math.max(setupOnce, r.setup);
+          if (!r.manual) bought.push(r.bp);
         } else unpriced ??= unpricedWhy(r.bp);
         firstBp ??= r.bp;
         boardWarnings.push(...r.warnings);
@@ -1022,6 +1027,7 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
         if (r.ok) {
           perMSF = r.perMSF;
           setupOnce = Math.max(setupOnce, r.setup);
+          if (!r.manual) bought.push(r.bp);
         } else unpriced ??= unpricedWhy(r.bp);
         firstBp ??= r.bp;
         boardWarnings.push(...r.warnings);
@@ -1043,8 +1049,10 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
       const sheets = boardSheets(g);
       const prices = (sheets.length ? sheets : [{ size: {}, area: 1 }]).map(({ size, area }) => {
         const r = boardPrice(I, ctx, { ...I.board, ...size }, msf);
-        if (r.ok) boardSetup = Math.max(boardSetup, r.setup);
-        else unpriced ??= unpricedWhy(r.bp);
+        if (r.ok) {
+          boardSetup = Math.max(boardSetup, r.setup);
+          if (!r.manual) bought.push(r.bp);
+        } else unpriced ??= unpricedWhy(r.bp);
         firstBp ??= r.bp;
         boardWarnings.push(...r.warnings);
         return { area, perMSF: r.perMSF };
@@ -1065,7 +1073,8 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
   const production = div(numOr(R.productionCharge, 50), qty);
   const setup = div(C.setupTotal, qty);
   const bSetup = div(boardSetup, qty);
-  // rl-erp's order: production + slotter + guillotine + (bobst + assembler) + assembly + set-up + board set-up + sheeter + die cut + strip.
+  const insert = div(Math.max(0, ...bought.map((bp) => insertChargeOf(bp, material * qty))), qty);
+  // rl-erp's order: production + slotter + guillotine + (bobst + assembler) + assembly + set-up + board set-up + sheeter + die cut + strip, then RL One's insert charge.
   const prodPer =
     production +
     perMach.slotter +
@@ -1077,12 +1086,13 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
     perMach.rotary +
     perMach.flatbed +
     perMach.handfed +
-    C.strip;
+    C.strip +
+    insert;
   const total = prodPer + material;
   const own = I.gpByCol?.[c.key];
   const gp = own === undefined ? C.gp : Math.min(0.95, Math.max(0, num(own) / 100));
   // The customer's own material comes out of the price at cost: labour keeps the whole margin.
-  const supplied = I.boardSupplied ? material + bSetup : 0;
+  const supplied = I.boardSupplied ? material + bSetup + insert : 0;
   const cost = total - supplied;
   const selling = total / (1 - gp) - supplied;
   const cad = selling * (1 - C.disc);
@@ -1118,6 +1128,7 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
     diecutPc: perMach.rotary + perMach.flatbed + perMach.handfed,
     stripPc: C.strip,
     boardSetupPart: bSetup,
+    ...(insert > 0 ? { insertCharge: insert } : {}),
     prodPer,
     costPart: cost,
     gpShown: gp * 100,
@@ -1126,7 +1137,7 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
     cadSell: cad,
     orderTotal: cad * qty,
     usdSell: cad / C.usd,
-    labourOnly: total / (1 - gp) - material - bSetup,
+    labourOnly: total / (1 - gp) - material - bSetup - insert,
     bracketLabel: PARTITION_CHIP_BRACKETS[c.bIdx] ?? "",
     orderMsf: orderSheets.reduce((a, x) => a + x.msf, 0),
     // Not prices: how many pallets the column's quantity takes.
@@ -1357,6 +1368,9 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
   rows.push({ key: "setupPart", label: "Set-up charge", fmt: "money4" });
   if (anySetupCharge) {
     rows.push({ key: "boardSetupPart", label: "Board supplier set-up", fmt: "money4" });
+  }
+  if (priced.some((p) => p.column.values.insertCharge)) {
+    rows.push({ key: "insertCharge", label: INSERT_CHARGE_TEXT, fmt: "money4" });
   }
   rows.push(
     { key: "prodPer", label: "Production cost / partition", fmt: "money4" },

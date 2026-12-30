@@ -1,5 +1,5 @@
 import type { BoardSpec } from "../../Quote.ts";
-import { CUSTOMER_BOARD_TEXT } from "../board.ts";
+import { CUSTOMER_BOARD_TEXT, INSERT_CHARGE_TEXT } from "../board.ts";
 import {
   breakGp,
   clone,
@@ -250,7 +250,9 @@ const calc = (I: CustomLaminationInputs, ctx: QuotingContext): CalcResult => {
     let layerHrs = 0;
     layerCols.forEach((c, i) => {
       const v = num(c?.costPerPc) * f;
-      layerValues[`layer${i}`] = v;
+      const insert = num(c?.values.insertCharge) * f;
+      layerValues[`layer${i}`] = v - insert;
+      if (insert > 0) layerValues[`layer${i}Insert`] = insert;
       layersCost += v;
       printAdd += num(c?.values.printAdd) * f;
       layerHrs += num(c?.labourHrs);
@@ -331,6 +333,15 @@ const calc = (I: CustomLaminationInputs, ctx: QuotingContext): CalcResult => {
                 key: `layer${i}Rule`,
                 label: `${customLaminationLayerLabel(i)} — small-run board price`,
                 fmt: "text" as const,
+              },
+            ]
+          : []),
+        ...(columns.some((c) => c.values[`layer${i}Insert`])
+          ? [
+              {
+                key: `layer${i}Insert`,
+                label: `${customLaminationLayerLabel(i)} — ${INSERT_CHARGE_TEXT.toLowerCase()}`,
+                fmt: "money4" as const,
               },
             ]
           : []),

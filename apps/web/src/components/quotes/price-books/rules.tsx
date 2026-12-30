@@ -459,7 +459,8 @@ export function RulesEditor({
         </div>
         <p className="text-muted-foreground text-xs">
           A sheet with more scores than the price includes gets a warning on the quote.
-          {body.insertCharge && " The insert charge is kept for reference: no quote adds it."}
+          {body.insertCharge &&
+            " A quote adds the insert charge only when it is ticked under Board prices on the quote."}
         </p>
       </section>
     </div>

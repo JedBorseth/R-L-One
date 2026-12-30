@@ -3,6 +3,8 @@ import {
   type BoardResolution,
   CUSTOM_BOARD_TEXT,
   CUSTOMER_BOARD_TEXT,
+  INSERT_CHARGE_TEXT,
+  insertChargeOf,
   STOCK_COST_TEXT,
 } from "../../board.ts";
 import {
@@ -597,8 +599,10 @@ export const calcBoxes = (
       (!bp.manual && bp.res && num(bp.res.setupCharge) > 0 && qty > 0
         ? num(bp.res.setupCharge) / qty
         : 0) + customSetup;
-    const material =
-      ((perMSF * sqftPc) / 1000) * (c.small ? R.wasteSmall : R.wasteNormal) + boardSetup;
+    const boardPc = ((perMSF * sqftPc) / 1000) * (c.small ? R.wasteSmall : R.wasteNormal);
+    const material = boardPc + boardSetup;
+    // The supplier's insert charge, when ticked: once an order, on the board it buys.
+    const insert = !bp.manual && bp.ok && qty > 0 ? insertChargeOf(bp.res, boardPc * qty) / qty : 0;
     const handling = c.small && qty > 0 ? (light ? R.smallRun.light : R.smallRun.heavy) / qty : 0;
     const values: Record<string, number | string | null> = {};
     let machines = 0;
@@ -633,7 +637,7 @@ export const calcBoxes = (
     const customInkPc = qty > 0 ? customInkRun / qty : 0;
     if (customInkRun > 0) values.customInk = customInkPc;
     const production = machines + setup + customInkPc;
-    const cost = material + handling + production;
+    const cost = material + insert + handling + production;
     const printAdd = print ? (material * num(R.printMaterialPct)) / 100 : 0;
     const band = st.padSheet && !dc && inp.band ? num(R.bandPerPc) : 0;
     const price = qty > 0 ? cost / (1 - gp / 100) + printAdd + band : 0;
@@ -676,6 +680,7 @@ export const calcBoxes = (
       tier,
       boardRule: supplied ? null : (small?.rule ?? null),
       material,
+      ...(insert > 0 ? { insertCharge: insert } : {}),
       handling,
       setup,
       production,
@@ -743,6 +748,8 @@ export const calcBoxes = (
       fmt: "money4",
     },
   );
+  if (cols.some((c) => c.col.values.insertCharge))
+    rows.push({ key: "insertCharge", label: INSERT_CHARGE_TEXT, fmt: "money4" });
   if (anySmall) rows.push({ key: "handling", label: "Small-run handling", fmt: "money4" });
   let first = true;
   const printLabel = coloursText(colours, pr?.inks);

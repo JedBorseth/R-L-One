@@ -831,6 +831,13 @@ export function PriceLine({ r }: { readonly r: BoardResolution }) {
           {cur === "USD" ? ` (${boardMoney(r.setupChargeSupplier ?? 0, "USD")})` : ""} per order
         </span>
       ) : null}
+      {r.insertCharge && (
+        <span className="text-muted-foreground">
+          {" "}
+          · insert charge {n2(r.insertCharge.pct)}%, at least{" "}
+          {boardMoney(r.insertCharge.minSupplier, cur)}, per order
+        </span>
+      )}
       {r.grade && (r.grade.code || r.grade.combo) && (
         <div className="text-muted-foreground text-xs">
           {[r.grade.code, r.grade.combo].filter(Boolean).join(" · ")}

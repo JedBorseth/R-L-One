@@ -11,6 +11,7 @@ import {
   boardOrderBreaks,
   boardSpecForOrder,
   boardUpgradeTable,
+  bookInsertCharge,
   type CalcColumn,
   type CalcResult,
   columnBoardOrder,
@@ -21,10 +22,12 @@ import {
   type QuotingContext,
   withoutCustomBoard,
 } from "@rl-one/domain/quoting";
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import { Panel } from "@/components/app/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import {
   Table,
   TableBody,
@@ -62,7 +65,7 @@ export function BoardPrices({
   /** "boxes", "partitions", ... */
   readonly unit: string;
   readonly readOnly: boolean;
-  /** The board with its supplier set to a price book's code ("Use"). */
+  /** The board with another supplier ("Use"), an upgrade added, or the insert charge ticked. */
   readonly onBoardChange: (next: BoardSpec) => void;
 }) {
   const { board: raw, columnOf, ownPrice, shortSideFirst: shortFirst } = quoteBoard;
@@ -117,6 +120,15 @@ export function BoardPrices({
           <p className="text-muted-foreground text-sm">
             This quote is priced at your own $/MSF; the supplier prices are for comparison.
           </p>
+        )}
+        {!custom && !typedPrice && (
+          <InsertCharge
+            board={raw}
+            suppliers={canMake.map((b) => b.bookCode)}
+            ctx={ctx}
+            readOnly={readOnly}
+            onChange={onBoardChange}
+          />
         )}
         {canMake.length === 0 ? (
           <p className="text-sm">
@@ -190,6 +202,67 @@ export function BoardPrices({
         )}
       </Panel>
     </section>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+// The insert charge
+
+/**
+ * Adds the supplier's insert charge to the board. Off until ticked: the price lists don't say
+ * when it applies (docs/departures.md). Shown when a supplier that can make the board has one.
+ */
+function InsertCharge({
+  board,
+  suppliers,
+  ctx,
+  readOnly,
+  onChange,
+}: {
+  readonly board: BoardSpec;
+  /** The codes of the price books that can make the board. */
+  readonly suppliers: ReadonlyArray<string>;
+  readonly ctx: QuotingContext;
+  readonly readOnly: boolean;
+  readonly onChange: (next: BoardSpec) => void;
+}) {
+  const id = useId();
+  const on = board.insertCharge === true;
+  const charges = suppliers.flatMap((code) => {
+    const book = ctx.board.books.find((b) => b.code === code);
+    const charge = book ? bookInsertCharge(book) : null;
+    return book && charge ? [{ book, charge }] : [];
+  });
+  if (!on && charges.length === 0) return null;
+  return (
+    <div className="flex items-start gap-2">
+      <Checkbox
+        id={id}
+        className="mt-0.5"
+        checked={on}
+        disabled={readOnly}
+        aria-describedby={`${id}-help`}
+        onCheckedChange={(checked) => {
+          const { insertCharge: _, ...rest } = board;
+          onChange(checked === true ? { ...rest, insertCharge: true } : rest);
+        }}
+      />
+      <div className="min-w-0 space-y-0.5">
+        <Label htmlFor={id} className="text-sm font-normal">
+          Add the supplier's insert charge
+        </Label>
+        <p id={`${id}-help`} className="text-muted-foreground text-xs tabular-nums">
+          {charges.length > 0
+            ? `Once an order, on this board's cost. ${charges
+                .map(
+                  ({ book, charge }) =>
+                    `${book.name}: ${formatNumber(charge.pct)}%, at least ${boardMoney(charge.min, book.currency)}`,
+                )
+                .join("; ")}.`
+            : "No supplier that makes this board lists one, so nothing is added."}
+        </p>
+      </div>
+    </div>
   );
 }
 

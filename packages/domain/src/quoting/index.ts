@@ -85,7 +85,7 @@ const priced = <I extends BaseInputs>(engine: QuoteEngine<I>) =>
   withOneTimeCharges(withPriceExtras(engine));
 
 const boxHourly = (engine: QuoteEngine<BoxesInputs>) =>
-  withHourlyRate(engine, (col) => num(col.values.material));
+  withHourlyRate(engine, (col) => num(col.values.material) + num(col.values.insertCharge));
 
 /** Die cut boxes on a process: its cutter, stripping and die, on its own sheet when it has one. */
 const dieCutBoxes = withDieProcesses<BoxesInputs>(diecutEngine, {
@@ -199,7 +199,11 @@ export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
       withOtherAssembly(
         // The customer's own material is out of the price already.
         withHourlyRate(partitions, (col, inputs) =>
-          inputs.boardSupplied ? 0 : num(col.values.matPart) + num(col.values.boardSetupPart),
+          inputs.boardSupplied
+            ? 0
+            : num(col.values.matPart) +
+              num(col.values.boardSetupPart) +
+              num(col.values.insertCharge),
         ),
       ),
     ),
@@ -219,13 +223,17 @@ export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
   lamination: laminated(laminationEngine, {
     joints: (inputs) => (inputs.outer.twoSheets ? 2 : 1),
     material: (col) =>
-      num(col.values.outerBoard) + num(col.values.innerBoard) + num(col.values.glue),
+      num(col.values.outerBoard) +
+      num(col.values.outerInsert) +
+      num(col.values.innerBoard) +
+      num(col.values.innerInsert) +
+      num(col.values.glue),
   }),
   custom_lamination: laminated(customLaminationEngine, {
     joints: (inputs) => (inputs.layers[0]?.twoSheets ? 2 : 1),
     material: (col, inputs) =>
       inputs.layers.reduce(
-        (a, _, i) => a + num(col.values[`layer${i}Board`]),
+        (a, _, i) => a + num(col.values[`layer${i}Board`]) + num(col.values[`layer${i}Insert`]),
         num(col.values.glue),
       ),
   }),
@@ -247,7 +255,7 @@ export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
       withMsfBands(
         withBoardNearBreaks(
           withHourlyRate(customEngine, (col) =>
-            perPiece(col, "boardCost", "extrasCost", "toolingCost", "freightCost"),
+            perPiece(col, "boardCost", "insertCharge", "extrasCost", "toolingCost", "freightCost"),
           ),
         ),
         { missing: "Enter a board line's sheet size to work out how many units each MSF takes." },

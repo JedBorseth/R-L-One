@@ -1,6 +1,6 @@
 import { innerSleeveOf } from "../../Lamination.ts";
 import type { BoardSpec } from "../../Quote.ts";
-import { CUSTOMER_BOARD_TEXT, normalizeBoardSpec } from "../board.ts";
+import { CUSTOMER_BOARD_TEXT, INSERT_CHARGE_TEXT, normalizeBoardSpec } from "../board.ts";
 import {
   breakGp,
   clone,
@@ -656,10 +656,13 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
     const values: Record<string, number | string | null> = {
       made,
       outerBoard: v(po, "material") * f,
-      outerMach: (num(po?.costPerPc) - v(po, "material") - v(po, "customInk")) * f,
+      outerMach:
+        (num(po?.costPerPc) - v(po, "material") - v(po, "customInk") - v(po, "insertCharge")) * f,
+      ...(v(po, "insertCharge") > 0 ? { outerInsert: v(po, "insertCharge") * f } : {}),
       ...(v(po, "customInk") > 0 ? { customInk: v(po, "customInk") * f } : {}),
       innerBoard: v(pi, "material") * f,
-      innerMach: (num(pi?.costPerPc) - v(pi, "material")) * f,
+      innerMach: (num(pi?.costPerPc) - v(pi, "material") - v(pi, "insertCharge")) * f,
+      ...(v(pi, "insertCharge") > 0 ? { innerInsert: v(pi, "insertCharge") * f } : {}),
       lamSetup,
       lamRun,
       glue,
@@ -707,14 +710,20 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
     columns.some((c) => c.values[key])
       ? [{ key, label: `${which} — small-run board price`, fmt: "text" }]
       : [];
+  const insertRow = (key: string, which: string): ReadonlyArray<CalcRow> =>
+    columns.some((c) => c.values[key])
+      ? [{ key, label: `${which} — ${INSERT_CHARGE_TEXT.toLowerCase()}`, fmt: "money4" }]
+      : [];
   const rows: Array<CalcRow> = [
     { key: "made", label: "Pieces made (incl. spoilage)", fmt: "int", section: "Quantity" },
     { key: "outerBoard", label: "Outer — board", fmt: "money4", section: "Pieces" },
     ...ruleRow("outerRule", "Outer"),
+    ...insertRow("outerInsert", "Outer"),
     { key: "outerMach", label: `Outer — ${LAMINATION_MACHINES[I.outer.machine]}`, fmt: "money4" },
     ...(customInkRow ? [customInkRow] : []),
     { key: "innerBoard", label: "Inner — board", fmt: "money4" },
     ...ruleRow("innerRule", "Inner"),
+    ...insertRow("innerInsert", "Inner"),
     {
       key: "innerMach",
       label: `Inner — ${I.inner.machine === "aopack" ? "AOpack" : "Jumbo"}`,

@@ -59,6 +59,7 @@ async function book(
   prices: ReadonlyArray<number>,
   wall: "SW" | "DW" = "SW",
   adders: ReadonlyArray<Adder> = [],
+  insertCharge?: { pct: number; min: number },
 ) {
   const code = testCode(10);
   const name = `ZZ Board ${code}`;
@@ -86,6 +87,7 @@ async function book(
       surcharges: [],
       sizeAdders: [],
       setup: [],
+      ...(insertCharge ? { insertCharge } : {}),
     },
   });
   booksToRetire.push(code);
@@ -303,6 +305,53 @@ test("a laminated quote has a panel for each piece, and Use changes that piece's
   await inner.getByRole("button", { name: `Use ${only.name}` }).click();
   await expect(inner.getByRole("region", { name: only.name, exact: true })).toContainText("In use");
   await expect(outer.getByRole("button", { name: `Use ${only.name}` })).toBeVisible();
+});
+
+test("the supplier's insert charge is added when ticked, and stays on the saved quote", async ({
+  page,
+  request,
+}) => {
+  const quote = await newQuote(request, {
+    quoteType: "slotted",
+    title: `ZZ insert charge ${testCode()}`,
+  });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: {
+      ...(await quoteInputs(request, quote.quoteNo)),
+      board: board(77),
+      columns: { mode: "qty", values: [1000] },
+    },
+  });
+  // A minimum far over 5% of the board, so the charge is $500 an order: $0.50 a box.
+  const only = await book(
+    request,
+    77,
+    "CAD",
+    [{ key: "t1", label: "Every order", minMsf: 0 }],
+    [180],
+    "SW",
+    [],
+    { pct: 5, min: 500 },
+  );
+
+  await openQuote(page, quote);
+  await openQuoteTab(page, "Board and costing");
+  const tick = panel(page).getByRole("checkbox", { name: "Add the supplier's insert charge" });
+  await expect(tick).not.toBeChecked();
+  await expect(panel(page)).toContainText(`${only.name}: 5%, at least $500.00`);
+  const row = page.getByRole("row").filter({ hasText: "Supplier's insert charge" });
+  await expect(row).toHaveCount(0);
+
+  await tick.click();
+  await expect(tick).toBeChecked();
+  await expect(row).toContainText("$0.50");
+
+  await page.getByRole("button", { name: /^Save/ }).click();
+  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await page.reload();
+  await expect(tick).toBeChecked();
+  await expect(row).toContainText("$0.50");
 });
 
 test("lists every supplier's upgrade options, and Add puts one on the quote", async ({

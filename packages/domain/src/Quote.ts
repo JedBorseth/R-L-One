@@ -383,6 +383,11 @@ export const BoardSpec = Schema.Struct({
    * never reads it; converting the quote gives it to the item when its grade has another.
    */
   combination: Schema.optionalKey(BoardCombination),
+  /**
+   * Adds the price book's insert charge (`PriceBookBody.insertCharge`) to the order. Off unless
+   * ticked: the suppliers' lists don't say when they charge it (docs/departures.md).
+   */
+  insertCharge: Schema.optionalKey(Schema.Literal(true)),
 });
 export type BoardSpec = typeof BoardSpec.Type;
 

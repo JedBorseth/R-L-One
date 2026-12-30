@@ -47,6 +47,27 @@ export interface BoardTier {
   readonly index?: number;
 }
 
+/** A supplier's insert charge: `pct` % of the order's board, at least a minimum an order. */
+export interface BoardInsertCharge {
+  readonly pct: number;
+  /** The minimum, CAD. */
+  readonly min: number;
+  /** The minimum in the book's currency. */
+  readonly minSupplier: number;
+}
+
+/** What an order buying `boardCost` (CAD) of the board pays for inserts, CAD; 0 when not asked for. */
+export const insertChargeOf = (
+  res: Pick<BoardResolution, "insertCharge"> | null | undefined,
+  boardCost: number,
+): number => {
+  const c = res?.insertCharge;
+  return c && boardCost > 0 ? Math.max(c.min, (boardCost * c.pct) / 100) : 0;
+};
+
+/** The costing row the insert charge is shown in, on every quote type. */
+export const INSERT_CHARGE_TEXT = "Supplier's insert charge";
+
 /** The grade row a resolution priced from. */
 export interface BoardGradeInfo {
   readonly id: string;
@@ -81,6 +102,11 @@ export interface BoardResolution {
   readonly perMSFCAD: number;
   /** Per-order set-up charges, CAD. */
   readonly setupCharge: number;
+  /**
+   * The book's insert charge, when the board asks for it (`BoardSpec.insertCharge`) and the book
+   * has one: `insertChargeOf` works out what an order pays.
+   */
+  readonly insertCharge?: BoardInsertCharge;
   /** "ZZBOARD 20–50 MSF: $100.00 + 10.00 white + 5.00 33# medium = $115.00/MSF" (when ok; else the spec label). */
   readonly label: string;
   readonly warnings: ReadonlyArray<string>;
@@ -399,18 +425,30 @@ export const normalizeCustomBoard = (raw: unknown): CustomBoard | null => {
 const isBoardCombination = Schema.is(BoardCombination);
 
 /**
- * `{ custom, combination }` for a stored board, or nothing to spread: each quote type's
- * `normalize` keeps the typed board and its linerboard combination with it, and a board
- * without them reads exactly as it did before.
+ * `{ custom, combination, insertCharge }` for a stored board, or nothing to spread: each quote
+ * type's `normalize` keeps the typed board, its linerboard combination and the insert charge
+ * tick with it, and a board without them reads exactly as it did before.
  */
 export const customBoardPart = (
   raw: unknown,
-): { readonly custom?: CustomBoard; readonly combination?: BoardCombination } => {
-  const r = raw as { readonly custom?: unknown; readonly combination?: unknown } | null;
+): {
+  readonly custom?: CustomBoard;
+  readonly combination?: BoardCombination;
+  readonly insertCharge?: true;
+} => {
+  const r = raw as {
+    readonly custom?: unknown;
+    readonly combination?: unknown;
+    readonly insertCharge?: unknown;
+  } | null;
   const custom = normalizeCustomBoard(r?.custom);
   const stored = r?.combination;
   const combination = isBoardCombination(stored) ? stored : undefined;
-  return { ...(custom ? { custom } : {}), ...(combination ? { combination } : {}) };
+  return {
+    ...(custom ? { custom } : {}),
+    ...(combination ? { combination } : {}),
+    ...(r?.insertCharge === true ? { insertCharge: true as const } : {}),
+  };
 };
 
 /** The board without its typed price: as the price books read it. */
@@ -469,10 +507,21 @@ interface Book {
   readonly setup: PriceBook["body"]["setup"];
   readonly linerInGrades: boolean;
   readonly freeScores: number | null;
+  readonly insertCharge: { readonly pct: number; readonly min: number } | null;
 }
 
 const arr = <T>(v: ReadonlyArray<T> | undefined | null): ReadonlyArray<T> =>
   Array.isArray(v) ? v : [];
+
+/** The insert charge a book lists, in its currency; null when it has none. */
+export const bookInsertCharge = (
+  b: Pick<PriceBook, "body">,
+): { readonly pct: number; readonly min: number } | null => {
+  const c = b.body?.insertCharge;
+  const pct = Math.max(0, Number(c?.pct) || 0);
+  const min = Math.max(0, Number(c?.min) || 0);
+  return pct > 0 || min > 0 ? { pct, min } : null;
+};
 
 const toBook = (b: PriceBook): Book => {
   const body = b.body ?? ({} as PriceBook["body"]);
@@ -490,6 +539,7 @@ const toBook = (b: PriceBook): Book => {
     sizeAdders: arr(body.sizeAdders),
     setup: arr(body.setup),
     freeScores: isNum(body.extraScore) ? body.extraScore : null,
+    insertCharge: bookInsertCharge(b),
     linerInGrades: body.linerInGrades ?? grades.some((g) => !g.quoted && g.liner === "white"),
   };
 };
@@ -1134,6 +1184,15 @@ export const makeBoardPricer = (
       perMSFCAD,
       setupChargeSupplier: best.setup,
       setupCharge: best.setup * rate,
+      ...(s.insertCharge && book.insertCharge
+        ? {
+            insertCharge: {
+              pct: book.insertCharge.pct,
+              min: book.insertCharge.min * rate,
+              minSupplier: book.insertCharge.min,
+            },
+          }
+        : {}),
       grade: gradeInfo(best.g),
       belowMin: below,
       warnings,
@@ -1152,7 +1211,9 @@ export const makeBoardPricer = (
 
   const rankCAD = (r: BoardResolution, msf: number) => {
     const m = Number(msf);
-    return r.perMSFCAD + (isNum(m) && m > 0 ? (r.setupCharge || 0) / m : 0);
+    return isNum(m) && m > 0
+      ? r.perMSFCAD + ((r.setupCharge || 0) + insertChargeOf(r, r.perMSFCAD * m)) / m
+      : r.perMSFCAD;
   };
 
   const safeResolve = (b: Book, spec: BoardSpec, msf: number): Mutable<BoardResolution> => {

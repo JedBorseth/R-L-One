@@ -5397,6 +5397,16 @@ quantity up. Decided 2026-12-30 (owner delegated the choice): a band's quantity 
 band its price is for, because an order one piece short is billed by the supplier at the dearer
 band. [quoting.md](quoting.md), "Breaks by MSF"; `withMsfBands`, `settings.msfBands`.
 
+## A supplier's insert charge is added when a quote ticks it
+
+**rl-erp** kept each price book's insert charge (a % with a minimum an order) and added it to nothing.
+
+**RL One** adds it to a quote when **Add the supplier's insert charge** is ticked under Board prices.
+It is off by default, and shows as its own row in the costing. Decided 2026-12-30 (owner delegated
+the choice): nothing on file says when the suppliers charge it, so whoever prices the quote decides,
+rather than RL One guessing a rule. Accounts or purchasing can say if it should be automatic, and
+for which orders. [quoting.md](quoting.md), "Board prices by supplier"; `insertChargeOf`.
+
 ## A quote can be priced by the hour
 
 **The old system** and **rl-erp** price by a margin on cost.
