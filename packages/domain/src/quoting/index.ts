@@ -2,6 +2,7 @@ import type { QuoteTypeId } from "../Quote.ts";
 import { applyMinimumPerBreak, emptyResult } from "./common.ts";
 import { withOneTimeCharges } from "./one-time.ts";
 import { withPiecesPerPallet } from "./pallet-quantity.ts";
+import { withPriceExtras } from "./price-extras.ts";
 import {
   diecutEngine,
   padEngine,
@@ -14,6 +15,7 @@ import { customEngine } from "./types/custom.ts";
 import { customLaminationEngine } from "./types/custom-lamination.ts";
 import { kittingEngine } from "./types/kitting.ts";
 import { laminationEngine } from "./types/lamination.ts";
+import { withLaminationDieCut } from "./types/lamination-die-cut.ts";
 import { partitionEngine } from "./types/partition.ts";
 import { sheeterEngine } from "./types/sheeter.ts";
 import type {
@@ -34,6 +36,7 @@ export * from "./one-time.ts";
 export * from "./pallet.ts";
 export * from "./pallet-quantity.ts";
 export * from "./pallet-type.ts";
+export * from "./price-extras.ts";
 export * from "./spec-costing.ts";
 export * from "./stock-sheet-prices.ts";
 export * from "./stock-sheets.ts";
@@ -42,9 +45,18 @@ export * from "./types/custom.ts";
 export * from "./types/custom-lamination.ts";
 export * from "./types/kitting.ts";
 export * from "./types/lamination.ts";
+export * from "./types/lamination-die-cut.ts";
 export * from "./types/partition.ts";
 export * from "./types/sheeter.ts";
 export type * from "./types.ts";
+
+/**
+ * What every quote type takes beside its own fields: plates, dies and tooling billed once, and
+ * outside work and bought-in parts in the unit price. A custom quote has its own extras and a
+ * kitted one its other costs, so those two take only the first.
+ */
+const priced = <I extends BaseInputs>(engine: QuoteEngine<I>) =>
+  withOneTimeCharges(withPriceExtras(engine));
 
 /**
  * The quoting engine (docs/quoting.md): one `QuoteEngine` per quote type, pure TypeScript,
@@ -52,16 +64,16 @@ export type * from "./types.ts";
  */
 // biome-ignore lint/suspicious/noExplicitAny: each engine has its own inputs type.
 export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
-  slotted: withOneTimeCharges(slottedEngine),
-  pad: withOneTimeCharges(padEngine),
-  tray: withOneTimeCharges(trayEngine),
-  wrap: withOneTimeCharges(wrapEngine),
-  specialty: withOneTimeCharges(specialtyEngine),
-  diecut: withOneTimeCharges(diecutEngine),
-  partition: withOneTimeCharges(partitionEngine),
-  sheeter: withPiecesPerPallet(withOneTimeCharges(sheeterEngine)),
-  lamination: withPiecesPerPallet(withOneTimeCharges(laminationEngine)),
-  custom_lamination: withPiecesPerPallet(withOneTimeCharges(customLaminationEngine)),
+  slotted: priced(slottedEngine),
+  pad: priced(padEngine),
+  tray: priced(trayEngine),
+  wrap: priced(wrapEngine),
+  specialty: priced(specialtyEngine),
+  diecut: priced(diecutEngine),
+  partition: priced(partitionEngine),
+  sheeter: withPiecesPerPallet(priced(sheeterEngine)),
+  lamination: withPiecesPerPallet(priced(withLaminationDieCut(laminationEngine))),
+  custom_lamination: withPiecesPerPallet(priced(withLaminationDieCut(customLaminationEngine))),
   kitting: withPiecesPerPallet(withOneTimeCharges(kittingEngine)),
   custom: withPiecesPerPallet(withOneTimeCharges(customEngine)),
 };

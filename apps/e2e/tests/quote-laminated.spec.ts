@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { priceOf } from "./quotes-helpers.ts";
+import { openMore, priceOf } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -108,6 +108,43 @@ test("a laminated quote's inner piece has its own size and sheet", async ({ page
   await expect(inner.getByText("(the outer's size until you change it)")).toBeVisible();
   await expect(innerSheet).toHaveText(innerBefore);
   await expect(selling).toHaveValue(same);
+});
+
+test("a laminated quote is die cut, with outside work and parts in its price", async ({ page }) => {
+  await page.goto("/quotes/new");
+  await page.getByRole("button", { name: /^Laminated/ }).click();
+  await expect(page).toHaveURL(/\/quotes\/\d+$/);
+  const msf = page.getByRole("textbox", { name: "Your $/MSF" });
+  await msf.nth(0).fill("500");
+  await msf.nth(1).fill("400");
+  const selling = priceOf(page, "1,000");
+  await expect(selling).toHaveValue(/^\$\d/);
+  const each = async () => Number((await selling.inputValue()).replace(/[$,]/g, ""));
+  const uncut = await each();
+
+  const cutting = page.getByRole("region", { name: "Die cutting" });
+  await cutting.getByRole("checkbox", { name: "Die cut after laminating" }).check();
+  await cutting.getByRole("textbox", { name: "New die (one-time)" }).fill("350");
+  await expect.poll(each).toBeGreaterThan(uncut);
+  const cut = await each();
+
+  // A part passed on at cost adds what it costs, to the cent.
+  const extras = await openMore(page, "Extras");
+  await extras.getByRole("button", { name: "Bought-in part" }).click();
+  await extras.getByRole("textbox", { name: "Extra 1" }).fill("ZZ handle");
+  await extras.getByRole("textbox", { name: "ZZ handle cost" }).fill("0.25");
+  await extras
+    .getByRole("group", { name: "ZZ handle is priced" })
+    .getByRole("button", { name: "At cost" })
+    .click();
+  await expect.poll(each).toBeCloseTo(cut + 0.25, 2);
+
+  await save(page);
+  await page.reload();
+  await expect(cutting.getByRole("textbox", { name: "New die (one-time)" })).toHaveValue("350");
+  await expect(
+    (await openMore(page, "Extras")).getByRole("textbox", { name: "Extra 1" }),
+  ).toHaveValue("ZZ handle");
 });
 
 test("a custom laminated quote takes as many layers as the job needs", async ({ page }) => {

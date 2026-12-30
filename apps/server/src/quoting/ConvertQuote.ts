@@ -409,6 +409,20 @@ const DRAWING_TYPES = ["ai", "eps", "ard", "cf2"]
 const DRAWING_FILE = `(a.drawing IS NOT NULL OR a.content_type LIKE 'image/%'
   OR a.content_type IN (${DRAWING_TYPES}))`;
 
+/** What a supplier does and what is bought in, for the job notes: the route can't show either. */
+const outsideNotes = (work: NonNullable<SpecDraft["outsideWork"]>): ReadonlyArray<string> => {
+  const named = (kind: "outside" | "bought_in") =>
+    work
+      .filter((w) => w.kind === kind)
+      .map((w) => w.label)
+      .join(", ");
+  const [outside, parts] = [named("outside"), named("bought_in")];
+  return [
+    ...(outside === "" ? [] : [`Outside work: ${outside}`]),
+    ...(parts === "" ? [] : [`Bought-in parts: ${parts}`]),
+  ];
+};
+
 /** What the engine says the job is, with its route checked against RL One's machines. */
 interface Analysis {
   readonly draft: SpecDraft | null;
@@ -1289,8 +1303,9 @@ export class ConvertQuote extends Context.Service<
             ...(kitPieces ? {} : secondComponentOf(draft?.second)),
             ...(!kitPieces && draft?.partition ? { partitionPieces: draft.partition } : {}),
             ...(glueFlap16ths > 0 ? { glueFlap16ths } : {}),
-            dieCut: kitPieces ? false : (draft?.dieCut ?? false),
-            dieRef: kitPieces ? "" : dieRef,
+            // A kit is die cut only when the finished unit is; its pieces have their own dies.
+            dieCut: kitPieces ? (draft?.kit?.dieCut ?? false) : (draft?.dieCut ?? false),
+            dieRef: kitPieces && !draft?.kit?.dieCut ? "" : dieRef,
             ...(draft?.joint ? { joint: draft.joint } : {}),
             ...(closure === undefined ? {} : { closure }),
             ...(draft?.handHoles ? { handHoles: draft.handHoles } : {}),
@@ -1320,6 +1335,7 @@ export class ConvertQuote extends Context.Service<
               : {}),
             jobNotes: [
               ...(joinNote === null ? [] : [`Join: ${joinNote}`]),
+              ...outsideNotes(draft?.outsideWork ?? []),
               ...(unroutedLabels.length > 0
                 ? [`Not on the route (no RL One machine): ${unroutedLabels.join(", ")}`]
                 : []),
@@ -1420,7 +1436,15 @@ export class ConvertQuote extends Context.Service<
               SELECT currency_code AS "currencyCode" FROM customers
               WHERE code = ${row.customerCode}
             `.pipe(Effect.flatMap(decodeAccountCurrency), Effect.orDie);
-            const todays = yield* saleCurrencyFor(sql, account?.currencyCode ?? "CAD");
+            // A line added to an order is in that order's currency.
+            const addTo =
+              input.order.addToOrderNo === undefined
+                ? null
+                : yield* orders.get(input.order.addToOrderNo);
+            const todays =
+              addTo === null
+                ? yield* saleCurrencyFor(sql, account?.currencyCode ?? "CAD")
+                : yield* orderCurrency(sql, addTo.orderNo);
             const currency =
               isForeign(todays) && ctx.settings.usdSell > 0
                 ? { ...todays, rate: ctx.settings.usdSell }
@@ -1435,9 +1459,8 @@ export class ConvertQuote extends Context.Service<
                   // The quoted price is what was agreed, whatever break the item carries.
                   acceptBelowMinimum: true,
                   dueOn: input.order.requiredDate ?? (today!.day as IsoDate),
-                  ...(input.order.customerOrderRef === undefined
-                    ? {}
-                    : { customerPo: input.order.customerOrderRef }),
+                  ...(addTo === null ? {} : { orderNo: addTo.orderNo }),
+                  customerPo: input.order.customerOrderRef ?? addTo?.customerPo ?? "",
                   ...(row.contactId === null ? {} : { contactId: row.contactId }),
                 },
                 currency.rate ?? undefined,
@@ -1447,30 +1470,29 @@ export class ConvertQuote extends Context.Service<
                 Effect.catchTag("BelowMinimumOrderValue", (e) => Effect.die(e)),
               );
             orderNo = created.order.orderNo;
-            const inOrderCurrency = yield* orderCurrency(sql, orderNo);
             // Plates, dies and tooling are billed once, on the order's first invoice
             // (rl-erp round 22; docs/departures.md, "Quote charges are billed on
             // the order").
             // Later orders from the spec, and repeat orders, get none.
-            if (charges.length > 0) {
-              yield* orders
-                .setCharges({
-                  orderNo,
-                  charges: charges.map((c) => ({
-                    description: c.description,
-                    value: amountIn(c.price, inOrderCurrency),
-                    recurring: false,
-                  })),
-                })
-                .pipe(Effect.orDie);
+            for (const c of charges) {
+              yield* sql`
+                INSERT INTO sales_order_charges ${sql.insert({
+                  order_no: orderNo,
+                  description: c.description,
+                  // As the quote showed it, like the line's price.
+                  value: amountIn(c.price, currency),
+                  recurring: false,
+                })}
+              `.pipe(Effect.orDie);
             }
+            // This line's jobs only: an open order it was added to has jobs already decided.
             if (input.order.sendForBoardDecision) {
               const jobs = yield* sql`
                 SELECT w.wo_no AS "woNo" FROM works_orders w
                 LEFT JOIN works_orders k ON k.wo_no = w.kit_wo_no
                 JOIN sales_order_lines l
                   ON l.id = coalesce(w.sales_order_line_id, k.sales_order_line_id)
-                WHERE l.order_no = ${orderNo} AND w.status <> 'cancelled' ORDER BY w.wo_no
+                WHERE l.id = ${created.line.id} AND w.status <> 'cancelled' ORDER BY w.wo_no
               `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
               for (const { woNo } of jobs) {
                 // A kit's own job, and one on stock board, has no board to decide on.

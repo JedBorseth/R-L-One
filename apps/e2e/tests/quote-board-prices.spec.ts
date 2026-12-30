@@ -390,3 +390,27 @@ test("the board picker's upgrade list starts with the common upgrades, in bold",
   await expect(chosen).toContainText("ZZ WRA");
   await expect(page.getByText("Unsaved changes")).toBeVisible();
 });
+
+test("the price line opens the price book at the grade that priced the board", async ({
+  page,
+  request,
+}) => {
+  const quote = await newQuote(request, { quoteType: "slotted", title: `ZZ book ${testCode()}` });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: { ...(await quoteInputs(request, quote.quoteNo)), board: board(79) },
+  });
+  const { code, name } = await book(
+    request,
+    79,
+    "CAD",
+    [{ key: "t1", label: "Any quantity", minMsf: 0 }],
+    [180],
+  );
+  await openQuote(page, quote);
+  const opened = page.waitForEvent("popup");
+  await page.getByRole("status").getByRole("link", { name, exact: true }).click();
+  const setup = await opened;
+  await expect(setup).toHaveURL(new RegExp(`/setup/board-prices\\?.*${code}`));
+  await expect(setup.locator("tr[aria-current]").getByRole("textbox").first()).toHaveValue("ZZ 79");
+});

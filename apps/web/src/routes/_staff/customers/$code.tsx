@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
 import { ArrowLeftIcon, CircleAlertIcon, SearchXIcon, ShoppingCartIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code, EmptyMessage, Page, Panel, StatusBadge } from "@/components/app/page";
+import { RecordNav } from "@/components/app/record-nav";
 import { type RecordTab, RecordTabs, useOpenRecordTab } from "@/components/app/record-tabs";
 import { ComplaintsSection } from "@/components/complaints/complaints";
 import { NewCrmTaskButton } from "@/components/crm/crm-task-dialogs";
@@ -366,7 +367,8 @@ function RecordHeader({
           </div>
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <RecordNav list="pageCustomers" current={customer.code} />
         {canCall("enterSalesOrder") && !customer.houseAccount && (
           <Button size="sm" variant="outline" className="h-8" asChild>
             <Link to="/orders/new" search={{ customer: customer.code }}>

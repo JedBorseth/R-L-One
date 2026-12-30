@@ -26,6 +26,7 @@ import { BoardAndPrice } from "./board-and-price.tsx";
 import { InkFields } from "./boxes/print-fields.tsx";
 import { LiveLine } from "./boxes/shared.tsx";
 import type { QuoteFormProps } from "./form-types.ts";
+import { LaminationDieCutSection } from "./lamination-die-cut-section.tsx";
 import { LaminatorSection } from "./lamination-form.tsx";
 import { PieceStockSheetField } from "./piece-stock-sheet.tsx";
 
@@ -250,6 +251,13 @@ export function CustomLaminationForm({ inputs, onChange, result, readOnly, ctx }
           </>
         )}
       </LaminatorSection>
+      <LaminationDieCutSection
+        value={inputs.dieCut}
+        onChange={(dieCut) => {
+          const { dieCut: _, ...rest } = inputs;
+          onChange(dieCut ? { ...rest, dieCut } : rest);
+        }}
+      />
     </QuoteForm>
   );
 }

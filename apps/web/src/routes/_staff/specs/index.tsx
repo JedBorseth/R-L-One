@@ -63,6 +63,7 @@ import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { formatDate, formatMoneyWhole, formatNumber } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
+import { useRememberRecordList } from "@/lib/record-list";
 import { itemNo } from "@/lib/search-params";
 import { specCataloguePaging, specQuery } from "@/rpc/specs";
 
@@ -293,6 +294,7 @@ function SpecCatalogue() {
         : {}),
     };
   }, [archived, stocked, aiOnly, noQuote, query]);
+  useRememberRecordList("pageSpecs", payload);
   const list = useInfiniteList("pageSpecs", payload, specCataloguePaging);
   const { result, rows } = list;
   // The potential value a year is a selling value: blank from the server without `prices.view`.

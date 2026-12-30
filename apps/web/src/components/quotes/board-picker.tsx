@@ -39,6 +39,7 @@ import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { AddBoardDialog } from "./add-board-dialog";
 import { HexBoard, HexButton, type HexOffer } from "./hex-board";
+import { PriceBookLink } from "./price-book-link";
 
 /**
  * Picks a board: flute (and so the wall), grade, liner, upgrades and supplier, with the live
@@ -798,7 +799,11 @@ export function PriceLine({ r }: { readonly r: BoardResolution }) {
       className="border-brand bg-muted/60 rounded-md border-l-4 px-3 py-2 text-sm leading-relaxed tabular-nums [overflow-wrap:anywhere]"
     >
       {r.auto && <span className="text-muted-foreground">Auto → </span>}
-      <span className="font-semibold">{r.supplier}</span>{" "}
+      <span className="font-semibold">
+        <PriceBookLink book={r.bookCode} grade={r.grade?.id}>
+          {r.supplier}
+        </PriceBookLink>
+      </span>{" "}
       <span className="text-muted-foreground">{r.tier?.label}</span>:{" "}
       {boardMoney(r.basePerMSF, cur)}
       {r.adders.map((a) => (

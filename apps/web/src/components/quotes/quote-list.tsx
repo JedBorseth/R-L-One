@@ -47,6 +47,7 @@ import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { formatDate, formatInteger, formatMoneyCompact, formatPercent } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
+import { useRememberRecordList } from "@/lib/record-list";
 import { cn } from "@/lib/utils";
 import { quoteFilterOptionsAtom, quoteListPaging, quoteSummaryQuery } from "@/rpc/quotes";
 import {
@@ -440,6 +441,7 @@ export function QuoteList({
         : {}),
     };
   }, [tab, mine, expired, lostReason, query, sorts]);
+  useRememberRecordList("pageQuotes", payload);
   const list = useInfiniteList("pageQuotes", payload, quoteListPaging);
   const { result, rows } = list;
   const filtered =

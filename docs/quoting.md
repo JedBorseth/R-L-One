@@ -785,7 +785,11 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
   board, a kit's component jobs too. It starts as the system setting says (Setup › Document
   numbers › Order entry, `getOrderEntrySettings`), as the tick on an order line does.
 
-"Also raise a sales order" starts ticked for staff who may enter orders. Converting without
+"Also raise a sales order" starts ticked for staff who may enter orders. Its **Order** is a new one
+or, for several quotes won on one PO, an open order of the same customer (`order.addToOrderNo`): the
+item goes on as another line, in that order's currency (at the quote's own US$ divisor), to its
+address and on its PO unless another is typed, and the one-time charges are added to the charges the
+order has. Converting without
 one leaves a pending spec: the quote says it waits for approval and links to it.
 
 **Kits and pieces** (docs/quote-to-invoice-gaps.md 1.4 and 1.5). A spec holds one board and
@@ -1289,6 +1293,33 @@ to the engine's own. Left out when empty, so an older quote reads back as it was
 Each can be **to be confirmed** (`toConfirm`) when its cost isn't known: the copy prints that in
 place of an amount. Converting asks for the amounts (`confirmedCharges`, by the charge's key). One
 left blank is not charged, and the item's internal notes say it is still to come.
+
+### Outside work and bought-in parts
+
+A coating another company puts on, or a handle bought in, is a cost in the unit price. A Custom
+quote has its own extras and a Kitted one its other costs; every other type takes a list
+(`BaseInputs.priceExtras`, More › **Extras**): `QUOTE_ENGINES` wraps each engine
+in `withPriceExtras` (`quoting/price-extras.ts`). Each is a cost per piece or per order, for a
+break of Q pieces with gross profit g:
+
+    adds to the cost   c = cost (per piece), or cost ÷ Q (per order)
+    adds to the price  c ÷ (1 − g) with margin, or c at cost
+
+The rows show in the cost breakdown, never on the customer's copy. Converting names them in the
+item's job notes, with their costs in the internal notes. Nothing is bought for them. Left out when
+empty, so an older quote reads back as it was saved.
+
+### Die cutting a laminated quote
+
+Both laminated types can be die cut after the laminator (`dieCut`,
+`quoting/types/lamination-die-cut.ts`): rotary, Jumbo or flatbed, one laminated piece to a stroke, on
+the Boxes rates' machine at its double-wall speed, as laminated board is at least two walls thick.
+For Q good pieces, f = pieces made ÷ Q:
+
+    set-up ÷ Q + $/hr ÷ pcs/hr × f + stripping (flatbed) × f, ÷ (1 − margin)
+
+The die is a one-time charge, to be confirmed if need be, and none for the customer's existing die.
+Converting adds the die-cutting step (and hand stripping) after laminating, and the die's number.
 
 ### Chipboard rolls
 

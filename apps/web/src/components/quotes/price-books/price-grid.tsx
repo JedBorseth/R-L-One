@@ -1,6 +1,6 @@
 import type { IsoDate } from "@rl-one/domain";
 import { XIcon } from "lucide-react";
-import { Fragment, memo } from "react";
+import { Fragment, memo, useEffect, useRef } from "react";
 import { condensedTable } from "@/components/data-table/condensed";
 import { OneLine } from "@/components/one-line";
 import { cn } from "@/lib/utils";
@@ -20,11 +20,14 @@ export function PriceGrid({
   currency,
   onEditGrade,
   onRemoveGrade,
+  markedGrade,
 }: {
   readonly body: DraftBody;
   readonly currency: string;
   readonly onEditGrade: (index: number, fn: (grade: DraftGrade) => DraftGrade) => void;
   readonly onRemoveGrade: (index: number) => void;
+  /** A grade's id: its row is marked and scrolled to. */
+  readonly markedGrade?: string | undefined;
 }) {
   const tiers = body.tiers;
   if (!body.grades.length)
@@ -95,6 +98,7 @@ export function PriceGrid({
                   linerInGrades={linerInGrades}
                   quoted={quoted}
                   noted={noted}
+                  marked={g.id === markedGrade}
                   onEdit={onEditGrade}
                   onRemove={onRemoveGrade}
                 />
@@ -114,6 +118,7 @@ const GradeRow = memo(function GradeRow({
   linerInGrades,
   quoted,
   noted,
+  marked,
   onEdit,
   onRemove,
 }: {
@@ -125,11 +130,23 @@ const GradeRow = memo(function GradeRow({
   readonly quoted: boolean;
   /** Whether any grade has a note. */
   readonly noted: boolean;
+  readonly marked: boolean;
   readonly onEdit: (index: number, fn: (grade: DraftGrade) => DraftGrade) => void;
   readonly onRemove: (index: number) => void;
 }) {
+  const row = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    if (marked) row.current?.scrollIntoView({ block: "center" });
+  }, [marked]);
   return (
-    <tr className="[&>td]:border-b [&>td]:border-border/50">
+    <tr
+      ref={row}
+      aria-current={marked || undefined}
+      className={cn(
+        "[&>td]:border-b [&>td]:border-border/50",
+        marked && "outline-brand outline-2 -outline-offset-2",
+      )}
+    >
       <td className="bg-card sticky left-0 z-10 py-1">
         <TextCell
           label="Grade name"

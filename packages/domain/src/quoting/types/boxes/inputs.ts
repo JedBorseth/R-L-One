@@ -2,7 +2,7 @@ import type { BoardSpec } from "../../../Quote.ts";
 import { customBoardPart, defaultBoardSpec } from "../../board.ts";
 import { clamp, clone, normalizeColumns, normalizeGpByCol, num, numOr } from "../../common.ts";
 import { toConfirmIf } from "../../one-time.ts";
-import type { ColumnsInput, OneTimeInput, QuotingContext } from "../../types.ts";
+import type { ColumnsInput, OneTimeInput, PriceExtra, QuotingContext } from "../../types.ts";
 import {
   BOX_STYLES,
   blankInUse,
@@ -131,6 +131,8 @@ export interface BoxesInputs {
   readonly die: { readonly cost: number; readonly existingId: string; readonly toConfirm?: true };
   /** More one-time charges, which every quote type takes (`withOneTimeCharges`). */
   readonly oneTimeCharges?: ReadonlyArray<OneTimeInput>;
+  /** Outside work and bought-in parts in the unit price (`withPriceExtras`). */
+  readonly priceExtras?: ReadonlyArray<PriceExtra>;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>

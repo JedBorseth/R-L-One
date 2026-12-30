@@ -48,6 +48,7 @@ import {
   SelectInput,
   TextInput,
 } from "../fields.tsx";
+import { RollPriceLinks } from "../price-book-link.tsx";
 import { StockSheetDialog, StockSheetsCard } from "../stock-sheets-card.tsx";
 import { ToConfirm } from "../to-confirm.tsx";
 import { BoardAndPrice } from "./board-and-price.tsx";
@@ -446,6 +447,7 @@ export function PartitionForm({
                 />
               ))}
             </div>
+            <RollPriceLinks rates="Prices on Quoting rates" />
           </>
         ) : (
           <BoardAndPrice

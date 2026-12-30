@@ -88,6 +88,18 @@ the machine column stays in view as they scroll.
   middle-click opens it in a new tab, and Tab then Enter opens it from the keyboard.
 - Some rows open a side panel instead of a new page; Enter or Space opens the focused one.
 
+## Go to the next record without going back
+
+On a quote, a sales order, an item or a customer, **‹ 3 of 57 ›** in the header goes to the previous
+or next one in its list, as you last searched, filtered and sorted it. It works on Quotes, Sales
+orders, Items and Customers.
+
+- "100+" means the list has more; the arrows keep going past it.
+- It isn't there for a record the list doesn't show, or before you have opened the list in this
+  browser tab.
+- A record that drops off the list while you have it open (a draft you just sent) keeps its place
+  until you leave it.
+
 ## The address keeps your view
 
 A main list keeps its search, filters and sort in the browser's address. So:

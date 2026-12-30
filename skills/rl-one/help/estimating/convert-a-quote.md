@@ -60,8 +60,12 @@ requote. Greyed while the quote still needs approval or AI checking.
      Quoting rates. The job notes name them, so the job sheet tells the floor.
 4. **Customer** shows the credit status; check the **Delivery address**: it starts at the quote's
    **Ship to**, or the customer's default address when the quote has none.
-5. **Also raise a sales order** (ticked for staff who can enter orders): pick the **Price break**,
-   the **Quantity**, **Required by** and the **Customer PO / reference**. **Required by** starts
+5. **Also raise a sales order** (ticked for staff who can enter orders). **Order** starts at **A new
+   order**. When the customer accepted several quotes on one PO, convert the first one with a new
+   order, then on each of the others open **Order** and pick that order under **Add to an open
+   order** (search by order number or PO). The item goes on it as another line, with the quote's
+   one-time charges added to the order's own. Then pick the **Price break**, the **Quantity**,
+   **Required by** and the **Customer PO / reference**. **Required by** starts
    at today plus the sales [lead time](../general/lead-times.md), as in order entry. A quoted
    quantity takes its quoted price. Between two breaks there is no quoted price, as in order
    entry: for 2,000 on a quote for 1,000 and 5,000, click **Use quoted break of 1,000** or
@@ -69,11 +73,11 @@ requote. Greyed while the quote still needs approval or AI checking.
    in US dollars the dialog shows the quote's C$ prices and says they will be converted. A
    warning shows when the customer wants a PO on every order and there is none, or when another of
    their orders already has this PO; you can go on.
-   - **Send for a board decision** sends the order's jobs to
+   - **Send for a board decision** sends this quote's jobs to
      [Board decisions](../purchasing-stock/decide-where-board-comes-from.md), where someone picks
      stock sheets or a supplier; unticked, they go to Board to order. It starts as
      [Document numbers](../general/document-numbers.md) says.
-6. Click **Create item and order** (or **Create item**).
+6. Click **Create item and order** (or **Create item and add to order …**, or **Create item**).
 
 The quote shows "Converted to item … with order …" with links to both.
 
@@ -88,8 +92,9 @@ item. The internal notes say which are custom inks), packing, the price per pall
 the route, the chosen price breaks, one-time charges as item charges, and the requirements page
 as special requirements. What the quote worked out (the quote's internal notes, sheets to order,
 layout and scores) goes in the item's **Internal notes**, for the office: it is never printed.
-The job notes stay empty unless a step has no machine or the quote's **Join** is one an item has
-no closure for, so the job sheet carries no block of notes.
+The job notes stay empty unless a step has no machine, the quote's **Join** is one an item has no
+closure for, or the quote priced outside work or bought-in parts, so the job sheet carries no
+block of notes.
 
 It also gets:
 
@@ -119,6 +124,10 @@ original quote files and the note of where it was read from and who checked it.
   stay on the item; add them to the order by hand.
 - A prospect must become a customer first; the dialog offers that. An account on stop gets the
   item but no order.
+- Only the customer's own open orders are offered. A line added to one ships to that order's
+  delivery address, is billed in that order's currency, and takes its PO unless you type another.
+- **Outside work and bought-in parts** priced on the quote are named in the item's job notes, so
+  the job sheet shows them. Nothing is bought for them: raise the PO as usual.
 - Overs are never carried to the job: board is ordered for quantity ÷ number up.
 - A quote whose board has no price at a chosen break (or the ordered one) can't be converted:
   type a $/MSF on the quote first.

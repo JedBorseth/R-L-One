@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
 import { Code, PageHeader, Panel } from "@/components/app/page";
 import { PriceHistoryPanel } from "@/components/app/price-history";
+import { RecordNav } from "@/components/app/record-nav";
 import { CommentThread } from "@/components/comments/comment-thread";
 import { condensedTable } from "@/components/data-table/condensed";
 import { HistoryButton } from "@/components/history/history-sheet";
@@ -79,6 +80,7 @@ export function QuoteOverview({
         }
         actions={
           <>
+            <RecordNav list="pageQuotes" current={String(quote.quoteNo)} />
             <RecentQuotes quote={quote} userId={userId} />
             <HistoryButton
               kind="quote"

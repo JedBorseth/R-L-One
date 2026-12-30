@@ -76,6 +76,7 @@ import {
   weekAhead,
 } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
+import { useRememberRecordList } from "@/lib/record-list";
 import { cn } from "@/lib/utils";
 import { orderBookPaging, orderBookSummaryQuery } from "@/rpc/orders";
 
@@ -584,6 +585,7 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
   }, [view, range, query, repCodes, search.starred]);
 
   const prices = useAccess().can("prices.view");
+  useRememberRecordList("pageSalesOrders", payload);
   const list = useInfiniteList("pageSalesOrders", payload, orderBookPaging);
   const { result, rows } = list;
   const table = useDataTable({

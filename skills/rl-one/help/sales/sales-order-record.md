@@ -25,6 +25,7 @@ dispute](hold-for-a-price-dispute.md).
 
 Buttons:
 
+- **‹ 3 of 57 ›**: the previous or next one in the list you came from ([Lists and tables](../general/lists-and-tables.md)).
 - **Add lines** (open orders, `orders.edit`): see [Add lines to an open order](add-lines-to-an-order.md).
 - **Order acknowledgement** (or **Acknowledgement** once sent): see
   [Send an order acknowledgement](order-acknowledgement.md).

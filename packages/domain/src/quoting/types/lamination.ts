@@ -16,7 +16,6 @@ import {
 } from "../common.ts";
 import { oneTimeCharge } from "../one-time.ts";
 import type {
-  BaseInputs,
   CalcColumn,
   CalcResult,
   CalcRow,
@@ -40,6 +39,7 @@ import {
   readPieceStockSheet,
   type SlottedPiece,
 } from "./boxes.ts";
+import type { LaminationDieCutInputs } from "./lamination-die-cut.ts";
 
 /**
  * Laminated (rl-erp `legacy/js/templates/laminate.js`, type 'lamination', CONTRACT-10 round 19):
@@ -126,7 +126,7 @@ export interface LaminationLam {
   readonly spoilPct: number;
 }
 
-export interface LaminationInputs extends BaseInputs {
+export interface LaminationInputs extends LaminationDieCutInputs {
   /** The finished box inside, inches. */
   readonly L: number;
   readonly W: number;

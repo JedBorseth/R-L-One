@@ -45,6 +45,7 @@ import {
   StatusBadge,
   type Tone,
 } from "@/components/app/page";
+import { RecordNav } from "@/components/app/record-nav";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { ComplaintsSection } from "@/components/complaints/complaints";
 import { CashAccountBadge } from "@/components/customers/customer-meta";
@@ -276,6 +277,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
         eyebrow="Sales order"
         actions={
           <>
+            <RecordNav list="pageSalesOrders" current={String(order.orderNo)} />
             {order.status === "open" && canCall("addSalesOrderLines") && (
               <Button variant="outline" size="sm" asChild>
                 <Link to="/orders/$orderNo/add-lines" params={{ orderNo: String(order.orderNo) }}>
