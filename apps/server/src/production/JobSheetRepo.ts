@@ -20,6 +20,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { HELD_PALLETS, HELD_QTY, PURCHASE_LINES } from "./kitRows.ts";
+import { isSundryLine } from "./outworkSql.ts";
 import { PIECES_PER_BOX, PIECES2_PER_BOX, secondSheetOf } from "./pieces.ts";
 import {
   BOARD_OVERAGE_PCT,
@@ -428,6 +429,7 @@ export class JobSheetRepo extends Context.Service<
           JOIN suppliers su ON su.code = po.supplier_code
           LEFT JOIN parts pp ON pp.id = pol.part_id
           WHERE pol.status <> 'cancelled' AND pol.job_operation_id IS NULL
+            AND NOT ${sql.literal(isSundryLine("pol"))}
             AND (pol.works_order_no = ${woNo}
                  OR (${lineId}::int IS NOT NULL AND pol.sales_order_line_id = ${lineId}::int))
           ORDER BY pol.po_no, pol.line_no

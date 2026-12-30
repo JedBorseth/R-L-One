@@ -165,7 +165,7 @@ README: what the area is for, its screens and its words.
 - [Correct a booking](production/correct-a-booking.md): Put a wrong booking right; the difference is booked as a correction and the original stays on record.
 - [Crew the machines for the week](production/crew-the-week.md): Put operators on each machine for the week, see who is short, and copy last week's crew.
 - [Daily tasks](production/morning-plan.md): The day's sheet of who does what, staff and temps, with each line's jobs (job, item, due, routing, qty), jobs due soon to drag in, jobs to keep on track and room to write in.
-- [Die types](production/die-types.md): Keep the list of die types (Flatbed, 66" Rotary, Pioneer) the die form offers: add, rename, reorder and retire them.
+- [Die types](production/die-types.md): Keep the list of die types (Flatbed, 66" Rotary, Pioneer) the die form offers: add, rename, reorder and retire them, and set how long dies and plates are kept.
 - [Dies and printing plates](production/dies-and-plates.md): Find a cutting die or printing plate set by number or size, where it is kept, its condition and how many jobs ran with it, list the ones not used for years, add or edit one, keep its CAD and PDF files, and link it to items.
 - [Downtime report](production/report-downtime.md): Down hours booked against jobs, by reason and by machine, biggest first, with what they cost.
 - [Edit, re-plan or cancel a job](production/edit-replan-cancel-a-job.md): Change a job's quantity, due date and notes, move all its remaining steps to a new start day, or cancel a job nobody has started.
@@ -229,7 +229,7 @@ README: what the area is for, its screens and its words.
 - [Enter a back-to-back order](purchasing-stock/back-to-back-order.md): Sell bought-in items to a customer and order them from the supplier in one go.
 - [Expected deliveries](purchasing-stock/expected-deliveries.md): What is still to arrive on POs, by day, with an ETA (and AM/PM) kept apart from the due date; change ETAs one line or many at once, see the calendar, and the forklift tablet view.
 - [Finished stock](purchasing-stock/finished-stock.md): Finished boxes on hand, pallet by pallet, with pallet quantities and the job they're for; board and other material one filter away.
-- [Goods received](purchasing-stock/goods-received.md): Find receipts (GRNs) and open follow-ups, and read a goods received note.
+- [Goods received](purchasing-stock/goods-received.md): Find receipts (GRNs) and open follow-ups, read a goods received note, and print load tags for its pallets.
 - [Ink](purchasing-stock/ink.md): Every ink colour as stock: on hand (also in pails), on order, used, what open jobs need, minimum, supplier and price.
 - [Ink to order](purchasing-stock/ink-to-order.md): Inks short for open jobs and stock ink below its minimum, by supplier, in whole pails; change the amounts and create one ink PO per supplier, and count ink on hand on the same screen.
 - [Inventory](purchasing-stock/stock.md): The stock list split by type (stock sheets, finish stock, rolls, trim, overrun, custom sheets, finish customer's product, other), and a part's page with its pallets and movements.

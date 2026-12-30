@@ -66,6 +66,10 @@ A PO that has been printed or marked sent is locked: **Edit** and **Add line** d
 lines can't be edited (they can still be completed or cancelled, and goods can still be
 received).
 
+The job a sundry was bought for is the exception, as the supplier never sees it. Open the line's menu
+and choose **Name a job** (or **Change job**), type the job number, or clear it, and press **Save**.
+The PO stays locked and needn't be sent again. It works on a complete line too.
+
 1. Click **Unlock** on the locked banner.
 2. Confirm with **Unlock PO** (or **Keep locked**).
 3. Make your changes, then print or send it again: it locks again.

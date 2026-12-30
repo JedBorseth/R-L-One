@@ -44,6 +44,13 @@ export const toolingRepairsAtom = (query: ListToolingRepairsQuery) =>
     reactivityKeys: [toolingKey, purchasingKey, salesOrdersKey, productionKey],
   });
 
+/** How long an unused die or plate is kept (Setup > Die types): what the disposal list holds. */
+export const toolingSettingsKey = "toolingSettings";
+export const toolingSettingsAtom = RlOneClient.query("getToolingSettings", undefined, {
+  reactivityKeys: [toolingSettingsKey],
+});
+export const setToolingSettingsAtom = RlOneClient.mutation("setToolingSettings");
+
 /** Names a die or plate on an item, or takes it off. */
 export const linkToolingSpecAtom = RlOneClient.mutation("linkToolingSpec");
 

@@ -80,6 +80,7 @@ codes).
 | `taxForShipTo` | The tax code a customer's goods take when delivered to a province with no code on the address, and why (its own province, exempt, the province's code, or none set). |
 | `getOrderEntrySettings`, `setOrderEntrySettings` | How a new order is filled in, kept with the system parameters: whether its jobs that need board start ticked to go to Board decisions, on order entry and when a quote is converted. Off until someone turns it on. |
 | `getLeadTimes`, `setLeadTimes` | Sales and purchase lead times in days (`PCKs014`), kept with the system parameters: they propose a new sales order line's due date and the due date of a PO line entered without one. 0, as at RL, proposes nothing. |
+| `proposedDueDate` | The due date to suggest `days` calendar days from a day (the sales lead time when left out): the plant's dated closures are not counted, and it is a day the plant is open. Order entry, quote conversion and stock jobs fill it in. |
 
 ### Customers, prospects and CRM: `CustomerRpcs`
 
@@ -311,6 +312,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `completeOperation`, `completeWorksOrder`, `reopenWorksOrder`, `cancelWorksOrder` | Close out operations and jobs, and reopen a complete job. |
 | `splitWorksOrder`, `mergeWorksOrders`, `mergeableJobs` | Split a job nothing was done on, part of its quantity going onto a new job for the same order line (or for stock); merge such jobs of one line, or of stock, into one; and the jobs one can be merged with. |
 | `holdWorksOrder`, `releaseWorksOrder` | Put an open job on hold with a reason, so no timer is started or resumed on it, and take it off again. Its plan stays, and the office can still book it. |
+| `setJobCadReady` | Mark a job's CAD ready, or take the mark off (`estimating.edit` or `production.edit`). Who and when show on the job and on planning; it stops nothing. |
 
 ### Production plan: `ProductionPlanRpcs`
 
@@ -337,7 +339,7 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `createPurchaseOrder` | Sundry, board (job or stock; sheets per MSF, chipboard rolls in pounds per ton; board only of a grade the supplier supplies), stocked-product and back-to-back POs, all numbered from one series; delivered to our works, the customer, or blank (no address). |
 | `updatePurchaseOrder` | Notes, delivery, supplier address, exchange rate (foreign POs). A back-to-back PO set to deliver to the customer goes wherever its sales order goes. Refused while the PO is printed (locked). |
 | `setPurchaseOrderCharges` | What the supplier charges beside the lines (tariff, freight, ink, setup, pallets), in the PO's currency: in the PO's value and print, waiting to be billed. Replaces the list; one a supplier invoice bills stays as it is. Not once the PO is printed or cancelled. Needs `costs.view` too. |
-| `addPurchaseOrderLine`, `updatePurchaseOrderLine`, `completePurchaseOrderLine`, `cancelPurchaseOrderLine` | Line maintenance with the open / part received / complete states; expense coding on sundry lines, pack size and supplier ref on bought-in lines, local price on foreign POs. |
+| `addPurchaseOrderLine`, `updatePurchaseOrderLine`, `completePurchaseOrderLine`, `cancelPurchaseOrderLine` | Line maintenance with the open / part received / complete states; expense coding on sundry lines, pack size and supplier ref on bought-in lines, local price on foreign POs. A printed PO's lines are locked, except for the job of a sundry that isn't stocked. |
 | `cancelPurchaseOrder` | Cancels every line of a PO; refused once anything has been received on it. |
 | `recordPurchaseOrderSent` | Records that a PO went to the supplier: how (email, phone, post, other), to whom, a note, who and when. Each send is kept. The first send locks the PO. |
 | `listPurchaseOrdersToPrint`, `listBoardOrdersToPrint`, `markPurchaseOrdersPrinted` | Board orders in one print run (`PCKp005` batch, `PCKp045` selection): the POs picked, or those of a type, supplier, order dates and Print board orders tab (stock board or job orders; not printed yet only, if asked). `listBoardOrdersToPrint` lists one tab's open board POs not yet printed or sent (or its recently printed ones) with their lines, sheets, MSF and due date. Marking them printed locks them: the header and lines cannot change, while receiving, completing and cancelling stay open. |
@@ -348,10 +350,11 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `pageSupplierRequests` | `listSupplierRequests` a page at a time with no cap ([paging](#paged-lists)). |
 | `listPurchasableParts` | Bought-in, receive-to-stock parts a supplier can be sent a stocked-product PO for, with the price on file. |
 | `listSupplierPartPrices`, `upsertSupplierPartPrice`, `deleteSupplierPartPrice` | A supplier's price, unit, pack size and reference per bought-in product. |
-| `receiveGoods` | A GRN against PO lines; stocked lines become pallets at the PO price, job board is allocated to its job. A stocked line is one pallet unless `pallets` splits it (quantities to 2 decimals that add up to the line's; never on board). Up to 10% over the ordered quantity is booked once confirmed (`acceptOverReceipt`); more is refused with `OverReceiptRefused`, except on roll (`per_ton`) lines, which are booked over 10% once confirmed and flagged. Records damaged quantities with a note. A complete line takes a receipt only once confirmed (`acceptCompleteLine`). A foreign PO's stock is costed at its exchange rate. |
+| `receiveGoods` | A GRN against PO lines; stocked lines become pallets at the PO price, job board is allocated to its job. A stocked line is split by the item's pallet quantity (one pallet when it has none, or when that makes more than 200) unless `pallets` says how (quantities to 2 decimals that add up to the line's; never on board). Up to 10% over the ordered quantity is booked once confirmed (`acceptOverReceipt`); more is refused with `OverReceiptRefused`, except on roll (`per_ton`) lines, which are booked over 10% once confirmed and flagged. Records damaged quantities with a note. A complete line takes a receipt only once confirmed (`acceptCompleteLine`). A foreign PO's stock is costed at its exchange rate. |
 | `receiveSupplierDelivery` | One supplier delivery note over lines of several of the supplier's POs: one GRN per PO, each with the delivery note number, all booked or none. |
 | `enterBackToBackOrder` | A back-to-back order: the sales order and the supplier's back-to-back PO for its lines (sales line n on PO line n), in one transaction, to one of the customer's delivery addresses or the account's own; the supplier delivers to our works, to that address, or as arranged. Needs `orders.edit` too. |
 | `listGoodsReceipts`, `getGoodsReceipt` | Receipt history. |
+| `goodsReceiptTags` | What the load tags of a receipt's pallets say: item, customer, order, job, and each pallet still in stock. None for board or rolls. |
 | `pageGoodsReceipts` | `listGoodsReceipts` a page at a time with no cap ([paging](#paged-lists)). |
 | `cancelGoodsReceipt` | Cancels a GRN booked by mistake: its pallets are emptied, its quantities come off the PO lines (which reopen), its follow-ups are cleared, and outwork it booked comes off the job step, which reopens. Refused once its stock has been issued, moved, allocated, adjusted or despatched, or when its job is no longer open. The GRN is kept, marked cancelled. |
 | `listPurchaseFollowUps`, `clearPurchaseFollowUp` | What to take up with suppliers: damaged or over-received goods (ask for credit) and lines closed more than 10% short (ask them to send the rest); cleared by staff, recording who and when. |
@@ -665,7 +668,7 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | `listDespatchHistory` | Despatched lines across despatches (SOPe018): order, customer PO, item, customer reference, due date, quantity, value or weight, and early, on time or late; filters by dates, customer, order, BOL, box style, bought-in only and late only. |
 | `despatchTimingCounts` | How many of the shipped lines `listDespatchHistory` finds went early, on time and late, every one counted. |
 | `pageDespatchHistory` | `listDespatchHistory` a page at a time with no cap ([paging](#paged-lists)). |
-| `rescheduleDeliveries` | Move several delivery requirements (order lines or call-off instalments) to one new due date; an order line moves as when amended. `reason`, `note` and `customerTold` say why and whether the customer knows ([sales.md](sales.md#moved-dates)). |
+| `rescheduleDeliveries` | Move several delivery requirements (order lines or call-off instalments) to one new due date; an order line moves as when amended. `reason`, `note` and `customerTold` say why and whether the customer knows ([sales.md](sales.md#moved-dates)). Without `orders.edit` a reason is required. |
 | `listOrderNotes`, `addOrderNote` | An order's notes, and adding one from the delivery requirements. |
 | `createDraftDespatch` | Save a despatch as a draft note for picking (`PCKt027`): the same header and lines as `createDespatch` without pallets, checked the same way (customer on stop, open lines of the customer, one delivery address, over/under allowance, drop-ship) but moving no stock and raising no invoice. A line (or call-off instalment) is on one open draft at most. |
 | `listDraftDespatches`, `getDraftDespatch` | Draft notes by status (open by default) and customer; one with its lines, what each still owes and the stock on hand now, and the addresses it prints. |
@@ -893,6 +896,7 @@ listed on Tooling to order until a tooling PO is raised for it.
 | RPC | Purpose |
 | --- | --- |
 | `listTooling`, `getTooling` | Dies and plates by kind, search, condition, size (their own or that of an item that uses them) and how long no job has run with them; retired ones on request. Each has when it was last used and how many jobs ran with it. |
+| `getToolingSettings`, `setToolingSettings` | How many months a die or plate is kept after a job last ran with it (24 to start with): the disposal list on Dies and Printing plates. Changing it takes `setup.edit`. |
 | `createTooling`, `updateTooling` | Add a die or plate; change its details, location or condition (puts a retired tool back in use). |
 | `retireTooling` | Retire a tool, with the reason. Its number can then be used again. |
 | `linkToolingSpec` | Name a tool on an item (sets the current version's die or print reference) or take it off. |

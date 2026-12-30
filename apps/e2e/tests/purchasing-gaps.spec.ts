@@ -1,7 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { downloadPdf } from "./pdf-text.ts";
+import { downloadPdf, squashed } from "./pdf-text.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -417,32 +417,32 @@ test("splits bought-in goods over pallets as they are received", async ({ page, 
   await expect(dialog).toContainText(`Order ${orderNo}/1`);
   await expect(dialog).toContainText("ZZ Bought In");
 
-  // The breakdown starts as the one pallet the line would be booked as.
-  await dialog.getByRole("button", { name: "Split line 1 into pallets" }).click();
+  // The breakdown starts as the item's pallet quantity splits the line: 100 to a pallet.
+  await expect(dialog.getByTestId("pallet-fill")).toHaveText(
+    "Goes in as 2 pallets of 100 and 1 of 50",
+  );
+  await dialog.getByRole("button", { name: "Change the pallets of line 1" }).click();
   const pallets = dialog.getByRole("group", { name: "Pallets for line 1" });
-  await expect(pallets.getByLabel("No. pallets, line 1")).toHaveValue("1");
-  await expect(pallets.getByLabel("Qty per pallet, line 1")).toHaveValue("250");
+  await expect(pallets.getByLabel("No. pallets, line 1")).toHaveValue("2");
+  await expect(pallets.getByLabel("Qty per pallet, line 1")).toHaveValue("100");
+  await expect(pallets.getByLabel("Qty per pallet, line 2")).toHaveValue("50");
 
-  // Two pallets of 100 leave 50 over: it is not booked until the pallets add up.
-  await pallets.getByLabel("No. pallets, line 1").fill("2");
-  await pallets.getByLabel("Qty per pallet, line 1").fill("100");
-  await expect(pallets.getByTestId("pallet-total")).toContainText("200 of 250");
-  await expect(pallets.getByText("50 still to put on a pallet")).toBeVisible();
+  // It came on two of 90 and the rest: it is not booked until the pallets add up.
+  await pallets.getByLabel("Qty per pallet, line 1").fill("90");
+  await expect(pallets.getByTestId("pallet-total")).toContainText("230 of 250");
+  await expect(pallets.getByText("20 still to put on a pallet")).toBeVisible();
   await dialog.getByRole("button", { name: "Book receipt" }).click();
   await expect(dialog.getByRole("alert").filter({ hasText: "Line 1" })).toContainText(
-    "add up to 200, not 250",
+    "add up to 230, not 250",
   );
-
-  // Add line takes what is left: three pallets, 250 in all.
-  await pallets.getByRole("button", { name: "Add line" }).click();
-  await expect(pallets.getByLabel("Qty per pallet, line 2")).toHaveValue("50");
+  await pallets.getByLabel("Qty per pallet, line 2").fill("70");
   await expect(pallets.getByTestId("pallet-total")).toContainText("3 pallets");
   await expect(pallets.getByTestId("pallet-total")).toContainText("250 of 250");
   await dialog.getByRole("button", { name: "Book receipt" }).click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });
   await expect(page.getByText(/^Goods received · GRN \d+$/)).toBeVisible();
 
-  // The receipt made three pallets: 100, 100 and 50.
+  // The receipt made three pallets: 90, 90 and 70.
   const po = await rpc<{ receipts: ReadonlyArray<{ grnNo: number }> }>(
     request,
     "getPurchaseOrder",
@@ -459,6 +459,24 @@ test("splits bought-in goods over pallets as they are received", async ({ page, 
   await expect(page.getByRole("cell", { name: /^#\d+, #\d+, #\d+$/ })).toBeVisible({
     timeout: 30_000,
   });
+
+  // A load tag for each, one a page; a pallet unticked is left out.
+  await page.getByRole("link", { name: "Load tags" }).click();
+  await expect(
+    page.getByRole("heading", { name: `Load tags for goods received note ${grnNo}` }),
+  ).toBeVisible();
+  const tags = await downloadPdf(page);
+  expect(tags.pages.map((p) => /QUANTITYONPALLET(\d+)/.exec(squashed(p))?.[1])).toEqual([
+    "90",
+    "90",
+    "70",
+  ]);
+  expect(squashed(tags.pages[0] ?? "")).toContain(squashed("ZZ bought-in tray"));
+  expect(tags.text).toMatch(/received/i);
+  await page
+    .getByRole("checkbox", { name: new RegExp(`Pallet ${grn.lines[0]!.palletIds[2]}`) })
+    .click();
+  await expect(page.getByRole("button", { name: "Print 2 tags" })).toBeEnabled();
 });
 
 test("receives board as one total, with no pallet breakdown", async ({ page, request }) => {

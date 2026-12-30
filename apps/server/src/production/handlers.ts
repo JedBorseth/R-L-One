@@ -129,6 +129,7 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
       mergeableJobs: ({ woNo }) => splits.mergeable(woNo),
       holdWorksOrder: (input) => job(jobs.hold(input)),
       releaseWorksOrder: ({ woNo }) => job(jobs.release(woNo)),
+      setJobCadReady: (input) => job(jobs.setCadReady(input)),
       cancelWorksOrder: ({ woNo, boardPo }) => job(jobs.cancel(woNo, boardPo)),
     };
   }),

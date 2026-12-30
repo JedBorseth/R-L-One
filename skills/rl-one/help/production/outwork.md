@@ -48,7 +48,8 @@ rest is expected.
   The job then comes off the plan and completes when the goods are received.
 - Due back shows on the job, the order and Planning. Suggested dates for the following steps
   start no earlier.
-- Outwork received shows on the job's **Cost so far** (for staff who see costs).
+- Outwork received shows on the job's **Cost so far**, with sundries bought for the job, as **Outwork
+  and sundries** (for staff who see costs).
 
 ## Coming from the old system
 

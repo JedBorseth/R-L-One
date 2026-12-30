@@ -193,6 +193,8 @@ export const mergeableJobsQuery = (woNo: number) =>
 /** A job on hold can't be started on the tablets until it is released. */
 export const holdWorksOrderAtom = RlOneClient.mutation("holdWorksOrder");
 export const releaseWorksOrderAtom = RlOneClient.mutation("releaseWorksOrder");
+/** Marks a job's CAD ready, or not; it stops nothing. */
+export const setJobCadReadyAtom = RlOneClient.mutation("setJobCadReady");
 
 /** Jobs that are late, or will be as planned (the At risk panel). */
 export const jobsAtRiskQuery = (today: string) =>

@@ -1,3 +1,4 @@
+import type { ProposedDueDateInput } from "@rl-one/domain";
 import { RlOneClient } from "@/rpc-client";
 
 /**
@@ -52,6 +53,9 @@ export const leadTimesKey = "leadTimes";
 export const leadTimesAtom = RlOneClient.query("getLeadTimes", undefined, {
   reactivityKeys: [leadTimesKey],
 });
+/** The due date to suggest `days` (or the sales lead time) from a day, past closures and holidays. */
+export const proposedDueDateQuery = (input: ProposedDueDateInput) =>
+  RlOneClient.query("proposedDueDate", input, { reactivityKeys: [leadTimesKey, calendarKey] });
 export const setLeadTimesMutation = RlOneClient.mutation("setLeadTimes");
 
 /** How a new order is filled in: whether its jobs start ticked for Board decisions. */

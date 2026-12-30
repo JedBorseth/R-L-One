@@ -13,7 +13,8 @@ dates the customer has changed and leave notes on orders.
 ## Where
 
 Delivery and invoicing → Shipping lists → **Delivery requirements**. Needs `despatch.view`; rescheduling and
-adding notes need `despatch.edit`.
+adding notes need `despatch.edit` (Order desk, Production / Planning, Warehouse / Shipping, Manager,
+Admin).
 
 ## What's on it
 
@@ -50,7 +51,8 @@ Every row that matches is listed. Print list and Export CSV wait until all have 
 
 1. Tick the lines the customer moved.
 2. In the bar at the bottom, set **New due date**. When it is later for any line, pick **Why it
-   moves** and tick **Customer told** if they know. Click **Reschedule**.
+   moves** and tick **Customer told** if they know. Production / Planning and
+   Warehouse / Shipping always pick why. Click **Reschedule**.
 3. RL One says "… lines rescheduled to …". When some of them are planned on a delivery trip
    it adds how many, and that they stay on it: move them on the
    [delivery schedule](plan-an-order-line-onto-a-trip.md) if the trip's day no longer suits.

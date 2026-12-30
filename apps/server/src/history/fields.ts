@@ -266,8 +266,8 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       wo_no sales_order_line_id part_id quantity due_on status job_notes special_requirements
       job_sheet_printed_at completed_at created_by kit_wo_no completion_reason auto_completed
       board_required_on board_no_overage board_overage_pct spec_sample_id
-      board_issue_completed_at job_sheet_void_note roll_waste_ft held_at held_by hold_reason rush
-      split_from_wo_no merged_into_wo_no customer_return_line_id
+      board_issue_completed_at job_sheet_void_note roll_waste_ft held_at held_by hold_reason
+      cad_ready_at cad_ready_by rush split_from_wo_no merged_into_wo_no customer_return_line_id
     `),
     cost: fields("unit_cost"),
   },
@@ -581,9 +581,10 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   },
   province_tax_codes: { open: fields("tax_code") },
   system_parameters: {
-    open: fields(
-      "id sales_lead_days purchase_lead_days send_for_board_decision commission_excluded_words",
-    ),
+    open: fields(`
+      id sales_lead_days purchase_lead_days tooling_keep_months send_for_board_decision
+      commission_excluded_words
+    `),
   },
   // `attributes` go through `hiddenAttributes` as well: some kinds have a price in them.
   reference_codes: { open: fields("kind code description attributes sort_order active") },

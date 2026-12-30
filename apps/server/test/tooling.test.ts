@@ -5,7 +5,7 @@ import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ToolingHandlers } from "../src/tooling/handlers.ts";
 import { VERSION_NAMES_TOOL } from "../src/tooling/toolingSql.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
 
 const client = RpcTest.makeClient(ToolingRpcs);
 
@@ -278,6 +278,21 @@ layer(testLayer(ToolingHandlers))("tooling RPCs", (it) => {
       expect(yield* finds(60, 40, 8)).toBe(false);
       expect(die.jobsRun).toBe(0);
     }),
+  );
+
+  it.effect("keeps dies two years after their last run until Setup says otherwise", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const rpc = yield* RpcTest.makeClient(ToolingRpcs);
+        expect(yield* rpc.getToolingSettings()).toMatchObject({ keepMonths: 24 });
+        const refused = yield* rpc
+          .setToolingSettings({ keepMonths: 36 })
+          .pipe(asRoles(["production"]), Effect.flip);
+        expect(refused).toMatchObject({ _tag: "Forbidden", permission: "setup.edit" });
+        yield* rpc.setToolingSettings({ keepMonths: 36 });
+        expect(yield* rpc.getToolingSettings()).toMatchObject({ keepMonths: 36 });
+      }),
+    ),
   );
 
   it.effect("lists dies nothing has run on for months, unless an open job needs them", () =>

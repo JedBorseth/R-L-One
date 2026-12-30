@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import { eachOf, withCosts } from "../stock/redact.ts";
 import { DieTypeRepo } from "./DieTypeRepo.ts";
 import { ToolingRepo } from "./ToolingRepo.ts";
+import { ToolingSettingsRepo } from "./ToolingSettingsRepo.ts";
 
 /** What a tool cost and what customers paid for it are for staff with `costs.view`. */
 const blankTooling = (tool: Tooling) =>
@@ -24,6 +25,7 @@ export const ToolingHandlers = ToolingRpcs.toLayer(
   Effect.gen(function* () {
     const repo = yield* ToolingRepo;
     const dieTypes = yield* DieTypeRepo;
+    const settings = yield* ToolingSettingsRepo;
     return {
       listTooling: (query) => repo.list(query).pipe(withCosts(eachOf(blankTooling))),
       getTooling: ({ id }) => repo.get(id).pipe(withCosts(blankTooling)),
@@ -31,6 +33,8 @@ export const ToolingHandlers = ToolingRpcs.toLayer(
       updateTooling: (input) => repo.update(input).pipe(withCosts(blankTooling)),
       retireTooling: (input) => repo.retire(input).pipe(withCosts(blankTooling)),
       linkToolingSpec: (input) => repo.linkSpec(input).pipe(withCosts(blankTooling)),
+      getToolingSettings: () => settings.get,
+      setToolingSettings: (input) => settings.set(input),
       listDieTypes: () => dieTypes.list,
       saveDieType: (input) => dieTypes.save(input),
       setDieTypeRetired: (input) => dieTypes.setRetired(input),
@@ -43,4 +47,4 @@ export const ToolingHandlers = ToolingRpcs.toLayer(
       listToolingRepairs: (query) => repo.listRepairs(query),
     };
   }),
-).pipe(Layer.provide([ToolingRepo.layer, DieTypeRepo.layer]));
+).pipe(Layer.provide([ToolingRepo.layer, DieTypeRepo.layer, ToolingSettingsRepo.layer]));

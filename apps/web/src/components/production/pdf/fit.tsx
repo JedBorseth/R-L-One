@@ -5,6 +5,7 @@ import { isOnePage } from "@/components/pdf/kit/fit";
 import type { OnLayout } from "@/components/pdf/kit/layout";
 import { renderPdf } from "@/components/pdf/kit/layout";
 import { PdfDocument } from "@/components/pdf/kit/page";
+import type { LabelSheet } from "@/components/production/pallet-label-run";
 import { nextPlace } from "@/components/production/production-tag-run";
 import {
   DEFAULT_FIT,
@@ -161,7 +162,7 @@ const largestZoom = async (fits: (zoom: number) => Promise<boolean>, floor = ZOO
  * PO come down, 2 px at a time, and last of all the smaller writing goes further.
  */
 export const fitPalletLabel = async (
-  sheet: JobSheet,
+  sheet: LabelSheet,
   label: LabelPrint,
   options: PalletLabelOptions,
 ): Promise<LabelFit> => {
@@ -183,7 +184,7 @@ export const fitPalletLabel = async (
  * handful.
  */
 export const fitPalletLabels = async (
-  sheet: JobSheet,
+  sheet: LabelSheet,
   labels: ReadonlyArray<LabelPrint>,
   options: PalletLabelOptions,
 ): Promise<ReadonlyArray<LabelPrint>> => {

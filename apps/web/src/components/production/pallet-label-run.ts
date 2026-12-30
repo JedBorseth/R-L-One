@@ -1,3 +1,5 @@
+import type { JobSheet } from "@rl-one/domain";
+
 /**
  * What a pallet label run is, without React or react-pdf: the options a run prints with (kept
  * in the print page's link), the pallets it labels, and the run printed ahead of production
@@ -7,13 +9,38 @@
 /** The address a label prints, besides the logo: RL Packaging's or the customer's. */
 export type LabelAddress = "company" | "customer";
 
+/** What a label says besides its pallet: a job's sheet, or goods received that may have no job. */
+export interface LabelSheet
+  extends Pick<
+    JobSheet,
+    | "partNo"
+    | "description"
+    | "customerName"
+    | "customerRef"
+    | "customerPo"
+    | "orderNo"
+    | "lineNo"
+    | "sample"
+    | "deliveryAddress"
+    | "invoiceAddress"
+    | "length16ths"
+    | "width16ths"
+    | "depth16ths"
+    | "bundled"
+    | "bundleQty"
+  > {
+  readonly woNo: number | null;
+  /** The goods were bought: the date on the label is the day they came in, not were made. */
+  readonly received?: boolean;
+}
+
 /** What a label is for: a pallet booked to stock, or one labelled ahead of production. */
 export interface LabelPallet {
   /** The booked pallet; null on a label printed ahead of production. */
   readonly palletId: number | null;
   readonly partNo: string;
   readonly quantity: number;
-  /** When the pallet was made; null ahead of production (the floor writes it in). */
+  /** When the pallet was made, or came in; null ahead of production (the floor writes it in). */
   readonly createdAt: Date | null;
 }
 

@@ -383,6 +383,11 @@ const purchaseOrderLineFields = {
   packSize: Schema.NullOr(Schema.Number),
   supplierRef: Schema.String,
   /**
+   * How many of the line's item go on a pallet, as its item says: what it comes in on unless the
+   * receiver says otherwise. Null when the line buys no item with a pallet quantity.
+   */
+  palletQty: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+  /**
    * Board lines: the linerboard combination the mill is to make the sheets from, printed on the
    * PO. The item's own when the line is for a job whose item has one for this grade, else the
    * board grade's; null when neither has one, and on every other line.
@@ -635,6 +640,45 @@ export class GoodsReceipt extends Schema.Class<GoodsReceipt>("GoodsReceipt")({
   lines: Schema.Array(GoodsReceiptLine),
 }) {}
 
+/**
+ * What a receipt line's load tags say: the goods, who and what they are for, and each pallet they
+ * came in on that still has stock on it.
+ */
+export class GoodsReceiptTag extends Schema.Class<GoodsReceiptTag>("GoodsReceiptTag")({
+  grnLineId: RowId,
+  /** The PO line. */
+  lineNo: PositiveInt,
+  partNo: Schema.String,
+  description: Schema.String,
+  /** The customer the goods are for; null for general stock. */
+  customerName: Schema.NullOr(Schema.String),
+  customerRef: Schema.String,
+  /** The customer's PO; empty when the goods are for no order. */
+  customerPo: Schema.String,
+  orderNo: Schema.NullOr(Schema.Int),
+  orderLineNo: Schema.NullOr(Schema.Int),
+  woNo: Schema.NullOr(Schema.Int),
+  /** The item's inside size; 0 when it has none. */
+  length16ths: Schema.Int,
+  width16ths: Schema.Int,
+  depth16ths: Schema.Int,
+  bundled: Schema.Boolean,
+  bundleQty: Schema.Number,
+  pallets: Schema.Array(Schema.Struct({ palletId: RowId, quantity: Schema.Number })),
+}) {}
+
+/**
+ * The load tags of a goods receipt. Board, kept by the sheet, and rolls have none, and neither
+ * does a line whose pallets are used up. A cancelled receipt has no pallets left.
+ */
+export class GoodsReceiptTags extends Schema.Class<GoodsReceiptTags>("GoodsReceiptTags")({
+  grnNo: PositiveInt,
+  poNo: PositiveInt,
+  supplierName: Schema.String,
+  receivedOn: IsoDate,
+  lines: Schema.Array(GoodsReceiptTag),
+}) {}
+
 /** How a purchase order went to the supplier. */
 export const PurchaseOrderSendMethod = Schema.Literals(["email", "phone", "post", "other"]);
 export type PurchaseOrderSendMethod = typeof PurchaseOrderSendMethod.Type;
@@ -827,7 +871,10 @@ export const GoodsReceiptLineInput = Schema.Struct({
   /** How much of `quantity` arrived damaged; flags the line to ask for credit. */
   damagedQty: Schema.optionalKey(Positive),
   damageNote: Schema.optionalKey(Schema.String),
-  /** How the quantity is split over pallets (must add up to it); default one pallet. */
+  /**
+   * How the quantity is split over pallets (must add up to it). Left out, an item with a pallet
+   * quantity comes in on full pallets and one for the rest; anything else on one pallet.
+   */
   pallets: Schema.optionalKey(Schema.Array(GoodsReceiptPalletInput)),
   /** Tooling lines only, and required on them: what the receiver checked. */
   tooling: Schema.optionalKey(ToolingReceiptInput),
@@ -1533,7 +1580,10 @@ export class PurchasingRpcs extends RpcGroup.make(
       NotLatestSpecVersion,
     ]),
   }),
-  /** Refused (`InvalidState`) while the order is printed: unlock it first. */
+  /**
+   * Refused (`InvalidState`) while the order is printed: unlock it first. A change to only the job
+   * of a sundry that isn't stocked is allowed: that is our costing, and the supplier never sees it.
+   */
   Rpc.make("updatePurchaseOrderLine", {
     payload: {
       id: RowId,
@@ -1810,6 +1860,12 @@ export class PurchasingRpcs extends RpcGroup.make(
   Rpc.make("getGoodsReceipt", {
     payload: { grnNo: PositiveInt },
     success: GoodsReceipt,
+    error: NotFound,
+  }),
+  /** What to print on the load tags of the pallets a receipt put into stock. */
+  Rpc.make("goodsReceiptTags", {
+    payload: { grnNo: PositiveInt },
+    success: GoodsReceiptTags,
     error: NotFound,
   }),
   /**

@@ -24,6 +24,7 @@ import {
   CircleCheckIcon,
   CirclePauseIcon,
   ClipboardListIcon,
+  DraftingCompassIcon,
   FileCheckIcon,
   FileTextIcon,
   FileWarningIcon,
@@ -63,6 +64,7 @@ import { noSpeedWork } from "@/components/planning/model";
 import { JobBoardBadge } from "@/components/production/board-status";
 import { BookProductionDialog, isBookable } from "@/components/production/book-production-dialog";
 import { BookToStockDialog, ToBookToStock } from "@/components/production/book-to-stock-dialog";
+import { cadReadyBy, useSetCadReady } from "@/components/production/cad-ready";
 import {
   CompleteJobDialog,
   needsCloseOut,
@@ -247,6 +249,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const [removing, setRemoving] = useState<JobOperation | null>(null);
   const markPrinted = useAtomSet(markJobSheetPrintedAtom, { mode: "promiseExit" });
   const updateJob = useAtomSet(updateWorksOrderAtom, { mode: "promiseExit" });
+  const setCadReady = useSetCadReady();
   const [printing, setPrinting] = useState(false);
   const { can, canCall, user } = useAccess();
   const outworkResult = useAtomValue(outworkQuery({ woNo: job.woNo }));
@@ -294,6 +297,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const canReplanJob = canCall("replanWorksOrder") && canReplan(job) && bought === undefined;
   const canCancelJob = canCall("cancelWorksOrder") && canCancel(job);
   const canHold = canCall("holdWorksOrder") && outstanding;
+  const canMarkCad = canCall("setJobCadReady") && outstanding;
   // The date the customer was given, moved for the order line and the job together.
   const dated =
     canCall("rescheduleDeliveries") && outstanding && job.movableLineId
@@ -363,6 +367,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
     canEditJob ||
     canReplanJob ||
     canHold ||
+    canMarkCad ||
     canSplitJob ||
     mergeable.length > 0 ||
     canReconcile ||
@@ -468,6 +473,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
             <WorksOrderStatusBadge status={job.status} />
             <RushBadge rush={job.rush} />
             {job.hold && <StatusBadge tone="critical">On hold</StatusBadge>}
+            {job.cadReady && <StatusBadge tone="success">CAD ready</StatusBadge>}
             <SampleBadge sample={job.sample} />
             <JobBoardBadge woNo={job.woNo} />
             <ItemFlags ids={job.flagIds} labelled />
@@ -610,6 +616,12 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
                     <DropdownMenuItem onSelect={() => setHoldOpen(true)}>
                       <CirclePauseIcon />
                       {job.hold ? "Change hold reason" : "Put job on hold"}
+                    </DropdownMenuItem>
+                  )}
+                  {canMarkCad && (
+                    <DropdownMenuItem onSelect={() => void setCadReady(job.woNo, !job.cadReady)}>
+                      <DraftingCompassIcon />
+                      {job.cadReady ? "CAD not ready any more" : "Mark CAD ready"}
                     </DropdownMenuItem>
                   )}
                   {canSplitJob && (
@@ -1062,14 +1074,14 @@ function CostsPanel({
   return (
     <Panel
       title="Cost so far"
-      description="Material issued, labour booked, outwork received and supplier charges on what was bought for it"
+      description="Material issued, labour booked, outwork and sundries received, and supplier charges on what was bought for it"
     >
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm" data-testid="job-costs">
         {(
           [
             ["Material", costs.material],
             ["Labour", costs.labour],
-            ["Outwork", costs.outwork],
+            ["Outwork and sundries", costs.outwork],
             ["Freight, duty and charges", costs.landed],
           ] as const
         ).map(([label, value]) => (
@@ -1259,7 +1271,7 @@ function JobFacts({ job }: { readonly job: WorksOrder }) {
           </FactList>
         )}
       </div>
-      <div className="grid grid-cols-2 gap-x-6 gap-y-3 border-t px-5 py-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-3 border-t px-5 py-3 sm:grid-cols-3 lg:grid-cols-6">
         <Fact label="Quantity">
           <span className="text-base font-semibold tabular">{formatInteger(job.quantity)}</span>
         </Fact>
@@ -1306,6 +1318,18 @@ function JobFacts({ job }: { readonly job: WorksOrder }) {
                 </span>
               ))}
             </div>
+          )}
+        </Fact>
+        <Fact label="CAD">
+          {job.cadReady ? (
+            <>
+              Ready
+              <span className="text-muted-foreground block text-xs">
+                {cadReadyBy(job.cadReady)}
+              </span>
+            </>
+          ) : (
+            <span className="text-muted-foreground">Not marked ready</span>
           )}
         </Fact>
         <Fact label="Job sheet" className="col-span-2 sm:col-span-1">

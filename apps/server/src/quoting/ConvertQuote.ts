@@ -1457,9 +1457,10 @@ export class ConvertQuote extends Context.Service<
             // Only approved items are ordered; a kit's pieces go with it.
             for (const ref of pieceRefs) yield* specs.setStatus({ ...ref, status: "approved" });
             yield* specs.setStatus({ ...specRef, status: "approved" });
-            // Due as order entry fills it in: the sales lead time from today.
+            // Due as order entry fills it in: the sales lead time from today, on a day the plant
+            // works.
             const [today] = yield* sql`
-              SELECT (${businessDate()}::date + sales_lead_days)::text AS day
+              SELECT plant_due_on(${businessDate()}::date, sales_lead_days)::text AS day
               FROM system_parameters
             `.pipe(Effect.flatMap(decodeToday), Effect.orDie);
             // The order is in the customer's currency: for one on US dollars, the US$ price

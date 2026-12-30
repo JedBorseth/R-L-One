@@ -23,10 +23,12 @@ times".) Admin and Manager can change them; anyone can see them.
 
 ## Good to know
 
-- The days are calendar days, not working days.
+- The days are calendar days, weekends included. A closed day or holiday on the
+  [production calendar](../production/production-calendar.md) isn't counted in the sales lead time,
+  and a proposed date always lands on a day the plant is open: the next one, if it would be closed.
 - It only proposes a date: you can change the due date on the order or PO line.
 - A sales line's due date starts at the order date plus the sales lead time (lines added to a
-  saved order: today plus it), so 0 makes it the order date. It follows the order date until you
+  saved order: today plus it), so 0 makes it the order date, or the next day the plant is open. It follows the order date until you
   type a due date of your own.
 - An order raised by [converting a quote](../estimating/convert-a-quote.md) starts at today plus
   the sales lead time too.

@@ -108,6 +108,66 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("moved dates, rush and new jo
     }),
   );
 
+  it.effect("lets Production move a promised date, but only with a reason", () =>
+    Effect.gen(function* () {
+      const { client, line, order } = yield* orderDue("2033-05-16");
+      const planner = yield* staff(["production"], "ZZ Planner");
+      const move = { targets: [{ salesOrderLineId: line.id }], dueOn: day("2033-05-23") };
+      const refused = yield* client.rescheduleDeliveries(move).pipe(as(planner), Effect.flip);
+      expect(refused).toMatchObject({
+        _tag: "ValidationFailed",
+        message: expect.stringContaining("why"),
+      });
+      yield* client.rescheduleDeliveries({ ...move, reason: "capacity" }).pipe(as(planner));
+      const saved = yield* client.getSalesOrder({ orderNo: order.orderNo });
+      expect(saved.lines[0]?.dateMove).toMatchObject({
+        promisedOn: "2033-05-16",
+        dueOn: "2033-05-23",
+        reason: "capacity",
+      });
+      // Nobody gains the order line itself by it.
+      const amend = yield* client
+        .amendOrderLine({ lineId: line.id, dueOn: day("2033-05-30"), dueReason: "capacity" })
+        .pipe(as(planner), Effect.flip);
+      expect(amend._tag).toBe("Forbidden");
+    }),
+  );
+
+  it.effect("marks a job's CAD ready with who and when, and stops nothing without it", () =>
+    Effect.gen(function* () {
+      const { client, machine, woNo } = yield* orderDue("2033-05-20");
+      const estimator = yield* staff(["estimating"], "ZZ Estimator");
+      const loader = yield* staff(["shopfloor"], "ZZ Loader");
+      const planner = yield* staff(["production"], "ZZ Planner");
+      // Not marked, it plans as any job does.
+      const [step] = (yield* client.getWorksOrder({ woNo })).operations;
+      yield* client.planOperation({ operationId: step!.id, plannedOn: day("2033-05-18") });
+      const planned = client
+        .machineSchedule({ from: day("2033-05-18"), to: day("2033-05-18"), machineCode: machine })
+        .pipe(Effect.map((s) => s.operations.find((o) => o.woNo === woNo)!));
+      expect((yield* planned).cadReady).toBeNull();
+
+      const refused = yield* client
+        .setJobCadReady({ woNo, ready: true })
+        .pipe(as(loader), Effect.flip);
+      expect(refused._tag).toBe("Forbidden");
+      const marked = yield* client.setJobCadReady({ woNo, ready: true }).pipe(as(estimator));
+      expect(marked.cadReady).toMatchObject({
+        readyBy: "ZZ Estimator",
+        readyOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      });
+      expect((yield* planned).cadReady).toMatchObject({ readyBy: "ZZ Estimator" });
+      // Marked again, it keeps who said so first.
+      const again = yield* client.setJobCadReady({ woNo, ready: true }).pipe(as(planner));
+      expect(again.cadReady?.readyBy).toBe("ZZ Estimator");
+      // The same box is on a job split off it.
+      const split = yield* client.splitWorksOrder({ woNo, quantity: 40 });
+      expect(split.cadReady?.readyBy).toBe("ZZ Estimator");
+      const off = yield* client.setJobCadReady({ woNo, ready: false }).pipe(as(planner));
+      expect(off.cadReady).toBeNull();
+    }),
+  );
+
   it.effect("takes the customer's own new date as the promise", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

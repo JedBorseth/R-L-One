@@ -4,6 +4,7 @@ import {
   type CustomerCode,
   HISTORY_AREA_TABLES,
   HISTORY_ROOT_TABLES,
+  type IsoDate,
   isSave,
   isWrite,
   RlOneRpcs,
@@ -276,6 +277,39 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it)
           what: { hidden: false, after: "ZZ tape" },
         });
       }
+    }),
+  );
+
+  it.effect("records a job named on a sundry PO after it was sent", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
+      const spec = yield* fixtures.spec(yield* fixtures.customer());
+      const { line } = yield* client.createOrderFromSpec({
+        specNo: spec.specNo,
+        quantity: 100,
+        price: 2,
+        dueOn: "2071-01-05" as IsoDate,
+      });
+      const po = yield* client.createPurchaseOrder({
+        type: "sundry",
+        supplierCode: yield* fixtures.supplier(),
+        lines: [{ description: "ZZ tape", quantity: 10, price: 4 }],
+      });
+      yield* client.recordPurchaseOrderSent({ poNo: po.poNo, method: "email" });
+      yield* client.updatePurchaseOrderLine({
+        id: po.lines[0]!.id,
+        worksOrderNo: line.worksOrderNo,
+      });
+      const { entries } = yield* client.listRecordHistory({
+        kind: "purchaseOrder",
+        key: String(po.poNo),
+      });
+      expect(entries[0]).toMatchObject({
+        action: "update",
+        table: "purchase_order_lines",
+        actorName: testUser.name,
+        fields: [{ field: "works_order_no", before: null, after: String(line.worksOrderNo) }],
+      });
     }),
   );
 

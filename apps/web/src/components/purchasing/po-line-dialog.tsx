@@ -61,6 +61,7 @@ import {
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { cn } from "@/lib/utils";
+import { productionKey } from "@/rpc/production";
 import {
   addPurchaseOrderLineAtom,
   cancelPurchaseOrderLineAtom,
@@ -251,12 +252,20 @@ export function PoLineActions({
   readonly order: PurchaseOrder;
   readonly line: PurchaseOrderLine;
 }) {
-  const [dialog, setDialog] = useState<"edit" | "complete" | "cancel" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "job" | "complete" | "cancel" | null>(null);
   const close = (open: boolean) => !open && setDialog(null);
+  const { canCall } = useAccess();
   const live = line.status === "open" || line.status === "part_received";
   // A printed PO is locked: its lines can still be completed or cancelled, not edited.
   const locked = order.printedAt !== null;
-  if (line.status === "cancelled" || (locked && !live)) return null;
+  // The job a sundry is bought for is ours alone, so it can change on a locked PO too.
+  const jobOnly =
+    locked &&
+    order.type === "sundry" &&
+    line.partId === null &&
+    line.jobOperationId === null &&
+    canCall("updatePurchaseOrderLine");
+  if (line.status === "cancelled" || (locked && !live && !jobOnly)) return null;
   return (
     <>
       <DropdownMenu modal={false}>
@@ -276,6 +285,12 @@ export function PoLineActions({
             <DropdownMenuItem onSelect={() => setDialog("edit")}>
               <PencilIcon />
               Edit
+            </DropdownMenuItem>
+          )}
+          {jobOnly && (
+            <DropdownMenuItem onSelect={() => setDialog("job")}>
+              <PencilIcon />
+              {line.worksOrderNo === null ? "Name a job" : "Change job"}
             </DropdownMenuItem>
           )}
           {live && (
@@ -303,14 +318,94 @@ export function PoLineActions({
           )}
         </DialogContent>
       </Dialog>
+      <Dialog open={dialog === "job"} onOpenChange={close}>
+        <DialogContent className="sm:max-w-sm">
+          {dialog === "job" && <JobOfLine line={line} onDone={() => setDialog(null)} />}
+        </DialogContent>
+      </Dialog>
       <Dialog open={dialog === "complete" || dialog === "cancel"} onOpenChange={close}>
         <DialogContent className="sm:max-w-sm">
-          {dialog !== null && dialog !== "edit" && (
+          {(dialog === "complete" || dialog === "cancel") && (
             <CloseLine line={line} action={dialog} onDone={() => setDialog(null)} />
           )}
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/** The job a sundry is bought for, on a PO the supplier already has. */
+function JobOfLine({
+  line,
+  onDone,
+}: {
+  readonly line: PurchaseOrderLine;
+  readonly onDone: () => void;
+}) {
+  const id = useId();
+  const update = useAtomSet(updatePurchaseOrderLineAtom, { mode: "promiseExit" });
+  const opened = line.worksOrderNo === null ? "" : String(line.worksOrderNo);
+  const [job, setJob] = useState(opened);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useDirtyDialog(job !== opened);
+  return (
+    <form
+      noValidate
+      className="grid gap-4"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const typed = job.trim();
+        if (typed !== "" && !/^\d+$/.test(typed)) {
+          return setError("Enter the job number, or leave it blank for none.");
+        }
+        setBusy(true);
+        const exit = await update({
+          payload: { id: line.id, worksOrderNo: typed === "" ? null : Number(typed) },
+          reactivityKeys: [purchasingKey, productionKey],
+        });
+        setBusy(false);
+        const message = describeExit(exit);
+        if (message) return setError(message);
+        toast.success(`Line ${line.lineNo} saved`);
+        onDone();
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle>Job for line {line.lineNo}</DialogTitle>
+        <DialogDescription>
+          The supplier doesn't see this, so the PO stays locked and needn't be sent again.
+        </DialogDescription>
+      </DialogHeader>
+      <Field>
+        <FieldLabel htmlFor={id}>Job</FieldLabel>
+        <Input
+          id={id}
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="None"
+          value={job}
+          onChange={(e) => setJob(e.target.value)}
+        />
+        <FieldDescription>
+          What is received on the line adds to this job's cost. Blank takes it off the job.
+        </FieldDescription>
+      </Field>
+      {error && (
+        <p role="alert" className="text-destructive text-sm">
+          {error}
+        </p>
+      )}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onDone}>
+          Back
+        </Button>
+        <Button type="submit" disabled={busy || job.trim() === opened}>
+          {busy && <Loader2Icon className="animate-spin" />}
+          Save
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
 
@@ -426,6 +521,8 @@ function LineForm({
   const toolFixed = line !== undefined && line.receivedQty > 0;
   /** Board and roll lines keep their own unit (sheets, pounds). */
   const fixedUnit = kind === "board" || kind === "roll";
+  /** Board sheets, and a sundry that isn't stocked, can name the job they are for. */
+  const forJob = kind === "board" || (sundry && (line === undefined || line.partId === null));
   const [draft, setDraft] = useState<Draft>(() => draftOf(line));
   const [opened] = useState(draft);
   const [part, setPart] = useState<PurchasablePart | null>(null);
@@ -523,8 +620,10 @@ function LineForm({
         return setError(`Enter the ${label} as a number.`);
     }
     const job = draft.job.trim();
-    if (kind === "board" && job !== "" && !/^\d+$/.test(job)) {
-      return setError("Enter the job number, or leave it blank for stock sheets.");
+    if (forJob && job !== "" && !/^\d+$/.test(job)) {
+      return setError(
+        `Enter the job number, or leave it blank for ${sundry ? "none" : "stock sheets"}.`,
+      );
     }
     const worksOrderNo = job === "" ? null : Number(job);
     if (older && !acceptOlder) {
@@ -582,7 +681,7 @@ function LineForm({
             ...(millScores.length > 0 && withMillScores !== line.withMillScores
               ? { withMillScores }
               : {}),
-            ...(kind === "board" && worksOrderNo !== line.worksOrderNo ? { worksOrderNo } : {}),
+            ...(forJob && worksOrderNo !== line.worksOrderNo ? { worksOrderNo } : {}),
           },
           reactivityKeys: [purchasingKey],
         })
@@ -595,7 +694,7 @@ function LineForm({
               ...coding,
               ...(part ? { partId: part.partId } : {}),
               ...(board ? { partId: board.id } : {}),
-              ...(kind === "board" && worksOrderNo !== null ? { worksOrderNo } : {}),
+              ...(forJob && worksOrderNo !== null ? { worksOrderNo } : {}),
               ...(older && acceptOlder ? { acceptOlderVersion: true } : {}),
             },
           },
@@ -787,19 +886,21 @@ function LineForm({
             onChange={(e) => set({ dueOn: e.target.value })}
           />
         </Field>
-        {kind === "board" && (
+        {forJob && (
           <Field className="sm:col-span-2">
             <FieldLabel htmlFor={ids.job}>Job</FieldLabel>
             <Input
               id={ids.job}
               inputMode="numeric"
               autoComplete="off"
-              placeholder="Stock sheets"
+              placeholder={sundry ? "None" : "Stock sheets"}
               value={draft.job}
               onChange={(e) => set({ job: e.target.value })}
             />
             <FieldDescription>
-              The job the sheets are for. Its item's code prints after the PO number.
+              {sundry
+                ? "The job it is bought for: what is received adds to that job's cost."
+                : "The job the sheets are for. Its item's code prints after the PO number."}
             </FieldDescription>
           </Field>
         )}

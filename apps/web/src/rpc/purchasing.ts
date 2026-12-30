@@ -59,6 +59,10 @@ export const goodsReceiptsAtom = (poNo: number) =>
 export const goodsReceiptAtom = (grnNo: number) =>
   RlOneClient.query("getGoodsReceipt", { grnNo }, { reactivityKeys: [purchasingKey] });
 
+/** What the load tags of a receipt's pallets say. */
+export const goodsReceiptTagsAtom = (grnNo: number) =>
+  RlOneClient.query("goodsReceiptTags", { grnNo }, { reactivityKeys: [purchasingKey] });
+
 export const receiveGoodsAtom = RlOneClient.mutation("receiveGoods");
 
 export const createPurchaseOrderAtom = RlOneClient.mutation("createPurchaseOrder");

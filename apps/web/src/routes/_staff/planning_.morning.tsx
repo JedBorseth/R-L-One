@@ -80,6 +80,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, dateTime, formatDate, formatInteger, todayIso } from "@/lib/format";
+import { useProposedDueDate } from "@/lib/proposed-due-date";
 import { searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import {
@@ -127,11 +128,12 @@ const longDate = new Intl.DateTimeFormat("en-CA", {
 /** "Friday, December 18, 2026". */
 const dayTitle = (day: string) => longDate.format(new Date(`${day}T00:00:00Z`));
 
-/** The next working day after `day`: Monday after a Friday. */
-const nextWorkday = (day: string) => {
-  let next = addDays(day, 1);
-  while ([0, 6].includes(new Date(`${next}T00:00:00Z`).getUTCDay())) next = addDays(next, 1);
-  return next;
+/** "Tomorrow", or the day's name when the plant is shut until then (or it is a Monday). */
+const nextDayLabel = (next: string, today: string) => {
+  const weekday = new Date(`${next}T00:00:00Z`);
+  return next === addDays(today, 1) && weekday.getUTCDay() !== 1
+    ? "Tomorrow"
+    : weekday.toLocaleDateString("en-CA", { weekday: "long", timeZone: "UTC" });
 };
 
 /** Room for the sheet to spread out, with the jobs due soon beside it. */
@@ -168,7 +170,8 @@ function DailyTasksPage() {
 function DayPicker({ day }: { readonly day: string }) {
   const navigate = Route.useNavigate();
   const today = todayIso();
-  const tomorrow = nextWorkday(today);
+  // The next day the plant is open, by the production calendar.
+  const tomorrow = useProposedDueDate(addDays(today, 1), 0);
   const goTo = (next: string) =>
     navigate({ search: { day: next === today ? undefined : next }, replace: true });
   return (
@@ -203,9 +206,9 @@ function DayPicker({ day }: { readonly day: string }) {
           Today
         </Button>
       )}
-      {day !== tomorrow && (
+      {tomorrow !== null && day !== tomorrow && (
         <Button variant="ghost" className="h-9" onClick={() => goTo(tomorrow)}>
-          {new Date(`${tomorrow}T00:00:00Z`).getUTCDay() === 1 ? "Monday" : "Tomorrow"}
+          {nextDayLabel(tomorrow, today)}
         </Button>
       )}
     </div>

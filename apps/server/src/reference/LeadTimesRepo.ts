@@ -1,4 +1,4 @@
-import { LeadTimes } from "@rl-one/domain";
+import { type IsoDate, LeadTimes, type ProposedDueDateInput } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -8,9 +8,9 @@ import * as SqlClient from "effect/sql/SqlClient";
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(LeadTimes));
 
 /**
- * Lead times (OrderlineBOX PCKs014), one row of `system_parameters`. Purchasing reads the
- * purchase lead time itself when it proposes a line's due date; order entry reads the sales
- * lead time through `getLeadTimes`.
+ * Lead times (OrderlineBOX PCKs014), one row of `system_parameters`, and the due dates they
+ * suggest: `plant_due_on` steps over the plant's closures and holidays. Purchasing reads the
+ * purchase lead time itself when it proposes a line's due date.
  */
 export class LeadTimesRepo extends Context.Service<
   LeadTimesRepo,
@@ -20,6 +20,7 @@ export class LeadTimesRepo extends Context.Service<
       readonly salesDays: number;
       readonly purchaseDays: number;
     }) => Effect.Effect<LeadTimes>;
+    readonly proposedDueOn: (input: ProposedDueDateInput) => Effect.Effect<IsoDate>;
   }
 >()("rl-one/reference/LeadTimesRepo") {
   static readonly layer = Layer.effect(
@@ -47,7 +48,17 @@ export class LeadTimesRepo extends Context.Service<
         `.pipe(Effect.flatMap(decodeRows), Effect.orDie);
         return row!;
       });
-      return LeadTimesRepo.of({ get, set });
+      const proposedDueOn = Effect.fn("LeadTimesRepo.proposedDueOn")(function* (
+        input: ProposedDueDateInput,
+      ) {
+        const [row] = yield* sql<{ dueOn: IsoDate }>`
+          SELECT plant_due_on(${input.from}::date,
+                              coalesce(${input.days ?? null}::int, sales_lead_days))::text AS "dueOn"
+          FROM system_parameters
+        `.pipe(Effect.orDie);
+        return row!.dueOn;
+      });
+      return LeadTimesRepo.of({ get, set, proposedDueOn });
     }),
   );
 }

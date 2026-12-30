@@ -701,7 +701,8 @@ export const RescheduleDeliveriesPayload = Schema.Struct({
   dueOn: IsoDate,
   /**
    * Why they moved. Unless the customer asked or the old date was a mistake, the date first
-   * promised is kept for on-time shipping (docs/sales.md, "Moved dates").
+   * promised is kept for on-time shipping (docs/sales.md, "Moved dates"). Required of staff
+   * without `orders.edit`.
    */
   reason: Schema.optionalKey(OrderDateReason),
   note: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(1000))),

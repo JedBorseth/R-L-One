@@ -3,9 +3,9 @@ import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { describeError } from "@/lib/errors";
-import { addDays, todayIso } from "@/lib/format";
+import { todayIso } from "@/lib/format";
 import { useSendForBoardDecision } from "@/lib/order-entry-settings";
-import { useSalesLeadDays } from "@/lib/sales-lead-days";
+import { useProposedDueDate } from "@/lib/proposed-due-date";
 import {
   awaitsPrice,
   type ChargeDraft,
@@ -33,7 +33,7 @@ const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(
  * the price the server gave each line, and what still stops them being saved.
  *
  * A new line is due on `orderDate` (today when there is none, as on lines added to a saved
- * order) plus the sales lead time, and keeps following the order date until someone types a
+ * order) plus the sales lead time, on a day the plant works, and keeps following the order date until someone types a
  * due date of its own.
  */
 export function useEntryLines(orderDate?: string) {
@@ -50,11 +50,10 @@ export function useEntryLines(orderDate?: string) {
     readonly message: string;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // The sales lead time (PCKs014) is added to the order date to propose a new line's due date.
-  const salesDays = useSalesLeadDays() ?? 0;
   const boardDecision = useSendForBoardDecision();
   const base = orderDate !== undefined && isDate(orderDate) ? orderDate : todayIso();
-  const proposedDue = addDays(base, salesDays);
+  // The sales lead time (PCKs014) from the order date; the order date itself until it is known.
+  const proposedDue = useProposedDueDate(base) ?? base;
   /** Lines whose due date is still the proposed one, so it follows the order date. */
   const proposed = useRef(new Set<number>());
 

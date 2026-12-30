@@ -26,7 +26,10 @@ booking needs `goods.receive` (Purchasing, Warehouse / Shipping, Manager, Admin)
 4. Type the quantity received on each line that came; tick **Close** on a line that came in
    short and will get no more. A line nothing came on is closed on its PO, with **Complete** in
    the line's menu.
-5. Click **Book delivery**. If a line is over what was ordered you are asked to confirm
+5. **Pallets** says how a stocked line goes in, from the item's pallet quantity ("2 pallets of 100
+   and 1 of 50"). If it came differently, click it, type the pallets and press **Use these
+   pallets**.
+6. Click **Book delivery**. If a line is over what was ordered you are asked to confirm
    (**Receive the extra**).
 
 ## Good to know
@@ -37,9 +40,10 @@ booking needs `goods.receive` (Purchasing, Warehouse / Shipping, Manager, Admin)
   with **Match invoice** if you match supplier invoices.
 - The same tolerance rules as [Receive goods](receive-goods.md) apply: over the order is flagged
   for credit, beyond the supplier's tolerance it is refused.
-- Damage, roll weights and pallet splits are entered on the PO's own **Receive goods** dialog;
-  a stocked line booked here goes into stock as one pallet (board goes in by the sheet, as on
-  Receive goods).
+- Damage and roll weights are entered on the PO's own **Receive goods** dialog.
+- The pallets must add up to the quantity received. If you change the quantity after typing them,
+  **Pallets** turns red and says to check them. An item with no pallet quantity goes in as one pallet
+  unless you change it. Board goes in by the sheet, with no pallets.
 - A collection trip's page links here for each of its suppliers.
 
 ## Coming from the old system

@@ -84,6 +84,8 @@ export const ReferenceHandlers = ReferenceRpcs.toLayer(
         contracts.remove(processCode, supplierCode),
       getLeadTimes: () => leadTimes.get,
       setLeadTimes: (input) => leadTimes.set(input),
+      proposedDueDate: (input) =>
+        leadTimes.proposedDueOn(input).pipe(Effect.map((dueOn) => ({ dueOn }))),
       getOrderEntrySettings: () => orderEntry.get,
       setOrderEntrySettings: (input) => orderEntry.set(input),
       listProvinceTaxCodes: () => provinceTax.list,

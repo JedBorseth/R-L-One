@@ -43,7 +43,8 @@ Admin).
 7. Click **Add line** and fill in the form:
    - **Sundry**: **Description**, quantity, **Unit**, price, **Discount %**, **Due**, and
      optionally **Department**, **Cost centre** and **Nominal** (blank nominal takes the
-     supplier's default).
+     supplier's default). **Job**: the job it is bought for, if any; what is received adds to
+     that job's cost.
    - **Stocked product**: search the **Product** by part number or description, then
      quantity, unit, price, due, **Pack size** and **Supplier ref**. Blank fields take
      the supplier's price on file.
@@ -82,10 +83,16 @@ Admin).
   otherwise). It is a reference: the PO's Details and the printed PO ("Our order") give the
   number, the PO's lines show under **Purchase orders** on the order, and the
   [PO order book](po-order-book.md) shows it in its **Sales order** column. It adds nothing to
-  a job's cost and holds no stock. Change or clear it with **Edit** on the PO. To have a
+  a job's cost and holds no stock: for that, give the line its **Job**. Change or clear it with **Edit** on the PO. To have a
   supplier do a step of a job, use **Send to a supplier** on the job instead (see
   [Send work out](../production/outwork.md)).
 - Printing or sending the PO locks it; see [Send a PO](send-a-purchase-order.md).
+
+- A line's **Job** is a job number that exists and isn't cancelled. What is received on the line, at
+  its price, shows in the job's **Cost so far** and margin under **Outwork and sundries**. It holds
+  up nothing on the job. It can be [named or changed](change-or-cancel-a-po.md#unlock-a-printed-po)
+  after the PO is sent, without unlocking it. A line for an item kept in stock has no Job box: its
+  cost reaches a job when it is issued.
 
 ## Coming from the old system
 

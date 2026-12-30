@@ -11,6 +11,7 @@ import {
   type PurchaseOrderBookLine,
   type PurchaseOrderLine,
   poLineItemCode,
+  receiptPallets,
   refusesBeyondOverReceiptTolerance,
   supplierPoRef,
 } from "@rl-one/domain";
@@ -26,8 +27,11 @@ import {
   PalletQuantities,
   type PalletRow,
   palletSplitOf,
+  palletsText,
+  palletRows as rowsOfPallets,
 } from "@/components/production/pallet-quantities";
 import { useGoodsReceived } from "@/components/purchasing/goods-received-toast";
+import { takesPallets, typedPallets } from "@/components/purchasing/receipt-pallets";
 import {
   type ToolCheck,
   ToolingReceiptFields,
@@ -66,7 +70,8 @@ import { purchaseOrderBookLinesAtom, receiveGoodsAtom } from "@/rpc/purchasing";
  * Goods in against one purchase order: how much of each open line arrived, and whether to
  * close a line short. The server books the receipt (GRN) and puts stocked lines into stock.
  * A stocked line that is not board or rolls can be split over the pallets it came on
- * (OrderlineBOX `PCKt006a`'s "Qty Of Pallets"); left alone it goes in as one pallet.
+ * (OrderlineBOX `PCKt006a`'s "Qty Of Pallets"); left alone an item goes in on pallets of its
+ * own pallet quantity, and anything else as one pallet.
  */
 
 const ReceiveLine = Schema.Struct({
@@ -126,13 +131,6 @@ const lineReceipt = (
   };
 };
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
-
-/**
- * Whether a line's receipt can be split over pallets: stocked lines only, and never board,
- * which is kept by the sheet, or rolls, which go in one pallet a roll by weight.
- */
-const takesPallets = (order: PurchaseOrder, line: PurchaseOrderLine) =>
-  line.partId !== null && order.type !== "board" && !isRoll(line);
 
 /** A quantity in the line's terms: tons for a roll line, else the number and unit. */
 const lineQuantityText = (line: PurchaseOrderLine, quantity: number) =>
@@ -304,7 +302,8 @@ function ReceiveGoodsBody({
   const shownCount = formLines.filter((l) => l.shown).length;
   const hasComplete = opened.some((l) => l.status === "complete");
 
-  // The pallet breakdown typed for a line, by PO line id; a line with none is one pallet.
+  // The pallet breakdown typed for a line, by PO line id. A line with none goes in as the
+  // server fills it: on pallets of the item's own quantity, or one pallet.
   const [palletRows, setPalletRows] = useState<Readonly<Record<number, ReadonlyArray<PalletRow>>>>(
     {},
   );
@@ -400,29 +399,15 @@ function ReceiveGoodsBody({
             setServerError(`Line ${poLine.lineNo}: enter how much is damaged.`);
             return;
           }
-          const rows = takesPallets(order, poLine) ? palletRows[poLine.id] : undefined;
+          const rows = takesPallets(order.type, poLine) ? palletRows[poLine.id] : undefined;
           let pallets: ReadonlyArray<{ quantity: number }> | undefined;
           if (rows !== undefined) {
-            const split = palletSplitOf(receipt.quantity, 0, rows, () => {});
-            if (!split.valid) {
-              setServerError(`Line ${poLine.lineNo}: ${split.problem}`);
+            const typed = typedPallets(receipt.quantity, rows);
+            if ("problem" in typed) {
+              setServerError(`Line ${poLine.lineNo}: ${typed.problem}`);
               return;
             }
-            // Stock is kept to two decimals, so a finer figure would round on each pallet.
-            if (split.quantities.some((q) => Math.abs(q - Math.round(q * 100) / 100) > 1e-9)) {
-              setServerError(`Line ${poLine.lineNo}: pallet quantities take at most 2 decimals.`);
-              return;
-            }
-            // Exactly, where the table allows half a hundredth.
-            if (Math.abs(split.total - receipt.quantity) > 1e-6) {
-              setServerError(
-                `Line ${poLine.lineNo}: the pallets add up to ${formatNumber(split.total)}, not ${formatNumber(receipt.quantity)}.`,
-              );
-              return;
-            }
-            if (split.quantities.length > 1) {
-              pallets = split.quantities.map((quantity) => ({ quantity }));
-            }
+            pallets = typed.pallets;
           }
           const toolCheck = toolChecks[poLine.id];
           const damaged = damagedQty >= receipt.quantity;
@@ -536,8 +521,8 @@ function ReceiveGoodsBody({
           arrived, or press “Receive all” if everything did; tick “Close” to finish a line that came
           in short. Up to {tolerancePct}% over the ordered quantity can be received; whole rolls can
           go over once you confirm.
-          {formLines.some((l) => l.shown && takesPallets(order, l.line)) &&
-            " A stocked line goes in as one pallet unless you split it."}
+          {formLines.some((l) => l.shown && takesPallets(order.type, l.line)) &&
+            " An item goes in on pallets of its usual quantity, anything else stocked as one pallet; you can change that under the line."}
         </DialogDescription>
       </DialogHeader>
 
@@ -731,28 +716,36 @@ function ReceiveGoodsBody({
                       onChange={(check) => setToolCheck(line.id, check)}
                     />
                   )}
-                  {takesPallets(order, line) && (
+                  {takesPallets(order.type, line) && (
                     <form.Subscribe selector={(s) => s.values.lines[index]?.quantity ?? 0}>
                       {(quantity) => {
                         const rows = palletRows[line.id];
                         if (rows === undefined) {
+                          const fill = receiptPallets(quantity, line.palletQty ?? 0);
                           return quantity > 0 ? (
-                            <div className="col-span-full -mt-1 pl-[3rem]">
+                            <div className="text-muted-foreground col-span-full -mt-1 flex flex-wrap gap-x-2 pl-[3rem] text-xs">
+                              {(line.palletQty ?? 0) > 0 && (
+                                <span data-testid="pallet-fill">
+                                  Goes in as {palletsText(fill)}
+                                </span>
+                              )}
                               <Button
                                 type="button"
                                 variant="link"
                                 size="sm"
                                 className="h-auto p-0 text-xs"
-                                aria-label={`Split line ${line.lineNo} into pallets`}
+                                aria-label={
+                                  (line.palletQty ?? 0) > 0
+                                    ? `Change the pallets of line ${line.lineNo}`
+                                    : `Split line ${line.lineNo} into pallets`
+                                }
                                 // Back from a breakdown: keep the keyboard's place on this line.
                                 autoFocus={unsplitLine.current === line.id}
-                                onClick={() =>
-                                  setLinePallets(line.id, [
-                                    { count: "1", perPallet: String(quantity) },
-                                  ])
-                                }
+                                onClick={() => setLinePallets(line.id, rowsOfPallets(fill))}
                               >
-                                Split into pallets
+                                {(line.palletQty ?? 0) > 0
+                                  ? "Change pallets"
+                                  : "Split into pallets"}
                               </Button>
                             </div>
                           ) : null;
@@ -766,7 +759,7 @@ function ReceiveGoodsBody({
                           >
                             <PalletQuantities
                               autoFocus
-                              split={palletSplitOf(quantity, 0, rows, (next) =>
+                              split={palletSplitOf(quantity, line.palletQty ?? 0, rows, (next) =>
                                 setLinePallets(line.id, next),
                               )}
                             />

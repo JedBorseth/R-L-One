@@ -201,3 +201,56 @@ test("buys an order line whole from a supplier and completes its job on receipt"
   await expect(page.getByRole("row").filter({ hasText: "Whole item" })).toContainText("Back");
   await expect(page.getByTestId("job-costs")).toContainText("$1,100.00");
 });
+
+test("adds a sundry bought for a job to the job's cost", async ({ page, request }) => {
+  test.slow();
+  const { woNo } = await newOrder(request);
+  const supplierCode = testCode();
+  await rpc(request, "createSupplier", { code: supplierCode, name: `ZZ Couriers ${supplierCode}` });
+  const { poNo } = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
+    type: "sundry",
+    supplierCode,
+  });
+  // Wide enough for every column of the PO's lines.
+  await page.setViewportSize({ width: 2200, height: 900 });
+  await page.goto(`/purchasing/${poNo}`);
+  await page.getByRole("button", { name: "Add line" }).click();
+  const line = page.getByRole("dialog");
+  await line.getByLabel("Description").fill("ZZ corner posts");
+  await line.getByLabel("Quantity", { exact: true }).fill("1");
+  await line.getByLabel(/^Price/).fill("35");
+  await line.getByLabel("Job", { exact: true }).fill(String(woNo));
+  await line.getByRole("button", { name: "Add line" }).click();
+  await expect(line).toBeHidden();
+  const po = await rpc<{ lines: ReadonlyArray<{ id: number; worksOrderNo: number | null }> }>(
+    request,
+    "getPurchaseOrder",
+    { poNo },
+  );
+  expect(po.lines[0]).toMatchObject({ worksOrderNo: woNo });
+  await rpc(request, "receiveGoods", {
+    poNo,
+    lines: [{ poLineId: po.lines[0]!.id, quantity: 1 }],
+  });
+
+  await page.goto(`/production/${woNo}`);
+  const costs = page.getByTestId("job-costs");
+  await expect(costs).toContainText("Outwork and sundries");
+  await expect(costs).toContainText("$35.00");
+
+  // The supplier never sees the job, so it changes on a sent PO, which stays locked.
+  await rpc(request, "recordPurchaseOrderSent", { poNo, method: "email" });
+  await page.goto(`/purchasing/${poNo}`);
+  await expect(page.getByRole("status", { name: "Locked" })).toBeVisible();
+  await page.getByRole("button", { name: "Actions for line 1" }).click();
+  await expect(page.getByRole("menuitem", { name: "Edit" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Change job" }).click();
+  const change = page.getByRole("dialog", { name: "Job for line 1" });
+  await expect(change.getByLabel("Job", { exact: true })).toHaveValue(String(woNo));
+  await change.getByLabel("Job", { exact: true }).fill("");
+  await change.getByRole("button", { name: "Save" }).click();
+  await expect(change).toBeHidden();
+  await expect(page.getByRole("status", { name: "Locked" })).toBeVisible();
+  await page.goto(`/production/${woNo}`);
+  await expect(page.getByTestId("job-costs")).not.toContainText("$35.00");
+});

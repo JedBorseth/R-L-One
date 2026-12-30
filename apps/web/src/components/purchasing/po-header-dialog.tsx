@@ -94,10 +94,12 @@ function HeaderForm({
   const bankRate = useBankRateFor(order.currencyCode);
   const [notes, setNotes] = useState(order.notes);
   // A sundry PO raised for a job (outwork, kit parts) has lines that name the job, and so
-  // their order: its header takes no order of its own.
+  // their order: its header takes no order of its own. A sundry somebody put a job on does.
   const sundry =
     order.type === "sundry" &&
-    order.lines.every((l) => l.worksOrderNo === null && l.jobOperationId === null);
+    order.lines.every(
+      (l) => (l.worksOrderNo === null || l.partId === null) && l.jobOperationId === null,
+    );
   const [salesOrder, setSalesOrder] = useState(
     order.salesOrderNo === null ? "" : String(order.salesOrderNo),
   );
