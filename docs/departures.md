@@ -1019,7 +1019,7 @@ are at the customer's code says so when the province has another.
 Why: Decided 2026-12-30 (owner delegated the choice): sales tax in Canada follows where goods are
 delivered, and picking the code by hand for each address was forgotten. The table is a setting, so
 accounting can change it when a rate or a code changes. Migration
-`20270211195433_tax_by_province.sql`; `ProvinceTaxRepo`.
+`20270211233744_tax_by_province.sql`; `ProvinceTaxRepo`.
 
 ## Acknowledgements are marked sent, not printed
 
