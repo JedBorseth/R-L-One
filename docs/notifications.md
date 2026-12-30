@@ -12,14 +12,17 @@ comment and key change on it, and each person chooses [what they are told](#sett
 
 ## Comments
 
-Every customer, supplier, item, quote, sales order, job, purchase order, BOL, invoice, trip
-and complaint takes comments (`COMMENT_KINDS`, `packages/domain/src/Comment.ts`). They show:
+Every customer, supplier, item, quote, sales order, job, purchase order, BOL, invoice, trip,
+goods receipt, supplier invoice, customer return, return to a supplier, CRM task, complaint and
+quote request takes comments (`COMMENT_KINDS`, `packages/domain/src/Comment.ts`). They show:
 
 - on a record's page, as the **Comments** tab, with the count on the tab
   ([ui.md](ui.md#record-pages)); a notification's link (`#comment-12`) opens it at the comment;
 - on the **Delivery schedule** and **by day**, as a comment button on each row: a delivery is
   talked over on its sales order, so the row's comments are its order's;
-- on each trip card on the **Trips** board.
+- on each trip card on the **Trips** board, each row of **CRM tasks**, and each return to a
+  supplier. Their notifications open the page they are on and the comments with it: a CRM task's
+  opens `/crm?task=12`, that task alone.
 
 A comment is plain text up to 4,000 characters. Its author can change it (it then says
 "edited") or delete it (with the notifications it sent). Comments are kept in `comments`, keyed
@@ -71,13 +74,13 @@ comment, and about these **key changes**, as "updated" with what changed:
 | Quote | submitted for approval, approved, sent back for changes, rejected, sent, won, lost, put back to draft |
 | Sales order | confirmed (its acknowledgement first marked sent), complete, cancelled, reopened; and [in the plant](#an-order-in-the-plant) |
 | Job | started, completed, cancelled, reopened |
-| Item | approved, marked dead |
+| Item | approved, marked dead, a sample of it made ([its requester hears too](#a-sample-made)) |
 | BOL | delivered, delivered short, damaged or refused (what the driver recorded), not delivered, cancelled |
 | Trip | on the road, done |
-| Purchase order | completed, cancelled, reopened |
+| Purchase order | goods received (each receipt), a receipt cancelled, completed, cancelled, reopened |
 | Invoice | issued, voided |
 | Customer | put on stop, taken off stop |
-| Supplier | none: comments only |
+| Supplier, goods receipt, supplier invoice, return either way, CRM task | none: comments only |
 
 RL One has no "on hold" for an order; a held account is its customer going on stop. An order
 completes when nothing is left to despatch. Other edits (a date, a price, a note) tell nobody;
@@ -88,7 +91,9 @@ they are in the record's History.
 Whoever watches a sales order also hears what happens to it after that, told of the order and
 opening it: "Job 1001 started", "Job 1001 completed", "Shipped on BOL 34", then "Delivered",
 "Delivered short", "Delivered damaged" or "Refused at the door", and "BOL 34 cancelled" when it did
-not ship after all. A kit's component jobs are its order's too.
+not ship after all. A kit's component jobs are its order's too. Goods bought for the order, or for
+one of its jobs, are "Goods arrived on PO 56", and "Goods receipt cancelled on PO 56" if that is
+taken back.
 
 - Still one notification a call: the despatch that finishes an order is "Shipped on BOL 34.
   Complete: nothing left to despatch".
@@ -98,9 +103,18 @@ not ship after all. A kit's component jobs are its order's too.
 - A job's page shows **Watching order** to someone who watches its order
   (`RecordWatch.throughOrderNo`); stopping there stops the order.
 
-The triggers are `order_changes_noted` (migration `20270116400000`); they call
-`note_order_change`, which adds the job or BOL to what `note_record_change` keeps. The words are
+The triggers are `order_changes_noted` (migration `20270116400000`) and, for goods received,
+`goods_received_noted` (`20270211014032`); they call `note_order_change`, which adds the job or BOL to what `note_record_change` keeps. The words are
 in `ORDER_CHANGES` (`ChangeNotices.ts`).
+
+### A sample made
+
+When the job making a sample is completed, whoever asked for it is told "Sample made on job
+1001", opening the item, whether or not they watch it. The request keeps who that is
+(`spec_samples.requester_id`): the one active member of staff its "Requested by" names, else
+whoever logged it, since a customer's own person can't be told here. The trigger is
+`sample_made_noted`, which notes it as an order's change is noted; `ChangeNotices.ts` finds the
+requester from the job.
 
 ### Other rules
 
@@ -152,7 +166,7 @@ Never whoever did it, never a disabled account, and never anyone who can't open 
 Each person sets what they are told about, for themselves: **Notification settings**, from the
 gear on the bell, their name at the bottom of the sidebar, or ⌘K. One row for each kind of
 notification (mentions, replies, comments on records you watch, changes to records you watch,
-follow-ups given, follow-ups due, problems, quote approvals), each with two switches: the **bell**, and **push** to their
+follow-ups given, follow-ups due, problems, quote approvals, new jobs, customer requests), each with two switches: the **bell**, and **push** to their
 devices, which needs the bell on. Everything starts on. Mentions always reach the bell and only
 their push turns off, so nobody misses being asked something directly.
 
@@ -241,6 +255,21 @@ on, or it is deleted, the unread notices about the step before go (trigger
 `quote_approval_notices_follow`), so nobody opens one a colleague has answered.
 `apps/server/src/quoting/ApprovalNotices.ts`.
 
+## Customer requests
+
+When a customer asks for a quote or orders again from their status page
+([departures.md](departures.md), "Customers get status links, not portal logons"), staff are told
+("Customer request: Customer ZZACME · ZZ Boxes Ltd"), with what they asked for, opening the
+request:
+
+- **The account's rep**: whoever an admin linked to the customer's rep code.
+- **The order desk**: everyone in Sales who isn't linked to a rep code.
+
+Only people who may accept that kind of request are told (`estimating.edit` for a quote,
+`orders.edit` for an order). While that is nobody, managers and admins are. Once someone accepts
+or declines it, the unread notices go. **Customer requests** is its own row in the settings.
+`apps/server/src/portal-requests/RequestNotices.ts`.
+
 ## The bell
 
 The bell at the top right shows how many notifications are unread and lists the latest 30,
@@ -310,9 +339,10 @@ The service worker caches nothing: RL One always needs the network.
 | Delivery problems and ready pickups | `apps/server/src/transport/DeliveryFollowUps.ts` |
 | Follow-ups given and due | `apps/server/src/notifications/TaskNotices.ts`; the morning run is a Cron Trigger in `apps/server/src/worker.ts` |
 | Quote approvals | `apps/server/src/quoting/ApprovalNotices.ts`, on the same morning run |
-| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270114600000_watching_and_notification_settings.sql`, `20270116400000_order_following.sql`, `20270210033243_quote_approval_notices.sql` |
+| Customer requests | `apps/server/src/portal-requests/RequestNotices.ts` |
+| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270114600000_watching_and_notification_settings.sql`, `20270116400000_order_following.sql`, `20270210033243_quote_approval_notices.sql`, `20270211014032_customer_merge_and_notices.sql` |
 | Comment thread, mention box, buttons | `apps/web/src/components/comments/` |
 | Watch button, stars on lists, settings | `apps/web/src/components/watching/`, `components/app/notification-settings.tsx` |
 | Bell, PWA start-up | `apps/web/src/components/app/notification-bell.tsx`, `use-pwa.ts` |
 | Browser push | `apps/web/src/lib/push.ts`, `apps/web/public/sw.js` |
-| Tests | `apps/server/test/notifications.test.ts`, `follow-up-reminders.test.ts`, `watching.test.ts`, `order-following.test.ts`, `quote-approvals.test.ts`, `apps/e2e/tests/comments.spec.ts`, `watching.spec.ts`, `order-following.spec.ts` |
+| Tests | `apps/server/test/notifications.test.ts`, `follow-up-reminders.test.ts`, `watching.test.ts`, `order-following.test.ts`, `quote-approvals.test.ts`, `portal-requests.test.ts`, `apps/e2e/tests/comments.spec.ts`, `watching.spec.ts`, `order-following.spec.ts` |

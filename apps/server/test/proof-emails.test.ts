@@ -204,6 +204,12 @@ layer(
       const [despatchNo] = s.despatchNos as [number];
       const key = `zz-once-${despatchNo}`;
       yield* deliver(s.tripNo, despatchNo, { key });
+      // With an invoice, too, the customer gets their own copy, never the photo.
+      const copy = yield* (yield* RpcTest.makeClient(DespatchRpcs)).getProofOfDelivery({
+        despatchNo,
+        forCustomer: true,
+      });
+      expect(Array.from(copy.data)).toEqual(Array.from(COPY));
 
       expect(sent).toHaveLength(1);
       const [message] = sent as [MailMessage];
@@ -323,6 +329,12 @@ layer(
         .emailProofOfDelivery({ despatchNo: scanned })
         .pipe(Effect.flip);
       expect(scan._tag).toBe("InvalidState");
+      // A scan goes with the invoice as it is.
+      const signed = yield* despatches.getProofOfDelivery({
+        despatchNo: scanned,
+        forCustomer: true,
+      });
+      expect(signed.fileName).toBe("signed-bol.pdf");
 
       // A delivery queued on a phone before it drew a customer's copy.
       yield* deliver(s.tripNo, oldPhone, { copy: false });
@@ -332,6 +344,13 @@ layer(
         .pipe(Effect.flip);
       expect(old._tag).toBe("InvalidState");
       expect(sent).toHaveLength(0);
+      // Staff see the receipt; nothing of it may go to the customer.
+      const ours = yield* despatches.getProofOfDelivery({ despatchNo: oldPhone });
+      expect(Array.from(ours.data)).toEqual(Array.from(RECEIPT));
+      const theirs = yield* despatches
+        .getProofOfDelivery({ despatchNo: oldPhone, forCustomer: true })
+        .pipe(Effect.flip);
+      expect(theirs._tag).toBe("NotFound");
     }).pipe(reset),
   );
 

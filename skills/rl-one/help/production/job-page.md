@@ -92,8 +92,8 @@ On **Details**:
 - **Margin** (only if you can see both selling prices and costs): the **Selling value** of the order
   line, the **Quoted cost** and the **Actual cost** so far, each with its profit and margin %. It
   goes by what was ordered until the line has shipped in full, then by what shipped. Tax, order
-  charges and freight are left out. Stock jobs, samples and a kit's components have none. For many
-  jobs at once, see [Gross profit by job](report-job-profit.md).
+  charges and freight are left out. Stock jobs, samples and a kit's components have none. A split
+  job's costs count in the margin of the job it was split from. For many jobs at once, see [Gross profit by job](report-job-profit.md).
 - **Outwork**: work suppliers do for this job.
 - **Bookings**, **Material issued**, **Stock received** and **Pallets**, each a full-width table;
   one with nothing in it yet says so on one line ("Nothing booked yet"). Then **Leftover stock**
@@ -117,6 +117,7 @@ production, book to stock, ship, then complete. Everything else you can do is un
 | More → Put job on hold / Change hold reason; **Release job** in the red note | Stops it being started on the tablets | [Put a job on hold](hold-a-job.md) |
 | More → Mark as rush / Not rush any more | Marks the order line and its jobs as going first | [Rush jobs](#rush-jobs) |
 | More → New due date | Moves the order line and the job, with why | [New due date](#give-the-job-a-new-due-date) |
+| More → Split job, Merge jobs | Moves part of a job nobody has started onto a job of its own, or puts such jobs back into one | [Split or merge jobs](split-and-merge-jobs.md) |
 | More → Reconcile job | Planned against actual, and put stock and cost right | [Reconcile a job](reconcile-job.md) |
 | Ship this order, in the "ready to ship" note | Opens Shipping with the order's lines picked | [Ship order lines](../despatch-finance/despatch-order-lines.md) |
 | Send for board decision, in the note about its board | Asks purchasing where the board comes from | [Decide where board comes from](../purchasing-stock/decide-where-board-comes-from.md) |

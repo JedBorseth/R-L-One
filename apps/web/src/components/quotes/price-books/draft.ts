@@ -4,6 +4,7 @@ import type {
   PriceBook,
   PriceBookBody,
   PriceGrade,
+  ScheduledPriceBook,
   UpsertPriceBookInput,
 } from "@rl-one/domain";
 import { boardAgeDays, gradeLabel } from "@rl-one/domain/quoting";
@@ -46,10 +47,19 @@ export const toDraft = (b: PriceBook): DraftBook => ({
   body: JSON.parse(JSON.stringify(b.body)) as DraftBody,
 });
 
+/** Waiting prices as the editor edits them: the book with its next list and that list's date. */
+export const waitingDraft = (b: PriceBook, waiting: ScheduledPriceBook): DraftBook => ({
+  ...toDraft(b),
+  currency: waiting.currency,
+  effectiveDate: waiting.effectiveDate,
+  body: JSON.parse(JSON.stringify(waiting.body)) as DraftBody,
+});
+
 export const toUpsert = (
   d: DraftBook,
   reason: string,
   seenUpdatedAt?: Date,
+  scheduledId?: number,
 ): UpsertPriceBookInput => ({
   code: d.code,
   name: d.name.trim(),
@@ -62,6 +72,7 @@ export const toUpsert = (
   body: d.body,
   reason,
   ...(seenUpdatedAt ? { seenUpdatedAt } : {}),
+  ...(scheduledId === undefined ? {} : { scheduledId }),
 });
 
 export const emptyBody = (): DraftBody => ({

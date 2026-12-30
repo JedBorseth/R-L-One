@@ -12,9 +12,11 @@ import {
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
+import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { tableSearch } from "@/components/data-table/url-state";
+import { priceIncreaseCsvColumns } from "@/components/exports/list-columns";
 import {
   NewCustomerIncreaseDialog,
   SupplierIncreaseDialog,
@@ -204,7 +206,13 @@ function PriceIncreasesTable({
   });
   return (
     <Panel contentClassName="space-y-4">
-      <DataTableToolbar table={table} searchPlaceholder="Search increases…" />
+      <DataTableToolbar table={table} searchPlaceholder="Search increases…">
+        <ExportCsvButton
+          table={table}
+          columns={priceIncreaseCsvColumns}
+          filename="price-increases"
+        />
+      </DataTableToolbar>
       <DataTable
         table={table}
         getRowLink={(row) => ({ to: "/price-increases/$id", params: { id: String(row.id) } })}

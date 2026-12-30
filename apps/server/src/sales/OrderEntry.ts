@@ -365,7 +365,9 @@ export class OrderEntry extends Context.Service<
           readonly exchangeRate: number | null;
         },
       ) {
-        const { orderDate, deliveryAddressId } = order;
+        const { orderDate } = order;
+        const deliveryAddressId =
+          line.deliveryAddressId === undefined ? order.deliveryAddressId : line.deliveryAddressId;
         const spec = yield* specOf(line.specNo, line.versionNo, orderDate, order.customerCode);
         const { proposed, options } = yield* optionsFor(spec, line.quantity, deliveryAddressId, {
           code: order.currencyCode,
@@ -425,6 +427,7 @@ export class OrderEntry extends Context.Service<
             orderBoard: _orderBoard,
             sendForBoardDecision: _sendForDecision,
             buy: _buy,
+            deliveryAddressId,
             ...rest
           } = line;
           const lineId = yield* Effect.gen(function* () {
@@ -432,6 +435,8 @@ export class OrderEntry extends Context.Service<
             const { lineId } = yield* orders.placeLine(
               { ...rest, orderNo: order.orderNo, customerPo: line.customerPo ?? order.customerPo },
               chosen,
+              undefined,
+              deliveryAddressId,
             );
             if (rollBackReason !== undefined) {
               yield* orders.rollBackPrices({ lineIds: [lineId], reason: rollBackReason });

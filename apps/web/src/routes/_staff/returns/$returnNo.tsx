@@ -6,6 +6,7 @@ import {
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PrinterIcon, ReceiptTextIcon, Undo2Icon } from "lucide-react";
 import { useState } from "react";
+import { RecordTabs } from "@/components/app/record-tabs";
 import { ComplaintsSection, RaiseComplaintButton } from "@/components/complaints/complaints";
 import { type Column, DataTable } from "@/components/data-table";
 import {
@@ -22,9 +23,11 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, money, qty, text } from "@/lib/format";
+import { recordTab, searchParams } from "@/lib/search-params";
 import { customerReturnAtom } from "@/rpc/customer-returns";
 
 export const Route = createFileRoute("/_staff/returns/$returnNo")({
+  validateSearch: searchParams(recordTab),
   component: CustomerReturnPage,
 });
 
@@ -131,51 +134,67 @@ function CustomerReturnView({ returnNo }: { readonly returnNo: number }) {
             {mayCancel && live && (
               <CancelCustomerReturnDialog ret={r} open={cancelling} onOpenChange={setCancelling} />
             )}
-            <Section title="Return">
-              <DetailList
-                items={[
-                  [
-                    "Customer",
-                    <span key="c">
-                      <CustomerLink code={r.customerCode} /> {r.customerName}
-                    </span>,
-                  ],
-                  ["BOL", <DespatchLink key="d" despatchNo={r.despatchNo} />],
-                  [
-                    "Invoice",
-                    r.invoiceNo ? (
-                      <span key="i" className="inline-flex items-center gap-1">
-                        <InvoiceLink invoiceNo={r.invoiceNo} />
-                        {r.invoiceStatus && <StatusBadge kind="invoice" status={r.invoiceStatus} />}
-                      </span>
-                    ) : (
-                      "—"
-                    ),
-                  ],
-                  ["Returned on", date(r.returnedOn)],
-                  ["Reason", CUSTOMER_RETURN_REASON_LABELS[r.reason]],
-                  ["Notes", text(r.notes)],
-                  ["Restocked to", r.locationCode ?? "Nothing restocked"],
-                  ["Ships again", r.reopenLines ? "Yes: the order lines reopened" : "No"],
-                  ["Credit note", <ReturnCredit key="cn" ret={r} />],
-                  ["Total quantity", qty(r.totalQuantity)],
-                  ...(costs ? [["Scrapped value", money(r.scrappedValue)] as const] : []),
-                  [
-                    "Recorded",
-                    `${dateTime(r.createdAt)}${r.createdByName ? ` by ${r.createdByName}` : ""}`,
-                  ],
-                ]}
-              />
-            </Section>
-            <Section title="Lines">
-              <DataTable
-                rows={r.lines}
-                columns={lineColumns(costs)}
-                rowKey={(l) => l.id}
-                empty="No lines."
-              />
-            </Section>
-            <ComplaintsSection filter={{ returnNo: r.returnNo }} />
+            <RecordTabs
+              kind="customerReturn"
+              recordKey={r.returnNo}
+              tabs={[
+                {
+                  value: "details",
+                  label: "Details",
+                  content: (
+                    <>
+                      <Section title="Return">
+                        <DetailList
+                          items={[
+                            [
+                              "Customer",
+                              <span key="c">
+                                <CustomerLink code={r.customerCode} /> {r.customerName}
+                              </span>,
+                            ],
+                            ["BOL", <DespatchLink key="d" despatchNo={r.despatchNo} />],
+                            [
+                              "Invoice",
+                              r.invoiceNo ? (
+                                <span key="i" className="inline-flex items-center gap-1">
+                                  <InvoiceLink invoiceNo={r.invoiceNo} />
+                                  {r.invoiceStatus && (
+                                    <StatusBadge kind="invoice" status={r.invoiceStatus} />
+                                  )}
+                                </span>
+                              ) : (
+                                "—"
+                              ),
+                            ],
+                            ["Returned on", date(r.returnedOn)],
+                            ["Reason", CUSTOMER_RETURN_REASON_LABELS[r.reason]],
+                            ["Notes", text(r.notes)],
+                            ["Restocked to", r.locationCode ?? "Nothing restocked"],
+                            ["Ships again", r.reopenLines ? "Yes: the order lines reopened" : "No"],
+                            ["Credit note", <ReturnCredit key="cn" ret={r} />],
+                            ["Total quantity", qty(r.totalQuantity)],
+                            ...(costs ? [["Scrapped value", money(r.scrappedValue)] as const] : []),
+                            [
+                              "Recorded",
+                              `${dateTime(r.createdAt)}${r.createdByName ? ` by ${r.createdByName}` : ""}`,
+                            ],
+                          ]}
+                        />
+                      </Section>
+                      <Section title="Lines">
+                        <DataTable
+                          rows={r.lines}
+                          columns={lineColumns(costs)}
+                          rowKey={(l) => l.id}
+                          empty="No lines."
+                        />
+                      </Section>
+                      <ComplaintsSection filter={{ returnNo: r.returnNo }} />
+                    </>
+                  ),
+                },
+              ]}
+            />
           </Page>
         );
       }}

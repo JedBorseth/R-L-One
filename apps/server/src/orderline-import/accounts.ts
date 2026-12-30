@@ -10,6 +10,7 @@ import {
   decodeInserted,
   IMPORT_USER,
   keyOf,
+  MERGED_WARNING,
   noteKnown,
   ownership,
   RENAMED_WARNING,
@@ -127,7 +128,8 @@ const accountCodes = (run: Run): Map<string, string> => {
   const owns = (raw: string) => keyOf(run, "customer", accountCode(raw) ?? "") !== undefined;
   for (const raw of raws) {
     const source = accountCode(raw);
-    if (source === null) continue;
+    // A merged duplicate's details never overwrite the account that took its records.
+    if (source === null || run.mergedCustomers.has(source)) continue;
     const code = currentCode(run, "customer", source);
     const taken = byCode.get(code);
     if (
@@ -151,6 +153,11 @@ const writable = (
 ): string | null => {
   const code = codes.get(text(raw)) ?? null;
   const source = accountCode(raw);
+  if (source !== null && run.mergedCustomers.has(source)) {
+    count(run, "customers", "skipped");
+    warn(run, MERGED_WARNING, `${kind} ${source} -> ${currentCode(run, "customer", source)}`);
+    return null;
+  }
   if (code === null || source === null) {
     count(run, "customers", "skipped");
     warn(

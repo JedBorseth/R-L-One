@@ -158,6 +158,8 @@ Each area's tools are in their own file under `apps/web/src/server/mcp/tools/`.
 | `ordersByStage` | `orders.view` | open orders waiting for materials or production, running, ready to ship, part shipped |
 | `morningNumbers` | `production.view` | on-time shipping, downtime, quotes won, efficiency, revenue per labour hour |
 | `globalSearch` | signed in | any record by number, code or name |
+| `listRecordHistory` | what opens the record | who changed a record, when, and each field before and after |
+| `listComments` | what opens the record | what staff said on a record |
 | `listStaffDirectory` | signed in | colleagues' names and work emails |
 | **Customers and CRM** (`customers.ts`) | | |
 | `listCustomers` / `getCustomer` | `sales.view` | customers by code, name or postcode; one customer |
@@ -170,8 +172,10 @@ Each area's tools are in their own file under `apps/web/src/server/mcp/tools/`.
 | `listStyles` / `getStyle`, `listFlutes`, `listMaterials` | signed in | box styles, flutes, board grades |
 | `listSpecs` / `searchSpecsBySize` / `getSpec` | `estimating.view` | specs by number or text; near a size; one spec |
 | `searchQuotesBySize` | `estimating.view` | quotes not yet made into items near a size, without prices |
-| `listSpecSamples` | `estimating.view` | sample requests and the customer's answers |
+| `listSpecSamples` | `estimating.view` | sample requests, when each was sent, and the customer's answers |
+| `listQuoteRequests` | `sales.view` | what people asked us to price, who has it and by when, with the quotes started from each |
 | `listQuotes` / `getQuote` / `summarizeQuotes` | `estimating.view` | quotes by status, customer or date; one in full; pipeline, won, and lost by reason |
+| `listQuoteApprovals` | `listQuotes` (`estimating.view`), `approvalStatus` fixed to submitted | quotes waiting for an approver; deciding stays on screen |
 | `listCustomerPrices` / `listCustomerPriceHistory` | `prices.view` | a customer's price lists; price changes |
 | `listStockSheets` | `estimating.view` | free stock sheets of one board |
 | **Orders and invoices** (`orders.ts`) | | |
@@ -261,7 +265,7 @@ They need `rlone:write`.
 a write: it needs `rlone:write` too.
 
 **Left out on purpose**, to be done on screen: deletes; users and roles; entering or cancelling
-orders; raising, sending or cancelling POs; receiving goods; stock adjustments; production
+orders; pricing, sending or approving quotes; raising, sending or cancelling POs; receiving goods; stock adjustments; production
 bookings, and completing or cancelling jobs; creating or cancelling shipments; issuing,
 posting, voiding, crediting or amending invoices; closing periods; credit overrides; and anything
 that sends to a customer.
@@ -296,8 +300,10 @@ and versions.
    (`tool.ts`). The tool's name is the RPC's and its input schema is the RPC's payload `Schema`
    (field doc comments don't reach Claude, so the description explains the fields: units, what
    an omitted field does, what to look up first). Give list tools a `limit` default; results
-   over 100,000 characters are refused. `defaults` and `fixed` can use who is calling and the
-   plant's date: `({ today }) => ({ asOf: today })`. A required field with a default is optional.
+   over 100,000 characters are refused. For an RPC with no limit of its own, `trim` cuts the
+   result down and says in it what was left out (`getTripBoard`: the first 50 BOLs waiting).
+   `defaults` and `fixed` can use who is calling and the plant's date:
+   `({ today }) => ({ asOf: today })`. A required field with a default is optional.
 2. A general RPC can back a narrower tool: `name` gives the tool its own name, `fixed` sets
    payload fields the tool always sends (hidden from its input), and `fields` types a loose
    field (`saveTaxCode` fixes `kind: "tax_code"` and checks `attributes` against

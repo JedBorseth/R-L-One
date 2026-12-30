@@ -1382,6 +1382,26 @@ with its own set-up, running time and glue line:
 
 Both read the laminator figures and margin from the `lamination` rate table.
 
+### Prices with a date to come
+
+`upsertPriceBook` with an `effectiveDate` after today leaves the book as it is and keeps the prices
+in `board_price_book_scheduled` until their day, one list per book and date. A supplier increase
+applied ahead (`price_increases.book_pending`) and a supplier price change with an
+`effectiveDate` (`supplier_price_changes.applied_at` null) wait the same way. `DuePrices.apply`
+puts in what is due, oldest date first: from a cron at 01:10 or 00:10 Vancouver time
+(`DUE_PRICES_CRON` in `worker.ts`, twice so that either offset is covered) and before
+`QuotingSetupRepo` reads the setup, so the first quote of the day never waits for the cron. Each is
+put in inside one transaction under a lock, so a second run finds nothing to do.
+
+### What a price change does to margins
+
+`priceBookImpact` compares two versions of a book: waiting prices, a supplier increase, or the last
+change against the version before it. Every current item with a saved costing and every draft or
+sent quote is costed with each, everything else the same (its own exchange rates included), and its
+margin is worked out at the price it sells at now. Those that fall, and end under the target
+(the approval margin in Quoting rates unless given), are listed worst first, each at its worst
+quantity.
+
 ### Price increases
 
 A **supplier increase** raises a price book by a % (grade prices, $/MSF adders and size adders;

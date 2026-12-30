@@ -427,6 +427,48 @@ layer(
     ),
   );
 
+  it.effect("counts the drops of its planned lines in a trip's return time and km", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const rpc = yield* RpcTest.makeClient(TripRpcs);
+        const setup = yield* RpcTest.makeClient(TransportSetupRpcs);
+        const date = testDate();
+        const settings = yield* setup.getTransportSettings();
+        yield* setup.updateTransportSettings({ ...settings, plantLocation: PLANT });
+        const lorry = yield* truck(10, 5000);
+        const north = yield* customer({ lat: 49.2, lng: -122.3 });
+        const east = yield* customer({ lat: 49.05, lng: -122.1 });
+        const lost = yield* customer(null);
+        const { tripNo } = yield* rpc.createTrip({ tripDate: date, truckCode: lorry.code });
+        const plan = (salesOrderLineIds: ReadonlyArray<number>) =>
+          rpc
+            .planOrderLines({ tripNo, salesOrderLineIds })
+            .pipe(Effect.andThen(Effect.map(rpc.getTrip({ tripNo }), (t) => t.estimate)));
+
+        // Only a line not on the map: there is nothing to work a time out from.
+        expect(yield* plan([yield* openLine(lost)])).toBeNull();
+        const one = (yield* plan([yield* openLine(north)]))!;
+        // 16.7 km each way in a straight line.
+        expect(one.totalKm).toBeCloseTo(2 * 16.68 * settings.roadFactor, 0);
+        expect(one.backAt > one.leavesAt).toBe(true);
+        expect(one.lateStops).toBe(0);
+        // Another line for the same place is the same drop; one for elsewhere is a drop more.
+        expect(yield* plan([yield* openLine(north)])).toEqual(one);
+        const two = (yield* plan([yield* openLine(east)]))!;
+        expect(two.totalKm).toBeGreaterThan(one.totalKm);
+        expect(two.backAt > one.backAt).toBe(true);
+
+        // A BOL to the first place takes over its lines' drop.
+        const bol = yield* despatch(north, date);
+        const withBol = yield* rpc.setTripStops({ tripNo, stops: [{ despatchNo: bol }] });
+        expect(withBol.estimate).toEqual(two);
+        // The truck leaves without the lines that have not shipped.
+        const out = yield* rpc.setTripStatus({ tripNo, status: "dispatched" });
+        expect(out.estimate).toEqual(one);
+      }),
+    ),
+  );
+
   it.effect("plans each load onto a truck that can carry it", () =>
     rolledBack(
       Effect.gen(function* () {

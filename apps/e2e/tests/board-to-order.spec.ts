@@ -148,6 +148,27 @@ test("proposes a job's board with hints and raises the PO the buyer confirms", a
   await expect(page.getByText(/the supplier may ship ±10%/)).toBeVisible();
 });
 
+test("starts with the grade's preferred supplier instead of the item's own", async ({
+  page,
+  request,
+}) => {
+  const { woNo, millA, millB, gradeId } = await jobNeedingBoard(request);
+  await rpc(request, "saveBoardSupplierRule", {
+    materialId: gradeId,
+    supplierCode: millB.code,
+    minWidth16ths: null,
+    maxWidth16ths: null,
+    minLength16ths: null,
+    maxLength16ths: null,
+    notes: "",
+  });
+  await page.goto("/board-to-order");
+  const supplier = card(page, woNo).getByRole("combobox", { name: `Supplier for job ${woNo}` });
+  await expect(supplier).toContainText(`${millB.name} (preferred supplier)`, { timeout: 30_000 });
+  await supplier.click();
+  await expect(page.getByRole("option", { name: `${millA.name} (item's supplier)` })).toBeVisible();
+});
+
 test("holds free sheets of a job's own size for it instead of buying them again", async ({
   page,
   request,

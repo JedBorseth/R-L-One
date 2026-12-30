@@ -60,7 +60,10 @@
         "upsertSupplierMaterial",
         "deleteSupplierMaterial",
         "listSupplierPriceHistory",
-        "addStandardMaterials"
+        "addStandardMaterials",
+        "listBoardSupplierRules",
+        "saveBoardSupplierRule",
+        "removeBoardSupplierRule"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/materials.tsx",
@@ -72,7 +75,7 @@
         "apps/e2e/tests/price-changes.spec.ts",
         "apps/e2e/tests/board-combination.spec.ts"
       ],
-      "notes": "Every replacement of a supplier material's price bands, by hand or by a supplier price change (PCKs010), keeps its old and new bands with who and when, and a supplier price change also its reason, which the by-hand dialog does not ask for (Setup › Supplier price changes, Price history). Each grade keeps its ECT and Mullen burst test, shown wherever a grade is picked; Add standard grades adds rl-erp's price-book grades (20 to 62 ECT and 125# to 275# single wall, 42 to 82 ECT and 200# to 400# double wall) in a flute, named as the old system's names them. Each grade also keeps its board make-up (the old system's PCKm001a: liners, mediums and flutes, each ply's weight and paper, plus free text) as its linerboard combination; an item can carry its own for a special board, and every board PO, the job sheet and the item page print it (docs/departures.md, Linerboard combination)."
+      "notes": "Every replacement of a supplier material's price bands, by hand or by a supplier price change (PCKs010), keeps its old and new bands with who and when, and a supplier price change also its reason, which the by-hand dialog does not ask for (Setup › Supplier price changes, Price history). Each grade keeps its ECT and Mullen burst test, shown wherever a grade is picked; Add standard grades adds rl-erp's price-book grades (20 to 62 ECT and 125# to 275# single wall, 42 to 82 ECT and 200# to 400# double wall) in a flute, named as the old system's names them. Preferred suppliers says who each grade is bought from first, for every sheet or a size range, and board is proposed from them. Each grade also keeps its board make-up (the old system's PCKm001a: liners, mediums and flutes, each ply's weight and paper, plus free text) as its linerboard combination; an item can carry its own for a special board, and every board PO, the job sheet and the item page print it (docs/departures.md, Linerboard combination)."
     },
     "PCKm011": {
       "area": "estimating",
@@ -82,16 +85,20 @@
         "upsertPriceBook",
         "addBoard",
         "listPriceBookHistory",
-        "restorePriceBook"
+        "restorePriceBook",
+        "listScheduledPriceBooks",
+        "cancelScheduledPriceBook",
+        "priceBookImpact"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/board-prices.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/board-prices.spec.ts",
-        "apps/e2e/tests/quote-custom-board.spec.ts"
+        "apps/e2e/tests/quote-custom-board.spec.ts",
+        "apps/e2e/tests/price-dates.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). Board prices are kept as supplier price books (docs/departures.md)."
+      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). Board prices are kept as supplier price books (docs/departures.md). A book saved with a date to come waits and becomes the book on that day, and its Margins tab lists the items and open quotes a price change takes under a target margin (docs/quoting.md)."
     },
     "PCKm007": {
       "area": "stock",
@@ -180,6 +187,8 @@
         "createContact",
         "updateContact",
         "renameCustomer",
+        "previewCustomerMerge",
+        "mergeCustomers",
         "recordOnboardingCheck",
         "deleteContact"
       ],
@@ -213,6 +222,8 @@
         "updateContact",
         "deleteContact",
         "renameCustomer",
+        "previewCustomerMerge",
+        "mergeCustomers",
         "listCustomerActivities",
         "logCustomerActivity",
         "suggestItemPrefix",
@@ -683,6 +694,7 @@
         "revokeStatusLink",
         "replaceStatusLink",
         "getOrderStatus",
+        "getOrderStatusProof",
         "countOrderStatusView"
       ],
       "screens": [
@@ -818,6 +830,7 @@
         "setSpecRoute",
         "setSpecCharges",
         "setSpecPotentialValue",
+        "setSpecCustoms",
         "setSpecStatus",
         "archiveSpec",
         "listSpecEvents",
@@ -1014,12 +1027,15 @@
         "createSpecSample",
         "replySpecSample",
         "updateSpecSample",
-        "makeSpecSample"
+        "makeSpecSample",
+        "sendSpecSample",
+        "getSamplePackingSlip"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/samples.tsx"
+        "apps/web/src/routes/_staff/samples.tsx",
+        "apps/web/src/routes/_staff/samples_.$id.packing-slip.tsx"
       ],
-      "notes": "Staff request a sample and record the customer's reply from the samples list and from the Samples panel on a spec's page (the spec's samples sub-screen, PCKt001x). From the list, the item picker offers items not approved yet until staff tick Include approved items; a spec's page takes a sample at any status. Make sample raises the job that makes it, for an item at any status, and the list shows how far that job has got (docs/departures.md, \"Samples are made on a job of their own\"). Owner, 2026-12-18: issuing a sample's board looks like Board decisions' stock choice, as a sample is nearly always cut from a sheet in the building: the sheet it needs on top, then the same stock board picker on the same list (listStockBoardSheets), with Send for board decision for board not in stock.",
+      "notes": "Staff request a sample and record the customer's reply from the samples list and from the Samples panel on a spec's page (the spec's samples sub-screen, PCKt001x). From the list, the item picker offers items not approved yet until staff tick Include approved items; a spec's page takes a sample at any status. Make sample raises the job that makes it, for an item at any status, and the list shows how far that job has got (docs/departures.md, \"Samples are made on a job of their own\"). Owner, 2026-12-18: issuing a sample's board looks like Board decisions' stock choice, as a sample is nearly always cut from a sheet in the building: the sheet it needs on top, then the same stock board picker on the same list (listStockBoardSheets), with Send for board decision for board not in stock. Whoever asked for a sample is told when it is made; Mark sent records when it went, how, the tracking number and where to, and prints a packing slip; a customer's page lists its samples on a Samples tab.",
       "e2e": [
         "apps/e2e/tests/samples.spec.ts",
         "apps/e2e/tests/sample-board.spec.ts"
@@ -1427,6 +1443,7 @@
         "apps/web/src/routes/_staff/specs/$specNo.tsx"
       ],
       "e2e": [
+        "apps/e2e/tests/record-panels.spec.ts",
         "apps/e2e/tests/customers.spec.ts",
         "apps/e2e/tests/crm.spec.ts",
         "apps/e2e/tests/quote-crm.spec.ts",
@@ -1556,6 +1573,9 @@
         "completeWorksOrder",
         "reopenWorksOrder",
         "cancelWorksOrder",
+        "splitWorksOrder",
+        "mergeWorksOrders",
+        "mergeableJobs",
         "holdWorksOrder",
         "releaseWorksOrder",
         "planOperation",
@@ -1586,6 +1606,7 @@
         "The job sheet prints from the browser; no PDF is stored with the job."
       ],
       "e2e": [
+        "apps/e2e/tests/job-split.spec.ts",
         "apps/e2e/tests/production.spec.ts",
         "apps/e2e/tests/job-status.spec.ts",
         "apps/e2e/tests/job-sheets.spec.ts",
@@ -1878,6 +1899,7 @@
         "apps/e2e/tests/order-lines.spec.ts",
         "apps/e2e/tests/kits.spec.ts",
         "apps/e2e/tests/order-entry.spec.ts",
+        "apps/e2e/tests/repeat-orders.spec.ts",
         "apps/e2e/tests/despatch-corrections.spec.ts",
         "apps/e2e/tests/queues.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
@@ -2129,7 +2151,7 @@
         "invoiceRegister"
       ],
       "gaps": [
-        "Issuing invoices does not email them to customers with `emailInvoices` set (left for later); the invoice prints from the browser on its own."
+        "Issuing invoices does not email them to customers with `emailInvoices` set (left for later); the invoice prints from the browser, with the shipment's signed BOL after it in one PDF when there is one."
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
@@ -2144,7 +2166,7 @@
         "apps/e2e/tests/despatch-corrections.spec.ts",
         "apps/e2e/tests/order-desk.spec.ts"
       ],
-      "notes": "Issuing gives each line with no tax code the delivery address's or customer's code first, and refuses, naming the customer, while neither has one; an exempt customer has a zero-rated code (docs/departures.md, \"Invoices need a tax code\"). The printed invoice leaves a blank gap above a line marked `spaceBefore`: a new invoice marks its first charge after goods, and staff move, add or remove gaps with Edit while it is pending (updatePendingInvoice; docs/departures.md, \"Gaps between invoice lines\"). It also refuses an invoice held for a price dispute, or billing an order that is, and one without the PO its customer requires unless a reason is given (docs/departures.md, \"Price disputes hold the invoice\" and \"An invoice without a required PO needs a reason\")."
+      "notes": "Issuing gives each line with no tax code the delivery address's or customer's code first, and refuses, naming the customer, while neither has one; an exempt customer has a zero-rated code (docs/departures.md, \"Invoices need a tax code\"). The printed invoice leaves a blank gap above a line marked `spaceBefore`: a new invoice marks its first charge after goods, and staff move, add or remove gaps with Edit while it is pending (updatePendingInvoice; docs/departures.md, \"Gaps between invoice lines\"). It also refuses an invoice held for a price dispute, or billing an order that is, and one without the PO its customer requires unless a reason is given (docs/departures.md, \"Price disputes hold the invoice\" and \"An invoice without a required PO needs a reason\"). A customer can be set to need the signed BOL: its shipment invoices can't be issued until the BOL has a proof of delivery (docs/departures.md, \"An invoice can wait for the signed BOL\")."
     },
     "PCKt007": {
       "area": "finance",
@@ -2401,6 +2423,7 @@
         "apps/web/src/routes/_staff/goods-in/by-supplier.tsx"
       ],
       "e2e": [
+        "apps/e2e/tests/record-panels.spec.ts",
         "apps/e2e/tests/purchasing.spec.ts",
         "apps/e2e/tests/purchasing-parity.spec.ts"
       ],
@@ -2436,6 +2459,7 @@
         "apps/web/src/routes/_staff/expected-deliveries/forklift.tsx"
       ],
       "e2e": [
+        "apps/e2e/tests/record-panels.spec.ts",
         "apps/e2e/tests/purchasing.spec.ts",
         "apps/e2e/tests/chipboard-rolls.spec.ts",
         "apps/e2e/tests/purchasing-gaps.spec.ts",
@@ -2471,6 +2495,7 @@
         "apps/web/src/routes/_staff/goods-in/by-supplier.tsx"
       ],
       "e2e": [
+        "apps/e2e/tests/record-panels.spec.ts",
         "apps/e2e/tests/purchasing.spec.ts",
         "apps/e2e/tests/purchasing-parity.spec.ts"
       ]
@@ -2507,6 +2532,7 @@
         "removePurchaseInvoiceLine",
         "listPurchaseInvoices",
         "pagePurchaseInvoices",
+        "exportPurchaseInvoiceLines",
         "getPurchaseInvoice",
         "markPurchaseInvoicesPosted",
         "listPurchaseVariances"
@@ -2523,7 +2549,7 @@
       "e2e": [
         "apps/e2e/tests/supplier-invoices.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Matching happens in RL One as the old system does: supplier, supplier invoice number, internal ref, invoice and due dates; the supplier's receipts not yet invoiced to tick, all of each or part of it (`PCKt017s` split), the invoiced value where it differs from the PO price (accepted explicitly, the old system's match tolerance is 0), and charges with no receipt (`PCKt017d` delivery). Clear from the invoice removes a line. Nothing is posted to an accounting system: Mark posted records that accounting has keyed it, as markInvoicesPosted does for sales invoices (SAGEpops001 is unchanged). Where matching finally happens, RL One or QuickBooks Online, is open (go-live questionnaire A5). Allocating needs purchasing.edit and costs.view; marking posted needs invoices.issue. Supplier price differences lists what was billed off the PO price, and charges, by supplier, PO or job."
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Matching happens in RL One as the old system does: supplier, supplier invoice number, internal ref, invoice and due dates; the supplier's receipts not yet invoiced to tick, all of each or part of it (`PCKt017s` split), the invoiced value where it differs from the PO price (accepted explicitly, the old system's match tolerance is 0), and charges with no receipt (`PCKt017d` delivery). Clear from the invoice removes a line. Nothing is posted to an accounting system: Export CSV gives accounting the lines as a file, and Mark posted records that accounting has keyed it, as markInvoicesPosted does for sales invoices (SAGEpops001 is unchanged). Where matching finally happens, RL One or QuickBooks Online, is open (go-live questionnaire A5). Allocating needs purchasing.edit and costs.view; marking posted needs invoices.issue. Supplier price differences lists what was billed off the PO price, and charges, by supplier, PO or job."
     },
     "SAGEpops001": {
       "area": "finance",
@@ -2540,7 +2566,7 @@
         "apps/e2e/tests/supplier-invoices.spec.ts"
       ],
       "gaps": [
-        "Supplier invoices are not sent to the accounting system and have no export file: the old system's Update can write them to it (PO invoices are N/A at RL), and RL One only marks one posted once accounting has keyed it (what goes to QuickBooks Online is open, A3)."
+        "Supplier invoices are not sent to the accounting system: Export CSV on Supplier invoices downloads their lines for accounting to key or import, but the old system's Update can write them to it (PO invoices are N/A at RL), and RL One only marks one posted once accounting has keyed it (what goes to QuickBooks Online is open, A3)."
       ]
     },
     "PCKt020": {
@@ -2683,7 +2709,11 @@
         "latestFxRate",
         "refreshFxRate",
         "countItemPalletCharges",
-        "applyItemPalletCharge"
+        "applyItemPalletCharge",
+        "createQuoteRequest",
+        "updateQuoteRequest",
+        "pageQuoteRequests",
+        "getQuoteRequest"
       ],
       "screens": [
         "apps/web/src/routes/_staff/quotes/index.tsx",
@@ -2691,7 +2721,9 @@
         "apps/web/src/routes/_staff/quotes/$quoteNo.tsx",
         "apps/web/src/routes/_staff/quotes/$quoteNo_.print.tsx",
         "apps/web/src/routes/_staff/setup/quoting-rates.tsx",
-        "apps/web/src/routes/_staff/quotes/print.tsx"
+        "apps/web/src/routes/_staff/quotes/print.tsx",
+        "apps/web/src/routes/_staff/quote-requests/index.tsx",
+        "apps/web/src/routes/_staff/quote-requests/$requestNo.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/quotes.spec.ts",
@@ -2722,7 +2754,8 @@
         "apps/e2e/tests/quote-laminated.spec.ts",
         "apps/e2e/tests/quote-customer-copy.spec.ts",
         "apps/e2e/tests/quote-history.spec.ts",
-        "apps/e2e/tests/quote-email.spec.ts"
+        "apps/e2e/tests/quote-email.spec.ts",
+        "apps/e2e/tests/quote-requests.spec.ts"
       ],
       "gaps": [
         "A quotation can be printed only from a quote: an item with approved prices but no quote of its own (brought over from the old system, entered on the Items screen, or a house stock item) cannot be printed as a quotation, as PCKp004 does for any of a customer's specs; staff key it again as a new quote."
@@ -2843,13 +2876,14 @@
         "apps/web/src/routes/_staff/purchasing/supplier-requests/$requestNo.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/po-documents.spec.ts"
+        "apps/e2e/tests/po-documents.spec.ts",
+        "apps/e2e/tests/quote-requests.spec.ts"
       ],
       "gaps": [
         "RL One does not email the quote request to the supplier: staff print it or copy its text and record how it was sent.",
         "An item's page does not list the supplier quote requests that ask for it; they are found with the Item no. filter on the request list."
       ],
-      "notes": "Purchasing › Supplier quote requests: a request names a supplier and a kit list of one or more items (`PCKt001dk`), each a spec or a description with its own quantity breaks; it is printed or copied, recorded as sent (method and to whom), and the supplier's prices are entered against each break when they reply. The request list filters by item number: it finds the open requests that ask for the item, wherever it is on a kit list (replied and cancelled ones with the tick)."
+      "notes": "Purchasing › Supplier quote requests: a request names a supplier and a kit list of one or more items (`PCKt001dk`), each a spec or a description with its own quantity breaks; it is printed or copied, recorded as sent (method and to whom), and the supplier's prices are entered against each break when they reply. The request list filters by item number: it finds the open requests that ask for the item, wherever it is on a kit list (replied and cancelled ones with the tick). The Quoting role can ask too, for one of its quotes, and \"Use these prices\" puts a board price from the reply on the quote or the board list."
     },
     "PCKp007": {
       "area": "production",
@@ -3344,6 +3378,7 @@
         "A supplier's credit note against a return is not recorded; whether supplier credits are kept in RL One or in QuickBooks Online waits on go-live questionnaire A5."
       ],
       "e2e": [
+        "apps/e2e/tests/record-panels.spec.ts",
         "apps/e2e/tests/supplier-invoices.spec.ts"
       ],
       "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Return to supplier (`PCKt001err`) is on each line of a goods received note: quantity, reason, kept in stock for a credit (\"Retain Stock\") or not, and whether the supplier sends the goods again; stock, the PO line and a credit follow-up are put right in one transaction. A whole receipt booked by mistake is reversed with Cancel receipt (`PCKt006` Delete). Returns on outwork and back-to-back job lines are refused (docs/departures.md, \"Supplier invoice numbers come from matching\"). Each return prints a returns note (/supplier-returns/<return>/print) to go back with the goods: the supplier, our PO and GRN, their delivery note, the item, quantity and reason, and whether to replace or credit it."
@@ -3717,7 +3752,8 @@
         "deletePriceIncrease",
         "priceIncreaseImpact",
         "applyPriceIncrease",
-        "undoPriceIncrease"
+        "undoPriceIncrease",
+        "priceBookImpact"
       ],
       "screens": [
         "apps/web/src/routes/_staff/price-increases/index.tsx",
@@ -3740,18 +3776,20 @@
         "previewSupplierPriceChange",
         "applySupplierPriceChange",
         "listSupplierPriceChanges",
-        "listSupplierPriceHistory"
+        "listSupplierPriceHistory",
+        "cancelSupplierPriceChange"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/supplier-prices.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/price-changes.spec.ts"
+        "apps/e2e/tests/price-changes.spec.ts",
+        "apps/e2e/tests/price-dates.spec.ts"
       ],
       "gaps": [
         "The prices a supplier charges for bought-in and stocked products cannot be raised by a % together: RL One keeps them per supplier and part (the supplier's Product prices tab) and changes them one at a time, and Supplier price changes moves board grades only."
       ],
-      "notes": "Built on the user's word (2026-12-15: the programs left for later are built now). Changes a supplier's purchase prices (its supplier materials' area bands) by a % or an amount per MSF over the grades matching a text (the RPC can also limit it to a flute, which the screen does not offer), with rounding, previewed first and kept with each material's old and new bands. RL One's specs carry no bought-in supplier price, and supplier material prices do not cost specs, so Recalc Sell Price, Raise Spec Version and Set as Unapproved have no counterpart (docs/departures.md, \"Bulk price changes and recosts\")."
+      "notes": "Built on the user's word (2026-12-15: the programs left for later are built now). Changes a supplier's purchase prices (its supplier materials' area bands) by a % or an amount per MSF over the grades matching a text (the RPC can also limit it to a flute, which the screen does not offer), with rounding, previewed first and kept with each material's old and new bands. RL One's specs carry no bought-in supplier price, and supplier material prices do not cost specs, so Recalc Sell Price, Raise Spec Version and Set as Unapproved have no counterpart (docs/departures.md, \"Bulk price changes and recosts\"). A change can be dated ahead: it waits, and is worked out from the prices of its day."
     },
     "PCKm009": {
       "area": "estimating",
@@ -3798,12 +3836,13 @@
         "apps/web/src/routes/_staff/price-increases/$id_.letters.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/price-increases.spec.ts"
+        "apps/e2e/tests/price-increases.spec.ts",
+        "apps/e2e/tests/price-dates.spec.ts"
       ],
       "gaps": [
         "The customer list on a price increase does not show when each customer's prices were last updated (the old Last Updated column), so who is due an increase has to be looked up in the past increases one by one."
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). A customer increase is drafted, approved and takes effect on its effective date: orders dated before it keep the old prices; a printable letter per customer lists their prices before and after; open order lines can be rolled back to the old price as an exception, recorded on the line (go-live questionnaire Q7, 2026-12-14). An increase changes the prices of approved and live spec versions in place and raises no new version, on the owner's word (go-live questionnaire Q1 and Q5, 2026-12-14; docs/departures.md). A customer increase can be recorded only (`recordOnly`), for one the prices already include such as an increase from before RL One: it changes no price and sends no letter, but counts in the increases since a quote or an item's last order."
+      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). A customer increase is drafted, approved and takes effect on its effective date: orders dated before it keep the old prices; a printable letter per customer lists their prices before and after; open order lines can be rolled back to the old price as an exception, recorded on the line (go-live questionnaire Q7, 2026-12-14). An increase changes the prices of approved and live spec versions in place and raises no new version, on the owner's word (go-live questionnaire Q1 and Q5, 2026-12-14; docs/departures.md). A customer increase can be recorded only (`recordOnly`), for one the prices already include such as an increase from before RL One: it changes no price and sends no letter, but counts in the increases since a quote or an item's last order. Single items and board grades can be left out of a customer increase."
     },
     "PCKs004": {
       "area": "estimating",

@@ -9,6 +9,7 @@ import { CrewRepo } from "./CrewRepo.ts";
 import { DailyTasksRepo } from "./DailyTasksRepo.ts";
 import { JobFactory } from "./JobFactory.ts";
 import { JobSheetRepo } from "./JobSheetRepo.ts";
+import { JobSplits } from "./JobSplits.ts";
 import { OrderLineJobs } from "./OrderLineJobs.ts";
 import { PlanSuggestions } from "./PlanSuggestions.ts";
 import { redactIssue, redactJobSheet, redactReceipt, redactWorksOrder } from "./redact.ts";
@@ -24,6 +25,7 @@ export const ProductionLive = Layer.mergeAll(
   DailyTasksRepo.layer,
   PlanSuggestions.layer,
   StockReceipts.layer,
+  JobSplits.layer,
   OrderLineJobs.layer.pipe(Layer.provide(JobSheetRepo.layer)),
 ).pipe(Layer.provideMerge(JobFactory.layer), Layer.provideMerge(ProductionCalendar.layer));
 
@@ -38,6 +40,7 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
     const suggestions = yield* PlanSuggestions;
     const stockReceipts = yield* StockReceipts;
     const orderJobs = yield* OrderLineJobs;
+    const splits = yield* JobSplits;
     /** Blanks the costs the caller may not see (`redact.ts`). */
     const visible =
       <A>(redact: (user: StaffUser, value: A) => A) =>
@@ -119,6 +122,11 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
       completeOperation: (input) => jobs.completeOperation(input),
       completeWorksOrder: (input) => job(jobs.complete(input)),
       reopenWorksOrder: ({ woNo }) => job(jobs.reopen(woNo)),
+      splitWorksOrder: (input) =>
+        job(splits.split(input).pipe(Effect.flatMap((woNo) => Effect.orDie(jobs.get(woNo))))),
+      mergeWorksOrders: (input) =>
+        job(splits.merge(input).pipe(Effect.flatMap((woNo) => Effect.orDie(jobs.get(woNo))))),
+      mergeableJobs: ({ woNo }) => splits.mergeable(woNo),
       holdWorksOrder: (input) => job(jobs.hold(input)),
       releaseWorksOrder: ({ woNo }) => job(jobs.release(woNo)),
       cancelWorksOrder: ({ woNo, boardPo }) => job(jobs.cancel(woNo, boardPo)),

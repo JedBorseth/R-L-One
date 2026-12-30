@@ -8,6 +8,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { statusText } from "@/components/status-badge";
 import {
   areaText,
   CollectionTripDialog,
@@ -62,6 +63,7 @@ const columns: ReadonlyArray<Column<CollectionTrip>> = [
   {
     header: "Status",
     sort: (t) => t.status,
+    csv: (t) => statusText(t.status, "trip"),
     cell: (t) => <CollectionTripStatus status={t.status} />,
   },
   { header: "Truck", sort: (t) => t.truckName, cell: (t) => t.truckName },
@@ -157,6 +159,7 @@ function CollectionTripsPage() {
           <QueryView atom={atom}>
             {(trips) => (
               <DataTable
+                exportAs="collection-trips"
                 rows={[...trips].sort((a, b) =>
                   a.tripDate === b.tripDate
                     ? a.tripNo - b.tripNo

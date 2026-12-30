@@ -27,6 +27,7 @@ import {
   OrderLink,
   TripLink,
 } from "@/components/links";
+import { CrossBorderBadge } from "@/components/orders/cross-border";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -162,6 +163,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
               <span className="flex flex-wrap items-center gap-2">
                 BOL <span className="font-mono">{d.despatchNo}</span>
                 <StatusBadge kind="despatch" status={d.status} />
+                {d.crossBorder && <CrossBorderBadge />}
               </span>
             }
             actions={

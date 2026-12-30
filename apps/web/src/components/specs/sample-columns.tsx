@@ -1,8 +1,11 @@
 import type { SpecSample } from "@rl-one/domain";
+import { itemNumber } from "@rl-one/domain/literals";
+import { Link } from "@tanstack/react-router";
 import type { Column } from "@/components/data-table";
 import { JobLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
 import { date } from "@/lib/format";
 import { PendingSampleActions } from "./sample-dialogs";
 import {
@@ -18,7 +21,7 @@ type SampleColumn = Column<SpecSample>;
 
 const statusLabel = { pending: "Pending", approved: "Approved", rejected: "Rejected" } as const;
 
-/** The customer's answer, whether it is made, and the job making it. */
+/** The customer's answer. */
 export const sampleStatusColumn: SampleColumn = {
   header: "Status",
   cell: (s) => <StatusBadge status={s.status} />,
@@ -51,6 +54,7 @@ export const sampleMakingColumns = (priority?: 1 | 2 | 3): ReadonlyArray<SampleC
             {sampleProgress(s.job)}
           </span>
         ),
+      csv: (s) => (s.job === null ? null : sampleProgress(s.job)),
     },
   ];
 };
@@ -74,8 +78,32 @@ export const sampleRequestedColumns = (priority: 2 | 3): ReadonlyArray<SampleCol
 export const sampleNotesColumn: SampleColumn = {
   header: "Notes",
   cell: (s) => <OneLine fill>{s.notes}</OneLine>,
+  csv: (s) => s.notes,
   className: fillColumn,
 };
+
+const sentColumns: ReadonlyArray<SampleColumn> = [
+  {
+    header: "Sent",
+    priority: 2,
+    cell: (s) => date(s.sentOn),
+    sort: (s) => s.sentOn,
+  },
+  {
+    header: "Sent by",
+    priority: 3,
+    cell: (s) => (
+      <OneLine className="max-w-48">
+        {[s.sentVia, s.sentReference].filter(Boolean).join(" · ")}
+      </OneLine>
+    ),
+    sort: (s) => s.sentVia,
+    csv: [
+      { header: "Sent by", value: (s) => s.sentVia },
+      { header: "Tracking number", value: (s) => s.sentReference },
+    ],
+  },
+];
 
 const repliedColumns: ReadonlyArray<SampleColumn> = [
   {
@@ -99,53 +127,110 @@ const repliedColumns: ReadonlyArray<SampleColumn> = [
       ) : (
         <OneLine className="max-w-56">{s.replyNotes}</OneLine>
       ),
+    csv: (s) => s.replyNotes,
   },
 ];
 
-/** Make sample, Change and Record reply, side by side: each only when the user may. */
+/** What the user may do with the samples listed: each left out when they may not. */
+export interface SampleActionsFor {
+  readonly onEdit: ((sample: SpecSample) => void) | undefined;
+  readonly onReply: ((sample: SpecSample) => void) | undefined;
+  readonly onSend: ((sample: SpecSample) => void) | undefined;
+  /** The user may raise the job that makes a sample. */
+  readonly canMake: boolean;
+}
+
+const smallButton = "h-7 compact:h-6 compact:px-2 compact:text-xs";
+
+/** One waiting for a reply, unless its job is still making it; it need not be made on a job. */
+const canBeSent = (s: SpecSample) =>
+  s.sentOn === null && s.making !== "being_made" && s.status === "pending";
+
+/**
+ * Making and sending it, then Change and Record reply under them: each only when the user may.
+ * In two rows, since all of them side by side push the table past a 1280-pixel screen.
+ */
 function SampleActions({
   sample,
   onEdit,
   onReply,
+  onSend,
   canMake,
-}: {
-  readonly sample: SpecSample;
-  readonly onEdit: ((sample: SpecSample) => void) | undefined;
-  readonly onReply: ((sample: SpecSample) => void) | undefined;
-  readonly canMake: boolean;
-}) {
+}: SampleActionsFor & { readonly sample: SpecSample }) {
+  const name = `sample ${sample.sampleNo} of item ${itemNumber(sample.specNo, sample.versionNo)}`;
+  const group = "flex gap-1 empty:hidden";
   return (
-    <div className="flex justify-end gap-1">
-      {sample.making !== null && sample.job === null && canMake && (
-        <MakeSampleButton sample={sample} />
-      )}
-      {sample.status === "pending" && (
-        <PendingSampleActions sample={sample} onEdit={onEdit} onReply={onReply} />
-      )}
+    <div className="flex flex-col items-end gap-1">
+      <div className={group}>
+        {sample.making === "to_make" && canMake && <MakeSampleButton sample={sample} />}
+        {onSend && canBeSent(sample) && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className={smallButton}
+            onClick={() => onSend(sample)}
+            aria-label={`Mark ${name} as sent`}
+          >
+            Mark sent
+          </Button>
+        )}
+        {sample.sentOn !== null && (
+          <>
+            <Button asChild variant="outline" size="sm" className={smallButton}>
+              <Link
+                to="/samples/$id/packing-slip"
+                params={{ id: String(sample.id) }}
+                aria-label={`Packing slip for ${name}`}
+              >
+                Packing slip
+              </Link>
+            </Button>
+            {onSend && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className={smallButton}
+                onClick={() => onSend(sample)}
+                aria-label={`Correct how ${name} was sent`}
+              >
+                Correct sending
+              </Button>
+            )}
+          </>
+        )}
+      </div>
+      <div className={group}>
+        {sample.status === "pending" && (
+          <PendingSampleActions sample={sample} onEdit={onEdit} onReply={onReply} />
+        )}
+      </div>
     </div>
   );
 }
 
 /**
- * The last columns: the customer's reply once any sample listed has one, and the buttons while
- * any is pending. They come last so that the sorted column keeps its place when they appear.
+ * The last columns: when each was sent and the customer's reply, once any sample listed has
+ * one, and the buttons while any has something to do. They come last so that the sorted column
+ * keeps its place when they appear.
  */
 export const sampleReplyColumns = (
   rows: ReadonlyArray<SpecSample>,
-  /** Omitted for users who can't change requests or record replies. */
-  onEdit: ((sample: SpecSample) => void) | undefined,
-  onReply: ((sample: SpecSample) => void) | undefined,
-  /** The user may raise the job that makes a sample. */
-  canMake: boolean,
+  actions: SampleActionsFor,
 ): ReadonlyArray<SampleColumn> => [
+  ...(rows.some((s) => s.sentOn !== null) ? sentColumns : []),
   ...(rows.some((s) => s.status !== "pending") ? repliedColumns : []),
-  ...((onEdit || onReply || canMake) && rows.some((s) => s.status === "pending")
+  ...(rows.some(
+    (s) =>
+      s.sentOn !== null ||
+      (actions.onSend && canBeSent(s)) ||
+      ((actions.onEdit || actions.onReply || actions.canMake) && s.status === "pending"),
+  )
     ? [
         {
           header: <span className="sr-only">Actions</span>,
-          cell: (s: SpecSample) => (
-            <SampleActions sample={s} onEdit={onEdit} onReply={onReply} canMake={canMake} />
-          ),
+          cell: (s: SpecSample) => <SampleActions sample={s} {...actions} />,
           className: "w-0 text-right",
         },
       ]

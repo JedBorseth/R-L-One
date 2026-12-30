@@ -21,6 +21,7 @@ import { BOARD_FIGURES, boardState } from "../queues/boardSql.ts";
 import { outstandingDeliveries } from "../sales/deliveries.ts";
 import { AT_CUSTOMER_LOCATION } from "../shared/customerLocations.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
+import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { estimatedPallets, estimatedWeight } from "./planningSql.ts";
 
@@ -95,7 +96,7 @@ export const SCHEDULE_SELECT = (today: string) => `
     JOIN parts p ON p.id = sol.part_id
     LEFT JOIN spec_versions v ON v.id = p.spec_version_id
     LEFT JOIN LATERAL (${pieceMeasures("sol.part_id")}) pm ON true
-    LEFT JOIN delivery_addresses da ON da.id = so.delivery_address_id
+    LEFT JOIN delivery_addresses da ON da.id = ${LINE_SHIP_TO()}
     LEFT JOIN LATERAL (
       ${postCodeEntry("CASE WHEN da.id IS NULL THEN c.postcode ELSE da.postcode END")}
     ) pc ON true

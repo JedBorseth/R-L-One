@@ -20,8 +20,10 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { runAfterCommit } from "../shared/afterCommit.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { hashToken, isTokenShaped } from "../status-links/token.ts";
+import { RequestNotices } from "./RequestNotices.ts";
 
 /** The most items the customer's page offers to repeat. */
 const MAX_ITEMS = 200;
@@ -148,6 +150,7 @@ export class PortalRequestRepo extends Context.Service<
     PortalRequestRepo,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
+      const notices = yield* RequestNotices;
 
       /** The link behind `token`; one neutral failure for anything that isn't a live one. */
       const grant = Effect.fn("PortalRequestRepo.grant")(function* (token: string) {
@@ -205,8 +208,19 @@ export class PortalRequestRepo extends Context.Service<
         }
       });
 
-      const created = (customerCode: string, id: number) =>
-        views(customerCode, id).pipe(Effect.map((rows) => rows[0]!));
+      /** The request just made, once the staff who answer it are told. */
+      const created = Effect.fn("PortalRequestRepo.created")(function* (
+        customerCode: string,
+        id: number,
+      ) {
+        const [request] = yield* views(customerCode, id);
+        // In a savepoint: a problem telling staff never loses the customer's request.
+        yield* notices.sent(customerCode, request!).pipe(
+          sql.withTransaction,
+          Effect.catchCause((cause) => Effect.logError("Staff not told of a request", cause)),
+        );
+        return request!;
+      });
 
       const requestQuote = Effect.fn("PortalRequestRepo.requestQuote")(function* (
         input: RequestQuoteInput,
@@ -321,6 +335,7 @@ export class PortalRequestRepo extends Context.Service<
               order_no = ${outcome.orderNo ?? null}
           WHERE id = ${id}
         `.pipe(Effect.orDie);
+        yield* notices.decided(id);
         return yield* get(id).pipe(Effect.orDie);
       });
 
@@ -331,10 +346,14 @@ export class PortalRequestRepo extends Context.Service<
         return row?.n ?? 0;
       });
 
+      /** A customer's call has no sign-in, so nothing else runs it in a transaction. */
+      const saved = <A, E>(call: Effect.Effect<A, E>) =>
+        call.pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die), runAfterCommit);
+
       return PortalRequestRepo.of({
         portal,
-        requestQuote,
-        requestOrder,
+        requestQuote: (input) => saved(requestQuote(input)),
+        requestOrder: (input) => saved(requestOrder(input)),
         list,
         get,
         lockNew,
@@ -342,5 +361,5 @@ export class PortalRequestRepo extends Context.Service<
         countNew,
       });
     }),
-  );
+  ).pipe(Layer.provide(RequestNotices.layer));
 }

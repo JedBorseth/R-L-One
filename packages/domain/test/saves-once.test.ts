@@ -15,6 +15,7 @@ const SAFE_TO_REPEAT: ReadonlyArray<string> = [
   "recordCustomerTold",
   "recordOnboardingCheck",
   "returnBoardDecision",
+  "sendSpecSample",
   "sendTestPush",
   "startQuickBooksConnection",
 ];

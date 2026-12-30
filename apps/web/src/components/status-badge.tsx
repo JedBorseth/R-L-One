@@ -1,6 +1,7 @@
 import {
   COMPLAINT_STATUS_LABELS,
   DELIVERY_OUTCOME_LABELS,
+  QUOTE_REQUEST_STATUS_LABELS,
   TRIP_STATUS_LABELS,
 } from "@rl-one/domain";
 import { StatusBadge as Badge, type Tone } from "@/components/app/page";
@@ -56,7 +57,18 @@ const kinds = {
     not_delivered: "warning",
   }),
   complaint: fromLabels(COMPLAINT_STATUS_LABELS, { open: "warning", closed: "success" }),
+  quoteRequest: fromLabels(QUOTE_REQUEST_STATUS_LABELS, {
+    new: "warning",
+    quoting: "info",
+    quoted: "success",
+    closed: "neutral",
+  }),
   trip: fromLabels(TRIP_STATUS_LABELS, { planned: "warning", dispatched: "info", done: "success" }),
+  customerRequest: {
+    new: { label: "New", tone: "warning" },
+    accepted: { label: "Accepted", tone: "success" },
+    declined: { label: "Declined", tone: "neutral" },
+  },
 } satisfies Record<string, Record<string, Meta>>;
 
 export type StatusKind = keyof typeof kinds;
@@ -105,6 +117,9 @@ const metaFor = (status: string, kind: StatusKind | undefined): Meta => {
   const byKind = kind ? (kinds[kind] as Record<string, Meta>)[status] : undefined;
   return byKind ?? { label: label(status), tone: generic[status] ?? "neutral" };
 };
+
+/** The badge's words alone, for a CSV file. */
+export const statusText = (status: string, kind?: StatusKind) => metaFor(status, kind).label;
 
 /**
  * A status value from the contract as the dot-plus-label badge ("in_progress" → "In

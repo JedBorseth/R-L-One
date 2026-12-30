@@ -22,6 +22,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { CreditStatus } from "./Customer.ts";
+import { DespatchCustoms } from "./Customs.ts";
 import {
   CarrierDetails,
   CarrierDetailsInput,
@@ -230,14 +231,14 @@ export type PalletGroup = typeof PalletGroup.Type;
 export const CreateDespatchPayload = Schema.Struct({
   customerCode: AccountCode,
   /**
-   * Where the goods go. Defaults to the lines' delivery address: every line's order must
-   * deliver to the same address (or all to the account's own), and when they deliver to one
+   * Where the goods go. Defaults to the lines' delivery address: every line must deliver to
+   * the same address (or all to the account's own), and when they deliver to one
    * this must be it.
    */
   deliveryAddressId: Schema.optionalKey(RowId),
   /**
-   * Move the lines' orders to `deliveryAddressId` (all their lines), so the order follows
-   * where the goods go. Without it the lines must already deliver there.
+   * Move the lines' orders to `deliveryAddressId` (all their lines, but those with a ship-to of
+   * their own), so the order follows where the goods go. Without it the lines must already deliver there.
    */
   moveOrdersToAddress: Schema.optionalKey(Schema.Boolean),
   /**
@@ -378,6 +379,8 @@ export const DespatchSummary = Schema.Struct({
   createdAt: Schema.Date,
   /** The despatch note prints without RL Packaging's details. */
   blind: Schema.Boolean,
+  /** It ships outside Canada, so it needs customs paperwork (`isCrossBorder`). */
+  crossBorder: Schema.Boolean,
   /** When the signed proof of delivery was uploaded; null while there is none. */
   proofUploadedAt: Schema.NullOr(Schema.Date),
   /** The delivery trip it is a stop on, and that trip's date; null when on none. */
@@ -528,6 +531,8 @@ export const DespatchDetail = Schema.Struct({
   pastDeliveries: Schema.Array(PastDelivery),
   /** The freight line its invoice bills; null when there is none (docs/transport.md). */
   freight: Schema.NullOr(FreightLine),
+  /** What its commercial invoice for customs says; null when it ships within Canada. */
+  customs: Schema.NullOr(DespatchCustoms),
   /** Emailing the proof of delivery to the customer, and the emails sent. */
   proofEmailing: ProofEmailing,
   /** Who said it is ready for the customer to pick up. */
@@ -991,8 +996,13 @@ export class DespatchRpcs extends RpcGroup.make(
     success: ProofOfDeliveryFile,
     error: NotFound,
   }),
+  /**
+   * `forCustomer`: the proof as the customer may be sent it, to go with an invoice. A scan is
+   * the same; our driver's receipt becomes the customer's copy (the signature, without the
+   * photo, the location or the driver's note), and `NotFound` when the phone drew none.
+   */
   Rpc.make("getProofOfDelivery", {
-    payload: { despatchNo: DespatchNo },
+    payload: { despatchNo: DespatchNo, forCustomer: Schema.optionalKey(Schema.Boolean) },
     success: ProofOfDeliveryFile,
     error: NotFound,
   }),

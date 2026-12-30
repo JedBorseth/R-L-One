@@ -372,6 +372,32 @@ layer(TestLive)("supplier returns and invoices", (it) => {
         poNos: [r.poNo],
       });
       expect(first.variance).toBeCloseTo(0.4, 2);
+      // The accounting file: receipts first, then the charge, each with the invoice's total.
+      const exported = yield* invoices.exportPurchaseInvoiceLines({
+        supplierCode: r.supplierCode,
+        status: "entered",
+      });
+      expect(exported).toMatchObject([
+        {
+          invoiceNo,
+          lineNo: 1,
+          isCharge: false,
+          poNo: r.poNo,
+          supplierAdviceNo: "ZZADV-1",
+          quantity: 4,
+          receiptValue: 10,
+          value: 10.4,
+          invoiceTotal: 25.4,
+        },
+        { invoiceNo, lineNo: 2, isCharge: true, poNo: null, value: 15, invoiceTotal: 25.4 },
+      ]);
+      expect(
+        yield* invoices.exportPurchaseInvoiceLines({
+          supplierCode: r.supplierCode,
+          status: "posted",
+        }),
+      ).toEqual([]);
+
       const left = yield* invoices.listUnallocatedReceipts({ supplierCode: r.supplierCode });
       expect(left[0]).toMatchObject({ allocatedQty: 4, unallocatedQty: 6, unallocatedValue: 15 });
 

@@ -28,6 +28,7 @@ import { CloseOutHandlers } from "./production/closeOutHandlers.ts";
 import { ProductionHandlers } from "./production/handlers.ts";
 import { ProductionPlanHandlers } from "./production/ProductionPlanRepo.ts";
 import { ProductionReportHandlers } from "./production/reportHandlers.ts";
+import { BoardSupplierRuleHandlers } from "./purchasing/BoardSupplierRules.ts";
 import { BoardDecisionHandlers } from "./purchasing/boardDecisionHandlers.ts";
 import { ExpectedDeliveryHandlers } from "./purchasing/expectedDeliveryHandlers.ts";
 import { PurchasingHandlers } from "./purchasing/handlers.ts";
@@ -36,6 +37,7 @@ import { StockBoardHandlers } from "./purchasing/stockBoardHandlers.ts";
 import { SupplierRequestHandlers } from "./purchasing/supplierRequestHandlers.ts";
 import { QueueHandlers } from "./queues/handlers.ts";
 import { QuickBooksHandlers } from "./quickbooks/handlers.ts";
+import { QuoteRequestHandlers } from "./quote-requests/handlers.ts";
 import { QuoteHandlers } from "./quoting/handlers.ts";
 import { RecordTabsHandlers } from "./record-tabs/handlers.ts";
 import { ReferenceHandlers } from "./reference/handlers.ts";
@@ -108,6 +110,7 @@ export const RpcHandlers = Layer.mergeAll(
   InvoiceHandlers,
   CompanyHandlers,
   QuoteHandlers,
+  QuoteRequestHandlers,
   ToolingHandlers,
   SummaryHandlers,
   StatusLinkHandlers,
@@ -142,4 +145,5 @@ export const RpcHandlers = Layer.mergeAll(
   QuickBooksHandlers,
   ItemFlagHandlers,
   SheetSizeHandlers,
+  BoardSupplierRuleHandlers,
 ).pipe(Layer.provide(SharedLive), Layer.merge(AuthenticationLive));

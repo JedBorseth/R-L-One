@@ -948,8 +948,10 @@ export class BoardPriceBandRow extends Schema.Class<BoardPriceBandRow>("BoardPri
 export class BoardSupplierOption extends Schema.Class<BoardSupplierOption>("BoardSupplierOption")({
   supplierCode: Schema.String,
   supplierName: Schema.String,
-  /** The spec's board supplier. */
+  /** The spec's board supplier (a stock sheet's: the one it was last ordered from). */
   preferred: Schema.Boolean,
+  /** The grade's preferred supplier for the sheet (Setup > Board grades): proposed first. */
+  byRule: Schema.Boolean,
   supplierRef: Schema.String,
   /** The supplier's own currency, which its POs are in: every price here is in it. */
   currencyCode: Schema.String,

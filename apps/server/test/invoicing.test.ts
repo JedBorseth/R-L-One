@@ -245,6 +245,53 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
     }),
   );
 
+  it.effect(
+    "holds a shipment's invoice until its signed BOL is in, for customers who want it",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const client = yield* RpcTest.makeClient(InvoiceRpcs);
+        const { customerCode } = yield* customer();
+        const other = yield* customer();
+        const waiting = yield* despatchInvoice(customerCode);
+        const free = yield* despatchInvoice(other.customerCode);
+        expect((yield* client.getInvoice({ invoiceNo: waiting })).signedBol).toBeNull();
+        yield* sql`UPDATE customers SET signed_bol_required = true WHERE code = ${customerCode}`;
+        const pending = yield* client.getInvoice({ invoiceNo: waiting });
+        expect(pending.signedBol).toBe("required");
+
+        // The batch is all or nothing, as for any other reason.
+        const refused = yield* client
+          .issueInvoices({ invoiceNos: [free, waiting] })
+          .pipe(Effect.flip);
+        expect(refused).toMatchObject({ _tag: "InvalidState", key: String(waiting) });
+        expect(refused.message).toContain(`BOL ${pending.despatchNo}`);
+        expect((yield* client.getInvoice({ invoiceNo: free })).status).toBe("pending");
+
+        // A manual invoice ships nothing, so there is no BOL to wait for.
+        const manual = yield* client.createManualInvoice({
+          customerCode,
+          lines: [{ description: "ZZ tooling", quantity: 1, price: 10 }],
+        });
+        expect(manual.signedBol).toBeNull();
+        yield* client.issueInvoices({ invoiceNos: [manual.invoiceNo] });
+
+        yield* (yield* RpcTest.makeClient(DespatchRpcs)).uploadProofOfDelivery({
+          despatchNo: pending.despatchNo!,
+          fileName: "zz-signed.pdf",
+          contentType: "application/pdf",
+          data: new TextEncoder().encode("%PDF-1.4 ZZ test"),
+        });
+        const issued = yield* client.issueInvoices({ invoiceNos: [free, waiting] });
+        expect(issued.map((i) => [i.status, i.signedBol])).toEqual(
+          expect.arrayContaining([
+            ["issued", "kept"],
+            ["issued", null],
+          ]),
+        );
+      }),
+  );
+
   it.effect("won't issue an invoice with no tax code until the customer has one", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

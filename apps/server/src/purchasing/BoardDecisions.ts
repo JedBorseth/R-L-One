@@ -251,7 +251,7 @@ export class BoardDecisions extends Context.Service<
         LEFT JOIN materials m ON m.id = sm.material_id
         LEFT JOIN parts bp ON bp.id = v.stock_board_part_id
         LEFT JOIN materials bm ON bm.id = bp.material_id
-        LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+        LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
         LEFT JOIN sales_orders so ON so.order_no = l.order_no
         LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)
         LEFT JOIN parts sp ON sp.id = d.stock_part_id

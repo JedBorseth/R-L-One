@@ -2,6 +2,7 @@ import {
   CurrentUser,
   type DeliverToPricing,
   Forbidden,
+  SamplePackingSlip,
   type SpecDetail,
   SpecRpcs,
   type SpecSample,
@@ -144,6 +145,7 @@ export const SpecHandlers = SpecRpcs.toLayer(
       markSpecAiReviewed: ({ specNo }) => visible(specs.markAiReviewed(specNo)),
       setSpecPotentialValue: ({ specNo, potentialValue }) =>
         visible(specs.setPotentialValue(specNo, potentialValue)),
+      setSpecCustoms: (input) => visible(specs.setCustoms(input)),
       moveSpec: (input) => visible(specs.move(input)),
       renumberSpec: (input) => visible(specs.renumber(input)),
       moveSpecVersionStock: (input) => visible(specs.moveStock(input)),
@@ -162,6 +164,17 @@ export const SpecHandlers = SpecRpcs.toLayer(
       updateSpecSample: (input) => samples.update(input),
       makeSpecSample: ({ id }) => samples.make(id),
       replySpecSample: (input) => specs.replySample(input),
+      sendSpecSample: (input) =>
+        Effect.gen(function* () {
+          const sample = yield* specs.sendSample(input);
+          return redactSample(yield* CurrentUser, sample);
+        }),
+      getSamplePackingSlip: ({ id }) =>
+        Effect.gen(function* () {
+          const slip = yield* specs.samplePackingSlip(id);
+          const user = yield* CurrentUser;
+          return new SamplePackingSlip({ ...slip, sample: redactSample(user, slip.sample) });
+        }),
       listCustomerPrices: (query) => prices.list(query),
       pageCustomerPrices: (query) => offsetPage(prices.list, query),
       setCustomerPriceBands: (input) => prices.setBands(input),

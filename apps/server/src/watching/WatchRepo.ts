@@ -109,7 +109,7 @@ export class WatchRepo extends Context.Service<
         if (key === "" || !user.can(COMMENT_KIND_PERMISSIONS.salesOrder)) return null;
         const [row] = yield* sql`
           SELECT j.order_no AS "orderNo"
-          FROM (SELECT job_order_no(w.sales_order_line_id, w.kit_wo_no) AS order_no
+          FROM (SELECT job_order_no(job_line_id(w.sales_order_line_id, w.split_from_wo_no), w.kit_wo_no) AS order_no
                 FROM works_orders w WHERE w.wo_no = ${Number(key)}) j
           JOIN record_watches rw ON rw.record_kind = 'salesOrder'
             AND rw.record_key = j.order_no::text AND rw.user_id = ${user.id} AND rw.watching

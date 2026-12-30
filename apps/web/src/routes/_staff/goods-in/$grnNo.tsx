@@ -1,7 +1,8 @@
-import type { GoodsReceipt, GoodsReceiptLine } from "@rl-one/domain";
+import { canEditAttachments, type GoodsReceipt, type GoodsReceiptLine } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
-import { Undo2Icon, UndoDotIcon } from "lucide-react";
+import { CameraIcon, Undo2Icon, UndoDotIcon } from "lucide-react";
 import { useState } from "react";
+import { RecordTabs, useOpenRecordTab } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
@@ -18,10 +19,14 @@ import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, qty, text } from "@/lib/format";
+import { recordTab, searchParams } from "@/lib/search-params";
 import { goodsReceiptAtom, purchaseFollowUpsAtom } from "@/rpc/purchasing";
 import { supplierReturnsAtom } from "@/rpc/supplier-invoices";
 
-export const Route = createFileRoute("/_staff/goods-in/$grnNo")({ component: GoodsReceiptPage });
+export const Route = createFileRoute("/_staff/goods-in/$grnNo")({
+  validateSearch: searchParams(recordTab),
+  component: GoodsReceiptPage,
+});
 
 const lineColumns: ReadonlyArray<Column<GoodsReceiptLine>> = [
   { header: "PO line", cell: (l) => l.lineNo, numeric: true, sort: (l) => l.lineNo },
@@ -84,6 +89,19 @@ function ReturnLineAction({
   );
 }
 
+/** Some of it came in damaged: to the receipt's files, where a photo of it goes. */
+function DamagePhotoAction() {
+  const { can } = useAccess();
+  const openTab = useOpenRecordTab();
+  if (!canEditAttachments("goodsReceipt", can)) return null;
+  return (
+    <Button variant="outline" size="sm" onClick={() => openTab("documents")}>
+      <CameraIcon />
+      Photos of the damage
+    </Button>
+  );
+}
+
 function CancelReceiptAction({ grn }: { readonly grn: GoodsReceipt }) {
   const canCancel = useAccess().canCall("cancelGoodsReceipt");
   const [open, setOpen] = useState(false);
@@ -132,69 +150,86 @@ function GoodsReceiptPage() {
           {grn.cancelledAt === null && (
             <MatchInvoiceStep supplierCode={grn.supplierCode} poNo={grn.poNo} grnNo={grn.grnNo} />
           )}
-          <Section title="Receipt">
-            <DetailList
-              items={[
-                ["Purchase order", <PurchaseOrderLink poNo={grn.poNo} />],
-                ["Supplier", <SupplierLink code={grn.supplierCode} />],
-                ["Received on", date(grn.receivedOn)],
-                ["Supplier advice no.", text(grn.supplierAdviceNo)],
-                ["Entered", dateTime(grn.createdAt)],
-              ]}
-            />
-          </Section>
-          <Section title="Lines">
-            <DataTable
-              rows={grn.lines}
-              columns={
-                canReturn && grn.cancelledAt === null
-                  ? [
-                      ...lineColumns,
-                      {
-                        header: <span className="sr-only">Actions</span>,
-                        cell: (l) => <ReturnLineAction grn={grn} line={l} />,
-                      },
-                    ]
-                  : lineColumns
-              }
-              rowKey={(l) => l.id}
-              empty="No lines."
-            />
-          </Section>
-          <Section
-            title="Returns to supplier"
-            description="Goods sent back to the supplier from this receipt."
-          >
-            <div>
-              <QueryView atom={supplierReturnsAtom({ grnNo: grn.grnNo })}>
-                {(returns) => (
-                  <SupplierReturnList
-                    returns={returns}
-                    showCosts={showCosts}
-                    empty="Nothing from this receipt has gone back to the supplier."
-                  />
-                )}
-              </QueryView>
-            </div>
-          </Section>
-          <Section
-            title="Supplier follow-ups"
-            description="Open and cleared follow-ups on the purchase order lines this receipt booked."
-          >
-            <div>
-              <QueryView atom={purchaseFollowUpsAtom({ poNo: grn.poNo })}>
-                {(followUps) => {
-                  const lineIds = new Set(grn.lines.map((l) => l.poLineId));
-                  return (
-                    <FollowUpList
-                      followUps={followUps.filter((f) => lineIds.has(f.poLineId))}
-                      empty="Nothing to follow up on these lines."
-                    />
-                  );
-                }}
-              </QueryView>
-            </div>
-          </Section>
+          <RecordTabs
+            kind="goodsReceipt"
+            recordKey={grn.grnNo}
+            tabs={[
+              {
+                value: "details",
+                label: "Details",
+                content: (
+                  <>
+                    <Section title="Receipt">
+                      <DetailList
+                        items={[
+                          ["Purchase order", <PurchaseOrderLink poNo={grn.poNo} />],
+                          ["Supplier", <SupplierLink code={grn.supplierCode} />],
+                          ["Received on", date(grn.receivedOn)],
+                          ["Supplier advice no.", text(grn.supplierAdviceNo)],
+                          ["Entered", dateTime(grn.createdAt)],
+                        ]}
+                      />
+                    </Section>
+                    <Section
+                      title="Lines"
+                      actions={grn.lines.some((l) => l.damagedQty > 0) && <DamagePhotoAction />}
+                    >
+                      <DataTable
+                        rows={grn.lines}
+                        columns={
+                          canReturn && grn.cancelledAt === null
+                            ? [
+                                ...lineColumns,
+                                {
+                                  header: <span className="sr-only">Actions</span>,
+                                  cell: (l) => <ReturnLineAction grn={grn} line={l} />,
+                                },
+                              ]
+                            : lineColumns
+                        }
+                        rowKey={(l) => l.id}
+                        empty="No lines."
+                      />
+                    </Section>
+                    <Section
+                      title="Returns to supplier"
+                      description="Goods sent back to the supplier from this receipt."
+                    >
+                      <div>
+                        <QueryView atom={supplierReturnsAtom({ grnNo: grn.grnNo })}>
+                          {(returns) => (
+                            <SupplierReturnList
+                              returns={returns}
+                              showCosts={showCosts}
+                              empty="Nothing from this receipt has gone back to the supplier."
+                            />
+                          )}
+                        </QueryView>
+                      </div>
+                    </Section>
+                    <Section
+                      title="Supplier follow-ups"
+                      description="Open and cleared follow-ups on the purchase order lines this receipt booked."
+                    >
+                      <div>
+                        <QueryView atom={purchaseFollowUpsAtom({ poNo: grn.poNo })}>
+                          {(followUps) => {
+                            const lineIds = new Set(grn.lines.map((l) => l.poLineId));
+                            return (
+                              <FollowUpList
+                                followUps={followUps.filter((f) => lineIds.has(f.poLineId))}
+                                empty="Nothing to follow up on these lines."
+                              />
+                            );
+                          }}
+                        </QueryView>
+                      </div>
+                    </Section>
+                  </>
+                ),
+              },
+            ]}
+          />
         </Page>
       )}
     </QueryView>

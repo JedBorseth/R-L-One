@@ -36,9 +36,10 @@ export const LINE_STAGE_JOINS = `
       AND (pa.works_order_no IS NULL OR pa.works_order_no = job.wo_no)
       AND NOT ${AT_CUSTOMER_LOCATION("pa")}
   ) stock
-  -- The line's job, and for a kit the jobs making its components.
+  -- The line's job, the jobs split from it, and for a kit the jobs making its components.
   LEFT JOIN LATERAL (
     SELECT bool_or(w.status <> 'open') AS started,
+           bool_or(w.split_from_wo_no IS NOT NULL AND w.status <> 'complete') AS split_to_make,
            bool_or(w.status = 'open'
                    AND (${BOARD_MISSING}
                         OR ${WHOLE_ITEM_PO} IS NOT NULL)) AS missing
@@ -46,7 +47,8 @@ export const LINE_STAGE_JOINS = `
     JOIN parts p ON p.id = w.part_id
     LEFT JOIN spec_versions v ON v.id = p.spec_version_id
     ${BOARD_FIGURES}
-    WHERE (w.wo_no = job.wo_no OR w.kit_wo_no = job.wo_no) AND w.status <> 'cancelled'
+    WHERE (w.wo_no = job.wo_no OR w.kit_wo_no = job.wo_no OR w.split_from_wo_no = job.wo_no)
+      AND w.status <> 'cancelled'
   ) work ON job.wo_no IS NOT NULL`;
 
 /** The `OrderStage` of an open line `l` nothing has shipped of. */
@@ -57,7 +59,8 @@ export const UNSHIPPED_LINE_STAGE = `
       THEN 'waiting_production'
     WHEN job.wo_no IS NULL THEN 'waiting_materials'
     -- Finished a little short, or the last of it isn't on a pallet yet.
-    WHEN job.status = 'complete' AND stock.qty > 0 THEN 'ready_to_ship'
+    WHEN job.status = 'complete' AND NOT coalesce(work.split_to_make, false) AND stock.qty > 0
+      THEN 'ready_to_ship'
     WHEN work.started THEN 'in_production'
     WHEN work.missing THEN 'waiting_materials'
     ELSE 'waiting_production'

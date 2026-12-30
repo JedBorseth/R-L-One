@@ -46,6 +46,8 @@ column also shows Missing.
 - A customer switched on to **Email proof of delivery** is emailed a copy with the signature
   (never the photo) when our driver confirms an all-good delivery; a carrier's scan is never
   emailed ([Email proof of delivery](email-proof-of-delivery.md)).
+- It can go with the invoice in one PDF ([Print invoices](print-invoices.md)), and some
+  customers' invoices wait for it ([Issue and post](issue-and-post-invoices.md)).
 
 ## Coming from the old system
 

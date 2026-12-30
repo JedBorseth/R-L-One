@@ -506,7 +506,7 @@ export class KitRepo extends Context.Service<
           JOIN parts p ON p.id = w.part_id
           LEFT JOIN spec_versions v ON v.id = p.spec_version_id
           LEFT JOIN specs s ON s.id = v.spec_id
-          LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+          LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
           LEFT JOIN sales_orders so ON so.order_no = l.order_no
           WHERE w.wo_no = ${kitWoNo}
         `.pipe(Effect.flatMap(decodeKitRows), Effect.orDie);
@@ -558,7 +558,7 @@ export class KitRepo extends Context.Service<
       const orderKits = Effect.fn("KitRepo.orderKits")(function* (orderNo: number) {
         const jobs = yield* sql`
           SELECT w.wo_no AS "woNo"
-          FROM works_orders w JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+          FROM works_orders w JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
           WHERE l.order_no = ${orderNo}
             AND EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
           ORDER BY l.line_no

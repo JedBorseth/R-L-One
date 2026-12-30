@@ -44,6 +44,7 @@ import {
   IMPORT_USER,
   ITEM_NUMBER_WARNINGS,
   loadKeys,
+  MERGED_WARNING,
   newRun,
   RENAMED_WARNING,
   type Run,
@@ -134,6 +135,7 @@ const LISTED_IN_FULL = new Set<string>([
   ...Object.values(ITEM_NUMBER_WARNINGS),
   SPEC_SIZE_WARNING,
   RENAMED_WARNING,
+  MERGED_WARNING,
 ]);
 
 /** Rolls a dry run back with its report. */

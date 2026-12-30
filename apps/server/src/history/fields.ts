@@ -44,7 +44,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       apply_delivery_charge home_or_export new_customer_form_on new_customer_form_by
       converted_at converted_by converted_without_checks po_required next_item_no
       delivery_method delivery_window freight_terms call_ahead call_ahead_note house_account
-      email_proof_of_delivery
+      email_proof_of_delivery signed_bol_required merged_into_code merged_at merged_by
     `),
     contact: fields(`
       address_lines postcode phone fax email credit_limit credit_status payment_terms city
@@ -114,7 +114,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   specs: {
     open: fields(`
       id spec_no customer_code latest_version archived created_by item_no ai_source_file
-      ai_converted_at ai_confidence ai_reviewed_at ai_reviewed_by
+      ai_converted_at ai_confidence ai_reviewed_at ai_reviewed_by hs_code origin_country
     `),
     price: fields("potential_value ai_notes"),
   },
@@ -149,9 +149,9 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   spec_samples: {
     open: fields(`
       id spec_id sample_no version_no requested_on due_on quantity notes status replied_on
-      reply_notes
+      reply_notes requester_id sent_on sent_via sent_reference
     `),
-    contact: fields("requested_by replied_by"),
+    contact: fields("requested_by replied_by sent_to"),
   },
   spec_versions: {
     open: fields(`
@@ -184,13 +184,20 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       family_id requote_reason win_rating_pct item_no item_version our_ref your_ref join_type
       printed copy_hidden_quantities copy_show_delivered copy_note copy_special_instructions
       copy_approved_by ai_source_file ai_converted_at ai_confidence ai_reviewed_at
-      ai_reviewed_by pallet_size new_die_needed new_plate_needed new_plate_colours length_16ths
+      ai_reviewed_by pallet_size quote_request_id new_die_needed new_plate_needed new_plate_colours length_16ths
       width_16ths depth_16ths priced_by
     `),
     price: fields("price_overrides ai_notes pallet_price usd_sell"),
     costing: fields("results"),
     workings: fields("inputs fx_usdcad"),
     contact: fields("contact_id ship_to_address_id copy_attention"),
+  },
+  quote_requests: {
+    open: fields(`
+      id customer_code company title details due_on assigned_to closed_at closed_by close_note
+      created_by
+    `),
+    contact: fields("contact_id contact_name contact_email contact_phone"),
   },
   quote_breaks: {
     open: fields("quote_id seq quantity labour_hours"),
@@ -228,6 +235,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       order_type quantity due_on plan_on customer_po delivery_ref despatched_qty status
       created_by rolled_back_increase_id rolled_back_at rolled_back_by rollback_reason
       below_min_accepted_by exact_qty disposable_pallets v_on_flats promised_on rush
+      own_ship_to delivery_address_id
     `),
     price: fields("price pre_increase_price rolled_back_from below_min_order_value pallet_price"),
     cost: fields("cost_price"),
@@ -241,6 +249,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       job_sheet_printed_at completed_at created_by kit_wo_no completion_reason auto_completed
       board_required_on board_no_overage board_overage_pct spec_sample_id
       board_issue_completed_at job_sheet_void_note roll_waste_ft held_at held_by hold_reason rush
+      split_from_wo_no merged_into_wo_no
     `),
     cost: fields("unit_cost"),
   },
@@ -359,6 +368,70 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   },
   complaint_links: {
     open: fields("id complaint_id return_no order_no wo_no credit_note_no created_by"),
+  },
+  purchase_invoices: {
+    open: fields(`
+      id supplier_code invoice_no internal_ref invoice_date due_date currency_code notes status
+      posted_at posted_by posting_ref created_by
+    `),
+  },
+  purchase_invoice_lines: {
+    open: fields("id invoice_id grn_line_id quantity description nominal"),
+    cost: fields("value receipt_value"),
+  },
+  goods_receipts: {
+    open: fields(`
+      grn_no po_no supplier_advice_no received_on created_by cancelled_at cancelled_by
+      cancel_reason
+    `),
+  },
+  goods_receipt_lines: {
+    open: fields("id grn_no po_line_id quantity mark_complete damaged_qty damage_note"),
+  },
+  supplier_returns: {
+    open: fields(`
+      id grn_line_id quantity retain_stock expect_replacement reason returned_on created_by
+      cancelled_at cancelled_by cancel_reason
+    `),
+  },
+  customer_returns: {
+    open: fields(`
+      id despatch_no customer_code returned_on reason notes location_code reopen_lines
+      credit_note_id created_by cancelled_at cancelled_by cancel_reason
+    `),
+  },
+  customer_return_lines: {
+    open: fields(`
+      id return_id despatch_line_id sales_order_line_id part_id quantity disposition pallet_id
+    `),
+    cost: fields("unit_cost"),
+  },
+  trips: {
+    open: fields(`
+      trip_no trip_date truck_code driver_code depart_at status notes dispatched_at done_at
+      created_by kind
+    `),
+  },
+  crm_tasks: {
+    open: fields(`
+      id customer_code task_type_code assigned_to due_on notes rating_pct completed_at
+      completion_note spec_id created_by quote_id quote_follow_up reminded_due_on
+    `),
+  },
+  parts: {
+    open: fields(`
+      id part_no kind description spec_version_id customer_code material_id deckle_16ths
+      chop_16ths unit_code is_stock_board min_stock max_stock reorder_level active roll_grade
+      roll_width_in lb_per_msf is_trim cover_weeks max_cover_weeks order_multiple
+      standard_order_sheets standard_order_supplier_code warehouse_use trim_tracked
+    `),
+    cost: fields("sheet_cost"),
+  },
+  tooling: {
+    open: fields(`
+      id kind number description die_type colours length_16ths width_16ths number_up maker
+      location condition condition_note retired_on
+    `),
   },
 };
 

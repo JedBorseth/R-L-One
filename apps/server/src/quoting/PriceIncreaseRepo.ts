@@ -1,4 +1,5 @@
 import {
+  businessDate,
   type CurrentUser,
   dateText,
   InvalidState,
@@ -48,11 +49,15 @@ import { actorId } from "../shared/Actor.ts";
  *   RL One: it changes no price and sends no letter, takes no part in the date order below,
  *   and counts in the increases since a quote or a last order (`customerIncreasesSince`).
  *
+ * A supplier increase applied before its effective date is approved but leaves its book alone
+ * (`book_pending`); `applyDue` raises the book on the day, from the prices it has by then.
+ *
  * The limits OrderlineBOX's global changes offer (PCKs005, PCKm004): a supplier increase can
  * raise only some of its book's grades (`grade_ids`; then adders, size adders and set-ups stay)
  * and round the new grade prices to whole currency units (`rounding`). A customer increase can
  * raise only the specs of one style, corrugated or non-corrugated products, specs with stock,
- * live or pending specs, and specs raised before a date (`specScope`); a price list follows its
+ * live or pending specs, and specs raised before a date (`specScope`); RL One adds a list of
+ * items and board grades to leave alone (`excluded`); a price list follows its
  * part's spec. Prospects can be covered only when the increase says so (`include_prospects`).
  *
  * Every changed price is kept in `price_increase_changes`, so undo restores exactly what was
@@ -199,6 +204,8 @@ const draftKey = (d: PriceIncreaseDraft) =>
     d.stockedOnly ?? false,
     d.raisedBefore ?? null,
     d.includeProspects ?? false,
+    [...(d.excludeItems ?? [])].sort(),
+    [...(d.excludeGrades ?? [])].sort(),
     (d.customers ?? [])
       .map((c) => [c.customerCode, c.pct, differs(c.pct, d.defaultPct) ? c.reason.trim() : ""])
       .sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
@@ -222,6 +229,9 @@ const Header = Schema.Struct({
   stockedOnly: Schema.Boolean,
   raisedBefore: Schema.NullOr(Schema.String),
   includeProspects: Schema.Boolean,
+  excludeItems: Schema.Array(Schema.String),
+  excludeGrades: Schema.Array(Schema.String),
+  bookPending: Schema.Boolean,
 });
 type Header = typeof Header.Type;
 
@@ -232,7 +242,8 @@ const headerColumns = `
   record_only AS "recordOnly", include_setup AS "includeSetup",
   grade_ids AS "gradeIds", rounding, style_no AS "styleNo", product_type AS "productType",
   spec_status AS "specStatus", stocked_only AS "stockedOnly",
-  raised_before::text AS "raisedBefore", include_prospects AS "includeProspects"
+  raised_before::text AS "raisedBefore", include_prospects AS "includeProspects",
+  exclude_items AS "excludeItems", exclude_grades AS "excludeGrades", book_pending AS "bookPending"
 `;
 
 const BookRow = Schema.Struct({
@@ -332,6 +343,8 @@ export class PriceIncreaseRepo extends Context.Service<
     readonly undo: (
       id: number,
     ) => Effect.Effect<PriceIncrease, NotFound | InvalidState, CurrentUser>;
+    /** Raises the books of approved supplier increases whose day is `day` or earlier. */
+    readonly applyDue: (day: string) => Effect.Effect<number>;
     readonly letters: (
       id: number,
       customerCode?: string,
@@ -355,6 +368,7 @@ export class PriceIncreaseRepo extends Context.Service<
       const decodeBodies = decodeRows(
         Schema.Struct({ before: Schema.Unknown, after: Schema.Unknown }),
       );
+      const decodeActors = decodeRows(Schema.Struct({ actor: Schema.NullOr(Schema.String) }));
       const decodeIds = decodeRows(Schema.Struct({ id: Schema.Int }));
       const decodeCodes = decodeRows(Schema.Struct({ code: Schema.String }));
       const decodeSupplierPcts = decodeRows(SupplierPct);
@@ -383,6 +397,8 @@ export class PriceIncreaseRepo extends Context.Service<
                pi.product_type AS "productType", pi.spec_status AS "specStatus",
                pi.stocked_only AS "stockedOnly", pi.raised_before::text AS "raisedBefore",
                pi.include_prospects AS "includeProspects",
+               pi.exclude_items AS "excludeItems", pi.exclude_grades AS "excludeGrades",
+               pi.book_pending AS "bookPending",
                pi.applied_at AS "appliedAt", coalesce(au.name, pi.applied_by) AS "appliedBy",
                (pi.status = 'applied' AND pi.effective_date <= current_date) AS "inEffect",
                pi.created_at AS "createdAt"
@@ -442,6 +458,26 @@ export class PriceIncreaseRepo extends Context.Service<
           h.raisedBefore === null ? sql`true` : sql`s.created_at < ${h.raisedBefore}::date`,
         ]);
 
+      /**
+       * Whether the increase leaves spec `s` alone at its version `v`: the item is on the list,
+       * or its board (a supplier's grade or a stock board) is of a grade on it.
+       */
+      const excluded = (h: Header) => {
+        const items = h.excludeItems.length === 0 ? null : sql.in(h.excludeItems);
+        const grades = h.excludeGrades.length === 0 ? null : sql.in(h.excludeGrades);
+        return sql.or([
+          items === null ? sql`false` : sql`s.item_no IN ${items}`,
+          grades === null
+            ? sql`false`
+            : sql`EXISTS (SELECT 1 FROM materials m
+                          WHERE m.grade IN ${grades}
+                            AND (m.id = (SELECT sm.material_id FROM supplier_materials sm
+                                         WHERE sm.id = v.supplier_material_id)
+                                 OR m.id = (SELECT bd.material_id FROM parts bd
+                                            WHERE bd.id = v.stock_board_part_id)))`,
+        ]);
+      };
+
       /** The spec statuses a customer increase raises the quoted breaks of. */
       const statusScope = (h: Header) =>
         h.specStatus === "live"
@@ -451,7 +487,8 @@ export class PriceIncreaseRepo extends Context.Service<
             : sql`v.status IN ('live', 'approved')`;
 
       /** Every limit on the specs whose quantity breaks a customer increase raises. */
-      const specScope = (h: Header) => sql`(${statusScope(h)} AND ${specLimits(h)})`;
+      const specScope = (h: Header) =>
+        sql`(${statusScope(h)} AND ${specLimits(h)} AND NOT ${excluded(h)})`;
 
       const hasSpecLimits = (h: Header) =>
         h.styleNo !== null ||
@@ -465,9 +502,27 @@ export class PriceIncreaseRepo extends Context.Service<
        * one (as before). With any, only those whose part's spec passes them: a pending-only
        * increase raises no list (pending specs have never been ordered), a live-only one those
        * of specs whose version on sale is live, and a list for a part with no spec is left
-       * alone.
+       * alone. A list for an item or material left out is never raised.
        */
-      const bandScope = (h: Header) =>
+      const bandScope = (h: Header) => sql`(${bandLimits(h)} AND NOT ${bandExcluded(h)})`;
+
+      const bandExcluded = (h: Header) =>
+        h.excludeItems.length === 0 && h.excludeGrades.length === 0
+          ? sql`false`
+          : sql`EXISTS (
+              SELECT 1 FROM parts xp
+              LEFT JOIN spec_versions v ON v.id = xp.spec_version_id
+              LEFT JOIN specs s ON s.id = v.spec_id
+              LEFT JOIN materials xm ON xm.id = xp.material_id
+              WHERE xp.id = cp.part_id
+                AND (${excluded(h)}
+                     OR ${
+                       h.excludeGrades.length === 0
+                         ? sql`false`
+                         : sql`xm.grade IN ${sql.in(h.excludeGrades)}`
+                     }))`;
+
+      const bandLimits = (h: Header) =>
         !hasSpecLimits(h)
           ? sql`true`
           : h.specStatus === "pending"
@@ -556,6 +611,11 @@ export class PriceIncreaseRepo extends Context.Service<
         const styleNo = supplier ? null : input.styleNo?.trim().toUpperCase() || null;
         const includeProspects = supplier ? false : (input.includeProspects ?? false);
 
+        const listed = (values: ReadonlyArray<string> | undefined) =>
+          supplier ? [] : [...new Set((values ?? []).map((v) => v.trim()).filter((v) => v !== ""))];
+        const excludeItems = listed(input.excludeItems?.map((v) => v.toUpperCase()));
+        const excludeGrades = listed(input.excludeGrades);
+
         const createdBy = yield* actorId;
         const id = yield* transaction(
           Effect.gen(function* () {
@@ -579,6 +639,26 @@ export class PriceIncreaseRepo extends Context.Service<
               );
               if (style[0]!.n === 0) {
                 return yield* new UnknownReference({ field: "styleNo", value: styleNo });
+              }
+            }
+            if (excludeItems.length > 0) {
+              const found = yield* decodeCodes(
+                sql`SELECT item_no AS code FROM specs WHERE item_no IN ${sql.in(excludeItems)}`,
+              );
+              const known = new Set(found.map((r) => r.code));
+              const unknown = excludeItems.find((i) => !known.has(i));
+              if (unknown !== undefined) {
+                return yield* new UnknownReference({ field: "excludeItems", value: unknown });
+              }
+            }
+            if (excludeGrades.length > 0) {
+              const found = yield* decodeCodes(
+                sql`SELECT DISTINCT grade AS code FROM materials WHERE grade IN ${sql.in(excludeGrades)}`,
+              );
+              const known = new Set(found.map((r) => r.code));
+              const unknown = excludeGrades.find((g) => !known.has(g));
+              if (unknown !== undefined) {
+                return yield* new UnknownReference({ field: "excludeGrades", value: unknown });
               }
             }
             if (Arr.isReadonlyArrayNonEmpty(codes)) {
@@ -614,6 +694,8 @@ export class PriceIncreaseRepo extends Context.Service<
               stocked_only: supplier ? false : (input.stockedOnly ?? false),
               raised_before: supplier ? null : (input.raisedBefore ?? null),
               include_prospects: includeProspects,
+              exclude_items: excludeItems,
+              exclude_grades: excludeGrades,
             };
             let id: number;
             if (input.id !== undefined) {
@@ -776,7 +858,7 @@ export class PriceIncreaseRepo extends Context.Service<
           if (h.kind !== "supplier" || h.recordOnly) return none;
           let before: unknown;
           let after: unknown;
-          if (h.status === "applied") {
+          if (h.status === "applied" && !h.bookPending) {
             const [row] = yield* decodeBodies(sql`
               SELECT hist.body AS "before", ch.new_body AS "after"
               FROM price_increase_changes ch
@@ -823,8 +905,9 @@ export class PriceIncreaseRepo extends Context.Service<
         if (!header) return yield* new NotFound({ entity: "PriceIncrease", key: String(id) });
         const fx = yield* fxUSDCAD;
         // With limits, only the goods of the items they let through bring anything in.
-        const goods = hasSpecLimits(header)
-          ? sql`
+        const goods =
+          hasSpecLimits(header) || header.excludeItems.length + header.excludeGrades.length > 0
+            ? sql`
               SELECT coalesce(sum(l.goods_value), 0) AS goods
               FROM invoice_lines l
               JOIN parts p ON p.id = l.part_id
@@ -833,7 +916,7 @@ export class PriceIncreaseRepo extends Context.Service<
               ${joinVersion(header)}
               WHERE l.invoice_id = i.id AND NOT l.is_charge
                 AND NOT s.archived AND ${specScope(header)}`
-          : sql`SELECT i.goods_total AS goods`;
+            : sql`SELECT i.goods_total AS goods`;
         const base =
           header.kind === "supplier"
             ? []
@@ -898,7 +981,8 @@ export class PriceIncreaseRepo extends Context.Service<
 
       // -- Apply ------------------------------------------------------------------------
 
-      const applySupplier = (h: Header, by: string) =>
+      /** Raises the increase's book, keeping what it replaces. */
+      const applySupplier = (h: Header, by: string | null) =>
         Effect.gen(function* () {
           if (h.recordOnly) return;
           if (!differs(h.defaultPct, 0)) {
@@ -1073,10 +1157,17 @@ export class PriceIncreaseRepo extends Context.Service<
             const h = yield* lockHeader(id);
             if (h.status !== "draft")
               return yield* stateError(h, "The increase is already applied");
-            if (h.kind === "supplier") yield* applySupplier(h, by);
-            else yield* applyCustomer(h, by);
+            // A supplier's prices start on their date: until then only the approval is kept.
+            const waits =
+              h.kind === "supplier" && !h.recordOnly && h.effectiveDate > businessDate();
+            if (waits && !differs(h.defaultPct, 0)) {
+              return yield* new ValidationFailed({ message: "Enter the increase %" });
+            }
+            if (h.kind === "customer") yield* applyCustomer(h, by);
+            else if (!waits) yield* applySupplier(h, by);
             yield* sql`
-              UPDATE price_increases SET status = 'applied', applied_at = now(), applied_by = ${by}
+              UPDATE price_increases SET status = 'applied', applied_at = now(), applied_by = ${by},
+                                         book_pending = ${waits}
               WHERE id = ${id}
             `.pipe(Effect.orDie);
           }),
@@ -1084,11 +1175,33 @@ export class PriceIncreaseRepo extends Context.Service<
         return yield* byId(id);
       });
 
+      const applyDue = Effect.fn("PriceIncreaseRepo.applyDue")(function* (day: string) {
+        return yield* transaction(
+          Effect.gen(function* () {
+            const due = yield* decodeHeaders(sql`
+              SELECT ${sql.literal(headerColumns)} FROM price_increases
+              WHERE book_pending AND effective_date <= ${day}::date
+              ORDER BY effective_date, id FOR UPDATE
+            `);
+            for (const h of due) {
+              const [by] = yield* decodeActors(
+                sql`SELECT applied_by AS actor FROM price_increases WHERE id = ${h.id}`,
+              );
+              yield* applySupplier(h, by?.actor ?? null).pipe(Effect.orDie);
+              yield* sql`UPDATE price_increases SET book_pending = false WHERE id = ${h.id}`.pipe(
+                Effect.orDie,
+              );
+            }
+            return due.length;
+          }),
+        );
+      });
+
       // -- Undo -------------------------------------------------------------------------
 
       const undoSupplier = (h: Header, by: string) =>
         Effect.gen(function* () {
-          if (h.recordOnly) return;
+          if (h.recordOnly || h.bookPending) return;
           const [change] = yield* decodeBookChanges(sql`
             SELECT ch.book_code AS "bookCode", ch.book_history_id AS "bookHistoryId",
                    (b.body = ch.new_body AND b.effective_date = ${h.effectiveDate}::date) AS unchanged,
@@ -1212,7 +1325,8 @@ export class PriceIncreaseRepo extends Context.Service<
               Effect.orDie,
             );
             yield* sql`
-              UPDATE price_increases SET status = 'draft', applied_at = NULL, applied_by = NULL
+              UPDATE price_increases SET status = 'draft', applied_at = NULL, applied_by = NULL,
+                                         book_pending = false
               WHERE id = ${id}
             `.pipe(Effect.orDie);
           }),
@@ -1370,7 +1484,16 @@ export class PriceIncreaseRepo extends Context.Service<
         return letters.filter((letter) => letter.items.length > 0);
       });
 
-      return PriceIncreaseRepo.of({ list, save, remove, impact, apply, undo, letters });
+      return PriceIncreaseRepo.of({
+        list,
+        save,
+        remove,
+        impact,
+        apply,
+        undo,
+        applyDue,
+        letters,
+      });
     }),
   );
 }

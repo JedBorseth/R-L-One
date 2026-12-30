@@ -237,6 +237,31 @@ editor.
 - **Saving.** `enterSalesOrder` and `addSalesOrderLines` save everything or nothing;
   `OrderLineRefused` names the line at fault. The saved page links to the acknowledgement.
 
+### A ship-to per line
+
+A line goes where its order goes unless it has a ship-to of its own (`own_ship_to` and
+`delivery_address_id` on `sales_order_lines`; null there is the account's own address). Everything
+that asks where a line goes reads it through `LINE_SHIP_TO` (`shared/lineShipTo.ts`), never from the
+order: delivery requirements, drafts, BOLs, trips, the delivery board and schedule, job sheets. A
+BOL goes to one place, so lines for different places are refused on one BOL.
+
+- A new line is priced as delivered to its own ship-to, with that address's deliver-to list.
+  Changing the ship-to of a saved line does not re-price it, as for an order's address.
+- Naming the order's own address is the same as naming none: the line follows the order.
+- Moving the order moves only the lines that follow it. Moving a BOL's orders to its address
+  (`moveOrdersToAddress`) moves a line with its own ship-to by itself.
+- Changing the order's customer clears the lines' own ship-tos: they are the old customer's.
+- The acknowledgement prints a line's own ship-to under it, and changing it marks the
+  acknowledgement changed since sent.
+
+### Repeating an order
+
+"Repeat order" on an order opens order entry (`/orders/new?repeat=…&lines=1,3`) with the ticked
+lines' items, quantities, order types, descriptions and ship-tos. Nothing is saved until the order
+is entered, and it goes through `enterSalesOrder` like any other, so prices, minimums, versions and
+credit are checked as they are today. The old price, PO, instructions, charges and call-offs are not
+copied. A line whose item has no approved or live version is left out and named.
+
 ## Customer POs
 
 Some customers want their PO on every order (`customers.po_required`). RL One warns, and does not

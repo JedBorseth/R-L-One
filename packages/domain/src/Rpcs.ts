@@ -2,6 +2,7 @@ import { AccessRpcs } from "./Access.ts";
 import { AttachmentRpcs } from "./Attachment.ts";
 import { BoardDecisionRpcs } from "./BoardDecision.ts";
 import { BoardLotRpcs } from "./BoardLot.ts";
+import { BoardSupplierRuleRpcs } from "./BoardSupplierRules.ts";
 import { BriefRpcs } from "./Brief.ts";
 import { CallOffRpcs } from "./CallOff.ts";
 import { ChangeHistoryRpcs } from "./ChangeHistory.ts";
@@ -43,6 +44,7 @@ import { PurchasingRpcs } from "./Purchasing.ts";
 import { QueueRpcs } from "./Queues.ts";
 import { QuickBooksRpcs } from "./QuickBooks.ts";
 import { QuoteRpcs } from "./Quote.ts";
+import { QuoteRequestRpcs } from "./QuoteRequest.ts";
 import { RecordTabsRpcs } from "./RecordTabs.ts";
 import { ReferenceRpcs } from "./Reference.ts";
 import { RollStockRpcs } from "./RollStock.ts";
@@ -113,6 +115,7 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   InvoiceRpcs,
   CompanyRpcs,
   QuoteRpcs,
+  QuoteRequestRpcs,
   ToolingRpcs,
   SummaryRpcs,
   StatusLinkRpcs,
@@ -147,4 +150,5 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   QuickBooksRpcs,
   ItemFlagRpcs,
   SheetSizeRpcs,
+  BoardSupplierRuleRpcs,
 );

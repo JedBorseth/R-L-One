@@ -3,18 +3,26 @@ import type { UseNavigateResult } from "@tanstack/react-router";
 import {
   BoxesIcon,
   CalculatorIcon,
+  ClipboardListIcon,
   ContactIcon,
   DiamondIcon,
   FactoryIcon,
   FileCheckIcon,
+  FlaskConicalIcon,
+  InboxIcon,
   type LucideIcon,
+  MessageSquareQuoteIcon,
+  MessageSquareWarningIcon,
   PackageCheckIcon,
   PackageOpenIcon,
   ReceiptTextIcon,
+  RouteIcon,
   RulerIcon,
   ScissorsIcon,
   SendIcon,
   ShoppingCartIcon,
+  TruckIcon,
+  Undo2Icon,
   UsersIcon,
   WarehouseIcon,
 } from "lucide-react";
@@ -138,5 +146,66 @@ export const recordKinds: { readonly [Kind in SearchKind]: RecordKind } = {
     icon: DiamondIcon,
     open: (navigate, { number }) =>
       navigate({ to: "/tooling/plates", search: { q: number, retired: true } }),
+  },
+  // A delivery trip is opened on its day of the trips board, which looks the day up.
+  trip: {
+    heading: "Trips",
+    icon: RouteIcon,
+    statusKind: "trip",
+    open: (navigate, { key }) => navigate({ to: "/trips", search: { trip: Number(key) } }),
+  },
+  collection_trip: {
+    heading: "Collection trips",
+    icon: TruckIcon,
+    statusKind: "trip",
+    open: (navigate, { key }) =>
+      navigate({ to: "/trips/collections/$tripNo", params: { tripNo: key } }),
+  },
+  customer_return: {
+    heading: "Customer returns",
+    icon: Undo2Icon,
+    open: (navigate, { key }) => navigate({ to: "/returns/$returnNo", params: { returnNo: key } }),
+  },
+  // A supplier return's own page is its returns note, which links to the receipt.
+  supplier_return: {
+    heading: "Supplier returns",
+    icon: Undo2Icon,
+    open: (navigate, { key }) =>
+      navigate({ to: "/supplier-returns/$returnId/print", params: { returnId: key } }),
+  },
+  // A sample's number is its item's, whose page lists its samples.
+  sample: {
+    heading: "Samples",
+    icon: FlaskConicalIcon,
+    open: (navigate, { number }) => navigate({ to: "/specs/$specNo", params: { specNo: number } }),
+  },
+  customer_request: {
+    heading: "Customer requests",
+    icon: InboxIcon,
+    statusKind: "customerRequest",
+    open: (navigate, { key }) => navigate({ to: "/customer-requests/$id", params: { id: key } }),
+  },
+  quote_request: {
+    heading: "Quote requests",
+    icon: ClipboardListIcon,
+    statusKind: "quoteRequest",
+    open: (navigate, { key }) =>
+      navigate({ to: "/quote-requests/$requestNo", params: { requestNo: key } }),
+  },
+  supplier_request: {
+    heading: "Supplier quote requests",
+    icon: MessageSquareQuoteIcon,
+    open: (navigate, { key }) =>
+      navigate({
+        to: "/purchasing/supplier-requests/$requestNo",
+        params: { requestNo: key },
+      }),
+  },
+  complaint: {
+    heading: "Complaints",
+    icon: MessageSquareWarningIcon,
+    statusKind: "complaint",
+    open: (navigate, { key }) =>
+      navigate({ to: "/complaints/$complaintNo", params: { complaintNo: key } }),
   },
 };

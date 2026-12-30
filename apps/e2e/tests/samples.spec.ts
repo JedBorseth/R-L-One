@@ -272,7 +272,7 @@ test("makes a requested sample on a job of its own, and nothing goes into stock"
     code: operator,
     description: `ZZ Operator ${code}`,
   });
-  const { specNo } = await newSpec(request);
+  const { specNo, code: customer } = await newSpec(request);
   await rpc(request, "createSpecSample", {
     specNo,
     quantity: 4,
@@ -331,4 +331,28 @@ test("makes a requested sample on a job of its own, and nothing goes into stock"
   await expect(row).toContainText("Made");
   await expect(row).toContainText("4 of 4 made");
   await expect(row).toContainText("Pending");
+
+  // Sent from the customer's own Samples tab, to an address staff can change first.
+  await page.goto(`/customers/${customer}?tab=samples`);
+  await row.getByRole("button", { name: /^Mark sample 1 .* as sent$/ }).click();
+  const send = page.getByRole("dialog", { name: "Mark sample as sent" });
+  await expect(send.getByRole("textbox", { name: "Ship to" })).toHaveValue(
+    new RegExp(`ZZ Samples ${customer}`),
+  );
+  await send.getByRole("textbox", { name: "Ship to" }).fill("ZZ Buyer\n1 ZZ Road\nZZ Town BC");
+  await send.getByRole("textbox", { name: "Sent by" }).fill("ZZ Courier");
+  await send.getByRole("textbox", { name: "Tracking no." }).fill("ZZ-TRACK-1");
+  await send.getByRole("button", { name: "Mark as sent" }).click();
+  await expect(send).toBeHidden();
+  await expect(row.getByRole("button", { name: /^Mark sample 1/ })).toHaveCount(0);
+
+  // The slip that goes in the parcel.
+  await row.getByRole("link", { name: /^Packing slip for sample 1/ }).click();
+  await expect(page).toHaveURL(/\/samples\/\d+\/packing-slip$/);
+  const slip = squashed((await downloadPdf(page)).text);
+  expect(slip).toContain(squashed("ZZ Buyer 1 ZZ Road ZZ Town BC"));
+  expect(slip).toContain(squashed("ZZ Courier"));
+  expect(slip).toContain("ZZ-TRACK-1");
+  expect(slip).toContain(squashed(`Sample 1 of item ${specNo}`));
+  expect(slip).toContain(`REF-${customer}`);
 });

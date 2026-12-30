@@ -60,12 +60,14 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { copyFilesSql } from "../attachments/drawingSql.ts";
 import { containsPattern, containsSized, customerMatches } from "../customers/sqlHelpers.ts";
 import { pageOf } from "../estimating/sqlSupport.ts";
 import { MAIL_FROM, Mailer, type MailResult } from "../mail/Mailer.ts";
 import { TaskNotices } from "../notifications/TaskNotices.ts";
 import { IMPORT_USER } from "../quote-import/importUser.ts";
 import type { OldQuoteShape } from "../quote-import/OldQuote.ts";
+import { requestForQuote } from "../quote-requests/QuoteRequestRepo.ts";
 import { customerIncreasesSince } from "../sales/lastOrder.ts";
 import {
   AiRowFields,
@@ -215,6 +217,7 @@ const QuoteRowSchema = Schema.Struct({
   internalNotes: Schema.String,
   notesDoc: Schema.Unknown,
   specId: Schema.NullOr(Schema.Int),
+  quoteRequestNo: Schema.NullOr(Schema.Int),
   newDieNeeded: Schema.Boolean,
   newPlateNeeded: Schema.Boolean,
   newPlateColours: Schema.Array(Schema.String),
@@ -455,7 +458,7 @@ const QUOTE_SELECT = `
   q.price_overrides AS "priceOverrides", q.fx_usdcad::float8 AS "fxUSDCAD",
   q.usd_sell::float8 AS "usdSell", q.customer_notes AS "customerNotes",
   q.internal_notes AS "internalNotes", q.notes_doc AS "notesDoc", q.spec_id AS "specId",
-  q.new_die_needed AS "newDieNeeded", q.new_plate_needed AS "newPlateNeeded",
+  q.quote_request_id AS "quoteRequestNo", q.new_die_needed AS "newDieNeeded", q.new_plate_needed AS "newPlateNeeded",
   q.new_plate_colours AS "newPlateColours",
   ap.rep_code AS "authorRepCode", coalesce(ar.attributes->>'phone', '') AS "authorPhone",
   q.updated_by AS "updatedBy", q.family_id AS "familyId",
@@ -1124,6 +1127,7 @@ export class QuoteRepo extends Context.Service<
                 dueOn: followUp.dueOn,
               }
             : null,
+          quoteRequestNo: row!.quoteRequestNo,
           canApprove: summary.needsApproval && actsAsApprover(rules, user),
           pricedBy: row!.pricedBy,
           updatedBy: row!.updatedBy,
@@ -1765,6 +1769,8 @@ export class QuoteRepo extends Context.Service<
         readonly copyOf?: QuoteRow;
         /** The number an old quote already has, in place of the customer's next one. */
         readonly itemNo?: string;
+        /** The quote request it answers. */
+        readonly requestNo?: number | null;
       }) {
         const user = yield* CurrentUser;
         // The quote's key, past any number a quote from before item numbers holds.
@@ -1793,6 +1799,7 @@ export class QuoteRepo extends Context.Service<
             ...(fields.copy === undefined ? {} : copyColumns(fields.copy)),
             ...aiInsertColumns(fields.aiConversion),
             ...(fields.copyOf === undefined ? {} : uncheckedAiOf(fields.copyOf)),
+            quote_request_id: fields.requestNo ?? fields.requoteOf?.quoteRequestNo ?? null,
             created_by: user.id,
             updated_by: user.id,
           })}
@@ -1937,16 +1944,34 @@ export class QuoteRepo extends Context.Service<
       const create = Effect.fn("QuoteRepo.create")(function* (input: CreateQuoteInput) {
         const quoteNo = yield* transaction(
           Effect.gen(function* () {
-            const customerCode = input.customerCode ?? null;
-            const contactId = input.contactId ?? null;
+            const request =
+              input.requestNo === undefined
+                ? null
+                : yield* requestForQuote(input.requestNo).pipe(
+                    Effect.provideService(SqlClient.SqlClient, sql),
+                  );
+            const customerCode =
+              input.customerCode === undefined
+                ? (request?.customerCode ?? null)
+                : input.customerCode;
+            const contactId =
+              input.contactId === undefined
+                ? // Its contact is its own customer's, not another's picked here.
+                  customerCode === request?.customerCode
+                  ? (request?.contactId ?? null)
+                  : null
+                : input.contactId;
             yield* checkParty(customerCode, contactId);
             const { ctx } = yield* setup.context();
             const created = yield* insertQuote({
               quoteType: input.quoteType,
               customerCode,
               contactId,
-              title: input.title ?? "",
+              title: input.title ?? request?.title ?? "",
               validDays: ctx.settings.defaultValidDays,
+              ...(request === null
+                ? {}
+                : { internalNotes: request.internalNotes, requestNo: input.requestNo }),
               copy: {
                 ...(input.yourRef === undefined ? {} : { yourRef: input.yourRef }),
                 // A quote read from an old file keeps what was offered: no charge it never named.
@@ -1970,6 +1995,16 @@ export class QuoteRepo extends Context.Service<
                   })()
                 : input.inputs;
             yield* price(created.id, input.quoteType, raw, {}, ctx, setupRates(ctx.settings));
+            if (input.requestNo !== undefined) {
+              // What was sent with the request comes too: drawings, samples, their email.
+              yield* sql
+                .unsafe(copyFilesSql("quote_id", "int", "a.quote_request_id = $3::int"), [
+                  created.id,
+                  null,
+                  input.requestNo,
+                ])
+                .pipe(Effect.orDie);
+            }
             yield* event(created.id, "created");
             return created.quoteNo;
           }),

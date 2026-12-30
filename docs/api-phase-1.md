@@ -83,17 +83,18 @@ Old programs: `SLPm010`, `PCKm006`, `PCKm008`, `SLPm011`, `PCKm015`, `PCKt001na`
 | RPC | What |
 | --- | --- |
 | `listCustomers` | Search by code/name/postcode; filter by account type (customer/prospect), rep, inactive. |
-| `pageCustomers`, `customerListSummary` | The customer list a page at a time with no cap: search, account types, pipeline stages, reps, credit statuses and active or inactive on the server, sorted by any of its columns, the last contact and next follow-up among them ([paging](#paged-lists)). `customerListSummary` gives the list's headline numbers over every account. |
+| `pageCustomers`, `customerListSummary` | The customer list a page at a time with no cap: search, account types, pipeline stages, reps, credit statuses, area, classification, market and sector codes, and active or inactive on the server, sorted by any of its columns, the last contact and next follow-up among them ([paging](#paged-lists)). `customerListSummary` gives the list's headline numbers over every account. |
 | `getCustomer` | Full account: address (with city, region, country), codes, credit, tax, delivery restrictions, home or export, cash account and apply delivery charge, whether it is emailed proof of delivery (`emailProofOfDelivery`, off by default), notes, the account-opening checks, and the last contact, quote and order dates (derived, never typed). |
 | `createCustomer`, `updateCustomer` | Create (code must be free) and patch an account, including its pipeline stage (`pipelineStage`, cleared by `convertProspect`), the two to five letters its item and quote numbers start with (unique, not XXX). Creating can also open the default ship-to (`shipTo`) and the buyer as its first contact (`buyer`), all in one transaction. A change of rep can give the new rep the account's open quote follow-ups and the old rep's other open tasks on it (`moveFollowUps`). |
 | `suggestItemPrefix` | The letters the customer's next item or quote takes: its own, else those its account code starts with, else free ones suggested from its name. |
 | `renameCustomer` | Change an account code; every record that names it follows. |
+| `previewCustomerMerge`, `mergeCustomers` | Merge a duplicate account into the one that stays (`setup.edit`): its orders, quotes, items, invoices, contacts, addresses, CRM records and the rest move in one transaction, and the duplicate stays on file, inactive, with `mergedInto`. The preview counts what would move and lists why it can't be done; a merge refuses (`InvalidState`) across currencies, into a prospect, off stop, or with the house account. |
 | `convertProspect` | Turn a prospect into a customer account, optionally under a new code. Refuses while the new customer form or credit application is not recorded unless staff override it, and records who converted it and whether they overrode. |
 | `recordOnboardingCheck` | Record (or clear) when the new customer form or credit application came in; who recorded it is stamped. |
 | `listContacts`, `createContact`, `updateContact`, `deleteContact` | Contacts (surrogate ids, so renames are edits). |
 | `listDeliveryAddresses`, `createDeliveryAddress`, `updateDeliveryAddress` | Numbered delivery addresses, each with its own phone, contact name and contact email, restrictions, delivery code, zone and an optional tax code (overrides the account's for goods sent there). With no country given, the address takes its province's or state's (a US state is in the US); a state given with the other country is `ValidationFailed`. |
 | `listCustomerActivities`, `logCustomerActivity` | The contact log: one row per call or visit (contact, outcome, notes, who logged it); logging can raise a follow-up task. |
-| `listCrmTasks`, `createCrmTask`, `updateCrmTask`, `completeCrmTask`, `deleteCrmTask` | Follow-up tasks per account or spec, assigned to a member of staff by work email (default: whoever raises it); completing can raise the next task. "My CRM" is `listCrmTasks` by assignee, with `listSpecs` by creator for the person's unapproved items. Completing a task about a spec can set the spec live or dead (with a lost reason; needs `estimating.edit`) in the same transaction, and completing a quote's follow-up can mark the quote lost (`quoteStatus`, the same permission). |
+| `listCrmTasks`, `createCrmTask`, `updateCrmTask`, `completeCrmTask`, `deleteCrmTask` | Follow-up tasks per account or spec, assigned to a member of staff by work email (default: whoever raises it); completing can raise the next task. "My CRM" is `listCrmTasks` by assignee (or one task by `id`, open or completed), with `listSpecs` by creator for the person's unapproved items. Completing a task about a spec can set the spec live or dead (with a lost reason; needs `estimating.edit`) in the same transaction, and completing a quote's follow-up can mark the quote lost (`quoteStatus`, the same permission). |
 | `pageCrmTasks` | `listCrmTasks` a page at a time with no cap ([paging](#paged-lists)). |
 
 ### Suppliers: `SupplierRpcs`
@@ -133,7 +134,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | --- | --- |
 | `listSpecs` | Catalogue by customer, status, text, creator; the approval queue is `status: unapproved`. |
 | `pageSpecs` | The catalogue a page at a time with no cap: search (also by customer), statuses, archived, with stock, AI not checked and imported items with no original quote on the server ([paging](#paged-lists)). |
-| `searchSpecsBySize` | Specs within a tolerance of L x W x D, any customer. |
+| `searchSpecsBySize` | Specs within a tolerance of L x W x D, any customer; optionally one customer's, or one style's (`styleNo`). |
 | `pageSpecsBySize` | `searchSpecsBySize` a page at a time with no cap ([paging](#paged-lists)). |
 | `searchQuotesBySize` | Quotes not yet made into items within a tolerance of L x W x D, any customer, closest first; a requoted quote shows as its newest version. No prices. |
 | `pageQuotesBySize` | `searchQuotesBySize` a page at a time with no cap ([paging](#paged-lists)). |
@@ -149,6 +150,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `setSpecPalletPrice` | What each pallet costs the customer (0 for free, null for no pallet charge), in place at any status; orders already entered keep theirs. |
 | `getSpecCosting`, `costSpec` | Cost a spec on the box quote engine: the inputs saved or worked out from its design, and applying them writes the blank, scores and each break's cost and price. Its own group, `SpecCostingRpcs`. |
 | `setSpecRoute`, `setSpecCharges` | Replace the process route / additional charges of a version. Charges, like breaks, in place at any status with `prices.edit`. |
+| `setSpecCustoms` | Set the item's tariff (HS) code and country of origin, for the commercial invoice of a cross-border shipment (on the spec, every version). |
 | `setSpecPotentialValue` | Set or clear the spec's estimated value a year (on the spec, every version). Sales may (`sales.edit`) as well as whoever sets prices. |
 | `markSpecAiReviewed` | Mark an item converted by AI as checked against its file; until then no version is approved (docs/departures.md, "AI-converted items and quotes"). |
 | `setSpecStatus` | Pending, unapproved, approved, live, dead (+ lost reason) with allowed transitions; an ordered version cannot go back to pending or unapproved. Approving with `transferStock` brings the free stock of the version before it across. |
@@ -158,6 +160,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `listSpecEvents` | A spec's history of copies, moves, archiving and restoring. |
 | `setToolLocation` | Where a cutting die or print plate is kept, by its reference on the spec, in the tooling register; shown on every spec using it and printed on the job sheet. Any spec status. |
 | `listSpecSamples`, `createSpecSample`, `updateSpecSample`, `makeSpecSample`, `replySpecSample` | Sample requests (changed until the customer replies), the job that makes one (raised once, for an item at any status) and replies. |
+| `sendSpecSample`, `getSamplePackingSlip` | When a sample went to the customer, how, its tracking number and where to (null `sentOn` takes it back; refused while its job is still making it); what its packing slip prints. |
 | `pageSpecSamples` | `listSpecSamples` a page at a time with no cap ([paging](#paged-lists)). |
 | `listSpecDocuments`, `addSpecDocument`, `updateSpecDocument`, `removeSpecDocument` | The spec's documents (`PCKt001g`): a reference, a link to where it is kept and notes; those marked "remind on job sheet" are listed on the job sheet. |
 | `listCustomerPrices`, `setCustomerPriceBands`, `listCustomerPriceHistory` | Per-customer price bands for a part, with a reasoned history. A list can name one of the customer's delivery addresses: a deliver-to price (`PCKt001dd`), which orders delivered there use before the default list. |
@@ -173,7 +176,7 @@ Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKp033`, `PCKt030`
 | RPC | What |
 | --- | --- |
 | `listSalesOrders` | Orders by customer, status, date, or open orders whose acknowledgement was never sent or changed since; each with where its acknowledgement stands. |
-| `pageSalesOrders` | The order book a page at a time with no cap: `listSalesOrders`' filters plus a search (order, customer PO, customer), statuses, acknowledgement states and price flags (an open line at a typed price, an order on a price hold), sorted by date, number, customer or PO ([paging](#paged-lists)). |
+| `pageSalesOrders` | The order book a page at a time with no cap: `listSalesOrders`' filters plus a search (order, customer PO of the order or of a line, customer), statuses, acknowledgement states and price flags (an open line at a typed price, an order on a price hold), sorted by date, number, customer or PO ([paging](#paged-lists)). |
 | `listOrderLines` | Lines across orders: by customer, part/spec, outstanding only, due or entry dates, converted quotes only. Covers orders by customer / by date, order history by spec, outstanding orders. |
 | `pageOrderLines` | `listOrderLines` a page at a time with no cap ([paging](#paged-lists)). |
 | `getSalesOrder` | Header, lines (with despatched quantity, works order and the delivery trip an open line is planned on, `plannedTrip`), charges, its price hold and its invoices not issued yet. |
@@ -217,7 +220,8 @@ token rules.
 | `createStatusLink` | A new link for an order (not cancelled) or a customer, with an optional last day, and for a customer's link whether it takes quote and order requests; returns the token once. |
 | `revokeStatusLink` | Turn a link off for good. |
 | `replaceStatusLink` | For a lost link: revoke it and make a new one with the same scope and last day, in one step; returns the new token once. |
-| `getOrderStatus` | Customers, no sign-in: the token's order (or the customer's open orders) with each line's description, quantity ordered and shipped, progress, ETA, call-offs and shipment dates, and whether the page takes requests. No prices, costs, notes or names. |
+| `getOrderStatus` | Customers, no sign-in: the token's order (or the customer's open orders) with each line's description, the customer's part number, quantity ordered and shipped, progress, ETA, call-offs and shipments (BOL number, date, and once our driver delivered it the day and who signed), and whether the page takes requests. No prices, costs, notes or staff names. |
+| `getOrderStatusProof` | Customers, no sign-in: the customer's copy of a signed delivery (a JPEG without the photo or the driver's note) for a BOL on the token's orders. |
 | `countOrderStatusView` | Customers, no sign-in: the browser shows the page, so count one view of the link (how often and when it was last opened). |
 
 ### Customer quote and order requests: `PortalRequestRpcs`, `CustomerRequestRpcs`
@@ -298,6 +302,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `pageBookings` | `listBookings` a page at a time with no cap ([paging](#paged-lists)). |
 | `issueMaterial`, `reverseMaterialIssue` | Issue board to a job from its stock as a whole (the job's own sheets first, then free ones oldest PO first; one issue row per lot it came off, each with its PO), from one PO lot (`fromPoRef`, as on the load tag) or from one named pallet; or return an issue to the lot (and PO) it came from. |
 | `completeOperation`, `completeWorksOrder`, `reopenWorksOrder`, `cancelWorksOrder` | Close out operations and jobs, and reopen a complete job. |
+| `splitWorksOrder`, `mergeWorksOrders`, `mergeableJobs` | Split a job nothing was done on, part of its quantity going onto a new job for the same order line (or for stock); merge such jobs of one line, or of stock, into one; and the jobs one can be merged with. |
 | `holdWorksOrder`, `releaseWorksOrder` | Put an open job on hold with a reason, so no timer is started or resumed on it, and take it off again. Its plan stays, and the office can still book it. |
 
 ### Production plan: `ProductionPlanRpcs`
@@ -331,7 +336,7 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `unlockPurchaseOrder` | Unlock Printed PO (`PCKs016`): clears the lock so the PO can be changed and printed again; the last unlock is kept. |
 | `listStaleBoardOrderLines`, `cancelPurchaseOrderLines` | Delete Board Orders (`PCKs003`): open board lines with nothing received, ordered before a date, for no live job or sales order, narrowed by a customer code range; then cancelled together, all or none, by the rules of `cancelPurchaseOrderLine`. |
 | `pageStaleBoardOrderLines` | `listStaleBoardOrderLines` a page at a time with no cap ([paging](#paged-lists)). |
-| `listSupplierRequests`, `getSupplierRequest`, `createSupplierRequest`, `updateSupplierRequest`, `recordSupplierRequestSent`, `recordSupplierRequestReply`, `cancelSupplierRequest` | Supplier quote requests (`SupplierRequestRpcs`; `PCKt001dq`, `PCKp023`): a supplier, a kit list of up to twenty items (`PCKt001dk`), each an item or a description with up to eight quantities, and a reply-by date; printed from the browser and marked sent (how and to whom), then the supplier's price per quantity entered (needs `costs.view`). Changeable while a draft. |
+| `listSupplierRequests`, `getSupplierRequest`, `createSupplierRequest`, `updateSupplierRequest`, `recordSupplierRequestSent`, `recordSupplierRequestReply`, `cancelSupplierRequest` | Supplier quote requests (`SupplierRequestRpcs`; `PCKt001dq`, `PCKp023`): a supplier, a kit list of up to twenty items (`PCKt001dk`), each an item or a description with up to eight quantities, and a reply-by date; printed from the browser and marked sent (how and to whom), then the supplier's price per quantity entered (needs `costs.view`). Changeable while a draft. `quoteNo` is the quote the prices are for. Needs `purchasing.edit` or `estimating.edit`. |
 | `pageSupplierRequests` | `listSupplierRequests` a page at a time with no cap ([paging](#paged-lists)). |
 | `listPurchasableParts` | Bought-in, receive-to-stock parts a supplier can be sent a stocked-product PO for, with the price on file. |
 | `listSupplierPartPrices`, `upsertSupplierPartPrice`, `deleteSupplierPartPrice` | A supplier's price, unit, pack size and reference per bought-in product. |
@@ -404,6 +409,7 @@ does for sales invoices. Every invoice RPC needs `costs.view` too.
 | `removePurchaseInvoiceLine` | Clear a receipt or charge from an entered invoice; the last line takes the invoice with it. |
 | `listPurchaseInvoices`, `getPurchaseInvoice` | Invoices by supplier, status, date, number and the PO or PO line they bill (`PCKt008a`); one with its lines and each line's variance from the PO price. |
 | `pagePurchaseInvoices` | `listPurchaseInvoices` a page at a time with no cap ([paging](#paged-lists)). |
+| `exportPurchaseInvoiceLines` | The same filters, line by line with each invoice's values (GRN, PO, expense account, PO and invoiced value), oldest first: accounting's CSV file (`PCKt017`). At most 50,000 lines. |
 | `markPurchaseInvoicesPosted` | Accounting has keyed the invoices, with its reference: they no longer change. |
 
 `listPurchaseOrderLines` carries each line's supplier invoices, invoiced quantity and value,
@@ -633,7 +639,7 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | `setDespatchBlind` | Print the note blind (no RL Packaging name, logo or address) or not; also settable on `createDespatch`, which defaults to the delivery address's Always ship blind. |
 | `setDespatchDelivery` | Change a confirmed despatch's delivery method, window, freight terms, call-ahead, carrier and the carrier's PRO number, bill-to, freight class and declared value; `createDespatch` copies them from the customer ([transport.md](transport.md)). |
 | `setDespatchFreight` | Change or remove the freight line on a despatch whose invoice is still pending, or work it out again from the freight settings. `createDespatch` adds the freight the settings give unless it is given one (`freight`) or told none (null) ([transport.md](transport.md), "Freight"). |
-| `uploadProofOfDelivery`, `getProofOfDelivery` | Store the signed proof of delivery (PDF or photo, up to 5 MB, replacing any earlier one) and fetch it to view or download. |
+| `uploadProofOfDelivery`, `getProofOfDelivery` | Store the signed proof of delivery (PDF or photo, up to 5 MB, replacing any earlier one) and fetch it to view or download. With `forCustomer`, the copy that may go to the customer with the invoice: a driver's receipt as its customer's copy, else the scan. |
 | `getPastReceipt` | The signed receipt of a delivery record changed since (`DespatchDetail.pastDeliveries`). |
 | `resolveDeliveryProblem` | A delivery that went wrong needs no return or credit, with why; null opens it again ([transport.md](transport.md), "Deliveries with a problem"). `despatch.edit`, `orders.edit` or `invoices.issue`. |
 | `setReadyForPickup` | A BOL the customer picks up is packed and waiting, or not after all. The first tells the customer's rep, whoever entered its orders and its watchers; the customer is emailed nothing. |
@@ -655,7 +661,7 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | `invoiceableOrders` | The customer's open orders with something a manual invoice can still bill: lines with quantity left to invoice (ordered, less shipped, less billed ahead) and one-off charges not invoiced. |
 | `createManualInvoice` | An invoice with no despatch: free-text or part lines (price and cost defaulted from the part; a price per area, weight or pallet is saved per 1,000 pieces, refused without the part's size, weight or pallet quantity), optionally linked to one of the customer's orders, with haulier and note number. Lines can bill the order's lines ahead of despatch (up to what is left, `OverInvoiced`; invoice only) and its one-off charges, which then count as invoiced and are not billed again by a despatch. Not invoice-only, it also issues each part line's quantity from free pallets (oldest first or named); a void puts it back. |
 | `createCreditNote` | Credit lines of an invoice (never more than was invoiced), at the invoiced price or at a price of their own (an overcharge), with its own reference and PO. Return goods puts each credited part quantity back on a new pallet. |
-| `issueInvoices`, `markInvoicesPosted` | Move invoices along pending, issued (sent to the customer, however accounting sends it; optionally dated; given the accounting period it is issued in), posted (to accounting; optionally only those issued in the current period, the old system's 'Only Update Where Period Matches'). Issuing is refused while one is on a price hold, or lacks a PO its customer requires and no `withoutPoReason` is given. |
+| `issueInvoices`, `markInvoicesPosted` | Move invoices along pending, issued (sent to the customer, however accounting sends it; optionally dated; given the accounting period it is issued in), posted (to accounting; optionally only those issued in the current period, the old system's 'Only Update Where Period Matches'). Issuing is refused while one is on a price hold, lacks a PO its customer requires and no `withoutPoReason` is given, or has a customer who requires a signed BOL and none on file for the shipment. |
 | `setInvoicePriceHold` | Put a pending invoice on hold for a price dispute, with a reason, or clear it. |
 | `getCompanySettings`, `updateCompanySettings` | RL Packaging's name, address, contact details, tax registrations and payment instructions, printed on invoices and despatch notes (Setup > Company), and the morning numbers' revenue-per-labour-hour target (null without `prices.view`). A field left out of an update is kept. |
 | `voidInvoice` | Void a pending manual invoice, or a credit note not posted yet. An issued credit note's void is kept with its amendments. Refused when goods it restocked are gone, or a one-off charge it credited has been billed again. |
@@ -804,12 +810,16 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `latestFxRate` | The latest Bank of Canada USD/CAD rate RL One has saved (null before the first fetch); any signed-in staff. |
 | `refreshFxRate` | Fetch the Bank of Canada's rate now, save it, and set the buying FX to it while "follow the bank" (`fxAuto`) is on. |
 | `countItemPalletCharges`, `applyItemPalletCharge` | Existing items by their pallet charge against the default pallet price, and giving them that price in one go: only items with no pallet charge, or all items (Setup > Quoting rates > Pallet prices > Apply to items). Every version that is not dead of each item that is not archived; order lines and invoices keep what they took (`prices.view` to count; `setup.edit` and `prices.edit` to apply). |
-| `listPriceBooks`, `upsertPriceBook` | Board price books: base grid + adders as the supplier prints it. |
+| `listPriceBooks`, `upsertPriceBook` | Board price books: base grid + adders as the supplier prints it. Prices dated after today wait for their day (`scheduledId` changes ones already waiting); a new book dated ahead starts on its day. |
+| `listScheduledPriceBooks`, `cancelScheduledPriceBook` | Prices waiting for their day, and dropping them. |
+| `priceBookImpact` | The items and open quotes whose margin falls under a target when a book's prices change: waiting prices (`scheduledId`), a supplier increase (`increaseId`), or the book's last change. Needs `costs.view` and `prices.view`. |
 | `addBoard` | Put a board on the board list for everyone, all or nothing: its grade, the supplier's price and a price-book row (`setup.edit`). |
 | `listPriceBookHistory`, `restorePriceBook` | Earlier versions of a book, and putting one back. |
 | `listQuotes`, `getQuote` | Quotes by status, approval, customer, type, author; one quote with its breaks and events. |
 | `pageQuotes`, `listQuoteFilterOptions` | The quotes list a page at a time with no cap: search, statuses, approvals, types, customers, their reps, authors, mine and expired on the server, sorted by any of its columns, the price ones at the quote's smallest quantity ([paging](#paged-lists)). A sort by a price or margin the caller may not see is dropped. `listQuoteFilterOptions` names the customers, reps and authors quotes have, for the filters. |
-| `createQuote`, `saveQuote` | Start a quote of a type; save inputs, header and manual prices (the server recalculates). |
+| `createQuoteRequest`, `updateQuoteRequest` | Record what somebody asked us to price (a customer, a prospect or a company not on file), who is to price it and by when; change, close or open it again. Tells whoever it is assigned to. Needs `estimating.edit` or `sales.edit`. |
+| `pageQuoteRequests`, `getQuoteRequest` | The queue of quote requests, soonest due first, a page at a time ([paging](#paged-lists)), and one with its quotes. Where one stands follows from its quotes. |
+| `createQuote`, `saveQuote` | Start a quote of a type, or from a quote request (`requestNo`); save inputs, header and manual prices (the server recalculates). |
 | `duplicateQuote`, `deleteQuote` | Copy a quote (optionally to another customer); delete a draft. |
 | `setQuoteStatus` | Mark sent (recorded as `sendQuote` records a send, with nobody named), won, lost (with a reason) or back to draft. |
 | `sendQuote` | Record a send (how it went, recipients, note, the prices as sent) and mark a draft sent. By email the recipients are addresses; in person, by phone or another way they may be names, or nobody. It also goes in the customer's contact log and moves a lead or prospect to Quoted. |
@@ -823,7 +833,7 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `previewQuoteConversion` | What converting a quote will carry to the spec (board or roll grade, style, packing, route steps without a machine) and what the convert dialog must ask for. |
 | `convertQuote` | A won quote becomes a spec with its board, style, packing, route and price breaks, raised by the customer's price increases since when asked, and optionally a sales order. |
 | `listStockSheets` | Full stock sheets with free stock whose grade matches a quote's board, for the editor's Stock sheets card, with what a sheet cost (it prices hex) for staff who see costs or a quote's workings. |
-| `listPriceIncreases`, `savePriceIncrease`, `deletePriceIncrease` | Supplier and customer price increases, drafted. `savePriceIncrease` takes the draft as the form opened with it (`seen`) and refuses with `InvalidState` when somebody else has changed it since. |
+| `listPriceIncreases`, `savePriceIncrease`, `deletePriceIncrease` | Supplier and customer price increases, drafted. `savePriceIncrease` takes the draft as the form opened with it (`seen`) and refuses with `InvalidState` when somebody else has changed it since. `excludeItems` and `excludeGrades` are what a customer increase leaves alone. A supplier increase applied ahead of its date changes the book on that date (`bookPending`). |
 | `priceIncreaseImpact`, `applyPriceIncrease`, `undoPriceIncrease` | Check, approve (apply) and undo an increase; a customer increase takes effect on its effective date. |
 | `priceIncreaseLetters` | The letter to each customer an increase covers: the %, the date and their prices before and after. |
 
@@ -835,7 +845,8 @@ replaced ([departures.md](departures.md), "Bulk price changes and recosts").
 
 | RPC | Notes |
 | --- | --- |
-| `previewSupplierPriceChange`, `applySupplierPriceChange` | Move a supplier's purchase prices (its supplier materials' area price bands) by a % or an amount per MSF, optionally only grades matching a text or a flute, rounded as a supplier increase rounds: preview, then apply with a reason (`PCKs010`). |
+| `previewSupplierPriceChange`, `applySupplierPriceChange` | Move a supplier's purchase prices (its supplier materials' area price bands) by a % or an amount per MSF, optionally only grades matching a text or a flute, rounded as a supplier increase rounds: preview, then apply with a reason (`PCKs010`), now or on a later day (`effectiveDate`). |
+| `cancelSupplierPriceChange` | Drops a supplier price change still waiting for its day. |
 | `listSupplierPriceChanges`, `listSupplierPriceHistory` | Supplier price changes applied, and every replacement of a supplier material's bands (by hand or by a change) with its old and new bands (`PCKm001`). |
 | `previewSpecRecost`, `applySpecRecost` | Cost the latest version of every costed spec in scope (a machine on its route, a stock board, a customer) again on the quote engine from today's books, rates and FX: preview each break's cost and price before and after, then apply with a reason. Approved, live, dead and ordered versions are skipped (`PCKs008`, `PCKm007` Recost, `WIPm002` recostspecs). |
 | `listSpecRecosts`, `getSpecRecost` | Recosts applied, with every break's old and new cost and price. |
@@ -862,6 +873,18 @@ listed on Tooling to order until a tooling PO is raised for it.
 | `dismissToolingNeed`, `restoreToolingNeed` | Take a need off Tooling to order (with a note), or put it back. |
 | `flagToolingRepair`, `markToolingRepaired` | Mark a die or plate set as needing repair (with what is wrong), or clear the flag once it is fixed (Trello card 105). |
 | `listToolingRepairs` | Tooling to order > Repairs: flagged tools that open orders and jobs need, with the lines and jobs, and the repair history. |
+
+### Preferred board suppliers: `BoardSupplierRuleRpcs`
+
+Setup > Board grades > Preferred suppliers: who board of a grade is bought from first. Board to
+order, board decisions and stock sheets propose that supplier (`BoardSupplierOption.byRule`)
+before the item's own or the last one ordered from.
+
+| RPC | Notes |
+| --- | --- |
+| `listBoardSupplierRules` | Each grade's rules: the supplier, the sheet size range (null for no limit), notes, whether the supplier still sells the grade, who changed it and when. `setup.view`. |
+| `saveBoardSupplierRule` | Add a rule, or change the one with `id`. Refused when the supplier has no active price for the grade, or the grade has a rule for some of the same sheets (a rule for every size and rules for sizes may both be there; the sized one goes first). `setup.edit`. |
+| `removeBoardSupplierRule` | Take a rule off. `setup.edit`. |
 
 ### Supplier sheet limits: `SheetSizeRpcs`
 
@@ -919,7 +942,7 @@ its numbers, names, references, customer POs and descriptions, never prices or n
 
 | RPC | What |
 | --- | --- |
-| `globalSearch` | Customers, orders, jobs, quotes, specs, purchase orders, despatch notes, invoices, suppliers, stock parts, contacts, goods received, supplier invoices, dies and plates that match every word typed, up to five of each, exact numbers first. Leaves out kinds the caller may not open (`SEARCH_KIND_PERMISSIONS`). When nothing matches, customers and suppliers with a similar name. |
+| `globalSearch` | Customers, orders, jobs, quotes, specs, purchase orders, despatch notes, invoices, suppliers, stock parts, contacts, goods received, supplier invoices, dies and plates, trips, returns, samples, customer, quote and supplier requests and complaints that match every word typed, up to five of each, exact numbers first. Leaves out kinds the caller may not open (`SEARCH_KIND_PERMISSIONS`). When nothing matches, customers and suppliers with a similar name. |
 
 ### Record of changes: `ChangeHistoryRpcs`
 
@@ -929,7 +952,7 @@ the server names the signed-in user for every call that can write.
 
 | RPC | What |
 | --- | --- |
-| `listRecordHistory` | A customer's, supplier's, spec's, quote's, sales order's, job's, PO's, despatch's or invoice's history with its child rows' (lines, contacts, versions, bookings), newest first, a page at a time. Needs the permission that opens the record; withholds price, cost and contact values from staff without `prices.view`, `costs.view` or `contacts.view`. |
+| `listRecordHistory` | A customer's, supplier's, spec's, quote's, sales order's, job's, PO's, despatch's, invoice's, goods receipt's, supplier invoice's, return's, trip's, CRM task's, stock part's, die's or plate's history with its child rows' (lines, contacts, versions, bookings), newest first, a page at a time. Needs the permission that opens the record; withholds price, cost and contact values from staff without `prices.view`, `costs.view` or `contacts.view`. |
 
 ### Comments: `CommentRpcs`
 

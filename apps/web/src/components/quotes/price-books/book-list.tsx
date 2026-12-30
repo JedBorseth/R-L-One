@@ -79,8 +79,12 @@ export function BookList({
     {
       header: "Status",
       cell: (b) => (
-        <StatusBadge tone={b.active ? "success" : "neutral"}>
-          {b.active ? "Active" : "Inactive"}
+        <StatusBadge tone={b.startsOn != null ? "info" : b.active ? "success" : "neutral"}>
+          {b.startsOn != null
+            ? `Starts ${formatDate(b.startsOn)}`
+            : b.active
+              ? "Active"
+              : "Inactive"}
         </StatusBadge>
       ),
       sort: (b) => (b.active ? 0 : 1),

@@ -4,7 +4,7 @@
  * out ("Dec 11, 2026", `formatLongDate`) only where a heading or letter reads better for it.
  */
 
-import { businessDate, dateText, inchesText } from "@rl-one/domain";
+import { businessDate, businessFormat, dateText, inchesText } from "@rl-one/domain";
 
 const currency = new Intl.NumberFormat("en-CA", {
   style: "currency",
@@ -256,6 +256,11 @@ export const date = (value: string | null | undefined) => (value ? dateText(valu
 
 /** An instant in the viewer's time zone, "12/11/26 2:05 p.m.". */
 export const dateTime = (value: Date | null | undefined) => (value ? localDateTime(value) : dash);
+
+const csvTime = businessFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+/** An instant for a CSV file, in the business time zone: "2026-12-11 14:05", which Excel reads. */
+export const dateTimeForCsv = (value: Date) => `${businessDate(value)} ${csvTime.format(value)}`;
 
 /** Sixteenths of an inch as decimal inches: 293 → `18.3125"`. */
 export const inches = (sixteenths: number | null | undefined) =>

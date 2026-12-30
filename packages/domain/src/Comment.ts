@@ -23,8 +23,14 @@ export const COMMENT_KINDS = [
   "purchaseOrder",
   "despatch",
   "invoice",
+  "supplierInvoice",
+  "goodsReceipt",
+  "supplierReturn",
+  "customerReturn",
   "trip",
   "complaint",
+  "crmTask",
+  "quoteRequest",
 ] as const;
 export const CommentKind = Schema.Literals(COMMENT_KINDS);
 export type CommentKind = typeof CommentKind.Type;
@@ -33,10 +39,8 @@ export type CommentKind = typeof CommentKind.Type;
  * What reading and writing a kind's comments needs: the permission that opens the record.
  * Commenting changes nothing on the record, so read-only staff may join in too.
  */
-export const COMMENT_KIND_PERMISSIONS: { readonly [Kind in CommentKind]: Permission } = {
-  ...HISTORY_KIND_PERMISSIONS,
-  trip: "despatch.view",
-};
+export const COMMENT_KIND_PERMISSIONS: { readonly [Kind in CommentKind]: Permission } =
+  HISTORY_KIND_PERMISSIONS;
 
 /** How a record of each kind is named in a sentence ("a comment on sales order 1234"). */
 export const COMMENT_KIND_LABELS: { readonly [Kind in CommentKind]: string } = {
@@ -49,8 +53,14 @@ export const COMMENT_KIND_LABELS: { readonly [Kind in CommentKind]: string } = {
   purchaseOrder: "purchase order",
   despatch: "BOL",
   invoice: "invoice",
+  supplierInvoice: "supplier invoice",
+  goodsReceipt: "goods received note",
+  supplierReturn: "return to supplier",
+  customerReturn: "return",
   trip: "trip",
   complaint: "complaint",
+  crmTask: "CRM task",
+  quoteRequest: "quote request",
 };
 
 /** The longest comment, in characters. */

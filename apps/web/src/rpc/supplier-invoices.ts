@@ -57,14 +57,14 @@ export const purchaseVariancesAtom = (filter: {
     reactivityKeys: [purchasingKey],
   });
 
-interface PurchaseInvoicesFilter {
+export interface PurchaseInvoicesFilter {
   readonly supplierCode?: string | undefined;
   readonly status?: PurchaseInvoiceStatus | undefined;
   readonly search?: string | undefined;
   readonly invoicedFrom?: IsoDate | undefined;
   readonly invoicedTo?: IsoDate | undefined;
 }
-const purchaseInvoicesPayload = (filter: PurchaseInvoicesFilter) => ({
+export const purchaseInvoicesPayload = (filter: PurchaseInvoicesFilter) => ({
   ...(filter.supplierCode ? { supplierCode: filter.supplierCode } : {}),
   ...(filter.status ? { status: filter.status } : {}),
   ...(filter.search?.trim() ? { search: filter.search.trim() } : {}),
@@ -84,6 +84,9 @@ export const purchaseInvoicesList = (filter: PurchaseInvoicesFilter) =>
     reactivityKeys: [purchasingKey],
     rowKey: (invoice) => invoice.id,
   });
+
+/** Read on demand (a download), so it leaves the cached screens fresh. */
+export const exportPurchaseInvoiceLinesLookup = RlOneClient.lookup("exportPurchaseInvoiceLines");
 
 export const purchaseInvoiceAtom = (id: number) =>
   RlOneClient.query("getPurchaseInvoice", { id }, { reactivityKeys: [purchasingKey] });

@@ -51,6 +51,7 @@ import { CloseOutHandlers } from "./production/closeOutHandlers.ts";
 import { ProductionHandlers } from "./production/handlers.ts";
 import { ProductionPlanHandlers } from "./production/ProductionPlanRepo.ts";
 import { ProductionReportHandlers } from "./production/reportHandlers.ts";
+import { BoardSupplierRuleHandlers } from "./purchasing/BoardSupplierRules.ts";
 import { BoardDecisionHandlers } from "./purchasing/boardDecisionHandlers.ts";
 import { ExpectedDeliveryHandlers } from "./purchasing/expectedDeliveryHandlers.ts";
 import { PurchasingHandlers } from "./purchasing/handlers.ts";
@@ -59,6 +60,7 @@ import { StockBoardHandlers } from "./purchasing/stockBoardHandlers.ts";
 import { SupplierRequestHandlers } from "./purchasing/supplierRequestHandlers.ts";
 import { QueueHandlers } from "./queues/handlers.ts";
 import { QuickBooksHandlers } from "./quickbooks/handlers.ts";
+import { QuoteRequestHandlers } from "./quote-requests/handlers.ts";
 import { QuoteHandlers } from "./quoting/handlers.ts";
 import { RecordTabsHandlers } from "./record-tabs/handlers.ts";
 import { ReferenceHandlers } from "./reference/handlers.ts";
@@ -67,10 +69,11 @@ import { CallOffHandlers } from "./sales/call-off-handlers.ts";
 import { OrderEntryHandlers, SalesOrderHandlers } from "./sales/handlers.ts";
 import { SearchHandlers } from "./search/handlers.ts";
 import { backdateSeeded } from "./seed/backdate.ts";
-import { customerCodes, seedUserId, supplierCodes } from "./seed/catalogue.ts";
+import { customerCodes, seedUserEmail, seedUserId, supplierCodes } from "./seed/catalogue.ts";
 import { seedComplaints } from "./seed/complaints.ts";
 import { seedFollowing } from "./seed/following.ts";
 import { loadSeed, ORDER_CONCURRENCY } from "./seed/load.ts";
+import { seedQuoteRequests } from "./seed/quoteRequests.ts";
 import { countSeeded, resetSeeded } from "./seed/reset.ts";
 import { SharedLive } from "./shared/index.ts";
 import { SheetSizeHandlers } from "./sheet-sizes/handlers.ts";
@@ -100,7 +103,7 @@ const repoRoot = NodePath.resolve(import.meta.dirname, "../../..");
 const seedUser = staffUserWithRoles(
   {
     id: seedUserId,
-    email: "dev-seed@rlpackaging.ca",
+    email: seedUserEmail,
     name: "Development seed",
   },
   ["admin"],
@@ -144,9 +147,11 @@ const SeedHandlers = Layer.mergeAll(
   InvoiceHandlers,
   CompanyHandlers,
   QuoteHandlers,
+  QuoteRequestHandlers,
   DeliveryBoardHandlers,
   ItemFlagHandlers,
   SheetSizeHandlers,
+  BoardSupplierRuleHandlers,
   ToolingHandlers,
   SummaryHandlers,
   StatusLinkHandlers,
@@ -316,6 +321,7 @@ const program = Effect.gen(function* () {
   yield* backdateSeeded;
   yield* seedFollowing;
   yield* seedComplaints;
+  yield* seedQuoteRequests;
   yield* report;
   yield* Effect.log(`Seeded in ${((Date.now() - started) / 1000).toFixed(1)}s`);
 });

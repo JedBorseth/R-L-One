@@ -33,7 +33,8 @@ const ReceiptLock = Schema.Struct({
   jobStatus: Schema.String,
   partId: Schema.Int,
   /** The job's stock is held for its order line or kit, not free. */
-  allocates: Schema.Boolean,
+  /** The job its boxes are held for; null when they are free stock. */
+  heldForWoNo: Schema.NullOr(Schema.Int),
 });
 const decodeReceiptLocks = Schema.decodeUnknownEffect(Schema.Array(ReceiptLock));
 
@@ -107,10 +108,12 @@ export class StockReceipts extends Context.Service<
                                          WHERE ra.amends_id = r.id), 0))::float8
                    AS "netQuantity",
                  w.status AS "jobStatus", w.part_id AS "partId",
-                 (w.sales_order_line_id IS NOT NULL
-                  OR EXISTS (SELECT 1 FROM works_orders kw
-                             WHERE kw.wo_no = w.kit_wo_no
-                               AND kw.status IN ('open', 'in_progress'))) AS allocates
+                 (CASE WHEN job_line_id(w.sales_order_line_id, w.split_from_wo_no) IS NOT NULL
+                       THEN coalesce(w.split_from_wo_no, w.wo_no)
+                       WHEN EXISTS (SELECT 1 FROM works_orders kw
+                                    WHERE kw.wo_no = w.kit_wo_no
+                                      AND kw.status IN ('open', 'in_progress')) THEN w.wo_no
+                  END) AS "heldForWoNo"
           FROM job_receipts r JOIN works_orders w ON w.wo_no = r.wo_no
           WHERE r.id = ${receiptId}
           FOR UPDATE OF r, w
@@ -301,7 +304,7 @@ export class StockReceipts extends Context.Service<
                 partId: receipt.partId,
                 quantity: change,
                 unitCost: receipt.unitCost,
-                worksOrderNo: receipt.allocates ? receipt.woNo : null,
+                worksOrderNo: receipt.heldForWoNo,
                 palletTypeCode: first?.palletTypeCode ?? null,
                 locationCode: first?.locationCode,
                 sourceJobReceiptId: receipt.id,

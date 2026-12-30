@@ -302,6 +302,29 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
     }),
   );
 
+  it.effect("finds a trip by its number and by who and what is on it", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const name = word();
+      const customer = yield* fixtures.customer(undefined, { name });
+      const { specVersionId } = yield* fixtures.spec(customer);
+      const partId = yield* fixtures.finishedPart(specVersionId, customer);
+      const orderNo = yield* order(customer);
+      const lineId = yield* orderLine(orderNo, partId, "Carton");
+      const tripNo = yield* number("trip");
+      const truck = zz("K");
+      yield* sql`INSERT INTO trucks (code, name, floor_spots, max_weight_lb)
+                 VALUES (${truck}, 'ZZ Truck', 10, 1000)`;
+      yield* sql`INSERT INTO trips (trip_no, trip_date, truck_code)
+                 VALUES (${tripNo}, current_date, ${truck})`;
+      yield* sql`INSERT INTO trip_order_lines (trip_no, seq, sales_order_line_id)
+                 VALUES (${tripNo}, 1, ${lineId})`;
+      for (const query of [`rt-${tripNo}`, String(tripNo), name, `${truck} ${orderNo}`]) {
+        expect((yield* keys({ query, kinds: ["trip"] }))[0], query).toBe(`trip ${tripNo}`);
+      }
+    }).pipe(rolledBack),
+  );
+
   it.effect("finds a quote by its letters and number, or the number alone", () =>
     Effect.gen(function* () {
       const customer = yield* fixtures.customer();
@@ -660,115 +683,179 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
     }),
   );
 
-  it.effect("keeps every document as its definition says, through a spread of changes", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const [customer, other] = [yield* fixtures.customer(), yield* fixtures.customer()];
-      const supplier = yield* fixtures.supplier();
-      const { specId, specVersionId } = yield* fixtures.spec(customer);
-      const partId = yield* fixtures.finishedPart(specVersionId, customer);
-      const orderNo = yield* order(customer, { customerPo: "ZZ-1" });
-      const lineId = yield* orderLine(orderNo, partId, "Carton");
-      const woNo = yield* job(lineId, partId);
-      yield* quote(customer, "Tray");
-      const despatchNo = yield* number("bol");
-      const poNo = yield* number("purchase");
-      const grnNo = yield* number("grn");
-      const die = zz("D");
-      const newCode = zz("N");
-      const newSupplier = zz("T");
+  it.effect(
+    "keeps every document as its definition says, through a spread of changes",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const [customer, other] = [yield* fixtures.customer(), yield* fixtures.customer()];
+        const supplier = yield* fixtures.supplier();
+        const { specId, specVersionId } = yield* fixtures.spec(customer);
+        const partId = yield* fixtures.finishedPart(specVersionId, customer);
+        const orderNo = yield* order(customer, { customerPo: "ZZ-1" });
+        const lineId = yield* orderLine(orderNo, partId, "Carton");
+        const woNo = yield* job(lineId, partId);
+        yield* quote(customer, "Tray");
+        const despatchNo = yield* number("bol");
+        const poNo = yield* number("purchase");
+        const grnNo = yield* number("grn");
+        const [tripNo, collectionNo] = [yield* number("trip"), yield* number("trip")];
+        const [truck, driver] = [zz("K"), zz("V")];
+        const die = zz("D");
+        const newCode = zz("N");
+        const newSupplier = zz("T");
 
-      const setUp = [
-        sql`INSERT INTO despatch_notes (despatch_no, customer_code) VALUES (${despatchNo}, ${customer})`,
-        sql`INSERT INTO despatch_lines (despatch_no, sales_order_line_id, part_id, quantity)
+        const setUp = [
+          sql`INSERT INTO despatch_notes (despatch_no, customer_code) VALUES (${despatchNo}, ${customer})`,
+          sql`INSERT INTO despatch_lines (despatch_no, sales_order_line_id, part_id, quantity)
             VALUES (${despatchNo}, ${lineId}, ${partId}, 5)`,
-        sql`INSERT INTO invoices (invoice_no, type, customer_code, despatch_no, currency_code)
+          sql`INSERT INTO invoices (invoice_no, type, customer_code, despatch_no, currency_code)
             VALUES (${despatchNo}, 'invoice', ${customer}, ${despatchNo}, 'CAD')`,
-        sql`INSERT INTO invoice_lines (invoice_id, line_no, sales_order_line_id, description,
+          sql`INSERT INTO invoice_lines (invoice_id, line_no, sales_order_line_id, description,
                                        quantity, price, price_unit_code, goods_value)
             SELECT id, 1, ${lineId}, 'Carton', 5, 1, 'EAC', 5 FROM invoices
             WHERE invoice_no = ${despatchNo}`,
-        sql`INSERT INTO purchase_orders (po_no, type, category, supplier_code, currency_code)
+          sql`INSERT INTO purchase_orders (po_no, type, category, supplier_code, currency_code)
             VALUES (${poNo}, 'sundry', 'sundries', ${supplier}, 'CAD')`,
-        sql`INSERT INTO purchase_order_lines (po_no, line_no, description, quantity, unit_code, price)
+          sql`INSERT INTO purchase_order_lines (po_no, line_no, description, quantity, unit_code, price)
             VALUES (${poNo}, 1, 'Tape', 5, 'EAC', 1), (${poNo}, 2, 'Glue', 5, 'EAC', 1)`,
-        sql`INSERT INTO goods_receipts (grn_no, po_no) VALUES (${grnNo}, ${poNo})`,
-        sql`INSERT INTO goods_receipt_lines (grn_no, po_line_id, quantity)
+          sql`INSERT INTO goods_receipts (grn_no, po_no) VALUES (${grnNo}, ${poNo})`,
+          sql`INSERT INTO goods_receipt_lines (grn_no, po_line_id, quantity)
             SELECT ${grnNo}, id, 5 FROM purchase_order_lines WHERE po_no = ${poNo} AND line_no = 2`,
-        sql`INSERT INTO purchase_invoices (supplier_code, invoice_no, invoice_date, currency_code)
+          sql`INSERT INTO purchase_invoices (supplier_code, invoice_no, invoice_date, currency_code)
             VALUES (${supplier}, 'ZZINV-1', current_date, 'CAD')`,
-        sql`INSERT INTO purchase_invoice_lines (invoice_id, grn_line_id, quantity, value)
+          sql`INSERT INTO purchase_invoice_lines (invoice_id, grn_line_id, quantity, value)
             SELECT pi.id, gl.id, 5, 5 FROM purchase_invoices pi, goods_receipt_lines gl
             WHERE pi.supplier_code = ${supplier} AND gl.grn_no = ${grnNo}`,
-        sql`INSERT INTO contacts (customer_code, surname) VALUES (${customer}, 'Zzperson')`,
-        sql`INSERT INTO supplier_contacts (supplier_code, surname) VALUES (${supplier}, 'Zzperson')`,
-        sql`INSERT INTO tooling (kind, number, condition) VALUES ('die', ${die}, 'good')`,
-      ];
-      // Each reaches documents beyond the row it changes, or takes one away.
-      const changes = [
-        sql`UPDATE sales_orders SET customer_po = 'ZZ-2', status = 'complete' WHERE order_no = ${orderNo}`,
-        sql`UPDATE sales_order_lines SET customer_po = 'ZZ-3', description = 'Lid' WHERE id = ${lineId}`,
-        sql`INSERT INTO spec_versions (spec_id, version_no, description, length_16ths, customer_ref)
+          sql`INSERT INTO contacts (customer_code, surname) VALUES (${customer}, 'Zzperson')`,
+          sql`INSERT INTO supplier_contacts (supplier_code, surname) VALUES (${supplier}, 'Zzperson')`,
+          sql`INSERT INTO tooling (kind, number, condition) VALUES ('die', ${die}, 'good')`,
+          sql`INSERT INTO trucks (code, name, floor_spots, max_weight_lb)
+            VALUES (${truck}, 'ZZ Truck', 10, 1000)`,
+          sql`INSERT INTO drivers (code, name) VALUES (${driver}, 'ZZ Driver')`,
+          sql`INSERT INTO trips (trip_no, trip_date, truck_code, driver_code, kind)
+            VALUES (${tripNo}, current_date, ${truck}, ${driver}, 'delivery'),
+                   (${collectionNo}, current_date, ${truck}, NULL, 'collection')`,
+          sql`INSERT INTO trip_stops (trip_no, seq, despatch_no) VALUES (${tripNo}, 1, ${despatchNo})`,
+          sql`INSERT INTO trip_order_lines (trip_no, seq, sales_order_line_id)
+            VALUES (${tripNo}, 2, ${lineId})`,
+          sql`INSERT INTO trip_pickups (trip_no, seq, supplier_code) VALUES (${tripNo}, 3, ${supplier})`,
+          sql`INSERT INTO trip_collections (trip_no, seq, purchase_order_line_id)
+            SELECT ${collectionNo}, 1, id FROM purchase_order_lines
+            WHERE po_no = ${poNo} AND line_no = 2`,
+          sql`INSERT INTO customer_returns (despatch_no, customer_code, reason)
+            VALUES (${despatchNo}, ${customer}, 'damaged')`,
+          sql`INSERT INTO customer_return_lines (return_id, despatch_line_id, sales_order_line_id,
+                                               part_id, quantity, disposition)
+            SELECT r.id, dl.id, dl.sales_order_line_id, dl.part_id, 1, 'scrap'
+            FROM customer_returns r JOIN despatch_lines dl ON dl.despatch_no = r.despatch_no
+            WHERE r.customer_code = ${customer}`,
+          sql`INSERT INTO supplier_returns (grn_line_id, quantity)
+            SELECT id, 1 FROM goods_receipt_lines WHERE grn_no = ${grnNo}`,
+          sql`INSERT INTO spec_samples (spec_id, sample_no, version_no, requested_on)
+            VALUES (${specId}, 1, 1, current_date)`,
+          sql`INSERT INTO status_links (token_hash, token_hint, customer_code, allow_requests)
+            VALUES (md5(${customer}) || md5(${customer} || 'x'), 'zzzz', ${customer}, true)`,
+          sql`INSERT INTO portal_requests (kind, customer_code, status_link_id, contact_name,
+                                         spec_id, quantity, wanted_on, customer_po)
+            SELECT 'order', ${customer}, id, 'Zzperson', ${specId}, 5, current_date, 'ZZ-9'
+            FROM status_links WHERE customer_code = ${customer}`,
+          sql`INSERT INTO quote_requests (customer_code, title) VALUES (${customer}, 'Tray')`,
+          sql`INSERT INTO supplier_requests (supplier_code, description) VALUES (${supplier}, 'Lid')`,
+          sql`INSERT INTO supplier_request_items (request_no, seq, spec_id, description)
+            SELECT request_no, n, ${specId}, 'Lid ' || n
+            FROM supplier_requests, generate_series(1, 2) n WHERE supplier_code = ${supplier}`,
+          sql`INSERT INTO complaints (customer_code, order_no, reason_code, raised_on)
+            VALUES (${customer}, ${orderNo}, 'LATE', current_date)`,
+        ];
+        // Each reaches documents beyond the row it changes, or takes one away.
+        const changes = [
+          sql`UPDATE sales_orders SET customer_po = 'ZZ-2', status = 'complete' WHERE order_no = ${orderNo}`,
+          sql`UPDATE sales_order_lines SET customer_po = 'ZZ-3', description = 'Lid' WHERE id = ${lineId}`,
+          sql`INSERT INTO spec_versions (spec_id, version_no, description, length_16ths, customer_ref)
             VALUES (${specId}, 2, 'Second', 100, 'ZZ-REF')`,
-        sql`UPDATE specs SET latest_version = 2 WHERE id = ${specId}`,
-        sql`UPDATE spec_versions SET alt_ref = 'ZZ-ALT', description = 'First again'
+          sql`UPDATE specs SET latest_version = 2 WHERE id = ${specId}`,
+          sql`UPDATE spec_versions SET alt_ref = 'ZZ-ALT', description = 'First again'
             WHERE id = ${specVersionId}`,
-        sql`UPDATE parts SET part_no = part_no || '-Z', description = 'Part again' WHERE id = ${partId}`,
-        sql`UPDATE works_orders SET status = 'complete', due_on = due_on + 3 WHERE wo_no = ${woNo}`,
-        sql`UPDATE quotes SET status = 'won', item_no = 'ZZU' || quote_no WHERE customer_code = ${customer}`,
-        sql`UPDATE quotes SET your_ref = 'ZZ-BOX32' WHERE customer_code = ${customer}`,
-        sql`UPDATE invoice_lines SET sales_order_no = ${orderNo}, customer_po = 'ZZ-4'
+          sql`UPDATE parts SET part_no = part_no || '-Z', description = 'Part again' WHERE id = ${partId}`,
+          sql`UPDATE works_orders SET status = 'complete', due_on = due_on + 3 WHERE wo_no = ${woNo}`,
+          sql`UPDATE quotes SET status = 'won', item_no = 'ZZU' || quote_no WHERE customer_code = ${customer}`,
+          sql`UPDATE quotes SET your_ref = 'ZZ-BOX32' WHERE customer_code = ${customer}`,
+          sql`UPDATE invoice_lines SET sales_order_no = ${orderNo}, customer_po = 'ZZ-4'
             WHERE sales_order_line_id = ${lineId}`,
-        sql`UPDATE invoices SET status = 'posted' WHERE invoice_no = ${despatchNo}`,
-        sql`UPDATE despatch_notes SET haulier = 'ZZ Freight' WHERE despatch_no = ${despatchNo}`,
-        sql`UPDATE goods_receipts SET cancelled_at = now() WHERE grn_no = ${grnNo}`,
-        sql`DELETE FROM purchase_order_lines WHERE po_no = ${poNo} AND line_no = 1`,
-        sql`UPDATE purchase_invoices SET status = 'posted', internal_ref = 'ZZREF'
+          sql`UPDATE invoices SET status = 'posted' WHERE invoice_no = ${despatchNo}`,
+          sql`UPDATE despatch_notes SET haulier = 'ZZ Freight' WHERE despatch_no = ${despatchNo}`,
+          sql`UPDATE goods_receipts SET cancelled_at = now() WHERE grn_no = ${grnNo}`,
+          sql`DELETE FROM purchase_order_lines WHERE po_no = ${poNo} AND line_no = 1`,
+          sql`UPDATE purchase_invoices SET status = 'posted', internal_ref = 'ZZREF'
             WHERE supplier_code = ${supplier}`,
-        sql`UPDATE customers SET name = 'Test Renamed', inactive = true WHERE code = ${customer}`,
-        sql`UPDATE customers SET code = ${newCode}, name = 'Test Moved' WHERE code = ${customer}`,
-        sql`UPDATE suppliers SET code = ${newSupplier}, name = 'Test Mill' WHERE code = ${supplier}`,
-        sql`DELETE FROM purchase_invoice_lines WHERE invoice_id IN (
+          sql`UPDATE trucks SET name = 'ZZ Van' WHERE code = ${truck}`,
+          sql`UPDATE drivers SET name = 'ZZ Relief' WHERE code = ${driver}`,
+          sql`UPDATE trips SET status = 'dispatched', trip_date = trip_date + 1 WHERE trip_no = ${tripNo}`,
+          sql`UPDATE specs SET item_no = item_no || 'Z' WHERE id = ${specId}`,
+          sql`UPDATE spec_samples SET status = 'approved' WHERE spec_id = ${specId}`,
+          sql`UPDATE portal_requests SET status = 'declined', decided_at = now()
+            WHERE customer_code = ${customer}`,
+          sql`UPDATE quote_requests SET title = 'Lid', closed_at = now()
+            WHERE customer_code = ${customer}`,
+          sql`UPDATE supplier_requests SET sent_at = now(), sent_method = 'phone'
+            WHERE supplier_code = ${supplier}`,
+          sql`UPDATE supplier_requests SET cancelled_at = now() WHERE supplier_code = ${supplier}`,
+          sql`UPDATE complaints SET status = 'closed', closed_at = now(), reason_code = 'SIZE'
+            WHERE customer_code = ${customer}`,
+          sql`UPDATE customer_returns SET cancelled_at = now() WHERE customer_code = ${customer}`,
+          sql`UPDATE customers SET name = 'Test Renamed', inactive = true WHERE code = ${customer}`,
+          sql`UPDATE customers SET code = ${newCode}, name = 'Test Moved' WHERE code = ${customer}`,
+          sql`UPDATE suppliers SET code = ${newSupplier}, name = 'Test Mill' WHERE code = ${supplier}`,
+          sql`DELETE FROM purchase_invoice_lines WHERE invoice_id IN (
               SELECT id FROM purchase_invoices WHERE supplier_code = ${newSupplier})`,
-        sql`UPDATE sales_orders SET customer_code = ${other} WHERE order_no = ${orderNo}`,
-        sql`UPDATE tooling SET condition = 'retired', retired_on = current_date
+          sql`UPDATE sales_orders SET customer_code = ${other} WHERE order_no = ${orderNo}`,
+          sql`UPDATE despatch_notes SET customer_code = ${other} WHERE despatch_no = ${despatchNo}`,
+          sql`DELETE FROM trip_order_lines WHERE trip_no = ${tripNo}`,
+          sql`DELETE FROM trip_stops WHERE trip_no = ${tripNo}`,
+          sql`UPDATE tooling SET condition = 'retired', retired_on = current_date
             WHERE number = ${die}`,
-        sql`DELETE FROM supplier_contacts WHERE supplier_code = ${newSupplier}`,
-        sql`DELETE FROM invoice_lines WHERE sales_order_line_id = ${lineId}`,
-        sql`DELETE FROM quotes WHERE customer_code = ${newCode}`,
-      ];
+          sql`DELETE FROM supplier_contacts WHERE supplier_code = ${newSupplier}`,
+          sql`DELETE FROM invoice_lines WHERE sales_order_line_id = ${lineId}`,
+          sql`DELETE FROM quotes WHERE customer_code = ${newCode}`,
+          sql`DELETE FROM supplier_request_items WHERE seq = 2 AND spec_id = ${specId}`,
+          sql`DELETE FROM trips WHERE trip_no = ${tripNo}`,
+        ];
 
-      const columns = sql.literal(
-        "kind, key, number, title, subtitle, account_code, status, is_open, doc_date, seq, number_alt, haystack",
-      );
-      // Dies and plates share the tooling register's definition.
-      const views = [...SEARCH_KINDS.filter((k) => k !== "die" && k !== "plate"), "tooling"];
-      const accounts = [customer, other, supplier, newCode, newSupplier];
-      const mine = sql`(${sql.in("account_code", accounts)} OR number = ${die})`;
-      const definition = sql.join(
-        " UNION ALL ",
-        false,
-      )(views.map((v) => sql`SELECT ${columns} FROM ${sql(`search_${v}_docs`)} WHERE ${mine}`));
-      const drift = sql<{ kind: SearchKind; key: string }>`
+        const columns = sql.literal(
+          "kind, key, number, title, subtitle, account_code, status, is_open, doc_date, seq, number_alt, haystack",
+        );
+        // Dies and plates share the tooling register's definition, and both kinds of trip one.
+        const shared: ReadonlyArray<SearchKind> = ["die", "plate", "collection_trip"];
+        const views = [...SEARCH_KINDS.filter((k) => !shared.includes(k)), "tooling"];
+        const accounts = [customer, other, supplier, newCode, newSupplier];
+        const mine = sql`(${sql.in("account_code", accounts)} 
+        OR ${sql.in("number", [die, `RT-${tripNo}`, `RT-${collectionNo}`])})`;
+        const definition = sql.join(
+          " UNION ALL ",
+          false,
+        )(views.map((v) => sql`SELECT ${columns} FROM ${sql(`search_${v}_docs`)} WHERE ${mine}`));
+        const drift = sql<{ kind: SearchKind; key: string }>`
         WITH stored AS (SELECT ${columns} FROM search_documents WHERE ${mine}),
              defined AS (${definition})
         (SELECT * FROM defined EXCEPT SELECT * FROM stored)
         UNION ALL
         (SELECT * FROM stored EXCEPT SELECT * FROM defined)
       `;
-      for (const statement of [...setUp, ...changes]) {
-        yield* statement.pipe(Effect.orDie);
-        expect(yield* drift.pipe(Effect.orDie), statement.compile()[0]).toEqual([]);
-      }
-      const kinds = yield* sql<{ kind: string }>`
+        for (const statement of [...setUp, ...changes]) {
+          yield* statement.pipe(Effect.orDie);
+          expect(yield* drift.pipe(Effect.orDie), statement.compile()[0]).toEqual([]);
+        }
+        const kinds = yield* sql<{ kind: string }>`
         SELECT DISTINCT kind FROM search_documents WHERE ${mine}
       `.pipe(Effect.orDie);
-      // The quote, the supplier's contact and the plate are gone or never were.
-      expect(kinds.map((k) => k.kind).sort()).toEqual(
-        SEARCH_KINDS.filter(
-          (k) => k !== "quote" && k !== "supplier_contact" && k !== "plate",
-        ).sort(),
-      );
-    }),
+        // The quote, the supplier's contact, the plate and the trip are gone or never were.
+        const gone: ReadonlyArray<SearchKind> = ["quote", "supplier_contact", "plate", "trip"];
+        expect(kinds.map((k) => k.kind).sort()).toEqual(
+          SEARCH_KINDS.filter((k) => !gone.includes(k)).sort(),
+        );
+      }),
+    // A statement at a time over every kind's definition.
+    30_000,
   );
 });

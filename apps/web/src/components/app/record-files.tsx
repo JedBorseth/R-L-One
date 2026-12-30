@@ -16,6 +16,7 @@ import {
 import * as Exit from "effect/Exit";
 import {
   AlertCircleIcon,
+  CameraIcon,
   CheckIcon,
   DownloadIcon,
   EyeIcon,
@@ -166,6 +167,7 @@ function FilesPanel({
   const files = attachmentsQuery(kind, recordKey);
   const refresh = useAtomRefresh(files);
   const input = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<{
     readonly done: number;
     readonly total: number;
@@ -217,6 +219,7 @@ function FilesPanel({
       setProgress(null);
       setErrors([...problems]);
       if (input.current) input.current.value = "";
+      if (camera.current) camera.current.value = "";
     }
     if (saved > 0) toast.success(saved === 1 ? "File uploaded" : `${saved} files uploaded`);
   };
@@ -249,16 +252,29 @@ function FilesPanel({
         }
         action={
           canEdit && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8"
-              disabled={progress !== null}
-              onClick={() => input.current?.click()}
-            >
-              {progress ? <Loader2Icon className="animate-spin" /> : <UploadIcon />}
-              Upload files
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {/* A phone or tablet: straight to the camera, as a JPEG that opens in place. */}
+              <Button
+                variant="outline"
+                size="sm"
+                className="hidden h-8 pointer-coarse:inline-flex"
+                disabled={progress !== null}
+                onClick={() => camera.current?.click()}
+              >
+                <CameraIcon />
+                Take photo
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8"
+                disabled={progress !== null}
+                onClick={() => input.current?.click()}
+              >
+                {progress ? <Loader2Icon className="animate-spin" /> : <UploadIcon />}
+                Upload files
+              </Button>
+            </div>
           )
         }
       >
@@ -270,6 +286,18 @@ function FilesPanel({
             accept={ATTACHMENT_ACCEPT}
             className="sr-only"
             aria-label={originalQuote ? "Upload original quote" : "Files to upload"}
+            tabIndex={-1}
+            onChange={(e) => void send(Array.from(e.target.files ?? []))}
+          />
+        )}
+        {canEdit && (
+          <input
+            ref={camera}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="sr-only"
+            aria-label={originalQuote ? "Photo of original quote" : "Photo to upload"}
             tabIndex={-1}
             onChange={(e) => void send(Array.from(e.target.files ?? []))}
           />

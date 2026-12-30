@@ -80,7 +80,7 @@ export class FollowedLineRepo extends Context.Service<
         WHERE l.order_no IN (SELECT m.record_key::int FROM mine m WHERE m.record_kind = 'salesOrder')
         UNION
         SELECT coalesce(w.sales_order_line_id, k.sales_order_line_id) FROM works_orders w
-        LEFT JOIN works_orders k ON k.wo_no = w.kit_wo_no
+        LEFT JOIN works_orders k ON k.wo_no = coalesce(w.kit_wo_no, w.split_from_wo_no)
         WHERE w.wo_no IN (SELECT m.record_key::int FROM mine m WHERE m.record_kind = 'job')
         UNION
         SELECT l.id FROM specs s
@@ -159,7 +159,8 @@ export class FollowedLineRepo extends Context.Service<
                      SELECT json_agg(w.wo_no ORDER BY w.wo_no) FROM works_orders w
                      JOIN mine m ON m.record_kind = 'job' AND m.record_key = w.wo_no::text
                      WHERE w.sales_order_line_id = l.id
-                        OR w.kit_wo_no = (SELECT k.wo_no FROM works_orders k
+                        OR coalesce(w.kit_wo_no, w.split_from_wo_no) = (
+                                          SELECT k.wo_no FROM works_orders k
                                           WHERE k.sales_order_line_id = l.id)), '[]'::json),
                    'itemNo', (SELECT s.item_no FROM spec_versions v
                               JOIN specs s ON s.id = v.spec_id

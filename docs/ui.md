@@ -57,7 +57,9 @@ under `apps/web/src/routes/_staff/`.
   - To add a kind of record: add it to `SEARCH_KINDS` and `SEARCH_KIND_PERMISSIONS` in
     `packages/domain/src/Search.ts`, then give it a heading, icon and page in
     `record-kinds.ts` (it doesn't compile without one) and, if it has a short name people
-    type, a prefix. If its status word is ambiguous, also give the `StatusBadge` in
+    type, a prefix. The records themselves come from `search_documents`: a migration adds the
+    kind's `search_<kind>_docs` view, its refresh function and the triggers on every table the
+    view reads (the `search_more_records` migration is an example). If its status word is ambiguous, also give the `StatusBadge` in
     `components/status-badge.tsx` a `kind` for it.
 - **Not found and errors**: an unknown address or a route that throws gets the router's
   default `NotFoundPage` or `ErrorPage` (`components/app/route-fallbacks.tsx`), inside the
@@ -198,6 +200,11 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
 - **Which table.** A main list with a search box, filters or an export uses the TanStack
   `DataTable`. A short list or a record page's panel may use the plain one
   (`components/data-table.tsx`), which rules its cells the same way; give its columns `sort`. A
+  plain one that is a screen's list takes `exportAs="<file name>"`, which puts **Export CSV** above
+  it: the file has each column's `sort` value, or its `csv` where that is not what staff should
+  read (a status's words, a cell with two facts, a column with no `sort`). A list with neither
+  table uses `ExportRowsButton`. A new list also goes in the help page that names them
+  (`export-a-list-to-csv.md`). A
   table that has to be written by hand (inputs in its cells) takes `condensedTable` on its
   `<table>`, which also keeps its columns apart.
 - **Rows that open something** take `getRowLink` (TanStack Router link props): the first data
@@ -345,7 +352,8 @@ failure. Give touch screens 44px targets (`size-11`).
 
 ## Record pages
 
-A record's page (order, item, job, PO, BOL, invoice, customer, supplier) is its header, any warnings
+A record's page (order, item, job, PO, BOL, invoice, customer, supplier, goods receipt, supplier
+invoice, customer return, collection trip) is its header, any warnings
 and status banners, then `RecordTabs` (`components/app/record-tabs.tsx`): the record's own tabs, the
 first being its main content ("Details"), then Documents, Comments, History and, where the record
 has notes of its own, Notes. Keep it to a handful: a new panel goes on Details, not on a tab of its
@@ -364,6 +372,10 @@ Documents (`afterDocuments`) ([quoting.md](quoting.md#web-the-quote-page)).
 - The open tab is `?tab=` in the address, left out for the first: the route needs
   `validateSearch: searchParams(recordTab)` (`lib/search-params.ts`). A `#comment-12` link opens
   Comments whatever `?tab=` says. `useOpenRecordTab()` opens a tab from elsewhere on the page.
+
+A record that is only a row or a card has the same through `RowRecordButtons` or
+`RecordSheetButton` (`components/app/record-sheet.tsx`). `apps/web/test/record-registry.test.ts`
+fails when a page for one record (`$param` in its route) has no tabs and no reason given there.
 
 ## The shop-floor screen
 

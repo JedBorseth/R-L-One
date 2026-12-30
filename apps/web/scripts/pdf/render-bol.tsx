@@ -28,6 +28,7 @@ const bols: ReadonlyArray<readonly [string, ReadonlyArray<DespatchDetail>]> = [
   ["bol-blind", [fx.blindBol]],
   ["bol-blind-long", [fx.longBlindBol]],
   ["bol-minimal", [fx.minimalBol]],
+  ["bol-cross-border", [fx.crossBorderBol]],
   ["bol-batch", fx.batch],
 ];
 

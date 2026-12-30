@@ -24,6 +24,7 @@ The old system called this area Estimating.
 
 | Sidebar | Page |
 | --- | --- |
+| Sales → Quote requests | [Quote requests](../sales/quote-requests.md): what is waiting to be priced |
 | Sales → Quotes | [Quotes list](quotes-list.md), [Quote editor](quote-editor.md), [Customer's copy](quote-customers-copy.md) |
 | Sales → Items | [Items list](items-list.md), [Item page](item-page.md) |
 | Sales → Items, **By size** tab | [Find an item by size](find-an-item-by-size.md) |

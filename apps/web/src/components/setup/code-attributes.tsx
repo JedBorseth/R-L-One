@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { type ReferenceCodeKind, referenceAttributesSchema } from "@rl-one/domain";
+import { kgToLb, lbToKg, type ReferenceCodeKind, referenceAttributesSchema } from "@rl-one/domain";
 import { ClientOnly } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -85,7 +85,8 @@ export interface AttributeDraft {
   nominal: string;
   price: string;
   priceUnit: string;
-  weightKg: string;
+  /** Pounds, kept in kilograms (`kgToLb`). */
+  weightLb: string;
   isDefault: boolean;
   customerCode: string;
   locationCode: string;
@@ -119,7 +120,7 @@ export const emptyAttributes: AttributeDraft = {
   nominal: "",
   price: "",
   priceUnit: "",
-  weightKg: "",
+  weightLb: "",
   isDefault: false,
   customerCode: "",
   locationCode: "",
@@ -188,7 +189,7 @@ export function attributeDraftOf(attributes: Readonly<Record<string, unknown>>):
     nominal: str(attributes.nominal),
     price: str(attributes.price),
     priceUnit: str(attributes.priceUnit),
-    weightKg: str(attributes.weightKg),
+    weightLb: typeof attributes.weightKg === "number" ? String(kgToLb(attributes.weightKg)) : "",
     isDefault: attributes.isDefault === true,
     customerCode: str(attributes.customerCode),
     locationCode: str(attributes.locationCode),
@@ -280,11 +281,11 @@ export function buildAttributes(kind: ReferenceCodeKind, draft: AttributeDraft):
       break;
     }
     case "pallet_type": {
-      const weight = numberOf(draft.weightKg);
+      const weight = numberOf(draft.weightLb);
       if (weight !== undefined && (!Number.isFinite(weight) || weight < 0)) {
-        return { error: "Enter the pallet's weight in kg, or leave it blank." };
+        return { error: "Enter the pallet's weight in pounds, or leave it blank." };
       }
-      attributes = weight === undefined ? {} : { weightKg: weight };
+      attributes = weight === undefined ? {} : { weightKg: lbToKg(weight) };
       break;
     }
     case "warehouse":
@@ -406,7 +407,7 @@ export function describeAttributes(
           : "—"
         : `Margin ${percent(a.marginFromPct)} to ${percent(a.marginToPct)}${a.nominal ? ` · Nominal ${String(a.nominal)}` : ""}`;
     case "pallet_type":
-      return a.weightKg === undefined ? "—" : `${formatNumber(Number(a.weightKg))} kg`;
+      return a.weightKg === undefined ? "—" : `${formatNumber(kgToLb(Number(a.weightKg)))} lb`;
     case "warehouse":
       return a.isDefault === true ? "Default" : "—";
     case "location":
@@ -528,12 +529,12 @@ export function AttributeFields({
       return (
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
           <div className="grid gap-2 sm:w-36">
-            <Label htmlFor="code-weight">Weight (kg)</Label>
+            <Label htmlFor="code-weight">Weight (lb)</Label>
             <Input
               id="code-weight"
               inputMode="decimal"
-              value={value.weightKg}
-              onChange={(e) => set({ weightKg: e.target.value })}
+              value={value.weightLb}
+              onChange={(e) => set({ weightLb: e.target.value })}
             />
           </div>
           <p className="text-muted-foreground text-sm sm:pb-2">What an empty pallet weighs.</p>

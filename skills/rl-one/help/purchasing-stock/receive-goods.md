@@ -56,6 +56,10 @@ The damaged quantity stays in the received quantity and in stock, and the line i
 ask the supplier for credit. To write the damaged goods off, [adjust stock](adjust-stock.md), or
 [return them to the supplier](return-goods-to-supplier.md).
 
+To keep a photo of it, open the GRN and press **Photos of the damage** above its lines (or its
+**Documents** tab), then **Take photo** on a phone or tablet, or **Upload files**. Anyone who can
+open purchasing sees it there.
+
 ## Pallets
 
 **Split into pallets** shows under a stocked line that is not board or rolls (bought-in

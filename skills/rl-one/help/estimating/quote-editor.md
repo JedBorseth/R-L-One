@@ -43,7 +43,7 @@ Buttons, each only when it applies and your role allows it:
 | **Lost** | Marks it lost with a reason ([Mark a quote lost](mark-a-quote-lost.md)). |
 | **Requote** | New version of a sent, won or lost quote ([Requote](requote.md)). |
 | **Print** | The [customer's copy](quote-customers-copy.md). Needs `prices.view`. |
-| **⋯** More actions | **Duplicate** (a copy as a new quote and number, at the quoting settings' exchange rates; **Duplicate at this quote's exchange rates** keeps the quote's own, offered when they differ), **Log another send** (sent quotes), **Delete draft** (a draft never sent or converted; can't be undone). |
+| **⋯** More actions | **Duplicate** (a copy as a new quote and number, at the quoting settings' exchange rates; **Duplicate at this quote's exchange rates** keeps the quote's own, offered when they differ), **Log another send** (sent quotes), **Ask a supplier for prices** ([Supplier quote requests](../purchasing-stock/supplier-quote-requests.md)), **Delete draft** (a draft never sent or converted; can't be undone). |
 
 Send, Convert to order and Print are greyed with a tooltip while the quote needs approval
 ("Needs approval first") or was converted by AI and not checked.
@@ -276,7 +276,9 @@ On the right, always in view. One row per quantity:
   board out. It can't be sent, marked won or converted until you type **Your $/MSF** (or pick a
   board a book sells).
 
-Below them: warnings; the blank, the sheet to order, the board's price (**Compare** opens every
+Below them: warnings; **Items of this size exist** when any customer has an item with the same
+length, width and depth, this customer's first (open one, or **See same size items** for them all:
+it may only need ordering again); the blank, the sheet to order, the board's price (**Compare** opens every
 supplier's), the pallet, what is billed once (plates, dies) and the terms, with **Edit** where they
 can change; a quantity worth adding when one sits just under a cheaper board tier; and **Another
 way to make it** when it is cheaper (**Use** switches to it).

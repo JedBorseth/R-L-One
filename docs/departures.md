@@ -132,7 +132,7 @@ new code by trigger. For a customer it is **Change code**, the
 pencil beside the code on the customer's record. It needs `setup.edit`, the stricter choice
 until the owner says who may change a code. A supplier's code changes through
 `renameSupplier` only: no screen makes that call yet. No account is ever deleted: one keyed by mistake
-has its code changed, or is set inactive. A prospect can also take a new code when it is
+has its code changed, is set inactive, or is merged into the account it duplicates (below). A prospect can also take a new code when it is
 converted to a customer.
 
 A test (`customers.test.ts`, "has every foreign key to an account code follow a rename") fails
@@ -157,6 +157,35 @@ still sends it as a prospect.
 Why: codes are keyed by people and people make mistakes; customers merge and rebrand.
 Migrations `20261213000700_rename_account_codes.sql` and
 `20270209090000_account_codes_follow_everywhere.sql`.
+
+## Duplicate customers are merged
+
+**The old system** can't join two accounts for one customer. Staff stop using one, and its orders,
+prices and invoices stay split between the two.
+
+**RL One** merges them: **Merge into…** on the duplicate's record picks the account that stays,
+shows what would move, and moves it in one transaction. It needs `setup.edit` (Manager, Admin),
+like a change of code, and can't be undone.
+
+- Orders, quotes, quote requests, items, BOLs, invoices, complaints, prices, contacts, addresses, CRM records,
+  files, comments, watchers and status links go to the survivor. The numbers on documents don't change, and a
+  document already printed isn't redrawn.
+- The survivor's own details stand: name, address, terms, credit limit and status, notes. The
+  duplicate's address becomes one more delivery address when it is a different place, and an order,
+  order line or BOL that went there still says so.
+- Where both price the same item, the survivor's price stands and the duplicate's stays behind on
+  it. A credit pass not yet used is cancelled: it was given to the other account.
+- The duplicate is not deleted (no account is). It stays on file inactive, off the lists, naming
+  the survivor (`customers.merged_into_code`), and keeps the history of its own details; its
+  page links to the survivor. An import that still sends its code lands on the survivor.
+- Refused, with the reason: different currencies (their prices and balances can't be added up), a
+  customer into a prospect, an account on stop into one that isn't (its orders would be let go),
+  the house account, and an account already merged.
+
+Why: the same customer gets keyed twice, and half its orders are then missing wherever someone
+looks. Migration `20270211014032_customer_merge_and_notices.sql`; `CustomerMerge.ts`. A test
+(`customer-merge.test.ts`, "deals with every table that names a customer") fails when a new table
+names a customer and the merge doesn't say what happens to it.
 
 ## Spec versions are frozen
 
@@ -583,8 +612,50 @@ new prices can be checked on the specs and in the letters before the date, an or
 by its own date whenever it is keyed (backdated orders included), and undo and the price
 history work the same before and after the date. Won specs are not recosted from board
 prices: the won price plus increases is enough (go-live questionnaire Q1, 2026-12-14).
-Supplier increases still change their price book at once; quotes always cost from the current
-book. Migration `20261220100000_effective_prices.sql`; `PriceIncreaseRepo`, `SalesOrderRepo`.
+A supplier increase changes its price book on its date ("Prices with a date to come wait for it",
+below); quotes always cost from the current book. Migration `20261220100000_effective_prices.sql`; `PriceIncreaseRepo`, `SalesOrderRepo`.
+
+A customer increase can leave out single items and whole board grades (`excludeItems`,
+`excludeGrades`), which the old system's selections (style, corrugated or not, status) cannot.
+
+## Prices with a date to come wait for it
+
+**The old system** keeps an effective date on a supplier's price as a note: a new price counts
+from the moment it is typed.
+
+**RL One** keeps a price book's next prices beside today's when they are dated after today
+(`board_price_book_scheduled`), and puts them in on their day: a new list, a supplier increase
+applied ahead, or a supplier price change with a start date. A new book dated ahead is inactive
+until then. The prices they replace go to the book's history. **Setup → Board prices** lists what
+is waiting, where it can be changed or removed.
+
+They are put in twice over: by a job early each business day, and by the first quote or costing
+that reads the books that day (`DuePrices`), so a missed job never prices a quote from an old
+list. Putting them in twice changes nothing. A change that no longer fits on its day (a supplier
+price change that would take a price below zero) is left out, and says why.
+
+Unlike a customer increase, which order entry reads by date, a book is swapped: a quote costs from
+the book as a whole, and a saved quote keeps the costs it was saved with.
+
+**What a change does to margins.** Nothing in either system said which selling prices a dearer
+board leaves short. `priceBookImpact` costs every current item and open quote with the book before
+and after, all else the same, and lists those whose margin falls under a target at the price they
+sell at now. Items never costed on the quote engine say nothing about their board, so they are
+counted, not guessed at.
+
+## Quote requests are records
+
+**The old system** starts at the quote. What was asked for, by whom and by when was kept on a
+Trello board, copied by hand into the quote.
+
+**RL One** keeps a quote request (`/quote-requests`): a customer, a prospect or a company not on
+file yet, who asked, what is wanted, files, the day the price is due and the estimator it is
+assigned to, who is told. **Start quote** makes the quote from it, with its customer, contact,
+title, details (in the internal notes) and files. Where a request stands follows from its quotes
+(new, quoting, quoted), so nobody has to move it along; only closing one is done by hand.
+
+Requests that customers send themselves from their order-status page stay on **Customer requests**:
+those are answered to the customer there, and some are not for a price at all.
 
 ## A line's price stays on the line
 
@@ -1552,6 +1623,9 @@ owner asked for it, by job.
   time booked would otherwise read as all profit.
 - A kit carries its components, in the material it took in; its component jobs, stock jobs, samples
   and make-only lines have no sale and are left out.
+- An order line made by several jobs ("A job can be split, and jobs merged") sells once: its first
+  job carries the sale and all their costs, and the jobs split from it show no margin. The report
+  has the line on the day the last of them is completed.
 - US dollar orders count in Canadian dollars at the order's rate, as every other total does.
 - The report goes by the day the job was completed, not by invoice date.
 
@@ -1682,6 +1756,11 @@ the small-order premium if known; when a few more sheets reach a cheaper price b
 how many and what that saves; it names a cheaper supplier; it names a stock sheet on hand that
 works out cheaper once its number up and waste are counted (free stock at its pallet cost);
 and it shows the supplier's shipping tolerance (default ±10%), which also goes in the PO notes.
+Setup > Board grades > Preferred suppliers can say who a grade is bought from first, for every
+sheet or a size range (`board_supplier_rules`); that supplier is then proposed in place of the
+item's own, and in place of the last one ordered from for a stock sheet, wherever it sells the
+grade. It is a choice staff make for the grade, so it stands over the supplier an item was set
+up or quoted with; with no rule nothing changes. The old system has no such rule.
 The buyer changes sheets, supplier, price or date, ticks lines and confirms; RL One then raises
 one board PO per supplier, each line for its job, adding the board part of that grade and size
 when there is none. A spec with a second component's blank has a second line for that
@@ -2326,7 +2405,7 @@ off (`portalinuse=N`).
 **RL One** gives customers no logons at all: only `@rlpackaging.ca` staff sign in. Staff create
 an order-status link from a sales order, or one per customer for all their open orders, and
 email it themselves. The link opens a read-only page under `/s/<token>` with each line's
-progress, shipments, call-offs and ETA, and no prices; staff can revoke it or give it a last day.
+progress, shipments (with BOL number and signed proof of delivery), call-offs and ETA, and no prices; staff can revoke it or give it a last day.
 The full link is shown only when it is made, because only a hash of its token is kept; a lost
 link is replaced (the old one revoked and a new one shown, in one step), never shown again.
 [auth.md](auth.md), "Customer pages", has the token and ETA rules.
@@ -4095,11 +4174,17 @@ booked like any other, with these differences:
 - **The version's design holds while its sample is being made**, so what the customer approves is
   what the item says.
 
+- **Sending is recorded on the request**: when, by whom or what courier, the tracking number and
+  where to, with a packing slip to put in the parcel. A sample is not shipped on a BOL: it is on
+  no order, nothing is invoiced and no stock leaves. One made elsewhere (a bought-in item's, or
+  one cut by hand) can be marked as sent with no job.
+- **Whoever asked for it is told when it is made** ([notifications.md](notifications.md)).
+
 Raising the job takes `estimating.edit`, as the rest of the request does: whoever asks for the
 sample raises its job, as whoever enters an order raises the order's.
 
 Why: staff asked for a way to produce samples. `SampleJobs`, `makeSpecSample`,
-`components/specs/sample-job.tsx`.
+`sendSpecSample`, `components/specs/sample-job.tsx`, `components/specs/send-sample-dialog.tsx`.
 
 ## One stock by location screen
 
@@ -4629,6 +4714,23 @@ else the contact on the item ordered (the spec's contact).
 Migration `20270210000556_proof_of_delivery_emails.sql`; `apps/server/src/despatch/ProofEmails.ts`,
 [transport.md](transport.md) ("Emailing the proof of delivery"), [email.md](email.md).
 
+## An invoice can wait for the signed BOL
+
+**The old system** keeps no proof of delivery and issues an invoice whether or not the signed
+bill of lading came back; staff who must send both keep a pile of paper.
+
+**RL One** has a switch on the customer, **Signed BOL required to invoice** (off by default,
+`customers.signed_bol_required`). With it on, a shipment's invoice can't be issued until the BOL
+has its proof of delivery, whether a scan or our driver's receipt; a batch leaves it out and says
+so. Manual invoices and credit notes, which bill no shipment, never wait. The invoice's print page
+puts the signed BOL after the invoice in one PDF; a driver's receipt goes in as the customer's
+copy, with no photo, location or note, as for the emailed proof.
+
+Why: some customers don't pay an invoice without the signed BOL. Emailing the two together waits
+on the open question about email beyond quotes. Migration
+`20270211024033_signed_bol_required.sql`; `InvoiceService.issue`,
+`apps/web/src/components/invoices/pdf/append-proof.ts`.
+
 ## Customer documents are PDFs that fit their pages
 
 **The old system** spools each document as a PDF on the server (`PCKp004` quotations, served by
@@ -4811,3 +4913,75 @@ docket type, or one type at a time, since each type goes on its own coloured car
 
 Why: the audit of 2026-12-29 (O-4, O-6): the assembly crew wrote the parts on by hand.
 `apps/web/src/components/production/pdf/job-sheet-pdf.tsx`.
+
+## An order can be repeated, and a line can ship elsewhere
+
+**The old system** repeats one item at a time from its order history, and an order has one delivery
+address for all its lines.
+
+**RL One** also has **Repeat order**: a new order with the ticked lines of an earlier one, at today's
+prices, with quantities and dates to set. The old price is never copied, since increases may have
+come since. And an order line can have a ship-to of its own; it ships on a BOL of its own, one BOL
+per address.
+
+Why: the owner asked for both (2026-12-29). Customers reorder the same set of boxes, and send one PO
+for goods going to several depots, which took one order per depot. See [sales.md](sales.md) ("A
+ship-to per line", "Repeating an order"). Migration
+`20270211014223_line_ship_to_and_customs.sql`.
+
+## Shipments out of Canada print a commercial invoice for customs
+
+**The old system** has nothing for the border: no mark on an order going to the US, and customs
+paperwork is typed by hand.
+
+**RL One** marks orders and BOLs that ship outside Canada and prints a commercial invoice after the
+BOL, from the HS code and country of origin kept on each item and the order's prices. It is modest on
+purpose: no customs broker, no certificate of origin and no electronic filing. A blank is left for
+what nobody has set, rather than stopping the shipment.
+
+Why: the owner asked for it (2026-12-29). See [transport.md](transport.md) ("Cross-border").
+
+## A job can be split, and jobs merged
+
+**The old system** makes an order line on one works order for its whole quantity, and has no way to
+split a works order or join two.
+
+**RL One** splits a job nobody has started (**More → Split job**, `splitWorksOrder`): part of the
+quantity goes onto a new job with the same steps and notes and a due date of its own, for the same
+order line, or for stock when the job is for stock. **Merge jobs** (`mergeWorksOrders`) puts such
+jobs back into one, due on the earliest of their dates, and cancels the others. How they behave:
+
+- An order line keeps one job of its own, the first (`works_orders.sales_order_line_id` stays
+  unique). A job split off points at it (`split_from_wo_no`), and what it makes is held for the
+  line under the first job's number, so shipping finds all the boxes. Merging a line's jobs always
+  keeps the first.
+- Jobs of one order line merge, and jobs for stock of one item version. Jobs for different order
+  lines do not, though they make the same item: each line's boxes, costs and paperwork follow its
+  own job.
+- Both are refused once a job has production, board, stock, rack trim or a running timer on it,
+  while its board or outside work is on order or its board is with someone to decide, and for a
+  kit's, a kit component's or a sample's job. Board already in stays with the first job; allocate
+  the new job its share.
+- A sheet already printed is void, and the job says so until it is printed again.
+- While a line's job is split, changing the line's quantity leaves the jobs alone, and its item
+  can't be swapped. A new due date moves the jobs due on the old one. Cancelling the line cancels
+  its split jobs, or completes the ones that have started.
+- The line's margin is on its first job, with the costs of every job that made it ("Job margin and
+  gross profit by job").
+
+Why: part of an order is often wanted early, or runs on another day or machine, and the owner
+approved it (audit gap M-18, 2026-12-29). Migration `20270210140000_split_and_merge_jobs.sql`;
+`JobSplits`.
+
+## Pallet weights are in pounds
+
+**The old system** keeps a pallet type's weight in kilograms (`PCKm030`), next to shipping weights in
+pounds.
+
+**RL One** shows and takes them in pounds: Setup > Code tables > Pallet types, and Empty pallets.
+They are still stored in kilograms (`weightKg`), as they came over, and converted where they are
+read and typed (`kgToLb`, `lbToKg`), so no stored weight changed and a bill of lading weighs the
+same. The metric roll weights on the sheeter's quote stay in kilograms: they are the mill's.
+
+Why: every other weight in RL One is in pounds, and a weight typed in the wrong unit puts a load out
+by half (audit gap M-18, approved 2026-12-29).

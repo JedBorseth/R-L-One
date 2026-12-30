@@ -53,7 +53,8 @@ export const jobTooling = (today: string) => `coalesce((
     FROM tooling_needs n
     WHERE n.spec_id = (SELECT tv.spec_id FROM spec_versions tv WHERE tv.id = p.spec_version_id)
       AND (n.sales_order_no IS NULL OR n.sales_order_no = (
-            SELECT tol.order_no FROM sales_order_lines tol WHERE tol.id = w.sales_order_line_id))
+            SELECT tol.order_no FROM sales_order_lines tol
+            WHERE tol.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)))
       AND ${NEED_STATE} = 'to_order'
     UNION ALL
     SELECT tl.tooling_kind,
@@ -84,7 +85,7 @@ export const TOOL_USES = `(
   JOIN parts p ON p.id = w.part_id
   JOIN spec_versions v ON v.id = p.spec_version_id
   JOIN specs s ON s.id = v.spec_id
-  LEFT JOIN sales_order_lines ul ON ul.id = w.sales_order_line_id
+  LEFT JOIN sales_order_lines ul ON ul.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
   LEFT JOIN sales_orders uso ON uso.order_no = ul.order_no
   LEFT JOIN customers c ON c.code = coalesce(uso.customer_code, p.customer_code)
   WHERE w.status IN ('open', 'in_progress') AND ${VERSION_NAMES_TOOL}

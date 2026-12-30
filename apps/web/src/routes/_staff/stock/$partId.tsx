@@ -22,6 +22,7 @@ import { useState } from "react";
 import { CrumbLabel } from "@/components/app/breadcrumbs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
+import { HistoryButton } from "@/components/history/history-sheet";
 import { CustomerLink, JobLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
@@ -275,7 +276,12 @@ function PartDetail({ id }: { id: number }) {
               </span>
             }
             description={part.description || undefined}
-            actions={<PartActions part={part} />}
+            actions={
+              <>
+                <HistoryButton kind="part" recordKey={part.id} title={part.partNo} />
+                <PartActions part={part} />
+              </>
+            }
           >
             <CrumbLabel label={part.partNo} />
             <Section title="Stock">

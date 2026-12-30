@@ -20,6 +20,13 @@ export const supplierMaterialsAtom = (query: {
   readonly includeInactive?: boolean;
 }) => RlOneClient.query("listSupplierMaterials", query, { reactivityKeys: [estimatingKey] });
 
+/** Who each grade is bought from first (Setup > Board grades > Preferred suppliers). */
+export const boardSupplierRulesAtom = RlOneClient.query("listBoardSupplierRules", undefined, {
+  reactivityKeys: [estimatingKey],
+});
+export const saveBoardSupplierRuleAtom = RlOneClient.mutation("saveBoardSupplierRule");
+export const removeBoardSupplierRuleAtom = RlOneClient.mutation("removeBoardSupplierRule");
+
 export const stylesAtom = (query: {
   readonly fluteCode?: string;
   readonly includeRetired?: boolean;

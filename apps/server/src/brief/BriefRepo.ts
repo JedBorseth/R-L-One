@@ -402,7 +402,7 @@ export class BriefRepo extends Context.Service<
           LEFT JOIN works_orders lw ON l.works_order_no IS NULL
                                    AND lw.sales_order_line_id = l.sales_order_line_id
           LEFT JOIN sales_order_lines sol ON sol.id = l.sales_order_line_id
-          LEFT JOIN sales_order_lines wsol ON wsol.id = w.sales_order_line_id
+          LEFT JOIN sales_order_lines wsol ON wsol.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
           WHERE l.status IN ('open', 'part_received') AND po.status = 'open'
             AND l.due_on < ${asOf}::date
           ORDER BY l.due_on, l.po_no, l.line_no LIMIT ${limit}

@@ -82,7 +82,7 @@ off more than are on hand.
 3. Tick **Stocked** if RL keeps its own stock of it. Leave it unticked for Any, Own, CHEP and
    custom sizes.
 4. For a stocked size, pick the **Supplier** and type the **Cost per pallet**, the **Minimum** and
-   the **Usual order**. The weight of an empty pallet (kg) is used on bills of lading.
+   the **Usual order**. The weight of an empty pallet, in pounds, is used on bills of lading.
 5. Click **Add size** or **Save**. The new size can be picked as an item's pallet straight away.
 
 To retire a size, untick **In use**. Items that have it keep it, but it can no longer be picked.

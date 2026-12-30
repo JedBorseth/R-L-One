@@ -9,10 +9,12 @@ import { PdfView, usePdf } from "@/components/pdf/document-view";
 import { PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { useAccess } from "@/lib/access";
+import { queryIf } from "@/rpc/allowed";
+import { customerProofAtom } from "@/rpc/despatch";
 import { companySettingsAtom, invoiceAtom } from "@/rpc/invoices";
 import { documentTitle, invoicesTitle } from "./invoice-wording";
-import type { InvoicePdfInput } from "./pdf/invoice-pdf-file";
-import { makeInvoicePdf } from "./pdf/make-invoice-pdf";
+import { type InvoicePrintInput, makeInvoicePdf } from "./pdf/make-invoice-pdf";
 
 /**
  * The print page for one invoice or credit note (`/invoices/$invoiceNo/print`) or several
@@ -79,16 +81,46 @@ export function CopyToggle({
   );
 }
 
+/** The toolbar switch that puts the shipment's signed BOL after the invoice, in one PDF. */
+function SignedBolToggle({
+  on,
+  onChange,
+  disabled,
+}: {
+  readonly on: boolean;
+  readonly onChange: (on: boolean) => void;
+  readonly disabled: boolean;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <Checkbox
+        id="print-signed-bol"
+        checked={on}
+        disabled={disabled}
+        onCheckedChange={(checked) => onChange(checked === true)}
+      />
+      <Label htmlFor="print-signed-bol" className="text-sm font-normal">
+        With signed BOL
+      </Label>
+    </div>
+  );
+}
+
 export function InvoicesPrint({
   invoiceNos,
   copy = false,
   onCopyChange,
+  signedBol = false,
+  onSignedBolChange,
   title: titleOverride,
   before,
 }: {
   readonly invoiceNos: ReadonlyArray<number>;
   readonly copy?: boolean;
   readonly onCopyChange?: (copy: boolean) => void;
+  /** One invoice only: its shipment's signed BOL after it, when it has one. */
+  readonly signedBol?: boolean;
+  readonly onSignedBolChange?: (signedBol: boolean) => void;
   readonly title?: string;
   /** Shown above the documents on screen (the range form). */
   readonly before?: ReactNode;
@@ -112,12 +144,29 @@ export function InvoicesPrint({
   // Setup › Company prints as it loaded; one that failed to load prints the logo and name.
   const companyLoaded = !AsyncResult.isInitial(companyResult);
   const company = AsyncResult.getOrElse(companyResult, () => null);
-  const input = useMemo<InvoicePdfInput | null>(
+  // The proof shows the consignee's address: the server sends it only with contacts.view.
+  const { can, canCall } = useAccess();
+  const [first] = loaded;
+  const bolNo =
+    single !== null &&
+    first?.signedBol === "kept" &&
+    can("contacts.view") &&
+    canCall("getProofOfDelivery")
+      ? first.despatchNo
+      : null;
+  const wantsProof = signedBol && bolNo !== null;
+  const proofResult = useAtomValue(queryIf(wantsProof, () => customerProofAtom(bolNo ?? 0)));
+  const proof = wantsProof ? AsyncResult.getOrElse(proofResult, () => null) : null;
+  const proofFailed = wantsProof && AsyncResult.isFailure(proofResult);
+  const input = useMemo<InvoicePrintInput | null>(
     () =>
-      loaded.length === results.length && loaded.length > 0 && companyLoaded
-        ? { invoices: loaded, company, copy }
+      loaded.length === results.length &&
+      loaded.length > 0 &&
+      companyLoaded &&
+      (!wantsProof || proof !== null || proofFailed)
+        ? { invoices: loaded, company, copy, proof }
         : null,
-    [loaded, results.length, company, companyLoaded, copy],
+    [loaded, results.length, company, companyLoaded, copy, wantsProof, proof, proofFailed],
   );
   const pdf = usePdf(input, makeInvoicePdf);
   const title =
@@ -157,12 +206,28 @@ export function InvoicesPrint({
       title={title}
       back={back}
       actions={
-        onCopyChange && (
-          <CopyToggle copy={copy} onCopyChange={onCopyChange} disabled={input === null} />
-        )
+        <>
+          {onSignedBolChange && bolNo !== null && (
+            <SignedBolToggle
+              on={signedBol}
+              onChange={onSignedBolChange}
+              disabled={input === null}
+            />
+          )}
+          {onCopyChange && (
+            <CopyToggle copy={copy} onCopyChange={onCopyChange} disabled={input === null} />
+          )}
+        </>
       }
     >
       {before}
+      {proofFailed && (
+        <p role="alert" className="text-critical-ink text-sm">
+          There is no signed BOL to send with it, so this is the invoice alone. A delivery from an
+          older driver's phone has only our own receipt, with the photo: upload the signed BOL on
+          the BOL's page to print it here.
+        </p>
+      )}
       {drafts > 0 && (
         <p className="text-muted-foreground text-sm">
           {drafts === 1 && single !== null

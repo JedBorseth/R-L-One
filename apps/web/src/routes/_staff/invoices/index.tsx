@@ -23,8 +23,10 @@ import {
   DataTableToolbar,
   useRowsAtATime,
 } from "@/components/data-table/data-table";
+import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
+import { invoiceCsvColumns } from "@/components/exports/list-columns";
 import { InvoiceBatchBar } from "@/components/invoices/invoice-batch";
 import { InvoiceSheet } from "@/components/invoices/invoice-sheet";
 import { computeInvoiceStats, type InvoiceStats } from "@/components/invoices/invoice-stats";
@@ -680,6 +682,7 @@ function RegisterTable({
             </ToggleGroup>
           )}
           {refreshing && <Skeleton className="h-2 w-10 rounded-full" />}
+          <ExportCsvButton table={shared} columns={invoiceCsvColumns} filename="invoices" />
         </DataTableToolbar>
       </ListHead>
       <DataTable

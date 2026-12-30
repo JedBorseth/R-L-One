@@ -5,6 +5,7 @@ import { CustomerLink, PartLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { StatusBadge } from "@/components/status-badge";
 import { useAccess } from "@/lib/access";
+import { yesNo } from "@/lib/csv";
 import { dateTime, priceEach, qty } from "@/lib/format";
 import { DeliverToPricingButton } from "./deliver-to-pricing-dialog";
 import {
@@ -46,6 +47,7 @@ const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
       ),
     // The default list first, then the addresses by number.
     sort: (p) => (p.deliveryAddressId === null ? -1 : p.deliveryAddressNumber),
+    csv: (p) => (p.deliveryAddressId === null ? "Default" : deliverToLabel(p)),
   },
   {
     header: "Description",
@@ -70,11 +72,16 @@ const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
           ))
         : "—",
     className: "w-full min-w-60 whitespace-normal",
+    csv: (p) =>
+      p.bands
+        .map((b) => `from ${b.fromQty}: ${priceEach(b.priceEach, p.priceUnitPer)}`)
+        .join(" / "),
   },
   {
     header: "Live",
     cell: (p) => <StatusBadge status={p.live ? "live" : "inactive"} />,
     sort: (p) => (p.live ? "live" : "inactive"),
+    csv: (p) => yesNo(p.live),
   },
 ];
 
@@ -105,9 +112,12 @@ const columnSets = {
 export function CustomerPriceTable({
   rows,
   showCustomer = true,
+  exportAs,
 }: {
   readonly rows: ReadonlyArray<CustomerPrice>;
   readonly showCustomer?: boolean;
+  /** Export CSV above the table, under this file name (`DataTable`). */
+  readonly exportAs?: string | undefined;
 }) {
   const canEdit = useAccess().canCall("setCustomerPriceBands");
   const sets = canEdit ? columnSets.edit : columnSets.view;
@@ -117,6 +127,7 @@ export function CustomerPriceTable({
     <>
       <DataTable
         rows={rows}
+        exportAs={exportAs}
         columns={showCustomer ? sets.customer : sets.own}
         rowKey={(p) => p.id}
         onRowClick={canEdit ? setEditing : undefined}
@@ -131,7 +142,7 @@ const historyColumns: ReadonlyArray<Column<CustomerPriceChange>> = [
   {
     header: "Changed",
     cell: (c) => dateTime(c.changedAt),
-    sort: (c) => c.changedAt.getTime(),
+    sort: (c) => c.changedAt.toISOString(),
   },
   {
     header: "Customer",
@@ -163,6 +174,7 @@ const historyColumns: ReadonlyArray<Column<CustomerPriceChange>> = [
         `#${c.deliveryAddressNumber}`
       ),
     sort: (c) => c.deliveryAddressNumber ?? -1,
+    csv: (c) => (c.deliveryAddressNumber === null ? "Default" : `#${c.deliveryAddressNumber}`),
   },
   {
     header: "From qty",
@@ -183,7 +195,12 @@ const historyColumns: ReadonlyArray<Column<CustomerPriceChange>> = [
     numeric: true,
     sort: (c) => c.newPrice,
   },
-  { header: "Reason", cell: (c) => <OneLine fill>{c.reason}</OneLine>, className: fillColumn },
+  {
+    header: "Reason",
+    cell: (c) => <OneLine fill>{c.reason}</OneLine>,
+    className: fillColumn,
+    csv: (c) => c.reason,
+  },
 ];
 
 const historyColumnsWithoutCustomer = historyColumns.filter((c) => c.header !== "Customer");
@@ -192,13 +209,17 @@ const historyColumnsWithoutCustomer = historyColumns.filter((c) => c.header !== 
 export function CustomerPriceHistoryTable({
   rows,
   showCustomer = true,
+  exportAs,
 }: {
   readonly rows: ReadonlyArray<CustomerPriceChange>;
   readonly showCustomer?: boolean;
+  /** Export CSV above the table, under this file name (`DataTable`). */
+  readonly exportAs?: string | undefined;
 }) {
   return (
     <DataTable
       rows={rows}
+      exportAs={exportAs}
       columns={showCustomer ? historyColumns : historyColumnsWithoutCustomer}
       rowKey={(c) => c.id}
       empty="No price changes."

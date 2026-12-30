@@ -73,6 +73,7 @@ import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
+import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
@@ -472,11 +473,22 @@ const decodePoRates = rowsOf(
 );
 const decodeRates = rowsOf(Schema.Struct({ rate: Schema.Number }));
 const decodeGrades = rowsOf(Schema.Struct({ value: Schema.String, supplied: Schema.Boolean }));
-const decodeLines = rowsOf(PurchaseOrderLine);
+/**
+ * A PO line's `tooling` column is JSON, so the approval date of the drawing in it is text, while
+ * the row's own dates are dates.
+ */
+const jsonTooling = { tooling: Schema.toCodecJson(PurchaseOrderLine.fields.tooling) };
+const decodeLineRows = rowsOf(Schema.Struct({ ...PurchaseOrderLine.fields, ...jsonTooling }));
+const decodeLines = (rows: unknown) =>
+  Effect.map(decodeLineRows(rows), (lines) => lines.map((l) => new PurchaseOrderLine(l)));
 const decodeLineItems = rowsOf(
   Schema.Struct({ id: Schema.Int, itemNo: Schema.NullOr(Schema.String) }),
 );
-const decodeBookLines = rowsOf(PurchaseOrderBookLine);
+const decodeBookLineRows = rowsOf(
+  Schema.Struct({ ...PurchaseOrderBookLine.fields, ...jsonTooling }),
+);
+const decodeBookLines = (rows: unknown) =>
+  Effect.map(decodeBookLineRows(rows), (lines) => lines.map((l) => new PurchaseOrderBookLine(l)));
 const decodeSummaries = rowsOf(PurchaseOrderSummary);
 const decodeReceiptSummaries = rowsOf(GoodsReceiptSummary);
 const decodeJsonLines = decodeJsonRows(PurchaseOrderLine);
@@ -873,7 +885,15 @@ export class PurchasingRepo extends Context.Service<
                   FROM (SELECT 1) one
                   LEFT JOIN sales_orders so ON so.order_no = h."salesOrderNo"
                   LEFT JOIN delivery_addresses da
-                    ON da.id = coalesce(h."customerDeliveryAddressId", so.delivery_address_id)
+                    ON da.id = coalesce(h."customerDeliveryAddressId", (
+                      -- Where its order lines go, when they all go to one place.
+                      SELECT CASE WHEN count(DISTINCT coalesce(x.ship_to, 0)) = 1
+                                  THEN max(x.ship_to) ELSE so.delivery_address_id END
+                      FROM (SELECT ${sql.literal(LINE_SHIP_TO("sol", "o"))} AS ship_to
+                            FROM purchase_order_lines pol
+                            JOIN sales_order_lines sol ON sol.id = pol.sales_order_line_id
+                            JOIN sales_orders o ON o.order_no = sol.order_no
+                            WHERE pol.po_no = h."poNo" AND pol.status <> 'cancelled') x))
                   JOIN customers c ON c.code = coalesce(da.customer_code, so.customer_code)
                   WHERE h."deliverTo" = 'customer') AS "customerDeliveryAddress"
           FROM (${summarySelect} WHERE ${where}) h
@@ -1106,7 +1126,7 @@ export class PurchasingRepo extends Context.Service<
             ) iv
             LEFT JOIN sales_order_lines sol ON sol.id = l.sales_order_line_id
             LEFT JOIN works_orders lw ON lw.wo_no = l.works_order_no
-            LEFT JOIN sales_order_lines wsol ON wsol.id = lw.sales_order_line_id
+            LEFT JOIN sales_order_lines wsol ON wsol.id = job_line_id(lw.sales_order_line_id, lw.split_from_wo_no)
             LEFT JOIN parts lp ON lp.id = coalesce(
               sol.part_id, lw.part_id, CASE WHEN pt.kind = 'finished' THEN pt.id END)
             LEFT JOIN sales_orders lso

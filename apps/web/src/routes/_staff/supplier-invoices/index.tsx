@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { FilePlus2Icon } from "lucide-react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
+import { ExportSupplierInvoicesButton } from "@/components/finance/supplier-invoice-export";
 import { PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
@@ -101,30 +102,34 @@ function SupplierInvoicesPage() {
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
   const canAllocate = useAccess().canCall("allocatePurchaseInvoice");
 
-  const list = purchaseInvoicesList({
+  const filter = {
     supplierCode: search.supplier,
     status: search.status,
     search: search.q,
     invoicedFrom: search.from as IsoDate | undefined,
     invoicedTo: search.to as IsoDate | undefined,
-  });
+  };
+  const list = purchaseInvoicesList(filter);
 
   return (
     <Page
       title="Supplier invoices"
       description="Suppliers' invoices matched to the goods received they bill. What is received and not yet matched is on the Unallocated purchase receipts report."
       actions={
-        canAllocate ? (
-          <Button asChild>
-            <Link
-              to="/supplier-invoices/new"
-              search={search.supplier ? { supplier: search.supplier } : {}}
-            >
-              <FilePlus2Icon />
-              Allocate invoice
-            </Link>
-          </Button>
-        ) : null
+        <>
+          <ExportSupplierInvoicesButton filter={filter} />
+          {canAllocate && (
+            <Button asChild>
+              <Link
+                to="/supplier-invoices/new"
+                search={search.supplier ? { supplier: search.supplier } : {}}
+              >
+                <FilePlus2Icon />
+                Allocate invoice
+              </Link>
+            </Button>
+          )}
+        </>
       }
     >
       <Section title="Invoices">

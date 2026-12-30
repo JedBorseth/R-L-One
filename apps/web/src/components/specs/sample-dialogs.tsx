@@ -48,6 +48,7 @@ import {
 } from "@/components/ui/field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, formatInteger, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -154,11 +155,13 @@ function NewSampleForm({
   const [picked, setPicked] = useState<SpecSummary | null>(null);
   const [includeApproved, setIncludeApproved] = useState(false);
 
+  // Whoever logs the request usually asked for it, and is told when it is made.
+  const { user } = useAccess();
   const defaultValues: SampleRequestValues = {
     specNo: spec?.specNo ?? "",
     versionNo: spec ? String(spec.versionNo) : "",
     quantity: undefined,
-    requestedBy: "",
+    requestedBy: user.name,
     requestedOn: todayIso(),
     dueOn: "",
     notes: "",
@@ -275,7 +278,14 @@ function NewSampleForm({
           {(f) => <f.NumberField label="Quantity" min={0} step={1} placeholder="0" />}
         </form.AppField>
         <form.AppField name="requestedBy">
-          {(f) => <f.StaffField label="Requested by" fill="name" placeholder="Who asked for it" />}
+          {(f) => (
+            <f.StaffField
+              label="Requested by"
+              fill="name"
+              placeholder="Who asked for it"
+              description="Told when the sample is made."
+            />
+          )}
         </form.AppField>
         <form.AppField name="requestedOn">
           {(f) => <f.TextField label="Requested on" type="date" />}

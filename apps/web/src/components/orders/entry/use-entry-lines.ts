@@ -21,6 +21,11 @@ import {
   quotedChargeValue,
 } from "./line-draft";
 
+const quoted = (charge: OrderItem["quoteCharges"][number]) => ({
+  price: charge.value,
+  amounts: charge.amounts,
+});
+
 const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 /**
@@ -62,21 +67,25 @@ export function useEntryLines(orderDate?: string) {
     );
   }, [proposedDue]);
 
-  const add = (item: OrderItem) => {
+  /** `draft` is what the line starts with, for one copied from an earlier order. */
+  const add = (item: OrderItem, draft: Partial<LineDraft> = {}) => {
     const key = nextKey.current++;
     proposed.current.add(key);
-    setLines((prev) => [...prev, { ...newLine(key, item, boardDecision), dueOn: proposedDue }]);
-    const quoted = item.quoteCharges.map(
+    setLines((prev) => [
+      ...prev,
+      { ...newLine(key, item, boardDecision), dueOn: proposedDue, ...draft },
+    ]);
+    const charged = item.quoteCharges.map(
       (charge): ChargeDraft => ({
         key: nextKey.current++,
         lineKey: key,
         description: charge.description,
-        value: String(charge.value),
+        value: String(quotedChargeValue(quoted(charge), parseQuantity(draft.quantity ?? ""))),
         recurring: false,
-        quoted: { price: charge.value, amounts: charge.amounts },
+        quoted: quoted(charge),
       }),
     );
-    setCharges((prev) => [...prev, ...quoted]);
+    setCharges((prev) => [...prev, ...charged]);
     return key;
   };
   const update = (key: number, patch: Partial<LineDraft>) => {

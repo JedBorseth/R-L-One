@@ -1,7 +1,8 @@
 import type { SalesOrderSummary } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
+import { csvColumnsOf } from "../src/components/data-table/export-context.ts";
 import { salesOrderCsvColumns } from "../src/components/exports/list-columns.ts";
-import { toCsv } from "../src/lib/csv.ts";
+import { csvOf, toCsv } from "../src/lib/csv.ts";
 
 describe("CSV export", () => {
   it("quotes what needs quoting and leaves numbers bare", () => {
@@ -37,5 +38,42 @@ describe("CSV export", () => {
     // 5 pm on December 24 in Vancouver, already the 25th in UTC.
     const createdAt = new Date("2026-12-25T01:00:00Z");
     expect(entered.value({ createdAt } as SalesOrderSummary)).toBe("2026-12-24");
+  });
+});
+
+describe("a plain table's columns in a file", () => {
+  interface Row {
+    readonly code: string;
+    readonly name: string;
+    readonly at: Date | null;
+    readonly status: string;
+  }
+  const row: Row = {
+    code: "ZZ1",
+    name: "ZZ Boxes",
+    at: new Date("2026-12-25T01:05:00Z"),
+    status: "in_progress",
+  };
+
+  it("writes what a column sorts by, its own value where it has one, and several where it holds several", () => {
+    const columns = csvColumnsOf<Row>([
+      {
+        header: "Customer",
+        sort: (r) => r.name,
+        csv: [
+          { header: "Code", value: (r) => r.code },
+          { header: "Customer", value: (r) => r.name },
+        ],
+      },
+      { header: "Status", sort: (r) => r.status, csv: () => "In progress" },
+      { header: "Sent", sort: (r) => r.at?.toISOString() },
+      // Row buttons and a tick box are not data.
+      { header: "" },
+      { header: { a: "heading drawn as a control" }, sort: (r) => r.code },
+    ]);
+    // 6:05 pm on December 24 at the plant, already the 25th in UTC.
+    expect(csvOf(columns, [row, { ...row, at: null }])).toBe(
+      "Code,Customer,Status,Sent\r\nZZ1,ZZ Boxes,In progress,2026-12-24 18:05\r\nZZ1,ZZ Boxes,In progress,\r\n",
+    );
   });
 });

@@ -1,3 +1,4 @@
+import type { TripBoard } from "@rl-one/domain";
 import { addDays } from "../../../lib/format.ts";
 import { CONFIRM, type McpTool, PAGE, readTool, type ToolCaller, writeTool } from "../tool.ts";
 
@@ -6,6 +7,25 @@ const nextWeek = ({ today }: ToolCaller) => ({
   from: today,
   to: addDays(today, 7),
 });
+
+/** The most BOLs waiting for a trip `getTripBoard` gives: busy days have over a thousand. */
+const WAITING_MOST = 50;
+
+/** The trip board with its first BOLs waiting, and how many more there are. */
+export const trimTripBoard = (board: typeof TripBoard.Encoded) => {
+  const more = board.waiting.length - WAITING_MOST;
+  return more <= 0
+    ? board
+    : {
+        ...board,
+        waiting: board.waiting.slice(0, WAITING_MOST),
+        waitingTotal: board.waiting.length,
+        waitingNote:
+          `Only the first ${WAITING_MOST} of ${board.waiting.length} BOLs waiting for a trip ` +
+          `are here; ${more} more are left out. Count from waitingTotal, and find the others ` +
+          "with listDespatches (deliveryMethod own_truck).",
+      };
+};
 
 /** What is due out, delivery and collection trips, despatch notes and customer returns. */
 export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
@@ -45,13 +65,15 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
     description:
       "One day's delivery trips (today if date is left out) with truck, driver, stops in driving " +
       "order, planned order lines and load, plus waiting: that day's BOLs going on our " +
-      "own truck that are on no trip yet. Answers what is going out today and what still needs a " +
+      "own truck that are on no trip yet, the first 50 (waitingNote says how many more there " +
+      "are, and waitingTotal how many in all). Answers what is going out today and what still needs a " +
       "truck. A trip is over its truck when spotsUsed is more than floorSpots x stackHigh, or " +
       "weightLb more than maxWeightLb (weightEstimated: some of it is worked out from the board, " +
       "not weighed; stopsWithoutWeight and linesWithoutWeight count as nothing). Times are " +
       "estimates; lateMinutes is how far a stop misses the customer's delivery window. Trips to " +
       "fetch goods from suppliers are in listCollectionTrips.",
     defaults: ({ today }) => ({ date: today }),
+    trim: trimTripBoard,
   }),
   readTool("listTrips", {
     title: "Find delivery trips",

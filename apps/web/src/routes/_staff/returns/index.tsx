@@ -77,6 +77,7 @@ function CustomerReturnsPage() {
                 showCustomer
                 showDespatch
                 showCosts={costs}
+                exportAs="returns"
                 empty="No returns match. Record one from its BOL."
               />
             )}

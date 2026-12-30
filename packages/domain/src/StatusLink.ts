@@ -116,16 +116,24 @@ export class StatusLinkRpcs extends RpcGroup.make(
 // What the customer sees
 
 /**
- * A line's progress as the customer reads it: still being made, made and waiting to ship,
- * part of it shipped, or all of it shipped.
+ * A line's progress as the customer reads it: on order (goods we buy in, not here yet), still
+ * being made, here and waiting to ship, part of it shipped, or all of it shipped.
  */
 export const OrderProgress = Schema.Literals(orderProgresses);
 export type OrderProgress = typeof OrderProgress.Type;
 
-/** Quantity shipped on a day (confirmed despatches only). */
+/** What shipped on one BOL (confirmed despatches only). */
 export class OrderStatusShipment extends Schema.Class<OrderStatusShipment>("OrderStatusShipment")({
+  /** Our BOL number, as on the paper that came with the goods. */
+  despatchNo: Schema.Int,
   date: IsoDate,
   quantity: Schema.Number,
+  /** The day our driver delivered it; null until then, for a carrier's, or when refused. */
+  deliveredOn: Schema.NullOr(IsoDate),
+  /** Who signed for it at the door; null when `deliveredOn` is. */
+  receivedBy: Schema.NullOr(Schema.String),
+  /** The signed proof can be opened (`getOrderStatusProof`): the customer's copy, no photo. */
+  hasProof: Schema.Boolean,
 }) {}
 
 /** One call-off of a line delivered in instalments, in date order. */
@@ -145,6 +153,8 @@ export class OrderStatusCallOff extends Schema.Class<OrderStatusCallOff>("OrderS
 export class OrderStatusLine extends Schema.Class<OrderStatusLine>("OrderStatusLine")({
   lineNo: Schema.Int,
   description: Schema.String,
+  /** The customer's own part number for the item; empty when we hold none. */
+  customerPartNo: Schema.String,
   quantity: Schema.Number,
   despatchedQty: Schema.Number,
   progress: OrderProgress,
@@ -187,12 +197,27 @@ export class StatusLinkInvalid extends Schema.TaggedError<StatusLinkInvalid>()(
   {},
 ) {}
 
+/** The customer's copy of a signed delivery: BOL number, when, who signed and the signature. */
+export class OrderStatusProof extends Schema.Class<OrderStatusProof>("OrderStatusProof")({
+  /** A JPEG, as the driver's phone drew it. */
+  data: Schema.Uint8ArrayFromBase64,
+}) {}
+
 /** For customers: no `Authentication` middleware. The token is the only key. */
 export class OrderStatusRpcs extends RpcGroup.make(
   /** The page. Reading it is not a view: the website reads it to write the page's HTML. */
   Rpc.make("getOrderStatus", {
     payload: { token: Schema.String },
     success: OrderStatusView,
+    error: StatusLinkInvalid,
+  }),
+  /**
+   * The signed proof of a BOL the page shows (`hasProof`). A BOL that isn't on the link's
+   * orders, or has no customer's copy, answers as an invalid link does.
+   */
+  Rpc.make("getOrderStatusProof", {
+    payload: { token: Schema.String, despatchNo: PositiveInt },
+    success: OrderStatusProof,
     error: StatusLinkInvalid,
   }),
   /**

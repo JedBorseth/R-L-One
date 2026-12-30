@@ -23,6 +23,15 @@ export const SEARCH_KINDS = [
   "supplier_invoice",
   "die",
   "plate",
+  "trip",
+  "collection_trip",
+  "customer_return",
+  "supplier_return",
+  "sample",
+  "customer_request",
+  "quote_request",
+  "supplier_request",
+  "complaint",
 ] as const;
 
 export const SearchKind = Schema.Literals(SEARCH_KINDS);
@@ -50,6 +59,15 @@ export const SEARCH_KIND_PERMISSIONS: { readonly [Kind in SearchKind]: Permissio
   supplier_invoice: "costs.view",
   die: "production.view",
   plate: "production.view",
+  trip: "despatch.view",
+  collection_trip: "despatch.view",
+  customer_return: "despatch.view",
+  supplier_return: "purchasing.view",
+  sample: "estimating.view",
+  customer_request: "sales.view",
+  quote_request: "sales.view",
+  supplier_request: "purchasing.view",
+  complaint: "orders.view",
 };
 
 /** How many records of one kind a search returns at most. */
@@ -60,10 +78,10 @@ export const SearchHit = Schema.Struct({
   kind: SearchKind,
   /**
    * What the record's page is opened by: its document number, its account code, or the id
-   * of a part, contact, tool or supplier invoice.
+   * of a part, contact, tool, supplier invoice, return, sample, request or complaint.
    */
   key: Schema.String,
-  /** The number or code people know it by ("1042", "ZZACME", a part number); "" for a contact. */
+  /** The number or code people know it by ("1042", "ZZACME", a part number, a sample's item); "" for a contact. */
   number: Schema.String,
   /** What it is: a name, or a description of the goods. May be "". */
   title: Schema.String,

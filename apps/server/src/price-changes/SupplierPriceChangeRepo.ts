@@ -1,6 +1,8 @@
 import {
+  businessDate,
   type CurrentUser,
   InvalidState,
+  IsoDate,
   NotFound,
   type PriceIncreaseRounding,
   SupplierPriceChange,
@@ -56,6 +58,9 @@ const ChangeRow = Schema.Struct({
   createdAt: Schema.Date,
   createdBy: Schema.NullOr(Schema.String),
   materials: Schema.Int,
+  effectiveDate: IsoDate,
+  appliedAt: Schema.NullOr(Schema.Date),
+  problem: Schema.String,
 });
 
 const HistoryRow = Schema.Struct({
@@ -107,7 +112,8 @@ export const changedPrice = (
 /**
  * Changing a supplier's purchase prices together (OrderlineBOX PCKs010 Supplier Prices -
  * Global Change): every active supplier material in range gets its area price bands moved by
- * a % or an amount per MSF. The change and each material's old and new bands are kept.
+ * a % or an amount per MSF. The change and each material's old and new bands are kept. A change
+ * dated ahead only waits; `applyDue` puts it in on its day, on the prices there are by then.
  */
 export class SupplierPriceChangeRepo extends Context.Service<
   SupplierPriceChangeRepo,
@@ -119,12 +125,17 @@ export class SupplierPriceChangeRepo extends Context.Service<
       input: SupplierPriceChangeInput & {
         readonly reason: string;
         readonly seen?: ReadonlyArray<SupplierPriceChangeSeen>;
+        readonly effectiveDate?: string;
       },
     ) => Effect.Effect<
       SupplierPriceChange,
       NotFound | InvalidState | ValidationFailed,
       CurrentUser
     >;
+    /** Drops a change still waiting for its day. */
+    readonly cancel: (id: number) => Effect.Effect<void, NotFound | InvalidState>;
+    /** Puts in the changes whose day is `day` or earlier; how many went in. */
+    readonly applyDue: (day: string) => Effect.Effect<number>;
     readonly list: (query: {
       readonly supplierCode?: string;
     }) => Effect.Effect<ReadonlyArray<SupplierPriceChange>>;
@@ -222,7 +233,8 @@ export class SupplierPriceChangeRepo extends Context.Service<
         SELECT ch.id, ch.supplier_code AS "supplierCode", s.name AS "supplierName", ch.method,
                ch.value::float8 AS value, ch.rounding, ch.grade_filter AS "gradeFilter",
                ch.flute_code AS "fluteCode", ch.reason, ch.created_at AS "createdAt",
-               u.name AS "createdBy",
+               u.name AS "createdBy", ch.effective_date::text AS "effectiveDate",
+               ch.applied_at AS "appliedAt", ch.problem,
                (SELECT count(*)::int FROM supplier_material_price_history h
                 WHERE h.change_id = ch.id) AS materials
         FROM supplier_price_changes ch
@@ -234,8 +246,12 @@ export class SupplierPriceChangeRepo extends Context.Service<
         input: SupplierPriceChangeInput & {
           readonly reason: string;
           readonly seen?: ReadonlyArray<SupplierPriceChangeSeen>;
+          readonly effectiveDate?: string;
         },
       ) {
+        const today = businessDate();
+        const effectiveDate = input.effectiveDate ?? today;
+        const waits = effectiveDate > today;
         const reason = input.reason.trim();
         if (reason === "") {
           return yield* new ValidationFailed({ message: "Give the reason for the change" });
@@ -275,10 +291,13 @@ export class SupplierPriceChangeRepo extends Context.Service<
                   flute_code: input.fluteCode?.trim() || null,
                   reason,
                   created_by: by,
+                  effective_date: effectiveDate,
+                  ...(waits ? { applied_at: null } : {}),
                 })}
                 RETURNING id
               `);
               const changeId = row!.id;
+              if (waits) return changeId;
               for (const line of lines) {
                 yield* replaceBands(sql, {
                   supplierMaterialId: line.supplierMaterialId,
@@ -294,6 +313,90 @@ export class SupplierPriceChangeRepo extends Context.Service<
         const [change] = yield* decodeChanges(sql`${changeSelect} WHERE ch.id = ${id}`);
         return new SupplierPriceChange(change!);
       });
+
+      const cancel = Effect.fn("SupplierPriceChangeRepo.cancel")(function* (id: number) {
+        const gone = yield* sql`
+          DELETE FROM supplier_price_changes WHERE id = ${id} AND applied_at IS NULL RETURNING id
+        `.pipe(Effect.orDie);
+        if (gone.length > 0) return;
+        const [found] = yield* decodeChanges(sql`${changeSelect} WHERE ch.id = ${id}`);
+        if (!found) return yield* new NotFound({ entity: "SupplierPriceChange", key: String(id) });
+        return yield* new InvalidState({
+          entity: "SupplierPriceChange",
+          key: String(id),
+          message: "These prices are already in: make a change the other way to put them back",
+        });
+      });
+
+      const decodeWaiting = decodeRows(
+        Schema.Struct({
+          ...ChangeRow.mapFields(
+            ({ id, supplierCode, method, value, rounding, gradeFilter, fluteCode, reason }) => ({
+              id,
+              supplierCode,
+              method,
+              value,
+              rounding,
+              gradeFilter,
+              fluteCode,
+              reason,
+            }),
+          ).fields,
+          by: Schema.NullOr(Schema.String),
+        }),
+      );
+
+      const applyDue = Effect.fn("SupplierPriceChangeRepo.applyDue")(
+        function* (day: string) {
+          const due = yield* decodeWaiting(sql`
+            SELECT id, supplier_code AS "supplierCode", method, value::float8 AS value, rounding,
+                   grade_filter AS "gradeFilter", flute_code AS "fluteCode", reason,
+                   created_by AS by
+            FROM supplier_price_changes
+            WHERE applied_at IS NULL AND effective_date <= ${day}::date
+            ORDER BY effective_date, id FOR UPDATE
+          `);
+          let done = 0;
+          for (const change of due) {
+            yield* sql`
+              SELECT id FROM supplier_materials WHERE supplier_code = ${change.supplierCode}
+              ORDER BY id FOR UPDATE
+            `;
+            const lines = yield* linesOf(change).pipe(
+              Effect.catchTag("ValidationFailed", (error) => Effect.succeed(error.message)),
+            );
+            const problem =
+              typeof lines === "string"
+                ? lines
+                : lines.length === 0
+                  ? "No priced supplier material is in the range"
+                  : null;
+            // It keeps waiting, and says why, for someone to remove or for the prices to be mended.
+            if (typeof lines === "string" || problem !== null) {
+              yield* Effect.logWarning(`Supplier price change ${change.id} not put in: ${problem}`);
+              yield* sql`UPDATE supplier_price_changes SET problem = ${problem} WHERE id = ${change.id}`;
+              continue;
+            }
+            for (const line of lines) {
+              yield* replaceBands(sql, {
+                supplierMaterialId: line.supplierMaterialId,
+                bands: line.newBands,
+                reason: change.reason,
+                changeId: change.id,
+                changedBy: change.by,
+              });
+            }
+            yield* sql`
+              UPDATE supplier_price_changes SET applied_at = now(), problem = ''
+              WHERE id = ${change.id}
+            `;
+            done += 1;
+          }
+          return done;
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
 
       const list = Effect.fn("SupplierPriceChangeRepo.list")(function* (query: {
         readonly supplierCode?: string;
@@ -334,7 +437,7 @@ export class SupplierPriceChangeRepo extends Context.Service<
         return rows.map((r) => new SupplierPriceHistoryEntry(r));
       });
 
-      return SupplierPriceChangeRepo.of({ preview, apply, list, history });
+      return SupplierPriceChangeRepo.of({ preview, apply, cancel, applyDue, list, history });
     }),
   );
 }

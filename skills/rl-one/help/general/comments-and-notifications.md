@@ -15,11 +15,13 @@ deliver today?" on the order. Type **@** and a name to mention someone; they're 
 ## Where
 
 - **Any record's page**: the **Comments** tab, on customers, suppliers, items, quotes, sales
-  orders, jobs, purchase orders, BOLs, invoices and complaints. The tab is tinted and shows how many comments there are
+  orders, jobs, purchase orders, BOLs, invoices, goods received notes, supplier invoices, customer
+  returns, collection trips and complaints. The tab is tinted and shows how many comments there are
   ([A record's tabs](record-tabs.md)).
 - **Delivery schedule** (and **by day**): the speech-bubble button beside each order number. A
   delivery is talked over on its sales order, so it's the same conversation as on the order.
 - **Trips**: the speech-bubble button on each trip card.
+- **CRM tasks** and **returns to suppliers**: the speech-bubble button on each row.
 - **The bell**: top right of every screen.
 
 - **Watch**: at the right of a record's tabs; on a quote, the schedule and trips, above the
@@ -50,15 +52,15 @@ comment, and when something important happens to it:
 | Record | You're told when it's |
 | --- | --- |
 | Quote | submitted for approval, approved, sent back for changes, rejected, sent, won, lost, put back to draft |
-| Sales order | confirmed (its acknowledgement is marked sent), complete (nothing left to ship), cancelled, reopened; and as it goes through the plant: each of its jobs started and completed, each BOL shipped, delivered, delivered short or damaged, refused, not delivered, or cancelled |
+| Sales order | confirmed (its acknowledgement is marked sent), complete (nothing left to ship), cancelled, reopened; and as it goes through the plant: each of its jobs started and completed, each BOL shipped, delivered, delivered short or damaged, refused, not delivered, or cancelled; and goods bought for it arriving on a PO |
 | Job | started, completed, cancelled, reopened |
 | Item | approved, marked dead |
 | BOL | delivered, delivered short or damaged, refused, not delivered, cancelled |
 | Trip | on the road, done |
-| Purchase order | completed, cancelled, reopened |
+| Purchase order | goods received (each time some arrive), a receipt cancelled, completed, cancelled, reopened |
 | Invoice | issued, voided |
 | Customer | put on stop, taken off stop |
-| Supplier | comments only |
+| Supplier, goods received note, supplier invoice, return, CRM task | comments only |
 
 Other edits, such as a changed date or price, don't notify anyone; see the record's
 [History](record-history.md).
@@ -71,7 +73,8 @@ it, or **Stop** to stop watching it.
 1. Click the bell, then the gear (**Notification settings**).
 2. Each row is one kind of news: **Mentions**, **Replies**, **Comments on records you watch**,
    **Changes to records you watch**, **Follow-ups given to you**, **Follow-ups due**,
-   **Problems** (on the shop floor, and with deliveries), **New jobs** and **Quote approvals**. Switch
+   **Problems** (on the shop floor, and with deliveries), **New jobs**, **Quote approvals** and
+   **Customer requests**. Switch
    **Bell** and **Push** on or off; each click saves. Push is your phone and computer, and needs
    Bell on.
 3. Under **Watch records automatically when I…**, choose to watch every quote, sales order and
@@ -117,6 +120,9 @@ Edge show an install button in the address bar.
   watch the job itself for those. Watch both and you still hear each thing once.
 - Watching your customers' new orders covers orders staff enter from then on, not ones already
   there. It follows the customer's rep code on the day the order is entered.
+- **Customer requests**: when a customer asks for a quote or orders again from their status page,
+  the rep linked to the account and the order desk (Sales staff not linked to a rep) are told, if
+  they may accept it. Once someone answers it, the unread notifications go.
 - **Follow-ups** reach the bell too. When someone else gives you a CRM task, or sends a quote
   you wrote so its follow-up is yours, you're told ("gave you a follow-up"). Each working
   morning at about 7am you're reminded of the follow-ups due that day, and any that fell due
@@ -138,6 +144,8 @@ Edge show an install button in the address bar.
   was short, damaged or refused, and anyone watching the BOL or the order. With none of those,
   everyone in Sales / CSR is told. See
   [Deliveries with a problem](../despatch-finance/deliveries-with-a-problem.md).
+- **A sample you asked for** reaches the bell when its job is completed, without watching the item.
+  See [Request a sample](../estimating/request-a-sample.md).
 - Notifications show up in an open RL One tab within a second or two, as a pop-up at the bottom
   right as well as on the bell.
 - Turned off notifications in the browser's settings? Switch them back on there, then use the

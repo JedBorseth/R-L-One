@@ -50,6 +50,7 @@ Delivery and invoicing → Trucks and drivers → **Trips**. Needs `despatch.vie
   through the trip's BOLs and stops, then its planned order lines not shipped yet, and back. A
   stop with no address is listed under the buttons as not in Google Maps. **Pick list**, **Drop
   list** and **Driver view**.
+- The speech bubble opens the trip's comments; the paperclip its files and history.
 - Status buttons, which say where the truck is: **Truck has left** (the trip goes Out),
   **Truck is back** (Done), **Back to planned** and **Not back yet**; edit and delete. They
   don't ship anything: each line's **Ship** does that. **Truck has left** warns first when the
@@ -58,7 +59,8 @@ Delivery and invoicing → Trucks and drivers → **Trips**. Needs `despatch.vie
 ## Good to know
 
 - Only a **Planned** trip can change; an Out trip is locked until it goes back to planned.
-- ETAs, return time and km are estimates from straight-line distance times the road factor.
+- ETAs, return time and km are estimates from straight-line distance times the road factor. The
+  return time and km count the planned order lines not shipped yet as well as the BOLs.
   They need the plant and the ship-to on the map ([transport setup](transport-setup.md)).
 - Carrier and customer-pickup BOLs never show here.
 

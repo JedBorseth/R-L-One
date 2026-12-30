@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { ProductionCalendar } from "./Calendar.ts";
+import { liveSplits } from "./jobSplitSql.ts";
 import { DEFAULT_OUTSIDE_PROCESS } from "./operationFlags.ts";
 import { OUTWORK_PO_NOS } from "./outworkSql.ts";
 import { PlanSuggestions } from "./PlanSuggestions.ts";
@@ -57,7 +58,12 @@ export interface JobProgress {
   readonly issues: number;
   /** Purchase orders for steps done outside, or for the whole item. */
   readonly outworkPoNos: ReadonlyArray<number>;
-  /** Open or in progress with nothing booked, received or issued: its quantity can change. */
+  /** Jobs split off it that are not cancelled (`JobSplits`). */
+  readonly splits: ReadonlyArray<number>;
+  /**
+   * Open or in progress with nothing booked, received or issued, and not split: its quantity can
+   * change.
+   */
   readonly quantityCanChange: boolean;
   /** Open or in progress: its due date can move. */
   readonly dueCanMove: boolean;
@@ -101,6 +107,8 @@ export class JobFactory extends Context.Service<
     readonly create: (input: NewWorksOrder) => Effect.Effect<void, never, CurrentUser>;
     /** The job of a sales order line, locked for the caller's transaction; none if it has none. */
     readonly progressOfLine: (lineId: number) => Effect.Effect<JobProgress | undefined>;
+    /** Any one job, locked likewise. */
+    readonly progressOfJob: (woNo: number) => Effect.Effect<JobProgress | undefined>;
     /** The job making a sample, locked likewise; a cancelled one does not count. */
     readonly progressOfSample: (sampleId: number) => Effect.Effect<JobProgress | undefined>;
     /**
@@ -235,6 +243,7 @@ export class JobFactory extends Context.Service<
         if (!row) return undefined;
         const live = row.status === "open" || row.status === "in_progress";
         const started = row.bookings + row.receipts + row.issues > 0;
+        const splits = yield* liveSplits(sql, row.woNo);
         const notes: Array<string> = [];
         if (!live) {
           notes.push(`Job ${row.woNo} is ${row.status.replace("_", " ")}.`);
@@ -247,6 +256,10 @@ export class JobFactory extends Context.Service<
           notes.push(
             `Job ${row.woNo} has started (${done.join(", ")}): change its quantity on the job if it must.`,
           );
+        } else if (splits.length > 0) {
+          notes.push(
+            `Job ${row.woNo} is split (job ${splits.join(", ")}): change the quantities on the jobs, or merge them first.`,
+          );
         }
         if (live && row.outworkPoNos.length > 0) {
           notes.push(
@@ -256,7 +269,8 @@ export class JobFactory extends Context.Service<
         return {
           ...row,
           dueOn: row.dueOn as IsoDate,
-          quantityCanChange: live && !started,
+          splits,
+          quantityCanChange: live && !started && splits.length === 0,
           dueCanMove: live,
           notes,
         } satisfies JobProgress;
@@ -264,6 +278,7 @@ export class JobFactory extends Context.Service<
 
       const progressOfLine = (lineId: number) =>
         progressOf(sql.and([sql`w.sales_order_line_id = ${lineId}`]));
+      const progressOfJob = (woNo: number) => progressOf(sql.and([sql`w.wo_no = ${woNo}`]));
       const progressOfSample = (sampleId: number) =>
         progressOf(sql.and([sql`w.spec_sample_id = ${sampleId}`, sql`w.status <> 'cancelled'`]));
 
@@ -285,7 +300,15 @@ export class JobFactory extends Context.Service<
           yield* sql`UPDATE works_orders SET quantity = ${input.quantity} WHERE wo_no = ${input.woNo}`;
         }
         if (input.dueOn !== undefined) {
-          yield* sql`UPDATE works_orders SET due_on = ${input.dueOn} WHERE wo_no = ${input.woNo}`;
+          // Jobs split from it move with it, unless they were given a due date of their own.
+          yield* sql`
+              UPDATE works_orders w SET due_on = ${input.dueOn}
+              FROM works_orders j
+              WHERE j.wo_no = ${input.woNo}
+                AND (w.wo_no = j.wo_no
+                     OR (w.split_from_wo_no = j.wo_no AND w.due_on = j.due_on
+                         AND w.status IN ('open', 'in_progress')))
+            `;
         }
       }, Effect.orDie);
 
@@ -348,7 +371,14 @@ export class JobFactory extends Context.Service<
         return { stepsReplaced: !sameRoute, sheetPrintedAt: printedAt };
       }, Effect.orDie);
 
-      return JobFactory.of({ create, progressOfLine, progressOfSample, follow, moveToPart });
+      return JobFactory.of({
+        create,
+        progressOfLine,
+        progressOfJob,
+        progressOfSample,
+        follow,
+        moveToPart,
+      });
     }),
   ).pipe(Layer.provide(PlanSuggestions.layer), Layer.provide(ProductionCalendar.layer));
 }

@@ -31,7 +31,7 @@ import {
   cancelledText,
   ErrorNote,
 } from "@/components/purchasing/supplier-returns";
-import { StatusBadge } from "@/components/status-badge";
+import { StatusBadge, statusText } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -564,12 +564,15 @@ export function CustomerReturnList({
   showCustomer = false,
   showCosts,
   empty,
+  exportAs,
 }: {
   readonly returns: ReadonlyArray<CustomerReturn>;
   readonly showDespatch?: boolean;
   readonly showCustomer?: boolean;
   readonly showCosts: boolean;
   readonly empty: string;
+  /** Export CSV above the table, under this file name (`DataTable`). */
+  readonly exportAs?: string | undefined;
 }) {
   const columns: ReadonlyArray<Column<CustomerReturn>> = [
     {
@@ -611,6 +614,7 @@ export function CustomerReturnList({
     {
       header: "Items",
       sort: (r) => r.lines[0]?.partNo,
+      csv: (r) => r.lines.map((l) => l.partNo).join(", "),
       cell: (r) => (
         <Listed title={r.lines.map((l) => l.partNo).join(", ")}>
           {r.lines.map((l, i) => (
@@ -626,6 +630,7 @@ export function CustomerReturnList({
       header: "Order / line",
       priority: 2,
       sort: (r) => r.lines[0]?.orderNo,
+      csv: (r) => r.lines.map((l) => `${l.orderNo}/${l.lineNo}`).join(", "),
       cell: (r) => (
         <Listed title={r.lines.map((l) => `${l.orderNo}/${l.lineNo}`).join(", ")}>
           {r.lines.map((l, i) => (
@@ -648,6 +653,7 @@ export function CustomerReturnList({
     {
       header: "Goods",
       sort: returnHandling,
+      csv: (r) => (r.cancelledAt === null ? returnHandling(r) : "Return cancelled"),
       cell: (r) =>
         r.cancelledAt === null ? (
           returnHandling(r)
@@ -693,9 +699,18 @@ export function CustomerReturnList({
     {
       header: "Credit status",
       sort: (r) => r.creditNoteStatus,
+      csv: (r) => r.creditNoteStatus && statusText(r.creditNoteStatus, "invoice"),
       cell: (r) =>
         r.creditNoteStatus ? <StatusBadge kind="invoice" status={r.creditNoteStatus} /> : "—",
     },
   ];
-  return <DataTable rows={returns} columns={columns} rowKey={(r) => r.returnNo} empty={empty} />;
+  return (
+    <DataTable
+      rows={returns}
+      exportAs={exportAs}
+      columns={columns}
+      rowKey={(r) => r.returnNo}
+      empty={empty}
+    />
+  );
 }

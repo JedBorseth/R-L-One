@@ -44,6 +44,10 @@ const columns: ReadonlyArray<Column<GoodsReceiptSummary>> = [
       </span>
     ),
     sort: (r) => r.grnNo,
+    csv: [
+      { header: "GRN", value: (r) => r.grnNo },
+      { header: "Cancelled", value: (r) => (r.cancelledAt === null ? null : "Yes") },
+    ],
   },
   { header: "PO", cell: (r) => <PurchaseOrderLink poNo={r.poNo} />, sort: (r) => r.poNo },
   {
@@ -52,7 +56,11 @@ const columns: ReadonlyArray<Column<GoodsReceiptSummary>> = [
     sort: (r) => r.supplierCode,
   },
   { header: "Received on", cell: (r) => date(r.receivedOn), sort: (r) => r.receivedOn },
-  { header: "Advice no.", cell: (r) => <OneLine text={r.supplierAdviceNo} /> },
+  {
+    header: "Advice no.",
+    cell: (r) => <OneLine text={r.supplierAdviceNo} />,
+    csv: (r) => r.supplierAdviceNo,
+  },
   { header: "Lines", cell: (r) => r.lineCount, numeric: true, sort: (r) => r.lineCount },
   {
     header: "Quantity",
@@ -145,6 +153,7 @@ function GoodsInPage() {
             {(rows) => (
               <DataTable
                 rows={rows}
+                exportAs="goods-in"
                 columns={columns}
                 rowKey={(r) => r.grnNo}
                 linkRows

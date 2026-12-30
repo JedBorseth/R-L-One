@@ -309,6 +309,64 @@ layer(TestLive)("making samples", (it) => {
     }),
   );
 
+  it.effect("records a made sample as sent, with its packing slip", () =>
+    Effect.gen(function* () {
+      const { specs, customerCode, sample, run } = yield* sampleRequest;
+      const { id } = sample;
+      const sent = {
+        id,
+        sentOn: day("2090-01-15"),
+        sentVia: "ZZ Courier",
+        sentReference: "ZZ-TRACK-1",
+        sentTo: "ZZ Buyer\n1 ZZ Road",
+      };
+      const unsent = yield* specs.getSamplePackingSlip({ id }).pipe(Effect.flip);
+      expect(unsent._tag).toBe("InvalidState");
+
+      const { job } = yield* specs.makeSpecSample({ id });
+      const early = yield* specs.sendSpecSample(sent).pipe(Effect.flip);
+      expect(JSON.stringify(early)).toContain(`Job ${job!.woNo} is still making`);
+      yield* run(job!.woNo);
+
+      expect(yield* specs.sendSpecSample(sent)).toMatchObject({ making: "sent", ...sent });
+      expect((yield* specs.listSpecSamples({ customerCode, making: "sent" })).length).toBe(1);
+      expect(yield* specs.listSpecSamples({ customerCode, making: "made" })).toEqual([]);
+      const slip = yield* specs.getSamplePackingSlip({ id });
+      expect(slip.sample.sentTo).toBe(sent.sentTo);
+      expect(slip.customerName).not.toBe("");
+      // Where it went is the customer's address: only for staff who see contacts.
+      const blanked = yield* specs.getSamplePackingSlip({ id }).pipe(asRoles(["shopfloor"]));
+      expect(blanked.sample.sentTo).toBe("");
+
+      // Correcting one thing keeps the rest; taking it back makes it a made sample again.
+      const corrected = yield* specs.sendSpecSample({
+        id,
+        sentOn: sent.sentOn,
+        sentReference: "ZZ-TRACK-2",
+      });
+      expect(corrected).toMatchObject({ ...sent, sentReference: "ZZ-TRACK-2" });
+      expect(yield* specs.sendSpecSample({ id, sentOn: null })).toMatchObject({
+        making: "made",
+        sentOn: null,
+      });
+    }),
+  );
+
+  it.effect("sends a sample made elsewhere, and makes no job for it after", () =>
+    Effect.gen(function* () {
+      const { specs, sample } = yield* sampleRequest;
+      const { id } = sample;
+      const before = yield* specs
+        .sendSpecSample({ id, sentOn: day("2000-01-01") })
+        .pipe(Effect.flip);
+      expect(JSON.stringify(before)).toContain("before the sample was asked for");
+      const sent = yield* specs.sendSpecSample({ id, sentOn: day("2090-01-15") });
+      expect(sent).toMatchObject({ making: "sent", job: null });
+      const refused = yield* specs.makeSpecSample({ id }).pipe(Effect.flip);
+      expect(JSON.stringify(refused)).toContain("already sent");
+    }),
+  );
+
   it.effect("lets only those who change sample requests raise the job", () =>
     Effect.gen(function* () {
       const { specs, sample } = yield* sampleRequest;

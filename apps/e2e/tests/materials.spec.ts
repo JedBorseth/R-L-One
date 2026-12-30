@@ -116,6 +116,56 @@ test("adds a supplier's price bands for a grade and changes them", async ({ page
   await expect(row).toContainText("5,000–9,999,999 ft²: $590.00");
 });
 
+test("sets who a grade is bought from first, changes it and takes it off", async ({
+  page,
+  request,
+}) => {
+  const { id, grade } = await newGrade(request);
+  const [first, second] = [await newSupplier(request), await newSupplier(request)];
+  for (const supplierCode of [first, second]) {
+    await rpc(request, "upsertSupplierMaterial", {
+      materialId: id,
+      supplierCode,
+      bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
+    });
+  }
+  await openMaterials(page, `?material=${id}`);
+
+  await page.getByRole("button", { name: "Add preferred supplier" }).click();
+  const add = page.getByRole("dialog", { name: "Add a preferred supplier" });
+  await expect(add.getByLabel("Board grade")).toContainText(grade);
+  await add.getByLabel("Buy from").click();
+  await page.getByRole("option", { name: first }).click();
+  await add.getByLabel("Width from (in)").fill("60");
+  await add.getByLabel("Width to (in)").fill("40");
+  await add.getByRole("button", { name: "Save" }).click();
+  await expect(add.getByRole("alert")).toContainText("The smallest width is more than the largest");
+  await add.getByLabel("Width from (in)").fill("20 1/2");
+  await add.getByRole("button", { name: "Save" }).click();
+  await expect(add).toBeHidden();
+
+  const edit = page.getByRole("button", { name: `Edit the preferred supplier for ${grade}` });
+  const row = page.getByRole("row").filter({ has: edit });
+  await expect(row).toContainText(`ZZ Board Mill ${first}`);
+  await expect(row).toContainText("20.5–40");
+
+  await edit.click();
+  const change = page.getByRole("dialog", { name: `Preferred supplier for ${grade}` });
+  await change.getByLabel("Buy from").click();
+  await page.getByRole("option", { name: second }).click();
+  await change.getByLabel("Width from (in)").fill("");
+  await change.getByLabel("Width to (in)").fill("");
+  await change.getByRole("button", { name: "Save" }).click();
+  await expect(change).toBeHidden();
+  await expect(row).toContainText(`ZZ Board Mill ${second}`);
+  await expect(row).toContainText("Every size");
+
+  await edit.click();
+  await change.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await expect(row).toHaveCount(0);
+});
+
 test("adds and edits a grade price from the supplier record", async ({ page, request }) => {
   const { grade } = await newGrade(request);
   const supplier = await newSupplier(request);

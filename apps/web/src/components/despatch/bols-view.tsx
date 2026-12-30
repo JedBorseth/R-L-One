@@ -10,6 +10,7 @@ import { CircleAlertIcon } from "lucide-react";
 import { useMemo } from "react";
 import { EmptyMessage } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { ListRows } from "@/components/data-table/export-context";
 import { MoreRowsToCome } from "@/components/data-table/growing";
 import { DataTableLoadMore } from "@/components/data-table/infinite";
 import { deliveryMethodText } from "@/components/delivery/delivery-terms";
@@ -17,9 +18,9 @@ import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/
 import { CustomerLink, DespatchLink, InvoiceLink, TripLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { LoadingRows } from "@/components/query-view";
-import { StatusBadge } from "@/components/status-badge";
+import { StatusBadge, statusText } from "@/components/status-badge";
 import { useAccess } from "@/lib/access";
-import { date, dateTime, money, qty } from "@/lib/format";
+import { date, dateTime, dateTimeForCsv, money, qty } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { despatchHistoryPaging } from "@/rpc/despatch";
 import { type BolsViewProps, CustomerFilter, positive } from "./bols-search";
@@ -46,6 +47,7 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
     header: "Customer PO",
     priority: 2,
     sort: (d) => d.customerPos[0],
+    csv: (d) => d.customerPos.join(", "),
     cell: (d) => (
       <OneLine className="max-w-40">
         {d.customerPos.length > 0 ? d.customerPos.join(", ") : "—"}
@@ -89,6 +91,7 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
     header: "Invoice status",
     priority: 2,
     sort: (d) => d.invoiceStatus,
+    csv: (d) => d.invoiceStatus && statusText(d.invoiceStatus, "invoice"),
     cell: (d) => (d.invoiceStatus ? <StatusBadge kind="invoice" status={d.invoiceStatus} /> : "—"),
   },
   {
@@ -101,12 +104,19 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
   {
     header: "Status",
     sort: (d) => d.status,
+    csv: (d) => statusText(d.status, "despatch"),
     cell: (d) => <StatusBadge kind="despatch" status={d.status} />,
   },
   {
     header: "Proof of delivery",
     priority: 1,
     sort: (d) => d.proofUploadedAt?.getTime(),
+    csv: (d) =>
+      d.status !== "confirmed"
+        ? null
+        : d.proofUploadedAt
+          ? dateTimeForCsv(d.proofUploadedAt)
+          : "Missing",
     cell: (d) =>
       d.status !== "confirmed" ? (
         "—"
@@ -126,6 +136,13 @@ const problemColumn: Column<DespatchSummary> = {
   header: "Problem",
   className: "w-1/4",
   sort: (d) => d.deliveryProblem?.outcome,
+  csv: [
+    {
+      header: "Problem",
+      value: (d) => d.deliveryProblem && DELIVERY_OUTCOME_LABELS[d.deliveryProblem.outcome],
+    },
+    { header: "Problem note", value: (d) => d.deliveryProblem?.note },
+  ],
   cell: (d) =>
     d.deliveryProblem === null ? (
       "—"
@@ -220,15 +237,18 @@ function Bols({ search }: Pick<BolsViewProps, "search">) {
     ))
     .onSuccess(({ rows }) => (
       <>
-        <MoreRowsToCome value={list.hasMore}>
-          <DataTable
-            rows={rows}
-            columns={problem === "open" ? withProblem(seen) : seen}
-            rowKey={(d) => d.despatchNo}
-            linkRows
-            empty="No BOLs match."
-          />
-        </MoreRowsToCome>
+        <ListRows value={list}>
+          <MoreRowsToCome value={list.hasMore}>
+            <DataTable
+              rows={rows}
+              exportAs="bols"
+              columns={problem === "open" ? withProblem(seen) : seen}
+              rowKey={(d) => d.despatchNo}
+              linkRows
+              empty="No BOLs match."
+            />
+          </MoreRowsToCome>
+        </ListRows>
         {rows.length > 0 && <DataTableLoadMore list={list} noun="BOLs" />}
       </>
     ))

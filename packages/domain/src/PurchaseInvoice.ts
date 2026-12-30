@@ -170,6 +170,50 @@ export class PurchaseVariance extends Schema.Class<PurchaseVariance>("PurchaseVa
   homeDifference: Schema.NullOr(Schema.Number),
 }) {}
 
+/**
+ * One line of a supplier invoice with its invoice's values, for the accounting file: accounting
+ * keys or imports it (what QuickBooks receives from here is still open, go-live questionnaire A5).
+ */
+export const PurchaseInvoiceExportRow = Schema.Struct({
+  invoiceId: RowId,
+  invoiceNo: Schema.String,
+  status: PurchaseInvoiceStatus,
+  supplierCode: Schema.String,
+  supplierName: Schema.String,
+  invoiceDate: IsoDate,
+  dueDate: Schema.NullOr(IsoDate),
+  postedOn: Schema.NullOr(IsoDate),
+  postingRef: Schema.String,
+  internalRef: Schema.String,
+  /** Every amount on the row is in it. */
+  currencyCode: Schema.String,
+  /** C$ per one unit of `currencyCode` on the PO it bills; null in C$ and for a charge. */
+  exchangeRate: Schema.NullOr(Schema.Number),
+  /** 1, 2, 3 ... on the invoice: receipts by date, then charges. */
+  lineNo: PositiveInt,
+  /** A charge with no receipt behind it (delivery). */
+  isCharge: Schema.Boolean,
+  grnNo: Schema.NullOr(PositiveInt),
+  receivedOn: Schema.NullOr(IsoDate),
+  supplierAdviceNo: Schema.String,
+  poNo: Schema.NullOr(PositiveInt),
+  poLineNo: Schema.NullOr(PositiveInt),
+  partNo: Schema.String,
+  description: Schema.String,
+  quantity: Schema.Number,
+  unitCode: Schema.String,
+  /** The expense account the line is keyed to; "" when none was given. */
+  nominal: Schema.String,
+  /** The quantity at the PO price; 0 for a charge. */
+  receiptValue: Schema.Number,
+  /** What the supplier invoiced. */
+  value: Schema.Number,
+  /** Every line's `value`: the same on each line of the invoice. */
+  invoiceTotal: Schema.Number,
+  notes: Schema.String,
+});
+export type PurchaseInvoiceExportRow = typeof PurchaseInvoiceExportRow.Type;
+
 /** A receipt line to bill: all that is unmatched unless `quantity` splits it. */
 export const PurchaseInvoiceReceiptInput = Schema.Struct({
   grnLineId: RowId,
@@ -189,7 +233,7 @@ export const PurchaseInvoiceChargeInput = Schema.Struct({
   nominal: Schema.optionalKey(Schema.String),
 });
 
-/** What `listPurchaseInvoices` and `pagePurchaseInvoices` filter by. */
+/** What `listPurchaseInvoices`, `pagePurchaseInvoices` and the accounting file filter by. */
 const listPurchaseInvoicesFilters = {
   supplierCode: Schema.optionalKey(AccountCode),
   status: Schema.optionalKey(PurchaseInvoiceStatus),
@@ -267,6 +311,13 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
   Rpc.make("pagePurchaseInvoices", {
     payload: { ...listPurchaseInvoicesFilters, ...PageRequest },
     success: ListPage(PurchaseInvoiceSummary),
+  }),
+  /** The matching invoices line by line, oldest first, for accounting's CSV file. */
+  Rpc.make("exportPurchaseInvoiceLines", {
+    payload: listPurchaseInvoicesFilters,
+    success: Schema.Array(PurchaseInvoiceExportRow),
+    /** More lines than one file takes: narrow the dates. */
+    error: ValidationFailed,
   }),
   Rpc.make("getPurchaseInvoice", {
     payload: { id: RowId },

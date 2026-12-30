@@ -252,6 +252,23 @@ layer(
     }),
   );
 
+  it.effect("finds an order in the list by a PO given for one of its lines", () =>
+    Effect.gen(function* () {
+      const { orders } = yield* clients;
+      const customer = yield* buyer();
+      const first = yield* order(customer, { customerPo: "ZZ-HEAD" });
+      const orderNo = first.order.orderNo;
+      yield* order(customer, { customerPo: "ZZ-OTHER" });
+      yield* order(customer, { orderNo, customerPo: "ZZ-LINE/7" });
+      const found = (search: string) =>
+        orders
+          .pageSalesOrders({ customerCode: customer, search, limit: 50 })
+          .pipe(Effect.map((page) => page.rows.map((o) => o.orderNo)));
+      expect(yield* found("zz-line/7")).toEqual([orderNo]);
+      expect(yield* found("ZZ-HEAD")).toEqual([orderNo]);
+    }),
+  );
+
   it.effect("marks a price typed only when nothing on file gives it", () =>
     Effect.gen(function* () {
       const { orders } = yield* clients;

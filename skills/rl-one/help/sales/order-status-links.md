@@ -59,9 +59,17 @@ link** instead.
 ## What the customer sees (`/s/…`)
 
 A page titled **Order status**: for each order, our order number, their PO and the order date;
-for each line, the description, quantity ordered and shipped, its progress (In production, Ready
-to ship, Part shipped, Shipped), the shipments made, its call-offs, and when the next delivery is
-expected. A date that has passed reads "To be confirmed" ("Soon" when the goods are ready).
+for each line, the description, their own part number (the item's **Customer ref**), quantity
+ordered and shipped, its progress (On order, In production, Ready to ship, Part shipped, Shipped),
+the shipments made, its call-offs, and when the next delivery is expected. **On order** is for
+goods we buy in; **In production** is for goods we make.
+
+Each shipment shows its quantity, date and BOL number. Once our driver has confirmed the delivery
+on their phone it also shows the day and who signed for it, with a **Proof of delivery** link that
+opens the signature (never the photo or the driver's note). A carrier's signed BOL that you
+uploaded is not shown to the customer: send it yourself if they ask.
+
+A date that has passed reads "To be confirmed" ("Soon" when the goods are ready).
 With requests on, a **Requests** section has **Ask for a quote** and **Order again**, and lists
 their requests with our answer. Quantities can be written "2,500", "5k" or "500, 1000": the form
 shows how it read them, and asks again for anything that isn't a whole number. If RL One can't read
@@ -69,7 +77,7 @@ the order just then, the page says it couldn't be loaded and has a **Try again**
 
 ## Good to know
 
-- Never shown: prices, costs, notes, account details, staff names or other customers' orders.
+- Never shown: prices, costs, notes, delivery photos, account details, staff names or other customers' orders.
 - The ETA is the line's due date (or next call-off's), later if the production plan says the job
   will finish after it.
 - A lost link can't be shown again: RL One keeps only a scrambled copy, so nobody who reads

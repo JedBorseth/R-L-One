@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import { BookCheckIcon, Loader2Icon, XIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
@@ -27,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime, money, qty, text } from "@/lib/format";
+import { recordTab, searchParams } from "@/lib/search-params";
 import { purchasingKey } from "@/rpc/purchasing";
 import {
   markPurchaseInvoicesPostedAtom,
@@ -35,6 +37,7 @@ import {
 } from "@/rpc/supplier-invoices";
 
 export const Route = createFileRoute("/_staff/supplier-invoices/$id")({
+  validateSearch: searchParams(recordTab),
   component: SupplierInvoicePage,
 });
 
@@ -263,43 +266,57 @@ function SupplierInvoicePage() {
             }
             actions={entered && canPost ? <MarkPostedAction invoice={invoice} /> : null}
           >
-            <Section title="Invoice">
-              <DetailList
-                items={[
-                  ["Supplier", <SupplierLink code={invoice.supplierCode} />],
-                  ["Supplier name", invoice.supplierName],
-                  ["Invoice date", date(invoice.invoiceDate)],
-                  ["Due date", date(invoice.dueDate)],
-                  ["Internal ref", text(invoice.internalRef)],
-                  ["Status", <StatusBadge status={invoice.status} />],
-                  ["Total", `${money(invoice.total)} ${invoice.currencyCode}`],
-                  ["Charges", money(invoice.charges)],
-                  ["Variance from PO prices", money(invoice.variance)],
-                  [
-                    "Entered",
-                    `${dateTime(invoice.createdAt)}${invoice.createdByName ? ` by ${invoice.createdByName}` : ""}`,
-                  ],
-                ]}
-              />
-            </Section>
-            <Section title="Lines">
-              <DataTable
-                rows={invoice.lines}
-                columns={
-                  entered && canClear
-                    ? [
-                        ...lineColumns,
-                        {
-                          header: <span className="sr-only">Actions</span>,
-                          cell: (l) => <ClearLineAction invoice={invoice} line={l} />,
-                        },
-                      ]
-                    : lineColumns
-                }
-                rowKey={(l) => l.id}
-                empty="No lines."
-              />
-            </Section>
+            <RecordTabs
+              kind="supplierInvoice"
+              recordKey={invoice.id}
+              tabs={[
+                {
+                  value: "details",
+                  label: "Details",
+                  content: (
+                    <>
+                      <Section title="Invoice">
+                        <DetailList
+                          items={[
+                            ["Supplier", <SupplierLink code={invoice.supplierCode} />],
+                            ["Supplier name", invoice.supplierName],
+                            ["Invoice date", date(invoice.invoiceDate)],
+                            ["Due date", date(invoice.dueDate)],
+                            ["Internal ref", text(invoice.internalRef)],
+                            ["Status", <StatusBadge status={invoice.status} />],
+                            ["Total", `${money(invoice.total)} ${invoice.currencyCode}`],
+                            ["Charges", money(invoice.charges)],
+                            ["Variance from PO prices", money(invoice.variance)],
+                            [
+                              "Entered",
+                              `${dateTime(invoice.createdAt)}${invoice.createdByName ? ` by ${invoice.createdByName}` : ""}`,
+                            ],
+                          ]}
+                        />
+                      </Section>
+                      <Section title="Lines">
+                        <DataTable
+                          rows={invoice.lines}
+                          columns={
+                            entered && canClear
+                              ? [
+                                  ...lineColumns,
+                                  {
+                                    header: <span className="sr-only">Actions</span>,
+                                    cell: (l) => <ClearLineAction invoice={invoice} line={l} />,
+                                  },
+                                ]
+                              : lineColumns
+                          }
+                          rowKey={(l) => l.id}
+                          empty="No lines."
+                        />
+                      </Section>
+                    </>
+                  ),
+                },
+              ]}
+            />
           </Page>
         );
       }}

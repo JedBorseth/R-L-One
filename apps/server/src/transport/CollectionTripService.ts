@@ -168,7 +168,7 @@ const COLLECTION_SELECT = `
   LEFT JOIN spec_versions pv ON pt.kind = 'finished' AND pv.id = pt.spec_version_id
   LEFT JOIN sales_order_lines sol ON sol.id = l.sales_order_line_id
   LEFT JOIN works_orders lw ON lw.wo_no = l.works_order_no
-  LEFT JOIN sales_order_lines wsol ON wsol.id = lw.sales_order_line_id
+  LEFT JOIN sales_order_lines wsol ON wsol.id = job_line_id(lw.sales_order_line_id, lw.split_from_wo_no)
   LEFT JOIN sales_orders lso ON lso.order_no = coalesce(sol.order_no, wsol.order_no, po.sales_order_no)
   LEFT JOIN customers lc ON lc.code = lso.customer_code
   CROSS JOIN LATERAL (SELECT ${TRIP_QTY} AS qty) q

@@ -1,6 +1,6 @@
 ---
 title: Supplier price changes
-summary: Move one supplier's board purchase prices together by a % or an amount per MSF, preview every band, apply with a reason, and look back at past changes.
+summary: Move one supplier's board purchase prices together by a % or an amount per MSF, preview every band, apply with a reason, now or from a later day, and look back at past changes.
 screens: ["/setup/supplier-prices"]
 roles: [manager, admin, estimating, purchasing, accounts]
 ---
@@ -26,17 +26,20 @@ Purchasing, Accounts, Manager, Admin); **Apply change** needs `setup.edit` (Mana
    every grade.
 5. Click **Preview**. Each matching grade is listed with its currency, its bands now (per MSF)
    and the new ones.
-6. Give a **Reason** (kept with the old and new prices) and click **Apply change**.
+6. Give a **Reason** (kept with the old and new prices) and click **Apply change**. To change the
+   prices on a later day, give **Starts on** and click **Set change**: today's prices stay until
+   then, and the change is worked out from the prices on that day.
 
 If the prices have moved since your preview, nothing is changed: RL One says so and shows a new
-preview. Look at **Past changes** before you apply it. After "Couldn't reach the server" your
+preview. Look at **Changes** before you apply it. After "Couldn't reach the server" your
 change may already have gone on; pressing **Apply change** again can't put it on twice.
 
 ## Looking back
 
-- **Past changes**: each change with when, supplier, the change, which grades (**Grades
+- **Changes**: each change with when, the day it **Starts on**, supplier, the change, which grades (**Grades
   containing**) and how many, reason and who.
-  **Show** lists its grades.
+  **Show** lists its grades. A change still waiting has **Cancel** instead. One that could not be
+  made on its day says why under **Starts on**: cancel it and make it again.
 - **Price history**: every replacement of a supplier price's bands, by hand on Board grades or by
   a change here, with before and after, reason and who. **Show all** to see more.
 

@@ -61,6 +61,20 @@ export const readOrderStatus = async (
   return { state: "unavailable" };
 };
 
+/** The customer's copy of a signed delivery (a JPEG), or null when the link doesn't open it. */
+export const readOrderStatusProof = async (
+  backend: BackendFetch,
+  token: string,
+  despatchNo: number,
+): Promise<Uint8Array | null> => {
+  const exit = await Effect.runPromiseExit(
+    Effect.gen(function* () {
+      return yield* (yield* customerClient).getOrderStatusProof({ token, despatchNo });
+    }).pipe(Effect.scoped, calling(backend)),
+  );
+  return Exit.isSuccess(exit) ? exit.value.data : null;
+};
+
 /** Counts one view of the link. A view that can't be counted is dropped. */
 export const countOrderStatusView = async (backend: BackendFetch, token: string): Promise<void> => {
   await Effect.runPromiseExit(

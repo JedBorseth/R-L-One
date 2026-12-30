@@ -59,6 +59,13 @@ const SQ_FT: ReadonlyMap<string, number> = new Map([
 /** Pounds in a kilogram: a pallet type's weight is kept in kg, a shipment's in lb. */
 export const LB_PER_KG = 2.20462262;
 
+/**
+ * A pallet type's weight as staff see and type it, pounds. It is kept in kilograms (the old
+ * system's unit, `weightKg`), so a weight typed in pounds is read back as typed, to 0.01 lb.
+ */
+export const kgToLb = (kg: number) => Math.round(kg * LB_PER_KG * 100) / 100;
+export const lbToKg = (lb: number) => lb / LB_PER_KG;
+
 /** Pounds in one of each weight unit: a short ton, a metric tonne. */
 const POUNDS: ReadonlyMap<string, number> = new Map([
   ["LB", 1],

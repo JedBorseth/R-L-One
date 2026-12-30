@@ -127,6 +127,8 @@ export const RPC_PERMISSIONS = {
   recordOnboardingCheck: "sales.edit",
   suggestItemPrefix: "estimating.edit",
   renameCustomer: "setup.edit",
+  previewCustomerMerge: "setup.edit",
+  mergeCustomers: "setup.edit",
   convertProspect: "sales.edit",
   listContacts: "sales.view",
   createContact: "sales.edit",
@@ -178,6 +180,10 @@ export const RPC_PERMISSIONS = {
   listSupplierMaterials: "setup.view",
   upsertSupplierMaterial: "setup.edit",
   deleteSupplierMaterial: "setup.edit",
+  // Who a grade is bought from first (Setup > Board grades > Preferred suppliers).
+  listBoardSupplierRules: "setup.view",
+  saveBoardSupplierRule: "setup.edit",
+  removeBoardSupplierRule: "setup.edit",
   listMachines: "signedIn",
   getMachine: "signedIn",
   createMachine: "setup.edit",
@@ -218,6 +224,7 @@ export const RPC_PERMISSIONS = {
   // A spec's potential value is what the rep thinks the item could be worth a year, not a
   // price: Sales sets it (seeing it needs `prices.view`; the handlers blank it).
   setSpecPotentialValue: ["sales.edit", "prices.edit"],
+  setSpecCustoms: "estimating.edit",
   moveSpec: "estimating.edit",
   // A new item number reaches every record that names the item, and paperwork already out
   // carries the old one: managers and admins only, like changing an account code.
@@ -232,6 +239,7 @@ export const RPC_PERMISSIONS = {
   listSpecEvents: "estimating.view",
   listSpecSamples: "estimating.view",
   pageSpecSamples: "estimating.view",
+  getSamplePackingSlip: "estimating.view",
   // Documents attached to a spec: kept with it, like its samples.
   listSpecDocuments: "estimating.view",
   addSpecDocument: "estimating.edit",
@@ -240,6 +248,7 @@ export const RPC_PERMISSIONS = {
   createSpecSample: "estimating.edit",
   updateSpecSample: "estimating.edit",
   replySpecSample: "estimating.edit",
+  sendSpecSample: "estimating.edit",
   // Whoever asks for a sample raises its job, as whoever enters an order raises the order's:
   // `production.edit` is for jobs raised with no request behind them.
   makeSpecSample: "estimating.edit",
@@ -426,6 +435,9 @@ export const RPC_PERMISSIONS = {
   reopenWorksOrder: "production.edit",
   cancelWorksOrder: "production.edit",
   // Holding a job stops the floor starting it: the planner's call.
+  splitWorksOrder: "production.edit",
+  mergeWorksOrders: "production.edit",
+  mergeableJobs: "production.view",
   holdWorksOrder: "production.edit",
   releaseWorksOrder: "production.edit",
   // Close-out checks: what booking to stock is checked against, and reconciling a job in the
@@ -516,11 +528,11 @@ export const RPC_PERMISSIONS = {
   listSupplierRequests: "purchasing.view",
   pageSupplierRequests: "purchasing.view",
   getSupplierRequest: "purchasing.view",
-  createSupplierRequest: "purchasing.edit",
-  updateSupplierRequest: "purchasing.edit",
-  recordSupplierRequestSent: "purchasing.edit",
-  recordSupplierRequestReply: "purchasing.edit",
-  cancelSupplierRequest: "purchasing.edit",
+  createSupplierRequest: ["purchasing.edit", "estimating.edit"],
+  updateSupplierRequest: ["purchasing.edit", "estimating.edit"],
+  recordSupplierRequestSent: ["purchasing.edit", "estimating.edit"],
+  recordSupplierRequestReply: ["purchasing.edit", "estimating.edit"],
+  cancelSupplierRequest: ["purchasing.edit", "estimating.edit"],
   // Supplier prices for bought-in products are costs: handlers blank them without `costs.view`.
   listPurchasableParts: "purchasing.view",
   listSupplierPartPrices: "purchasing.view",
@@ -557,6 +569,7 @@ export const RPC_PERMISSIONS = {
   removePurchaseInvoiceLine: "purchasing.edit",
   listPurchaseInvoices: "purchasing.view",
   pagePurchaseInvoices: "purchasing.view",
+  exportPurchaseInvoiceLines: "purchasing.view",
   getPurchaseInvoice: "purchasing.view",
   markPurchaseInvoicesPosted: "invoices.issue",
   // Roll needs carry the quoted $ per ton, a cost.
@@ -896,6 +909,10 @@ export const RPC_PERMISSIONS = {
   // Makes a grade, a supplier price and a price-book row: what each of those needs.
   addBoard: "setup.edit",
   listPriceBookHistory: "costs.view",
+  listScheduledPriceBooks: "costs.view",
+  cancelScheduledPriceBook: "setup.edit",
+  // Margins: the handler asks for `prices.view` too.
+  priceBookImpact: "costs.view",
   restorePriceBook: "setup.edit",
   listQuotes: "estimating.view",
   // Sorting by a price or the margin needs the permission to see it (its handler).
@@ -906,6 +923,11 @@ export const RPC_PERMISSIONS = {
   summarizeQuotes: "estimating.view",
   listMyQuoteFollowUps: "estimating.view",
   getQuote: "estimating.view",
+  // Quote requests: whoever takes the call writes it down, sales or quoting.
+  createQuoteRequest: ["estimating.edit", "sales.edit"],
+  updateQuoteRequest: ["estimating.edit", "sales.edit"],
+  pageQuoteRequests: "sales.view",
+  getQuoteRequest: "sales.view",
   createQuote: "estimating.edit",
   saveQuote: "estimating.edit",
   rateQuote: "estimating.edit",
@@ -958,6 +980,7 @@ export const RPC_PERMISSIONS = {
   getSpecRecost: "costs.view",
   previewSupplierPriceChange: "costs.view",
   applySupplierPriceChange: "setup.edit",
+  cancelSupplierPriceChange: "setup.edit",
   listSupplierPriceChanges: "costs.view",
   listSupplierPriceHistory: "costs.view",
   // Deleting specs for good (PCKs004): the check is the first step of deleting.
@@ -1002,7 +1025,13 @@ export const permissionNeeded = (rpc: RpcName): string => {
  * RPCs that write although anyone who may read their area may call them: a driver's
  * deliveries, a salesperson turning down a customer's request, a job sent for a board
  * decision (or taken back), a floor notice closed, comments on records, and
- * each user's own notifications, push subscriptions, settings for them and watched records.
+ * each user's own notifications, push subscriptions, settings for them and watched records,
+ * their own dashboard and compact view, and files, whose handlers check the record's own edit
+ * permission.
+ *
+ * A save left out of this list runs without the transaction, the user's name in the record of
+ * changes and the notices to watchers that a save gets (`isSave`), and no error says so. A
+ * domain test (`permissions.test.ts`) fails for one named like a save.
  */
 const WRITES_ON_READ_PERMISSION = [
   "sendForBoardDecision",
@@ -1014,6 +1043,13 @@ const WRITES_ON_READ_PERMISSION = [
   "recordNotDelivered",
   "changeDelivery",
   "markStopCalled",
+  "confirmCollection",
+  "markQuickStopDone",
+  "updateAttachment",
+  "copyAttachments",
+  "deleteAttachment",
+  "setMyDashboard",
+  "setCompactView",
   "addComment",
   "editComment",
   "deleteComment",
@@ -1074,6 +1110,7 @@ export const READS_ON_WRITE_PERMISSION = [
   "listOrderItems",
   "listStaffMembers",
   "manualInvoiceLineDefaults",
+  "previewCustomerMerge",
   "previewOrderLine",
   "previewOrderLineAmendment",
   "previewOrderLineItemChange",

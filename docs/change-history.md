@@ -1,8 +1,12 @@
 # Record of changes
 
 Every business record keeps a history: who changed it, when, and what each field was before and
-after. Customers, suppliers, specs, quotes, sales orders, jobs, purchase orders, despatches,
-invoices and complaints show it under **History** (a tab of the page; on a quote, a button at the top), newest first, with their lines and
+after. Customers, suppliers, specs, quotes, sales orders, jobs, purchase orders, despatches, invoices,
+goods receipts, supplier invoices, customer returns, collection trips, complaints and quote requests show it under **History**
+(a tab of the page). A delivery trip, a CRM task and a return to a supplier have no page: a
+paperclip on their card or row opens their files and history (`RecordSheetButton`). A stock part
+has a **History** button at the top, and a die or plate has one in its Files window. It lists the
+newest first, with their lines and
 other child rows (a sales order's lines, a customer's contacts, a spec's versions, breaks and
 route) in the same list.
 
@@ -32,7 +36,8 @@ route) in the same list.
    load does not write every row twice. Their updates keep before and after values.
 4. **Reading it.** `listRecordHistory({ kind, key, before?, limit? })` returns a page of a
    record's history, newest first, keyed by the record as its page names it (customer code,
-   spec item number, quote/order/job/PO/despatch/invoice/complaint number). `before` is the `nextBefore`
+   spec item number, quote/order/job/PO/despatch/invoice/GRN/return/trip/complaint/quote request number, or the row id of
+   a supplier invoice, CRM task, stock part, die or plate). `before` is the `nextBefore`
    of the previous page. The list is `RecordHistory` in
    `apps/web/src/components/history/history-sheet.tsx`. A part kept by id (`part_id`,
    `to_part_id`, `stock_board_part_id`…) is shown by its item number, and a line or job moved
@@ -93,10 +98,14 @@ suppliers (contacts, addresses, materials and price bands, part prices), specs (
 quantity breaks, route, components, charges, samples, documents), quotes and breaks, sales
 orders (lines, charges, notes, call-offs), jobs (operations, bookings, receipts, material
 issues, kit components), purchase orders and lines, despatches (lines, pallets, proofs),
-invoices and lines, pallets, parts, tooling, and the setup and code tables.
+invoices and lines, goods receipts and lines, supplier invoices and lines, customer returns and
+lines, returns to suppliers, trips, CRM tasks, pallets, parts, tooling, and the setup and code
+tables. Goods receipts, supplier invoices, returns, trips and CRM tasks were added later
+(`20270210135808_files_comments_history_on_more_records.sql`): their history starts there.
 
 Left out on purpose: the live change feed, who is editing which page (`page_editors`), search text, sign-in sessions, number sequences
-(every document number moves them), and tables that are already a log of their own
+(every document number moves them), a trip's stops and lines (putting one in another place
+renumbers them all, and a stop's BOL has its own history), and tables that are already a log of their own
 (`stock_movements`, `spec_events`, `quote_events`, the price history tables,
 `staff_access_audit`, stocktake counts, production timers).
 
@@ -118,6 +127,7 @@ and (re)creates its trigger; `SELECT track_change_history();` recreates every on
 gains a column that should be left out or hashed. A test fails if a listed table has no trigger.
 A new kind of record page shows History by adding its kind to `HISTORY_KINDS`
 (`HISTORY_ROOT_TABLES`, `HISTORY_KIND_PERMISSIONS`) and `<RecordTabs>` to the page ([ui.md](ui.md#record-pages)).
+`apps/web/test/record-registry.test.ts` fails for a record page without them.
 
 `change_history` is not in the live change feed (`live_changes_ignores`): each of its rows comes
 from a change to a table that is, in the same transaction.

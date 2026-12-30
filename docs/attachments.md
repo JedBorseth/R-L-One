@@ -2,13 +2,17 @@
 
 Staff attach files to records: artwork, dielines and drawings, customer POs, letters, photos
 and PDFs. Every customer, quote, item (spec), sales order, job, purchase order, supplier,
-despatch (BOL) and complaint page has a **Files** panel: on the record's Documents tab
-([ui.md](ui.md#record-pages)), and at the bottom of a quote. Dies and printing plates have no
+despatch (BOL), goods receipt, supplier invoice, customer return, collection trip, complaint and quote request page has a
+**Files** panel on the record's Documents tab ([ui.md](ui.md#record-pages)). Delivery trips, CRM
+tasks and returns to suppliers have no page: theirs opens from the paperclip on the trip's card or
+the row. Dies and printing plates have no
 page: their Files panel opens from the paperclip in the Dies or Printing plates list, and an
 item's Documents tab shows the panels of the die and plate it names (Trello card 85). Staff can:
 
 - **Upload** files with the Upload files button (several at once) or by dropping them on the
   panel.
+- **Take a photo** on a phone or tablet: the Take photo button opens the camera
+  (`capture="environment"`), as for damaged goods on their receipt.
 - **See** each file's name, size, who uploaded it and when, and its note.
 - **Open** PDFs and pictures in place, and **download** any file.
 - **Rename** a file or **add a note** to it. A rename must keep the file's type, so
@@ -37,10 +41,15 @@ can't see the files, and its buttons from staff who can't change them.
 | Supplier | `purchasing.view` | `purchasing.edit` |
 | Despatch | `despatch.view` + `contacts.view` | `despatch.edit` |
 | Die or plate | `production.view` | `production.edit` |
+| Goods receipt, return to a supplier | `purchasing.view` | `purchasing.edit` |
+| Supplier invoice | `purchasing.view` + `costs.view` | `purchasing.edit`; `invoices.issue` may also upload |
+| Customer return, trip | `despatch.view` + `contacts.view` | `despatch.edit` |
+| CRM task | `sales.view` + `contacts.view` | `sales.edit` |
 | Item's or quote's original quote files | `estimating.view` + `prices.view` + `contacts.view` | `estimating.edit` |
 
 A file from a customer can carry addresses, contacts and prices, and a file can't be blanked
-the way a screen hides a field. So files on customers, quotes, orders and despatches also need
+the way a screen hides a field. So files on customers, quotes, orders, despatches, customer
+returns, trips and CRM tasks also need
 `contacts.view`, which the shop floor does not hold. Artwork and drawings on items and jobs
 need only the area's `view`, because operators read them at the machine. The shop floor
 (`production.book`) may add a file to a job, but not rename, note or delete one, so the photo of
@@ -86,7 +95,9 @@ content out of the database, its backups and its restore history.
 **Rows.** Files are listed in one `attachments` table
 (`apps/server/migrations/20270102300000_attachments.sql`). Each row names exactly one record
 through its own foreign key (`customer_code`, `quote_id`, `spec_id`, `order_no`, `wo_no`,
-`po_no`, `supplier_code`, `despatch_no`, `tooling_id`, `complaint_id`; a CHECK allows one). A die or plate is
+`po_no`, `supplier_code`, `despatch_no`, `tooling_id`, `purchase_invoice_id`, `grn_no`,
+`supplier_return_id`, `customer_return_id`, `trip_no`, `crm_task_id`, `complaint_id`,
+`quote_request_id`; a CHECK allows one). A die or plate is
 keyed by its row id, not its number, because a retired tool frees its number for a new one. A renamed customer or supplier
 code carries its files along, and a deleted record takes its files with it. `storage_key` names
 the object in the bucket (`attachments/<uuid>`, `proofs/<uuid>`); a new upload always gets a

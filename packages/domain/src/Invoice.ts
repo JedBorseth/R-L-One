@@ -249,6 +249,12 @@ export const InvoiceSummary = Schema.Struct({
       note: Schema.String,
     }),
   ),
+  /**
+   * The signed BOL of the shipment it bills. `kept`: the BOL has its proof of delivery, to go
+   * with the invoice. `required`: it has none and the customer wants one, so this pending
+   * invoice can't be issued yet (`Customer.signedBolRequired`). Null otherwise.
+   */
+  signedBol: Schema.NullOr(Schema.Literals(["kept", "required"])),
 });
 export type InvoiceSummary = typeof InvoiceSummary.Type;
 

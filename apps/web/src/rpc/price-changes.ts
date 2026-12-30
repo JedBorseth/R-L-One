@@ -24,6 +24,8 @@ export const specRecostAtom = (id: number) =>
 
 export const previewSupplierPriceChangeLookup = RlOneClient.lookup("previewSupplierPriceChange");
 export const applySupplierPriceChangeMutation = RlOneClient.mutation("applySupplierPriceChange");
+/** Drops a change still waiting for its day. */
+export const cancelSupplierPriceChangeMutation = RlOneClient.mutation("cancelSupplierPriceChange");
 export const supplierPriceChangesAtom = RlOneClient.query(
   "listSupplierPriceChanges",
   {},

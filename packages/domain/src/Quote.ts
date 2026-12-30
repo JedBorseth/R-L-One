@@ -235,6 +235,8 @@ export class PriceBook extends Schema.Class<PriceBook>("PriceBook")({
   effectiveDate: IsoDate,
   body: PriceBookBody,
   active: Schema.Boolean,
+  /** A new book whose first list is still to come: inactive until this day. */
+  startsOn: Schema.optionalKey(Schema.NullOr(IsoDate)),
   updatedAt: Schema.Date,
   updatedBy: Schema.NullOr(Schema.String),
 }) {}
@@ -249,6 +251,66 @@ export class PriceBookVersion extends Schema.Class<PriceBookVersion>("PriceBookV
   createdBy: Schema.NullOr(Schema.String),
 }) {}
 
+/** A book's new prices, saved ahead: they become the book on `effectiveDate`. */
+export class ScheduledPriceBook extends Schema.Class<ScheduledPriceBook>("ScheduledPriceBook")({
+  id: RowId,
+  bookCode: PriceBookCode,
+  effectiveDate: IsoDate,
+  currency: Currency,
+  body: PriceBookBody,
+  reason: Schema.String,
+  createdAt: Schema.Date,
+  createdBy: Schema.NullOr(Schema.String),
+  updatedAt: Schema.Date,
+}) {}
+
+/** An item or quote whose margin a board price change takes down, at its worst quantity. */
+export class PriceImpactRow extends Schema.Class<PriceImpactRow>("PriceImpactRow")({
+  kind: Schema.Literals(["item", "quote"]),
+  /** The item number, or the quote number. */
+  key: Schema.String,
+  /** The item with its version, or the quote's reference. */
+  label: Schema.String,
+  status: Schema.String,
+  customerCode: Schema.NullOr(AccountCode),
+  customerName: Schema.String,
+  description: Schema.String,
+  quantity: Schema.Number,
+  /** What it sells at, per piece, CAD. */
+  priceEach: Schema.Number,
+  oldCostEach: Schema.Number,
+  newCostEach: Schema.Number,
+  oldMarginPct: Schema.Number,
+  newMarginPct: Schema.Number,
+}) {}
+
+/** What a change to one price book does to the margins of items and open quotes. */
+export class PriceBookImpact extends Schema.Class<PriceBookImpact>("PriceBookImpact")({
+  bookCode: PriceBookCode,
+  /** When the prices compared start; null when the book has only ever had one list. */
+  effectiveDate: Schema.NullOr(IsoDate),
+  /** Only margins under this are listed; null lists every margin that falls. */
+  targetMarginPct: Schema.NullOr(Schema.Number),
+  /** Lowest new margin first. */
+  rows: Schema.Array(PriceImpactRow),
+  /** How many items and open quotes were costed at both prices. */
+  itemsChecked: NonNegativeInt,
+  quotesChecked: NonNegativeInt,
+  /** Current items never costed on the quote engine: nothing says what board they price from. */
+  itemsNotCosted: NonNegativeInt,
+}) {}
+
+export const PriceBookImpactInput = Schema.Struct({
+  code: PriceBookCode,
+  /** The waiting prices to compare with today's. */
+  scheduledId: Schema.optionalKey(RowId),
+  /** A supplier increase of the book: before it and after it. */
+  increaseId: Schema.optionalKey(RowId),
+  /** Defaults to the margin quotes must reach (Quoting rates, Approval); null for no limit. */
+  targetMarginPct: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+});
+export type PriceBookImpactInput = typeof PriceBookImpactInput.Type;
+
 export const UpsertPriceBookInput = Schema.Struct({
   code: PriceBookCode,
   name: Schema.NonEmptyString,
@@ -262,6 +324,11 @@ export const UpsertPriceBookInput = Schema.Struct({
    * when someone has saved the book since: a save writes the whole book.
    */
   seenUpdatedAt: Schema.optionalKey(Schema.Date),
+  /**
+   * The waiting prices this was edited from (`ScheduledPriceBook`): the save replaces them, on
+   * the same date or another. `seenUpdatedAt` is then theirs.
+   */
+  scheduledId: Schema.optionalKey(RowId),
   /** Kept with the previous version in the history. */
   reason: Schema.optionalKey(Schema.String),
 });
@@ -970,6 +1037,8 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   priceIncreaseSince: Schema.NullOr(QuotePriceIncrease),
   /** The open follow-up task raised when it was sent, if any. */
   followUp: Schema.NullOr(QuoteFollowUp),
+  /** The quote request it answers, if it was started from one. */
+  quoteRequestNo: Schema.NullOr(RowId),
   /** Who may decide its approval now (empty when nobody needs to). */
   canApprove: Schema.Boolean,
   /**
@@ -1163,6 +1232,11 @@ export const CreateQuoteInput = Schema.Struct({
   inputs: Schema.optionalKey(Json),
   /** The quote was read from an old file by AI: it waits for a check before it goes anywhere. */
   aiConversion: Schema.optionalKey(AiConversionInput),
+  /**
+   * The quote request it answers: it takes the request's customer, contact, title, details and
+   * files, except where given here.
+   */
+  requestNo: Schema.optionalKey(RowId),
 });
 export type CreateQuoteInput = typeof CreateQuoteInput.Type;
 
@@ -1518,6 +1592,10 @@ const PriceIncreaseScopeFields = {
   raisedBefore: Schema.NullOr(IsoDate),
   /** Prospects may be among its customers. */
   includeProspects: Schema.Boolean,
+  /** Item numbers it leaves alone. */
+  excludeItems: Schema.Array(Schema.String),
+  /** Board grades it leaves alone: items made from one, and parts of that material. */
+  excludeGrades: Schema.Array(Schema.String),
 };
 
 export class PriceIncrease extends Schema.Class<PriceIncrease>("PriceIncrease")({
@@ -1546,6 +1624,8 @@ export class PriceIncrease extends Schema.Class<PriceIncrease>("PriceIncrease")(
   appliedBy: Schema.NullOr(Schema.String),
   /** Approved and its effective date has come: orders dated from today take its prices. */
   inEffect: Schema.Boolean,
+  /** A supplier increase approved ahead: its book is raised on the effective date. */
+  bookPending: Schema.Boolean,
   createdAt: Schema.Date,
 }) {}
 
@@ -1569,6 +1649,8 @@ const PriceIncreaseDraftFields = {
   stockedOnly: Schema.optionalKey(Schema.Boolean),
   raisedBefore: Schema.optionalKey(Schema.NullOr(IsoDate)),
   includeProspects: Schema.optionalKey(Schema.Boolean),
+  excludeItems: Schema.optionalKey(Schema.Array(Schema.String)),
+  excludeGrades: Schema.optionalKey(Schema.Array(Schema.String)),
 };
 
 /** What a draft increase says; a saved `PriceIncrease` is one too. */
@@ -1778,6 +1860,12 @@ export class QuoteRpcs extends RpcGroup.make(
     payload: { includeInactive: Schema.optionalKey(Schema.Boolean) },
     success: Schema.Array(PriceBook),
   }),
+  /**
+   * Saves a book. With an `effectiveDate` to come, the prices (body, currency and date) wait in
+   * `listScheduledPriceBooks` and become the book on that day; its name, supplier and whether it
+   * is active change now. A new book saved ahead is inactive until then. Returns the book as it
+   * is now. InvalidState: someone saved it since, or other prices already wait for that date.
+   */
   Rpc.make("upsertPriceBook", {
     payload: UpsertPriceBookInput,
     success: PriceBook,
@@ -1798,6 +1886,26 @@ export class QuoteRpcs extends RpcGroup.make(
     payload: { code: PriceBookCode },
     success: Schema.Array(PriceBookVersion),
     error: NotFound,
+  }),
+  /** Prices waiting for their day, soonest first: one book's, or every book's. */
+  Rpc.make("listScheduledPriceBooks", {
+    payload: { code: Schema.optionalKey(PriceBookCode) },
+    success: Schema.Array(ScheduledPriceBook),
+  }),
+  /** Drops waiting prices: the book stays as it is. */
+  Rpc.make("cancelScheduledPriceBook", {
+    payload: { id: RowId },
+    error: NotFound,
+  }),
+  /**
+   * The items and open quotes whose margin a price change takes under a target: waiting prices or
+   * an increase against today's book, or else the book's last change against the version before.
+   * Each is costed at both prices with its saved costing; its selling price stays.
+   */
+  Rpc.make("priceBookImpact", {
+    payload: PriceBookImpactInput,
+    success: PriceBookImpact,
+    error: Schema.Union([NotFound, Forbidden]),
   }),
   Rpc.make("restorePriceBook", {
     payload: { code: PriceBookCode, versionId: RowId },

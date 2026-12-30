@@ -77,6 +77,7 @@ import { JOB_BOARD_COSTING_JSON } from "./jobBoardCosting.ts";
 import { JOB_BOARD_JSON, ROUTE_TEXT } from "./jobBoardSql.ts";
 import { completeJob, reopenJob } from "./jobCompletion.ts";
 import { JOB_MARGIN_JSON, MATERIAL_COST } from "./jobProfitSql.ts";
+import { liveSplits } from "./jobSplitSql.ts";
 import { freeHeldComponents } from "./kitLeftovers.ts";
 import { operationFlags, outsideProcessOf } from "./operationFlags.ts";
 import { dueBack, IN_HOUSE, OUTWORK_COST, OUTWORK_PO_NOS, WHOLE_ITEM_PO } from "./outworkSql.ts";
@@ -120,6 +121,7 @@ import {
 } from "./rows.ts";
 import { RUNNING_TIMERS, requireNoTimer, TIMER_OPERATOR, timerIsRunning } from "./runningTimers.ts";
 import { JOB_STEP_JSON, NEXT_PLACE, PREVIOUS_OPERATION_JOIN } from "./stepSql.ts";
+import { setStockCost } from "./stockJobCost.ts";
 
 const decodeWorksOrder = Schema.decodeUnknownEffect(WorksOrder);
 const decodeJsonOperations = decodeJsonRows(JobOperation);
@@ -136,7 +138,8 @@ const decodeJsonLeftovers = decodeJsonRows(JobLeftover);
  */
 const ON_HAND_WHERE = `pl.part_id = w.part_id AND pl.quantity > 0
   AND (pl.works_order_no = w.wo_no
-       OR (pl.works_order_no IS NULL AND w.sales_order_line_id IS NULL AND w.kit_wo_no IS NULL
+       OR (pl.works_order_no IS NULL AND w.kit_wo_no IS NULL
+           AND job_line_id(w.sales_order_line_id, w.split_from_wo_no) IS NULL
            AND EXISTS (SELECT 1 FROM pallets src
                        JOIN job_receipts r ON r.id = src.source_job_receipt_id
                        WHERE src.id = coalesce(pl.split_from, pl.id) AND r.wo_no = w.wo_no)))`;
@@ -233,7 +236,7 @@ const DETAIL_LISTS = `
                     ORDER BY jd.despatch_date, jd.despatch_no)
     FROM (SELECT dn.despatch_no, dn.despatch_date, sum(jdl.quantity)::float8 AS quantity
           FROM despatch_lines jdl JOIN despatch_notes dn ON dn.despatch_no = jdl.despatch_no
-          WHERE jdl.sales_order_line_id = w.sales_order_line_id AND dn.status <> 'cancelled'
+          WHERE jdl.sales_order_line_id = l.id AND dn.status <> 'cancelled'
           GROUP BY dn.despatch_no, dn.despatch_date) jd), '[]'::json) AS despatches,
   json_build_object(
     'material', round(${MATERIAL_COST}, 2)::float8,
@@ -553,6 +556,10 @@ const TO_BOOK_TO_STOCK = `
     WHERE l.status = 'open'
     UNION ALL
     SELECT sj.* FROM works_orders sj WHERE sj.sales_order_line_id IS NULL
+      -- A job split from a line's job, only while the line is open.
+      AND NOT EXISTS (SELECT 1 FROM works_orders fj JOIN sales_order_lines fl
+                        ON fl.id = fj.sales_order_line_id
+                      WHERE fj.wo_no = sj.split_from_wo_no AND fl.status <> 'open')
   ) w
   WHERE w.status <> 'cancelled' AND w.spec_sample_id IS NULL
     AND w.created_by IS DISTINCT FROM '${IMPORT_USER.id}'
@@ -692,8 +699,14 @@ export class WorksOrderRepo extends Context.Service<
           SELECT ${sql.literal(WORKS_ORDER_COLUMNS)}, ${sql.literal(SHEET_COLUMNS)},
                  ${sql.literal(FIT_COLUMNS)}, ${sql.literal(DETAIL_LISTS)},
                  w.job_sheet_void_note AS "jobSheetVoidNote",
-                 ${sql.literal(MOVABLE_LINE("l"))} AS "movableLineId",
-                 ${sql.literal(DATE_MOVE_JSON("l"))} AS "dateMove"
+                 -- A split job has a due date of its own: only the line's first job moves the line's.
+                 (CASE WHEN w.split_from_wo_no IS NULL
+                       THEN ${sql.literal(MOVABLE_LINE("l"))} END) AS "movableLineId",
+                 ${sql.literal(DATE_MOVE_JSON("l"))} AS "dateMove",
+                 w.split_from_wo_no AS "splitFrom", w.merged_into_wo_no AS "mergedInto",
+                 ARRAY(SELECT sj.wo_no FROM works_orders sj
+                       WHERE sj.split_from_wo_no = w.wo_no AND sj.status <> 'cancelled'
+                       ORDER BY sj.wo_no) AS "splitJobs"
           FROM ${sql.literal(WORKS_ORDER_FROM)}
           WHERE w.wo_no = ${woNo}
         `.pipe(Effect.orDie);
@@ -883,28 +896,6 @@ export class WorksOrderRepo extends Context.Service<
         return row;
       });
 
-      /**
-       * With no order line to take a cost price from, a job for stock values what it makes at the
-       * spec's cost for the job's quantity: its break at or below it, else its smallest break. A
-       * kit's component jobs are costed by the kit (`KitJobs`), and a sample's boxes are not
-       * valued.
-       */
-      const setStockCost = (woNo: number) => sql`
-        UPDATE works_orders w
-        SET unit_cost = coalesce(
-          (SELECT b.total_cost_per_1000 / 1000 FROM spec_qty_breaks b
-           WHERE b.spec_version_id = p.spec_version_id AND b.total_cost_per_1000 IS NOT NULL
-             AND b.quantity <= w.quantity
-           ORDER BY b.quantity DESC LIMIT 1),
-          (SELECT b.total_cost_per_1000 / 1000 FROM spec_qty_breaks b
-           WHERE b.spec_version_id = p.spec_version_id AND b.total_cost_per_1000 IS NOT NULL
-           ORDER BY b.quantity LIMIT 1),
-          w.unit_cost)
-        FROM parts p
-        WHERE p.id = w.part_id AND w.wo_no = ${woNo} AND w.sales_order_line_id IS NULL
-          AND w.kit_wo_no IS NULL AND w.spec_sample_id IS NULL
-      `;
-
       const createStock = Effect.fn("WorksOrderRepo.createStock")(function* (
         input: CreateStockWorksOrderInput,
       ) {
@@ -939,7 +930,7 @@ export class WorksOrderRepo extends Context.Service<
             jobNotes: input.jobNotes,
             specialRequirements: input.specialRequirements,
           });
-          yield* setStockCost(woNo);
+          yield* setStockCost(sql, woNo);
           return woNo;
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* Effect.orDie(get(woNo));
@@ -963,16 +954,17 @@ export class WorksOrderRepo extends Context.Service<
             // The order line says it for its job, and a kit for its components (`JOB_RUSH`).
             yield* sql`
               WITH root AS (
-                SELECT r.wo_no, r.sales_order_line_id FROM works_orders w
+                SELECT r.wo_no, job_line_id(r.sales_order_line_id, r.split_from_wo_no) AS line_id
+                FROM works_orders w
                 JOIN works_orders r ON r.wo_no = coalesce(w.kit_wo_no, w.wo_no)
                 WHERE w.wo_no = ${job.woNo}
               ), line AS (
                 UPDATE sales_order_lines SET rush = ${input.rush}
-                WHERE id = (SELECT sales_order_line_id FROM root) AND rush <> ${input.rush}
+                WHERE id = (SELECT line_id FROM root) AND rush <> ${input.rush}
               )
-              UPDATE works_orders w SET rush = ${input.rush} AND root.sales_order_line_id IS NULL
+              UPDATE works_orders w SET rush = ${input.rush} AND root.line_id IS NULL
               FROM root WHERE w.wo_no = root.wo_no
-                AND w.rush <> (${input.rush} AND root.sales_order_line_id IS NULL)
+                AND w.rush <> (${input.rush} AND root.line_id IS NULL)
             `;
           }
           if (input.quantity !== undefined) {
@@ -980,7 +972,7 @@ export class WorksOrderRepo extends Context.Service<
               UPDATE job_operations SET planned_qty = ${input.quantity}
               WHERE wo_no = ${job.woNo} AND completed_at IS NULL
             `;
-            if (input.quantity !== job.quantity) yield* setStockCost(job.woNo);
+            if (input.quantity !== job.quantity) yield* setStockCost(sql, job.woNo);
           }
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* Effect.orDie(get(input.woNo));
@@ -2223,6 +2215,15 @@ export class WorksOrderRepo extends Context.Service<
           if (job.status === "cancelled") return;
           yield* requireOpen(job);
           yield* requireNoTimer(sql, { woNo });
+          // The jobs split from it hold what they make for the line under this job's number.
+          const splits = yield* liveSplits(sql, woNo);
+          if (splits.length > 0 && job.salesOrderLineId !== null) {
+            return yield* new InvalidState({
+              entity: "WorksOrder",
+              key: String(woNo),
+              message: `job ${splits.join(", ")} was split from it: merge or cancel that first`,
+            });
+          }
           const counts = yield* sql`
             SELECT ((SELECT count(*) FROM production_bookings b
                      JOIN job_operations o ON o.id = b.job_operation_id WHERE o.wo_no = ${woNo})

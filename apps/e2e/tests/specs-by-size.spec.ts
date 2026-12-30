@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { newStyle, rpc, testCode } from "./print-helpers.ts";
+import { newQuote, openQuote } from "./quotes-helpers.ts";
 
 /**
  * Search Items By Size (OrderlineBOX PCKe027): items of any customer within a tolerance of a
@@ -177,4 +178,44 @@ test("lists an item's alternate reference, stock and date, and finds quotes not 
   // A size no quote has.
   await page.goto(`/specs/by-size?l=90&w=9&d=5&customer=${code}`);
   await expect(page.getByText("No quotes within the tolerance.")).toBeVisible({ timeout: 30_000 });
+});
+
+test("narrows to one style, and the quote editor names items of the size being quoted", async ({
+  page,
+  request,
+}) => {
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ Sizes ${code}` });
+  const style = await newStyle(request, []);
+  // A size of its own, so what earlier runs left behind doesn't match it.
+  const side = () => 20 + Math.floor(Math.random() * 480) / 16;
+  const dims = [side(), side(), 7.5] as const;
+  const styled = await newItem(request, code, `ZZ styled ${code}`, dims, { styleId: style.id });
+  const plain = await newItem(request, code, `ZZ plain ${code}`, dims);
+
+  const [l, w, d] = dims.map(String) as [string, string, string];
+  await page.goto(`/specs/by-size?${new URLSearchParams({ l, w, d, customer: code }).toString()}`);
+  const row = (item: { specNo: string }) => page.getByRole("row").filter({ hasText: item.specNo });
+  await expect(row(plain)).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("combobox", { name: "Style" }).click();
+  await page.getByRole("option", { name: new RegExp(style.styleNo) }).click();
+  await expect(row(plain)).toHaveCount(0);
+  await expect(row(styled)).toBeVisible();
+
+  const quote = await newQuote(request, {
+    quoteType: "slotted",
+    customerCode: code,
+    title: "ZZ same size",
+  });
+  await openQuote(page, quote);
+  const hint = page.getByRole("region", { name: "Same size items" });
+  await page.getByRole("textbox", { name: "Length" }).fill(l);
+  await page.getByRole("textbox", { name: "Width" }).fill(w);
+  await page.getByRole("textbox", { name: "Depth" }).fill(d);
+  await expect(hint).toContainText(styled.specNo);
+  await expect(hint).toContainText(plain.specNo);
+  await expect(hint.getByRole("link", { name: "See same size items" })).toHaveAttribute(
+    "href",
+    /by-size/,
+  );
 });

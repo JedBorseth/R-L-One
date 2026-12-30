@@ -1,11 +1,12 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { QuoteTypeId } from "@rl-one/domain";
+import type { QuoteRequest, QuoteTypeId } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { ArrowLeftIcon, LockIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
+import { QueryView } from "@/components/query-view";
 import { QField } from "@/components/quotes/fields";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { QuoteTypePicker } from "@/components/quotes/type-picker";
@@ -14,18 +15,25 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { CUSTOMER_REF_HINT, CUSTOMER_REF_LABEL } from "@/lib/customer-ref";
 import { describeExit } from "@/lib/errors";
+import { quoteRequestAtom, quoteRequestsKey } from "@/rpc/quote-requests";
 import { createQuoteMutation, quotesKey } from "@/rpc/quotes";
 
 interface NewQuoteSearch {
   /** Preselects the customer. */
   readonly customer?: string;
+  /** The quote request it answers: it brings its customer, title, details and files. */
+  readonly request?: number;
 }
 
 export const Route = createFileRoute("/_staff/quotes/new")({
-  validateSearch: (search: Record<string, unknown>): NewQuoteSearch =>
-    typeof search.customer === "string" && /^[A-Z0-9]{1,10}$/.test(search.customer)
+  validateSearch: (search: Record<string, unknown>): NewQuoteSearch => ({
+    ...(typeof search.customer === "string" && /^[A-Z0-9]{1,10}$/.test(search.customer)
       ? { customer: search.customer }
-      : {},
+      : {}),
+    ...(Number.isInteger(Number(search.request)) && Number(search.request) > 0
+      ? { request: Number(search.request) }
+      : {}),
+  }),
   component: NewQuotePage,
 });
 
@@ -54,7 +62,16 @@ function NewQuotePage() {
 
 /** Staff who can't create quotes are told so instead of getting a form that fails. */
 function NewQuoteGate() {
-  if (useAccess().canCall("createQuote")) return <NewQuoteForm />;
+  const { request } = Route.useSearch();
+  const { canCall } = useAccess();
+  if (canCall("createQuote")) {
+    if (request === undefined || !canCall("getQuoteRequest")) return <NewQuoteForm />;
+    return (
+      <QueryView atom={quoteRequestAtom(request)} loading={<NewQuoteSkeleton />}>
+        {(found) => <NewQuoteForm key={found.requestNo} request={found} />}
+      </QueryView>
+    );
+  }
   return (
     <Panel>
       <EmptyMessage
@@ -66,12 +83,14 @@ function NewQuoteGate() {
   );
 }
 
-function NewQuoteForm() {
+function NewQuoteForm({ request }: { readonly request?: QuoteRequest }) {
   const search = Route.useSearch();
   const navigate = useNavigate();
   const create = useAtomSet(createQuoteMutation, { mode: "promiseExit" });
-  const [customerCode, setCustomerCode] = useState<string | null>(search.customer ?? null);
-  const [title, setTitle] = useState("");
+  const [customerCode, setCustomerCode] = useState<string | null>(
+    request?.customerCode ?? search.customer ?? null,
+  );
+  const [title, setTitle] = useState(request?.title ?? "");
   const [yourRef, setYourRef] = useState("");
   const [pending, setPending] = useState<QuoteTypeId | null>(null);
   const pendingRef = useRef(false);
@@ -84,11 +103,13 @@ function NewQuoteForm() {
     const exit = await create({
       payload: {
         quoteType,
-        ...(customerCode ? { customerCode } : {}),
+        ...(request ? { requestNo: request.requestNo } : {}),
+        // From a request, say when the customer was taken off: nothing said takes the request's.
+        ...(customerCode || request ? { customerCode } : {}),
         ...(title.trim() ? { title: title.trim() } : {}),
         ...(yourRef.trim() ? { yourRef: yourRef.trim() } : {}),
       },
-      reactivityKeys: [quotesKey],
+      reactivityKeys: [quotesKey, quoteRequestsKey],
     });
     if (Exit.isSuccess(exit)) {
       await navigate({
@@ -105,7 +126,14 @@ function NewQuoteForm() {
 
   return (
     <>
-      <Panel title="For" description="All optional: you can fill them in on the quote.">
+      <Panel
+        title="For"
+        description={
+          request
+            ? `Answers quote request ${request.requestNo} from ${request.company}. Its details go into the internal notes, and its files onto the quote.`
+            : "All optional: you can fill them in on the quote."
+        }
+      >
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,3fr)_minmax(0,3fr)_minmax(0,2fr)]">
           <QField label="Customer" htmlFor={ids.customer}>
             <CustomerPicker

@@ -177,6 +177,10 @@ function EmptyPalletsPage() {
         s.lastCount === null
           ? "—"
           : `${formatInteger(s.lastCount.before)} → ${formatInteger(s.lastCount.after)}`,
+      csv: [
+        { header: "Before last count", value: (s) => s.lastCount?.before },
+        { header: "Last count", value: (s) => s.lastCount?.after },
+      ],
       numeric: true,
       priority: 1,
     },
@@ -307,6 +311,7 @@ function EmptyPalletsPage() {
             <>
               <DataTable
                 rows={sizes}
+                exportAs="empty-pallets"
                 columns={columns}
                 rowKey={(s) => s.code}
                 empty="No pallet sizes yet. Add the first with “New size”."

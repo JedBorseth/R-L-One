@@ -8,7 +8,7 @@ roles: [purchasing, accounts, manager, admin]
 # Match a supplier invoice
 
 When a supplier's invoice arrives, match it to the receipts it bills. What is received and not
-yet matched is the goods-received-not-invoiced accrual. Nothing is sent to QuickBooks from here.
+yet matched is the goods-received-not-invoiced accrual. Nothing is sent to QuickBooks from here: **Export CSV** gives accounting a file.
 
 ## Where
 
@@ -40,6 +40,8 @@ Shows the supplier, dates and references, and each line: **GRN**, **Received**, 
   waiting for an invoice. Clearing the last line removes the invoice.
 - **Mark posted** once accounting has keyed it, with an optional **Accounting reference**. A
   posted invoice no longer changes.
+- **Documents** keeps the supplier's own invoice (a PDF or a scan), **Comments** what is said about
+  it and **History** who changed it ([A record's tabs](../general/record-tabs.md)).
 
 ## The list
 
@@ -47,6 +49,12 @@ To open one invoice, press ⌘K and type its number, your internal ref or a PO i
 `costs.view`). Filter by **Supplier code**, **Invoice no.**, **Status** (entered or posted) and **Dated from /
 to**. Columns: **Invoice no.**, **Supplier**, **Date**, **Due**, **Internal ref**, **POs**,
 **Lines**, **Total**, **Variance**, **Status**.
+
+**Export CSV** downloads every line of the invoices the filters match, for accounting to key or
+import into QuickBooks: invoice number and dates, supplier, currency and exchange rate, GRN, PO
+and line, product, expense account, quantity, PO value and invoiced value. Delivery and other
+charges are rows with **Charge** Y. To hand over only what is new, filter **Status** to entered,
+export, then **Mark posted** each one once it is keyed.
 
 ## Good to know
 

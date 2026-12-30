@@ -139,6 +139,29 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
     }),
   );
 
+  it.effect("filters the list by the analysis codes, and by having none", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const tag = `ZZ Analysed ${zz("T")}`;
+      const areaCode = yield* fixtures.referenceCode("area", zz("A"));
+      const marketCode = yield* fixtures.referenceCode("market", zz("K"));
+      const [filed, bare] = [newCode("F"), newCode("B")];
+      yield* client.createCustomer({ code: filed, name: tag, areaCode, marketCode });
+      yield* client.createCustomer({ code: bare, name: tag });
+      const found = (filters: object) =>
+        client
+          .pageCustomers({ search: tag, limit: 50, ...filters })
+          .pipe(Effect.map((page) => page.rows.map((c) => c.code)));
+      expect(yield* found({ areaCodes: [areaCode] })).toEqual([filed]);
+      expect(yield* found({ areaCodes: [""] })).toEqual([bare]);
+      expect(yield* found({ areaCodes: [areaCode], marketCodes: [""] })).toEqual([]);
+      expect([...(yield* found({ areaCodes: [areaCode, ""] }))].sort()).toEqual(
+        [filed, bare].sort(),
+      );
+      expect(yield* found({ sectorCodes: [areaCode] })).toEqual([]);
+    }),
+  );
+
   it.effect("sets and clears an account's lapsed reason and no further contact", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(CustomerRpcs);

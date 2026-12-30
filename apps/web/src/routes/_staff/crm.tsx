@@ -1,6 +1,8 @@
 import { type CrmTask, CrmTaskStatus, type IsoDate, type SpecSummary } from "@rl-one/domain";
 import { crmTaskStatuses, itemNumber } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
+import { RowRecordButtons } from "@/components/app/record-sheet";
+import { useCommentCounts } from "@/components/comments/comments-button";
 import { CrmTaskActions, NewCrmTaskButton } from "@/components/crm/crm-task-dialogs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SelectFilter, StaffFilter } from "@/components/filters";
@@ -9,11 +11,12 @@ import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
 import { WhoseToggle } from "@/components/whose-toggle";
 import { useAccess } from "@/lib/access";
 import { date, formatDate, money } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
-import { literal, searchParams, string } from "@/lib/search-params";
+import { literal, number, searchParams, string } from "@/lib/search-params";
 import { crmTasksKey } from "@/rpc/customers";
 import { unapprovedSpecsCreatedByQuery } from "@/rpc/specs";
 
@@ -23,6 +26,8 @@ const crmSearch = searchParams({
   assignedTo: string,
   whose: literal(["everyone"]),
   dueTo: string,
+  /** Only this task, whatever its status: what a notification about a comment on it opens. */
+  task: number,
 });
 
 export const Route = createFileRoute("/_staff/crm")({
@@ -61,7 +66,12 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
     cell: (t) => <OneLine className="max-w-48">{t.assignedTo}</OneLine>,
     sort: (t) => t.assignedTo,
   },
-  { header: "Notes", cell: (t) => <OneLine fill>{t.notes}</OneLine>, className: fillColumn },
+  {
+    header: "Notes",
+    cell: (t) => <OneLine fill>{t.notes}</OneLine>,
+    className: fillColumn,
+    csv: (t) => t.notes,
+  },
   {
     header: "Rating",
     cell: (t) => (t.ratingPct == null ? "—" : `${t.ratingPct}%`),
@@ -79,6 +89,7 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
     header: "Status",
     cell: (t) => <StatusBadge status={t.completedAt ? "completed" : "open"} />,
     sort: (t) => (t.completedAt ? "completed" : "open"),
+    csv: (t) => (t.completedAt ? "Completed" : "Open"),
   },
 ];
 
@@ -88,12 +99,13 @@ const completedColumns: ReadonlyArray<Column<CrmTask>> = [
     header: "Completed",
     priority: 1,
     cell: (t) => (t.completedAt ? formatDate(t.completedAt) : "—"),
-    sort: (t) => t.completedAt?.getTime(),
+    sort: (t) => t.completedAt?.toISOString(),
   },
   {
     header: "Outcome",
     priority: 1,
     cell: (t) => <OneLine className="max-w-56">{t.completionNote}</OneLine>,
+    csv: (t) => t.completionNote,
   },
 ];
 
@@ -120,7 +132,11 @@ const specColumns: ReadonlyArray<Column<SpecSummary>> = [
     className: fillColumn,
     sort: (s) => s.description || s.customerRef,
   },
-  { header: "Created", cell: (s) => formatDate(s.createdAt), sort: (s) => s.createdAt.getTime() },
+  {
+    header: "Created",
+    cell: (s) => formatDate(s.createdAt),
+    sort: (s) => s.createdAt.toISOString(),
+  },
   {
     header: "Potential / yr",
     cell: (s) => money(s.potentialValue),
@@ -143,6 +159,7 @@ function UnapprovedSpecs({ email, showMoney }: { email: string; showMoney: boole
         {(rows) => (
           <DataTable
             rows={rows}
+            exportAs="unapproved-items"
             columns={
               showMoney ? specColumns : specColumns.filter((c) => c.header !== "Potential / yr")
             }
@@ -155,12 +172,46 @@ function UnapprovedSpecs({ email, showMoney }: { email: string; showMoney: boole
   );
 }
 
-/** Edit and Complete, for users who may change tasks. */
-const actionsColumn: Column<CrmTask> = {
-  header: <span className="sr-only">Actions</span>,
-  cell: (t) => <CrmTaskActions task={t} />,
-  className: "w-0 text-right",
-};
+/** The tasks, each with its comments, files and history, and Edit and Complete for who may. */
+function TaskTable({
+  rows,
+  columns,
+  empty,
+}: {
+  readonly rows: ReadonlyArray<CrmTask>;
+  readonly columns: ReadonlyArray<Column<CrmTask>>;
+  readonly empty: string;
+}) {
+  const comments = useCommentCounts(
+    "crmTask",
+    rows.map((t) => String(t.id)),
+  );
+  const actionsColumn: Column<CrmTask> = {
+    header: <span className="sr-only">Actions</span>,
+    cell: (t) => (
+      <span className="inline-flex items-center">
+        <RowRecordButtons
+          kind="crmTask"
+          recordKey={t.id}
+          title={`CRM task for ${t.customerName}`}
+          comments={comments(t.id)}
+          anchor={`crm-task-${t.id}-`}
+        />
+        <CrmTaskActions task={t} />
+      </span>
+    ),
+    className: "w-0 text-right",
+  };
+  return (
+    <DataTable
+      rows={rows}
+      exportAs="crm-tasks"
+      columns={[...columns, actionsColumn]}
+      rowKey={(t) => t.id}
+      empty={empty}
+    />
+  );
+}
 
 function CrmPage() {
   const search = Route.useSearch();
@@ -172,11 +223,11 @@ function CrmPage() {
     ...shown,
     ...(search.status === "completed" || search.status === "all" ? completedColumns : []),
   ];
-  const canChange = canCall("updateCrmTask") || canCall("completeCrmTask");
   // The unapproved items sit under the tasks, for staff who may see items.
   const seeItems = canCall("pageSpecs");
   const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+    // Changing a filter goes back to the list from the one task a link opened.
+    navigate({ search: (prev) => ({ ...prev, task: undefined, ...patch }), replace: true });
 
   const me = user.email.toLowerCase();
   const assignedTo = search.assignedTo ?? (search.whose === "everyone" ? undefined : me);
@@ -190,11 +241,13 @@ function CrmPage() {
 
   const list = pagedQuery(
     "pageCrmTasks",
-    {
-      status: search.status ?? "open",
-      ...(assignedTo ? { assignedTo } : {}),
-      ...(search.dueTo ? { dueOnOrBefore: search.dueTo as IsoDate } : {}),
-    },
+    search.task === undefined
+      ? {
+          status: search.status ?? "open",
+          ...(assignedTo ? { assignedTo } : {}),
+          ...(search.dueTo ? { dueOnOrBefore: search.dueTo as IsoDate } : {}),
+        }
+      : { id: search.task },
     { reactivityKeys: [crmTasksKey], rowKey: (t) => t.id },
   );
 
@@ -215,6 +268,14 @@ function CrmPage() {
         }
       >
         <div className="space-y-4">
+          {search.task !== undefined && (
+            <p className="flex flex-wrap items-center gap-2 text-sm">
+              Showing one task.
+              <Button variant="outline" size="sm" onClick={() => setSearch({})}>
+                Show the list
+              </Button>
+            </p>
+          )}
           <FilterBar>
             <SelectFilter
               label="Status"
@@ -232,12 +293,11 @@ function CrmPage() {
           </FilterBar>
           <PagedView query={list} noun="tasks" auto={!seeItems}>
             {(rows) => (
-              <DataTable
+              <TaskTable
                 rows={rows}
-                columns={canChange ? [...listed, actionsColumn] : listed}
-                rowKey={(t) => t.id}
+                columns={listed}
                 empty={
-                  whose === "mine"
+                  whose === "mine" && search.task === undefined
                     ? "No CRM tasks match. Only yours are listed: Everyone shows the rest."
                     : "No CRM tasks match."
                 }

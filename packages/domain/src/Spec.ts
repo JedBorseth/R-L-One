@@ -23,6 +23,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { SpecCustomsFields } from "./Customs.ts";
 import { ApproveDeliverToPricesInput, DeliverToPricing } from "./DeliverToPricing.ts";
 import { MachineCode } from "./Estimating.ts";
 import { ItemNo, ItemPrefixTaken } from "./ItemNumber.ts";
@@ -425,6 +426,8 @@ const SpecVersionFields = {
   lostReasonCode: Schema.NullOr(Code),
   /** Estimated value of the spec's business a year, CAD (the spec's, not the version's). */
   potentialValue: Schema.NullOr(NonNegative),
+  /** For the commercial invoice when it ships abroad (the item's, not the version's). */
+  ...SpecCustomsFields,
   /** What the old system called it (200247); null for an item made in RL One. */
   legacySpecNo: Schema.NullOr(PositiveInt),
   /** The numbers the item had before it was renumbered (`renumberSpec`), newest first. */
@@ -701,6 +704,7 @@ export type SpecSampleStatus = typeof SpecSampleStatus.Type;
  *   not count).
  * - `being_made`: its job is open or in progress.
  * - `made`: its job is complete.
+ * - `sent`: it has gone to the customer (`sendSpecSample`), made on a job or not.
  */
 export const SpecSampleMaking = Schema.Literals(specSampleMakings);
 export type SpecSampleMaking = typeof SpecSampleMaking.Type;
@@ -751,6 +755,22 @@ export class SpecSample extends Schema.Class<SpecSample>("SpecSample")({
   job: Schema.NullOr(SpecSampleJob),
   /** Null for a sample answered without a job: there is nothing to make. */
   making: Schema.NullOr(SpecSampleMaking),
+  /** When it went to the customer; null until it has. */
+  sentOn: Schema.NullOr(IsoDate),
+  /** A courier, our truck, a rep taking it; "" when not recorded. */
+  sentVia: Schema.String,
+  /** The courier's tracking number. */
+  sentReference: Schema.String,
+  /** The name and address on its packing slip, a line each. */
+  sentTo: Schema.String,
+}) {}
+
+/** What a sent sample's packing slip prints. */
+export class SamplePackingSlip extends Schema.Class<SamplePackingSlip>("SamplePackingSlip")({
+  sample: SpecSample,
+  customerName: Schema.String,
+  /** The item version's. */
+  description: Schema.String,
 }) {}
 
 // ---------------------------------------------------------------------------------------
@@ -848,6 +868,8 @@ const searchSpecsBySizeFilters = {
   /** Allowed difference per dimension; default `SPEC_SIZE_TOLERANCE_16THS` (1"). */
   tolerance16ths: Schema.optionalKey(Sixteenths),
   customerCode: Schema.optionalKey(AccountCode),
+  /** Only items of this style, by its number. */
+  styleNo: Schema.optionalKey(Schema.String),
   includeArchived: Schema.optionalKey(Schema.Boolean),
 };
 
@@ -1043,6 +1065,15 @@ export class SpecRpcs extends RpcGroup.make(
     error: NotFound,
   }),
   /**
+   * Sets the item's tariff (HS) code and country of origin, for the commercial invoice of a
+   * cross-border shipment. Kept on the item, so every version has them, ordered or not.
+   */
+  Rpc.make("setSpecCustoms", {
+    payload: { specNo: ItemNo, ...SpecCustomsFields },
+    success: SpecDetail,
+    error: NotFound,
+  }),
+  /**
    * Marks an item converted by AI as checked: someone has compared it with its source file
    * and corrected it. Its versions can then be approved. Recorded in the item's history.
    */
@@ -1196,6 +1227,29 @@ export class SpecRpcs extends RpcGroup.make(
     payload: { id: RowId },
     success: SpecSample,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * Record that a sample went to the customer, or correct what was recorded: when, how, the
+   * tracking number and where to. A null `sentOn` takes it back: it has not gone. Refused while
+   * its job is still making it.
+   */
+  Rpc.make("sendSpecSample", {
+    payload: {
+      id: RowId,
+      sentOn: Schema.NullOr(IsoDate),
+      /** Left out, these three stay as they are. */
+      sentVia: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(60)))),
+      sentReference: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(60)))),
+      sentTo: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(500)))),
+    },
+    success: SpecSample,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** A sent sample's packing slip; `InvalidState` for one not marked as sent. */
+  Rpc.make("getSamplePackingSlip", {
+    payload: { id: RowId },
+    success: SamplePackingSlip,
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   Rpc.make("replySpecSample", {
     payload: {

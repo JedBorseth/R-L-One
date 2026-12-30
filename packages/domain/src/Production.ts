@@ -376,8 +376,13 @@ export const JobMargin = Schema.Struct({
   sales: Schema.Number,
   /** `soldQty` at the item's quoted cost, kept on the order line. Null when never costed. */
   quotedCost: Schema.NullOr(Schema.Number),
-  /** Material, labour and outwork, as in `JobCosts`. Null when nothing is recorded yet. */
+  /**
+   * Material, labour and outwork, as in `JobCosts`, of the job and any split off it. Null when
+   * nothing is recorded yet.
+   */
   actualCost: Schema.NullOr(Schema.Number),
+  /** The job and any split off it are complete, so `actualCost` should be all in. */
+  finished: Schema.optionalKey(Schema.Boolean),
 });
 export type JobMargin = typeof JobMargin.Type;
 
@@ -423,7 +428,8 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   /**
    * The job moved to another item after its sheet was printed, so that copy is void: "Job
    * sheet printed 12/18/26 is void: item changed to ZZ100.1". Empty when no copy was voided.
-   * Until the sheet is printed again (`jobSheetPrintedAt` null) it needs a reprint.
+   * Until the sheet is printed again (`jobSheetPrintedAt` null) it needs a reprint. Splitting
+   * or merging the job voids its sheet likewise.
    */
   jobSheetVoidNote: Schema.String,
   /**
@@ -433,6 +439,12 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   movableLineId: Schema.optionalKey(Schema.NullOr(RowId)),
   /** Set when a delivery of its order line is due later than we first promised. */
   dateMove: Schema.optionalKey(Schema.NullOr(OrderDateMove)),
+  /** The job this one was split off (`splitWorksOrder`); null for any other. */
+  splitFrom: Schema.NullOr(Schema.Int),
+  /** The jobs split off this one, cancelled ones left out. */
+  splitJobs: Schema.Array(Schema.Int),
+  /** The job this one was merged into (`mergeWorksOrders`), which cancelled it. */
+  mergedInto: Schema.NullOr(Schema.Int),
   /** The board sheet, sixteenths of an inch; null when the spec does not say. */
   sheetWidth16ths: Schema.NullOr(Schema.Int),
   sheetLength16ths: Schema.NullOr(Schema.Int),
@@ -885,6 +897,8 @@ export class OrderLineJob extends Schema.Class<OrderLineJob>("OrderLineJob")({
   salesOrderLineId: RowId,
   /** A kit component's job: the kit job it makes the component for. */
   kitWoNo: Schema.NullOr(Schema.Int),
+  /** A job split off the line's own (`splitWorksOrder`): that job. */
+  splitFrom: Schema.NullOr(Schema.Int),
   partNo: Schema.String,
   status: WorksOrderStatus,
   quantity: Schema.Number,
@@ -1456,6 +1470,32 @@ export const ReplanWorksOrderInput = Schema.Struct({
   startOn: IsoDate,
 });
 export type ReplanWorksOrderInput = typeof ReplanWorksOrderInput.Type;
+
+/** `splitWorksOrder`: part of a job nothing was done on becomes a job of its own. */
+export const SplitWorksOrderInput = Schema.Struct({
+  woNo: PositiveInt,
+  /** How many the new job makes; the job keeps the rest, so fewer than the job's quantity. */
+  quantity: PositiveInt,
+  /** When the new job is due; the job's own due date when left out. */
+  dueOn: Schema.optionalKey(IsoDate),
+});
+export type SplitWorksOrderInput = typeof SplitWorksOrderInput.Type;
+
+/** `mergeWorksOrders`: the jobs named are added to job `woNo` and cancelled. */
+export const MergeWorksOrdersInput = Schema.Struct({
+  woNo: PositiveInt,
+  otherWoNos: Schema.Array(PositiveInt).check(Schema.isMinLength(1)),
+});
+export type MergeWorksOrdersInput = typeof MergeWorksOrdersInput.Type;
+
+/** A job that can be merged with another (`mergeableJobs`). */
+export class MergeableJob extends Schema.Class<MergeableJob>("MergeableJob")({
+  woNo: Schema.Int,
+  quantity: Schema.Number,
+  dueOn: IsoDate,
+  /** The job it was split off, if any. */
+  splitFrom: Schema.NullOr(Schema.Int),
+}) {}
 
 export const HoldWorksOrderInput = Schema.Struct({ woNo: PositiveInt, reason: JobHoldReason });
 export type HoldWorksOrderInput = typeof HoldWorksOrderInput.Type;
@@ -2210,6 +2250,33 @@ export class ProductionRpcs extends RpcGroup.make(
     payload: WoNoPayload,
     success: WorksOrder,
     error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Splits a job nothing was done on: `quantity` of it goes onto a new job for the same order
+   * line (or for stock), with the job's steps as they are, planned on their suggested days. What
+   * the new job makes is held for the order line like the first job's. Refused with
+   * `InvalidState` once the job has started or has board or outside work arranged for it, and
+   * for a kit's, a component's or a sample's job. Answers with the new job.
+   */
+  Rpc.make("splitWorksOrder", {
+    payload: SplitWorksOrderInput,
+    success: WorksOrder,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * Merges jobs nothing was done on into one for all their quantity: jobs of one order line, or
+   * jobs for stock of one item. The others are cancelled. The line's first job is always the one
+   * kept, so the answer may not be the job asked for.
+   */
+  Rpc.make("mergeWorksOrders", {
+    payload: MergeWorksOrdersInput,
+    success: WorksOrder,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /** The jobs that can be merged with a job now, itself left out; none when it can't be. */
+  Rpc.make("mergeableJobs", {
+    payload: WoNoPayload,
+    success: Schema.Array(MergeableJob),
   }),
   /**
    * Cancels a job nothing was done on. Board held for it goes back to free stock. Board still

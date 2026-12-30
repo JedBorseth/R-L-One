@@ -126,6 +126,41 @@ const RECORDS: {
     numbered: true,
     lookup: "SELECT id AS value FROM complaints WHERE id = $1",
   },
+  supplierInvoice: {
+    column: "purchase_invoice_id",
+    numbered: true,
+    lookup: "SELECT id AS value FROM purchase_invoices WHERE id = $1",
+  },
+  goodsReceipt: {
+    column: "grn_no",
+    numbered: true,
+    lookup: "SELECT grn_no AS value FROM goods_receipts WHERE grn_no = $1",
+  },
+  supplierReturn: {
+    column: "supplier_return_id",
+    numbered: true,
+    lookup: "SELECT id AS value FROM supplier_returns WHERE id = $1",
+  },
+  customerReturn: {
+    column: "customer_return_id",
+    numbered: true,
+    lookup: "SELECT id AS value FROM customer_returns WHERE id = $1",
+  },
+  trip: {
+    column: "trip_no",
+    numbered: true,
+    lookup: "SELECT trip_no AS value FROM trips WHERE trip_no = $1",
+  },
+  crmTask: {
+    column: "crm_task_id",
+    numbered: true,
+    lookup: "SELECT id AS value FROM crm_tasks WHERE id = $1",
+  },
+  quoteRequest: {
+    column: "quote_request_id",
+    numbered: true,
+    lookup: "SELECT id AS value FROM quote_requests WHERE id = $1",
+  },
 };
 
 /** What `kind`'s `lookup` takes for `key`, or null when no record can have that key. */
@@ -136,23 +171,19 @@ const lookupKey = (kind: AttachmentKind, key: string): string | number | null =>
 };
 
 /** The kind of record a row belongs to, from whichever of its record columns is set. */
-const KIND_SQL = `CASE
-  WHEN a.customer_code IS NOT NULL THEN 'customer'
-  WHEN a.quote_id IS NOT NULL THEN 'quote'
-  WHEN a.spec_id IS NOT NULL THEN 'spec'
-  WHEN a.order_no IS NOT NULL THEN 'salesOrder'
-  WHEN a.wo_no IS NOT NULL THEN 'job'
-  WHEN a.po_no IS NOT NULL THEN 'purchaseOrder'
-  WHEN a.supplier_code IS NOT NULL THEN 'supplier'
-  WHEN a.tooling_id IS NOT NULL THEN 'tooling'
-  WHEN a.complaint_id IS NOT NULL THEN 'complaint'
-  ELSE 'despatch' END`;
+const KIND_SQL = `CASE ${Object.entries(RECORDS)
+  .map(([kind, { column }]) => `WHEN a.${column} IS NOT NULL THEN '${kind}'`)
+  .join(" ")} END`;
+
+/** The key its page names the record by: the column itself, but for a quote's id or an item's. */
+const KEY_SQL = `COALESCE(q.quote_no::text, s.item_no, ${Object.values(RECORDS)
+  .filter(({ column }) => column !== "quote_id" && column !== "spec_id")
+  .map(({ column }) => `a.${column}::text`)
+  .join(", ")})`;
 
 const COLUMNS = `
   a.id, ${KIND_SQL} AS kind,
-  COALESCE(a.customer_code, q.quote_no::text, s.item_no, a.order_no::text, a.wo_no::text,
-           a.po_no::text, a.supplier_code, a.despatch_no::text, a.tooling_id::text,
-           a.complaint_id::text) AS key,
+  ${KEY_SQL} AS key,
   a.file_name AS "fileName", a.content_type AS "contentType", a.size_bytes AS "sizeBytes",
   a.note, up.name AS "uploadedBy", a.uploaded_at AS "uploadedAt",
   ed.name AS "updatedBy", a.updated_at AS "updatedAt",

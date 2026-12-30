@@ -26,7 +26,11 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { nextDueOn, shipmentDueOn } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
+
+import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
+
 import { orderInstructionsSql } from "../shared/orderInstructions.ts";
+
 import { Sequences } from "../shared/Sequences.ts";
 import {
   BLIND_NEEDS_ADDRESS,
@@ -313,7 +317,7 @@ export class DraftDespatches extends Context.Service<
                        coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
                        sol.quantity::float8 AS quantity,
                        sol.despatched_qty::float8 AS "despatchedQty", sol.exact_qty AS "exactQty",
-                       so.delivery_address_id AS "deliveryAddressId",
+                       ${sql.literal(LINE_SHIP_TO())} AS "deliveryAddressId",
                        (${sql.literal(DROP_SHIP_PO("sol.id"))}) AS "dropShipPoNo"
                 FROM sales_order_lines sol
                 JOIN sales_orders so ON so.order_no = sol.order_no

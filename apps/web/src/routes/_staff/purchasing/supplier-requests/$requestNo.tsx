@@ -13,6 +13,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   ArrowLeftIcon,
   BanIcon,
+  CalculatorIcon,
   ClipboardCopyIcon,
   Loader2Icon,
   MailCheckIcon,
@@ -40,6 +41,7 @@ import {
   itemsToSend,
   RequestItemsEditor,
 } from "@/components/purchasing/supplier-request-items";
+import { UsePricesDialog } from "@/components/purchasing/use-prices-dialog";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -154,7 +156,7 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
   const result = useAtomValue(supplierRequestAtom(requestNo));
   const company = AsyncResult.getOrElse(useAtomValue(companySettingsAtom), () => null);
   const { canCall } = useAccess();
-  const [dialog, setDialog] = useState<"sent" | "edit" | "cancel" | null>(null);
+  const [dialog, setDialog] = useState<"sent" | "edit" | "cancel" | "use" | null>(null);
   const title = `Quote request ${requestNo}`;
   const back = <BackToRequests />;
   if (AsyncResult.isFailure(result)) {
@@ -174,6 +176,11 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
   const request = result.value;
   const open = request.status === "draft" || request.status === "sent";
   const close = () => setDialog(null);
+  // Without `costs.view` the prices come blank, so there is nothing to use.
+  const canUse =
+    request.breaks.some((b) => b.price !== null) &&
+    (canCall("saveQuote") || canCall("addBoard")) &&
+    canCall("getQuotingSetup");
   return (
     <PrintShell
       title={title}
@@ -207,6 +214,12 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
                 {request.sentAt ? "Mark as sent again" : "Mark as sent"}
               </Button>
             )}
+            {canUse && (
+              <Button onClick={() => setDialog("use")}>
+                <CalculatorIcon />
+                Use these prices
+              </Button>
+            )}
             <PrintButton printOnOpen={false} />
           </>
         )
@@ -234,6 +247,7 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
       </SupplierDetails>
       {dialog === "sent" && <MarkSentDialog request={request} onClose={close} />}
       {dialog === "edit" && <EditDialog request={request} onClose={close} />}
+      {dialog === "use" && <UsePricesDialog request={request} onClose={close} />}
       {dialog === "cancel" && <CancelDialog request={request} onClose={close} />}
     </PrintShell>
   );
@@ -375,6 +389,18 @@ function RequestStatus({
           )
         }
       >
+        {request.quoteNo !== null && canCall("getQuote") && (
+          <p className="mb-3 text-sm">
+            For quote{" "}
+            <Link
+              to="/quotes/$quoteNo"
+              params={{ quoteNo: String(request.quoteNo) }}
+              className="font-mono font-medium underline-offset-4 hover:underline"
+            >
+              {request.quoteReference}
+            </Link>
+          </p>
+        )}
         {canReply ? (
           <ReplyForm request={request} />
         ) : request.repliedOn ? (

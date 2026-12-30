@@ -17,7 +17,7 @@ import {
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
-import { StatusBadge } from "@/components/status-badge";
+import { StatusBadge, statusText } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date } from "@/lib/format";
@@ -45,15 +45,25 @@ export function LinkedStatus({ link }: { readonly link: ComplaintLink }) {
   return <StatusBadge kind={kind[link.kind]} status={link.status} />;
 }
 
+/** What was done about a complaint: the records it led to, then the words written. */
+const doneAbout = (c: Complaint) =>
+  [
+    ...c.links.map((l) => `${COMPLAINT_LINK_LABELS[l.kind]} ${l.no}`),
+    ...(c.outcome ? [c.outcome] : []),
+  ].join(", ");
+
 /** Complaints as a table: all of them, or a customer's or an order's. */
 export function ComplaintList({
   complaints,
   showCustomer = false,
   empty,
+  exportAs,
 }: {
   readonly complaints: ReadonlyArray<Complaint>;
   readonly showCustomer?: boolean;
   readonly empty: string;
+  /** Export CSV above the table, under this file name (`DataTable`). */
+  readonly exportAs?: string | undefined;
 }) {
   const columns: ReadonlyArray<Column<Complaint>> = [
     {
@@ -67,6 +77,10 @@ export function ComplaintList({
           {
             header: "Customer",
             sort: (c) => c.customerName,
+            csv: [
+              { header: "Customer code", value: (c) => c.customerCode },
+              { header: "Customer", value: (c) => c.customerName },
+            ],
             cell: (c) => (
               <OneLine text={c.customerName}>
                 <CustomerLink code={c.customerCode} /> {c.customerName}
@@ -93,29 +107,35 @@ export function ComplaintList({
       className: fillColumn,
       priority: 1,
       cell: (c) => <OneLine fill text={c.notes} />,
+      csv: (c) => c.notes,
     },
     {
       header: "Done about it",
       cell: (c) => {
-        const said = [
-          ...c.links.map((l) => `${COMPLAINT_LINK_LABELS[l.kind]} ${l.no}`),
-          ...(c.outcome ? [c.outcome] : []),
-        ].join(", ");
+        const said = doneAbout(c);
         return said ? (
           <OneLine text={said} className="max-w-64" />
         ) : (
           <span className="text-muted-foreground">Nothing yet</span>
         );
       },
+      csv: doneAbout,
     },
     {
       header: "Status",
       sort: (c) => c.status,
+      csv: (c) => statusText(c.status, "complaint"),
       cell: (c) => <StatusBadge kind="complaint" status={c.status} />,
     },
   ];
   return (
-    <DataTable rows={complaints} columns={columns} rowKey={(c) => c.complaintNo} empty={empty} />
+    <DataTable
+      rows={complaints}
+      exportAs={exportAs}
+      columns={columns}
+      rowKey={(c) => c.complaintNo}
+      empty={empty}
+    />
   );
 }
 

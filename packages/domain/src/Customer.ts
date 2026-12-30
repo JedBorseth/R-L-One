@@ -24,7 +24,12 @@ import {
 import { DeliveryTerms, DeliveryTermsInput } from "./Delivery.ts";
 import { GeoPoint } from "./Geo.ts";
 import { ItemNo, ItemPrefix, ItemPrefixTaken } from "./ItemNumber.ts";
-import { crmTaskStatuses, customerSorts, pipelineStages } from "./literals.ts";
+import {
+  crmTaskStatuses,
+  customerMergeRecords,
+  customerSorts,
+  pipelineStages,
+} from "./literals.ts";
 import { SpecStatus } from "./Spec.ts";
 
 /** Account code, e.g. "ACME01". Upper-case letters and digits, 1–10 chars. */
@@ -124,6 +129,11 @@ export class CustomerSummary extends Schema.Class<CustomerSummary>("CustomerSumm
   phone: Schema.String,
   repCode: Schema.NullOr(Code),
   creditStatus: CreditStatus,
+  /** The codes the account is analysed by (Setup > Codes). */
+  areaCode: Schema.NullOr(Code),
+  classificationCode: Schema.NullOr(Code),
+  marketCode: Schema.NullOr(Code),
+  sectorCode: Schema.NullOr(Code),
   cashAccount: Schema.Boolean,
   /** The house account (`Customer.houseAccount`). */
   houseAccount: Schema.Boolean,
@@ -172,6 +182,11 @@ export class Customer extends Schema.Class<Customer>("Customer")({
    * default: only customers switched on are ever emailed one.
    */
   emailProofOfDelivery: Schema.Boolean,
+  /**
+   * It wants the signed BOL with each invoice: a shipment's invoice can't be issued until the
+   * BOL has its proof of delivery (docs/departures.md, "An invoice can wait for the signed BOL").
+   */
+  signedBolRequired: Schema.Boolean,
   /** Where the account's own address is on the map; null until set. */
   location: Schema.NullOr(GeoPoint),
   creditLimit: Schema.Number,
@@ -202,6 +217,10 @@ export class Customer extends Schema.Class<Customer>("Customer")({
   houseAccount: Schema.Boolean,
   notes: Schema.String,
   inactive: Schema.Boolean,
+  /** The account that took this duplicate's records (`mergeCustomers`); null when it wasn't. */
+  mergedInto: Schema.NullOr(CustomerCode),
+  /** The duplicates merged into this account, by code. */
+  mergedFrom: Schema.Array(CustomerCode),
   sales: CustomerSalesStatus,
   onboarding: CustomerOnboarding,
   createdAt: Schema.Date,
@@ -248,6 +267,7 @@ const CustomerFields = {
   deliveryRestrictions: Schema.optionalKey(DeliveryRestrictions),
   ...DeliveryTermsInput,
   emailProofOfDelivery: Schema.optionalKey(Schema.Boolean),
+  signedBolRequired: Schema.optionalKey(Schema.Boolean),
   location: Schema.optionalKey(Schema.NullOr(GeoPoint)),
   creditLimit: Schema.optionalKey(NonNegative),
   creditStatus: Schema.optionalKey(CreditStatus),
@@ -341,6 +361,25 @@ export const RenameCustomerInput = Schema.Struct({
 });
 export type RenameCustomerInput = typeof RenameCustomerInput.Type;
 
+/** Merge a duplicate account (`code`) into the one that stays (`intoCode`). */
+export const MergeCustomersInput = Schema.Struct({ code: CustomerCode, intoCode: CustomerCode });
+export type MergeCustomersInput = typeof MergeCustomersInput.Type;
+
+/** What a merge would move, to check before it is done. */
+export class CustomerMergePreview extends Schema.Class<CustomerMergePreview>(
+  "CustomerMergePreview",
+)({
+  intoName: Schema.String,
+  /** How many of each kind of record move; kinds with none are left out. */
+  moves: Schema.Array(
+    Schema.Struct({ what: Schema.Literals(customerMergeRecords), count: Schema.Int }),
+  ),
+  /** Live prices that stay behind, because the surviving account prices the item itself. */
+  pricesKept: Schema.Int,
+  /** Why it can't be merged; empty when it can. */
+  refusals: Schema.Array(Schema.String),
+}) {}
+
 /**
  * Turn a prospect into a customer account, usually when its first purchase order arrives.
  * Everything on the prospect (flags, contacts, specs, quotes) carries over.
@@ -395,6 +434,11 @@ export const PageCustomersInput = Schema.Struct({
   repCodes: Schema.optionalKey(Schema.Array(Schema.String)),
   /** Any of these credit statuses. */
   creditStatuses: Schema.optionalKey(Schema.Array(CreditStatus)),
+  /** Any of these areas, classifications, markets or sectors; "" for accounts with none. */
+  areaCodes: Schema.optionalKey(Schema.Array(Schema.String)),
+  classificationCodes: Schema.optionalKey(Schema.Array(Schema.String)),
+  marketCodes: Schema.optionalKey(Schema.Array(Schema.String)),
+  sectorCodes: Schema.optionalKey(Schema.Array(Schema.String)),
   /** Any of these pipeline stages; "" for accounts with none. */
   pipelineStages: Schema.optionalKey(Schema.Array(Schema.Literals([...pipelineStages, ""]))),
   /** Only inactive (`true`) or only active (`false`) accounts; omit for both. */
@@ -628,11 +672,13 @@ export class CrmTaskCompletion extends Schema.Class<CrmTaskCompletion>("CrmTaskC
 export const CrmTaskStatus = Schema.Literals(crmTaskStatuses);
 
 export const ListCrmTasksInput = Schema.Struct({
+  /** Only this task, open or completed. */
+  id: Schema.optionalKey(RowId),
   customerCode: Schema.optionalKey(CustomerCode),
   specNo: Schema.optionalKey(ItemNo),
   /** "My CRM": tasks assigned to this staff email. */
   assignedTo: Schema.optionalKey(StaffEmail),
-  /** Defaults to `open`. */
+  /** Defaults to `open`, or to `all` with an `id`. */
   status: Schema.optionalKey(CrmTaskStatus),
   /** Tasks due on or before this date. */
   dueOnOrBefore: Schema.optionalKey(IsoDate),
@@ -733,6 +779,24 @@ export class CustomerRpcs extends RpcGroup.make(
     payload: RenameCustomerInput,
     success: Customer,
     error: Schema.Union([CustomerNotFound, CustomerCodeTaken]),
+  }),
+  /** What merging a duplicate into another account would move, and why it can't be done. */
+  Rpc.make("previewCustomerMerge", {
+    payload: MergeCustomersInput,
+    success: CustomerMergePreview,
+    error: Schema.Union([CustomerNotFound, InvalidState]),
+  }),
+  /**
+   * Merges a duplicate into the account that stays: its orders, quotes, items, BOLs, invoices,
+   * contacts, addresses, CRM records and files all move, and the duplicate stays on file,
+   * inactive, naming the survivor (`mergedInto`). Refused (`InvalidState`) when the two trade in
+   * different currencies, for the house account, for a customer into a prospect, and when it
+   * would release an account on stop. Answers the surviving account. It can't be undone.
+   */
+  Rpc.make("mergeCustomers", {
+    payload: MergeCustomersInput,
+    success: Customer,
+    error: Schema.Union([CustomerNotFound, InvalidState]),
   }),
   /**
    * Turn a prospect into a customer account, optionally under a new code. Fails with

@@ -200,7 +200,8 @@ export class StockOnOrderRepo extends Context.Service<
                    LEFT JOIN parts jp ON jp.id = w.part_id
                    LEFT JOIN spec_versions jv ON jv.id = jp.spec_version_id
                    LEFT JOIN sales_order_lines sol
-                     ON sol.id = coalesce(w.sales_order_line_id, l.sales_order_line_id)
+                     ON sol.id = coalesce(job_line_id(w.sales_order_line_id, w.split_from_wo_no),
+                                         l.sales_order_line_id)
                    -- A job for stock is for no order, whatever else its PO was raised for.
                    LEFT JOIN sales_orders so ON so.order_no = coalesce(
                      sol.order_no, CASE WHEN w.wo_no IS NULL THEN po.sales_order_no END)

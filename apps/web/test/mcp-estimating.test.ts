@@ -37,6 +37,20 @@ const sentQuote = async (customerCode: string, title?: string) => {
 };
 
 describe("the quote tools", () => {
+  it("list the quotes waiting for an approver, whatever else is asked for", async () => {
+    const customerCode = await customer();
+    await quote(customerCode, "ZZ not submitted");
+    const { quoteNo } = await quote(customerCode, "ZZ submitted");
+    await pool.query("UPDATE quotes SET approval_status = 'submitted' WHERE quote_no = $1", [
+      quoteNo,
+    ]);
+    const waiting = await toolJson(sales, "listQuoteApprovals", {
+      customerCode,
+      approvalStatus: "none",
+    });
+    expect(waiting.map((q: { quoteNo: number }) => q.quoteNo)).toEqual([quoteNo]);
+  });
+
   it("find the quotes waiting for a customer, and count them", async () => {
     const customerCode = await customer();
     await quote(customerCode);

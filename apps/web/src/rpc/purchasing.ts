@@ -197,6 +197,7 @@ export const supplierRequestsKey = "supplier-requests";
 export const supplierRequestsList = (filter: {
   readonly supplierCode?: string;
   readonly specNo?: string;
+  readonly quoteNo?: number;
   readonly includeClosed?: boolean;
 }) =>
   pagedQuery("pageSupplierRequests", filter, {

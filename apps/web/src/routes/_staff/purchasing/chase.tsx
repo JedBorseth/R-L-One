@@ -54,6 +54,7 @@ function columns(today: string): ReadonlyArray<Column<PurchaseOrderBookLine>> {
           </span>
         );
       },
+      csv: (l) => (l.dueOn ? formatDue(l.dueOn, today) : null),
     },
     {
       header: "PO / line",
@@ -68,6 +69,10 @@ function columns(today: string): ReadonlyArray<Column<PurchaseOrderBookLine>> {
       header: "Supplier",
       cell: (l) => <SupplierCell code={l.supplierCode} name={l.supplierName} />,
       sort: (l) => l.supplierName,
+      csv: [
+        { header: "Supplier code", value: (l) => l.supplierCode },
+        { header: "Supplier", value: (l) => l.supplierName },
+      ],
     },
     {
       header: "Part",
@@ -90,6 +95,10 @@ function columns(today: string): ReadonlyArray<Column<PurchaseOrderBookLine>> {
       cell: (l) => `${qty(l.outstandingQty)} ${l.unitCode}`,
       numeric: true,
       sort: (l) => l.outstandingQty,
+      csv: [
+        { header: "To come", value: (l) => l.outstandingQty },
+        { header: "Unit", value: (l) => l.unitCode },
+      ],
     },
     {
       header: "Customer",
@@ -107,7 +116,7 @@ function columns(today: string): ReadonlyArray<Column<PurchaseOrderBookLine>> {
       header: "Acknowledged",
       priority: 1,
       cell: (l) => (l.acknowledgedAt ? formatDate(l.acknowledgedAt) : "No"),
-      sort: (l) => l.acknowledgedAt?.getTime(),
+      sort: (l) => l.acknowledgedAt?.toISOString(),
     },
   ];
 }
@@ -175,6 +184,7 @@ function ChaseListPage() {
                   </p>
                   <DataTable
                     rows={rows}
+                    exportAs="chase-list"
                     columns={columns(today)}
                     rowKey={(l) => l.id}
                     empty="Nothing to chase: every line still to come is due later."

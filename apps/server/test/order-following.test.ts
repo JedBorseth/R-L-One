@@ -370,6 +370,52 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("following orders", (it) => {
     }),
   );
 
+  it.effect("tells a PO's watchers, and those of the order it is for, that goods arrived", () =>
+    Effect.gen(function* () {
+      const client = yield* makeClient;
+      const watcher = yield* staff("ZZ Buyer", ["manager"]);
+      const rep = yield* staff("ZZ Rep", ["sales"]);
+      const { orderNo, lineId } = yield* makeOrder(client, yield* customerOf(null));
+      const other = yield* makeOrder(client, yield* customerOf(null));
+      const supplierCode = yield* fixtures.supplier();
+      const po = yield* client.createPurchaseOrder({
+        type: "sundry",
+        supplierCode,
+        lines: [
+          { description: "ZZ partitions", quantity: 100, price: 1, salesOrderLineId: lineId },
+          { description: "ZZ tape", quantity: 10, price: 1 },
+        ],
+      });
+      yield* client
+        .setRecordWatch({ kind: "purchaseOrder", key: String(po.poNo), watching: true })
+        .pipe(as(watcher));
+      yield* star(client, rep, "salesOrder", orderNo);
+      yield* star(client, rep, "salesOrder", other.orderNo);
+
+      const receive = (line: number, quantity: number) =>
+        client.receiveGoods({
+          poNo: po.poNo,
+          lines: [{ poLineId: po.lines[line]!.id, quantity }],
+        });
+      yield* call(receive(0, 40));
+      expect(yield* bell(client, watcher)).toEqual([
+        expect.stringMatching(new RegExp(`^change .*${po.poNo}.*: Goods received$`)),
+      ]);
+      expect(yield* bell(client, rep)).toEqual([
+        expect.stringMatching(new RegExp(`: Goods arrived on PO ${po.poNo}$`)),
+      ]);
+
+      // The tape is for no order: only the PO's watcher hears.
+      yield* call(receive(1, 10));
+      expect(yield* bell(client, watcher)).toHaveLength(2);
+      expect(yield* bell(client, rep)).toHaveLength(1);
+
+      yield* call(receive(0, 60));
+      expect((yield* bell(client, watcher)).at(-1)).toMatch(/: Goods received\. Completed$/);
+      expect(yield* bell(client, rep)).toHaveLength(2);
+    }),
+  );
+
   it.effect("follows a line from PO to delivery, and drops it 7 days after", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -491,6 +537,44 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("following orders", (it) => {
         .listFollowedLines({ asOf: TODAY, show: "starred" })
         .pipe(asRoles(["driver"]), Effect.flip);
       expect(refused).toMatchObject({ _tag: "Forbidden", permission: "orders.view" });
+    }),
+  );
+
+  it.effect("tells whoever asked for a sample that it is made", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* makeClient;
+      const name = zz("Asker ");
+      const asker = yield* staff(name);
+      const watcher = yield* staff("ZZ Watcher");
+      const code = yield* customerOf(null);
+      const { specNo } = yield* fixtures.spec(code, { status: "pending" });
+      yield* star(client, watcher, "spec", specNo);
+      /** Asks for a sample and gives it a job, returning the job. */
+      const request = (requestedBy: string) =>
+        Effect.gen(function* () {
+          const sample = yield* client.createSpecSample({ specNo: specNo as never, requestedBy });
+          const { partId } = yield* makeOrder(client, code);
+          const [job] = yield* sql<{ woNo: number }>`
+            INSERT INTO works_orders (wo_no, part_id, quantity, due_on, spec_sample_id, status)
+            VALUES (next_number('job'), ${partId}, 5, '2027-06-20', ${sample.id}, 'in_progress')
+            RETURNING wo_no AS "woNo"
+          `;
+          return job!.woNo;
+        });
+      const finish = (woNo: number) =>
+        call(sql`UPDATE works_orders SET status = 'complete' WHERE wo_no = ${woNo}`);
+
+      const mine = yield* request(name);
+      yield* finish(mine);
+      const notice = expect.stringContaining(`Sample made on job ${mine}`);
+      expect(yield* bell(client, asker)).toEqual([notice]);
+      expect(yield* bell(client, watcher)).toEqual([notice]);
+
+      // One a customer asked for names nobody here: only the item's watchers hear.
+      yield* finish(yield* request("ZZ Somebody Else"));
+      expect(yield* bell(client, asker)).toHaveLength(1);
+      expect(yield* bell(client, watcher)).toHaveLength(2);
     }),
   );
 

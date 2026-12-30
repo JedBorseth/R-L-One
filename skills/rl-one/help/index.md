@@ -10,7 +10,7 @@ README: what the area is for, its screens and its words.
 ## Getting started, dashboards, reports and setup
 
 - [Start here](general/README.md): What RL One is, how it is laid out by area, your first steps, and the words used everywhere.
-- [A record's History](general/record-history.md): See who changed a customer, item, quote, order, job, PO, BOL, invoice or complaint, when, and each field before and after.
+- [A record's History](general/record-history.md): See who changed a customer, item, quote, order, job, PO, BOL, invoice, goods receipt, supplier invoice, return, trip, CRM task, complaint, stock part, die or plate, when, and each field before and after.
 - [A record's tabs](general/record-tabs.md): Documents, comments, history and notes are tabs under a record's header; a tinted tab with a number has something in it.
 - [Access activity log](general/access-activity-log.md): See every role given or taken away and every account disabled or enabled, who did it and when.
 - [Access hours](general/access-hours.md): Restrict someone to set hours of the day (Vancouver time); outside them they see "Outside your access hours".
@@ -30,9 +30,9 @@ README: what the area is for, its screens and its words.
 - [Day one: Shop floor](general/day-one-shop-floor.md): For machine operators and floor leads, signing in on the tablet, your dashboard, and starting, stopping and booking jobs.
 - [Disable or enable a user](general/disable-a-user.md): Turn off someone's RL One account straight away (signing them out everywhere), or turn it back on with the roles they had.
 - [Document numbers](general/document-numbers.md): See the next number each document series will hand out, and raise a series to carry on from another system.
-- [Export a list to CSV](general/export-a-list-to-csv.md): Download any list as a CSV file for Excel with its Export CSV button; it holds exactly the rows your search and filters show.
+- [Export a list to CSV](general/export-a-list-to-csv.md): Download a staff list as a CSV file for Excel with its Export CSV button; it holds exactly the rows your search and filters show.
 - [Exports](general/exports.md): Download items, customer contacts, a marketing mailing list and supplier contacts as CSV files for Excel.
-- [Files on a record](general/files-on-records.md): Upload, open, rename, note and delete files (artwork, dielines, customer POs, photos) on customers, quotes, items, orders, jobs, POs, suppliers, BOLs, dies and plates.
+- [Files on a record](general/files-on-records.md): Upload, open, rename, note and delete files (artwork, dielines, customer POs, photos) on customers, quotes, items, orders, jobs, POs, suppliers, BOLs, goods receipts, supplier invoices, returns, trips, CRM tasks, dies and plates.
 - [Find your way around](general/find-your-way-around.md): The sidebar and its folding sections, the breadcrumbs, the user menu, dark mode, compact view, and RL One on a phone.
 - [Getting more access](general/getting-access.md): Who to ask for a role or a screen you can't open, and what to tell them.
 - [Give someone a role](general/give-someone-a-role.md): Let a new member of staff into RL One, or change what someone can do, by ticking their roles.
@@ -93,6 +93,7 @@ README: what the area is for, its screens and its words.
 - [Price increases](sales/price-increases.md): The list of supplier and customer price increases, and what one increase's page shows: its customers, impact, orders at the new prices and letters.
 - [Print price increase letters](sales/price-increase-letters.md): Print, download as PDF, or copy into an email, the letter telling each customer their prices before and after a customer price increase.
 - [Put an account on stop, or lift it](sales/put-an-account-on-stop.md): Set a customer's credit status (Clear, Refer, Over limit, Pro forma, New / closed, On stop) and what each one does to orders and shipments.
+- [Quote requests](sales/quote-requests.md): Record what somebody asked us to price, who is to price it and by when, work through the queue, and start the quote from it.
 - [Record a supplier increase](sales/record-a-supplier-increase.md): Raise a board supplier's price book by a %, or record an increase its list already includes, so quotes cost at the new board prices.
 - [Roll an order back to the old price](sales/roll-back-a-price-increase.md): Let one or several order lines keep the price from before a customer increase, as an exception, with a reason.
 - [Run a customer price increase](sales/run-a-customer-price-increase.md): Raise selling prices for chosen customers by a % from an effective date, check the impact, approve, and undo if needed.
@@ -109,7 +110,7 @@ README: what the area is for, its screens and its words.
 - [Add a style](estimating/add-a-style.md): Add a new box style, or copy one to another flute or number, and give it a standard route.
 - [Add an inner sleeve (laminated box)](estimating/add-an-inner-sleeve.md): Turn an item into a laminated box with an inner sleeve cut to its blank and scores or to a size of its own, pick the sleeve's board and the steps that make it.
 - [Approve an item](estimating/approve-an-item.md): Work through an item's Before approval checklist and approve it so it can be ordered; the Items to approve queue.
-- [Board grades and supplier prices](estimating/board-grades.md): The board grades RL One knows, with their test, flute and weight, and what each supplier charges for them in area bands for purchasing.
+- [Board grades and supplier prices](estimating/board-grades.md): The board grades RL One knows, with their test, flute and weight, what each supplier charges for them in area bands for purchasing, and which supplier each grade is bought from first.
 - [Board price books](estimating/board-price-books.md): Each board supplier's price list as printed (grades by order-size tier, adders, surcharges, set-ups), which quotes and item costing price board from; with history and a price check.
 - [Box sizes, blanks and scores](estimating/box-geometry.md): Plain-words guide to inside sizes, flute allowances, the blank, the glue tab, scores, number up, the press sheet and the order sheet, as the quote and item screens use them.
 - [Change an approved item (new version)](estimating/change-an-approved-item.md): Raise a new version of an approved or live item to change its design or route, leaving the old version as it was ordered, and bring the old version's stock across.
@@ -134,15 +135,15 @@ README: what the area is for, its screens and its words.
 - [Quotes list](estimating/quotes-list.md): Every quote with its smallest quantity, price, margin and status; + opens its other prices; low margins are flagged; tabs for approvals, drafts, sent, won and lost; Mine and Expired switches; filter by rep; tick several to print them together or mark them lost.
 - [Quoting rates and settings](estimating/quoting-rates.md): The settings every quote shares (wages, exchange rate from the Bank of Canada, overs, validity, minimum order, pallet prices, the closing and terms printed on quotes, follow-up, approval) and each quote type's rate table (machines, margins, flute allowances).
 - [Recost items](estimating/recost-items.md): Cost many items again from today's price books, quoting rates and exchange rate, preview the before and after, and apply with a reason.
-- [Request a sample, make it and record the reply](estimating/request-a-sample.md): Log a sample request against an item, raise the job that makes it, change it while it is pending, and record whether the customer approved or rejected it.
+- [Request a sample, make it, send it and record the reply](estimating/request-a-sample.md): Log a sample request against an item, raise the job that makes it, mark it as sent with a packing slip, and record whether the customer approved or rejected it.
 - [Requote](estimating/requote.md): Make a new version of a sent, won or lost quote to change its prices or design, keeping the original as sent.
-- [Samples](estimating/samples.md): Every sample request across all items, with what was asked for, when it is due, the job making it and the customer's reply.
+- [Samples](estimating/samples.md): Every sample request across all items, with what was asked for, when it is due, the job making it, when it was sent and the customer's reply.
 - [Send a quote](estimating/send-a-quote.md): Email the quote from orders@ in RL One, or give it to the customer yourself (email, in person, by phone) and record it, and what happens next (the lock, the two follow-up tasks, resends).
 - [Set an item's price breaks, minimums and charges](estimating/set-item-prices.md): Type an item's quantity breaks and prices, set a minimum order value per break, and add plates, dies and other charges.
 - [Set an item's route](estimating/set-an-item-route.md): List the machine steps an item's jobs run through, with set-up, speed and crew, and steps a supplier does.
 - [Styles](estimating/styles.md): Box styles per flute, with their FEFCO blank layout, components and the standard route new items copy.
 - [Submit a quote for approval, and approve one](estimating/approve-a-quote.md): When a quote needs approval, how the author submits it, and how an approver approves, sends back or rejects it.
-- [Supplier price changes](estimating/supplier-price-changes.md): Move one supplier's board purchase prices together by a % or an amount per MSF, preview every band, apply with a reason, and look back at past changes.
+- [Supplier price changes](estimating/supplier-price-changes.md): Move one supplier's board purchase prices together by a % or an amount per MSF, preview every band, apply with a reason, now or from a later day, and look back at past changes.
 - [Supplier sheet limits](estimating/supplier-sheet-limits.md): Keep each board supplier's smallest and largest sheet, the order sheet size to aim for (40 x 48) and the trim a full die cut starts with; Edit item checks order sheets against them.
 - [Turn a won quote into an item and order](estimating/convert-a-quote.md): Convert a quote the customer accepted into an item with its board, style, route and price breaks, and optionally raise the sales order.
 - [Update board prices](estimating/update-board-prices.md): Load a supplier's new price list into its price book (paste from Excel or type), add a book for a new supplier, restore an old version, then recost items.
@@ -194,6 +195,7 @@ README: what the area is for, its screens and its words.
 - [Running timers in the office](production/running-timers.md): See the timers running on the shop floor tablets, and stop, correct or discard one somebody forgot.
 - [Send work out (outwork)](production/outwork.md): Have a supplier do one step of a job, or make the whole item, on a purchase order that books the work when it comes back.
 - [Set up a shop floor tablet](production/floor-tablet.md): Open Shop floor on the tablet at a machine, pick the machine, and say who is running it.
+- [Split a job, or merge jobs](production/split-and-merge-jobs.md): Make part of a job on another job, on its own day, or put split jobs back into one.
 - [Start a job on the tablet](production/floor-start-a-job.md): Find your next job on the machine's tablet, read what to make, and start setup or run.
 - [Stock on order on Planning](production/stock-on-order.md): See what is on order and hasn't come in, which jobs it is for and which are planned too early, and hide jobs waiting for stock from the planning board.
 - [The planning board](production/planning-board.md): Every machine's jobs as lanes (or the week as a calendar); what each card, colour, flag and button on Planning means.
@@ -255,7 +257,7 @@ README: what the area is for, its screens and its words.
 - [Supplier contacts and addresses](purchasing-stock/supplier-contacts-and-addresses.md): Add the people you deal with at a supplier, and its order or collection addresses.
 - [Supplier follow-ups](purchasing-stock/supplier-follow-ups.md): Flags raised at goods in to ask a supplier for credit or to send the rest, and how to clear them.
 - [Supplier prices](purchasing-stock/supplier-prices.md): A supplier's board prices by grade and area band, and its prices for bought-in products.
-- [Supplier quote requests](purchasing-stock/supplier-quote-requests.md): Ask a supplier to price an item, or a list of items, at the quantities you need, record how it went, and enter their prices.
+- [Supplier quote requests](purchasing-stock/supplier-quote-requests.md): Ask a supplier to price an item, or a list of items, at the quantities you need, record how it went, enter their prices, and use them on a quote.
 - [Suppliers](purchasing-stock/suppliers.md): The supplier list and a supplier's page: open POs, on-time deliveries, contacts, addresses, board and product prices.
 - [To order (everything to buy, and POs not sent)](purchasing-stock/to-order.md): One page for everything to order, a tab each for board, stock sheets, rolls, ink, tooling and empty pallets with how many wait on it, and one list of every PO raised but not yet printed or sent.
 - [Trace a board PO](purchasing-stock/trace-a-board-po.md): For a recall, find every job and customer order that used board or rolls from a PO (as sheets, rolls, trim or rack trim), and what is left in stock.

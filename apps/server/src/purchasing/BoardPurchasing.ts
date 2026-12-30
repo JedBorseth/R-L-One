@@ -23,6 +23,7 @@ import {
   orderSheetOf,
   orderSheetsNeeded,
   type PurchaseOrder,
+  preferredBoardSupplier,
   pressSheetsPerOrderSheet,
   RECEIPT_TOLERANCE_PCT,
   sheetFt2Of,
@@ -53,6 +54,7 @@ import {
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { newBoardPartNo, StockRepo } from "../stock/StockRepo.ts";
+import { boardSupplierRules } from "./BoardSupplierRules.ts";
 import { bandsIn, buyingRates } from "./buyingRate.ts";
 import { type PurchaseOrderLineToRaise, PurchasingRepo } from "./PurchasingRepo.ts";
 
@@ -736,7 +738,7 @@ export class BoardPurchasing extends Context.Service<
             ON ism.id = v.inner_supplier_material_id AND coalesce(v.inner_sleeve, false)
                AND v.inner_stock_board_part_id IS NULL
           LEFT JOIN materials im ON im.id = ism.material_id
-          LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+          LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
           LEFT JOIN sales_orders so ON so.order_no = l.order_no
           LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)
           WHERE w.status IN ('open', 'in_progress')
@@ -779,6 +781,7 @@ export class BoardPurchasing extends Context.Service<
           WHERE sm.material_id IN ${sql.in(materialIds)} AND sm.active AND NOT su.inactive
           ORDER BY su.name
         `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
+        const rules = yield* boardSupplierRules(sql, materialIds);
         // The PO is in the supplier's currency, so its prices are read in it.
         const rates = yield* buyingRates(sql);
         const suppliers = supplierRows.map((s) => {
@@ -845,10 +848,17 @@ export class BoardPurchasing extends Context.Service<
             const blanks = job.jobQuantity * Math.max(1, c.piecesPerBox);
             const neededSheets = c.neededSheets;
             const covered = coverTotal(c.cover);
+            const terms = suppliers.filter((s) => s.materialId === c.materialId);
+            const ruleSupplier = preferredBoardSupplier(
+              rules,
+              { materialId: c.materialId, width16ths: c.deckle16ths, length16ths: c.chop16ths },
+              (code) => terms.some((t) => t.supplierCode === code),
+            );
+            // The grade's preferred supplier (Setup > Board grades), else the item's own.
+            const firstSupplier = ruleSupplier ?? c.preferredSupplierCode;
             const tolerancePct =
-              suppliers.find(
-                (s) => s.materialId === c.materialId && s.supplierCode === c.preferredSupplierCode,
-              )?.tolerancePct ?? RECEIPT_TOLERANCE_PCT;
+              terms.find((s) => s.supplierCode === firstSupplier)?.tolerancePct ??
+              RECEIPT_TOLERANCE_PCT;
             if (
               !includeCovered &&
               covered > 0 &&
@@ -890,9 +900,8 @@ export class BoardPurchasing extends Context.Service<
               (p) =>
                 p.materialId === c.materialId && p.deckle16ths === deckle && p.chop16ths === chop,
             );
-            const terms = suppliers.filter((s) => s.materialId === c.materialId);
             const priced = terms.map((t) => ({ terms: t, ...boardQuote(t, sheets, sheetFt2) }));
-            const preferred = priced.find((p) => p.terms.supplierCode === c.preferredSupplierCode);
+            const preferred = priced.find((p) => p.terms.supplierCode === firstSupplier);
             const chosen = preferred ?? cheapestInCad(priced) ?? priced[0];
             const stockSheets = stockRows
               .filter((r) => sameBoard(r, c))
@@ -980,6 +989,7 @@ export class BoardPurchasing extends Context.Service<
                     supplierCode: p.terms.supplierCode,
                     supplierName: p.terms.supplierName,
                     preferred: p.terms.supplierCode === c.preferredSupplierCode,
+                    byRule: p.terms.supplierCode === ruleSupplier,
                     supplierRef: p.terms.supplierRef,
                     currencyCode: p.terms.currencyCode,
                     exchangeRate: p.terms.exchangeRate,
@@ -1016,7 +1026,7 @@ export class BoardPurchasing extends Context.Service<
           JOIN parts p ON p.id = w.part_id
           JOIN spec_versions v ON v.id = p.spec_version_id
           JOIN specs s ON s.id = v.spec_id
-          LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+          LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
           LEFT JOIN sales_orders so ON so.order_no = l.order_no
           LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)
           CROSS JOIN LATERAL (SELECT ${coverColumns}) cover

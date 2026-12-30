@@ -169,6 +169,33 @@ test("a staff list downloads the rows it shows as CSV", async ({ page, request }
   expect(lines[1]).toContain(`${code},"ZZ Listed, Ltd ${code}",Customer`);
 });
 
+test("a list without its own toolbar exports what it shows, a cell with two facts as two columns", async ({
+  page,
+  request,
+}) => {
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ Complains ${code}` });
+  await rpc(request, "createComplaint", {
+    customerCode: code,
+    reasonCode: "QUALITY",
+    notes: "ZZ scuffed, twice",
+  });
+  await page.goto(`/complaints?customer=${code}`);
+  await expect(page.getByRole("row").filter({ hasText: code })).toBeVisible({ timeout: 30_000 });
+  const { name, csv } = await download(page, "Export CSV");
+  expect(name).toMatch(/^complaints-\d{4}-\d{2}-\d{2}\.csv$/);
+  const lines = csv
+    .replace(/^\uFEFF/, "")
+    .trimEnd()
+    .split("\r\n");
+  expect(lines).toHaveLength(2);
+  expect(lines[0]).toBe(
+    "Complaint,Raised,Customer code,Customer,Order,BOL,Reason,Notes,Done about it,Status",
+  );
+  expect(lines[1]).toContain(`,${code},ZZ Complains ${code},,,`);
+  expect(lines[1]).toContain('"ZZ scuffed, twice",,Open');
+});
+
 test("the shop floor exports items but not customer contacts", async ({ browser }) => {
   const page = await pageAs(browser, ["shopfloor"]);
   await openExports(page);

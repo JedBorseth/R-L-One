@@ -6,6 +6,7 @@ import {
   AccountCode,
   Code,
   InvalidState,
+  IsoDate,
   NonNegative,
   NonNegativeInt,
   NotFound,
@@ -171,8 +172,14 @@ export class SupplierPriceChange extends Schema.Class<SupplierPriceChange>("Supp
   reason: Schema.String,
   createdAt: Schema.Date,
   createdBy: Schema.NullOr(Schema.String),
-  /** Supplier materials whose bands it replaced. */
+  /** Supplier materials whose bands it replaced; 0 while it waits. */
   materials: NonNegativeInt,
+  /** The day the new prices start. */
+  effectiveDate: IsoDate,
+  /** When they were put in; null while the change waits for its day. */
+  appliedAt: Schema.NullOr(Schema.Date),
+  /** Why it could not be put in on its day; empty otherwise. */
+  problem: Schema.String,
 }) {}
 
 /** One replacement of a supplier material's price bands: by hand, or by a price change. */
@@ -250,11 +257,21 @@ export class PriceChangeRpcs extends RpcGroup.make(
       ...SupplierPriceChangeFields,
       reason: Reason,
       seen: Schema.optionalKey(Schema.Array(SupplierPriceChangeSeen)),
+      /**
+       * The day the new prices start; default today. Ahead, the change waits, and is worked out
+       * from the prices as they are on that day.
+       */
+      effectiveDate: Schema.optionalKey(IsoDate),
     },
     success: SupplierPriceChange,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
-  /** Supplier price changes applied, newest first. */
+  /** Drops a supplier price change still waiting for its day. */
+  Rpc.make("cancelSupplierPriceChange", {
+    payload: { id: RowId },
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** Supplier price changes, applied and waiting, newest first. */
   Rpc.make("listSupplierPriceChanges", {
     payload: { supplierCode: Schema.optionalKey(AccountCode) },
     success: Schema.Array(SupplierPriceChange),

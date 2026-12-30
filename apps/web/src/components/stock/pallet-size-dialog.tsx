@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { EmptyPalletSize } from "@rl-one/domain";
+import { type EmptyPalletSize, kgToLb, lbToKg } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { AlertCircleIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
@@ -102,7 +102,9 @@ function PalletSizeForm({
   const [price, setPrice] = useState(size?.price == null ? "" : String(size.price));
   const [minStock, setMinStock] = useState(shown(size?.minStock));
   const [orderQty, setOrderQty] = useState(shown(size?.orderQty));
-  const [weightKg, setWeightKg] = useState(shown(size?.weightKg));
+  const [weightLb, setWeightLb] = useState(
+    shown(size?.weightKg == null ? null : kgToLb(size.weightKg)),
+  );
   const [active, setActive] = useState(size?.active ?? true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -116,7 +118,7 @@ function PalletSizeForm({
       price: numberOf(price),
       minStock: numberOf(minStock),
       orderQty: numberOf(orderQty),
-      weightKg: numberOf(weightKg),
+      weightLb: numberOf(weightLb),
     };
     if (Object.values(amounts).some((v) => v !== undefined && Number.isNaN(v))) {
       return setError("Amounts are numbers of 0 or more, or blank");
@@ -134,7 +136,7 @@ function PalletSizeForm({
         description: description.trim(),
         stocked,
         active,
-        weightKg: amounts.weightKg ?? null,
+        weightKg: amounts.weightLb === undefined ? null : lbToKg(amounts.weightLb),
         ...(stocked
           ? {
               supplierCode: supplierCode === "" ? null : supplierCode,
@@ -200,13 +202,13 @@ function PalletSizeForm({
               }}
             />
           </Field>
-          <Field id={`${id}-weight`} label="Weight (kg)" hint="Of one empty pallet.">
+          <Field id={`${id}-weight`} label="Weight (lb)" hint="Of one empty pallet.">
             <Input
               id={`${id}-weight`}
-              value={weightKg}
+              value={weightLb}
               inputMode="decimal"
               autoComplete="off"
-              onChange={(e) => setWeightKg(e.target.value)}
+              onChange={(e) => setWeightLb(e.target.value)}
             />
           </Field>
         </div>

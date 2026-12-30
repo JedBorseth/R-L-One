@@ -110,6 +110,9 @@ export function RowCommentsButton({
   );
 }
 
+/** The most records one call counts (`CountCommentsInput`). */
+const MAX_COUNTED = 1000;
+
 /** No counts: for staff who can't open the kind of record. */
 const noCounts = Atom.make(AsyncResult.success<ReadonlyArray<{ key: string; count: number }>>([]));
 
@@ -123,7 +126,9 @@ export function useCommentCounts(
 ): (key: string | number) => number {
   const { can } = useAccess();
   const allowed = can(COMMENT_KIND_PERMISSIONS[kind]) && keys.length > 0;
-  const result = useAtomValue(allowed ? commentCountsQuery(kind, keys) : noCounts);
+  const result = useAtomValue(
+    allowed ? commentCountsQuery(kind, keys.slice(0, MAX_COUNTED)) : noCounts,
+  );
   const rows = AsyncResult.getOrElse(result, () => []);
   const map = new Map(rows.map((r) => [r.key, r.count]));
   return (key) => map.get(String(key)) ?? 0;

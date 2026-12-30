@@ -21,6 +21,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
+import { DuePrices } from "./DuePrices.ts";
 import { latestFxRate } from "./FxRateRepo.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
 
@@ -61,10 +62,17 @@ const SetupRow = Schema.Struct({
   today: Schema.NullOr(Schema.String),
   rates: Schema.Unknown,
   books: Schema.Unknown,
+  due: Schema.Boolean,
 });
 const decodeSetupRows = Schema.decodeUnknownEffect(Schema.Array(SetupRow));
 
 const RATES = jsonRows(`SELECT rates_key AS "ratesKey", value FROM quoting_rates`, `x."ratesKey"`);
+/** Whether a book's prices were to start by `today` and are still waiting. */
+const duePrices = (sql: SqlClient.SqlClient, today: string) => sql`(
+  EXISTS (SELECT 1 FROM board_price_book_scheduled WHERE effective_date <= ${today}::date)
+  OR EXISTS (SELECT 1 FROM board_price_books WHERE starts_on <= ${today}::date)
+  OR EXISTS (SELECT 1 FROM price_increases WHERE book_pending AND effective_date <= ${today}::date))`;
+
 const ACTIVE_BOOKS = jsonRows(
   `SELECT code, name, supplier_code AS "supplierCode", currency,
           effective_date::text AS "effectiveDate", body, active,
@@ -96,6 +104,11 @@ export class QuotingSetupRepo extends Context.Service<
     readonly settings: () => Effect.Effect<QuotingSettingsValue>;
     /** The engine's context for today's setup. */
     readonly context: () => Effect.Effect<{ ctx: QuotingContext }>;
+    /** Two contexts for today's setup that differ in one book, to compare its prices. */
+    readonly compareBooks: (
+      before: PriceBook,
+      after: PriceBook,
+    ) => Effect.Effect<{ readonly before: QuotingContext; readonly after: QuotingContext }>;
     readonly updateSettings: (
       patch: Readonly<Record<string, unknown>>,
     ) => Effect.Effect<QuotingSetup, ValidationFailed, CurrentUser>;
@@ -112,6 +125,7 @@ export class QuotingSetupRepo extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const engines = yield* QuoteEngines;
+      const duePricesRepo = yield* DuePrices;
 
       const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         sql.withTransaction(effect).pipe(Effect.catchTag("SqlError", Effect.die));
@@ -137,19 +151,31 @@ export class QuotingSetupRepo extends Context.Service<
         return books;
       });
 
-      /**
-       * The whole setup in one statement (one trip to the database): every quote save and item
-       * costing reads it. There is always a row, with a null value and today when no settings
-       * are stored.
-       */
-      const readSetup = Effect.fn("QuotingSetupRepo.readSetup")(function* () {
+      const readRow = Effect.fnUntraced(function* () {
         const [row] = yield* sql`
           SELECT s.value, s.today, ${sql.literal(RATES)} AS rates,
-                 ${sql.literal(ACTIVE_BOOKS)} AS books
+                 ${sql.literal(ACTIVE_BOOKS)} AS books, ${duePrices(sql, businessDate())} AS due
           FROM (SELECT 1) one
           LEFT JOIN (SELECT value, current_date::text AS today
                      FROM quoting_settings WHERE id = 1) s ON true
         `.pipe(Effect.flatMap(decodeSetupRows), Effect.orDie);
+        return row;
+      });
+
+      /**
+       * The whole setup in one statement (one trip to the database): every quote save and item
+       * costing reads it. There is always a row, with a null value and today when no settings
+       * are stored. Prices whose day has come but that the nightly run has not put in yet go in
+       * first, so what a quote costs never waits for it.
+       */
+      const readSetup = Effect.fn("QuotingSetupRepo.readSetup")(function* () {
+        const first = yield* readRow();
+        const row = first?.due
+          ? yield* duePricesRepo.apply().pipe(
+              Effect.catchCause((cause) => Effect.logError("Starting prices failed", cause)),
+              Effect.andThen(readRow()),
+            )
+          : first;
         const rawSettings = isRecord(row?.value) ? row.value : {};
         const rates: Record<string, unknown> = {};
         for (const r of yield* decodeRateRows(row?.rates)) rates[r.ratesKey] = r.value;
@@ -176,6 +202,17 @@ export class QuotingSetupRepo extends Context.Service<
       const context = Effect.fn("QuotingSetupRepo.context")(function* () {
         const { rawSettings, rates, books, today } = yield* readSetup();
         return { ctx: makeQuotingContext({ settings: rawSettings, rates, books }, today) };
+      });
+
+      const compareBooks = Effect.fn("QuotingSetupRepo.compareBooks")(function* (
+        before: PriceBook,
+        after: PriceBook,
+      ) {
+        const { rawSettings, rates, books, today } = yield* readSetup();
+        const others = books.filter((b) => b.code !== before.code);
+        const withBook = (book: PriceBook) =>
+          makeQuotingContext({ settings: rawSettings, rates, books: [...others, book] }, today);
+        return { before: withBook(before), after: withBook(after) };
       });
 
       const settingsFields = QuotingSettingsValue.fields as Record<string, Schema.Decoder<unknown>>;
@@ -311,7 +348,14 @@ export class QuotingSetupRepo extends Context.Service<
         return yield* get();
       });
 
-      return QuotingSetupRepo.of({ get, settings, context, updateSettings, setRates });
+      return QuotingSetupRepo.of({
+        get,
+        settings,
+        context,
+        compareBooks,
+        updateSettings,
+        setRates,
+      });
     }),
-  );
+  ).pipe(Layer.provide(DuePrices.live));
 }

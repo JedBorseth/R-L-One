@@ -27,6 +27,7 @@ import { type KitChangeRecord, KitJobs } from "../production/KitJobs.ts";
 import { MADE_STOCK_WHERE } from "../production/madeStock.ts";
 import { followSalesLineQuantity } from "../purchasing/backToBackQuantity.ts";
 import { actorId } from "../shared/Actor.ts";
+import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import type { SaleCurrency } from "./currency.ts";
 import { moveNote, promisedAfter, recordCustomerTold, recordMove } from "./dateMoves.ts";
 import { changeLinkedLines, linkedPurchaseLines, previewLines } from "./linkedPurchases.ts";
@@ -180,7 +181,7 @@ export class OrderLineAmendments extends Context.Service<
                  coalesce((SELECT (u.attributes->>'perValue')::float8 FROM reference_codes u
                            WHERE u.kind = 'unit' AND u.code = l.price_unit_code), 1) AS "unitPer",
                  l.cost_price::float8 AS "costPrice", l.due_on::text AS "dueOn",
-                 so.order_date::text AS "orderDate", so.delivery_address_id AS "deliveryAddressId",
+                 so.order_date::text AS "orderDate", ${sql.literal(LINE_SHIP_TO("l"))} AS "deliveryAddressId",
                  so.currency_code AS "currencyCode", so.exchange_rate::float8 AS "exchangeRate",
                  l.rolled_back_at IS NOT NULL AS "rolledBack",
                  tr.trip_no AS "tripNo", tr.trip_date::text AS "tripDate",

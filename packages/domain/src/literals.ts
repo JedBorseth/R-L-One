@@ -76,7 +76,30 @@ export const isHandWork = (capabilities: ReadonlyArray<string>) =>
   capabilities.every((c) => (handWorkCapabilities as ReadonlyArray<string>).includes(c));
 
 /** How far an order line has got, as the customer status page says it. */
-export const orderProgresses = ["in_production", "ready", "part_shipped", "shipped"] as const;
+export const orderProgresses = [
+  "on_order",
+  "in_production",
+  "ready",
+  "part_shipped",
+  "shipped",
+] as const;
+
+/** The kinds of record merging a duplicate customer moves, as its preview counts them. */
+export const customerMergeRecords = [
+  "orders",
+  "quotes",
+  "quoteRequests",
+  "items",
+  "bols",
+  "invoices",
+  "complaints",
+  "contacts",
+  "addresses",
+  "tasks",
+  "contactLog",
+  "files",
+  "statusLinks",
+] as const;
 
 /** The columns the customer list can be sorted by on the server. */
 export const customerSorts = [
@@ -201,7 +224,7 @@ export const dieCutTypes = ["full", "partial", "features"] as const;
 
 export const specSampleStatuses = ["pending", "approved", "rejected"] as const;
 
-export const specSampleMakings = ["to_make", "being_made", "made"] as const;
+export const specSampleMakings = ["to_make", "being_made", "made", "sent"] as const;
 
 export const portalRequestKinds = ["quote", "order"] as const;
 

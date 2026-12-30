@@ -87,6 +87,8 @@ import { Route as StaffPurchasingBoardOrdersRouteImport } from './routes/_staff/
 import { Route as StaffPurchasingChaseRouteImport } from './routes/_staff/purchasing/chase'
 import { Route as StaffPurchasingDeleteBoardOrdersRouteImport } from './routes/_staff/purchasing/delete-board-orders'
 import { Route as StaffPurchasingPrintRouteImport } from './routes/_staff/purchasing/print'
+import { Route as StaffQuoteRequestsIndexRouteImport } from './routes/_staff/quote-requests/index'
+import { Route as StaffQuoteRequestsRequestNoRouteImport } from './routes/_staff/quote-requests/$requestNo'
 import { Route as StaffQuotesIndexRouteImport } from './routes/_staff/quotes/index'
 import { Route as StaffQuotesQuoteNoRouteImport } from './routes/_staff/quotes/$quoteNo'
 import { Route as StaffQuotesNewRouteImport } from './routes/_staff/quotes/new'
@@ -186,6 +188,7 @@ import { Route as StaffPurchasingSupplierRequestsIndexRouteImport } from './rout
 import { Route as StaffPurchasingSupplierRequestsRequestNoRouteImport } from './routes/_staff/purchasing/supplier-requests/$requestNo'
 import { Route as StaffQuotesQuoteNoPrintRouteImport } from './routes/_staff/quotes/$quoteNo_.print'
 import { Route as StaffReturnsReturnNoPrintRouteImport } from './routes/_staff/returns/$returnNo_.print'
+import { Route as StaffSamplesIdPackingSlipRouteImport } from './routes/_staff/samples_.$id.packing-slip'
 import { Route as StaffSetupStylesIndexRouteImport } from './routes/_staff/setup/styles/index'
 import { Route as StaffSetupStylesStyleIdRouteImport } from './routes/_staff/setup/styles/$styleId'
 import { Route as StaffStockStocktakesIndexRouteImport } from './routes/_staff/stock/stocktakes/index'
@@ -194,6 +197,7 @@ import { Route as StaffSupplierReturnsReturnIdPrintRouteImport } from './routes/
 import { Route as StaffTripsTripNoPrintRouteImport } from './routes/_staff/trips/$tripNo.print'
 import { Route as StaffTripsCollectionsIndexRouteImport } from './routes/_staff/trips/collections/index'
 import { Route as StaffTripsCollectionsTripNoRouteImport } from './routes/_staff/trips/collections/$tripNo'
+import { Route as STokenProofDespatchNoRouteImport } from './routes/s/$token_.proof.$despatchNo'
 import { Route as StaffDespatchesDraftsDraftNoPrintRouteImport } from './routes/_staff/despatches/drafts/$draftNo_.print'
 import { Route as StaffStockStocktakesStocktakeIdCountRouteImport } from './routes/_staff/stock/stocktakes/$stocktakeId_.count'
 import { Route as StaffTripsCollectionsTripNoPrintRouteImport } from './routes/_staff/trips/collections/$tripNo_.print'
@@ -600,6 +604,17 @@ const StaffPurchasingPrintRoute = StaffPurchasingPrintRouteImport.update({
   path: '/purchasing/print',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffQuoteRequestsIndexRoute = StaffQuoteRequestsIndexRouteImport.update({
+  id: '/quote-requests/',
+  path: '/quote-requests/',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffQuoteRequestsRequestNoRoute =
+  StaffQuoteRequestsRequestNoRouteImport.update({
+    id: '/quote-requests/$requestNo',
+    path: '/quote-requests/$requestNo',
+    getParentRoute: () => StaffRoute,
+  } as any)
 const StaffQuotesIndexRoute = StaffQuotesIndexRouteImport.update({
   id: '/quotes/',
   path: '/quotes/',
@@ -1129,6 +1144,12 @@ const StaffReturnsReturnNoPrintRoute =
     path: '/returns/$returnNo/print',
     getParentRoute: () => StaffRoute,
   } as any)
+const StaffSamplesIdPackingSlipRoute =
+  StaffSamplesIdPackingSlipRouteImport.update({
+    id: '/samples_/$id/packing-slip',
+    path: '/samples/$id/packing-slip',
+    getParentRoute: () => StaffRoute,
+  } as any)
 const StaffSetupStylesIndexRoute = StaffSetupStylesIndexRouteImport.update({
   id: '/setup/styles/',
   path: '/setup/styles/',
@@ -1174,6 +1195,11 @@ const StaffTripsCollectionsTripNoRoute =
     path: '/trips/collections/$tripNo',
     getParentRoute: () => StaffRoute,
   } as any)
+const STokenProofDespatchNoRoute = STokenProofDespatchNoRouteImport.update({
+  id: '/s/$token_/proof/$despatchNo',
+  path: '/s/$token/proof/$despatchNo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StaffDespatchesDraftsDraftNoPrintRoute =
   StaffDespatchesDraftsDraftNoPrintRouteImport.update({
     id: '/despatches/drafts/$draftNo_/print',
@@ -1257,6 +1283,7 @@ export interface FileRoutesByFullPath {
   '/purchasing/chase': typeof StaffPurchasingChaseRoute
   '/purchasing/delete-board-orders': typeof StaffPurchasingDeleteBoardOrdersRoute
   '/purchasing/print': typeof StaffPurchasingPrintRoute
+  '/quote-requests/$requestNo': typeof StaffQuoteRequestsRequestNoRoute
   '/quotes/$quoteNo': typeof StaffQuotesQuoteNoRoute
   '/quotes/new': typeof StaffQuotesNewRoute
   '/quotes/print': typeof StaffQuotesPrintRoute
@@ -1347,6 +1374,7 @@ export interface FileRoutesByFullPath {
   '/production/': typeof StaffProductionIndexRoute
   '/purchase-orders/': typeof StaffPurchaseOrdersIndexRoute
   '/purchasing/': typeof StaffPurchasingIndexRoute
+  '/quote-requests/': typeof StaffQuoteRequestsIndexRoute
   '/quotes/': typeof StaffQuotesIndexRoute
   '/returns/': typeof StaffReturnsIndexRoute
   '/specs/': typeof StaffSpecsIndexRoute
@@ -1368,11 +1396,13 @@ export interface FileRoutesByFullPath {
   '/purchasing/supplier-requests/$requestNo': typeof StaffPurchasingSupplierRequestsRequestNoRoute
   '/quotes/$quoteNo/print': typeof StaffQuotesQuoteNoPrintRoute
   '/returns/$returnNo/print': typeof StaffReturnsReturnNoPrintRoute
+  '/samples/$id/packing-slip': typeof StaffSamplesIdPackingSlipRoute
   '/setup/styles/$styleId': typeof StaffSetupStylesStyleIdRoute
   '/stock/stocktakes/$stocktakeId': typeof StaffStockStocktakesStocktakeIdRoute
   '/supplier-returns/$returnId/print': typeof StaffSupplierReturnsReturnIdPrintRoute
   '/trips/$tripNo/print': typeof StaffTripsTripNoPrintRoute
   '/trips/collections/$tripNo': typeof StaffTripsCollectionsTripNoRoute
+  '/s/$token/proof/$despatchNo': typeof STokenProofDespatchNoRoute
   '/despatches/drafts/': typeof StaffDespatchesDraftsIndexRoute
   '/purchasing/supplier-requests/': typeof StaffPurchasingSupplierRequestsIndexRoute
   '/setup/styles/': typeof StaffSetupStylesIndexRoute
@@ -1446,6 +1476,7 @@ export interface FileRoutesByTo {
   '/purchasing/chase': typeof StaffPurchasingChaseRoute
   '/purchasing/delete-board-orders': typeof StaffPurchasingDeleteBoardOrdersRoute
   '/purchasing/print': typeof StaffPurchasingPrintRoute
+  '/quote-requests/$requestNo': typeof StaffQuoteRequestsRequestNoRoute
   '/quotes/$quoteNo': typeof StaffQuotesQuoteNoRoute
   '/quotes/new': typeof StaffQuotesNewRoute
   '/quotes/print': typeof StaffQuotesPrintRoute
@@ -1536,6 +1567,7 @@ export interface FileRoutesByTo {
   '/production': typeof StaffProductionIndexRoute
   '/purchase-orders': typeof StaffPurchaseOrdersIndexRoute
   '/purchasing': typeof StaffPurchasingIndexRoute
+  '/quote-requests': typeof StaffQuoteRequestsIndexRoute
   '/quotes': typeof StaffQuotesIndexRoute
   '/returns': typeof StaffReturnsIndexRoute
   '/specs': typeof StaffSpecsIndexRoute
@@ -1557,11 +1589,13 @@ export interface FileRoutesByTo {
   '/purchasing/supplier-requests/$requestNo': typeof StaffPurchasingSupplierRequestsRequestNoRoute
   '/quotes/$quoteNo/print': typeof StaffQuotesQuoteNoPrintRoute
   '/returns/$returnNo/print': typeof StaffReturnsReturnNoPrintRoute
+  '/samples/$id/packing-slip': typeof StaffSamplesIdPackingSlipRoute
   '/setup/styles/$styleId': typeof StaffSetupStylesStyleIdRoute
   '/stock/stocktakes/$stocktakeId': typeof StaffStockStocktakesStocktakeIdRoute
   '/supplier-returns/$returnId/print': typeof StaffSupplierReturnsReturnIdPrintRoute
   '/trips/$tripNo/print': typeof StaffTripsTripNoPrintRoute
   '/trips/collections/$tripNo': typeof StaffTripsCollectionsTripNoRoute
+  '/s/$token/proof/$despatchNo': typeof STokenProofDespatchNoRoute
   '/despatches/drafts': typeof StaffDespatchesDraftsIndexRoute
   '/purchasing/supplier-requests': typeof StaffPurchasingSupplierRequestsIndexRoute
   '/setup/styles': typeof StaffSetupStylesIndexRoute
@@ -1637,6 +1671,7 @@ export interface FileRoutesById {
   '/_staff/purchasing/chase': typeof StaffPurchasingChaseRoute
   '/_staff/purchasing/delete-board-orders': typeof StaffPurchasingDeleteBoardOrdersRoute
   '/_staff/purchasing/print': typeof StaffPurchasingPrintRoute
+  '/_staff/quote-requests/$requestNo': typeof StaffQuoteRequestsRequestNoRoute
   '/_staff/quotes/$quoteNo': typeof StaffQuotesQuoteNoRoute
   '/_staff/quotes/new': typeof StaffQuotesNewRoute
   '/_staff/quotes/print': typeof StaffQuotesPrintRoute
@@ -1727,6 +1762,7 @@ export interface FileRoutesById {
   '/_staff/production/': typeof StaffProductionIndexRoute
   '/_staff/purchase-orders/': typeof StaffPurchaseOrdersIndexRoute
   '/_staff/purchasing/': typeof StaffPurchasingIndexRoute
+  '/_staff/quote-requests/': typeof StaffQuoteRequestsIndexRoute
   '/_staff/quotes/': typeof StaffQuotesIndexRoute
   '/_staff/returns/': typeof StaffReturnsIndexRoute
   '/_staff/specs/': typeof StaffSpecsIndexRoute
@@ -1748,11 +1784,13 @@ export interface FileRoutesById {
   '/_staff/purchasing/supplier-requests/$requestNo': typeof StaffPurchasingSupplierRequestsRequestNoRoute
   '/_staff/quotes/$quoteNo_/print': typeof StaffQuotesQuoteNoPrintRoute
   '/_staff/returns/$returnNo_/print': typeof StaffReturnsReturnNoPrintRoute
+  '/_staff/samples_/$id/packing-slip': typeof StaffSamplesIdPackingSlipRoute
   '/_staff/setup/styles/$styleId': typeof StaffSetupStylesStyleIdRoute
   '/_staff/stock/stocktakes/$stocktakeId': typeof StaffStockStocktakesStocktakeIdRoute
   '/_staff/supplier-returns/$returnId/print': typeof StaffSupplierReturnsReturnIdPrintRoute
   '/_staff/trips/$tripNo/print': typeof StaffTripsTripNoPrintRoute
   '/_staff/trips/collections/$tripNo': typeof StaffTripsCollectionsTripNoRoute
+  '/s/$token_/proof/$despatchNo': typeof STokenProofDespatchNoRoute
   '/_staff/despatches/drafts/': typeof StaffDespatchesDraftsIndexRoute
   '/_staff/purchasing/supplier-requests/': typeof StaffPurchasingSupplierRequestsIndexRoute
   '/_staff/setup/styles/': typeof StaffSetupStylesIndexRoute
@@ -1828,6 +1866,7 @@ export interface FileRouteTypes {
     | '/purchasing/chase'
     | '/purchasing/delete-board-orders'
     | '/purchasing/print'
+    | '/quote-requests/$requestNo'
     | '/quotes/$quoteNo'
     | '/quotes/new'
     | '/quotes/print'
@@ -1918,6 +1957,7 @@ export interface FileRouteTypes {
     | '/production/'
     | '/purchase-orders/'
     | '/purchasing/'
+    | '/quote-requests/'
     | '/quotes/'
     | '/returns/'
     | '/specs/'
@@ -1939,11 +1979,13 @@ export interface FileRouteTypes {
     | '/purchasing/supplier-requests/$requestNo'
     | '/quotes/$quoteNo/print'
     | '/returns/$returnNo/print'
+    | '/samples/$id/packing-slip'
     | '/setup/styles/$styleId'
     | '/stock/stocktakes/$stocktakeId'
     | '/supplier-returns/$returnId/print'
     | '/trips/$tripNo/print'
     | '/trips/collections/$tripNo'
+    | '/s/$token/proof/$despatchNo'
     | '/despatches/drafts/'
     | '/purchasing/supplier-requests/'
     | '/setup/styles/'
@@ -2017,6 +2059,7 @@ export interface FileRouteTypes {
     | '/purchasing/chase'
     | '/purchasing/delete-board-orders'
     | '/purchasing/print'
+    | '/quote-requests/$requestNo'
     | '/quotes/$quoteNo'
     | '/quotes/new'
     | '/quotes/print'
@@ -2107,6 +2150,7 @@ export interface FileRouteTypes {
     | '/production'
     | '/purchase-orders'
     | '/purchasing'
+    | '/quote-requests'
     | '/quotes'
     | '/returns'
     | '/specs'
@@ -2128,11 +2172,13 @@ export interface FileRouteTypes {
     | '/purchasing/supplier-requests/$requestNo'
     | '/quotes/$quoteNo/print'
     | '/returns/$returnNo/print'
+    | '/samples/$id/packing-slip'
     | '/setup/styles/$styleId'
     | '/stock/stocktakes/$stocktakeId'
     | '/supplier-returns/$returnId/print'
     | '/trips/$tripNo/print'
     | '/trips/collections/$tripNo'
+    | '/s/$token/proof/$despatchNo'
     | '/despatches/drafts'
     | '/purchasing/supplier-requests'
     | '/setup/styles'
@@ -2207,6 +2253,7 @@ export interface FileRouteTypes {
     | '/_staff/purchasing/chase'
     | '/_staff/purchasing/delete-board-orders'
     | '/_staff/purchasing/print'
+    | '/_staff/quote-requests/$requestNo'
     | '/_staff/quotes/$quoteNo'
     | '/_staff/quotes/new'
     | '/_staff/quotes/print'
@@ -2297,6 +2344,7 @@ export interface FileRouteTypes {
     | '/_staff/production/'
     | '/_staff/purchase-orders/'
     | '/_staff/purchasing/'
+    | '/_staff/quote-requests/'
     | '/_staff/quotes/'
     | '/_staff/returns/'
     | '/_staff/specs/'
@@ -2318,11 +2366,13 @@ export interface FileRouteTypes {
     | '/_staff/purchasing/supplier-requests/$requestNo'
     | '/_staff/quotes/$quoteNo_/print'
     | '/_staff/returns/$returnNo_/print'
+    | '/_staff/samples_/$id/packing-slip'
     | '/_staff/setup/styles/$styleId'
     | '/_staff/stock/stocktakes/$stocktakeId'
     | '/_staff/supplier-returns/$returnId/print'
     | '/_staff/trips/$tripNo/print'
     | '/_staff/trips/collections/$tripNo'
+    | '/s/$token_/proof/$despatchNo'
     | '/_staff/despatches/drafts/'
     | '/_staff/purchasing/supplier-requests/'
     | '/_staff/setup/styles/'
@@ -2348,6 +2398,7 @@ export interface RootRouteChildren {
   STokenRoute: typeof STokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiTestSignInRoute: typeof ApiTestSignInRoute
+  STokenProofDespatchNoRoute: typeof STokenProofDespatchNoRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -2896,6 +2947,20 @@ declare module '@tanstack/react-router' {
       path: '/purchasing/print'
       fullPath: '/purchasing/print'
       preLoaderRoute: typeof StaffPurchasingPrintRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/quote-requests/': {
+      id: '/_staff/quote-requests/'
+      path: '/quote-requests'
+      fullPath: '/quote-requests/'
+      preLoaderRoute: typeof StaffQuoteRequestsIndexRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/quote-requests/$requestNo': {
+      id: '/_staff/quote-requests/$requestNo'
+      path: '/quote-requests/$requestNo'
+      fullPath: '/quote-requests/$requestNo'
+      preLoaderRoute: typeof StaffQuoteRequestsRequestNoRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/quotes/': {
@@ -3591,6 +3656,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffReturnsReturnNoPrintRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/samples_/$id/packing-slip': {
+      id: '/_staff/samples_/$id/packing-slip'
+      path: '/samples/$id/packing-slip'
+      fullPath: '/samples/$id/packing-slip'
+      preLoaderRoute: typeof StaffSamplesIdPackingSlipRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/setup/styles/': {
       id: '/_staff/setup/styles/'
       path: '/setup/styles'
@@ -3646,6 +3718,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/trips/collections/$tripNo'
       preLoaderRoute: typeof StaffTripsCollectionsTripNoRouteImport
       parentRoute: typeof StaffRoute
+    }
+    '/s/$token_/proof/$despatchNo': {
+      id: '/s/$token_/proof/$despatchNo'
+      path: '/s/$token/proof/$despatchNo'
+      fullPath: '/s/$token/proof/$despatchNo'
+      preLoaderRoute: typeof STokenProofDespatchNoRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_staff/despatches/drafts/$draftNo_/print': {
       id: '/_staff/despatches/drafts/$draftNo_/print'
@@ -3724,6 +3803,7 @@ interface StaffRouteChildren {
   StaffPurchasingChaseRoute: typeof StaffPurchasingChaseRoute
   StaffPurchasingDeleteBoardOrdersRoute: typeof StaffPurchasingDeleteBoardOrdersRoute
   StaffPurchasingPrintRoute: typeof StaffPurchasingPrintRoute
+  StaffQuoteRequestsRequestNoRoute: typeof StaffQuoteRequestsRequestNoRoute
   StaffQuotesQuoteNoRoute: typeof StaffQuotesQuoteNoRoute
   StaffQuotesNewRoute: typeof StaffQuotesNewRoute
   StaffQuotesPrintRoute: typeof StaffQuotesPrintRoute
@@ -3812,6 +3892,7 @@ interface StaffRouteChildren {
   StaffProductionIndexRoute: typeof StaffProductionIndexRoute
   StaffPurchaseOrdersIndexRoute: typeof StaffPurchaseOrdersIndexRoute
   StaffPurchasingIndexRoute: typeof StaffPurchasingIndexRoute
+  StaffQuoteRequestsIndexRoute: typeof StaffQuoteRequestsIndexRoute
   StaffQuotesIndexRoute: typeof StaffQuotesIndexRoute
   StaffReturnsIndexRoute: typeof StaffReturnsIndexRoute
   StaffSpecsIndexRoute: typeof StaffSpecsIndexRoute
@@ -3833,6 +3914,7 @@ interface StaffRouteChildren {
   StaffPurchasingSupplierRequestsRequestNoRoute: typeof StaffPurchasingSupplierRequestsRequestNoRoute
   StaffQuotesQuoteNoPrintRoute: typeof StaffQuotesQuoteNoPrintRoute
   StaffReturnsReturnNoPrintRoute: typeof StaffReturnsReturnNoPrintRoute
+  StaffSamplesIdPackingSlipRoute: typeof StaffSamplesIdPackingSlipRoute
   StaffSetupStylesStyleIdRoute: typeof StaffSetupStylesStyleIdRoute
   StaffStockStocktakesStocktakeIdRoute: typeof StaffStockStocktakesStocktakeIdRoute
   StaffSupplierReturnsReturnIdPrintRoute: typeof StaffSupplierReturnsReturnIdPrintRoute
@@ -3901,6 +3983,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffPurchasingChaseRoute: StaffPurchasingChaseRoute,
   StaffPurchasingDeleteBoardOrdersRoute: StaffPurchasingDeleteBoardOrdersRoute,
   StaffPurchasingPrintRoute: StaffPurchasingPrintRoute,
+  StaffQuoteRequestsRequestNoRoute: StaffQuoteRequestsRequestNoRoute,
   StaffQuotesQuoteNoRoute: StaffQuotesQuoteNoRoute,
   StaffQuotesNewRoute: StaffQuotesNewRoute,
   StaffQuotesPrintRoute: StaffQuotesPrintRoute,
@@ -3997,6 +4080,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffProductionIndexRoute: StaffProductionIndexRoute,
   StaffPurchaseOrdersIndexRoute: StaffPurchaseOrdersIndexRoute,
   StaffPurchasingIndexRoute: StaffPurchasingIndexRoute,
+  StaffQuoteRequestsIndexRoute: StaffQuoteRequestsIndexRoute,
   StaffQuotesIndexRoute: StaffQuotesIndexRoute,
   StaffReturnsIndexRoute: StaffReturnsIndexRoute,
   StaffSpecsIndexRoute: StaffSpecsIndexRoute,
@@ -4020,6 +4104,7 @@ const StaffRouteChildren: StaffRouteChildren = {
     StaffPurchasingSupplierRequestsRequestNoRoute,
   StaffQuotesQuoteNoPrintRoute: StaffQuotesQuoteNoPrintRoute,
   StaffReturnsReturnNoPrintRoute: StaffReturnsReturnNoPrintRoute,
+  StaffSamplesIdPackingSlipRoute: StaffSamplesIdPackingSlipRoute,
   StaffSetupStylesStyleIdRoute: StaffSetupStylesStyleIdRoute,
   StaffStockStocktakesStocktakeIdRoute: StaffStockStocktakesStocktakeIdRoute,
   StaffSupplierReturnsReturnIdPrintRoute:
@@ -4056,6 +4141,7 @@ const rootRouteChildren: RootRouteChildren = {
   STokenRoute: STokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiTestSignInRoute: ApiTestSignInRoute,
+  STokenProofDespatchNoRoute: STokenProofDespatchNoRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

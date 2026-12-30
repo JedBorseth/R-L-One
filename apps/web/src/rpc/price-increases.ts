@@ -76,6 +76,14 @@ export const undoPriceIncreaseMutation = RlOneClient.mutation("undoPriceIncrease
  */
 export const specPageCall = RlOneClient.lookup("listSpecs");
 
+/** Items to leave out of an increase, by number, reference or description. */
+export const itemsToExcludeQuery = (search: string, limit: number) =>
+  RlOneClient.query(
+    "listSpecs",
+    { limit, ...(search === "" ? {} : { search }) },
+    { reactivityKeys: [specsKey] },
+  );
+
 /** What a saved draft says, for `savePriceIncrease` to check that nobody has changed it since. */
 export const seenDraft = (i: PriceIncrease): PriceIncreaseDraft => ({
   kind: i.kind,
@@ -95,4 +103,6 @@ export const seenDraft = (i: PriceIncrease): PriceIncreaseDraft => ({
   stockedOnly: i.stockedOnly,
   raisedBefore: i.raisedBefore,
   includeProspects: i.includeProspects,
+  excludeItems: i.excludeItems,
+  excludeGrades: i.excludeGrades,
 });

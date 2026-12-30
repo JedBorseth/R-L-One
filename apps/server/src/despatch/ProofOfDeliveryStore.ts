@@ -16,6 +16,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { forgetOnError, keepBytes, purgeDueFiles, readBytes } from "../files/FileStorage.ts";
 import { actorId } from "../shared/Actor.ts";
+import { receiptName } from "../transport/DeliveryRecords.ts";
 
 const decodeProofs = Schema.decodeUnknownEffect(Schema.Array(ProofOfDelivery));
 const decodeFiles = Schema.decodeUnknownEffect(
@@ -69,7 +70,11 @@ export class ProofOfDeliveryStore extends Context.Service<
     readonly upload: (
       input: UploadProofOfDeliveryPayload,
     ) => Effect.Effect<ProofOfDelivery, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly get: (despatchNo: number) => Effect.Effect<ProofOfDeliveryFile, NotFound>;
+    /** `forCustomer`: our driver's receipt as the customer's copy, never the photo or note. */
+    readonly get: (
+      despatchNo: number,
+      forCustomer?: boolean,
+    ) => Effect.Effect<ProofOfDeliveryFile, NotFound>;
     /** The signed receipt kept with delivery record `id` when it was changed. */
     readonly pastReceipt: (
       despatchNo: number,
@@ -139,12 +144,24 @@ export class ProofOfDeliveryStore extends Context.Service<
         return proof!;
       });
 
-      const get = Effect.fn("ProofOfDeliveryStore.get")(function* (despatchNo: number) {
-        const [file] = yield* sql`
+      const get = Effect.fn("ProofOfDeliveryStore.get")(function* (
+        despatchNo: number,
+        forCustomer = false,
+      ) {
+        const [kept] = yield* sql`
           SELECT ${sql.literal(PROOF_COLUMNS)}, p.storage_key AS "storageKey", p.content
           FROM despatch_proofs p LEFT JOIN auth_user u ON u.id = p.uploaded_by
           WHERE p.despatch_no = ${despatchNo}
         `.pipe(Effect.flatMap(decodeFiles), Effect.orDie);
+        const file =
+          forCustomer && kept?.fileName === receiptName(despatchNo)
+            ? (yield* sql`
+                SELECT ${kept.fileName}::text AS "fileName", 'image/jpeg' AS "contentType",
+                       c.size_bytes AS "sizeBytes", NULL AS "uploadedBy",
+                       c.created_at AS "uploadedAt", c.storage_key AS "storageKey", c.content
+                FROM delivery_customer_copies c WHERE c.despatch_no = ${despatchNo}
+              `.pipe(Effect.flatMap(decodeFiles), Effect.orDie))[0]
+            : kept;
         const data = file ? yield* readBytes(file) : undefined;
         if (!file || !data) {
           return yield* new NotFound({ entity: "ProofOfDelivery", key: String(despatchNo) });

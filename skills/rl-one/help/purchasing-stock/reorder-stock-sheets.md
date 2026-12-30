@@ -48,7 +48,8 @@ sheets** tab of Purchasing → [To order](to-order.md), with the To order tabs a
 2. In the **Re-order** panel each size gets a proposal: its **standard order** (sheets and
    supplier) when it has one; else the sheets that bring it back up to the higher of its
    minimum and re-order level (a size that isn't due starts at what its usage suggests), from
-   the supplier it was last ordered from (else the cheapest).
+   the grade's [preferred supplier](../estimating/board-grades.md), else the supplier it was last
+   ordered from, else the cheapest.
 3. Type the quantity as **Sheets** or as **MSF** (thousand square feet): whichever you type, the
    other follows. MSF = sheets × width × length (in) ÷ 144 ÷ 1,000. MSF rounds up to whole
    sheets, or to whole bundles when the size has **Sheets per bundle**.
@@ -94,8 +95,8 @@ Click the gear at the end of a size's row, or **Settings** under a ticked size:
 - **Sheets per bundle**: the suggested quantity, the next break and an MSF typed in round up to
   it. Blank for whole sheets.
 - **Standard order**: the **Sheets** (or type the **MSF**) usually ordered, and the
-  **Supplier** (**Usual** = the one it was last ordered from, else the cheapest; only suppliers
-  that sell the grade are offered). Its price shows below as you type. Re-ordering the size
+  **Supplier** (**Usual** = the grade's [preferred supplier](../estimating/board-grades.md), else
+  the one it was last ordered from, else the cheapest; only suppliers that sell the grade are offered). Its price shows below as you type. Re-ordering the size
   starts from it. Clear the sheets for no standard order.
 
 Click **Save**.

@@ -1,4 +1,5 @@
 import {
+  BUSINESS_TIME_ZONE,
   businessDate,
   type CreateStatusLinkInput,
   type CurrentUser,
@@ -8,6 +9,7 @@ import {
   OrderStatusCallOff,
   OrderStatusLine,
   OrderStatusOrder,
+  OrderStatusProof,
   OrderStatusShipment,
   OrderStatusView,
   PositiveInt,
@@ -23,6 +25,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { readBytes } from "../files/FileStorage.ts";
 import { addDays, type CalendarView, ProductionCalendar } from "../production/Calendar.ts";
 import { IN_HOUSE, LINE_DUE_BACK } from "../production/outworkSql.ts";
 import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
@@ -90,11 +93,13 @@ const decodeGrant = Schema.decodeUnknownEffect(
 const LineRow = Schema.Struct({
   lineNo: Schema.Int,
   description: Schema.String,
+  customerPartNo: Schema.String,
   quantity: Schema.Number,
   despatchedQty: Schema.Number,
   status: SalesOrderStatus,
   dueOn: IsoDate,
   jobStatus: Schema.NullOr(Schema.String),
+  boughtIn: Schema.Boolean,
   lastOp: Schema.NullOr(
     Schema.Struct({
       machineCode: Schema.String,
@@ -123,18 +128,41 @@ const OrderRow = Schema.Struct({
   status: SalesOrderStatus,
   lines: Schema.Unknown,
 });
+const decodeProof = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      storageKey: Schema.NullOr(Schema.String),
+      content: Schema.NullOr(Schema.Uint8Array),
+    }),
+  ),
+);
 const decodeOrders = Schema.decodeUnknownEffect(Schema.Array(OrderRow));
 const decodeLines = decodeJsonRows(LineRow);
 
 /**
+ * Order line `l` (item `p` at version `v`, job `wo`) is goods we buy, not make: a bought-in
+ * item, a product with no item of its own and no job, or one whose whole quantity a PO buys.
+ */
+const BOUGHT_IN = `(coalesce(v.bought_in, false)
+  OR (p.spec_version_id IS NULL AND wo.wo_no IS NULL)
+  OR EXISTS (SELECT 1 FROM purchase_order_lines bl JOIN purchase_orders bo ON bo.po_no = bl.po_no
+             WHERE bo.type = 'back_to_back' AND bl.status <> 'cancelled'
+               AND (bl.works_order_no = wo.wo_no OR bl.sales_order_line_id = l.id)))`;
+
+/** Our driver's record `sd` says the customer took the goods: all, short or damaged. */
+const TAKEN = "sd.outcome <> 'refused'";
+
+/**
  * The order-status page's query: each order's lines that are not cancelled, with what the
- * progress and ETA rules need. It selects nothing priced, no notes and no names.
+ * progress and ETA rules need. It selects nothing priced, no notes and no staff names.
  */
 const linesJson = jsonRows(
   `SELECT l.line_no AS "lineNo",
           coalesce(nullif(l.description, ''), nullif(p.description, ''), '') AS description,
+          coalesce(v.customer_ref, '') AS "customerPartNo",
           l.quantity::float8 AS quantity, l.despatched_qty::float8 AS "despatchedQty",
           l.status, l.due_on::text AS "dueOn", wo.status AS "jobStatus",
+          ${BOUGHT_IN} AS "boughtIn",
           (SELECT json_build_object(
                     'machineCode', o.machine_code, 'plannedOn', o.planned_on::text,
                     'machineHours', (o.setup_minutes / 60.0
@@ -158,15 +186,23 @@ const linesJson = jsonRows(
             "x.seq",
           )} AS "callOffs",
           ${jsonRows(
-            `SELECT dn.despatch_date::text AS date, sum(dl.quantity)::float8 AS quantity
+            `SELECT dn.despatch_no AS "despatchNo", dn.despatch_date::text AS date,
+                    sum(dl.quantity)::float8 AS quantity,
+                    (sd.captured_at AT TIME ZONE '${BUSINESS_TIME_ZONE}')::date::text
+                      AS "deliveredOn",
+                    sd.receiver_name AS "receivedBy",
+                    EXISTS (SELECT 1 FROM delivery_customer_copies cc
+                            WHERE cc.despatch_no = sd.despatch_no) AS "hasProof"
              FROM despatch_lines dl
              JOIN despatch_notes dn ON dn.despatch_no = dl.despatch_no
+             LEFT JOIN stop_deliveries sd ON sd.despatch_no = dn.despatch_no AND ${TAKEN}
              WHERE dl.sales_order_line_id = l.id AND dn.status = 'confirmed'
-             GROUP BY dn.despatch_date`,
-            "x.date",
+             GROUP BY dn.despatch_no, sd.despatch_no`,
+            `x.date, x."despatchNo"`,
           )} AS shipments
    FROM sales_order_lines l
    JOIN parts p ON p.id = l.part_id
+   LEFT JOIN spec_versions v ON v.id = p.spec_version_id
    LEFT JOIN works_orders wo ON wo.sales_order_line_id = l.id
    WHERE l.order_no = so.order_no AND l.status <> 'cancelled'`,
   `x."lineNo"`,
@@ -191,6 +227,11 @@ export class StatusLinkRepo extends Context.Service<
     ) => Effect.Effect<StatusLinkCreated, NotFound | InvalidState, CurrentUser>;
     /** The customer's page for `token`; one neutral error for any token that doesn't open it. */
     readonly view: (token: string) => Effect.Effect<OrderStatusView, StatusLinkInvalid>;
+    /** The customer's copy of a signed delivery on one of the link's orders. */
+    readonly proof: (
+      token: string,
+      despatchNo: number,
+    ) => Effect.Effect<OrderStatusProof, StatusLinkInvalid>;
     /** Counts one view of the link; nothing for a token that doesn't open a page. */
     readonly countView: (token: string) => Effect.Effect<void>;
   }
@@ -355,7 +396,8 @@ export class StatusLinkRepo extends Context.Service<
         `.pipe(Effect.orDie);
       });
 
-      const view = Effect.fn("StatusLinkRepo.view")(function* (token: string) {
+      /** What `token` opens, and the orders `so` it shows. */
+      const grantOf = Effect.fn("StatusLinkRepo.grantOf")(function* (token: string) {
         if (!isTokenShaped(token)) return yield* invalid;
         const tokenHash = yield* hashToken(token);
         // A revoked or expired link matches nothing, exactly like an unknown one.
@@ -372,6 +414,31 @@ export class StatusLinkRepo extends Context.Service<
           grant.orderNo !== null
             ? sql`so.customer_code = ${grant.customerCode} AND so.order_no = ${grant.orderNo}`
             : sql`so.customer_code = ${grant.customerCode} AND so.status = 'open'`;
+        return { grant, where };
+      });
+
+      const proof = Effect.fn("StatusLinkRepo.proof")(function* (
+        token: string,
+        despatchNo: number,
+      ) {
+        const { where } = yield* grantOf(token);
+        const [file] = yield* sql`
+          SELECT cc.storage_key AS "storageKey", cc.content
+          FROM delivery_customer_copies cc
+          JOIN stop_deliveries sd ON sd.despatch_no = cc.despatch_no AND ${sql.literal(TAKEN)}
+          JOIN despatch_notes dn ON dn.despatch_no = cc.despatch_no AND dn.status = 'confirmed'
+          WHERE cc.despatch_no = ${despatchNo} AND EXISTS (
+            SELECT 1 FROM despatch_lines dl
+            JOIN sales_order_lines l ON l.id = dl.sales_order_line_id
+            JOIN sales_orders so ON so.order_no = l.order_no
+            WHERE dl.despatch_no = cc.despatch_no AND l.status <> 'cancelled' AND ${where})
+        `.pipe(Effect.flatMap(decodeProof), Effect.orDie);
+        const data = file ? yield* readBytes(file) : undefined;
+        return data ? new OrderStatusProof({ data }) : yield* invalid;
+      });
+
+      const view = Effect.fn("StatusLinkRepo.view")(function* (token: string) {
+        const { grant, where } = yield* grantOf(token);
         const rows = yield* sql`
           SELECT so.order_no AS "orderNo", so.customer_po AS "customerPo",
                  so.order_date::text AS "orderDate", so.status,
@@ -423,6 +490,7 @@ export class StatusLinkRepo extends Context.Service<
                 return new OrderStatusLine({
                   lineNo: l.lineNo,
                   description: l.description,
+                  customerPartNo: l.customerPartNo,
                   quantity: l.quantity,
                   despatchedQty: l.despatchedQty,
                   progress,
@@ -444,7 +512,7 @@ export class StatusLinkRepo extends Context.Service<
         });
       });
 
-      return StatusLinkRepo.of({ list, create, revoke, replace, view, countView });
+      return StatusLinkRepo.of({ list, create, revoke, replace, view, proof, countView });
     }),
   );
 }

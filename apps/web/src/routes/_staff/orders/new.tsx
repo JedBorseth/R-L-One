@@ -4,16 +4,19 @@ import { Page } from "@/components/app/page";
 import { NewOrder } from "@/components/orders/entry/new-order";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { itemNo, searchParams, string } from "@/lib/search-params";
+import { code, itemNo, number, searchParams, string } from "@/lib/search-params";
 
-/** Enter a sales order, from nothing or for a customer (`customer`) and one spec (`spec`). */
+/**
+ * Enter a sales order, from nothing, for a customer (`customer`) and one spec (`spec`), or with
+ * the lines (`lines`, "1,3") of an earlier order (`repeat`).
+ */
 export const Route = createFileRoute("/_staff/orders/new")({
-  validateSearch: searchParams({ customer: string, spec: itemNo }),
+  validateSearch: searchParams({ customer: string, spec: itemNo, repeat: number, lines: code }),
   component: NewOrderPage,
 });
 
 function NewOrderPage() {
-  const { customer, spec } = Route.useSearch();
+  const { customer, spec, repeat, lines } = Route.useSearch();
   if (!useAccess().canCall("enterSalesOrder")) return <NoAccess />;
   return (
     <ClientOnly
@@ -24,7 +27,12 @@ function NewOrderPage() {
         </Page>
       }
     >
-      <NewOrder key={`${customer ?? ""}/${spec ?? ""}`} customer={customer} specNo={spec} />
+      <NewOrder
+        key={`${customer ?? ""}/${spec ?? ""}/${repeat ?? ""}/${lines ?? ""}`}
+        customer={customer}
+        specNo={spec}
+        repeat={repeat === undefined ? undefined : { orderNo: repeat, lineNos: lines }}
+      />
     </ClientOnly>
   );
 }

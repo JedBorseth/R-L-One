@@ -39,7 +39,15 @@ Admin); picking the price book needs `costs.view`.
   grades' prices when some are ticked). Percentage surcharges never change.
 - Keeps the previous prices, so **Undo** can put the book back exactly, as long as the book
   hasn't been changed since. If it has, restore an earlier version from the book's history.
+- With an effective date after today, the book keeps its prices until that day and then goes up by
+  itself. The increase reads **Waiting** until then; **Undo** before the day just makes it a draft
+  again.
 - Quotes costed before keep their costs; new quotes use the new prices.
+
+## Which items and quotes it hurts
+
+**Affected by this price change** on the increase lists the items and open quotes whose margin falls
+under a target with it, worst first ([more](../estimating/update-board-prices.md#which-items-and-quotes-it-hurts)).
 
 ## Good to know
 
