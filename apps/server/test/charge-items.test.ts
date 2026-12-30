@@ -43,10 +43,16 @@ const account = (isDefault = false) =>
   });
 
 /** A despatch invoice for 100 boxes at 2.00, plus an order charge. */
-const despatchInvoice = (customerCode: string) =>
+const despatchInvoice = (customerCode: string, styleNo?: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const { specVersionId } = yield* fixtures.spec(customerCode);
+    if (styleNo !== undefined) {
+      yield* sql`
+        UPDATE spec_versions SET style_id = (SELECT min(id) FROM styles WHERE style_no = ${styleNo})
+        WHERE id = ${specVersionId}
+      `;
+    }
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     const orderNo = yield* (yield* Sequences).next("sales_order");
     yield* sql`INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customerCode})`;
@@ -278,6 +284,87 @@ layer(
         field: "lines[0].incomeAccount",
       });
     }),
+  );
+
+  it.effect("charges a line to the account of its item's style, or of what it is", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const codes = yield* RpcTest.makeClient(ReferenceRpcs);
+        const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+        const finance = yield* RpcTest.makeClient(FinanceRpcs);
+        const { customerCode } = yield* customer();
+        const [byDefault, boxes, charges, boughtIn] = [
+          yield* account(true),
+          yield* account(),
+          yield* account(),
+          yield* account(),
+        ];
+        const styleNo = zz("ST").slice(0, 10);
+        yield* sql`INSERT INTO flutes (code) VALUES ('ZZF') ON CONFLICT (code) DO NOTHING`;
+        yield* sql`
+          INSERT INTO styles (style_no, flute_code, description)
+          VALUES (${styleNo}, 'ZZF', 'ZZ tray')
+        `;
+        const invoiceLines = Effect.gen(function* () {
+          const invoiceNo = yield* despatchInvoice(customerCode, styleNo);
+          return (yield* invoices.getInvoice({ invoiceNo })).lines.map((l) => l.incomeAccount);
+        });
+
+        yield* finance.setIncomeAccountRule({ appliesTo: "style", styleNo, incomeAccount: boxes });
+        const rules = yield* finance.setIncomeAccountRule({
+          appliesTo: "orderCharge",
+          incomeAccount: charges,
+        });
+        expect(rules.find((r) => r.styleNo === styleNo)).toMatchObject({
+          appliesTo: "style",
+          styleDescription: "ZZ tray",
+          incomeAccount: boxes,
+          incomeAccountName: `Account ${boxes}`,
+          accountActive: true,
+        });
+        expect(yield* invoiceLines).toEqual([boxes, charges]);
+
+        // A bought-in item has no style.
+        yield* finance.setIncomeAccountRule({ appliesTo: "noStyle", incomeAccount: boughtIn });
+        const [part] = yield* sql`
+          INSERT INTO parts (part_no, kind, description) VALUES (${zz("O")}, 'other', 'ZZ tape')
+          RETURNING id
+        `.pipe(Effect.flatMap(decodeIds));
+        const manual = yield* invoices.createManualInvoice({
+          customerCode,
+          lines: [
+            { description: "ZZ tape", quantity: 1, price: 5, costPrice: 1, partId: part!.id },
+            { description: "ZZ sundries", quantity: 1, price: 5 },
+          ],
+        });
+        expect(manual.lines.map((l) => l.incomeAccount)).toEqual([boughtIn, byDefault]);
+
+        // A retired account is passed over, and so is a rule taken off.
+        yield* codes.setReferenceCodeActive({
+          kind: "income_account",
+          code: boxes,
+          active: false,
+        });
+        const listed = yield* finance.listIncomeAccountRules();
+        expect(listed.find((r) => r.styleNo === styleNo)?.accountActive).toBe(false);
+        yield* finance.setIncomeAccountRule({ appliesTo: "orderCharge", incomeAccount: null });
+        expect(yield* invoiceLines).toEqual([byDefault, byDefault]);
+
+        const retired = yield* finance
+          .setIncomeAccountRule({ appliesTo: "pallets", incomeAccount: boxes })
+          .pipe(Effect.flip);
+        expect(retired._tag).toBe("UnknownReference");
+        const noStyle = yield* finance
+          .setIncomeAccountRule({ appliesTo: "style", styleNo: zz("NO"), incomeAccount: charges })
+          .pipe(Effect.flip);
+        expect(noStyle._tag).toBe("NotFound");
+        const readOnly = yield* finance
+          .setIncomeAccountRule({ appliesTo: "pallets", incomeAccount: charges })
+          .pipe(asRoles(["readonly"]), Effect.flip);
+        expect(readOnly._tag).toBe("Forbidden");
+      }),
+    ),
   );
 
   it.effect("charges despatch lines to the default and a credit to the line it credits", () =>

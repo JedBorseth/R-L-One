@@ -54,6 +54,7 @@ export * from "./Outwork.ts";
 export * from "./PageEditing.ts";
 export * from "./PalletCharge.ts";
 export * from "./PartitionPieces.ts";
+export * from "./PaymentTerms.ts";
 export * from "./Permissions.ts";
 export * from "./PoItemCode.ts";
 export * from "./PortalRequest.ts";

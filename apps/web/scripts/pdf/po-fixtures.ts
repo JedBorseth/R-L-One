@@ -52,6 +52,7 @@ const supplier = (code: string, name: string, country = "CA") =>
     buyerCode: null,
     homeImport: "home",
     defaultNominal: "",
+    paymentTerms: "",
     mainContactName: null,
     notes: "",
     inactive: false,

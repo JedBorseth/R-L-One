@@ -1,6 +1,7 @@
 import {
   BUSINESS_TIME_ZONE,
   type CurrentUser,
+  dueDate,
   InvalidState,
   type IsoDate,
   NotFound,
@@ -10,8 +11,10 @@ import {
   PurchaseInvoiceLine,
   type PurchaseInvoiceStatus,
   PurchaseInvoiceSummary,
+  PurchaseInvoiceTotals,
   PurchaseVariance,
   UnallocatedReceipt,
+  type UpdatePurchaseInvoicePayload,
   ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -62,6 +65,9 @@ export interface ListPurchaseInvoicesInput {
   readonly status?: PurchaseInvoiceStatus;
   readonly invoicedFrom?: IsoDate;
   readonly invoicedTo?: IsoDate;
+  readonly dueBy?: IsoDate;
+  /** Only these invoices. */
+  readonly ids?: ReadonlyArray<number>;
   readonly poLineId?: number;
   readonly poNo?: number;
   readonly search?: string;
@@ -75,7 +81,17 @@ export interface ListPurchaseVariancesInput {
   readonly invoicedTo?: IsoDate;
 }
 
-const SupplierRow = Schema.Struct({ currencyCode: Schema.String });
+const SupplierRow = Schema.Struct({
+  currencyCode: Schema.String,
+  paymentTerms: Schema.String,
+});
+const HeaderRow = Schema.Struct({
+  id: Schema.Int,
+  status: Schema.String,
+  supplierCode: Schema.String,
+  invoiceDate: Schema.String,
+  dueDate: Schema.NullOr(Schema.String),
+});
 const InvoiceLockRow = Schema.Struct({
   id: Schema.Int,
   status: Schema.String,
@@ -98,6 +114,8 @@ const ValueRow = Schema.Struct({ value: Schema.Number });
 const rowsOf = <S extends Schema.Top & { readonly DecodingServices: never }>(schema: S) =>
   Schema.decodeUnknownEffect(Schema.Array(schema));
 const decodeSuppliers = rowsOf(SupplierRow);
+const decodeHeaders = rowsOf(HeaderRow);
+const decodeTotals = Schema.decodeUnknownEffect(Schema.Array(PurchaseInvoiceTotals));
 const decodeInvoiceLocks = rowsOf(InvoiceLockRow);
 const decodeReceiptLocks = rowsOf(ReceiptLockRow);
 const decodeIds = rowsOf(IdRow);
@@ -130,12 +148,18 @@ export class PurchaseInvoices extends Context.Service<
     readonly allocate: (
       input: AllocatePurchaseInvoiceInput,
     ) => Effect.Effect<PurchaseInvoice, NotFound | InvalidState | ValidationFailed, CurrentUser>;
+    /** Correct an entered invoice. Its triggers keep what each value was (History). */
+    readonly update: (
+      input: UpdatePurchaseInvoicePayload,
+    ) => Effect.Effect<PurchaseInvoice, NotFound | InvalidState | ValidationFailed>;
     readonly removeLine: (
       id: number,
     ) => Effect.Effect<PurchaseInvoice | null, NotFound | InvalidState>;
     readonly list: (
       input: ListPurchaseInvoicesInput,
     ) => Effect.Effect<ReadonlyArray<PurchaseInvoiceSummary>>;
+    /** How many invoices `list` finds and what they come to, by currency. */
+    readonly totals: (input: ListPurchaseInvoicesInput) => Effect.Effect<PurchaseInvoiceTotals>;
     /** Every line of the invoices `list` finds, with the invoice's values, oldest first. */
     readonly exportLines: (
       input: ListPurchaseInvoicesInput,
@@ -152,6 +176,8 @@ export class PurchaseInvoices extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const { receiptWorth, unitCost } = purchaseValueSql(sql);
+      /** The account a receipt's invoice line starts with, on PO line `l` and supplier `s`. */
+      const startingNominal = sql`coalesce(nullif(l.expense_nominal, ''), s.default_nominal)`;
 
       /**
        * Receipt lines with what is left to match: received less returned out of stock, less
@@ -208,7 +234,7 @@ export class PurchaseInvoices extends Context.Service<
                  l.price_basis AS "priceBasis", ${unitCost}::float8 AS "unitCost",
                  worth.value::float8 AS "unallocatedValue",
                  round(worth.value * coalesce(po.exchange_rate, 1), 2)::float8 AS "homeValue",
-                 po.currency_code AS "currencyCode", l.expense_nominal AS nominal
+                 po.currency_code AS "currencyCode", ${startingNominal} AS nominal
           FROM (${receiptRows(input.asOf, where)}) x
           JOIN purchase_order_lines l ON l.id = x.po_line_id
           JOIN purchase_orders po ON po.po_no = l.po_no
@@ -296,7 +322,7 @@ export class PurchaseInvoices extends Context.Service<
       `;
 
       /** The filters of `list`, on purchase invoice `pi`. */
-      const matching = (input: ListPurchaseInvoicesInput) => {
+      const matching = ({ dueBy, ...input }: ListPurchaseInvoicesInput) => {
         const billing = (filter: Statement.Fragment) => sql`EXISTS (
           SELECT 1 FROM purchase_invoice_lines il
           JOIN goods_receipt_lines gl ON gl.id = il.grn_line_id
@@ -308,6 +334,8 @@ export class PurchaseInvoices extends Context.Service<
           ...(input.status ? [sql`pi.status = ${input.status}`] : []),
           ...(input.invoicedFrom ? [sql`pi.invoice_date >= ${input.invoicedFrom}::date`] : []),
           ...(input.invoicedTo ? [sql`pi.invoice_date <= ${input.invoicedTo}::date`] : []),
+          ...(dueBy ? [sql`pi.due_date <= ${dueBy}::date`] : []),
+          ...(input.ids ? [sql`pi.id IN ${sql.in(input.ids)}`] : []),
           ...(input.poLineId ? [billing(sql`l.id = ${input.poLineId}`)] : []),
           ...(input.poNo ? [billing(sql`l.po_no = ${input.poNo}`)] : []),
           ...(search ? [sql`pi.invoice_no ILIKE ${containsPattern(search)}`] : []),
@@ -317,9 +345,35 @@ export class PurchaseInvoices extends Context.Service<
       const list = Effect.fn("PurchaseInvoices.list")(function* (input: ListPurchaseInvoicesInput) {
         return yield* sql`
           ${summarySelect} WHERE ${matching(input)}
-          ORDER BY pi.invoice_date DESC, pi.id DESC
+          ORDER BY ${input.dueBy ? sql`pi.due_date, pi.id` : sql`pi.invoice_date DESC, pi.id DESC`}
           LIMIT ${Math.min(input.limit ?? 200, 500)} OFFSET ${input.offset ?? 0}
         `.pipe(Effect.flatMap(decodeSummaries), Effect.orDie);
+      });
+
+      const totals = Effect.fn("PurchaseInvoices.totals")(function* (
+        input: ListPurchaseInvoicesInput,
+      ) {
+        const { dueBy, ...others } = input;
+        const [row] = yield* sql`
+          SELECT coalesce((
+                   SELECT json_agg(json_build_object('currencyCode', t.currency_code,
+                                                     'count', t.count, 'total', t.total)
+                                   ORDER BY t.currency_code)
+                   FROM (SELECT pi.currency_code, count(*)::int AS count,
+                                sum((SELECT coalesce(sum(il.value), 0)
+                                     FROM purchase_invoice_lines il
+                                     WHERE il.invoice_id = pi.id))::float8 AS total
+                         FROM purchase_invoices pi WHERE ${matching(input)}
+                         GROUP BY pi.currency_code) t
+                 ), '[]'::json) AS totals,
+                 ${
+                   dueBy === undefined
+                     ? sql`0`
+                     : sql`(SELECT count(*)::int FROM purchase_invoices pi
+                            WHERE pi.due_date IS NULL AND ${matching(others)})`
+                 } AS undated
+        `.pipe(Effect.flatMap(decodeTotals), Effect.orDie);
+        return row!;
       });
 
       const exportLines = Effect.fn("PurchaseInvoices.exportLines")(function* (
@@ -411,7 +465,8 @@ export class PurchaseInvoices extends Context.Service<
             return yield* new ValidationFailed({ message: "A receipt appears twice" });
           }
           const [supplier] = yield* sql`
-            SELECT currency_code AS "currencyCode" FROM suppliers WHERE code = ${input.supplierCode}
+            SELECT currency_code AS "currencyCode", payment_terms AS "paymentTerms"
+            FROM suppliers WHERE code = ${input.supplierCode}
           `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
           if (!supplier)
             return yield* new NotFound({ entity: "Supplier", key: input.supplierCode });
@@ -485,11 +540,12 @@ export class PurchaseInvoices extends Context.Service<
                                         AND r.cancelled_at IS NULL), 0)
                           - coalesce((SELECT sum(il.quantity) FROM purchase_invoice_lines il
                                       WHERE il.grn_line_id = gl.id), 0))::float8 AS available,
-                         l.expense_nominal AS nominal
+                         ${startingNominal} AS nominal
                   FROM goods_receipt_lines gl
                   JOIN goods_receipts g ON g.grn_no = gl.grn_no
                   JOIN purchase_order_lines l ON l.id = gl.po_line_id
                   JOIN purchase_orders po ON po.po_no = l.po_no
+                  JOIN suppliers s ON s.code = po.supplier_code
                   WHERE gl.id IN ${sql.in(ids)}
                   ORDER BY gl.id
                 `.pipe(Effect.flatMap(decodeReceiptLocks), Effect.orDie);
@@ -568,7 +624,11 @@ export class PurchaseInvoices extends Context.Service<
           const by = yield* actorId;
           const header = {
             internalRef: input.internalRef?.trim(),
-            dueDate: input.dueDate,
+            // Left out on a new invoice, the supplier's terms say when it is due.
+            dueDate:
+              input.dueDate === undefined && !existing
+                ? dueDate(supplier.paymentTerms, input.invoiceDate)
+                : input.dueDate,
             notes: input.notes?.trim(),
           };
           let invoiceId: number;
@@ -610,6 +670,79 @@ export class PurchaseInvoices extends Context.Service<
             `.pipe(Effect.orDie);
           }
           return yield* get(invoiceId).pipe(Effect.orDie);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      const update = Effect.fn("PurchaseInvoices.update")(
+        function* (input: UpdatePurchaseInvoicePayload) {
+          const [invoice] = yield* sql`
+            SELECT id, status, supplier_code AS "supplierCode",
+                   invoice_date::text AS "invoiceDate", due_date::text AS "dueDate"
+            FROM purchase_invoices WHERE id = ${input.id}
+            FOR UPDATE
+          `.pipe(Effect.flatMap(decodeHeaders), Effect.orDie);
+          if (!invoice) {
+            return yield* new NotFound({ entity: "PurchaseInvoice", key: String(input.id) });
+          }
+          if (invoice.status === "posted") {
+            return yield* new InvalidState({
+              entity: "PurchaseInvoice",
+              key: String(invoice.id),
+              message: "The invoice has been posted to accounting: it can no longer change",
+            });
+          }
+          const invoiceNo = input.invoiceNo?.trim();
+          if (invoiceNo === "") {
+            return yield* new ValidationFailed({ message: "Give the supplier's invoice number" });
+          }
+          const taken = new ValidationFailed({
+            message: `Another invoice from ${invoice.supplierCode} already has the number ${invoiceNo}`,
+          });
+          if (invoiceNo !== undefined) {
+            const twin = yield* sql`
+              SELECT id FROM purchase_invoices
+              WHERE supplier_code = ${invoice.supplierCode} AND id <> ${invoice.id}
+                AND lower(btrim(invoice_no)) = lower(${invoiceNo})
+            `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+            if (twin.length > 0) return yield* taken;
+          }
+          const invoiceDate = input.invoiceDate ?? invoice.invoiceDate;
+          const due = input.dueDate === undefined ? invoice.dueDate : input.dueDate;
+          if (due !== null && due < invoiceDate) {
+            return yield* new ValidationFailed({
+              message: "The due date is before the invoice date",
+            });
+          }
+          yield* sql`
+            UPDATE purchase_invoices SET
+              invoice_no = coalesce(${invoiceNo ?? null}, invoice_no),
+              internal_ref = coalesce(${input.internalRef?.trim() ?? null}, internal_ref),
+              invoice_date = ${invoiceDate}::date, due_date = ${due}::date,
+              notes = coalesce(${input.notes?.trim() ?? null}, notes), updated_at = now()
+            WHERE id = ${invoice.id}
+          `.pipe(
+            // The same number saved at the same moment by someone else.
+            Effect.catchIf(
+              (error) => error.reason._tag === "UniqueViolation",
+              () => taken,
+            ),
+            Effect.catchTag("SqlError", Effect.die),
+          );
+          for (const line of input.lines ?? []) {
+            const found = yield* sql`
+              UPDATE purchase_invoice_lines SET nominal = ${line.nominal.trim()}
+              WHERE id = ${line.id} AND invoice_id = ${invoice.id}
+              RETURNING id
+            `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+            if (found.length === 0) {
+              return yield* new ValidationFailed({
+                message: "A line is no longer on the invoice: open it again",
+              });
+            }
+          }
+          return yield* get(invoice.id).pipe(Effect.orDie);
         },
         sql.withTransaction,
         Effect.catchTag("SqlError", Effect.die),
@@ -687,8 +820,10 @@ export class PurchaseInvoices extends Context.Service<
         unallocated,
         variances,
         allocate,
+        update,
         removeLine,
         list,
+        totals,
         exportLines,
         get,
         markPosted,

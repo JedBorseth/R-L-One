@@ -40,7 +40,8 @@ Delivery and invoicing → **Invoices** → **New manual invoice**. Needs `invoi
    customer's (or delivery address's) code, shown with its name, such as "G · GST 5%".
    **Cost** is what the line cost RL, for the margin; it is not printed on the invoice.
    **Account** under the description is the income account
-   the line is charged to: the charge item's, else the default.
+   the line is charged to: the charge item's, else the default. A part or an order line says **As
+   set for this item**: the account Setup gives its style.
 6. **Notes**: printed on the invoice.
 7. Check Goods, Tax and Total (in the order's currency when you picked **Our order no.**;
    prices are kept to 3 decimals) and click **Create invoice**. It waits as **To issue**.

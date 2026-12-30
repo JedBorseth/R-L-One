@@ -228,16 +228,38 @@ layer(
         const calendar = yield* finance.getAccountingCalendar();
         expect(calendar.current?.unposted).toBe(1);
 
+        // What the period still has to do: a pending invoice, and a supplier's not yet keyed.
+        const sql = yield* SqlClient.SqlClient;
+        yield* invoices.createManualInvoice({
+          customerCode,
+          lines: [{ description: "ZZ late", quantity: 1, price: 5 }],
+        });
+        const supplierCode = yield* fixtures.supplier();
+        yield* sql`
+          INSERT INTO purchase_invoices (supplier_code, invoice_no, invoice_date, currency_code)
+          VALUES (${supplierCode}, ${zz("SI")}, ${businessDate()}::date, 'CAD')
+        `;
+        const busier = yield* finance.getAccountingCalendar();
+        expect(busier.pendingInCurrent).toBe(calendar.pendingInCurrent + 1);
+        expect(busier.supplierUnpostedInCurrent).toBe(calendar.supplierUnpostedInCurrent + 1);
+        expect(busier.current!.supplierUnposted).toBe(calendar.current!.supplierUnposted + 1);
+        expect(busier.next!.supplierUnposted).toBe(0);
+
         // After period end, an invoice dated today is in the closed period 1, so it goes into
         // the current period 2.
         yield* finance.closeAccountingPeriod({ yearNo: 2627, periodNo: 1 });
         const inSecond = yield* issuedInvoice(customerCode);
         expect(inSecond).toMatchObject({ periodYearNo: 2627, periodNo: 2 });
-        const closes = yield* (yield* SqlClient.SqlClient)<{ unposted: number }>`
-          SELECT unposted_count AS unposted FROM accounting_period_closes
-          WHERE year_no = 2627 AND period_no = 1
+        const closes = yield* sql`
+          SELECT unposted_count AS unposted, pending_count AS pending,
+                 supplier_unposted_count AS "supplierUnposted"
+          FROM accounting_period_closes WHERE year_no = 2627 AND period_no = 1
         `;
-        expect(closes[0]?.unposted).toBe(1);
+        expect(closes[0]).toEqual({
+          unposted: 1,
+          pending: busier.pendingInCurrent,
+          supplierUnposted: busier.supplierUnpostedInCurrent,
+        });
 
         // 'Only update where period matches' refuses period 1's invoice in period 2.
         const mismatch = yield* invoices
@@ -257,6 +279,106 @@ layer(
         expect(posted[0]!.status).toBe("posted");
         // Without matching, any issued invoice posts.
         yield* invoices.markInvoicesPosted({ invoiceNos: [inFirst.invoiceNo], postingRef: "ZZ" });
+      }),
+    ),
+  );
+
+  it.effect("adds up GST and PST for a filing period, each invoice once", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const finance = yield* RpcTest.makeClient(FinanceRpcs);
+        const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+        // A month no other test's invoices are in.
+        const period = { from: day("2019-03-01"), to: day("2019-03-31") };
+        const both = yield* fixtures.referenceCode("tax_code", zz("GP"), {
+          ratePct: 12,
+          components: [
+            { name: "GST", ratePct: 5 },
+            { name: "PST", ratePct: 7 },
+          ],
+        });
+        const gst = yield* fixtures.referenceCode("tax_code", zz("G"), {
+          ratePct: 5,
+          components: [{ name: "GST", ratePct: 5 }],
+        });
+        const code = yield* fixtures.customer(zz("C"), { taxCode: both });
+        const raise = (lines: ReadonlyArray<{ price: number; taxCode?: string }>, on: string) =>
+          Effect.gen(function* () {
+            const made = yield* invoices.createManualInvoice({
+              customerCode: code,
+              invoiceDate: day(on),
+              lines: lines.map((l) => ({ description: "ZZ", quantity: 1, ...l })),
+            });
+            yield* invoices.issueInvoices({ invoiceNos: [made.invoiceNo] });
+            return made;
+          });
+
+        // Three lines, two codes: GST 5 + 2.50 + 10, PST 7 + 3.50.
+        const first = yield* raise(
+          [{ price: 100 }, { price: 50 }, { price: 200, taxCode: gst }],
+          "2019-03-01",
+        );
+        // Less 50 credited: GST 2.50, PST 3.50.
+        const credit = yield* invoices.createCreditNote({
+          invoiceNo: first.invoiceNo,
+          narrative: "ZZ short",
+          lines: [{ invoiceLineId: first.lines[1]!.id, quantity: 1 }],
+        });
+        yield* invoices.issueInvoices({
+          invoiceNos: [credit.invoiceNo],
+          invoiceDate: day("2019-03-31"),
+        });
+        // US$100 at 1.30: GST 6.50, PST 9.10. And one with no rate, named instead of counted.
+        const usd = yield* raise([{ price: 100 }], "2019-03-15");
+        yield* sql`
+          UPDATE invoices SET currency_code = 'USD', exchange_rate = 1.3
+          WHERE invoice_no = ${usd.invoiceNo}
+        `;
+        const noRate = yield* raise([{ price: 100 }], "2019-03-15");
+        yield* sql`
+          UPDATE invoices SET currency_code = 'USD', exchange_rate = NULL
+          WHERE invoice_no = ${noRate.invoiceNo}
+        `;
+        // Outside the period, and still pending: neither counts.
+        yield* raise([{ price: 1000 }], "2019-04-01");
+        yield* invoices.createManualInvoice({
+          customerCode: code,
+          invoiceDate: day("2019-03-20"),
+          lines: [{ description: "ZZ", quantity: 1, price: 1000 }],
+        });
+
+        const summary = yield* finance.getSalesTaxSummary(period);
+        expect(summary.taxes).toEqual([
+          { name: "GST", taxable: 430, tax: 21.5 },
+          { name: "PST", taxable: 230, tax: 16.1 },
+        ]);
+        expect(summary).toMatchObject({
+          sales: 430,
+          invoiceCount: 2,
+          creditNoteCount: 1,
+          pendingCount: 1,
+          withoutRate: [noRate.invoiceNo],
+        });
+        expect(summary.lines.find((l) => l.name === "PST")).toMatchObject({
+          taxCode: both,
+          ratePct: 7,
+          invoicedGoods: 280,
+          creditedGoods: 50,
+          goods: 230,
+          invoicedTax: 19.6,
+          creditedTax: 3.5,
+          tax: 16.1,
+        });
+
+        const backwards = yield* finance
+          .getSalesTaxSummary({ from: period.to, to: period.from })
+          .pipe(Effect.flip);
+        expect(backwards._tag).toBe("ValidationFailed");
+        const blind = yield* finance
+          .getSalesTaxSummary(period)
+          .pipe(asRoles(["readonly"]), Effect.flip);
+        expect(blind._tag).toBe("Forbidden");
       }),
     ),
   );

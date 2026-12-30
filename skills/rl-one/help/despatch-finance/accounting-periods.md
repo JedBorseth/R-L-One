@@ -16,11 +16,12 @@ Manager, Admin) to create, edit or close.
 
 ## What's on it
 
-- **Current period**: "Period 03/2627, … to …", how many invoices were issued and not posted in
-  it, how many pending invoices are dated up to its last day, and which period comes next.
+- **Current period**: "Period 03/2627, … to …", which period comes next, and **Before closing it**:
+  pending sales invoices, issued ones not posted, supplier invoices not posted, and goods received
+  and not invoiced ([close a period](close-a-period.md)).
 - **Account year …** (2627 is 2026-27), one table per year: Period, From, To, Weeks (or Month),
-  Status (**Closed**, **Current**, **Future**), Issued, not posted, Closed (when) and
-  Closed by.
+  Status (**Closed**, **Current**, **Future**), Issued, not posted, Supplier invoices, not posted
+  (by invoice date), Closed (when) and Closed by.
 
 Buttons: **Create the first year**, **Create next year (…)**, edit a year, and **Close period
 …** ([close a period](close-a-period.md)).

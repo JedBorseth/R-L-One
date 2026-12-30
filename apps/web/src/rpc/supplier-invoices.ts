@@ -1,6 +1,6 @@
 import type { IsoDate, PurchaseInvoiceStatus } from "@rl-one/domain";
 import { pagedQuery } from "@/lib/paged-list";
-import { RlOneClient } from "@/rpc-client";
+import { keys, RlOneClient } from "@/rpc-client";
 import { purchasingKey } from "./purchasing";
 
 /**
@@ -63,6 +63,8 @@ export interface PurchaseInvoicesFilter {
   readonly search?: string | undefined;
   readonly invoicedFrom?: IsoDate | undefined;
   readonly invoicedTo?: IsoDate | undefined;
+  /** Due on or before this day. */
+  readonly dueBy?: IsoDate | undefined;
 }
 export const purchaseInvoicesPayload = (filter: PurchaseInvoicesFilter) => ({
   ...(filter.supplierCode ? { supplierCode: filter.supplierCode } : {}),
@@ -70,6 +72,7 @@ export const purchaseInvoicesPayload = (filter: PurchaseInvoicesFilter) => ({
   ...(filter.search?.trim() ? { search: filter.search.trim() } : {}),
   ...(filter.invoicedFrom ? { invoicedFrom: filter.invoicedFrom } : {}),
   ...(filter.invoicedTo ? { invoicedTo: filter.invoicedTo } : {}),
+  ...(filter.dueBy ? { dueBy: filter.dueBy } : {}),
 });
 
 /** One supplier's invoices with a number like the one typed, to warn it is already in. */
@@ -85,12 +88,26 @@ export const purchaseInvoicesList = (filter: PurchaseInvoicesFilter) =>
     rowKey: (invoice) => invoice.id,
   });
 
+/** What every invoice that matches comes to, by currency. */
+export const purchaseInvoiceTotalsAtom = (filter: PurchaseInvoicesFilter) =>
+  RlOneClient.query("purchaseInvoiceTotals", purchaseInvoicesPayload(filter), {
+    reactivityKeys: [purchasingKey],
+  });
+
 /** Read on demand (a download), so it leaves the cached screens fresh. */
 export const exportPurchaseInvoiceLinesLookup = RlOneClient.lookup("exportPurchaseInvoiceLines");
 
 export const purchaseInvoiceAtom = (id: number) =>
   RlOneClient.query("getPurchaseInvoice", { id }, { reactivityKeys: [purchasingKey] });
 
+/** What suppliers bill besides goods, each with its expense account (Setup > Codes). */
+export const supplierChargesAtom = RlOneClient.query(
+  "listReferenceCodes",
+  { kind: "supplier_charge" },
+  { reactivityKeys: [keys.referenceCodes] },
+);
+
 export const allocatePurchaseInvoiceAtom = RlOneClient.mutation("allocatePurchaseInvoice");
+export const updatePurchaseInvoiceAtom = RlOneClient.mutation("updatePurchaseInvoice");
 export const removePurchaseInvoiceLineAtom = RlOneClient.mutation("removePurchaseInvoiceLine");
 export const markPurchaseInvoicesPostedAtom = RlOneClient.mutation("markPurchaseInvoicesPosted");

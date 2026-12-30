@@ -88,10 +88,13 @@ export interface InvoiceLineInput {
   readonly taxValue?: number;
   /**
    * The income account (an `income_account` code) the line is charged to. Omitted: a credit
-   * note line takes the account of the line it credits, any other line the default income
-   * account (none while there are no accounts).
+   * note line takes the account of the line it credits; any other line the one Setup gives what
+   * it bills (`income_account_rules`: the item's style, pallets, an order's charges, freight),
+   * else the default income account (none while there are no accounts).
    */
   readonly incomeAccount?: string;
+  /** What a charge line is, for `income_account_rules`; an order's charge says so itself. */
+  readonly chargeFor?: "pallets" | "freight";
 }
 
 /** An invoice row locked for update. */
@@ -433,6 +436,21 @@ export class InvoiceStore extends Context.Service<
                  coalesce(${input.incomeAccount ?? null}::text,
                           (SELECT cl.income_account FROM invoice_lines cl
                            WHERE cl.id = ${input.creditedLineId ?? null}::integer),
+                          -- An account retired since it was mapped is passed over.
+                          (SELECT r.income_account FROM income_account_rules r
+                           JOIN reference_codes ra ON ra.kind = r.income_account_k
+                             AND ra.code = r.income_account AND ra.active
+                           WHERE r.applies_to || ':' || r.style_no = CASE
+                             WHEN ${input.salesOrderChargeId ?? null}::integer IS NOT NULL
+                               THEN 'orderCharge:'
+                             WHEN ${input.chargeFor ?? null}::text IS NOT NULL
+                               THEN ${input.chargeFor ?? null}::text || ':'
+                             ELSE (SELECT coalesce('style:' || st.style_no, 'noStyle:')
+                                   FROM parts p
+                                   LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+                                   LEFT JOIN styles st ON st.id = v.style_id
+                                   WHERE p.id = ${input.partId ?? null}::integer)
+                           END),
                           (SELECT a.code FROM reference_codes a
                            WHERE a.kind = 'income_account' AND a.active
                              AND a.attributes @> '{"isDefault": true}')),

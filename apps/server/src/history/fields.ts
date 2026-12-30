@@ -90,6 +90,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     open: fields(`
       code name currency_code tax_code is_outworker notes inactive created_by board_min_msf
       board_small_order_premium board_tolerance_pct buyer_code home_import default_nominal
+      payment_terms
       board_lead_days board_cover_weeks board_max_cover_weeks board_breaks_per_order
     `),
     contact: fields(`

@@ -571,9 +571,12 @@ export const RPC_PERMISSIONS = {
   listUnallocatedReceipts: "purchasing.view",
   listPurchaseVariances: "purchasing.view",
   allocatePurchaseInvoice: "purchasing.edit",
+  // Accounting corrects what it keys: a wrong number, date or account (not what is matched).
+  updatePurchaseInvoice: ["purchasing.edit", "invoicing.edit"],
   removePurchaseInvoiceLine: "purchasing.edit",
   listPurchaseInvoices: "purchasing.view",
   pagePurchaseInvoices: "purchasing.view",
+  purchaseInvoiceTotals: "purchasing.view",
   exportPurchaseInvoiceLines: "purchasing.view",
   getPurchaseInvoice: "purchasing.view",
   markPurchaseInvoicesPosted: "invoices.issue",
@@ -880,6 +883,10 @@ export const RPC_PERMISSIONS = {
   closeAccountingPeriod: "periods.close",
   // The accounting feed: prices and costs are blanked as everywhere else.
   exportInvoiceLines: "invoicing.view",
+  // Selling values through and through.
+  getSalesTaxSummary: "prices.view",
+  listIncomeAccountRules: "invoicing.view",
+  setIncomeAccountRule: ["setup.edit", "invoicing.edit"],
   amendIssuedInvoice: "invoices.amend",
   listInvoiceAmendments: "invoicing.view",
   // Who let which account on stop through is a credit-control matter.

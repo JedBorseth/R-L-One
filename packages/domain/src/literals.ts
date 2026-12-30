@@ -215,6 +215,7 @@ export const referenceCodeKinds = [
   "ink",
   "income_account",
   "complaint_reason",
+  "supplier_charge",
 ] as const;
 
 export const salesOrderStatuses = ["open", "complete", "cancelled"] as const;

@@ -4,10 +4,13 @@ import * as Layer from "effect/Layer";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { redactInvoice } from "../invoicing/redact.ts";
 import { offsetPage } from "../shared/Paging.ts";
+import { References } from "../shared/References.ts";
 import { AccountingCalendarRepo } from "./AccountingCalendarRepo.ts";
 import { CreditOverrides } from "./CreditOverrides.ts";
+import { IncomeAccountRules } from "./IncomeAccountRules.ts";
 import { InvoiceAmendments } from "./InvoiceAmendments.ts";
 import { InvoiceExportRepo } from "./InvoiceExportRepo.ts";
+import { SalesTaxRepo } from "./SalesTaxRepo.ts";
 
 const PRICE_FIELDS: ReadonlySet<InvoiceAmendment["field"]> = new Set(["price"]);
 
@@ -17,6 +20,8 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
     const exports = yield* InvoiceExportRepo;
     const amendments = yield* InvoiceAmendments;
     const overrides = yield* CreditOverrides;
+    const salesTax = yield* SalesTaxRepo;
+    const accountRules = yield* IncomeAccountRules;
     return {
       getAccountingCalendar: () => calendar.get,
       createAccountingYear: (input) => calendar.create(input),
@@ -43,6 +48,9 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
             costPrice: costs ? row.costPrice : null,
           }));
         }),
+      getSalesTaxSummary: (input) => salesTax.summary(input),
+      listIncomeAccountRules: () => accountRules.list,
+      setIncomeAccountRule: (input) => accountRules.set(input),
       amendIssuedInvoice: (input) =>
         Effect.gen(function* () {
           const invoice = yield* amendments.amend(input);
@@ -71,6 +79,8 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
       AccountingCalendarRepo.layer,
       InvoiceExportRepo.layer,
       CreditOverrides.layer,
+      SalesTaxRepo.layer,
+      IncomeAccountRules.layer.pipe(Layer.provide(References.layer)),
       InvoiceAmendments.layer.pipe(Layer.provide(InvoiceStore.layer)),
     ),
   ),

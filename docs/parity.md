@@ -187,11 +187,11 @@ Plans: `phase-1` 155, `later` 6, `open` 0, `wont-build` 31.
 | `SAGESOPs001` | Update Invoices | `later` | `e2e` | 2 | Posting does not send invoices to the accounting system: the old system's Update can write them to it (switched to N/A at RL), and RL One marks the batch posted and downloads its export file, with nothing sent to QuickBooks Online until the owner says what to send (A3, A4). |
 | `PCKt013` | Create Manual Credit | `phase-1` | `done` | 15 |  |
 | `SAGESOPs008` | Update Credit Notes | `later` | `ui` | 2 | Posting does not send credit notes to the accounting system: the old system's Update can write them to it (switched to N/A at RL), and RL One marks them posted and downloads their export file, with nothing sent to QuickBooks Online until the owner says what to send (A3, A4). |
-| `PCKt017` | Allocate PO Invoice | `phase-1` | `e2e` | 9 | Tax on a supplier invoice is not recorded (the total is receipts and charges); it waits on where supplier invoices are matched and posted (go-live questionnaire A5). |
+| `PCKt017` | Allocate PO Invoice | `phase-1` | `e2e` | 11 | Tax on a supplier invoice is not recorded (the total is receipts and charges); it waits on where supplier invoices are matched and posted (go-live questionnaire A5). |
 | `SAGEpops001` | Update PO Invoice to Sage | `later` | `e2e` | 1 | Supplier invoices are not sent to the accounting system: Export CSV on Supplier invoices downloads their lines for accounting to key or import, but the old system's Update can write them to it (PO invoices are N/A at RL), and RL One only marks one posted once accounting has keyed it (what goes to QuickBooks Online is open, A3). |
 | `SOPp043` | Reprint Invoices | `phase-1` | `done` | 3 |  |
 | `PCKp066` | Unallocated Purchase Receipts | `phase-1` | `done` | 1 |  |
-| `PCKs013` | Export Invoice Details | `phase-1` | `done` | 1 |  |
+| `PCKs013` | Export Invoice Details | `phase-1` | `done` | 4 |  |
 | `PCKs017` | Override Credit Check | `phase-1` | `e2e` | 4 | Overrides answer the keyed 'on stop' status only; checking a balance against the credit limit waits on accounting's balances (go-live questionnaire A15).; A shipment override cannot be used from the Shipping screen: an account on stop has its lines locked there and no "Ship this order" button even with an unused override, and a draft BOL is refused. Only the Ship button on trips, the delivery schedule and the delivery board, or a manual invoice that ships stock, can use it. |
 | `SOPs010` | Period End | `phase-1` | `e2e` | 2 | Period end's 'Re-number Retained Items' and 'Clearing Periods' options are not built: what they do is undocumented and RL One has no retained-items ledger. |
 | `UTLm009` | Create Accounting Calendar | `phase-1` | `done` | 3 |  |

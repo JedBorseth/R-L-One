@@ -17,6 +17,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import { actorId } from "../shared/Actor.ts";
 import { periodLabel } from "./periods.ts";
 
@@ -37,11 +38,14 @@ const PeriodRow = Schema.Struct({
   closedAt: Schema.NullOr(Schema.Date),
   closedBy: Schema.NullOr(Schema.String),
   unposted: Schema.Int,
+  supplierUnposted: Schema.Int,
 });
+const LeftRow = Schema.Struct({ pending: Schema.Int, supplierUnposted: Schema.Int });
 const PointRow = Schema.Struct({ yearNo: Schema.Int, periodNo: Schema.Int });
 const decodeYears = Schema.decodeUnknownEffect(Schema.Array(YearRow));
 const decodePeriods = Schema.decodeUnknownEffect(Schema.Array(PeriodRow));
 const decodePoints = Schema.decodeUnknownEffect(Schema.Array(PointRow));
+const decodeLeft = Schema.decodeUnknownEffect(Schema.Array(LeftRow));
 const decodeCounts = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ count: Schema.Int })));
 
 /** A period's first and last day, worked out from the year's shape. */
@@ -145,6 +149,22 @@ export class AccountingCalendarRepo extends Context.Service<
         Effect.orDie,
       );
 
+      /**
+       * What a period ending on `endsOn` still leaves to do: sales invoices not issued, which
+       * would go into the next one, and supplier invoices accounting has not keyed.
+       */
+      const leftBehind = (endsOn: Statement.Fragment) =>
+        sql`
+          SELECT (SELECT count(*)::int FROM invoices
+                  WHERE status = 'pending' AND invoice_date <= ${endsOn}) AS pending,
+                 (SELECT count(*)::int FROM purchase_invoices
+                  WHERE status = 'entered' AND invoice_date <= ${endsOn}) AS "supplierUnposted"
+        `.pipe(
+          Effect.flatMap(decodeLeft),
+          Effect.map((rows) => rows[0]!),
+          Effect.orDie,
+        );
+
       const get: Effect.Effect<AccountingCalendar> = Effect.gen(function* () {
         const years = yield* sql`
           SELECT year_no AS "yearNo", structure, begins_on::text AS "beginsOn",
@@ -157,7 +177,10 @@ export class AccountingCalendarRepo extends Context.Service<
                  pc.closed_at AS "closedAt", u.name AS "closedBy",
                  (SELECT count(*)::int FROM invoices i
                   WHERE i.period_year_no = p.year_no AND i.period_no = p.period_no
-                    AND i.status = 'issued') AS unposted
+                    AND i.status = 'issued') AS unposted,
+                 (SELECT count(*)::int FROM purchase_invoices pi
+                  WHERE pi.status = 'entered'
+                    AND pi.invoice_date BETWEEN p.starts_on AND p.ends_on) AS "supplierUnposted"
           FROM accounting_periods p
           LEFT JOIN accounting_period_closes pc
             ON pc.year_no = p.year_no AND pc.period_no = p.period_no
@@ -194,19 +217,17 @@ export class AccountingCalendarRepo extends Context.Service<
         const next = currentIndex < 0 ? null : (all[currentIndex + 1] ?? null);
         const last = years.at(-1);
         const proposed = last === undefined ? null : last.yearNo + 101;
-        const [pending] =
+        const left =
           current === null
-            ? [{ count: 0 }]
-            : yield* sql`
-                SELECT count(*)::int AS count FROM invoices
-                WHERE status = 'pending' AND invoice_date <= ${current.endsOn}::date
-              `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
+            ? { pending: 0, supplierUnposted: 0 }
+            : yield* leftBehind(sql`${current.endsOn}::date`);
         return {
           years: accountYears,
           current,
           next,
           nextYearNo: proposed !== null && proposed <= 9999 ? proposed : null,
-          pendingInCurrent: pending?.count ?? 0,
+          pendingInCurrent: left.pending,
+          supplierUnpostedInCurrent: left.supplierUnposted,
         };
       }).pipe(Effect.withSpan("AccountingCalendarRepo.get"));
 
@@ -464,9 +485,14 @@ export class AccountingCalendarRepo extends Context.Service<
                 WHERE period_year_no = ${yearNo} AND period_no = ${periodNo}
                   AND status = 'issued'
               `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
+              const left = yield* leftBehind(sql`(
+                SELECT ends_on FROM accounting_periods
+                WHERE year_no = ${yearNo} AND period_no = ${periodNo})`);
               yield* sql`
-                INSERT INTO accounting_period_closes (year_no, period_no, closed_by, unposted_count)
-                VALUES (${yearNo}, ${periodNo}, ${yield* actorId}, ${unposted?.count ?? 0})
+                INSERT INTO accounting_period_closes (year_no, period_no, closed_by, unposted_count,
+                                                      pending_count, supplier_unposted_count)
+                VALUES (${yearNo}, ${periodNo}, ${yield* actorId}, ${unposted?.count ?? 0},
+                        ${left.pending}, ${left.supplierUnposted})
               `.pipe(Effect.orDie);
               yield* sql`
                 UPDATE accounting_current_period

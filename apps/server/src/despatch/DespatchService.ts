@@ -1002,6 +1002,7 @@ export class DespatchService extends Context.Service<
             taxRatePct,
             costPrice: 0,
             isCharge: true,
+            chargeFor: "pallets",
           });
         }
         for (const charge of charges) {

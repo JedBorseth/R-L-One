@@ -92,6 +92,7 @@ Invoicing and finance:
 - [Create a manual invoice](raise-a-manual-invoice.md), and the
   [income accounts and charge items](income-accounts-and-charge-items.md) its lines use.
 - [Accounting periods](accounting-periods.md) and [close a period](close-a-period.md).
+- [Sales tax](sales-tax.md): GST and PST for a filing period.
 - [Invoice export](invoice-export.md) and [credit overrides](credit-overrides.md).
 - [Connect QuickBooks](quickbooks.md): the link to QuickBooks Online.
 

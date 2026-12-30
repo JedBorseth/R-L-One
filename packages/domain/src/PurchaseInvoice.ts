@@ -68,7 +68,10 @@ export class UnallocatedReceipt extends Schema.Class<UnallocatedReceipt>("Unallo
   /** The same in home currency, at the PO's exchange rate. */
   homeValue: Schema.Number,
   currencyCode: Schema.String,
-  /** The PO line's expense nominal (sundry lines); "" when none. */
+  /**
+   * The expense account its invoice line starts with: the PO line's (sundry and tooling lines),
+   * else the supplier's default nominal; "" when neither has one.
+   */
   nominal: Schema.String,
 }) {}
 
@@ -214,6 +217,9 @@ export const PurchaseInvoiceExportRow = Schema.Struct({
 });
 export type PurchaseInvoiceExportRow = typeof PurchaseInvoiceExportRow.Type;
 
+/** An expense account as accounting keys it: free text, since the ledger is in QuickBooks. */
+const Nominal = Schema.String.check(Schema.isMaxLength(40));
+
 /** A receipt line to bill: all that is unmatched unless `quantity` splits it. */
 export const PurchaseInvoiceReceiptInput = Schema.Struct({
   grnLineId: RowId,
@@ -221,8 +227,8 @@ export const PurchaseInvoiceReceiptInput = Schema.Struct({
   quantity: Schema.optionalKey(Positive),
   /** What the supplier invoiced for it. Default: the quantity at the PO price. */
   value: Schema.optionalKey(NonNegative),
-  /** Default: the PO line's expense nominal. */
-  nominal: Schema.optionalKey(Schema.String),
+  /** The expense account. Default: the PO line's, else the supplier's default nominal. */
+  nominal: Schema.optionalKey(Nominal),
 });
 
 /** A charge on the invoice with no receipt behind it (OrderlineBOX `PCKt017d`). */
@@ -230,21 +236,47 @@ export const PurchaseInvoiceChargeInput = Schema.Struct({
   /** e.g. the supplier advice note and what the charge is for. */
   description: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
   value: Schema.Number,
-  nominal: Schema.optionalKey(Schema.String),
+  /** The expense account; none unless given (a `supplier_charge` code names one). */
+  nominal: Schema.optionalKey(Nominal),
 });
 
-/** What `listPurchaseInvoices`, `pagePurchaseInvoices` and the accounting file filter by. */
+/** What the lists, their totals and the accounting file filter by. */
 const listPurchaseInvoicesFilters = {
   supplierCode: Schema.optionalKey(AccountCode),
   status: Schema.optionalKey(PurchaseInvoiceStatus),
   invoicedFrom: Schema.optionalKey(IsoDate),
   invoicedTo: Schema.optionalKey(IsoDate),
+  /** Due on or before this day; an invoice with no due date is left out. */
+  dueBy: Schema.optionalKey(IsoDate),
   /** Invoices billing a receipt of this PO line (OrderlineBOX `PCKt008a`). */
   poLineId: Schema.optionalKey(RowId),
   poNo: Schema.optionalKey(PositiveInt),
   /** The supplier's invoice number contains this. */
   search: Schema.optionalKey(Schema.String),
 };
+
+/** What supplier invoices come to, by currency: never added across them. */
+export const PurchaseInvoiceTotals = Schema.Struct({
+  totals: Schema.Array(
+    Schema.Struct({ currencyCode: Schema.String, count: Schema.Int, total: Schema.Number }),
+  ),
+  /** With `dueBy`: invoices the other filters match that have no due date, so are not counted. */
+  undated: Schema.Int,
+});
+export type PurchaseInvoiceTotals = typeof PurchaseInvoiceTotals.Type;
+
+/** A correction to an entered invoice; omitted fields stay as they are. */
+export const UpdatePurchaseInvoicePayload = Schema.Struct({
+  id: RowId,
+  invoiceNo: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40))),
+  internalRef: Schema.optionalKey(Schema.String),
+  invoiceDate: Schema.optionalKey(IsoDate),
+  dueDate: Schema.optionalKey(Schema.NullOr(IsoDate)),
+  notes: Schema.optionalKey(Schema.String),
+  /** The expense account of these lines. */
+  lines: Schema.optionalKey(Schema.Array(Schema.Struct({ id: RowId, nominal: Nominal }))),
+});
+export type UpdatePurchaseInvoicePayload = typeof UpdatePurchaseInvoicePayload.Type;
 
 export class PurchaseInvoiceRpcs extends RpcGroup.make(
   Rpc.make("listUnallocatedReceipts", {
@@ -275,6 +307,7 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
       invoiceNo: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40)),
       internalRef: Schema.optionalKey(Schema.String),
       invoiceDate: IsoDate,
+      /** Default for a new invoice: from the supplier's payment terms. Null = none. */
       dueDate: Schema.optionalKey(Schema.NullOr(IsoDate)),
       notes: Schema.optionalKey(Schema.String),
       receipts: Schema.Array(PurchaseInvoiceReceiptInput),
@@ -297,6 +330,19 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
      */
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
+  /**
+   * Correct an entered invoice's number, dates, reference, notes or expense accounts; its
+   * History keeps what each was.
+   */
+  Rpc.make("updatePurchaseInvoice", {
+    payload: UpdatePurchaseInvoicePayload,
+    success: PurchaseInvoice,
+    /**
+     * InvalidState: it is posted. ValidationFailed: a blank number, one the supplier's other
+     * invoice has, a due date before the invoice date, or a line of another invoice.
+     */
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
   Rpc.make("removePurchaseInvoiceLine", {
     payload: { id: RowId },
     /** The invoice without the line; `null` when it was the last line (the invoice is gone). */
@@ -312,9 +358,20 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
     payload: { ...listPurchaseInvoicesFilters, ...PageRequest },
     success: ListPage(PurchaseInvoiceSummary),
   }),
-  /** The matching invoices line by line, oldest first, for accounting's CSV file. */
-  Rpc.make("exportPurchaseInvoiceLines", {
+  /** How many invoices match and what they come to, however many pages of them there are. */
+  Rpc.make("purchaseInvoiceTotals", {
     payload: listPurchaseInvoicesFilters,
+    success: PurchaseInvoiceTotals,
+  }),
+  /**
+   * The matching invoices line by line, oldest first, for accounting's CSV file; `ids` names the
+   * invoices instead (a batch just marked posted).
+   */
+  Rpc.make("exportPurchaseInvoiceLines", {
+    payload: {
+      ...listPurchaseInvoicesFilters,
+      ids: Schema.optionalKey(Schema.Array(RowId).check(Schema.isMinLength(1))),
+    },
     success: Schema.Array(PurchaseInvoiceExportRow),
     /** More lines than one file takes: narrow the dates. */
     error: ValidationFailed,

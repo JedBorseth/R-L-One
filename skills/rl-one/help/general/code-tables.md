@@ -14,7 +14,7 @@ downtime reasons, stock locations and so on. "Codes are never deleted: retire th
 
 Setup → Company and access → **Code tables** (Setup starts folded in the sidebar: click its heading). Anyone who can
 view setup can look; only Admin and Manager can add, change, retire or restore, except
-**Income accounts** and **Charge items**, which Accounts can keep too.
+**Income accounts**, **Charge items** and **Supplier charges**, which Accounts can keep too.
 
 ## The tables
 
@@ -25,7 +25,7 @@ view setup can look; only Admin and Manager can add, change, retire or restore, 
 | Quoting | Stock inks |
 | Pricing and invoicing | Units, Currencies, Tax codes, Charge items, Income accounts |
 | Production | Operation codes, Cost centres, Outside processes, Operators, Reasons, Downtime reasons, Waste reasons |
-| Stock and purchasing | Warehouses, Stock locations, Pallet types, Standard PO notes, Buyers |
+| Stock and purchasing | Warehouses, Stock locations, Pallet types, Standard PO notes, Buyers, Supplier charges |
 
 ## Steps
 
@@ -63,10 +63,14 @@ view setup can look; only Admin and Manager can add, change, retire or restore, 
   is only its own code is not offered: that is how an empty block came across from the old
   system.
 - **CRM task types**: the **Initial default task** raised to follow up a quote when it's sent.
-- **Income accounts**: which is the **Default income account** (exactly one), that goods lines
-  are charged to.
+- **Income accounts**: which is the **Default income account** (exactly one), and below the
+  list, **What goes to each account**: the account each style, bought-in goods, pallets, order charges
+  and freight go to.
 - **Charge items**: an **Income account**, **Usual price** and **Per**, and **Tax code**, which
   fill a manual invoice line ([income accounts and charge items](../despatch-finance/income-accounts-and-charge-items.md)).
+- **Supplier charges**: what suppliers bill besides goods (freight, a tariff, a setup), each with its
+  **Expense account**. Picking one on a
+  [supplier invoice](../purchasing-stock/match-a-supplier-invoice.md) fills the charge in.
 - **Stock inks**: the description is the ink's name as it should read on a quote (`Black`). They
   are suggested when a quote's colours are named. The list starts empty.
 - **Delivery codes** and **Zones**: a delivery price and what it's per.

@@ -1,5 +1,10 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { IsoDate, UnallocatedReceipt } from "@rl-one/domain";
+import {
+  dueDate as dueDateFor,
+  type IsoDate,
+  type ReferenceCode,
+  type UnallocatedReceipt,
+} from "@rl-one/domain";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -10,22 +15,32 @@ import { type Column, DataTable } from "@/components/data-table";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
+import { SupplierPicker } from "@/components/purchasing/supplier-picker";
 import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { describeExit } from "@/lib/errors";
-import { date, money, qty, todayIso } from "@/lib/format";
+import { date, formatMoneyIn, qty, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
 import { purchasingKey } from "@/rpc/purchasing";
 import {
   allocatePurchaseInvoiceAtom,
   purchaseInvoicesAtom,
+  supplierChargesAtom,
   unallocatedReceiptsAtom,
 } from "@/rpc/supplier-invoices";
+import { suppliersAtom } from "@/rpc/suppliers";
 
 const newSearch = searchParams({ supplier: string });
 
@@ -38,13 +53,21 @@ export const Route = createFileRoute("/_staff/supplier-invoices/new")({
 interface Pick {
   readonly quantity: string;
   readonly value: string;
+  /** The expense account as typed; left out until changed from the receipt's own. */
+  readonly nominal?: string;
 }
 
 interface Charge {
   readonly key: number;
+  /** The `supplier_charge` code it was picked as; "" when typed. */
+  readonly type: string;
   readonly description: string;
   readonly value: string;
+  readonly nominal: string;
 }
+
+const nominalOf = (code: ReferenceCode | undefined) =>
+  typeof code?.attributes.nominal === "string" ? code.attributes.nominal : "";
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 const what = (r: UnallocatedReceipt) => `GRN ${r.grnNo} line ${r.lineNo}`;
@@ -114,7 +137,15 @@ function AllocateInvoicePage() {
   }, [invoiceNo]);
   const [internalRef, setInternalRef] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(todayIso());
-  const [dueDate, setDueDate] = useState("");
+  /** Null until typed or cleared: the supplier's terms say it until then. */
+  const [typedDue, setTypedDue] = useState<string | null>(null);
+  const supplier = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []).find(
+    (s) => s.code === supplierCode,
+  );
+  const chargeTypes = AsyncResult.getOrElse(useAtomValue(supplierChargesAtom), () => []);
+  const terms = supplier?.paymentTerms ?? "";
+  const termsDue = /^\d{4}-\d{2}-\d{2}$/.test(invoiceDate) ? dueDateFor(terms, invoiceDate) : null;
+  const dueDate = typedDue ?? termsDue ?? "";
   const [picks, setPicks] = useState<ReadonlyMap<number, Pick>>(new Map());
   const [charges, setCharges] = useState<ReadonlyArray<Charge>>([]);
   const [acceptVariance, setAcceptVariance] = useState(false);
@@ -130,9 +161,21 @@ function AllocateInvoicePage() {
     });
   const setCharge = (key: number, patch: Partial<Charge>) =>
     setCharges((prev) => prev.map((c) => (c.key === key ? { ...c, ...patch } : c)));
+  /** Fills the description and account from the type, keeping what was typed over the last one. */
+  const setChargeType = (charge: Charge, code: string) => {
+    const was = chargeTypes.find((t) => t.code === charge.type);
+    const next = chargeTypes.find((t) => t.code === code);
+    const keepText = charge.description.trim() !== "" && charge.description !== was?.description;
+    const keepNominal = charge.nominal.trim() !== "" && charge.nominal !== nominalOf(was);
+    setCharge(charge.key, {
+      type: code,
+      ...(keepText ? {} : { description: next?.description || code }),
+      ...(keepNominal ? {} : { nominal: nominalOf(next) }),
+    });
+  };
 
   const submit = async (rows: ReadonlyArray<UnallocatedReceipt>) => {
-    if (!supplierCode) return setError("Enter the supplier.");
+    if (!supplierCode) return setError("Choose the supplier.");
     if (!invoiceNo.trim()) return setError("Enter the supplier's invoice number.");
     if (!invoiceDate) return setError("Enter the invoice date.");
     if (dueDate && dueDate < invoiceDate) {
@@ -161,7 +204,8 @@ function AllocateInvoicePage() {
         invoiceNo: invoiceNo.trim(),
         invoiceDate: invoiceDate as IsoDate,
         ...(internalRef.trim() ? { internalRef: internalRef.trim() } : {}),
-        ...(dueDate ? { dueDate: dueDate as IsoDate } : {}),
+        // Untouched, the server reads the terms; cleared, it has none.
+        ...(typedDue === null ? {} : { dueDate: typedDue ? (typedDue as IsoDate) : null }),
         receipts: picked.map((r) => {
           const pick = picks.get(r.grnLineId)!;
           const quantity = quantityOf(r, pick);
@@ -171,11 +215,15 @@ function AllocateInvoicePage() {
             grnLineId: r.grnLineId,
             ...(Math.abs(quantity - r.unallocatedQty) > 1e-9 ? { quantity } : {}),
             ...(Math.abs(invoiced - poValue) >= 0.005 ? { value: invoiced } : {}),
+            ...(pick.nominal === undefined || pick.nominal.trim() === r.nominal
+              ? {}
+              : { nominal: pick.nominal.trim() }),
           };
         }),
         charges: chargeLines.map((c) => ({
           description: c.description.trim(),
           value: round2(typedNumber(c.value) ?? 0),
+          ...(c.nominal.trim() ? { nominal: c.nominal.trim() } : {}),
         })),
         ...(acceptVariance ? { acceptVariance: true } : {}),
       },
@@ -252,7 +300,7 @@ function AllocateInvoicePage() {
     },
     {
       header: "PO value",
-      cell: (r) => money(r.unallocatedValue),
+      cell: (r) => formatMoneyIn(r.unallocatedValue, r.currencyCode),
       numeric: true,
       sort: (r) => r.unallocatedValue,
     },
@@ -297,9 +345,26 @@ function AllocateInvoicePage() {
         const pick = picks.get(r.grnLineId);
         if (!pick) return "";
         const variance = round2(invoicedOf(r, pick) - poValueOf(r, quantityOf(r, pick)));
-        return Math.abs(variance) >= 0.005 ? money(variance) : "";
+        return Math.abs(variance) >= 0.005 ? formatMoneyIn(variance, r.currencyCode) : "";
       },
       numeric: true,
+    },
+    {
+      header: "Expense account",
+      cell: (r) => {
+        const pick = picks.get(r.grnLineId);
+        return (
+          <Input
+            aria-label={`Expense account, ${what(r)}`}
+            className="h-8 w-28"
+            autoComplete="off"
+            maxLength={40}
+            disabled={!pick}
+            value={pick?.nominal ?? r.nominal}
+            onChange={(e) => pick && setPick(r.grnLineId, { ...pick, nominal: e.target.value })}
+          />
+        );
+      },
     },
   ];
 
@@ -311,17 +376,11 @@ function AllocateInvoicePage() {
       <Section title="Invoice">
         <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
           <Field>
-            <FieldLabel htmlFor={`${id}-supplier`}>Supplier code</FieldLabel>
-            <Input
+            <FieldLabel htmlFor={`${id}-supplier`}>Supplier</FieldLabel>
+            <SupplierPicker
               id={`${id}-supplier`}
-              autoComplete="off"
-              defaultValue={supplierCode ?? ""}
-              onBlur={(e) => setSupplier(e.target.value.trim().toUpperCase() || undefined)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  setSupplier(e.currentTarget.value.trim().toUpperCase() || undefined);
-                }
-              }}
+              value={supplierCode ?? null}
+              onChange={(code) => setSupplier(code ?? undefined)}
             />
           </Field>
           <Field>
@@ -357,8 +416,11 @@ function AllocateInvoicePage() {
               id={`${id}-due`}
               type="date"
               value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
+              onChange={(e) => setTypedDue(e.target.value)}
             />
+            {typedDue === null && termsDue !== null && (
+              <FieldDescription>From the supplier's terms, {terms}</FieldDescription>
+            )}
           </Field>
         </div>
         {supplierCode && checkedNo ? (
@@ -385,6 +447,7 @@ function AllocateInvoicePage() {
               const pick = picks.get(r.grnLineId)!;
               return Math.abs(invoicedOf(r, pick) - poValueOf(r, quantityOf(r, pick))) >= 0.005;
             });
+            const currency = picked[0]?.currencyCode ?? supplier?.currencyCode ?? "CAD";
             return (
               <>
                 <Section
@@ -408,7 +471,7 @@ function AllocateInvoicePage() {
                       onClick={() =>
                         setCharges((prev) => [
                           ...prev,
-                          { key: Date.now(), description: "", value: "" },
+                          { key: Date.now(), type: "", description: "", value: "", nominal: "" },
                         ])
                       }
                     >
@@ -422,9 +485,24 @@ function AllocateInvoicePage() {
                   ) : (
                     <div className="space-y-2">
                       {charges.map((c, i) => (
-                        <div key={c.key} className="flex items-center gap-2">
+                        <div key={c.key} className="flex flex-wrap items-center gap-2">
+                          {chargeTypes.length > 0 && (
+                            <Select value={c.type} onValueChange={(code) => setChargeType(c, code)}>
+                              <SelectTrigger className="w-44" aria-label={`Charge type, ${i + 1}`}>
+                                <SelectValue placeholder="Type of charge" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {chargeTypes.map((t) => (
+                                  <SelectItem key={t.code} value={t.code}>
+                                    {t.description || t.code}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          )}
                           <Input
                             aria-label={`Charge description, ${i + 1}`}
+                            className="min-w-48 flex-1"
                             placeholder="e.g. Delivery, advice note 1234"
                             value={c.description}
                             onChange={(e) => setCharge(c.key, { description: e.target.value })}
@@ -435,6 +513,15 @@ function AllocateInvoicePage() {
                             inputMode="decimal"
                             value={c.value}
                             onChange={(e) => setCharge(c.key, { value: e.target.value })}
+                          />
+                          <Input
+                            aria-label={`Expense account, charge ${i + 1}`}
+                            className="w-40"
+                            autoComplete="off"
+                            maxLength={40}
+                            placeholder="Expense account"
+                            value={c.nominal}
+                            onChange={(e) => setCharge(c.key, { nominal: e.target.value })}
                           />
                           <Button
                             variant="ghost"
@@ -458,13 +545,15 @@ function AllocateInvoicePage() {
                       data-testid="allocation-totals"
                     >
                       <dt className="text-muted-foreground">Receipts</dt>
-                      <dd className="tabular-nums">{money(goods)}</dd>
+                      <dd className="tabular-nums">{formatMoneyIn(goods, currency)}</dd>
                       <dt className="text-muted-foreground">Charges</dt>
-                      <dd className="tabular-nums">{money(extra)}</dd>
+                      <dd className="tabular-nums">{formatMoneyIn(extra, currency)}</dd>
                       <dt className="text-muted-foreground">Invoice total</dt>
-                      <dd className="font-medium tabular-nums">{money(round2(goods + extra))}</dd>
+                      <dd className="font-medium tabular-nums">
+                        {formatMoneyIn(round2(goods + extra), currency)}
+                      </dd>
                       <dt className="text-muted-foreground">Variance from PO prices</dt>
-                      <dd className="tabular-nums">{money(variance)}</dd>
+                      <dd className="tabular-nums">{formatMoneyIn(variance, currency)}</dd>
                     </dl>
                     {varied ? (
                       <div className="flex items-center gap-2 text-sm">
@@ -492,7 +581,7 @@ function AllocateInvoicePage() {
       ) : (
         <Section title="Receipts not yet invoiced">
           <p className="text-muted-foreground text-sm">
-            Enter the supplier to list its receipts not yet invoiced.
+            Choose the supplier to list its receipts not yet invoiced.
           </p>
         </Section>
       )}
@@ -529,7 +618,7 @@ function ExistingInvoiceNote({
       >
         {found.invoiceNo}
       </Link>{" "}
-      from {supplierCode} is already entered ({money(found.total)}
+      from {supplierCode} is already entered ({formatMoneyIn(found.total, found.currencyCode)}
       {found.status === "posted" ? ", posted" : ""}). Allocating adds these lines to it: check it
       has not been keyed in before.
     </p>

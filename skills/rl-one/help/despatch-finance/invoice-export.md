@@ -32,7 +32,9 @@ the invoice's goods, tax and total.
 
 ## Good to know
 
-- Credit notes count negative (quantity and money), so the file adds up.
+- Credit notes count negative (quantity and money), so the lines' goods and tax values add up. The
+  invoice's goods, taxes and total repeat on each of its lines, so don't add those: for GST and PST
+  use [Sales tax](sales-tax.md).
 - Pending (To issue) and void invoices are never in it.
 - "No issued invoices or credit notes in those dates." means nothing to export.
 - Posting a batch can download the same file for just that batch
@@ -46,3 +48,4 @@ Replaces Export Invoice Details (`PCKs013`).
 ## Related
 
 - [Invoices](invoices.md)
+- [Sales tax](sales-tax.md)

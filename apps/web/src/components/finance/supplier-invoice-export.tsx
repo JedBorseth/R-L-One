@@ -52,6 +52,11 @@ const COLUMNS: ReadonlyArray<CsvColumn<PurchaseInvoiceExportRow>> = [
 export const supplierInvoiceExportCsv = (rows: ReadonlyArray<PurchaseInvoiceExportRow>) =>
   csvOf(COLUMNS, rows);
 
+export const downloadSupplierInvoiceLines = (
+  filename: string,
+  rows: ReadonlyArray<PurchaseInvoiceExportRow>,
+) => downloadCsv(filename, supplierInvoiceExportCsv(rows));
+
 /** "Export CSV" on Supplier invoices: every line of the invoices the filters match. */
 export function ExportSupplierInvoicesButton({
   filter,
@@ -72,7 +77,7 @@ export function ExportSupplierInvoicesButton({
       toast.info("No supplier invoices match, so there is nothing to export");
       return;
     }
-    downloadCsv(`supplier-invoice-lines-${todayIso()}.csv`, supplierInvoiceExportCsv(exit.value));
+    downloadSupplierInvoiceLines(`supplier-invoice-lines-${todayIso()}.csv`, exit.value);
     toast.success(`${formatInteger(exit.value.length)} supplier invoice lines exported`);
   };
   return (

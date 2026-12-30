@@ -166,7 +166,7 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
     }),
   );
 
-  it.effect("keeps a supplier's buyer, home/import flag and default nominal", () =>
+  it.effect("keeps a supplier's buyer, home/import flag, default nominal and payment terms", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(SupplierRpcs);
       const buyer = yield* fixtures.referenceCode("buyer", zz("B"));
@@ -177,6 +177,7 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
         buyerCode: null,
         homeImport: "home",
         defaultNominal: "",
+        paymentTerms: "",
         mainContactName: null,
       });
 
@@ -185,11 +186,13 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
         buyerCode: buyer,
         homeImport: "import",
         defaultNominal: "5000-ZZ",
+        paymentTerms: "Net 30",
       });
       expect(updated).toMatchObject({
         buyerCode: buyer,
         homeImport: "import",
         defaultNominal: "5000-ZZ",
+        paymentTerms: "Net 30",
       });
       const byBuyer = yield* client.listSuppliers({ buyerCode: buyer });
       expect(byBuyer.map((s) => s.code)).toEqual([code]);

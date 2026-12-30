@@ -233,7 +233,8 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
       "Supplier invoices entered in RL One, newest first: number, dates, total, charges, the " +
       "POs billed, and variance (what was invoiced less the PO price; above 0 is overcharged). " +
       "status is entered, or posted once accounting has keyed it. Filter by supplierCode, poNo, " +
-      "invoicedFrom, invoicedTo, or search for part of the invoice number. RL One does not record " +
+      "invoicedFrom, invoicedTo, dueBy (what is due by a day, soonest first), or search for part of " +
+      "the invoice number. RL One does not record " +
       "whether an invoice has been paid.",
     defaults: { limit: PAGE },
   }),

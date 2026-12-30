@@ -108,7 +108,8 @@ export interface SeedReferenceCode {
     | "location"
     | "charge_type"
     | "buyer"
-    | "income_account";
+    | "income_account"
+    | "supplier_charge";
   readonly code: string;
   readonly description: string;
   readonly attributes?: Record<string, unknown>;
@@ -277,6 +278,12 @@ export const referenceCodes: ReadonlyArray<SeedReferenceCode> = [
     ["PLATE", "Print plates"],
     ["FREIGHT", "Freight"],
     ["ADMIN", "Admin fee", { price: 25, priceUnit: "EAC" }],
+  ]),
+  // What suppliers bill besides goods, with made-up expense accounts.
+  ...codes("supplier_charge", [
+    ["FREIGHT", "Freight in", { nominal: "5400" }],
+    ["TARIFF", "Tariff or duty", { nominal: "5410" }],
+    ["SETUP", "Setup charge", { nominal: "5420" }],
   ]),
   ...codes("buyer", [
     ["BRDBUY", "Board buyer"],

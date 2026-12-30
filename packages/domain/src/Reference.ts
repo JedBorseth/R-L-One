@@ -155,7 +155,8 @@ export const CrmTaskTypeAttributes = Schema.Struct({
  * An income account: an account in QuickBooks that sales are charged to, as accounting keys
  * it (the code is its number or name there, the description what it is). Invoice lines carry
  * one; accounting keys each line to it. Exactly one active account is the default (`isDefault`),
- * which goods lines and any line without an account of its own are charged to. RL One keeps no
+ * which any line with no account of its own, and none from the map (`IncomeAccountRule`), is
+ * charged to. RL One keeps no
  * chart of accounts of its own: accounting adds the accounts it uses
  * (docs/finance.md, "Income accounts and charge items").
  */
@@ -181,6 +182,15 @@ export const ChargeTypeAttributes = Schema.Struct({
 });
 export type ChargeTypeAttributes = typeof ChargeTypeAttributes.Type;
 
+/**
+ * A supplier charge: something a supplier bills that is not goods received (freight, a tariff, a
+ * setup), with the expense account accounting keys it to. Picked on a supplier invoice's charge,
+ * it fills the description and the account. Free text, as every expense account here is.
+ */
+export const SupplierChargeAttributes = Schema.Struct({
+  nominal: Schema.optionalKey(TrimmedText),
+});
+
 /** The kinds where exactly one active code is the default (`isDefault`). */
 export const singleDefaultKinds: ReadonlyArray<ReferenceCodeKind> = [
   "warehouse",
@@ -195,6 +205,7 @@ export const singleDefaultKinds: ReadonlyArray<ReferenceCodeKind> = [
 export const invoicingCodeKinds: ReadonlyArray<ReferenceCodeKind> = [
   "income_account",
   "charge_type",
+  "supplier_charge",
 ];
 
 /** A delivery code or transport zone with its delivery price per unit. */
@@ -252,6 +263,8 @@ export const referenceAttributesSchema = (kind: ReferenceCodeKind) => {
       return IncomeAccountAttributes;
     case "charge_type":
       return ChargeTypeAttributes;
+    case "supplier_charge":
+      return SupplierChargeAttributes;
     default:
       return LooseAttributes;
   }

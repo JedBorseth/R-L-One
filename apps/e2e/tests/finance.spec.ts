@@ -160,13 +160,25 @@ test("creates an account year and closes the current period", async ({ page, req
   ).toBeEnabled();
   await expect(page.getByRole("heading", { name: `Account year ${next + 101}` })).toHaveCount(0);
 
-  // Period end.
+  // Period end, with an invoice still to issue: the list of what to finish says so.
+  const customerCode = testCode();
+  await rpc(request, "createCustomer", { code: customerCode, name: `ZZ Period ${customerCode}` });
+  await rpc(request, "createManualInvoice", {
+    customerCode,
+    lines: [{ description: "ZZ late boxes", quantity: 1, price: 5 }],
+  });
+  await page.reload();
   const current = page.getByTestId("current-period");
   await expect(current).toBeVisible();
+  await expect(page.getByTestId("month-end-list")).toContainText(
+    /[1-9][\d,]* pending sales invoice/,
+  );
   const before = (await current.locator(".font-mono").first().textContent()) ?? "";
   await page.getByRole("button", { name: `Close period ${before}` }).click();
   const confirm = page.getByRole("alertdialog");
   await expect(confirm).toContainText("Are you sure you wish to close the current period?");
+  // The pending invoice raised above would go into the next period: said before closing.
+  await expect(confirm.getByTestId("pending-warning")).toContainText("still pending");
   await confirm.getByRole("button", { name: "Close period" }).click();
   await expect(confirm).toBeHidden();
   await expect(current.locator(".font-mono").first()).not.toHaveText(before);
@@ -196,4 +208,26 @@ test("creates an account year and closes the current period", async ({ page, req
   await expect(confirm.getByRole("alert")).toBeVisible();
   await confirm.getByRole("button", { name: "Cancel" }).click();
   await expect(current.locator(".font-mono").first()).toHaveText(after ?? "");
+});
+
+test("adds up a period's sales tax, an invoice of two lines once", async ({ page, request }) => {
+  const code = testCode();
+  const tax = await newTaxCode(request, 5);
+  await rpc(request, "createCustomer", { code, name: `ZZ Tax ${code}`, taxCode: tax.code });
+  const invoice = await rpc<Invoice>(request, "createManualInvoice", {
+    customerCode: code,
+    lines: [
+      { description: "ZZ boxes", quantity: 100, price: 2, costPrice: 1 },
+      { description: "ZZ plates", quantity: 1, price: 100 },
+    ],
+  });
+  await rpc(request, "issueInvoices", { invoiceNos: [invoice.invoiceNo] });
+
+  const today = businessDaysFromToday(0);
+  await page.goto(`/finance/sales-tax?from=${today}&to=${today}`);
+  await expect(page.getByRole("heading", { name: "Sales tax", level: 1 })).toBeVisible();
+  // The tax code is this test's own, so its row is this invoice alone: 5% of $300, not of $600.
+  const row = page.getByRole("row").filter({ hasText: tax.code });
+  await expect(row).toContainText("$300.00", { timeout: 20_000 });
+  await expect(row).toContainText("$15.00");
 });

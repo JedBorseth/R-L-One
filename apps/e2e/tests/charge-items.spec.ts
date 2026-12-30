@@ -23,6 +23,17 @@ test("bills a charge item on a manual invoice, charged to its income account", a
     "ZZ tariff income",
   );
 
+  // Pallets charged go to it from now on, until another is picked.
+  const pallets = page.getByRole("combobox", { name: "Income account for Pallets charged" });
+  await pallets.click();
+  await page.getByRole("option", { name: `${accountCode} · ZZ tariff income` }).click();
+  await expect(pallets).toContainText(accountCode);
+  await page.reload();
+  await expect(pallets).toContainText(accountCode, { timeout: 20_000 });
+  await pallets.click();
+  await page.getByRole("option", { name: /^The default/ }).click();
+  await expect(pallets).toContainText("The default");
+
   await page.goto("/setup/codes?kind=charge_type");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await page.getByLabel("Code", { exact: true }).fill(chargeCode);

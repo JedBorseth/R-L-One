@@ -631,4 +631,139 @@ layer(TestLive)("supplier returns and invoices", (it) => {
       expect(added).toMatchObject({ charges: 370, total: 395 });
     }),
   );
+
+  it.effect("starts a line on the supplier's account and a bill's due date from its terms", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const invoices = yield* RpcTest.makeClient(PurchaseInvoiceRpcs);
+      const r = yield* receivedPo;
+      yield* sql`
+        UPDATE suppliers SET default_nominal = 'ZZ5000', payment_terms = 'Net 30'
+        WHERE code = ${r.supplierCode}
+      `;
+      const [open] = yield* invoices.listUnallocatedReceipts({ supplierCode: r.supplierCode });
+      expect(open!.nominal).toBe("ZZ5000");
+
+      const bill = {
+        supplierCode: r.supplierCode,
+        invoiceDate: "2026-01-15" as IsoDate,
+        receipts: [{ grnLineId: r.grnLineId, quantity: 4 }],
+      };
+      const made = yield* invoices.allocatePurchaseInvoice({
+        ...bill,
+        invoiceNo: zz("SI"),
+        charges: [
+          { description: "ZZ freight", value: 15, nominal: "ZZ5400" },
+          { description: "ZZ other", value: 1 },
+        ],
+      });
+      expect(made.dueDate).toBe("2026-02-14");
+      // A charge that names no account has none: the supplier's is for its goods.
+      expect(made.lines.map((l) => l.nominal)).toEqual(["ZZ5000", "ZZ5400", ""]);
+
+      // The PO line's own account comes before the supplier's; a due date given is kept.
+      yield* sql`
+        UPDATE purchase_order_lines SET expense_nominal = 'ZZ5100' WHERE id = ${r.poLineId}
+      `;
+      const second = yield* invoices.allocatePurchaseInvoice({
+        ...bill,
+        invoiceNo: zz("SI"),
+        dueDate: null,
+      });
+      expect(second).toMatchObject({ dueDate: null, lines: [{ nominal: "ZZ5100" }] });
+
+      // What is due by a day, with its total, and how many have no due date.
+      const due = { supplierCode: r.supplierCode, dueBy: "2026-02-14" as IsoDate };
+      expect((yield* invoices.listPurchaseInvoices(due)).map((i) => i.id)).toEqual([made.id]);
+      expect(yield* invoices.purchaseInvoiceTotals(due)).toEqual({
+        totals: [{ currencyCode: made.currencyCode, count: 1, total: 26 }],
+        undated: 1,
+      });
+      expect(
+        yield* invoices.purchaseInvoiceTotals({ ...due, dueBy: "2026-02-13" as IsoDate }),
+      ).toEqual({ totals: [], undated: 1 });
+      expect(yield* invoices.purchaseInvoiceTotals({ supplierCode: r.supplierCode })).toEqual({
+        totals: [{ currencyCode: made.currencyCode, count: 2, total: 36 }],
+        undated: 0,
+      });
+
+      // Two posted together, and the file of just those.
+      const posted = yield* invoices.markPurchaseInvoicesPosted({
+        ids: [made.id, second.id],
+        postingRef: "ZZBATCH",
+      });
+      expect(posted.map((i) => i.status)).toEqual(["posted", "posted"]);
+      const file = yield* invoices.exportPurchaseInvoiceLines({ ids: [second.id] });
+      expect(file.map((l) => [l.invoiceNo, l.nominal])).toEqual([[second.invoiceNo, "ZZ5100"]]);
+    }),
+  );
+
+  it.effect("corrects an entered invoice, keeps what it was, and refuses a posted one", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const invoices = yield* RpcTest.makeClient(PurchaseInvoiceRpcs);
+      const r = yield* receivedPo;
+      const enter = (quantity: number) =>
+        invoices.allocatePurchaseInvoice({
+          supplierCode: r.supplierCode,
+          invoiceNo: zz("SI"),
+          internalRef: "ZZREF",
+          invoiceDate: "2026-01-15" as IsoDate,
+          dueDate: "2026-02-14" as IsoDate,
+          receipts: [{ grnLineId: r.grnLineId, quantity }],
+        });
+      const [bill, other] = [yield* enter(4), yield* enter(1)];
+
+      const invoiceNo = zz("SI");
+      // Accounts may correct the details, though it may not match receipts.
+      const fixed = yield* invoices
+        .updatePurchaseInvoice({
+          id: bill.id,
+          invoiceNo: ` ${invoiceNo} `,
+          invoiceDate: "2026-01-20" as IsoDate,
+          dueDate: null,
+          lines: [{ id: bill.lines[0]!.id, nominal: "ZZ5100" }],
+        })
+        .pipe(asRoles(["accounts"]));
+      expect(fixed).toMatchObject({
+        invoiceNo,
+        internalRef: "ZZREF",
+        invoiceDate: "2026-01-20",
+        dueDate: null,
+        total: bill.total,
+        lines: [{ nominal: "ZZ5100" }],
+      });
+      const [kept] = yield* sql`
+        SELECT changes->'invoice_no' AS "invoiceNo", changes->'due_date' AS "dueDate"
+        FROM change_history
+        WHERE table_name = 'purchase_invoices' AND record_id = ${String(bill.id)}
+          AND action = 'update'
+        ORDER BY id DESC LIMIT 1
+      `;
+      expect(kept).toEqual({
+        invoiceNo: [bill.invoiceNo, invoiceNo],
+        dueDate: ["2026-02-14", null],
+      });
+
+      const refuse = (change: object) =>
+        invoices.updatePurchaseInvoice({ id: bill.id, ...change }).pipe(Effect.flip);
+      expect((yield* refuse({ invoiceNo: other.invoiceNo.toLowerCase() })).message).toContain(
+        "already has the number",
+      );
+      expect(yield* refuse({ invoiceNo: " " })).toMatchObject({ _tag: "ValidationFailed" });
+      expect((yield* refuse({ dueDate: "2026-01-19" })).message).toContain("before the invoice");
+      // Another invoice's line, and nothing else in the same save is kept.
+      expect(
+        yield* refuse({ notes: "ZZ lost", lines: [{ id: other.lines[0]!.id, nominal: "X" }] }),
+      ).toMatchObject({ _tag: "ValidationFailed" });
+      expect((yield* invoices.getPurchaseInvoice({ id: bill.id })).notes).toBe("");
+      const sales = yield* invoices
+        .updatePurchaseInvoice({ id: bill.id, notes: "ZZ" })
+        .pipe(asRoles(["readonly"]), Effect.flip);
+      expect(sales._tag).toBe("Forbidden");
+
+      yield* invoices.markPurchaseInvoicesPosted({ ids: [bill.id], postingRef: "ZZ" });
+      expect(yield* refuse({ notes: "ZZ" })).toMatchObject({ _tag: "InvalidState" });
+    }),
+  );
 });

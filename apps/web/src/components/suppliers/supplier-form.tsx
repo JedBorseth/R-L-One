@@ -88,6 +88,9 @@ const SupplierFormValues = Schema.Struct({
   buyerCode: Schema.String,
   homeImport: Schema.Literals(["home", "import"]),
   defaultNominal: Schema.String,
+  paymentTerms: Schema.String.pipe(
+    Schema.check(Schema.isMaxLength(60, { message: "At most 60 characters" })),
+  ),
   phone: Schema.String,
   fax: Schema.String,
   email: optionalEmail,
@@ -144,6 +147,7 @@ const emptyValues: SupplierFormValues = {
   buyerCode: NO_BUYER,
   homeImport: "home",
   defaultNominal: "",
+  paymentTerms: "",
   phone: "",
   fax: "",
   email: "",
@@ -174,6 +178,7 @@ const valuesOf = (s: Supplier): SupplierFormValues => ({
   buyerCode: s.buyerCode ?? NO_BUYER,
   homeImport: s.homeImport,
   defaultNominal: s.defaultNominal,
+  paymentTerms: s.paymentTerms,
   phone: s.phone,
   fax: s.fax,
   email: s.email,
@@ -203,6 +208,7 @@ const fieldsOf = (v: SupplierFormValues) => ({
   buyerCode: v.buyerCode === NO_BUYER ? null : v.buyerCode,
   homeImport: v.homeImport,
   defaultNominal: v.defaultNominal.trim(),
+  paymentTerms: v.paymentTerms.trim(),
   phone: v.phone.trim(),
   fax: v.fax.trim(),
   email: v.email.trim(),
@@ -290,7 +296,11 @@ function useSupplierForm({
 
 const HELP_SUPPLIER: FormHelp = [
   ["Buyer", "buyers are kept on Setup > Codes."],
-  ["Default nominal code", "the ledger account its purchases usually go to."],
+  [
+    "Default nominal code",
+    "the expense account its invoices' lines start with, unless the PO line has its own.",
+  ],
+  ["Payment terms", "set the due date of its invoices, e.g. Net 30."],
 ];
 const HELP_CONTACT: FormHelp = [
   ["PO email", "where purchase orders are sent."],
@@ -407,6 +417,15 @@ const SupplierFields = withForm({
                   </AppField>
                   <AppField name="defaultNominal">
                     {(f) => <f.TextField label="Default nominal code" autoComplete="off" />}
+                  </AppField>
+                  <AppField name="paymentTerms">
+                    {(f) => (
+                      <f.TextField
+                        label="Payment terms"
+                        autoComplete="off"
+                        placeholder="e.g. Net 30"
+                      />
+                    )}
                   </AppField>
                 </>
               )}

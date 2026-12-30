@@ -55,6 +55,7 @@ export function IncomeAccountSelect({
   label,
   accounts,
   allowNone = false,
+  noneLabel = "No account",
   className = "w-full",
 }: {
   readonly value: string;
@@ -62,6 +63,8 @@ export function IncomeAccountSelect({
   readonly label: string;
   readonly accounts: ReadonlyArray<ReferenceCode>;
   readonly allowNone?: boolean;
+  /** What no account means here, when the server then chooses one. */
+  readonly noneLabel?: string;
   readonly className?: string;
 }) {
   const known = accounts.some((a) => a.code === value);
@@ -74,7 +77,7 @@ export function IncomeAccountSelect({
         <SelectValue placeholder="No account" />
       </SelectTrigger>
       <SelectContent>
-        {(allowNone || value === "") && <SelectItem value={NO_ACCOUNT}>No account</SelectItem>}
+        {(allowNone || value === "") && <SelectItem value={NO_ACCOUNT}>{noneLabel}</SelectItem>}
         {value !== "" && !known && <SelectItem value={value}>{value}</SelectItem>}
         {accounts.map((a) => (
           <SelectItem key={a.code} value={a.code}>

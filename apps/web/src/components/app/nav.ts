@@ -836,6 +836,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["csv", "invoice details", "quickbooks", "accounting feed"],
       },
       {
+        title: "Sales tax",
+        to: "/finance/sales-tax",
+        requires: "prices.view",
+        icon: PercentIcon,
+        keywords: ["gst", "pst", "hst", "tax return", "filing", "remittance"],
+      },
+      {
         title: "Credit overrides",
         to: "/finance/credit-overrides",
         requires: "sales.view",

@@ -18,6 +18,7 @@ import {
   describeAttributes,
   emptyAttributes,
 } from "@/components/setup/code-attributes";
+import { IncomeAccountRules } from "@/components/setup/income-account-rules";
 import { OperatorAccounts } from "@/components/setup/operator-accounts";
 import { OutsideProcessContracts } from "@/components/setup/outside-process-contracts";
 import { StaffInput } from "@/components/staff-input";
@@ -74,6 +75,7 @@ const kindLabels: Record<Kind, string> = {
   ink: "Stock inks",
   income_account: "Income accounts",
   complaint_reason: "Complaint reasons",
+  supplier_charge: "Supplier charges",
 };
 
 const kindOptions = ReferenceCodeKind.literals
@@ -250,6 +252,7 @@ function CodesPage() {
         </QueryView>
       </Section>
       {kind === "operator" && <OperatorAccounts />}
+      {kind === "income_account" && <IncomeAccountRules />}
       {kind === "outside_process" && <OutsideProcessContracts />}
     </Page>
   );

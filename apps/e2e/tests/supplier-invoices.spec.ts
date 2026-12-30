@@ -225,3 +225,100 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
     { timeout: 30_000 },
   );
 });
+
+test("keys a bill to its accounts, corrects it, and posts it with another by due date", async ({
+  page,
+  request,
+}) => {
+  const r = await receivedPo(request);
+  await rpc(request, "updateSupplier", {
+    code: r.supplierCode,
+    defaultNominal: "ZZ5000",
+    paymentTerms: "Net 30",
+  });
+  const chargeCode = testCode("SC", 12);
+  await rpc(request, "upsertReferenceCode", {
+    kind: "supplier_charge",
+    code: chargeCode,
+    description: `ZZ freight ${chargeCode}`,
+    attributes: { nominal: "ZZ5400" },
+  });
+
+  // The supplier is found by name.
+  await page.goto("/supplier-invoices/new");
+  const picker = page.getByRole("combobox", { name: "Supplier", exact: true });
+  const option = page.getByRole("option", { name: new RegExp(r.supplierCode) });
+  await expect(async () => {
+    if (!(await option.isVisible())) await picker.click({ timeout: 1000 });
+    await page
+      .getByPlaceholder("Search supplier name or code…")
+      .fill(`ZZ Supplier ${r.supplierCode}`, { timeout: 1000 });
+    await expect(option).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
+  await option.click();
+  await expect(picker).toContainText(`ZZ Supplier ${r.supplierCode}`);
+
+  // Terms fill the due date; the supplier's account and the charge's fill the lines.
+  const invoiceNo = `ZZBILL-${testCode(8)}`;
+  await page.getByLabel("Supplier invoice no.").fill(invoiceNo);
+  await page.getByLabel("Invoice date").fill("2026-01-15");
+  await expect(page.getByLabel("Due date")).toHaveValue("2026-02-14");
+  await page.getByRole("checkbox", { name: `Allocate GRN ${r.grnNo} line 1` }).click();
+  await expect(page.getByLabel(`Expense account, GRN ${r.grnNo} line 1`)).toHaveValue("ZZ5000");
+  await page.getByRole("button", { name: "Add charge" }).click();
+  await page.getByRole("combobox", { name: "Charge type, 1" }).click();
+  await page.getByRole("option", { name: `ZZ freight ${chargeCode}` }).click();
+  await expect(page.getByLabel("Charge description, 1")).toHaveValue(`ZZ freight ${chargeCode}`);
+  await expect(page.getByLabel("Expense account, charge 1")).toHaveValue("ZZ5400");
+  await page.getByLabel("Charge value, 1").fill("15");
+  await page.getByRole("button", { name: "Allocate invoice" }).click();
+  await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible({
+    timeout: 30_000,
+  });
+
+  // A mistyped number and account are corrected, not keyed again.
+  const edit = page.getByRole("dialog", { name: `Edit supplier invoice ${invoiceNo}` });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Edit", exact: true }).click({ timeout: 1000 });
+    await expect(edit).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await edit.getByLabel("Supplier invoice no.").fill(`${invoiceNo}A`);
+  await edit.getByLabel("Expense account, line 1").fill("ZZ5100");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}A` })).toBeVisible();
+
+  // Another bill, due later: only the first is due by the day asked for.
+  const later = `ZZLATER-${testCode(8)}`;
+  await rpc(request, "allocatePurchaseInvoice", {
+    supplierCode: r.supplierCode,
+    invoiceNo: later,
+    invoiceDate: "2026-03-15",
+    receipts: [],
+    charges: [{ description: "ZZ setup", value: 5 }],
+  });
+  await page.goto(`/supplier-invoices?supplier=${r.supplierCode}&due=2026-02-28`);
+  const totals = page.getByTestId("supplier-invoice-totals");
+  await expect(totals).toContainText("1 invoice due by", { timeout: 30_000 });
+  await expect(totals).toContainText("$40.00");
+  await expect(page.getByRole("row").filter({ hasText: later })).toHaveCount(0);
+
+  // Both posted together, with one reference and a file of their lines.
+  await page.goto(`/supplier-invoices?supplier=${r.supplierCode}`);
+  const all = page.getByRole("checkbox", { name: "Select all supplier invoices not posted" });
+  await expect(page.getByRole("row").filter({ hasText: later })).toBeVisible({ timeout: 30_000 });
+  await all.click();
+  const bar = page.getByRole("toolbar", { name: "Selected supplier invoices" });
+  await expect(bar).toContainText("2 selected");
+  await bar.getByRole("button", { name: "Mark posted" }).click();
+  const post = page.getByRole("dialog", { name: "Mark 2 supplier invoices posted?" });
+  await post.getByLabel("Accounting reference").fill("ZZBATCH-1");
+  const downloading = page.waitForEvent("download");
+  await post.getByRole("button", { name: "Mark posted" }).click();
+  const csv = await readFile(await (await downloading).path(), "utf8");
+  expect(csv).toContain("ZZ5100");
+  expect(csv).toContain("ZZ5400");
+  await expect(post).toBeHidden();
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByRole("row").filter({ hasText: "Posted" })).toHaveCount(2);
+});

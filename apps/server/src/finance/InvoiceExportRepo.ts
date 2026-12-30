@@ -2,7 +2,6 @@ import {
   BUSINESS_TIME_ZONE,
   type InvoiceExportPayload,
   InvoiceExportRow,
-  TaxCodeAttributes,
   ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -11,6 +10,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { type TaxCodeInfo, taxBreakdown } from "../invoicing/taxBreakdown.ts";
+import { loadTaxCodes } from "./taxCodes.ts";
 
 const { invoiceTaxes: _invoiceTaxes, ...rowFields } = InvoiceExportRow.fields;
 const QueriedRow = Schema.Struct({
@@ -28,14 +28,6 @@ const StoredTax = Schema.Struct({ name: Schema.String, taxValue: Schema.Number }
 const StoredRow = Schema.Struct({ ...QueriedRow.fields, invoiceTaxes: Schema.Array(StoredTax) });
 type StoredRow = typeof StoredRow.Type;
 type QueriedRow = typeof QueriedRow.Type;
-
-const TaxCodeRow = Schema.Struct({
-  code: Schema.String,
-  description: Schema.String,
-  attributes: Schema.Unknown,
-});
-const decodeTaxCodes = Schema.decodeUnknownEffect(Schema.Array(TaxCodeRow));
-const decodeTaxAttributes = Schema.decodeUnknownEffect(TaxCodeAttributes);
 
 /**
  * Each invoice's tax by tax name (GST, PST, HST, QST), split as its printed summary is and
@@ -158,17 +150,7 @@ export class InvoiceExportRepo extends Context.Service<
             message: `More than ${EXPORT_ROW_LIMIT.toLocaleString("en-CA")} lines: export a shorter date range`,
           });
         }
-        const codes = new Map<string, TaxCodeInfo>();
-        const codeRows = yield* sql`
-          SELECT code, description, attributes FROM reference_codes WHERE kind = 'tax_code'
-        `.pipe(Effect.flatMap(decodeTaxCodes), Effect.orDie);
-        for (const row of codeRows) {
-          // A code whose values do not read as a tax code is printed whole, never split.
-          const attributes = yield* decodeTaxAttributes(row.attributes).pipe(
-            Effect.orElseSucceed(() => ({ ratePct: -1 })),
-          );
-          codes.set(row.code, { code: row.code, description: row.description, attributes });
-        }
+        const codes = yield* loadTaxCodes(sql);
         const taxes = invoiceTaxes(found, codes);
         return found.map((row) => ({ ...row, invoiceTaxes: taxes.get(row.invoiceNo) ?? [] }));
       });
