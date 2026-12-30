@@ -574,6 +574,12 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     cost: fields("cost"),
   },
   operator_accounts: { open: fields("email") },
+  income_account_rules: {
+    open: fields("id applies_to style_no income_account asset_account cost_account"),
+  },
+  item_accounts: {
+    open: fields("id spec_id part_id income_account asset_account cost_account"),
+  },
   item_flags: { open: fields("name colour") },
   item_type_flags: {},
   roll_grades: {

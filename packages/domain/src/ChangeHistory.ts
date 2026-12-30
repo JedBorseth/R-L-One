@@ -125,7 +125,13 @@ export const HISTORY_AREA_TABLES: {
 } = {
   codes: {
     permission: "setup.view",
-    tables: ["reference_codes", "outside_process_contracts", "operator_accounts"],
+    tables: [
+      "reference_codes",
+      "outside_process_contracts",
+      "operator_accounts",
+      "income_account_rules",
+      "item_accounts",
+    ],
   },
   company: { permission: "setup.view", tables: ["company_settings"] },
   sequences: { permission: "setup.view", tables: ["number_sequences", "system_parameters"] },
@@ -383,6 +389,8 @@ export const HISTORY_TABLE_LABELS: Readonly<Record<string, string>> = {
   reference_codes: "Code",
   outside_process_contracts: "Contract for",
   operator_accounts: "Login of operator",
+  income_account_rules: "Accounts for",
+  item_accounts: "Own accounts of",
   item_flags: "Item flag",
   item_type_flags: "Flag",
   roll_grades: "Roll grade",

@@ -185,4 +185,9 @@ CREATE VIEW part_accounts AS
 
 SELECT record_history('purchase_invoice_taxes', 'purchase_invoices', 'invoice_id', 'tax_code');
 SELECT record_history('purchase_order_charges', 'purchase_orders', 'po_no', 'description');
+-- On the Code tables screen's History, by what they are for.
+SELECT record_history('income_account_rules', NULL, NULL,
+  'CASE WHEN $1->>''applies_to'' = ''style'' THEN ''style '' || ($1->>''style_no'') ELSE CASE $1->>''applies_to'' WHEN ''noStyle'' THEN ''items with no style'' WHEN ''orderCharge'' THEN ''order charges'' ELSE $1->>''applies_to'' END END');
+SELECT record_history('item_accounts', NULL, NULL,
+  'coalesce((SELECT item_no::text FROM specs WHERE id = ($1->>''spec_id'')::int), (SELECT part_no FROM parts WHERE id = ($1->>''part_id'')::int))');
 SELECT track_live_changes();

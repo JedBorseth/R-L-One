@@ -3477,7 +3477,7 @@ until it is posted, by whoever matches invoices or by Accounts; History keeps wh
 Why: most of what is bought is board, which had no account to key it to; bills are paid by due date;
 and correcting a mistyped number meant clearing the invoice and matching it again. Accounts stay
 free text for the reason given in "Supplier buyers, nominal codes and order addresses".
-`PurchaseInvoices.update`, migration `20270211050722_supplier_bills_and_accounts.sql`.
+`PurchaseInvoices.update`, migration `20270211102221_supplier_bills_and_accounts.sql`.
 
 ## Supplier invoices are matched in RL One
 
@@ -3508,7 +3508,7 @@ Why: the people who key the bills are the bookkeepers, who could not match them,
 goods come in on a slip with the bill later, which only the receipts in RL One can tie together.
 QuickBooks still gets a file, not a posting: sending invoices to it needs the company's own Intuit
 connection. `PurchaseInvoices`, `finance/periods.ts`, migration
-`20270211061026_supplier_tax_credits_and_charges.sql`.
+`20270211112222_supplier_tax_credits_and_charges.sql`.
 
 ## Landed cost
 
@@ -3867,7 +3867,7 @@ A shipment's lines name no account, so a second table on the same screen says wh
 style's items, bought-in items, pallets, order charges and freight go to, and the rest take the
 default. Why: with one account for every shipped line, accounting re-coded each one by hand to
 split sales by product. It goes by style number, not by style and flute, as accounts are split by
-what is sold. `income_account_rules`, migration `20270211050722_supplier_bills_and_accounts.sql`.
+what is sold. `income_account_rules`, migration `20270211102221_supplier_bills_and_accounts.sql`.
 
 An **order's charge** can be one of the charge items too: picking one fills its description and price,
 and its invoice line goes to that item's account. The description stays free text, and a charge that is
