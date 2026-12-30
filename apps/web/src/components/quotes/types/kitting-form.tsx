@@ -11,6 +11,7 @@ import {
   newKittingLine,
   unitPriceText,
 } from "@rl-one/domain/quoting";
+import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { formatInteger, formatMoney } from "@/lib/format";
 import {
@@ -28,7 +29,7 @@ import {
 } from "../fields.tsx";
 import { withOptional } from "./flags.ts";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
-import { MachineCodeField } from "./machine-code-field.tsx";
+import { fedHint, MachineCodeField, useMachineFedRates } from "./machine-code-field.tsx";
 import { GpField } from "./pricing.tsx";
 
 /**
@@ -266,7 +267,9 @@ export function KittingPricing({ inputs, onChange, result }: QuoteFormProps<Kitt
 const PLACEHOLDER = "placeholder — enter your rate";
 
 export function KittingRates({ value, onChange }: RatesEditorProps) {
-  const R: KittingRateTable = mergeRates(KITTING_DEFAULT_RATES, value);
+  const R: KittingRateTable = useMemo(() => mergeRates(KITTING_DEFAULT_RATES, value), [value]);
+  const { shown, machineOf } = useMachineFedRates("kitting", R);
+  const bench = machineOf(R.machineCode);
   const set = (patch: Partial<KittingRateTable>) => onChange({ ...R, ...patch });
   return (
     <QuoteSection title="Kitted" hint="New quotes copy these; each quote can change them">
@@ -276,12 +279,14 @@ export function KittingRates({ value, onChange }: RatesEditorProps) {
           prefix="$"
           suffix="/hr"
           min={0}
-          value={R.ratePerPerson}
+          value={shown.ratePerPerson}
+          disabled={bench !== null}
           onChange={(v) => set({ ratePerPerson: v ?? 0 })}
           hint={
-            R.ratePerPerson === KITTING_DEFAULT_RATES.ratePerPerson
+            fedHint(bench) ??
+            (R.ratePerPerson === KITTING_DEFAULT_RATES.ratePerPerson
               ? PLACEHOLDER
-              : "New labour lines start here"
+              : "New labour lines start here")
           }
         />
         <NumberInput

@@ -263,6 +263,7 @@ export const redactQuotingSetup = (user: StaffUser, setup: QuotingSetup): Quotin
     rates: {},
     books: [],
     supplierRules: [],
+    machines: [],
     fx: null,
   });
 };

@@ -655,6 +655,21 @@ export class FxRate extends Schema.Class<FxRate>("FxRate")({
   fetchedAt: Schema.Date,
 }) {}
 
+/** A machine as the quote types read it from Setup › Machines (docs/quoting.md, "Machine rates"). */
+export class QuotingMachine extends Schema.Class<QuotingMachine>("QuotingMachine")({
+  code: Schema.String,
+  description: Schema.String,
+  operators: Schema.Number,
+  /** Blanks (or sheets, on a machine that runs sheets) an hour. */
+  runSpeed: Schema.Number,
+  setupMinutes: Schema.Number,
+  /** $ an hour for each operator, everything included. */
+  labourRate: Schema.Number,
+  /** $ an hour for the machine. */
+  variableRate: Schema.Number,
+  fixedRate: Schema.Number,
+}) {}
+
 /**
  * Settings and every saved rate table (raw, merged over engine defaults by the engine). Staff
  * with neither `costs.view` nor the workings (`seesQuoteWorkings`) get no rate tables or
@@ -673,6 +688,8 @@ export class QuotingSetup extends Schema.Class<QuotingSetup>("QuotingSetup")({
    * board has no supplier picked is priced from them. Goes with the price books.
    */
   supplierRules: Schema.Array(BoardSupplierPreference),
+  /** Setup's active machines, which rate rows naming one read. Goes with the rate tables. */
+  machines: Schema.Array(QuotingMachine),
 }) {}
 
 /**

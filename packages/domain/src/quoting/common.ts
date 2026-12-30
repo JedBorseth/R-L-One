@@ -1,7 +1,8 @@
 import { type BoardSupplierPreference, boardSupplierRuleFor } from "../BoardSupplierRules.ts";
 import { inchesText } from "../Inches.ts";
-import type { Benefits, PriceBook, QuotingSettingsValue } from "../Quote.ts";
+import type { Benefits, PriceBook, QuotingMachine, QuotingSettingsValue } from "../Quote.ts";
 import { makeBoardPricer, type PreferSupplier } from "./board.ts";
+import { machineLookup, withMachineRates } from "./machine-rates.ts";
 import { parseStockGrade, stockBoardMatches, stockBoardQuery } from "./stock-grades.ts";
 import type {
   CalcColumn,
@@ -269,6 +270,8 @@ export interface QuotingSetupData {
   readonly books: ReadonlyArray<PriceBook>;
   /** Who board is bought from first; none prices every "auto" board at the cheapest book. */
   readonly supplierRules?: ReadonlyArray<BoardSupplierPreference>;
+  /** Setup › Machines, which rate rows naming a machine read. Left out, rows keep their own. */
+  readonly machines?: ReadonlyArray<QuotingMachine>;
 }
 
 /** The preferred suppliers as the pricer asks for them, for one customer's quotes. */
@@ -299,9 +302,16 @@ const preferSupplier = (
 
 export const makeQuotingContext = (setup: QuotingSetupData, today: string): QuotingContext => {
   const rules = setup.supplierRules ?? [];
+  const machineOf = machineLookup(setup.machines ?? []);
+  // Every price reads its table several times: the machines go in once.
+  const tables = new Map<string, unknown>();
+  const savedRates = (key: string) => {
+    if (!tables.has(key)) tables.set(key, withMachineRates(key, setup.rates[key], machineOf));
+    return tables.get(key);
+  };
   const make = (settings: QuotingSettingsValue, customerCode: string | null): QuotingContext => ({
     settings,
-    savedRates: (key) => setup.rates[key],
+    savedRates,
     board: makeBoardPricer(
       setup.books,
       settings,

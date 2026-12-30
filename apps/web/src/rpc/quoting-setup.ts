@@ -1,5 +1,6 @@
 import type { QuotingRatesImpactInput } from "@rl-one/domain";
 import { RlOneClient } from "@/rpc-client";
+import { machinesKey } from "./setup";
 
 /**
  * Quoting settings, rate tables and price books: everything the quoting engine reads, in one
@@ -12,7 +13,8 @@ import { RlOneClient } from "@/rpc-client";
 export const quotingSetupKey = "quotingSetup";
 
 export const quotingSetupAtom = RlOneClient.query("getQuotingSetup", undefined, {
-  reactivityKeys: [quotingSetupKey],
+  // Rate rows read the machines they name.
+  reactivityKeys: [quotingSetupKey, machinesKey],
   timeToLive: "10 minutes",
 });
 

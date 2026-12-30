@@ -59,6 +59,7 @@ export * from "./copied-rates.ts";
 export * from "./hourly.ts";
 export * from "./job-print.ts";
 export * from "./join.ts";
+export * from "./machine-rates.ts";
 export * from "./msf-bands.ts";
 export * from "./new-tooling.ts";
 export * from "./one-time.ts";

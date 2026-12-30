@@ -5,6 +5,7 @@ import {
   InvalidState,
   type NotFound,
   PriceBook,
+  QuotingMachine,
   QuotingSettingsValue,
   QuotingSetup,
   ValidationFailed,
@@ -36,6 +37,8 @@ interface StoredSetup {
   readonly books: ReadonlyArray<PriceBook>;
   /** Who board is bought from first (Setup > Board grades > Preferred suppliers). */
   readonly supplierRules: ReadonlyArray<BoardSupplierPreference>;
+  /** Setup's active machines, which rate rows naming one read. */
+  readonly machines: ReadonlyArray<QuotingMachine>;
   /** The stored settings JSON (only what someone changed). */
   readonly rawSettings: Record<string, unknown>;
   /** The database's current date, "YYYY-MM-DD"; the server's when no settings are stored. */
@@ -69,6 +72,7 @@ const SetupRow = Schema.Struct({
   rates: Schema.Unknown,
   books: Schema.Unknown,
   supplierRules: Schema.Unknown,
+  machines: Schema.Unknown,
   due: Schema.Boolean,
 });
 const decodeSetupRows = Schema.decodeUnknownEffect(Schema.Array(SetupRow));
@@ -99,6 +103,15 @@ const SUPPLIER_RULES = jsonRows(
    FROM board_supplier_rules r JOIN materials m ON m.id = r.material_id
    JOIN suppliers su ON su.code = r.supplier_code AND NOT su.inactive`,
   "x.id",
+);
+
+const decodeQuotingMachines = decodeJsonRows(QuotingMachine);
+const MACHINES = jsonRows(
+  `SELECT code, description, operators, run_speed::float8 AS "runSpeed",
+          setup_minutes AS "setupMinutes", labour_rate::float8 AS "labourRate",
+          variable_rate::float8 AS "variableRate", fixed_rate::float8 AS "fixedRate"
+   FROM machines WHERE active`,
+  "x.code",
 );
 
 /**
@@ -184,7 +197,8 @@ export class QuotingSetupRepo extends Context.Service<
         const [row] = yield* sql`
           SELECT s.value, s.today, ${sql.literal(RATES)} AS rates,
                  ${sql.literal(ACTIVE_BOOKS)} AS books,
-                 ${sql.literal(SUPPLIER_RULES)} AS "supplierRules", ${duePrices(sql, businessDate())} AS due
+                 ${sql.literal(SUPPLIER_RULES)} AS "supplierRules",
+                 ${sql.literal(MACHINES)} AS machines, ${duePrices(sql, businessDate())} AS due
           FROM (SELECT 1) one
           LEFT JOIN (SELECT value, current_date::text AS today
                      FROM quoting_settings WHERE id = 1) s ON true
@@ -214,6 +228,7 @@ export class QuotingSetupRepo extends Context.Service<
           rates,
           books: yield* readableBooks(yield* decodeBookRows(row?.books)),
           supplierRules: yield* decodeRules(row?.supplierRules ?? []),
+          machines: yield* decodeQuotingMachines(row?.machines ?? []),
           rawSettings,
           today: row?.today ?? businessDate(),
         } satisfies StoredSetup;
@@ -225,29 +240,24 @@ export class QuotingSetupRepo extends Context.Service<
       });
 
       const get = Effect.fn("QuotingSetupRepo.get")(function* () {
-        const { settings, rates, books, supplierRules } = yield* readSetup();
+        const { settings, rates, books, supplierRules, machines } = yield* readSetup();
         const fx = yield* latestFxRate(sql);
-        return new QuotingSetup({ settings, rates, books, fx, supplierRules });
+        return new QuotingSetup({ settings, rates, books, fx, supplierRules, machines });
       });
 
       const context = Effect.fn("QuotingSetupRepo.context")(function* () {
-        const { rawSettings, rates, books, supplierRules, today } = yield* readSetup();
-        return {
-          ctx: makeQuotingContext({ settings: rawSettings, rates, books, supplierRules }, today),
-        };
+        const { rawSettings, today, ...setup } = yield* readSetup();
+        return { ctx: makeQuotingContext({ ...setup, settings: rawSettings }, today) };
       });
 
       const compareBooks = Effect.fn("QuotingSetupRepo.compareBooks")(function* (
         before: PriceBook,
         after: PriceBook,
       ) {
-        const { rawSettings, rates, books, supplierRules, today } = yield* readSetup();
-        const others = books.filter((b) => b.code !== before.code);
+        const { rawSettings, today, ...setup } = yield* readSetup();
+        const others = setup.books.filter((b) => b.code !== before.code);
         const withBook = (book: PriceBook) =>
-          makeQuotingContext(
-            { settings: rawSettings, rates, books: [...others, book], supplierRules },
-            today,
-          );
+          makeQuotingContext({ ...setup, settings: rawSettings, books: [...others, book] }, today);
         return { before: withBook(before), after: withBook(after) };
       });
 
@@ -256,14 +266,13 @@ export class QuotingSetupRepo extends Context.Service<
         before: unknown,
         after: unknown,
       ) {
-        const { rawSettings, rates, books, supplierRules, today } = yield* readSetup();
+        const { rawSettings, today, ...setup } = yield* readSetup();
         const withTable = (table: unknown) =>
           makeQuotingContext(
             {
+              ...setup,
               settings: rawSettings,
-              rates: { ...rates, [ratesKey]: table },
-              books,
-              supplierRules,
+              rates: { ...setup.rates, [ratesKey]: table },
             },
             today,
           );
@@ -385,7 +394,9 @@ export class QuotingSetupRepo extends Context.Service<
         });
         const { effectiveDate, scheduledId } = when;
         if (effectiveDate !== undefined && effectiveDate > businessDate()) {
-          const { ctx } = yield* context();
+          // The table as it is saved, without the figures its rows read from Setup › Machines.
+          const { rawSettings, today, machines: _, ...setup } = yield* readSetup();
+          const ctx = makeQuotingContext({ ...setup, settings: rawSettings }, today);
           yield* transaction(
             Effect.gen(function* () {
               if (seen !== undefined) {
