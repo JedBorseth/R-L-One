@@ -2198,7 +2198,8 @@ export const quoteConversionSuite = () =>
           const saw = yield* machine;
           const setup = yield* quotes.getQuotingSetup();
           expect(setup.machines.map((m) => m.code)).toEqual(expect.arrayContaining([ao, saw]));
-          const hidden = yield* quotes.getQuotingSetup().pipe(asRoles(["shopfloor"]));
+          // Production sees quotes, but no costs: the machines' rates stay out.
+          const hidden = yield* quotes.getQuotingSetup().pipe(asRoles(["production"]));
           expect(hidden.machines).toEqual([]);
 
           yield* withQuoting({ aopack: ao })(
