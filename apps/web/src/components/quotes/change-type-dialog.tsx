@@ -30,7 +30,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeExit } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
-import { changeQuoteTypeMutation, previewQuoteTypeChangeMutation, quoteKeys } from "@/rpc/quotes";
+import { changeQuoteTypeMutation, quoteKeys, quoteTypeChangeLookup } from "@/rpc/quotes";
 import { quoteTypeTitle } from "./editor/badges";
 
 type Picked = Pick<QuoteSummary, "quoteNo" | "reference">;
@@ -93,7 +93,7 @@ function ChangeTypeForm({
   const [changes, setChanges] = useState<ReadonlyArray<QuoteTypeChange> | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const preview = useAtomSet(previewQuoteTypeChangeMutation, { mode: "promiseExit" });
+  const preview = useAtomSet(quoteTypeChangeLookup, { mode: "promiseExit" });
   const change = useAtomSet(changeQuoteTypeMutation, { mode: "promiseExit" });
   const typeId = useId();
 
