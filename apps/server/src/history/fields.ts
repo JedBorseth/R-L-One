@@ -189,7 +189,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     open: fields(`
       price_unit id quote_no quote_type customer_code title quote_date valid_days status
       lost_reason_code lost_note sent_at decided_at customer_notes internal_notes notes_doc
-      approval_status spec_id sales_order_no created_by description quote_code requote_of_id
+      approval_status approval_asked spec_id sales_order_no created_by description quote_code requote_of_id
       family_id requote_reason win_rating_pct item_no item_version our_ref your_ref join_type
       printed copy_hidden_quantities copy_show_delivered copy_note copy_special_instructions
       copy_approved_by ai_source_file ai_converted_at ai_confidence ai_reviewed_at

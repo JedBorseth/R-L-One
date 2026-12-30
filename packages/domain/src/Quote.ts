@@ -892,7 +892,10 @@ const QuoteSummaryFields = {
   validUntil: IsoDate,
   status: QuoteStatus,
   approvalStatus: ApprovalStatus,
-  /** Approval is required by the settings and not yet given (or auto-given). */
+  /**
+   * Approval is required by the settings, or was asked for on a quote they let through
+   * (`submitQuote`), and not yet given.
+   */
   needsApproval: Schema.Boolean,
   breaks: Schema.Array(QuoteBreak),
   /** Largest break total. Null for staff without `prices.view`. */
@@ -2004,6 +2007,11 @@ export class QuoteRpcs extends RpcGroup.make(
     success: Quote,
     error: Schema.Union([NotFound, InvalidState]),
   }),
+  /**
+   * Sends a quote to the approvers. One the settings let through (an approver's own, or under
+   * the auto-approve limit) may be submitted too, and is then held until it is approved or
+   * withdrawn, as any other. Refused when approval is off.
+   */
   Rpc.make("submitQuote", {
     payload: { ...QuoteRef, note: Schema.optionalKey(Schema.String) },
     success: Quote,

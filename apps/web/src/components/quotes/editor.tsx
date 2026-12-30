@@ -17,6 +17,7 @@ import * as Exit from "effect/Exit";
 import {
   ArrowLeftIcon,
   CheckIcon,
+  ClipboardCheckIcon,
   CopyIcon,
   CopyPlusIcon,
   FileOutputIcon,
@@ -80,7 +81,7 @@ import {
   quotesKey,
   saveQuoteMutation,
 } from "@/rpc/quotes";
-import { ApprovalBar, lastSubmission, waitsForApprover } from "./approval-bar";
+import { ApprovalBar, lastSubmission, SubmitDialog, waitsForApprover } from "./approval-bar";
 import { useQuoteApprovers } from "./approvers";
 import { BoardCompareOff } from "./board-picker";
 import { ConvertQuoteDialog } from "./convert-dialog";
@@ -181,16 +182,16 @@ export function QuoteEditor({
   /** A newer version someone else saved while this one had unsaved changes. */
   const [conflict, setConflict] = useState<Quote | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"lost" | "convert" | "delete" | "send" | "requote" | null>(
-    () => {
-      if (opens === "requote") {
-        return access.canCall("requoteQuote") && quote.status !== "draft" && !quote.replacedBy
-          ? opens
-          : null;
-      }
-      return opens === "convert" && mayConvert(access, quote) ? opens : null;
-    },
-  );
+  const [dialog, setDialog] = useState<
+    "lost" | "convert" | "delete" | "send" | "requote" | "submit" | null
+  >(() => {
+    if (opens === "requote") {
+      return access.canCall("requoteQuote") && quote.status !== "draft" && !quote.replacedBy
+        ? opens
+        : null;
+    }
+    return opens === "convert" && mayConvert(access, quote) ? opens : null;
+  });
 
   const changes = useMemo(() => changesOf(draft, baseline), [draft, baseline]);
   const dirty = Object.keys(changes).length > 0;
@@ -386,7 +387,7 @@ export function QuoteEditor({
 
   const [requoteWithIncrease, setRequoteWithIncrease] = useState(false);
   const openDialog = async (
-    which: "lost" | "convert" | "send" | "requote",
+    which: "lost" | "convert" | "send" | "requote" | "submit",
     withIncrease = false,
   ) => {
     setRequoteWithIncrease(withIncrease);
@@ -483,6 +484,15 @@ export function QuoteEditor({
     return () => observer.disconnect();
   }, [header]);
   const minMarginPct = ctx.settings.approval.minMarginPct;
+  // A quote the rules let through (an approver's own) can go to the approvers all the same.
+  const maySubmitAnyway =
+    access.canCall("submitQuote") &&
+    saved.status === "draft" &&
+    saved.approvalStatus === "none" &&
+    !saved.needsApproval &&
+    !saved.aiUnreviewed &&
+    ctx.settings.approval.required === "all" &&
+    ctx.settings.approval.approvers.length > 0;
   const expired = isExpired(saved);
   const gateTitle = saved.aiUnreviewed
     ? "Converted by AI: check it and mark it checked first"
@@ -911,6 +921,7 @@ export function QuoteEditor({
               onRequote={() => openDialog("requote")}
               onLost={() => openDialog("lost")}
               onConvert={() => openDialog("convert")}
+              onSubmit={maySubmitAnyway ? () => void openDialog("submit") : undefined}
               onPrint={print}
               onDuplicate={duplicate}
               ownRates={ownRates}
@@ -1123,6 +1134,13 @@ export function QuoteEditor({
         onChanged={accept}
         onRequoted={(q) => void onRequoted(q)}
       />
+      <SubmitDialog
+        quote={saved}
+        open={dialog === "submit"}
+        onOpenChange={(o) => setDialog(o ? "submit" : null)}
+        onChanged={accept}
+        beforeSubmit={ensureSaved}
+      />
       <RequoteDialog
         quote={saved}
         open={dialog === "requote"}
@@ -1185,6 +1203,7 @@ function EditorActions({
   onRequote,
   onLost,
   onConvert,
+  onSubmit,
   onPrint,
   onDuplicate,
   ownRates,
@@ -1204,6 +1223,8 @@ function EditorActions({
   readonly onRequote: () => void;
   readonly onLost: () => void;
   readonly onConvert: () => void;
+  /** Submits for approval a quote that needs none; undefined when that is not offered. */
+  readonly onSubmit: (() => void) | undefined;
   readonly onPrint: () => void;
   /** Copies the quote: at Setup's exchange rates, or keeping its own. */
   readonly onDuplicate: (keepRates: boolean) => void;
@@ -1293,7 +1314,7 @@ function EditorActions({
           Print
         </ActionButton>
       )}
-      {(canDuplicate || canAsk || (canSend && s === "sent") || canDelete) && (
+      {(canDuplicate || canAsk || onSubmit || (canSend && s === "sent") || canDelete) && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="icon-sm" aria-label="More actions" disabled={working}>
@@ -1319,6 +1340,12 @@ function EditorActions({
                 Log another send
               </DropdownMenuItem>
             )}
+            {onSubmit && (
+              <DropdownMenuItem onSelect={onSubmit}>
+                <ClipboardCheckIcon />
+                Submit for approval
+              </DropdownMenuItem>
+            )}
             {canAsk && (
               <DropdownMenuItem asChild>
                 <Link to="/purchasing/supplier-requests" search={{ quote: quote.quoteNo }}>
@@ -1329,7 +1356,7 @@ function EditorActions({
             )}
             {canDelete && (
               <>
-                {(canDuplicate || canAsk) && <DropdownMenuSeparator />}
+                {(canDuplicate || canAsk || onSubmit) && <DropdownMenuSeparator />}
                 <DropdownMenuItem variant="destructive" disabled={locked} onSelect={onDelete}>
                   <Trash2Icon />
                   Delete draft
