@@ -6,7 +6,7 @@ import * as Atom from "effect/reactivity/Atom";
 import { ArrowLeftIcon } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { PdfView, usePdf } from "@/components/pdf/document-view";
-import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
+import { PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { companySettingsAtom, invoiceAtom } from "@/rpc/invoices";
@@ -146,19 +146,13 @@ export function InvoicesPrint({
       </PrintShell>
     );
   }
-  if (loaded.length < results.length) {
-    return (
-      <PrintShell title={title} back={back}>
-        {before}
-        <DocumentSkeleton />
-      </PrintShell>
-    );
-  }
+  // Still loading is the same view with no PDF yet, not a page of its own: swapping one for the
+  // other would rebuild `before` and lose what was typed in it.
   const drafts = loaded.filter((i) => i.status === "pending").length;
   return (
     <PdfView
       pdf={pdf}
-      fileName={invoicesTitle(loaded)}
+      fileName={loaded.length < results.length ? title : invoicesTitle(loaded)}
       frameTitle={single !== null ? `${title} PDF` : "Invoices PDF"}
       title={title}
       back={back}
