@@ -1,6 +1,20 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { CustomerCode, InvoiceableOrder, IsoDate, ReferenceCode } from "@rl-one/domain";
-import { roundLinePrice } from "@rl-one/domain";
+import type {
+  CustomerCode,
+  InvoiceableOrder,
+  IsoDate,
+  PieceMeasures,
+  PriceUnit,
+  ReferenceCode,
+} from "@rl-one/domain";
+import {
+  isPieceUnit,
+  linePriceFrom,
+  NO_MEASURES,
+  pieceUnitFor,
+  priceUnitOf,
+  unpriceable,
+} from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -104,6 +118,8 @@ interface LineValues {
   priceUnitCode: string;
   taxCode: string;
   costPrice: number | undefined;
+  /** What one of the part comes to, for a price typed per MSF, ft², pound or pallet. */
+  measures: PieceMeasures;
   /** The part has no cost of its own, so one must be typed ('ENTER COST PRICE'). */
   costRequired: boolean;
   /**
@@ -188,6 +204,7 @@ const blankLine = (): LineValues => ({
   priceUnitCode: "EAC",
   taxCode: DEFAULT_TAX,
   costPrice: undefined,
+  measures: NO_MEASURES,
   costRequired: false,
 });
 
@@ -200,28 +217,52 @@ const priceSourceLabel: Record<Exclude<PriceSource, null>, string> = {
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
-/** Quantity one price covers (THO = 1000); 0 is a lot price for the whole line. */
-const perValue = (units: ReadonlyArray<ReferenceCode>, code: string) => {
-  const per = units.find((u) => u.code === code)?.attributes.perValue;
-  return typeof per === "number" ? per : 1;
+/** A unit by its code; one that has not loaded counts as each. */
+const unitOf = (units: ReadonlyArray<ReferenceCode>, code: string): PriceUnit => {
+  const row = units.find((u) => u.code === code);
+  return row ? priceUnitOf(row) : { code };
 };
+
+/** The line's price as the server saves it: to 3 decimals, per a number of pieces. */
+const savedPrice = (units: ReadonlyArray<ReferenceCode>, line: LineValues) =>
+  line.price === undefined || Number.isNaN(line.price)
+    ? null
+    : linePriceFrom(line.price, unitOf(units, line.priceUnitCode), line.measures);
 
 /** A line's goods value, priced the way the server prices it. */
 const lineGoods = (units: ReadonlyArray<ReferenceCode>, line: LineValues) => {
-  if (line.price === undefined || Number.isNaN(line.price)) return 0;
-  const per = perValue(units, line.priceUnitCode);
-  // Prices are entered to 3 decimals.
-  const price = roundLinePrice(line.price);
-  if (per === 0) return round2(price);
-  return round2(((line.quantity ?? 0) / per) * price);
+  const saved = savedPrice(units, line);
+  if (saved === null) return 0;
+  // A converted price is per 1,000, which the list has like any other unit.
+  const per =
+    unitOf(units, saved.priceUnitCode).perValue ?? (saved.priceUnitCode === "THO" ? 1000 : 1);
+  if (per === 0) return round2(saved.price);
+  return round2(((line.quantity ?? 0) / per) * saved.price);
 };
+
+/**
+ * The units a line can be priced in: those that count pieces, and those its part has a size,
+ * weight or pallet quantity for.
+ */
+const lineUnits = (
+  options: ReadonlyArray<UnitOption>,
+  units: ReadonlyArray<ReferenceCode>,
+  measures: PieceMeasures,
+  current: string,
+) =>
+  options.filter(
+    (u) => u.code === current || linePriceFrom(1, unitOf(units, u.code), measures) !== null,
+  );
 
 /** A code with no rate set adds no tax to the preview; the dialog warns about it instead. */
 const taxRate = (taxCodes: ReadonlyArray<ReferenceCode>, code: string | null) =>
   taxCodeRate(taxCodes, code) ?? 0;
 
 /** What stops the invoice being created, checked when it is submitted. */
-const checkInvoice = (value: ManualInvoiceValues): string | null => {
+const checkInvoice = (
+  value: ManualInvoiceValues,
+  units: ReadonlyArray<ReferenceCode>,
+): string | null => {
   if (value.customerCode === "") return "Choose the customer to invoice.";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value.invoiceDate)) return "Pick the invoice date.";
   if (value.customerPo.trim().length > 60) return "The customer PO is 60 characters at most.";
@@ -238,6 +279,8 @@ const checkInvoice = (value: ManualInvoiceValues): string | null => {
     const orderPriced = fromOrder(line) && line.price === undefined;
     if (!orderPriced && (line.price === undefined || Number.isNaN(line.price) || line.price < 0))
       return `Line ${i + 1} needs a price (0 or more).`;
+    if (line.price !== undefined && savedPrice(units, line) === null)
+      return `Line ${i + 1}: ${unpriceable(unitOf(units, line.priceUnitCode), line.partId > 0 ? "the item" : null)}.`;
     if (line.costPrice !== undefined && (Number.isNaN(line.costPrice) || line.costPrice < 0))
       return `Line ${i + 1}: the cost price must be 0 or more.`;
     if (line.costRequired && line.costPrice === undefined)
@@ -306,10 +349,11 @@ function ManualInvoiceBody({
 }) {
   const create = useAtomSet(createManualInvoiceMutation, { mode: "promiseExit" });
   const [error, setError] = useState<string | null>(null);
+  const units = AsyncResult.getOrElse(useAtomValue(priceUnitsAtom), () => []);
 
   const form = useManualInvoiceForm(async (value) => {
     setError(null);
-    const problem = checkInvoice(value);
+    const problem = checkInvoice(value, units);
     if (problem) {
       setError(problem);
       return;
@@ -858,6 +902,7 @@ function Lines({
       form.setFieldValue(`lines[${i}].priceSource`, d.priceSource);
       form.setFieldValue(`lines[${i}].priceUnitCode`, d.priceUnitCode);
     }
+    form.setFieldValue(`lines[${i}].measures`, d.measures);
     form.setFieldValue(`lines[${i}].costRequired`, d.costPrice === null);
     if (current.costPrice === undefined && d.costPrice !== null)
       form.setFieldValue(`lines[${i}].costPrice`, d.costPrice);
@@ -878,6 +923,7 @@ function Lines({
       description: "",
       priceSource: null,
       costPrice: undefined,
+      measures: NO_MEASURES,
       costRequired: false,
       incomeAccount: "",
     };
@@ -894,13 +940,17 @@ function Lines({
     }
     const a = charge.attributes;
     const price = typeof a.price === "number" ? a.price : undefined;
+    // A charge's quantity is in its own unit (3 pallets at $45), so it is priced each.
+    const unit = unitOf(units, typeof a.priceUnit === "string" ? a.priceUnit : "EAC");
     form.setFieldValue(`lines[${i}]`, {
       ...line,
       chargeType: charge.code,
       description: charge.description,
       price,
       priceSource: price === undefined ? null : "charge",
-      priceUnitCode: typeof a.priceUnit === "string" ? a.priceUnit : "EAC",
+      priceUnitCode: isPieceUnit(unit)
+        ? unit.code
+        : (pieceUnitFor(unit.perValue ?? 1) ?? unit.code),
       taxCode: typeof a.taxCode === "string" ? a.taxCode : DEFAULT_TAX,
       incomeAccount: typeof a.incomeAccount === "string" ? a.incomeAccount : "",
     });
@@ -1078,15 +1128,36 @@ function Lines({
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
-                                {unitOptions.map((u) => (
-                                  <SelectItem key={u.code} value={u.code}>
-                                    {u.description || u.code}
-                                  </SelectItem>
-                                ))}
+                                <form.Subscribe
+                                  selector={(s) => s.values.lines[i]?.measures ?? NO_MEASURES}
+                                >
+                                  {(measures) =>
+                                    lineUnits(unitOptions, units, measures, field.state.value).map(
+                                      (u) => (
+                                        <SelectItem key={u.code} value={u.code}>
+                                          {u.description || u.code}
+                                        </SelectItem>
+                                      ),
+                                    )
+                                  }
+                                </form.Subscribe>
                               </SelectContent>
                             </Select>
                           )}
                         </form.Field>
+                        <form.Subscribe selector={(s) => s.values.lines[i]}>
+                          {(line) => {
+                            const saved = line ? savedPrice(units, line) : null;
+                            return saved !== null && saved.priceUnitCode !== line?.priceUnitCode ? (
+                              <div
+                                className="text-muted-foreground mt-0.5 text-[11px]"
+                                data-testid={`saved-price-${i}`}
+                              >
+                                {formatMoney(saved.price)} per 1,000
+                              </div>
+                            ) : null;
+                          }}
+                        </form.Subscribe>
                       </td>
                       <td>
                         <form.Field name={`lines[${i}].taxCode`}>

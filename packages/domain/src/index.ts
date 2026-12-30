@@ -53,6 +53,7 @@ export * from "./Permissions.ts";
 export * from "./PoItemCode.ts";
 export * from "./PortalRequest.ts";
 export * from "./PriceChange.ts";
+export * from "./PriceUnit.ts";
 export * from "./Production.ts";
 export * from "./ProductionPlan.ts";
 export * from "./ProductionReport.ts";

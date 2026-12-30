@@ -82,6 +82,7 @@ import { nextDueOn } from "./deliveries.ts";
 import { cancelBoughtInLines, linkedPurchaseLines } from "./linkedPurchases.ts";
 import { OrderLineAmendments, repriceNote } from "./OrderLineAmendments.ts";
 import { type LinePricing, manualPrice, OrderPricing } from "./OrderPricing.ts";
+import { asPieceUnit, typedLinePrice } from "./priceUnits.ts";
 
 /**
  * Value of a sales order line `l`: the same `priced_value` rule the invoice uses, so a lot
@@ -1157,11 +1158,25 @@ export class SalesOrderRepo extends Context.Service<
 
         // Priced as the spec's break and the customer's bands stood on the order date.
         const asOf = yield* orderDateOf(orderNo);
-        const priceUnitCode = input.priceUnitCode ?? spec.priceUnitCode;
+        // A typed price per area, weight or pallet becomes one per 1,000 pieces.
+        const givenUnit = input.priceUnitCode ?? spec.priceUnitCode;
+        const pieceUnit = yield* asPieceUnit(sql, givenUnit);
+        const converted =
+          chosen === undefined && input.price !== undefined && pieceUnit !== givenUnit
+            ? yield* typedLinePrice(sql, {
+                price: input.price,
+                priceUnitCode: givenUnit,
+                partId,
+                partNo: specKey,
+                where: "Price",
+              })
+            : null;
+        const priceUnitCode = converted?.priceUnitCode ?? pieceUnit;
+        const typedPrice = converted?.price ?? input.price;
         const priced =
           chosen?.pricing ??
-          (input.price !== undefined
-            ? manualPrice(input.price)
+          (typedPrice !== undefined
+            ? manualPrice(typedPrice)
             : yield* pricing.price({
                 specVersionId: spec.specVersionId,
                 customerCode: customer.code,

@@ -5,6 +5,7 @@
 import { businessDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { asPieceUnit } from "../sales/priceUnits.ts";
 import { deliveryAddressId, ensureCustomer } from "./accounts.ts";
 import {
   int,
@@ -215,8 +216,12 @@ const importOrder = (
       const quantity = num(l.quantity);
       const despatched = num(l.despatched_qty);
       const boughtIn = text(l.routing).toUpperCase() === "BOUGHT IN";
-      const unit =
-        (yield* ensureCode(run, "unit", text(l.unit) || unitForPer(l.price_per) || "EAC")) ?? "EAC";
+      // OrderlineBOX values a line as quantity / per x price whatever the unit measures, so a
+      // line per MSF is one per 1,000 pieces here.
+      const unit = yield* asPieceUnit(
+        run.sql,
+        (yield* ensureCode(run, "unit", text(l.unit) || unitForPer(l.price_per) || "EAC")) ?? "EAC",
+      );
       const columns = {
         part_id: partId,
         description: text(l.description),

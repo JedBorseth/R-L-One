@@ -29,6 +29,11 @@ The invoice → **Amend**. Shown on an **Issued** invoice or manual invoice. Nee
 
 - A new quantity, price or per works the line's goods and tax out again, and a new tax code its tax;
   a PO or cost alone leaves the billed values as they were. Totals follow.
+- Prices are kept to 3 decimals. A price per ft², per 1000 ft² (MSF), per pound or per pallet is
+  saved as the price per 1,000 pieces it comes to, from the item's blank size, weight or quantity
+  per pallet, so the line then reads per 1,000 (THO). It is refused when the item doesn't have
+  that figure, and is not offered on a line without an item. Changing only **Per** keeps the
+  number in **Price** and reads it per the new unit.
 - A new quantity changes only what is billed. The BOL, the order and stock stay as they were. If
   goods came back, [record a return](record-a-customer-return.md) instead. 0 bills nothing for
   the line.

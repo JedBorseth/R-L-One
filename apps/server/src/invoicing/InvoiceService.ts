@@ -30,6 +30,7 @@ import { bindCreditOverrides, claimCreditOverride } from "../finance/CreditOverr
 import { assignPeriods, periodLabel } from "../finance/periods.ts";
 import { accountCurrency, amountIn, orderCurrency, type SaleCurrency } from "../sales/currency.ts";
 import { OrderPricing } from "../sales/OrderPricing.ts";
+import { asPieceUnit, partMeasures, typedLinePrice } from "../sales/priceUnits.ts";
 import { BILLED_AHEAD_LEFT, LEFT_TO_INVOICE } from "../shared/BilledAhead.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { isHouseAccount } from "../shared/houseAccount.ts";
@@ -138,6 +139,7 @@ const LinkedOrderLine = Schema.Struct({
   orderNo: Schema.Int,
   lineNo: Schema.Int,
   partId: Schema.Int,
+  partNo: Schema.String,
   description: Schema.String,
   price: Schema.Number,
   priceUnitCode: Schema.String,
@@ -494,6 +496,7 @@ export class InvoiceService extends Context.Service<
           currencyCode: currency.code,
           priceSource: priced?.source ?? null,
           priceUnitCode,
+          measures: yield* partMeasures(sql, part.id),
           costPrice: yield* partCost(part, quantity),
         };
         return defaults;
@@ -663,7 +666,7 @@ export class InvoiceService extends Context.Service<
               ? []
               : yield* sql`
                   SELECT l.id, l.order_no AS "orderNo", l.line_no AS "lineNo",
-                         l.part_id AS "partId",
+                         l.part_id AS "partId", p.part_no AS "partNo",
                          coalesce(nullif(l.description, ''), p.description) AS description,
                          l.price::float8 AS price, l.price_unit_code AS "priceUnitCode",
                          l.cost_price::float8 AS "costPrice", l.order_type AS "orderType",
@@ -705,6 +708,17 @@ export class InvoiceService extends Context.Service<
             yield* references.check(`lines[${index}].taxCode`, "tax_code", line.taxCode);
             let description = line.description.trim();
             let price = newPrice(line.price) ?? undefined;
+            // The line's own price, kept per a number of pieces (`typedLinePrice`).
+            const typed = (code: string, partId: number | null, partNo: string | null) =>
+              line.price === undefined
+                ? Effect.succeed(null)
+                : typedLinePrice(sql, {
+                    price: line.price,
+                    priceUnitCode: code,
+                    partId,
+                    partNo,
+                    where: `Line ${index + 1}`,
+                  });
             let priceUnitCode = line.priceUnitCode ?? "EAC";
             let costPrice = line.costPrice ?? 0;
             if (
@@ -740,7 +754,13 @@ export class InvoiceService extends Context.Service<
                 charge.attributes.price == null
                   ? charge.attributes.price
                   : amountIn(charge.attributes.price, currency);
-              priceUnitCode = line.priceUnitCode ?? charge.attributes.priceUnit ?? "EAC";
+              // A charge's quantity is in its own unit (3 pallets at $45), so priced each it
+              // comes to the same.
+              const ownUnit = charge.attributes.priceUnit ?? "EAC";
+              priceUnitCode =
+                line.priceUnitCode === undefined || line.priceUnitCode === ownUnit
+                  ? yield* asPieceUnit(sql, ownUnit)
+                  : line.priceUnitCode;
               lineTaxCode ??= charge.attributes.taxCode;
               incomeAccount ??= charge.attributes.incomeAccount;
               yield* references.checkAll([
@@ -829,6 +849,12 @@ export class InvoiceService extends Context.Service<
                 });
               }
               const taxCode = lineTaxCode ?? defaultTaxCode;
+              // Without a price of its own the line takes the order's, with the order's unit.
+              const own = yield* typed(
+                line.priceUnitCode ?? orderLine.priceUnitCode,
+                orderLine.partId,
+                orderLine.partNo,
+              );
               ahead.push({ index, line: orderLine, quantity: line.quantity });
               lines.push({
                 description: description === "" ? orderLine.description : description,
@@ -838,8 +864,8 @@ export class InvoiceService extends Context.Service<
                 customerPo: orderLine.customerPo,
                 billsAhead: true,
                 quantity: line.quantity,
-                price: newPrice(line.price) ?? orderLine.price,
-                priceUnitCode: line.priceUnitCode ?? orderLine.priceUnitCode,
+                price: own?.price ?? orderLine.price,
+                priceUnitCode: own?.priceUnitCode ?? orderLine.priceUnitCode,
                 taxCode,
                 taxRatePct: yield* store.taxRate(taxCode),
                 costPrice: line.costPrice ?? orderLine.costPrice,
@@ -867,6 +893,8 @@ export class InvoiceService extends Context.Service<
                   ...(line.pallets !== undefined ? { pallets: line.pallets } : {}),
                 });
               }
+              const givenUnit = line.priceUnitCode ?? part.priceUnitCode;
+              const own = yield* typed(givenUnit, part.id, part.partNo);
               const defaults = yield* defaultsFor(
                 part,
                 customer.code,
@@ -874,11 +902,11 @@ export class InvoiceService extends Context.Service<
                 input.invoiceDate,
                 input.deliveryAddressId ?? null,
                 currency,
-                line.priceUnitCode ?? part.priceUnitCode,
+                yield* asPieceUnit(sql, givenUnit),
               );
               if (description === "") description = defaults.description;
-              price = newPrice(line.price) ?? defaults.price ?? undefined;
-              priceUnitCode = line.priceUnitCode ?? defaults.priceUnitCode;
+              price = own?.price ?? defaults.price ?? undefined;
+              priceUnitCode = own?.priceUnitCode ?? defaults.priceUnitCode;
               const cost = line.costPrice ?? defaults.costPrice;
               if (cost === null) {
                 return yield* new ValidationFailed({
@@ -899,6 +927,16 @@ export class InvoiceService extends Context.Service<
             }
             if (price === undefined) {
               return yield* new ValidationFailed({ message: `Line ${index + 1} needs a price` });
+            }
+            // Without a part nobody knows what one piece comes to: a unit that needs it is refused.
+            if (line.partId === undefined) {
+              yield* typedLinePrice(sql, {
+                price,
+                priceUnitCode,
+                partId: null,
+                partNo: null,
+                where: `Line ${index + 1}`,
+              });
             }
             const taxCode = lineTaxCode ?? defaultTaxCode;
             lines.push({
@@ -1123,6 +1161,9 @@ export class InvoiceService extends Context.Service<
                 }
                 if (request.price !== undefined) {
                   // A price credit: `quantity` at its own price, up to the value left.
+                  // To 3 decimals like any typed price; the line's own price stays as billed.
+                  const creditPrice =
+                    request.price === line.price ? line.price : roundLinePrice(request.price);
                   if (quantity > cents(line.quantity)) {
                     return yield* new ValidationFailed({
                       message: `Line ${line.lineNo}: ${request.quantity} is more than the ${line.quantity} invoiced`,
@@ -1130,7 +1171,7 @@ export class InvoiceService extends Context.Service<
                   }
                   const [priced] = yield* sql`
                     SELECT round(priced_value(${request.quantity}::numeric,
-                                              ${request.price}::numeric,
+                                              ${creditPrice}::numeric,
                                               ${line.priceUnitCode}), 2)::float8 AS goods
                   `.pipe(Effect.flatMap(decodeGoods), Effect.orDie);
                   const goods = cents(priced!.goods);
@@ -1153,7 +1194,7 @@ export class InvoiceService extends Context.Service<
                     partId: line.partId,
                     description: line.description,
                     quantity: request.quantity,
-                    price: request.price,
+                    price: creditPrice,
                     priceUnitCode: line.priceUnitCode,
                     taxCode: line.taxCode,
                     taxRatePct: line.taxRatePct,

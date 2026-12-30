@@ -18,7 +18,7 @@ import {
 import { dataTableFeatures } from "@/components/data-table/features";
 import { OneLine } from "@/components/one-line";
 import { Checkbox } from "@/components/ui/checkbox";
-import { formatDate, formatInteger, formatMoney } from "@/lib/format";
+import { formatDate, formatInteger, formatMoney, formatMoneyIn } from "@/lib/format";
 import {
   InvoiceStatusBadge,
   InvoiceTypeBadge,
@@ -331,10 +331,24 @@ export function useInvoiceTable(
 export const asDataTable = (table: InvoiceTable) =>
   table as unknown as DataTableInstance<InvoiceSummary>;
 
-/** The signed total of a batch; a dash when any total is hidden from the user. */
-export const formatBatchValue = (rows: ReadonlyArray<InvoiceSummary>) =>
-  formatMoney(
-    rows.some((r) => r.total === null)
-      ? null
-      : rows.reduce((sum, r) => sum + (r.type === "credit_note" ? -1 : 1) * (r.total ?? 0), 0),
-  );
+/**
+ * The signed total of a batch, one for each currency in it ("$500.00 + $200.00 USD"): dollars
+ * of two currencies never add up. A dash when any total is hidden from the user.
+ */
+export const formatBatchValue = (
+  rows: ReadonlyArray<Pick<InvoiceSummary, "type" | "total" | "currencyCode">>,
+) => {
+  if (rows.some((r) => r.total === null)) return formatMoney(null);
+  const totals = new Map<string, number>();
+  for (const r of rows) {
+    const signed = (r.type === "credit_note" ? -1 : 1) * (r.total ?? 0);
+    totals.set(r.currencyCode, (totals.get(r.currencyCode) ?? 0) + signed);
+  }
+  if (totals.size === 0) return formatMoney(0);
+  // Canadian dollars first, then by code.
+  const order = (code: string) => (code === "CAD" ? "" : code);
+  return [...totals]
+    .sort(([a], [b]) => order(a).localeCompare(order(b)))
+    .map(([code, total]) => formatMoneyIn(total, code))
+    .join(" + ");
+};

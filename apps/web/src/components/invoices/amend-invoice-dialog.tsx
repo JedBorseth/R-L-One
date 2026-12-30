@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { InvoiceDetail, IsoDate } from "@rl-one/domain";
+import { isPieceUnit, measureOf, priceUnitOf } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Loader2Icon } from "lucide-react";
@@ -75,7 +76,8 @@ export function AmendInvoiceDialog({
           <DialogDescription>
             Issued and not yet posted. Every change is recorded with your reason; goods, tax and the
             total are worked out again. A new quantity changes what is billed, not the BOL or stock.
-            The customer already has the issued copy, so send them the amended one.
+            A price per 1,000 ft², pound or pallet is saved as a price per 1,000 pieces. The
+            customer already has the issued copy, so send them the amended one.
           </DialogDescription>
         </DialogHeader>
         {open && <AmendForm invoice={invoice} onDone={() => onOpenChange(false)} />}
@@ -131,6 +133,20 @@ function AmendForm({
       invoiceDate !== invoice.invoiceDate ||
       JSON.stringify(lines) !== JSON.stringify(opened),
   );
+
+  /**
+   * The units a line's price can be typed in: those that count pieces, and for an item also per
+   * area, weight or pallet, which the server saves as a price per 1,000.
+   */
+  const unitsFor = (line: InvoiceDetail["lines"][number]) =>
+    units.filter((row) => {
+      const unit = priceUnitOf(row);
+      return (
+        row.code === line.priceUnitCode ||
+        isPieceUnit(unit) ||
+        (line.partId !== null && measureOf(unit) !== null)
+      );
+    });
 
   const submit = async () => {
     setError(null);
@@ -324,7 +340,7 @@ function AmendForm({
                           {!units.some((u) => u.code === line.priceUnitCode) && (
                             <SelectItem value={line.priceUnitCode}>{line.priceUnitCode}</SelectItem>
                           )}
-                          {units.map((u) => (
+                          {unitsFor(line).map((u) => (
                             <SelectItem key={u.code} value={u.code}>
                               {u.code}
                             </SelectItem>

@@ -4,6 +4,8 @@ import {
   type DieCutType,
   dieCutTypeLabel,
   dieFromPressSheet,
+  isPieceUnit,
+  priceUnitOf,
   type SpecBoughtInType,
   type SpecClosure,
   type SpecDetail,
@@ -839,7 +841,10 @@ function SpecDesignFields({
                 {(f) => (
                   <f.SelectField
                     label="Selling price unit"
-                    options={codeOptions(units, spec.priceUnitCode)}
+                    options={codeOptions(
+                      units.filter((u) => isPieceUnit(priceUnitOf(u))),
+                      spec.priceUnitCode,
+                    )}
                   />
                 )}
               </form.AppField>

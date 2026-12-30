@@ -104,8 +104,19 @@ repeat is charged what was typed: $87.65 per 1,000 is 0.08765 a piece, $1,000.00
 priced per 1,000 or a lot, and save a band nobody typed over as it was. The migration comment on
 `spec_qty_breaks.price_each` ("per price unit") predates this and is wrong.
 
+A line's quantity is in pieces, so an item, an order line and an invoice line are only kept
+**each, per hundred, per 1,000 or as a lot**. An item can't be set to any other unit. A price typed
+per area (MSF, ft²), weight or pallet on a manual invoice, an invoice amendment, or with
+`createOrderFromSpec` is saved as the price per 1,000 pieces it comes to, from
+the item's blank area, its weight (blank area x the board's lb per MSF) or its quantity per pallet;
+a stock sheet's from its size. $50 per MSF of a 32 ft² sheet is $1,600.00 per 1,000. When the size,
+weight or pallet quantity is not on file, or the line has no item, the unit is refused rather than
+billed as pieces. A charge item's quantity is in its own unit (3 pallets at $45), so it is kept
+each. `packages/domain/src/PriceUnit.ts`, `apps/server/src/sales/priceUnits.ts`; migration
+`20270210033121_piece_price_units.sql` moved older rows to the piece unit they were valued at.
+
 Prices are entered and worked out **to 3 decimals** (`roundLinePrice`; a lot price to the cent), on
-orders, amendments and manual invoices. A price each shows all 3 ($1.500), a price per 1,000 or a lot
+orders, amendments, manual invoices, amended invoices and price credits. A price each shows all 3 ($1.500), a price per 1,000 or a lot
 dollars and cents. An order made from a quote whose price has a fourth decimal (a minimum order, an
 old letter's price) is the exception: it is billed at the price quoted, and shows it in full, on the
 order and its invoice, so the line multiplies out. A later order of the item is at 3 decimals.

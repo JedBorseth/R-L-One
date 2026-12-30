@@ -6,6 +6,7 @@ import { itemNumber } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
+import { asPieceUnit } from "../sales/priceUnits.ts";
 import { ensureCustomer } from "./accounts.ts";
 import {
   blankLayout,
@@ -309,7 +310,10 @@ const versionColumns = (run: Run, r: SpecRecord) =>
       shrink_wrap: s.shrinkwrap === true,
       shroud: cover ?? "none",
       bought_in: s.bought_in === true,
-      price_unit_code: (yield* ensureCode(run, "unit", text(s.price_unit) || "EAC")) ?? "EAC",
+      price_unit_code: yield* asPieceUnit(
+        run.sql,
+        (yield* ensureCode(run, "unit", text(s.price_unit) || "EAC")) ?? "EAC",
+      ),
       job_notes: text(notes?.job_notes),
       special_requirements: text(notes?.special_requirements),
       external_notes: [text(notes?.external_charges_notes), text(notes?.external_requirements)]
