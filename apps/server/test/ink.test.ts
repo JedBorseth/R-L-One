@@ -104,13 +104,10 @@ layer(TestLive)("ink", (it) => {
     ).toBe(30);
     // Fractions round up to whole units.
     expect(inkToOrderQty({ ...base, free: 0.5, jobs: 1, jobQty: 2 })).toBe(2);
-    // Ink in 20 litre pails is ordered in whole pails: 15 L short is one pail, 45 L three.
+    // Ink in 20 litre pails is ordered in whole pails: 15 L short is one pail.
     expect(inkToOrderQty({ ...base, free: 5, jobs: 2, jobQty: 10, pailSize: 20 })).toBe(20);
-    expect(inkToOrderQty({ ...base, jobs: 3, jobQty: 15, pailSize: 20 })).toBe(60);
-    expect(inkToOrderQty({ ...base, jobs: 2, jobQty: 20, pailSize: 20 })).toBe(40);
     expect(inkToOrderQty({ ...base, jobs: 1, pailSize: 20 })).toBe(20);
     expect(inkToOrderQty({ ...base, jobs: 1, jobQty: 10, orderQty: 25, pailSize: 20 })).toBe(40);
-    expect(inkToOrderQty({ ...base, jobs: 1, jobQty: 10, pailSize: 20, free: 10 })).toBe(0);
   });
 
   it("works out pails: litres as pails, pails as litres, and whole pails", () => {

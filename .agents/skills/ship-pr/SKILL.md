@@ -74,11 +74,11 @@ here costs seconds. In a fresh worktree run `pnpm install` first (without it not
   the workspace-wide commands (the machine is short of memory), that is not leave to skip the
   check: run it one package at a time, `pnpm --filter @rl-one/web typecheck`, then the next.
   Never push without it.
-- Server, domain, web app, or migrations changed: `pnpm test`. It needs the local database
-  (`pnpm db:up` and `pnpm db:migrate`; `db:up` reuses the shared server if it is running and
-  `db:migrate` creates this checkout's own database on it). If `db:migrate` refuses, run
-  `pnpm db:reset`. If neither Docker nor Podman can start the server, say so and leave the
-  tests to CI. Never start a Postgres of your own.
+- Server, domain, web app, or migrations changed: `pnpm test`. It needs the local Postgres
+  server (`pnpm db:up`, which reuses the shared server if it is running). Each run makes a new,
+  empty database of its own from this checkout's migrations and drops it at the end, so there
+  is nothing to migrate or reset first. If neither Docker nor Podman can start the server, say
+  so and leave the tests to CI. Never start a Postgres of your own.
 - `pnpm test` and `pnpm typecheck` run **every package, even after one fails**, and exit
   non-zero if any did. Read the result of each package, not only the last lines: a failure
   that is not yours in one package says nothing about the others, and a failure of yours may

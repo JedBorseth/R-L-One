@@ -66,9 +66,6 @@ layer(testLayer(StockHandlers))("warehouse use", (it) => {
         expect(m).toMatchObject({ reference: "Warehouse use", reasonText: "Packing" });
         expect(m.createdByName).not.toBeNull();
       }
-      // Kept apart from count corrections.
-      const adjustments = yield* client.listStockMovements({ partId, type: "adjustment" });
-      expect(adjustments.every((m) => m.quantityDelta > 0)).toBe(true);
 
       // Never more than the free stock, and never from a job's pallet.
       const tooMuch = yield* client.recordWarehouseUse({ partId, quantity: 41 }).pipe(Effect.flip);

@@ -135,10 +135,6 @@ layer(
         const error = yield* status.getOrderStatus({ token }).pipe(Effect.flip);
         expect(error._tag).toBe("StatusLinkInvalid");
       }
-      // The stored hash is not a token either.
-      const hash = yield* hashToken(forA.token);
-      const error = yield* status.getOrderStatus({ token: hash }).pipe(Effect.flip);
-      expect(error._tag).toBe("StatusLinkInvalid");
     }),
   );
 

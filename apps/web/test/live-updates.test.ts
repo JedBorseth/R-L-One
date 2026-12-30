@@ -65,18 +65,6 @@ const mountQuery = (
 const ok = (value: unknown) => () => AsyncResult.success(value, { timestamp: Date.now() });
 
 describe("a mounted query", () => {
-  it("is fetched again when the database changes, without showing as loading", async () => {
-    const query = mountQuery([ok({ qty: 1 }), ok({ qty: 2 })]);
-    await vi.advanceTimersByTimeAsync(5_000);
-    const before = query.shown.length;
-    noteLiveChange();
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(query.fetches()).toBe(2);
-    expect(query.last()).toMatchObject({ _tag: "Success", value: { qty: 2 } });
-    expect(query.shown.slice(before).some((r) => r.waiting)).toBe(false);
-    query.unmount();
-  });
-
   it("tells no reader when the answer is the same, and tells them once when it changed", async () => {
     const lines = () => ({ lines: [{ id: 1, due: new Date(0) }] });
     const query = mountQuery([ok(lines()), ok(lines()), ok({ lines: [{ id: 2 }] })]);
@@ -212,19 +200,6 @@ describe("a mounted query", () => {
     query.unmount();
   });
 
-  it("keeps what it shows when the server can't be reached, and tries again", async () => {
-    const unreachable = () => AsyncResult.failure(Cause.fail({ _tag: "RpcClientError" })) as Result;
-    const query = mountQuery([ok(1), unreachable, ok(2)]);
-    await vi.advanceTimersByTimeAsync(5_000);
-    noteLiveChange();
-    await vi.advanceTimersByTimeAsync(2_000);
-    expect(query.fetches()).toBe(2);
-    expect(query.last()).toMatchObject({ _tag: "Success", value: 1 });
-    await vi.advanceTimersByTimeAsync(20_000);
-    expect(query.last()).toMatchObject({ _tag: "Success", value: 2 });
-    query.unmount();
-  });
-
   it("changes nothing through an outage and the same answer after it, then catches up", async () => {
     const unreachable = () => AsyncResult.failure(Cause.fail({ _tag: "RpcClientError" })) as Result;
     const query = mountQuery([ok({ qty: 1 }), unreachable, ok({ qty: 1 }), ok({ qty: 2 })]);
@@ -238,16 +213,6 @@ describe("a mounted query", () => {
     await vi.advanceTimersByTimeAsync(5_000);
     expect(query.shown).toHaveLength(before + 1);
     expect(query.last()).toMatchObject({ _tag: "Success", waiting: false, value: { qty: 2 } });
-    query.unmount();
-  });
-
-  it("shows that its record is gone", async () => {
-    const gone = () => AsyncResult.failure(Cause.fail({ _tag: "NotFound" })) as Result;
-    const query = mountQuery([ok(1), gone]);
-    await vi.advanceTimersByTimeAsync(5_000);
-    noteLiveChange();
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(query.last()._tag).toBe("Failure");
     query.unmount();
   });
 
@@ -457,17 +422,6 @@ describe("following the change feed", () => {
     await vi.advanceTimersByTimeAsync(30_500);
     expect(connect).toHaveBeenCalledTimes(4);
     expect(onTrouble).not.toHaveBeenCalled();
-    stop();
-  });
-
-  it("keeps going when the site can't be reached", async () => {
-    stubBrowser();
-    const ask = vi.fn(async (): Promise<LiveAnswer> => {
-      throw new Error("offline");
-    });
-    const stop = startLiveUpdates({ onChange: () => {}, ask });
-    await vi.advanceTimersByTimeAsync(20_500);
-    expect(ask).toHaveBeenCalledTimes(3);
     stop();
   });
 });

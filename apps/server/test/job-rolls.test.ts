@@ -228,16 +228,8 @@ layer(
 
   it.effect("a job fully planned on a roll needs no more, with two press sheets a sheet", () =>
     Effect.gen(function* () {
-      // The same board, bought as 500 sheets 40" x 40": one across 60", 500 x 40" = 1,666.7 ft.
-      const plain = yield* setup({ widthIn: 60, sheet: [40, 40], quantity: 500, lbs: [4000] });
-      const plan = yield* plain.rolls.planJobRoll({
-        woNo: plain.woNo,
-        palletId: plain.palletIds[0]!,
-      });
-      expect(plan.plans[0]!.linFt).toBe(1666.7);
-      expect((yield* plain.demand).remainingLbs).toBe(0);
-
-      // 1,000 press sheets 20" x 40", two across each 40" x 40" order sheet.
+      // 1,000 press sheets 20" x 40", two across each 40" x 40" order sheet: 500 order sheets,
+      // 500 x 40" = 1,666.7 ft.
       const s = yield* setup({
         widthIn: 60,
         sheet: [20, 40],

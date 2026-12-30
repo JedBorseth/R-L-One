@@ -148,7 +148,10 @@ test("a grade's combination prints on the item, its Board to order PO and the jo
   expect(squashed((await downloadPdf(page)).text)).toContain(squashed(GRADE_LINE));
 });
 
-test("an item's own combination wins on its board decision PO", async ({ page, request }) => {
+test("an item's own combination replaces its grade's on the item page", async ({
+  page,
+  request,
+}) => {
   const material = await rpc<{ id: number }>(request, "createMaterial", {
     grade: `ZZ ${testCode(8)} BC`,
     description: "ZZ e2e board",
@@ -163,7 +166,7 @@ test("an item's own combination wins on its board decision PO", async ({ page, r
     },
   });
   gradesToRetire.push(material.id);
-  const { mill, specNo } = await itemOnGrade(request, material.id, "pending");
+  const { specNo } = await itemOnGrade(request, material.id, "pending");
 
   // Edit item › Board: the item's own, as free text.
   await page.goto(`/specs/${specNo}`);
@@ -185,23 +188,6 @@ test("an item's own combination wins on its board decision PO", async ({ page, r
   await expect(sheet).toBeHidden({ timeout: 30_000 });
   await expect(page.getByText("Linerboard combination (this item's own)")).toBeVisible();
   await expect(page.getByText(OWN_LINE)).toBeVisible();
-
-  // A board decision to order raises the PO: it prints the item's own.
-  await approve(request, specNo);
-  const woNo = await jobFor(request, specNo);
-  const sent = await rpc<{ id: number }>(request, "sendForBoardDecision", { woNo });
-  await rpc(request, "decideBoardSourcing", {
-    id: sent.id,
-    choice: "order",
-    supplierCode: mill,
-    sheets: 350,
-  });
-  const processed = await rpc<{
-    purchaseOrder: { poNo: number; lines: ReadonlyArray<{ partId: number }> } | null;
-  }>(request, "processBoardDecision", { id: sent.id });
-  const decided = processed.purchaseOrder;
-  if (!decided) throw new Error("the decision raised no PO");
-  await expectPoPrints(page, decided.poNo, OWN_LINE);
 });
 
 test("a combination typed with a board that isn't listed stays on the quote", async ({

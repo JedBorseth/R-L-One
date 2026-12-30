@@ -133,6 +133,25 @@ test("only this step: the later step keeps its day", async ({ page, request }) =
   expect(last.plannedOn).toBe(job.secondOn);
 });
 
+test.describe("on a laptop screen", () => {
+  test.use({ viewport: { width: 1600, height: 700 } });
+
+  // The calendar is taller than the room above or below the step. It used to run off the
+  // screen, Save with it, and a button off the screen can't be pressed.
+  test("the calendar scrolls to its buttons where it doesn't fit", async ({ page, request }) => {
+    const job = await twoStepJob(request);
+    await page.goto(`/production/${job.woNo}`);
+    await page
+      .getByRole("table", { name: "Job status" })
+      .getByRole("button", { name: /Planned date for step 10/ })
+      .click();
+    const picker = page.getByRole("dialog");
+    await picker.getByPlaceholder("MM/DD/YY").fill(shownDate(addDays(job.secondOn, 7)));
+    await picker.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(picker.getByRole("alertdialog", { name: "Move later steps?" })).toBeVisible();
+  });
+});
+
 test("staff who can't plan see the date as a link, not a calendar", async ({
   browser,
   request,

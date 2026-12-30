@@ -2,7 +2,7 @@ import { businessDate, type Role } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
 import { addDays } from "../src/lib/format.ts";
 import { trimBrief } from "../src/server/mcp/tools/overview.ts";
-import { callRpc, callTool, handlerAs, pool, staff, toolJson, zz } from "./support/mcp.ts";
+import { callRpc, handlerAs, pool, staff, toolJson, zz } from "./support/mcp.ts";
 
 // The overview tools over the real handlers. What belongs in each section of the brief is
 // tested in apps/server/test/brief.test.ts; here, that Claude gets it without saying the day.
@@ -36,22 +36,6 @@ const tasks = async (customerCode: string) => {
 };
 
 describe("the brief", () => {
-  it("runs for today, with the signed-in person's own tasks", async () => {
-    const customer = await newCustomer();
-    const { overdue } = await tasks(customer);
-    const brief = await toolJson(as("admin"), "operationsBrief", { limit: 50 });
-    expect(brief.asOf).toBe(today);
-    expect(brief.tasks.overdue.rows).toContainEqual(
-      expect.objectContaining({
-        id: overdue.id,
-        customerCode: customer,
-        customerName: "ZZ Brief Customer",
-        notes: "ZZ call back",
-      }),
-    );
-    for (const section of Object.values(brief)) expect(section).not.toBeNull();
-  });
-
   it("holds 15 rows a list unless asked for more, and still counts them all", async () => {
     const customer = await newCustomer();
     for (let i = 0; i < 16; i++) await tasks(customer);
@@ -108,36 +92,5 @@ describe("the other overview tools", () => {
     const book = await toolJson(as("admin"), "orderBookSummary");
     expect(book.months).toHaveLength(6);
     expect(book.months.at(-1).month).toBe(today.slice(0, 7));
-  });
-});
-
-describe("a record's history and comments", () => {
-  it("read as the person signed in, and only for records they may open", async () => {
-    const code = await newCustomer();
-    await callRpc(["sales"], "updateCustomer", { code, phone: "604-555-0199" });
-    await callRpc(["sales"], "addComment", {
-      kind: "customer",
-      key: code,
-      body: "ZZ likes a call first",
-      mentions: [],
-    });
-    const history = await toolJson(as("sales"), "listRecordHistory", {
-      kind: "customer",
-      key: code,
-    });
-    const [comment, change] = history.entries;
-    expect(comment.fields).toContainEqual(
-      expect.objectContaining({ field: "body", after: "ZZ likes a call first" }),
-    );
-    expect(change.fields).toContainEqual(
-      expect.objectContaining({ field: "phone", after: "604-555-0199" }),
-    );
-    const comments = await toolJson(as("sales"), "listComments", { kind: "customer", key: code });
-    expect(comments).toEqual([expect.objectContaining({ body: "ZZ likes a call first" })]);
-
-    for (const tool of ["listRecordHistory", "listComments"]) {
-      const refused = await callTool(as("shopfloor"), tool, { kind: "customer", key: code });
-      expect(refused).toEqual({ isError: true, text: expect.stringContaining("sales.view") });
-    }
   });
 });

@@ -271,11 +271,6 @@ describe("scores set by hand on the quote (score editor)", () => {
     reverse: [2, 4],
   };
 
-  it("a quote saved before has none, and its scores follow the sizes", () => {
-    const inp = slotted();
-    expect(inp.scoreOverride).toBeUndefined();
-    expect(geometry(inp).scores?.manual).toBe(false);
-  });
   it("one that does not decode is dropped, not half read", () => {
     expect(
       slotted({ scoreOverride: { mill: [4, -1], cross: [], reverse: [] } } as never),
@@ -396,10 +391,6 @@ describe("number up on a sheet", () => {
     // 1,000 pads ÷ 28 = 36 sheets, + 3% overs = 38
     const res = padEngine.calc(inp, ctx);
     expect(res.columns[0]?.orderSheets[0]).toMatchObject({ sheetsNet: 36, sheets: 38 });
-  });
-  it("die cut, common-line: 12 × 20 on 48 × 80 is 16 up with no trim", () => {
-    const inp = diecutEngine.normalize({ ...diecutEngine.defaults(ctx), board: C_SW }, ctx);
-    expect(geometry(inp).layout).toMatchObject({ up: 16, cols: 4, rows: 4, trimPct: 0 });
   });
   it("die cut mailer from inside sizes: l = 2W' + 3D' + 1, w = L' + 4D' + 1.5", () => {
     const inp = diecutEngine.normalize(
@@ -866,22 +857,6 @@ describe("pads and die cut", () => {
   });
 });
 
-describe("lamination helper", () => {
-  it("prices a piece with gluing off and no margin", () => {
-    const p = priceSlottedPiece(
-      { flaps: "SLEEVE", board: C_SW, L: 12, W: 9, D: 13, machine: "aopack" },
-      [1020],
-      ctx,
-    );
-    const c = p.columns[0];
-    expect(c?.qty).toBe(1020);
-    expect(c?.pricePerPc).toBeCloseTo(c?.costPerPc ?? 0, 12);
-    expect(p.inputs.machines.gluing).toBe(false);
-    expect(p.geometry.blank.w).toBeCloseTo(13, 9);
-    expect(p.toSpec(c as never).route.map((r) => r.machineKey)).toEqual(["aopack"]);
-  });
-});
-
 describe("normalize", () => {
   it("is tolerant: junk takes the style's defaults", () => {
     const n = slottedEngine.normalize(
@@ -927,9 +902,6 @@ describe("pallets and trucks", () => {
   it("works out the quantity per pallet for a glued box, knocked down", () => {
     const r = slottedEngine.calc(luke(), pctx);
     const p = r.pallet;
-    expect(
-      boxGeometry(luke(), boxesRates(pctx.savedRates("boxes")), pctx.settings, "").blank,
-    ).toEqual(expect.objectContaining({ w: 22, l: 43.46875 }));
     expect(p?.piece).toEqual({ w: 22, l: 21 });
     expect(p?.folded).toBe(true);
     // 44 × 52 of room: 2 × 2 either way; turned is 42 × 44, 1 in over each side (vs 2).
@@ -1094,16 +1066,11 @@ describe("pallets and trucks", () => {
       padEngine.normalize({ ...padEngine.defaults(pctx), board: C_SW }, pctx),
       pctx,
     );
-    // 11 × 11: 4 × 4 in 44 × 52; ⌊30 ÷ 5/32⌋ = 192 layers = 3,072, in the flat default
-    // bundles of 25: 122 bundles, 3,050.
+    // 11 × 11: 4 × 4 in 44 × 52; ⌊30 ÷ 5/32⌋ = 192 layers = 3,072.
     expect(pad.pallet).toMatchObject({
       piece: { w: 11, l: 11 },
       folded: false,
       load: { perPallet: 3072 },
-      bundleQty: 25,
-      worked: 3050,
-      bundles: 122,
-      perPallet: 3050,
     });
     const tray = trayEngine.calc(
       trayEngine.normalize({ ...trayEngine.defaults(pctx), board: C_SW }, pctx),

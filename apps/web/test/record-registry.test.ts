@@ -54,7 +54,12 @@ const isSubPage = (page: string) => /\$\w+[_/.]/.test(page);
 
 const recordPages = readdirSync(routes, { recursive: true, withFileTypes: true })
   .filter((entry) => entry.isFile() && entry.name.endsWith(".tsx"))
-  .map((entry) => relative(routes, join(entry.parentPath, entry.name)).replace(/\.tsx$/, ""))
+  // Forward slashes on every system: Windows' own separators matched no page below.
+  .map((entry) =>
+    relative(routes, join(entry.parentPath, entry.name))
+      .replaceAll("\\", "/")
+      .replace(/\.tsx$/, ""),
+  )
   .filter((page) => /\$\w/.test(page) && !isSubPage(page))
   .sort();
 

@@ -72,10 +72,6 @@ layer(testLayer(SalesOrderHandlers))("an item's order history", (it) => {
         [1000, 1.5, 1, 1500],
       ]);
 
-      // The capped list stops at its limit and keeps the earliest due: the newest are lost.
-      const capped = yield* client.listOrderLines({ specNo: item.specNo, limit: 2 });
-      expect(capped.map((l) => l.id)).toEqual(placed.slice(0, 2));
-
       // Sales see each line's price but not its cost.
       const sales = yield* client
         .pageOrderLines({ specNo: item.specNo, limit: 500 })

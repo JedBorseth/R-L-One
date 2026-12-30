@@ -16,7 +16,8 @@ async function runFromMenu(page: Page, text: string, option: string) {
     "true",
   );
   await page.keyboard.press("Enter");
-  // Gone, not just closing: the next call would take a closing menu for an open one.
+  // Gone, not just closing: the next call would take a closing menu for an open one, and a
+  // form it opened takes Escape for certain only once the menu has left (command-menu.ts).
   await expect(input).toBeHidden();
 }
 

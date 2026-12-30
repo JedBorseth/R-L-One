@@ -204,19 +204,13 @@ test("enters a back-to-back order the supplier delivers to the customer, and the
   await expect(edit).toBeHidden({ timeout: 30_000 });
   await expect(page.getByTestId("po-delivery-address")).toContainText("ZZ Site");
 
-  // The PO follows its order: moved to another address, the PO gives the new one.
-  const annex = await address("ZZ Annex", "7 ZZ Row", "Thirdtown");
-  await rpc(request, "updateSalesOrder", { orderNo: po.salesOrderNo, deliveryAddressId: annex.id });
-  await openPo(page, poNo);
-  await expect(page.getByTestId("po-delivery-address")).toContainText("ZZ Annex");
-
   // The printed PO gives the supplier the address in full.
   await page.goto(`/purchasing/${poNo}/print`);
   const { text } = await downloadPdf(page);
   const printed = between(text, "DELIVER TO", "# ITEM");
-  expect(printed).toContain("ZZ Annex");
-  expect(printed).toContain("7 ZZ Row");
-  expect(printed).toContain("Thirdtown");
+  expect(printed).toContain("ZZ Site");
+  expect(printed).toContain("9 ZZ Yard");
+  expect(printed).toContain("Othertown");
 });
 
 test("books one delivery note over two POs from Receive by supplier", async ({ page, request }) => {

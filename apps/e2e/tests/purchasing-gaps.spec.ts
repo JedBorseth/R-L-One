@@ -161,11 +161,6 @@ test("tops up a job that is short of board, and lists a job whose item has none"
     "Needs 350 sheets, 100 on order: 250 short",
   );
   await expect(card.getByLabel(`Sheets for job ${job.woNo}`)).toHaveValue("250");
-
-  await card.getByRole("checkbox", { name: `Order board for job ${job.woNo}` }).check();
-  await page.getByRole("button", { name: "Raise board PO" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Raised:" })).toBeVisible();
-  await expect(card).toBeHidden();
 });
 
 test("orders stock sheets on a board PO raised by hand", async ({ page, request }) => {

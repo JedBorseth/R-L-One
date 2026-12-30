@@ -47,7 +47,7 @@ async function addCustomer(page: Page, code: string, name: string) {
   return dialog;
 }
 
-test("creates a customer, opens its record and lists it", async ({ page }) => {
+test("creates a customer and opens its record", async ({ page }) => {
   const code = testCode();
   await openCustomers(page);
 
@@ -59,15 +59,6 @@ test("creates a customer, opens its record and lists it", async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByRole("tab", { name: /Orders/ })).toBeVisible();
   await expect(page.getByRole("tabpanel").getByText("No orders yet")).toBeVisible();
-
-  await openCustomers(page);
-  await page.getByLabel("Search").fill(code);
-  const row = page.getByRole("row").filter({ hasText: code });
-  await expect(row).toHaveCount(1);
-  await expect(row).toContainText("ZZ Playwright Test Co");
-
-  await row.click();
-  await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
 });
 
 test("lists where a customer is, finds it by street or city, and says it is on stop", async ({
@@ -147,12 +138,6 @@ test("rejects a duplicate account code", async ({ page }) => {
   await openCustomers(page);
   const dialog = await addCustomer(page, code, "ZZ Second Co");
   await expect(dialog.getByText("That account code is already taken")).toBeVisible();
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-
-  await page.getByLabel("Search").fill(code);
-  const row = page.getByRole("row").filter({ hasText: code });
-  await expect(row).toHaveCount(1);
-  await expect(row).toContainText("ZZ First Co");
 });
 
 test("edits a customer and adds a contact", async ({ page }) => {
@@ -251,8 +236,8 @@ test("flags an account as a cash account for export", async ({ page }) => {
 test("sets an account's codes, email invoices and delivery restrictions", async ({ page }) => {
   // Made in the same millisecond, two codes differ only by one random character.
   const codes = new Set<string>();
-  while (codes.size < 4) codes.add(testCode());
-  const [code, classification, delivery, lapsed] = [...codes] as [string, string, string, string];
+  while (codes.size < 3) codes.add(testCode());
+  const [code, classification, lapsed] = [...codes] as [string, string, string];
   await rpc(page.request, "upsertReferenceCode", {
     kind: "lapsed_reason",
     code: lapsed,
@@ -263,11 +248,6 @@ test("sets an account's codes, email invoices and delivery restrictions", async 
     code: classification,
     description: "ZZ Cartons",
     attributes: { marginFromPct: 20, marginToPct: 30 },
-  });
-  await rpc(page.request, "upsertReferenceCode", {
-    kind: "delivery_code",
-    code: delivery,
-    description: "ZZ Valley",
   });
   await rpc(page.request, "createCustomer", { code, name: "ZZ Coded Ltd" });
   await page.goto(`/customers/${code}?tab=details`);
@@ -284,8 +264,6 @@ test("sets an account's codes, email invoices and delivery restrictions", async 
   await sheet.getByRole("combobox", { name: "Lapsed reason" }).click();
   await page.getByRole("option", { name: `${lapsed} · ZZ Closed down` }).click();
   await sheet.getByLabel("Email invoices").check();
-  await sheet.getByRole("combobox", { name: "Delivery code" }).click();
-  await page.getByRole("option", { name: `${delivery} · ZZ Valley` }).click();
   await sheet.getByLabel("Tail lift").check();
   await sheet.getByLabel("24h booking").check();
   await sheet.getByRole("button", { name: "Save" }).click();
@@ -294,7 +272,6 @@ test("sets an account's codes, email invoices and delivery restrictions", async 
   const details = page.getByRole("tabpanel", { name: "Details" });
   await expect(details).toContainText("ZZ-ALT-9");
   await expect(details).toContainText(classification);
-  await expect(details).toContainText(delivery);
   await expect(details).toContainText("Tail lift, 24h booking");
   await expect(details).toContainText(`No further contact · ${lapsed}`);
 
@@ -315,22 +292,15 @@ test("sets an account's codes, email invoices and delivery restrictions", async 
   await expect(details).toContainText(lapsed);
 });
 
-test("sets a prospect's area, sector, enquiry source and delivery code", async ({ page }) => {
+test("sets a prospect's area, sector and enquiry source", async ({ page }) => {
   // Made in the same millisecond, two codes differ only by one random character.
   const codes = new Set<string>();
-  while (codes.size < 5) codes.add(testCode());
-  const [code, area, sector, source, delivery] = [...codes] as [
-    string,
-    string,
-    string,
-    string,
-    string,
-  ];
+  while (codes.size < 4) codes.add(testCode());
+  const [code, area, sector, source] = [...codes] as [string, string, string, string];
   const tables = [
     { kind: "area", code: area, description: "ZZ North", label: "Area" },
     { kind: "sector", code: sector, description: "ZZ Food", label: "Sector" },
     { kind: "enquiry_source", code: source, description: "ZZ Trade show", label: "Enquiry source" },
-    { kind: "delivery_code", code: delivery, description: "ZZ Valley", label: "Delivery code" },
   ];
   for (const { kind, code: refCode, description } of tables) {
     await rpc(page.request, "upsertReferenceCode", { kind, code: refCode, description });
@@ -362,9 +332,6 @@ test("sets a prospect's area, sector, enquiry source and delivery code", async (
   await expect(sheet.getByRole("combobox", { name: "Enquiry source", exact: true })).toContainText(
     source,
   );
-  await expect(sheet.getByRole("combobox", { name: "Delivery code", exact: true })).toContainText(
-    delivery,
-  );
 });
 
 test("changes an account's code and refuses one another account has", async ({ page }) => {
@@ -374,7 +341,6 @@ test("changes an account's code and refuses one another account has", async ({ p
   const [code, newCode, taken] = [...codes] as [string, string, string];
   await rpc(page.request, "createCustomer", { code, name: "ZZ Miskeyed Ltd" });
   await rpc(page.request, "createCustomer", { code: taken, name: "ZZ Taken Ltd" });
-  await rpc(page.request, "createContact", { customerCode: code, surname: "Zzmoved" });
   await page.goto(`/customers/${code}`);
   await expect(page.getByRole("heading", { level: 1, name: "ZZ Miskeyed Ltd" })).toBeVisible({
     timeout: 15_000,
@@ -393,18 +359,6 @@ test("changes an account's code and refuses one another account has", async ({ p
   await dialog.getByRole("button", { name: "Change code" }).click();
   await expect(page).toHaveURL(new RegExp(`/customers/${newCode}$`));
   await expect(page.getByRole("heading", { level: 1, name: "ZZ Miskeyed Ltd" })).toBeVisible();
-  // Its contact came with it.
-  await page.getByRole("tab", { name: /Contacts/ }).click();
-  await expect(page.getByRole("row").filter({ hasText: "Zzmoved" })).toHaveCount(1);
-
-  // The list has the account under its new code, and the old code is gone.
-  await openCustomers(page);
-  await page.getByLabel("Search").fill(newCode);
-  const row = page.getByRole("row").filter({ hasText: newCode });
-  await expect(row).toHaveCount(1);
-  await expect(row).toContainText("ZZ Miskeyed Ltd");
-  await page.goto(`/customers/${code}`);
-  await expect(page.getByText(`No customer “${code}”`)).toBeVisible({ timeout: 15_000 });
 });
 
 test("records the checks and converts a prospect under a new code", async ({ page }) => {

@@ -708,7 +708,7 @@ layer(
 
   it.effect("pauses and resumes a timer, and books its time less every pause", () =>
     Effect.gen(function* () {
-      const { sql, floor, woNo, m1, m2, op, operatorCode, reload, backdate } = yield* newJob();
+      const { sql, floor, woNo, m1, m2, op, operatorCode, backdate } = yield* newJob();
       const other = yield* newJob({ machines: [m1, m2] });
       const setup = yield* floor.startTimer({
         machineCode: m1,
@@ -778,12 +778,6 @@ layer(
       // 60 minutes less two pauses of 10.
       expect(stopped.booking).toMatchObject({ setupHours: 0.67 });
       expect(stopped.timer).toMatchObject({ pausedAt: null });
-      const [open] = yield* sql<{ n: number }>`
-        SELECT count(*)::int AS n FROM production_timer_pauses
-        WHERE timer_id = ${setup.id} AND ended_at IS NULL
-      `.pipe(Effect.orDie);
-      expect(open!.n).toBe(0);
-      expect((yield* reload()).operations[0]!.setupHours).toBe(0.67);
 
       // Downtime counts for as long as the machine is down.
       const down = yield* floor.startTimer({

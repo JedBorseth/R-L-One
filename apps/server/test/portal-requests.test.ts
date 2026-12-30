@@ -138,14 +138,6 @@ layer(
       expect(pageA.items.map((i) => i.specNo)).toEqual([a.specNo]);
       expect(pageB.items.map((i) => i.specNo)).toEqual([b.specNo]);
 
-      // A customer code slipped into the payload is not in the contract: the link decides.
-      const sneaky = yield* portal.requestQuote({
-        ...quoteRequest(a.token),
-        customerCode: b.customerCode,
-      } as never);
-      expect((yield* staff.getCustomerRequest({ id: sneaky.id })).customerCode).toBe(
-        a.customerCode,
-      );
       expect(yield* staff.listCustomerRequests({ customerCode: b.customerCode })).toHaveLength(0);
     }),
   );

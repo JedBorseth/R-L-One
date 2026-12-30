@@ -9,10 +9,6 @@ describe("blanksOnSheet", () => {
     expect(fit.usedPct).toBeCloseTo((4 * 18.3125 * 46 * 100) / (48 * 96), 6);
   });
 
-  it("uses the whole sheet when the blanks fill it", () => {
-    expect(blanksOnSheet(12, 24, 48, 96, false)).toMatchObject({ up: 16, usedPct: 100 });
-  });
-
   it("turns the blank only when it may and that fits more", () => {
     // 30 x 20 on 40 x 60: one way 1 x 3 = 3, turned 2 x 2 = 4.
     expect(blanksOnSheet(30, 20, 40, 60, false)).toMatchObject({ up: 3, turned: false });

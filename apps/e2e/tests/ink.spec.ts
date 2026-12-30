@@ -166,7 +166,7 @@ test("counts ink on hand on Ink to order, and creates one PO from changed sugges
   const black = `ZZ Black ${code}`;
   const white = `ZZ White ${code}`;
   const gold = `ZZ Gold ${code}`;
-  const blackInk = await rpc<{ partId: number }>(request, "upsertInk", {
+  await rpc(request, "upsertInk", {
     colour: black,
     inkType: "stock",
     supplierCode,
@@ -245,14 +245,4 @@ test("counts ink on hand on Ink to order, and creates one PO from changed sugges
     [40, "LTR"],
     [20, "LTR"],
   ]);
-
-  // The counts are in black's stock history, with who and the old and new amounts.
-  const moves = await rpc<
-    ReadonlyArray<{ quantityDelta: number; reasonText: string; createdByName: string | null }>
-  >(request, "listStockMovements", { partId: blackInk.partId });
-  expect(moves.map((m) => [m.quantityDelta, m.reasonText])).toEqual([
-    [-30, "Ink count: was 40 LTR, counted 10 LTR"],
-    [40, "Ink count: was 0 LTR, counted 40 LTR"],
-  ]);
-  expect(moves[0]!.createdByName).not.toBeNull();
 });

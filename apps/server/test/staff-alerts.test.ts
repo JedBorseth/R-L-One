@@ -75,7 +75,9 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, StaffAlerts.layer)), {
         expect(names).toEqual(expect.arrayContaining(["ZZ Admin", "ZZ Driver", "ZZ Both"]));
         expect(names).not.toContain("ZZ Leaver");
         expect(names).not.toContain("ZZ Outside");
-        yield* client.sendStaffAlert({ message: "ZZ second", from: "me" }).pipe(as(admin));
+        const second = yield* client
+          .sendStaffAlert({ message: "ZZ second", from: "me" })
+          .pipe(as(admin));
 
         const page = yield* client.listNotifications({}).pipe(as(driver));
         expect(page.unread).toBe(2);
@@ -93,7 +95,9 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, StaffAlerts.layer)), {
 
         yield* client.markNotificationsRead({}).pipe(as(driver));
         const listed = yield* client.listStaffAlerts().pipe(as(admin));
-        expect(listed.map((a) => a.message).slice(0, 2)).toEqual(["ZZ second", message]);
+        // Newest first. This test's own two: another test file adds an alert meanwhile.
+        const mine = listed.filter((a) => a.id === first.id || a.id === second.id);
+        expect(mine.map((a) => a.message)).toEqual(["ZZ second", message]);
         const read = listed.find((a) => a.id === first.id);
         expect(read?.unread).toBe(first.sentTo - 1);
         expect(read?.recipients.filter((person) => person.read)).toEqual([

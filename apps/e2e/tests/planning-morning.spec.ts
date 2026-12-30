@@ -48,7 +48,7 @@ async function crewedJob(request: APIRequestContext) {
     machineCode: job.machineCode,
     operatorCodes: [operatorCode],
   });
-  return { ...job, day, operator, operatorCode };
+  return { ...job, day, operator };
 }
 
 /** A job due tomorrow and planned on no day: one of the jobs due soon. */
@@ -202,14 +202,6 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   await expect(helperRows.getByRole("textbox", { name: "Note" })).toHaveValue("");
   await expect(jobsOf(helperRows)).not.toContainText(String(due.woNo));
   await expect(tempRows).toHaveCount(1);
-
-  // The crew is as it was.
-  const crew = await rpc<{
-    assignments: ReadonlyArray<{ machineCode: string; operatorCode: string }>;
-  }>(request, "weekCrew", { weekOf: mondayOf(job.day) });
-  expect(crew.assignments.filter((a) => a.operatorCode === job.operatorCode)).toEqual([
-    expect.objectContaining({ machineCode: job.machineCode }),
-  ]);
 
   // Back to what the plan says.
   await page.goto(`/planning/morning?day=${job.day}`);

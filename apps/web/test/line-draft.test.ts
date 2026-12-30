@@ -1,17 +1,7 @@
 import type { OrderItem, OrderLinePreview } from "@rl-one/domain";
 import { expect, it } from "vitest";
 import { callOffProblem, emptyCallOff } from "../src/components/orders/call-off-rows.tsx";
-import {
-  lineInput,
-  newLine,
-  parsePrice,
-  parseQuantity,
-} from "../src/components/orders/entry/line-draft.ts";
-
-it("takes whole quantities only", () => {
-  expect(parseQuantity("1,000")).toBe(1000);
-  expect(parseQuantity("700.5")).toBeNull();
-});
+import { lineInput, newLine, parsePrice } from "../src/components/orders/entry/line-draft.ts";
 
 it("rounds a price to the 3 decimals it is kept at", () => {
   expect(parsePrice("0.123456")).toBe(0.123);

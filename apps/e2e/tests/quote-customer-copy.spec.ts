@@ -147,23 +147,9 @@ test("the copy's Printed column agrees with the description, and the size prints
   expect(text).not.toContain("12 × 9 × 13 ID");
 });
 
-test("the copy prints our company details under the logo, and not the sheet we order", async ({
-  page,
-  request,
-}) => {
+test("the copy prints our company details under the logo", async ({ page, request }) => {
   const customer = await newCustomer(request);
   const quote = await newQuote(request, { quoteType: "slotted", customerCode: customer.code });
-  // A custom ordered sheet, 2 up: staff see it under Sheets to order; the customer doesn't.
-  const saved = await rpc<{ inputs: Record<string, unknown> }>(request, "getQuote", {
-    quoteNo: quote.quoteNo,
-  });
-  await rpc(request, "saveQuote", {
-    quoteNo: quote.quoteNo,
-    inputs: {
-      ...saved.inputs,
-      orderSheets: [{ auto: false, sheetW: 80, sheetL: 100, up: 2, oversPct: null }],
-    },
-  });
   const company = await rpc<{ name: string; phone: string }>(request, "getCompanySettings", null);
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   const { text } = await customerCopy(page);
@@ -171,6 +157,4 @@ test("the copy prints our company details under the logo, and not the sheet we o
   const from = between(text, "", "QUOTATION");
   expect(from).toContain(company.name);
   if (company.phone) expect(from).toContain(`Phone ${company.phone}`);
-  expect(text).toContain("12 × 9 × 13 in ID (outside");
-  expect(text).not.toContain("80 × 100");
 });

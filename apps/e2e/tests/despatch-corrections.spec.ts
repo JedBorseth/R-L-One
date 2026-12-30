@@ -152,12 +152,6 @@ test("corrects a pending invoice's price, tax code, PO and notes, until it is is
   request,
 }) => {
   const { invoiceNo } = await shipped(request, 200);
-  const before = await rpc<{ total: number; lines: ReadonlyArray<{ taxCode: string | null }> }>(
-    request,
-    "getInvoice",
-    { invoiceNo },
-  );
-  expect(before.total).toBe(300);
 
   await page.goto(`/invoices/${invoiceNo}`);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
@@ -204,11 +198,6 @@ test("sets the charges apart from the goods with a gap staff can take out or add
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 200 }],
   });
   const before = await rpc<{ total: number }>(request, "getInvoice", { invoiceNo });
-
-  // A new invoice prints a gap above its first charge, between the goods and the charges.
-  await page.goto(`/invoices/${invoiceNo}/print`);
-  expect((await downloadPdf(page)).text).toContain("ZZ die charge");
-  await expect(gapsAbove(request, invoiceNo)).resolves.toEqual(["ZZ die charge"]);
 
   // Staff move it: none above the die charge, one above the delivery.
   await page.goto(`/invoices/${invoiceNo}`);

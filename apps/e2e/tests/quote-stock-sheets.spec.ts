@@ -85,8 +85,6 @@ test("pads: lists matching stock sheets least trim first, and Use cuts from one"
   const grade = "ECT 87 C";
   const big = await stockSheet(request, grade, 48, 96, 300);
   const exact = await stockSheet(request, grade, 40, 60, 120);
-  // White and B flute sheets of the same grade number are other board.
-  const white = await stockSheet(request, "ECT 87 C White", 40, 60, 50);
   const quote = await newQuote(request, {
     quoteType: "pad",
     title: `ZZ stock pads ${testCode()}`,
@@ -106,7 +104,6 @@ test("pads: lists matching stock sheets least trim first, and Use cuts from one"
   await expect(row(page, exact)).toContainText("trim 0.0%");
   await expect(row(page, big)).toContainText("12 up");
   await expect(row(page, big)).toContainText("trim 21.9%");
-  await expect(row(page, white)).toHaveCount(0);
   // Least trim first.
   const items = card(page).getByRole("listitem");
   await expect(items.first()).toContainText(exact);

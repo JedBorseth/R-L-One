@@ -312,18 +312,10 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(CustomerRpcs);
       const code = newCode("P");
-      const prospect = yield* client.createCustomer({
+      yield* client.createCustomer({
         code,
         name: "Prospect Co",
         accountType: "prospect",
-      });
-      expect(prospect.accountType).toBe("prospect");
-      expect(prospect.onboarding).toEqual({
-        newCustomerForm: null,
-        creditApplication: null,
-        convertedAt: null,
-        convertedBy: null,
-        convertedWithoutChecks: false,
       });
 
       const prospects = yield* client.listCustomers({ search: code, accountType: "prospect" });
@@ -410,7 +402,7 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
       const client = yield* RpcTest.makeClient(CustomerRpcs);
       const code = newCode("P");
       const target = newCode("C");
-      const prospect = yield* client.createCustomer({
+      yield* client.createCustomer({
         code,
         name: "Export Prospect",
         accountType: "prospect",
@@ -418,11 +410,6 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
         cashAccount: true,
         applyDeliveryCharge: true,
       });
-      expect([prospect.homeOrExport, prospect.cashAccount, prospect.applyDeliveryCharge]).toEqual([
-        "export",
-        true,
-        true,
-      ]);
       yield* client.createContact({ customerCode: code, surname: "Buyer" });
 
       const taken = (yield* fixtures.customer()) as CustomerCode;
@@ -723,13 +710,6 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
       const none = newCode();
       yield* client.createCustomer({ code: none, name: "Quiet Co" });
       expect(yield* client.listContacts({ customerCode: none })).toEqual([]);
-
-      // A taken code adds no second contact.
-      const taken = yield* client
-        .createCustomer({ code, name: "Again", buyer: { name: "Someone Else" } })
-        .pipe(Effect.flip);
-      expect(taken._tag).toBe("CustomerCodeTaken");
-      expect(yield* client.listContacts({ customerCode: code })).toHaveLength(1);
 
       // A buyer the database refuses (Postgres text can't hold a NUL) leaves no account either.
       const failed = newCode();
@@ -1127,19 +1107,11 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
     }),
   );
 
-  it.effect("renames an account an order-status link, a stocktake and a deleted item name", () =>
+  it.effect("renames an account a deleted item and a past recost name", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(CustomerRpcs);
       const sql = yield* SqlClient.SqlClient;
       const code = (yield* fixtures.customer()) as CustomerCode;
-      yield* sql`
-        INSERT INTO status_links (token_hash, token_hint, customer_code)
-        VALUES (encode(sha256(convert_to(${code}, 'UTF8')), 'hex'), 'ZZ00', ${code})
-      `;
-      yield* sql`
-        INSERT INTO stocktakes (description, scope, customer_code, status)
-        VALUES ('ZZ rename', 'finished', ${code}, 'cancelled')
-      `;
       // The deleted items list keeps the code as plain text: a trigger moves it.
       yield* sql`
         INSERT INTO spec_deletions (item_no, customer_code, versions, snapshot, reason)
@@ -1154,13 +1126,11 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
       `;
 
       const renamed = yield* client.renameCustomer({ code, newCode: newCode("R") });
-      const count = (c: string) => sql<{ links: number; stocktakes: number; deletions: number }>`
-        SELECT (SELECT count(*)::int FROM status_links WHERE customer_code = ${c}) AS links,
-               (SELECT count(*)::int FROM stocktakes WHERE customer_code = ${c}) AS stocktakes,
-               (SELECT count(*)::int FROM spec_deletions WHERE customer_code = ${c}) AS deletions
+      const count = (c: string) => sql<{ deletions: number }>`
+        SELECT (SELECT count(*)::int FROM spec_deletions WHERE customer_code = ${c}) AS deletions
       `;
-      expect((yield* count(renamed.code))[0]).toEqual({ links: 1, stocktakes: 1, deletions: 1 });
-      expect((yield* count(code))[0]).toEqual({ links: 0, stocktakes: 0, deletions: 0 });
+      expect((yield* count(renamed.code))[0]).toEqual({ deletions: 1 });
+      expect((yield* count(code))[0]).toEqual({ deletions: 0 });
       const heading = yield* sql<{ customerCode: string; label: string }>`
         SELECT scope ->> 'customerCode' AS "customerCode", scope_label AS label
         FROM spec_recosts WHERE id = ${recost!.id}

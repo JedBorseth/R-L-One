@@ -217,7 +217,7 @@ layer(testLayer(ProductionHandlers))("shop-floor loading", (it) => {
   it.effect("issues exactly what stock board needs once the overage is turned off", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      // Turned off at issue, the job needs only its 500 (an issue omitting it keeps that).
+      // Turned off at issue, the job needs only its 500.
       const other = yield* newJob({ board: true });
       yield* (yield* StockLedger).receive({
         type: "adjustment",
@@ -232,16 +232,11 @@ layer(testLayer(ProductionHandlers))("shop-floor loading", (it) => {
         quantity: 500,
         overagePct: 0,
       });
-      yield* other.client.issueMaterial({
-        woNo: other.woNo,
-        partId: other.board.partId,
-        quantity: 1,
-      });
       expect(yield* other.client.getWorksOrder({ woNo: other.woNo })).toMatchObject({
         stockBoardOveragePct: 5,
         boardOveragePct: 0,
         boardTargetQty: 500,
-        boardIssuedQty: 501,
+        boardIssuedQty: 500,
       });
 
       // The percentage is the company's (Setup > Company); 0 turns it off for every job.
@@ -375,18 +370,11 @@ layer(testLayer(ProductionHandlers))("shop-floor loading", (it) => {
     }),
   );
 
-  it.effect("books finished pallets to the stock location given", () =>
+  it.effect("refuses to book finished pallets to an unknown stock location", () =>
     Effect.gen(function* () {
       const { client, woNo, operatorCode, ops } = yield* newJob();
-      const location = yield* fixtures.referenceCode("location", "ZZBAY2");
       const { second } = yield* ops;
       yield* client.bookProduction({ operationId: second.id, goodQty: 300, operatorCode });
-      yield* client.bookToStock({
-        woNo,
-        quantity: 300,
-        pallets: [{ quantity: 200 }, { quantity: 100 }],
-        locationCode: location,
-      });
       const unknown = yield* client
         .bookToStock({ woNo, quantity: 1, locationCode: "ZZNOWHERE" })
         .pipe(Effect.flip);

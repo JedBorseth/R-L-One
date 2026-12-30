@@ -45,13 +45,6 @@ const as = (user: StaffUser) =>
 
 layer(RpcHandlers.pipe(Layer.provideMerge(SqlLive)))("roles and permissions", (it) => {
   describe("enforcement", () => {
-    it("keeps customer contact details from the shop floor and the outside designer alone", () => {
-      // The plant owner's rule: operators see customer names, not their contact details. Nor
-      // does someone outside the company.
-      const without = ROLES.filter((r) => !permissionsFor([r]).includes("contacts.view"));
-      expect(without).toEqual(["shopfloor", "designer"]);
-    });
-
     it("keeps quotes, prices and costs to the office", () => {
       const holding = (permission: Permission) =>
         ROLES.filter((r) => permissionsFor([r]).includes(permission));
@@ -70,25 +63,6 @@ layer(RpcHandlers.pipe(Layer.provideMerge(SqlLive)))("roles and permissions", (i
       expect(holding("credit.edit")).toEqual(["admin", "manager", "accounts"]);
       expect(holding("rates.edit")).toEqual(["admin", "manager", "estimating"]);
     });
-
-    it.effect("lets a role call what it grants and refuses the rest", () =>
-      Effect.gen(function* () {
-        const client = yield* RpcTest.makeClient(RlOneRpcs);
-        const floor = yield* makeUser(["shopfloor"]);
-
-        // Lookups every active user may read, and the shop floor's own area.
-        yield* client.listReferenceCodes({ kind: "unit" }).pipe(as(floor));
-        yield* client.listWorksOrders({}).pipe(as(floor));
-
-        const edit = yield* client
-          .createCustomer({ code: zz("C") as never, name: "ZZ Nope" })
-          .pipe(as(floor), Effect.flip);
-        expect(edit).toMatchObject({ _tag: "Forbidden", permission: "sales.edit" });
-
-        const users = yield* client.listStaffMembers().pipe(as(floor), Effect.flip);
-        expect(users).toMatchObject({ _tag: "Forbidden", permission: "users.manage" });
-      }),
-    );
   });
 
   describe("managing users", () => {

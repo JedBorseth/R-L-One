@@ -16,7 +16,7 @@ import {
  * staff in, authorize with PKCE, consent, and swap the code for tokens.
  */
 
-/** This checkout's migrated database (or DATABASE_URL in CI), as the other tests use. */
+/** DATABASE_URL: CI's database, or locally the one made for this run, as the other tests use. */
 export const testDatabaseUrl = (): string =>
   process.env.DATABASE_URL ?? devDatabaseUrl(NodePath.resolve(import.meta.dirname, "../../../.."));
 

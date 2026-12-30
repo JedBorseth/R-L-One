@@ -23,7 +23,6 @@ import {
   type MailerService,
   MailFailed,
   type MailMessage,
-  NOT_SET_UP,
 } from "../src/mail/Mailer.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
 import { DriverHandlers } from "../src/transport/driverHandlers.ts";
@@ -415,12 +414,6 @@ layer(
       expect(failed).toHaveLength(1);
       expect(failed[0]).toMatchObject({ outcome: "failed", automatic: true });
       expect(failed[0]!.detail).toContain("ZZ refused");
-
-      // On a site without the mail keys the button says so.
-      mailer = loggingMailer;
-      const despatches = yield* RpcTest.makeClient(DespatchRpcs);
-      const logged = yield* despatches.emailProofOfDelivery({ despatchNo });
-      expect(logged.email).toMatchObject({ outcome: "logged", detail: NOT_SET_UP });
     }).pipe(reset),
   );
 });

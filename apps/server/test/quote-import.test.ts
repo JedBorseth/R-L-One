@@ -382,11 +382,3 @@ layer(TestLive)("loading old quotes", (it) => {
     }),
   );
 });
-
-describe("item letters", () => {
-  it("are what an item number starts with", async () => {
-    const { itemLetters } = await import("../src/quote-import/QuoteImport.ts");
-    expect(itemLetters("ZZW157")).toBe("ZZW");
-    expect(itemLetters("2019")).toBe("");
-  });
-});

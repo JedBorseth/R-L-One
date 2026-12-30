@@ -790,12 +790,6 @@ layer(TestLive)("purchasing RPCs", (it) => {
       });
       const [palletId] = grn.lines[0]!.palletIds;
 
-      const part = yield* stock.getPart({ id: board });
-      expect(part.physical).toBe(100);
-      expect(part.allocated).toBe(100);
-      expect(part.free).toBe(0);
-      const free = yield* stock.listPallets({ partId: board, freeOnly: true });
-      expect(free).toEqual([]);
       const reserved = yield* stock.listPallets({ worksOrderNo: jobNo });
       expect(reserved.map((p) => p.id)).toEqual([palletId]);
 

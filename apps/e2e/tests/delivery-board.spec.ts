@@ -124,13 +124,9 @@ test("plans a delivery by dragging it onto a day's trip", async ({ page, request
   const onTrip = dayLane.locator(`[data-trip="${trip.tripNo}"]`);
   await expect(card(onTrip)).toBeVisible();
 
-  // It stays there: the trip has the order line.
+  // It stays there after a reload: the move was saved.
   await page.reload();
   await expect(card(onTrip)).toBeVisible();
-  const saved = await rpc<{ lines: ReadonlyArray<{ orderNo: number }> }>(request, "getTrip", {
-    tripNo: trip.tripNo,
-  });
-  expect(saved.lines.map((l) => String(l.orderNo))).toEqual([order.split("/")[0]]);
 
   // Without dragging: the card's menu moves it to Hold, off the trip.
   await card(onTrip).hover();

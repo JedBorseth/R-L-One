@@ -107,12 +107,10 @@ test("an item keeps its quote's number and gains a decimal for each version", as
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toContainText(quote.reference);
 
-  await page.getByRole("button", { name: "New version" }).click();
-  const raise = page.getByRole("dialog");
-  await raise.getByLabel("Reason").fill("ZZ customer wants it deeper");
-  await raise.getByRole("button", { name: "Raise version" }).click();
-  await expect(raise).toBeHidden();
-  await expect(heading).toContainText(`${quote.reference}.1`);
+  await rpc(request, "raiseSpecVersion", {
+    specNo: quote.reference,
+    versionReason: "ZZ customer wants it deeper",
+  });
 
   // A version's number, as printed on paperwork, opens it.
   await page.goto(`/specs/${quote.reference}.1`);

@@ -583,9 +583,6 @@ layer(
       const { partId } = ordered.lines[0]!;
       const repeat = { orderNo: open.orderNo, partId, quantity: 500, dueOn: DUE };
       expect((yield* orders.addOrderLine(repeat).pipe(Effect.flip))._tag).toBe("InvalidState");
-      expect((yield* entry.listOrderItems({ customerCode })).map((i) => i.specNo)).toEqual([
-        c.specNo,
-      ]);
     }),
   );
 

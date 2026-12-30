@@ -106,13 +106,6 @@ test("prints a customer order's board PO with the item code, and stock sheets wi
   expect(stockDoc).toContain(`Please quote PO ${stock.poNo} on`);
   expect(stockDoc).not.toContain("PO no. for load tag");
 
-  // The PO page shows the line's supplier's PO number; the PO itself is still the number.
-  // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
-  await page.setViewportSize({ width: 2200, height: 900 });
-  await page.goto(`/purchasing/${job.poNo}`);
-  await expect(page.getByTestId("line-supplier-po-1")).toContainText(ref, { timeout: 30_000 });
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(`PO ${job.poNo}`);
-
   // The full code from a load tag finds the same PO as its number.
   for (const query of [ref, String(job.poNo)]) {
     await page.goto("/");

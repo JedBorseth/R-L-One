@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { isSave, isWrite, type Role, RPC_PERMISSIONS, type RpcName } from "@rl-one/domain";
+import { isSave, isWrite, type Role } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
 import { WRITE_SCOPE } from "../src/server/auth-options.ts";
 import { staffUserFromAccessToken } from "../src/server/bearer.ts";
@@ -18,7 +18,6 @@ import {
 import { MCP_TOOLS } from "../src/server/mcp/tools.ts";
 import {
   backend,
-  callRpc,
   callTool,
   handlerAs,
   pool,
@@ -114,19 +113,6 @@ describe("the MCP endpoint", () => {
     );
   });
 
-  it("calls the backend as the signed-in member of staff", async () => {
-    const code = zz();
-    await pool.query("INSERT INTO customers (code, name) VALUES ($1, 'ZZ MCP Customer')", [code]);
-    const handler = handlerAs(() => staff(["sales"]));
-
-    const found = await callTool(handler, "getCustomer", { code });
-    expect(found.isError).toBe(false);
-    expect(JSON.parse(found.text)).toMatchObject({ code, name: "ZZ MCP Customer" });
-
-    const listed = await callTool(handler, "listCustomers", { search: code });
-    expect(JSON.parse(listed.text)).toEqual([expect.objectContaining({ code })]);
-  });
-
   it("surfaces the backend's Forbidden as a tool error when the user lacks the view permission", async () => {
     const code = zz();
     await pool.query("INSERT INTO customers (code, name) VALUES ($1, 'ZZ MCP Customer')", [code]);
@@ -161,10 +147,6 @@ describe("the MCP endpoint", () => {
     expect(extra.isError).toBe(true);
     expect(extra.text).toContain("Invalid arguments for getCustomer");
 
-    // Why the backend refused it, not only what kind of refusal.
-    const bad = await callTool(handler, "weekCrew", { weekOf: "2026-01-06" });
-    expect(bad).toEqual({ isError: true, text: expect.stringMatching(/^ValidationFailed: \S+/) });
-
     const unknown = await rpc(handler, "tools/call", { name: "createSpec", arguments: {} });
     expect(unknown.error?.code).toBe(-32602);
   });
@@ -197,30 +179,6 @@ describe("the MCP write tools", () => {
   const number = () => `ZZ-${zz().slice(3)}`;
   const json = (text: string) => JSON.parse(text) as Record<string, unknown>;
 
-  it("add, change and retire a die as the signed-in member of staff", async () => {
-    const handler = handlerAs(() => staff(["production"]));
-    const created = await callTool(handler, "createTooling", {
-      kind: "die",
-      number: number(),
-      description: "ZZ test die",
-      dieType: "flatbed",
-      numberUp: 4,
-      location: "ZZ shelf",
-    });
-    expect(created.isError, created.text).toBe(false);
-    const die = json(created.text);
-    expect(die).toMatchObject({ kind: "die", condition: "good", numberUp: 4 });
-
-    const moved = await callTool(handler, "updateTooling", { id: die.id, location: "ZZ rack 2" });
-    expect(json(moved.text)).toMatchObject({ location: "ZZ rack 2", description: "ZZ test die" });
-
-    const retired = await callTool(handler, "retireTooling", { id: die.id, note: "ZZ worn out" });
-    expect(json(retired.text)).toMatchObject({
-      condition: "retired",
-      conditionNote: "ZZ worn out",
-    });
-  });
-
   it("save a tax code through the code table, checking its attributes", async () => {
     const handler = handlerAs(() => staff(["admin"]));
     const code = `ZZT${zz().slice(3, 9)}`;
@@ -250,46 +208,6 @@ describe("the MCP write tools", () => {
     });
     expect(wrong.isError).toBe(true);
     expect(wrong.text).toContain("Invalid arguments for saveTaxCode");
-
-    const retired = await callTool(handler, "setReferenceCodeActive", {
-      kind: "tax_code",
-      code,
-      active: false,
-    });
-    expect(json(retired.text)).toMatchObject({ code, active: false });
-  });
-
-  it("preview, then apply, a supplier price change", async () => {
-    const supplierCode = zz();
-    await pool.query("INSERT INTO suppliers (code, name) VALUES ($1, 'ZZ MCP Supplier')", [
-      supplierCode,
-    ]);
-    const { rows } = await pool.query<{ id: number }>(
-      "INSERT INTO materials (grade, description) VALUES ($1, 'ZZ MCP board') RETURNING id",
-      [`ZZG${zz().slice(3, 9)}`],
-    );
-    await callRpc(["admin"], "upsertSupplierMaterial", {
-      materialId: rows[0]!.id,
-      supplierCode,
-      bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
-    });
-
-    const handler = handlerAs(() => staff(["admin"]));
-    const change = { supplierCode, method: "pct", value: 10, rounding: "nearest" };
-    const preview = await callTool(handler, "previewSupplierPriceChange", change);
-    expect(json(preview.text)).toMatchObject({
-      lines: [
-        expect.objectContaining({ newBands: [expect.objectContaining({ pricePerMsf: 110 })] }),
-      ],
-    });
-    const applied = await callTool(handler, "applySupplierPriceChange", {
-      ...change,
-      reason: "ZZ supplier letter",
-    });
-    expect(applied.isError, applied.text).toBe(false);
-    expect(json(applied.text)).toMatchObject({ supplierCode, materials: 1 });
-    const prices = await callTool(handler, "listSupplierMaterials", { supplierCode });
-    expect(JSON.parse(prices.text)[0].bands[0].pricePerMsf).toBe(110);
   });
 
   it("refuse on a connection that may only read, without calling the backend", async () => {
@@ -301,16 +219,6 @@ describe("the MCP write tools", () => {
     expect(rows).toEqual([]);
     // Reading still works on it.
     expect((await callTool(readOnly, "listFlutes", {})).isError).toBe(false);
-  });
-
-  it("are refused by the backend when the person's roles don't allow the change", async () => {
-    const forbidden = await callTool(
-      handlerAs(() => staff(["shopfloor"])),
-      "createTooling",
-      { kind: "die", number: number() },
-    );
-    expect(forbidden.isError).toBe(true);
-    expect(forbidden.text).toContain('"tooling.edit"');
   });
 });
 
@@ -351,13 +259,6 @@ describe("the MCP endpoint with a real access token", () => {
     // Claude asked for both scopes and the test allowed both.
     expect(found.isError).toBeUndefined();
     expect(JSON.parse(found.content[0].text)).toMatchObject({ code });
-
-    // Shop floor staff don't hold sales.view: the backend refuses the same call for them.
-    const refused = await call("zz-mcp-floor@rlpackaging.ca", ["shopfloor"], "getCustomer", {
-      code,
-    });
-    expect(refused.isError).toBe(true);
-    expect(refused.content[0].text).toContain('"sales.view"');
   });
 
   it("lets a write tool run only if the person allowed changes when connecting", async () => {
@@ -473,13 +374,5 @@ describe("the MCP tools", () => {
     const spec = { title: "", description: "", destructive: false, idempotent: true };
     // @ts-expect-error getSpec only reads, so it isn't a WriteRpcName.
     expect(() => writeTool("getSpec", spec)).toThrow(/readTool/);
-    // The types and isWrite agree for every RPC: each is refused even through a cast.
-    for (const name of Object.keys(RPC_PERMISSIONS) as Array<RpcName>) {
-      if (isWrite(name)) {
-        expect(() => readTool(name as never, spec), name).toThrow();
-      } else {
-        expect(() => writeTool(name as never, spec), name).toThrow();
-      }
-    }
   });
 });

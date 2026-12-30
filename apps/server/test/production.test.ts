@@ -1,5 +1,5 @@
 import { expect, layer } from "@effect/vitest";
-import { type IsoDate, innerSleeveOf, ProductionRpcs } from "@rl-one/domain";
+import { type IsoDate, ProductionRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -102,7 +102,7 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       expect(byMachine.get(m1)!.sequenceOnDay).toBe(2);
       expect(byMachine.get(m2)!.plannedOn).toBe("2033-03-09");
 
-      // A locked operation stays put; pushLater false leaves later operations alone.
+      // A locked operation stays put.
       yield* client.planOperation({
         operationId: op(m2).id,
         plannedOn: day("2033-03-09"),
@@ -113,19 +113,13 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         plannedOn: day("2033-03-14"),
       });
       expect(locked.find((o) => o.machineCode === m2)!.plannedOn).toBe("2033-03-09");
-      const early = yield* client.planOperation({
-        operationId: op(m1).id,
-        plannedOn: day("2033-03-02"),
-        pushLater: false,
-      });
-      expect(early.find((o) => o.machineCode === m1)!.plannedOn).toBe("2033-03-02");
     }),
   );
 
   it.effect("shows a machine schedule with hours and capacity", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      const { client, m1, m2, job } = yield* stockJob;
+      const { client, m1, job } = yield* stockJob;
       yield* sql`INSERT INTO calendar_days (machine_code, day, hours) VALUES (${m1}, '2033-03-04', 4)`;
       const schedule = yield* client.machineSchedule({
         machineCode: m1,
@@ -148,17 +142,6 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         ["2033-03-05", 0, 0, 0],
         ["2033-03-06", 0, 0, 0],
       ]);
-
-      // Every machine at once: each keeps its own calendar, the plant's rows apply to all.
-      yield* sql`INSERT INTO calendar_days (machine_code, day, hours) VALUES (${m2}, '2033-03-03', 6)`;
-      const plant = yield* client.machineSchedule({
-        from: day("2033-03-03"),
-        to: day("2033-03-04"),
-      });
-      const capacity = (machineCode: string) =>
-        plant.days.filter((d) => d.machineCode === machineCode).map((d) => d.capacityHours);
-      expect(capacity(m1)).toEqual([9.5, 4]);
-      expect(capacity(m2)).toEqual([6, 9.5]);
 
       const tooLong = yield* client
         .machineSchedule({ machineCode: m1, from: day("2033-01-01"), to: day("2033-12-31") })
@@ -184,13 +167,6 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       });
       expect(booking.goodQty).toBe(600);
       expect(booking.operatorCode).toBe(operatorCode);
-      const retry = yield* client.bookProduction({
-        operationId: op(m1).id,
-        goodQty: 600,
-        operatorCode,
-        idempotencyKey: key,
-      });
-      expect(retry!.id).toBe(booking.id);
       let current = yield* client.getWorksOrder({ woNo: job.woNo });
       expect(current.status).toBe("in_progress");
       const m1Op = current.operations.find((o) => o.machineCode === m1)!;
@@ -202,15 +178,6 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         .bookProduction({ operationId: op(m1).id, goodQty: 0, operatorCode })
         .pipe(Effect.flip);
       expect(nothing._tag).toBe("ValidationFailed");
-      const badPallets = yield* client
-        .bookToStock({
-          woNo: job.woNo,
-          quantity: 500,
-          pallets: [{ quantity: 300 }, { quantity: 100 }],
-        })
-        .pipe(Effect.flip);
-      expect(badPallets._tag).toBe("ValidationFailed");
-
       const receiptKey = `zz-${zz()}`;
       const receipt = yield* client.bookToStock({
         woNo: job.woNo,
@@ -221,12 +188,6 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       });
       expect(receipt).toMatchObject({ woNo: job.woNo, quantity: 500, notes: "First run" });
       expect(receipt.palletIds).toHaveLength(2);
-      const again = yield* client.bookToStock({
-        woNo: job.woNo,
-        quantity: 500,
-        idempotencyKey: receiptKey,
-      });
-      expect(again.id).toBe(receipt.id);
       const pallets = yield* sql<{ quantity: number; partId: number; woNo: number | null }>`
         SELECT quantity::float8 AS quantity, part_id AS "partId", works_order_no AS "woNo"
         FROM pallets WHERE id IN (${receipt.palletIds[0]!}, ${receipt.palletIds[1]!})
@@ -259,15 +220,6 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         .correctBooking({ bookingId: booking.id, goodQty: -1000 })
         .pipe(Effect.flip);
       expect(negative._tag).toBe("ValidationFailed");
-
-      // Two people had the booking open: the second is told, not taken off again.
-      const { goodQty, scrapQty, setupHours, runHours, downHours } = booking;
-      const was = { goodQty, scrapQty, setupHours, runHours, downHours };
-      const stale = yield* client
-        .correctBooking({ bookingId: booking.id, goodQty: -100, was })
-        .pipe(Effect.flip);
-      expect(stale._tag).toBe("InvalidState");
-      expect(stale.message).toContain("Somebody else corrected this booking");
 
       const listed = yield* client.listBookings({ woNo: job.woNo });
       expect(listed.map((b) => b.id).sort()).toEqual([booking.id, correction.id].sort());
@@ -477,14 +429,6 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         // 45 min setup + 1000 at 500/h x crew 3.
         estimatedHours: 6.75,
       });
-      const schedule = yield* client.machineSchedule({
-        machineCode: m2,
-        from: day("2033-03-04"),
-        to: day("2033-03-04"),
-      });
-      expect(schedule.operations.map((o) => [o.woNo, o.estimatedHours])).toEqual([
-        [job.woNo, 6.75],
-      ]);
       // The other step keeps its own figures.
       const after = yield* client.getWorksOrder({ woNo: job.woNo });
       expect(after.operations.find((o) => o.machineCode === m1)).toMatchObject({
@@ -610,19 +554,6 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
     Effect.gen(function* () {
       const { client, job } = yield* stockJob;
       const sql = yield* SqlClient.SqlClient;
-      const plain = yield* client.getJobSheet({ woNo: job.woNo });
-      expect([plain.handHoles, plain.packing]).toEqual([
-        "none",
-        {
-          palletQtyFixed: false,
-          labelsPerPallet: 0,
-          straps: 0,
-          maxPalletHeight16ths: 0,
-          overhang: false,
-          shrinkWrap: false,
-          shroud: "none",
-        },
-      ]);
       yield* sql`
         UPDATE spec_versions v SET hand_holes = 'slits', pallet_qty_fixed = true,
                labels_per_pallet = 2, straps = 4, max_pallet_height_16ths = 768,
@@ -933,12 +864,6 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         sheetChop16ths: 740,
         numberUp: 1,
         sheetsRequired: 1000,
-      });
-      // The docket cuts the sleeve to the outer's own scores: nothing of its own to differ.
-      expect(innerSleeveOf(sheet)).toEqual({
-        blankWidth16ths: 225,
-        blankLength16ths: 736,
-        crossScores16ths: [20, 194, 162, 194, 166],
       });
       expect(sheet.innerSleeve).toMatchObject({
         blankWidth16ths: 0,

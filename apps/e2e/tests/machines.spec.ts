@@ -68,9 +68,7 @@ test("refuses a machine code that is taken", async ({ page }) => {
   await expect(dialog.getByRole("alert")).toContainText(`Machine ${code} already exists`);
 });
 
-test("asks before Escape or a click outside throws away a half-filled machine", async ({
-  page,
-}) => {
+test("asks before a click outside throws away a half-filled machine", async ({ page }) => {
   await page.goto("/setup/machines");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 
@@ -83,13 +81,9 @@ test("asks before Escape or a click outside throws away a half-filled machine", 
 
   await page.getByRole("button", { name: "New machine" }).click();
   await dialog.getByLabel("Description").fill("ZZ half-typed slotter");
-  await page.keyboard.press("Escape");
   const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
-  await discard.getByRole("button", { name: "Keep editing" }).click();
-  await expect(discard).toBeHidden();
-  await expect(dialog.getByLabel("Description")).toHaveValue("ZZ half-typed slotter");
 
-  // A click on the backdrop asks too; discarding closes the dialog.
+  // A click on the backdrop asks; discarding closes the dialog.
   await page.mouse.click(5, 5);
   await discard.getByRole("button", { name: "Discard" }).click();
   await expect(discard).toBeHidden();

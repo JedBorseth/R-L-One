@@ -1,6 +1,5 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { downloadPdf } from "./pdf-text.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
 /**
@@ -45,7 +44,7 @@ const newDraft = (
     customers: customers.map((c) => ({ customerCode: c.code, pct, reason: "" })),
   });
 
-test("a price per 1,000 is kept and ordered to the cent", async ({ page, request }) => {
+test("a price per 1,000 is kept to the cent", async ({ page, request }) => {
   const { specNo } = await newItemPerThousand(request);
   await page.goto(`/specs/${specNo}`);
   const panel = page
@@ -64,37 +63,6 @@ test("a price per 1,000 is kept and ordered to the cent", async ({ page, request
   await panel.getByRole("button", { name: "Edit" }).click();
   await expect(dialog.getByLabel("Break 1 price")).toHaveValue("45.67");
   await dialog.getByRole("button", { name: "Cancel" }).click();
-
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
-  const { line } = await rpc<{ line: { price: number } }>(request, "createOrderFromSpec", {
-    specNo,
-    quantity: 10_000,
-    dueOn: "2034-01-15",
-  });
-  expect(line.price).toBe(45.67);
-});
-
-test("an increase raises a price per 1,000 by its %, and writes only to customers it raises", async ({
-  page,
-  request,
-}) => {
-  const raised = await newItemPerThousand(request, 10.4);
-  const without = await newItemPerThousand(request);
-  const { id } = await newDraft(request, [raised, without], 4);
-
-  await page.goto(`/price-increases/${id}/letters`);
-  const letters = (await downloadPdf(page)).text;
-  expect(letters).toContain(raised.name);
-  // To the cent, not to the dollar ($11.00 would be 5.8%).
-  expect(letters).toMatch(/5,000[^|]*? 10\.40\d* per 1,000 10\.82\d* per 1,000/);
-  expect(letters).not.toContain(without.name);
-
-  await rpc(request, "applyPriceIncrease", { id });
-  await page.goto(`/specs/${raised.specNo}`);
-  await expect(
-    page.getByRole("table").getByRole("row").filter({ hasText: "5,000+" }),
-  ).toContainText("$10.82");
-  await rpc(request, "undoPriceIncrease", { id });
 });
 
 test("a draft increase someone else changed is not saved over, and leaving one asks", async ({

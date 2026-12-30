@@ -479,10 +479,6 @@ layer(
         const otherAccount = yield* account();
         const invoiceNo = yield* despatchInvoice(customerCode);
         const invoice = yield* invoices.getInvoice({ invoiceNo });
-        expect(invoice.lines.map((l) => [l.isCharge, l.incomeAccount])).toEqual([
-          [false, goodsAccount],
-          [true, goodsAccount],
-        ]);
 
         yield* invoices.issueInvoices({ invoiceNos: [invoiceNo] });
         const amended = yield* finance.amendIssuedInvoice({

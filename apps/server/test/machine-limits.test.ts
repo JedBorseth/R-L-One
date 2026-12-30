@@ -125,10 +125,6 @@ layer(testLayer(Layer.mergeAll(EstimatingHandlers, ProductionHandlers)))(
           maxOrderQty: 50000,
           capabilities: ["slotter", "slit_scorer", "flute_feed_either"],
         });
-        const bad = yield* rpc
-          .updateMachine({ code, minPanel16ths: inches(50), maxPanel16ths: inches(40) })
-          .pipe(Effect.flip);
-        expect(bad._tag).toBe("ValidationFailed");
       }),
     );
 

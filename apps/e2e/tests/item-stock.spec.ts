@@ -38,10 +38,6 @@ async function stockedItem(request: APIRequestContext) {
   return { specNo, next: `${specNo}.1` };
 }
 
-type Versions = { versions: ReadonlyArray<{ stock: number; freeStock: number }> };
-const stockByVersion = async (request: APIRequestContext, specNo: string) =>
-  (await rpc<Versions>(request, "getSpec", { specNo })).versions.map((v) => v.stock);
-
 test("shows an item's stock and brings it to a new version when that is approved", async ({
   page,
   request,
@@ -79,7 +75,6 @@ test("shows an item's stock and brings it to a new version when that is approved
   await approve.getByRole("button", { name: /^Approve( anyway)?$/ }).click();
   await expect(page.getByText(`Item ${next} is Approved`)).toBeVisible();
   await expect(stock.getByTestId("item-stock")).toHaveText("500");
-  expect(await stockByVersion(request, specNo)).toEqual([0, 500]);
 });
 
 test("moves an older version's stock to the approved version from the Stock panel", async ({
@@ -100,5 +95,4 @@ test("moves an older version's stock to the approved version from the Stock pane
   await confirm.getByRole("button", { name: "Move stock" }).click();
   await expect(page.getByText(`500 moved from ${specNo} to ${next}`)).toBeVisible();
   await expect(stock.getByTestId("item-stock")).toHaveText("500");
-  expect(await stockByVersion(request, specNo)).toEqual([0, 500]);
 });

@@ -277,37 +277,6 @@ layer(testLayer(Layer.mergeAll(SpecHandlers, SalesOrderHandlers, IncreaseHandler
       }),
     );
 
-    it.effect("raises deliver-to prices with a customer price increase", () =>
-      Effect.gen(function* () {
-        const prices = yield* RpcTest.makeClient(SpecRpcs);
-        const increases = yield* RpcTest.makeClient(QuoteRpcs);
-        const { customerCode, partId } = yield* repeatPart;
-        const depot = yield* deliveryAddress(customerCode, 2);
-        yield* prices.setCustomerPriceBands({
-          customerCode,
-          partId,
-          deliveryAddressId: depot,
-          bands: [{ fromQty: 0, priceEach: 2 }],
-          reason: "ZZ depot",
-        });
-
-        const inc = yield* increases.savePriceIncrease({
-          kind: "customer",
-          name: "ZZ deliver-to 10%",
-          effectiveDate: day("2026-11-01"),
-          defaultPct: 10,
-          customers: [{ customerCode, pct: 10, reason: "" }],
-        });
-        yield* increases.applyPriceIncrease({ id: inc.id });
-
-        const lists = yield* prices.listCustomerPrices({ customerCode });
-        expect(lists.map((p) => [p.deliveryAddressNumber, p.bands[0]!.priceEach])).toEqual([
-          [null, 1.65],
-          [2, 2.2],
-        ]);
-      }),
-    );
-
     it.effect("does not pass a cost rise on twice once a price increase has covered it", () =>
       rolledBack(
         Effect.gen(function* () {

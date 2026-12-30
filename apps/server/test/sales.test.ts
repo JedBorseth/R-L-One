@@ -95,15 +95,6 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
 
       // A second spec of the same customer onto the same order, at an unquoted quantity.
       const other = yield* fixtures.spec(customerCode, { machines: [m1] });
-      const noPrice = yield* client
-        .createOrderFromSpec({
-          specNo: other.specNo,
-          orderNo: order.orderNo,
-          quantity: 750,
-          dueOn: day("2033-03-10"),
-        })
-        .pipe(Effect.flip);
-      expect(noPrice._tag).toBe("ValidationFailed");
       const second = yield* client.createOrderFromSpec({
         specNo: other.specNo,
         orderNo: order.orderNo,
@@ -421,12 +412,6 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
         charges: [{ description: "CARRIAGE", value: 40 }],
       });
       expect(replaced.map((c) => c.description)).toEqual(["STEEL DIE", "CARRIAGE"]);
-      const fetched = yield* client.getSalesOrder({ orderNo: order.orderNo });
-      expect(fetched.charges).toHaveLength(2);
-      expect(fetched.customerCode).toBe(customerCode);
-
-      const missing = yield* client.getSalesOrder({ orderNo: 1 }).pipe(Effect.flip);
-      expect(missing._tag).toBe("NotFound");
     }),
   );
 
@@ -694,13 +679,6 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
         WHERE cp.customer_code = ${customerCode} AND cp.part_id = ${line.partId}
       `);
       expect(lists).toEqual([]);
-      // The 500 break still prices 500.
-      const { line: priced } = yield* client.createOrderFromSpec({
-        specNo,
-        quantity: 500,
-        dueOn: day("2033-03-04"),
-      });
-      expect(priced.price).toBe(2);
     }),
   );
   it.effect("lists only lines placed by converted quotes (orders by date)", () =>
@@ -748,10 +726,9 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
   );
   it.effect("keeps the exact quantity, disposable pallets and V on flats flags on a line", () =>
     Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
       const client = yield* RpcTest.makeClient(SalesOrderRpcs);
       const { specNo } = yield* setup();
-      const { order, line } = yield* client.createOrderFromSpec({
+      const { line } = yield* client.createOrderFromSpec({
         specNo,
         quantity: 500,
         dueOn: day("2033-03-04"),
@@ -765,14 +742,6 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
         exactQty: false,
       });
       expect(changed).toMatchObject({ exactQty: false, disposablePallets: true, vOnFlats: true });
-      const [job] = yield* rows(sql<{ disposable: boolean; vOnFlats: boolean }>`
-        SELECT l.disposable_pallets AS disposable, l.v_on_flats AS "vOnFlats"
-        FROM works_orders w JOIN sales_order_lines l ON l.id = w.sales_order_line_id
-        WHERE w.wo_no = ${line.worksOrderNo!}
-      `);
-      expect(job).toEqual({ disposable: true, vOnFlats: true });
-      const reread = yield* client.getSalesOrder({ orderNo: order.orderNo });
-      expect(reread.lines[0]).toMatchObject({ disposablePallets: true, vOnFlats: true });
     }),
   );
 

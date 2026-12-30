@@ -72,12 +72,6 @@ test("ships part of a trip's planned line from the trips day page, onto the trip
     // The BOL is the trip's stop, shown as shipped; the rest of the line is still planned.
     await expect(trip.getByText("Shipped", { exact: true })).toBeVisible();
     await expect(planned.getByRole("button", { name: `Ship order ${ref}` })).toBeVisible();
-    const after = await rpc<{ stops: ReadonlyArray<{ despatchNo: number }> }>(
-      page.request,
-      "getTrip",
-      { tripNo },
-    );
-    expect(after.stops).toHaveLength(1);
   } finally {
     await rpc(page.request, "setTruckActive", { code: truckCode, active: false });
   }

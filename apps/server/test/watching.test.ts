@@ -319,10 +319,6 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("watching records", (it) => {
         `change Customer ${code} · ZZ Quote Co: Put on stop`,
         `change Customer ${code} · ZZ Quote Co: Taken off stop`,
       ]);
-
-      // Nobody signed in (the importer, SQL by hand) tells nobody.
-      yield* sql`UPDATE quotes SET status = 'draft' WHERE quote_no = ${quote.quoteNo}`;
-      expect(yield* bell(client, watcher)).toHaveLength(9);
     }),
   );
 

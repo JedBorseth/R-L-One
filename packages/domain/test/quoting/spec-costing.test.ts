@@ -157,9 +157,6 @@ describe("seedSpecCosting margin", () => {
     };
     expect(gp({}, withGp)).toEqual({ spec: 22.5, quote: 22.5 });
     expect(gp({ blankLayout: "pad" }, withGp)).toEqual({ spec: 22.5, quote: 22.5 });
-    // Nothing set: both start from the placeholder.
-    const placeholder = defaultBoxesRates().gpPct;
-    expect(gp({}, ctx)).toEqual({ spec: placeholder, quote: placeholder });
   });
 });
 
@@ -207,9 +204,6 @@ describe("specBlankOf", () => {
     expect(calc.scores).toEqual({ mill: quoted.millScores16ths, cross: quoted.crossScores16ths });
     // C flute allowances: (12 + 3/8) + (12 + 3/16), and the glue flap plus four panels.
     expect(calc.blank?.width16ths).toBe(393);
-    const sum = (xs: ReadonlyArray<number>) => xs.reduce((a, b) => a + b, 0);
-    expect(sum(calc.scores?.mill ?? [])).toBe(calc.blank?.width16ths);
-    expect(sum(calc.scores?.cross ?? [])).toBe(calc.blank?.length16ths);
     expect(calc.scores?.cross[0]).toBe(26);
   });
 

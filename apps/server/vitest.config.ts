@@ -1,14 +1,13 @@
-import * as NodePath from "node:path";
 import { defineConfig } from "vitest/config";
-import { devDatabaseUrl } from "../../infra/dev-database.ts";
+import { testDatabase } from "../../tools/test-database.ts";
+
+// CI sets DATABASE_URL; locally, every run gets a new, empty database of its own.
+const database = testDatabase();
 
 export default defineConfig({
   test: {
-    env: {
-      // CI sets DATABASE_URL; locally, this checkout's database (`pnpm db:migrate`).
-      DATABASE_URL:
-        process.env.DATABASE_URL ?? devDatabaseUrl(NodePath.resolve(import.meta.dirname, "../..")),
-    },
+    env: database.env,
+    globalSetup: database.globalSetup,
     // Each worker loads the server's modules once and keeps them for every test file it
     // runs, instead of loading them again for each of the 130-odd files: that reloading was
     // a third of the suite's time (65 s down to 28 s on a CI runner). Files still run one

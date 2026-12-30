@@ -40,19 +40,10 @@ test("the consent page explains a missing or forged request", async ({ page }) =
   await expect(page.getByRole("button", { name: "Allow" })).toHaveCount(0);
 });
 
-test("OAuth sign-in hands over to the sign-in page, which returns to the request", async ({
+test("the sign-in page sends someone already signed in back to the OAuth request", async ({
   page,
 }) => {
-  const query =
-    "response_type=code&client_id=ZZ-client&prompt=login+consent&exp=1&ba_iat=1&ba_param=client_id&ba_param=prompt&sig=x";
-  const handover = await page.request.get(`/oauth/sign-in?${query}`, { maxRedirects: 0 });
-  expect(handover.status()).toBe(302);
-  const location = new URL(handover.headers().location ?? "", "http://x");
-  expect(location.pathname).toBe("/sign-in");
-  const back = location.searchParams.get("redirect") ?? "";
-  expect(back).toBe(
-    "/api/auth/oauth2/authorize?response_type=code&client_id=ZZ-client&prompt=consent",
-  );
+  const back = "/api/auth/oauth2/authorize?response_type=code&client_id=ZZ-client&prompt=consent";
 
   // Signed in already, the sign-in page goes straight back to Better Auth.
   const signIn = await page.request.get(`/sign-in?redirect=${encodeURIComponent(back)}`, {

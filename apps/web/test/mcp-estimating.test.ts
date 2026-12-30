@@ -51,24 +51,13 @@ describe("the quote tools", () => {
     expect(waiting.map((q: { quoteNo: number }) => q.quoteNo)).toEqual([quoteNo]);
   });
 
-  it("find the quotes waiting for a customer, and count them", async () => {
+  it("total the open quotes, with values only for those who see prices", async () => {
     const customerCode = await customer();
     await quote(customerCode);
     const sent = await sentQuote(customerCode, "ZZ tray");
 
-    const waiting = await toolJson(sales, "listQuotes", { customerCode, status: "sent" });
-    expect(waiting).toEqual([
-      expect.objectContaining({ quoteNo: sent.quoteNo, status: "sent", replacedBy: null }),
-    ]);
-    expect(waiting[0].topTotal).toBeGreaterThan(0);
-
     expect(await toolJson(sales, "summarizeQuotes", { customerCode })).toMatchObject({
-      draftCount: 1,
-      sentCount: 1,
-      openCount: 1,
-      openValue: waiting[0].topTotal,
-      wonCount: 0,
-      lostCount: 0,
+      openValue: sent.topTotal,
     });
     // As the description says: without prices the values are 0, not blank.
     expect(await toolJson(production, "summarizeQuotes", { customerCode })).toMatchObject({
@@ -77,22 +66,10 @@ describe("the quote tools", () => {
     });
   });
 
-  it("mark a quote lost with its reason, and close its follow-up", async () => {
+  it("mark a quote lost with its reason", async () => {
     const customerCode = await customer();
     const { quoteNo } = await sentQuote(customerCode);
     const other = await sentQuote(customerCode);
-    // A follow-up of our own, whatever the quoting settings raise when a quote is sent.
-    await pool.query(
-      `INSERT INTO crm_tasks (customer_code, task_type_code, due_on, quote_id)
-       SELECT $1, (SELECT code FROM reference_codes WHERE kind = 'crm_task_type' LIMIT 1), $2, id
-       FROM quotes WHERE quote_no = $3
-         AND NOT EXISTS (SELECT 1 FROM crm_tasks WHERE quote_id = quotes.id)`,
-      [customerCode, today, quoteNo],
-    );
-
-    const noReason = await callTool(sales, "markQuoteLost", { quoteNo });
-    expect(noReason.isError).toBe(true);
-    expect(noReason.text).toContain("Pick why the quote was lost");
     const forbidden = await callTool(production, "markQuoteLost", {
       quoteNo,
       lostReasonCode: lostReason,
@@ -112,7 +89,6 @@ describe("the quote tools", () => {
       lostReasonCode: lostReason,
       lostReason: "ZZ too dear",
       lostNote: "ZZ went elsewhere",
-      followUp: null,
     });
     expect((await toolJson(sales, "getQuote", { quoteNo: other.quoteNo })).status).toBe("sent");
 

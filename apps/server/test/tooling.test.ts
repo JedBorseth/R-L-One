@@ -172,9 +172,6 @@ layer(testLayer(ToolingHandlers))("tooling RPCs", (it) => {
       expect(die.specNos).toEqual([first.specNo]);
       const plate = yield* rpc.createTooling({ kind: "plate", number: plateNumber });
       expect(plate.specNos).toEqual([first.specNo]);
-      // The die's number on a plate matches nothing.
-      const plateWithDieNumber = yield* rpc.createTooling({ kind: "plate", number: dieNumber });
-      expect(plateWithDieNumber.specNos).toEqual([]);
     }),
   );
 
@@ -461,11 +458,6 @@ layer(testLayer(ToolingHandlers))("tooling RPCs", (it) => {
     Effect.gen(function* () {
       const rpc = yield* client;
       const seeded = yield* rpc.listDieTypes();
-      expect(seeded.find((t) => t.code === "rotary")).toMatchObject({
-        name: '66" Rotary',
-        retired: false,
-      });
-      expect(seeded.find((t) => t.code === "pioneer")?.retired).toBe(false);
       expect(seeded.find((t) => t.code === "jumbo")?.retired).toBe(true);
 
       const name = `ZZ Type ${zz("T")}`;

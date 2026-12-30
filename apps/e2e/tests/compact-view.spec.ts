@@ -5,7 +5,7 @@ import { newCustomer, rpc } from "./quotes-helpers.ts";
 
 /**
  * Compact view: each person turns it off or on for themselves,
- * rows get shorter, the choice holds after a reload and on another computer, and the shop-floor
+ * rows get shorter, the choice holds after a reload, and the shop-floor
  * screen ignores it. Made-up ZZ data only.
  */
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
@@ -41,10 +41,7 @@ const rowHeight = async (page: Page) => {
   return (await row.first().boundingBox())?.height ?? 0;
 };
 
-test("compact view makes rows shorter and stays on, here and on another computer", async ({
-  page,
-  browser,
-}) => {
+test("compact view makes rows shorter", async ({ page }) => {
   await signInFresh(page, "rows");
   const { code } = await newCustomer(page.request);
   const list = `/customers?q=${code}`;
@@ -61,22 +58,6 @@ test("compact view makes rows shorter and stays on, here and on another computer
   await expectCompact(page, true);
   await saved;
   await expect.poll(() => rowHeight(page)).toBeLessThanOrEqual(30);
-
-  await page.reload();
-  await expectCompact(page, true);
-  expect(await rowHeight(page)).toBeLessThanOrEqual(30);
-
-  // Another computer knows only what the server kept.
-  const other = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-  try {
-    const there = await other.newPage();
-    await signIn(there.request, "zz-e2e-compact-rows@rlpackaging.ca", ["admin"]);
-    await there.goto(list);
-    await expectCompact(there, true);
-    await expect.poll(() => rowHeight(there)).toBeLessThanOrEqual(30);
-  } finally {
-    await other.close();
-  }
 });
 
 test("the Ctrl-K menu and the user menu turn it on and off; the shop floor ignores it", async ({

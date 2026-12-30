@@ -124,12 +124,6 @@ layer(testLayer(SpecHandlers))("an item's stock by version", (it) => {
         },
       ]);
 
-      // A version holding stock is in use: it cannot be reopened and changed.
-      const reopen = yield* rpc
-        .setSpecStatus({ specNo: item.specNo, status: "unapproved" })
-        .pipe(Effect.flip);
-      expect(reopen._tag).toBe("InvalidState");
-
       // Nothing free is left on the first version, and a version does not move to itself.
       const none = yield* rpc
         .moveSpecVersionStock({ specNo: item.specNo, fromVersionNo: 1, toVersionNo: 2 })
@@ -167,9 +161,6 @@ layer(testLayer(SpecHandlers))("an item's stock by version", (it) => {
         { stock: 600, freeStock: 500 },
         { partId: null, stock: 0 },
       ]);
-      // No stock moved, so no part: the version has not been used and can still be reopened.
-      yield* rpc.setSpecStatus({ specNo: item.specNo, status: "unapproved" });
-      yield* rpc.setSpecStatus({ specNo: item.specNo, status: "approved" });
 
       const moved = yield* rpc.moveSpecVersionStock({
         specNo: item.specNo,

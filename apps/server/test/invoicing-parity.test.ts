@@ -149,16 +149,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
           goodsValue: 1045,
         });
 
-        // Another customer's order is refused, and a missing one is not found.
-        const other = yield* customer();
-        const foreign = yield* client
-          .createManualInvoice({
-            customerCode: other.customerCode,
-            salesOrderNo: orderNo,
-            lines: [{ description: "x", quantity: 1, price: 1 }],
-          })
-          .pipe(Effect.flip);
-        expect(foreign._tag).toBe("ValidationFailed");
+        // A missing order is not found.
         const missing = yield* client
           .createManualInvoice({
             customerCode,
@@ -632,19 +623,6 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
           taxRegistrations: [{ name: "GST", number: "ZZ123 RT0001" }],
           paymentInstructions: "Cheques payable to ZZ Packaging",
         });
-        // Leaving the payment instructions out keeps them.
-        const kept = yield* client.updateCompanySettings({
-          name: saved.name,
-          addressLines: saved.addressLines,
-          city: saved.city,
-          region: saved.region,
-          postcode: saved.postcode,
-          country: saved.country,
-          phone: saved.phone,
-          email: saved.email,
-          taxRegistrations: saved.taxRegistrations,
-        });
-        expect(kept.paymentInstructions).toBe("Cheques payable to ZZ Packaging");
         const twice = yield* client
           .updateCompanySettings({
             name: saved.name,

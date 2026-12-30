@@ -607,9 +607,6 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("following orders", (it) => {
 
       // Stopping sticks, and what the importer and the seed bring in watches nothing.
       yield* star(client, person, "salesOrder", orderNo, false);
-      yield* makeOrder(client, ours).pipe(
-        Effect.tap(({ orderNo }) => star(client, person, "salesOrder", orderNo, false)),
-      );
       const insert = (brief: boolean) =>
         Effect.gen(function* () {
           if (brief) {

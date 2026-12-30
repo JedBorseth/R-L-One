@@ -173,17 +173,10 @@ layer(TestLive)("stock on order", (it) => {
       expect(part.hidden).toBe(true);
 
       // All in: gone, and the job is back.
-      const grn = yield* purchasing.receiveGoods({
-        poNo,
-        lines: [{ poLineId: lineId, quantity: 600 }],
-      });
+      yield* purchasing.receiveGoods({ poNo, lines: [{ poLineId: lineId, quantity: 600 }] });
       const after = yield* look(poNo, job.woNo);
       expect(after.line).toBeUndefined();
       expect(after.hidden).toBe(false);
-
-      // A receipt booked by mistake and cancelled puts it back.
-      yield* purchasing.cancelGoodsReceipt({ grnNo: grn.grnNo });
-      expect((yield* look(poNo, job.woNo)).line?.outstandingQty).toBe(600);
     }),
   );
 

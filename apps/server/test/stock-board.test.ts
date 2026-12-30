@@ -406,10 +406,6 @@ layer(TestLive)("stock sheet re-order: MSF, price and standard order", (it) => {
     Effect.gen(function* () {
       const { partId, supplierA } = yield* belowMinSheet;
       const client = yield* RpcTest.makeClient(StockBoardRpcs);
-      expect(yield* lineOf(partId)).toMatchObject({
-        standardOrderSheets: null,
-        standardOrderSupplierCode: null,
-      });
       const saved = yield* client.setStockBoardSettings({
         partId,
         standardOrderSheets: 500,

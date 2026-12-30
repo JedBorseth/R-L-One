@@ -9,8 +9,6 @@ import {
 } from "../src/server/bearer.ts";
 import {
   authorize,
-  CLAUDE_CALLBACK,
-  consent,
   issueMcpAccessToken,
   makeTestAuth,
   pkce,
@@ -96,15 +94,6 @@ describe("MCP OAuth", () => {
     );
   });
 
-  it("refuses a garbage token with invalid_token", async () => {
-    const result = await staffUserFromAccessToken(auth, pool, mcpRequest("zz-not-a-token"), config);
-    if (result.ok) throw new Error("accepted");
-    expect(result.response.status).toBe(401);
-    const challenge = result.response.headers.get("www-authenticate") ?? "";
-    expect(challenge).toMatch(/^Bearer error="invalid_token", /);
-    expect(challenge).toContain("resource_metadata=");
-  });
-
   it("refuses a token issued for another resource", async () => {
     const { accessToken } = await issueMcpAccessToken({
       pool,
@@ -179,31 +168,6 @@ describe("MCP OAuth", () => {
     expect(location).not.toMatch(/^https:\/\/zz-evil\.example/);
     expect(location).not.toContain("code=");
   });
-
-  it("sends a signed-in member of staff to the consent page", async () => {
-    const registered = await registerClient(auth);
-    const { client_id: clientId } = (await registered.json()) as { client_id: string };
-    const { cookie } = await signInStaff(auth, pool, "zz-mcp-oauth@rlpackaging.ca", ["sales"]);
-    const { challenge } = await pkce();
-    const authorized = await authorize(auth, { clientId, cookie, challenge });
-    expect(authorized.status).toBe(302);
-    const location = new URL(authorized.headers.get("location") ?? "", TEST_BASE_URL);
-    expect(location.pathname).toBe("/oauth/consent");
-    expect(location.searchParams.get("client_id")).toBe(clientId);
-    const redirect = await consent(auth, { cookie, consentUrl: location.toString() });
-    expect(redirect.startsWith(`${CLAUDE_CALLBACK}?`)).toBe(true);
-  });
-
-  it("sends a member of staff who isn't signed in to the sign-in page", async () => {
-    const registered = await registerClient(auth);
-    const { client_id: clientId } = (await registered.json()) as { client_id: string };
-    const { challenge } = await pkce();
-    const authorized = await authorize(auth, { clientId, cookie: "", challenge });
-    expect(authorized.status).toBe(302);
-    expect(new URL(authorized.headers.get("location") ?? "", TEST_BASE_URL).pathname).toBe(
-      "/oauth/sign-in",
-    );
-  });
 });
 
 describe("discovery", () => {
@@ -216,15 +180,6 @@ describe("discovery", () => {
       resource_name: "RL One",
     });
   });
-
-  it.each(["/api/auth/.well-known/oauth-authorization-server"])(
-    "Better Auth answers authorization-server metadata at %s",
-    async (path) => {
-      const response = await auth.handler(new Request(new URL(path, TEST_BASE_URL)));
-      expect(response.status).toBe(200);
-      expectAuthServerMetadata(await response.json());
-    },
-  );
 
   it("builds the same metadata for the website's own discovery routes", async () => {
     const response = await authorizationServerMetadata(

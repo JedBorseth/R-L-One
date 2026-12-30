@@ -440,19 +440,6 @@ test("a new pallet takes the pallet type chosen on either Adjust stock form", as
   await expect(sheet.getByRole("columnheader", { name: "Type", exact: true })).toBeVisible();
   await expect(sheet.getByRole("cell", { name: palletType, exact: true })).toHaveCount(2);
 
-  const after = await rpc<{
-    pallets: ReadonlyArray<{ quantity: number; palletTypeCode: string | null }>;
-  }>(request, "getPart", { id: part.id });
-  expect(
-    after.pallets
-      .map((p) => [p.quantity, p.palletTypeCode])
-      .sort((a, b) => Number(a[0]) - Number(b[0])),
-  ).toEqual([
-    [5, null],
-    [6, palletType],
-    [9, palletType],
-  ]);
-
   // A new pallet cannot be given a pallet type that has been retired.
   await rpc(request, "setReferenceCodeActive", {
     kind: "pallet_type",

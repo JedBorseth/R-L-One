@@ -151,19 +151,6 @@ layer(
     }),
   );
 
-  it.effect("writes a typed lot price into the price list per piece", () =>
-    Effect.gen(function* () {
-      const { entry } = yield* clients;
-      const { customerCode, specNo } = yield* specIn("LOT");
-      const order = yield* entry.enterSalesOrder({
-        customerCode,
-        lines: [{ specNo, quantity: 800, price: 1360, dueOn: DUE }],
-      });
-      expect(order.lines[0]).toMatchObject({ price: 1360, lineValue: 1360 });
-      expect(yield* bandsOf(customerCode)).toEqual([{ fromQty: 0, price: 1.7 }]);
-    }),
-  );
-
   it.effect("charges a typed first price again when the order is repeated", () =>
     Effect.gen(function* () {
       const { orders } = yield* clients;

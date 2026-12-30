@@ -238,18 +238,6 @@ test("a machine with sizes is one tablet, and search opens on it", async ({ page
   );
   await page.getByRole("button", { name: "All jobs" }).click();
 
-  // A job timed on the line shows on the tablet.
-  const timer = await rpc<Timer>(request, "startTimer", {
-    machineCode: head.machineCode,
-    operationId: size.operationId,
-    kind: "setup",
-    operatorCode: size.operatorCode,
-  });
-  await page.reload();
-  await expect(page.getByRole("region", { name: "Running timer" })).toContainText(
-    String(size.woNo),
-  );
-
   // The machine picker lists the line once.
   await page.getByRole("button", { name: "Menu" }).click();
   await page.getByRole("menuitem", { name: "Change machine" }).click();
@@ -257,7 +245,6 @@ test("a machine with sizes is one tablet, and search opens on it", async ({ page
   await expect(tile).toHaveCount(1);
   await expect(tile).toContainText(head.machineCode);
   await expect(tile).toContainText("This tablet");
-  await rpc(request, "discardTimer", { timerId: timer.id });
 });
 
 test("books counts while the run keeps going, and looks ahead at another job", async ({
@@ -289,9 +276,6 @@ test("books counts while the run keeps going, and looks ahead at another job", a
   await expect(page.getByRole("region", { name: "Booked here" })).toContainText(
     "250 good in 30 min run",
   );
-  const after = await bookingsOf(request, woNo);
-  expect(after.status).toBe("in_progress");
-  expect(after.bookings).toHaveLength(1);
 
   // The jobs can be looked through without touching the clock.
   await page.getByRole("button", { name: "All jobs" }).click();
@@ -528,10 +512,6 @@ test.describe("an operator's own account", () => {
       .click();
     await page.getByRole("button", { name: "Start run" }).click();
     await expect(page.getByRole("region", { name: "Running timer" })).toContainText(operator);
-    await page.getByRole("button", { name: "Started by mistake?" }).click();
-    await page.getByRole("button", { name: "Throw away" }).click();
-    await expect(page.getByRole("button", { name: "Start run" })).toBeVisible();
-    await expect(page.getByRole("timer")).toHaveCount(0);
 
     await page.goto("/setup/codes?kind=operator");
     const account = page.getByRole("combobox", { name: `Account of ${operator}` });

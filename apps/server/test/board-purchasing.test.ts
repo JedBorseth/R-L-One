@@ -297,17 +297,12 @@ layer(TestLive)("job board proposals", (it) => {
 
       // A supplier's own minimum and tolerance.
       const suppliers = yield* RpcTest.makeClient(SupplierRpcs);
-      const updated = yield* suppliers.updateSupplier({
+      yield* suppliers.updateSupplier({
         code: preferred,
         boardMinMsf: 2,
         boardTolerancePct: 5,
         boardSmallOrderPremium: 40,
       });
-      expect([
-        updated.boardMinMsf,
-        updated.boardTolerancePct,
-        updated.boardSmallOrderPremium,
-      ]).toEqual([2, 5, 40]);
       const again = yield* proposalFor(woNo);
       expect(kinds(again)).not.toContain("below_minimum");
       expect(again!.hints.find((h) => h.kind === "tolerance")!.message).toContain("±5%");

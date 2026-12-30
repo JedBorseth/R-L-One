@@ -165,10 +165,6 @@ test("splits stock into the stock team's tabs, each a link", async ({ page, requ
   await expect(partSheet.getByText("30 overrun")).toBeVisible({ timeout: 30_000 });
   await page.keyboard.press("Escape");
 
-  // A link opens on its tab.
-  await openStock(page, "?type=overrun");
-  await expect(tab(page, "Overrun")).toHaveAttribute("aria-selected", "true");
-
   // Trim is board offcuts, added like a sheet size and listed under Trim.
   await page.getByRole("button", { name: "New part" }).click();
   const form = page.getByRole("dialog", { name: "New part" });

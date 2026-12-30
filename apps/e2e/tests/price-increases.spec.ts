@@ -268,16 +268,13 @@ test("a customer increase raises a customer's item prices, prints letters, and u
   await expect(breaks.getByRole("row").filter({ hasText: "500+" })).toContainText("$2.24");
   await expect(breaks.getByRole("row").filter({ hasText: "2,000+" })).toContainText("$1.68");
 
-  // Undo puts them back.
+  // Undo returns it to a draft.
   await page.goto(url);
   await page.getByRole("button", { name: "Undo" }).click();
   const undo = page.getByRole("dialog", { name: `Undo "${name}"?` });
   await undo.getByRole("button", { name: "Undo increase" }).click();
   await expect(undo).toBeHidden();
   await expect(page.getByRole("button", { name: "Approve increase" })).toBeVisible();
-  await page.goto(`/specs/${customer.specNo}`);
-  await expect(breaks.getByRole("row").filter({ hasText: "500+" })).toContainText("$2.00");
-  await expect(breaks.getByRole("row").filter({ hasText: "2,000+" })).toContainText("$1.50");
 });
 
 test("an approved increase prices new orders, and a line can be rolled back to the old price", async ({

@@ -23,8 +23,9 @@ import { holdNumbers, SharedLive } from "../src/shared/index.ts";
 import { ChangeNotices } from "../src/watching/ChangeNotices.ts";
 
 /**
- * Test plumbing. Tests run against DATABASE_URL (the local Postgres, migrated) and never
- * clean up: every fixture gets a fresh random `ZZ` code, so runs never collide.
+ * Test plumbing. Tests run against DATABASE_URL (CI's database, or locally a new one made for
+ * each run: vitest.config.ts) and never clean up: every fixture gets a fresh random `ZZ` code,
+ * so files running side by side never collide.
  */
 export const SqlLive = PgClient.layerConfig({ url: Config.Redacted("DATABASE_URL") });
 

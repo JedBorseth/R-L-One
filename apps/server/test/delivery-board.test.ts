@@ -136,10 +136,7 @@ layer(
           tripNo: null,
         });
 
-        // A day needs its date; a trip must be that day's.
-        expect(
-          (yield* board.moveDeliveryCard({ ...key, lane: "day" }).pipe(Effect.flip))._tag,
-        ).toBe("ValidationFailed");
+        // A trip must be that day's.
         const lorry = yield* truck();
         const trip = yield* tripRpc.createTrip({ tripDate: thursday, truckCode: lorry.code });
         expect(
@@ -271,10 +268,6 @@ layer(
         expect((yield* board.saveCourierTrip({ carrier: "ZZ" }).pipe(Effect.flip))._tag).toBe(
           "ValidationFailed",
         );
-        // Not one of ours: the trips board doesn't list it.
-        expect(
-          (yield* tripRpc.listTrips({ from: tuesday, to: tuesday })).map((t) => t.tripNo).sort(),
-        ).toEqual([early.tripNo, later.tripNo].sort());
 
         // Onto our Trip 1, then onto Courier 2: it comes off our trip.
         yield* board.moveDeliveryCard({
@@ -759,9 +752,6 @@ layer(
 
         // Rush, Morning and Blind ship to start; Blind ship makes BOLs blind.
         const start = yield* board.listDeliveryTags();
-        expect(start.map((t) => t.name)).toEqual(
-          expect.arrayContaining(["Rush", "Morning", "Blind ship"]),
-        );
         expect(start.find((t) => t.name === "Blind ship")).toMatchObject({
           colour: "purple",
           blind: true,

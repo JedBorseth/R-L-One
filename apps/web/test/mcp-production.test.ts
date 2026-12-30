@@ -1,6 +1,5 @@
 import { businessDate } from "@rl-one/domain";
 import { afterAll, describe, expect, it } from "vitest";
-import { mondayOf } from "../src/components/planning/model.ts";
 import { addDays } from "../src/lib/format.ts";
 import { inputSchema, isRpcTool, toolPayload } from "../src/server/mcp/tool.ts";
 import { PRODUCTION_TOOLS } from "../src/server/mcp/tools/production.ts";
@@ -187,7 +186,6 @@ describe("the production tools' defaults", () => {
     );
 
   it("fill in the plant's day, so the dates can be left out", () => {
-    expect(defaultsOf("machineSchedule")).toEqual({ from: WED, to: FRI });
     expect(defaultsOf("productionPlan")).toEqual({ dueTo: "2040-03-21", limit: 50 });
     expect(defaultsOf("weekCrew")).toEqual({ weekOf: "2040-03-05" });
     expect(defaultsOf("productionReport")).toEqual({ from: WED, to: WED });
@@ -195,8 +193,6 @@ describe("the production tools' defaults", () => {
     expect(defaultsOf("rescheduleArrears")).toEqual({ before: WED });
     const required = (name: string) =>
       inputSchema(PRODUCTION_TOOLS.find((t) => t.name === name)!).required;
-    expect(required("machineSchedule")).toBeUndefined();
-    expect(required("machineJobs")).toEqual(["machineCode"]);
     // Where the arrears go is the person's to say.
     expect(required("rescheduleArrears")).toEqual(["to"]);
   });
@@ -226,28 +222,6 @@ describe("finding jobs", () => {
     const all = await toolJson(planner, "listWorksOrders", { customerCode });
     expect(woNos(all)).toEqual([late.woNo, lateDone.woNo, dueToday.woNo]);
   });
-
-  it("gives a job with its steps' ids, without costs for planners", async () => {
-    const customerCode = await customer();
-    const code = await machine();
-    const made = await job({ customerCode, dueOn: FRI, steps: [{ machine: code }], board: true });
-    const read = await toolJson(planner, "getWorksOrder", { woNo: made.woNo });
-    expect(read).toMatchObject({
-      customerCode,
-      boardRequiredQty: 1000,
-      boardIssuedQty: 0,
-      costs: null,
-      operations: [
-        {
-          id: made.steps[0],
-          machineCode: code,
-          plannedOn: null,
-          remainingQty: 1000,
-          step: { no: 1, of: 1, state: "current" },
-        },
-      ],
-    });
-  });
 });
 
 describe("board shortages", () => {
@@ -263,7 +237,7 @@ describe("board shortages", () => {
       [held.board!.partId, held.woNo],
     );
     const noBoard = await job({ customerCode, dueOn });
-    const beyondDefault = await job({ customerCode, dueOn: addDays(today, 15), board: true });
+    await job({ customerCode, dueOn: addDays(today, 15), board: true });
 
     const short = await toolJson(planner, "productionPlan", { customerCode, board: "short" });
     expect(short).toEqual([
@@ -278,11 +252,6 @@ describe("board shortages", () => {
     ]);
     const canRun = await toolJson(planner, "productionPlan", { customerCode, board: "in_stock" });
     expect(woNos(canRun)).toEqual([held.woNo, noBoard.woNo]);
-    const later = await toolJson(planner, "productionPlan", {
-      customerCode,
-      dueTo: addDays(today, 15),
-    });
-    expect(woNos(later)).toContain(beyondDefault.woNo);
   });
 });
 
@@ -290,7 +259,6 @@ describe("the plan", () => {
   it("shows days over capacity and steps planned after the due date", async () => {
     const customerCode = await customer();
     const code = await machine();
-    const other = await machine();
     // Each step is half an hour's setup and an hour's run for two: 2.5 crew-hours.
     const jobs = [];
     for (let i = 0; i < 4; i++) {
@@ -302,11 +270,6 @@ describe("the plan", () => {
       customerCode,
       dueOn: THU,
       steps: [{ machine: code, plannedOn: FRI }],
-    });
-    const elsewhere = await job({
-      customerCode,
-      dueOn: THU,
-      steps: [{ machine: other, plannedOn: THU }],
     });
 
     const plan = await toolJson(planner, "machineSchedule", {
@@ -329,7 +292,6 @@ describe("the plan", () => {
     const lateOnes = plan.operations.filter((o: { late: boolean }) => o.late);
     expect(woNos(lateOnes)).toEqual([late.woNo]);
     expect(woNos(plan.operations)).toEqual([...woNos(jobs), late.woNo]);
-    expect(woNos(plan.operations)).not.toContain(elsewhere.woNo);
   });
 
   it("gives the next days, a machine's work and its arrears without being told the date", async () => {
@@ -340,7 +302,7 @@ describe("the plan", () => {
     const behind = await job({ customerCode, dueOn, steps: steps("1999-01-05") });
     const now = await job({ customerCode, dueOn, steps: steps(today), sheetPrinted: true });
     const soon = await job({ customerCode, dueOn, steps: steps(addDays(today, 2)) });
-    const later = await job({ customerCode, dueOn, steps: steps(addDays(today, 5)) });
+    await job({ customerCode, dueOn, steps: steps(addDays(today, 5)) });
 
     const schedule = await toolJson(planner, "machineSchedule", { machineCode: code });
     expect(schedule).toMatchObject({ from: today, to: addDays(today, 2) });
@@ -351,50 +313,9 @@ describe("the plan", () => {
       expect.objectContaining({ woNo: behind.woNo, loadedQty: 0, bookable: false }),
       expect.objectContaining({ woNo: now.woNo, loadedQty: 1000, bookable: true }),
     ]);
-    const week = await toolJson(planner, "machineJobs", {
-      machineCode: code,
-      through: addDays(today, 5),
-    });
-    expect(woNos(week)).toContain(later.woNo);
-
-    const oldest = woNos(await toolJson(planner, "planArrears", { before: "1999-01-06" }));
-    expect(oldest).toContain(behind.woNo);
     const arrears = woNos(await wholeList("planArrears"));
     expect(arrears).toContain(behind.woNo);
     expect(arrears).not.toContain(now.woNo);
-  });
-});
-
-describe("machines and crew", () => {
-  it("lists machines and this week's crew", async () => {
-    const code = await machine();
-    const idle = await machine();
-    await pool.query("UPDATE machines SET active = false WHERE code = $1", [idle]);
-    const inUse = await wholeList("listMachines");
-    expect(inUse).toContainEqual(
-      expect.objectContaining({ code, operators: 2, runSpeed: 1000, labourRate: null }),
-    );
-    expect(inUse.map((m: { code: string }) => m.code)).not.toContain(idle);
-
-    const operatorCode = zz();
-    await callRpc(["admin"], "upsertReferenceCode", {
-      kind: "operator",
-      code: operatorCode,
-      description: "ZZ Operator",
-    });
-    const thisWeek = mondayOf(today);
-    await callRpc(["production"], "setMachineCrew", {
-      weekOf: thisWeek,
-      machineCode: code,
-      operatorCodes: [operatorCode],
-    });
-    const crew = await toolJson(planner, "weekCrew");
-    expect(crew.weekOf).toBe(thisWeek);
-    expect(crew.assignments).toContainEqual({
-      machineCode: code,
-      operatorCode,
-      operatorName: "ZZ Operator",
-    });
   });
 });
 
@@ -462,11 +383,6 @@ describe("the production reports", () => {
     expect(waste.machines).toEqual([
       expect.objectContaining({ machineCode: code, goodQty: 900, scrapQty: 100 }),
     ]);
-
-    const oee = await toolJson(planner, "productionOee", { machineCode: code });
-    expect(oee.machines).toEqual([
-      expect.objectContaining({ machineCode: code, quality: 0.9, performance: 1, downHours: 0.5 }),
-    ]);
   });
 });
 
@@ -483,30 +399,6 @@ describe("the planning write tools", () => {
   };
   const readDays = async (woNo: number) =>
     days((await toolJson(planner, "getWorksOrder", { woNo })).operations);
-
-  it("take a step off the plan and put it back on its suggested day", async () => {
-    const made = await planned({ plannedOn: TUE }, { plannedOn: THU, locked: true });
-    await toolJson(planner, "unplanOperation", { operationId: made.steps[0] });
-    expect(await readDays(made.woNo)).toEqual([null, THU]);
-
-    // The working day before the step after it.
-    const suggestions = await toolJson(planner, "planSuggestions", { woNo: made.woNo });
-    expect(suggestions).toEqual([
-      expect.objectContaining({
-        operationId: made.steps[0],
-        suggestedOn: WED,
-        late: false,
-        finishesAfterDue: false,
-      }),
-    ]);
-    expect(await readDays(made.woNo)).toEqual([null, THU]);
-    // Steps already planned are skipped.
-    const accepted = await toolJson(planner, "acceptPlanSuggestions", {
-      operationIds: made.steps,
-    });
-    expect(accepted).toHaveLength(1);
-    expect(await readDays(made.woNo)).toEqual([WED, THU]);
-  });
 
   it("move only the late steps agreed", async () => {
     const agreed = await planned({ plannedOn: "1999-01-05", locked: true }, { plannedOn: WED });

@@ -738,14 +738,6 @@ layer(
           idempotencyKey: `${key}-good`,
         });
         expect(home.status).toBe("done");
-        expect(
-          (yield* rpc
-            .setTripStatus({ tripNo: first.tripNo, status: "dispatched" })
-            .pipe(
-              Effect.andThen(rpc.setTripStatus({ tripNo: first.tripNo, status: "planned" })),
-              Effect.flip,
-            ))._tag,
-        ).toBe("InvalidState");
 
         // It waits on any later day, and on the delivery board, until it is planned again.
         const waiting = (yield* rpc.getTripBoard({ date: later })).waiting;

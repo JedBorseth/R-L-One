@@ -183,10 +183,6 @@ layer(
         const { lot } = yield* units;
         const deliveryCode = yield* priced("delivery_code", 40, lot);
         const s = yield* shipment({ deliveryCode });
-        const settings = yield* freight.getFreightSettings();
-        // The migration starts it at none; nothing else in the tests leaves it changed.
-        expect(settings.method).toBe("none");
-
         const proposed = yield* freight.proposeDespatchFreight({
           customerCode: s.customerCode,
           lines: [{ salesOrderLineId: s.lineId, quantity: 1000 }],

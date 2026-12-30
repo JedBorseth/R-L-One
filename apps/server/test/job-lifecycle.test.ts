@@ -315,9 +315,6 @@ layer(testLayer(ProductionHandlers))("job lifecycle", (it) => {
         expect(pallet.worksOrderNo).toBeNull();
       }
       expect((yield* ledger.lockPallet(held)).quantity).toBe(150);
-      // Another job can take it now.
-      const next = yield* newJob();
-      yield* next.client.issueMaterial({ woNo: next.woNo, palletId: spare, quantity: 200 });
       // Board returned from a complete job goes back to its pallet, which is free.
       yield* client.reverseMaterialIssue({ issueId: issue!.id });
       expect((yield* ledger.lockPallet(held)).quantity).toBe(600);

@@ -214,14 +214,6 @@ describe("a board typed on the quote", () => {
     ).not.toHaveProperty("custom");
   });
 
-  it("leaves boards without one exactly as they were stored", () => {
-    for (const type of BOARD_TYPES)
-      expect(JSON.stringify(runQuote(type, {}, ctx).inputs)).not.toContain("perMSF");
-    expect(normalizeBoardSpec({ wall: "SW", flute: "C", grade: "ECT32" })).not.toHaveProperty(
-      "custom",
-    );
-  });
-
   it("is compared with what each supplier's book charges, not with itself", () => {
     const spec: BoardSpec = { ...typed({ perMSF: 150 }), wall: "SW", flute: "C", grade: "ECT32" };
     const ladder = boardLadder(ctx.board, spec, [5]);

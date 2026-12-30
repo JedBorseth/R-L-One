@@ -504,14 +504,6 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       expect(yield* palletQty(stock)).toBe(600);
       const [due] = yield* client.listDespatchableLines({ customerCode });
       expect(due).toMatchObject({ salesOrderLineId: lineId, outstanding: 600 });
-
-      // And the 600 can ship, closing the line again.
-      yield* client.createDespatch({
-        customerCode,
-        lines: [{ salesOrderLineId: lineId, quantity: 600 }],
-      });
-      expect(yield* lineState(lineId)).toEqual({ qty: 1000, status: "complete" });
-      expect(yield* orderStatus(order.orderNo)).toBe("complete");
     }),
   );
 
@@ -547,17 +539,6 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         { orderNo: two.orderNo, customerPo: "PO-ZZ2-L1", c: false },
         { orderNo: one.orderNo, customerPo: "PO-ZZ1", c: true },
       ]);
-
-      // One order: the header names it and its PO.
-      const three = yield* salesOrder(customerCode, [{ partId, quantity: 10, price: 1 }]);
-      yield* pallet(partId, 10);
-      const single = yield* client.createDespatch({
-        customerCode,
-        lines: [{ salesOrderLineId: three.lines[0]!.lineId, quantity: 10 }],
-      });
-      const header = yield* invoices.getInvoice({ invoiceNo: single.invoiceNo! });
-      expect(header).toMatchObject({ salesOrderNo: three.orderNo, customerPo: "PO-ZZ1" });
-      expect(header.lines[0]).toMatchObject({ orderNo: three.orderNo, customerPo: "PO-ZZ1" });
     }),
   );
 

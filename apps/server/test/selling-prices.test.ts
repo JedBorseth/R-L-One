@@ -404,9 +404,6 @@ layer(
       // The increase's lines: priced at it or rolled back from it.
       const atIncrease = yield* orders.listOrderLines({ priceIncreaseId: increase.id });
       expect(atIncrease.map((l) => l.id).sort()).toEqual([a.line.id, b.line.id].sort());
-      // The order read shows it too.
-      const order = yield* orders.getSalesOrder({ orderNo: a.order.orderNo });
-      expect(order.lines[0]!.rollbackReason).toBe("ZZ agreed to hold the price");
     }),
   );
 

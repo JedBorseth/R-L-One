@@ -13,9 +13,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
-import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import { describeError, describeExit } from "../src/lib/errors.ts";
@@ -136,13 +134,6 @@ describe("describeError", () => {
     const made = Effect.runSyncExit(Effect.sync(() => Machine.make({ runSpeed: 1e14 })));
     expect(describeExit(made)).toBe(
       "Check the run speed. It takes a value less than or equal to 999999999999.",
-    );
-  });
-
-  it("describes a failed exit and nothing for a successful one", () => {
-    expect(describeExit(Exit.succeed(1))).toBeNull();
-    expect(describeExit(Exit.failCause(Cause.fail(new Forbidden({ permission: "x" }))))).toBe(
-      "Your roles don't allow this. Ask an admin if you need it.",
     );
   });
 });

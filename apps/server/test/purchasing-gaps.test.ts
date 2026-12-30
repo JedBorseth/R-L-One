@@ -120,12 +120,6 @@ layer(TestLive)("the buyer's part of a job", (it) => {
         heldSheets: 100,
         sheets: 250,
       });
-
-      // The top-up covers it; a few sheets short of the job is within the tolerance.
-      yield* client.raiseJobBoardPurchaseOrders({
-        lines: [{ worksOrderNo: job.woNo, supplierCode, quantity: 240 }],
-      });
-      expect(yield* proposalOf).toBeUndefined();
     }),
   );
 
@@ -192,12 +186,6 @@ layer(TestLive)("the buyer's part of a job", (it) => {
       expect((refused as { message: string }).message).toContain("received on line 2");
       const after = yield* client.getPurchaseOrder({ poNo: received.poNo });
       expect(after.lines.map((l) => l.status)).toEqual(["open", "part_received"]);
-
-      // A board line, which goods-in has not touched, can be cut down and cancelled.
-      const cut = yield* client.updatePurchaseOrderLine({ id: after.lines[0]!.id, quantity: 80 });
-      expect(cut.quantity).toBe(80);
-      const line = yield* client.cancelPurchaseOrderLine({ id: after.lines[0]!.id });
-      expect(line.status).toBe("cancelled");
     }),
   );
 

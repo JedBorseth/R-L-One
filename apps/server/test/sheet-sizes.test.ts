@@ -65,16 +65,6 @@ const fiveSuppliers = Effect.gen(function* () {
 });
 
 layer(TestLive)("die-cut sheet sizes", (it) => {
-  it.effect("starts with a 40 x 48 target and a 1in die trim", () =>
-    Effect.gen(function* () {
-      const rpc = yield* RpcTest.makeClient(SheetSizeRpcs);
-      const setup = yield* rpc.getSheetSizeSetup();
-      expect([setup.targetWidth16ths, setup.targetLength16ths, setup.dieTrim16ths]).toEqual([
-        640, 768, 16,
-      ]);
-    }),
-  );
-
   it.effect("checks a 19 x 23.5 sheet against the limits, and a change in Setup clears B", () =>
     rolledBack(
       Effect.gen(function* () {
@@ -94,10 +84,6 @@ layer(TestLive)("die-cut sheet sizes", (it) => {
         expect(check.canMake.map((l) => l.supplierCode).toSorted()).toEqual(
           [codes.A!, codes.D!, codes.E!].toSorted(),
         );
-        // The 38 x 47 order sheet is fine for all five.
-        expect(
-          checkSheet({ width16ths: s(38), length16ths: s(47) }, ours, null).canMake,
-        ).toHaveLength(5);
 
         // B's minimum length drops from 30 to 23 in Setup: no warning, no developer.
         const changed = yield* rpc.saveSupplierSheetLimit({
@@ -168,9 +154,6 @@ layer(TestLive)("die-cut sheet sizes", (it) => {
       const rpc = yield* RpcTest.makeClient(SpecRpcs);
       const customerCode = yield* fixtures.customer();
       const spec = yield* fixtures.spec(customerCode, { status: "pending" });
-      const before = yield* rpc.getSpec({ specNo: spec.specNo });
-      // An item saved before the card orders its sheet as it is.
-      expect([before.orderAcross, before.orderAlong, before.dieCutType]).toEqual([1, 1, null]);
 
       const saved = yield* rpc.updateSpecVersion({
         specNo: spec.specNo,

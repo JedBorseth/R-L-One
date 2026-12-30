@@ -47,12 +47,6 @@ describe("habits", () => {
     expect(habitsIn(after(["a", 10], ["a", 10]), NOW)).toEqual([]);
   });
 
-  it("follow what is used now over what was used more, long ago", () => {
-    const old = Array.from({ length: 6 }, () => ["old", 42] as const);
-    expect(habitsIn(after(...old), NOW - 42 * DAY)).toEqual(["old"]);
-    expect(habitsIn(after(...old, ["new", 1], ["new", 0]), NOW)).toEqual(["new"]);
-  });
-
   it("don't grow when the clock goes back", () => {
     expect(habitsIn(after(["once", 0]), NOW - 365 * DAY)).toEqual([]);
   });

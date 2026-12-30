@@ -58,11 +58,6 @@ describe("a machine's outstanding jobs as CSV", () => {
     const today = "2040-03-05";
     expect(isOverdue(job(), today)).toBe(false);
     expect(isOverdue(job({ plannedOn: "2040-03-04" as never }), today)).toBe(true);
-    const [, onTheDay, late] = lines(
-      machineJobsCsv([job(), job({ plannedOn: "2040-03-04" as never })], today),
-    );
-    expect(onTheDay?.split(",")[1]).toBe("");
-    expect(late?.split(",")[1]).toBe("Yes");
   });
 
   it("leaves the step and the order blank for a stock job of one step", () => {

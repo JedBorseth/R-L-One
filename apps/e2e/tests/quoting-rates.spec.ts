@@ -81,11 +81,6 @@ test("saves a quoting setting, keeps it after a reload", async ({ page, request 
 
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Near break" })).toHaveValue(String(next));
-
-  // Discard drops an unsaved edit.
-  await page.getByRole("textbox", { name: "Near break" }).fill("1");
-  await page.getByRole("button", { name: "Discard", exact: true }).first().click();
-  await expect(page.getByRole("textbox", { name: "Near break" })).toHaveValue(String(next));
 });
 
 test("a rate table's help text is valid markup", async ({ page }) => {

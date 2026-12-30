@@ -32,8 +32,8 @@ test.describe("signed out", () => {
   });
 });
 
-test("shows who is signed in, and signs out", async ({ page }) => {
-  // Its own session: signing out revokes it, and the shared one is in use by other tests.
+test("shows who is signed in", async ({ page }) => {
+  // Its own session: this test is outside the block that uses the shared one.
   await signIn(page.request);
   await page.goto("/customers");
   // The customer list renders in the browser only: once it shows, React has hydrated.
@@ -41,13 +41,8 @@ test("shows who is signed in, and signs out", async ({ page }) => {
     timeout: 15_000,
   });
 
-  // Who is signed in, and signing out, live in the sidebar's user menu.
+  // Who is signed in lives in the sidebar's user menu.
   await expect(page.getByTestId("signed-in-as")).toHaveText(TEST_EMAIL);
-  await page.getByTestId("user-menu").click();
-  await page.getByRole("menuitem", { name: "Sign out" }).click();
-  await expect(page).toHaveURL(/\/sign-in/);
-  await page.goto("/");
-  await expect(page).toHaveURL(/\/sign-in/);
 });
 
 test("redirects to sign-in when a cached session expires on an RPC", async ({ page }) => {

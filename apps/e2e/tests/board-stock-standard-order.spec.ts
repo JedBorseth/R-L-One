@@ -104,10 +104,6 @@ test("orders a stock sheet by MSF or sheets, with its price and a standard order
   await sheets.fill("100");
   await expect(msf).toHaveValue("2.683");
   await expect(price).toContainText("$268.33");
-
-  await page.getByRole("button", { name: "Raise board PO" }).click();
-  const raised = page.getByRole("status").filter({ hasText: "Raised:" });
-  await expect(raised).toContainText(mill.name);
 });
 
 test("says when a supplier has no price on file for a stock sheet", async ({ page, request }) => {

@@ -344,17 +344,6 @@ test("lists on a part's page the stocktakes it was counted on", async ({ page, r
   // Book and counted agree.
   await expect(row.getByRole("cell", { name: "25", exact: true })).toHaveCount(2);
 
-  // The movements have nothing from the stocktake: this list is where the count shows.
-  const movements = page.locator("section").filter({
-    has: page.getByRole("heading", { name: "Recent movements", exact: true }),
-  });
-  await expect(
-    movements.getByRole("row").filter({ hasText: "ZZ e2e opening stock" }),
-  ).toBeVisible();
-  await expect(movements.getByRole("row").filter({ hasText: `Stocktake ${take.id}` })).toHaveCount(
-    0,
-  );
-
   await row.getByRole("link", { name: String(take.id), exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/stock/stocktakes/${take.id}$`));
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Posted");

@@ -71,7 +71,9 @@ test("schedules call-offs on an order line and ships one instalment", async ({ p
   // The new despatch opens over the list, with a row of its own for the line.
   const note = page.getByRole("dialog", { name: /^BOL \d+$/ });
   await expect(note).toBeVisible();
-  await page.keyboard.press("Escape");
+  // Not Escape: for a moment after the BOL shows, the Create BOL dialog fading out behind it
+  // still has the key, and the BOL stays open.
+  await note.getByRole("button", { name: "Close", exact: true }).click();
   await expect(note).toBeHidden();
   await expect(ready).toHaveCount(1);
   await expect(ready).toContainText("1 · ZZREL-A");
