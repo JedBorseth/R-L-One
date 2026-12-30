@@ -17,8 +17,10 @@ the BOL, not here ([record a return](record-a-customer-return.md)).
 
 ## The list
 
-Columns: Return, Returned on, Customer, Items, Quantity, Goods (Back to stock, Scrapped or
-both), Scrapped value (with `costs.view`), Reason, Ships again and Credit note.
+Columns: Return, Returned on, Code, Customer, BOL, Items, Order / line, Quantity, Goods (Back to
+stock, Scrapped or both), Scrapped value (with `costs.view`), Reason, Ships again, Credit note
+(its number, or "None") and Credit status. A return of several lines lists its items and orders
+on one line; hover to see them all.
 
 Filters: **Customer**, **Credit note** (Credited or Not credited) and **From** / **To**.
 "Not credited" is accounts' to-do list.

@@ -108,7 +108,11 @@ const baseColumns = columnHelper.columns([
     id: "supplier",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Supplier" />,
     cell: (info) => (
-      <span className="block max-w-64 truncate font-medium" title={info.row.original.supplierCode}>
+      <span
+        data-whole=""
+        className="block max-w-64 truncate font-medium"
+        title={`${info.getValue()} (${info.row.original.supplierCode})`}
+      >
         {info.getValue()}
       </span>
     ),

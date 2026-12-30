@@ -89,7 +89,7 @@ test("an item's potential value shows on the item, the item list and the custome
 
   // A screen wide enough for the item list's potential value, which a narrower one leaves out.
   await page.setViewportSize({ width: 1920, height: 1080 });
-  await page.goto(`/customers/${customer.code}`);
+  await page.goto(`/customers/${customer.code}?tab=details`);
   await expect(page.getByText("$48,000.00")).toBeVisible();
   await page.getByRole("tab", { name: /Items/ }).click();
   await expect(page.getByRole("row").filter({ hasText: "ZZ potential" })).toContainText(

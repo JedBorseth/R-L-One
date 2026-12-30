@@ -7,12 +7,13 @@ import { Code, Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { PurchaseOrderLink, SpecLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Difference } from "@/components/purchasing/tooling-po";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { date, formatMoney, label, text } from "@/lib/format";
+import { date, formatDate, formatMoney, label, text } from "@/lib/format";
 import { sizeInches } from "@/lib/units";
 import { toolingListAtom } from "@/rpc/tooling";
 import { PlateInksDialog } from "./plate-inks-dialog";
@@ -36,62 +37,73 @@ const conditionFilter: ReadonlyArray<readonly [ToolingCondition, string]> = [
 ];
 
 /**
- * The specs that name a tool, as links with each one's customer, style and board grade (what
- * OrderlineBOX's Forme and Stereo lists show); the first few, then a count.
+ * The first item that names a tool as a link, and how many more there are: the count opens the
+ * Files dialog, which lists them all.
  */
-function SpecList({ specs }: { readonly specs: ReadonlyArray<ToolingSpecUse> }) {
-  if (specs.length === 0) return <span className="text-muted-foreground">—</span>;
-  const shown = specs.slice(0, 3);
+function Items({ tool, onAll }: { readonly tool: Tooling; readonly onAll: () => void }) {
+  const [first] = tool.specs;
+  if (first === undefined) return <span className="text-muted-foreground">—</span>;
+  const more = tool.specs.length - 1;
   return (
-    <div className="space-y-1">
-      {shown.map((spec) => (
-        <div key={spec.specNo} className="leading-tight">
-          <SpecLink specNo={spec.specNo} />
-          <div className="text-muted-foreground max-w-64 truncate text-xs">
-            {[spec.customerName || spec.customerCode, spec.styleNo, spec.grade]
-              .filter(Boolean)
-              .join(" · ")}
-          </div>
-        </div>
-      ))}
-      {specs.length > shown.length && (
-        <div className="text-muted-foreground text-xs">+{specs.length - shown.length} more</div>
+    <span data-whole="" className="inline-flex items-center gap-1.5">
+      <SpecLink specNo={first.specNo} />
+      {more > 0 && (
+        <Button
+          variant="link"
+          size="sm"
+          className="text-muted-foreground h-auto p-0 text-xs"
+          title={tool.specs.map((s) => s.specNo).join(", ")}
+          aria-label={`+${more} more items that use ${tool.number}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onAll();
+          }}
+        >
+          +{more} more
+        </Button>
       )}
-    </div>
+    </span>
   );
 }
 
-/**
- * The tooling POs a tool was bought on, latest first, and what it cost against what customers
- * were charged for it (cost and charge only for staff who see costs).
- */
-function Bought({ tool }: { readonly tool: Tooling }) {
-  const seesPos = useAccess().canCall("getPurchaseOrder");
-  const live = tool.purchases.filter((p) => p.status !== "cancelled");
-  if (live.length === 0) return <span className="text-muted-foreground">—</span>;
-  const latest = live[0]!;
+/** What a tool's items say of one thing (their customer, style, board): each different answer once. */
+const ofItems = (tool: Tooling, what: (spec: ToolingSpecUse) => string | null) => [
+  ...new Set(tool.specs.map(what).filter((v): v is string => Boolean(v))),
+];
+
+/** One of them, and how many others, all in the title. */
+function OfItems({ values }: { readonly values: ReadonlyArray<string> }) {
+  const [first] = values;
+  if (first === undefined) return <span className="text-muted-foreground">—</span>;
   return (
-    <div className="space-y-0.5 leading-tight">
-      <div>
-        {seesPos ? (
-          <PurchaseOrderLink poNo={latest.poNo}>PO {latest.poNo}</PurchaseOrderLink>
-        ) : (
-          `PO ${latest.poNo}`
-        )}
-        {latest.status !== "complete" && (
-          <span className="text-muted-foreground text-xs"> on order</span>
-        )}
-        {live.length > 1 && (
-          <span className="text-muted-foreground text-xs"> +{live.length - 1} more</span>
-        )}
-      </div>
-      {tool.cost !== null && (
-        <div className="text-muted-foreground text-xs">
-          {formatMoney(tool.cost)} vs {formatMoney(tool.charge ?? 0)} charged ·{" "}
-          <Difference cost={tool.cost} charge={tool.charge} />
-        </div>
+    <span data-whole="" className="flex items-baseline gap-1.5" title={values.join(", ")}>
+      <span className="max-w-44 truncate">{first}</span>
+      {values.length > 1 && (
+        <span className="text-muted-foreground text-xs">+{values.length - 1}</span>
       )}
-    </div>
+    </span>
+  );
+}
+
+/** The tooling PO lines a tool was bought on, latest first, without those cancelled. */
+const boughtOn = (tool: Tooling) => tool.purchases.filter((p) => p.status !== "cancelled");
+
+/** The tooling PO a tool was last bought on, whether it is still to come, and how many more. */
+function BoughtOn({ tool }: { readonly tool: Tooling }) {
+  const seesPos = useAccess().canCall("getPurchaseOrder");
+  const live = boughtOn(tool);
+  const [latest] = live;
+  if (latest === undefined) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span data-whole="" title={live.map((p) => `PO ${p.poNo}`).join(", ")}>
+      {seesPos ? <PurchaseOrderLink poNo={latest.poNo} /> : latest.poNo}
+      {latest.status !== "complete" && (
+        <span className="text-muted-foreground text-xs"> on order</span>
+      )}
+      {live.length > 1 && (
+        <span className="text-muted-foreground text-xs"> +{live.length - 1} more</span>
+      )}
+    </span>
   );
 }
 
@@ -138,7 +150,7 @@ export function ToolingPage({
   const [repairing, setRepairing] = useState<Tooling | null>(null);
   /** The tool whose Files dialog is open. */
   const [filesOf, setFilesOf] = useState<Tooling | null>(null);
-  const { canCall } = useAccess();
+  const { can, canCall } = useAccess();
   const canEdit = canCall("updateTooling");
   const canFlag = canCall("flagToolingRepair");
 
@@ -150,84 +162,32 @@ export function ToolingPage({
     ...(search.repair ? { needsRepair: true } : {}),
   });
 
-  const columns: ReadonlyArray<Column<Tooling>> = [
-    { header: "Number", cell: (t) => <Code>{t.number}</Code> },
-    { header: "Description", cell: (t) => text(t.description), wrap: true },
-    isDie
-      ? { header: "Type", cell: (t) => t.dieTypeName ?? label(t.dieType) }
-      : {
-          header: "Colours",
-          cell: (t) => (t.colours.length > 0 ? t.colours.join(", ") : "—"),
-        },
-    isDie
-      ? {
-          // The die's overall cut size (Trello card 101), width × length as on the item.
-          header: "Die size (W × L)",
-          cell: (t) => sizeInches([t.width16ths, t.length16ths]) || "—",
-          className: "whitespace-nowrap",
-        }
-      : {
-          header: "Size",
-          cell: (t) => sizeInches([t.length16ths, t.width16ths]) || "—",
-          className: "whitespace-nowrap",
-        },
-    ...(isDie
-      ? [
-          {
-            header: "Up",
-            cell: (t: Tooling) => (t.numberUp > 0 ? t.numberUp : "—"),
-            numeric: true,
-          },
-        ]
-      : []),
-    { header: "Location", cell: (t) => text(t.location) },
-    {
-      header: "Condition",
-      cell: (t) => (
-        <div className="space-y-0.5">
-          <StatusBadge status={t.condition} />
-          <RepairFlag tool={t} onRepaired={canFlag ? () => setRepairing(t) : undefined} />
-          {t.retiredOn && (
-            <div className="text-muted-foreground text-xs">on {date(t.retiredOn)}</div>
-          )}
-          {t.conditionNote && (
-            <div className="text-muted-foreground max-w-56 text-xs whitespace-normal">
-              {t.conditionNote}
-            </div>
-          )}
-        </div>
-      ),
-    },
-    {
-      header: "Last used",
-      cell: (t) => (t.lastUsedOn ? date(t.lastUsedOn) : "—"),
-      className: "whitespace-nowrap",
-    },
-    { header: "Items", cell: (t) => <SpecList specs={t.specs} /> },
-    {
-      header: "Files",
-      cell: (t) => <ToolingFilesButton tool={t} onOpen={() => setFilesOf(t)} />,
-      keep: true,
-    },
-    {
-      header: "Bought",
-      cell: (t) => <Bought tool={t} />,
-      className: "whitespace-nowrap",
-    },
-  ];
+  const seesCosts = can("costs.view");
   const actionColumn: Column<Tooling> = {
     header: "",
     cell: (t) => (
       <div className="flex justify-end gap-1">
-        <Button variant="ghost" size="sm" onClick={() => setEditing({ tool: t })}>
-          Edit
-        </Button>
-        {!isDie && t.condition !== "retired" && (
+        {canFlag && t.repair !== null && (
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label={`${t.number} repaired`}
+            onClick={() => setRepairing(t)}
+          >
+            Repaired
+          </Button>
+        )}
+        {canEdit && (
+          <Button variant="ghost" size="sm" onClick={() => setEditing({ tool: t })}>
+            Edit
+          </Button>
+        )}
+        {canEdit && !isDie && t.condition !== "retired" && (
           <Button variant="ghost" size="sm" onClick={() => setInking(t)}>
             Inks
           </Button>
         )}
-        {t.condition !== "retired" && (
+        {canEdit && t.condition !== "retired" && (
           <Button variant="ghost" size="sm" onClick={() => setRetiring(t)}>
             Retire
           </Button>
@@ -236,7 +196,163 @@ export function ToolingPage({
     ),
     className: "text-right",
   };
-  const shownColumns = canEdit ? [...columns, actionColumn] : columns;
+
+  /** The repair and retired columns are there only when a tool listed has something in them. */
+  const columnsFor = (flagged: boolean, withRetired: boolean): ReadonlyArray<Column<Tooling>> => [
+    { header: "Number", cell: (t) => <Code>{t.number}</Code>, sort: (t) => t.number },
+    {
+      header: "Description",
+      cell: (t) => <OneLine>{t.description}</OneLine>,
+      sort: (t) => t.description,
+    },
+    isDie
+      ? {
+          header: "Type",
+          cell: (t) => t.dieTypeName ?? label(t.dieType),
+          sort: (t) => t.dieTypeName ?? t.dieType,
+          priority: 2,
+        }
+      : {
+          header: "Colours",
+          cell: (t) => <OneLine>{t.colours.join(", ")}</OneLine>,
+          sort: (t) => t.colours.join(", "),
+        },
+    isDie
+      ? {
+          // The die's overall cut size (Trello card 101), width × length as on the item.
+          header: "Die size (W × L)",
+          cell: (t) => sizeInches([t.width16ths, t.length16ths]) || "—",
+          sort: (t) => t.width16ths * 100_000 + t.length16ths || null,
+          priority: 1,
+        }
+      : {
+          header: "Size",
+          cell: (t) => sizeInches([t.length16ths, t.width16ths]) || "—",
+          sort: (t) => t.length16ths * 100_000 + t.width16ths || null,
+          priority: 1,
+        },
+    ...(isDie
+      ? [
+          {
+            header: "Up",
+            cell: (t) => (t.numberUp > 0 ? t.numberUp : "—"),
+            sort: (t) => t.numberUp || null,
+            numeric: true,
+            priority: 2,
+          } satisfies Column<Tooling>,
+        ]
+      : []),
+    { header: "Location", cell: (t) => text(t.location), sort: (t) => t.location },
+    {
+      header: "Condition",
+      cell: (t) => <StatusBadge status={t.condition} />,
+      sort: (t) => conditionFilter.findIndex(([condition]) => condition === t.condition),
+    },
+    ...(withRetired
+      ? [
+          {
+            header: "Retired",
+            cell: (t) => date(t.retiredOn),
+            sort: (t) => t.retiredOn,
+            priority: 2,
+          } satisfies Column<Tooling>,
+        ]
+      : []),
+    {
+      header: "Condition note",
+      cell: (t) => <OneLine className="max-w-56">{t.conditionNote}</OneLine>,
+      sort: (t) => t.conditionNote,
+      priority: 2,
+    },
+    ...(flagged
+      ? [
+          {
+            header: "Repair",
+            cell: (t) => <RepairFlag tool={t} />,
+            sort: (t) => t.repair && (t.repair.note || "Needs repair"),
+          } satisfies Column<Tooling>,
+          {
+            header: "Flagged",
+            cell: (t) => (t.repair ? formatDate(t.repair.flaggedAt) : "—"),
+            sort: (t) => t.repair?.flaggedAt.getTime(),
+            priority: 3,
+          } satisfies Column<Tooling>,
+          {
+            header: "Flagged by",
+            cell: (t) => t.repair?.flaggedBy ?? "—",
+            sort: (t) => t.repair?.flaggedBy,
+            priority: 3,
+          } satisfies Column<Tooling>,
+        ]
+      : []),
+    {
+      header: "Last used",
+      cell: (t) => (t.lastUsedOn ? date(t.lastUsedOn) : "—"),
+      sort: (t) => t.lastUsedOn,
+      priority: 1,
+    },
+    {
+      header: "Items",
+      cell: (t) => <Items tool={t} onAll={() => setFilesOf(t)} />,
+      sort: (t) => t.specs[0]?.specNo,
+    },
+    {
+      header: "Customer",
+      cell: (t) => <OfItems values={ofItems(t, (s) => s.customerName || s.customerCode)} />,
+      sort: (t) => ofItems(t, (s) => s.customerName || s.customerCode)[0],
+      priority: 2,
+    },
+    {
+      header: "Style",
+      cell: (t) => <OfItems values={ofItems(t, (s) => s.styleNo)} />,
+      sort: (t) => ofItems(t, (s) => s.styleNo)[0],
+      priority: 3,
+    },
+    {
+      header: "Board",
+      cell: (t) => <OfItems values={ofItems(t, (s) => s.grade)} />,
+      sort: (t) => ofItems(t, (s) => s.grade)[0],
+      priority: 3,
+    },
+    {
+      header: "Files",
+      cell: (t) => <ToolingFilesButton tool={t} onOpen={() => setFilesOf(t)} />,
+      sort: (t) => t.fileCount,
+      keep: true,
+    },
+    {
+      header: "PO",
+      cell: (t) => <BoughtOn tool={t} />,
+      sort: (t) => boughtOn(t)[0]?.poNo,
+      priority: 2,
+    },
+    ...(seesCosts
+      ? [
+          {
+            header: "Cost",
+            cell: (t) => (t.cost === null ? "—" : formatMoney(t.cost)),
+            sort: (t) => t.cost,
+            numeric: true,
+            priority: 3,
+          } satisfies Column<Tooling>,
+          {
+            header: "Charged",
+            cell: (t) => (t.cost === null ? "—" : formatMoney(t.charge ?? 0)),
+            sort: (t) => (t.cost === null ? null : (t.charge ?? 0)),
+            numeric: true,
+            priority: 3,
+          } satisfies Column<Tooling>,
+          {
+            header: "Difference",
+            cell: (t) => <Difference cost={t.cost} charge={t.charge} />,
+            sort: (t) => (t.cost === null ? null : (t.charge ?? 0) - t.cost),
+            numeric: true,
+            priority: 3,
+          } satisfies Column<Tooling>,
+        ]
+      : []),
+    ...(canEdit || canFlag ? [actionColumn] : []),
+  ];
 
   return (
     <Page>
@@ -283,21 +399,27 @@ export function ToolingPage({
           />
         </FilterBar>
         <QueryView atom={listAtom}>
-          {(rows) => (
-            <DataTable
-              rows={rows}
-              columns={shownColumns}
-              rowKey={(t) => t.id}
-              onRowClick={canEdit ? (t) => setEditing({ tool: t }) : undefined}
-              empty={
-                search.repair && !search.q && !search.condition
-                  ? `No ${name}s need repair.`
-                  : search.q || search.condition || search.repair
-                    ? `No ${name}s match.`
-                    : `No ${name}s yet. Add the first with “New ${name}”.`
-              }
-            />
-          )}
+          {(rows) => {
+            const flagged = rows.some((t) => t.repair !== null);
+            const withRetired = rows.some((t) => t.retiredOn !== null);
+            return (
+              <DataTable
+                // The table knows its columns by their place: other columns, another table.
+                key={`${flagged}-${withRetired}`}
+                rows={rows}
+                columns={columnsFor(flagged, withRetired)}
+                rowKey={(t) => t.id}
+                onRowClick={canEdit ? (t) => setEditing({ tool: t }) : undefined}
+                empty={
+                  search.repair && !search.q && !search.condition
+                    ? `No ${name}s need repair.`
+                    : search.q || search.condition || search.repair
+                      ? `No ${name}s match.`
+                      : `No ${name}s yet. Add the first with “New ${name}”.`
+                }
+              />
+            );
+          }}
         </QueryView>
       </Panel>
       {filesOf !== null && (

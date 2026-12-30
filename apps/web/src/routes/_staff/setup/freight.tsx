@@ -51,15 +51,24 @@ function FreightSetupPage() {
           {p.allCodes ? "…" : ""}
         </span>
       ),
+      sort: (p) => p.postcode,
     },
-    { header: "Covers", cell: (p) => (p.allCodes ? "Every code starting with it" : "This code") },
+    {
+      header: "Covers",
+      cell: (p) => (p.allCodes ? "Every code starting with it" : "This code"),
+      sort: (p) => (p.allCodes ? 0 : 1),
+    },
     {
       header: "Zone",
-      cell: (p) => (
-        <span>
-          <span className="font-mono">{p.zoneCode}</span> {p.zoneDescription}
-        </span>
-      ),
+      cell: (p) => <span className="font-mono">{p.zoneCode}</span>,
+      sort: (p) => p.zoneCode,
+    },
+    {
+      header: "Zone name",
+      cell: (p) => text(p.zoneDescription),
+      sort: (p) => p.zoneDescription,
+      wrap: true,
+      priority: 2,
     },
     ...(prices
       ? [
@@ -67,11 +76,17 @@ function FreightSetupPage() {
             header: "Own price",
             cell: (p: DeliveryPostCode) =>
               p.price === null ? "Zone's" : `${money(p.price)} / ${p.priceUnit}`,
+            sort: (p: DeliveryPostCode) => p.price,
             numeric: true,
           },
         ]
       : []),
-    { header: "Colour", cell: (p) => text(p.colour && POST_CODE_COLOURS[p.colour]) },
+    {
+      header: "Colour",
+      cell: (p) => text(p.colour && POST_CODE_COLOURS[p.colour]),
+      sort: (p) => p.colour && POST_CODE_COLOURS[p.colour],
+      priority: 3,
+    },
   ];
   if (canEdit) {
     columns.push({

@@ -8,6 +8,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { MoreRowsToCome } from "@/components/data-table/growing";
 import { DataTableLoadMore } from "@/components/data-table/infinite";
 import {
   CheckboxFilter,
@@ -23,9 +24,10 @@ import {
   PartLink,
   PurchaseOrderLink,
   SpecLink,
-  SupplierLink,
 } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
+import { SupplierCell } from "@/components/purchasing/cells";
 import { AcknowledgedToggle, ExpectedValueInput } from "@/components/purchasing/order-book";
 import { OrderBookTabs } from "@/components/purchasing/order-book-tabs";
 import { LoadingRows } from "@/components/query-view";
@@ -33,7 +35,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { downloadCsv, toCsv } from "@/lib/csv";
-import { date, label, money, price, qty, text } from "@/lib/format";
+import { date, label, money, price, qty } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
 import { purchasingKey } from "@/rpc/purchasing";
@@ -69,6 +71,11 @@ export const Route = createFileRoute("/_staff/po-lines")({
   component: PoLinesPage,
 });
 
+/**
+ * What a buyer works from has no priority or the lowest: the line, its supplier, what it is, when
+ * it is due, how many and at what price. Who it is for comes next, and the money received and
+ * invoiced is the first to go.
+ */
 const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
   {
     header: "PO / line",
@@ -77,37 +84,44 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
         {l.poNo}/{l.lineNo}
       </PurchaseOrderLink>
     ),
+    sort: (l) => `${l.poNo}/${l.lineNo}`,
   },
   {
     header: "Supplier",
-    wrap: true,
-    cell: (l) => (
-      <span>
-        <SupplierLink code={l.supplierCode} />{" "}
-        <span className="text-muted-foreground">{l.supplierName}</span>
-      </span>
-    ),
+    cell: (l) => <SupplierCell code={l.supplierCode} name={l.supplierName} />,
+    sort: (l) => l.supplierName,
   },
-  { header: "Buyer", priority: 3, cell: (l) => l.buyerCode ?? "—" },
-  { header: "Type", priority: 3, cell: (l) => label(l.poType) },
+  { header: "Buyer", priority: 3, cell: (l) => l.buyerCode ?? "—", sort: (l) => l.buyerCode },
+  { header: "Type", priority: 3, cell: (l) => label(l.poType), sort: (l) => l.poType },
   {
     header: "Part",
-    priority: 1,
-    cell: (l) => (l.partId ? <PartLink partId={l.partId}>{l.partNo ?? l.partId}</PartLink> : "—"),
+    priority: 2,
+    cell: (l) => (
+      <OneLine text={l.partNo ?? (l.partId === null ? null : String(l.partId))}>
+        {l.partId !== null && <PartLink partId={l.partId}>{l.partNo ?? l.partId}</PartLink>}
+      </OneLine>
+    ),
+    sort: (l) => l.partNo,
   },
-  { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },
   {
-    header: "Customer / item",
+    header: "Description",
     priority: 1,
+    className: fillColumn,
+    cell: (l) => <OneLine fill text={l.description} />,
+    sort: (l) => l.description,
+  },
+  {
+    header: "Customer",
+    priority: 2,
+    cell: (l) => (l.customerCode ? <CustomerLink code={l.customerCode} /> : "—"),
+    sort: (l) => l.customerCode,
+  },
+  {
+    header: "Item",
+    priority: 2,
     cell: (l) =>
-      l.customerCode || l.specNo !== null ? (
-        <span className="space-x-1">
-          {l.customerCode ? <CustomerLink code={l.customerCode} /> : null}
-          {l.specNo !== null ? <SpecLink specNo={l.specNo} versionNo={l.specVersionNo} /> : null}
-        </span>
-      ) : (
-        "—"
-      ),
+      l.specNo === null ? "—" : <SpecLink specNo={l.specNo} versionNo={l.specVersionNo} />,
+    sort: (l) => l.specNo,
   },
   {
     header: "Sales order",
@@ -116,30 +130,47 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
       l.linkedOrderNo === null ? (
         "—"
       ) : (
-        <span>
-          <OrderLink orderNo={l.linkedOrderNo}>
-            {l.linkedOrderNo}
-            {l.linkedOrderLineNo === null ? "" : `/${l.linkedOrderLineNo}`}
-          </OrderLink>
-          {l.customerPo ? <span className="text-muted-foreground"> · {l.customerPo}</span> : null}
-        </span>
+        <OrderLink orderNo={l.linkedOrderNo}>
+          {l.linkedOrderNo}
+          {l.linkedOrderLineNo === null ? "" : `/${l.linkedOrderLineNo}`}
+        </OrderLink>
       ),
+    sort: (l) => l.linkedOrderNo,
   },
-  { header: "Ordered", priority: 2, cell: (l) => date(l.orderDate) },
-  { header: "Due", cell: (l) => date(l.dueOn) },
-  { header: "Qty", priority: 2, cell: (l) => qty(l.quantity), numeric: true },
-  { header: "Received", priority: 1, cell: (l) => qty(l.receivedQty), numeric: true },
-  { header: "Outstanding", cell: (l) => qty(l.outstandingQty), numeric: true },
+  {
+    header: "Customer PO",
+    priority: 3,
+    cell: (l) => <OneLine text={l.customerPo} className="max-w-32" />,
+    sort: (l) => l.customerPo,
+  },
+  { header: "Ordered", priority: 2, cell: (l) => date(l.orderDate), sort: (l) => l.orderDate },
+  { header: "Due", cell: (l) => date(l.dueOn), sort: (l) => l.dueOn },
+  { header: "Qty", cell: (l) => qty(l.quantity), numeric: true, sort: (l) => l.quantity },
+  {
+    header: "Received",
+    priority: 2,
+    cell: (l) => qty(l.receivedQty),
+    numeric: true,
+    sort: (l) => l.receivedQty,
+  },
+  {
+    header: "Outstanding",
+    cell: (l) => qty(l.outstandingQty),
+    numeric: true,
+    sort: (l) => l.outstandingQty,
+  },
   {
     header: "Job",
-    priority: 1,
+    priority: 2,
     cell: (l) => (l.worksOrderNo ? <JobLink woNo={l.worksOrderNo} /> : "—"),
+    sort: (l) => l.worksOrderNo,
   },
 ];
 
 const statusColumn: Column<PurchaseOrderBookLine> = {
   header: "Status",
   cell: (l) => <StatusBadge kind="purchaseOrderLine" status={l.status} />,
+  sort: (l) => l.status,
 };
 
 /** What a line's price is for: "/ MSF" (board), "/ ton" (rolls), else its unit ("/ EAC"). */
@@ -155,7 +186,6 @@ const costColumns = (canEdit: boolean): ReadonlyArray<Column<PurchaseOrderBookLi
     // OrderlineBOX's PO lines by supplier (`PCKe007`) list each line's price and unit. The
     // price is before the line's discount; Value beside it is after.
     header: "Price",
-    priority: 2,
     cell: (l) =>
       l.price === null ? (
         "—"
@@ -168,16 +198,35 @@ const costColumns = (canEdit: boolean): ReadonlyArray<Column<PurchaseOrderBookLi
         </span>
       ),
     numeric: true,
+    sort: (l) => l.price,
   },
-  { header: "Value", priority: 2, cell: (l) => money(l.value), numeric: true },
+  {
+    header: "Value",
+    priority: 1,
+    cell: (l) => money(l.value),
+    numeric: true,
+    sort: (l) => l.value,
+  },
   {
     header: "Expected",
     priority: 1,
     cell: (l) => <ExpectedValueInput line={l} canEdit={canEdit} />,
     numeric: true,
   },
-  { header: "Received value", priority: 3, cell: (l) => money(l.receivedValue), numeric: true },
-  { header: "Invoiced value", priority: 3, cell: (l) => money(l.invoicedValue), numeric: true },
+  {
+    header: "Received value",
+    priority: 3,
+    cell: (l) => money(l.receivedValue),
+    numeric: true,
+    sort: (l) => l.receivedValue,
+  },
+  {
+    header: "Invoiced value",
+    priority: 3,
+    cell: (l) => money(l.invoicedValue),
+    numeric: true,
+    sort: (l) => l.invoicedValue,
+  },
 ];
 
 /**
@@ -187,10 +236,10 @@ const costColumns = (canEdit: boolean): ReadonlyArray<Column<PurchaseOrderBookLi
 const invoiceColumns = (showCosts: boolean): ReadonlyArray<Column<PurchaseOrderBookLine>> => [
   {
     header: "Supplier invoice",
-    cell: (l) =>
-      l.invoices.length === 0 ? (
-        "—"
-      ) : (
+    priority: 1,
+    sort: (l) => l.invoices[0]?.invoiceNo,
+    cell: (l) => (
+      <OneLine text={l.invoices.map((invoice) => invoice.invoiceNo).join(", ")}>
         <span className="space-x-1">
           {l.invoices.map((invoice) =>
             showCosts ? (
@@ -207,7 +256,8 @@ const invoiceColumns = (showCosts: boolean): ReadonlyArray<Column<PurchaseOrderB
             ),
           )}
         </span>
-      ),
+      </OneLine>
+    ),
   },
   { header: "Inv comp", priority: 3, cell: (l) => (l.invoiceComplete ? "Yes" : "") },
 ];
@@ -473,12 +523,15 @@ function OrderBookLines({
             Download CSV
           </Button>
         </div>
-        <DataTable
-          rows={rows}
-          columns={columnsFor(showCosts, canEdit)}
-          rowKey={(l) => l.id}
-          empty="No purchase order lines match."
-        />
+        {/* The headings sort once every line is loaded; until then "Sort by" asks the server. */}
+        <MoreRowsToCome value={list.hasMore}>
+          <DataTable
+            rows={rows}
+            columns={columnsFor(showCosts, canEdit)}
+            rowKey={(l) => l.id}
+            empty="No purchase order lines match."
+          />
+        </MoreRowsToCome>
         {rows.length > 0 && <DataTableLoadMore list={list} noun="lines" />}
       </div>
     ))

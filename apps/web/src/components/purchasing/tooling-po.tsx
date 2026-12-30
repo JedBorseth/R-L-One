@@ -10,6 +10,9 @@ import { toast } from "sonner";
 import { DrawingBadge, drawingLabel } from "@/components/app/drawing-badge";
 import { Panel } from "@/components/app/page";
 import { type PoLineChoice, RecordFiles } from "@/components/app/record-files";
+import { condensedTable } from "@/components/data-table/condensed";
+import { SpecLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { SectionHeading } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -25,74 +28,86 @@ import { attachmentsKey, attachmentsQuery, copyAttachmentsMutation } from "@/rpc
  * and what it costs next to what the customer is charged.
  */
 
-/** "Die RL-0310 · for ZZ0001": what a tooling line buys, under its description. */
-export function ToolingLineDetail({ line }: { readonly line: PurchaseOrderLine }) {
+/** The die or plates a tooling line buys, linked to the register; a new one's number to come. */
+export function ToolCell({ line }: { readonly line: PurchaseOrderLine }) {
   const t = line.tooling;
-  if (!t) return null;
-  const what = t.kind === "die" ? "Die" : "Plates";
-  return (
-    <div
-      className="text-muted-foreground flex flex-wrap gap-x-2 text-xs"
-      data-testid="po-line-tooling"
+  if (!t) return "—";
+  return t.toolingId !== null ? (
+    <Link
+      to={t.kind === "die" ? "/tooling/dies" : "/tooling/plates"}
+      search={{ q: t.number }}
+      className="text-primary underline-offset-4 hover:underline"
+      data-whole=""
     >
-      <span>
-        {t.toolingId !== null ? (
-          <Link
-            to={t.kind === "die" ? "/tooling/dies" : "/tooling/plates"}
-            search={{ q: t.number }}
-            className="hover:text-foreground underline-offset-4 hover:underline"
-          >
-            {what} {t.number}
-          </Link>
-        ) : (
-          <>
-            New {t.kind === "die" ? "die" : "plates"}
-            {t.number ? ` ${t.number}` : ", number to come"}
-          </>
-        )}
-      </span>
-      {t.dieType && <span>{t.dieTypeName ?? t.dieType}</span>}
-      {t.colours.length > 0 && <span>{t.colours.join(", ")}</span>}
-      {t.specNos.length > 0 && (
-        <span>
-          for{" "}
-          {t.specNos.map((no, i) => (
-            <span key={no}>
-              {i > 0 && ", "}
-              <Link
-                to="/specs/$specNo"
-                params={{ specNo: no }}
-                className="hover:text-foreground underline-offset-4 hover:underline"
-              >
-                {no}
-              </Link>
-            </span>
-          ))}
+      {t.kind === "die" ? "Die" : "Plates"} {t.number}
+    </Link>
+  ) : (
+    <span data-whole="">
+      New {t.kind === "die" ? "die" : "plates"}
+      {t.number ? ` ${t.number}` : ", number to come"}
+    </span>
+  );
+}
+
+/** The items a tooling line's die or plates are for. */
+export function ToolItems({ line }: { readonly line: PurchaseOrderLine }) {
+  const items = line.tooling?.specNos ?? [];
+  return (
+    <OneLine text={items.join(", ")} className="max-w-40">
+      {items.map((no, i) => (
+        <span key={no}>
+          {i > 0 && ", "}
+          <SpecLink specNo={no} />
         </span>
-      )}
-      {makerFacts(line).map((fact) => (
-        <span key={fact}>{fact}</span>
       ))}
-      {t.drawing ? (
-        <span className="text-success-ink">
-          {drawingLabel(t.drawing)} approved {formatDate(t.drawing.approvedAt)}
-        </span>
-      ) : (
-        needsDrawing(line) && (
-          <span className="text-warning-ink inline-flex items-center gap-1" role="note">
-            <TriangleAlertIcon className="size-3" />
-            No approved {t.kind === "die" ? "CAD" : "artwork"}
-          </span>
-        )
-      )}
-      {t.matches !== null && (
-        <span className={t.matches ? "text-success-ink" : "text-critical-ink"}>
-          {t.matches
-            ? `Matched the ${t.kind === "die" ? "CAD" : "artwork"} when received`
-            : `Did not match the ${t.kind === "die" ? "CAD" : "artwork"}${t.checkNote ? `: ${t.checkNote}` : ""}`}
-        </span>
-      )}
-    </div>
+    </OneLine>
+  );
+}
+
+/** A tooling line's die type or colours, then what the maker needs to know. */
+export const toolSpecText = (line: PurchaseOrderLine) => {
+  const t = line.tooling;
+  if (!t) return "";
+  return [
+    ...(t.dieType ? [t.dieTypeName ?? t.dieType] : []),
+    ...(t.colours.length > 0 ? [t.colours.join(", ")] : []),
+    ...makerFacts(line),
+  ].join(" · ");
+};
+
+/** The approved CAD or artwork that goes with a tooling line, or a warning that there is none. */
+export function ToolDrawing({ line }: { readonly line: PurchaseOrderLine }) {
+  const t = line.tooling;
+  if (t?.drawing) {
+    return (
+      <span className="text-success-ink" data-whole="">
+        {drawingLabel(t.drawing)} approved {formatDate(t.drawing.approvedAt)}
+      </span>
+    );
+  }
+  if (!t || !needsDrawing(line)) return "—";
+  return (
+    <span className="text-warning-ink inline-flex items-center gap-1" role="note" data-whole="">
+      <TriangleAlertIcon className="size-3" />
+      No approved {t.kind === "die" ? "CAD" : "artwork"}
+    </span>
+  );
+}
+
+/** Whether the tool matched its CAD or artwork when it was received. */
+export function ToolCheck({ line }: { readonly line: PurchaseOrderLine }) {
+  const t = line.tooling;
+  if (!t || t.matches === null) return "—";
+  const drawing = t.kind === "die" ? "CAD" : "artwork";
+  return (
+    <OneLine
+      className={cn("max-w-64", t.matches ? "text-success-ink" : "text-critical-ink")}
+      text={
+        t.matches
+          ? `Matched the ${drawing} when received`
+          : `Did not match the ${drawing}${t.checkNote ? `: ${t.checkNote}` : ""}`
+      }
+    />
   );
 }
 
@@ -160,7 +175,7 @@ export function ToolingCostPanel({ order }: { readonly order: PurchaseOrder }) {
       description={`What the tooling costs, ${HOME_CURRENCY}, and what customers are charged for it`}
       contentClassName="px-0 pb-1"
     >
-      <table className="w-full text-sm" aria-label="Cost vs charge">
+      <table className={cn("w-full text-sm", condensedTable)} aria-label="Cost vs charge">
         <thead>
           <tr className="text-muted-foreground text-xs">
             <th className="py-1.5 pl-5 text-left font-medium">Line</th>

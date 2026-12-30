@@ -12,7 +12,10 @@ import {
 } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
-import { Code, EmptyMessage, Panel } from "@/components/app/page";
+import { EmptyMessage, Panel } from "@/components/app/page";
+import { type Column, DataTable } from "@/components/data-table";
+import { PartLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { PartPicker } from "@/components/purchasing/po-line-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -52,6 +55,69 @@ import { unitCodesAtom } from "@/rpc/stock";
 
 const NUMBER = /^\s*\d+(\.\d+)?\s*$/;
 
+const priceColumns = (
+  supplierCode: string,
+  currency: string,
+  canEdit: boolean,
+): ReadonlyArray<Column<SupplierPartPrice>> => [
+  {
+    header: "Part",
+    cell: (p) => (
+      <OneLine text={p.partNo}>
+        <PartLink partId={p.partId}>{p.partNo}</PartLink>
+      </OneLine>
+    ),
+    sort: (p) => p.partNo,
+  },
+  {
+    header: "Description",
+    className: fillColumn,
+    cell: (p) => <OneLine fill text={p.description} />,
+    sort: (p) => p.description,
+  },
+  {
+    header: "Supplier ref",
+    priority: 1,
+    cell: (p) => <OneLine text={p.supplierRef} />,
+    sort: (p) => p.supplierRef,
+  },
+  {
+    header: "Pack size",
+    priority: 2,
+    cell: (p) => (p.packSize === null ? "—" : formatNumber(p.packSize)),
+    numeric: true,
+    sort: (p) => p.packSize,
+  },
+  {
+    header: "Price",
+    cell: (p) => (
+      <span className="font-medium">
+        {p.price === null ? "—" : `${formatNumber(p.price)} ${currency}`}
+        <span className="text-muted-foreground font-normal"> / {p.unitCode}</span>
+      </span>
+    ),
+    numeric: true,
+    sort: (p) => p.price,
+  },
+  {
+    header: "Updated",
+    priority: 3,
+    cell: (p) => formatDate(p.updatedAt),
+    sort: (p) => p.updatedAt.getTime(),
+  },
+  ...(canEdit
+    ? [
+        {
+          header: "",
+          className: "text-right",
+          cell: (p: SupplierPartPrice) => (
+            <PriceActions supplierCode={supplierCode} price={p} currency={currency} />
+          ),
+        },
+      ]
+    : []),
+];
+
 /**
  * What a supplier charges for each bought-in product. A stocked-product PO line takes its
  * price, unit, pack size and supplier ref from here.
@@ -79,11 +145,10 @@ export function SupplierPartPrices({
           </Button>
         )
       }
-      contentClassName="p-0"
     >
       {AsyncResult.builder(result)
         .onInitial(() => (
-          <div className="space-y-2 p-5">
+          <div className="space-y-2">
             <Skeleton className="h-10" />
           </div>
         ))
@@ -96,34 +161,11 @@ export function SupplierPartPrices({
               description="Stocked-product PO lines for this supplier start at 0.00 until a price is on file."
             />
           ) : (
-            <ul className="divide-border/70 divide-y">
-              {prices.map((p) => (
-                <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
-                  <div className="min-w-40 flex-1">
-                    <div className="flex items-center gap-2 text-sm font-medium">
-                      <Code>{p.partNo}</Code>
-                      <span className="truncate">{p.description}</span>
-                    </div>
-                    <div className="text-muted-foreground text-xs">
-                      {[
-                        p.supplierRef && `Ref ${p.supplierRef}`,
-                        p.packSize !== null && `Packs of ${formatNumber(p.packSize)}`,
-                        `Updated ${formatDate(p.updatedAt)}`,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </div>
-                  </div>
-                  <div className="text-sm font-medium tabular">
-                    {p.price === null ? "—" : `${formatNumber(p.price)} ${currency}`}
-                    <span className="text-muted-foreground font-normal"> / {p.unitCode}</span>
-                  </div>
-                  {canEdit && (
-                    <PriceActions supplierCode={supplierCode} price={p} currency={currency} />
-                  )}
-                </li>
-              ))}
-            </ul>
+            <DataTable
+              rows={prices}
+              columns={priceColumns(supplierCode, currency, canEdit)}
+              rowKey={(p) => p.id}
+            />
           ),
         )
         .render()}

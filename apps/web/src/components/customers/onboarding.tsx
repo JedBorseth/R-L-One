@@ -56,7 +56,7 @@ export const showOnboarding = (customer: Customer) =>
 const localDate = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
-/** Sidebar panel: each check, received or not, and how the account was converted. */
+/** On the Details tab: each check, received or not, and how the account was converted. */
 export function OnboardingPanel({ customer }: { readonly customer: Customer }) {
   const { onboarding } = customer;
   return (

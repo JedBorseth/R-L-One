@@ -11,6 +11,7 @@ import { draftLabel } from "@/components/despatch/model";
 import { DetailList } from "@/components/detail-list";
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -42,20 +43,24 @@ export const Route = createFileRoute("/_staff/despatches/drafts/$draftNo")({
 const lineColumns: ReadonlyArray<Column<DraftDespatchLine>> = [
   {
     header: "Order / line",
+    sort: (l) => l.orderNo + l.lineNo / 1000,
     cell: (l) => (
-      <span className="flex flex-col">
-        <OrderLink orderNo={l.orderNo}>
-          {l.orderNo}/{l.lineNo}
-        </OrderLink>
-        {l.callOffSeq !== null && (
-          <span className="text-muted-foreground text-xs">Call-off {l.callOffSeq}</span>
-        )}
-      </span>
+      <OrderLink orderNo={l.orderNo}>
+        {l.orderNo}/{l.lineNo}
+      </OrderLink>
     ),
   },
-  { header: "Customer PO", cell: (l) => text(l.customerPo) },
+  {
+    header: "Call-off",
+    cell: (l) =>
+      l.callOffSeq === null
+        ? "—"
+        : `${l.callOffSeq}${l.callOffReference ? ` · ${l.callOffReference}` : ""}`,
+  },
+  { header: "Customer PO", sort: (l) => l.customerPo, cell: (l) => text(l.customerPo) },
   {
     header: "Item",
+    sort: (l) => l.partNo,
     cell: (l) => (
       <span className="inline-flex items-center gap-1.5">
         <span className="font-mono text-xs">{l.partNo}</span>
@@ -65,22 +70,22 @@ const lineColumns: ReadonlyArray<Column<DraftDespatchLine>> = [
   },
   {
     header: "Description",
-    cell: (l) => (
-      <span className="flex max-w-xs flex-col">
-        <span className="truncate">{l.description}</span>
-        {l.dropShip && (
-          <span className="text-info-ink text-xs">Ships direct from the supplier</span>
-        )}
-        {l.closed && <span className="text-critical-ink text-xs">Order line no longer open</span>}
-      </span>
-    ),
+    priority: 2,
+    className: "w-1/3",
+    cell: (l) => <OneLine fill>{l.description}</OneLine>,
   },
-  { header: "Due", cell: (l) => date(l.dueOn) },
-  { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true },
+  { header: "Due", sort: (l) => l.dueOn, cell: (l) => date(l.dueOn) },
+  { header: "Quantity", sort: (l) => l.quantity, cell: (l) => qty(l.quantity), numeric: true },
   { header: "Pallets", cell: (l) => l.palletCount ?? "—", numeric: true },
-  { header: "Outstanding", cell: (l) => qty(l.outstanding), numeric: true },
+  {
+    header: "Outstanding",
+    sort: (l) => l.outstanding,
+    cell: (l) => qty(l.outstanding),
+    numeric: true,
+  },
   {
     header: "In stock",
+    sort: (l) => (l.dropShip ? null : l.inStock),
     cell: (l) =>
       l.dropShip ? (
         "—"
@@ -91,7 +96,39 @@ const lineColumns: ReadonlyArray<Column<DraftDespatchLine>> = [
       ),
     numeric: true,
   },
+  {
+    header: "Supplied",
+    cell: (l) =>
+      l.dropShip ? (
+        <span className="text-info-ink" title="Ships direct from the supplier">
+          Direct from supplier
+        </span>
+      ) : (
+        "From stock"
+      ),
+  },
+  {
+    header: "Order line",
+    cell: (l) =>
+      l.closed ? (
+        <span className="text-critical-ink font-medium" title="Order line no longer open">
+          No longer open
+        </span>
+      ) : (
+        "Open"
+      ),
+  },
 ];
+
+/** The columns for `lines`: call-offs, direct lines and closed ones only when there are any. */
+const columnsFor = (lines: ReadonlyArray<DraftDespatchLine>) => {
+  const empty = new Set<unknown>([
+    ...(lines.some((l) => l.callOffSeq !== null) ? [] : ["Call-off"]),
+    ...(lines.some((l) => l.dropShip) ? [] : ["Supplied"]),
+    ...(lines.some((l) => l.closed) ? [] : ["Order line"]),
+  ]);
+  return lineColumns.filter((column) => !empty.has(column.header));
+};
 
 function DraftNotePage() {
   const { draftNo } = Route.useParams();
@@ -200,7 +237,7 @@ function DraftView({ draftNo }: { readonly draftNo: number }) {
           <Section title="Lines">
             <DataTable
               rows={d.lines}
-              columns={lineColumns}
+              columns={columnsFor(d.lines)}
               rowKey={(l) => l.salesOrderLineId}
               empty="No lines."
             />

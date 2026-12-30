@@ -5,6 +5,7 @@ import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { JobLink, PartLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
@@ -42,41 +43,87 @@ export const Route = createFileRoute("/_staff/stock/pallets")({
   component: FinishedStockPage,
 });
 
+const palletValue = (p: StockPallet) => (p.unitCost === null ? null : p.quantity * p.unitCost);
+
 const columns: ReadonlyArray<Column<StockPallet>> = [
-  { header: "Pallet", cell: (p) => <span className="font-mono">{p.id}</span> },
-  { header: "Part", cell: (p) => <PartLink partId={p.partId}>{p.partNo}</PartLink> },
+  { header: "Pallet", cell: (p) => <span className="font-mono">{p.id}</span>, sort: (p) => p.id },
+  {
+    header: "Part",
+    cell: (p) => <PartLink partId={p.partId}>{p.partNo}</PartLink>,
+    sort: (p) => p.partNo,
+  },
   {
     header: "Description",
-    cell: (p) => (
-      <span className="block max-w-xs truncate" title={p.partDescription}>
-        {text(p.partDescription)}
-      </span>
-    ),
+    cell: (p) => <OneLine fill>{p.partDescription}</OneLine>,
+    sort: (p) => p.partDescription,
+    className: "w-full",
   },
-  { header: "Kind", cell: (p) => label(p.partKind) },
   {
-    header: "Location",
-    cell: (p) => text(p.warehouseCode ? `${p.locationCode} · ${p.warehouseCode}` : p.locationCode),
+    header: "Kind",
+    cell: (p) => label(p.partKind),
+    sort: (p) => label(p.partKind),
+    priority: 3,
   },
-  { header: "Type", cell: (p) => text(p.palletTypeCode) },
-  { header: "Reference", cell: (p) => text(p.reference) },
+  { header: "Location", cell: (p) => text(p.locationCode), sort: (p) => p.locationCode },
+  {
+    header: "Warehouse",
+    cell: (p) => text(p.warehouseCode),
+    sort: (p) => p.warehouseCode,
+    priority: 3,
+  },
+  {
+    header: "Type",
+    cell: (p) => text(p.palletTypeCode),
+    sort: (p) => p.palletTypeCode,
+    priority: 2,
+  },
+  {
+    header: "Reference",
+    cell: (p) => <OneLine>{p.reference}</OneLine>,
+    sort: (p) => p.reference,
+    priority: 2,
+  },
   {
     header: "PO",
-    priority: 2,
-    // Board is a lot of sheets from one PO; finished pallets carry none.
+    // Board is a lot of sheets from one PO; finished pallets carry none, so their list leaves it out.
     cell: (p) => (p.partKind === "board" ? poRefText(p.poRef) : "—"),
+    sort: (p) => (p.partKind === "board" ? p.poRef : null),
   },
-  { header: "Quantity", cell: (p) => qty(p.quantity), numeric: true },
-  { header: "Unit cost", cell: (p) => price(p.unitCost), numeric: true },
+  { header: "Quantity", cell: (p) => qty(p.quantity), numeric: true, sort: (p) => p.quantity },
+  {
+    header: "Unit cost",
+    cell: (p) => price(p.unitCost),
+    numeric: true,
+    sort: (p) => p.unitCost,
+    priority: 3,
+  },
   {
     header: "Value",
-    cell: (p) => money(p.unitCost === null ? null : p.quantity * p.unitCost),
+    cell: (p) => money(palletValue(p)),
     numeric: true,
+    sort: palletValue,
+    priority: 1,
   },
-  { header: "Job", cell: (p) => (p.worksOrderNo ? <JobLink woNo={p.worksOrderNo} /> : "Free") },
-  { header: "Created", cell: (p) => dateTime(p.createdAt) },
-  { header: "Closed", cell: (p) => dateTime(p.closedAt) },
+  {
+    header: "Job",
+    cell: (p) => (p.worksOrderNo ? <JobLink woNo={p.worksOrderNo} /> : "Free"),
+    sort: (p) => p.worksOrderNo,
+  },
+  {
+    header: "Created",
+    cell: (p) => dateTime(p.createdAt),
+    sort: (p) => p.createdAt.toISOString(),
+    priority: 2,
+  },
 ];
+
+/** When a pallet was emptied: shown once closed pallets are asked for. */
+const closedColumn: Column<StockPallet> = {
+  header: "Closed",
+  cell: (p) => dateTime(p.closedAt),
+  sort: (p) => p.closedAt?.toISOString(),
+  priority: 1,
+};
 
 /** Columns for staff who can't see costs. */
 const columnsWithoutCosts = columns.filter((c) => c.header !== "Unit cost" && c.header !== "Value");
@@ -201,7 +248,10 @@ function FinishedStockPage() {
               <DataTable
                 rows={pallets}
                 columns={[
-                  ...(showCosts ? columns : columnsWithoutCosts),
+                  ...(showCosts ? columns : columnsWithoutCosts).filter(
+                    (c) => stock !== "finished" || c.header !== "PO",
+                  ),
+                  ...(search.closed ? [closedColumn] : []),
                   ...(canCall("splitPallet") ? [splitColumn(setSplitting)] : []),
                 ]}
                 rowKey={(p) => p.id}

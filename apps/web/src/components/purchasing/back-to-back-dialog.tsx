@@ -16,6 +16,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
+import { condensedTable } from "@/components/data-table/condensed";
 import { DeliveryAddressSelect } from "@/components/orders/delivery-address-select";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,6 +40,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { todayIso } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { customerAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { outworkKeys } from "@/rpc/outwork";
 import { suppliersAtom } from "@/rpc/suppliers";
@@ -365,7 +367,7 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
       </div>
 
       <div className="-mx-1 overflow-x-auto px-1">
-        <table className="w-full min-w-[760px] text-sm">
+        <table className={cn("w-full min-w-[760px] text-sm", condensedTable)}>
           <thead className="text-muted-foreground text-xs">
             <tr className="text-left">
               <th className="pb-1.5 font-medium">Item no.</th>

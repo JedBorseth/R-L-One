@@ -18,7 +18,7 @@ opens on **Quote** and has tabs of its own, **Board and costing** and **Customer
 
 | Tab | What it holds | On |
 | --- | --- | --- |
-| **Details** | The record itself. Customers and suppliers open on their orders instead, with more tabs for contacts, addresses and prices. | all |
+| **Details** | The record itself. Customers and suppliers open on their orders instead, with more tabs for contacts, addresses and prices; a customer's **Details** is the second. | all |
 | **Documents** | [Files](files-on-records.md), and an item's linked documents | all but invoices |
 | **Comments** | The [conversation about the record](comments-and-notifications.md) | all |
 | **History** | [Who changed what, and when](record-history.md) | all |

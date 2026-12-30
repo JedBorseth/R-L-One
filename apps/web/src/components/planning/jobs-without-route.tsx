@@ -2,7 +2,9 @@ import { useAtomValue } from "@effect/atom-react";
 import { itemNumber } from "@rl-one/domain/literals";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Code, Panel } from "@/components/app/page";
+import { condensedTable } from "@/components/data-table/condensed";
 import { CustomerLink, JobLink, SpecLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import {
   Table,
   TableBody,
@@ -37,12 +39,13 @@ function JobsWithoutRouteList() {
       description="These jobs have no steps, so they are on no machine and the board above can't show them. Add the steps on the job; set the item's route so its repeats have them too."
       contentClassName="px-2 pb-2"
     >
-      <Table aria-label="Jobs with no route">
+      <Table aria-label="Jobs with no route" className={condensedTable}>
         <TableHeader>
           <TableRow>
             <TableHead>Job</TableHead>
             <TableHead>Customer</TableHead>
             <TableHead>Part</TableHead>
+            <TableHead>Description</TableHead>
             <TableHead>Item</TableHead>
             <TableHead className="text-right">Quantity</TableHead>
             <TableHead>Due</TableHead>
@@ -56,20 +59,24 @@ function JobsWithoutRouteList() {
               </TableCell>
               <TableCell>
                 {job.customerCode ? (
-                  <CustomerLink code={job.customerCode}>
-                    {job.customerName ?? job.customerCode}
-                  </CustomerLink>
+                  <OneLine text={job.customerName ?? job.customerCode} className="max-w-56">
+                    <CustomerLink code={job.customerCode}>
+                      {job.customerName ?? job.customerCode}
+                    </CustomerLink>
+                  </OneLine>
                 ) : (
                   <span className="text-muted-foreground">Stock job</span>
                 )}
               </TableCell>
               <TableCell>
-                <Code>{job.partNo}</Code>
-                {job.description && (
-                  <div className="text-muted-foreground max-w-[18rem] truncate text-xs">
-                    {job.description}
-                  </div>
-                )}
+                <span data-whole="">
+                  <Code>{job.partNo}</Code>
+                </span>
+              </TableCell>
+              <TableCell className={fillColumn}>
+                <OneLine fill className="text-muted-foreground">
+                  {job.description}
+                </OneLine>
               </TableCell>
               <TableCell>
                 {job.specNo === null ? (
@@ -82,14 +89,16 @@ function JobsWithoutRouteList() {
               </TableCell>
               <TableCell className="text-right tabular">{formatInteger(job.quantity)}</TableCell>
               <TableCell>
-                <span className="tabular">{formatDate(job.dueOn)}</span>{" "}
-                <span
-                  className={cn(
-                    "text-xs",
-                    job.dueOn < today ? "text-critical-ink" : "text-muted-foreground",
-                  )}
-                >
-                  {formatDue(job.dueOn, today)}
+                <span data-whole="">
+                  <span className="tabular">{formatDate(job.dueOn)}</span>{" "}
+                  <span
+                    className={cn(
+                      "text-xs",
+                      job.dueOn < today ? "text-critical-ink" : "text-muted-foreground",
+                    )}
+                  >
+                    {formatDue(job.dueOn, today)}
+                  </span>
                 </span>
               </TableCell>
             </TableRow>

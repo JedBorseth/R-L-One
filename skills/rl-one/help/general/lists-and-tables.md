@@ -36,7 +36,8 @@ Sales orders and Purchase orders still shows its own. The main figures are on th
 ## Sort
 
 Click a column heading to sort by it; click again to reverse; a third time to stop sorting by
-it. An arrow shows which way it's sorted.
+it. An arrow shows which way it's sorted. In some tables the headings can be clicked only once
+every row has loaded: scroll to the end, or narrow the list down.
 
 ## Choose columns
 

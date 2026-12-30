@@ -35,7 +35,9 @@ Admin). Anyone with `production.view` sees the panel.
 2. When it comes back, press **Receive**. It opens the purchase order: receive it as usual (see
    the Purchasing help). The step is booked, and is complete when the PO line is.
 
-Progress shows as No PO yet, On order, With supplier, Part back, Back.
+**Status** shows No PO yet, On order, With supplier, Part back or Back. **Sent**, **Last sent**
+and **Back** ("40 of 100") show how much has gone out and come back, and **Due back** when the
+rest is expected.
 
 ## Good to know
 

@@ -19,7 +19,9 @@ Delivery and invoicing → Shipping lists → **Balance list**. Needs `despatch.
 1. **Customer**: pick one (ZZACME).
 2. **Delivery address**: All addresses, Account address, or one delivery address.
 3. **Due by**: lines due by this date are listed, stock or not.
-4. Tick the lines that go, and change each one's **Ship qty** if needed.
+4. Tick the lines that go, and change each one's **Ship qty** if needed. Each line shows its
+   call-off (when any line has one), Customer PO, Deliver to, Item, Customer ref and Description;
+   its order number opens the order.
 5. Click **Print balance list**. The list opens as a PDF to **Print** or **Download PDF**; a long
    list runs onto a second page, headings repeated.
 

@@ -5,7 +5,9 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon, HistoryIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { condensedTable } from "@/components/data-table/condensed";
 import { JobLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { StepLine } from "@/components/production/job-step";
 import { stepSentence } from "@/components/production/job-step-text";
 import { Button } from "@/components/ui/button";
@@ -30,7 +32,7 @@ import {
 } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { date, formatInteger, text } from "@/lib/format";
+import { date, formatInteger } from "@/lib/format";
 import { planArrearsQuery, productionKey, rescheduleArrearsAtom } from "@/rpc/production";
 
 /**
@@ -51,7 +53,7 @@ export function ArrearsButton({ today }: { readonly today: string }) {
         <span className="text-critical-ink tabular">{rows.length}</span>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-3xl">
+        <DialogContent className="sm:max-w-4xl">
           {open && <ArrearsForm rows={rows} today={today} onDone={() => setOpen(false)} />}
         </DialogContent>
       </Dialog>
@@ -116,7 +118,7 @@ function ArrearsForm({
         </DialogDescription>
       </DialogHeader>
       <div className="max-h-[50vh] overflow-y-auto">
-        <Table aria-label="Overdue steps">
+        <Table aria-label="Overdue steps" className={condensedTable}>
           <TableHeader>
             <TableRow>
               <TableHead>
@@ -132,6 +134,7 @@ function ArrearsForm({
               <TableHead>Job</TableHead>
               <TableHead className="text-right">Seq</TableHead>
               <TableHead>Machine</TableHead>
+              <TableHead>Step</TableHead>
               <TableHead>Customer</TableHead>
               <TableHead>Due</TableHead>
               <TableHead className="text-right">Left</TableHead>
@@ -157,11 +160,15 @@ function ArrearsForm({
                   <JobLink woNo={r.woNo} />
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{r.seq}</TableCell>
+                <TableCell>{r.machineCode}</TableCell>
                 <TableCell>
-                  {r.machineCode}
-                  <StepLine step={r.step} title={stepSentence(r.step)} className="text-[11px]" />
+                  <div data-whole="" className="max-w-44">
+                    <StepLine step={r.step} title={stepSentence(r.step)} className="text-[11px]" />
+                  </div>
                 </TableCell>
-                <TableCell className="max-w-48 truncate">{text(r.customerName)}</TableCell>
+                <TableCell>
+                  <OneLine>{r.customerName}</OneLine>
+                </TableCell>
                 <TableCell>{date(r.jobDueOn)}</TableCell>
                 <TableCell className="text-right tabular-nums">
                   {formatInteger(r.remainingQty)}

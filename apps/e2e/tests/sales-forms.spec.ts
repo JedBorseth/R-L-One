@@ -141,7 +141,7 @@ test("a customer's quantities are read as they wrote them, or not at all", async
     quantity: 1000,
     dueOn: businessDaysFromToday(15),
   });
-  await page.goto(`/customers/${code}`);
+  await page.goto(`/customers/${code}?tab=details`);
   const panel = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Customer status link" }) });

@@ -39,7 +39,8 @@ the default (the five stock inks are in pounds) keep their unit. Each ink also h
   supplier, per the ink's unit. Only staff with `costs.view` see or set it.
 
 Screen: **Stock, Ink** (`/stock/ink`), `listInks` and `upsertInk`. Its **Pails** column shows
-what is on hand as pails (50 L of 20 L pails is 2.5), and On order shows its pails under it.
+what is on hand as pails (50 L of 20 L pails is 2.5), and **Pails on order** shows what is on
+order the same way.
 
 ## Plates and jobs
 
@@ -68,17 +69,17 @@ the tablet also have an **Ink** panel (`jobInks`) listing each ink and its state
 
 **Stock, Ink to order** (`/stock/ink-to-order`, `inkToOrder`) lists the inks short for jobs and
 the stock inks below their minimum, by supplier. Each row shows, side by side, **on hand** (with
-when it was last counted, and by whom), **needed for jobs**, **on order** and the **amount to
-order**. The quantity proposed (`inkToOrderQty`) brings the ink up to what its open jobs need
+when it was last counted, and by whom), what the **jobs need**, what is **on order** and the
+**amount to order**. The quantity proposed (`inkToOrderQty`) brings the ink up to what its open jobs need
 plus, for stock ink, its minimum (or re-order level), less what is free and on order; at least
 the least to order, and at least 1 when it is short with no usual amount set; rounded up to whole
 pails for an ink bought in pails (30 L short is 2 pails, 40 L). The row shows the pails beside the
 amount: the buyer types either, up or down, and the screen works out the other (3 pails = 60 L).
 
-**Why** lists the jobs waiting, needed first: the day a job is planned to run (its earliest
-unfinished operation), else its due date (`inkNeededOn`). Clicking it shows every job. When the
-buyer types a Due date for the PO that is after the first job needs the ink, the row warns that it
-won't arrive in time.
+**Needed by** is the day the first job needs the ink: the day it is planned to run (its earliest
+unfinished operation), else its due date (`inkNeededOn`). Clicking **Jobs need** shows every job.
+When the buyer types a Due date for the PO that is after that day, Needed by turns red and a
+warning under the list says the ink won't arrive in time.
 
 The buyer ticks the inks, can **Add an ink** that isn't suggested (to top up an order), then
 **Create ink PO** (`raiseInkOrder`) makes one sundry PO to that supplier, in the ink's unit (pails

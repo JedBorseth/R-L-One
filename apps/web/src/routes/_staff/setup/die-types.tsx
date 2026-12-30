@@ -72,6 +72,7 @@ function DieTypesPage() {
   const columnsFor = (types: ReadonlyArray<DieTypeSetup>): Array<Column<DieTypeSetup>> => {
     const columns: Array<Column<DieTypeSetup>> = [
       { header: "Die type", cell: (t) => t.name, wrap: true },
+      // No sorting: the order is theirs to set, with the arrows.
       { header: "Dies in use", cell: (t) => t.dieCount, numeric: true },
       {
         header: "Status",

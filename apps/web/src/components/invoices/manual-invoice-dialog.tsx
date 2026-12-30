@@ -15,6 +15,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
+import { condensedTable } from "@/components/data-table/condensed";
 import { useAppForm, useFormDirty } from "@/components/form";
 import {
   defaultAccountOf,
@@ -920,7 +921,7 @@ function Lines({
         <div>
           <div className="mb-2 text-sm font-medium">Lines</div>
           <div className="overflow-x-auto rounded-lg border">
-            <table className="w-full text-sm">
+            <table className={cn("w-full text-sm", condensedTable)}>
               <thead className="bg-muted/40 text-muted-foreground text-xs">
                 <tr className="[&>th]:h-8 [&>th]:px-2 [&>th]:font-medium">
                   <th className="w-48 pl-3 text-left">Part or charge</th>

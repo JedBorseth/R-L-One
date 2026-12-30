@@ -38,18 +38,35 @@ export const Route = createFileRoute("/_staff/setup/transport")({
 });
 
 const truckColumns: ReadonlyArray<Column<Truck>> = [
-  { header: "Code", cell: (t) => <span className="font-mono">{t.code}</span> },
-  { header: "Name", cell: (t) => t.name },
-  { header: "Registration", priority: 2, cell: (t) => text(t.registration || null) },
-  { header: "Type", cell: (t) => text(t.vehicleType || null) },
+  { header: "Code", cell: (t) => <span className="font-mono">{t.code}</span>, sort: (t) => t.code },
+  { header: "Name", cell: (t) => t.name, sort: (t) => t.name },
+  {
+    header: "Registration",
+    priority: 2,
+    cell: (t) => text(t.registration || null),
+    sort: (t) => t.registration,
+  },
+  {
+    header: "Type",
+    priority: 3,
+    cell: (t) => text(t.vehicleType || null),
+    sort: (t) => t.vehicleType,
+  },
   {
     header: "Pallets",
     cell: (t) => (t.stackHigh > 1 ? `${t.floorSpots} × ${t.stackHigh}` : qty(t.floorSpots)),
     numeric: true,
+    sort: (t) => t.floorSpots * Math.max(t.stackHigh, 1),
   },
-  { header: "Max weight (lb)", cell: (t) => qty(t.maxWeightLb), numeric: true },
+  {
+    header: "Max weight (lb)",
+    cell: (t) => qty(t.maxWeightLb),
+    numeric: true,
+    sort: (t) => t.maxWeightLb,
+  },
   {
     header: "Restrictions met",
+    priority: 2,
     cell: (t) =>
       text(
         [
@@ -61,13 +78,21 @@ const truckColumns: ReadonlyArray<Column<Truck>> = [
           .join(", ") || null,
       ),
   },
-  { header: "Usual driver", cell: (t) => text(t.usualDriverName) },
-  { header: "Status", cell: (t) => <StatusBadge status={t.active ? "live" : "inactive"} /> },
+  {
+    header: "Usual driver",
+    cell: (t) => text(t.usualDriverName),
+    sort: (t) => t.usualDriverName,
+  },
+  {
+    header: "Status",
+    cell: (t) => <StatusBadge status={t.active ? "live" : "inactive"} />,
+    sort: (t) => (t.active ? 0 : 1),
+  },
 ];
 
 const driverColumns: ReadonlyArray<Column<Driver>> = [
-  { header: "Code", cell: (d) => <span className="font-mono">{d.code}</span> },
-  { header: "Name", cell: (d) => d.name },
+  { header: "Code", cell: (d) => <span className="font-mono">{d.code}</span>, sort: (d) => d.code },
+  { header: "Name", cell: (d) => d.name, sort: (d) => d.name },
   {
     header: "Mobile",
     cell: (d) =>
@@ -78,9 +103,14 @@ const driverColumns: ReadonlyArray<Column<Driver>> = [
       ) : (
         "—"
       ),
+    sort: (d) => d.mobile,
   },
-  { header: "Signs in as", cell: (d) => text(d.email) },
-  { header: "Status", cell: (d) => <StatusBadge status={d.active ? "live" : "inactive"} /> },
+  { header: "Signs in as", cell: (d) => text(d.email), sort: (d) => d.email },
+  {
+    header: "Status",
+    cell: (d) => <StatusBadge status={d.active ? "live" : "inactive"} />,
+    sort: (d) => (d.active ? 0 : 1),
+  },
 ];
 
 function TransportSetupPage() {

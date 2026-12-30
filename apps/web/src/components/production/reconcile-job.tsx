@@ -20,6 +20,8 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { useDirtyDialog } from "@/components/confirm";
+import { condensedTable } from "@/components/data-table/condensed";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { inchesTo16ths } from "@/components/stock/move-to-trim-dialog";
 import { PartPicker, type PickablePart } from "@/components/stock/part-picker";
 import { Badge } from "@/components/ui/badge";
@@ -731,10 +733,11 @@ export function ReconciliationsPanel({ woNo }: { readonly woNo: number }) {
   if (rows.length === 0) return null;
   return (
     <Panel title="Reconciliations" description="Planned against what really happened, as saved">
-      <Table>
+      <Table className={condensedTable}>
         <TableHeader>
           <TableRow>
             <TableHead>On</TableHead>
+            <TableHead>By</TableHead>
             <TableHead>Board</TableHead>
             <TableHead className="text-right">Sheets</TableHead>
             <TableHead className="text-right">Good</TableHead>
@@ -760,12 +763,12 @@ const fromTo = (before: number, after: number) =>
 function ReconciliationRow({ row }: { readonly row: JobCloseOut }) {
   return (
     <TableRow>
-      <TableCell className="whitespace-nowrap">
-        {formatDate(row.createdAt)}
-        {row.createdBy && <div className="text-muted-foreground text-xs">{row.createdBy}</div>}
+      <TableCell className="tabular">{formatDate(row.createdAt)}</TableCell>
+      <TableCell>
+        <OneLine className="max-w-36">{row.createdBy}</OneLine>
       </TableCell>
       <TableCell className="font-mono text-xs">
-        {row.actualBoardPartNo ?? "—"}
+        <span data-whole="">{row.actualBoardPartNo ?? "—"}</span>
         {row.boardSwitched && (
           <Badge variant="outline" className="ml-2 font-sans">
             Substitute
@@ -789,7 +792,9 @@ function ReconciliationRow({ row }: { readonly row: JobCloseOut }) {
           ? "—"
           : `${formatInteger(row.unaccounted)}${row.variancePct !== null ? ` (${formatNumber(row.variancePct)}%)` : ""}`}
       </TableCell>
-      <TableCell className="max-w-64 text-sm">{row.reason || "—"}</TableCell>
+      <TableCell className={fillColumn}>
+        <OneLine fill>{row.reason}</OneLine>
+      </TableCell>
     </TableRow>
   );
 }

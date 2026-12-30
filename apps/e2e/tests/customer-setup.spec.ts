@@ -73,7 +73,8 @@ test("adds a customer with its tax code and currency, and makes its PO required"
   await dialog.getByRole("button", { name: "Add customer" }).click();
 
   await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
-  const details = page.getByRole("complementary");
+  await page.getByRole("tab", { name: "Details" }).click();
+  const details = page.getByRole("tabpanel", { name: "Details" });
   await expect(details).toContainText(tax.code);
   await expect(details).toContainText("USD");
   await expect(details).toContainText("Optional");
@@ -128,7 +129,8 @@ test("adds a customer with its buyer, who is then the contact to pick on a quote
   await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
 
   // The company keeps its own phone and email; the buyer is its first contact.
-  const details = page.getByRole("complementary");
+  await page.getByRole("tab", { name: "Details" }).click();
+  const details = page.getByRole("tabpanel", { name: "Details" });
   await expect(details).toContainText("555-0100");
   await expect(details).toContainText("office@zz-test.example");
   await page.getByRole("tab", { name: /Contacts/ }).click();
@@ -596,8 +598,9 @@ test("won't issue an invoice with no tax code", async ({ page, request }) => {
   });
   const no = invoice.invoiceNo;
 
-  await page.goto(`/customers/${code}`);
-  await expect(page.getByRole("complementary")).toContainText("Not set: invoices can't be issued");
+  await page.goto(`/customers/${code}?tab=details`);
+  const details = page.getByRole("tabpanel", { name: "Details" });
+  await expect(details).toContainText("Not set: invoices can't be issued");
 
   // The register opens the invoice in its side sheet, which has Issue.
   await page.goto(`/invoices?invoice=${no}`);
@@ -612,11 +615,11 @@ test("won't issue an invoice with no tax code", async ({ page, request }) => {
     "pending",
   );
 
-  await page.goto(`/customers/${code}`);
+  await page.goto(`/customers/${code}?tab=details`);
   await page.getByRole("button", { name: "Edit" }).click();
   const sheet = page.getByRole("dialog", { name: /Edit ZZ Untaxed Ltd/ });
   await choose(page, sheet, "Tax code", tax.label);
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
-  await expect(page.getByRole("complementary")).toContainText(tax.code);
+  await expect(details).toContainText(tax.code);
 });

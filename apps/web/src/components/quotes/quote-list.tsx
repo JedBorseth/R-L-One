@@ -16,13 +16,11 @@ import {
   FilesIcon,
   GaugeIcon,
   HourglassIcon,
-  MinusIcon,
-  PlusIcon,
   PrinterIcon,
   SendIcon,
   TrophyIcon,
 } from "lucide-react";
-import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
+import { type ReactNode, useContext, useMemo, useState } from "react";
 import { AiUncheckedBadge } from "@/components/app/ai-conversion";
 import { Code, EmptyMessage, Panel, StatCard } from "@/components/app/page";
 import {
@@ -39,8 +37,8 @@ import { ListHead } from "@/components/data-table/frozen";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { quoteCsvColumns } from "@/components/exports/list-columns";
 import { ItemFlags } from "@/components/item-flags";
+import { OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
@@ -60,13 +58,16 @@ import {
   quoteTypeTitle,
 } from "./editor/badges";
 import {
-  LowMarginFlag,
-  minBreak,
-  otherBreaks,
-  PriceCount,
-  priceCells,
-  useMinMarginPct,
-} from "./list-prices";
+  MinMarginCell,
+  type OpenPrices,
+  OpenPricesButton,
+  OpenPricesContext,
+  otherPriceRows,
+  PickBox,
+  type PrintPick,
+  PrintPickContext,
+} from "./list-cells";
+import { LowMarginFlag, minBreak, PriceCount, priceCells, useMinMarginPct } from "./list-prices";
 import { type QuoteTab, quoteTabs } from "./quote-tabs";
 import { printBlockers, useCanPrintQuotes } from "./workflow/print-page";
 
@@ -112,101 +113,38 @@ const ALL: QuoteFilter = {};
 
 const columnHelper = createDataTableColumns<QuoteSummary>();
 
+/**
+ * A second badge in the Status cell: in compact view it goes beside the first as coloured words,
+ * without the pill and dot, so the row stays on one line and the column hardly widens.
+ */
+const besideStatus =
+  "compact:[&>span]:h-auto compact:[&>span]:bg-transparent compact:[&>span]:px-0 compact:[&>span]:text-[11px] compact:[&>span>span]:hidden";
+
 const muted = <span className="text-muted-foreground/50">—</span>;
 
-/**
- * The quotes ticked to print together, kept by the list (across its tabs and pages) and read
- * by the tick-box column; null when the user can't print customer copies.
- */
-interface PrintPick {
-  readonly picked: ReadonlyMap<number, QuoteSummary>;
-  readonly toggle: (quote: QuoteSummary, on: boolean) => void;
-}
-
-const PrintPickContext = createContext<PrintPick | null>(null);
-
-function PickBox({ quote }: { readonly quote: QuoteSummary }) {
-  const pick = useContext(PrintPickContext);
-  if (!pick) return null;
-  return (
-    // The cell swallows clicks so ticking a box never opens the quote.
-    // biome-ignore lint/a11y/noStaticElementInteractions: wrapper only stops propagation.
-    // biome-ignore lint/a11y/useKeyWithClickEvents: the checkbox inside handles the keyboard.
-    <span onClick={(e) => e.stopPropagation()} className="inline-flex">
-      <Checkbox
-        aria-label={`Pick quote ${quote.reference} to print together`}
-        checked={pick.picked.has(quote.quoteNo)}
-        onCheckedChange={(v) => pick.toggle(quote, v === true)}
-        className="translate-y-0.5"
-      />
-    </span>
-  );
-}
-
-/** Which quotes are open to show all their prices, read by the + column and the title. */
-interface OpenPrices {
-  readonly isOpen: (quoteNo: number) => boolean;
-  readonly toggle: (quoteNo: number) => void;
-  /** Staff who can't see prices see the quantities alone. */
-  readonly noun: "prices" | "quantities";
-  readonly minMarginPct: number;
-}
-
-const OpenPricesContext = createContext<OpenPrices>({
-  isOpen: () => false,
-  toggle: () => {},
-  noun: "prices",
-  minMarginPct: 0,
-});
-
-/** The + or − at the start of a quote with more than one price. A button, so the row ignores it. */
-function OpenPricesButton({ quote }: { readonly quote: QuoteSummary }) {
-  const { isOpen, toggle, noun } = useContext(OpenPricesContext);
-  if (quote.breaks.length < 2) return null;
-  const open = isOpen(quote.quoteNo);
-  return (
-    <Button
-      variant="outline"
-      size="icon"
-      aria-expanded={open}
-      aria-label={`All ${noun} for ${quote.reference}`}
-      onClick={() => toggle(quote.quoteNo)}
-      className="relative size-5 rounded-[5px] shadow-none after:absolute after:-inset-2 [&_svg]:size-3"
-    >
-      {open ? <MinusIcon /> : <PlusIcon />}
-    </Button>
-  );
-}
-
+/** The title, how many prices it has and a low margin at one of them, on one line. */
 function TitleCell({ quote: q }: { readonly quote: QuoteSummary }) {
   const { isOpen, noun, minMarginPct } = useContext(OpenPricesContext);
+  const title = q.title || "Untitled";
   return (
-    <div className="max-w-[260px] min-w-[180px]">
+    // In compact view its own width doesn't count (`contain`): it takes the room the other columns
+    // leave, so that they can say everything on one line. `data-whole` keeps it from wrapping.
+    <div
+      data-whole=""
+      className="max-w-[320px] min-w-[180px] compact:max-w-none compact:min-w-60 compact:[contain:inline-size]"
+      title={q.description ? `${title} · ${q.description}` : title}
+    >
       <div className="flex items-baseline gap-1.5">
-        <span className="truncate font-medium">{q.title || "Untitled"}</span>
+        <span className="min-w-0 truncate font-medium">{title}</span>
         <PriceCount quote={q} noun={noun} />
+        {!isOpen(q.quoteNo) && <LowMarginFlag quote={q} minMarginPct={minMarginPct} />}
       </div>
-      {/* Compact rows keep to one line unless there is something to say under the title. */}
-      <div className="text-xs font-normal compact:flex compact:gap-2">
-        {q.yourRef !== "" && (
-          <div className="truncate">
-            <span className="text-muted-foreground">Customer ref</span> {q.yourRef}
-          </div>
-        )}
-        <div className="flex items-baseline gap-2">
-          {!isOpen(q.quoteNo) && <LowMarginFlag quote={q} minMarginPct={minMarginPct} />}
-          <span className="text-muted-foreground truncate compact:hidden">
-            {quoteTypeTitle(q.quoteType)}
-            {q.description ? ` · ${q.description}` : ""}
-          </span>
-        </div>
+      <div className="text-muted-foreground truncate text-xs font-normal compact:hidden">
+        {quoteTypeTitle(q.quoteType)}
+        {q.description ? ` · ${q.description}` : ""}
       </div>
     </div>
   );
-}
-
-function MinMarginCell({ quote }: { readonly quote: QuoteSummary }) {
-  return priceCells.margin(minBreak(quote), useContext(OpenPricesContext).minMarginPct);
 }
 
 const columns = columnHelper.columns([
@@ -231,7 +169,7 @@ const columns = columnHelper.columns([
     cell: (info) => {
       const q = info.row.original;
       return (
-        <div className="grid gap-0.5">
+        <div className="grid gap-0.5 compact:flex compact:items-baseline compact:gap-1.5">
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
             <Code>{info.getValue()}</Code>
             <ItemFlags ids={q.flagIds} />
@@ -239,8 +177,13 @@ const columns = columnHelper.columns([
           {q.replacedBy !== null ? (
             <span className="text-muted-foreground text-[11px]">Replaced by {q.replacedBy}</span>
           ) : q.versionCount > 1 ? (
-            <span className="text-muted-foreground text-[11px]">
-              Version {q.versionNo} of {q.versionCount}
+            <span
+              className="text-muted-foreground text-[11px]"
+              title={`Version ${q.versionNo} of ${q.versionCount}`}
+            >
+              <span className="compact:hidden">Version </span>
+              <span className="hidden compact:inline">v</span>
+              {q.versionNo} of {q.versionCount}
             </span>
           ) : null}
         </div>
@@ -253,8 +196,13 @@ const columns = columnHelper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
     cell: (info) =>
       info.row.original.customerCode ? (
-        <div className="max-w-[170px]" title={info.row.original.customerCode}>
-          <div className="truncate font-medium">{info.row.original.customerName}</div>
+        <div
+          className="max-w-[170px]"
+          title={`${info.row.original.customerCode} ${info.row.original.customerName ?? ""}`}
+        >
+          <div data-whole="" className="truncate font-medium">
+            {info.row.original.customerName}
+          </div>
           <div className="text-muted-foreground font-mono text-[11.5px] font-normal compact:hidden">
             {info.row.original.customerCode}
           </div>
@@ -271,9 +219,14 @@ const columns = columnHelper.columns([
       id: "title",
       header: ({ column }) => <DataTableColumnHeader column={column} title="Title" />,
       cell: (info) => <TitleCell quote={info.row.original} />,
-      meta: { wrap: true, label: "Title" },
+      meta: { label: "Title", cellClassName: "compact:w-full" },
     },
   ),
+  columnHelper.accessor("yourRef", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer ref" />,
+    cell: (info) => <OneLine className="max-w-40">{info.getValue()}</OneLine>,
+    meta: { priority: 3, label: "Customer ref" },
+  }),
   columnHelper.accessor("quoteType", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
     cell: (info) => (
@@ -314,15 +267,21 @@ const columns = columnHelper.columns([
     cell: (info) => {
       const q = info.row.original;
       return (
-        <div className="grid justify-items-start gap-0.5">
+        <div className="grid justify-items-start gap-0.5 compact:flex compact:items-center compact:gap-1.5">
           <QuoteStatusBadge status={info.getValue()} />
           {/* Where it stands with the approvers, while that decides whether it can go out. */}
           {(q.status === "draft" || q.status === "sent") &&
             approvalKey(q) !== null &&
             !info.table.getColumn("approval")?.getIsVisible() && (
-              <ApprovalBadge approvalStatus={q.approvalStatus} needsApproval={q.needsApproval} />
+              <span className={besideStatus}>
+                <ApprovalBadge approvalStatus={q.approvalStatus} needsApproval={q.needsApproval} />
+              </span>
             )}
-          {q.aiUnreviewed && <AiUncheckedBadge />}
+          {q.aiUnreviewed && (
+            <span className={besideStatus}>
+              <AiUncheckedBadge />
+            </span>
+          )}
           {q.status === "lost" && q.lostReason && (
             <span className="text-muted-foreground text-[11px]">{q.lostReason}</span>
           )}
@@ -350,7 +309,7 @@ const columns = columnHelper.columns([
       const q = info.row.original;
       const expired = isExpired(q);
       return (
-        <div className="tabular whitespace-nowrap">
+        <div className="tabular whitespace-nowrap compact:flex compact:items-baseline compact:gap-1.5">
           <div className="text-muted-foreground">{formatDate(info.getValue())}</div>
           {(q.status === "draft" || q.status === "sent") && (
             <div
@@ -360,8 +319,10 @@ const columns = columnHelper.columns([
                   ? "text-warning-ink font-medium"
                   : "text-muted-foreground/70 compact:hidden",
               )}
+              title={`Valid to ${formatDate(q.validUntil)}`}
             >
-              {expired ? "expired" : "valid to"} {formatDate(q.validUntil)}
+              {expired ? "expired" : "valid to"}
+              <span className="compact:hidden"> {formatDate(q.validUntil)}</span>
             </div>
           )}
         </div>
@@ -517,17 +478,7 @@ export function QuoteList({
     [showAllPrices, switched, seePrices, minMarginPct],
   );
   const otherPrices = (quote: QuoteSummary): ReadonlyArray<SubRow> =>
-    openPrices.isOpen(quote.quoteNo)
-      ? otherBreaks(quote).map((b) => ({
-          key: b.seq,
-          cells: {
-            minQty: priceCells.quantity(b),
-            unitPrice: priceCells.unitPrice(b),
-            margin: priceCells.margin(b, minMarginPct),
-            total: priceCells.total(b),
-          },
-        }))
-      : [];
+    openPrices.isOpen(quote.quoteNo) ? otherPriceRows(quote, minMarginPct) : [];
   const table = useDataTable({
     urlState: true,
     server: { sorts },

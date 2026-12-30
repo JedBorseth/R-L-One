@@ -109,6 +109,8 @@ test("prints a customer order's board PO with the item code, and stock sheets wi
   await expect(stockDoc.getByTestId("po-line-ref")).toHaveCount(0);
 
   // The PO page shows the line's supplier's PO number; the PO itself is still the number.
+  // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
+  await page.setViewportSize({ width: 2200, height: 900 });
   await page.goto(`/purchasing/${job.poNo}`);
   await expect(page.getByTestId("line-supplier-po-1")).toContainText(ref, { timeout: 30_000 });
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`PO ${job.poNo}`);
@@ -145,6 +147,8 @@ test("asks for the item when a customer order's board line has none, and takes i
     ],
   });
 
+  // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
+  await page.setViewportSize({ width: 2200, height: 900 });
   await page.goto(`/purchasing/${po.poNo}`);
   const prompt = page.getByRole("status", { name: "Item to link" });
   await expect(prompt).toContainText("Line 2 has no item", { timeout: 30_000 });

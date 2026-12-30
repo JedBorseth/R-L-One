@@ -4,9 +4,10 @@ import { useIsMobile } from "@/hooks/use-mobile";
 
 /**
  * A list that is too wide for the screen drops its least needed columns instead of scrolling
- * sideways. First, columns of long text (names, descriptions) wrap onto more lines and the
- * headings wrap onto two. Then a column says how much it can be spared with `meta.priority` (3
- * goes first, then 2, then 1); one without a priority always stays, and so does one holding a
+ * sideways. A row stays on one line while it can: the headings wrap onto two lines and the
+ * reference columns (`meta.priority` 3) are left out first. Then columns of long text (names,
+ * descriptions) wrap onto more lines (never a date or a size), and then more columns are left out, 2 before 1. A word is
+ * split only when all that is not enough. A column without a priority always stays, and so does one holding a
  * control (a button, a tick box, a field, a menu). A table that sets no priorities leaves out
  * columns from the right, except the first and those staff act on (`actedOn`), but not on a
  * phone, where such a table scrolls sideways under its pinned headings. The columns dropped are still reachable: the
@@ -20,6 +21,8 @@ interface FitState {
   hidden: ReadonlySet<string>;
   /** Columns of long text that wrap to fit: kept while the table is on screen. */
   readonly wrapped: Set<string>;
+  /** Nothing else fitted the table: wrapped text may break inside a word. */
+  splitWords: boolean;
   /** Columns the user brought back: never left out again. */
   readonly kept: Set<string>;
   /** How many View menus show this table's columns. */
@@ -44,7 +47,14 @@ const stateOf = (given: object): FitState => {
   const table = keyOf(given);
   let state = states.get(table);
   if (!state) {
-    state = { hidden: NONE, wrapped: new Set(), kept: new Set(), menus: 0, listeners: new Set() };
+    state = {
+      hidden: NONE,
+      wrapped: new Set(),
+      splitWords: false,
+      kept: new Set(),
+      menus: 0,
+      listeners: new Set(),
+    };
     states.set(table, state);
   }
   return state;
@@ -148,28 +158,37 @@ const holdsControl = (box: HTMLElement, id: string) =>
   box.querySelector(`th[data-col="${CSS.escape(id)}"] :is(input, [role=checkbox])`) !== null ||
   cellsOf(box, id).some((cell) => cell.querySelector(CONTROL) !== null);
 
-/** Whether `cell` holds long text (`LONG_TEXT`) outside any control in it. */
-const longText = (cell: Element) => {
+/** Fewer letters than this, and what is spaced out is a date, a time, a size or a grade. */
+const WORDS = 8;
+
+/**
+ * Whether `cell` holds long text (`LONG_TEXT`) outside any control in it. A date with its time or
+ * a size reads wrong broken over two lines, so it counts only when `anything` does.
+ */
+const longText = (cell: Element, anything = false) => {
   let text = cell.textContent ?? "";
   for (const control of cell.querySelectorAll(CONTROL)) {
     text = text.replace(control.textContent ?? "", " ");
   }
   text = text.trim();
-  return text.length >= LONG_WORD || (text.length >= LONG_TEXT && /\s/.test(text));
+  if (!/\s/.test(text)) return text.length >= LONG_WORD;
+  return text.length >= LONG_TEXT && (anything || text.replace(/[^\p{L}]/gu, "").length >= WORDS);
 };
 
 /** Whether a column holds long text. */
-const holdsLongText = (box: HTMLElement, id: string) => cellsOf(box, id).some(longText);
+const holdsLongText = (box: HTMLElement, id: string, anything: boolean) =>
+  cellsOf(box, id).some((cell) => longText(cell, anything));
 
 /** A button, a badge or a number: broken over two lines it spills out of its box or misreads. */
 const WHOLE = "button,[data-slot=badge],[data-whole]";
 
 /**
  * CSS that wraps the cells `cell` selects, and the text in them that is kept on one line, but
- * nothing in `WHOLE`.
+ * nothing in `WHOLE`. With `splitWords` false a word longer than the column widens it instead of
+ * breaking (`break-word` counts whole words in the column's least width, `anywhere` does not).
  */
-export const wrapRule = (cell: string) =>
-  `${cell}{white-space:normal;overflow-wrap:anywhere;min-width:6rem}${cell} :is(.truncate,.whitespace-nowrap):not(:is(${WHOLE}),:is(${WHOLE}) *){white-space:normal}${cell} :is(${WHOLE}){white-space:nowrap;overflow-wrap:normal}`;
+export const wrapRule = (cell: string, splitWords = true) =>
+  `${cell}{white-space:normal;overflow-wrap:${splitWords ? "anywhere" : "break-word"};min-width:6rem}${cell} :is(.truncate,.whitespace-nowrap):not(:is(${WHOLE}),:is(${WHOLE}) *){white-space:normal}${cell} :is(${WHOLE}){white-space:nowrap;overflow-wrap:normal}`;
 
 /** A style sheet of a table's own, removed with it. */
 const ownSheet = () => {
@@ -182,8 +201,8 @@ let tables = 0;
 
 /**
  * Fits the table in `scroller` to its width, before the screen is drawn. While it is too
- * wide: columns of long text wrap (`td[data-col]`), then the headings wrap onto two lines, then
- * spare columns are left out by priority. `columns` are the visible ones in order. A table that
+ * wide: the headings wrap onto two lines, then columns of priority 3 are left out, then columns
+ * of long text wrap (`td[data-col]`), then the other spare columns are left out by priority. `columns` are the visible ones in order. A table that
  * sets no priority on any column leaves out its columns from the right instead, all but the
  * first and those marked `keep`.
  */
@@ -211,7 +230,9 @@ export function useFitToWidth(
     const sheet = ownSheet();
     const drawWrapped = () => {
       sheet.textContent = [...state.wrapped]
-        .map((id) => wrapRule(`[data-fit="${name}"] td[data-col="${CSS.escape(id)}"]`))
+        .map((id) =>
+          wrapRule(`[data-fit="${name}"] td[data-col="${CSS.escape(id)}"]`, state.splitWords),
+        )
         .join("\n");
     };
     drawWrapped();
@@ -246,33 +267,49 @@ export function useFitToWidth(
       const room = box.clientWidth;
       if (room === 0) return;
       let wide = box.scrollWidth;
-      if (wide > room + 1) {
-        for (const c of columns) {
-          if (state.hidden.has(c.id)) continue;
-          if (c.priority !== undefined && holdsControl(box, c.id)) controls.add(c.id);
-          // A wrapped column stays wrapped: with room to spare it is as wide as its text anyway.
-          if (!c.numeric && !state.wrapped.has(c.id) && holdsLongText(box, c.id)) {
-            state.wrapped.add(c.id);
-            drawWrapped();
-          }
-        }
-        wide = box.scrollWidth;
-      }
       if (wide > room + 1 && !box.hasAttribute("data-fit-tight")) {
         // `styles.css`, "Tables that fit".
         box.setAttribute("data-fit-tight", "");
         wide = box.scrollWidth;
       }
-      const ids = order();
       if (wide > room + 1) {
-        // Leave out as many as it takes, at once.
+        for (const c of columns) {
+          if (c.priority !== undefined && !state.hidden.has(c.id) && holdsControl(box, c.id)) {
+            controls.add(c.id);
+          }
+        }
+      }
+      const ids = order();
+      const reference = columns.filter((c) => c.priority === 3 && ids.includes(c.id)).length;
+      if (wide > room + 1 && level >= reference) {
+        const last = level >= ids.length;
+        for (const c of columns) {
+          if (state.hidden.has(c.id) || c.numeric || state.wrapped.has(c.id)) continue;
+          // A wrapped column stays wrapped: with room to spare it is as wide as its text anyway.
+          if (holdsLongText(box, c.id, last)) {
+            state.wrapped.add(c.id);
+            drawWrapped();
+          }
+        }
+        wide = box.scrollWidth;
+        if (wide > room + 1 && last && !state.splitWords) {
+          state.splitWords = true;
+          drawWrapped();
+          return;
+        }
+      }
+      if (wide > room + 1) {
+        // Leave out as many as it takes, at once: the reference columns, and the others only
+        // once those are gone and the text has wrapped.
+        const last = level < reference ? reference : ids.length;
         let next = level;
         let over = wide - room;
-        while (over > 0 && next < ids.length) {
+        while (over > 0 && next < last) {
           needs.set(next, room + over);
           over -= Math.max(widthOf(ids[next] as string), 1);
           next += 1;
         }
+        // Drawn without them the table changes size, which measures it again (`sizes`).
         if (next !== level) apply(next);
         return;
       }
@@ -324,7 +361,12 @@ export function useFitToWidth(
     for (const body of box.querySelectorAll("tbody")) {
       rows.observe(body, { childList: true, subtree: true, characterData: true });
     }
-    const sizes = new ResizeObserver(measure);
+    const sizes = new ResizeObserver(() => {
+      measure();
+      // A row's open menu may have placed itself while the table was too wide, its button off the
+      // screen. It follows the scroller, so have it look again at each size the table is drawn.
+      box.dispatchEvent(new Event("scroll"));
+    });
     sizes.observe(box);
     const inner = box.firstElementChild;
     if (inner) sizes.observe(inner);
@@ -363,7 +405,7 @@ export function useFitText(scroller: RefObject<HTMLElement | null>, enabled = tr
       for (const row of box.querySelectorAll<HTMLTableRowElement>("tbody > tr")) {
         if (row.cells.length < 2) continue;
         [...row.cells].forEach((cell, i) => {
-          if (wrapped.has(i + 1) || cell.colSpan > 1 || !longText(cell)) return;
+          if (wrapped.has(i + 1) || cell.colSpan > 1 || !longText(cell, true)) return;
           if (getComputedStyle(cell).textAlign === "right") return;
           wrapped.add(i + 1);
           added = true;

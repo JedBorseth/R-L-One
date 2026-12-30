@@ -4,32 +4,54 @@ import { useState } from "react";
 import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { SupplierPriceDialog } from "@/components/estimating/supplier-price-dialog";
+import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { money, qty, text } from "@/lib/format";
+import { money, qty } from "@/lib/format";
 import { supplierMaterialsAtom } from "@/rpc/estimating";
 
+/** An area band, as a heading: "0–1,000 ft²". */
+const bandLabel = (b: { readonly fromFt2: number; readonly toFt2: number }) =>
+  `${qty(b.fromFt2)}–${qty(b.toFt2)} ft²`;
+
+/** Every area band the grades are priced in, smallest first: a column each. */
+const bandsOf = (rows: ReadonlyArray<SupplierMaterial>) => {
+  const bands = new Map(rows.flatMap((m) => m.bands).map((b) => [bandLabel(b), b]));
+  return [...bands].sort(([, a], [, b]) => a.fromFt2 - b.fromFt2 || a.toFt2 - b.toFt2);
+};
+
 const priceColumns = (
+  rows: ReadonlyArray<SupplierMaterial>,
   onEdit: ((price: SupplierMaterial) => void) | undefined,
 ): ReadonlyArray<Column<SupplierMaterial>> => [
-  { header: "Grade", cell: (m) => m.grade },
-  { header: "Supplier ref", priority: 2, cell: (m) => text(m.supplierRef) },
-  { header: "Currency", priority: 3, cell: (m) => m.currencyCode },
+  { header: "Grade", cell: (m) => m.grade, sort: (m) => m.grade },
+  { header: "Supplier ref", priority: 2, cell: (m) => <OneLine text={m.supplierRef} /> },
+  { header: "Currency", priority: 3, cell: (m) => m.currencyCode, sort: (m) => m.currencyCode },
   { header: "Contract", priority: 2, cell: (m) => (m.contractPrices ? "Contract prices" : "—") },
-  { header: "Transport", cell: (m) => money(m.transportCost), numeric: true },
   {
-    header: "Price per MSF by ft² band",
-    cell: (m) =>
-      m.bands.length === 0
-        ? "—"
-        : m.bands
-            .map((b) => `${qty(b.fromFt2)}–${qty(b.toFt2)}: ${money(b.pricePerMsf)}`)
-            .join(" · "),
-    className: "max-w-lg whitespace-normal text-xs",
+    header: "Transport",
+    cell: (m) => money(m.transportCost),
+    numeric: true,
+    sort: (m) => m.transportCost,
   },
-  { header: "", cell: (m) => (m.active ? null : <StatusBadge status="inactive" />) },
+  ...bandsOf(rows).map(([label]): Column<SupplierMaterial> => {
+    const priceOf = (m: SupplierMaterial) =>
+      m.bands.find((b) => bandLabel(b) === label)?.pricePerMsf;
+    return {
+      header: label,
+      priority: 1,
+      numeric: true,
+      cell: (m) => money(priceOf(m)),
+      sort: priceOf,
+    };
+  }),
+  {
+    header: "Status",
+    cell: (m) => <StatusBadge status={m.active ? "active" : "inactive"} />,
+    sort: (m) => (m.active ? "Active" : "Inactive"),
+  },
   ...(onEdit
     ? [
         {
@@ -54,7 +76,7 @@ export function BoardPrices({ code }: { readonly code: string }) {
   return (
     <Panel
       title="Board prices"
-      description="Grades this supplier sells, with area price bands"
+      description="Grades this supplier sells, with its price per MSF in each area band"
       action={
         canEdit && (
           <Button variant="outline" size="sm" onClick={() => setEditing(null)}>
@@ -68,7 +90,7 @@ export function BoardPrices({ code }: { readonly code: string }) {
         {(rows) => (
           <DataTable
             rows={rows}
-            columns={priceColumns(canEdit ? setEditing : undefined)}
+            columns={priceColumns(rows, canEdit ? setEditing : undefined)}
             rowKey={(m) => m.id}
             onRowClick={canEdit ? setEditing : undefined}
             empty="No board grades from this supplier."

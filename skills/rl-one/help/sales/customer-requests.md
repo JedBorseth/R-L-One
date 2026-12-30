@@ -32,7 +32,10 @@ Newest first:
 | Kind | Quote or Repeat order. |
 | Customer | The account. |
 | From | The name the customer gave. |
-| What | What they asked for: a description and quantities, or the item and quantity. |
+| Item | For a repeat order, the item; click to open it. |
+| What | What they asked for, in their words, or the item's description. |
+| Quantity | How many, or each quantity they want quoted. |
+| Wanted by | For a repeat order, the date they asked for. |
 | Their PO | For a repeat order, if given. |
 | Status | New, Accepted or Declined. |
 | Became | The quote or order it turned into. |

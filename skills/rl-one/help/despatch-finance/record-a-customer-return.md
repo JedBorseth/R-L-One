@@ -17,7 +17,8 @@ The BOL's page → **Record return**. Needs `despatch.edit`.
 ## Steps
 
 1. Open the BOL (find it on BOLs by customer or order).
-2. Click **Record return**. The dialog lists each line with **Shipped** and **Left to return**.
+2. Click **Record return**. The dialog lists each line's item, order / line and
+   description, with **Shipped** and **Left to return**.
 3. On each line that came back, enter **Returned** and choose **Goods**: **Back to stock** or
    **Scrapped**.
 4. Pick the **Reason**, the **Returned on** date and, for restocked goods, **Restock to** (a

@@ -25,10 +25,11 @@ supplier can't easily tell whose item it is. Nobody types the code: RL One works
 - **The printed PO** (Print on the PO page, or Print board orders): each board line for a
   customer's item prints **PO no. for load tag: 70158-Z1014A**. When every line has the same
   code, the PO number at the top and the "Please quote PO …" line carry it too.
-- **The PO page**: each line shows **Supplier's PO 70158-Z1014A** next to its job and item.
+- **The PO page**: **Supplier's PO** on each line, for example 70158-Z1014A.
 - **Receive goods** and **Receive by supplier**: each line shows the PO number as the load tag
   gives it.
-- **Expected deliveries** and the **forklift screen**: under the PO number.
+- **Expected deliveries**: the **Supplier's PO** column. The **forklift screen**: under the PO
+  number.
 
 ## Which lines get a code
 

@@ -605,15 +605,14 @@ export function PendingSampleActions({
   readonly onEdit: ((sample: SpecSample) => void) | undefined;
   readonly onReply: ((sample: SpecSample) => void) | undefined;
 }) {
-  if (!onEdit && !onReply) return <>Awaiting reply</>;
   return (
-    <div className="flex flex-wrap gap-1.5">
+    <>
       {onEdit && (
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          className="h-7"
+          className="h-7 compact:h-6 compact:px-2 compact:text-xs"
           onClick={() => onEdit(sample)}
           aria-label={`Change sample ${sample.sampleNo} of item ${sample.specNo}`}
         >
@@ -621,7 +620,7 @@ export function PendingSampleActions({
         </Button>
       )}
       {onReply && <RecordReplyButton sample={sample} onClick={onReply} />}
-    </div>
+    </>
   );
 }
 
@@ -822,7 +821,7 @@ export function RecordReplyButton({
       type="button"
       variant="outline"
       size="sm"
-      className="h-7"
+      className="h-7 compact:h-6 compact:px-2 compact:text-xs"
       onClick={() => onClick(sample)}
       aria-label={`Record reply to sample ${sample.sampleNo} of item ${sample.specNo}`}
     >

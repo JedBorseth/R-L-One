@@ -4,6 +4,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CheckIcon, TruckIcon } from "lucide-react";
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { Code } from "@/components/app/page";
+import { condensedTable } from "@/components/data-table/condensed";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -404,7 +405,7 @@ function PickLines({
       <div className="grid max-h-[60vh] gap-3 overflow-y-auto px-6 py-5">
         <fieldset className="overflow-hidden rounded-lg border">
           <legend className="sr-only">Lines on this BOL</legend>
-          <table className="w-full text-sm">
+          <table className={cn("w-full text-sm", condensedTable)}>
             <thead className="bg-muted/40 text-muted-foreground text-xs">
               <tr className="[&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
                 <th className="w-8">

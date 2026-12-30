@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { useDirtyDialog } from "@/components/confirm";
+import { condensedTable } from "@/components/data-table/condensed";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatMoney, formatNumber, linePrice, todayIso } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { createCreditNoteMutation, creditedQuantitiesAtom, invoicesKey } from "@/rpc/invoices";
 import { stockKey } from "@/rpc/stock";
 import { typeMeta } from "./invoice-meta";
@@ -241,7 +243,7 @@ function CreditNoteBody({
             </Button>
           </div>
           <div className="overflow-x-auto rounded-lg border">
-            <table className="w-full text-sm">
+            <table className={cn("w-full text-sm", condensedTable)}>
               <thead className="bg-muted/40 text-muted-foreground text-xs">
                 <tr className="[&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
                   <th className="text-left">Item</th>

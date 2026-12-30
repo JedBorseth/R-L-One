@@ -22,14 +22,15 @@ needs `sales.edit` (Sales / CSR, Manager, Admin).
 | Column | What it is |
 | --- | --- |
 | Due | When it should be done. |
-| Customer | The account's code (a link) and name. |
-| Item or quote | The item or quote the task is about, if any. |
+| Customer, Name | The account's code (a link) and its name. |
+| Item, Quote | The item or the quote the task is about, if any; click to open it. |
 | Type | The task type code (call, visit, sample…). |
 | Assigned to | Who should do it (their email). |
 | Notes | What to do. |
 | Rating | The chance of winning, for a task on an item. |
 | Potential / yr | The item's potential yearly value. Hidden without `prices.view`. |
 | Status | Open or Completed. |
+| Completed, Outcome | On the Completed and All lists: when it was done and how it went. |
 
 Filters above the list:
 

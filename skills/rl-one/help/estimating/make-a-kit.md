@@ -27,8 +27,9 @@ kit). Needs `estimating.edit`, on the latest version while pending or unapproved
    (**Min. order**, **Overs %**, **$ set-up**).
 4. Click **Save components**.
 
-The panel then lists each component with its quantity per kit and free stock, and (with
-`costs.view`) a **Kit cost** table: components and assembly labour per kit at each break.
+The panel then lists each component, one line each, with its quantity per kit and free stock
+(and, for a kit with bought-in parts, its supply, supplier, cost each, minimum, overs and
+set-up), and (with `costs.view`) a **Kit cost** table: components and assembly labour per kit at each break.
 
 ## Good to know
 

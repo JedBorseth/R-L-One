@@ -17,7 +17,8 @@ Inventory → **Inventory**, then the **Valuation and minimums** button. Needs `
 ## Stock valuation
 
 1. Pick **As at** (today by default) and, optionally, the **Kind**.
-2. **Stock valuation as at …** lists each **Part**, **Kind**, **Quantity** and **Value**.
+2. **Stock valuation as at …** lists each **Part**, **Kind**, **Description**,
+   **Quantity** and **Value**.
 
 The value is rebuilt from the [stock audit](stock-audit.md) as at the end of that day, at each
 pallet's own unit cost (what it was received, booked or adjusted at).

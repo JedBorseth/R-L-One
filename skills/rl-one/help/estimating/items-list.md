@@ -24,18 +24,16 @@ with no copy of their old quote yet; shown to staff who see prices and contact d
 | --- | --- |
 | Item | The item number (`ZZ1001`), latest version. |
 | Customer | Name and code. |
+| Customer ref | What the customer calls the item (BOX32). |
 | Description | What the item is. |
-| Style | Style number and flute. |
-| Board | The board grade. |
+| Style | The style number. |
+| Board | The flute and the board grade. |
 | Size (L × W × D) | Inside sizes in inches. |
 | Blank (L × W) | Shown when you come from **Items to approve**. |
 | Stock | Finished stock on hand. |
 | Status | Pending, Unapproved, Approved, Live or Dead. |
 | Potential / yr | The estimated yearly value (needs `prices.view`). |
 | Created | When the item was made. |
-
-The Description column shows **Customer ref** under the description: what the customer calls
-the item (BOX32).
 
 Search with **Search items, customers, customer refs…**: item number, customer, customer ref
 (what the customer calls it), the old old-system number. Filter by status from the Status column.

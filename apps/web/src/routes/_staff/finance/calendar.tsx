@@ -76,8 +76,9 @@ const periodColumns: ReadonlyArray<Column<AccountingPeriod>> = [
         ? p.status === "closed"
           ? "Before the calendar"
           : "—"
-        : `${dateTime(p.closedAt)}${p.closedBy ? ` by ${p.closedBy}` : ""}`,
+        : dateTime(p.closedAt),
   },
+  { header: "Closed by", priority: 1, cell: (p) => p.closedBy || "—" },
 ];
 
 function CalendarPage() {

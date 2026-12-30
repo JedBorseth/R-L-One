@@ -2,7 +2,8 @@ import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { newJob, rpc, testCode } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
+// Wide enough for every column of the tables: a narrower screen leaves some out to fit.
+test.use({ storageState: STAFF_STATE, viewport: { width: 1920, height: 1000 } });
 
 /**
  * Empty pallets (Trello card 110, docs/empty-pallets.md): a pallet size added on Stock, Empty

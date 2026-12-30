@@ -14,7 +14,8 @@ import {
   SelectFilter,
 } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
-import { CustomerLink, DespatchLink, OrderRef } from "@/components/links";
+import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { PagedView } from "@/components/paged-view";
 import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { type ReportColumn, ReportTable } from "@/components/report/report";
@@ -23,7 +24,9 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { type CsvColumn, csvOf, downloadCsv } from "@/lib/csv";
 import { date, formatDate, formatInteger, formatNumber, money, qty, todayIso } from "@/lib/format";
+import { orderNumber } from "@/lib/order-ref";
 import { type InfiniteList, pagedQuery } from "@/lib/paged-list";
+import { cn } from "@/lib/utils";
 import { despatchKey } from "@/rpc/despatch";
 import { RlOneClient } from "@/rpc-client";
 import { type BolsSearch, type BolsViewProps, CustomerFilter, positive } from "./bols-search";
@@ -37,85 +40,107 @@ const timingMeta: Record<DespatchTiming, { label: string; tone: Tone }> = {
   late: { label: "Late", tone: "critical" },
 };
 
-function Timing({ line }: { line: DespatchHistoryLine }) {
-  const meta = timingMeta[line.timing];
-  const days = Math.abs(line.daysLate);
-  return (
-    <span className="flex items-center gap-1.5">
-      <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>
-      {days > 0 && (
-        <span className="text-muted-foreground text-xs">
-          {days} {days === 1 ? "day" : "days"}
-        </span>
-      )}
-    </span>
-  );
-}
+/** How far off the due date a line shipped: "2 days", or "" on the day. */
+const daysOff = ({ daysLate }: DespatchHistoryLine) => {
+  const days = Math.abs(daysLate);
+  return days === 0 ? "" : `${days} ${days === 1 ? "day" : "days"}`;
+};
 
 /**
  * The list's columns. A column left out to fit the screen still prints (`ReportTable`), so the
  * printed list always carries the due date, the customer's PO and their reference.
  */
-const listColumns = (
-  show: "value" | "weight",
-): ReadonlyArray<ReportColumn<DespatchHistoryLine>> => [
-  { header: "Shipped", value: (l) => l.despatchDate, cell: (l) => date(l.despatchDate) },
-  { header: "Due", priority: 2, value: (l) => l.dueOn, cell: (l) => date(l.dueOn) },
-  {
-    header: "BOL",
-    value: (l) => l.despatchNo,
-    cell: (l) => <DespatchLink despatchNo={l.despatchNo} />,
-  },
-  {
-    header: "Customer PO / order",
-    priority: 1,
-    value: (l) => l.customerPo,
-    cell: (l) => <OrderRef link orderNo={l.orderNo} lineNo={l.lineNo} customerPo={l.customerPo} />,
-  },
-  {
-    header: "Customer",
-    value: (l) => l.customerCode,
-    cell: (l) => (
-      <span className="flex flex-col">
-        <CustomerLink code={l.customerCode} />
-        <span className="text-muted-foreground max-w-40 truncate text-xs">{l.customerName}</span>
-      </span>
-    ),
-  },
-  {
-    header: "Customer ref",
-    priority: 3,
-    value: (l) => l.customerRef,
-    cell: (l) => l.customerRef || "—",
-  },
-  {
-    header: "Item",
-    value: (l) => l.partNo,
-    cell: (l) => (
-      <span className="flex flex-col">
-        <span className="flex items-center gap-1.5">
-          <span className="font-mono text-xs">{l.partNo}</span>
-          <ItemFlags ids={l.flagIds} />
-        </span>
-        <span className="text-muted-foreground max-w-56 truncate text-xs">{l.description}</span>
-      </span>
-    ),
-  },
-  { header: "Quantity", numeric: true, value: (l) => l.quantity, cell: (l) => qty(l.quantity) },
-  show === "weight"
-    ? {
-        header: "Weight (lb)",
-        numeric: true,
-        value: (l) => l.weight,
-        cell: (l) => (l.weight === null ? "—" : formatNumber(l.weight)),
-      }
-    : { header: "Value", numeric: true, value: (l) => l.value, cell: (l) => money(l.value) },
-  {
-    header: "On time",
-    value: (l) => timingMeta[l.timing].label,
-    cell: (l) => <Timing line={l} />,
-  },
-];
+const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<DespatchHistoryLine>> =>
+  (
+    [
+      { header: "Shipped", value: (l) => l.despatchDate, cell: (l) => date(l.despatchDate) },
+      { header: "Due", priority: 2, value: (l) => l.dueOn, cell: (l) => date(l.dueOn) },
+      {
+        header: "BOL",
+        value: (l) => l.despatchNo,
+        cell: (l) => <DespatchLink despatchNo={l.despatchNo} />,
+      },
+      {
+        header: "Customer PO",
+        priority: 1,
+        value: (l) => l.customerPo,
+        cell: (l) => (
+          <OneLine fill className="min-w-24">
+            {l.customerPo}
+          </OneLine>
+        ),
+      },
+      {
+        header: "Order",
+        value: orderNumber,
+        cell: (l) => <OrderLink orderNo={l.orderNo}>{orderNumber(l)}</OrderLink>,
+      },
+      {
+        header: "Code",
+        priority: 3,
+        value: (l) => l.customerCode,
+        cell: (l) => <CustomerLink code={l.customerCode} />,
+      },
+      {
+        header: "Customer",
+        className: "w-1/6",
+        value: (l) => l.customerName,
+        cell: (l) => <OneLine fill>{l.customerName}</OneLine>,
+      },
+      {
+        header: "Customer ref",
+        priority: 3,
+        value: (l) => l.customerRef,
+        cell: (l) => (
+          <OneLine fill className="min-w-24">
+            {l.customerRef}
+          </OneLine>
+        ),
+      },
+      {
+        header: "Item",
+        value: (l) => l.partNo,
+        cell: (l) => (
+          <span className="flex items-center gap-1.5">
+            <span className="font-mono text-xs print:text-[length:inherit]">{l.partNo}</span>
+            <ItemFlags ids={l.flagIds} />
+          </span>
+        ),
+      },
+      {
+        header: "Description",
+        priority: 3,
+        className: "w-1/6",
+        value: (l) => l.description,
+        cell: (l) => (
+          <OneLine fill className="text-muted-foreground">
+            {l.description}
+          </OneLine>
+        ),
+      },
+      { header: "Quantity", numeric: true, value: (l) => l.quantity, cell: (l) => qty(l.quantity) },
+      show === "weight"
+        ? {
+            header: "Weight (lb)",
+            numeric: true,
+            value: (l) => l.weight,
+            cell: (l) => (l.weight === null ? "—" : formatNumber(l.weight)),
+          }
+        : { header: "Value", numeric: true, value: (l) => l.value, cell: (l) => money(l.value) },
+      {
+        header: "On time",
+        value: (l) => timingMeta[l.timing].label,
+        cell: (l) => (
+          <StatusBadge tone={timingMeta[l.timing].tone}>{timingMeta[l.timing].label}</StatusBadge>
+        ),
+      },
+      { header: "Off by", priority: 1, value: daysOff },
+    ] satisfies ReadonlyArray<ReportColumn<DespatchHistoryLine>>
+  ).map((column: ReportColumn<DespatchHistoryLine>) => ({
+    ...column,
+    // Room on a landscape page for every column.
+    className: cn("print:px-1", column.className),
+  }));
 
 /**
  * The export's columns: every field of a shipped line, the ones the screen leaves out when it

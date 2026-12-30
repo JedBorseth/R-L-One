@@ -3,6 +3,7 @@ import type { IsoDate, ScheduleDay, ScheduleRow } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useCommentCounts } from "@/components/comments/comments-button";
+import { condensedTable } from "@/components/data-table/condensed";
 import { ListHead } from "@/components/data-table/frozen";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { OrderLink } from "@/components/links";
@@ -178,7 +179,15 @@ function DayTable({
         <p className="text-muted-foreground text-sm">Nothing due.</p>
       ) : (
         <div className="overflow-x-auto print:overflow-visible">
-          <table className="w-full text-sm print:text-[9px]" aria-label={title}>
+          <table
+            className={cn(
+              "w-full text-sm print:text-[9px]",
+              condensedTable,
+              // Paper keeps its own spacing.
+              "print:[&_:is(th,td)]:pl-0",
+            )}
+            aria-label={title}
+          >
             <thead>
               <tr className="text-muted-foreground text-left text-xs">
                 <th className="py-1 pr-2 font-medium">Order</th>
@@ -220,15 +229,20 @@ function DayRow({ row, comments }: { readonly row: ScheduleRow; readonly comment
         <OrderLink orderNo={row.orderNo}>{orderText(row)}</OrderLink>
         <OrderCommentsButton row={row} count={comments} />
       </td>
-      <td className="max-w-48 truncate py-1 pr-2 max-sm:max-w-20" title={row.customerName}>
+      <td
+        className="w-full max-w-0 min-w-20 truncate py-1 pr-2 max-sm:max-w-20"
+        title={row.customerName}
+      >
         {row.customerName}
       </td>
       <td className="py-1 pr-2 max-sm:hidden print:table-cell">{row.zoneCode ?? "—"}</td>
       <td className="py-1 pr-2 text-right tabular">{qty(row.quantity)}</td>
-      <td className="flex flex-wrap gap-1 py-1">
-        {row.late && <Badge variant="destructive">Late</Badge>}
-        {material && <Badge variant="outline">{material}</Badge>}
-        {row.covered && <span className="sr-only">Covered by stock</span>}
+      <td className="py-1">
+        <div className="flex flex-wrap gap-1 compact:flex-nowrap">
+          {row.late && <Badge variant="destructive">Late</Badge>}
+          {material && <Badge variant="outline">{material}</Badge>}
+          {row.covered && <span className="sr-only">Covered by stock</span>}
+        </div>
       </td>
     </tr>
   );
