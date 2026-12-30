@@ -1,6 +1,7 @@
 import {
   COMPLAINT_STATUS_LABELS,
   DELIVERY_OUTCOME_LABELS,
+  DESIGN_REQUEST_STATUS_LABELS,
   QUOTE_REQUEST_STATUS_LABELS,
   TRIP_STATUS_LABELS,
 } from "@rl-one/domain";
@@ -62,6 +63,14 @@ const kinds = {
     quoting: "info",
     quoted: "success",
     closed: "neutral",
+  }),
+  designRequest: fromLabels(DESIGN_REQUEST_STATUS_LABELS, {
+    new: "warning",
+    in_progress: "info",
+    on_hold: "critical",
+    review: "warning",
+    done: "success",
+    cancelled: "neutral",
   }),
   trip: fromLabels(TRIP_STATUS_LABELS, { planned: "warning", dispatched: "info", done: "success" }),
   customerRequest: {

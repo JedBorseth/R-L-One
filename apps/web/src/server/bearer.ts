@@ -1,4 +1,5 @@
 import { oauthProviderResourceClient } from "@better-auth/oauth-provider/resource-client";
+import { isOutsideOnly } from "@rl-one/domain";
 import { isAPIError } from "better-auth/api";
 import type { BetterAuthOptions } from "better-auth/types";
 import type { Pool } from "pg";
@@ -79,7 +80,8 @@ export const hasAccessToken = (request: Request): boolean =>
  * Its subject is looked up afresh, roles and all (`lookUpStaffAccess`), so a role change or
  * a disable takes effect on the next call; a pending, disabled or out-of-hours user is
  * answered with no permissions, as on `/rpc`. An admin's preview-role cookie is never read
- * here: Claude acts with the staff member's own roles.
+ * here: Claude acts with the staff member's own roles. Somebody from outside the company has
+ * their one page and no Claude, so they too are answered with no permissions.
  *
  * Anything else is a 401 challenge pointing at the protected-resource metadata. Errors that
  * aren't about the token (the database is down) are thrown.
@@ -144,7 +146,13 @@ export const staffUserFromAccessToken = async (
   );
   return {
     ok: true,
-    user: { id, email, name, ...access },
+    user: {
+      id,
+      email,
+      name,
+      ...access,
+      ...(isOutsideOnly(access.permissions) ? { permissions: [] } : {}),
+    },
     scopes,
   };
 };

@@ -128,10 +128,16 @@ export function RecordFiles({
 /**
  * The kinds of record whose add-only permission (`AttachmentKindAccess.upload`) puts Upload on
  * this panel: whoever keeps dies and plates adds an item's CAD and drawings here, and whoever
- * receives goods adds the delivery slip and photos of damage. A job's is
+ * receives goods adds the delivery slip and photos of damage. The outside designer adds the drawing
+ * a design request asked for. A job's is
  * for the last-off and problem photos, which have their own buttons.
  */
-const ADD_ONLY_KINDS: ReadonlyArray<AttachmentKind> = ["spec", "goodsReceipt", "supplierReturn"];
+const ADD_ONLY_KINDS: ReadonlyArray<AttachmentKind> = [
+  "spec",
+  "goodsReceipt",
+  "supplierReturn",
+  "designRequest",
+];
 
 /** A tooling PO line a file can go with: its id and how it is named ("1 · Die for ZZ0001"). */
 export interface PoLineChoice {

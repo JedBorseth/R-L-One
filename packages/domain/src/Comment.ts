@@ -31,6 +31,7 @@ export const COMMENT_KINDS = [
   "complaint",
   "crmTask",
   "quoteRequest",
+  "designRequest",
 ] as const;
 export const CommentKind = Schema.Literals(COMMENT_KINDS);
 export type CommentKind = typeof CommentKind.Type;
@@ -61,6 +62,7 @@ export const COMMENT_KIND_LABELS: { readonly [Kind in CommentKind]: string } = {
   complaint: "complaint",
   crmTask: "CRM task",
   quoteRequest: "quote request",
+  designRequest: "design request",
 };
 
 /** The longest comment, in characters. */

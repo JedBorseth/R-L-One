@@ -56,7 +56,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 62 |  |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 2 |  |
 | `PCKe027` | Search Specifications By Size | `phase-1` | `done` | 4 |  |
-| `PCKe021` | Forme List | `phase-1` | `done` | 19 |  |
+| `PCKe021` | Forme List | `phase-1` | `done` | 24 |  |
 | `PCKe022` | Stereo List | `phase-1` | `done` | 16 |  |
 | `PCKe023` | Samples List | `phase-1` | `done` | 8 |  |
 | `PCKt015` | Approve Prices | `phase-1` | `done` | 4 |  |

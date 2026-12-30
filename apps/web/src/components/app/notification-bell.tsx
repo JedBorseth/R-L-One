@@ -74,7 +74,9 @@ const headline = (n: Notification) => {
     case "newJob":
       return { who, what: "raised", where: n.recordLabel };
     case "request":
-      return n.recordKind === "quoteRequest" || n.recordKind === "supplierRequest"
+      return n.recordKind === "quoteRequest" ||
+        n.recordKind === "designRequest" ||
+        n.recordKind === "supplierRequest"
         ? { who, what: "has news on", where: n.recordLabel }
         : { who: "New request", what: "from", where: n.recordLabel };
     case "alert":

@@ -91,8 +91,10 @@ const titleOf = (n: Pick<NewNotification, "kind" | "actorName" | "recordKind" | 
     case "newJob":
       return `${n.actorName} raised ${n.recordLabel}`;
     case "request":
-      // The news of a quote request or a supplier's reply is in the excerpt.
-      return n.recordKind === "quoteRequest" || n.recordKind === "supplierRequest"
+      // The news of our own requests is in the excerpt.
+      return n.recordKind === "quoteRequest" ||
+        n.recordKind === "designRequest" ||
+        n.recordKind === "supplierRequest"
         ? n.recordLabel
         : `Customer request: ${n.recordLabel}`;
     case "alert":

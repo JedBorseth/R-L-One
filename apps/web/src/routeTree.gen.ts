@@ -47,6 +47,8 @@ import { Route as StaffCustomerRequestsIndexRouteImport } from './routes/_staff/
 import { Route as StaffCustomerRequestsIdRouteImport } from './routes/_staff/customer-requests/$id'
 import { Route as StaffCustomersIndexRouteImport } from './routes/_staff/customers/index'
 import { Route as StaffCustomersCodeRouteImport } from './routes/_staff/customers/$code'
+import { Route as StaffDesignRequestsIndexRouteImport } from './routes/_staff/design-requests/index'
+import { Route as StaffDesignRequestsRequestNoRouteImport } from './routes/_staff/design-requests/$requestNo'
 import { Route as StaffDespatchIndexRouteImport } from './routes/_staff/despatch/index'
 import { Route as StaffDespatchBalanceListRouteImport } from './routes/_staff/despatch/balance-list'
 import { Route as StaffDespatchHistoryRouteImport } from './routes/_staff/despatch/history'
@@ -404,6 +406,18 @@ const StaffCustomersCodeRoute = StaffCustomersCodeRouteImport.update({
   path: '/customers/$code',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffDesignRequestsIndexRoute =
+  StaffDesignRequestsIndexRouteImport.update({
+    id: '/design-requests/',
+    path: '/design-requests/',
+    getParentRoute: () => StaffRoute,
+  } as any)
+const StaffDesignRequestsRequestNoRoute =
+  StaffDesignRequestsRequestNoRouteImport.update({
+    id: '/design-requests/$requestNo',
+    path: '/design-requests/$requestNo',
+    getParentRoute: () => StaffRoute,
+  } as any)
 const StaffDespatchIndexRoute = StaffDespatchIndexRouteImport.update({
   id: '/despatch/',
   path: '/despatch/',
@@ -1320,6 +1334,7 @@ export interface FileRoutesByFullPath {
   '/complaints/$complaintNo': typeof StaffComplaintsComplaintNoRoute
   '/customer-requests/$id': typeof StaffCustomerRequestsIdRoute
   '/customers/$code': typeof StaffCustomersCodeRoute
+  '/design-requests/$requestNo': typeof StaffDesignRequestsRequestNoRoute
   '/despatch/balance-list': typeof StaffDespatchBalanceListRoute
   '/despatch/history': typeof StaffDespatchHistoryRoute
   '/despatch/requirements': typeof StaffDespatchRequirementsRoute
@@ -1439,6 +1454,7 @@ export interface FileRoutesByFullPath {
   '/complaints/': typeof StaffComplaintsIndexRoute
   '/customer-requests/': typeof StaffCustomerRequestsIndexRoute
   '/customers/': typeof StaffCustomersIndexRoute
+  '/design-requests/': typeof StaffDesignRequestsIndexRoute
   '/despatch/': typeof StaffDespatchIndexRoute
   '/despatches/': typeof StaffDespatchesIndexRoute
   '/expected-deliveries/': typeof StaffExpectedDeliveriesIndexRoute
@@ -1524,6 +1540,7 @@ export interface FileRoutesByTo {
   '/complaints/$complaintNo': typeof StaffComplaintsComplaintNoRoute
   '/customer-requests/$id': typeof StaffCustomerRequestsIdRoute
   '/customers/$code': typeof StaffCustomersCodeRoute
+  '/design-requests/$requestNo': typeof StaffDesignRequestsRequestNoRoute
   '/despatch/balance-list': typeof StaffDespatchBalanceListRoute
   '/despatch/history': typeof StaffDespatchHistoryRoute
   '/despatch/requirements': typeof StaffDespatchRequirementsRoute
@@ -1643,6 +1660,7 @@ export interface FileRoutesByTo {
   '/complaints': typeof StaffComplaintsIndexRoute
   '/customer-requests': typeof StaffCustomerRequestsIndexRoute
   '/customers': typeof StaffCustomersIndexRoute
+  '/design-requests': typeof StaffDesignRequestsIndexRoute
   '/despatch': typeof StaffDespatchIndexRoute
   '/despatches': typeof StaffDespatchesIndexRoute
   '/expected-deliveries': typeof StaffExpectedDeliveriesIndexRoute
@@ -1730,6 +1748,7 @@ export interface FileRoutesById {
   '/_staff/complaints/$complaintNo': typeof StaffComplaintsComplaintNoRoute
   '/_staff/customer-requests/$id': typeof StaffCustomerRequestsIdRoute
   '/_staff/customers/$code': typeof StaffCustomersCodeRoute
+  '/_staff/design-requests/$requestNo': typeof StaffDesignRequestsRequestNoRoute
   '/_staff/despatch/balance-list': typeof StaffDespatchBalanceListRoute
   '/_staff/despatch/history': typeof StaffDespatchHistoryRoute
   '/_staff/despatch/requirements': typeof StaffDespatchRequirementsRoute
@@ -1849,6 +1868,7 @@ export interface FileRoutesById {
   '/_staff/complaints/': typeof StaffComplaintsIndexRoute
   '/_staff/customer-requests/': typeof StaffCustomerRequestsIndexRoute
   '/_staff/customers/': typeof StaffCustomersIndexRoute
+  '/_staff/design-requests/': typeof StaffDesignRequestsIndexRoute
   '/_staff/despatch/': typeof StaffDespatchIndexRoute
   '/_staff/despatches/': typeof StaffDespatchesIndexRoute
   '/_staff/expected-deliveries/': typeof StaffExpectedDeliveriesIndexRoute
@@ -1936,6 +1956,7 @@ export interface FileRouteTypes {
     | '/complaints/$complaintNo'
     | '/customer-requests/$id'
     | '/customers/$code'
+    | '/design-requests/$requestNo'
     | '/despatch/balance-list'
     | '/despatch/history'
     | '/despatch/requirements'
@@ -2055,6 +2076,7 @@ export interface FileRouteTypes {
     | '/complaints/'
     | '/customer-requests/'
     | '/customers/'
+    | '/design-requests/'
     | '/despatch/'
     | '/despatches/'
     | '/expected-deliveries/'
@@ -2140,6 +2162,7 @@ export interface FileRouteTypes {
     | '/complaints/$complaintNo'
     | '/customer-requests/$id'
     | '/customers/$code'
+    | '/design-requests/$requestNo'
     | '/despatch/balance-list'
     | '/despatch/history'
     | '/despatch/requirements'
@@ -2259,6 +2282,7 @@ export interface FileRouteTypes {
     | '/complaints'
     | '/customer-requests'
     | '/customers'
+    | '/design-requests'
     | '/despatch'
     | '/despatches'
     | '/expected-deliveries'
@@ -2345,6 +2369,7 @@ export interface FileRouteTypes {
     | '/_staff/complaints/$complaintNo'
     | '/_staff/customer-requests/$id'
     | '/_staff/customers/$code'
+    | '/_staff/design-requests/$requestNo'
     | '/_staff/despatch/balance-list'
     | '/_staff/despatch/history'
     | '/_staff/despatch/requirements'
@@ -2464,6 +2489,7 @@ export interface FileRouteTypes {
     | '/_staff/complaints/'
     | '/_staff/customer-requests/'
     | '/_staff/customers/'
+    | '/_staff/design-requests/'
     | '/_staff/despatch/'
     | '/_staff/despatches/'
     | '/_staff/expected-deliveries/'
@@ -2801,6 +2827,20 @@ declare module '@tanstack/react-router' {
       path: '/customers/$code'
       fullPath: '/customers/$code'
       preLoaderRoute: typeof StaffCustomersCodeRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/design-requests/': {
+      id: '/_staff/design-requests/'
+      path: '/design-requests'
+      fullPath: '/design-requests/'
+      preLoaderRoute: typeof StaffDesignRequestsIndexRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/design-requests/$requestNo': {
+      id: '/_staff/design-requests/$requestNo'
+      path: '/design-requests/$requestNo'
+      fullPath: '/design-requests/$requestNo'
+      preLoaderRoute: typeof StaffDesignRequestsRequestNoRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/despatch/': {
@@ -3985,6 +4025,7 @@ interface StaffRouteChildren {
   StaffComplaintsComplaintNoRoute: typeof StaffComplaintsComplaintNoRoute
   StaffCustomerRequestsIdRoute: typeof StaffCustomerRequestsIdRoute
   StaffCustomersCodeRoute: typeof StaffCustomersCodeRoute
+  StaffDesignRequestsRequestNoRoute: typeof StaffDesignRequestsRequestNoRoute
   StaffDespatchBalanceListRoute: typeof StaffDespatchBalanceListRoute
   StaffDespatchHistoryRoute: typeof StaffDespatchHistoryRoute
   StaffDespatchRequirementsRoute: typeof StaffDespatchRequirementsRoute
@@ -4100,6 +4141,7 @@ interface StaffRouteChildren {
   StaffComplaintsIndexRoute: typeof StaffComplaintsIndexRoute
   StaffCustomerRequestsIndexRoute: typeof StaffCustomerRequestsIndexRoute
   StaffCustomersIndexRoute: typeof StaffCustomersIndexRoute
+  StaffDesignRequestsIndexRoute: typeof StaffDesignRequestsIndexRoute
   StaffDespatchIndexRoute: typeof StaffDespatchIndexRoute
   StaffDespatchesIndexRoute: typeof StaffDespatchesIndexRoute
   StaffExpectedDeliveriesIndexRoute: typeof StaffExpectedDeliveriesIndexRoute
@@ -4174,6 +4216,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffComplaintsComplaintNoRoute: StaffComplaintsComplaintNoRoute,
   StaffCustomerRequestsIdRoute: StaffCustomerRequestsIdRoute,
   StaffCustomersCodeRoute: StaffCustomersCodeRoute,
+  StaffDesignRequestsRequestNoRoute: StaffDesignRequestsRequestNoRoute,
   StaffDespatchBalanceListRoute: StaffDespatchBalanceListRoute,
   StaffDespatchHistoryRoute: StaffDespatchHistoryRoute,
   StaffDespatchRequirementsRoute: StaffDespatchRequirementsRoute,
@@ -4297,6 +4340,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffComplaintsIndexRoute: StaffComplaintsIndexRoute,
   StaffCustomerRequestsIndexRoute: StaffCustomerRequestsIndexRoute,
   StaffCustomersIndexRoute: StaffCustomersIndexRoute,
+  StaffDesignRequestsIndexRoute: StaffDesignRequestsIndexRoute,
   StaffDespatchIndexRoute: StaffDespatchIndexRoute,
   StaffDespatchesIndexRoute: StaffDespatchesIndexRoute,
   StaffExpectedDeliveriesIndexRoute: StaffExpectedDeliveriesIndexRoute,

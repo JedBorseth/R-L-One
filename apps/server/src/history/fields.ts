@@ -223,6 +223,12 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     `),
     contact: fields("contact_id contact_name contact_email contact_phone"),
   },
+  design_requests: {
+    open: fields(`
+      id status title details customer_code company spec_id style inside_size board closure
+      sheet_size print sample_needed rush cad_no due_on created_by
+    `),
+  },
   quote_breaks: {
     open: fields("quote_id seq quantity labour_hours"),
     price: fields("calc_unit_price unit_price price_override total delivered_unit_price"),

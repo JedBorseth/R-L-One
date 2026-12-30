@@ -260,7 +260,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
 
 /**
  * The dashboard each role opens on. A driver's home is driver mode and an outside designer's is
- * the item list, so they have none.
+ * the design requests, so they have none.
  */
 export const ROLE_DASHBOARD: Record<Role, DashboardId | null> = {
   admin: "overview",

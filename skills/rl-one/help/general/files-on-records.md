@@ -39,7 +39,7 @@ row or on a return to a supplier opens its files, with its history below them.
 
 ## CAD and artwork
 
-On items, quotes, jobs, purchase orders and dies and plates, a file can be marked as a die's
+On items, quotes, jobs, purchase orders, design requests and dies and plates, a file can be marked as a die's
 **CAD** or a plate's **Artwork** with its **Revision**: the pencil opens **Change file**, with
 **What it is**, **Revision** and **Approved**. A DXF, DWG, ArtiosCAD or CFF2 file uploaded there is
 marked as a CAD by itself, not yet approved. **Approve** on a file approves it (your name and the
@@ -52,7 +52,7 @@ was approved, are **Old revision: don't use**. A file copied from another record
 
 - Each file shows its name, size, who uploaded it and when, and its note.
 - Files can be up to 90 MB. Most office, picture, PDF, email (.eml, .msg), CAD and artwork files
-  (.dxf, .dwg, .ai, .eps, ArtiosCAD .ard, .cf2) and .zip are accepted.
+  (.dxf, .dwg, .ai, .eps, ArtiosCAD .ard, .acd and .a3d, .cf2) and .zip are accepted.
 - Who sees files: items and jobs need only the area's view, so operators can read artwork at
   the machine. Files on customers, quotes, orders, BOLs, customer returns, trips and CRM
   tasks can carry addresses and prices, so
@@ -66,8 +66,7 @@ was approved, are **Old revision: don't use**. A file copied from another record
   quotes and items, orders for orders, production for jobs, `tooling.edit` for dies and plates,
   purchasing for POs, suppliers, goods receipts, supplier invoices and returns to suppliers,
   shipping for BOLs, customer returns and trips, sales for CRM tasks). Accounts can also add
-  files to a supplier invoice, and whoever keeps dies and plates (`tooling.edit`, an Outside
-  designer among them) can add files to an item, such as its CAD, without changing or deleting
+  files to a supplier invoice, an Outside designer to a design request, and whoever keeps dies and plates (`tooling.edit`) can add files to an item, such as its CAD, without changing or deleting
   the item's other files. Seeing a supplier invoice's files needs `costs.view`. Files on dies
   and plates need only `tooling.view` to see.
 - The signed proof of delivery has its own panel on the BOL.
