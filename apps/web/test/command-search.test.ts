@@ -144,6 +144,7 @@ describe("matching the app's own actions", () => {
     }
     expect(match("confetti")).toEqual({ named: ["Throw confetti"], others: [] });
     expect(match("box rain")).toEqual({ named: ["Rain boxes"], others: [] });
+    expect(match("rolo")).toEqual({ named: ["Dancing Rolo"], others: [] });
     // "sign" may be the start of a customer's name.
     expect(match("sign")).toEqual({ named: [], others: ["Sign out"] });
     expect(match("dark")).toEqual({ named: [], others: ["Dark theme"] });

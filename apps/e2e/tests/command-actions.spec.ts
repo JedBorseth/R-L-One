@@ -102,6 +102,18 @@ for (const [typed, title] of [
   });
 }
 
+test("the dancing Rolo stays out of the way, and Escape ends it", async ({ page }) => {
+  await page.goto("/");
+  await runFromMenu(page, "rolo", "Dancing Rolo");
+  const canvas = page.locator("body > canvas");
+  await expect(canvas).toBeVisible();
+  // The page underneath still takes clicks.
+  await page.locator('[data-slot="sidebar"]').getByRole("link", { name: "Customers" }).click();
+  await expect(page).toHaveURL(/\/customers$/);
+  await page.keyboard.press("Escape");
+  await expect(canvas).toHaveCount(0);
+});
+
 test("“save” saves nothing, at length", async ({ page }) => {
   await page.goto("/");
   await runFromMenu(page, "save", "Save");

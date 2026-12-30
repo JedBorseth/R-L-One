@@ -1,6 +1,7 @@
 import { ROLE_DEFINITIONS, ROLES, type Role } from "@rl-one/domain";
 import {
   BellIcon,
+  CandyIcon,
   EyeIcon,
   EyeOffIcon,
   LinkIcon,
@@ -129,6 +130,13 @@ export const appActionsFor = (
     run: { do: "celebrate", celebration: "boxes" },
     keywords: ["celebrate", "party", "fun", "cardboard", "box rain"],
     aliases: ["box rain", "rain boxes", "make it rain"],
+  },
+  {
+    title: "Dancing Rolo",
+    icon: CandyIcon,
+    run: { do: "celebrate", celebration: "rolo" },
+    keywords: ["celebrate", "party", "fun", "chocolate", "caramel", "candy"],
+    aliases: ["rolo", "rolos", "dance"],
   },
   {
     title: "Save",
