@@ -325,6 +325,8 @@ export const RPC_PERMISSIONS = {
   productionReport: "production.view",
   productionEfficiency: "production.view",
   productionValuation: "costs.view",
+  // Gross profit by job: what each job sold for is null without `prices.view`.
+  jobProfit: "costs.view",
   // The downtime cost is null for staff without `costs.view`.
   productionDowntime: "production.view",
   productionWaste: "production.view",

@@ -167,6 +167,7 @@ README: what the area is for, its screens and its words.
 - [Edit, re-plan or cancel a job](production/edit-replan-cancel-a-job.md): Change a job's quantity, due date and notes, move all its remaining steps to a new start day, or cancel a job nobody has started.
 - [Finish a job at the machine](production/floor-finish-a-job.md): On the tablet, issue a job's board, book finished goods to stock and print pallet labels.
 - [Flag a die or plate for repair](production/die-or-plate-repairs.md): Mark a die or plate set Needs repair with what is wrong, so every order and job that uses it warns about it, then clear it with Repaired or a repair PO.
+- [Gross profit by job](production/report-job-profit.md): What each completed job sold for, what it was quoted to cost and what it cost, with its margin, by customer or rep.
 - [Issue board to a job](production/issue-board.md): Give a job its board from stock (one board or several, by sheets, not by pallet), with each board's number out and % of the sheet used, 5% extra on stock board unless you choose another percent up to 10, record damaged or short sheets, use a substitute, or return board to stock.
 - [Machines](production/machines.md): Set up a machine's speeds, crew, sheet sizes, rates, capabilities, alternates and where it sits on the planning board.
 - [Move many steps at once](production/move-steps.md): Move all of a machine's planned steps, or the ones you tick, to another machine or day, such as when a machine breaks down.

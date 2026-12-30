@@ -24,6 +24,8 @@ and what it was worth.
 | [Waste](report-waste.md) | Scrap by machine and reason, and each machine's scrap % |
 | [Production valuation](report-production-valuation.md) | Standard labour and overhead value of what was made |
 
+[Gross profit by job](report-job-profit.md) sits beside them: what completed jobs sold for and cost.
+
 ## The controls
 
 - **From** and **To**: the dates. They start at the first of this month to today.

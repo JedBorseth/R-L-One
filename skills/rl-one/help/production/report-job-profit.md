@@ -1,0 +1,59 @@
+---
+title: Gross profit by job
+summary: What each completed job sold for, what it was quoted to cost and what it cost, with its margin, by customer or rep.
+screens: ["/reports/job-profit"]
+roles: [manager, admin, estimating, accounts]
+---
+
+# Gross profit by job
+
+The jobs completed between two dates: what each sold for, what it was quoted to cost, what it
+really cost, and the profit left. Use it to find the jobs and customers that make less than they
+were quoted to.
+
+## Where
+
+Reports → Production reports → **Gross profit by job**. Needs `costs.view` (Manager, Admin, Quoting,
+Purchasing, Accounts). Sales, gross profit and margins also need `prices.view`, so Purchasing sees the
+costs alone.
+
+## Steps
+
+1. Set **Completed from** and **Completed to**. They start at the first of this month to today.
+2. Narrow it to one **Customer** (the account code) or one **Rep**'s customers.
+3. **Group by** Customer or Rep for a subtotal each.
+4. **Download CSV** opens the same rows in Excel. **Print** opens a landscape PDF.
+
+## The columns
+
+- **Sold**: what shipped. While the order line still has some to ship, what was ordered.
+- **Sales**: Sold at the line's price.
+- **Quoted cost**: Sold at the cost the item was quoted at when the line was ordered or last amended.
+- **Material**, **Labour**, **Outwork**, and **Actual cost**, the three together: the same figures as
+  the job's **Cost so far**.
+- **Gross profit**: Sales less Actual cost. **Margin** is that as a share of Sales, and **Quoted
+  margin** the share the quote expected.
+
+## Good to know
+
+- Everything is in Canadian dollars. A US dollar order is turned into Canadian at the order's own
+  rate.
+- Tax, order charges (plates, dies, pallets) and freight are not in Sales. Overheads and our own
+  delivery are not in the actual cost, but a quoted cost can include overhead, so compare the two
+  margins with that in mind.
+- A dash means the cost isn't known: the item was never costed, or nothing was issued or booked on
+  the job. Those jobs are left out of the total margin and gross profit.
+- Extra made and kept in stock still counts in the job's cost, so a job that ran over looks dearer.
+- A kit shows once, with its components in its material cost. Stock jobs, samples and **Make only**
+  lines are left out: they have no sale.
+- A cost booked later changes the job's figures here.
+- The same figures for one job are under **Margin** on [the job's page](job-page.md).
+
+## Coming from the old system
+
+Replaces Gross Profit Analysis (`PCKp035`), which went by invoice.
+
+## Related
+
+- [Using the production reports](production-reports.md)
+- [Reconcile a job](reconcile-job.md)

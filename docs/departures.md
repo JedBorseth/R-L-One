@@ -1530,6 +1530,35 @@ original day keeps a past week's figures right after it is put straight. `Produc
 `apps/web/src/routes/_staff/reports/`; migration
 `20261219210000_production_report_indexes.sql`.
 
+## Job margin and gross profit by job
+
+**The old system** has Gross Profit Analysis (`PCKp035`): invoiced sales against total or material
+cost by month, rep, account or product. The owner's list of the reports anyone uses (go-live
+questionnaire R1, 2026-12-14) left it out, so RL One was not going to have one. On 2026-12-29 the
+owner asked for it, by job.
+
+**RL One** works it out for each job, on the job's page (**Margin**) and over a date range (Reports
+→ **Gross profit by job**, by customer or rep, with CSV and print), from one set of rules:
+
+- **Sales** are the order line's quantity at its price: what was ordered while some is still to
+  ship, and what shipped once the line is complete. Tax, order charges and freight are left out, and
+  so are later credit notes: it is the job's margin, not the ledger's.
+- **Quoted cost** is the line's cost price, which order entry and quote conversion take from the
+  item's costing at the quantity ordered, for the same quantity.
+- **Actual cost** is the job's **Cost so far**: material issued at its pallets' cost, labour booked
+  at each machine's rate, and outwork received. No overhead is added, though the quote's cost may
+  hold one, so the two margins differ by it even on a job that ran as quoted.
+- A cost nobody recorded is shown as unknown, never as nothing: a job with no board issued and no
+  time booked would otherwise read as all profit.
+- A kit carries its components, in the material it took in; its component jobs, stock jobs, samples
+  and make-only lines have no sale and are left out.
+- US dollar orders count in Canadian dollars at the order's rate, as every other total does.
+- The report goes by the day the job was completed, not by invoice date.
+
+It takes `costs.view` to see costs and `prices.view` as well to see a sale or a margin.
+`apps/server/src/production/jobProfitSql.ts`, `ProductionReportRepo.jobProfit`,
+`apps/web/src/routes/_staff/reports/job-profit.tsx`.
+
 ## Downtime, waste and OEE
 
 **The old system** records down hours and scrap on each booking, with one reason code per

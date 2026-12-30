@@ -1,9 +1,10 @@
 import { CurrentUser, ProductionReportRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { forViewer } from "../shared/followFilters.ts";
 import { ProductionCalendar } from "./Calendar.ts";
 import { ProductionReportRepo } from "./ProductionReportRepo.ts";
-import { redactDowntimeLine } from "./redact.ts";
+import { redactDowntimeLine, redactJobProfit } from "./redact.ts";
 
 export const ProductionReportHandlers = ProductionReportRpcs.toLayer(
   Effect.gen(function* () {
@@ -12,6 +13,13 @@ export const ProductionReportHandlers = ProductionReportRpcs.toLayer(
       productionReport: (input) => reports.report(input),
       productionEfficiency: (input) => reports.efficiency(input),
       productionValuation: (input) => reports.valuation(input),
+      jobProfit: (input) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          return (yield* forViewer(input, reports.jobProfit)).map((line) =>
+            redactJobProfit(user, line),
+          );
+        }),
       productionDowntime: (input) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;

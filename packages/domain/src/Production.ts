@@ -363,6 +363,24 @@ export class JobBoardCosting extends Schema.Class<JobBoardCosting>("JobBoardCost
   stockUnitCost: Schema.Number,
 }) {}
 
+/**
+ * What a job was sold for against what it cost (docs/departures.md, "Job margin and gross profit
+ * by job"), in Canadian dollars: gross profit is `sales` less a cost.
+ */
+export const JobMargin = Schema.Struct({
+  /** What the order line shipped once it is complete; what was ordered until then. */
+  soldQty: Schema.Number,
+  /** The order line is complete, so `soldQty` is what shipped. */
+  shipped: Schema.Boolean,
+  /** `soldQty` at the line's price, before tax, charges and freight. */
+  sales: Schema.Number,
+  /** `soldQty` at the item's quoted cost, kept on the order line. Null when never costed. */
+  quotedCost: Schema.NullOr(Schema.Number),
+  /** Material, labour and outwork, as in `JobCosts`. Null when nothing is recorded yet. */
+  actualCost: Schema.NullOr(Schema.Number),
+});
+export type JobMargin = typeof JobMargin.Type;
+
 /** What a job has cost so far. */
 export class JobCosts extends Schema.Class<JobCosts>("JobCosts")({
   /** Material issued, net of returns, at the pallets' cost. */
@@ -501,6 +519,12 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   orderLineOutstandingQty: Schema.Number,
   /** Null for staff who may not see costs. */
   costs: Schema.NullOr(JobCosts),
+  /**
+   * What it sells for against what it costs. Null for a job with no sale of its own (stock, a
+   * sample, a kit's component, a make-only line), and for staff who may not see both selling
+   * prices and costs.
+   */
+  margin: Schema.optionalKey(Schema.NullOr(JobMargin)),
   /**
    * Stock on hand beyond what the order line still has to despatch: what completing or closing
    * out the job clears. 0 for a stock job.

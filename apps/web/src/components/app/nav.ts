@@ -968,6 +968,14 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["labour value", "overhead", "pckp063"],
       },
       {
+        title: "Gross profit by job",
+        group: productionReports,
+        to: "/reports/job-profit",
+        requires: "costs.view",
+        icon: TrendingUpIcon,
+        keywords: ["margin", "gp", "job profit", "quoted against actual", "pckp035"],
+      },
+      {
         title: "Material stock list",
         group: stockReports,
         to: "/reports/material-stock",
