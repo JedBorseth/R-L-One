@@ -366,4 +366,52 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
     destructive: true,
     idempotent: true,
   }),
+  writeTool("holdWorksOrder", {
+    title: "Put a job on hold",
+    description:
+      "Holds an open job (woNo) with a reason, so the floor can't start it. A timer already " +
+      "running carries on, and the job keeps its place in the plan. Holding a held job changes " +
+      "its reason." +
+      CONFIRM,
+    destructive: true,
+    idempotent: true,
+  }),
+  writeTool("releaseWorksOrder", {
+    title: "Take a job off hold",
+    description: `Lets the floor start a held job (woNo) again.${CONFIRM}`,
+    destructive: true,
+    idempotent: true,
+  }),
+  writeTool("flagToolingRepair", {
+    title: "Say a die or plate needs repair",
+    description:
+      "Marks a die or plate (id from listTooling) as needing repair, with note: what is wrong. " +
+      "Orders, jobs and purchasing that need it then warn about it. Flagging it again changes the " +
+      "note." +
+      CONFIRM,
+    destructive: true,
+    idempotent: true,
+  }),
+  writeTool("markToolingRepaired", {
+    title: "Say a die or plate is repaired",
+    description: `Clears a die's or plate's repair flag, with how it was put right.${CONFIRM}`,
+    destructive: true,
+    idempotent: false,
+  }),
+  readTool("listFloorProblems", {
+    title: "List problems from the shop floor",
+    description:
+      "Problems operators reported from their tablets: machine, job, kind, what they wrote, " +
+      "whether the machine is stopped, how long it has waited, and who answered. Those not fixed " +
+      "yet unless show is fixed (the last 30 days); woNo gives one job's, open and fixed.",
+  }),
+  writeTool("answerFloorProblem", {
+    title: "Answer a shop floor problem",
+    description:
+      "Answers a problem (problemId from listFloorProblems): status seen (someone has it) or " +
+      "fixed, with a short reply the tablet shows. A fixed one can't be answered again." +
+      CONFIRM,
+    destructive: true,
+    idempotent: true,
+  }),
 ];

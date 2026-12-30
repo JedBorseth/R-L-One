@@ -173,6 +173,7 @@ import { Route as StaffTripsListRouteImport } from './routes/_staff/trips/list'
 import { Route as StaffTripsScheduleRouteImport } from './routes/_staff/trips/schedule'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiTestSignInRouteImport } from './routes/api/test/sign-in'
+import { Route as FilesLinkTokenRouteImport } from './routes/files/link.$token'
 import { Route as StaffDespatchesDespatchNoPrintRouteImport } from './routes/_staff/despatches/$despatchNo_.print'
 import { Route as StaffDespatchesDraftsIndexRouteImport } from './routes/_staff/despatches/drafts/index'
 import { Route as StaffDespatchesDraftsDraftNoRouteImport } from './routes/_staff/despatches/drafts/$draftNo'
@@ -1056,6 +1057,11 @@ const ApiTestSignInRoute = ApiTestSignInRouteImport.update({
   path: '/api/test/sign-in',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FilesLinkTokenRoute = FilesLinkTokenRouteImport.update({
+  id: '/files/link/$token',
+  path: '/files/link/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StaffDespatchesDespatchNoPrintRoute =
   StaffDespatchesDespatchNoPrintRouteImport.update({
     id: '/despatches/$despatchNo_/print',
@@ -1360,6 +1366,7 @@ export interface FileRoutesByFullPath {
   '/trips/schedule': typeof StaffTripsScheduleRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/test/sign-in': typeof ApiTestSignInRoute
+  '/files/link/$token': typeof FilesLinkTokenRoute
   '/complaints/': typeof StaffComplaintsIndexRoute
   '/customer-requests/': typeof StaffCustomerRequestsIndexRoute
   '/customers/': typeof StaffCustomersIndexRoute
@@ -1553,6 +1560,7 @@ export interface FileRoutesByTo {
   '/trips/schedule': typeof StaffTripsScheduleRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/test/sign-in': typeof ApiTestSignInRoute
+  '/files/link/$token': typeof FilesLinkTokenRoute
   '/complaints': typeof StaffComplaintsIndexRoute
   '/customer-requests': typeof StaffCustomerRequestsIndexRoute
   '/customers': typeof StaffCustomersIndexRoute
@@ -1748,6 +1756,7 @@ export interface FileRoutesById {
   '/_staff/trips/schedule': typeof StaffTripsScheduleRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/test/sign-in': typeof ApiTestSignInRoute
+  '/files/link/$token': typeof FilesLinkTokenRoute
   '/_staff/complaints/': typeof StaffComplaintsIndexRoute
   '/_staff/customer-requests/': typeof StaffCustomerRequestsIndexRoute
   '/_staff/customers/': typeof StaffCustomersIndexRoute
@@ -1943,6 +1952,7 @@ export interface FileRouteTypes {
     | '/trips/schedule'
     | '/api/auth/$'
     | '/api/test/sign-in'
+    | '/files/link/$token'
     | '/complaints/'
     | '/customer-requests/'
     | '/customers/'
@@ -2136,6 +2146,7 @@ export interface FileRouteTypes {
     | '/trips/schedule'
     | '/api/auth/$'
     | '/api/test/sign-in'
+    | '/files/link/$token'
     | '/complaints'
     | '/customer-requests'
     | '/customers'
@@ -2330,6 +2341,7 @@ export interface FileRouteTypes {
     | '/_staff/trips/schedule'
     | '/api/auth/$'
     | '/api/test/sign-in'
+    | '/files/link/$token'
     | '/_staff/complaints/'
     | '/_staff/customer-requests/'
     | '/_staff/customers/'
@@ -2398,6 +2410,7 @@ export interface RootRouteChildren {
   STokenRoute: typeof STokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiTestSignInRoute: typeof ApiTestSignInRoute
+  FilesLinkTokenRoute: typeof FilesLinkTokenRoute
   STokenProofDespatchNoRoute: typeof STokenProofDespatchNoRoute
 }
 
@@ -3551,6 +3564,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTestSignInRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/files/link/$token': {
+      id: '/files/link/$token'
+      path: '/files/link/$token'
+      fullPath: '/files/link/$token'
+      preLoaderRoute: typeof FilesLinkTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_staff/despatches/$despatchNo_/print': {
       id: '/_staff/despatches/$despatchNo_/print'
       path: '/despatches/$despatchNo/print'
@@ -4141,6 +4161,7 @@ const rootRouteChildren: RootRouteChildren = {
   STokenRoute: STokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiTestSignInRoute: ApiTestSignInRoute,
+  FilesLinkTokenRoute: FilesLinkTokenRoute,
   STokenProofDespatchNoRoute: STokenProofDespatchNoRoute,
 }
 export const routeTree = rootRouteImport

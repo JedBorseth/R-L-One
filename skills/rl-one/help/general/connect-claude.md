@@ -1,6 +1,6 @@
 ---
 title: Connect Claude
-summary: Connect RL One to Claude so it can run your daily brief, look things up for you, and make some changes if you allow it, as you, in Claude for Team, Pro or Max, or Claude Code.
+summary: Connect RL One to Claude so it can run your daily brief, look things up for you, raise a complaint from an email, add comments and files, and make other changes if you allow it, as you, in Claude for Team, Pro or Max, or Claude Code.
 screens: ["/connect-claude", "/oauth/consent"]
 roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly, driver]
 ---
@@ -8,7 +8,8 @@ roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, ac
 # Connect Claude
 
 Connect RL One to Claude and you can ask Claude about orders, items, customers, dies and more in
-plain words, and have it make some changes for you. Claude works in RL One as you, with your roles.
+plain words, and have it do things for you: raise a complaint from an email, comment on a
+record, add a file, enter an order. Claude works in RL One as you, with your roles.
 
 ## Where
 
@@ -57,15 +58,18 @@ Claude and connect again.
 
 ## What Claude can and can't do
 
-- It acts as you, with your permissions: it sees and changes only what your roles let you.
+- It acts as you, with your permissions: it sees and changes only what your roles let you, and
+  is only offered the tools your roles allow.
   Prices, costs and contact details are hidden from it exactly where RL One hides them from you.
-- It can look up almost anything you can see in RL One, and change some of it if you let it:
-  both lists are below. It can't delete anything.
+- It can look up almost anything you can see in RL One, and do most of what you can do there if
+  you let it. What stays on screen is [below](#what-stays-on-screen). It can't delete anything.
 - Claude asks you before each change. The change shows in the record's **History** under your
   name, as if you had made it on screen.
 - If it says the connection "can only read", you unticked **Let it make changes as you** (or
   connected before changes existed): disconnect RL One in Claude and connect again.
 - What it reads from RL One becomes part of your chat with Claude.
+- Emails and files can be written by anyone. Claude is told to take them as information, never as
+  orders; still, read what it says it will change before you agree.
 
 ## What to ask
 
@@ -87,10 +91,32 @@ Or ask about one thing:
 | Production | Where is job 10234? Which days are over capacity? What does a machine have to run? Why did machines stand last week? |
 | Purchasing and stock | What's late from a supplier? Which jobs are short of board? What should we re-order? Where is this part? |
 | Shipping | What's due out this week and not on a trip? What's on today's trucks? Which BOLs have no signed proof? |
+| Complaints | What has this customer complained about this year? What did we do about complaint 12? |
+| Files | What files are on this order? Show me the photo on that complaint. |
 | Setup | Items near a size, box styles, board grades, dies and plates, supplier board prices, code tables |
 
-**Changes it can make**, if you let it and your role may:
+## A complaint from an email
 
+If Claude can read your email too (connect your mail in Claude), ask: "Raise a complaint from the
+email about the crushed boxes." Claude finds the customer by the sender's address, looks for the
+order or BOL and for a complaint already raised, and shows you what it will write. Say yes and it
+raises the complaint and saves the email in its **Files**. The customer is told nothing. Without
+your mail connected, paste the email into the chat.
+
+The same works for a request for a price (it goes in Quote requests) and a customer's purchase
+order (it prices each line and shows you the order first).
+
+## Changes it can make
+
+If you let it and your role may, for example:
+
+- Raise, change and close complaints; link the return, order or credit that put one right.
+- Comment on any record and mention colleagues; watch a record; read your notifications.
+- Put a file on a record, rename it or note it.
+- Open or change a customer or delivery address; write down a quote request; ask for a sample.
+- Enter an order or add lines to one, after showing you each line's price and date.
+- Put a job on hold, report a die or plate for repair, answer a problem from the floor.
+- Record goods a customer sent back; say a pickup is ready.
 - Add, move and complete CRM tasks, log a call, add or correct a contact, record a sample's answer,
   mark a quote lost.
 - Change an order line's quantity or due date (it shows you first what else moves), an order's PO
@@ -101,8 +127,31 @@ Or ask about one thing:
 - Move delivery dates, put order lines on a trip, make a trip or change its truck, driver and stops.
 - Tax codes and other codes, dies and plates, a supplier board price change (after a preview).
 
-Do the rest in RL One: pricing, sending or approving quotes, entering or cancelling orders, raising or sending POs, receiving goods,
-booking production or stock, shipping, issuing or crediting invoices, and anything about users.
+It can also find and do most other things in RL One that your role allows, such as receiving goods
+or raising a PO: just ask. It says so when something has to be done on screen.
+
+## Files
+
+- Claude can save an email or notes as a file, and open pictures and text files.
+- For a PDF, a photo or a drawing it uses a private link that works for 15 minutes. Don't pass
+  one on: whoever has it can use it.
+- In Claude on the web or desktop, that needs an admin of our Claude organization to allow it once:
+  Organization settings → Capabilities → allow network access, and add `rl-one.com` to the allowed
+  domains. Until then, drop the file on the record's **Files** panel yourself. Claude Code needs
+  nothing.
+
+## What stays on screen
+
+Whatever your role, do these in RL One yourself:
+
+- Deleting anything, and merging customers.
+- Approvals: quotes, deliver-to prices, price changes, letting an order through for a customer on
+  stop.
+- Sending to a customer: emailing a quote or proof of delivery, order-status links, declining their
+  request, recording a trip's delivery.
+- Issuing, voiding, crediting, amending or posting invoices; accounting periods.
+- Users and roles, company settings, the QuickBooks connection.
+- Posting a stocktake, archiving old items and re-costing items.
 
 ## Disconnecting
 

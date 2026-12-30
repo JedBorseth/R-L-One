@@ -82,9 +82,14 @@ function ConnectClaudePage() {
                 order, job or item.
               </li>
               <li>
-                If you let it when you connect, it can make some changes: follow-ups, order lines,
-                the production plan, purchase order dates, delivery trips and some setup. Claude
-                asks you before each change, and History records it under your name.
+                If you let it when you connect, it can do most of what you can: raise a complaint
+                from a customer's email and keep the email on it, comment on a record, enter an
+                order, move the plan. Claude asks you before each change, and History records it
+                under your name.
+              </li>
+              <li>
+                Some things stay on screen: deleting, approvals, sending to customers, issuing or
+                crediting invoices, and who may use RL One.
               </li>
               <li>
                 It acts as you, with your permissions: it sees and changes only what your roles let

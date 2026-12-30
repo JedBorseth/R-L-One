@@ -1,11 +1,17 @@
 import * as NodePath from "node:path";
 import { PgClient } from "@effect/sql-pg";
 import { RlOneRpcs, type Role, staffUserWithRoles } from "@rl-one/domain";
-import { guardedSerialization, RpcHandlers } from "@rl-one/server";
+import {
+  attachmentRoutes,
+  guardedSerialization,
+  isAttachmentRoute,
+  RpcHandlers,
+} from "@rl-one/server";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as HttpEffect from "effect/http/HttpEffect";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { RpcSerialization, RpcServer } from "effect/rpc";
@@ -18,8 +24,9 @@ import { type BackendFetch, callBackend } from "../../src/server/mcp/backend.ts"
 import { type McpAuthentication, makeMcpHandler } from "../../src/server/mcp/server.ts";
 
 // Runs against DATABASE_URL (CI), or locally this checkout's migrated database, like the
-// server tests. The backend is the real one, in process: every handler and the real
-// `Authentication` middleware, so permissions are enforced as on the deployed worker.
+// server tests. The backend is the real one, in process: every handler, the file routes and the
+// real `Authentication` middleware, so permissions are enforced as on the deployed worker. It has
+// no bucket, so files are kept in their rows (docs/attachments.md).
 const connectionString =
   process.env.DATABASE_URL ?? devDatabaseUrl(NodePath.resolve(import.meta.dirname, "../../../.."));
 export const pool = new pg.Pool({ connectionString });
@@ -55,7 +62,15 @@ beforeAll(async () => {
         Effect.provideContext(services),
         Scope.provide(scope),
       );
-      return HttpEffect.toWebHandler(http);
+      return HttpEffect.toWebHandler(
+        Effect.gen(function* () {
+          const request = yield* HttpServerRequest.HttpServerRequest;
+          const url = new URL(request.url, "http://backend");
+          return yield* isAttachmentRoute(url)
+            ? attachmentRoutes(request, url).pipe(Effect.provideContext(services))
+            : http;
+        }),
+      );
     }),
   );
 });
@@ -91,8 +106,16 @@ export const staff = (
   };
 };
 
+/** Signs the file links the tools give. */
+export const TEST_SECRET = "zz-secret-zz-secret-zz-secret-zz";
+
 export const handlerAs = (auth: () => McpAuthentication) =>
-  makeMcpHandler({ authenticate: async () => auth(), backend, version: "test" });
+  makeMcpHandler({
+    authenticate: async () => auth(),
+    backend,
+    version: "test",
+    secret: TEST_SECRET,
+  });
 
 let nextId = 1;
 export const post = (handler: (r: Request) => Promise<Response>, body: unknown, headers = {}) =>

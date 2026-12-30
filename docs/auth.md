@@ -38,7 +38,12 @@ sessions in our own Postgres (`auth_*` tables).
 Staff can connect RL One to Claude ([mcp.md](mcp.md)). Better Auth is then also an OAuth
 server: Claude sends the person through the same Microsoft sign-in, they approve the app, and
 Claude gets a token for `/mcp` only. Each `/mcp` request resolves that token to the user and
-looks up their roles as `/rpc` does, then calls the backend as them; the tools only read.
+looks up their roles as `/rpc` does, then calls the backend as them. A tool that changes
+something also needs the write scope the person may untick when they connect.
+
+Claude can also be given a private address for one file, `/files/link/<token>`
+([mcp.md](mcp.md#files)): it works without a session, for 15 minutes, for that file only. The
+token is signed, and the person's roles are looked up when it is used.
 
 ## Operators on the shop floor
 

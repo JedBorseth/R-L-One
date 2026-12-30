@@ -2,7 +2,7 @@ import { businessDate } from "@rl-one/domain";
 import { afterAll, describe, expect, it } from "vitest";
 import { mondayOf } from "../src/components/planning/model.ts";
 import { addDays } from "../src/lib/format.ts";
-import { inputSchema, toolPayload } from "../src/server/mcp/tool.ts";
+import { inputSchema, isRpcTool, toolPayload } from "../src/server/mcp/tool.ts";
 import { PRODUCTION_TOOLS } from "../src/server/mcp/tools/production.ts";
 import { callRpc, callTool, handlerAs, pool, staff, toolJson, zz } from "./support/mcp.ts";
 
@@ -166,7 +166,7 @@ const wholeList = async (name: string, args: object = {}): Promise<any> => {
   const answer = await callTool(planner, name, args);
   if (!answer.isError) return JSON.parse(answer.text);
   expect(answer.text).toContain("too large");
-  const tool = PRODUCTION_TOOLS.find((t) => t.name === name)!;
+  const tool = PRODUCTION_TOOLS.filter(isRpcTool).find((t) => t.name === name)!;
   return callRpc(
     ["production"],
     tool.rpc,
@@ -180,7 +180,11 @@ const days = (steps: ReadonlyArray<{ plannedOn: string | null }>) => steps.map((
 
 describe("the production tools' defaults", () => {
   const defaultsOf = (name: string) =>
-    toolPayload(PRODUCTION_TOOLS.find((t) => t.name === name)!, {}, { email: "", today: WED });
+    toolPayload(
+      PRODUCTION_TOOLS.filter(isRpcTool).find((t) => t.name === name)!,
+      {},
+      { email: "", today: WED },
+    );
 
   it("fill in the plant's day, so the dates can be left out", () => {
     expect(defaultsOf("machineSchedule")).toEqual({ from: WED, to: FRI });

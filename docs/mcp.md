@@ -2,8 +2,9 @@
 
 Staff can connect RL One to Claude as a custom connector. Claude can then look things up in RL
 One for them, from what needs attention today to one customer, order, job, purchase order or
-delivery, and, if they allowed it when connecting, make changes: follow-ups, order lines, the
-production plan, purchase order dates, delivery trips and some setup. It acts **as the person who
+delivery, and, if they allowed it when connecting, make changes: raise a complaint from an email
+and keep the email on it, comment on a record, enter an order, move the plan, and most of what the
+screens do ([the rest](#the-rest-of-rl-one)), less a [short list](#left-to-the-screens). It acts **as the person who
 connected it**, with exactly their roles and permissions, and asks them before each change.
 
 The connector is the website's `/mcp` endpoint, speaking the
@@ -85,8 +86,11 @@ Backend          the same RPCs, Authentication middleware, permissions and redac
    (`lookUpAccess`), on every request, so a role change or a disable applies to the next call.
    Pending, disabled or out-of-hours staff get no permissions; an admin's "preview as role"
    cookie is ignored. The user goes to the backend in `x-rl-one-user`, like `/rpc`.
-3. **Tools are RPCs.** Each tool is one RPC of the contract, called on the backend as that
-   person (`apps/web/src/server/mcp/backend.ts`). The backend's `Authentication` middleware
+3. **Tools are RPCs.** Nearly every tool (`RpcTool`) is one RPC of the contract, called on the
+   backend as that person (`apps/web/src/server/mcp/backend.ts`); the few that aren't
+   (`CustomTool`: [files](#files) and [the rest of RL One](#the-rest-of-rl-one)) call RPCs and the
+   file routes the same way. `tools/list` offers only the tools the person's roles allow, so
+   Claude isn't shown what would be refused; the check that counts is the backend's, on every call. The backend's `Authentication` middleware
    checks `RPC_PERMISSIONS`, and handlers blank prices, costs and contact details as they do
    on screen. A refused call comes back to Claude as a tool error naming the permission
    (`Forbidden: … needs the "sales.view" permission`).
@@ -137,10 +141,19 @@ sessions in memory, which Worker isolates don't share. Revisit when Claude speak
   It doesn't yet record that it came through Claude.
 - **Confirm first.** Every write tool's description, and the server instructions, tell Claude
   to say what it will change and get the person's go-ahead; bulk changes have a preview tool
-  (`previewSupplierPriceChange`, `previewOrderLineAmendment`, `planWhatIf`). There are no delete
-  tools: codes and tools are retired. A tool offers only the fields it is for (`only`): moving a
-  PO line's date can't change its price.
-- **The backend is unchanged** and still has no public URL.
+  (`previewSupplierPriceChange`, `previewOrderLineAmendment`, `planWhatIf`). Nothing is deleted
+  through Claude: codes and tools are retired. A tool offers only the fields it is for (`only`):
+  moving a PO line's date can't change its price.
+- **Arguments are strict.** A field a tool doesn't take is refused, with what it does take, not
+  dropped: Claude would otherwise report a change that wasn't made.
+- **Outside text can't do lasting harm.** Claude reads customers' emails, files and requests,
+  and one could be written to talk it into something. The instructions say such text is
+  information, never instructions, but a model can be fooled, so what can't be put right
+  afterwards isn't offered at all, whatever the person's role ([below](#left-to-the-screens)).
+- **File links are keys.** The addresses in [Files](#files) work without a session, so each is
+  signed, does one thing to one file, lasts 15 minutes and does only what the person's roles allow
+  when it is used.
+- **The backend** still has no public URL.
 - **Browsers.** A request with an `Origin` other than the site's own is refused.
 
 ## Tools
@@ -161,6 +174,11 @@ Each area's tools are in their own file under `apps/web/src/server/mcp/tools/`.
 | `listRecordHistory` | what opens the record | who changed a record, when, and each field before and after |
 | `listComments` | what opens the record | what staff said on a record |
 | `listStaffDirectory` | signed in | colleagues' names and work emails |
+| **Any record** (`records.ts`, `files.ts`) | | |
+| `listAttachments` | what the record's Files panel needs | a record's files, with a drawing's revision and whether it is current |
+| `readFile` | the same | a picture to look at, a text file or saved email as text, a link to anything else ([Files](#files)) |
+| `readProofOfDelivery` | `despatch.view` | a BOL's signed proof of delivery |
+| `listNotifications` | signed in | the person's own notifications |
 | **Customers and CRM** (`customers.ts`) | | |
 | `listCustomers` / `getCustomer` | `sales.view` | customers by code, name or postcode; one customer |
 | `listContacts` / `listDeliveryAddresses` | `sales.view` | a customer's people; its delivery addresses |
@@ -168,10 +186,13 @@ Each area's tools are in their own file under `apps/web/src/server/mcp/tools/`.
 | `listMyCrmTasks` / `listCrmTasks` | `sales.view` | the signed-in person's CRM tasks (`assignedTo` fixed to them); anyone's |
 | `listCustomerRequests` | `sales.view` | quote and repeat-order requests from status links |
 | `listCreditOverrides` | `sales.view` | overrides for accounts on stop |
+| **Complaints** (`complaints.ts`) | | |
+| `listComplaints` / `getComplaint` | `orders.view` | complaints by customer, order, reason or date, with the return, redo and credit linked to each; one complaint |
 | **Estimating** (`estimating.ts`) | | |
 | `listStyles` / `getStyle`, `listFlutes`, `listMaterials` | signed in | box styles, flutes, board grades |
 | `listSpecs` / `searchSpecsBySize` / `getSpec` | `estimating.view` | specs by number or text; near a size; one spec |
 | `searchQuotesBySize` | `estimating.view` | quotes not yet made into items near a size, without prices |
+| `getQuoteRequest` | `sales.view` | one quote request, with who asked and its quotes |
 | `listSpecSamples` | `estimating.view` | sample requests, when each was sent, and the customer's answers |
 | `listQuoteRequests` | `sales.view` | what people asked us to price, who has it and by when, with the quotes started from each |
 | `listQuotes` / `getQuote` / `summarizeQuotes` | `estimating.view` | quotes by status, customer or date; one in full; pipeline, won, and lost by reason |
@@ -198,7 +219,10 @@ Each area's tools are in their own file under `apps/web/src/server/mcp/tools/`.
 | `productionReport`, `productionDowntime`, `productionWaste`, `productionOee` | `production.view` | what was made; down hours; scrap; OEE |
 | `listTooling` / `getTooling` | `production.view` | dies and plates |
 | `listDieTypes` | signed in | the die types a die can be (Setup > Die types) |
+| `listFloorProblems` | `production.view` | problems reported from the tablets, and who answered |
 | **Purchasing** (`purchasing.ts`) | | |
+| `getSupplier` | `purchasing.view` | one supplier, with its board order terms |
+| `listExpectedDeliveries` | `stock.view` | PO lines still to come, when each is expected and whether that is too late for its job |
 | `listSuppliers` / `listSupplierContacts` | `purchasing.view` | suppliers; a supplier's people |
 | `supplierOnTime` | `purchasing.view` | suppliers' deliveries against their due dates, this month and last |
 | `listSupplierMaterials` | `setup.view` | suppliers' prices for each grade |
@@ -212,6 +236,7 @@ Each area's tools are in their own file under `apps/web/src/server/mcp/tools/`.
 | `listPurchaseInvoices`, `listUnallocatedReceipts`, `listPurchaseVariances` | `purchasing.view` and `costs.view` | supplier invoices; goods received and not invoiced; what was billed off the PO price |
 | **Stock** (`stock.ts`) | | |
 | `pageParts`, `listPallets`, `locationStock`, `listStockMovements` | `stock.view` | parts with on hand, held and free; pallets; where stock is; the stock audit |
+| `getPart` | `stock.view` | one part with its pallets |
 | `minimumStockList`, `listStockBoard`, `finishedStockCover` | `stock.view` | parts and stock sheets due a re-order; finished items by usage, cover and maximum |
 | `reviewStockBoardOrder` | `stock.view` (money needs `costs.view`) | a stock sheet order worked out: MSF, price tier and next break, weeks of cover, the suggestion from usage, the supplier's minimum |
 | `customerStockStatus` | `stock.view` | one customer's stock against their orders |
@@ -220,8 +245,7 @@ Each area's tools are in their own file under `apps/web/src/server/mcp/tools/`.
 | `listDespatchableLines` | `despatch.view` | order lines with stock to ship |
 | `getTripBoard`, `listTrips` / `getTrip`, `listCollectionTrips` | `despatch.view` | a day's trips; trips across days; trips to fetch goods |
 | `listDespatches` / `getDespatch`, `listDespatchHistory` | `despatch.view` | BOLs, including those with no proof of delivery; what shipped early, on time or late |
-| `listCustomerReturns` | `despatch.view` | goods sent back, and whether credited |
-| `listComplaints` | `orders.view` | complaints by customer, order, reason or date, with the return, redo and credit linked to each |
+| `listCustomerReturns` / `getCustomerReturn` | `despatch.view` | goods sent back, and whether credited; one return with its lines |
 | `listTrucks`, `listDrivers` | signed in | trucks; drivers |
 | **Setup** (`setup.ts`) | | |
 | `listReferenceCodes` | signed in | one code table (tax codes, reps, units, reasons, task types, …) |
@@ -232,12 +256,24 @@ They need `rlone:write`.
 
 | Tool | RPC (permission) | What it changes |
 | --- | --- | --- |
+| `createComplaint` / `updateComplaint` | `orders.edit` | raises a complaint; changes, closes or opens it again |
+| `linkComplaint` / `unlinkComplaint` | `orders.edit` | links what put it right (a return, redo order, redo job or credit note), or takes it off |
+| `addComment` / `editComment` | what opens the record | comments on any record, telling the colleagues it mentions; changes one's own |
+| `addFile` / `createUploadLink` | what uploading on the record needs | puts a file on any record ([Files](#files)) |
+| `updateAttachment` / `copyAttachments` | what changing the record's files needs | renames or notes a file, marks and approves a drawing; copies files to another record |
+| `setRecordWatch`, `markNotificationsRead` | signed in, and what opens the record | the person's own watched records and notifications |
+| `createCustomer` / `updateCustomer` | `sales.edit` | opens an account, with its delivery address and buyer; changes one |
+| `createDeliveryAddress` / `updateDeliveryAddress` | `sales.edit` | adds, changes or retires a delivery address |
+| `createQuoteRequest` / `updateQuoteRequest` | `estimating.edit` or `sales.edit` | writes down what somebody asked us to price; changes, gives away or closes it |
 | `createCrmTask` / `updateCrmTask` | `sales.edit` | adds or changes a follow-up |
 | `completeCrmTask` | `sales.edit` (`specStatus` also `estimating.edit`) | completes a task; can add the next, or set its item live or dead |
 | `logCustomerActivity` | `sales.edit` | adds to the contact log; can add a follow-up |
 | `createContact` / `updateContact` | `sales.edit` | adds or changes a contact |
+| `createSpecSample` | `estimating.edit` | asks for a sample of an item |
 | `replySpecSample` | `estimating.edit` | records a sample as approved or rejected, once |
 | `markQuoteLost` | `setQuoteStatus` (`estimating.edit`), `status` fixed | marks a quote lost, with its reason |
+| `listOrderItems`, `previewOrderLine` | `orders.edit` | nothing: what a customer can order, and what a line of it would cost |
+| `enterSalesOrder` / `addSalesOrderLines` | `orders.edit` (buying with it `purchasing.edit`) | enters an order with its lines, jobs and charges; adds lines to one |
 | `previewOrderLineAmendment` | `orders.edit` | nothing: what `amendOrderLine` would do |
 | `amendOrderLine` | `orders.edit` (PO lines `purchasing.edit`; the price `prices.edit` while a new item's price awaits approval) | a line's quantity, due date or price, its job, and with `removeFromTrip` its place on a planned trip |
 | `updateSalesOrder` | `orders.edit` | an order's PO, delivery address or instructions |
@@ -246,6 +282,9 @@ They need `rlone:write`.
 | `planOperation` / `moveOperation` / `unplanOperation` | `production.edit` | puts a step on a day; moves it to a machine, day or place; takes it off the plan |
 | `replanWorksOrder`, `rescheduleArrears`, `acceptPlanSuggestions` | `production.edit` | re-plans a job from a day; moves late steps to one day; plans steps on their suggested days |
 | `updateWorksOrder` | `production.edit` | a job's quantity, due date and notes, and whether it is rush |
+| `holdWorksOrder` / `releaseWorksOrder` | `production.edit` | puts a job on hold with a reason; takes it off |
+| `flagToolingRepair` / `markToolingRepaired` | `production.edit` | marks a die or plate as needing repair; clears it |
+| `answerFloorProblem` | `production.view` | answers a problem reported from the floor |
 | `createTooling` / `updateTooling` / `retireTooling` | `production.edit` | adds, changes or retires a die or plate |
 | `linkToolingSpec` | `production.edit` | names a die or plate on an item, or takes it off |
 | `setPurchaseOrderLineDueDate` | `updatePurchaseOrderLine` (`purchasing.edit`), `only` the date | a PO line's due date; refused while the PO is locked (printed or sent) |
@@ -257,18 +296,72 @@ They need `rlone:write`.
 | `planOrderLines` | `despatch.edit` | puts order lines on a planned trip, or takes them off |
 | `createTrip` / `updateTrip` / `setTripStops` | `despatch.edit` | adds a trip; its truck, driver, time or notes; its stops and their order |
 | `setStopCalled` | `despatch.edit` | ticks or clears a call-ahead |
+| `recordCustomerReturn` | `despatch.edit` | books goods a customer sent back into stock, or scraps them |
+| `setReadyForPickup` | `despatch.edit` | says a pickup is packed and waiting, or not |
 | `saveTaxCode` | `upsertReferenceCode` (`setup.edit` for tax codes), kind `tax_code` | adds or changes a tax code and its rate and components |
 | `setReferenceCodeActive` | `setup.edit` | retires or restores a code in any code table |
 | `applySupplierPriceChange` | `setup.edit` | raises or lowers a supplier's board prices (not idempotent) |
 
-`previewOrderLineAmendment` changes nothing, but its RPC needs an edit permission, so it counts as
-a write: it needs `rlone:write` too.
+`previewOrderLineAmendment`, `listOrderItems` and `previewOrderLine` change nothing, but their RPCs
+need an edit permission, so they count as writes: they need `rlone:write` too.
 
-**Left out on purpose**, to be done on screen: deletes; users and roles; entering or cancelling
-orders; pricing, sending or approving quotes; raising, sending or cancelling POs; receiving goods; stock adjustments; production
-bookings, and completing or cancelling jobs; creating or cancelling shipments; issuing,
-posting, voiding, crediting or amending invoices; closing periods; credit overrides; and anything
-that sends to a customer.
+### Files
+
+A file's content doesn't go through RPC ([attachments.md](attachments.md)), and a tool call is
+text, so these tools are written out (`files.ts`). The backend's file routes check the record's
+permissions as they do for its Files panel.
+
+- `addFile` takes the content in the call: text (an email saved as `.txt`) or, for something
+  small, base64.
+- `createUploadLink` gives an address to `POST` one file to, for anything bigger (up to 90 MB). It
+  first checks that the record exists and that the person may add files to it.
+- `readFile` shows a picture up to 3.5 MB, gives a text file's words, and for anything else a
+  download address.
+
+The addresses are `/files/link/<token>` (`file-links.ts`, `routes/files/link.$token.ts`). The token
+holds who asked, the one file to download or the one record and name to upload to, and when it runs
+out (15 minutes), signed with a key derived from `BETTER_AUTH_SECRET` for this use only. The
+person's roles are looked up again when it is used. It is not single use: until it runs out, an
+upload link can be posted to twice.
+
+Claude sends and fetches these itself, from Claude Code or from claude.ai's code execution, whose
+network an admin of the Claude organization controls: **Organization settings → Capabilities →
+Allow network egress**, with `rl-one.com` added to the domain allowlist (on your own plan, Settings
+→ Capabilities). Without that `addFile` still works, and Claude gives the person the record's page
+for the rest. Claude's own way of handing a chat's attachments to a connector works only for
+connectors listed in Anthropic's directory, which RL One isn't.
+
+### The rest of RL One
+
+RL One has over 700 RPCs. A tool for each would bury the ones used every day, so `actions.ts` reaches
+the rest with three:
+
+| Tool | What it does |
+| --- | --- |
+| `findActions` | finds RPCs by what they do, among those the person's roles allow; `names` gives up to five in full, with their input schema |
+| `runLookup` | runs one that saves nothing (`isSave`) |
+| `runChange` | runs one that saves; needs `rlone:write` and the person's go-ahead, as any change |
+
+What each does is read from the tables in [api-phase-1.md](api-phase-1.md), which must name every
+RPC, so a new RPC is reachable once its row is written. **Its row is what Claude goes by**: say what
+it changes and what it refuses. The call is checked, run and recorded like any tool's.
+
+#### Left to the screens
+
+`ON_SCREEN_ONLY` in `actions.ts` lists what neither a tool nor `runChange` does, with the reason
+Claude gives. Add an RPC there when a person can't put right what it does:
+
+| Left out | Why |
+| --- | --- |
+| every `delete…`, merging customers, discarding a timer | gone for good |
+| roles, disabling staff, access hours, operator accounts, company settings, the QuickBooks connection | who may use RL One, and what it is connected to |
+| deciding quotes, deliver-to prices and price changes; credit overrides; the settings that say which quotes need approval | a person's sign-off |
+| emailing quotes and proofs, order-status links, declining a customer's request, recording a trip's delivery (it emails the proof) | reaches a customer |
+| issuing, posting, voiding, crediting and amending invoices; periods, years and number sequences | final in the accounts |
+| posting a stocktake, archiving old items, re-costing items, pallet charges on every item | many records at once, with no way back |
+| push notifications, dashboards, compact view, notices closed on a tablet | belongs to the browser in use |
+
+A test fails when a `delete…` or a change needing `users.manage` is reachable.
 
 ### The operations brief
 
@@ -294,6 +387,9 @@ and versions.
 
 ## Adding a tool
 
+An RPC needs a tool of its own only when it is used often or needs more explaining than its row in
+[api-phase-1.md](api-phase-1.md) gives: `runLookup` and `runChange` already reach it.
+
 1. Pick the RPC. Add an entry to its area's file in `apps/web/src/server/mcp/tools/`:
    `readTool("<rpcName>", { title, description, defaults? })` for a read,
    `writeTool("<rpcName>", { title, description, destructive, idempotent })` for a change
@@ -311,7 +407,8 @@ and versions.
    shouldn't touch (`setPartMinimums`); a call that sends another is refused.
 3. For a write: end the description with the `CONFIRM` sentence, mark it `destructive` if it
    overwrites or takes away and `idempotent` only if repeating it changes nothing more. If a
-   preview RPC exists, offer it too and say to preview first. Leave hard deletes out.
+   preview RPC exists, offer it too and say to preview first. Leave out what
+   [belongs on screen](#left-to-the-screens).
 4. Add the tool to the tables above (a test checks) and to its area's test,
    `apps/web/test/mcp-<area>.test.ts`: the right rows and one that must stay out for a read, a
    round trip and a refused role for a write.

@@ -1,13 +1,15 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { isWrite, type Role, RPC_PERMISSIONS, type RpcName } from "@rl-one/domain";
+import { isSave, isWrite, type Role, RPC_PERMISSIONS, type RpcName } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
 import { WRITE_SCOPE } from "../src/server/auth-options.ts";
 import { staffUserFromAccessToken } from "../src/server/bearer.ts";
+import { INSTRUCTIONS_MAX, MCP_INSTRUCTIONS } from "../src/server/mcp/instructions.ts";
 import { makeMcpHandler, READ_ONLY_CONNECTION } from "../src/server/mcp/server.ts";
 import {
   CONFIRM,
   inputSchema,
+  isRpcTool,
   readTool,
   rpcFor,
   toolPayload,
@@ -23,9 +25,12 @@ import {
   post,
   rpc,
   staff,
+  TEST_SECRET,
   zz,
 } from "./support/mcp.ts";
 import { issueMcpAccessToken, makeTestAuth, TEST_RESOURCE } from "./support/oauth.ts";
+
+const RPC_TOOLS = MCP_TOOLS.filter(isRpcTool);
 
 describe("the MCP endpoint", () => {
   it("initializes without a session, answering the client's protocol version", async () => {
@@ -54,7 +59,7 @@ describe("the MCP endpoint", () => {
 
   it("lists every tool with its annotations, and its RPC's payload as the input schema", async () => {
     const { result } = await rpc(
-      handlerAs(() => staff(["sales"])),
+      handlerAs(() => staff(["admin"])),
       "tools/list",
     );
     const tools = result?.tools as Array<{
@@ -88,6 +93,25 @@ describe("the MCP endpoint", () => {
       destructiveHint: true,
       idempotentHint: false,
     });
+  });
+
+  it("lists only the tools the person's roles allow", async () => {
+    const namesFor = async (role: Role) => {
+      const { result } = await rpc(
+        handlerAs(() => staff([role])),
+        "tools/list",
+      );
+      return (result as { tools: Array<{ name: string }> }).tools.map((t) => t.name);
+    };
+    const floor = await namesFor("shopfloor");
+    // The shop floor sees jobs and adds a photo to one, but not customers or their complaints.
+    expect(floor).toEqual(expect.arrayContaining(["getWorksOrder", "addFile", "findActions"]));
+    for (const name of ["getCustomer", "createComplaint", "enterSalesOrder", "listInvoices"]) {
+      expect(floor).not.toContain(name);
+    }
+    expect(await namesFor("sales")).toEqual(
+      expect.arrayContaining(["getCustomer", "createComplaint", "enterSalesOrder"]),
+    );
   });
 
   it("calls the backend as the signed-in member of staff", async () => {
@@ -131,6 +155,11 @@ describe("the MCP endpoint", () => {
     const missing = await callTool(handler, "getCustomer", { code: zz() });
     expect(missing.isError).toBe(true);
     expect(missing.text).toContain("CustomerNotFound");
+
+    // A field it doesn't take is refused, not dropped: Claude would think it had been used.
+    const extra = await callTool(handler, "getCustomer", { code: zz(), name: "ZZ" });
+    expect(extra.isError).toBe(true);
+    expect(extra.text).toContain("Invalid arguments for getCustomer");
 
     // Why the backend refused it, not only what kind of refusal.
     const bad = await callTool(handler, "weekCrew", { weekOf: "2026-01-06" });
@@ -298,6 +327,7 @@ describe("the MCP endpoint with a real access token", () => {
         }),
       backend,
       version: "test",
+      secret: TEST_SECRET,
     });
   };
 
@@ -387,13 +417,13 @@ describe("the MCP endpoint with a real access token", () => {
 
 describe("the MCP tools", () => {
   it("are marked as writes exactly when their RPC writes", () => {
-    for (const tool of MCP_TOOLS) expect(isWrite(tool.rpc), tool.name).toBe(tool.writes);
+    for (const tool of RPC_TOOLS) expect(isWrite(tool.rpc), tool.name).toBe(tool.writes);
     expect(new Set(MCP_TOOLS.map((t) => t.name)).size).toBe(MCP_TOOLS.length);
   });
 
   it("fill in today and the caller, and need no argument they fill in", () => {
     const caller = { email: "zz@rlpackaging.ca", today: "2026-12-17" };
-    const brief = MCP_TOOLS.find((t) => t.name === "operationsBrief")!;
+    const brief = RPC_TOOLS.find((t) => t.name === "operationsBrief")!;
     expect(toolPayload(brief, {}, caller)).toMatchObject({ asOf: "2026-12-17" });
     expect(toolPayload(brief, { asOf: "2026-12-01" }, caller)).toMatchObject({
       asOf: "2026-12-01",
@@ -402,7 +432,7 @@ describe("the MCP tools", () => {
     expect(inputSchema(brief).properties).toHaveProperty("asOf");
 
     // A fixed argument wins over whatever is sent, and isn't in the schema.
-    const mine = MCP_TOOLS.find((t) => t.name === "listMyCrmTasks")!;
+    const mine = RPC_TOOLS.find((t) => t.name === "listMyCrmTasks")!;
     expect(toolPayload(mine, { assignedTo: "zz-other@rlpackaging.ca" }, caller)).toMatchObject({
       assignedTo: "zz@rlpackaging.ca",
     });
@@ -411,7 +441,7 @@ describe("the MCP tools", () => {
 
   it("name only fields their RPC takes, and say so when they change something", () => {
     const caller = { email: "zz@rlpackaging.ca", today: "2026-12-17" };
-    for (const tool of MCP_TOOLS) {
+    for (const tool of RPC_TOOLS) {
       const payload = (rpcFor(tool.rpc)!.payloadSchema as { fields?: object }).fields ?? {};
       const named = [
         ...Object.keys(toolPayload(tool, {}, caller)),
@@ -419,11 +449,16 @@ describe("the MCP tools", () => {
         ...(tool.only ?? []),
       ];
       for (const field of named) expect(Object.keys(payload), tool.name).toContain(field);
-      // A preview changes nothing although its RPC needs an edit permission.
-      if (tool.writes && !tool.name.startsWith("preview")) {
-        expect(tool.description.endsWith(CONFIRM), tool.name).toBe(true);
-      }
     }
+    for (const tool of MCP_TOOLS) {
+      // A preview changes nothing although its RPC needs an edit permission.
+      const changes = isRpcTool(tool) ? isSave(tool.rpc) : tool.writes;
+      expect(tool.description.endsWith(CONFIRM), tool.name).toBe(changes);
+    }
+  });
+
+  it("come with instructions short enough that no client cuts them off", () => {
+    expect(MCP_INSTRUCTIONS.length).toBeLessThanOrEqual(INSTRUCTIONS_MAX);
   });
 
   it("are all listed in docs/mcp.md", () => {

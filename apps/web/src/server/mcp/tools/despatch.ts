@@ -143,16 +143,11 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
       "any count. Filter by customerCode, orderNo, despatchNo or dates (returnedFrom, returnedTo).",
     defaults: { limit: PAGE },
   }),
-  readTool("pageComplaints", {
-    name: "listComplaints",
-    title: "Find customer complaints",
+  readTool("getCustomerReturn", {
+    title: "Get a customer return",
     description:
-      "What customers complained about, newest first: the order or BOL, the reason, the notes, " +
-      "the outcome, and in links the return, redo order, redo job and credit note that put it " +
-      "right. status is open or closed. Filter by customerCode, orderNo, despatchNo, returnNo, " +
-      "reasonCode (listReferenceCodes kind complaint_reason names them) or dates (raisedFrom, " +
-      "raisedTo). If next isn't null there are more: pass it as after.",
-    defaults: { limit: PAGE },
+      "One customer return by its number: BOL, reason, notes, each line with its quantity, " +
+      "whether it was restocked or scrapped and the pallet it went on, and its credit note.",
   }),
   readTool("listTrucks", {
     title: "List trucks",
@@ -245,6 +240,30 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
       "getTripBoard; calledAt is null until it is ticked." +
       CONFIRM,
     destructive: true,
+    idempotent: true,
+  }),
+  writeTool("recordCustomerReturn", {
+    title: "Record goods sent back",
+    description:
+      "Records goods a customer sent back against a BOL (despatchNo). Read it with getDespatch " +
+      "first: each line is a despatchLineId from its lines, a quantity, no more than is left of " +
+      "it to return, and disposition: restock puts it on a new pallet (in locationCode, else the " +
+      "warehouse), scrap writes it off as a loss. reason is damaged, wrong_item, quality, " +
+      "over_delivered, not_ordered or other. reopenLines true takes it off what the order " +
+      "shipped, so it ships again; leave it out when the customer is to be credited. It moves " +
+      "stock, so record only what has really come back. The credit note is raised in RL One." +
+      CONFIRM,
+    destructive: false,
+    idempotent: false,
+  }),
+  writeTool("setReadyForPickup", {
+    title: "Say a pickup is ready",
+    description:
+      "Marks a BOL the customer collects as packed and waiting (ready true), or not after all " +
+      "(false). The first time, the customer's rep, whoever entered its orders and its watchers " +
+      "are notified. The customer is told nothing: someone still has to." +
+      CONFIRM,
+    destructive: false,
     idempotent: true,
   }),
 ];

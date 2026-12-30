@@ -130,8 +130,8 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
       "id is the line's id from pagePurchaseOrderLines or getPurchaseOrder; null clears the date. " +
       "Refused while the order is locked (printedAt set on getPurchaseOrder: it was printed or " +
       "marked sent): someone must unlock it on its page first, and print or send it again after. " +
-      "Also refused on a cancelled line. The supplier is told nothing. Quantities and prices are " +
-      "changed in RL One." +
+      "Also refused on a cancelled line. The supplier is told nothing. It changes no quantity or " +
+      "price." +
       CONFIRM,
     only: ["id", "dueOn"],
     destructive: true,
@@ -254,5 +254,19 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
       "still to bill us. Narrow by supplierCode or poNo. asOf gives the position at the end of " +
       "a past day, such as a month end; leave it out for now.",
     defaults: { limit: PAGE },
+  }),
+  readTool("getSupplier", {
+    title: "Get a supplier",
+    description:
+      "One supplier by its code: address, phone, email, buyer, terms, and its board order terms " +
+      "(minimum, small-order charge, how much over or under it may ship).",
+  }),
+  readTool("listExpectedDeliveries", {
+    title: "What is coming in",
+    description:
+      "Purchase order lines still to come, by kind and supplier: when each is expected, whether " +
+      "that is confirmed, days late, quantity and pallets still to come, the customer and job it " +
+      "is for, and whether it comes after the day the job runs. to is the last day to look at " +
+      "(late ones and those with no date always show): give it, or the list is too long. kinds and supplierCode narrow it.",
   }),
 ];
