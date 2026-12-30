@@ -39,7 +39,7 @@ test("quotes a roll at the supplier's price, and orders it as a bought-in item",
   await shipping.fill("40");
   await shipping.press("Tab");
   await expect(priceOf(page, "4")).toHaveValue("$117.140");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(`Quote ${quote.reference} saved`)).toBeVisible();
 
   await page.getByRole("button", { name: "Convert to order" }).click();
@@ -47,8 +47,11 @@ test("quotes a roll at the supplier's price, and orders it as a bought-in item",
   const supply = dialog.getByRole("combobox", { name: "Supply" });
   await expect(supply).toContainText("Buy it in, receive into stock");
   await supply.click();
-  await expect(page.getByRole("option", { name: "Make it here" })).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  await expect(page.getByRole("option")).toHaveText([
+    "Buy it in, receive into stock",
+    "Buy it in, the supplier ships it",
+  ]);
+  await page.getByRole("option", { name: "Buy it in, receive into stock" }).click();
   await dialog.getByRole("button", { name: "Create item and order" }).click();
   const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
   await expect(banner).toBeVisible();
