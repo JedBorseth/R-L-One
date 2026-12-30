@@ -4,6 +4,7 @@ import { inchesText } from "../Inches.ts";
 import type {
   BoardSpec,
   CustomBoard,
+  LinerSide,
   PriceAdder,
   PriceBook,
   PriceGrade,
@@ -11,6 +12,17 @@ import type {
   QuotingSettingsValue,
   Wall,
 } from "../Quote.ts";
+import {
+  assignLiners,
+  type BoardMake,
+  isPerLiner,
+  type LinerUse,
+  linersText,
+  linerUpgradeName,
+  linerUpgradesPart,
+  makeBoard,
+  wallLiners,
+} from "./liner-upgrades.ts";
 
 /**
  * Board pricing from the supplier price books (docs/quoting.md, "Board"), ported from
@@ -131,6 +143,8 @@ export interface BoardResolution {
   readonly setupChargeSupplier?: number;
   readonly surcharges?: ReadonlyArray<{ readonly label: string; readonly pct: number }>;
   readonly grade?: BoardGradeInfo | null;
+  /** What the board is made of with its per-liner upgrades on it; none without one. */
+  readonly make?: BoardMake;
   /** Picked by Auto (cheapest), or the chosen book was missing. */
   readonly auto?: boolean;
   /** Books that could make it, when Auto picked. */
@@ -431,9 +445,10 @@ export const normalizeCustomBoard = (raw: unknown): CustomBoard | null => {
 const isBoardCombination = Schema.is(BoardCombination);
 
 /**
- * `{ custom, combination, insertCharge }` for a stored board, or nothing to spread: each quote
- * type's `normalize` keeps the typed board, its linerboard combination and the insert charge
- * tick with it, and a board without them reads exactly as it did before.
+ * `{ custom, combination, insertCharge, linerUpgrades }` for a stored board, or nothing to
+ * spread: each quote type's `normalize` keeps the typed board, its linerboard combination, the
+ * insert charge tick and the liners its upgrades go on with it, and a board without them reads
+ * exactly as it did before.
  */
 export const customBoardPart = (
   raw: unknown,
@@ -441,11 +456,14 @@ export const customBoardPart = (
   readonly custom?: CustomBoard;
   readonly combination?: BoardCombination;
   readonly insertCharge?: true;
+  readonly linerUpgrades?: Readonly<Record<string, ReadonlyArray<LinerSide>>>;
 } => {
   const r = raw as {
     readonly custom?: unknown;
     readonly combination?: unknown;
     readonly insertCharge?: unknown;
+    readonly linerUpgrades?: unknown;
+    readonly extras?: unknown;
   } | null;
   const custom = normalizeCustomBoard(r?.custom);
   const stored = r?.combination;
@@ -454,6 +472,7 @@ export const customBoardPart = (
     ...(custom ? { custom } : {}),
     ...(combination ? { combination } : {}),
     ...(r?.insertCharge === true ? { insertCharge: true as const } : {}),
+    ...linerUpgradesPart(r?.linerUpgrades, r?.extras),
   };
 };
 
@@ -691,6 +710,9 @@ type GradeEval =
       readonly perMSF: number;
       readonly setup: number;
       readonly warnings: ReadonlyArray<string>;
+      /** Liners asked to be upgraded that this row's price leaves out. */
+      readonly unmet: number;
+      readonly make?: BoardMake;
     };
 
 const cheapest = (list: ReadonlyArray<PriceAdder>) =>
@@ -753,6 +775,8 @@ const evalGrade = (
   }
   const adders: Array<ResolvedAdder> = [];
   let setup = 0;
+  /** The white (or coated) outside liner's weight, when an adder makes it and says so. */
+  let outsideWeight: number | null = null;
   // outside liner as an adder
   if (s.liner !== "kraft" && !book.linerInGrades && !g.quoted) {
     let opts = book.adders.filter(
@@ -770,6 +794,7 @@ const evalGrade = (
         reason: `${book.name} lists no ${s.liner === "white" ? "white top" : "coated white top"} for ${g.label}${g.top ? ` (${g.top} outside liner)` : ""}.`,
       };
     const a = cheapest(opts);
+    outsideWeight = whiteWeight(a);
     adders.push({
       id: a.id,
       label: a.label,
@@ -847,14 +872,32 @@ const evalGrade = (
       if (a.on === "flute" && a.flutes?.length && adderForFlute(a, s.flute) && adderMatches(a, g))
         chosen.push(a);
   // extras picked by adder id
+  let unmet = 0;
+  const perLiner: Array<PriceAdder> = [];
   for (const id of s.extras) {
     const a = book.adders.find((x) => x.id === id);
     if (!a || chosen.includes(a)) continue;
     if (!adderMatches(a, g) || !adderForFlute(a, s.flute)) {
       warnings.push(`${a.label} doesn’t apply to ${g.label} — skipped.`);
+      unmet += s.linerUpgrades?.[id]?.length ?? 0;
       continue;
     }
     chosen.push(a);
+    if (isPerLiner(a)) perLiner.push(a);
+  }
+  // the liners each upgrade priced per liner goes on
+  const uses: ReadonlyMap<PriceAdder, LinerUse> =
+    perLiner.length > 0 ? assignLiners(s, g, perLiner) : new Map();
+  for (const [a, use] of uses) {
+    if (!use.short) continue;
+    unmet += (use.asked?.length ?? use.count) - use.count;
+    warnings.push(
+      use.count === 0
+        ? `${a.label}: this board has no liner left to upgrade — skipped.`
+        : use.sides
+          ? `${a.label}: only the ${linersText(use.sides, g.wall)} can be upgraded on this board, so it is priced on ${use.count === 1 ? "one liner" : `${use.count} liners`}.`
+          : `${a.label}: this board has no liner left for it, and it is priced on one. Check it.`,
+    );
   }
   for (const a of chosen) {
     if (a.unit === "1000lf") {
@@ -875,11 +918,18 @@ const evalGrade = (
       if (a.setup) setup += Number(a.setup) || 0;
       continue;
     }
-    const mult = a.per === "medium" ? Number(g.mediums) || 1 : 1;
+    const use = uses.get(a);
+    if (use?.count === 0) continue;
+    const mult = use ? use.count : a.per === "medium" ? Number(g.mediums) || 1 : 1;
+    // Its liners are named once somebody has said them: "…, both liners (2 × 2.50)".
+    const onLiners =
+      use?.asked && use.sides
+        ? `${linerUpgradeName(a.label)}, ${linersText(use.sides, g.wall)}${mult > 1 ? ` (${mult} × ${n2(Number(a.perMSF) || 0)})` : ""}`
+        : null;
     adders.push({
       id: a.id,
-      label: a.label + (mult > 1 ? ` ×${mult}` : ""),
-      short: UPGRADE_BY_KEY.get(a.on)?.short ?? a.label,
+      label: onLiners ?? a.label + (!use && mult > 1 ? ` ×${mult}` : ""),
+      short: onLiners ?? UPGRADE_BY_KEY.get(a.on)?.short ?? a.label,
       perMSF: (Number(a.perMSF) || 0) * mult,
     });
     if (a.setup) setup += Number(a.setup) || 0;
@@ -923,7 +973,31 @@ const evalGrade = (
     warnings.push(
       `${book.name}: the sheet has ${scores} scores and its price includes ${book.freeScores}. Check the charge for the rest: it is not in the price.`,
     );
-  return { ok: true, g, used, base, adders, pct, surcharges, perMSF, setup, warnings };
+  const medium = chosen.find((a) => a.on === "medium33");
+  const make =
+    uses.size > 0
+      ? makeBoard(g, uses, {
+          // A white grade row's own combination says its liner; an adder's has to be put on.
+          ...(s.liner !== "kraft" && !book.linerInGrades && !g.quoted
+            ? { outside: { paper: s.liner, weight: outsideWeight } }
+            : {}),
+          ...(medium ? { medium: medium.to ?? "33M" } : {}),
+        })
+      : null;
+  return {
+    ok: true,
+    g,
+    used,
+    base,
+    adders,
+    pct,
+    surcharges,
+    perMSF,
+    setup,
+    warnings,
+    unmet,
+    ...(make ? { make } : {}),
+  };
 };
 
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
@@ -1069,8 +1143,14 @@ export const makeBoardPricer = (
     if (s.extras.length) {
       const labels: Array<string> = [];
       for (const b of all)
-        for (const a of b.adders)
-          if (s.extras.includes(a.id) && !labels.includes(a.label)) labels.push(a.label);
+        for (const a of b.adders) {
+          if (!s.extras.includes(a.id)) continue;
+          const sides = isPerLiner(a) ? s.linerUpgrades?.[a.id] : undefined;
+          const text = sides
+            ? `${linerUpgradeName(a.label)}, ${linersText(sides, s.wall)}`
+            : a.label;
+          if (!labels.includes(text)) labels.push(text);
+        }
       parts.push(...labels);
     }
     return parts.join(" · ");
@@ -1149,6 +1229,11 @@ export const makeBoardPricer = (
         if (!firstFail) firstFail = ev;
         continue;
       }
+      // A row that has every liner asked to be upgraded comes before a cheaper one without it.
+      if (best && ev.unmet !== best.unmet) {
+        if (ev.unmet < best.unmet) best = ev;
+        continue;
+      }
       if (
         !best ||
         ev.perMSF < best.perMSF - 1e-9 ||
@@ -1212,6 +1297,7 @@ export const makeBoardPricer = (
           }
         : {}),
       grade: gradeInfo(best.g),
+      ...(best.make ? { make: best.make } : {}),
       belowMin: below,
       warnings,
       label: priceLineText({
@@ -1523,7 +1609,10 @@ const priceOf = (
     }
   }
   if (best == null || !ba) return { a: ok[0]!, text: "price on request" };
-  return { a: ba, text: `+${boardMoney(best, book.currency)}${med ? "/medium" : "/MSF"}` };
+  // The label says "per liner" itself unless only the book's `per` does.
+  const each =
+    isPerLiner(ba) && linerUpgradeName(ba.label) === ba.label ? "/MSF per liner" : "/MSF";
+  return { a: ba, text: `+${boardMoney(best, book.currency)}${med ? "/medium" : each}` };
 };
 
 /** An entry of the "Add an upgrade" dropdown. */
@@ -1562,6 +1651,19 @@ export interface UpgradeChip {
   readonly warn: string;
   /** Non-skid coverage, for its select. */
   readonly nonskid: NonskidVariant | null;
+  /** Which liners an upgrade priced per liner goes on; only those chips have it. */
+  readonly liners?: {
+    /** The choice the board has (`LinerChoice.value`). */
+    readonly value: string;
+    /** What it can be put on; one entry when there is nothing to choose. */
+    readonly choices: ReadonlyArray<LinerChoice>;
+  };
+}
+
+/** Liners an upgrade can go on: `value` is the sides joined by "+", "" for one, side not said. */
+export interface LinerChoice {
+  readonly value: string;
+  readonly label: string;
 }
 
 const pickerBooks = (pricer: BoardPricer) => {
@@ -1698,6 +1800,128 @@ export const boardUpgradeMenu = (
   return groups;
 };
 
+// Upgrades priced per liner: which liners (liner-upgrades.ts)
+
+type FullSpec = ReturnType<typeof normalizeBoardSpec>;
+
+/** Where every per-liner upgrade of `s` goes on grade row `g`. */
+const linerUsesOn = (book: Book, g: PriceGrade, s: FullSpec) =>
+  assignLiners(
+    s,
+    g,
+    s.extras.flatMap((id) =>
+      book.adders.filter(
+        (a) => a.id === id && isPerLiner(a) && adderMatches(a, g) && adderForFlute(a, s.flute),
+      ),
+    ),
+  );
+
+/** Where upgrade `a` goes on the row that gives it the most of what it asks; null = on no row. */
+const linerUseOf = (book: Book, a: PriceAdder, s: FullSpec): LinerUse | null => {
+  let best: LinerUse | null = null;
+  for (const g of rowsFor(book, s)) {
+    const use = linerUsesOn(book, g, s).get(a);
+    if (!use) continue;
+    if (!best || (best.short && !use.short) || (best.short && use.count > best.count)) best = use;
+  }
+  return best;
+};
+
+/** `s` with extra `id` on these liners; none = one liner, the side not said. */
+const onLiners = <S extends BoardSpec>(s: S, id: string, sides: ReadonlyArray<LinerSide>): S => {
+  const { linerUpgrades, ...rest } = s;
+  const { [id]: _was, ...others } = linerUpgrades ?? {};
+  const next = sides.length > 0 ? { ...others, [id]: sides } : others;
+  return {
+    ...rest,
+    ...(Object.keys(next).length > 0 ? { linerUpgrades: next } : {}),
+  } as unknown as S;
+};
+
+/** The board with one of the chip's choices (`LinerChoice.value`) taken for extra `id`. */
+export const withLinerChoice = <S extends BoardSpec>(spec: S, id: string, value: string): S =>
+  onLiners(
+    spec,
+    id,
+    wallLiners("DW").filter((x) => value.split("+").includes(x)),
+  );
+
+/** What `a` can be put on, given the grade, the outside liner and the other upgrades. */
+const linerChoices = (book: Book, a: PriceAdder, s: FullSpec): UpgradeChip["liners"] => {
+  const rows = rowsFor(book, s);
+  const short = (uses: ReadonlyMap<PriceAdder, LinerUse>) =>
+    [...uses].filter(([x, use]) => x !== a && use.short).length;
+  const others: FullSpec = { ...s, extras: s.extras.filter((x) => x !== a.id) };
+  const fits = (sides: ReadonlyArray<LinerSide>) => {
+    const trial = onLiners(s, a.id, sides);
+    return rows.some((g) => {
+      const uses = linerUsesOn(book, g, trial);
+      const use = uses.get(a);
+      // It gets every liner, and takes none from an upgrade that has it.
+      return use !== undefined && !use.short && short(uses) <= short(linerUsesOn(book, g, others));
+    });
+  };
+  const [x, y, z] = wallLiners(s.wall);
+  const sets: ReadonlyArray<ReadonlyArray<LinerSide>> = z
+    ? [[x!], [y!], [z], [x!, y!], [x!, z], [y!, z], [x!, y!, z]]
+    : [[x!], [y!], [x!, y!]];
+  const able = sets.filter(fits);
+  const asked = s.linerUpgrades?.[a.id] ?? [];
+  const value = asked.join("+");
+  const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+  const choice = (sides: ReadonlyArray<LinerSide>): LinerChoice => ({
+    value: sides.join("+"),
+    label: capital(linersText(sides, s.wall)),
+  });
+  // One liner it can go on: nothing to choose, and no need to say so on the board.
+  if (able.length === 1 && (value === "" || value === able[0]![0]))
+    return { value, choices: [{ ...choice(able[0]!), value }] };
+  const choices = [{ value: "", label: "One liner" }, ...able.map(choice)];
+  return {
+    value,
+    choices: choices.some((c) => c.value === value) ? choices : [...choices, choice(asked)],
+  };
+};
+
+/**
+ * A board just changed from `before` to `next`, with its per-liner upgrades brought down to the
+ * liners it still has (a white outside liner leaves one kraft liner of two), and what that
+ * changed, for the screen to say. An upgrade that didn't fit `before` either is left as it is:
+ * its price line warns about it.
+ */
+export const fitLinerUpgrades = <S extends BoardSpec>(
+  pricer: BoardPricer,
+  before: BoardSpec,
+  next: S,
+): { readonly spec: S; readonly changes: ReadonlyArray<string> } => {
+  if (!next.extras?.length || next.custom) return { spec: next, changes: [] };
+  const was = normalizeBoardSpec(before);
+  const { all, active } = pickerBooks(pricer);
+  const changes: Array<string> = [];
+  let spec = next;
+  for (const id of next.extras) {
+    if (!was.extras.includes(id)) continue;
+    const s = normalizeBoardSpec(spec);
+    const lists = (b: Book) => b.adders.some((a) => a.id === id && isPerLiner(a));
+    const book =
+      s.supplier === "auto" ? active.find(lists) : all.find((b) => b.code === s.supplier);
+    const a = book?.adders.find((x) => x.id === id && isPerLiner(x));
+    if (!book || !a) continue;
+    const old = linerUseOf(book, a, was);
+    if (!old || old.short) continue;
+    const use = linerUseOf(book, a, s);
+    if (use && !use.short) continue;
+    if (use?.sides && use.count > 0) {
+      spec = onLiners(spec, id, use.sides);
+      changes.push(`${a.label} is now on the ${linersText(use.sides, s.wall)} only.`);
+    } else {
+      spec = { ...onLiners(spec, id, []), extras: spec.extras!.filter((x) => x !== id) };
+      changes.push(`${a.label} was taken off: this board has no liner for it.`);
+    }
+  }
+  return { spec, changes };
+};
+
 /** "Acme lists no more upgrades" etc., for an empty dropdown. */
 export const boardUpgradeMenuEmpty = (pricer: BoardPricer, spec: BoardSpec) => {
   const s = normalizeBoardSpec(spec);
@@ -1779,14 +2003,28 @@ export const boardUpgradeChips = (
     const a = owner?.adders.find((x) => x.id === id);
     let price = "";
     let warn = "";
+    let liners: UpgradeChip["liners"];
     if (!owner || !a) warn = "not in any price list";
     else if (eff && owner !== eff) warn = `not at ${eff.name}`;
     else if (eff) {
       const p = priceOf(eff, [a], rowsFor(eff, s));
       if (p?.na) warn = "not for this grade";
-      else if (p) price = exact([a]) || p.text;
+      else if (p) {
+        price = exact([a]) || p.text;
+        if (isPerLiner(a)) {
+          liners = linerChoices(eff, a, s);
+          if (linerUseOf(eff, a, s)?.count === 0) warn = "no liner left to upgrade";
+        }
+      }
     }
-    out.push({ key: `ex:${id}`, label: a ? a.label : id, price, warn, nonskid: null });
+    out.push({
+      key: `ex:${id}`,
+      label: a ? a.label : id,
+      price,
+      warn,
+      nonskid: null,
+      ...(liners ? { liners } : {}),
+    });
   }
   return out;
 };

@@ -157,7 +157,7 @@ export interface CustomInputs extends BaseInputs {
   readonly blank: { readonly w: number; readonly l: number } | null;
   /** Left out for a plain job. */
   readonly print?: CustomPrint;
-  /** The number of the existing cutting die it runs on; left out when none is given. */
+  /** The number of the cutting die it runs on, new or existing; left out when none is given. */
   readonly dieRef?: string;
   /**
    * Hand holes only recorded for the item, on a quote saved when cutting them was one of the
@@ -1175,13 +1175,25 @@ const describe = (I: CustomInputs, ctx: QuotingContext): QuoteDescription => {
       ...(material.length ? [`Material: ${material.join("; ")}`] : []),
       ...(I.print ? [`Printed ${coloursText(I.print.inks.length, I.print.inks)}`] : []),
       ...(I.handHoles ? ["With hand holes"] : []),
-      ...(I.dieRef ? ["Uses your existing cutting die"] : []),
+      ...(I.dieRef && !chargesDie(I) ? ["Uses your existing cutting die"] : []),
     ].filter(Boolean),
     boardLabel: labels.length ? labels.join("; ") : null,
     colours: I.print?.inks.length ?? 0,
     ...(I.print ? { inks: I.print.inks } : {}),
   };
 };
+
+/** A new die is quoted, in the tooling lines or billed once: the number is then that die's. */
+const chargesDie = (I: CustomInputs): boolean =>
+  [
+    ...I.tooling.map((t) => ({ ...t, label: t.desc, amount: t.cost })),
+    ...(I.oneTimeCharges ?? []),
+  ].some(
+    (t) =>
+      oneTimeKind(t.label) === "die" &&
+      !isFreeTooling(t.status) &&
+      (t.toConfirm === true || t.amount > 0),
+  );
 
 /** Each blank's share of a line's sheet, for a line with no blank typed: strips across its length. */
 const sheetShare = (ln: CustomBoardLine) => {
@@ -1248,7 +1260,7 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
   }
   if (I.tooling.length)
     notes.push(`Tooling: ${I.tooling.map((t) => t.desc || "tooling").join("; ")}`);
-  // A quote on an existing die is die cut, whatever its style is called.
+  // A quote that names its die is die cut, whatever its style is called.
   const dieCut = I.style === "Die-cut" || !!I.dieRef;
   const share =
     !I.blank && first && first.sheetW > 0 && first.sheetL > 0 ? sheetShare(first) : null;

@@ -481,7 +481,7 @@ export const quoteConversionSuite = () =>
                     W: 8,
                     D: 3,
                     dcShape: "mailer",
-                    die: { cost: 0, existingId: "ZZDIE7" },
+                    die: { cost: 0, number: "ZZDIE7" },
                   },
                   b,
                 ),
@@ -854,11 +854,12 @@ export const quoteConversionSuite = () =>
           `;
           expect(decisions).toEqual([{ status: "awaiting_decision" }]);
 
-          // An existing die is not made again, and nothing is sent that wasn't asked for.
+          // A die there already is, is not made again, and nothing is sent that wasn't asked for.
           const again = yield* quoteFor("custom", inputs);
           const second = yield* quotes.convertQuote({
             quoteNo: again.quote.quoteNo,
             dieRef: "ZZDIE9",
+            newTooling: { newDie: false, newPlates: true },
             palletTypeCode: null,
             order: { breakSeq: 1 },
           });
@@ -876,6 +877,82 @@ export const quoteConversionSuite = () =>
           `;
           expect(sent).toEqual([]);
         }).pipe(withQuoting({}), rolledBack),
+      60_000,
+    );
+
+    it.effect(
+      "a new die that has its number is on the item and still to order, on board with both liners upgraded",
+      () =>
+        rolledBack(
+          Effect.gen(function* () {
+            const sql = yield* SqlClient.SqlClient;
+            const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+            const specs = yield* RpcTest.makeClient(SpecRpcs);
+            const grade = freshGrade();
+            const mill = yield* fixtures.supplier();
+            const book = yield* priceBook(grade, mill);
+            const adder = {
+              id: "k42",
+              label: "ZZ kraft 35K → 42K (per liner)",
+              on: "extra",
+              perMSF: 2.5,
+              from: "35K",
+              to: "42K",
+              pos: "any",
+            };
+            yield* sql`
+              UPDATE board_price_books
+              SET body = jsonb_set(
+                jsonb_set(body, '{adders}', ${JSON.stringify([adder])}::jsonb),
+                '{grades,0,combo}', '"35K-23M-35K"')
+              WHERE code = ${book}
+            `;
+            yield* material(`${grade} C`, [mill]);
+            const convertOn = (extra: object) =>
+              Effect.gen(function* () {
+                const { quote } = yield* quoteFor("diecut", (d) =>
+                  withBoard(
+                    {
+                      ...(d as object),
+                      L: 10,
+                      W: 8,
+                      D: 3,
+                      dcShape: "mailer",
+                      columns: { mode: "qty", values: [1000] },
+                      die: { cost: 350, number: "ZZDIE8" },
+                    },
+                    { ...quoteBoard(grade, book), extras: ["k42"], ...extra },
+                  ),
+                );
+                const { specNo } = yield* quotes.convertQuote({ quoteNo: quote.quoteNo });
+                return { quote, spec: yield* specs.getSpec({ specNo }) };
+              });
+            const { quote, spec } = yield* convertOn({
+              linerUpgrades: { k42: ["outside", "inside"] },
+            });
+            expect(quote.results).toMatchObject({
+              columns: [{ values: { perMSF: 105 } }],
+              oneTime: expect.arrayContaining([
+                expect.objectContaining({ kind: "die", amount: 350 }),
+              ]),
+            });
+            expect(spec.dieRef).toBe("ZZDIE8");
+            const needs = yield* sql`
+              SELECT n.kind, n.charge::float8 AS charge
+              FROM tooling_needs n JOIN specs s ON s.id = n.spec_id
+              WHERE s.item_no = ${spec.specNo}
+            `;
+            expect(needs).toEqual([{ kind: "die", charge: 350 }]);
+            // The board order and the job sheet print the item's own combination: both liners.
+            expect(spec.boardCombination?.plies.map((p) => p.weightLbs)).toEqual([42, 23, 42]);
+
+            const once = yield* convertOn({});
+            expect(once.quote.results).toMatchObject({ columns: [{ values: { perMSF: 102.5 } }] });
+            expect(once.spec.boardCombination).toMatchObject({
+              note: "one 35K liner upgraded to 42K",
+            });
+          }).pipe(withQuoting({})),
+        ),
       60_000,
     );
 
@@ -1794,13 +1871,13 @@ export const quoteConversionSuite = () =>
                 columns: { mode: "qty", values: [1000, 10_000] },
                 outer: { ...i.outer, twoSheets: true },
                 inner: { ...i.inner, twoSheets: true },
-                dieCut: { machine: "flatbed", stripDiff: 1, die: { cost: 300, existingId: "" } },
+                dieCut: { machine: "flatbed", stripDiff: 1, die: { cost: 300, number: "" } },
                 dieProcesses: [
                   {
                     fromQty: 10_000,
                     machine: "rotary",
                     stripDiff: 0,
-                    die: { cost: 0, existingId: "", toConfirm: true },
+                    die: { cost: 0, number: "", toConfirm: true },
                   },
                 ],
               };

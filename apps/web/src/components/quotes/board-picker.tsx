@@ -6,6 +6,7 @@ import {
   boardBookExtras,
   boardBookGradeKeys,
   boardBookOffers,
+  boardMakeText,
   boardMoney,
   boardUpgradeChips,
   boardUpgradeMenu,
@@ -13,6 +14,7 @@ import {
   CUSTOM_BOARD_TEXT,
   DEFAULT_BOARD_GRADE,
   defaultBoardFlute,
+  fitLinerUpgrades,
   gradeLabel,
   isHexBoard,
   NONSKID_VARIANTS,
@@ -22,6 +24,7 @@ import {
   STOCK_COST_TEXT,
   type UpgradeMenuGroup,
   type UpgradeMenuOption,
+  withLinerChoice,
 } from "@rl-one/domain/quoting";
 import { TriangleAlertIcon, XIcon } from "lucide-react";
 import { createContext, type ReactNode, useContext, useId, useMemo, useState } from "react";
@@ -123,6 +126,8 @@ export function BoardPicker({
   const [autoSwitch, setAutoSwitch] = useState<{ book: string; id: string } | null>(null);
   const [nsv, setNsv] = useState<NonskidVariant>("full");
   const [adding, setAdding] = useState(false);
+  /** What the last change did to the upgrades priced per liner: lowered or taken off. */
+  const [lowered, setLowered] = useState<ReadonlyArray<string>>([]);
   /** The book board a typed one or hex replaced, to go back to. */
   const [replaced, setReplaced] = useState<BoardSpec | null>(null);
 
@@ -153,7 +158,12 @@ export function BoardPicker({
   );
   const sel = s.supplier !== "auto" ? board.books.find((b) => b.code === s.supplier) : undefined;
 
-  const commit = (next: Spec) => onChange(clean(next));
+  /** Saves the board, its per-liner upgrades kept to the liners it still has, and says so. */
+  const commit = (next: Spec) => {
+    const fitted = fitLinerUpgrades(board, s, next);
+    setLowered(fitted.changes);
+    onChange(clean(fitted.spec));
+  };
 
   const addLink = listedOnly ? null : (
     <button
@@ -502,6 +512,23 @@ export function BoardPicker({
                     ))}
                   </select>
                 )}
+                {c.liners &&
+                  (c.liners.choices.length > 1 ? (
+                    <select
+                      aria-label={`Liners for ${c.label}`}
+                      value={c.liners.value}
+                      onChange={(e) => commit(withLinerChoice(s, c.key.slice(3), e.target.value))}
+                      className="border-input bg-background h-7 rounded-md border px-1 text-xs"
+                    >
+                      {c.liners.choices.map((l) => (
+                        <option key={l.value} value={l.value}>
+                          {l.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className="text-xs">{c.liners.choices[0]?.label}</span>
+                  ))}
                 {c.warn ? (
                   <span className="text-warning-ink inline-flex items-center gap-1 text-xs font-medium">
                     <TriangleAlertIcon className="size-3" aria-hidden />
@@ -525,6 +552,16 @@ export function BoardPicker({
             </li>
           ))}
         </ul>
+      )}
+      {lowered.length > 0 && (
+        <p
+          role="status"
+          data-testid="liner-upgrades-lowered"
+          className="text-warning-ink flex items-start gap-1.5 text-sm font-medium"
+        >
+          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {lowered.join(" ")}
+        </p>
       )}
       <PriceLine r={r} />
       {s.combination && (
@@ -850,9 +887,11 @@ export function PriceLine({ r }: { readonly r: BoardResolution }) {
           {boardMoney(r.insertCharge.minSupplier, cur)}, per order
         </span>
       )}
-      {r.grade && (r.grade.code || r.grade.combo) && (
-        <div className="text-muted-foreground text-xs">
-          {[r.grade.code, r.grade.combo].filter(Boolean).join(" · ")}
+      {r.grade && (r.grade.code || r.grade.combo || r.make) && (
+        <div className="text-muted-foreground text-xs" data-testid="board-made-of">
+          {[r.grade.code, r.make ? boardMakeText(r.make) : r.grade.combo]
+            .filter(Boolean)
+            .join(" · ")}
         </div>
       )}
       {r.warnings.length > 0 && (

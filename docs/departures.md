@@ -451,6 +451,11 @@ them (staff, Trello cards 42 and 46). A mill that charges more for a flute carri
 **Flute upcharge** adder (or a % surcharge) limited to that flute. The quote's board picker has
 no "Any" flute: every board names one, C single wall and BC double wall unless picked.
 
+Upgrades the mill prices per liner (a heavier kraft, say) are picked for one liner or for both, and
+the item made from the quote carries the combination that gives, so the board order says which
+liners. In the old system each make-up is a material of its own with its own price. Why: staff quote both sides upgraded (December 2026).
+[quoting.md](quoting.md#board), "Liner upgrades".
+
 ## A quote can use a board that isn't on file
 
 **The old system** quotes only from its board list: an unusual board means leaving the quote to
@@ -1613,6 +1618,10 @@ tool (see "CAD revisions follow the tool"). The PO and the register show the lin
 it (the quote's die or plate one-time charge), with the difference. A job whose item waits on
 tooling shows it on the job page, the jobs list and planning cards, and Waiting on you counts
 tooling to order and tooling POs not sent.
+
+A new die can have its number before it is bought (staff, December 2026), so a number does not mean
+the die is there: the quote's cost says that. A quote with both bills the die, puts the number on
+the item and still proposes the die, with its number, on Tooling to order.
 
 Why: the owner asked for it (Trello card 69, "Tooling POs: steel dies and print plates"),
 extending the register in "Dies and plates are a register of their own". Choices made where the

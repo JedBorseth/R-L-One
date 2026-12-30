@@ -82,7 +82,7 @@ describe("chargedTooling", () => {
     expect(
       charged("slotted", { oneTimeCharges: [{ label: "Printing plates", amount: 90 }] }),
     ).toEqual({ die: false, plates: true });
-    expect(charged("diecut", { die: { cost: 0, existingId: "", toConfirm: true } })).toMatchObject({
+    expect(charged("diecut", { die: { cost: 0, number: "", toConfirm: true } })).toMatchObject({
       die: true,
     });
   });

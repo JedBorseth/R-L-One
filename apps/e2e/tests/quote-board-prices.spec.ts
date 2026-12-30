@@ -48,6 +48,7 @@ type Adder = {
   perMSF: number;
   from?: string;
   to?: string;
+  pos?: "any";
 };
 
 /** A made-up book for one grade: `prices` per tier, in `currency`; returns its code and name. */
@@ -60,6 +61,7 @@ async function book(
   wall: "SW" | "DW" = "SW",
   adders: ReadonlyArray<Adder> = [],
   insertCharge?: { pct: number; min: number },
+  combo?: string,
 ) {
   const code = testCode(10);
   const name = `ZZ Board ${code}`;
@@ -81,6 +83,7 @@ async function book(
           liner: "kraft",
           mediums: wall === "SW" ? 1 : 2,
           prices,
+          ...(combo ? { combo } : {}),
         },
       ],
       adders,
@@ -472,6 +475,73 @@ test("the board picker's upgrade list starts with the common upgrades, in bold",
   await page.keyboard.press("Enter");
   await expect(chosen).toContainText("ZZ WRA");
   await expect(page.getByText("Unsaved changes")).toBeVisible();
+});
+
+test("an upgrade priced per liner goes on one liner or both, and a white top leaves it the inside one", async ({
+  page,
+  request,
+}) => {
+  const quote = await newQuote(request, {
+    quoteType: "slotted",
+    title: `ZZ liner upgrades ${testCode()}`,
+  });
+  const label = "ZZ kraft 35K → 42K (per liner)";
+  const a = await book(
+    request,
+    78,
+    "CAD",
+    [{ key: "t1", label: "Every order", minMsf: 0 }],
+    [200],
+    "SW",
+    [
+      { id: "zz-white", label: "ZZ white top", on: "white", perMSF: 10 },
+      { id: "zz-k42", label, on: "extra", perMSF: 3, from: "35K", to: "42K", pos: "any" },
+    ],
+    undefined,
+    "35K-23M-35K",
+  );
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: {
+      ...(await quoteInputs(request, quote.quoteNo)),
+      // Picked before the liners were asked: one liner, at one liner's price.
+      board: { ...board(78), supplier: a.code, extras: ["zz-k42"] },
+      columns: { mode: "qty", values: [1000] },
+    },
+  });
+
+  await openQuote(page, quote);
+  const line = page.getByRole("status").filter({ hasText: "/MSF" });
+  await expect(line).toContainText("$203.00/MSF");
+  const liners = page.getByRole("combobox", { name: `Liners for ${label}` });
+  await expect(liners.locator("option")).toHaveText([
+    "One liner",
+    "Outside liner",
+    "Inside liner",
+    "Both liners",
+  ]);
+  await expect(liners.locator("option:checked")).toHaveText("One liner");
+
+  await liners.selectOption({ label: "Both liners" });
+  await expect(line).toContainText("6.00 ZZ kraft 35K → 42K, both liners (2 × 3.00)");
+  await expect(line).toContainText("$206.00/MSF");
+  await expect(line).toContainText("42K-23M-42K");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await page.reload();
+  await expect(liners.locator("option:checked")).toHaveText("Both liners");
+
+  // A white outside liner leaves one kraft liner: the upgrade comes down to it, and says so.
+  await page
+    .getByRole("group", { name: "Outside liner" })
+    .getByRole("button", { name: "White" })
+    .click();
+  await expect(page.getByTestId("liner-upgrades-lowered")).toContainText(
+    "is now on the inside liner only",
+  );
+  await expect(page.getByRole("list", { name: "Chosen upgrades" })).toContainText("Inside liner");
+  await expect(liners).toHaveCount(0);
+  await expect(line).toContainText("$213.00/MSF");
 });
 
 test("the price line opens the price book at the grade that priced the board", async ({

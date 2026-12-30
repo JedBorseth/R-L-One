@@ -839,17 +839,30 @@ describe("pads and die cut", () => {
     const b = padEngine.calc({ ...inp, band: true }, ctx).columns[0]?.pricePerPc ?? 0;
     expect(b - a).toBeCloseTo(0.02, 9);
   });
-  it("die cut: cutter per sheet ÷ up, a new die is one-time, an existing die is free", () => {
+  it("die cut: cutter per sheet ÷ up, a new die is one-time with or without its number, an existing die is free", () => {
     const inp = diecutEngine.normalize(
-      { ...diecutEngine.defaults(ctx), board: C_SW, die: { cost: 800, existingId: "" } },
+      { ...diecutEngine.defaults(ctx), board: C_SW, die: { cost: 800, number: "" } },
       ctx,
     );
     const res = diecutEngine.calc(inp, ctx);
     // rotary $150/hr total ÷ 3,000 sheets/hr ÷ 16 up
     expect(res.columns[0]?.values.m_rotary).toBeCloseTo(150 / 3000 / 16, 12);
     expect(res.oneTime).toEqual([{ key: "die", label: "Cutting die", amount: 800, kind: "die" }]);
-    const existing = diecutEngine.calc({ ...inp, die: { cost: 800, existingId: "ZZ-D12" } }, ctx);
-    expect(existing.oneTime).toEqual([]);
+    // A new die whose number is known already: named, billed, and on the job.
+    const numbered = { ...inp, die: { cost: 800, number: "ZZ-D12" } };
+    const billed = diecutEngine.calc(numbered, ctx);
+    expect(billed.oneTime).toEqual(res.oneTime);
+    expect(billed.columns).toEqual(res.columns);
+    const made = diecutEngine.toSpec(numbered, billed.columns[0] as never, ctx);
+    expect(made.dieRef).toBe("ZZ-D12");
+    expect(made.jobNotes).toContainEqual(expect.stringMatching(/^Die: ZZ-D12, new die needed/));
+    const customerSees = (die: typeof numbered.die) =>
+      diecutEngine.describe({ ...inp, die }, ctx).lines.join(" ");
+    expect(customerSees(numbered.die)).not.toContain("existing cutting die");
+    // The number alone is a die there already is.
+    const existing = { cost: 0, number: "ZZ-D12" };
+    expect(diecutEngine.calc({ ...inp, die: existing }, ctx).oneTime).toEqual([]);
+    expect(customerSees(existing)).toContain("Uses your existing cutting die");
     const spec = diecutEngine.toSpec(inp, res.columns[0] as never, ctx);
     expect(spec).toMatchObject({ dieCut: true, numberUp: 16, style: "Die cut" });
     expect(spec.route[0]).toMatchObject({

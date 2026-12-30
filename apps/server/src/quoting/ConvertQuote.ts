@@ -28,10 +28,12 @@ import {
   ValidationFailed,
 } from "@rl-one/domain";
 import {
+  boardMakeText,
   type CalcColumn,
   type CalcResult,
   chargedTooling,
   closureOfJoin,
+  combinationOfMake,
   costingInputsOf,
   customRates,
   inchesText,
@@ -1071,6 +1073,41 @@ export class ConvertQuote extends Context.Service<
             readonly stockBoardPartId: number | null;
           }
           const noBoard: PickedBoard = { supplierMaterialId: null, stockBoardPartId: null };
+          const quotedMsf = analysis.column?.msf ?? 0;
+          /**
+           * The linerboard combination an item needs of its own: the one typed on the quote, or
+           * what the board is made of with the liners upgraded that the quote prices per liner
+           * (docs/quoting.md, "Liner upgrades"), so the board order and the job sheet ask the mill
+           * for them. None when the item's grade has the same one already, and none of the upgrades
+           * when another board was picked for the item, or a stock sheet, which comes as it is.
+           */
+          const combinationFor = Effect.fn("ConvertQuote.combinationFor")(function* (
+            board: BoardSpec | null | undefined,
+            picked: PickedBoard,
+          ) {
+            if (!board || (picked.supplierMaterialId === null && picked.stockBoardPartId === null))
+              return undefined;
+            const matches = matcherFor(board);
+            const asQuoted = rows.some(
+              (r) => r.kind === "supplier" && r.id === picked.supplierMaterialId && matches(r),
+            );
+            const make = asQuoted ? ctx.board.resolve(board, quotedMsf).make : undefined;
+            if (board.combination === undefined && make === undefined) return undefined;
+            const [material] = yield* sql<{ combination: unknown }>`
+              SELECT m.board_combination AS combination FROM materials m
+              WHERE m.id = coalesce(
+                (SELECT sm.material_id FROM supplier_materials sm
+                 WHERE sm.id = ${picked.supplierMaterialId}),
+                (SELECT bp.material_id FROM parts bp WHERE bp.id = ${picked.stockBoardPartId}))
+            `.pipe(Effect.orDie);
+            const grades = isBoardCombination(material?.combination) ? material.combination : null;
+            const quoted =
+              board.combination ??
+              (make ? combinationOfMake(make, board.flute, grades) : undefined);
+            return quoted === undefined || (grades && sameCombination(grades, quoted))
+              ? undefined
+              : quoted;
+          });
           // A job cut from a roll: its roll grade, unless another board was picked. With no grade
           // to match, the item has none until someone picks it, as the dialog says.
           const rollGrade =
@@ -1301,28 +1338,13 @@ export class ConvertQuote extends Context.Service<
                 scores: draft?.scores,
               });
           const glueFlap16ths = kitPieces ? 0 : sixteenths(draft?.glueFlapIn ?? 0);
-          // A linerboard combination typed on the quote goes on the item when its grade
-          // doesn't already have the same one, so the grade's own still reaches its other items.
-          const quotedCombination =
-            mainBoard.supplierMaterialId === null && mainBoard.stockBoardPartId === null
-              ? undefined
-              : (draft?.board?.combination ?? undefined);
-          const gradeCombination =
-            quotedCombination === undefined
-              ? null
-              : ((yield* sql<{ combination: unknown }>`
-                  SELECT m.board_combination AS combination FROM materials m
-                  WHERE m.id = coalesce(
-                    (SELECT sm.material_id FROM supplier_materials sm
-                     WHERE sm.id = ${mainBoard.supplierMaterialId}),
-                    (SELECT bp.material_id FROM parts bp WHERE bp.id = ${mainBoard.stockBoardPartId}))
-                `.pipe(Effect.orDie))[0]?.combination ?? null);
-          const boardCombination =
-            quotedCombination === undefined ||
-            (isBoardCombination(gradeCombination) &&
-              sameCombination(gradeCombination, quotedCombination))
-              ? undefined
-              : quotedCombination;
+          const boardCombination = yield* combinationFor(draft?.board, mainBoard);
+          // An item keeps one combination of its own, its outer board's: a sleeve whose liners
+          // were upgraded is spelled out for the floor and whoever buys it.
+          const sleeve =
+            inner && innerBoard.stockBoardPartId === null
+              ? ctx.board.resolve(inner.board, quotedMsf).make
+              : undefined;
           const spec = yield* specs.create({
             customerCode: row.customerCode,
             ...(row.itemNo === null
@@ -1387,6 +1409,7 @@ export class ConvertQuote extends Context.Service<
               : {}),
             jobNotes: [
               ...(joinNote === null ? [] : [`Join: ${joinNote}`]),
+              ...(sleeve ? [`Inner sleeve board: ${boardMakeText(sleeve)}`] : []),
               ...outsideNotes(draft?.outsideWork ?? []),
               ...(unroutedLabels.length > 0
                 ? [`Not on the route (no RL One machine): ${unroutedLabels.join(", ")}`]
@@ -1430,6 +1453,7 @@ export class ConvertQuote extends Context.Service<
               orderedSheet: p.orderedSheet,
               scores: undefined,
             });
+            const pieceCombination = yield* combinationFor(p.board, pieceBoards[i]!);
             const created = yield* specs.create({
               customerCode: row.customerCode,
               description: p.description,
@@ -1446,6 +1470,7 @@ export class ConvertQuote extends Context.Service<
               joint: "none",
               closure: "none",
               ...pieceBoards[i]!,
+              ...(pieceCombination === undefined ? {} : { boardCombination: pieceCombination }),
               printed: p.print !== undefined,
               printMethod: p.print ? "flexo" : null,
               colours: p.print ? itemColours(p.print.colours, p.print.inks) : [],
@@ -1602,10 +1627,10 @@ export class ConvertQuote extends Context.Service<
                 ),
             );
           // Whoever converts says which; else the quote's ticks, and what it charges for when the
-          // job is made here. A die it already has a number for is not made again.
+          // job is made here. A die's number doesn't say it exists: a new one can have its number.
           const charged = chargedTooling(quoteType, run.inputs, oneTime);
           const { newDie, newPlates } = input.newTooling ?? {
-            newDie: row.newDieNeeded || (made && charged.die && dieRef === ""),
+            newDie: row.newDieNeeded || (made && charged.die),
             newPlates: row.newPlateNeeded || (made && charged.plates),
           };
           const plateColours =

@@ -138,15 +138,19 @@ export const PriceGrade = Schema.Struct({
 });
 export type PriceGrade = typeof PriceGrade.Type;
 
-/** An upgrade or extra priced per MSF (or per medium) on top of the base grid. */
+/** An upgrade or extra priced per MSF (or per medium, or per liner) on top of the base grid. */
 export const PriceAdder = Schema.Struct({
   id: Schema.String,
   label: Schema.String,
   /** What it does: 'white', 'coated', 'medium33', 'wra', 'waxMedium', 'waxLiner', 'waxOutside', 'nonskid', 'oilResist', 'extra', ... */
   on: Schema.String,
   perMSF: Schema.Number,
-  /** 'medium' multiplies by the grade's mediums (double wall has two). */
-  per: Schema.optionalKey(Schema.Literals(["msf", "medium"])),
+  /**
+   * 'medium' multiplies by the grade's mediums (double wall has two). 'liner' is an extra priced
+   * for each liner it is put on (`BoardSpec.linerUpgrades`); a label that says "per liner" reads
+   * the same.
+   */
+  per: Schema.optionalKey(Schema.Literals(["msf", "medium", "liner"])),
   wall: Schema.optionalKey(Wall),
   topMin: Schema.optionalKey(Schema.Number),
   topMax: Schema.optionalKey(Schema.Number),
@@ -399,6 +403,10 @@ export const CustomBoard = Schema.Struct({
 });
 export type CustomBoard = typeof CustomBoard.Type;
 
+/** One of a board's liners; `centre` on double wall only. */
+export const LinerSide = Schema.Literals(["outside", "centre", "inside"]);
+export type LinerSide = typeof LinerSide.Type;
+
 /** What the estimator picked: base grade + liner + upgrades, priced from the books. */
 export const BoardSpec = Schema.Struct({
   wall: Wall,
@@ -408,6 +416,11 @@ export const BoardSpec = Schema.Struct({
   upgrades: Schema.Record(Schema.String, Schema.Union([Schema.Boolean, Schema.String])),
   /** Ids of extra adders picked from the "every upgrade" list. */
   extras: Schema.optionalKey(Schema.Array(Schema.String)),
+  /**
+   * The liners each extra the supplier prices per liner goes on, by adder id. One not named here
+   * is on one liner, the side not said: every quote before this was asked.
+   */
+  linerUpgrades: Schema.optionalKey(Schema.Record(Schema.String, Schema.Array(LinerSide))),
   whiteTo: Schema.optionalKey(Schema.String),
   /** Ordered sheet size in inches, for size adders. */
   sheetW: Schema.optionalKey(Schema.Number),
@@ -1603,7 +1616,7 @@ export const ConvertQuoteInput = Schema.Struct({
   dieRef: Schema.optionalKey(Schema.String),
   /**
    * New die or plates to put on Tooling to order. Omit for the quote's ticks, and for what it
-   * charges when the job is made here and names no existing die.
+   * charges when the job is made here, whether or not the die has a number.
    */
   newTooling: Schema.optionalKey(
     Schema.Struct({ newDie: Schema.Boolean, newPlates: Schema.Boolean }),

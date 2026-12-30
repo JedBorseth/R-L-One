@@ -9,7 +9,14 @@ import type {
   SpecDraft,
   SpecRouteDraft,
 } from "../../types.ts";
-import { boxGeometry, money, orderLineText, quoteMachines, scoreText } from "./calc.ts";
+import {
+  boxGeometry,
+  isExistingDie,
+  money,
+  orderLineText,
+  quoteMachines,
+  scoreText,
+} from "./calc.ts";
 import {
   BOX_STYLES,
   boxType,
@@ -78,7 +85,7 @@ export const describeBoxes = (
   if (st.dieCut) {
     if (inp.dcPrinted && !strippedByHand(inp.dcMachine)) lines.push(printedText);
     if (inp.machines.gluing) lines.push("Glued");
-    if (inp.die.existingId) lines.push("Uses your existing cutting die");
+    if (isExistingDie(inp.die)) lines.push("Uses your existing cutting die");
   } else if (inp.machines.jumboprint) {
     lines.push(priced ? printedText : "Printed");
   }
@@ -272,14 +279,16 @@ export const boxesToSpec = (
       `${inp.style === "pad" ? "Scores / slots" : "Extra scores"} (tell the sheet supplier): ${note}`,
     );
   if (st.dieCut) {
+    const { number, status, toConfirm } = inp.die;
+    const named = number ? `${number}, ` : "";
     notes.push(
-      inp.die.existingId
-        ? `Die: ${inp.die.existingId}`
-        : isFreeTooling(inp.die.status)
-          ? inp.die.status === "customer"
-            ? "Die: the customer's own, to come from them"
-            : "Die: on file, its number still to be entered"
-          : `Die: new die needed${num(inp.die.cost) > 0 && !inp.die.toConfirm ? ` (quoted ${money(num(inp.die.cost))})` : ""}`,
+      status === "customer"
+        ? `Die: ${named}the customer's own, to come from them`
+        : isExistingDie(inp.die) || (number && isFreeTooling(status))
+          ? `Die: ${number}`
+          : isFreeTooling(status)
+            ? "Die: on file, its number still to be entered"
+            : `Die: ${named}new die needed${num(inp.die.cost) > 0 && !toConfirm ? ` (quoted ${money(num(inp.die.cost))})` : ""}`,
     );
   }
   if (inp.style === "pad" && inp.band) notes.push("Count and band");
@@ -387,7 +396,7 @@ const boxPacking = (inp: BoxesInputs, perPallet: number, bundleQty: number): Par
     ...(!flat && !glued && stitched ? { closure: "stitch" as const } : {}),
     ...(perPallet > 0 ? { palletQty: perPallet } : {}),
     ...(bundleQty > 0 ? { bundleQty } : {}),
-    ...(st.dieCut && inp.die.existingId ? { dieRef: inp.die.existingId } : {}),
+    ...(st.dieCut && inp.die.number ? { dieRef: inp.die.number } : {}),
     // The extra is for hand holes cut out; cut and creased ones or slits are set on the item.
     ...(st.extras && inp.extras.handholes ? { handHoles: "full_cut" as const } : {}),
   };

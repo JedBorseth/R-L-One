@@ -206,7 +206,7 @@ describe("die cutting a laminated quote", () => {
   const dieCut = (machine: string, die: Record<string, unknown>) => ({
     machine,
     stripDiff: 2,
-    die: { cost: 0, existingId: "", ...die },
+    die: { cost: 0, number: "", ...die },
   });
 
   it("prices the cutter and stripping at the margin, and bills the die once", () => {
@@ -253,7 +253,7 @@ describe("die cutting a laminated quote", () => {
         type,
         {
           ...(engine.defaults(ctx) as LaminationInputs),
-          dieCut: dieCut("rotary", { cost: 400, existingId: "ZZ-9" }),
+          dieCut: dieCut("rotary", { number: "ZZ-9" }),
         },
         ctx,
       );

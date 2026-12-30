@@ -945,16 +945,18 @@ export const calcBoxes = (
   };
 };
 
-/** The one-time charge of a die: none for one they already have by its number. */
+/** The one-time charge of a die: none for one named by its number alone, which they have. */
 export const dieCharges = (die: CuttingDie): ReadonlyArray<OneTimeCharge> =>
-  die.existingId
-    ? []
-    : oneTimeCharge(
-        { key: "die", label: "Cutting die", kind: "die" },
-        die.cost,
-        die.toConfirm,
-        die.status,
-      );
+  oneTimeCharge(
+    { key: "die", label: "Cutting die", kind: "die" },
+    die.cost,
+    die.toConfirm,
+    die.status,
+  );
+
+/** The job runs on a die they already have: it has a number and nothing is said of its cost. */
+export const isExistingDie = (die: CuttingDie): boolean =>
+  die.number !== "" && dieCharges(die).length === 0;
 
 /** What to say of a die cutter whose rate row is empty. */
 export const noCutterRate = (cutter: DieCutter, table = "Boxes"): string =>
@@ -966,9 +968,10 @@ export const noMachineRate = (label: string): string =>
 
 /** What the die comes to, for staff. */
 export const dieText = (die: CuttingDie): string => {
-  if (die.existingId) return `existing die ${die.existingId}: no charge`;
+  if (isExistingDie(die)) return `existing die ${die.number}: no charge`;
   const [charge] = dieCharges(die);
-  return charge ? oneTimeAmountText(charge) : "enter the die cost";
+  if (!charge) return "enter the die cost";
+  return `${die.number ? `die ${die.number}: ` : ""}${oneTimeAmountText(charge)}`;
 };
 
 /**

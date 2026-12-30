@@ -161,9 +161,13 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   customer's copy and go on the item, but add nothing to the price. On a custom quote, cost the
   printing as an operation, the ink as an extra and the plates as tooling; on a partition or
   sheeter quote, add the printing under **Extras** and the plates under **Tooling**.
-  **Existing die**, under **Tooling &
-  freight**, is the number of a die RL already has; a die cut partition has it as **Existing die
-  number**.
+  **Die number**, under **Tooling & freight** (beside the die on a die cut partition), names the
+  die, new or existing.
+- **Die number** and **New die (one-time)** (die cut, laminated and partition quotes, and each
+  break's own process): fill in either or both. A number with no cost is a die they already have,
+  at no charge. A number with a cost (or **To be confirmed**) is a new die whose number you know
+  already: it is billed, the number goes on the item, and the die goes on Tooling to order when the
+  quote is converted.
 - **Extras** (the same on every quote type, under the type's own rows): what else goes in the price
   each.
   - Tick **Handholes** or **Count & band**: both are priced from Quoting rates (point at one to see
@@ -227,6 +231,14 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     and 56# white top, each only when a book offers it for this grade. The rest follow as before
     (by supplier, then each supplier's own options) and don't repeat them. Pick one to add it; it
     shows as a chip with its price, and **×** on the chip takes it off.
+  - **Liner upgrades** a supplier prices per liner (a kraft liner 35K → 42K, say) ask on the chip
+    which liners: **One liner**, **Outside liner**, **Inside liner** or **Both liners** (double wall
+    has a centre one too). Both costs twice one, and the price line shows it: "both liners
+    (2 × …)", with the board's make-up under it. The chip offers only the liners the grade has for
+    it: with a white outside liner that is the inside one. If you change the liner or grade and
+    an upgrade no longer fits, it is lowered to the liners left or taken off, and a message under
+    the chips says so. Add a second upgrade to put a different one on the other liner. Leave **One
+    liner** only when it doesn't matter which: the board order can't tell the mill the side.
   - A **35# or 56# white top** turns the Liner to White and prices that weight's white top. A white
     top adder counts as a weight when its name says it ("#35" or "35#", set on the book's Adders
     tab). Changing the Liner afterwards drops the weight.

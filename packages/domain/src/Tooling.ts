@@ -259,6 +259,8 @@ export class ToolingNeed extends Schema.Class<ToolingNeed>("ToolingNeed")({
   /** The quote it came from; null once that quote is gone. */
   quoteNo: Schema.NullOr(Schema.Int),
   quoteReference: Schema.NullOr(Schema.String),
+  /** The die's number when the item already names it (a new die can have one); "" when not. */
+  dieNumber: Schema.String,
   /** Plates only. */
   colours: Schema.Array(Schema.String),
   /** The quote's die or plate charge, home currency; `null` without `costs.view`. */

@@ -1287,6 +1287,9 @@ export class QuoteRepo extends Context.Service<
       const writtenOn = (pattern: string, contacts: boolean) =>
         sql.or([
           sql`q.inputs ->> 'dieRef' ILIKE ${pattern}`,
+          sql`q.inputs -> 'die' ->> 'number' ILIKE ${pattern}`,
+          sql`q.inputs -> 'dieCut' -> 'die' ->> 'number' ILIKE ${pattern}`,
+          // As quotes saved before a die could have a number and a cost keep it.
           sql`q.inputs -> 'die' ->> 'existingId' ILIKE ${pattern}`,
           sql`q.inputs -> 'dieCut' -> 'die' ->> 'existingId' ILIKE ${pattern}`,
           sql`q.customer_notes ILIKE ${pattern}`,

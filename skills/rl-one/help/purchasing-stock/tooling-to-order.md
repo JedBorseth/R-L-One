@@ -22,7 +22,7 @@ need `purchasing.edit` (Order desk, Purchasing, Manager, Admin). Costs and charg
 A quote ticked **New die needed** or **New print plate needed** (with the plate colours) in its
 Tooling section ([The quote editor](../estimating/quote-editor.md)) puts the die or plates here
 when it is converted, the way [Board to order](board-to-order.md) proposes board. Each row shows
-what is needed (**Tooling**), the **Item**, **Customer**, **Order** and **Quote**, when it was
+what is needed (**Tooling**, with a new die's number when it has one already), the **Item**, **Customer**, **Order** and **Quote**, when it was
 **Won**, and what the quote **Charged** for it. Nothing is ordered until someone raises the PO.
 
 Tabs: **To order**, **On order** (with the **PO**, when it was **Sent** and when it is **Due**),
