@@ -74,7 +74,7 @@ import { stockKey } from "@/rpc/stock";
 import { tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
 import { canShipBlind, deliverToLabel, draftLabel, type ReadyRow } from "./model";
-import { despatchPalletCount, palletWeightHint } from "./pallet-weight";
+import { despatchPalletCount, grossWeightEstimate, palletWeightHint } from "./pallet-weight";
 
 /** Pallet types and what each weighs empty, for the gross weight hint. */
 const palletTypeCodesAtom = RlOneClient.query(
@@ -237,6 +237,8 @@ export function CreateDespatchBody({
   >([]);
   const today = todayIso();
   const palletTypes = AsyncResult.getOrElse(useAtomValue(palletTypeCodesAtom), () => []);
+  // The gross weight box follows the estimate until someone types in it, or clears it.
+  const [grossTyped, setGrossTyped] = useState(false);
 
   const missesQuantity = (quantities: ReadonlyArray<number | undefined>) =>
     rows.some((r, i) => !gone.has(r.id) && !((quantities[i] ?? 0) > 0));
@@ -312,6 +314,34 @@ export function CreateDespatchBody({
 
   type FormValues = typeof form.state.values;
 
+  /** What the shipment should weigh, from the items' boards; null when one has no weight. */
+  const estimatedGross = (
+    value: Pick<FormValues, "quantities" | "linePallets" | "palletCount">,
+  ): number | null =>
+    grossWeightEstimate(
+      rows.flatMap((r, i) =>
+        gone.has(r.id)
+          ? []
+          : [
+              {
+                quantity: value.quantities[i] ?? 0,
+                unitWeightLb: r.line.unitWeightLb,
+                piecesPerPallet: r.line.piecesPerPallet,
+                palletTypeCode: r.line.palletTypeCode,
+              },
+            ],
+      ),
+      despatchPalletCount(
+        value.palletCount,
+        palletGroups,
+        value.linePallets.filter((_, i) => !gone.has(rows[i]!.id)),
+      ),
+      palletTypes,
+    );
+  /** The gross weight the BOL gets: what was typed, else the estimate the box shows. */
+  const grossOf = (value: FormValues): number | undefined =>
+    grossTyped ? value.grossWeight : (estimatedGross(value) ?? undefined);
+
   useDirtyDialog(useFormDirty(form));
   useSavingDialog(busy);
   // A line that has gone needs no quantity: check again without it.
@@ -359,6 +389,7 @@ export function CreateDespatchBody({
 
   /** The despatch as entered, for `createDespatch` or `createDraftDespatch`. */
   const payloadOf = (value: FormValues, customerCode: ReadyRow["line"]["customerCode"]) => {
+    const grossWeight = grossOf(value);
     const groups = palletGroups.filter(
       (g): g is PalletGroup => (g.pallets ?? 0) > 0 && (g.quantity ?? 0) > 0,
     );
@@ -394,7 +425,7 @@ export function CreateDespatchBody({
       ...(value.haulier.trim() ? { haulier: value.haulier.trim() } : {}),
       ...(value.delivery !== null ? termsOf(value.delivery) : {}),
       ...(value.narrative.trim() ? { narrative: value.narrative.trim() } : {}),
-      ...(value.grossWeight !== undefined ? { grossWeight: value.grossWeight } : {}),
+      ...(grossWeight !== undefined ? { grossWeight } : {}),
       ...(value.netWeight !== undefined ? { netWeight: value.netWeight } : {}),
       ...(value.volume !== undefined ? { volume: value.volume } : {}),
       ...(tripNo === undefined ? {} : { tripNo }),
@@ -794,30 +825,54 @@ export function CreateDespatchBody({
         </form.AppField>
         <div className="grid gap-5 sm:grid-cols-3">
           <form.Subscribe
-            selector={(state) => [state.values.palletCount, state.values.linePallets] as const}
+            selector={(state) =>
+              [state.values.palletCount, state.values.linePallets, state.values.quantities] as const
+            }
           >
-            {([palletCount, linePallets]) => {
-              // Gross weight is typed in: say what the empty pallets weigh, never add it.
+            {([palletCount, linePallets, quantities]) => {
+              const estimate = estimatedGross({ palletCount, linePallets, quantities });
+              // With no estimate, say what the empty pallets weigh; never add it.
               const hint = palletWeightHint(
                 despatchPalletCount(palletCount, palletGroups, linePallets),
                 rows.map((r) => r.line.palletTypeCode),
                 palletTypes,
               );
               return (
-                <form.AppField name="grossWeight">
-                  {(f) => (
-                    <f.NumberField
-                      label="Gross weight (lb)"
-                      placeholder="Optional"
-                      min={0}
-                      description={
-                        hint
-                          ? `${formatNumber(hint.pallets)} ${hint.palletType} ${hint.pallets === 1 ? "pallet weighs" : "pallets weigh"} ${formatNumber(hint.weightLb)} lb empty.`
-                          : undefined
-                      }
-                    />
+                <form.Field name="grossWeight">
+                  {(field) => (
+                    <div className="grid content-start gap-2">
+                      <Label htmlFor={field.name}>Gross weight (lb)</Label>
+                      <Input
+                        id={field.name}
+                        name={field.name}
+                        type="number"
+                        inputMode="decimal"
+                        className="tabular"
+                        placeholder="Optional"
+                        min={0}
+                        step="any"
+                        aria-describedby="gross-weight-note"
+                        value={(grossTyped ? field.state.value : estimate) ?? ""}
+                        onBlur={field.handleBlur}
+                        onChange={(e) => {
+                          setGrossTyped(true);
+                          field.handleChange(
+                            e.target.value === "" ? undefined : e.target.valueAsNumber,
+                          );
+                        }}
+                      />
+                      <p id="gross-weight-note" className="text-muted-foreground text-xs">
+                        {estimate !== null
+                          ? grossTyped
+                            ? `Estimated: ${formatNumber(estimate)} lb.`
+                            : "Estimated from the board. Type the real weight if you have it."
+                          : hint
+                            ? `${formatNumber(hint.pallets)} ${hint.palletType} ${hint.pallets === 1 ? "pallet weighs" : "pallets weigh"} ${formatNumber(hint.weightLb)} lb empty.`
+                            : null}
+                      </p>
+                    </div>
                   )}
-                </form.AppField>
+                </form.Field>
               );
             }}
           </form.Subscribe>
@@ -921,35 +976,40 @@ export function CreateDespatchBody({
               ] as const
             }
           >
-            {([quantities, linePallets, palletCount, grossWeight, volume]) => (
-              <DespatchFreightField
-                prices={canDo("prices.view")}
-                value={freight}
-                onChange={setFreight}
-                request={{
-                  customerCode: first.customerCode,
-                  deliveryAddressId: shipTo,
-                  lines: rows.flatMap((r, i) =>
-                    gone.has(r.id)
-                      ? []
-                      : [
-                          {
-                            salesOrderLineId: r.line.salesOrderLineId,
-                            quantity: Math.max(quantities[i] ?? 0, 0.01),
-                            ...(linePallets[i] !== undefined && linePallets[i]! >= 0
-                              ? { palletCount: Math.round(linePallets[i]!) }
-                              : {}),
-                          },
-                        ],
-                  ),
-                  ...(palletCount !== undefined && palletCount >= 0
-                    ? { palletCount: Math.round(palletCount) }
-                    : {}),
-                  ...(grossWeight !== undefined && grossWeight >= 0 ? { grossWeight } : {}),
-                  ...(volume !== undefined && volume >= 0 ? { volume } : {}),
-                }}
-              />
-            )}
+            {([quantities, linePallets, palletCount, typedWeight, volume]) => {
+              const grossWeight = grossTyped
+                ? typedWeight
+                : (estimatedGross({ quantities, linePallets, palletCount }) ?? undefined);
+              return (
+                <DespatchFreightField
+                  prices={canDo("prices.view")}
+                  value={freight}
+                  onChange={setFreight}
+                  request={{
+                    customerCode: first.customerCode,
+                    deliveryAddressId: shipTo,
+                    lines: rows.flatMap((r, i) =>
+                      gone.has(r.id)
+                        ? []
+                        : [
+                            {
+                              salesOrderLineId: r.line.salesOrderLineId,
+                              quantity: Math.max(quantities[i] ?? 0, 0.01),
+                              ...(linePallets[i] !== undefined && linePallets[i]! >= 0
+                                ? { palletCount: Math.round(linePallets[i]!) }
+                                : {}),
+                            },
+                          ],
+                    ),
+                    ...(palletCount !== undefined && palletCount >= 0
+                      ? { palletCount: Math.round(palletCount) }
+                      : {}),
+                    ...(grossWeight !== undefined && grossWeight >= 0 ? { grossWeight } : {}),
+                    ...(volume !== undefined && volume >= 0 ? { volume } : {}),
+                  }}
+                />
+              );
+            }}
           </form.Subscribe>
         )}
         {customer?.deliveryInstructions && (

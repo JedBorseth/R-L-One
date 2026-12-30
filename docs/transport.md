@@ -88,12 +88,12 @@ Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
   stops are despatches, in driving order. A despatch is on one trip at most,
   not counting trips it [came back from](#not-delivered); a cancelled
   despatch, or one moved to a carrier or pickup while its trip is planned, comes off it.
-- **The load check** adds up the stops' floor spots and gross weight against the truck's,
-  and shows the trip red when it is over. A stop takes one floor spot per pallet on the
+- **The load check** adds up the floor spots and weight of the stops, planned lines and pick-ups
+  where the truck is fullest, against the truck's, and shows the trip red when it is over. A stop takes one floor spot per pallet on the
   despatch (at least one): the pallet count recorded on the BOL (Create BOL's Pallets, its
   pallet breakdown or its lines' pallets), else the stock pallets the goods were taken from.
-  The spots can be set by hand on the trip, for a 48×96 sheet pallet that takes two. A despatch with no gross weight counts as none, and the trip says how many
-  stops have no weight.
+  The spots can be set by hand on the trip, for a 48×96 sheet pallet that takes two. What has no weight counts as none, and the trip says how many stops and lines that is
+  (see [Estimated weights](#estimated-weights)).
 - **Estimates.** With the plant on the map, each stop gets an estimated arrival from the trip
   settings, the trip its return time and kilometres, and a stop that will miss its delivery
   window shows how late. A stop whose ship-to is not on the map is off the clock.
@@ -150,6 +150,29 @@ Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
 summary does: outstanding (planned or out) by default, or any status, by truck and driver,
 with each trip's pallets against the truck's, drops and weight.
 
+### Estimated weights
+
+A stop weighs the gross weight on its BOL. Where there is none, RL One estimates it, and says
+"estimated" beside it on the trip, its lists and driver mode:
+
+- **What one piece weighs**: the item's blanks (every piece and both components of a box) times
+  its board grade's weight in lb per 1,000 ft² (Setup > Board grades, `materials.lbs_per_msf`), as
+  a price per pound works it out (`pieceMeasures`). A grade with no weight, and a laminated item
+  (its inner board is another grade), give no estimate. An item keeps no weight of its own.
+- **A planned order line**: that times what it still owes, plus its pallets at the empty weight of
+  the item's pallet type (Setup > Codes), when that has one.
+- **A BOL with no gross weight**: its lines the same way, plus its pallets when its items all go on
+  one pallet type. One line with no estimate leaves the BOL with none.
+- **A PO line to collect**: rolls are ordered in pounds, sheets go by their size, bought-in items
+  by their blanks. A quick stop has no weight and is not counted as missing one.
+
+A trip's weight is the most it carries at once, counted along the way like its pallets.
+
+**Create BOL** and the delivery board's **Print BOL** start the gross weight with the estimate for
+what is ticked (`grossWeightEstimate`), and it follows the quantities until someone types in the
+box. What the box holds is saved as the BOL's gross weight, so from then on it counts as recorded:
+it prints on the BOL, and freight by weight charges on it.
+
 **Plan the day** packs the day's waiting despatches and those on planned trips into the
 fewest trips, the way rl-erp's planner does (`packages/domain/src/TripPlanner.ts`):
 
@@ -170,7 +193,15 @@ fewest trips, the way rl-erp's planner does (`packages/domain/src/TripPlanner.ts
    out that day starts when that trip is back.
 
 The dialog shows the plan first, and which trucks run (all active ones unless some are left
-out). Using it replaces the day's planned trips; trips already out or done stay.
+out). Using it deletes the day's planned trips and makes new ones; trips already out or done stay.
+So does a planned trip with order lines planned on it, or a stop that is not a drop
+(`TripPlanResult.kept`): the planner packs BOLs only, and deleting the trip would put its lines
+back to unplanned. Its truck starts its next trip when it is back, its lines' drops included.
+
+The dialog lists each trip it deletes (`replaced`) with its driver, leaving time and notes, which
+the new trips don't take over, and any BOL on it that the plan leaves out. **Use this plan** sends
+those trips back (`replaces`), and is refused, with the new plan shown, when the day has changed
+so that it would delete others. A plan with no trips deletes nothing.
 
 Code: `packages/domain/src/Trip.ts` (contract), `TripPlanner.ts` (clock and planner),
 `apps/server/src/transport/TripService.ts`, `apps/web/src/routes/_staff/trips/index.tsx`,

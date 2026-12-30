@@ -81,7 +81,17 @@ export const TripHandlers = TripRpcs.toLayer(
       setStopCalled: ({ tripNo, despatchNo, called }) =>
         visible(trips.setCalled(tripNo, despatchNo, called)),
       deleteTrip: ({ tripNo }) => trips.remove(tripNo),
-      planTrips: (input) => trips.plan(input),
+      planTrips: (input) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const plan = yield* trips.plan(input);
+          return seesContacts(user)
+            ? plan
+            : {
+                ...plan,
+                replaced: plan.replaced.map((t) => ({ ...t, notes: withoutContacts(t.notes) })),
+              };
+        }),
       listTrips: (input) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;

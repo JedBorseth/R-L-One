@@ -74,6 +74,15 @@ test("plans the day's deliveries into a trip, morning stop first, and sends it o
   await trip.getByRole("button", { name: `Move BOL ${anyTime.despatchNo} up` }).click();
   await expect(stops.first()).toContainText(String(anyTime.despatchNo));
 
+  // Planning again says which trip goes, and the driver who goes with it.
+  const label = await trip.getAttribute("aria-label");
+  await page.getByRole("button", { name: "Plan the day" }).click();
+  await expect(plan.getByRole("region", { name: "Trips replaced" })).toContainText(
+    `${label} · ZZ Truck ${truckCode} · ZZ Driver ${driverCode}`,
+  );
+  await plan.getByRole("button", { name: "Cancel" }).click();
+  await expect(plan).toBeHidden();
+
   // It fits a phone.
   await page.setViewportSize({ width: 375, height: 800 });
   await expect(trip).toBeVisible();

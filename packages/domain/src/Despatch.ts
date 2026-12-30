@@ -125,6 +125,10 @@ export const DespatchableLine = Schema.Struct({
   exactQty: Schema.Boolean,
   /** The item's pallet type (a `pallet_type` code); null when its spec gives none. */
   palletTypeCode: Schema.NullOr(Schema.String),
+  /** What one weighs in lb, from its blank and board; null when its board has no weight. */
+  unitWeightLb: Schema.NullOr(Schema.Number),
+  /** The item's quantity per pallet; null when it has none. */
+  piecesPerPallet: Schema.NullOr(Schema.Int),
   /**
    * The open draft despatch note this row is on (the same order line and call-off), if any:
    * its note is printed for picking but not yet confirmed.

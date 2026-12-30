@@ -686,7 +686,7 @@ List rows carry `flagIds`, read with the SQL function `item_flag_ids(spec_id, it
 | `setTripStatus` | Planned, out (dispatched) or done; out goes back to planned to change it. |
 | `setStopCalled` | The call-ahead tick on a stop. |
 | `deleteTrip` | Delete a planned trip; its despatches wait for another. |
-| `planTrips` | The day packed into the fewest trips by floor spots and weight, morning stops first; applied, it replaces the day's planned trips. |
+| `planTrips` | The day packed into the fewest trips by floor spots and weight, morning stops first; applied, it replaces the day's planned trips, except those with order lines or a pick-up on them, and says which it replaces. |
 | `listTrips` | Trips across days, by status (outstanding, planned, out, done), truck and driver. |
 | `pageTrips` | `listTrips` a page at a time with no cap ([paging](#paged-lists)). |
 | `planOrderLines` | Plan open order lines onto a planned trip before they ship, or take them off. |

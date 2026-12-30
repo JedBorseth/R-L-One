@@ -27,6 +27,7 @@ import { describeExit } from "@/lib/errors";
 import { qty } from "@/lib/format";
 import { driversAtom, trucksAtom } from "@/rpc/transport";
 import { createTripMutation, planTripsMutation, tripsKey, updateTripMutation } from "@/rpc/trips";
+import { weightText } from "./trip-rows";
 
 /** A new trip on `date` (with these despatches), or a trip to change. */
 export type TripTarget =
@@ -189,8 +190,8 @@ function TripFields({
 }
 
 /**
- * The planner's proposal for the day, then applying it: the day's planned trips are replaced;
- * trips already out stay.
+ * The planner's proposal for the day, with the planned trips it replaces and what goes with them,
+ * then applying it. Trips already out stay, and so do planned ones with order lines or a pick-up.
  */
 export function PlanDialog({
   date,
@@ -207,6 +208,9 @@ export function PlanDialog({
   const plan = useAtomSet(planTripsMutation, { mode: "promiseExit" });
   const [result, setResult] = useState<TripPlanResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Why the plan could not be used; a new one is made and shown under it. */
+  const [refused, setRefused] = useState<string | null>(null);
+  const [round, setRound] = useState(0);
   const [busy, setBusy] = useState(false);
   const trucks = AsyncResult.getOrElse(useAtomValue(trucksAtom(false)), () => []);
   /** Trucks left out of today's plan (in the shop, say). */
@@ -227,6 +231,7 @@ export function PlanDialog({
       setResting([]);
       setForced([]);
       setCollecting([]);
+      setRefused(null);
     }
   }, [open]);
 
@@ -252,12 +257,19 @@ export function PlanDialog({
     return () => {
       live = false;
     };
-  }, [open, date, plan, truckKey, chosen]);
+  }, [open, date, plan, truckKey, chosen, round]);
 
   const apply = async () => {
+    if (!result) return;
     setBusy(true);
+    setRefused(null);
     const exit = await plan({
-      payload: { date: date as IsoDate, apply: true, ...truckCodes },
+      payload: {
+        date: date as IsoDate,
+        apply: true,
+        replaces: result.replaced.map((t) => t.tripNo),
+        ...truckCodes,
+      },
       reactivityKeys: [tripsKey],
     });
     setBusy(false);
@@ -267,7 +279,9 @@ export function PlanDialog({
       );
       onOpenChange(false);
     } else {
-      setError(describeExit(exit));
+      // The day may have changed since: show the plan as it would be now.
+      setRefused(describeExit(exit) ?? "Could not use the plan");
+      setRound((n) => n + 1);
     }
   };
 
@@ -281,7 +295,8 @@ export function PlanDialog({
           <DialogTitle>Plan the day</DialogTitle>
           <DialogDescription>
             The fewest trips by floor spots and weight, morning deliveries first, each in driving
-            order. Using it replaces the day's planned trips; trips already out stay.
+            order. Trips already out stay, and so do planned trips with order lines or a pick-up on
+            them.
           </DialogDescription>
         </DialogHeader>
         {(trucks.length > 1 || collecting.length > 0) && (
@@ -312,9 +327,9 @@ export function PlanDialog({
             </div>
           </fieldset>
         )}
-        {error && (
+        {(refused ?? error) && (
           <p role="alert" className="text-destructive text-sm">
-            {error}
+            {[refused, error].filter(Boolean).join(". ")}
           </p>
         )}
         {!result && !error && <p className="text-muted-foreground text-sm">Planning…</p>}
@@ -338,7 +353,7 @@ export function PlanDialog({
                 </p>
                 <p className="text-muted-foreground tabular text-xs">
                   {t.departAt}–{t.backAt} · about {qty(t.totalKm)} km · {t.spots} spots ·{" "}
-                  {qty(t.weightLb)} lb
+                  {weightText(t.weightLb, t.weightEstimated)} · {t.driverName ?? "no driver yet"}
                 </p>
                 <ol className="mt-2 list-decimal space-y-0.5 pl-5">
                   {t.despatchNos.map((no) => (
@@ -349,13 +364,53 @@ export function PlanDialog({
                 </ol>
               </section>
             ))}
+            {result.replaced.length > 0 && (
+              <section
+                aria-label="Trips replaced"
+                className="bg-warning-soft text-warning-ink rounded-lg px-3.5 py-3 text-sm"
+              >
+                <p className="font-medium">
+                  Using this plan deletes {result.replaced.length} planned trip
+                  {result.replaced.length === 1 ? "" : "s"}
+                </p>
+                <ul className="mt-1 space-y-1">
+                  {result.replaced.map((t) => {
+                    const off = t.despatchNos.filter((no) =>
+                      result.notPlanned.some((n) => n.despatchNo === no),
+                    );
+                    return (
+                      <li key={t.tripNo}>
+                        {[
+                          tripLabel(t.tripNo),
+                          t.truckName,
+                          t.driverName ?? "no driver",
+                          ...(t.departAt ? [`leaves ${t.departAt}`] : []),
+                          `${t.despatchNos.length} BOL${t.despatchNos.length === 1 ? "" : "s"}`,
+                        ].join(" · ")}
+                        {t.notes && <span className="block text-xs">Notes: {t.notes}</span>}
+                        {off.length > 0 && (
+                          <span className="block text-xs">
+                            Comes off and waits for a trip:{" "}
+                            {off.map((no) => `${nameOf(no)} · ${no}`).join(", ")}
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="mt-1 text-xs">
+                  Their BOLs go on the trips above. Drivers, leaving times and notes set on them are
+                  lost: the new trips start with each truck's usual driver.
+                </p>
+              </section>
+            )}
             {result.kept.length > 0 && (
               <p className="text-muted-foreground text-sm">
                 {result.kept.map(tripLabel).join(", ")}{" "}
                 {result.kept.length === 1
-                  ? "has a collection stop, so it stays"
-                  : "have collection stops, so they stay"}{" "}
-                as planned; its truck takes the next trip when it is back.
+                  ? "has order lines or a pick-up on it, so it stays as planned"
+                  : "have order lines or a pick-up on them, so they stay as planned"}
+                . A truck takes its next trip when it is back.
               </p>
             )}
             {result.notPlanned.length > 0 && (

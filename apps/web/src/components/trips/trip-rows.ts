@@ -1,4 +1,5 @@
 import type { Trip, TripPickup } from "@rl-one/domain";
+import { qty } from "@/lib/format";
 
 /**
  * A trip's stops in driving order. React-free, so the trip PDFs (components/trips/pdf/) take
@@ -9,6 +10,10 @@ import type { Trip, TripPickup } from "@rl-one/domain";
 export type TripRow =
   | { readonly kind: "stop"; readonly stop: Trip["stops"][number] }
   | { readonly kind: "pickup"; readonly pickup: TripPickup };
+
+/** "1,840 lb", or "1,840 lb (estimated)" when no scale or shipper gave it. */
+export const weightText = (weightLb: number, estimated: boolean) =>
+  `${qty(weightLb)} lb${estimated ? " (estimated)" : ""}`;
 
 /** The trip's delivery and collection stops in driving order. */
 export const tripRows = (trip: Trip): ReadonlyArray<TripRow> => {

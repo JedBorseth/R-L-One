@@ -23,7 +23,9 @@ Delivery and invoicing → Trucks and drivers → **Trips** → **Plan the day**
    collecting.
 3. Read the plan: each trip's truck and its stops in order. **Not planned** lists stops left
    out and why.
-4. Click **Use this plan**. RL One says "Planned … trips".
+4. Read **Using this plan deletes … planned trips**, when it shows: each trip that goes, with the
+   driver, leaving time and notes set on it, and any BOL that comes off and waits for a trip.
+5. Click **Use this plan**. RL One says "Planned … trips".
 
 ## How it plans
 
@@ -36,9 +38,15 @@ Delivery and invoicing → Trucks and drivers → **Trips** → **Plan the day**
 
 ## Good to know
 
-- Using it **replaces the day's planned trips**. Trips already Out or Done stay, and so do
-  planned trips with a collection stop (the dialog lists them); their truck is planned again
-  after it is back.
+- Using it **replaces the day's planned trips that hold only BOLs**. Drivers, leaving times and
+  notes set on them are lost: the new trips start with each truck's usual driver.
+- Trips already Out or Done stay. So do planned trips with order lines planned on them, a
+  collection stop or a quick stop (the dialog lists them); their truck is planned again after it
+  is back.
+- "The day's trips have changed since this plan was made": someone changed a trip while you had
+  the plan open. The dialog shows the new plan; read it, then use it.
+- Weights marked (estimated) are worked out from the board, not from a scale
+  ([the load check](trips-day-board.md)).
 - Stops not on the map, or bigger than every truck, are left out.
 - "Nothing to plan for this day" means no BOLs are waiting.
 - Check and adjust the result by hand ([build a trip](build-a-trip.md)) before sending trips

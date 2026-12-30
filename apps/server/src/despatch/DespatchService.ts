@@ -34,6 +34,7 @@ import { containsPattern, customerMatches } from "../customers/sqlHelpers.ts";
 import { bindCreditOverrides, claimCreditOverride } from "../finance/CreditOverrides.ts";
 import { FreightService } from "../freight/FreightService.ts";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
+import { pieceMeasures } from "../production/pieceMeasures.ts";
 import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
 import { hasSchedule, outstandingDeliveries, shipmentDueOn } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
@@ -438,6 +439,7 @@ export class DespatchService extends Context.Service<
                         THEN ceil(coalesce(d.quantity, 0) / v.pallet_qty)::int
                    END AS "palletsRequired",
                    v.pallet_type_code AS "palletTypeCode",
+                   pm.weight_lb::float8 AS "unitWeightLb", pm.pallet_qty AS "piecesPerPallet",
                    ${sql.literal(VALUE_TO_SHIP("coalesce(d.quantity, 0)", "sol"))}::float8
                      AS "outstandingValue",
                    (SELECT count(*) FROM sales_order_notes n
@@ -457,6 +459,7 @@ export class DespatchService extends Context.Service<
             LEFT JOIN spec_versions v ON v.id = p.spec_version_id
             LEFT JOIN delivery_addresses da ON da.id = so.delivery_address_id
             LEFT JOIN works_orders wo ON wo.sales_order_line_id = sol.id
+            LEFT JOIN LATERAL (${sql.literal(pieceMeasures("sol.part_id"))}) pm ON true
             LEFT JOIN LATERAL (${sql.literal(outstandingDeliveries("sol"))}) d ON true
             WHERE ${sql.and(filters)}
           ) l

@@ -75,6 +75,7 @@ const columns: ReadonlyArray<Column<Trip>> = [
     cell: (t) => (
       <span className={cn(t.weightLb > t.maxWeightLb && "text-destructive font-medium")}>
         {qty(t.weightLb)}
+        {t.weightEstimated && <span className="text-muted-foreground"> est.</span>}
       </span>
     ),
   },

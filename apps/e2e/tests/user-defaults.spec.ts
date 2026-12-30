@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE, signIn } from "./auth.ts";
-import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { millBoard, newJob, rpc, testCode } from "./print-helpers.ts";
 
 /**
  * Screens that start from what is set up elsewhere: a user's default stock location (Setup ›
@@ -101,4 +101,36 @@ test("says what a BOL's empty pallets weigh beside its gross weight", async ({ p
   await expect(dialog.getByText(`4 ${palletType} pallets weigh 176 lb empty.`)).toBeVisible();
   // The gross weight stays what was typed.
   await expect(dialog.getByLabel("Gross weight (lb)", { exact: true })).toHaveValue("");
+});
+
+test("starts a BOL's gross weight from the board's weight until one is typed", async ({ page }) => {
+  // 376 x 1022 sixteenths of board at 125 lb per 1,000 ft2: 1.303 lb a box.
+  const job = await newJob(page.request, {
+    supplierMaterialId: await millBoard(page.request, { lbsPerMsf: 125 }),
+  });
+  await rpc(page.request, "bookToStock", { woNo: job.woNo, quantity: 1000 });
+  const [line] = await rpc<ReadonlyArray<{ orderNo: number; lineNo: number }>>(
+    page.request,
+    "listDespatchableLines",
+    { customerCode: job.code },
+  );
+  if (!line) throw new Error("the job's order line is not ready to ship");
+  const ref = `${line.orderNo}/${line.lineNo}`;
+
+  await page.goto("/despatch");
+  await page.getByPlaceholder("Search lines…").fill(job.code);
+  await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Create shipment…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Create BOL" });
+  const gross = dialog.getByLabel("Gross weight (lb)", { exact: true });
+
+  await expect(gross).toHaveValue("1303");
+  await expect(dialog.getByText("Estimated from the board.")).toBeVisible();
+  // It follows the quantity, and stops once a weight is typed.
+  const quantity = dialog.getByLabel(`Quantity to ship for line ${ref}`);
+  await quantity.fill("500");
+  await expect(gross).toHaveValue("652");
+  await gross.fill("700");
+  await quantity.fill("1000");
+  await expect(gross).toHaveValue("700");
 });

@@ -56,12 +56,15 @@ const SQ_FT: ReadonlyMap<string, number> = new Map([
   ["SQM", 10.7639104],
 ]);
 
+/** Pounds in a kilogram: a pallet type's weight is kept in kg, a shipment's in lb. */
+export const LB_PER_KG = 2.20462262;
+
 /** Pounds in one of each weight unit: a short ton, a metric tonne. */
 const POUNDS: ReadonlyMap<string, number> = new Map([
   ["LB", 1],
   ["LBS", 1],
-  ["KG", 2.20462262],
-  ["KGS", 2.20462262],
+  ["KG", LB_PER_KG],
+  ["KGS", LB_PER_KG],
   ["TON", 2000],
   ["TNE", 2204.62262],
 ]);
