@@ -1,6 +1,5 @@
 import {
   type AiConversionInput,
-  type ApprovalStatus,
   breaksByQuantity,
   businessDate,
   type CreateQuoteInput,
@@ -28,7 +27,6 @@ import {
   QuoteSummary,
   type QuoteTooling,
   type QuoteTypeId,
-  type QuotingSettingsValue,
   type RequotePrices,
   type RequoteReason,
   type SaveQuoteInput,
@@ -65,6 +63,7 @@ import { containsPattern, containsSized, customerMatches } from "../customers/sq
 import { pageOf } from "../estimating/sqlSupport.ts";
 import { MAIL_FROM, Mailer, type MailResult } from "../mail/Mailer.ts";
 import { TaskNotices } from "../notifications/TaskNotices.ts";
+import { IMPORT_USER } from "../quote-import/importUser.ts";
 import type { OldQuoteShape } from "../quote-import/OldQuote.ts";
 import { customerIncreasesSince } from "../sales/lastOrder.ts";
 import {
@@ -79,66 +78,21 @@ import { ItemNumbers, References, Sequences } from "../shared/index.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { decodeJsonPriceHistory, lastPricedOf, priceHistoryJson } from "../specs/priceHistory.ts";
+import { ApprovalNotices } from "./ApprovalNotices.ts";
+import {
+  APPROVER_ABLE,
+  type ApprovalRules,
+  actsAsApprover,
+  isApprover,
+  needsApproval,
+  needsApprovalSql as needsApprovalUnder,
+  readApprovalRules,
+  rulesFrom,
+  SETTINGS_VALUE,
+  topTotalSql,
+} from "./approval.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
-import { QuotingSetupRepo, settingsFrom } from "./QuotingSetupRepo.ts";
-
-// ---------------------------------------------------------------------------------------
-// Approval rules (docs/quoting.md, "Approval")
-
-/** The approval settings as the rules read them: approvers lower-cased. */
-export interface ApprovalRules {
-  readonly required: "all" | "off";
-  readonly approvers: ReadonlyArray<string>;
-  readonly autoApproveUnder: number;
-}
-
-export const approvalRules = (settings: QuotingSettingsValue): ApprovalRules => ({
-  required: settings.approval.required,
-  approvers: settings.approval.approvers.map((e) => e.trim().toLowerCase()),
-  autoApproveUnder: settings.approval.autoApproveUnder,
-});
-
-export const isApprover = (rules: ApprovalRules, email: string | null | undefined) =>
-  !!email && rules.approvers.includes(email.trim().toLowerCase());
-
-/**
- * Whether the signed-in user acts as an approver: named in the quoting settings and holding
- * `quotes.approve` (docs/departures.md, "Fixed roles, not security groups"). A named
- * approver whose roles lack the permission is treated as anyone else.
- */
-export const actsAsApprover = (
-  rules: ApprovalRules,
-  user: { readonly email: string; readonly can: (permission: "quotes.approve") => boolean },
-) => isApprover(rules, user.email) && user.can("quotes.approve");
-
-/**
- * Whether a quote is subject to approval at all: approval is required for every quote, at
- * least one approver is named, whoever priced it (`pricedByEmail`) is not an approver, and its
- * largest break total is not under the auto-approve limit.
- */
-export const approvalApplies = (
-  rules: ApprovalRules,
-  pricedByEmail: string | null,
-  topTotal: number,
-) =>
-  rules.required === "all" &&
-  rules.approvers.length > 0 &&
-  !isApprover(rules, pricedByEmail) &&
-  !(rules.autoApproveUnder > 0 && topTotal > 0 && topTotal < rules.autoApproveUnder);
-
-/** Approval applies and has not been given, on a quote still going to the customer. */
-export const needsApproval = (
-  rules: ApprovalRules,
-  q: {
-    readonly status: QuoteStatus;
-    readonly approvalStatus: ApprovalStatus;
-    readonly pricedByEmail: string | null;
-    readonly topTotal: number;
-  },
-) =>
-  (q.status === "draft" || q.status === "sent") &&
-  q.approvalStatus !== "approved" &&
-  approvalApplies(rules, q.pricedByEmail, q.topTotal);
+import { QuotingSetupRepo } from "./QuotingSetupRepo.ts";
 
 // ---------------------------------------------------------------------------------------
 // Rows
@@ -174,9 +128,6 @@ const breaksJson = (quoteId: string) =>
   );
 /** A quote `q`'s breaks as a JSON column. */
 const BREAKS_JSON = breaksJson("q.id");
-
-/** The stored quoting settings (null without a row), for `settingsFrom`. */
-const SETTINGS_VALUE = "(SELECT value FROM quoting_settings WHERE id = 1)";
 
 const QuoteSummaryRowFields = {
   id: Schema.Int,
@@ -790,6 +741,22 @@ export interface OldQuoteInput {
   readonly shape: OldQuoteShape;
 }
 
+/** Why a quote left approval with no answer: the settings or its total changed. */
+const NOT_NEEDED = "It no longer needs approval";
+
+const DECISIONS = {
+  approved: "Approved",
+  changes: "Sent back for changes",
+  rejected: "Rejected",
+} as const;
+
+/** "Approved by ZZ Mike: good margin". */
+const answerText = (
+  what: string,
+  by: { readonly name: string; readonly email: string },
+  note: string,
+) => `${what} by ${by.name || by.email}${note ? `: ${note}` : ""}`;
+
 /** A quote locked for a write, with its stored breaks and the rules of the day. */
 export interface LockedQuote {
   readonly row: QuoteRow;
@@ -922,6 +889,11 @@ export class QuoteRepo extends Context.Service<
       decision: "approved" | "changes" | "rejected",
       note: string | undefined,
     ) => Effect.Effect<Quote, NotFound | InvalidState, CurrentUser>;
+    /**
+     * Takes every submitted quote that today's rules no longer send to an approver out of
+     * approval, and tells its people: the approval settings changed under it.
+     */
+    readonly releaseUnneeded: () => Effect.Effect<void, never, CurrentUser>;
     /** Marks a quote converted by AI as checked; kept in its history. */
     readonly markAiReviewed: (
       quoteNo: number,
@@ -957,6 +929,7 @@ export class QuoteRepo extends Context.Service<
       const itemNumbers = yield* ItemNumbers;
       const setup = yield* QuotingSetupRepo;
       const notices = yield* TaskNotices;
+      const approvals = yield* ApprovalNotices;
 
       const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         sql.withTransaction(effect).pipe(Effect.catchTag("SqlError", Effect.die));
@@ -965,9 +938,9 @@ export class QuoteRepo extends Context.Service<
       const summarySelect = sql.literal(QUOTE_SUMMARY_SELECT);
       const from = sql.literal(QUOTE_FROM);
 
-      const rulesNow = Effect.map(setup.settings(), approvalRules);
-      const TOP_TOTAL = sql`(SELECT coalesce(max(qb.total), 0) FROM quote_breaks qb
-                             WHERE qb.quote_id = q.id)`;
+      const rulesNow = readApprovalRules(sql);
+      const TOP_TOTAL = topTotalSql(sql);
+      const needsApprovalSql = (rules: ApprovalRules) => needsApprovalUnder(sql, rules);
 
       // -- Reading ----------------------------------------------------------------------
 
@@ -1050,6 +1023,7 @@ export class QuoteRepo extends Context.Service<
         const user = yield* CurrentUser;
         const [found] = yield* sql`
           SELECT ${select}, ${sql.literal(SETTINGS_VALUE)} AS "settingsValue",
+                 ${sql.literal(APPROVER_ABLE)} AS "approverAble",
                  ${sql.literal(BREAKS_JSON)} AS breaks,
                  ${sql.literal(
                    jsonRows(
@@ -1069,7 +1043,7 @@ export class QuoteRepo extends Context.Service<
         `.pipe(Effect.orDie);
         if (!found) return yield* new NotFound({ entity: "Quote", key: String(quoteNo) });
         const [row] = yield* decodeQuoteRows([found]).pipe(Effect.orDie);
-        const rules = approvalRules(yield* settingsFrom(found.settingsValue));
+        const rules = yield* rulesFrom(found);
         const breaks = yield* decodeJsonBreaks(found.breaks);
         const events = yield* decodeJsonEvents(found.events);
         const versions = yield* decodeJsonVersions(found.versions);
@@ -1120,19 +1094,6 @@ export class QuoteRepo extends Context.Service<
           lastPriced: yield* lastPricedOf(sql, priceHistory, row!.customerCode),
         }).pipe(Effect.orDie);
       });
-
-      /** `needsApproval` as a condition on `QUOTE_FROM`, under `rules`. */
-      const needsApprovalSql = (rules: ApprovalRules) =>
-        rules.required !== "all" || rules.approvers.length === 0
-          ? sql`false`
-          : sql`(q.status IN ('draft', 'sent') AND q.approval_status <> 'approved'
-                 AND NOT coalesce(lower(btrim(pu.email)) IN ${sql.in(rules.approvers)}, false)
-                 ${
-                   rules.autoApproveUnder > 0
-                     ? sql`AND NOT (${TOP_TOTAL} > 0
-                                    AND ${TOP_TOTAL} < ${rules.autoApproveUnder}::numeric)`
-                     : sql``
-                 })`;
 
       /**
        * The filter's conditions on `QUOTE_FROM`, and the exact-number match for ordering. With
@@ -1203,6 +1164,7 @@ export class QuoteRepo extends Context.Service<
         const order = sql`${number ? sql`${exact} DESC,` : sql``} q.id DESC`;
         const [found] = yield* sql`
           SELECT ${sql.literal(SETTINGS_VALUE)} AS "settingsValue",
+                 ${sql.literal(APPROVER_ABLE)} AS "approverAble",
                  coalesce((SELECT json_agg(x ORDER BY x.ord) FROM (
                    SELECT ${summarySelect}, ${sql.literal(BREAKS_JSON)} AS breaks,
                           row_number() OVER (ORDER BY ${order}) AS ord
@@ -1210,7 +1172,7 @@ export class QuoteRepo extends Context.Service<
                    ORDER BY ${order} LIMIT ${QUOTE_LIST_LIMIT}
                  ) x), '[]'::json) AS rows
         `.pipe(Effect.orDie);
-        const rules = approvalRules(yield* settingsFrom(found!.settingsValue));
+        const rules = yield* rulesFrom(found!);
         if (filter.awaitingMyApproval && !actsAsApprover(rules, user)) return [];
         const rows = yield* decodeJsonListRows(found!.rows);
         const out: Array<QuoteSummary> = [];
@@ -1316,13 +1278,14 @@ export class QuoteRepo extends Context.Service<
             ORDER BY ${paging.orderBy} LIMIT ${paging.limit}
           )
           SELECT ${sql.literal(SETTINGS_VALUE)} AS "settingsValue",
+                 ${sql.literal(APPROVER_ABLE)} AS "approverAble",
                  coalesce((SELECT json_agg(x ORDER BY x.ord) FROM (
                    SELECT ${summarySelect}, ${sql.literal(BREAKS_JSON)} AS breaks,
                           ask.exact, ask.needs, row_number() OVER (ORDER BY ${paging.orderBy}) AS ord
                    FROM ${source} WHERE q.id IN (SELECT id FROM listed)
                  ) x), '[]'::json) AS rows
         `.pipe(Effect.orDie);
-        const today = approvalRules(yield* settingsFrom(found!.settingsValue));
+        const today = yield* rulesFrom(found!);
         const { rows, next } = paging.page(yield* decodeJsonPageRows(found!.rows));
         const out: Array<QuoteSummary> = [];
         for (const row of rows) {
@@ -1862,6 +1825,53 @@ export class QuoteRepo extends Context.Service<
             )
           : Effect.void;
 
+      /**
+       * An old quote the import made belongs to nobody, until someone changes, checks or submits
+       * it: from then on it is theirs, as if they had started it (whose prices approval goes by,
+       * their Mine list, its follow-ups). Its "created" event still says where it came from.
+       */
+      const claim = Effect.fn("QuoteRepo.claim")(function* (locked: LockedQuote) {
+        const user = yield* CurrentUser;
+        const { row } = locked;
+        if (row.createdBy !== IMPORT_USER.id || user.id === IMPORT_USER.id) return locked;
+        yield* sql`UPDATE quotes SET created_by = ${user.id} WHERE id = ${row.id}`.pipe(
+          Effect.orDie,
+        );
+        const mine: QuoteRow = {
+          ...row,
+          createdBy: user.id,
+          createdByName: user.name,
+          createdByEmail: user.email,
+          ...(row.pricedBy === IMPORT_USER.id
+            ? { pricedBy: user.id, pricedByEmail: user.email }
+            : {}),
+        };
+        return {
+          ...locked,
+          row: mine,
+          needsApproval: needsApproval(locked.rules, {
+            ...mine,
+            topTotal: topTotalOf(locked.breaks),
+          }),
+        } satisfies LockedQuote;
+      });
+
+      /** Who submitted the quote for approval last. */
+      const submitterOf = (quoteId: number) =>
+        sql<{ createdBy: string | null }>`
+          SELECT created_by AS "createdBy" FROM quote_events
+          WHERE quote_id = ${quoteId} AND action = 'submitted' ORDER BY id DESC LIMIT 1
+        `.pipe(
+          Effect.map((rows) => rows[0]?.createdBy ?? null),
+          Effect.orDie,
+        );
+
+      /** Tells the quote's author, whoever priced it and whoever submitted it what became of it. */
+      const tellOwners = (row: QuoteRow, what: string) =>
+        Effect.flatMap(submitterOf(row.id), (submitter) =>
+          approvals.answered(row, [row.createdBy, row.pricedBy, submitter], what),
+        );
+
       const context = Effect.fn("QuoteRepo.context")(function* (quote?: SavedRates) {
         const { ctx } = yield* setup.context();
         return quote === undefined ? ctx : withQuoteRates(ctx, savedRatesOf(quote));
@@ -1952,7 +1962,7 @@ export class QuoteRepo extends Context.Service<
         yield* transaction(
           Effect.gen(function* () {
             const user = yield* CurrentUser;
-            const locked = yield* lock(input.quoteNo);
+            const locked = yield* claim(yield* lock(input.quoteNo));
             const { row } = locked;
             // A quote that went out is kept as sent (rl-erp round 26): only the internal notes
             // and the requirements page change; anything else is a requote.
@@ -2070,7 +2080,10 @@ export class QuoteRepo extends Context.Service<
                 locked.breaks,
                 savedRatesOf(row),
               ) !== priceSignature(priced.inputs, overrides, priced.breaks, rates);
-            const reprices = changed && !isApprover(locked.rules, user.email);
+            const reprices =
+              changed &&
+              !isApprover(locked.rules, user.email) &&
+              !actsAsApprover(locked.rules, user);
             if (reprices) patch.priced_by = user.id;
             if (
               row.approvalStatus === "approved" &&
@@ -2081,11 +2094,26 @@ export class QuoteRepo extends Context.Service<
               patch.approval_status = "none";
               yield* event(row.id, "edited_after_approval", "Changed after approval");
             }
+            // An approver's change can take it under the auto-approve limit while it waits.
+            if (
+              row.approvalStatus === "submitted" &&
+              !needsApproval(locked.rules, {
+                ...row,
+                pricedByEmail: reprices ? user.email : row.pricedByEmail,
+                topTotal: topTotalOf(priced.breaks),
+              })
+            ) {
+              patch.approval_status = "none";
+              yield* event(row.id, "withdrawn", NOT_NEEDED);
+            }
             // A blank size set by hand (the score editor's Change sheet size) is in History.
             const sheetSize =
               input.inputs === undefined ? null : blankOverrideChange(row.inputs, input.inputs);
             if (sheetSize !== null) yield* event(row.id, "sheet_size", sheetSize);
             yield* touch(row.id, patch);
+            if (row.approvalStatus === "submitted" && patch.approval_status === "none") {
+              yield* tellOwners(row, NOT_NEEDED);
+            }
           }),
         );
         return yield* get(input.quoteNo);
@@ -2655,7 +2683,7 @@ export class QuoteRepo extends Context.Service<
       ) {
         yield* transaction(
           Effect.gen(function* () {
-            const locked = yield* lock(quoteNo);
+            const locked = yield* claim(yield* lock(quoteNo));
             const { row } = locked;
             const key = quoteKey(row);
             const refuse = (message: string) =>
@@ -2680,13 +2708,15 @@ export class QuoteRepo extends Context.Service<
             }
             yield* refuseUnchecked(row, "submitted for approval");
             yield* touch(row.id, { approval_status: "submitted" });
-            yield* event(row.id, "submitted", note?.trim() ?? "");
+            const said = note?.trim() ?? "";
+            yield* event(row.id, "submitted", said);
+            yield* approvals.submitted(row, locked.rules, said);
           }),
         );
         return yield* get(quoteNo);
       });
 
-      /** The author, whoever priced it or an approver takes a submitted quote out of approval. */
+      /** Whoever wrote, priced or submitted it, or an approver, takes a quote out of approval. */
       const withdraw = Effect.fn("QuoteRepo.withdraw")(function* (
         quoteNo: number,
         note: string | undefined,
@@ -2708,14 +2738,17 @@ export class QuoteRepo extends Context.Service<
             if (
               row.createdBy !== user.id &&
               row.pricedBy !== user.id &&
-              !actsAsApprover(locked.rules, user)
+              !actsAsApprover(locked.rules, user) &&
+              (yield* submitterOf(row.id)) !== user.id
             ) {
               return yield* refuse(
-                "Only its author, whoever last changed its prices or an approver can withdraw the quote",
+                "Only its author, whoever submitted it or last changed its prices, or an approver can withdraw the quote",
               );
             }
+            const said = note?.trim() ?? "";
             yield* touch(row.id, { approval_status: "none" });
-            yield* event(row.id, "withdrawn", note?.trim() ?? "");
+            yield* event(row.id, "withdrawn", said);
+            yield* tellOwners(row, answerText("Withdrawn from approval", user, said));
           }),
         );
         return yield* get(quoteNo);
@@ -2760,16 +2793,37 @@ export class QuoteRepo extends Context.Service<
             }
             yield* touch(row.id, { approval_status: decision });
             yield* event(row.id, decision, comment);
+            yield* tellOwners(row, answerText(DECISIONS[decision], user, comment));
           }),
         );
         return yield* get(quoteNo);
+      });
+
+      const releaseUnneeded = Effect.fn("QuoteRepo.releaseUnneeded")(function* () {
+        yield* transaction(
+          Effect.gen(function* () {
+            const rules = yield* rulesNow;
+            const rows = yield* sql`
+              SELECT ${select} FROM ${from}
+              WHERE q.approval_status = 'submitted' AND q.status IN ('draft', 'sent')
+                AND NOT ${needsApprovalSql(rules)}
+              ORDER BY q.id
+              FOR UPDATE OF q
+            `.pipe(Effect.flatMap(decodeQuoteRows), Effect.orDie);
+            for (const row of rows) {
+              yield* touch(row.id, { approval_status: "none" });
+              yield* event(row.id, "withdrawn", NOT_NEEDED);
+              yield* tellOwners(row, NOT_NEEDED);
+            }
+          }),
+        );
       });
 
       const markAiReviewed = Effect.fn("QuoteRepo.markAiReviewed")(function* (quoteNo: number) {
         yield* transaction(
           Effect.gen(function* () {
             const user = yield* CurrentUser;
-            const { row } = yield* lock(quoteNo);
+            const { row } = yield* claim(yield* lock(quoteNo));
             const refuse = (message: string) =>
               Effect.fail(new InvalidState({ entity: "Quote", key: quoteKey(row), message }));
             if (row.aiSourceFile === null) {
@@ -2833,11 +2887,12 @@ export class QuoteRepo extends Context.Service<
         submit,
         withdraw,
         decide,
+        releaseUnneeded,
         markAiReviewed,
         lock,
         recordConverted,
         context,
       });
     }),
-  ).pipe(Layer.provide(TaskNotices.layer));
+  ).pipe(Layer.provide([TaskNotices.layer, ApprovalNotices.layer]));
 }

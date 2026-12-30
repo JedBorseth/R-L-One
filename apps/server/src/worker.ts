@@ -17,6 +17,7 @@ import { TaskNotices } from "./notifications/TaskNotices.ts";
 import { QuickBooksApp, quickBooksAppFromConfig } from "./quickbooks/QuickBooksApp.ts";
 import { QuickBooksRepo } from "./quickbooks/QuickBooksRepo.ts";
 import { isQuickBooksRoute, quickBooksRoutes } from "./quickbooks/routes.ts";
+import { ApprovalNotices } from "./quoting/ApprovalNotices.ts";
 import { FxRateRepo } from "./quoting/FxRateRepo.ts";
 import { serializationFor } from "./RpcWire.ts";
 import { Analytics, analyticsFromConfig } from "./shared/Analytics.ts";
@@ -36,13 +37,13 @@ const FX_REFRESH_CRON = "15 22 * * *";
 const QUICKBOOKS_KEEP_ALIVE_CRON = "40 10 * * *";
 
 /**
- * When everyone is reminded of the CRM follow-ups that have fallen due (UTC): working days at
- * 15:00, 7am in Vancouver in winter and 8am in summer. Monday's run also brings the weekend's.
+ * When everyone is reminded of the CRM follow-ups that have fallen due, and approvers of the
+ * quotes waiting for them (UTC): working days at 15:00, 7am in Vancouver in winter and 8am in summer. Monday's run also brings the weekend's.
  *
  * The days are named because numbers cannot be right everywhere: Cloudflare counts 1 as Sunday,
  * while the parser behind `alchemy dev` (Effect's `Cron`) counts 1 as Monday.
  */
-const FOLLOW_UP_REMINDERS_CRON = "0 15 * * MON-FRI";
+const MORNING_REMINDERS_CRON = "0 15 * * MON-FRI";
 
 /**
  * The backend: an Effect RPC server on a Cloudflare Worker, talking to
@@ -52,7 +53,7 @@ const FOLLOW_UP_REMINDERS_CRON = "0 15 * * MON-FRI";
  * `attachments/routes.ts`) and answers Intuit's QuickBooks callback
  * (`quickbooks/routes.ts`). Cron Triggers fetch the Bank of Canada's USD/CAD rate each day
  * (`FX_REFRESH_CRON`), renew the QuickBooks connection (`QUICKBOOKS_KEEP_ALIVE_CRON`) and
- * remind staff of their follow-ups each working morning (`FOLLOW_UP_REMINDERS_CRON`). Email
+ * remind staff of their follow-ups and waiting approvals each working morning (`MORNING_REMINDERS_CRON`). Email
  * goes out from orders@rlpackaging.ca through Microsoft Graph (`mail/Mailer.ts`).
  */
 export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
@@ -93,6 +94,7 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
         FxRateRepo.layerLive,
         QuickBooksRepo.layerLive,
         TaskNotices.layer,
+        ApprovalNotices.layer,
         Layer.succeed(QuickBooksApp, quickBooksApp),
         Layer.succeed(Mailer, mailer),
       ).pipe(Layer.provide(SqlLive)),
@@ -127,17 +129,24 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
       ),
     );
 
-    // The morning follow-up reminders (docs/notifications.md, "Follow-ups"). Each due date is
-    // reminded once, so a retried run sends nothing twice; a failure waits for the next day.
-    yield* Cloudflare.Workers.cron(FOLLOW_UP_REMINDERS_CRON, () =>
+    // The morning reminders (docs/notifications.md, "Follow-ups" and "Quote approvals"). A
+    // follow-up's due date is reminded once and a waiting quote once a day, so a retried run
+    // sends nothing twice. One failing doesn't stop the other; it waits for the next day.
+    yield* Cloudflare.Workers.cron(MORNING_REMINDERS_CRON, () =>
       Effect.gen(function* () {
-        const notices = yield* TaskNotices;
-        const { reminded } = yield* notices.remindDue();
-        yield* Effect.logInfo(`Follow-up reminders sent: ${reminded}`);
-      }).pipe(
-        Effect.catchCause((cause) => Effect.logError("Follow-up reminders failed", cause)),
-        Effect.provideContext(services),
-      ),
+        const followUps = yield* TaskNotices;
+        yield* followUps.remindDue().pipe(
+          Effect.flatMap(({ reminded }) => Effect.logInfo(`Follow-up reminders sent: ${reminded}`)),
+          Effect.catchCause((cause) => Effect.logError("Follow-up reminders failed", cause)),
+        );
+        const approvals = yield* ApprovalNotices;
+        yield* approvals.remindWaiting.pipe(
+          Effect.flatMap(({ reminded }) =>
+            Effect.logInfo(`Quote approval reminders sent: ${reminded}`),
+          ),
+          Effect.catchCause((cause) => Effect.logError("Quote approval reminders failed", cause)),
+        );
+      }).pipe(Effect.provideContext(services)),
     );
 
     // The RPC server itself stays per request: it forks into the request's

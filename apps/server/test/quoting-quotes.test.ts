@@ -289,13 +289,20 @@ const as =
 const Users = Layer.effectDiscard(
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    for (const u of [testUser, rep, approver]) {
+    for (const u of [testUser, rep, approver, salesApprover, estimatingApprover]) {
       yield* sql`
         INSERT INTO auth_user (id, name, email, email_verified)
         VALUES (${u.id}, ${u.name}, ${u.email}, true)
         ON CONFLICT DO NOTHING
       `;
     }
+    // The approvers' roles are read from the database too: whether anyone named can approve.
+    yield* sql`
+      INSERT INTO staff_roles (user_id, role)
+      VALUES (${approver.id}, 'admin'), (${salesApprover.id}, 'sales'),
+             (${estimatingApprover.id}, 'estimating')
+      ON CONFLICT DO NOTHING
+    `;
   }),
 );
 

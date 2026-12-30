@@ -474,13 +474,34 @@ changes its customer, inputs or prices (`quotes.priced_by`; blank for the author
 quote made before the column). A change by someone named as an approver at the time leaves it
 as it was: an approver who edits a rep's quote still approves it. Until it is approved it
 cannot be marked sent or won, printed for the customer, or converted. The author submits it
-(with a note); an approver approves, sends it back with comments, or rejects it. While
-submitted, only an approver can edit it. Editing an approved quote's inputs or prices as a
+(with a note); an approver approves, sends it back with comments, or rejects it. Whoever wrote,
+priced or submitted it can withdraw it. While submitted, only an approver can edit it. Editing an approved quote's inputs or prices as a
 non-approver puts it back to `none` (event `edited_after_approval`). Approvers see each break's
 margin and a warning under `minMarginPct`. With no approvers named, nothing needs approval. An
 approver is someone named in the settings **who also holds `quotes.approve`** (docs/auth.md): a
 named user whose roles lack it can neither decide, edit or withdraw a submitted quote nor see
-the "awaiting my approval" queue. (They still need no approval for their own quotes.)
+the "awaiting my approval" queue. (They still need no approval for their own quotes.) The
+settings warn beside each named approver who can't approve (`StaffDirectoryEntry.approvesQuotes`).
+
+- **Nobody is left waiting for someone who can't answer.** When none of the named approvers can
+  approve (their roles, a disabled account, never signed in), anyone holding `quotes.approve`
+  may, and they are the ones told (`ApprovalRules.anyoneMayApprove`). As soon as one named
+  approver can, it is the named ones only again.
+- **A submitted quote that stops needing approval leaves it.** Saving the approval settings
+  takes such quotes back to `none` (event `withdrawn`, "It no longer needs approval") and tells
+  their people (`releaseUnneeded`); so does an approver's edit that brings one under the
+  auto-approve limit. A quote waiting for an approver who is replaced waits for the new one.
+- **Who is told, and when** (bell and push): the approvers as it is submitted and each working
+  morning while it waits, the author at each answer
+  ([notifications.md](notifications.md#quote-approvals)). The submit dialog names who it goes to.
+- **An imported quote belongs to whoever first works on it.** The old quotes the import made
+  ([quote-import.md](quote-import.md)) start as the import account's. The first person to save
+  one, mark it checked or submit it becomes its author (`QuoteRepo.claim`): approval goes by
+  them, it is on their Mine tab, and its follow-ups are theirs. Its `created` event keeps the
+  import. Migration `20270210033243_quote_approval_notices.sql` did the same for those already
+  priced, submitted or checked.
+
+The rules are in `apps/server/src/quoting/approval.ts`.
 
 **Sending and requoting** (rl-erp round 26). The send dialog offers two ways. **Email from
 orders@** emails the quote text (editable), with the customer's copy PDF attached, from

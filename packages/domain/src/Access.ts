@@ -32,6 +32,8 @@ export class StaffMember extends Schema.Class<StaffMember>("StaffMember")({
 export class StaffDirectoryEntry extends Schema.Class<StaffDirectoryEntry>("StaffDirectoryEntry")({
   email: Schema.String,
   name: Schema.String,
+  /** Whether their roles let them approve quotes (`quotes.approve`), once named an approver. */
+  approvesQuotes: Schema.Boolean,
 }) {}
 
 /** Someone who has not signed in yet, and the roles they get when they do. */

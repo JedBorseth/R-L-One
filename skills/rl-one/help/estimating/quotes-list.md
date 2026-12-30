@@ -34,7 +34,7 @@ away.
 | Tab | Shows |
 | --- | --- |
 | All | Every quote, old ones read by an AI included. |
-| Mine | Quotes you started. |
+| Mine | Quotes you started, and old ones the import brought in that you were the first to work on. |
 | Needs my approval | Quotes submitted to you as an approver. |
 | AI, not checked | Old quotes an AI read from the Excel files that nobody has checked ([how](check-an-ai-conversion.md)). Only appears while there are some. |
 | Drafts, Sent, Won, Lost | By status. Drafts leaves out the AI ones not checked. |

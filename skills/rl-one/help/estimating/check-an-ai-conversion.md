@@ -45,7 +45,8 @@ Marking checked needs `estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
    the original files.
 
 The banner turns into one quiet line: "Converted by AI from … on …; checked by … on …". The
-record's history records who checked it.
+record's history records who checked it. An old quote nobody had worked on is yours from then on:
+it is on your **Mine** tab and its follow-ups come to you.
 
 ## Good to know
 

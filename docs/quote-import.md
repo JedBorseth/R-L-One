@@ -147,7 +147,8 @@ file: 1,201 get their whole folder (3,927 files, 800 MB) and one, loose in its c
   product line, with the letter's notes as the notes for the customer, and the die and print
   plate references where the quote type has them, else in the internal notes. A customer without
   item letters gets the quote's, when nobody else has them; changing a customer's letters later
-  leaves these numbers alone.
+  leaves these numbers alone. The import account is its author until someone saves it, marks it
+checked or submits it: then it is theirs ([quoting.md](quoting.md), "Approval").
 - **The quote type** comes from the style, which is the docket's style number or its words (RSC
   201, HSC 200, FOL 203, 5PW 409, sleeve 503, pad 901, partition 933, die cut 101):
   `apps/server/src/quote-import/OldQuote.ts`. Slotted box, pad, flat die cut, five panel wrap,

@@ -152,7 +152,7 @@ Never whoever did it, never a disabled account, and never anyone who can't open 
 Each person sets what they are told about, for themselves: **Notification settings**, from the
 gear on the bell, their name at the bottom of the sidebar, or ⌘K. One row for each kind of
 notification (mentions, replies, comments on records you watch, changes to records you watch,
-follow-ups given, follow-ups due, problems on the shop floor), each with two switches: the **bell**, and **push** to their
+follow-ups given, follow-ups due, problems on the shop floor, quote approvals), each with two switches: the **bell**, and **push** to their
 devices, which needs the bell on. Everything starts on. Mentions always reach the bell and only
 their push turns off, so nobody misses being asked something directly.
 
@@ -197,6 +197,27 @@ with the kind, whether the machine is stopped, the operator, the board's supplie
 die's or plate's number, whether there is a photo, and the note. It opens the problem on Shop
 floor problems, ready to answer. With nobody set for a kind, the managers are told. Someone who
 can't open jobs isn't. **Problems on the shop floor** is its own row in the settings.
+
+## Quote approvals
+
+Approving a quote ([quoting.md](quoting.md), "Approval") passes between people who don't watch it,
+so each is told when it is their turn:
+
+- **Submitted.** Every approver who can approve hears of it ("Approval of Quote ZZ1001 · ZZ Boxes
+  Ltd", "Luke submitted it for your approval: …"). While none of the named approvers can, everyone
+  who may approve quotes does.
+- **Answered.** Whoever wrote it, priced it and submitted it hear that it was approved, sent back,
+  rejected or withdrawn, by whom, with the comment; or that it no longer needs approval.
+- **Still waiting.** On the same morning run as the follow-ups, each approver is reminded of the
+  quotes submitted before that day that still wait: one notification for them all ("3 quotes",
+  opening Quotes → Needs my approval), which replaces an unread one from the day before. A run
+  repeated the same day sends nothing.
+
+Never whoever did it, never a disabled account. **Quote approvals** is its own row in the
+settings. Someone who also watches the quote hears each step once. When a quote's approval moves
+on, or it is deleted, the unread notices about the step before go (trigger
+`quote_approval_notices_follow`), so nobody opens one a colleague has answered.
+`apps/server/src/quoting/ApprovalNotices.ts`.
 
 ## The bell
 
@@ -265,9 +286,10 @@ The service worker caches nothing: RL One always needs the network.
 | Watching, and telling watchers of changes | `apps/server/src/watching/`; `packages/domain/src/Watch.ts` |
 | Each person's settings | `apps/server/src/notifications/SettingsRepo.ts` |
 | Follow-ups given and due | `apps/server/src/notifications/TaskNotices.ts`; the morning run is a Cron Trigger in `apps/server/src/worker.ts` |
-| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270114600000_watching_and_notification_settings.sql`, `20270116400000_order_following.sql` |
+| Quote approvals | `apps/server/src/quoting/ApprovalNotices.ts`, on the same morning run |
+| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270114600000_watching_and_notification_settings.sql`, `20270116400000_order_following.sql`, `20270210033243_quote_approval_notices.sql` |
 | Comment thread, mention box, buttons | `apps/web/src/components/comments/` |
 | Watch button, stars on lists, settings | `apps/web/src/components/watching/`, `components/app/notification-settings.tsx` |
 | Bell, PWA start-up | `apps/web/src/components/app/notification-bell.tsx`, `use-pwa.ts` |
 | Browser push | `apps/web/src/lib/push.ts`, `apps/web/public/sw.js` |
-| Tests | `apps/server/test/notifications.test.ts`, `follow-up-reminders.test.ts`, `watching.test.ts`, `order-following.test.ts`, `apps/e2e/tests/comments.spec.ts`, `watching.spec.ts`, `order-following.spec.ts` |
+| Tests | `apps/server/test/notifications.test.ts`, `follow-up-reminders.test.ts`, `watching.test.ts`, `order-following.test.ts`, `quote-approvals.test.ts`, `apps/e2e/tests/comments.spec.ts`, `watching.spec.ts`, `order-following.spec.ts` |

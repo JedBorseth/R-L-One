@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
+  BadgeCheckIcon,
   BellIcon,
   BellRingIcon,
   CalendarClockIcon,
@@ -58,6 +59,8 @@ const headline = (n: Notification) => {
       return { who: "Follow-up due", what: "on", where: n.recordLabel };
     case "problem":
       return { who: "Problem reported", what: "on", where: n.recordLabel };
+    case "approval":
+      return { who: "Approval", what: "of", where: n.recordLabel };
   }
 };
 
@@ -152,9 +155,9 @@ export function NotificationBell() {
               <p className="text-foreground font-medium">You're all caught up</p>
               <p className="text-xs">
                 When someone mentions you in a comment, replies where you've commented, changes a
-                record you watch or gives you a follow-up, and when your follow-ups are due, it
-                shows here. Read notifications clear after {READ_NOTIFICATION_DAYS} days; the
-                comments stay on their records.
+                record you watch, gives you a follow-up or submits a quote for your approval, and
+                when your follow-ups are due, it shows here. Read notifications clear after{" "}
+                {READ_NOTIFICATION_DAYS} days; the comments stay on their records.
               </p>
             </div>
           ) : (
@@ -179,6 +182,8 @@ export function NotificationBell() {
                           <CalendarClockIcon className="size-3.5" />
                         ) : n.kind === "problem" ? (
                           <TriangleAlertIcon className="size-3.5" />
+                        ) : n.kind === "approval" ? (
+                          <BadgeCheckIcon className="size-3.5" />
                         ) : (
                           initials(who)
                         )}

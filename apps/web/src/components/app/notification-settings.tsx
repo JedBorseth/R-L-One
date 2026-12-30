@@ -63,6 +63,10 @@ const KINDS: { readonly [Kind in NotificationKind]: { label: string; hint: strin
     label: "Problems on the shop floor",
     hint: "A tablet reports a problem of a kind you are set to hear about.",
   },
+  approval: {
+    label: "Quote approvals",
+    hint: "A quote waits for your approval (and again each working morning until it's answered); yours is approved, sent back or rejected.",
+  },
 };
 
 /**

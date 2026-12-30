@@ -93,6 +93,18 @@ test("a rate table's help text is valid markup", async ({ page }) => {
   await expect(page.locator("p p")).toHaveCount(0);
 });
 
+test("warns that a named approver can't approve", async ({ page }) => {
+  await openRates(page);
+  // Typed but never saved, so nobody else's quotes are affected.
+  const email = "zz-never-signed-in@rlpackaging.ca";
+  await page.getByRole("combobox", { name: "Approver email" }).fill(email);
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByRole("button", { name: `Remove ${email}` })).toBeVisible();
+  await expect(
+    page.getByRole("alert").filter({ hasText: `${email} can't approve quotes` }),
+  ).toContainText("they haven't signed in to RL One");
+});
+
 test("sets a minimum order value per quantity break", async ({ page, request }) => {
   releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
   const before = (await getSetup(request)).settings.minBreakValue;

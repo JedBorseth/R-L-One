@@ -14,6 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { activeWith } from "../notifications/recipients.ts";
 
 const MemberRow = Schema.Struct({
   ...StaffMember.fields,
@@ -111,7 +112,8 @@ export class AccessRepo extends Context.Service<
         );
 
       const directory = sql`
-        SELECT u.email, u.name FROM auth_user u
+        SELECT u.email, u.name, ${sql.literal(activeWith("quotes.approve"))} AS "approvesQuotes"
+        FROM auth_user u
         WHERE NOT EXISTS (SELECT 1 FROM staff_disabled d WHERE d.user_id = u.id)
         ORDER BY lower(u.name), u.email
       `.pipe(Effect.flatMap(decodeDirectory), Effect.orDie);

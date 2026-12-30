@@ -1,0 +1,125 @@
+import type { ApprovalStatus, QuoteStatus, QuotingSettingsValue } from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import type * as SqlClient from "effect/sql/SqlClient";
+import { activeWith } from "../notifications/recipients.ts";
+import { settingsFrom } from "./QuotingSetupRepo.ts";
+
+/*
+ * Which quotes need approval, and who may give it (docs/quoting.md, "Approval").
+ */
+
+/** The approval settings as the rules read them: approvers lower-cased. */
+export interface ApprovalRules {
+  readonly required: "all" | "off";
+  readonly approvers: ReadonlyArray<string>;
+  readonly autoApproveUnder: number;
+  /**
+   * Approvers are named but none of them can approve (their roles lack `quotes.approve`, their
+   * account is disabled, or they never signed in): anyone holding `quotes.approve` then may, so
+   * no quote waits for somebody who can't answer.
+   */
+  readonly anyoneMayApprove: boolean;
+}
+
+export const approvalRules = (
+  settings: QuotingSettingsValue,
+  /** Whether one of the named approvers can approve (`APPROVER_ABLE`). */
+  approverAble: boolean,
+): ApprovalRules => ({
+  required: settings.approval.required,
+  approvers: settings.approval.approvers.map((e) => e.trim().toLowerCase()),
+  autoApproveUnder: settings.approval.autoApproveUnder,
+  anyoneMayApprove: settings.approval.approvers.length > 0 && !approverAble,
+});
+
+export const isApprover = (rules: ApprovalRules, email: string | null | undefined) =>
+  !!email && rules.approvers.includes(email.trim().toLowerCase());
+
+/**
+ * Whether the signed-in user acts as an approver: named in the quoting settings and holding
+ * `quotes.approve` (docs/departures.md, "Fixed roles, not security groups"). A named
+ * approver whose roles lack the permission is treated as anyone else; when that is all of
+ * them, holding the permission is enough (`anyoneMayApprove`).
+ */
+export const actsAsApprover = (
+  rules: ApprovalRules,
+  user: { readonly email: string; readonly can: (permission: "quotes.approve") => boolean },
+) => (isApprover(rules, user.email) || rules.anyoneMayApprove) && user.can("quotes.approve");
+
+/**
+ * Whether a quote is subject to approval at all: approval is required for every quote, at
+ * least one approver is named, whoever priced it (`pricedByEmail`) is not an approver, and its
+ * largest break total is not under the auto-approve limit.
+ */
+export const approvalApplies = (
+  rules: ApprovalRules,
+  pricedByEmail: string | null,
+  topTotal: number,
+) =>
+  rules.required === "all" &&
+  rules.approvers.length > 0 &&
+  !isApprover(rules, pricedByEmail) &&
+  !(rules.autoApproveUnder > 0 && topTotal > 0 && topTotal < rules.autoApproveUnder);
+
+/** Approval applies and has not been given, on a quote still going to the customer. */
+export const needsApproval = (
+  rules: ApprovalRules,
+  q: {
+    readonly status: QuoteStatus;
+    readonly approvalStatus: ApprovalStatus;
+    readonly pricedByEmail: string | null;
+    readonly topTotal: number;
+  },
+) =>
+  (q.status === "draft" || q.status === "sent") &&
+  q.approvalStatus !== "approved" &&
+  approvalApplies(rules, q.pricedByEmail, q.topTotal);
+
+/** SQL for a quote `q`'s largest break total. */
+export const topTotalSql = (sql: SqlClient.SqlClient) =>
+  sql`(SELECT coalesce(max(qb.total), 0) FROM quote_breaks qb WHERE qb.quote_id = q.id)`;
+
+/**
+ * `needsApproval` as a condition on a quote `q` and whoever priced it, `pu` (an `auth_user`
+ * joined on `coalesce(q.priced_by, q.created_by)`), under `rules`.
+ */
+export const needsApprovalSql = (sql: SqlClient.SqlClient, rules: ApprovalRules) =>
+  rules.required !== "all" || rules.approvers.length === 0
+    ? sql`false`
+    : sql`(q.status IN ('draft', 'sent') AND q.approval_status <> 'approved'
+           AND NOT coalesce(lower(btrim(pu.email)) IN ${sql.in(rules.approvers)}, false)
+           ${
+             rules.autoApproveUnder > 0
+               ? sql`AND NOT (${topTotalSql(sql)} > 0
+                              AND ${topTotalSql(sql)} < ${rules.autoApproveUnder}::numeric)`
+               : sql``
+           })`;
+
+/** The stored quoting settings (null without a row), for `settingsFrom`. */
+export const SETTINGS_VALUE = "(SELECT value FROM quoting_settings WHERE id = 1)";
+
+/** Whether one of the approvers named in the stored settings can approve. */
+export const APPROVER_ABLE = `EXISTS (
+  SELECT 1 FROM quoting_settings qs
+  CROSS JOIN LATERAL jsonb_array_elements_text(qs.value -> 'approval' -> 'approvers') a (email)
+  JOIN auth_user u ON lower(btrim(u.email)) = lower(btrim(a.email))
+  WHERE qs.id = 1 AND ${activeWith("quotes.approve")})`;
+
+/** Today's rules, from a row that selected `SETTINGS_VALUE` and `APPROVER_ABLE`. */
+export const rulesFrom = (row: {
+  readonly settingsValue?: unknown;
+  readonly approverAble?: unknown;
+}) =>
+  Effect.map(settingsFrom(row.settingsValue), (settings) =>
+    approvalRules(settings, row.approverAble === true),
+  );
+
+/** Today's approval rules. */
+export const readApprovalRules = (sql: SqlClient.SqlClient) =>
+  sql`
+    SELECT ${sql.literal(SETTINGS_VALUE)} AS "settingsValue",
+           ${sql.literal(APPROVER_ABLE)} AS "approverAble"
+  `.pipe(
+    Effect.orDie,
+    Effect.flatMap(([row]) => rulesFrom(row!)),
+  );

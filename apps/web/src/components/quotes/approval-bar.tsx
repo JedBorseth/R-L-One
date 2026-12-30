@@ -30,6 +30,7 @@ import {
   submitQuoteAtom,
   withdrawQuoteAtom,
 } from "@/rpc/quote-workflow";
+import { useQuoteApprovers } from "./approvers";
 import { NotesEditor, notesFilled } from "./notes-editor";
 
 /**
@@ -47,7 +48,7 @@ export interface ApprovalBarProps {
   readonly beforeSubmit?: (() => Promise<Quote | null>) | undefined;
   /** Runs before an approver approves, so any edits they made are saved first. */
   readonly beforeApprove?: (() => Promise<Quote | null>) | undefined;
-  /** Whether the person looking is its author or priced it (may withdraw it from approval). */
+  /** Whether the person looking wrote, priced or submitted it (may withdraw it from approval). */
   readonly viewerMayWithdraw?: boolean | undefined;
   /** Whether the person looking is a named approver (their edits keep the approval). */
   readonly viewerIsApprover?: boolean | undefined;
@@ -75,6 +76,18 @@ const lastApprovalEvent = (events: ReadonlyArray<QuoteEvent>, action?: QuoteEven
     .filter((e) => (action ? e.action === action : APPROVAL_ACTIONS.has(e.action)))
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id - a.id)[0];
 
+/** The last time the quote was submitted for approval. */
+export const lastSubmission = (events: ReadonlyArray<QuoteEvent>) =>
+  lastApprovalEvent(events, "submitted");
+
+/**
+ * Whether the quote is held for an approver other than the person looking. One still marked
+ * submitted that no longer needs approval (the settings changed) is held for nobody.
+ */
+export const waitsForApprover = (
+  quote: Pick<Quote, "approvalStatus" | "needsApproval" | "canApprove">,
+) => quote.approvalStatus === "submitted" && quote.needsApproval && !quote.canApprove;
+
 const who = (e: QuoteEvent | undefined) => e?.createdByName ?? e?.createdBy ?? "someone";
 
 const unitPrice = (v: number | null) => (v === null ? "—" : unitPriceText(v));
@@ -92,13 +105,13 @@ export function ApprovalBar({
   const access = useAccess();
   const status = quote.approvalStatus;
   // Nothing to show when the settings need no approval for this quote.
-  if (!quote.needsApproval && status === "none") return null;
+  if (!quote.needsApproval && (status === "none" || status === "submitted")) return null;
   const seeMargins = access.can("costs.view") && access.can("prices.view");
 
   // A quote converted by AI goes to approval once someone has checked it.
   const held = quote.aiUnreviewed;
   const last = lastApprovalEvent(quote.events);
-  const lastSubmit = lastApprovalEvent(quote.events, "submitted");
+  const lastSubmit = lastSubmission(quote.events);
   const look = APPROVAL_LABELS[status];
 
   let title: string;
@@ -292,7 +305,7 @@ function SubmitButton({
             <DialogTitle>Submit quote {quote.reference} for approval</DialogTitle>
             <DialogDescription>
               An approver checks the prices and margins, then approves it or sends it back with
-              comments. You'll see the answer on the quote.
+              comments. You're notified of the answer.
             </DialogDescription>
           </DialogHeader>
           {open && (
@@ -397,6 +410,7 @@ function SubmitForm({
           The customer requirements page is empty; the approver will see that.
         </p>
       )}
+      <GoesTo />
       <div className="grid gap-2">
         <Label htmlFor={noteId}>Note to the approver</Label>
         <Textarea
@@ -419,8 +433,33 @@ function SubmitForm({
   );
 }
 
+/** Who the quote goes to, by name: they are notified as it is submitted. */
+function GoesTo() {
+  const setup = useAtomValue(quotingSetupAtom);
+  const named = AsyncResult.isSuccess(setup) ? setup.value.settings.approval.approvers : [];
+  const approvers = useQuoteApprovers(named);
+  if (named.length === 0 || approvers === undefined) return null;
+  if (approvers.able.length === 0) {
+    return (
+      <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
+        Nobody in RL One can approve quotes at the moment. Ask an admin to give someone the Quoting
+        or Manager role.
+      </p>
+    );
+  }
+  const names = new Intl.ListFormat("en", { type: "disjunction" }).format(
+    approvers.able.map((person) => person.name || person.email),
+  );
+  return (
+    <p className="text-sm">
+      Goes to <span className="font-medium">{names}</span>. They're notified now, and each working
+      morning while it waits.
+    </p>
+  );
+}
+
 // ---------------------------------------------------------------------------------------
-// Author or approver: withdraw
+// Whoever submitted it, its author or an approver: withdraw
 
 function WithdrawButton({
   quote,
