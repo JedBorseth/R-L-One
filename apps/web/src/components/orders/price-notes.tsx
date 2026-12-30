@@ -3,7 +3,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { dateTime, formatMoneyIn } from "@/lib/format";
 
 /**
- * What staff should know about a line's price, under it: rolled back from a price increase
+ * What staff should know about a line's price, beside it: rolled back from a price increase
  * (who, when, why), accepted below the break's minimum order value, or carrying an increase.
  */
 export function LinePriceNotes({ line }: { readonly line: SalesOrderLine }) {

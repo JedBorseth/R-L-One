@@ -211,7 +211,13 @@ const makeColumns = (reps: ReadonlyArray<FacetOption>) =>
             >
               {initials(row.name)}
             </span>
-            <span className="text-foreground max-w-[22rem] truncate font-medium">{row.name}</span>
+            <span
+              data-whole=""
+              className="text-foreground max-w-[22rem] truncate font-medium"
+              title={row.name}
+            >
+              {row.name}
+            </span>
             {row.inactive && (
               <span className="text-muted-foreground border-border rounded border px-1 text-[11px]">
                 Inactive

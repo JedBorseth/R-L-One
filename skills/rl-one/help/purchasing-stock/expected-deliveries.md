@@ -34,10 +34,11 @@ early) the ETA is against the due date.
 the top (expected before today, still to come) and **No date** at the bottom. Each heading
 totals the lines, sheets and pallets.
 
-Columns: **ETA**, **Status**, **Supplier** (marked **Our pickup** when one of our trucks
-collects it), **PO** (number/line), **Size / grade or item** (a sheet's width × length in
+Columns: **ETA**, **Status**, **Supplier**, **Pickup** (**Our pickup** when one of our trucks
+collects it), **PO** (number/line), **Supplier's PO** (the number on the load tag, when it has an
+item code), **Size / grade or item** (a sheet's width × length in
 inches and its board grade; the description for anything else), **To come**, **Pallets**,
-**Customer**, **Job / runs** (the job and the day it is planned to run), **Due**, **Unload**
+**Customer**, **Job**, **Job runs** (the day it is planned to run), **Due**, **Unload**
 and **Last change**. A column may be left out to fit the screen; the note under the table
 shows it again.
 

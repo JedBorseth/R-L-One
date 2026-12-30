@@ -59,7 +59,7 @@ export function LastCounted({
   readonly countDays: number;
 }) {
   return (
-    <div className="text-muted-foreground flex flex-wrap items-center justify-end gap-1 text-xs">
+    <span className="text-muted-foreground flex items-center gap-1.5 text-xs whitespace-nowrap">
       <span>
         {ink.lastCountedAt === null
           ? "Never counted"
@@ -68,14 +68,14 @@ export function LastCounted({
       {countDue(ink.lastCountedAt, countDays) && (
         <StatusBadge tone="warning">Count due</StatusBadge>
       )}
-    </div>
+    </span>
   );
 }
 
-/** On hand, and its pails, as text. */
+/** On hand, and its pails beside it, as text. */
 function OnHandText({ ink }: { readonly ink: CountableInk }) {
   return (
-    <span className="grid text-right">
+    <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
       <span>
         {formatNumber(ink.physical)} {ink.unitCode}
       </span>

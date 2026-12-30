@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, OrderLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -77,103 +78,158 @@ export const Route = createFileRoute("/_staff/collection-schedule")({
 const area = (ft2: number | null) => (ft2 === null ? "—" : `${formatNumber(Math.round(ft2))} ft²`);
 
 const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
-  // Related facts share a cell (the due date over its PO line, the zone under the supplier,
-  // the area under what is to come), so the schedule fits a laptop screen with its two pickers.
+  { header: "Due", sort: (l) => l.dueOn, cell: (l) => date(l.dueOn) },
   {
-    header: "Due / PO line",
+    header: "PO line",
+    sort: (l) => l.poNo + l.lineNo / 1000,
     cell: (l) => (
-      <span className="flex flex-col">
-        <span>{date(l.dueOn)}</span>
-        <span className="text-xs">
-          <PurchaseOrderLink poNo={l.poNo}>
-            {l.poNo}/{l.lineNo}
-          </PurchaseOrderLink>
-        </span>
-      </span>
+      <PurchaseOrderLink poNo={l.poNo}>
+        {l.poNo}/{l.lineNo}
+      </PurchaseOrderLink>
     ),
   },
   {
-    header: "Supplier / zone",
+    header: "Supplier",
+    sort: (l) => l.supplierCode,
     cell: (l) => (
-      <span className="flex flex-col">
+      <span title={l.supplierName}>
         <SupplierLink code={l.supplierCode} />
-        {l.zoneCode && (
-          <span className="text-muted-foreground text-xs" title="Zone">
-            {l.zoneCode}
-          </span>
-        )}
       </span>
     ),
   },
+  { header: "Zone", sort: (l) => l.zoneCode, cell: (l) => l.zoneCode ?? "—" },
+  // The sales order the line is bought for: its customer, number, due date and PO.
   {
-    // The sales order the line is bought for: its customer, due date and PO.
-    header: "Customer / sales order",
-    priority: 1,
-    wrap: true,
+    header: "Code",
+    priority: 2,
+    sort: (l) => l.customerCode,
+    cell: (l) => (l.customerCode === null ? "—" : <CustomerLink code={l.customerCode} />),
+  },
+  {
+    header: "Customer",
+    priority: 3,
+    className: "w-1/6",
+    sort: (l) => l.customerName,
+    cell: (l) => (
+      <OneLine fill className="min-w-32">
+        {l.customerName ?? ""}
+      </OneLine>
+    ),
+  },
+  {
+    header: "Sales order",
+    priority: 2,
+    sort: (l) => l.linkedOrderNo,
     cell: (l) =>
-      l.customerCode === null && l.linkedOrderNo === null ? (
+      l.linkedOrderNo === null ? (
         "—"
       ) : (
-        <span className="flex flex-col">
-          {l.customerCode && (
-            <span>
-              <CustomerLink code={l.customerCode} />{" "}
-              <span className="text-muted-foreground">{l.customerName}</span>
-            </span>
-          )}
-          <span className="text-muted-foreground text-xs">
-            {[
-              l.linkedOrderNo !== null && (
-                <OrderLink key="so" orderNo={l.linkedOrderNo}>
-                  {l.linkedOrderNo}
-                  {l.linkedOrderLineNo === null ? "" : `/${l.linkedOrderLineNo}`}
-                </OrderLink>
-              ),
-              l.linkedDueOn && <span key="due">due {date(l.linkedDueOn)}</span>,
-              l.customerPo && <span key="po">PO {l.customerPo}</span>,
-            ]
-              .filter(Boolean)
-              .flatMap((part, i) => (i === 0 ? [part] : [" · ", part]))}
-          </span>
+        <OrderLink orderNo={l.linkedOrderNo}>
+          {l.linkedOrderNo}
+          {l.linkedOrderLineNo === null ? "" : `/${l.linkedOrderLineNo}`}
+        </OrderLink>
+      ),
+  },
+  {
+    header: "Order due",
+    priority: 3,
+    sort: (l) => l.linkedDueOn,
+    cell: (l) => date(l.linkedDueOn),
+  },
+  {
+    header: "Customer PO",
+    priority: 3,
+    sort: (l) => l.customerPo,
+    cell: (l) =>
+      l.customerPo ? (
+        <span data-whole="" className="block max-w-28 truncate" title={l.customerPo}>
+          {l.customerPo}
         </span>
+      ) : (
+        "—"
       ),
   },
   {
     header: "PO status",
     priority: 1,
+    sort: (l) => l.status,
     cell: (l) => <StatusBadge kind="purchaseOrderLine" status={l.status} />,
   },
   {
-    header: "Product",
-    cell: (l) => (
-      <span>
-        {l.partNo ? <span className="font-mono text-[0.93em]">{l.partNo} </span> : null}
-        <span className="text-muted-foreground">{l.description}</span>
-      </span>
-    ),
-    wrap: true,
-    className: "max-w-xs",
+    header: "Part",
+    priority: 1,
+    sort: (l) => l.partNo,
+    cell: (l) => (l.partNo ? <span className="font-mono text-[0.93em]">{l.partNo}</span> : "—"),
   },
   {
-    header: "To come / area",
+    header: "Description",
+    className: "w-1/4",
+    sort: (l) => l.description,
     cell: (l) => (
-      <span className="flex flex-col items-end">
-        <span>
-          {qty(l.outstandingQty)} {l.unitCode}
-        </span>
-        {l.areaFt2 !== null && (
-          <span className="text-muted-foreground text-xs">{area(l.areaFt2)}</span>
-        )}
-      </span>
+      <OneLine fill className="text-muted-foreground min-w-32">
+        {l.description}
+      </OneLine>
     ),
+  },
+  {
+    header: "To come",
+    sort: (l) => l.outstandingQty,
+    cell: (l) => `${qty(l.outstandingQty)} ${l.unitCode}`,
+    numeric: true,
+  },
+  {
+    header: "Area",
+    priority: 3,
+    sort: (l) => l.areaFt2,
+    cell: (l) => area(l.areaFt2),
     numeric: true,
   },
   {
     header: "Pallets",
+    sort: (l) => l.pallets,
     cell: (l) => (l.pallets === null ? "—" : l.pallets),
     numeric: true,
   },
 ];
+
+/** The trip a line is on: a collection trip's page, or the day of a delivery trip stopping for it. */
+function TripOfLine({ line: l }: { readonly line: PurchaseOrderBookLine }) {
+  if (l.collectionTripNo === null) return "—";
+  return l.collectionTripKind === "delivery" ? (
+    <Link
+      to="/trips"
+      search={l.collectionTripDate ? { date: l.collectionTripDate } : {}}
+      className="hover:underline"
+      title="A collection stop on this delivery trip"
+    >
+      <span className="font-mono">{tripLabel(l.collectionTripNo)}</span> (delivery)
+    </Link>
+  ) : (
+    <Link
+      to="/trips/collections/$tripNo"
+      params={{ tripNo: String(l.collectionTripNo) }}
+      className="font-mono hover:underline"
+    >
+      {tripLabel(l.collectionTripNo)}
+    </Link>
+  );
+}
+
+/** A trip collected part of the line and left the rest, to plan on another. */
+const partCollected = (l: PurchaseOrderBookLine) => l.collectionTripCollected && l.toCollectQty > 0;
+
+/** There only while a line is part collected (`partCollected`). */
+const partCollectedColumn: Column<PurchaseOrderBookLine> = {
+  header: "Part collected",
+  cell: (l) =>
+    partCollected(l) ? (
+      <span>
+        <TripOfLine line={l} /> collected part; {qty(l.toCollectQty)} left
+      </span>
+    ) : (
+      "—"
+    ),
+};
 
 const csvOf = (rows: ReadonlyArray<PurchaseOrderBookLine>) =>
   toCsv(
@@ -328,6 +384,7 @@ function CollectionSchedulePage() {
     ...baseColumns,
     {
       header: "Collection",
+      sort: (l) => COLLECTION_STATUS_LABELS[l.collectionStatus],
       cell: (l) => {
         const value = pending[l.id] ?? l.collectionStatus;
         if (!canSetStatus) return COLLECTION_STATUS_LABELS[l.collectionStatus];
@@ -363,32 +420,14 @@ function CollectionSchedulePage() {
     },
     {
       header: "Trip",
+      sort: (l) => l.collectionTripNo,
       cell: (l) => {
-        const onTrip =
-          l.collectionTripNo === null ? null : l.collectionTripKind === "delivery" ? (
-            <Link
-              to="/trips"
-              search={l.collectionTripDate ? { date: l.collectionTripDate } : {}}
-              className="hover:underline"
-              title="A collection stop on this delivery trip"
-            >
-              <span className="font-mono">{tripLabel(l.collectionTripNo)}</span> (delivery)
-            </Link>
-          ) : (
-            <Link
-              to="/trips/collections/$tripNo"
-              params={{ tripNo: String(l.collectionTripNo) }}
-              className="font-mono hover:underline"
-            >
-              {tripLabel(l.collectionTripNo)}
-            </Link>
-          );
-        // A trip that collected part of the line leaves the rest to plan on another.
-        const rest = l.collectionTripCollected && l.toCollectQty > 0;
+        const onTrip = <TripOfLine line={l} />;
+        const rest = partCollected(l);
         const free = l.collectionTripNo === null || rest;
         const planned = free || plannedNos.has(l.collectionTripNo!);
-        if (!canPlan || !planned || (plannedNos.size === 0 && free)) return onTrip ?? "—";
-        const select = (
+        if (!canPlan || !planned || (plannedNos.size === 0 && free)) return onTrip;
+        return (
           <Select
             value={free ? NO_TRIP : String(l.collectionTripNo)}
             onValueChange={async (next) => {
@@ -437,18 +476,14 @@ function CollectionSchedulePage() {
             </SelectContent>
           </Select>
         );
-        if (!rest) return select;
-        return (
-          <div className="flex flex-col items-start gap-1">
-            <span className="text-muted-foreground text-xs">
-              {onTrip} collected part; {qty(l.toCollectQty)} left
-            </span>
-            {select}
-          </div>
-        );
       },
     },
-    { header: "Trip date", priority: 2, cell: (l) => date(l.collectionTripDate) },
+    {
+      header: "Trip date",
+      priority: 2,
+      sort: (l) => l.collectionTripDate,
+      cell: (l) => date(l.collectionTripDate),
+    },
   ];
 
   const updateStatuses = async () => {
@@ -576,7 +611,7 @@ function CollectionSchedulePage() {
                   </div>
                   <DataTable
                     rows={sorted}
-                    columns={columns}
+                    columns={rows.some(partCollected) ? [...columns, partCollectedColumn] : columns}
                     rowKey={(l) => l.id}
                     rowProps={(l) => postCodeRowProps(l.postcodeColour)}
                     {...(search.sort === "zone" ? { groupBy: byZoneGroup } : {})}

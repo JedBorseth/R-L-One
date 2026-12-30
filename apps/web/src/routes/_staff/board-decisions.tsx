@@ -77,7 +77,7 @@ function BoardDecisionsPage() {
           onValueChange={(v) => void navigate({ search: { view: v as View }, replace: true })}
           className="gap-4"
         >
-          <TabsList className="h-auto max-w-full flex-wrap justify-start">
+          <TabsList className="max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto">
             {VIEWS.map((v) => (
               <TabsTrigger key={v} value={v}>
                 {views[v].label}

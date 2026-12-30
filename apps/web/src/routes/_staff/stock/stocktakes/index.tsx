@@ -5,6 +5,8 @@ import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterBar, SelectFilter } from "@/components/filters";
+import { CustomerLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -36,29 +38,67 @@ const columnsFor = (showCosts: boolean): ReadonlyArray<Column<Stocktake>> => [
         {s.id}
       </Link>
     ),
+    sort: (s) => s.id,
   },
-  { header: "Description", cell: (s) => s.description },
-  { header: "Counts", cell: (s) => scopeLabels[s.scope] },
-  { header: "Location", cell: (s) => s.locationCode ?? "All" },
-  { header: "Customer", cell: (s) => s.customerCode ?? "All" },
-  { header: "Status", cell: (s) => <StatusBadge status={s.status} /> },
-  { header: "Frozen", cell: (s) => dateTime(s.frozenAt) },
+  {
+    header: "Description",
+    cell: (s) => <OneLine fill>{s.description}</OneLine>,
+    sort: (s) => s.description,
+    className: "w-full",
+  },
+  {
+    header: "Counts",
+    cell: (s) => scopeLabels[s.scope],
+    sort: (s) => scopeLabels[s.scope],
+    priority: 3,
+  },
+  {
+    header: "Location",
+    cell: (s) => s.locationCode ?? "All",
+    sort: (s) => s.locationCode ?? "All",
+  },
+  {
+    header: "Customer",
+    cell: (s) => (s.customerCode ? <CustomerLink code={s.customerCode} /> : "All"),
+    sort: (s) => s.customerCode ?? "All",
+    priority: 3,
+  },
+  { header: "Status", cell: (s) => <StatusBadge status={s.status} />, sort: (s) => s.status },
+  {
+    header: "Frozen",
+    cell: (s) => dateTime(s.frozenAt),
+    sort: (s) => s.frozenAt.toISOString(),
+    priority: 2,
+  },
   {
     header: "Counted",
     cell: (s) => `${qty(s.countedLines)} of ${qty(s.lineCount)}`,
     numeric: true,
+    sort: (s) => s.countedLines,
   },
-  { header: "Variances", cell: (s) => qty(s.varianceLines), numeric: true },
+  {
+    header: "Variances",
+    cell: (s) => qty(s.varianceLines),
+    numeric: true,
+    sort: (s) => s.varianceLines,
+  },
   ...(showCosts
     ? [
         {
           header: "Variance value",
           cell: (s: Stocktake) => money(s.varianceValue),
           numeric: true,
+          sort: (s: Stocktake) => s.varianceValue,
+          priority: 1 as const,
         },
       ]
     : []),
-  { header: "Posted", cell: (s) => dateTime(s.postedAt) },
+  {
+    header: "Posted",
+    cell: (s) => dateTime(s.postedAt),
+    sort: (s) => s.postedAt?.toISOString(),
+    priority: 1,
+  },
 ];
 
 function StocktakesPage() {

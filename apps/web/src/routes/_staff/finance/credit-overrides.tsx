@@ -9,6 +9,7 @@ import { StatusBadge as Badge, type Tone } from "@/components/app/page";
 import { ConfirmDialog, useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, DespatchLink, InvoiceLink, OrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { CustomerPicker } from "@/components/quotes/quote-header";
@@ -77,30 +78,50 @@ function CreditOverridesPage() {
 
   const columns: ReadonlyArray<Column<CreditOverride>> = [
     {
-      header: "Customer",
-      cell: (o) => (
-        <span>
-          <CustomerLink code={o.customerCode} /> {o.customerName}
-        </span>
-      ),
+      header: "Code",
+      sort: (o) => o.customerCode,
+      cell: (o) => <CustomerLink code={o.customerCode} />,
     },
-    { header: "Credit", cell: (o) => <StatusBadge kind="customer" status={o.creditStatus} /> },
-    { header: "For", cell: (o) => (o.kind === "order" ? "One order" : "One shipment") },
-    { header: "Reason", cell: (o) => o.reason, className: "max-w-sm whitespace-normal" },
-    { header: "Given by", cell: (o) => `${o.createdBy || "—"}, ${dateTime(o.createdAt)}` },
+    {
+      header: "Customer",
+      className: "w-1/6",
+      sort: (o) => o.customerName,
+      cell: (o) => <OneLine fill>{o.customerName}</OneLine>,
+    },
+    {
+      header: "Credit",
+      sort: (o) => o.creditStatus,
+      cell: (o) => <StatusBadge kind="customer" status={o.creditStatus} />,
+    },
+    {
+      header: "For",
+      sort: (o) => o.kind,
+      cell: (o) => (o.kind === "order" ? "One order" : "One shipment"),
+    },
+    { header: "Reason", className: "w-1/4", cell: (o) => <OneLine fill>{o.reason}</OneLine> },
+    {
+      header: "Given by",
+      priority: 2,
+      sort: (o) => o.createdBy,
+      cell: (o) => o.createdBy || "—",
+    },
+    {
+      header: "Given",
+      priority: 1,
+      sort: (o) => o.createdAt.getTime(),
+      cell: (o) => dateTime(o.createdAt),
+    },
     {
       header: "Status",
+      sort: (o) => statusMeta[o.status].label,
       cell: (o) => <Badge tone={statusMeta[o.status].tone}>{statusMeta[o.status].label}</Badge>,
     },
     {
       header: "Let through",
+      sort: (o) => o.usedRef,
       cell: (o) =>
         o.usedRef === null ? (
-          o.cancelledAt ? (
-            `Cancelled ${dateTime(o.cancelledAt)}${o.cancelledBy ? ` by ${o.cancelledBy}` : ""}`
-          ) : (
-            "—"
-          )
+          "—"
         ) : o.kind === "order" ? (
           <OrderLink orderNo={o.usedRef} />
         ) : o.usedRef >= FIRST_MANUAL_INVOICE ? (
@@ -108,6 +129,18 @@ function CreditOverridesPage() {
         ) : (
           <DespatchLink despatchNo={o.usedRef} />
         ),
+    },
+    {
+      header: "Cancelled",
+      priority: 3,
+      sort: (o) => o.cancelledAt?.getTime(),
+      cell: (o) => (o.cancelledAt ? dateTime(o.cancelledAt) : "—"),
+    },
+    {
+      header: "Cancelled by",
+      priority: 3,
+      sort: (o) => o.cancelledBy,
+      cell: (o) => o.cancelledBy || "—",
     },
     ...(canAdd
       ? [

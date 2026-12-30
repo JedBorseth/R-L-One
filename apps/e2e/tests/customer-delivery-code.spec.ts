@@ -20,10 +20,11 @@ test("gives a customer a delivery code, and takes it off again", async ({ page, 
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Coded Co ${code}` });
 
-  await page.goto(`/customers/${code}`);
+  await page.goto(`/customers/${code}?tab=details`);
   await expect(page.getByRole("heading", { level: 1, name: `ZZ Coded Co ${code}` })).toBeVisible({
     timeout: 30_000,
   });
+  await expect(page.getByText("Delivery charge", { exact: true })).toBeVisible();
   await expect(page.getByText("Delivery code", { exact: true })).toHaveCount(0);
 
   // Set on the account, from the codes kept on Setup > Codes.

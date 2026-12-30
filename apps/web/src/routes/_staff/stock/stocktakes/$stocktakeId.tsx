@@ -17,6 +17,7 @@ import { ConfirmDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { useCatchUp } from "@/components/floor/live";
 import { PartLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PrintStyles } from "@/components/print/print-page";
 import { DetailPageSkeleton, QueryView } from "@/components/query-view";
@@ -150,7 +151,7 @@ const lineColumns = (
   showCosts: boolean,
   showRefs: boolean,
 ): ReadonlyArray<Column<StocktakeLine>> => [
-  { header: "Location", cell: (l) => l.locationCode },
+  { header: "Location", cell: (l) => l.locationCode, sort: (l) => l.locationCode },
   {
     header: "Part",
     cell: (l) => (
@@ -163,13 +164,26 @@ const lineColumns = (
         )}
       </span>
     ),
+    sort: (l) => l.partNo,
   },
-  { header: "Description", cell: (l) => l.description, className: "max-w-xs truncate" },
+  {
+    header: "Description",
+    className: fillColumn,
+    cell: (l) => <OneLine fill text={l.description} />,
+    sort: (l) => l.description,
+  },
   ...(showRefs
-    ? [{ header: "Customer ref", cell: (l: StocktakeLine) => l.customerRef ?? "" }]
+    ? [
+        {
+          header: "Customer ref",
+          priority: 2 as const,
+          cell: (l: StocktakeLine) => <OneLine text={l.customerRef} className="max-w-36" />,
+          sort: (l: StocktakeLine) => l.customerRef,
+        },
+      ]
     : []),
-  { header: "Unit", cell: (l) => l.unitCode },
-  { header: "Book", cell: (l) => qty(l.bookQty), numeric: true },
+  { header: "Unit", cell: (l) => l.unitCode, sort: (l) => l.unitCode, priority: 3 },
+  { header: "Book", cell: (l) => qty(l.bookQty), numeric: true, sort: (l) => l.bookQty },
   {
     header: "Now",
     cell: (l) => (
@@ -183,12 +197,14 @@ const lineColumns = (
       </span>
     ),
     numeric: true,
+    sort: (l) => l.currentQty,
   },
   {
     header: "Counted",
     cell: (l) =>
       l.countedQty === null ? <span className="text-muted-foreground">—</span> : qty(l.countedQty),
     numeric: true,
+    sort: (l) => l.countedQty,
   },
   {
     header: "Variance",
@@ -203,32 +219,61 @@ const lineColumns = (
       </span>
     ),
     numeric: true,
+    sort: (l) => l.variance,
   },
   ...(showCosts
     ? [
-        { header: "Unit cost", cell: (l: StocktakeLine) => price(l.unitCost), numeric: true },
+        {
+          header: "Unit cost",
+          cell: (l: StocktakeLine) => price(l.unitCost),
+          numeric: true,
+          sort: (l: StocktakeLine) => l.unitCost,
+          priority: 2 as const,
+        },
         {
           header: "Counted value",
           cell: (l: StocktakeLine) => money(l.countedValue),
           numeric: true,
+          sort: (l: StocktakeLine) => l.countedValue,
+          priority: 2 as const,
         },
         {
           header: "Variance value",
           cell: (l: StocktakeLine) => money(l.varianceValue),
           numeric: true,
+          sort: (l: StocktakeLine) => l.varianceValue,
+          priority: 1 as const,
         },
       ]
     : []),
-  { header: "Counts", cell: (l) => qty(l.counts), numeric: true },
+  {
+    header: "Counts",
+    cell: (l) => qty(l.counts),
+    numeric: true,
+    sort: (l) => l.counts,
+    priority: 3,
+  },
   {
     header: "Last counted",
-    cell: (l) =>
-      l.lastCountedAt
-        ? `${dateTime(l.lastCountedAt)}${l.lastCountedBy ? ` · ${l.lastCountedBy}` : ""}`
-        : "—",
+    cell: (l) => dateTime(l.lastCountedAt),
+    sort: (l) => l.lastCountedAt?.toISOString(),
+    priority: 3,
+  },
+  {
+    header: "Counted by",
+    cell: (l) => <OneLine>{l.lastCountedBy}</OneLine>,
+    sort: (l) => l.lastCountedBy,
+    priority: 3,
   },
   ...(posted
-    ? [{ header: "Posted", cell: (l: StocktakeLine) => signed(l.postedDelta), numeric: true }]
+    ? [
+        {
+          header: "Posted",
+          cell: (l: StocktakeLine) => signed(l.postedDelta),
+          numeric: true,
+          sort: (l: StocktakeLine) => l.postedDelta,
+        },
+      ]
     : []),
 ];
 
@@ -462,6 +507,7 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
               rows={lines}
               columns={lineColumns(stocktake.status === "posted", showCosts, showRefs)}
               rowKey={(l) => l.id}
+              printAll
               empty={
                 filter === "all" && sheet === undefined
                   ? "Nothing on the count list."
@@ -497,6 +543,7 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
                   rows={sheetLines}
                   columns={lineColumns(stocktake.status === "posted", showCosts, showRefs)}
                   rowKey={(l) => l.id}
+                  printAll
                   empty="Nothing on this sheet."
                 />
                 {showCosts && (

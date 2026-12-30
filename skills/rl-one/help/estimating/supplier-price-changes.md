@@ -34,7 +34,8 @@ change may already have gone on; pressing **Apply change** again can't put it on
 
 ## Looking back
 
-- **Past changes**: each change with when, supplier, the change, how many grades, reason and who.
+- **Past changes**: each change with when, supplier, the change, which grades (**Grades
+  containing**) and how many, reason and who.
   **Show** lists its grades.
 - **Price history**: every replacement of a supplier price's bands, by hand on Board grades or by
   a change here, with before and after, reason and who. **Show all** to see more.

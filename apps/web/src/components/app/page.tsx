@@ -100,14 +100,15 @@ export function Panel({
     >
       {(title || action) && (
         // Over a frozen filter row, whose background reaches up here and would trim the buttons.
-        <div className="relative z-13 flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-(--panel-p) sm:flex-nowrap pt-(--panel-head-pt) compact:items-center">
-          <div className="min-w-0 compact:flex compact:flex-wrap compact:items-baseline compact:gap-x-2">
+        // The title keeps 12rem beside the buttons; in a panel with less room they go under it.
+        <div className="relative z-13 flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-(--panel-p) pt-(--panel-head-pt) compact:items-center">
+          <div className="min-w-0 flex-1 basis-48 compact:flex compact:flex-wrap compact:items-baseline compact:gap-x-2">
             {title && <h2 className="text-sm font-semibold tracking-[-0.01em]">{title}</h2>}
             {description && (
               <p className="text-muted-foreground mt-0.5 text-xs compact:mt-0">{description}</p>
             )}
           </div>
-          {action && <div className="min-w-0 sm:shrink-0">{action}</div>}
+          {action && <div className="max-w-full min-w-0">{action}</div>}
         </div>
       )}
       <div

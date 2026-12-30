@@ -29,8 +29,12 @@ function Operators({ links }: { readonly links: ReadonlyArray<OperatorAccount> }
   const { canCall } = useAccess();
   const operators = AsyncResult.getOrElse(useAtomValue(operatorsAtom), () => []);
   const columns: ReadonlyArray<Column<ReferenceCode>> = [
-    { header: "Code", cell: (o) => <span className="font-mono">{o.code}</span> },
-    { header: "Operator", cell: (o) => o.description || "—" },
+    {
+      header: "Code",
+      cell: (o) => <span className="font-mono">{o.code}</span>,
+      sort: (o) => o.code,
+    },
+    { header: "Operator", cell: (o) => o.description || "—", sort: (o) => o.description },
     {
       header: "Microsoft 365 account",
       cell: (o) => {

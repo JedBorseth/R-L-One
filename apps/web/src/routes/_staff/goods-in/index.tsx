@@ -4,12 +4,13 @@ import { PackageOpenIcon } from "lucide-react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { GoodsReceiptLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
-import { date, qty, text } from "@/lib/format";
+import { date, qty } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
 import { searchParams, string } from "@/lib/search-params";
 import { purchaseFollowUpsAtom } from "@/rpc/purchasing";
@@ -42,12 +43,17 @@ const columns: ReadonlyArray<Column<GoodsReceiptSummary>> = [
         )}
       </span>
     ),
+    sort: (r) => r.grnNo,
   },
-  { header: "PO", cell: (r) => <PurchaseOrderLink poNo={r.poNo} /> },
-  { header: "Supplier", cell: (r) => <SupplierLink code={r.supplierCode} /> },
-  { header: "Received on", cell: (r) => date(r.receivedOn) },
-  { header: "Advice no.", cell: (r) => text(r.supplierAdviceNo) },
-  { header: "Lines", cell: (r) => r.lineCount, numeric: true },
+  { header: "PO", cell: (r) => <PurchaseOrderLink poNo={r.poNo} />, sort: (r) => r.poNo },
+  {
+    header: "Supplier",
+    cell: (r) => <SupplierLink code={r.supplierCode} />,
+    sort: (r) => r.supplierCode,
+  },
+  { header: "Received on", cell: (r) => date(r.receivedOn), sort: (r) => r.receivedOn },
+  { header: "Advice no.", cell: (r) => <OneLine text={r.supplierAdviceNo} /> },
+  { header: "Lines", cell: (r) => r.lineCount, numeric: true, sort: (r) => r.lineCount },
   {
     header: "Quantity",
     // A cancelled receipt took its goods back out: what it had booked, struck through.
@@ -58,6 +64,7 @@ const columns: ReadonlyArray<Column<GoodsReceiptSummary>> = [
         <span className="text-muted-foreground line-through">{qty(r.totalQuantity)}</span>
       ),
     numeric: true,
+    sort: (r) => r.totalQuantity,
   },
 ];
 

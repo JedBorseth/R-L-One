@@ -59,11 +59,12 @@ Under the highlights:
 | Tab | What it holds | Who sees it |
 | --- | --- | --- |
 | Orders | A chart of order value by month and every order, newest first: customer PO, order, date, status, lines, next due, outstanding, value. Click one to open it. | `orders.view` |
+| Details | Account, delivery, billing and sales facts, account opening and status links (see [below](#details)). | everyone |
 | Invoices | Invoices and credit notes (credit notes shown negative). Click one, or its order, to open it. | `invoicing.view` |
-| Quotes | The account's quotes, newest first: quote number, title, status, approval, date and the price at its smallest quantity. **Print quotes together** puts the ticked ones on one customer's copy (see below). **New quote** starts one for the account. | `estimating.view`; printing needs `prices.view` and the quote workings |
+| Quotes | The account's quotes, newest first, one line each: quote number, title with the style, size and board after it, customer ref, type, the smallest quantity with its unit price, margin and total, status, approval, date, valid to (open quotes; amber once expired) and author. **+** shows its other prices. Customer ref and Approval show only when a quote has one. Click a row to open the quote. **Print quotes together** puts the ticked ones on one customer's copy (see below). **New quote** starts one for the account. | `estimating.view`; printing needs `prices.view` and the quote workings |
 | Items | Every item on file for the account: customer ref, description, style, size (L × W × D), grade, status. | `estimating.view` |
 | Prices | The account's price lists and its recent price changes. See [Change a customer's prices](change-customer-prices.md). | `prices.view` |
-| Contacts | The people you deal with. | everyone who can open the record |
+| Contacts | The people you deal with, with their job, phone, mobile, email and notes. | everyone who can open the record |
 | Contact log | Calls, visits, emails and meetings, newest first. **Log activity** adds one. | everyone; logging needs `sales.edit` |
 | Delivery addresses | Other places the goods go, each with who to ask for there. | everyone; changes need `sales.edit` |
 | CRM tasks | Follow-ups on the account, open and done. **New task** adds one. | everyone; changes need `sales.edit` |
@@ -75,8 +76,8 @@ Under the highlights:
 A tab with something in it is tinted and shows how many; see
 [A record's tabs](../general/record-tabs.md). On a phone, swipe the row of tabs sideways.
 
-Money columns (order value, outstanding, invoice totals, quote totals) are hidden from staff
-without `prices.view`.
+Money columns (order value, outstanding, invoice totals, quote prices) are hidden from staff
+without `prices.view`; a quote's margin needs `costs.view` too.
 
 ### Print several quotes together
 
@@ -86,23 +87,28 @@ are not sending, then click **Print *n* quotes together**: they open as one
 ticked quote needs approval or was converted by AI and not checked yet, the tab says why above
 the list and the button waits until you untick it. Up to 20 quotes go on one document.
 
-## Side panels
+## Details
 
-- **Account opening** (prospects, and customers converted in RL One): the new customer form and
-  credit application, received or not. See [Convert a prospect](convert-a-prospect.md).
-- **Details**: phone, email, rep, home or export, cash account, delivery
-  terms, call ahead, proof of delivery (emailed or not), delivery charge, delivery code (with its description), zone and delivery
-  restrictions (each when set), payment terms, credit limit, tax code ("Not set: invoices can't
-  be issued" when missing), currency, whether a PO number is required on every order, tax
-  number, invoices by email, item letters, alternate code, and its area, classification, sector,
-  market and enquiry source. All are set on [Edit](edit-a-customer.md).
+The second tab, right after the account's orders. Its panels:
+
+- **Account**: phone, email, fax, rep, home or export, item letters, alternate code, and its area,
+  classification, sector, market and enquiry source (**Segment**).
+- **Delivery**: terms, call ahead, proof of delivery (emailed or not), delivery charge, delivery
+  code (with its description), zone and restrictions (each when set).
+- **Billing**: payment terms, credit limit, cash account, tax code ("Not set: invoices can't
+  be issued" when missing), tax number, currency, whether a PO number is required on every order,
+  and invoices by email.
 - **Sales**: the pipeline stage (when it has one), last contact, last quote, last order,
   potential per year, and a lapsed reason
   when one is set. An account marked no further contact says so in place of its last contact.
-  The dates are worked out from the contact log, quotes and orders; no further contact and the
-  lapsed reason are set on [Edit](edit-a-customer.md).
-- **Customer status link**: links that show this customer all their open orders. See
-  [Send a customer an order-status link](order-status-links.md).
+  The dates are worked out from the contact log, quotes and orders.
+- **Account opening** (prospects, and customers converted in RL One): the new customer form and
+  credit application, received or not. See [Convert a prospect](convert-a-prospect.md).
+- **Customer status link** (needs `orders.view`): links that show this customer all their open
+  orders. See [Send a customer an order-status link](order-status-links.md).
+
+What the first four show is set on [Edit](edit-a-customer.md), apart from the dates and the
+potential.
 
 ## Good to know
 

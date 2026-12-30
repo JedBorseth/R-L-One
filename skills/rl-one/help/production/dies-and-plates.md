@@ -23,11 +23,15 @@ Production → Dies and plates → **Dies**, or Production → Dies and plates �
 3. Read **Location** to find it. **Items** lists the items that name it.
 
 Columns: Number, Description, Type (dies) or Colours (plates), Die size (W × L) or Size,
-Location, Condition (with a red **Needs repair** badge and what is wrong when it is flagged
-for repair),
-Last used, Items, **Bought** (the tooling PO it was last bought on, "on order" until it
-arrives, and, if you see costs, what it cost against what customers were charged), and
-**Files** (a paperclip with how many files it has).
+Location, Condition, **Condition note**, Last used, **Items** (the newest item that uses it;
+**+2 more** opens its Files window, which lists them all), those items' Customer, Style and Board
+("+1" when they differ), **Files** (a paperclip with how many files it has), and **PO** (the
+tooling PO it was last bought on, "on order" until it arrives). If you see costs, **Cost** is what
+it cost, **Charged** what customers were charged for it, and **Difference** the two compared.
+**Retired** (the date) shows when a retired one is listed. When one is flagged for repair,
+**Repair** shows a red **Needs repair** badge and what is wrong, with **Flagged** and
+**Flagged by**. Click a heading to sort by it. On a narrower screen a note under the list names
+the columns left out; **Show them** brings them back.
 
 ## Add a die or plate
 
@@ -55,7 +59,7 @@ close the window and open it again to see it as it is now.
 Press **Edit** on the row, then **Needs repair** at the bottom of the window, and say what is
 wrong. With changes not saved yet it asks **Discard changes?** first: **Save** them, then flag
 it. Every open order and job for an item that uses it then warns about it until someone
-presses **Repaired** under its red badge in the Condition column (or a repair PO for it is
+presses **Repaired** on its row (or a repair PO for it is
 received). See [Flag a die or plate for repair](die-or-plate-repairs.md). **Edit**
 shows its **Repairs** history.
 

@@ -349,6 +349,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           </Panel>
           <PriceHistoryPanel of={spec} />
           <SpecKitPanel spec={spec} />
+          <SpecPartitionPieces spec={spec} />
           {spec.altRef.startsWith("Quote ") && canCall("rollNeeds") && (
             <RollNeedsPanel source={{ specNo: spec.specNo }} />
           )}
@@ -381,7 +382,6 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
               <SpecRouteDialog spec={spec} open={editing === "route"} onOpenChange={closeEditor} />
             )}
           </Panel>
-          <SpecPartitionPieces spec={spec} />
           <SpecLamination spec={spec} />
           <SpecCostingPanel spec={spec} />
           <SpecTooling spec={spec} />
@@ -543,24 +543,44 @@ const historyColumns = lineHelper.columns([
   }),
   lineHelper.accessor("quantity", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Qty" />,
+    cell: (info) => formatInteger(info.getValue()),
+    meta: { label: "Quantity", align: "right" },
+  }),
+  lineHelper.accessor("despatchedQty", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Shipped" />,
     cell: (info) => (
-      <div className="ml-auto flex w-24 flex-col items-end gap-1">
-        <span>{formatInteger(info.getValue())}</span>
-        <ShippedBar shipped={info.row.original.despatchedQty} total={info.getValue()} />
+      <div className="ml-auto flex w-24 flex-col items-end gap-1 compact:w-20 compact:flex-row-reverse compact:items-center compact:gap-2">
+        <span className={info.getValue() === 0 ? "text-muted-foreground" : undefined}>
+          {formatInteger(info.getValue())}
+        </span>
+        <ShippedBar shipped={info.getValue()} total={info.row.original.quantity} />
       </div>
     ),
-    meta: { label: "Quantity", align: "right" },
+    meta: { priority: 2, label: "Shipped", align: "right" },
   }),
   lineHelper.accessor("lineValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
-    cell: (info) => <LineValue line={info.row.original} />,
+    cell: (info) => formatMoney(info.getValue()),
     meta: { label: "Value", align: "right" },
+  }),
+  lineHelper.accessor("price", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Price" />,
+    cell: (info) => <LinePrice line={info.row.original} />,
+    meta: { label: "Price", align: "right" },
   }),
   lineHelper.accessor((l) => lineCost(l), {
     id: "lineCost",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Cost" />,
-    cell: (info) => <LineCost line={info.row.original} />,
+    cell: (info) => formatMoney(info.getValue()),
     meta: { priority: 1, label: "Cost", align: "right" },
+  }),
+  lineHelper.accessor("costPrice", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Cost each" />,
+    cell: (info) => {
+      const each = info.getValue();
+      return each === null ? "—" : `$${formatEach(each)} ea`;
+    },
+    meta: { priority: 2, label: "Cost each", align: "right" },
   }),
   lineHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
@@ -576,50 +596,16 @@ const historyColumnsOneCustomer = historyColumns.filter((c) => c.id !== "custome
 const lineCost = (l: SalesOrderLine) =>
   l.costPrice === null ? null : Math.round(l.costPrice * l.quantity * 100) / 100;
 
-/**
- * A line's total with what one unit came to under it, so past orders compare at a glance.
- * Under the total rather than in a column of its own: the panel has no room for two more.
- */
-function TotalAndEach({
-  total,
-  each,
-}: {
-  readonly total: number | null;
-  readonly each: string | null;
-}) {
-  return (
-    <div className="flex flex-col items-end">
-      <span>{formatMoney(total)}</span>
-      {each !== null && <span className="text-muted-foreground text-xs">{each}</span>}
-    </div>
-  );
-}
-
-/** A line's value with its selling price under it, in the unit it was priced in. */
-function LineValue({ line }: { readonly line: SalesOrderLine }) {
+/** A line's selling price, in the unit it was priced in. */
+function LinePrice({ line }: { readonly line: SalesOrderLine }) {
   const { unitPrice } = usePriceUnits();
-  return (
-    <TotalAndEach
-      total={line.lineValue}
-      each={line.price === null ? null : unitPrice(line.price, line.priceUnitCode)}
-    />
-  );
+  return <>{line.price === null ? "—" : unitPrice(line.price, line.priceUnitCode)}</>;
 }
 
-/** A line's cost with its cost each under it. */
-function LineCost({ line }: { readonly line: SalesOrderLine }) {
-  return (
-    <TotalAndEach
-      total={lineCost(line)}
-      each={line.costPrice === null ? null : `$${formatEach(line.costPrice)} ea`}
-    />
-  );
-}
-
-/** Needs `orders.view`; values show with `prices.view`, costs with `costs.view`. */
 /** Order lines shown at a time: the rest of the page is under them. */
 const HISTORY_ROWS = 10;
 
+/** Needs `orders.view`; values and prices show with `prices.view`, costs with `costs.view`. */
 function OrderHistory({
   specNo,
   customerCode,
@@ -645,7 +631,14 @@ function OrderHistory({
     columns: otherCustomers ? historyColumns : historyColumnsOneCustomer,
     pageSize: HISTORY_ROWS,
     getRowId: (l) => String(l.id),
-    initialState: { columnVisibility: { lineValue: showMoney, lineCost: showCost } },
+    initialState: {
+      columnVisibility: {
+        lineValue: showMoney,
+        price: showMoney,
+        lineCost: showCost,
+        costPrice: showCost,
+      },
+    },
   });
   const live = rows?.filter((l) => l.status !== "cancelled");
   const total = live?.reduce((s, l) => s + (l.lineValue ?? 0), 0);

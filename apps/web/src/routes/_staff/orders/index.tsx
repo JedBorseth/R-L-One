@@ -384,9 +384,11 @@ const columns = columnHelper.columns([
     id: "customer",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
     cell: (info) => (
-      <div className="flex max-w-[220px] items-baseline gap-2">
-        <span className="truncate font-medium">{info.getValue()}</span>
-        <span className="text-muted-foreground font-mono text-[11.5px]">
+      <div className="flex max-w-[220px] items-baseline gap-2" title={info.getValue()}>
+        <span data-whole="" className="truncate font-medium">
+          {info.getValue()}
+        </span>
+        <span data-whole="" className="text-muted-foreground font-mono text-[11.5px]">
           {info.row.original.customerCode}
         </span>
       </div>

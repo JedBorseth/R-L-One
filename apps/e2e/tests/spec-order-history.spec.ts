@@ -3,7 +3,9 @@ import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
+// Wide enough for every column of the history: a narrower screen leaves some out.
+const WIDE = { width: 1920, height: 900 };
+test.use({ storageState: STAFF_STATE, viewport: WIDE });
 
 /**
  * Customer Order History By Spec (PCKe010): the item's order history shows each line's cost
@@ -51,7 +53,7 @@ test("the item's order history shows cost beside value, only to staff who may se
   });
   const line = history.getByRole("row").filter({ hasText: "1,500.00" });
   await expect(line).toContainText("1,200.00");
-  // What one sold for and cost, under the totals.
+  // What one sold for and cost, beside the totals.
   await expect(line).toContainText("$1.500 ea");
   await expect(line).toContainText("$1.200 ea");
   await expect(history.getByText(/1,200 cost ·/)).toBeVisible();
@@ -61,6 +63,7 @@ test("the item's order history shows cost beside value, only to staff who may se
   // Sales staff see the value and the price each, but not the cost.
   const sales = await pageAs(browser, ["sales"]);
   try {
+    await sales.setViewportSize(WIDE);
     await sales.goto(`/specs/${specNo}`);
     const theirs = sales
       .locator("section", {

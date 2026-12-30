@@ -174,7 +174,8 @@ test("edits a customer and adds a contact", async ({ page }) => {
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByRole("heading", { level: 1, name: "ZZ Edited Ltd" })).toBeVisible();
-  await expect(page.getByRole("complementary")).toContainText("Net 45");
+  await page.getByRole("tab", { name: "Details" }).click();
+  await expect(page.getByRole("tabpanel", { name: "Details" })).toContainText("Net 45");
   await expect(page.getByRole("region", { name: "Bill to" })).toContainText("Zedton ON");
 
   await page.getByRole("tab", { name: /Contacts/ }).click();
@@ -224,7 +225,7 @@ test("edits and deletes a contact with a position and fax", async ({ page }) => 
 test("flags an account as a cash account for export", async ({ page }) => {
   const code = testCode();
   await rpc(page.request, "createCustomer", { code, name: "ZZ Flags Ltd" });
-  await page.goto(`/customers/${code}`);
+  await page.goto(`/customers/${code}?tab=details`);
   await expect(page.getByRole("heading", { level: 1, name: "ZZ Flags Ltd" })).toBeVisible({
     timeout: 15_000,
   });
@@ -242,7 +243,7 @@ test("flags an account as a cash account for export", async ({ page }) => {
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
   await expect(header.getByText("Cash account")).toBeVisible();
   await expect(header.getByText("Export", { exact: true })).toBeVisible();
-  await expect(page.getByRole("complementary").getByText("Applies")).toBeVisible();
+  await expect(page.getByRole("tabpanel", { name: "Details" }).getByText("Applies")).toBeVisible();
 });
 
 test("sets an account's codes, email invoices and delivery restrictions", async ({ page }) => {
@@ -267,7 +268,7 @@ test("sets an account's codes, email invoices and delivery restrictions", async 
     description: "ZZ Valley",
   });
   await rpc(page.request, "createCustomer", { code, name: "ZZ Coded Ltd" });
-  await page.goto(`/customers/${code}`);
+  await page.goto(`/customers/${code}?tab=details`);
   await expect(page.getByRole("heading", { level: 1, name: "ZZ Coded Ltd" })).toBeVisible({
     timeout: 15_000,
   });
@@ -288,7 +289,7 @@ test("sets an account's codes, email invoices and delivery restrictions", async 
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
 
-  const details = page.getByRole("complementary");
+  const details = page.getByRole("tabpanel", { name: "Details" });
   await expect(details).toContainText("ZZ-ALT-9");
   await expect(details).toContainText(classification);
   await expect(details).toContainText(delivery);
@@ -337,7 +338,7 @@ test("sets a prospect's area, sector, enquiry source and delivery code", async (
     name: "ZZ Sourced Ltd",
     accountType: "prospect",
   });
-  await page.goto(`/customers/${code}`);
+  await page.goto(`/customers/${code}?tab=details`);
   await expect(page.getByRole("heading", { level: 1, name: "ZZ Sourced Ltd" })).toBeVisible({
     timeout: 15_000,
   });
@@ -353,7 +354,7 @@ test("sets a prospect's area, sector, enquiry source and delivery code", async (
   await expect(sheet).toBeHidden();
 
   // The record shows them, and the sheet opens on what was saved.
-  const details = page.getByRole("complementary");
+  const details = page.getByRole("tabpanel", { name: "Details" });
   for (const { code: refCode } of tables) await expect(details).toContainText(refCode);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(sheet.getByRole("combobox", { name: "Enquiry source", exact: true })).toContainText(
@@ -414,8 +415,8 @@ test("records the checks and converts a prospect under a new code", async ({ pag
     accountType: "prospect",
     cashAccount: true,
   });
-  await page.goto(`/customers/${code}`);
-  const opening = page.getByRole("complementary");
+  await page.goto(`/customers/${code}?tab=details`);
+  const opening = page.getByRole("tabpanel", { name: "Details" });
   await expect(opening.getByText("Account opening")).toBeVisible({ timeout: 15_000 });
 
   // Record the new customer form; the credit application is still missing.
@@ -451,9 +452,11 @@ test("records the checks and converts a prospect under a new code", async ({ pag
   await expect(header.getByText("Customer", { exact: true })).toBeVisible();
   await expect(header.getByText("Cash account")).toBeVisible();
   await expect(page.getByRole("button", { name: "Convert to customer" })).toHaveCount(0);
+  // The new code's record opens on its first tab.
+  await page.getByRole("tab", { name: "Details" }).click();
   await expect(opening).toContainText("Converted without all checks");
-  await expect(page.getByRole("complementary")).toContainText(tax.code);
-  await expect(page.getByRole("complementary")).toContainText("USD");
+  await expect(opening).toContainText(tax.code);
+  await expect(opening).toContainText("USD");
 });
 
 test("puts a prospect at a pipeline stage and finds it by stage on the list", async ({ page }) => {

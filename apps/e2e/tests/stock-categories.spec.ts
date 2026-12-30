@@ -122,6 +122,15 @@ async function findRow(page: Page, partNo: string) {
   return page.getByRole("row").filter({ hasText: partNo });
 }
 
+/** What the list has on hand in a part's row, found by the column's heading. */
+async function onHand(page: Page, partNo: string) {
+  const table = page.getByRole("table").filter({ hasText: partNo });
+  const headings = await table.getByRole("columnheader").allTextContents();
+  const column = headings.findIndex((h) => h.trim() === "On hand");
+  expect(column).toBeGreaterThan(-1);
+  return table.getByRole("row").filter({ hasText: partNo }).getByRole("cell").nth(column);
+}
+
 test("splits stock into the stock team's tabs, each a link", async ({ page, request }) => {
   const { grade, sheet, custom } = await board(request);
   const finished = await overrun(request);
@@ -145,12 +154,12 @@ test("splits stock into the stock team's tabs, each a link", async ({ page, requ
   await tab(page, "Finish customer's product").click();
   const own = await findRow(page, finished);
   await expect(own).toHaveCount(1);
-  await expect(own.getByRole("cell").nth(4)).toHaveText("100");
+  await expect(await onHand(page, finished)).toHaveText("100");
   await tab(page, "Overrun").click();
   await expect(page).toHaveURL(/type=overrun/);
   const over = page.getByRole("row").filter({ hasText: finished });
   await expect(over).toHaveCount(1);
-  await expect(over.getByRole("cell").nth(4)).toHaveText("30");
+  await expect(await onHand(page, finished)).toHaveText("30");
   await over.click();
   const partSheet = page.getByRole("dialog", { name: finished });
   await expect(partSheet.getByText("30 overrun")).toBeVisible({ timeout: 30_000 });

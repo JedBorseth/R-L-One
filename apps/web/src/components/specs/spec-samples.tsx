@@ -4,72 +4,29 @@ import { useState } from "react";
 import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { QueryView } from "@/components/query-view";
-import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { date, qty, text } from "@/lib/format";
+import { date, qty } from "@/lib/format";
 import { specSamplesQuery } from "@/rpc/specs";
 import {
-  EditSampleDialog,
-  NewSampleDialog,
-  PendingSampleActions,
-  SampleReplyDialog,
-} from "./sample-dialogs";
-import { SampleMaking } from "./sample-job";
+  sampleMakingColumns,
+  sampleNotesColumn,
+  sampleReplyColumns,
+  sampleRequestedColumns,
+  sampleStatusColumn,
+} from "./sample-columns";
+import { EditSampleDialog, NewSampleDialog, SampleReplyDialog } from "./sample-dialogs";
 
-/** `onEdit` and `onReply` are omitted for users who can't change requests or record replies. */
-const sampleColumns = (
-  onEdit: ((sample: SpecSample) => void) | undefined,
-  onReply: ((sample: SpecSample) => void) | undefined,
-): ReadonlyArray<Column<SpecSample>> => [
-  {
-    header: "Sample",
-    cell: (s) => (
-      <span className="flex flex-col">
-        {s.sampleNo}
-        <span className="text-muted-foreground text-xs">v{s.versionNo}</span>
-      </span>
-    ),
-    numeric: true,
-  },
-  // Who asked and who replied are blank for staff without contacts.view.
-  {
-    header: "Requested / due",
-    cell: (s) => (
-      <span className="flex flex-col">
-        {[date(s.requestedOn), s.requestedBy].filter(Boolean).join(" · ")}
-        <span className="text-muted-foreground text-xs">Due {date(s.dueOn)}</span>
-      </span>
-    ),
-  },
-  { header: "Qty", cell: (s) => qty(s.quantity), numeric: true },
-  {
-    header: "Notes",
-    keep: true,
-    cell: (s) => text(s.notes),
-    className: "max-w-56 whitespace-normal [overflow-wrap:anywhere]",
-  },
-  {
-    header: "Status / making",
-    cell: (s) => (
-      <span className="flex flex-col items-start gap-1">
-        <StatusBadge status={s.status} />
-        <SampleMaking sample={s} />
-      </span>
-    ),
-  },
-  {
-    header: "Reply",
-    cell: (s) =>
-      s.status === "pending" ? (
-        <PendingSampleActions sample={s} onEdit={onEdit} onReply={onReply} />
-      ) : s.repliedOn ? (
-        `${[date(s.repliedOn), s.repliedBy].filter(Boolean).join(" · ")}: ${text(s.replyNotes)}`
-      ) : (
-        "—"
-      ),
-    className: "max-w-56 whitespace-normal [overflow-wrap:anywhere]",
-  },
+const sampleColumns: ReadonlyArray<Column<SpecSample>> = [
+  { header: "Sample", cell: (s) => s.sampleNo, numeric: true, sort: (s) => s.sampleNo },
+  { header: "Version", priority: 3, cell: (s) => `v${s.versionNo}`, sort: (s) => s.versionNo },
+  sampleStatusColumn,
+  // The panel shares the page with others: what is left out here is on the samples list.
+  ...sampleMakingColumns(1),
+  { header: "Qty", cell: (s) => qty(s.quantity), numeric: true, sort: (s) => s.quantity },
+  { header: "Due", priority: 1, cell: (s) => date(s.dueOn), sort: (s) => s.dueOn },
+  ...sampleRequestedColumns(3),
+  sampleNotesColumn,
 ];
 
 /** The spec's sample requests and the customer's replies, with new requests and replies. */
@@ -117,10 +74,15 @@ export function SpecSamples({
         {(rows) => (
           <DataTable
             rows={rows}
-            columns={sampleColumns(
-              canEdit ? setEditing : undefined,
-              canReply ? setReplying : undefined,
-            )}
+            columns={[
+              ...sampleColumns,
+              ...sampleReplyColumns(
+                rows,
+                canEdit ? setEditing : undefined,
+                canReply ? setReplying : undefined,
+                canCall("makeSpecSample"),
+              ),
+            ]}
             rowKey={(s) => s.id}
             empty="No samples."
           />

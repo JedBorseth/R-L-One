@@ -10,6 +10,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { ListHead } from "@/components/data-table/frozen";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { CustomerLink, PartLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { ListReportBar } from "@/components/report/list-report-bar";
@@ -28,7 +29,7 @@ import {
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { yesNo } from "@/lib/csv";
-import { formatNumber, qty, text } from "@/lib/format";
+import { formatNumber, qty } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
 import { wholeListAtom } from "@/lib/paged-list";
 import { boolean, searchParams, string } from "@/lib/search-params";
@@ -82,23 +83,37 @@ const reportColumns: ReadonlyArray<Column<CustomerLocationStockLine>> = [
   {
     header: "Customer",
     cell: (l) => <CustomerLink code={l.customerCode}>{l.customerCode}</CustomerLink>,
+    sort: (l) => l.customerCode,
   },
-  { header: "Area", cell: (l) => l.areaCode ?? "—" },
-  { header: "Part", cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink> },
+  { header: "Area", cell: (l) => l.areaCode ?? "—", sort: (l) => l.areaCode, priority: 3 },
+  {
+    header: "Part",
+    cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink>,
+    sort: (l) => l.partNo,
+  },
   {
     header: "Description",
-    cell: (l) => (
-      <span className="block max-w-xs truncate" title={l.description}>
-        {text(l.description)}
-      </span>
-    ),
+    cell: (l) => <OneLine fill>{l.description}</OneLine>,
+    sort: (l) => l.description,
+    className: "w-full",
   },
-  { header: "Customer ref", cell: (l) => text(l.customerRef) },
-  { header: "Location", cell: (l) => <LocationCell line={l} /> },
-  { header: "Pallets", cell: (l) => qty(l.pallets), numeric: true },
-  { header: "Stock", cell: (l) => qty(l.physical), numeric: true },
-  { header: "Allocated", cell: (l) => qty(l.allocated), numeric: true },
-  { header: "Free", cell: (l) => qty(l.free), numeric: true },
+  {
+    header: "Customer ref",
+    cell: (l) => <OneLine>{l.customerRef}</OneLine>,
+    sort: (l) => l.customerRef,
+    priority: 2,
+  },
+  { header: "Location", cell: (l) => <LocationCell line={l} />, sort: (l) => l.locationCode },
+  {
+    header: "Pallets",
+    cell: (l) => qty(l.pallets),
+    numeric: true,
+    sort: (l) => l.pallets,
+    priority: 3,
+  },
+  { header: "Stock", cell: (l) => qty(l.physical), numeric: true, sort: (l) => l.physical },
+  { header: "Allocated", cell: (l) => qty(l.allocated), numeric: true, sort: (l) => l.allocated },
+  { header: "Free", cell: (l) => qty(l.free), numeric: true, sort: (l) => l.free },
 ];
 
 /** The report as a CSV: the columns on screen as plain values, and the customer's name. */

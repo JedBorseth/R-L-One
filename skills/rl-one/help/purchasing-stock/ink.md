@@ -25,19 +25,21 @@ Ink parts also show under the **Ink** tab of [Stock](stock.md).
 
 | Column | Meaning |
 | --- | --- |
-| Colour | The ink's name and its part number. |
-| Type | Stock ink or Customer ink, with the customer. |
+| Colour, Part | The ink's name and its part number. |
+| Type | Stock ink or Customer ink. |
+| Customer | Whose items a customer ink is for. |
 | On hand | Stock on pallets, in the ink's unit. |
 | Pails | What is on hand as pails, for ink bought in pails: 50 LTR of 20 litre pails is 2.5. |
-| On order | Outstanding on open purchase orders, with the pails under it. |
-| Jobs waiting | Open jobs still to print with it (none booked against them yet), and what they usually take. |
+| On order, Pails on order | Outstanding on open purchase orders, and as pails. |
+| Jobs waiting | Open jobs still to print with it (none booked against them yet). |
+| Jobs need | What those jobs usually take. |
 | Minimum | Stock ink only. |
 | Used (90 days) | Booked against jobs in the last 90 days. |
 | Supplier, Price | The supplier and the price on file (price only with `costs.view`). |
 | Plates | Plates with a colour linked to it. |
 | Status | **To order for jobs** (not enough on hand or on order for its open jobs), **Below minimum**, **On order for jobs**, or **OK**. |
 
-Columns at the end are left out on a narrow screen; the note under the table brings them back.
+Some columns are left out on a narrow screen; the note under the table brings them back.
 
 ## Add or change an ink
 

@@ -13,7 +13,10 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DataTable } from "@/components/data-table";
+import { MoreRowsToCome } from "@/components/data-table/growing";
 import { SelectFilter } from "@/components/filters";
+import { SupplierLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
@@ -267,8 +270,12 @@ function ChangeForm() {
                   rows={preview.lines}
                   rowKey={(l) => l.supplierMaterialId}
                   columns={[
-                    { header: "Grade", cell: (l) => l.grade },
-                    { header: "Currency", cell: (l) => l.currencyCode },
+                    { header: "Grade", cell: (l) => l.grade, sort: (l) => l.grade },
+                    {
+                      header: "Currency",
+                      cell: (l) => l.currencyCode,
+                      sort: (l) => l.currencyCode,
+                    },
                     { header: "Now (per MSF, by band)", cell: (l) => bandText(l.oldBands) },
                     { header: "New", cell: (l) => bandText(l.newBands) },
                   ]}
@@ -310,37 +317,78 @@ function PastChanges() {
     <Section title="Past changes">
       <QueryView atom={supplierPriceChangesAtom}>
         {(changes) => (
-          <DataTable
-            rows={changes}
-            rowKey={(c) => c.id}
-            empty="No supplier price changes yet."
-            columns={[
-              { header: "When", cell: (c) => dateTime(c.createdAt) },
-              { header: "Supplier", cell: (c) => `${c.supplierName} (${c.supplierCode})` },
-              {
-                header: "Change",
-                cell: (c) =>
-                  `${c.method === "pct" ? `${c.value > 0 ? "+" : ""}${c.value}%` : `${c.value > 0 ? "+" : ""}${price(c.value)}/MSF`}${c.gradeFilter ? ` · grades with "${c.gradeFilter}"` : ""}`,
-              },
-              { header: "Grades", cell: (c) => qty(c.materials), numeric: true },
-              { header: "Reason", cell: (c) => c.reason, className: "max-w-64 truncate" },
-              { header: "By", cell: (c) => text(c.createdBy) },
-              {
-                header: "",
-                cell: (c) => (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      navigate({ search: (prev) => ({ ...prev, change: c.id }), replace: true })
-                    }
-                  >
-                    Show
-                  </Button>
-                ),
-              },
-            ]}
-          />
+          // The last 200 come: with more there may be, a sort would leave some out.
+          <MoreRowsToCome value={changes.length >= 200}>
+            <DataTable
+              rows={changes}
+              rowKey={(c) => c.id}
+              empty="No supplier price changes yet."
+              columns={[
+                {
+                  header: "When",
+                  cell: (c) => dateTime(c.createdAt),
+                  sort: (c) => c.createdAt.getTime(),
+                },
+                {
+                  header: "Supplier",
+                  cell: (c) => <SupplierLink code={c.supplierCode}>{c.supplierName}</SupplierLink>,
+                  sort: (c) => c.supplierName,
+                  wrap: true,
+                },
+                {
+                  header: "Code",
+                  cell: (c) => c.supplierCode,
+                  sort: (c) => c.supplierCode,
+                  priority: 3,
+                },
+                {
+                  header: "Change",
+                  cell: (c) =>
+                    c.method === "pct"
+                      ? `${c.value > 0 ? "+" : ""}${c.value}%`
+                      : `${c.value > 0 ? "+" : ""}${price(c.value)}/MSF`,
+                },
+                {
+                  header: "Grades containing",
+                  cell: (c) => c.gradeFilter || "Every grade",
+                  sort: (c) => c.gradeFilter,
+                  priority: 2,
+                },
+                {
+                  header: "Grades",
+                  cell: (c) => qty(c.materials),
+                  sort: (c) => c.materials,
+                  numeric: true,
+                },
+                {
+                  header: "Reason",
+                  cell: (c) => <OneLine className="max-w-64">{c.reason}</OneLine>,
+                  sort: (c) => c.reason,
+                },
+                {
+                  header: "By",
+                  cell: (c) => text(c.createdBy),
+                  sort: (c) => c.createdBy,
+                  priority: 2,
+                },
+                {
+                  header: "",
+                  cell: (c) => (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        navigate({ search: (prev) => ({ ...prev, change: c.id }), replace: true })
+                      }
+                    >
+                      Show
+                    </Button>
+                  ),
+                  className: "text-right",
+                },
+              ]}
+            />
+          </MoreRowsToCome>
         )}
       </QueryView>
     </Section>
@@ -383,21 +431,40 @@ function PriceHistory() {
       <section aria-label="Price history">
         <QueryView atom={supplierPriceHistoryAtom(query)}>
           {(entries) => (
-            <DataTable
-              rows={entries}
-              rowKey={(e) => e.id}
-              empty="No price changes recorded yet."
-              limit={500}
-              columns={[
-                { header: "When", cell: (e) => dateTime(e.changedAt) },
-                { header: "Supplier", cell: (e) => e.supplierCode },
-                { header: "Grade", cell: (e) => e.grade },
-                { header: "Before", cell: (e) => bandText(e.oldBands) },
-                { header: "After", cell: (e) => bandText(e.newBands) },
-                { header: "Reason", cell: (e) => text(e.reason), className: "max-w-64 truncate" },
-                { header: "By", cell: (e) => text(e.changedBy) },
-              ]}
-            />
+            <MoreRowsToCome value={entries.length >= 500}>
+              <DataTable
+                rows={entries}
+                rowKey={(e) => e.id}
+                empty="No price changes recorded yet."
+                limit={500}
+                columns={[
+                  {
+                    header: "When",
+                    cell: (e) => dateTime(e.changedAt),
+                    sort: (e) => e.changedAt.getTime(),
+                  },
+                  {
+                    header: "Supplier",
+                    cell: (e) => <SupplierLink code={e.supplierCode} />,
+                    sort: (e) => e.supplierCode,
+                  },
+                  { header: "Grade", cell: (e) => e.grade, sort: (e) => e.grade },
+                  { header: "Before", cell: (e) => bandText(e.oldBands) },
+                  { header: "After", cell: (e) => bandText(e.newBands) },
+                  {
+                    header: "Reason",
+                    cell: (e) => <OneLine className="max-w-64">{e.reason}</OneLine>,
+                    sort: (e) => e.reason,
+                  },
+                  {
+                    header: "By",
+                    cell: (e) => text(e.changedBy),
+                    sort: (e) => e.changedBy,
+                    priority: 2,
+                  },
+                ]}
+              />
+            </MoreRowsToCome>
           )}
         </QueryView>
       </section>

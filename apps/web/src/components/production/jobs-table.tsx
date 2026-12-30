@@ -1,11 +1,12 @@
 import type { WorksOrderSummary } from "@rl-one/domain";
-import { useNavigate } from "@tanstack/react-router";
 import { CheckIcon, FactoryIcon } from "lucide-react";
+import { useMemo } from "react";
 import { Code, EmptyMessage, StatusBadge } from "@/components/app/page";
-import { DataTable, useDataTable } from "@/components/data-table/data-table";
+import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { ItemFlags } from "@/components/item-flags";
-import { OrderRef } from "@/components/links";
+import { OrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   StarButton,
@@ -14,10 +15,13 @@ import {
   starredRowProps,
   useStarred,
 } from "@/components/watching/stars";
+import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger } from "@/lib/format";
-import { JobToolingLines } from "./board-status";
+import { orderNumber } from "@/lib/order-ref";
+import { cn } from "@/lib/utils";
+import { JobWaitsFor, useAnyWaits } from "./board-status";
 import { SampleBadge } from "./job-sample";
-import { DueLabel, isOutstanding, Meter, WorksOrderStatusBadge } from "./status";
+import { DueLabel, dueText, dueTone, isOutstanding, Meter, WorksOrderStatusBadge } from "./status";
 
 const columnHelper = createDataTableColumns<WorksOrderSummary>();
 
@@ -26,6 +30,26 @@ const starRow = (job: WorksOrderSummary): StarRow => ({
   orderNo: job.orderNo ?? job.kitOrderNo,
   jobNo: job.woNo,
 });
+
+const dash = <span className="text-muted-foreground">—</span>;
+
+/** Goods made and not yet booked to stock; a sample's boxes never go into stock. */
+const toBook = (job: WorksOrderSummary) =>
+  job.sample === null ? Math.max(0, job.madeQty - job.bookedToStockQty) : 0;
+
+/** The order line the job is for, or what else it is made for. */
+function OrderCell({ job }: { readonly job: WorksOrderSummary }) {
+  const canOpen = useAccess().canCall("getSalesOrder");
+  if (job.orderNo === null) {
+    return job.sample !== null ? (
+      <SampleBadge sample={job.sample} />
+    ) : (
+      <span className="text-muted-foreground">For stock</span>
+    );
+  }
+  const number = orderNumber({ orderNo: job.orderNo, lineNo: job.lineNo });
+  return canOpen ? <OrderLink orderNo={job.orderNo}>{number}</OrderLink> : <Code>{number}</Code>;
+}
 
 const columns = columnHelper.columns([
   columnHelper.display({
@@ -48,87 +72,100 @@ const columns = columnHelper.columns([
     meta: { cellClassName: "w-9 pr-0" },
   }),
   columnHelper.accessor("woNo", {
-    header: "Job",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Job" />,
     cell: (info) => <Code>{info.getValue()}</Code>,
     meta: { label: "Job" },
   }),
   columnHelper.accessor((row) => row.customerName ?? "Stock job", {
     id: "customer",
-    header: "Customer",
-    cell: ({ row }) => (
-      <div className="flex max-w-56 flex-col leading-tight">
-        <span className="truncate font-medium">{row.original.customerName ?? "Stock job"}</span>
-        {row.original.orderNo !== null ? (
-          <span className="truncate text-xs">
-            <OrderRef
-              customerPo={row.original.customerPo}
-              orderNo={row.original.orderNo}
-              lineNo={row.original.lineNo}
-            />
-          </span>
-        ) : row.original.sample !== null ? (
-          <SampleBadge sample={row.original.sample} className="mt-0.5 self-start" />
-        ) : (
-          <span className="text-muted-foreground text-[11px]">For stock</span>
-        )}
-      </div>
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
+    cell: (info) => (
+      <OneLine className="max-w-32 font-medium 2xl:max-w-56">{info.getValue()}</OneLine>
     ),
     meta: { label: "Customer" },
   }),
+  columnHelper.accessor("customerPo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="PO" />,
+    cell: (info) => <OneLine className="max-w-32">{info.getValue()}</OneLine>,
+    meta: { label: "Customer PO", priority: 2 },
+  }),
+  columnHelper.accessor((row) => row.orderNo ?? 0, {
+    id: "order",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Order" />,
+    cell: ({ row }) => <OrderCell job={row.original} />,
+    meta: { label: "Order", priority: 2 },
+  }),
   columnHelper.accessor("partNo", {
-    header: "Item",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Item" />,
     cell: ({ row }) => (
-      <div className="flex max-w-64 flex-col leading-tight">
-        <span className="inline-flex items-center gap-1.5">
+      <span data-whole="" className="inline-flex items-center gap-1.5">
+        <span className="max-w-40 truncate" title={row.original.partNo}>
           <Code>{row.original.partNo}</Code>
-          <ItemFlags ids={row.original.flagIds} />
         </span>
-        <span className="text-muted-foreground truncate text-xs">
-          {row.original.description || "—"}
-        </span>
-        {row.original.customerRef && (
-          <span className="text-muted-foreground truncate text-[11px]">
-            Ref {row.original.customerRef}
-          </span>
-        )}
-      </div>
+        <ItemFlags ids={row.original.flagIds} />
+      </span>
     ),
     meta: { label: "Item" },
   }),
+  columnHelper.accessor("description", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Description" />,
+    cell: (info) => (
+      <OneLine fill className="text-muted-foreground">
+        {info.getValue()}
+      </OneLine>
+    ),
+    // Shares the room left with "Waiting for".
+    meta: { label: "Description", priority: 2, cellClassName: "w-1/2" },
+  }),
+  columnHelper.accessor("customerRef", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer ref" />,
+    cell: (info) => <OneLine className="max-w-32">{info.getValue()}</OneLine>,
+    meta: { label: "Customer ref", priority: 3 },
+  }),
   columnHelper.accessor("quantity", {
-    header: "Qty",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Qty" />,
     cell: (info) => formatInteger(info.getValue()),
     meta: { label: "Quantity", align: "right" },
   }),
   columnHelper.accessor("dueOn", {
-    header: "Due",
-    cell: ({ row }) => (
-      <div className="flex flex-col leading-tight">
-        <span className="tabular">{formatDate(row.original.dueOn)}</span>
-        <DueLabel dueOn={row.original.dueOn} status={row.original.status} />
-      </div>
-    ),
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Due" />,
+    // The colour of "Due in", which a narrow window leaves out.
+    cell: ({ row: { original: job } }) => {
+      const tone = dueTone(job.dueOn, job.status);
+      return (
+        <span className={cn("tabular", tone !== "neutral" && dueText[tone])}>
+          {formatDate(job.dueOn)}
+        </span>
+      );
+    },
     meta: { label: "Due" },
   }),
+  columnHelper.display({
+    id: "dueIn",
+    header: "Due in",
+    cell: ({ row }) => <DueLabel dueOn={row.original.dueOn} status={row.original.status} />,
+    meta: { label: "Due in", priority: 1 },
+  }),
   columnHelper.accessor("status", {
-    header: "Status",
-    cell: (info) => (
-      <>
-        <WorksOrderStatusBadge status={info.getValue()} />
-        <JobToolingLines woNo={info.row.original.woNo} />
-      </>
-    ),
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+    cell: (info) => <WorksOrderStatusBadge status={info.getValue()} />,
     meta: { label: "Status" },
+  }),
+  columnHelper.display({
+    id: "waitsFor",
+    header: "Waiting for",
+    cell: ({ row }) => <JobWaitsFor woNo={row.original.woNo} />,
+    meta: { label: "Waiting for", cellClassName: "w-1/3" },
   }),
   // Where the job is now: the machine of its first step not done, even before it starts.
   columnHelper.accessor((row) => row.nextMachineCode ?? "", {
     id: "machine",
-    header: "Current machine",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Current machine" />,
     cell: (info) =>
       info.getValue() === "outwork" ? (
         <span className="text-xs">Outwork</span>
       ) : info.getValue() ? (
-        <span className="bg-muted text-foreground inline-flex h-[22px] items-center rounded-md px-1.5 font-mono text-[11.5px] font-medium">
+        <span className="bg-muted text-foreground inline-flex h-[22px] compact:h-5 items-center rounded-md px-1.5 font-mono text-[11.5px] font-medium">
           {info.getValue()}
         </span>
       ) : (
@@ -138,39 +175,42 @@ const columns = columnHelper.columns([
   }),
   columnHelper.accessor((row) => (row.quantity > 0 ? row.bookedToStockQty / row.quantity : 0), {
     id: "progress",
-    header: "To stock",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="To stock" />,
     cell: ({ row, getValue }) => {
       // A sample's boxes never go into stock.
       if (row.original.sample !== null) {
         return <span className="text-muted-foreground text-xs">Not for stock</span>;
       }
       const value = getValue();
-      const waiting = row.original.madeQty - row.original.bookedToStockQty;
       return (
-        <div className="flex flex-col gap-0.5">
-          <div className="flex w-32 items-center gap-2">
-            <Meter
-              value={value}
-              tone={value >= 1 ? "success" : "brand"}
-              label={`Job ${row.original.woNo} booked to stock`}
-            />
-            <span className="text-muted-foreground w-9 text-right text-xs tabular">
-              {Math.round(value * 100)}%
-            </span>
-          </div>
-          {waiting > 0 && (
-            <span className="text-warning-ink text-[11px] font-medium">
-              {formatInteger(waiting)} to book
-            </span>
-          )}
+        <div className="flex w-32 items-center gap-2">
+          <Meter
+            value={value}
+            tone={value >= 1 ? "success" : "brand"}
+            label={`Job ${row.original.woNo} booked to stock`}
+          />
+          <span className="text-muted-foreground w-9 text-right text-xs tabular">
+            {Math.round(value * 100)}%
+          </span>
         </div>
       );
     },
-    meta: { priority: 2, label: "Booked to stock" },
+    meta: { priority: 3, label: "Booked to stock" },
+  }),
+  columnHelper.accessor((row) => toBook(row), {
+    id: "toBook",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="To book" />,
+    cell: (info) =>
+      info.getValue() > 0 ? (
+        <span className="text-warning-ink font-medium">{formatInteger(info.getValue())}</span>
+      ) : (
+        dash
+      ),
+    meta: { label: "To book to stock", align: "right" },
   }),
   columnHelper.accessor((row) => (row.jobSheetPrintedAt ? "Printed" : "Outstanding"), {
     id: "jobSheet",
-    header: "Job sheet",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Job sheet" />,
     cell: ({ row }) =>
       row.original.jobSheetPrintedAt ? (
         <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
@@ -182,7 +222,7 @@ const columns = columnHelper.columns([
       ) : (
         <span className="text-muted-foreground">—</span>
       ),
-    meta: { priority: 2, label: "Job sheet" },
+    meta: { priority: 1, label: "Job sheet" },
   }),
 ]);
 
@@ -250,19 +290,30 @@ const pickColumn = (picking: JobPicking) =>
 /** The jobs loaded so far, as the server sent them (it searches, filters, sorts and pages). */
 export function JobsTable({
   rows,
+  complete,
   emptyTitle = "No jobs match",
   picking,
 }: {
   readonly rows: ReadonlyArray<WorksOrderSummary>;
+  /** Every job of the list is loaded: only then can its headings sort them. */
+  readonly complete: boolean;
   readonly emptyTitle?: string;
   /** Adds a column to pick jobs (outstanding job sheets, to print). */
   readonly picking?: JobPicking;
 }) {
-  const navigate = useNavigate();
   const starred = useStarred();
+  // A column none of these jobs has anything in only takes room from the others.
+  const anyWaits = useAnyWaits(rows);
+  const anyToBook = rows.some((job) => toBook(job) > 0);
+  const shown = useMemo(
+    () =>
+      columns.filter((c) => (c.id !== "waitsFor" || anyWaits) && (c.id !== "toBook" || anyToBook)),
+    [anyWaits, anyToBook],
+  );
   const table = useDataTable({
     data: rows,
-    columns: picking ? [pickColumn(picking), ...columns] : columns,
+    columns: picking ? [pickColumn(picking), ...shown] : shown,
+    ...(complete ? {} : { server: { sorts: [] } }),
     pageSize: rows.length || 1,
     getRowId: (r) => String(r.woNo),
   });
@@ -270,9 +321,8 @@ export function JobsTable({
     <DataTable
       table={table}
       rowProps={(job) => starredRowProps(starred(starRow(job)))}
-      onRowClick={(row) =>
-        navigate({ to: "/production/$woNo", params: { woNo: String(row.original.woNo) } })
-      }
+      linkColumn="woNo"
+      getRowLink={(job) => ({ to: "/production/$woNo", params: { woNo: String(job.woNo) } })}
       emptyState={
         <EmptyMessage
           icon={FactoryIcon}

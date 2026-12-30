@@ -131,7 +131,7 @@ test("enters a kit's components on its item, orders it, and assembles it", async
   await dialog.getByRole("spinbutton", { name: "Component 2 per kit" }).fill("2");
   await dialog.getByRole("button", { name: "Save components" }).click();
   await expect(dialog).toBeHidden();
-  const components = panel.getByRole("table", { name: "Components" });
+  const components = panel.getByRole("group", { name: "Components", exact: true });
   await expect(components.getByRole("row").filter({ hasText: String(box) })).toBeVisible();
   await expect(components.getByRole("row").filter({ hasText: String(pad) })).toContainText("2");
   // 100 kits: a box and two pads at 1.20 each, plus 100 / 200 h x 4 x 40 = 80 of labour.
@@ -204,7 +204,7 @@ test("enters a kit's components on its item, orders it, and assembles it", async
   await expect(page.getByText("Assembled 100 kits")).toBeVisible();
   await expect(page.getByText(/3 pallets into stock/)).toBeVisible();
   await expect(kitPanel).toContainText("100 of 100 kits assembled");
-  await expect(page.getByRole("cell", { name: "crew of 3" }).first()).toBeVisible();
+  await expect(page.getByRole("cell", { name: /^3 people/ }).first()).toBeVisible();
   // Every kit is assembled, so the job is complete.
   await expect(page.getByRole("heading", { name: `Job ${kitWoNo}` })).toContainText("Complete");
 
@@ -237,6 +237,8 @@ test("buys a kit's bought-in part on a purchase order the buyer confirms", async
   await rpc(request, "createSupplier", { code, name: supplierName });
 
   // The foam is bought rather than made: it goes on the kit as a part, with who sells it.
+  // Wide enough for every column of the components.
+  await page.setViewportSize({ width: 1920, height: 900 });
   await page.goto(`/specs/${kit}`);
   const panel = page.locator("section").filter({ hasText: "Kit components" });
   await panel.getByRole("button", { name: "Add components" }).click();
@@ -255,9 +257,9 @@ test("buys a kit's bought-in part on a purchase order the buyer confirms", async
   await page.getByRole("option", { name: supplierName }).click();
   await dialog.getByRole("button", { name: "Save components" }).click();
   await expect(dialog).toBeHidden();
-  const foam = panel.getByRole("table", { name: "Components" }).getByRole("row");
+  const foam = panel.getByRole("group", { name: "Components", exact: true }).getByRole("row");
   await expect(foam.filter({ hasText: partNo })).toContainText("Bought in");
-  await expect(foam.filter({ hasText: partNo })).toContainText("$0.25 each");
+  await expect(foam.filter({ hasText: partNo })).toContainText("$0.25");
 
   await rpc(request, "setSpecStatus", { specNo: kit, status: "approved" });
   const created = await rpc<{ line: { worksOrderNo: number | null } }>(
@@ -328,6 +330,8 @@ test("proposes a kit's bought-in part on its minimum order, overs and set-up", a
   );
   const what = `${partNo} on job ${created.line.worksOrderNo}`;
 
+  // Wide enough for the buying terms, which a narrower screen leaves out to fit.
+  await page.setViewportSize({ width: 2200, height: 1000 });
   await page.goto("/board-to-order");
   // 100 kits need 200 (220 with overs): the supplier's minimum of 500 is proposed, its $40
   // set-up spread over them: 0.25 + 40 / 500 = 0.33 each.

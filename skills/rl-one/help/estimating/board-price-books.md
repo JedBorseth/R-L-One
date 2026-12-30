@@ -18,8 +18,9 @@ Creating and saving books needs `setup.edit` (Manager, Admin).
 
 ## The list
 
-**Price books** on the left: each book's name and effective date. **Stale** marks a book whose
-prices are more than 90 days old. Click one to open it.
+**Price books** has a row for each book: its name and code, linked supplier, how many grades and
+tiers, currency, when its prices took effect, their age and whether it is active. **Stale** marks
+a book whose prices are more than 90 days old. Click one to open it below the list.
 
 ## A book
 
@@ -34,7 +35,7 @@ Tabs:
 
 | Tab | Holds |
 | --- | --- |
-| Base prices | The grid: one row per grade (Code), one column per tier, in the book's currency per MSF. Blank = price on request. **Paste new prices**, **Add grade**, **Copy grid** (to paste into Excel). A row marked **Quoted price** was added from a quote: it is the whole price of that one board in its own liner, with no adders, surcharges or set-up on top, and can have a **good until** date, after which quotes warn. |
+| Base prices | The grid: one row per grade (Code), one column per tier, in the book's currency per MSF. Blank = price on request. **Paste new prices**, **Add grade**, **Copy grid** (to paste into Excel). A row with a **Quoted price** was added from a quote: it is the whole price of that one board in its own liner, with no adders, surcharges or set-up on top, and can have a **Good until** date, after which quotes warn. |
 | Sheet limits | Per grade, the smallest width and length and the score limits the supplier can run. Quotes warn when a sheet is under a minimum. Blank = no limit. |
 | Adders (n) | Adders and upgrades (white or coated tops, 33# medium, WRA, wax, coatings…), per MSF unless marked. Put a white top's weight in its name ("White top #35" or "56# white") so quotes offer it as **35# white top** or **56# white top** under **Common upgrades**. **Flutes** limits an adder to those flutes (blank = every flute). An adder that applies when **Flute upcharge** is added to every board in its flutes without being picked: a mill that charges more for E flute gets one with Flutes `E`. |
 | Tiers & rules | The supplier's order-size tiers, % surcharges, small-sheet adders and set-up charges. |

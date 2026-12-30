@@ -54,15 +54,17 @@ function SequencesPage() {
   const canRaise = useAccess().canCall("setNumberSequence");
 
   const columns: ReadonlyArray<Column<NumberSequence>> = [
-    { header: "Series", cell: (s) => seriesName(s.name) },
+    { header: "Series", cell: (s) => seriesName(s.name), sort: (s) => seriesName(s.name) },
     {
       header: "Next number",
       cell: (s) => <span className="font-mono">{s.nextValue}</span>,
+      sort: (s) => s.nextValue,
       numeric: true,
     },
     {
       header: "Last number in range",
       cell: (s) => (s.maxValue === null ? "—" : <span className="font-mono">{s.maxValue}</span>),
+      sort: (s) => s.maxValue,
       numeric: true,
     },
     ...(canRaise
@@ -79,6 +81,7 @@ function SequencesPage() {
                 Raise
               </Button>
             ),
+            className: "text-right",
           },
         ]
       : []),

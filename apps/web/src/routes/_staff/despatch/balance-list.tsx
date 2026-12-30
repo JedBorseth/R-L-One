@@ -5,10 +5,13 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { ArrowLeftIcon } from "lucide-react";
 import { type ReactNode, useId, useMemo, useState } from "react";
+import { condensedTable } from "@/components/data-table/condensed";
 import { ListHead, TableFrame } from "@/components/data-table/frozen";
 import { deliverToLabel } from "@/components/despatch/model";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
+import { OrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import {
   FactList,
   Letterhead,
@@ -33,6 +36,7 @@ import { useAccess } from "@/lib/access";
 import { formatDate, qty, todayIso } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
 import { searchParams, string } from "@/lib/search-params";
+import { cn } from "@/lib/utils";
 import { despatchAddressesAtom, despatchKey } from "@/rpc/despatch";
 
 /**
@@ -67,6 +71,7 @@ function BalanceShell({ children }: { readonly children?: ReactNode }) {
   return (
     <PrintShell
       title="Balance list"
+      className="max-w-[72rem]"
       back={
         <Link
           to="/despatch"
@@ -207,11 +212,12 @@ function BalanceLines({
     );
   }
   const selected = lines.filter((l) => picked.has(rowKey(l)));
+  const calledOff = lines.some((l) => l.callOffSeq !== null);
   const toDespatch = (l: DespatchableLine) => picked.get(rowKey(l)) ?? l.outstanding;
   return (
     <>
       <TableFrame className="bg-card rounded-xl border print:hidden">
-        <table className="w-full text-sm">
+        <table className={cn("w-full text-sm whitespace-nowrap", condensedTable)}>
           <thead data-slot="table-header" className="text-muted-foreground text-xs">
             <tr className="[&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
               <th className="w-8">
@@ -235,11 +241,14 @@ function BalanceLines({
               </th>
               <th className="text-left">Due</th>
               <th className="text-left">Order / line</th>
+              {calledOff && <th className="text-left">Call-off</th>}
               <th className="text-left">Customer PO</th>
-              <th className="text-left">Deliver to</th>
+              <th className="w-1/6 text-left">Deliver to</th>
               <th className="text-left">Item</th>
+              <th className="text-left">Customer ref</th>
+              <th className="w-1/5 text-left">Description</th>
               <th className="text-right">Required</th>
-              <th className="w-32 text-right">Ship qty</th>
+              <th className="w-28 text-right">Ship qty</th>
             </tr>
           </thead>
           <tbody>
@@ -263,23 +272,35 @@ function BalanceLines({
                     />
                   </td>
                   <td>{formatDate(l.dueOn)}</td>
-                  <td className="font-mono text-xs">
-                    {ref}
-                    {l.callOffSeq !== null && (
-                      <span className="text-muted-foreground font-sans">
-                        {" "}
-                        · call-off {l.callOffSeq}
-                      </span>
-                    )}
-                  </td>
-                  <td>{l.customerPo || "—"}</td>
-                  <td className="max-w-40 truncate">{deliverToLabel(l)}</td>
                   <td>
-                    <span className="font-mono text-xs">{l.partNo}</span>{" "}
-                    <ItemFlags ids={l.flagIds} />
-                    <p className="text-muted-foreground max-w-56 truncate text-xs">
-                      {l.customerRef || l.description}
-                    </p>
+                    <OrderLink orderNo={l.orderNo}>{ref}</OrderLink>
+                  </td>
+                  {calledOff && <td>{l.callOffSeq ?? "—"}</td>}
+                  <td>
+                    <span className="block max-w-28 truncate" title={l.customerPo}>
+                      {l.customerPo || "—"}
+                    </span>
+                  </td>
+                  <td>
+                    <OneLine fill className="min-w-24">
+                      {deliverToLabel(l)}
+                    </OneLine>
+                  </td>
+                  <td>
+                    <span className="flex items-center gap-1.5">
+                      <span className="font-mono text-xs">{l.partNo}</span>
+                      <ItemFlags ids={l.flagIds} />
+                    </span>
+                  </td>
+                  <td>
+                    <span className="block max-w-28 truncate" title={l.customerRef}>
+                      {l.customerRef || "—"}
+                    </span>
+                  </td>
+                  <td className="text-muted-foreground">
+                    <OneLine fill className="min-w-24">
+                      {l.description}
+                    </OneLine>
                   </td>
                   <td className="text-right tabular">{qty(l.outstanding)}</td>
                   <td className="text-right">

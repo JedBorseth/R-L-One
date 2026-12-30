@@ -19,7 +19,7 @@ test("a customer's delivery terms go onto its shipment, which can go another way
   await rpc(page.request, "bookToStock", { woNo, quantity: 400 });
 
   // The customer takes deliveries between set times and wants a call first.
-  await page.goto(`/customers/${code}`);
+  await page.goto(`/customers/${code}?tab=details`);
   await page.getByRole("button", { name: "Edit" }).click();
   const sheet = page.getByRole("dialog", { name: /^Edit / });
   await expect(sheet.getByRole("combobox", { name: "Delivery method" })).toContainText("Our truck");
@@ -34,7 +34,7 @@ test("a customer's delivery terms go onto its shipment, which can go another way
   await choose(page, sheet, "Freight terms", "Collect");
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
-  const details = page.getByRole("complementary");
+  const details = page.getByRole("tabpanel", { name: "Details" });
   await expect(details).toContainText("Our truck · 07:00–11:30 · Freight collect");
   await expect(details).toContainText("Ring the ZZ dock 30 min out");
 

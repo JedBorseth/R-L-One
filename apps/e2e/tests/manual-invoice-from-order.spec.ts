@@ -89,5 +89,7 @@ test("fills a manual invoice from an open order and bills its lines ahead of shi
 
   // The order now counts them invoiced: the line shows what was billed ahead.
   await page.goto(`/orders/${orderNo}`);
-  await expect(page.getByText("800 invoiced ahead")).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('td[data-col="billedAheadQty"]')).toHaveText("800", {
+    timeout: 20_000,
+  });
 });

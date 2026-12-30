@@ -269,6 +269,8 @@ test("costs a kit's bought-in part per break from its minimum order and set-up",
   const partNo = `ZZ-INSERT-${code}`;
   await rpc(request, "createPart", { kind: "other", partNo, description: "ZZ insert" });
 
+  // Wide enough for the buying terms: a narrower screen leaves them out.
+  await page.setViewportSize({ width: 1920, height: 900 });
   await page.goto(`/specs/${kit.specNo}`);
   const panel = page.locator("section").filter({ hasText: "Kit components" });
   await panel.getByRole("button", { name: "Add components" }).click();
@@ -289,7 +291,8 @@ test("costs a kit's bought-in part per break from its minimum order and set-up",
   await dialog.getByRole("button", { name: "Save components" }).click();
   await expect(dialog).toBeHidden();
 
-  const row = panel.getByRole("table", { name: "Components" }).getByRole("row");
-  await expect(row.filter({ hasText: partNo })).toContainText("min. 500");
-  await expect(row.filter({ hasText: partNo })).toContainText("$20.00 set-up");
+  const row = panel.getByRole("group", { name: "Components", exact: true }).getByRole("row");
+  const terms = row.filter({ hasText: partNo }).getByRole("cell");
+  await expect(terms.filter({ hasText: /^500$/ })).toBeVisible();
+  await expect(terms.filter({ hasText: /^\$20\.00$/ })).toBeVisible();
 });

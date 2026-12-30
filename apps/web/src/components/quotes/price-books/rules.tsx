@@ -1,5 +1,6 @@
 import { PlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { condensedTable } from "@/components/data-table/condensed";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { BlurCell, NumCell, SelectCell, TextCell } from "./cells";
@@ -51,17 +52,17 @@ function Table({
 }) {
   return (
     <div className="overflow-x-auto">
-      <table className="text-sm">
+      <table className={cn("text-sm", condensedTable)}>
         <thead>
           <tr className="text-muted-foreground text-left text-xs">
             {head.map((h) => (
-              <th key={h} className="px-1 py-1.5 font-medium">
+              <th key={h} className="py-1.5 font-medium">
                 {h}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="[&_td]:px-1 [&_td]:py-1">{children}</tbody>
+        <tbody className="[&_td]:py-1">{children}</tbody>
       </table>
     </div>
   );
@@ -315,7 +316,7 @@ export function RulesEditor({
                   />
                 </td>
                 <td>
-                  <div className="flex flex-wrap gap-1">
+                  <div className="flex flex-wrap gap-1 compact:flex-nowrap">
                     {body.tiers.map((t) => {
                       const on = (s.tiers ?? []).includes(t.key);
                       return (
@@ -332,7 +333,7 @@ export function RulesEditor({
                             })
                           }
                           className={cn(
-                            "min-h-8 rounded-full border px-2.5 text-xs font-medium",
+                            "min-h-8 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap compact:min-h-6",
                             on ? "border-foreground bg-foreground text-background" : "bg-card",
                           )}
                         >

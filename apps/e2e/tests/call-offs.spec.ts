@@ -46,7 +46,7 @@ test("schedules call-offs on an order line and ships one instalment", async ({ p
   await expect(ready).toHaveCount(3);
   await expect(ready.filter({ hasText: "Not scheduled" })).toContainText("200");
   // Ship the later one first.
-  const later = ready.filter({ hasText: "Call-off 2 · ZZREL-B" });
+  const later = ready.filter({ hasText: "2 · ZZREL-B" });
   await later.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create shipment…" }).click();
   const confirm = page.getByRole("dialog", { name: "Create BOL" });
@@ -74,7 +74,7 @@ test("schedules call-offs on an order line and ships one instalment", async ({ p
   await page.keyboard.press("Escape");
   await expect(note).toBeHidden();
   await expect(ready).toHaveCount(1);
-  await expect(ready).toContainText("Call-off 1 · ZZREL-A");
+  await expect(ready).toContainText("1 · ZZREL-A");
 });
 
 test("completing a short job keeps its stock for the call-offs still to ship", async ({
@@ -109,7 +109,9 @@ test("completing a short job keeps its stock for the call-offs still to ship", a
 
   // The line is late by its first call-off, though its own due date is still to come.
   await page.goto(`/orders/${orderNo}`);
-  await expect(page.getByText(/^Next delivery .*3 days/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('td[data-col="nextDueOn"]')).toContainText("3 days", {
+    timeout: 30_000,
+  });
   await page.goto(`/order-lines?customer=${code}&dueTo=${businessDaysFromToday(-1)}`);
   await expect(page.getByRole("row").filter({ hasText: `${orderNo}/1` })).toBeVisible({
     timeout: 30_000,

@@ -35,8 +35,9 @@ cancelling needs `credit.override` (Accounts, Manager, Admin).
 
 ## The list
 
-Columns: Customer, Credit (its status), For (One order or One shipment), Reason, Given by,
-Status (**Open**, **Used**, **Cancelled**) and Let through.
+Columns: Code, Customer, Credit (its status), For (One order or One shipment), Reason, Given by,
+Given (when), Status (**Open**, **Used**, **Cancelled**), Let through, Cancelled (when) and
+Cancelled by.
 
 To withdraw an unused one, cancel it ("Cancel override"); it stays listed as cancelled.
 

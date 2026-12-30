@@ -11,8 +11,10 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
+import { condensedTable } from "@/components/data-table/condensed";
 import { ItemFlags } from "@/components/item-flags";
-import { InvoiceLink, OrderRef } from "@/components/links";
+import { InvoiceLink, OrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -25,6 +27,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
+import { orderNumber } from "@/lib/order-ref";
 import { currentPlace, rememberPlanningScroll } from "@/lib/planning-back";
 import { cn } from "@/lib/utils";
 import { despatchAtom } from "@/rpc/despatch";
@@ -56,7 +59,7 @@ export function DespatchSheet({
   return (
     <Sheet open={despatchNo !== null} onOpenChange={onOpenChange}>
       <SheetContent
-        className="w-full gap-0 p-0 sm:max-w-xl"
+        className="w-full gap-0 p-0 sm:max-w-2xl"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         {despatchNo !== null && (
@@ -119,6 +122,7 @@ function DespatchDetailView({
 }: { readonly despatch: DespatchDetail } & ShipAnother) {
   const { can, canCall } = useAccess();
   const prices = can("prices.view");
+  const calledOff = d.lines.some((l) => l.callOff !== null);
   return (
     <>
       <SheetHeader className="gap-3 border-b px-6 pt-6 pb-5">
@@ -258,47 +262,52 @@ function DespatchDetailView({
 
           <section>
             <h3 className="mb-2.5 text-sm font-semibold tracking-[-0.01em]">Lines</h3>
-            <div className="overflow-hidden rounded-lg border">
-              <table className="w-full text-sm">
+            <div className="overflow-x-auto rounded-lg border">
+              <table className={cn("w-full text-sm whitespace-nowrap", condensedTable)}>
                 <thead className="bg-muted/40 text-muted-foreground text-xs">
                   <tr className="[&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
-                    <th className="text-left">Order</th>
+                    <th className="text-left">Customer PO</th>
+                    <th className="text-left">Order / line</th>
+                    {calledOff && <th className="text-left">Call-off</th>}
                     <th className="text-left">Item</th>
+                    <th className="w-1/3 text-left">Description</th>
                     <th className="text-right">Qty</th>
+                    <th className="text-left">Line</th>
                   </tr>
                 </thead>
                 <tbody>
                   {d.lines.map((l) => (
-                    <tr key={l.id} className="border-t [&>td]:px-3 [&>td]:py-2.5 [&>td]:align-top">
+                    <tr key={l.id} className="border-t [&>td]:px-3 [&>td]:py-2.5">
                       <td>
-                        <OrderRef
-                          link
-                          customerPo={l.customerPo}
-                          orderNo={l.orderNo}
-                          lineNo={l.lineNo}
-                        />
+                        <span className="block max-w-24 truncate" title={l.customerPo}>
+                          {l.customerPo || "—"}
+                        </span>
                       </td>
+                      <td>
+                        <OrderLink orderNo={l.orderNo}>{orderNumber(l)}</OrderLink>
+                      </td>
+                      {calledOff && (
+                        <td>
+                          <OneLine fill className="min-w-16">
+                            {l.callOff
+                              ? `${l.callOff.seq}${l.callOff.reference ? ` · ${l.callOff.reference}` : ""}`
+                              : ""}
+                          </OneLine>
+                        </td>
+                      )}
                       <td>
                         <span className="flex items-center gap-1.5">
                           <Code>{l.partNo}</Code>
                           <ItemFlags ids={l.flagIds} />
                         </span>
-                        <p className="text-muted-foreground max-w-64 truncate text-xs">
+                      </td>
+                      <td className="text-muted-foreground">
+                        <OneLine fill className="min-w-24">
                           {l.description}
-                        </p>
-                        {l.callOff && (
-                          <p className="text-muted-foreground text-xs">
-                            Call-off {l.callOff.seq}
-                            {l.callOff.reference && ` · ${l.callOff.reference}`}
-                          </p>
-                        )}
+                        </OneLine>
                       </td>
-                      <td className="text-right">
-                        <p className="font-medium tabular">{formatNumber(l.quantity)}</p>
-                        {l.completeLine && (
-                          <p className="text-muted-foreground text-xs">Line complete</p>
-                        )}
-                      </td>
+                      <td className="text-right font-medium tabular">{formatNumber(l.quantity)}</td>
+                      <td className="text-muted-foreground">{l.completeLine ? "Complete" : "—"}</td>
                     </tr>
                   ))}
                 </tbody>

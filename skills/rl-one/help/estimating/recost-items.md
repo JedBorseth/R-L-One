@@ -27,8 +27,9 @@ Also reached from:
 1. Under **What to recost**, narrow it if you like: **Machine on the route** (or Any machine) and
    **Customer** (or All customers). Coming from a board part, a "Made from board …" chip limits it
    to that board; click its ✕ to drop it.
-2. Click **Preview**. It says how many items can be recosted and lists each with its breaks:
-   quantity, cost per 1000 and price each, before and after.
+2. Click **Preview**. It says how many items can be recosted and lists each with a line
+   for every quantity break: the old and new cost per 1000 and price each, and **Pinned** where the
+   price is fixed.
 3. Untick any you want to leave alone.
 4. **Left as they are** lists items skipped and why. Items never costed on the quote engine are
    counted: cost those first with [Cost it](cost-an-item.md).

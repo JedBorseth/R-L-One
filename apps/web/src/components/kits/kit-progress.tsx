@@ -6,9 +6,10 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { AlertCircleIcon, BoxesIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel, StatusBadge } from "@/components/app/page";
+import { type Column, DataTable } from "@/components/data-table";
 import { useAppForm } from "@/components/form";
 import { OrderRef, PurchaseOrderLink } from "@/components/links";
 import { PalletQuantities, usePalletSplit } from "@/components/production/pallet-quantities";
@@ -27,14 +28,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { assembleKitsAtom, kitsKey } from "@/rpc/kits";
@@ -119,125 +112,188 @@ export function KitProgressPanel({
         label="Kits assembled"
         className="max-w-sm"
       />
-      <div className="overflow-x-auto">
-        <Table aria-label="Kit components">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Component</TableHead>
-              <TableHead className="text-right">Per kit</TableHead>
-              <TableHead className="text-right">Needed</TableHead>
-              <TableHead className="text-right">Used</TableHead>
-              <TableHead className="text-right">On hand</TableHead>
-              <TableHead className="text-right">To come</TableHead>
-              <TableHead>Jobs and POs</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {kit.components.map((c) => (
-              <ComponentRow key={c.seq} component={c} currentWoNo={currentWoNo} />
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      <ComponentsTable components={kit.components} currentWoNo={currentWoNo} />
     </Panel>
   );
 }
 
-function ComponentRow({
-  component: c,
+/** A component, and one of the jobs or purchase orders bringing it in. */
+interface ComponentLine {
+  readonly key: string;
+  readonly component: KitComponentProgress;
+  /** The component's first line, which carries its own figures; the others leave them blank. */
+  readonly first: boolean;
+  readonly job: KitComponentProgress["jobs"][number] | null;
+  readonly purchase: KitComponentProgress["purchases"][number] | null;
+}
+
+/** One line a job or purchase order; one line for a component with neither. */
+const componentLines = (
+  components: ReadonlyArray<KitComponentProgress>,
+): ReadonlyArray<ComponentLine> =>
+  components.flatMap((component) => {
+    const supply = [
+      ...component.jobs.map((job) => ({ job, purchase: null })),
+      ...component.purchases.map((purchase) => ({ job: null, purchase })),
+    ];
+    return (supply.length === 0 ? [{ job: null, purchase: null }] : supply).map((from, i) => ({
+      key: `${component.seq}/${i}`,
+      component,
+      first: i === 0,
+      ...from,
+    }));
+  });
+
+/** The job or purchase order a line is about, or why there is none. */
+function SupplyCell({
+  line: { component: c, job, purchase },
+  currentWoNo,
+  canOrder,
+}: {
+  readonly line: ComponentLine;
+  readonly currentWoNo: number | undefined;
+  readonly canOrder: boolean;
+}) {
+  if (job !== null)
+    return job.woNo === currentWoNo ? (
+      <Code>{job.woNo}</Code>
+    ) : (
+      <Link
+        to="/production/$woNo"
+        params={{ woNo: String(job.woNo) }}
+        className="hover:text-brand underline-offset-4 hover:underline"
+      >
+        <Code>{job.woNo}</Code>
+      </Link>
+    );
+  if (purchase !== null)
+    return <PurchaseOrderLink poNo={purchase.poNo}>PO {purchase.poNo}</PurchaseOrderLink>;
+  if (!c.boughtIn || c.shortQty <= 0)
+    return <span className="text-muted-foreground">From stock</span>;
+  return canOrder ? (
+    <Link to="/board-to-order" className="hover:text-brand underline underline-offset-4">
+      Order it
+    </Link>
+  ) : (
+    <span className="text-muted-foreground">Not ordered yet</span>
+  );
+}
+
+const componentColumns = (
+  components: ReadonlyArray<KitComponentProgress>,
+  currentWoNo: number | undefined,
+  canOrder: boolean,
+): ReadonlyArray<Column<ComponentLine>> => {
+  /** A figure of the component's, on its first line only. */
+  const figure =
+    (cell: (c: KitComponentProgress) => ReactNode) =>
+    ({ component, first }: ComponentLine) =>
+      first ? cell(component) : null;
+  const some = (
+    test: (c: KitComponentProgress) => boolean,
+    column: Column<ComponentLine>,
+  ): ReadonlyArray<Column<ComponentLine>> => (components.some(test) ? [column] : []);
+  return [
+    {
+      header: "Component",
+      cell: figure((c) =>
+        c.specNo !== null ? (
+          <Link
+            to="/specs/$specNo"
+            params={{ specNo: String(c.specNo) }}
+            search={{}}
+            className="hover:text-brand underline-offset-4 hover:underline"
+          >
+            <Code>{c.partNo}</Code>
+          </Link>
+        ) : (
+          <Code>{c.partNo}</Code>
+        ),
+      ),
+    },
+    { header: "Description", cell: figure((c) => c.description), wrap: true },
+    ...some((c) => c.boughtIn, {
+      header: "Supply",
+      cell: figure((c) => (c.boughtIn ? "Bought in" : "Made here")),
+      priority: 2,
+    }),
+    {
+      header: "Per kit",
+      cell: figure((c) => formatNumber(c.qtyPerKit)),
+      numeric: true,
+      priority: 3,
+    },
+    { header: "Needed", cell: figure((c) => formatInteger(c.requiredQty)), numeric: true },
+    {
+      header: "Used",
+      cell: figure((c) => formatInteger(c.usedQty)),
+      numeric: true,
+      priority: 3,
+    },
+    { header: "On hand", cell: figure((c) => formatInteger(c.onHandQty)), numeric: true },
+    {
+      header: "To come",
+      cell: figure((c) => formatInteger(c.toMakeQty + c.onOrderQty)),
+      numeric: true,
+    },
+    ...some((c) => c.shortQty > 0, {
+      header: "Short",
+      cell: figure((c) =>
+        c.shortQty > 0 ? (
+          <span className="text-critical-ink">
+            {formatInteger(c.shortQty)} {c.boughtIn ? "to order" : "short"}
+          </span>
+        ) : (
+          "—"
+        ),
+      ),
+      numeric: true,
+    }),
+    {
+      header: "Job or PO",
+      cell: (line) => <SupplyCell line={line} currentWoNo={currentWoNo} canOrder={canOrder} />,
+    },
+    ...some((c) => c.jobs.length > 0, {
+      header: "Status",
+      cell: ({ job }) => (job === null ? "—" : <WorksOrderStatusBadge status={job.status} />),
+    }),
+    ...some((c) => c.jobs.length > 0 || c.purchases.length > 0, {
+      header: "Done",
+      cell: ({ job, purchase }) =>
+        job !== null
+          ? `${formatInteger(job.bookedToStockQty)}/${formatInteger(job.quantity)}`
+          : purchase !== null
+            ? `${formatInteger(purchase.receivedQty)}/${formatInteger(purchase.quantity)} in`
+            : "—",
+      numeric: true,
+    }),
+    ...some((c) => c.purchases.some((po) => po.dueOn !== null && po.receivedQty < po.quantity), {
+      header: "Due",
+      cell: ({ purchase: po }) =>
+        po !== null && po.dueOn !== null && po.receivedQty < po.quantity
+          ? formatDate(po.dueOn)
+          : "—",
+    }),
+  ];
+};
+
+function ComponentsTable({
+  components,
   currentWoNo,
 }: {
-  readonly component: KitComponentProgress;
+  readonly components: ReadonlyArray<KitComponentProgress>;
   readonly currentWoNo: number | undefined;
 }) {
   const canOrder = useAccess().canCall("listKitPartProposals");
   return (
-    <TableRow>
-      <TableCell>
-        <div className="flex flex-col">
-          {c.specNo !== null ? (
-            <Link
-              to="/specs/$specNo"
-              params={{ specNo: String(c.specNo) }}
-              search={{}}
-              className="hover:text-brand w-fit underline-offset-4 hover:underline"
-            >
-              <Code>{c.partNo}</Code>
-            </Link>
-          ) : (
-            <Code>{c.partNo}</Code>
-          )}
-          <span className="text-muted-foreground text-xs">
-            {c.boughtIn
-              ? c.description
-                ? `Bought in · ${c.description}`
-                : "Bought in"
-              : c.description}
-          </span>
-        </div>
-      </TableCell>
-      <TableCell className="text-right tabular">{formatNumber(c.qtyPerKit)}</TableCell>
-      <TableCell className="text-right tabular">{formatInteger(c.requiredQty)}</TableCell>
-      <TableCell className="text-right tabular">{formatInteger(c.usedQty)}</TableCell>
-      <TableCell className="text-right tabular">{formatInteger(c.onHandQty)}</TableCell>
-      <TableCell className="text-right tabular">
-        {formatInteger(c.toMakeQty + c.onOrderQty)}
-        {c.shortQty > 0 && (
-          <div className="text-critical-ink text-xs">
-            {formatInteger(c.shortQty)} {c.boughtIn ? "to order" : "short"}
-          </div>
-        )}
-      </TableCell>
-      <TableCell>
-        {c.jobs.length === 0 && c.purchases.length === 0 ? (
-          c.boughtIn && c.shortQty > 0 && canOrder ? (
-            <Link
-              to="/board-to-order"
-              className="hover:text-brand text-xs underline underline-offset-4"
-            >
-              Order it
-            </Link>
-          ) : (
-            <span className="text-muted-foreground text-xs">
-              {c.boughtIn && c.shortQty > 0 ? "Not ordered yet" : "From stock"}
-            </span>
-          )
-        ) : (
-          <ul className="flex flex-col gap-1">
-            {c.jobs.map((job) => (
-              <li key={job.woNo} className="flex items-center gap-2 text-xs">
-                {job.woNo === currentWoNo ? (
-                  <Code>{job.woNo}</Code>
-                ) : (
-                  <Link
-                    to="/production/$woNo"
-                    params={{ woNo: String(job.woNo) }}
-                    className="hover:text-brand underline-offset-4 hover:underline"
-                  >
-                    <Code>{job.woNo}</Code>
-                  </Link>
-                )}
-                <WorksOrderStatusBadge status={job.status} />
-                <span className="text-muted-foreground tabular">
-                  {formatInteger(job.bookedToStockQty)}/{formatInteger(job.quantity)}
-                </span>
-              </li>
-            ))}
-            {c.purchases.map((po) => (
-              <li key={`${po.poNo}/${po.lineNo}`} className="flex items-center gap-2 text-xs">
-                <PurchaseOrderLink poNo={po.poNo}>PO {po.poNo}</PurchaseOrderLink>
-                <span className="text-muted-foreground tabular">
-                  {formatInteger(po.receivedQty)}/{formatInteger(po.quantity)} in
-                  {po.dueOn !== null &&
-                    po.receivedQty < po.quantity &&
-                    ` · due ${formatDate(po.dueOn)}`}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </TableCell>
-    </TableRow>
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset is for form fields; this names a table.
+    <div role="group" aria-label="Kit components">
+      <DataTable
+        rows={componentLines(components)}
+        columns={componentColumns(components, currentWoNo, canOrder)}
+        rowKey={(line) => line.key}
+      />
+    </div>
   );
 }
 
