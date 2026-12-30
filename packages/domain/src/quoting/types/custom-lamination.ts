@@ -13,7 +13,6 @@ import {
 } from "../common.ts";
 import { oneTimeCharge } from "../one-time.ts";
 import type {
-  BaseInputs,
   CalcColumn,
   CalcResult,
   CalcRow,
@@ -45,6 +44,7 @@ import {
   normalizeLaminationLam,
   relabelLaminationSheet,
 } from "./lamination.ts";
+import type { LaminationDieCutInputs } from "./lamination-die-cut.ts";
 
 /**
  * Custom laminated (RL One, no rl-erp template): flat sheets, all cut to one blank, laminated
@@ -81,7 +81,7 @@ export interface CustomLaminationLayer {
   readonly stockSheet: PieceStockSheet | null;
 }
 
-export interface CustomLaminationInputs extends BaseInputs {
+export interface CustomLaminationInputs extends LaminationDieCutInputs {
   /** The blank every layer is cut to, inches: across the flutes × along. */
   readonly blankW: number;
   readonly blankL: number;

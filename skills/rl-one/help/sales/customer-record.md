@@ -25,6 +25,7 @@ The pencil beside the code is **Change code** (`setup.edit`), for a code keyed w
 
 Buttons, each shown only to those who may use it:
 
+- **‹ 3 of 57 ›**: the previous or next one in the list you came from ([Lists and tables](../general/lists-and-tables.md)).
 - **New order**: starts a sales order for this account (`orders.edit`).
   See [Enter a sales order](enter-a-sales-order.md).
 - **Add contact** (`sales.edit`): see [Add and edit contacts](customer-contacts.md).

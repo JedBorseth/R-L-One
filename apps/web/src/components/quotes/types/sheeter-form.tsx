@@ -25,6 +25,7 @@ import {
   QuoteSection,
   TextInput,
 } from "../fields.tsx";
+import { RollPriceLinks } from "../price-book-link.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { PricingField } from "./pricing.tsx";
 
@@ -102,6 +103,7 @@ export function SheeterForm({ inputs: I, onChange, ctx, readOnly }: QuoteFormPro
             onChange={(v) => set({ weightPerMSF: v ?? 0 })}
           />
         </FieldGrid>
+        <RollPriceLinks rates="Prices on Quoting rates" />
       </QuoteSection>
 
       <QuoteSection title="Sheet">

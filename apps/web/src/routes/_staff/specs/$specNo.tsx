@@ -17,6 +17,7 @@ import { AiConversionNotice } from "@/components/app/ai-conversion";
 import { OpenOriginalQuote, OriginalQuoteFiles } from "@/components/app/original-quote";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { PriceHistoryPanel } from "@/components/app/price-history";
+import { RecordNav } from "@/components/app/record-nav";
 import { RecordTabs } from "@/components/app/record-tabs";
 import {
   DataTable,
@@ -223,6 +224,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
         eyebrow={spec.archived ? "Specification · archived" : "Specification"}
         actions={
           <>
+            <RecordNav list="pageSpecs" current={spec.specNo} />
             <SpecStatusActions spec={spec} checks={checks} />
             {canEditDesign && <SpecEditDialog spec={spec} />}
             {orderable && (

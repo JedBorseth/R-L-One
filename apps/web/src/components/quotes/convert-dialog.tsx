@@ -11,6 +11,7 @@ import type {
   IsoDate,
   Quote,
   QuoteConversionPreview,
+  SalesOrderSummary,
   Style,
 } from "@rl-one/domain";
 import {
@@ -61,6 +62,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatDate, formatInteger, formatMoney, todayIso } from "@/lib/format";
@@ -71,6 +73,7 @@ import { useSalesLeadDays } from "@/lib/sales-lead-days";
 import { cn } from "@/lib/utils";
 import { customerAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { stylesAtom } from "@/rpc/estimating";
+import { orderBookFirstPage } from "@/rpc/orders";
 import { conversionPreviewQuery, convertQuoteAtom, convertQuoteKeys } from "@/rpc/quote-workflow";
 import { palletTypesAtom } from "@/rpc/specs";
 import { AddBoardDialog } from "./add-board-dialog";
@@ -225,7 +228,10 @@ function ConvertForm({
   const withIncrease = increasePicked && increase !== null;
   const priced = (price: number | null) =>
     price === null || !withIncrease ? price : roundUnitPrice(price * increase.factor);
-  const [poRef, setPoRef] = useState("");
+  // Follows the picked order's PO until one is typed.
+  const [poPicked, setPoRef] = useState<string | undefined>(undefined);
+  // An open order of the customer's the item goes on; null raises a new one.
+  const [addToPicked, setAddTo] = useState<SalesOrderSummary | null>(null);
   const [pending, setPending] = useState(false);
   const [supply, setSupply] = useState<Supply>("make");
   // Each of these follows the preview's suggestion until the user changes it.
@@ -276,8 +282,12 @@ function ConvertForm({
   const override = useOpenCreditOverride(quote.customerCode ?? undefined, "order", stopped);
   const onStop = stopped && override === null;
   const withOrder = canOrder && withOrderPicked && !onStop;
+  const addTo = withOrder ? addToPicked : null;
+  const poRef = poPicked ?? addTo?.customerPo ?? "";
+  /** What the order is billed in: an existing one keeps the currency it was entered in. */
+  const orderCurrency = addTo?.currencyCode ?? customer?.currencyCode ?? "CAD";
   /** Billed in another currency: the order takes the quote's C$ prices converted. */
-  const usd = customer !== null && customer.currencyCode !== "CAD";
+  const usd = orderCurrency !== "CAD";
   const [converted, setConverted] = useState(false);
   // A prospect becomes a customer at its first PO (go-live questionnaire S3): before the order.
   const prospect =
@@ -288,6 +298,7 @@ function ConvertForm({
     po: useId(),
     brk: useId(),
     order: useId(),
+    addTo: useId(),
     supply: useId(),
     board: useId(),
     style: useId(),
@@ -475,6 +486,7 @@ function ConvertForm({
               ...(requiredDate === "" ? {} : { requiredDate: requiredDate as IsoDate }),
               ...(poRef.trim() === "" ? {} : { customerOrderRef: poRef.trim() }),
               ...(making && boardDecision ? { sendForBoardDecision: true } : {}),
+              ...(addTo === null ? {} : { addToOrderNo: addTo.orderNo }),
             },
           }
         : {}),
@@ -505,7 +517,7 @@ function ConvertForm({
                 params={{ orderNo: String(r.salesOrderNo) }}
                 className="underline underline-offset-4"
               >
-                Order {r.salesOrderNo}
+                {addTo === null ? "Order" : "Added to order"} {r.salesOrderNo}
               </Link>
             ) : (
               <span>waits for approval before it can be ordered</span>
@@ -1047,6 +1059,14 @@ function ConvertForm({
           )}
           {withOrder && (
             <div className="grid gap-3 sm:grid-cols-2">
+              {quote.customerCode !== null && (
+                <OrderPicker
+                  id={ids.addTo}
+                  customerCode={quote.customerCode}
+                  value={addTo}
+                  onChange={setAddTo}
+                />
+              )}
               <div className="grid gap-1.5">
                 <Label htmlFor={ids.brk}>Price break</Label>
                 <Select
@@ -1100,6 +1120,7 @@ function ConvertForm({
               <DuplicatePoWarning
                 customerCode={quote.customerCode ?? ""}
                 customerPo={poRef}
+                {...(addTo === null ? {} : { exceptOrderNo: addTo.orderNo })}
                 className="sm:col-span-2"
               />
               {making && (
@@ -1149,7 +1170,9 @@ function ConvertForm({
                     ` (the ${formatInteger(priceBreak.quantity)} break's price)`}
                   .
                   {usd &&
-                    ` The order will be in ${customer?.currencyCode}: these Canadian prices are converted at the rate on Setup.`}
+                    (addTo === null
+                      ? ` The order will be in ${orderCurrency}: these Canadian prices are converted at the rate on Setup.`
+                      : ` The order is in ${orderCurrency}: these Canadian prices are converted.`)}
                 </p>
               )}
             </div>
@@ -1176,10 +1199,143 @@ function ConvertForm({
             (withOrder && componentsMissing)
           }
         >
-          {pending ? "Converting…" : withOrder ? "Create item and order" : "Create item"}
+          {pending
+            ? "Converting…"
+            : addTo !== null
+              ? `Create item and add to order ${addTo.orderNo}`
+              : withOrder
+                ? "Create item and order"
+                : "Create item"}
         </Button>
       </DialogFooter>
     </form>
+  );
+}
+
+/**
+ * The order the item goes on: a new one, or an open one of the customer's, so several quotes won
+ * on one PO are one order. Searched on the server, as a customer can have hundreds open.
+ */
+function OrderPicker({
+  id,
+  customerCode,
+  value,
+  onChange,
+}: {
+  readonly id: string;
+  readonly customerCode: string;
+  readonly value: SalesOrderSummary | null;
+  readonly onChange: (order: SalesOrderSummary | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const search = useSettled(typed.trim());
+  const pick = (order: SalesOrderSummary | null) => {
+    onChange(order);
+    setOpen(false);
+  };
+  return (
+    <div className="grid gap-1.5 sm:col-span-2">
+      <Label htmlFor={id}>Order</Label>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            id={id}
+            type="button"
+            variant="outline"
+            role="combobox"
+            aria-expanded={open}
+            className="w-full justify-between font-normal"
+          >
+            <span className="truncate">
+              {value === null ? "A new order" : `Add to order ${orderText(value)}`}
+            </span>
+            <ChevronsUpDownIcon className="text-muted-foreground size-4 shrink-0" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-72 p-0">
+          <Command shouldFilter={false}>
+            <CommandInput placeholder="Order number or PO" value={typed} onValueChange={setTyped} />
+            <CommandList>
+              <CommandGroup>
+                <CommandItem value="new" onSelect={() => pick(null)}>
+                  <CheckIcon className={cn("size-4", value !== null && "opacity-0")} />A new order
+                </CommandItem>
+              </CommandGroup>
+              {open && (
+                <OpenOrders
+                  customerCode={customerCode}
+                  search={search}
+                  value={value}
+                  onPick={pick}
+                />
+              )}
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+      {value !== null && (
+        <p className="text-muted-foreground text-xs">
+          It goes on as another line, and ships to order {value.orderNo}'s address.
+        </p>
+      )}
+    </div>
+  );
+}
+
+const orderText = (order: SalesOrderSummary) =>
+  `${order.orderNo}${order.customerPo === "" ? "" : ` · PO ${order.customerPo}`}`;
+
+function OpenOrders({
+  customerCode,
+  search,
+  value,
+  onPick,
+}: {
+  readonly customerCode: string;
+  readonly search: string;
+  readonly value: SalesOrderSummary | null;
+  readonly onPick: (order: SalesOrderSummary) => void;
+}) {
+  const result = useAtomValue(
+    orderBookFirstPage({
+      customerCode: customerCode as CustomerCode,
+      status: "open",
+      ...(search === "" ? {} : { search }),
+    }),
+  );
+  if (!AsyncResult.isSuccess(result)) {
+    return (
+      <p className="text-muted-foreground px-3 py-2 text-sm">
+        {AsyncResult.isFailure(result) ? "Couldn't load the open orders." : "Loading…"}
+      </p>
+    );
+  }
+  const orders = (result.value as { readonly rows: ReadonlyArray<SalesOrderSummary> }).rows;
+  if (orders.length === 0) {
+    return (
+      <p className="text-muted-foreground px-3 py-2 text-sm">
+        {search === "" ? "The customer has no open orders." : "No open order matches."}
+      </p>
+    );
+  }
+  return (
+    <CommandGroup heading="Add to an open order">
+      {orders.map((order) => (
+        <CommandItem
+          key={order.orderNo}
+          value={String(order.orderNo)}
+          onSelect={() => onPick(order)}
+        >
+          <CheckIcon className={cn("size-4", value?.orderNo !== order.orderNo && "opacity-0")} />
+          <span className="min-w-0 flex-1 truncate">{orderText(order)}</span>
+          <span className="text-muted-foreground text-xs">
+            {formatDate(order.orderDate)} · {order.lineCount}{" "}
+            {order.lineCount === 1 ? "line" : "lines"}
+          </span>
+        </CommandItem>
+      ))}
+    </CommandGroup>
   );
 }
 

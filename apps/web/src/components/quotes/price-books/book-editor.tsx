@@ -83,6 +83,7 @@ export function BookEditor({
   tab,
   onTab,
   readOnly = false,
+  markedGrade,
 }: {
   readonly book: PriceBook;
   readonly books: ReadonlyArray<PriceBook>;
@@ -95,6 +96,8 @@ export function BookEditor({
    * change the book (add, remove, paste, restore, activate) hidden.
    */
   readonly readOnly?: boolean;
+  /** A grade's id: its row is marked and scrolled to. */
+  readonly markedGrade?: string;
 }) {
   const [draft, setDraft] = useState<DraftBook>(() => toDraft(book));
   // The saved book the draft was started from. An untouched draft follows a newer one (a restore,
@@ -380,6 +383,7 @@ export function BookEditor({
                 currency={draft.currency}
                 onEditGrade={editGrade}
                 onRemoveGrade={removeGrade}
+                markedGrade={markedGrade}
               />
             </ReadOnlyArea>
           </Panel>

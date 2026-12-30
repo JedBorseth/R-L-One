@@ -136,3 +136,40 @@ test("an unknown order number says so", async ({ page }) => {
   await page.getByRole("link", { name: "Order book", exact: true }).click();
   await expect(page).toHaveURL(/\/orders$/);
 });
+
+test("an order steps to the next and previous one in the list as it was searched", async ({
+  page,
+  request,
+}) => {
+  const { code, specNo, orderNo } = await lateOrder(request);
+  const again = async () =>
+    (
+      await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+        specNo,
+        quantity: 1000,
+        price: 1.5,
+        dueOn: businessDaysFromToday(5),
+      })
+    ).order.orderNo;
+  const second = await again();
+  const third = await again();
+
+  await page.goto(`/orders?q=${code}&sort=orderNo`);
+  await page
+    .getByRole("row")
+    .filter({ hasText: String(second) })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/orders/${second}$`));
+  const steps = page.getByRole("navigation", { name: "Through the orders list" });
+  await expect(steps).toContainText("2 of 3");
+
+  await steps.getByRole("link", { name: "Next order" }).click();
+  await expect(page).toHaveURL(new RegExp(`/orders/${third}$`));
+  await expect(steps).toContainText("3 of 3");
+  await expect(steps.getByRole("button", { name: "Next order" })).toBeDisabled();
+
+  await steps.getByRole("link", { name: "Previous order" }).click();
+  await steps.getByRole("link", { name: "Previous order" }).click();
+  await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
+  await expect(steps).toContainText("1 of 3");
+});

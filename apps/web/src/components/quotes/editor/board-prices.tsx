@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/table";
 import { formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { PriceBookLink } from "../price-book-link";
 
 /**
  * Board prices by supplier (docs/quoting.md; the owner's request, December 2026): every
@@ -372,7 +373,9 @@ function SupplierLadder({
       className={cn("rounded-lg border", cheapAt.length > 0 && "border-success")}
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2">
-        <h4 className="text-sm font-semibold">{book.supplier}</h4>
+        <h4 className="text-sm font-semibold">
+          <PriceBookLink book={book.bookCode}>{book.supplier}</PriceBookLink>
+        </h4>
         <span className="text-muted-foreground text-xs">
           {book.currency}
           {usd ? ` at ${book.fx}` : ""}

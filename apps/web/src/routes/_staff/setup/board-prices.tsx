@@ -4,7 +4,7 @@ import { ClientOnly, createFileRoute, useNavigate } from "@tanstack/react-router
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { LayersIcon, PlusIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import {
@@ -26,7 +26,7 @@ import { quotingSetupAtom } from "@/rpc/quoting-setup";
 
 const EDITOR_ID = "price-book-editor";
 
-const boardPricesSearch = searchParams({ book: string });
+const boardPricesSearch = searchParams({ book: string, grade: string });
 
 export const Route = createFileRoute("/_staff/setup/board-prices")({
   validateSearch: boardPricesSearch,
@@ -104,6 +104,7 @@ function BoardPrices({
       <Books
         books={books}
         selected={search.book ?? null}
+        grade={search.grade}
         onSelect={select}
         today={today}
         fx={fx}
@@ -139,6 +140,7 @@ function BoardPrices({
 function Books({
   books,
   selected,
+  grade,
   onSelect,
   today,
   fx,
@@ -148,6 +150,8 @@ function Books({
 }: {
   readonly books: ReadonlyArray<PriceBook>;
   readonly selected: string | null;
+  /** The grade a quote's price line linked to: its row is marked and scrolled to. */
+  readonly grade: string | undefined;
   readonly onSelect: (code: string) => void;
   readonly today: string;
   readonly fx: number;
@@ -158,6 +162,11 @@ function Books({
   const active = useMemo(() => books.filter((b) => b.active), [books]);
   const canEdit = useAccess().canCall("upsertPriceBook");
   const book = books.find((b) => b.code === selected) ?? books[0];
+  // Reached by a link that names a book: the editor is under the list of books.
+  const [linked] = useState(selected !== null && grade === undefined);
+  useEffect(() => {
+    if (linked) document.getElementById(EDITOR_ID)?.scrollIntoView({ block: "start" });
+  }, [linked]);
   return (
     <>
       {newBook}
@@ -191,6 +200,7 @@ function Books({
                 tab={tab}
                 onTab={onTab}
                 readOnly={!canEdit}
+                {...(book.code === selected && grade ? { markedGrade: grade } : {})}
               />
             </div>
           )}

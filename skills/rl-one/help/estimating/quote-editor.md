@@ -48,6 +48,10 @@ Buttons, each only when it applies and your role allows it:
 Send, Convert to order and Print are greyed with a tooltip while the quote needs approval
 ("Needs approval first") or was converted by AI and not checked.
 
+**‹ 3 of 57 ›** beside the quote number goes to the previous or next quote in the quotes list as
+you last had it, with its tab, search, filters and sort
+([Lists and tables](../general/lists-and-tables.md)).
+
 ## The tabs
 
 Under the header and any banners: **Quote**, **Board and costing**, **Documents**, **Customer
@@ -172,7 +176,10 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   has a flute: a new board starts in C. A quote saved without a flute opens showing its wall's
   default (C, or BC for double wall), kept once you change the board. Any flute of the wall takes the book's wall price, plus the book's flute upcharge if it
   has one. **Your $/MSF** prices the board
-  yourself when no book can. Pads, die cut and custom quotes also have **Hex**, after the flutes
+  yourself when no book can. The supplier's name in the price line under the board opens its
+  [price book](board-price-books.md) in a new tab, at the grade that priced it (needs
+  `costs.view`); so do the names under Board prices. Chipboard partitions and sheeter quotes link to
+  Quoting rates and Roll grades instead. Pads, die cut and custom quotes also have **Hex**, after the flutes
   ([how](quote-hex-board.md)).
   - **Upgrades** lists every upgrade the price books offer for the board, with its price. The
     most-used ones come first, in bold, under **Common upgrades**: WRA, 33# medium, 35# white top
@@ -209,6 +216,12 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     - A quantity per pallet you type is kept as typed. If it isn't whole bundles, the form says
       so.
     - When the quote becomes an item, the item is marked bundled with the same bundle quantity.
+  - **Extras** (every type but Custom and Kitted, which price these in their own
+    form): work another company does (a coating, a finish) and parts bought in (a handle). Add
+    **Outside work** or **Bought-in part**, name it, type its cost and say whether that is for **a
+    piece** or **an order**. **With margin** adds each quantity's margin to it; **At cost** passes
+    it on as it is. It goes in the price each, never on a line of its own; the cost breakdown
+    lists it. What is billed once goes under **Tooling**.
   - **Tooling**: tick **New die needed** and **New print plate needed** (with the plate
     **Colours**, separated by commas) when the job needs tooling bought. They are saved at once,
     even on a sent quote. Pricing a die or plates (or ticking them **To be confirmed**) ticks them for

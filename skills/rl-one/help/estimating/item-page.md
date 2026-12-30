@@ -26,6 +26,7 @@ of the item's own.
 
 | Button | When | Does |
 | --- | --- | --- |
+| **‹ 3 of 57 ›** | You had the Items list open | The previous or next one in the list you came from ([Lists and tables](../general/lists-and-tables.md)). |
 | **Approve** | Pending or unapproved; needs `quotes.approve` | [Approve an item](approve-an-item.md). |
 | **New version** | Approved or live | [Change an approved item](change-an-approved-item.md). |
 | **Change status** | Latest version | Mark unapproved, Back to pending, Back to unapproved, Mark dead (lost), Revive as pending, as the status allows. |

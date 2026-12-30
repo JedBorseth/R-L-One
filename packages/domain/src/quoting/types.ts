@@ -321,7 +321,14 @@ export interface SpecDraft {
   readonly kit?: {
     readonly pieces: ReadonlyArray<SpecPieceDraft>;
     readonly route: ReadonlyArray<SpecRouteDraft>;
+    /** The finished unit itself is die cut (laminated layers, cut after laminating). */
+    readonly dieCut?: true;
   };
+  /**
+   * Work a supplier does and parts bought in that the price includes (`price-extras.ts`): the
+   * floor has to see to them and the route cannot show them, so they go in the job notes.
+   */
+  readonly outsideWork?: ReadonlyArray<Pick<PriceExtra, "kind" | "label">>;
   /**
    * Pieces of the blank one unit takes, when the quote says (a partition's long pieces);
    * left out for one. The item's own count, not its style's.
@@ -421,6 +428,20 @@ export interface BaseInputs {
    * (`pallet-quantity.ts`). Left out when none is typed.
    */
   readonly piecesPerPallet?: number;
+  /** Outside work and bought-in parts in the unit price (`price-extras.ts`); left out when none. */
+  readonly priceExtras?: ReadonlyArray<PriceExtra>;
+}
+
+/** A cost from outside in a quote's unit price: work a supplier does, or a part bought in. */
+export interface PriceExtra {
+  readonly kind: "outside" | "bought_in";
+  /** What it is: "Coating at the supplier's", "Plastic handle". */
+  readonly label: string;
+  /** CAD, per piece or per order. */
+  readonly cost: number;
+  readonly per: "piece" | "order";
+  /** True: priced at the break's gross profit like the rest; false: passed on at cost. */
+  readonly markup: boolean;
 }
 
 /** A plate, die or tooling charge typed on a quote. */

@@ -43,6 +43,7 @@ import { toast } from "sonner";
 import { OriginalQuoteFiles } from "@/components/app/original-quote";
 import { Code, Panel } from "@/components/app/page";
 import { PriceHistoryPanel } from "@/components/app/price-history";
+import { RecordNav } from "@/components/app/record-nav";
 import { RecordTabs, useOpenRecordTab } from "@/components/app/record-tabs";
 import { OrderLink, SpecLink } from "@/components/links";
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
@@ -102,6 +103,7 @@ import {
   withToolingTicks,
 } from "./editor/draft";
 import { ExchangeRatesField } from "./editor/exchange-rates";
+import { ExtrasFields } from "./editor/extras-fields";
 import { QuoteFacts } from "./editor/facts";
 import { IncreaseBanner } from "./editor/increase-banner";
 import { LeaveGuard } from "./editor/leave-guard";
@@ -524,19 +526,37 @@ export function QuoteEditor({
     draft.copy.note,
     draft.copy.specialInstructions,
   ].some((t) => t.trim() !== "");
-  const perPallet = run.result.pallet?.perPallet ?? run.inputs.piecesPerPallet ?? 0;
+  const priceExtras = draft.inputs.priceExtras?.length ?? 0;
   const extraCharges = draft.inputs.oneTimeCharges?.length ?? 0;
+  // All on one row at 1440 px wide: what a button says is kept to what the prices beside it don't.
   const more: ReadonlyArray<MoreSection> = [
     ...(Shipping
       ? [
           {
             key: "shipping",
             title: "Pallets and freight",
-            says: perPallet > 0 ? `${formatInteger(perPallet)} a pallet` : undefined,
+            // Typed on a type that lays no pallet out; the prices beside it show the others'.
+            says: run.inputs.piecesPerPallet
+              ? `${formatInteger(run.inputs.piecesPerPallet)} a pallet`
+              : undefined,
             content: <Shipping {...form} />,
           },
         ]
       : []),
+    // A custom quote prices these in its own form, and a kitted one as its other costs.
+    ...(quoteType === "custom" || quoteType === "kitting"
+      ? []
+      : [
+          {
+            key: "extras",
+            title: "Extras",
+            says: priceExtras > 0 ? String(priceExtras) : undefined,
+            filled: priceExtras > 0,
+            content: (
+              <ExtrasFields inputs={draft.inputs} onChange={setInputs} readOnly={readOnly} />
+            ),
+          },
+        ]),
     // A custom quote has its tooling charges in its own form; every quote has the ticks.
     {
       key: "tooling",
@@ -818,6 +838,7 @@ export function QuoteEditor({
                   Quote <Code className="text-lg">{saved.reference}</Code>
                 </span>
               </h1>
+              <RecordNav list="pageQuotes" current={String(quoteNo)} />
               {viewer && <RecentQuotes quote={saved} userId={viewer.id} iconOnly />}
               <QuoteStatusBadge status={saved.status} />
               {(saved.needsApproval || saved.approvalStatus !== "none") && (

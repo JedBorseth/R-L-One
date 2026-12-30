@@ -40,6 +40,7 @@ import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { formatAddressLine, formatDate, formatInteger, initials, todayIso } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
+import { useRememberRecordList } from "@/lib/record-list";
 import { cn } from "@/lib/utils";
 import { customerListPaging, customerListSummaryAtom } from "@/rpc/customers";
 
@@ -370,6 +371,7 @@ function CustomerTable() {
         : {}),
     };
   }, [query]);
+  useRememberRecordList("pageCustomers", payload);
   const list = useInfiniteList("pageCustomers", payload, customerListPaging);
   const table = useDataTable({
     urlState: true,

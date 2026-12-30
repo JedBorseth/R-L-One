@@ -137,6 +137,39 @@ test("converting a quote wins it and makes an item and a sales order", async ({
   await expect(page.getByText(customer.name).first()).toBeVisible();
 });
 
+test("a second quote won on the same PO goes on the first one's order", async ({
+  page,
+  request,
+}) => {
+  const customer = await newCustomer(request);
+  const make = (title: string) =>
+    newQuote(request, { quoteType: "partition", customerCode: customer.code, title });
+  const first = await make("ZZ first of the PO");
+  const second = await make("ZZ second of the PO");
+  const converted = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
+
+  await openQuote(page, first);
+  await page.getByRole("button", { name: "Convert to order" }).click();
+  const dialog = page.getByRole("dialog", { name: /^Convert quote/ });
+  await dialog.getByRole("textbox", { name: "Customer PO / reference" }).fill("ZZ-PO-BOTH");
+  await dialog.getByRole("button", { name: "Create item and order" }).click();
+  await expect(converted).toBeVisible();
+  const orderNo = /order (\d+)/.exec((await converted.textContent()) ?? "")?.[1] ?? "";
+  expect(orderNo).not.toBe("");
+
+  await openQuote(page, second);
+  await page.getByRole("button", { name: "Convert to order" }).click();
+  await dialog.getByRole("combobox", { name: "Order", exact: true }).click();
+  await page.getByRole("option", { name: new RegExp(`^${orderNo}`) }).click();
+  // The order's PO fills in, and is not warned about as a duplicate of itself.
+  await expect(dialog.getByRole("textbox", { name: "Customer PO / reference" })).toHaveValue(
+    "ZZ-PO-BOTH",
+  );
+  await expect(dialog.getByText(/is already on order/)).toHaveCount(0);
+  await dialog.getByRole("button", { name: `Create item and add to order ${orderNo}` }).click();
+  await expect(converted).toContainText(`with order ${orderNo}.`);
+});
+
 test("converting a prospect's quote converts the prospect before its first order", async ({
   page,
   request,

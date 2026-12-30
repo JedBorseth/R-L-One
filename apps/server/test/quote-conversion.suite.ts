@@ -1787,6 +1787,88 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
+      "a second quote won on the same PO goes on the first one's order, with its charges and outside work",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          const book = yield* priceBook(grade, mill);
+          yield* material(`${grade} C`, [mill]);
+          const inputs = (label: string) => (d: unknown) => ({
+            ...(withBoard(d as Record<string, unknown>, quoteBoard(grade, book)) as object),
+            columns: { mode: "qty", values: [1000] },
+            oneTimeCharges: [{ label, amount: 150 }],
+          });
+          const { quote: first, customerCode } = yield* quoteFor("slotted", inputs("ZZ plates A"));
+          const other = yield* quoteFor("slotted", inputs("ZZ plates B"));
+          const second = yield* quotes
+            .createQuote({ quoteType: "slotted", customerCode: customerCode as never })
+            .pipe(
+              Effect.flatMap((q) =>
+                quotes.saveQuote({
+                  quoteNo: q.quoteNo,
+                  inputs: {
+                    ...inputs("ZZ plates C")(q.inputs),
+                    priceExtras: [
+                      {
+                        kind: "outside",
+                        label: "ZZ coating",
+                        cost: 0.1,
+                        per: "piece",
+                        markup: true,
+                      },
+                    ],
+                  },
+                }),
+              ),
+            );
+          expect(second.breaks[0]!.unitPrice).toBeGreaterThan(first.breaks[0]!.unitPrice!);
+
+          const one = yield* quotes.convertQuote({
+            quoteNo: first.quoteNo,
+            order: { breakSeq: 1, customerOrderRef: "ZZ-PO-77" },
+          });
+          const orderNo = one.salesOrderNo!;
+          const refused = yield* quotes
+            .convertQuote({
+              quoteNo: other.quote.quoteNo,
+              order: { breakSeq: 1, addToOrderNo: orderNo },
+            })
+            .pipe(Effect.flip);
+          expect(refused).toMatchObject({ _tag: "ValidationFailed" });
+
+          const two = yield* quotes.convertQuote({
+            quoteNo: second.quoteNo,
+            order: { breakSeq: 1, addToOrderNo: orderNo, sendForBoardDecision: true },
+          });
+          expect(two.salesOrderNo).toBe(orderNo);
+          const order = yield* orders.getSalesOrder({ orderNo });
+          expect(order.lines.map((l) => [l.quantity, l.price, l.customerPo])).toEqual([
+            [1000, first.breaks[0]!.unitPrice, "ZZ-PO-77"],
+            [1000, second.breaks[0]!.unitPrice, "ZZ-PO-77"],
+          ]);
+          // The first quote's job, already on the order, is not sent with it.
+          const decided = yield* (yield* SqlClient.SqlClient)`
+            SELECT w.sales_order_line_id AS "lineId" FROM board_decisions d
+            JOIN works_orders w ON w.wo_no = d.wo_no
+            JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+            WHERE l.order_no = ${orderNo}
+          `;
+          expect(decided).toEqual([{ lineId: order.lines[1]!.id }]);
+          expect(order.charges.map((c) => [c.description, c.value])).toEqual([
+            ["ZZ plates A", 150],
+            ["ZZ plates C", 150],
+          ]);
+          const spec = yield* specs.getSpec({ specNo: two.specNo });
+          expect(spec.jobNotes).toContain("Outside work: ZZ coating");
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
       "a board typed on the quote keeps its price through requotes and copies, and is put on the board list to convert",
       () =>
         rolledBack(

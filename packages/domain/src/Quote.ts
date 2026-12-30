@@ -1265,10 +1265,16 @@ export const ConvertQuoteInput = Schema.Struct({
    * refused when there is no increase.
    */
   withIncrease: Schema.optionalKey(Schema.Boolean),
-  /** Also raise a sales order for one break. */
+  /** Also order one break: on a new sales order, or as a line of an open one. */
   order: Schema.optionalKey(
     Schema.Struct({
       breakSeq: PositiveInt,
+      /**
+       * Add the line and the one-time charges to this open order of the customer instead of
+       * raising a new one, so quotes won on one PO go on one order. It ships to that order's
+       * address, in that order's currency.
+       */
+      addToOrderNo: Schema.optionalKey(PositiveInt),
       /** Defaults to the break's quantity. */
       quantity: Schema.optionalKey(PositiveInt),
       /**
@@ -1279,6 +1285,7 @@ export const ConvertQuoteInput = Schema.Struct({
       priceBreakSeq: Schema.optionalKey(PositiveInt),
       /** Omit for today plus the sales lead time (System parameters), as order entry fills in. */
       requiredDate: Schema.optionalKey(IsoDate),
+      /** The customer's PO; omit when adding to an order for that order's own. */
       customerOrderRef: Schema.optionalKey(Schema.String),
       /**
        * Send the order's jobs that need board to whoever decides where it comes from (Board

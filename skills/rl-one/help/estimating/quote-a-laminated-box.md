@@ -72,6 +72,20 @@ Each piece (or layer) normally orders its blank to size. To cut one from stock i
 not changed. The board price still comes from the price book, on the sheet's area. Converting the
 quote gives the item that stock board for the piece.
 
+## Die cutting it
+
+When the job is die cut after it is laminated, tick **Die cut after laminating** under **Die
+cutting** (both types):
+
+1. Pick the **Die cutter**: Rotary, Jumbo or Flatbed. Flatbed also asks how hard the **Hand
+   stripping** is, 0 (none) to 4.
+2. Type the **Customer's existing die** number (no charge), or what the **New die (one-time)**
+   costs. Tick **To be confirmed** when you don't know yet.
+
+One laminated piece is cut to a stroke, at the cutter's double-wall speed from the Boxes card on
+[Quoting rates](quoting-rates.md). Set-up, running and stripping go in the price; the die is billed
+once, on a line of its own. Converting adds the die-cutting steps after laminating.
+
 ## Good to know
 
 - Each join between two layers is its own laminator pass with its own glue line: three layers
