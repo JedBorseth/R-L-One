@@ -16,16 +16,28 @@ A BOL's page → **Print BOL**. Needs `despatch.view`.
 ## Steps
 
 1. Open the BOL (from BOLs, an invoice or an order).
-2. Click **Print BOL**. The print page shows the document.
-3. Click **Print** and print one letter page, or as many copies as the truck needs.
+2. Click **Print BOL**. The print page makes the BOL as a PDF and shows it.
+3. Click **Print** and print it, as many copies as the truck needs, or **Download PDF** to save
+   or email the same file.
 
 ## Several at once
 
 To reprint a batch (a day's BOLs, a customer's, an order's), open
 [BOLs](bols.md) → **By shipped line**, filter the list, and click **Print … BOLs**. The print
-page shows every BOL in the list, lowest number first; **Print … BOLs** on that page prints
-them in one run, each starting a new page. A cancelled BOL is left out and named above the
-documents. One run takes 100 BOLs at most.
+page makes one PDF of every BOL in the list, lowest number first, each starting a new page;
+**Print … BOLs** prints it in one run and **Download PDF** saves it. A cancelled BOL is left out
+and named above the PDF. One run takes 100 BOLs at most.
+
+## How it fits the page
+
+The BOL fits its own pages, so there is nothing to set in the print dialog:
+
+- A BOL that fits prints on one page at full size. One a little too long has its spacing
+  tightened, then shrinks a little, never so far that the text gets hard to read.
+- A short BOL (ten lines or fewer) is always one page.
+- A long BOL prints at full size over several pages: the table's headings repeat at the top of
+  each page, a line never splits between pages, the last lines go over with the total and the
+  signatures, and the foot of each page reads "BOL 30002 · Page 2 of 3".
 
 ## What it prints
 
@@ -45,8 +57,10 @@ documents. One run takes 100 BOLs at most.
 
 - A cancelled BOL has nothing to print.
 - **Blind (no RL Packaging)** on the print page makes it a blind packing slip and saves that on
-  the BOL ([blind BOL](blind-bol.md)). Needs `despatch.edit`. A BOL saved as blind prints
-  blind in a batch too; the batch page has no tick of its own.
+  the BOL ([blind BOL](blind-bol.md)); the PDF is made again straight away. Needs
+  `despatch.edit`. A BOL saved as blind prints blind in a batch too; the batch page has no tick
+  of its own.
+- The PDF is made from the BOL as it is now: printing again later picks up any change.
 - Once signed, scan or photograph it and upload it as the [proof of delivery](proof-of-delivery.md).
 
 ## Related

@@ -1,8 +1,8 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { downloadPdf } from "./pdf-text.ts";
-import { newJob, stubPrint } from "./print-helpers.ts";
+import { between, downloadPdf } from "./pdf-text.ts";
+import { newJob } from "./print-helpers.ts";
 import { newQuote, newTaxCode, openQuote, rpc, testCode } from "./quotes-helpers.ts";
 
 /**
@@ -533,12 +533,10 @@ test("puts a delivery address in a US state in the US, and its BOL prints the co
     deliveryAddressId: site?.id,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 300 }],
   });
-  await stubPrint(page);
   await page.goto(`/despatches/${no}/print`);
-  const note = page.getByRole("article", { name: `BOL ${no}` });
-  await expect(note).toContainText("5 ZZ Border Road");
-  await expect(note).toContainText("Zedattle WA");
-  await expect(note.getByText("US", { exact: true }).first()).toBeVisible();
+  const shipTo = between((await downloadPdf(page)).text, "SHIP TO", "Delivery");
+  expect(shipTo).toContain("5 ZZ Border Road");
+  expect(shipTo).toMatch(/Zedattle WA[^A-Z]* US( |$)/);
 });
 
 test("adds a delivery address from order entry, warns about the missing PO, and orders to it", async ({

@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { newJob, printCount, rpc, stubPrint } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -69,19 +70,23 @@ test("shipping history exports and prints its lines, and prints their BOLs in on
   await page.getByRole("link", { name: "Print 2 BOLs" }).click();
   await expect(page).toHaveURL(/\/despatches\/print\?nos=/);
   await expect(page.getByRole("heading", { name: "2 BOLs to print", level: 1 })).toBeVisible();
-  const documents = page.getByRole("article");
-  await expect(documents).toHaveCount(2);
-  await expect(documents.nth(0)).toHaveAccessibleName(`BOL ${first}`);
-  await expect(documents.nth(1)).toHaveAccessibleName(`BOL ${second}`);
-  await expect(documents.nth(0)).toContainText(`PO-${code}`);
-  const printed = await printCount(page);
-  await page.getByRole("button", { name: "Print 2 BOLs" }).click();
-  expect(await printCount(page)).toBe(printed + 1);
+  const run = await downloadPdf(page);
+  expect(run.fileName).toBe(`2 BOLs ${first}-${second}.pdf`);
+  // One PDF, each BOL from a new page, in order.
+  expect(run.pages).toHaveLength(2);
+  expect(run.pages[0]).toContain(`BOL no. ${first}`);
+  expect(run.pages[1]).toContain(`BOL no. ${second}`);
+  expect(run.pages[0]).toContain(`PO-${code}`);
+  await expect(page.getByRole("button", { name: "Print 2 BOLs" })).toBeEnabled({
+    timeout: 30_000,
+  });
 
   // A cancelled BOL shipped nothing, so the run leaves it out and says so.
   await rpc(page.request, "cancelDespatch", { despatchNo: early.despatchNo, reason: "ZZ test" });
   await page.goto(`/despatches/print?nos=${late.despatchNo},${early.despatchNo}`);
   await expect(page.getByRole("heading", { name: "1 BOL to print", level: 1 })).toBeVisible();
   await expect(page.getByTestId("cancelled-left-out")).toContainText(`BOL ${early.despatchNo}`);
-  await expect(page.getByRole("article")).toHaveCount(1);
+  const left = await downloadPdf(page);
+  expect(left.pages).toHaveLength(1);
+  expect(left.text).toContain(`BOL no. ${late.despatchNo}`);
 });

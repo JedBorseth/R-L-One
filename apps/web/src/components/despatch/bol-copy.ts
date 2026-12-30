@@ -1,0 +1,95 @@
+import type { DespatchDetail, DraftDespatch } from "@rl-one/domain";
+import type { AddressLike } from "@/components/print/print-page";
+import { formatInteger, formatNumber } from "@/lib/format";
+import { draftLabel } from "./model";
+
+/**
+ * What a BOL (despatch note, bill of lading and packing slip) prints, worked out without React:
+ * where the goods went, the pallets, and what the PDF is called. The PDF itself is
+ * components/despatch/pdf/bol-pdf.tsx.
+ *
+ * A blind BOL (`despatch.blind`) is for goods shipped on a customer's behalf: like a blind pallet
+ * label it leaves off RL Packaging's logo and name and its own references (invoice and account
+ * numbers, our order, job and part numbers, pallet ids, the barcode) and the customer's account
+ * address, and keeps the customer's PO and references, the ship-to address, the quantities and
+ * the signatures (docs/departures.md, "Blind despatch notes").
+ */
+
+/** Where the goods went: the despatch's delivery address, else the customer's own. */
+export const shipTo = (d: DespatchDetail): AddressLike => {
+  const a = d.deliveryAddress;
+  if (!a) return d.invoiceAddress;
+  return {
+    name: a.name || d.customerName,
+    lines: a.addressLines,
+    city: a.city,
+    region: a.region,
+    postcode: a.postcode,
+    country: a.country,
+    phone: a.phone,
+    contactName: a.contactName,
+  };
+};
+
+/**
+ * Where a blind BOL's goods went: only the delivery address and its own name, never the
+ * customer's name or account address (the server refuses blind without a named delivery
+ * address; an older note without one prints no consignee rather than the customer).
+ */
+export const blindShipTo = (d: DespatchDetail): AddressLike | null => {
+  const a = d.deliveryAddress;
+  if (!a || a.name.trim() === "") return null;
+  return {
+    name: a.name,
+    lines: a.addressLines,
+    city: a.city,
+    region: a.region,
+    postcode: a.postcode,
+    country: a.country,
+    phone: a.phone,
+    contactName: a.contactName,
+  };
+};
+
+/** Whether this despatch can print blind: it went to a delivery address with a name. */
+export const canPrintBlind = (d: DespatchDetail) => blindShipTo(d) !== null;
+
+/** The pallets recorded on the despatch, else the stock pallets it was taken from. */
+export const palletCount = (d: DespatchDetail) =>
+  d.palletCount ?? new Set(d.lines.flatMap((l) => l.pallets.map((p) => p.palletId))).size;
+
+/** The pallets a line went on: as recorded, else the stock pallets it was taken from. */
+export const linePallets = (l: DespatchDetail["lines"][number]) =>
+  l.palletCount ?? l.pallets.length;
+
+/** "3 × 500, 1 × 120": the consignment's pallets by size. */
+export const palletBreakdown = (d: DespatchDetail) =>
+  d.palletGroups.map((g) => `${formatInteger(g.pallets)} × ${formatNumber(g.quantity)}`).join(", ");
+
+/**
+ * What one BOL calls itself, as its header does: "BOL 30001", or "Packing slip 30001" for a
+ * blind one, which names nothing of RL Packaging's. Its PDF's title, file name and page footer.
+ */
+export const bolLabel = (d: Pick<DespatchDetail, "despatchNo" | "blind">) =>
+  d.blind ? `Packing slip ${d.despatchNo}` : `BOL ${d.despatchNo}`;
+
+/** A cancelled BOL shipped nothing, so it never prints. */
+export const printableBols = (despatches: ReadonlyArray<DespatchDetail>) =>
+  despatches.filter((d) => d.status !== "cancelled");
+
+/**
+ * What a print run of `printable` BOLs is called (its PDF's title and file name): the BOL's own
+ * label for one, else "3 BOLs 1001-1003".
+ */
+export const bolsFileName = (printable: ReadonlyArray<DespatchDetail>) => {
+  const [first] = printable;
+  const last = printable[printable.length - 1];
+  if (first === undefined || last === undefined) return "BOLs";
+  return printable.length === 1
+    ? bolLabel(first)
+    : `${printable.length} BOLs ${first.despatchNo}-${last.despatchNo}`;
+};
+
+/** "Draft BOL D812": a draft BOL's PDF title and file name. */
+export const draftBolFileName = (draft: Pick<DraftDespatch, "draftNo">) =>
+  `Draft BOL ${draftLabel(draft.draftNo)}`;

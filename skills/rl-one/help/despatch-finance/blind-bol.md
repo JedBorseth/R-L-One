@@ -19,7 +19,8 @@ Tick **Blind BOL (no RL Packaging name, logo or address)** in the Create BOL dia
 
 1. Make sure the order delivers to a **named delivery address** (not the account address).
 2. Tick the blind box when shipping, or later on the print page.
-3. Print. Every reprint stays blind, because the choice is saved on the BOL.
+3. Print, or **Download PDF** to email it. Every reprint stays blind, because the choice is
+   saved on the BOL.
 
 ## What a blind slip leaves off
 

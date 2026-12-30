@@ -4,21 +4,16 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { ArrowLeftIcon, Loader2Icon, PrinterIcon } from "lucide-react";
-import { Fragment, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import {
-  DocumentSkeleton,
-  PrintButton,
-  PrintNotice,
-  PrintShell,
-} from "@/components/print/print-page";
+import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
 import { despatchAtom } from "@/rpc/despatch";
-import { companySettingsAtom } from "@/rpc/invoices";
-import { DespatchNoteDocument } from "./despatch-note-document";
+import { bolsFileName, printableBols } from "./bol-copy";
+import { BolsPdfView, useBolsPdfInput } from "./pdf/bol-pdf-view";
 
 /**
- * Several BOLs in one print run, one after the other, each starting a new page
+ * Several BOLs in one print run, one PDF with each starting a new page
  * (`/despatches/print?nos=1001,1002`): the old system's Batch Reprint on its Despatch History
  * (`SOPe018`). Printing records nothing, and a BOL saved as blind prints blind here too.
  */
@@ -114,7 +109,6 @@ export function DespatchNotesPrint({
 }: {
   readonly despatchNos: ReadonlyArray<number>;
 }) {
-  const company = AsyncResult.getOrElse(useAtomValue(companySettingsAtom), () => null);
   const tooMany = despatchNos.length > MAX_BOLS;
   const key = tooMany ? "" : despatchNos.join(",");
   const atom = useMemo(() => {
@@ -122,6 +116,15 @@ export function DespatchNotesPrint({
     return Atom.readable((get) => list.map((n) => ({ no: n, result: get(despatchAtom(n)) })));
   }, [key]);
   const results = useAtomValue(atom);
+  // Every BOL once all have loaded, else null; a cancelled one shipped nothing and never prints.
+  const loaded = useMemo(() => {
+    const all = results.flatMap((r) =>
+      AsyncResult.isSuccess(r.result) ? [r.result.value as DespatchDetail] : [],
+    );
+    return all.length === results.length ? all : null;
+  }, [results]);
+  const printable = useMemo(() => (loaded === null ? null : printableBols(loaded)), [loaded]);
+  const input = useBolsPdfInput(printable !== null && printable.length > 0 ? printable : null);
   const back = <BackToBols />;
   const title = `${bolCount(despatchNos.length)} to print`;
 
@@ -158,18 +161,13 @@ export function DespatchNotesPrint({
       </PrintShell>
     );
   }
-  const loaded = results.flatMap((r) =>
-    AsyncResult.isSuccess(r.result) ? [r.result.value as DespatchDetail] : [],
-  );
-  if (loaded.length < results.length) {
+  if (loaded === null || printable === null) {
     return (
       <PrintShell title={title} back={back}>
         <DocumentSkeleton />
       </PrintShell>
     );
   }
-  // A cancelled BOL shipped nothing, so it never prints (as its own print page refuses it).
-  const printable = loaded.filter((d) => d.status !== "cancelled");
   const cancelled = loaded.filter((d) => d.status === "cancelled").map((d) => d.despatchNo);
   if (printable.length === 0) {
     return (
@@ -182,27 +180,18 @@ export function DespatchNotesPrint({
     );
   }
   return (
-    <PrintShell
+    <BolsPdfView
+      input={input}
       title={`${bolCount(printable.length)} to print`}
       back={back}
-      fileName={
-        printable.length === 1
-          ? `BOL ${printable[0]?.despatchNo}`
-          : `${printable.length} BOLs ${printable[0]?.despatchNo}-${printable[printable.length - 1]?.despatchNo}`
-      }
-      actions={<PrintButton label={`Print ${bolCount(printable.length)}`} />}
+      fileName={bolsFileName(printable)}
+      printLabel={`Print ${bolCount(printable.length)}`}
     >
       {cancelled.length > 0 && (
-        <p className="text-muted-foreground text-sm print:hidden" data-testid="cancelled-left-out">
+        <p className="text-muted-foreground text-sm" data-testid="cancelled-left-out">
           Left out, cancelled: {cancelled.map((no) => `BOL ${no}`).join(", ")}.
         </p>
       )}
-      {printable.map((despatch, i) => (
-        <Fragment key={despatch.despatchNo}>
-          <DespatchNoteDocument despatch={despatch} company={company} />
-          {i < printable.length - 1 && <div className="print-page-break" />}
-        </Fragment>
-      ))}
-    </PrintShell>
+    </BolsPdfView>
   );
 }

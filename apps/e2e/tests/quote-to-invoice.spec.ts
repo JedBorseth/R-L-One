@@ -417,13 +417,10 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
 
     await page.goto(`/despatches/${despatchNo}`);
     await page.getByRole("link", { name: "Print BOL" }).click();
-    const note = page.getByRole("article", { name: `BOL ${despatchNo}` });
-    await expect(note).toBeVisible({ timeout: 30_000 });
-    await expect(note).toContainText("ZZ Chain Dock");
-    await expect(note).toContainText(po);
-    await expect(note).toContainText("1,000");
-    await page.getByRole("button", { name: "Print", exact: true }).click();
-    expect(await printCount(page)).toBe(1);
+    const note = (await downloadPdf(page)).text;
+    expect(note).toContain("ZZ Chain Dock");
+    expect(note).toContain(po);
+    expect(note).toContain("1,000");
 
     await page.goto(`/orders/${orderNo}`);
     await expect(
