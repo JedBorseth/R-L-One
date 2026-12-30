@@ -82,7 +82,11 @@ export function FollowUpNote({ quote }: { readonly quote: Quote }) {
       <span>
         Follow-up due {formatDate(f.dueOn)}
         {f.assignedTo ? ` for ${f.assignedTo}` : ""} (
-        <Link to="/crm" className="font-medium underline">
+        <Link
+          to="/crm"
+          search={f.assignedTo ? { assignedTo: f.assignedTo } : { whose: "everyone" }}
+          className="font-medium underline"
+        >
           CRM
         </Link>
         ).

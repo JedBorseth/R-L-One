@@ -140,6 +140,15 @@ test("someone in sales and production switches between their two dashboards", as
     await expect(queues(page).getByRole("link", { name: /^Overdue steps: / })).toBeVisible();
     await expect(queues(page).getByRole("link", { name: /^My follow-ups due: / })).toHaveCount(0);
 
+    // The tab they picked is the one RL One opens on next time.
+    await page.goto("/");
+    await expect(tabs.getByRole("tab", { name: "Production" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await tabs.getByRole("tab", { name: "Sales" }).click();
+    await expect(tabs.getByRole("tab", { name: "Sales" })).toHaveAttribute("aria-selected", "true");
+
     // A dashboard the user doesn't have falls back to their first.
     await page.goto("/?dashboard=accounts");
     await expect(tabs.getByRole("tab", { name: "Sales" })).toHaveAttribute("aria-selected", "true");

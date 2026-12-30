@@ -342,10 +342,8 @@ function ReceiveGoodsBody({
       receivedOn: todayIso(),
       lines: opened.map((l) => ({
         poLineId: l.id,
-        quantity:
-          isRoll(l) || l.status === "complete"
-            ? undefined
-            : (l.outstandingQty as number | undefined),
+        // Blank until somebody types what arrived, or presses Receive all.
+        quantity: undefined,
         markComplete: false,
         rollWeights: "",
         damagedQty: undefined,
@@ -498,6 +496,24 @@ function ReceiveGoodsBody({
     },
   });
 
+  const clearMessages = () => {
+    if (serverError) setServerError(null);
+    if (overWarning) setOverWarning(null);
+    overConfirmed.current = false;
+  };
+  /** The lines "Receive all" fills: still to come, and not rolls, which are weighed. */
+  const fillable = formLines.flatMap(({ line, cancelled }, index) =>
+    !cancelled && line.status !== "complete" && !isRoll(line) && line.outstandingQty > 0
+      ? [{ index, quantity: line.outstandingQty }]
+      : [],
+  );
+  const receiveAll = () => {
+    clearMessages();
+    for (const { index, quantity } of fillable) {
+      form.setFieldValue(`lines[${index}].quantity`, quantity);
+    }
+  };
+
   useDirtyDialog(
     useFormDirty(form) ||
       Object.keys(palletRows).length > 0 ||
@@ -510,19 +526,16 @@ function ReceiveGoodsBody({
         e.preventDefault();
         form.handleSubmit();
       }}
-      onChange={() => {
-        if (serverError) setServerError(null);
-        if (overWarning) setOverWarning(null);
-        overConfirmed.current = false;
-      }}
+      onChange={clearMessages}
       className="grid min-w-0 gap-6"
     >
       <DialogHeader>
         <DialogTitle>Receive goods</DialogTitle>
         <DialogDescription>
           PO <span className="font-mono">{order.poNo}</span> from {order.supplierName}. Enter what
-          arrived; tick “Close” to finish a line that came in short. Up to {tolerancePct}% over the
-          ordered quantity can be received; whole rolls can go over once you confirm.
+          arrived, or press “Receive all” if everything did; tick “Close” to finish a line that came
+          in short. Up to {tolerancePct}% over the ordered quantity can be received; whole rolls can
+          go over once you confirm.
           {formLines.some((l) => l.shown && takesPallets(order, l.line)) &&
             " A stocked line goes in as one pallet unless you split it."}
         </DialogDescription>
@@ -558,6 +571,14 @@ function ReceiveGoodsBody({
           <label htmlFor="receive-include-complete">
             Show complete lines, to receive against one again
           </label>
+        </div>
+      )}
+
+      {fillable.length > 0 && (
+        <div className="-mb-3 flex justify-end">
+          <Button type="button" variant="outline" size="sm" onClick={receiveAll}>
+            Receive all
+          </Button>
         </div>
       )}
 
@@ -626,6 +647,7 @@ function ReceiveGoodsBody({
                             inputMode="decimal"
                             min={0}
                             step="any"
+                            placeholder="0"
                             aria-label={`Quantity received for line ${line.lineNo}`}
                             aria-invalid={invalid || undefined}
                             value={field.state.value ?? ""}
