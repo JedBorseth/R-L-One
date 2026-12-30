@@ -307,7 +307,7 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
         </QuoteHint>
       </QuoteSection>
 
-      <QuoteSection title="Margin, printing, extras and pads">
+      <QuoteSection title="Margin, printing and extras">
         <FieldGrid cols={4}>
           {rule("printSetupMinPerColour", "Print set-up / colour", { suffix: "min" })}
           {rule("inkPerMSF", "Ink $/MSF per colour", { prefix: "$", hint: "at 100% coverage" })}
@@ -320,7 +320,7 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
             suffix: "%",
             hint: "new box quotes and spec costing",
           })}
-          {rule("bandPerPc", "Pads: count & band", { prefix: "$", hint: "per piece" })}
+          {rule("bandPerPc", "Count & band", { prefix: "$", hint: "per piece" })}
           {rule("padCustomSetup", "Custom sheet, one-time", {
             prefix: "$",
             hint: "pads and die cut",
@@ -329,7 +329,7 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
         {Object.entries(R.extras).map(([k, x]) => (
           <FieldGrid key={k} cols={4}>
             <NumberInput
-              label={`${x.label} $ / box`}
+              label={`${x.label} $ / piece`}
               prefix="$"
               min={0}
               value={x.perPc}
@@ -342,7 +342,7 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
               min={0}
               value={x.setupMin}
               onChange={(v) => set({ extras: { ...R.extras, [k]: { ...x, setupMin: v ?? 0 } } })}
-              hint={x.jumboOnly ? "Jumbo only; at the Jumbo plain wage" : undefined}
+              hint={x.jumboOnly ? "at the Jumbo plain wage" : undefined}
             />
           </FieldGrid>
         ))}

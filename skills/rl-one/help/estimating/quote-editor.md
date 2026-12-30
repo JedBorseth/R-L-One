@@ -72,7 +72,7 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   inches, typed `12.375` or `12 3/8`, with each size the other way round in light italic under
   it; Glue tab; **Sizes are** Inside (ID) or Outside (OD); **Score notes**; and the sheet to
   order with its mill scores and **Edit scores…**), **Board**, **Printing**, **Making
-  it** (machines, extras, gluing difficulty; point at one to see its cost) and **Sheets** (what is
+  it** (machines, gluing difficulty; point at one to see its cost) and **Sheets** (what is
   ordered, Overs, and the stock sheet small runs are cut from; see **Order as** below). Other types have their own. See
   [Box sizes, blanks and scores](box-geometry.md).
 - **Edit scores…** (slotted boxes, trays and wraps): opens the same score editor as Edit item,
@@ -154,14 +154,27 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
 - **Ink colours** (custom, partition and sheeter quotes): pick how many colours in **Printed** and name each. They print on the
   customer's copy and go on the item, but add nothing to the price. On a custom quote, cost the
   printing as an operation, the ink as an extra and the plates as tooling; on a partition or
-  sheeter quote, add the printing under **More** › **Extras** and the plates under **Tooling**.
+  sheeter quote, add the printing under **Extras** and the plates under **Tooling**.
   **Existing die**, under **Tooling &
   freight**, is the number of a die RL already has; a die cut partition has it as **Existing die
   number**.
-- **Hand holes**: under **Making it** on slotted boxes, trays, wraps and specialty boxes (cut on
-  the Jumbo, so tick one of its machines), and under **Box** on Laminated (cut in both pieces) and
-  Custom quotes (cost cutting them as an operation). They go on the item. A die-cut job has them in
-  its die.
+- **Extras** (the same on every quote type, under the type's own rows): what else goes in the price
+  each.
+  - Tick **Handholes** or **Count & band**: both are priced from Quoting rates (point at one to see
+    its rate). Handholes go on the item. On slotted boxes, trays, wraps and specialty boxes they are
+    cut on the Jumbo's run, so tick **Jumbo plain** or **Jumbo printing** first. A laminated box has
+    them cut in each piece. On a die cut quote, tick them only when the die doesn't cut them. An
+    older Custom quote may say "noted, not priced": untick and tick again to price them.
+  - Or press **Add an extra**, pick one and type its cost: **Outside work** (a coating, a finish), **Bought-in part** (a
+    handle), **Hot-melt glue**, **Tape**, **Ink** or **Printed label**. Say whether the cost is for
+    **a piece** or **an order**. **With margin** adds each quantity's margin to it; **At cost**
+    passes it on as it is. Each line can also name its **Supplier**, be in **US$** (converted at the
+    quote's US$ buying rate), add **Shipping, an order** (spread over the quantity) and take **Its
+    own margin**. The cost breakdown lists it; the customer sees one price each. What is billed once
+    goes under **Tooling**.
+  - An older Custom quote with extras of its own shows them as **Cost lines**, and an older Kitted
+    one as **Other costs**. Add new ones under **Extras**. On a Custom quote, extras are added on top
+    of the minimum order charge.
 - **Another process for larger quantities** (die cut, die cut partitions, and laminated quotes die
   cut after laminating): short runs stay on the cutter you picked, and larger ones run on another.
   Type **From quantity**, what it **Runs on**, its **Stripping**, **Number up** and its own die. Up
@@ -246,13 +259,6 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     - A quantity per pallet you type is kept as typed. If it isn't whole bundles, the form says
       so.
     - When the quote becomes an item, the item is marked bundled with the same bundle quantity.
-  - **Extras** (every type; Custom and Kitted have their own lists too): work another company does (a coating, a finish) and parts bought in (a handle). Add
-    **Outside work** or **Bought-in part**, name it, type its cost and say whether that is for **a
-    piece** or **an order**. **With margin** adds each quantity's margin to it; **At cost** passes
-    it on as it is. Each line can also name its **Supplier**, be in **US$** (converted at the quote's
-    US$ buying rate), add **Shipping, an order** (spread over the quantity) and take **Its own
-    margin**. It goes in the price each, never on a line of its own; the cost breakdown
-    lists it. What is billed once goes under **Tooling**.
   - **Tooling**: tick **New die needed** and **New print plate needed** (with the plate
     **Colours**, separated by commas) when the job needs tooling bought. They are saved at once,
     even on a sent quote. Pricing a die or plates (or ticking them **To be confirmed**) ticks them for

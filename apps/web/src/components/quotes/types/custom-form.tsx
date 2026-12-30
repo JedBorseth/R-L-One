@@ -4,7 +4,6 @@ import {
   CUSTOM_BLANK_STYLES,
   CUSTOM_COST_SOURCE_TEXT,
   CUSTOM_DEFAULT_RATES,
-  CUSTOM_EXTRA_CHIPS,
   CUSTOM_QUICK_OPS,
   CUSTOM_STARTERS,
   CUSTOM_STYLES,
@@ -93,7 +92,7 @@ export function CustomForm({
   const set = (patch: Partial<CustomInputs>) => onChange({ ...inputs, ...patch });
   return (
     <QuoteForm readOnly={readOnly}>
-      <BoxSection inputs={inputs} set={set} onChange={onChange} R={R} ctx={ctx} />
+      <BoxSection inputs={inputs} set={set} R={R} ctx={ctx} />
       <BoardSection inputs={inputs} set={set} ctx={ctx} top={top} readOnly={readOnly} />
       <InksSection
         inks={inputs.print?.inks ?? []}
@@ -104,7 +103,7 @@ export function CustomForm({
         costing="cost the printing as an operation, the ink as an extra and the plates as tooling"
       />
       <OpsSection inputs={inputs} set={set} R={R} top={top} />
-      <ExtrasSection inputs={inputs} set={set} top={top} />
+      {inputs.extras.length > 0 && <OwnExtrasSection inputs={inputs} set={set} top={top} />}
       <ToolingSection inputs={inputs} set={set} onChange={onChange} />
     </QuoteForm>
   );
@@ -136,11 +135,9 @@ type SectionProps = {
 function BoxSection({
   inputs,
   set,
-  onChange,
   R,
   ctx,
 }: SectionProps & {
-  readonly onChange: (next: CustomInputs) => void;
   readonly R: CustomRateTable;
   readonly ctx: QuoteFormProps["ctx"];
 }) {
@@ -192,16 +189,6 @@ function BoxSection({
             Blank on the quote: {inchesText(inputs.blank.w)} × {inchesText(inputs.blank.l)} in
           </span>
         )}
-        <CheckChip
-          checked={inputs.handHoles === true}
-          title="Goes on the item; cost cutting them as an operation"
-          onChange={(on) => {
-            const { handHoles: _, ...rest } = inputs;
-            onChange(on ? { ...rest, handHoles: true } : rest);
-          }}
-        >
-          Hand holes
-        </CheckChip>
       </div>
       {blankOpen && (
         <div className="bg-muted/50 space-y-2 rounded-lg p-3 text-sm">
@@ -757,12 +744,21 @@ function OpRow({
 // ---------------------------------------------------------------------------------------
 // Extras
 
-function ExtrasSection({ inputs, set, top }: SectionProps & { readonly top: CalcColumn | null }) {
+/**
+ * The extras a Custom quote saved in a list of its own, before every type had the same Extras
+ * section: priced as they were. New ones go in that section.
+ */
+function OwnExtrasSection({
+  inputs,
+  set,
+  top,
+}: SectionProps & { readonly top: CalcColumn | null }) {
   const setExtras = (extras: ReadonlyArray<CustomExtra>) => set({ extras });
-  const add = (desc: string, per: "unit" | "job") =>
-    setExtras([...inputs.extras, { desc, cost: 0, per, markup: true }]);
   return (
-    <QuoteSection title="Extras" hint="bought-out items: glue, tape, ink, labels, outside services">
+    <QuoteSection
+      title="Cost lines"
+      hint="extras saved in this quote's own list; add new ones under Extras"
+    >
       {inputs.extras.map((x, i) => (
         <LineItem
           key={i}
@@ -809,16 +805,6 @@ function ExtrasSection({ inputs, set, top }: SectionProps & { readonly top: Calc
           </FieldGrid>
         </LineItem>
       ))}
-      <ChipRow>
-        {CUSTOM_EXTRA_CHIPS.map(([desc, per]) => (
-          <Button key={desc} type="button" size="sm" variant="ghost" onClick={() => add(desc, per)}>
-            + {desc}
-          </Button>
-        ))}
-        <Button type="button" size="sm" variant="outline" onClick={() => add("", "unit")}>
-          + Other extra
-        </Button>
-      </ChipRow>
     </QuoteSection>
   );
 }

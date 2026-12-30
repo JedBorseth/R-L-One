@@ -1,3 +1,4 @@
+import { MAX_PRICE_EXTRAS } from "@rl-one/domain/quoting";
 import { describe, expect, it } from "vitest";
 import {
   boardPlaces,
@@ -72,11 +73,14 @@ describe("a supplier's price that is not for board", () => {
     expect(put("slotted", { priceExtras: [{ ...line, cost: 9 }] })).toEqual({
       priceExtras: [line],
     });
-    expect(put("custom", {})).toEqual({
-      extras: [{ desc: "ZZ coating", cost: 0.42, per: "unit", markup: true }],
-    });
-    expect(put("kitting", {})).toEqual({
-      costs: [{ desc: "ZZ coating", amount: 0.42, per: "kit" }],
+    // Every type keeps them with its extras; an older quote's own list has its line replaced there.
+    expect(put("custom", {})).toEqual({ priceExtras: [line] });
+    expect(put("kitting", {})).toEqual({ priceExtras: [line] });
+    expect(
+      put("custom", { extras: [{ desc: "zz coating", cost: 9, per: "job", markup: false }] }),
+    ).toEqual({ extras: [{ desc: "ZZ coating", cost: 0.42, per: "unit", markup: true }] });
+    expect(put("kitting", { costs: [{ id: "x1", desc: "ZZ coating", amount: 9 }] })).toEqual({
+      costs: [{ id: "x1", desc: "ZZ coating", amount: 0.42, per: "kit" }],
     });
     // The die that was to be confirmed has its price now.
     expect(
@@ -86,7 +90,10 @@ describe("a supplier's price that is not for board", () => {
         "one_time",
       ),
     ).toEqual({ oneTimeCharges: [{ label: "ZZ coating", amount: 450 }] });
-    const full = Array.from({ length: 8 }, (_, i) => ({ ...line, label: `ZZ ${i}` }));
+    const full = Array.from({ length: MAX_PRICE_EXTRAS }, (_, i) => ({
+      ...line,
+      label: `ZZ ${i}`,
+    }));
     expect(put("slotted", { priceExtras: full })).toBeNull();
   });
   it("is what its words and unit say until somebody picks", () => {

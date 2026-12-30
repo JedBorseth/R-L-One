@@ -8,7 +8,6 @@ import {
   type KittingRates as KittingRateTable,
   kittingRates,
   mergeRates,
-  newKittingCost,
   newKittingLine,
   unitPriceText,
 } from "@rl-one/domain/quoting";
@@ -34,7 +33,7 @@ import { GpField } from "./pricing.tsx";
 
 /**
  * Kitted quote form (rl-erp laminate.js 'kitting', round 19): labour lines priced by kits per
- * hour, minutes per kit or fixed hours, and other costs per kit or per job. The editor host
+ * hour, minutes per kit or fixed hours. What else goes in the price is under Extras. The editor host
  * draws the quantities and prices, with `KittingPricing` under them.
  */
 
@@ -196,56 +195,53 @@ export function KittingForm({
         </div>
       </QuoteSection>
 
-      <QuoteSection title="Other costs" hint="Anything else, per kit or per job">
-        {inputs.costs.map((c, i) => {
-          const perKit = top?.values[`x_${c.id}`];
-          return (
-            <LineItem
-              key={c.id}
-              title={c.desc || `Cost ${i + 1}`}
-              hint={
-                top && typeof perKit === "number" ? `${unitPriceText(perKit)} a kit` : undefined
-              }
-              onRemove={() => setCosts(inputs.costs.filter((x) => x.id !== c.id))}
-            >
-              <FieldGrid cols={3}>
-                <TextInput
-                  label="Description"
-                  value={c.desc}
-                  onChange={(desc) => setCosts(replace(inputs.costs, i, { desc }))}
-                  className="col-span-2 sm:col-span-1"
-                />
-                <NumberInput
-                  label="Amount"
-                  prefix="$"
-                  min={0}
-                  value={c.amount}
-                  onChange={(amount) => setCosts(replace(inputs.costs, i, { amount: amount ?? 0 }))}
-                />
-                <SelectInput
-                  label="Per"
-                  value={c.per}
-                  options={[
-                    { value: "kit", label: "per kit" },
-                    { value: "job", label: "per job" },
-                  ]}
-                  onChange={(per) => setCosts(replace(inputs.costs, i, { per }))}
-                />
-              </FieldGrid>
-            </LineItem>
-          );
-        })}
-        <div>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() => setCosts([...inputs.costs, newKittingCost(inputs.costs)])}
-          >
-            + Add a cost
-          </Button>
-        </div>
-      </QuoteSection>
+      {inputs.costs.length > 0 && (
+        <QuoteSection
+          title="Other costs"
+          hint="costs saved in this quote's own list; add new ones under Extras"
+        >
+          {inputs.costs.map((c, i) => {
+            const perKit = top?.values[`x_${c.id}`];
+            return (
+              <LineItem
+                key={c.id}
+                title={c.desc || `Cost ${i + 1}`}
+                hint={
+                  top && typeof perKit === "number" ? `${unitPriceText(perKit)} a kit` : undefined
+                }
+                onRemove={() => setCosts(inputs.costs.filter((x) => x.id !== c.id))}
+              >
+                <FieldGrid cols={3}>
+                  <TextInput
+                    label="Description"
+                    value={c.desc}
+                    onChange={(desc) => setCosts(replace(inputs.costs, i, { desc }))}
+                    className="col-span-2 sm:col-span-1"
+                  />
+                  <NumberInput
+                    label="Amount"
+                    prefix="$"
+                    min={0}
+                    value={c.amount}
+                    onChange={(amount) =>
+                      setCosts(replace(inputs.costs, i, { amount: amount ?? 0 }))
+                    }
+                  />
+                  <SelectInput
+                    label="Per"
+                    value={c.per}
+                    options={[
+                      { value: "kit", label: "per kit" },
+                      { value: "job", label: "per job" },
+                    ]}
+                    onChange={(per) => setCosts(replace(inputs.costs, i, { per }))}
+                  />
+                </FieldGrid>
+              </LineItem>
+            );
+          })}
+        </QuoteSection>
+      )}
     </QuoteForm>
   );
 }

@@ -86,7 +86,7 @@ export function JobPrintSection<I extends BaseInputs>({
         const { jobPrint: _, ...rest } = inputs;
         onChange((inks.length === 0 ? rest : { ...rest, jobPrint: { inks } }) as I);
       }}
-      costing="add the printing under Extras and the plates under One-time charges"
+      costing="add the printing under Extras and the plates under Tooling"
     />
   );
 }

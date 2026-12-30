@@ -492,7 +492,7 @@ function LineFields({
                 : "Staff see it on the quote. A line with this name on the quote is replaced."
             }
           />
-          {line.use !== "one_time" && quote?.quoteType !== "kitting" && (
+          {line.use !== "one_time" && (
             <CheckChip checked={line.markup} onChange={(markup) => onChange({ markup })}>
               Price it at the quote's margin
             </CheckChip>

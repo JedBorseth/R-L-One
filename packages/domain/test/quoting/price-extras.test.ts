@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  boxesRates,
+  boxMachineCost,
+  extraTicks,
   type LaminationInputs,
   makeQuotingContext,
   priceBreaks,
   quoteEngine,
   quoteEngines,
   runQuote,
+  withExtraTick,
 } from "../../src/quoting/index.ts";
 
 // No books or rates: every engine's placeholder rates, with a typed board price where it needs one.
@@ -124,6 +128,77 @@ describe("outside work and bought-in parts", () => {
       { kind: "outside", label: "ZZ coating" },
       { kind: "bought_in", label: "Bought-in part" },
     ]);
+  });
+});
+
+describe("the extras with a rate", () => {
+  it("are the same on every type: priced, put on the copy, and taken off again", () => {
+    const offered = extraTicks("slotted", quoteEngine("slotted").defaults(ctx), ctx);
+    expect(offered.map((t) => t.key)).toEqual(["handholes", "band"]);
+    for (const e of quoteEngines()) {
+      const d = e.defaults(ctx);
+      // Handholes are cut on the Jumbo's own run on a box that has the choice of machine.
+      const { machines } = d as { readonly machines?: object };
+      const inputs = (machines ? { ...d, machines: { ...machines, jumbo: true } } : d) as typeof d;
+      const first = (from: unknown) => runQuote(e.id, from, ctx).result.columns[0]!;
+      const plain = first(inputs);
+      const ticks = extraTicks(e.id, inputs, ctx);
+      expect(
+        ticks.map((t) => [t.key, t.on, t.needs]),
+        e.id,
+      ).toEqual(offered.map((t) => [t.key, false, undefined]));
+      for (const { key } of ticks) {
+        const run = runQuote(e.id, withExtraTick(e.id, inputs, key, true), ctx);
+        const isOn = extraTicks(e.id, run.inputs, ctx).filter((t) => t.on);
+        expect(
+          isOn.map((t) => t.key),
+          e.id,
+        ).toEqual([key]);
+        expect(run.result.columns[0]!.pricePerPc, `${e.id} ${key}`).toBeGreaterThan(
+          plain.pricePerPc,
+        );
+        expect(run.description.lines.join(), `${e.id} ${key}`).toMatch(
+          key === "band" ? /Counted and banded/ : /With hand ?holes/,
+        );
+        expect(first(withExtraTick(e.id, run.inputs, key, false)).pricePerPc, e.id).toBeCloseTo(
+          plain.pricePerPc,
+          8,
+        );
+      }
+    }
+  });
+
+  it("charge a pad what they charge a box, with the set-up spread over the run", () => {
+    const at = (rateExtras: ReadonlyArray<string>) =>
+      runQuote("pad", { ...quoteEngine("pad").defaults(ctx), rateExtras }, ctx);
+    const [was, now] = [at([]).result.columns[0]!, at(["handholes"]).result.columns[0]!];
+    // Placeholder rates: $0.05 a piece, and 10 min at the Jumbo's burdened wage.
+    const wage = boxMachineCost(
+      boxesRates(undefined).machines.find((m) => m.key === "jumbo")!,
+      ctx.settings,
+    ).totalWages;
+    const added = 0.05 + ((10 / 60) * wage) / was.qty;
+    expect(now.costPerPc - was.costPerPc).toBeCloseTo(added, 8);
+    expect(now.pricePerPc - was.pricePerPc).toBeCloseTo(added / (1 - was.gpPct / 100), 8);
+  });
+
+  it("never change a quote saved before its type had them", () => {
+    // Fields those types always stored and never priced.
+    for (const type of ["pad", "diecut"] as const) {
+      const d = quoteEngine(type).defaults(ctx);
+      const stale = { ...d, extras: { handholes: true } };
+      expect(runQuote(type, stale, ctx).result.columns).toEqual(
+        runQuote(type, d, ctx).result.columns,
+      );
+    }
+    // Hand holes only noted on a Custom quote stay out of its price until ticked again.
+    const d = quoteEngine("custom").defaults(ctx);
+    const noted = { ...d, handHoles: true };
+    expect(runQuote("custom", noted, ctx).result.columns).toEqual(
+      runQuote("custom", d, ctx).result.columns,
+    );
+    expect(extraTicks("custom", noted, ctx)[0]).toMatchObject({ on: true, unpriced: true });
+    expect(withExtraTick("custom", noted, "handholes", false)).not.toHaveProperty("handHoles");
   });
 });
 

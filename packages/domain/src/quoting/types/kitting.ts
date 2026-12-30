@@ -167,7 +167,8 @@ const marginFraction = (I: KittingInputs, colKey: string) =>
 
 const calc = (I: KittingInputs, _ctx: QuotingContext): CalcResult => {
   const warnings: Array<string> = [];
-  if (!I.lines.length && !I.costs.length) warnings.push("Add a labour line to price the kitting.");
+  if (!I.lines.length && !I.costs.length && !I.priceExtras?.length && !I.rateExtras?.length)
+    warnings.push("Add a labour line to price the kitting.");
   for (const l of I.lines) {
     if (l.basis === "perHr" && !(l.speed > 0)) {
       warnings.push(`${l.task || "A labour line"}: enter kits per hour.`);

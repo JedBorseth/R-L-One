@@ -1246,12 +1246,30 @@ on the customer's copy, the item's colours and the job notes, and add nothing to
 printing is priced as an extra and the plates as a one-time charge. On a Custom laminated quote the
 printing is the outside layer's, so its item has the colours and the other layers' items are plain.
 
-### Hand holes
+### Extras
 
-Slotted boxes, trays, wraps and specialty boxes price hand holes on the Jumbo from the Boxes rates'
-extras. A Laminated quote sized by its inside has them in both pieces, each priced the same way. A
-Custom quote records them for the item and costs the cutting as an operation. Pads have none, and a
-die cuts them on a die-cut job, so those types (and Custom laminated, a flat blank) don't ask.
+Every quote type has the same **Extras** section in the same place, under its own rows (owner,
+2026-12-30: "each type should have all the extras"), and so does costing an item. The editor draws
+it (`ExtrasFields`), not the type's form, so a new type has it without doing anything:
+
+- **Handholes** and **Count & band**, ticks priced from the Boxes rates (`extraTicks`,
+  `withExtraTick`, `quoting/rate-extras.ts`). Handholes are the rate a piece plus the set-up at the
+  Jumbo's wage, at the break's gross profit, and go on the item as cut right out; count & band goes
+  on the price as it is.
+- **Add an extra**, lines whose cost is typed: outside work, a bought-in part, hot-melt glue, tape, ink, a printed
+  label ("Outside work and bought-in parts", below).
+
+Where a tick is kept depends on the type, so that older quotes keep their prices. Slotted boxes,
+trays, wraps and specialty boxes price handholes in their own calculation, on the Jumbo's run, so one
+of its machines has to be ticked first; pads price their own count & band; a Laminated quote sized by
+its inside cuts them in both pieces. Everywhere else the tick is in `rateExtras`, priced by
+`withPriceExtras`: a laminated product by the blank is cut once a piece, or a layer. A run on the
+Jumbo is not in that price. On a die-cut job the die usually cuts handholes: tick them only when they
+are cut after.
+
+A Custom quote saved with hand holes only noted for the item (`handHoles`) shows them ticked, "noted,
+not priced"; unticking and ticking again prices them. Its own list of extras, and a Kitted quote's
+other costs, show only on a quote that has some, priced as they were.
 
 ### Pallets and trucks
 
@@ -1481,9 +1499,10 @@ others in the internal notes.
 ### Outside work and bought-in parts
 
 A coating another company puts on, or a handle bought in, is a cost in the unit price. Every type
-takes a list (`BaseInputs.priceExtras`, More › **Extras**): `QUOTE_ENGINES` wraps each engine
-in `withPriceExtras` (`quoting/price-extras.ts`). A Custom quote has its own extras and a Kitted one
-its other costs as well. Each is a cost per piece or per order, with a supplier, a currency, its
+takes a list (`BaseInputs.priceExtras`, under **Extras**): `QUOTE_ENGINES` wraps each engine
+in `withPriceExtras` (`quoting/price-extras.ts`). An older Custom quote can have extras in a list of
+its own and a Kitted one other costs as well. On a Custom quote these lines go on top of its minimum
+order charge. Each is a cost per piece or per order, with a supplier, a currency, its
 shipping (S, per order) and a gross profit of its own when they are typed. For a break of Q pieces,
 with g the line's gross profit, or the break's:
 
@@ -1499,7 +1518,7 @@ empty, so an older quote reads back as it was saved.
 
 **From a supplier's reply.** "Use these prices" on a supplier quote request puts everything the
 supplier priced on a draft quote in one save (`lib/supplier-price.ts`): board on the quote's board,
-outside work and bought-in parts here (a Custom quote's extras, a Kitted one's other costs), and a
+outside work and bought-in parts here (or over the line of that name in an older quote's own list), and a
 die, plates or tooling as a one-time charge. A price for the lot goes on per order, a US$ one at the
 quote's buying rate, and a row of the same name is replaced, so using a price twice does not count
 it twice (docs/departures.md, "A supplier's whole reply goes on the quote").

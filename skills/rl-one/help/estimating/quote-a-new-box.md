@@ -40,7 +40,8 @@ Admin). The command menu (⌘K / Ctrl+K) also offers **New quote**.
    **Supplier** on **Auto — preferred, or cheapest**, or pick a supplier's book. A board no book has:
    **+ Add a board that isn't listed** ([how](use-a-board-that-isnt-listed.md)).
 5. Under **Making it**, tick the machines (printing shows its fields under **Printing** when Jumbo
-   printing is ticked), extras and gluing difficulty. Give each ink colour a row: its name, and
+   printing is ticked) and gluing difficulty; under **Extras**, tick handholes or count & band and
+   add outside work, bought-in parts, glue, tape or labels. Give each ink colour a row: its name, and
    **Stock** or **Custom** ink. **Add a colour** for more.
 6. In **Quantities and prices**, on the right, type the quantities the customer asked for. **Add**
    adds one, × removes one. If a quantity sits just under a cheaper board tier, the suggestion
