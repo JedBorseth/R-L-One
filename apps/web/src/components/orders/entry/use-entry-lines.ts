@@ -123,7 +123,9 @@ export function useEntryLines(orderDate?: string, requiredBy?: string) {
     });
   }, []);
 
-  const addCharge = (charge: Partial<Pick<ChargeDraft, "description" | "value">> = {}) =>
+  const addCharge = (
+    charge: Partial<Pick<ChargeDraft, "chargeType" | "description" | "value">> = {},
+  ) =>
     setCharges((prev) => [
       ...prev,
       {

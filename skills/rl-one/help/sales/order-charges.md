@@ -48,7 +48,8 @@ under it ([Enter a sales order](enter-a-sales-order.md)). Both need `orders.edit
 5. For freight, click **Work out freight**: it takes the pallets on the order's lines and the zone
    the ship-to is in, and shows what the [rate card](../despatch-finance/freight-setup.md) gives.
    Change the pallets or the **Service** (standard, heavy, rush) if need be, then click **Add … freight**.
-   It is a charge like any other: type over it if the real price differs. Nothing is added by itself.
+   It is a charge like any other, on the freight [charge item](../despatch-finance/income-accounts-and-charge-items.md):
+   type over it if the real price differs. Nothing is added by itself.
    The button shows once the rate card has a zone, to staff who see prices.
 6. Press **Save charges**.
 

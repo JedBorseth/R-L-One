@@ -404,6 +404,21 @@ layer(
         });
         expect(again.proposal).toBeNull();
         expect(again.reason).toContain("already bills freight");
+        // Nor one billed as the freight charge item, whatever it is called.
+        const item = yield* fixtures.referenceCode("charge_type", zz("CH"), {
+          quoteCharges: ["freight"],
+        });
+        yield* sql`
+          UPDATE sales_order_charges SET description = 'ZZ delivered', charge_type = ${item}
+          WHERE order_no = (SELECT order_no FROM sales_order_lines WHERE id = ${s.lineId})
+        `;
+        expect(
+          (yield* freight.proposeDespatchFreight({
+            customerCode: s.customerCode,
+            deliveryAddressId: s.addressId,
+            lines: [{ salesOrderLineId: s.lineId, quantity: 100, palletCount: 1 }],
+          })).reason,
+        ).toContain("already bills freight");
 
         // The rates are prices: hidden from, and not changed by, someone who can't see them.
         yield* asRoles(["purchasing"])(

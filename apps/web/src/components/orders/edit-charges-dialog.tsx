@@ -242,10 +242,7 @@ function ChargesForm({
               currencyCode={order.currencyCode}
               exchangeRate={order.exchangeRate}
               onAdd={(charge) =>
-                setRows((current) => [
-                  ...current,
-                  { key: nextKey++, chargeType: "", recurring: false, ...charge },
-                ])
+                setRows((current) => [...current, { key: nextKey++, recurring: false, ...charge }])
               }
             />
           )}

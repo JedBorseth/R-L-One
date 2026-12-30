@@ -679,7 +679,7 @@ setting, **How freight is worked out**:
 | Default delivery cost per pallet | The despatch's pallets times the default pallet cost: the double wall cost when any item is double or triple wall, else the single wall cost (PCKm019). |
 | Zone rate card | The rate card's standard rate for the zone and the despatch's pallets (below). |
 
-An order that already bills freight as a charge (one whose description starts "Freight") gets none
+An order that already bills freight as a charge (one whose description starts "Freight", or whose charge item is the one for freight) gets none
 from any method.
 
 A delivery code, zone or post code price is per the unit it is priced in: per pallet uses the
@@ -735,7 +735,8 @@ Freight is proposed from the card, never added by itself:
 - **On a quote**: a delivered price ([quoting.md](quoting.md), "Freight from the rate card").
 - **On an order**: **Work out freight**, on order entry's charges and on Edit charges, takes the
   pallets of the lines (from the items' pallet quantity) and the service, and adds a charge staff
-  can change. A US$ order's is converted at the order's rate (`proposeFreight`).
+  can change, billed as the charge item for freight. A US$ order's is converted at the order's rate
+  (`proposeFreight`).
 - **On a shipment**: only with the method above set to Zone rate card.
 
 The card is all prices, so staff without `prices.view` get none of it and can't change it.

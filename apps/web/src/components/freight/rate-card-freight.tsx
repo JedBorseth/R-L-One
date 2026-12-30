@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { formatMoneyIn } from "@/lib/format";
 import { freightRateCardAtom, proposeFreightAtom } from "@/rpc/freight";
+import { chargeItemsAtom } from "@/rpc/invoices";
 
 /** A delivery to price, and what to do with the charge it gives. */
 interface Delivery {
@@ -25,7 +26,12 @@ interface Delivery {
   readonly currencyCode: string;
   /** Canadian dollars per one of `currencyCode`; null when not known yet. */
   readonly exchangeRate: number | null;
-  readonly onAdd: (charge: { readonly description: string; readonly value: string }) => void;
+  readonly onAdd: (charge: {
+    /** The charge item freight is billed as (Setup > Codes); blank when none is. */
+    readonly chargeType: string;
+    readonly description: string;
+    readonly value: string;
+  }) => void;
 }
 
 /**
@@ -74,6 +80,12 @@ function FreightPanel({
     }),
   );
   const freight = AsyncResult.isSuccess(result) ? result.value : null;
+  const items = AsyncResult.getOrElse(useAtomValue(chargeItemsAtom), () => []);
+  const chargeType =
+    items.find((i) => {
+      const kinds = i.attributes.quoteCharges;
+      return Array.isArray(kinds) && kinds.includes("freight");
+    })?.code ?? "";
   const cad = freight?.amount ?? null;
   // The card is in Canadian dollars; a US$ order bills in its own.
   const rate = currencyCode === "CAD" ? 1 : exchangeRate;
@@ -120,7 +132,7 @@ function FreightPanel({
           disabled={freight === null || amount === null}
           onClick={() => {
             if (freight === null || amount === null) return;
-            onAdd({ description: freight.description, value: String(amount) });
+            onAdd({ chargeType, description: freight.description, value: String(amount) });
             onClose();
           }}
         >

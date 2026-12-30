@@ -582,7 +582,10 @@ export class FreightService extends Context.Service<
           ? Effect.succeed(undefined)
           : sql`
               SELECT ch.order_no AS id FROM sales_order_charges ch
-              WHERE ch.description ~* '^freight\\M' AND ch.order_no IN (
+              WHERE (ch.description ~* '^freight\\M' OR ch.charge_type IN (
+                  SELECT code FROM reference_codes
+                  WHERE kind = 'charge_type' AND attributes -> 'quoteCharges' @> '["freight"]'))
+                AND ch.order_no IN (
                 SELECT order_no FROM sales_order_lines WHERE id IN ${sql.in(lineIds)})
               ORDER BY ch.order_no LIMIT 1
             `.pipe(
