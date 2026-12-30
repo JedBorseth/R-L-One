@@ -278,9 +278,9 @@ const chargesOf = (
     const label = t.desc.trim() || "Tooling";
     if (!(t.cost > 0) && !t.toConfirm && !t.status && !t.desc.trim()) continue;
     if (t.billing === "separate") {
-      // A die that is on file already is not charged again: what was charged stays a charge.
-      if (to === "diecut" && oneTimeKind(label) === "die" && die === null && !I.dieRef) {
-        die = { cost: t.cost, existingId: "", ...says(t) };
+      // The quote's die number is the die's, the new one charged for as much as one on file.
+      if (to === "diecut" && oneTimeKind(label) === "die" && die === null) {
+        die = { cost: t.cost, number: I.dieRef ?? "", ...says(t) };
       } else if (oneTime.length < MAX_ONE_TIME_CHARGES) {
         oneTime.push({ label: label.slice(0, ONE_TIME_LABEL_MAX), amount: t.cost, ...says(t) });
       } else lost.push(`Tooling: ${label}, ${money(t.cost)}`);
@@ -423,7 +423,7 @@ export const moveCustomQuote = (
   }
 
   const charges = chargesOf(to, I, lost);
-  const die = charges.die ?? (dieRef ? { cost: 0, existingId: dieRef } : null);
+  const die = charges.die ?? (dieRef ? { cost: 0, number: dieRef } : null);
   if (to !== "diecut" && dieRef) lost.push(`Cutting die ${dieRef}`);
   if (to === "diecut" && die === null) {
     check.push("Enter the die: its cost, or the number of the one on file.");
@@ -458,7 +458,7 @@ export const moveCustomQuote = (
     ...sheetPart(to, first),
     machines,
     ...(prints ? { print: { colours: print.inks.length, inks: print.inks } } : {}),
-    ...(to === "diecut" ? { dcMachine, dcPrinted, die: die ?? { cost: 0, existingId: "" } } : {}),
+    ...(to === "diecut" ? { dcMachine, dcPrinted, die: die ?? { cost: 0, number: "" } } : {}),
     ...(piecesPerPallet ? { freight: { perPallet: piecesPerPallet } } : {}),
     ...(charges.oneTimeCharges.length > 0 ? { oneTimeCharges: charges.oneTimeCharges } : {}),
     ...(charges.priceExtras.length > 0 ? { priceExtras: charges.priceExtras } : {}),

@@ -232,8 +232,14 @@ describe("moving a Custom quote", () => {
     // The number of a die on file is the die: nothing is charged for it.
     expect(moved(custom({ dieRef: "ZZ-D1" }), "diecut").inputs.die).toEqual({
       cost: 0,
-      existingId: "ZZ-D1",
+      number: "ZZ-D1",
     });
+    // With a new die charged for as well, the number is the new one's.
+    const numbered = custom({
+      dieRef: "ZZ-D1",
+      tooling: [{ desc: "Cutting die", cost: 900, billing: "separate" }],
+    });
+    expect(moved(numbered, "diecut").inputs.die).toMatchObject({ number: "ZZ-D1", cost: 900 });
   });
 
   it("prices flat die-cut work on its blank and says what became of the inside size", () => {
