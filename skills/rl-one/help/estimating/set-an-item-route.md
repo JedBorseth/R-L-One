@@ -34,8 +34,8 @@ Needs `estimating.edit`, on the latest version while pending or unapproved.
 
 - A new item with a style starts with the style's standard route: the steps whose conditions
   its design meets (join, print, die cut, stock board, component). See [Styles](styles.md).
-- A quote converted to an item brings the route from the quote, for each step whose quoting rate
-  row names a machine.
+- A quote converted to an item brings the route from the quote. A step no machine was picked for is
+  left off, and the item page offers to [add it](item-page.md#steps-not-on-the-route).
 - The route also decides what [Cost it](cost-an-item.md) charges for labour, through the quoting
   rates' machine rows.
 - A laminated item's route marks which steps make the inner sleeve

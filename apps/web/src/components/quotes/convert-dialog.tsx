@@ -88,6 +88,7 @@ import { convertedItem } from "./converted-spec";
 import { ExpiredNotice } from "./expired-notice";
 import { shipToAddress } from "./quote-copy";
 import { increasePctText } from "./requote-dialog";
+import { StepMachines, stepsWithoutMachine } from "./step-machines";
 import { useQuotingContext } from "./use-quoting";
 
 /** Turn a quote into a spec (and optionally an order). OWNER: quote workflow web agent. */
@@ -260,6 +261,9 @@ function ConvertForm({
   );
   const [piecePicked, setPiece] = useState<Readonly<Record<string, string | null>>>({});
   const [innerPicked, setInner] = useState<string | null | undefined>(undefined);
+  const [machinePicked, setMachine] = useState<Readonly<Record<string, string | null>>>({});
+  // What the server said the last time, until something on the form changes.
+  const [refusal, setRefusal] = useState<string | null>(null);
 
   const account = useAtomValue(
     quote.customerCode !== null
@@ -318,6 +322,7 @@ function ConvertForm({
     address: useId(),
     inner: useId(),
     charge: useId(),
+    problem: useId(),
   };
 
   const making = supply === "make";
@@ -361,7 +366,10 @@ function ConvertForm({
   const boardMissing = making && pieces.length === 0 && boardRequired && board === null;
   // A kit is ordered with its components: the order waits until they are listed.
   const componentsMissing = kitted && components.length === 0;
-  const styleId = stylePicked !== undefined ? stylePicked : (preview?.suggestedStyleId ?? null);
+  // The quote's own style unless another is picked: the server adds it when RL One does not have
+  // it in the quote's flute, so it is only sent when somebody changed it.
+  const quotedStyle = preview?.suggestedStyle ?? null;
+  const styleId = stylePicked !== undefined ? stylePicked : (quotedStyle?.id ?? null);
   const pallet =
     palletPicked ?? (preview && preview.palletQty > 0 ? String(preview.palletQty) : "");
   /** Pieces per pallet; 0 when none is given, null when the text is no whole number. */
@@ -378,7 +386,12 @@ function ConvertForm({
   const newPlates =
     newPlatesPicked ?? (quote.tooling.newPlates || preview?.chargedTooling.plates === true);
   const boardDecision = boardDecisionPicked ?? boardDecisionDefault;
-  const unrouted = making ? (preview?.steps.filter((st) => st.problem !== null) ?? []) : [];
+  // Steps whose rate names no machine: whoever converts picks one, once for each rate.
+  const unrouted = making ? stepsWithoutMachine(preview?.steps ?? []) : [];
+  const pickedMachines = unrouted.flatMap(({ step }) => {
+    const machineCode = machinePicked[step];
+    return machineCode ? [{ step, machineCode }] : [];
+  });
 
   const blocked = quote.needsApproval
     ? "This quote needs approval before it can be converted. Submit it for approval first."
@@ -406,52 +419,56 @@ function ConvertForm({
   const below = quoted?.below;
   const priceBreak = quoted?.exact ?? (belowFor === qty ? below : undefined);
   const orderPrice = priced(priceBreak?.unitPrice ?? null);
+  /** Takes the price of the break below, for a quantity the quote did not price. */
+  const offerBelow = withOrder && below && !priceBreak && (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      className="justify-self-start"
+      onClick={() => setBelowFor(qty)}
+    >
+      Use quoted break of {formatInteger(below.quantity)}
+      {below.unitPrice === null ? "" : ` (${unitPrice(priced(below.unitPrice))} each)`}
+    </Button>
+  );
+
+  const amounts = Object.entries(confirmed).flatMap(([key, text]) => {
+    const clean = text.replace(/[$,\s]/g, "");
+    return clean === "" ? [] : [[key, Number(clean)] as const];
+  });
+  const smallest = Math.min(...breaks.map((b) => b.quantity));
+  /** Why it can't be converted as the form stands; said beside the button. */
+  const problem =
+    chosen.size === 0
+      ? "Tick at least one price break for the item."
+      : prospect !== null
+        ? `${prospect.name} is a prospect: convert it to a customer first, or untick the order.`
+        : boardMissing || pieceMissing
+          ? "Pick the board the job is cut from."
+          : innerMissing
+            ? "Pick the inner sleeve's board."
+            : componentError !== null
+              ? componentError
+              : withOrder && componentsMissing
+                ? "List the kit's components to raise its order, or untick the order."
+                : making && !palletOk
+                  ? `Pallet quantity: ${WHOLE_QUANTITY.toLowerCase()}.`
+                  : amounts.some(([, amount]) => !(Number.isFinite(amount) && amount >= 0))
+                    ? "Type the charges to be confirmed as amounts, or leave them blank."
+                    : !withOrder
+                      ? null
+                      : !qtyOk
+                        ? "Type the order's quantity as a whole number."
+                        : priceBreak
+                          ? null
+                          : below
+                            ? `The quote has no price for ${formatInteger(qty)}, so the order can't be raised. Use the price for ${formatInteger(below.quantity)}, or requote for this quantity.`
+                            : `The quote has no price for ${formatInteger(qty)}, so the order can't be raised. Order at least ${formatInteger(smallest)}, its smallest break, or requote for this quantity.`;
 
   const go = async () => {
-    if (chosen.size === 0) {
-      toast.error("Pick at least one price break for the item");
-      return;
-    }
-    if (withOrder && (!orderBreak || !qtyOk)) {
-      toast.error("Pick the break and a whole quantity for the order");
-      return;
-    }
-    if (withOrder && !priceBreak) {
-      toast.error(
-        below
-          ? `The quote has no price for ${formatInteger(qty)}: use its price for ${formatInteger(below.quantity)}, or requote for this quantity`
-          : "The quote has no price for that quantity: order at least its smallest break",
-      );
-      return;
-    }
-    if (boardMissing || pieceMissing) {
-      toast.error("Pick the board the job is cut from");
-      return;
-    }
-    if (innerMissing) {
-      toast.error("Pick the inner sleeve's board");
-      return;
-    }
-    if (componentError) {
-      toast.error(componentError);
-      return;
-    }
-    if (!palletOk) {
-      toast.error(`Pallet quantity: ${WHOLE_QUANTITY.toLowerCase()}`);
-      return;
-    }
-    if (withOrder && componentsMissing) {
-      toast.error("List the kit's components to raise its order");
-      return;
-    }
-    const amounts = Object.entries(confirmed).flatMap(([key, text]) => {
-      const clean = text.replace(/[$,\s]/g, "");
-      return clean === "" ? [] : [[key, Number(clean)] as const];
-    });
-    if (amounts.some(([, amount]) => !(Number.isFinite(amount) && amount >= 0))) {
-      toast.error("Type the confirmed charges as amounts, or leave them blank");
-      return;
-    }
+    // The reason is beside the button; Enter in a field gets here with it showing.
+    if (problem !== null) return;
     const allChosen = chosen.size === breaks.length;
     const payload: ConvertQuoteInput = {
       quoteNo: quote.quoteNo,
@@ -473,7 +490,8 @@ function ConvertForm({
               : {}),
             ...(making && innerBoard !== null ? { innerBoard: choiceOf(innerBoard)! } : {}),
             ...(kitted && components.length > 0 ? { components } : {}),
-            styleId,
+            ...(stylePicked === undefined ? {} : { styleId: stylePicked }),
+            ...(making && pickedMachines.length > 0 ? { machines: pickedMachines } : {}),
             ...(palletQty === null ? {} : { palletQty }),
             dieRef: dieRef.trim(),
             ...(making ? { palletTypeCode: palletType, newTooling: { newDie, newPlates } } : {}),
@@ -497,6 +515,7 @@ function ConvertForm({
           }
         : {}),
     };
+    setRefusal(null);
     setPending(true);
     const exit = await convert({ payload, reactivityKeys: convertQuoteKeys(quote.quoteNo) });
     setPending(false);
@@ -536,7 +555,9 @@ function ConvertForm({
       onClose();
       return;
     }
-    toast.error("Couldn't convert the quote", { description: describeExit(exit) ?? undefined });
+    setRefusal(
+      describeExit(exit) ?? "The server did not answer. Check the connection and try again.",
+    );
   };
 
   if (blocked) {
@@ -557,6 +578,7 @@ function ConvertForm({
   return (
     <form
       className="grid gap-5"
+      onChange={() => setRefusal(null)}
       onSubmit={(e) => {
         e.preventDefault();
         void go();
@@ -754,9 +776,16 @@ function ConvertForm({
                 id={ids.style}
                 styles={styles}
                 value={styleId}
+                quoted={stylePicked === undefined ? quotedStyle : null}
                 quoteStyle={preview.style}
                 onChange={setStyle}
               />
+              {stylePicked === undefined && quotedStyle !== null && quotedStyle.id === null && (
+                <p className="text-muted-foreground text-xs">
+                  From the quote. RL One doesn't have it in {quotedStyle.fluteCode} yet: converting
+                  adds it to Styles.
+                </p>
+              )}
             </div>
           )}
           {making && preview !== null && (
@@ -959,34 +988,12 @@ function ConvertForm({
             </div>
           </fieldset>
         )}
-        {unrouted.length > 0 && preview !== null && (
-          <div
-            role="alert"
-            className="bg-warning-soft text-warning-ink grid gap-1 rounded-md px-3 py-2 text-sm"
-          >
-            <p className="font-medium">
-              {unrouted.length === 1 ? "One step has" : `${unrouted.length} steps have`} no RL One
-              machine, so {unrouted.length === 1 ? "it stays" : "they stay"} off the route and
-              planning won't see {unrouted.length === 1 ? "it" : "them"}:
-            </p>
-            <ul className="list-disc pl-5">
-              {unrouted.map((st) => (
-                <li key={st.label}>
-                  {st.label}
-                  {st.problem === "unknown_machine" && st.machineCode
-                    ? ` (machine ${st.machineCode} is not in RL One)`
-                    : ""}
-                </li>
-              ))}
-            </ul>
-            <p>
-              Set the machines on{" "}
-              <Link to="/setup/quoting-rates" className="font-medium underline underline-offset-4">
-                Setup › Quoting rates
-              </Link>{" "}
-              and convert again, or add the steps on the item.
-            </p>
-          </div>
+        {unrouted.length > 0 && (
+          <StepMachines
+            steps={unrouted}
+            picked={machinePicked}
+            onPick={(step, code) => setMachine((now) => ({ ...now, [step]: code }))}
+          />
         )}
       </fieldset>
 
@@ -1100,12 +1107,18 @@ function ConvertForm({
                   id={ids.qty}
                   inputMode="numeric"
                   value={orderQty}
-                  aria-invalid={!qtyOk || undefined}
+                  aria-invalid={!qtyOk || !priceBreak || undefined}
                   onChange={(e) => setOrderQty(e.target.value)}
                 />
                 {!qtyOk && orderQty.trim() !== "" && (
                   <p className="text-destructive text-xs">{WHOLE_QUANTITY}.</p>
                 )}
+                {qtyOk && !priceBreak && (
+                  <p className="text-destructive text-xs">
+                    The quote has no price for {formatInteger(qty)}.
+                  </p>
+                )}
+                {offerBelow}
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor={ids.date}>Required by</Label>
@@ -1139,32 +1152,6 @@ function ConvertForm({
                   </Label>
                 </div>
               )}
-              {below && !priceBreak && (
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:col-span-2">
-                  <p className="text-destructive text-xs">
-                    The quote has no price for {formatInteger(qty)}. Use a quoted price, or requote
-                    for this quantity.
-                  </p>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setBelowFor(qty)}
-                  >
-                    Use quoted break of {formatInteger(below.quantity)}
-                    {below.unitPrice === null
-                      ? ""
-                      : ` (${unitPrice(priced(below.unitPrice))} each)`}
-                  </Button>
-                </div>
-              )}
-              {qtyOk && !priceBreak && !below && breaks.length > 0 && (
-                <p className="text-destructive text-xs sm:col-span-2">
-                  The quote has no price for {formatInteger(qty)}: its smallest break is{" "}
-                  {formatInteger(Math.min(...breaks.map((b) => b.quantity)))}. Order at least that,
-                  or requote for this quantity.
-                </p>
-              )}
               {priceBreak && orderPrice !== null && (
                 <p className="text-muted-foreground text-xs sm:col-span-2">
                   Order value about {usd ? "C" : ""}
@@ -1186,22 +1173,29 @@ function ConvertForm({
         <WaitsForApproval pieces={pieces.length} />
       )}
 
+      {(problem ?? refusal) !== null && (
+        <div
+          id={ids.problem}
+          role="alert"
+          className="bg-critical-soft text-critical-ink rounded-md px-3 py-2 text-sm"
+        >
+          {problem !== null ? (
+            problem
+          ) : (
+            <>
+              <span className="font-medium">The quote was not converted.</span> {refusal}
+            </>
+          )}
+        </div>
+      )}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
           Cancel
         </Button>
         <Button
           type="submit"
-          disabled={
-            pending ||
-            chosen.size === 0 ||
-            prospect !== null ||
-            boardMissing ||
-            pieceMissing ||
-            innerMissing ||
-            componentError !== null ||
-            (withOrder && componentsMissing)
-          }
+          disabled={pending || problem !== null}
+          aria-describedby={(problem ?? refusal) !== null ? ids.problem : undefined}
         >
           {pending
             ? "Converting…"
@@ -1540,18 +1534,22 @@ function StylePicker({
   id,
   styles,
   value,
+  quoted,
   quoteStyle,
   onChange,
 }: {
   readonly id: string;
   readonly styles: ReadonlyArray<Style>;
   readonly value: number | null;
+  /** The quote's own style, while nobody has picked another. */
+  readonly quoted: QuoteConversionPreview["suggestedStyle"];
   readonly quoteStyle: string;
   readonly onChange: (value: number | null) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const selected = styles.find((st) => st.id === value) ?? null;
-  const text = (st: Style) => `${st.styleNo} · ${st.fluteCode} · ${st.description}`;
+  const selected = styles.find((st) => st.id === value) ?? quoted;
+  const text = (st: Pick<Style, "styleNo" | "fluteCode" | "description">) =>
+    `${st.styleNo} · ${st.fluteCode} · ${st.description}`;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>

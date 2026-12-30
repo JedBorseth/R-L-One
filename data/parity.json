@@ -2785,6 +2785,8 @@
         "saveQuoteSet",
         "deleteQuoteSet",
         "previewQuoteConversion",
+        "getMissingRouteSteps",
+        "addMissingRouteSteps",
         "convertQuote",
         "listStockSheets",
         "suggestItemPrefix",

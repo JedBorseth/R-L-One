@@ -121,6 +121,9 @@ custom quote's step on it then goes on the item's route as outwork. It needs bot
 
 **RL One machine**, on every table, is picked from the active machines on Setup › Machines. One
 saved before that isn't there any more says "is not an active machine in Setup": pick another.
+A machine left blank is asked for when a quote with that step is
+[converted](convert-a-quote.md), and the one picked is saved here. Converting never changes one that
+is already set.
 
 ### Rates that start on a date
 
@@ -186,7 +189,7 @@ pallets**:
   [recosted](recost-items.md).
 - Machine rates on Setup › Machines are for planning and stock valuation; quotes and items cost
   from the machine rows here.
-- Route steps on a quote whose rate row names no RL One machine are listed when converting.
+- Route steps on a quote whose rate row names no RL One machine are asked for when converting.
 - **History** at the top lists every change made here, by whom, with the old values
   ([A record's History](../general/record-history.md)).
 

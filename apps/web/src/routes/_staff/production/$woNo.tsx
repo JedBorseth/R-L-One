@@ -128,6 +128,7 @@ import {
   SendForBoardDecisionButton,
 } from "@/components/purchasing/board-decisions";
 import { RushBadge } from "@/components/rush";
+import { MissingSteps } from "@/components/specs/missing-steps";
 import { closureLabel, jointLabel } from "@/components/specs/spec-detail";
 import { SplitPalletDialog, type SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
 import { ToolingRepairNotices } from "@/components/tooling/tooling-repair";
@@ -807,6 +808,15 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const details = (
     <>
       <JobFacts job={job} />
+
+      {job.specNo !== null && job.versionNo !== null && (
+        <MissingSteps
+          specNo={job.specNo}
+          versionNo={job.versionNo}
+          notes={job.jobNotes}
+          woNo={job.woNo}
+        />
+      )}
 
       {canCall("listBoardDecisions") && <JobBoardDecisions woNo={job.woNo} />}
       {kit !== null && (
