@@ -4,7 +4,7 @@ import {
   DownloadPdf,
   type MadePdf,
   PdfFrame,
-  printFrame,
+  useFramePrint,
   useMadePdf,
 } from "@/components/pdf/pdf-view";
 import { Button } from "@/components/ui/button";
@@ -75,9 +75,8 @@ function PdfDialogBody({
   const [once] = useState(() => make);
   const pdf = useMadePdf(once, callMake);
   const frame = useRef<HTMLIFrameElement>(null);
-  // The URL the frame has finished loading: Print waits for the viewer, or it prints a blank.
-  const [shown, setShown] = useState<string | null>(null);
   const url = pdf.status === "ready" ? pdf.url : null;
+  const printing = useFramePrint(frame, url);
   return (
     <DialogContent className="flex h-[calc(100dvh-2rem)] flex-col sm:max-w-[min(72rem,calc(100%-2rem))]">
       <DialogHeader className="pr-8">
@@ -85,10 +84,7 @@ function PdfDialogBody({
           <DialogTitle>{title}</DialogTitle>
           <div className="flex flex-wrap items-center gap-2">
             <DownloadPdf url={url} fileName={fileName} />
-            <Button
-              onClick={() => url !== null && printFrame(frame.current, url)}
-              disabled={url === null || shown !== url}
-            >
+            <Button onClick={printing.print} disabled={!printing.ready}>
               <PrinterIcon />
               Print
             </Button>
@@ -106,9 +102,7 @@ function PdfDialogBody({
           pdf={pdf}
           frame={frame}
           title={`${title} PDF`}
-          onLoad={() => {
-            if (url !== null) setShown(url);
-          }}
+          onLoad={printing.onLoad}
           className="h-full min-h-[20rem]"
         />
       </div>

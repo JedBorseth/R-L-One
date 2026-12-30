@@ -57,6 +57,36 @@ export function useMadePdf<I>(input: I | null, make: (input: I) => Promise<MadeP
   return input !== null && made?.input === input ? made.state : { status: "making" };
 }
 
+/** How long Print waits for the frame to say it loaded the PDF before turning on anyway. */
+const FRAME_WAIT_MS = 3000;
+
+/**
+ * Whether Print may print the PDF at `url`: once the frame has loaded it (Print waits for the
+ * viewer, or it prints a blank), or once it has had a few seconds to, since a browser with no
+ * PDF viewer never says it loaded. `print` prints the frame when it loaded, else opens the PDF
+ * in a tab of its own.
+ */
+export function useFramePrint(frame: RefObject<HTMLIFrameElement | null>, url: string | null) {
+  const [shown, setShown] = useState<string | null>(null);
+  const [waited, setWaited] = useState<string | null>(null);
+  useEffect(() => {
+    if (url === null) return;
+    const timer = setTimeout(() => setWaited(url), FRAME_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [url]);
+  return {
+    ready: url !== null && (shown === url || waited === url),
+    onLoad: () => {
+      if (url !== null) setShown(url);
+    },
+    print: () => {
+      if (url === null) return;
+      if (shown === url) printFrame(frame.current, url);
+      else window.open(url, "_blank", "noopener");
+    },
+  };
+}
+
 /** A print page that shows a PDF and prints or downloads it. */
 export function PdfPrintPage({
   pdf,
@@ -80,9 +110,8 @@ export function PdfPrintPage({
   readonly children?: ReactNode;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  // The URL the frame has finished loading: Print waits for the viewer, or it prints a blank.
-  const [shown, setShown] = useState<string | null>(null);
   const url = pdf.status === "ready" ? pdf.url : null;
+  const printing = useFramePrint(frame, url);
   return (
     <PrintShell
       fileName={fileName}
@@ -92,22 +121,12 @@ export function PdfPrintPage({
         <>
           {actions}
           <DownloadPdf url={url} fileName={fileName} />
-          <PrintButton
-            disabled={url === null || shown !== url}
-            print={() => url !== null && printFrame(frame.current, url)}
-          />
+          <PrintButton disabled={!printing.ready} print={printing.print} />
         </>
       }
     >
       {children}
-      <PdfFrame
-        pdf={pdf}
-        frame={frame}
-        title={frameTitle}
-        onLoad={() => {
-          if (url !== null) setShown(url);
-        }}
-      />
+      <PdfFrame pdf={pdf} frame={frame} title={frameTitle} onLoad={printing.onLoad} />
     </PrintShell>
   );
 }
