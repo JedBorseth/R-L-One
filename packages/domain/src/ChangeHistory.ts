@@ -28,6 +28,7 @@ export const HISTORY_KINDS = [
   "crmTask",
   "part",
   "tooling",
+  "quoteRequest",
 ] as const;
 export const HistoryKind = Schema.Literals(HISTORY_KINDS);
 export type HistoryKind = typeof HistoryKind.Type;
@@ -52,6 +53,7 @@ export const HISTORY_KIND_PERMISSIONS: { readonly [Kind in HistoryKind]: Permiss
   crmTask: "sales.view",
   part: "stock.view",
   tooling: "production.view",
+  quoteRequest: "sales.view",
 };
 
 /** The table each kind's records live in: where their own rows' history is filed. */
@@ -74,6 +76,7 @@ export const HISTORY_ROOT_TABLES: { readonly [Kind in HistoryKind]: string } = {
   crmTask: "crm_tasks",
   part: "parts",
   tooling: "tooling",
+  quoteRequest: "quote_requests",
 };
 
 export const ChangeAction = Schema.Literals(["insert", "update", "delete"]);
@@ -121,8 +124,8 @@ export const ListRecordHistoryInput = Schema.Struct({
   kind: HistoryKind,
   /**
    * The record as its page names it: a customer or supplier code, a spec's item number, or
-   * a quote, order, job, purchase order, despatch, invoice, goods received note, return, trip
-   * or complaint number. A supplier invoice, CRM task, stock part, die or plate is named by its row id.
+   * a quote, order, job, purchase order, despatch, invoice, goods received note, return, trip,
+   * complaint or quote request number. A supplier invoice, CRM task, stock part, die or plate is named by its row id.
    */
   key: Schema.NonEmptyString,
   /** An entry id from `nextBefore`: entries older than it. */
@@ -204,6 +207,7 @@ export const HISTORY_TABLE_LABELS: Readonly<Record<string, string>> = {
   crm_tasks: "CRM task",
   parts: "Part",
   tooling: "Tool",
+  quote_requests: "Quote request",
 };
 
 export const historyTableLabel = (table: string): string =>

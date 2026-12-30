@@ -35,6 +35,7 @@ const NUMBERED: ReadonlySet<HistoryKind> = new Set([
   "crmTask",
   "part",
   "tooling",
+  "quoteRequest",
 ]);
 
 const Row = Schema.Struct({

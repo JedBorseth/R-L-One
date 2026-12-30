@@ -173,6 +173,7 @@ Each area's tools are in their own file under `apps/web/src/server/mcp/tools/`.
 | `listSpecs` / `searchSpecsBySize` / `getSpec` | `estimating.view` | specs by number or text; near a size; one spec |
 | `searchQuotesBySize` | `estimating.view` | quotes not yet made into items near a size, without prices |
 | `listSpecSamples` | `estimating.view` | sample requests, when each was sent, and the customer's answers |
+| `listQuoteRequests` | `sales.view` | what people asked us to price, who has it and by when, with the quotes started from each |
 | `listQuotes` / `getQuote` / `summarizeQuotes` | `estimating.view` | quotes by status, customer or date; one in full; pipeline, won, and lost by reason |
 | `listQuoteApprovals` | `listQuotes` (`estimating.view`), `approvalStatus` fixed to submitted | quotes waiting for an approver; deciding stays on screen |
 | `listCustomerPrices` / `listCustomerPriceHistory` | `prices.view` | a customer's price lists; price changes |

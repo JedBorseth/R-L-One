@@ -93,6 +93,7 @@ README: what the area is for, its screens and its words.
 - [Price increases](sales/price-increases.md): The list of supplier and customer price increases, and what one increase's page shows: its customers, impact, orders at the new prices and letters.
 - [Print price increase letters](sales/price-increase-letters.md): Print, download as PDF, or copy into an email, the letter telling each customer their prices before and after a customer price increase.
 - [Put an account on stop, or lift it](sales/put-an-account-on-stop.md): Set a customer's credit status (Clear, Refer, Over limit, Pro forma, New / closed, On stop) and what each one does to orders and shipments.
+- [Quote requests](sales/quote-requests.md): Record what somebody asked us to price, who is to price it and by when, work through the queue, and start the quote from it.
 - [Record a supplier increase](sales/record-a-supplier-increase.md): Raise a board supplier's price book by a %, or record an increase its list already includes, so quotes cost at the new board prices.
 - [Roll an order back to the old price](sales/roll-back-a-price-increase.md): Let one or several order lines keep the price from before a customer increase, as an exception, with a reason.
 - [Run a customer price increase](sales/run-a-customer-price-increase.md): Raise selling prices for chosen customers by a % from an effective date, check the impact, approve, and undo if needed.
@@ -142,7 +143,7 @@ README: what the area is for, its screens and its words.
 - [Set an item's route](estimating/set-an-item-route.md): List the machine steps an item's jobs run through, with set-up, speed and crew, and steps a supplier does.
 - [Styles](estimating/styles.md): Box styles per flute, with their FEFCO blank layout, components and the standard route new items copy.
 - [Submit a quote for approval, and approve one](estimating/approve-a-quote.md): When a quote needs approval, how the author submits it, and how an approver approves, sends back or rejects it.
-- [Supplier price changes](estimating/supplier-price-changes.md): Move one supplier's board purchase prices together by a % or an amount per MSF, preview every band, apply with a reason, and look back at past changes.
+- [Supplier price changes](estimating/supplier-price-changes.md): Move one supplier's board purchase prices together by a % or an amount per MSF, preview every band, apply with a reason, now or from a later day, and look back at past changes.
 - [Supplier sheet limits](estimating/supplier-sheet-limits.md): Keep each board supplier's smallest and largest sheet, the order sheet size to aim for (40 x 48) and the trim a full die cut starts with; Edit item checks order sheets against them.
 - [Turn a won quote into an item and order](estimating/convert-a-quote.md): Convert a quote the customer accepted into an item with its board, style, route and price breaks, and optionally raise the sales order.
 - [Update board prices](estimating/update-board-prices.md): Load a supplier's new price list into its price book (paste from Excel or type), add a book for a new supplier, restore an old version, then recost items.
@@ -255,7 +256,7 @@ README: what the area is for, its screens and its words.
 - [Supplier contacts and addresses](purchasing-stock/supplier-contacts-and-addresses.md): Add the people you deal with at a supplier, and its order or collection addresses.
 - [Supplier follow-ups](purchasing-stock/supplier-follow-ups.md): Flags raised at goods in to ask a supplier for credit or to send the rest, and how to clear them.
 - [Supplier prices](purchasing-stock/supplier-prices.md): A supplier's board prices by grade and area band, and its prices for bought-in products.
-- [Supplier quote requests](purchasing-stock/supplier-quote-requests.md): Ask a supplier to price an item, or a list of items, at the quantities you need, record how it went, and enter their prices.
+- [Supplier quote requests](purchasing-stock/supplier-quote-requests.md): Ask a supplier to price an item, or a list of items, at the quantities you need, record how it went, enter their prices, and use them on a quote.
 - [Suppliers](purchasing-stock/suppliers.md): The supplier list and a supplier's page: open POs, on-time deliveries, contacts, addresses, board and product prices.
 - [To order (everything to buy, and POs not sent)](purchasing-stock/to-order.md): One page for everything to order, a tab each for board, stock sheets, rolls, ink, tooling and empty pallets with how many wait on it, and one list of every PO raised but not yet printed or sent.
 - [Trace a board PO](purchasing-stock/trace-a-board-po.md): For a recall, find every job and customer order that used board or rolls from a PO (as sheets, rolls, trim or rack trim), and what is left in stock.

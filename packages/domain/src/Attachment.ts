@@ -9,7 +9,7 @@ import type { Permission } from "./Permissions.ts";
  * Files attached to records (docs/attachments.md): artwork, drawings, customer POs, photos and
  * PDFs that staff upload against a customer, quote, spec, sales order, job, purchase order,
  * supplier, despatch, die or printing plate, supplier invoice, goods receipt, return, trip, CRM
- * task or complaint. The file is kept in object storage, capped at `ATTACHMENT_MAX_BYTES`,
+ * task, complaint or quote request. The file is kept in object storage, capped at `ATTACHMENT_MAX_BYTES`,
  * and must be one of `ATTACHMENT_FILE_TYPES`. Its content travels over plain HTTP
  * (`attachmentUploadUrl`, `attachmentUrl`), streamed rather than inside an RPC.
  */
@@ -32,6 +32,7 @@ export const ATTACHMENT_KINDS = [
   "customerReturn",
   "trip",
   "crmTask",
+  "quoteRequest",
 ] as const;
 
 export const AttachmentKind = Schema.Literals(ATTACHMENT_KINDS);
@@ -55,7 +56,7 @@ export interface AttachmentKindAccess {
  * Who may see and change the files of each kind of record: the area's `view` and `edit`.
  * A die's or plate's CAD drawings and proofs are the tooling register's (production).
  * Files from customers (POs, letters, signed paperwork) can carry addresses, contacts and
- * prices, so those on customers, quotes, sales orders, despatches and complaints also need
+ * prices, so those on customers, quotes, sales orders, despatches, complaints and quote requests also need
  * `contacts.view`, which the shop floor does not hold. Artwork and drawings on specs and jobs
  * need only the area's `view`: operators read them at the machine. A supplier's invoice shows
  * what they charge, so its files need `costs.view`; whoever posts invoices may add the scan.
@@ -99,6 +100,11 @@ export const ATTACHMENT_KIND_ACCESS: { readonly [Kind in AttachmentKind]: Attach
   },
   trip: { label: "trip", view: ["despatch.view", "contacts.view"], edit: "despatch.edit" },
   crmTask: { label: "CRM task", view: ["sales.view", "contacts.view"], edit: "sales.edit" },
+  quoteRequest: {
+    label: "quote request",
+    view: ["sales.view", "contacts.view"],
+    edit: "estimating.edit",
+  },
 };
 
 /** True when someone holding `permissions` may see the files of `kind`. */

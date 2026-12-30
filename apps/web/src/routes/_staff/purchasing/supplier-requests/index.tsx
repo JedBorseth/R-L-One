@@ -1,8 +1,9 @@
-import { useAtomSet } from "@effect/atom-react";
-import { businessDate, type IsoDate, type SupplierRequest } from "@rl-one/domain";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { businessDate, type IsoDate, type Quote, type SupplierRequest } from "@rl-one/domain";
 import { isItemNo } from "@rl-one/domain/literals";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Loader2Icon, PlusIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -36,12 +37,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, qty } from "@/lib/format";
-import { boolean, searchParams, string } from "@/lib/search-params";
+import { boolean, number, searchParams, string } from "@/lib/search-params";
+import { queryIf } from "@/rpc/allowed";
 import {
   createSupplierRequestAtom,
   supplierRequestsKey,
   supplierRequestsList,
 } from "@/rpc/purchasing";
+import { quoteQuery } from "@/rpc/quotes";
 
 /**
  * Supplier quote requests (OrderlineBOX Supplier Requests, `PCKp023`): asking a supplier to
@@ -52,7 +55,13 @@ import {
 /** What is typed in the Item no. box. An item number that is all digits arrives as a number. */
 const typedItem = (value: unknown) => (typeof value === "number" ? String(value) : string(value));
 
-const requestsSearch = searchParams({ supplier: string, item: typedItem, closed: boolean });
+const requestsSearch = searchParams({
+  supplier: string,
+  item: typedItem,
+  closed: boolean,
+  /** Only what was asked for this quote; a new request is then for it too. */
+  quote: number,
+});
 
 export const Route = createFileRoute("/_staff/purchasing/supplier-requests/")({
   validateSearch: requestsSearch,
@@ -139,6 +148,11 @@ function SupplierRequestsPage() {
   const navigate = Route.useNavigate();
   const { canCall } = useAccess();
   const [creating, setCreating] = useState(false);
+  const quoteNo = search.quote ?? 0;
+  const quoteResult = useAtomValue(
+    queryIf(quoteNo > 0 && canCall("getQuote"), () => quoteQuery(quoteNo)),
+  );
+  const quote = AsyncResult.isSuccess(quoteResult) ? (quoteResult.value ?? undefined) : undefined;
   // Requests are kept by the item they price (the old system lists them on the item's
   // pricing): a whole item number finds the requests that ask for it, kit lists included.
   const item = (search.item ?? "").trim().toUpperCase();
@@ -147,7 +161,8 @@ function SupplierRequestsPage() {
   const list = supplierRequestsList({
     ...(search.supplier ? { supplierCode: search.supplier } : {}),
     ...(isItemNo(item) ? { specNo: item } : {}),
-    ...(search.closed ? { includeClosed: true } : {}),
+    ...(search.closed || search.quote ? { includeClosed: true } : {}),
+    ...(search.quote ? { quoteNo: search.quote } : {}),
   });
   return (
     <Page>
@@ -163,7 +178,27 @@ function SupplierRequestsPage() {
           )
         }
       />
-      <Panel title="Requests">
+      <Panel
+        title="Requests"
+        description={
+          search.quote && (
+            <>
+              For quote{" "}
+              <Link
+                to="/quotes/$quoteNo"
+                params={{ quoteNo: String(search.quote) }}
+                className="underline underline-offset-4"
+              >
+                {quote?.reference ?? search.quote}
+              </Link>
+              , replied and cancelled ones included.{" "}
+              <Link to="/purchasing/supplier-requests" className="underline underline-offset-4">
+                Show every request
+              </Link>
+            </>
+          )
+        }
+      >
         <div className="space-y-4">
           <FilterBar>
             <div className="grid w-72 gap-1.5">
@@ -229,17 +264,37 @@ function SupplierRequestsPage() {
           )}
         </div>
       </Panel>
-      {creating && <NewRequestDialog onClose={() => setCreating(false)} />}
+      {creating && (search.quote === undefined || quote) && (
+        <NewRequestDialog quote={quote} onClose={() => setCreating(false)} />
+      )}
     </Page>
   );
 }
 
-function NewRequestDialog({ onClose }: { readonly onClose: () => void }) {
+function NewRequestDialog({
+  quote,
+  onClose,
+}: {
+  /** The quote the prices are for: it says what is wanted and at which quantities. */
+  readonly quote: Quote | undefined;
+  readonly onClose: () => void;
+}) {
   const id = useId();
   const navigate = useNavigate();
   const create = useAtomSet(createSupplierRequestAtom, { mode: "promiseExit" });
   const [supplierCode, setSupplierCode] = useState("");
-  const [items, setItems] = useState<Array<ItemDraft>>(() => [blankItem()]);
+  const [items, setItems] = useState<Array<ItemDraft>>(() => [
+    quote
+      ? {
+          ...blankItem(),
+          description: quote.description || quote.title,
+          quantities: quote.breaks
+            .slice(0, 8)
+            .map((b) => String(b.quantity))
+            .join(" "),
+        }
+      : blankItem(),
+  ]);
   const [replyBy, setReplyBy] = useState("");
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
@@ -253,6 +308,7 @@ function NewRequestDialog({ onClose }: { readonly onClose: () => void }) {
     const exit = await create({
       payload: {
         supplierCode,
+        ...(quote ? { quoteNo: quote.quoteNo } : {}),
         items: checked.items,
         ...(replyBy ? { replyBy: replyBy as IsoDate } : {}),
         ...(notes.trim() ? { notes: notes.trim() } : {}),

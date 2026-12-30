@@ -13,8 +13,8 @@ comment and key change on it, and each person chooses [what they are told](#sett
 ## Comments
 
 Every customer, supplier, item, quote, sales order, job, purchase order, BOL, invoice, trip,
-goods receipt, supplier invoice, customer return, return to a supplier, CRM task and complaint
-takes comments (`COMMENT_KINDS`, `packages/domain/src/Comment.ts`). They show:
+goods receipt, supplier invoice, customer return, return to a supplier, CRM task, complaint and
+quote request takes comments (`COMMENT_KINDS`, `packages/domain/src/Comment.ts`). They show:
 
 - on a record's page, as the **Comments** tab, with the count on the tab
   ([ui.md](ui.md#record-pages)); a notification's link (`#comment-12`) opens it at the comment;

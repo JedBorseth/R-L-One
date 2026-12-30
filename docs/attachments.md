@@ -2,7 +2,7 @@
 
 Staff attach files to records: artwork, dielines and drawings, customer POs, letters, photos
 and PDFs. Every customer, quote, item (spec), sales order, job, purchase order, supplier,
-despatch (BOL), goods receipt, supplier invoice, customer return, collection trip and complaint page has a
+despatch (BOL), goods receipt, supplier invoice, customer return, collection trip, complaint and quote request page has a
 **Files** panel on the record's Documents tab ([ui.md](ui.md#record-pages)). Delivery trips, CRM
 tasks and returns to suppliers have no page: theirs opens from the paperclip on the trip's card or
 the row. Dies and printing plates have no
@@ -96,7 +96,8 @@ content out of the database, its backups and its restore history.
 (`apps/server/migrations/20270102300000_attachments.sql`). Each row names exactly one record
 through its own foreign key (`customer_code`, `quote_id`, `spec_id`, `order_no`, `wo_no`,
 `po_no`, `supplier_code`, `despatch_no`, `tooling_id`, `purchase_invoice_id`, `grn_no`,
-`supplier_return_id`, `customer_return_id`, `trip_no`, `crm_task_id`, `complaint_id`; a CHECK allows one). A die or plate is
+`supplier_return_id`, `customer_return_id`, `trip_no`, `crm_task_id`, `complaint_id`,
+`quote_request_id`; a CHECK allows one). A die or plate is
 keyed by its row id, not its number, because a retired tool frees its number for a new one. A renamed customer or supplier
 code carries its files along, and a deleted record takes its files with it. `storage_key` names
 the object in the bucket (`attachments/<uuid>`, `proofs/<uuid>`); a new upload always gets a

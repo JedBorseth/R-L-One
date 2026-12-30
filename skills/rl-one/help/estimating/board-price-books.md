@@ -40,6 +40,7 @@ Tabs:
 | Adders (n) | Adders and upgrades (white or coated tops, 33# medium, WRA, wax, coatings…), per MSF unless marked. Put a white top's weight in its name ("White top #35" or "56# white") so quotes offer it as **35# white top** or **56# white top** under **Common upgrades**. **Flutes** limits an adder to those flutes (blank = every flute). An adder that applies when **Flute upcharge** is added to every board in its flutes without being picked: a mill that charges more for E flute gets one with Flutes `E`. |
 | Tiers & rules | The supplier's order-size tiers, % surcharges, small-sheet adders and set-up charges. |
 | History | Every earlier version, each with **Restore**. |
+| Margins | Items and open quotes whose margin fell when the prices last changed ([more](update-board-prices.md#which-items-and-quotes-it-hurts)). |
 
 **Price check** prices a board from the saved books the way a quote does, at an **Order size**
 in MSF (1 MSF = 1,000 sq ft, which decides the tier).
@@ -53,7 +54,8 @@ version in the history. **Deactivate** / **Activate** switches a book off or on.
 
 ## Good to know
 
-- Quotes priced from the moment you save use the new prices. Saved quotes keep theirs until
+- Quotes priced from the moment you save use the new prices, or from the **Effective date** when it is
+  after today ([Prices that start later](update-board-prices.md#prices-that-start-later)). Saved quotes keep theirs until
   recalculated; items keep theirs until [recosted](recost-items.md).
 - Managers and Admins can also add one board from a quote
   ([Use a board that isn't listed](use-a-board-that-isnt-listed.md)).

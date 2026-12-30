@@ -612,8 +612,50 @@ new prices can be checked on the specs and in the letters before the date, an or
 by its own date whenever it is keyed (backdated orders included), and undo and the price
 history work the same before and after the date. Won specs are not recosted from board
 prices: the won price plus increases is enough (go-live questionnaire Q1, 2026-12-14).
-Supplier increases still change their price book at once; quotes always cost from the current
-book. Migration `20261220100000_effective_prices.sql`; `PriceIncreaseRepo`, `SalesOrderRepo`.
+A supplier increase changes its price book on its date ("Prices with a date to come wait for it",
+below); quotes always cost from the current book. Migration `20261220100000_effective_prices.sql`; `PriceIncreaseRepo`, `SalesOrderRepo`.
+
+A customer increase can leave out single items and whole board grades (`excludeItems`,
+`excludeGrades`), which the old system's selections (style, corrugated or not, status) cannot.
+
+## Prices with a date to come wait for it
+
+**The old system** keeps an effective date on a supplier's price as a note: a new price counts
+from the moment it is typed.
+
+**RL One** keeps a price book's next prices beside today's when they are dated after today
+(`board_price_book_scheduled`), and puts them in on their day: a new list, a supplier increase
+applied ahead, or a supplier price change with a start date. A new book dated ahead is inactive
+until then. The prices they replace go to the book's history. **Setup → Board prices** lists what
+is waiting, where it can be changed or removed.
+
+They are put in twice over: by a job early each business day, and by the first quote or costing
+that reads the books that day (`DuePrices`), so a missed job never prices a quote from an old
+list. Putting them in twice changes nothing. A change that no longer fits on its day (a supplier
+price change that would take a price below zero) is left out, and says why.
+
+Unlike a customer increase, which order entry reads by date, a book is swapped: a quote costs from
+the book as a whole, and a saved quote keeps the costs it was saved with.
+
+**What a change does to margins.** Nothing in either system said which selling prices a dearer
+board leaves short. `priceBookImpact` costs every current item and open quote with the book before
+and after, all else the same, and lists those whose margin falls under a target at the price they
+sell at now. Items never costed on the quote engine say nothing about their board, so they are
+counted, not guessed at.
+
+## Quote requests are records
+
+**The old system** starts at the quote. What was asked for, by whom and by when was kept on a
+Trello board, copied by hand into the quote.
+
+**RL One** keeps a quote request (`/quote-requests`): a customer, a prospect or a company not on
+file yet, who asked, what is wanted, files, the day the price is due and the estimator it is
+assigned to, who is told. **Start quote** makes the quote from it, with its customer, contact,
+title, details (in the internal notes) and files. Where a request stands follows from its quotes
+(new, quoting, quoted), so nobody has to move it along; only closing one is done by hand.
+
+Requests that customers send themselves from their order-status page stay on **Customer requests**:
+those are answered to the customer there, and some are not for a price at all.
 
 ## A line's price stays on the line
 

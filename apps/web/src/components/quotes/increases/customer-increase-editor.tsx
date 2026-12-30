@@ -45,6 +45,7 @@ import { cn } from "@/lib/utils";
 import { customerListAtom } from "@/rpc/customers";
 import { stylesAtom } from "@/rpc/estimating";
 import { specPageCall } from "@/rpc/price-increases";
+import { Exclusions } from "./exclusions";
 import {
   differs,
   LabelledField,
@@ -69,6 +70,8 @@ export interface CustomerIncreaseDraft {
   readonly raisedBefore: string | null;
   readonly includeProspects: boolean;
   readonly recordOnly: boolean;
+  readonly excludeItems: ReadonlyArray<string>;
+  readonly excludeGrades: ReadonlyArray<string>;
 }
 
 export const draftOf = (i: PriceIncrease): CustomerIncreaseDraft => ({
@@ -84,6 +87,8 @@ export const draftOf = (i: PriceIncrease): CustomerIncreaseDraft => ({
   raisedBefore: i.raisedBefore,
   includeProspects: i.includeProspects,
   recordOnly: i.recordOnly,
+  excludeItems: i.excludeItems,
+  excludeGrades: i.excludeGrades,
 });
 
 const SPEC_PAGE = 500;
@@ -549,6 +554,13 @@ function IncreaseLimits({
           </CheckChip>
         </ChipRow>
       </div>
+      <Exclusions
+        items={draft.excludeItems}
+        grades={draft.excludeGrades}
+        onItems={(v) => set("excludeItems", v)}
+        onGrades={(v) => set("excludeGrades", v)}
+        readOnly={readOnly}
+      />
     </Panel>
   );
 }

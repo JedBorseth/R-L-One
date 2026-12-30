@@ -70,6 +70,7 @@ const RECORD_CHANGES: { readonly [Kind in CommentKind]: Readonly<Record<string, 
   supplierReturn: {},
   customerReturn: {},
   crmTask: {},
+  quoteRequest: {},
 };
 
 /**

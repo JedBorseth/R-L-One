@@ -335,7 +335,7 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `unlockPurchaseOrder` | Unlock Printed PO (`PCKs016`): clears the lock so the PO can be changed and printed again; the last unlock is kept. |
 | `listStaleBoardOrderLines`, `cancelPurchaseOrderLines` | Delete Board Orders (`PCKs003`): open board lines with nothing received, ordered before a date, for no live job or sales order, narrowed by a customer code range; then cancelled together, all or none, by the rules of `cancelPurchaseOrderLine`. |
 | `pageStaleBoardOrderLines` | `listStaleBoardOrderLines` a page at a time with no cap ([paging](#paged-lists)). |
-| `listSupplierRequests`, `getSupplierRequest`, `createSupplierRequest`, `updateSupplierRequest`, `recordSupplierRequestSent`, `recordSupplierRequestReply`, `cancelSupplierRequest` | Supplier quote requests (`SupplierRequestRpcs`; `PCKt001dq`, `PCKp023`): a supplier, a kit list of up to twenty items (`PCKt001dk`), each an item or a description with up to eight quantities, and a reply-by date; printed from the browser and marked sent (how and to whom), then the supplier's price per quantity entered (needs `costs.view`). Changeable while a draft. |
+| `listSupplierRequests`, `getSupplierRequest`, `createSupplierRequest`, `updateSupplierRequest`, `recordSupplierRequestSent`, `recordSupplierRequestReply`, `cancelSupplierRequest` | Supplier quote requests (`SupplierRequestRpcs`; `PCKt001dq`, `PCKp023`): a supplier, a kit list of up to twenty items (`PCKt001dk`), each an item or a description with up to eight quantities, and a reply-by date; printed from the browser and marked sent (how and to whom), then the supplier's price per quantity entered (needs `costs.view`). Changeable while a draft. `quoteNo` is the quote the prices are for. Needs `purchasing.edit` or `estimating.edit`. |
 | `pageSupplierRequests` | `listSupplierRequests` a page at a time with no cap ([paging](#paged-lists)). |
 | `listPurchasableParts` | Bought-in, receive-to-stock parts a supplier can be sent a stocked-product PO for, with the price on file. |
 | `listSupplierPartPrices`, `upsertSupplierPartPrice`, `deleteSupplierPartPrice` | A supplier's price, unit, pack size and reference per bought-in product. |
@@ -809,12 +809,16 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `latestFxRate` | The latest Bank of Canada USD/CAD rate RL One has saved (null before the first fetch); any signed-in staff. |
 | `refreshFxRate` | Fetch the Bank of Canada's rate now, save it, and set the buying FX to it while "follow the bank" (`fxAuto`) is on. |
 | `countItemPalletCharges`, `applyItemPalletCharge` | Existing items by their pallet charge against the default pallet price, and giving them that price in one go: only items with no pallet charge, or all items (Setup > Quoting rates > Pallet prices > Apply to items). Every version that is not dead of each item that is not archived; order lines and invoices keep what they took (`prices.view` to count; `setup.edit` and `prices.edit` to apply). |
-| `listPriceBooks`, `upsertPriceBook` | Board price books: base grid + adders as the supplier prints it. |
+| `listPriceBooks`, `upsertPriceBook` | Board price books: base grid + adders as the supplier prints it. Prices dated after today wait for their day (`scheduledId` changes ones already waiting); a new book dated ahead starts on its day. |
+| `listScheduledPriceBooks`, `cancelScheduledPriceBook` | Prices waiting for their day, and dropping them. |
+| `priceBookImpact` | The items and open quotes whose margin falls under a target when a book's prices change: waiting prices (`scheduledId`), a supplier increase (`increaseId`), or the book's last change. Needs `costs.view` and `prices.view`. |
 | `addBoard` | Put a board on the board list for everyone, all or nothing: its grade, the supplier's price and a price-book row (`setup.edit`). |
 | `listPriceBookHistory`, `restorePriceBook` | Earlier versions of a book, and putting one back. |
 | `listQuotes`, `getQuote` | Quotes by status, approval, customer, type, author; one quote with its breaks and events. |
 | `pageQuotes`, `listQuoteFilterOptions` | The quotes list a page at a time with no cap: search, statuses, approvals, types, customers, their reps, authors, mine and expired on the server, sorted by any of its columns, the price ones at the quote's smallest quantity ([paging](#paged-lists)). A sort by a price or margin the caller may not see is dropped. `listQuoteFilterOptions` names the customers, reps and authors quotes have, for the filters. |
-| `createQuote`, `saveQuote` | Start a quote of a type; save inputs, header and manual prices (the server recalculates). |
+| `createQuoteRequest`, `updateQuoteRequest` | Record what somebody asked us to price (a customer, a prospect or a company not on file), who is to price it and by when; change, close or open it again. Tells whoever it is assigned to. Needs `estimating.edit` or `sales.edit`. |
+| `pageQuoteRequests`, `getQuoteRequest` | The queue of quote requests, soonest due first, a page at a time ([paging](#paged-lists)), and one with its quotes. Where one stands follows from its quotes. |
+| `createQuote`, `saveQuote` | Start a quote of a type, or from a quote request (`requestNo`); save inputs, header and manual prices (the server recalculates). |
 | `duplicateQuote`, `deleteQuote` | Copy a quote (optionally to another customer); delete a draft. |
 | `setQuoteStatus` | Mark sent (recorded as `sendQuote` records a send, with nobody named), won, lost (with a reason) or back to draft. |
 | `sendQuote` | Record a send (how it went, recipients, note, the prices as sent) and mark a draft sent. By email the recipients are addresses; in person, by phone or another way they may be names, or nobody. It also goes in the customer's contact log and moves a lead or prospect to Quoted. |
@@ -828,7 +832,7 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `previewQuoteConversion` | What converting a quote will carry to the spec (board or roll grade, style, packing, route steps without a machine) and what the convert dialog must ask for. |
 | `convertQuote` | A won quote becomes a spec with its board, style, packing, route and price breaks, raised by the customer's price increases since when asked, and optionally a sales order. |
 | `listStockSheets` | Full stock sheets with free stock whose grade matches a quote's board, for the editor's Stock sheets card, with what a sheet cost (it prices hex) for staff who see costs or a quote's workings. |
-| `listPriceIncreases`, `savePriceIncrease`, `deletePriceIncrease` | Supplier and customer price increases, drafted. `savePriceIncrease` takes the draft as the form opened with it (`seen`) and refuses with `InvalidState` when somebody else has changed it since. |
+| `listPriceIncreases`, `savePriceIncrease`, `deletePriceIncrease` | Supplier and customer price increases, drafted. `savePriceIncrease` takes the draft as the form opened with it (`seen`) and refuses with `InvalidState` when somebody else has changed it since. `excludeItems` and `excludeGrades` are what a customer increase leaves alone. A supplier increase applied ahead of its date changes the book on that date (`bookPending`). |
 | `priceIncreaseImpact`, `applyPriceIncrease`, `undoPriceIncrease` | Check, approve (apply) and undo an increase; a customer increase takes effect on its effective date. |
 | `priceIncreaseLetters` | The letter to each customer an increase covers: the %, the date and their prices before and after. |
 
@@ -840,7 +844,8 @@ replaced ([departures.md](departures.md), "Bulk price changes and recosts").
 
 | RPC | Notes |
 | --- | --- |
-| `previewSupplierPriceChange`, `applySupplierPriceChange` | Move a supplier's purchase prices (its supplier materials' area price bands) by a % or an amount per MSF, optionally only grades matching a text or a flute, rounded as a supplier increase rounds: preview, then apply with a reason (`PCKs010`). |
+| `previewSupplierPriceChange`, `applySupplierPriceChange` | Move a supplier's purchase prices (its supplier materials' area price bands) by a % or an amount per MSF, optionally only grades matching a text or a flute, rounded as a supplier increase rounds: preview, then apply with a reason (`PCKs010`), now or on a later day (`effectiveDate`). |
+| `cancelSupplierPriceChange` | Drops a supplier price change still waiting for its day. |
 | `listSupplierPriceChanges`, `listSupplierPriceHistory` | Supplier price changes applied, and every replacement of a supplier material's bands (by hand or by a change) with its old and new bands (`PCKm001`). |
 | `previewSpecRecost`, `applySpecRecost` | Cost the latest version of every costed spec in scope (a machine on its route, a stock board, a customer) again on the quote engine from today's books, rates and FX: preview each break's cost and price before and after, then apply with a reason. Approved, live, dead and ordered versions are skipped (`PCKs008`, `PCKm007` Recost, `WIPm002` recostspecs). |
 | `listSpecRecosts`, `getSpecRecost` | Recosts applied, with every break's old and new cost and price. |

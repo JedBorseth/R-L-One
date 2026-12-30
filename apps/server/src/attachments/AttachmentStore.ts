@@ -156,6 +156,11 @@ const RECORDS: {
     numbered: true,
     lookup: "SELECT id AS value FROM crm_tasks WHERE id = $1",
   },
+  quoteRequest: {
+    column: "quote_request_id",
+    numbered: true,
+    lookup: "SELECT id AS value FROM quote_requests WHERE id = $1",
+  },
 };
 
 /** What `kind`'s `lookup` takes for `key`, or null when no record can have that key. */

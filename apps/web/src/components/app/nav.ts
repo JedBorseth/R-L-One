@@ -212,6 +212,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["follow up", "my crm"],
       },
       {
+        title: "Quote requests",
+        to: "/quote-requests",
+        requires: "sales.view",
+        icon: ClipboardListIcon,
+        keywords: ["rfq", "to quote", "quoting board", "trello", "enquiry", "inquiry"],
+      },
+      {
         title: "Quotes",
         to: "/quotes",
         requires: "estimating.view",

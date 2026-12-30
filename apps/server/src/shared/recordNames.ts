@@ -24,6 +24,7 @@ const NUMBERED: ReadonlySet<CommentKind> = new Set([
   "trip",
   "complaint",
   "crmTask",
+  "quoteRequest",
 ]);
 
 /** A record's key as comments and watches keep it: a number without leading zeros, a code in capitals. */
@@ -76,6 +77,7 @@ export const RECORD_PAGES: {
   trip: { word: "Trip", plural: "trips", path: "/trips" },
   complaint: { word: "Complaint", plural: "complaints", path: "/complaints" },
   crmTask: { word: "CRM task", plural: "CRM tasks", path: "/crm" },
+  quoteRequest: { word: "Quote request", plural: "quote requests", path: "/quote-requests" },
 };
 
 const NameRow = Schema.Struct({
@@ -208,6 +210,10 @@ export const findRecords = (
           return sql`
             SELECT k.id::text AS key, c.name FROM complaints k
             JOIN customers c ON c.code = k.customer_code WHERE k.id IN ${numbers}`;
+        case "quoteRequest":
+          return sql`
+            SELECT r.id::text AS key, coalesce(c.name, r.company) AS name FROM quote_requests r
+            LEFT JOIN customers c ON c.code = r.customer_code WHERE r.id IN ${numbers}`;
       }
     };
     const rows = yield* select().pipe(Effect.flatMap(decodeNames), Effect.orDie);

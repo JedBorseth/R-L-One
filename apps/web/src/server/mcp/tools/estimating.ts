@@ -119,6 +119,17 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       "sending back or rejecting is done in RL One, on the quote.",
     fixed: { approvalStatus: "submitted" },
   }),
+  readTool("pageQuoteRequests", {
+    name: "listQuoteRequests",
+    title: "Find quote requests",
+    description:
+      "What people asked us to price: who (customerCode is null for a company not on file), " +
+      "what is wanted, when the price is due, who it is assigned to and the quotes started from " +
+      "it. status is new, quoting, quoted or closed; open is new and quoting, what is still to " +
+      "be priced. Filter by customerCode, assignedTo (a work email), unassigned or search. " +
+      "Soonest due first. If next isn't null there are more: pass it as after.",
+    defaults: { limit: PAGE },
+  }),
   readTool("summarizeQuotes", {
     title: "Summarize quotes",
     description:

@@ -2,7 +2,7 @@
 
 Every business record keeps a history: who changed it, when, and what each field was before and
 after. Customers, suppliers, specs, quotes, sales orders, jobs, purchase orders, despatches, invoices,
-goods receipts, supplier invoices, customer returns, collection trips and complaints show it under **History**
+goods receipts, supplier invoices, customer returns, collection trips, complaints and quote requests show it under **History**
 (a tab of the page). A delivery trip, a CRM task and a return to a supplier have no page: a
 paperclip on their card or row opens their files and history (`RecordSheetButton`). A stock part
 has a **History** button at the top, and a die or plate has one in its Files window. It lists the
@@ -36,7 +36,7 @@ route) in the same list.
    load does not write every row twice. Their updates keep before and after values.
 4. **Reading it.** `listRecordHistory({ kind, key, before?, limit? })` returns a page of a
    record's history, newest first, keyed by the record as its page names it (customer code,
-   spec item number, quote/order/job/PO/despatch/invoice/GRN/return/trip/complaint number, or the row id of
+   spec item number, quote/order/job/PO/despatch/invoice/GRN/return/trip/complaint/quote request number, or the row id of
    a supplier invoice, CRM task, stock part, die or plate). `before` is the `nextBefore`
    of the previous page. The list is `RecordHistory` in
    `apps/web/src/components/history/history-sheet.tsx`. A part kept by id (`part_id`,

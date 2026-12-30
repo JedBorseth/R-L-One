@@ -26,7 +26,8 @@ Admin).
    **Reason**. Remove a customer with its remove button.
 4. Under **Items it raises**, limit it if needed: **Style**, **Products** (All, Corrugated only,
    Non-corrugated only), **Item status** (Live and approved, Live only, Pending only), **Raised
-   before** a date, **Only items with stock**. Tick **Include prospects** to cover prospects too.
+   before** a date, **Only items with stock**. Under **Items left out** and **Materials left out**,
+   click **Leave out** to pick single items, or board grades whose items keep their price. Tick **Include prospects** to cover prospects too.
 5. Press **Save draft**. Read **Impact**: the revenue it brings in a year on last year's sales
    (of the items it raises, when you limit it), the board cost increase it answers, and each
    customer's share.

@@ -46,6 +46,8 @@ export const replaceBands = (
     readonly bands: ReadonlyArray<SupplierPriceBandValue>;
     readonly reason: string;
     readonly changeId?: number;
+    /** Who made it, when nobody is signed in: a change put in on its day by RL One. */
+    readonly changedBy?: string | null;
   },
 ) =>
   Effect.gen(function* () {
@@ -72,7 +74,7 @@ export const replaceBands = (
          changed_by)
       SELECT sm.id, sm.supplier_code, m.grade, ${input.changeId ?? null},
              ${JSON.stringify(old)}::jsonb, ${JSON.stringify(input.bands)}::jsonb,
-             ${input.reason.trim()}, ${Option.match(user, { onNone: () => null, onSome: (u) => u.id })}
+             ${input.reason.trim()}, ${Option.match(user, { onNone: () => input.changedBy ?? null, onSome: (u) => u.id })}
       FROM supplier_materials sm JOIN materials m ON m.id = sm.material_id
       WHERE sm.id = ${input.supplierMaterialId}
     `;

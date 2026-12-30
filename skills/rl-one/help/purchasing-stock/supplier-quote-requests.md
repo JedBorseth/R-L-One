@@ -1,6 +1,6 @@
 ---
 title: Supplier quote requests
-summary: Ask a supplier to price an item, or a list of items, at the quantities you need, record how it went, and enter their prices.
+summary: Ask a supplier to price an item, or a list of items, at the quantities you need, record how it went, enter their prices, and use them on a quote.
 screens: ["/purchasing/supplier-requests", "/purchasing/supplier-requests/$requestNo"]
 roles: [purchasing, manager, admin, estimating]
 ---
@@ -15,7 +15,9 @@ an email.
 ## Where
 
 Purchasing → **Supplier quote requests**. Needs `purchasing.view`; making, sending and entering
-replies need `purchasing.edit`.
+replies need `purchasing.edit` or `estimating.edit` (Purchasing, Quoting,
+Sales / CSR, Manager, Admin). Entering
+or seeing the prices that come back needs `costs.view`.
 
 ## Steps
 
@@ -35,6 +37,27 @@ replies need `purchasing.edit`.
    items), **Replied on** and a **Note**, and click **Save reply**. A price
    that can't be read stops the save and says which one. Leave a price blank if they
    did not quote it.
+
+## For a quote
+
+On the quote, open the **...** menu and click **Ask a supplier for prices**. The page shows what has
+been asked for that quote, and **New request** starts from the quote's description and quantities.
+The request links back to the quote.
+
+## Use the prices
+
+Once a reply is saved, click **Use these prices** on the request.
+
+1. Pick the **Price**. For a price per sheet, type the **Sheet width** and **Sheet length**: RL One
+   works out the price per MSF.
+2. Check the **Quote number** (filled in when the request was made for a quote) and, on a quote with
+   several boards, which one.
+3. Click **Use on the quote**. The board form opens with the supplier and price filled in: check the
+   grade and flute, and confirm. The quote's board is now at that price.
+
+**Add to the board list** puts the price in the supplier's price book for everyone instead (needs
+`setup.edit`: Manager, Admin). Only a draft quote can take a price: requote a sent one first. A price
+for finished pieces or a service, not board, is typed on the quote by hand.
 
 ## The list
 

@@ -24,6 +24,7 @@ export const PriceChangeHandlers = PriceChangeRpcs.toLayer(
       getSpecRecost: ({ id }) => recosts.get(id),
       previewSupplierPriceChange: (input) => changes.preview(input),
       applySupplierPriceChange: (input) => changes.apply(input),
+      cancelSupplierPriceChange: ({ id }) => changes.cancel(id),
       listSupplierPriceChanges: (query) => changes.list(query),
       listSupplierPriceHistory: (query) => changes.history(query),
     };
