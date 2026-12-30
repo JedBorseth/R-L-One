@@ -42,15 +42,17 @@ the order's old one; another PO already there is left alone. On an issued invoic
 5. Press **Save**.
 
 It is used for what ships from now on. The lines keep their prices, even if the new address has
-its own price list.
+its own price list. A line with a **Ship to** of its own stays where it is.
 
 ## A line's details
 
-1. Click the line and choose **Edit PO, reference or description…** (open lines only).
+1. Click the line and choose **Edit PO, ship-to or description…** (open lines only).
 2. Change any of:
    - **Line PO**: the line's own PO, when the customer sent a separate one for it;
    - **Delivery reference** (a dock booking, their release number): printed on the
      acknowledgement, the BOL and the invoice;
+   - **Ship to**: where this line goes when not where the order goes. **Same as the order** puts
+     it back. The price stays as it is;
    - **Description on documents**;
    - **Price per pallet** (needs `prices.edit`: Manager, Admin): billed for the pallets each
      shipment uses; 0 for free, blank for no pallet charge;
@@ -61,6 +63,8 @@ its own price list.
 
 ## Good to know
 
+- Lines that ship to different addresses go on separate BOLs, one per address. The order's lines
+  show **Ships to** when one of them has an address of its own.
 - A line's own PO wins over the order's wherever the line is shown.
 - These changes mark the acknowledgement **Changed since sent** when they change what it says.
 - To change quantity, date or price, see [Amend an order line](amend-an-order-line.md).

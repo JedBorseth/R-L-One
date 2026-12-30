@@ -3,6 +3,7 @@ import { extractText, getDocumentProxy, getMeta } from "unpdf";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { bolsFileName } from "@/components/despatch/bol-copy";
 import { bolPdfFile, draftBolPdfFile } from "@/components/despatch/pdf/bol-pdf-file";
+import { customsGaps } from "@/lib/customs";
 import * as fx from "../scripts/pdf/bol-fixtures.ts";
 import { registerNodePdfFonts } from "../scripts/pdf/node-fonts.ts";
 
@@ -70,6 +71,28 @@ describe("a blind BOL", () => {
     pages.forEach((page, i) => {
       expect(page).toContain(`Packing slip ${fx.longBlindBol.despatchNo} · Page ${i + 1} of`);
     });
+  });
+});
+
+describe("a cross-border BOL", () => {
+  it("is followed by its commercial invoice, with blanks for what nobody has set", async () => {
+    const { pages, fits } = await bols([fx.crossBorderBol]);
+    expect(pages).toHaveLength(2);
+    // The BOL itself carries no values, and the page after it doesn't change how it is set.
+    expect(pages[0]).not.toContain("3,875.50");
+    expect(fits[0]?.scale).toBe(1);
+    for (const text of ["United States", "4819.10", "2,250.50", "$3,875.50 USD", "______"]) {
+      expect(pages[1]).toContain(text);
+    }
+    expect(customsGaps(fx.crossBorderBol)).toBe(
+      `No HS code: ${fx.crossBorderBol.lines[1]?.partNo}. No country of origin: ${fx.crossBorderBol.lines[2]?.partNo}.`,
+    );
+  });
+
+  it("prints blind without one, unless someone asks for it", async () => {
+    const blind = { ...fx.crossBorderBol, blind: true };
+    expect((await bolPdfFile([blind], fx.company))?.pageCount).toBe(1);
+    expect((await bolPdfFile([blind], fx.company, true))?.pageCount).toBe(2);
   });
 });
 

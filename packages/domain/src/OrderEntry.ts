@@ -168,7 +168,7 @@ export const PreviewOrderLineInput = Schema.Struct({
   quantity: PositiveInt,
   /** Value the line at this price instead of the proposed one. */
   price: Schema.optionalKey(NonNegative),
-  /** The order's delivery address; null or omitted for the account's own address. */
+  /** The line's delivery address, the order's unless it has its own; null or omitted for the account's own address. */
   deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
   /** Defaults to today. */
   orderDate: Schema.optionalKey(IsoDate),
@@ -213,6 +213,12 @@ export const NewOrderLineInput = Schema.Struct({
   /** Defaults to the order's. */
   customerPo: Schema.optionalKey(Schema.String),
   deliveryRef: Schema.optionalKey(Schema.String),
+  /**
+   * Where this line goes when not where the order goes: one of the customer's delivery
+   * addresses, or null for the account's own. Omitted, or the order's own, the line follows the
+   * order. Priced as delivered there, and despatched on a BOL of its own.
+   */
+  deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
   /** Defaults to the spec's description. */
   description: Schema.optionalKey(Schema.String),
   /** A kit: hold free component stock for it before raising component jobs (default true). */

@@ -37,6 +37,7 @@ import { SpecSourceQuote } from "@/components/quotes/converted-spec";
 import { MinOrderDialog } from "@/components/specs/min-order-dialog";
 import { PalletPriceDialog } from "@/components/specs/pallet-price-dialog";
 import { SpecCostingPanel } from "@/components/specs/spec-costing";
+import { SpecCustoms } from "@/components/specs/spec-customs";
 import {
   QtyBreaks,
   RouteSteps,
@@ -372,6 +373,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           {can("prices.view") && (
             <SpecPotentialValue spec={spec} canEdit={canCall("setSpecPotentialValue")} />
           )}
+          <SpecCustoms spec={spec} canEdit={canCall("setSpecCustoms")} />
           <Panel
             title="Route"
             description="How the job runs through the factory"

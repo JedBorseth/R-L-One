@@ -45,18 +45,28 @@ import { enterSalesOrderAtom, orderEntryKeys, orderItemsQuery } from "@/rpc/orde
 import { Labelled } from "./line-card";
 import { isDate } from "./line-draft";
 import { LinesEditor } from "./lines-editor";
+import { RepeatLines } from "./repeat-lines";
 import { useEntryLines } from "./use-entry-lines";
+
+/** The earlier order a new one starts from, and which of its lines ("1,3"; all when left out). */
+export interface RepeatOf {
+  readonly orderNo: number;
+  readonly lineNos: string | undefined;
+}
 
 /**
  * Enter a customer's order (docs/sales.md, "Order entry"): the customer and their PO, then a
- * line per job. `customer` and `specNo` start it from the customer's record or a spec.
+ * line per job. `customer` and `specNo` start it from the customer's record or a spec, and
+ * `repeat` from the lines of an earlier order.
  */
 export function NewOrder({
   customer: initialCustomer,
   specNo,
+  repeat,
 }: {
   readonly customer: string | undefined;
   readonly specNo: string | undefined;
+  readonly repeat: RepeatOf | undefined;
 }) {
   const [code, setCode] = useState<string | null>(initialCustomer ?? null);
   const [entered, setEntered] = useState<SalesOrder | null>(null);
@@ -76,6 +86,7 @@ export function NewOrder({
       code={code}
       onCode={setCode}
       specNo={round === 0 ? specNo : undefined}
+      repeat={round === 0 ? repeat : undefined}
       onEntered={setEntered}
     />
   );
@@ -85,11 +96,13 @@ function OrderForm({
   code,
   onCode,
   specNo,
+  repeat,
   onEntered,
 }: {
   readonly code: string | null;
   readonly onCode: (code: string | null) => void;
   readonly specNo: string | undefined;
+  readonly repeat: RepeatOf | undefined;
   readonly onEntered: (order: SalesOrder) => void;
 }) {
   const id = useId();
@@ -119,6 +132,7 @@ function OrderForm({
           customerField={customerField}
           onConverted={(c) => onCode(c.code)}
           specNo={specNo}
+          repeat={repeat}
           entry={entry}
           orderDate={orderDate}
           onOrderDate={setOrderDate}
@@ -226,6 +240,7 @@ function OrderDetails({
   customerField,
   onConverted,
   specNo,
+  repeat,
   entry,
   orderDate,
   onOrderDate,
@@ -236,6 +251,7 @@ function OrderDetails({
   readonly customerField: ReactNode;
   readonly onConverted: (customer: Customer) => void;
   readonly specNo: string | undefined;
+  readonly repeat: RepeatOf | undefined;
   readonly entry: ReturnType<typeof useEntryLines>;
   readonly orderDate: string;
   readonly onOrderDate: (date: string) => void;
@@ -420,6 +436,15 @@ function OrderDetails({
         </div>
       </Panel>
       {specNo !== undefined && <FirstSpec code={code} specNo={specNo} onItem={entry.add} />}
+      {repeat !== undefined && (
+        <RepeatLines
+          code={code}
+          orderNo={repeat.orderNo}
+          lineNos={repeat.lineNos}
+          onLine={entry.add}
+          onShipTo={setPicked}
+        />
+      )}
       <LinesEditor
         entry={entry}
         customerCode={code}

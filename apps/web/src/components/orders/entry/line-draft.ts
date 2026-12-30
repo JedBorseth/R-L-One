@@ -28,6 +28,8 @@ export interface LineDraft {
   readonly planOn: string;
   readonly customerPo: string;
   readonly deliveryRef: string;
+  /** Where the line goes: undefined follows the order, null is the account's own address. */
+  readonly deliveryAddressId: number | null | undefined;
   readonly description: string;
   readonly useComponentStock: boolean;
   /** Wanted before others: shown on its job, the plan, the tablets and the delivery board. */
@@ -56,6 +58,7 @@ export const newLine = (key: number, item: OrderItem, sendForBoardDecision = fal
   planOn: "",
   customerPo: "",
   deliveryRef: "",
+  deliveryAddressId: undefined,
   description: item.description,
   useComponentStock: true,
   rush: false,
@@ -190,6 +193,7 @@ export const lineInput = (line: LineDraft, preview: OrderLinePreview): NewOrderL
     : {}),
   ...(line.customerPo.trim() ? { customerPo: line.customerPo.trim() } : {}),
   ...(line.deliveryRef.trim() ? { deliveryRef: line.deliveryRef.trim() } : {}),
+  ...(line.deliveryAddressId === undefined ? {} : { deliveryAddressId: line.deliveryAddressId }),
   description: line.description.trim() || line.item.description,
   ...(line.rush ? { rush: true } : {}),
   ...(line.item.kit ? { useComponentStock: line.useComponentStock } : {}),

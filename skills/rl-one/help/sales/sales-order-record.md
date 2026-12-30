@@ -21,12 +21,16 @@ Cancelled), and the customer (a link to its record, with **Cash account** when s
 in US dollars shows **In USD**, and its prices and values are in US dollars
 ([Orders in US dollars](orders-in-us-dollars.md)). **Price typed** marks an open line at a price
 nothing on file gives, and **Price hold** an order [held for a price
-dispute](hold-for-a-price-dispute.md).
+dispute](hold-for-a-price-dispute.md). **Cross-border** marks an order with a line that ships
+outside Canada: its BOL prints with a [commercial invoice for
+customs](../despatch-finance/print-a-bol.md#shipping-to-the-us).
 
 Buttons:
 
 - **‹ 3 of 57 ›**: the previous or next one in the list you came from ([Lists and tables](../general/lists-and-tables.md)).
 - **Add lines** (open orders, `orders.edit`): see [Add lines to an open order](add-lines-to-an-order.md).
+- **Repeat order** (`orders.edit`): a new order with this one's lines at today's prices. See
+  [Repeat an order](enter-a-sales-order.md#repeat-an-order).
 - **Order acknowledgement** (or **Acknowledgement** once sent): see
   [Send an order acknowledgement](order-acknowledgement.md).
 - **More order actions** (the three dots, `orders.edit`): **Change customer…**
@@ -151,7 +155,7 @@ Shown to staff who may use each item:
 | View job sheet | Opens the job's docket in a side panel, without leaving the order. Viewing records nothing. | `orders.view` |
 | Print job sheet (or Reprint job sheet) | Opens the job's [print page](../production/print-job-sheets.md); printing there records the print, as from the job. | `production.edit` |
 | Amend quantity, date or price… | [Amend an order line](amend-an-order-line.md) | `orders.edit` |
-| Edit PO, reference or description… | [Change an order's details](change-order-details.md) | `orders.edit` |
+| Edit PO, ship-to or description… | [Change an order's details](change-order-details.md) | `orders.edit` |
 | Change item or version… | [Change an order line's item or version](change-a-line-item.md): moves the line and its unstarted job to the corrected item. | `orders.edit` |
 | Buy from a supplier… | Raises outwork or a bought-in PO for what is left to ship. | `purchasing.edit` |
 | Roll back price increase… | [Roll an order back](roll-back-a-price-increase.md) | `prices.edit` |

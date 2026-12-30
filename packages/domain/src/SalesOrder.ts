@@ -213,6 +213,18 @@ export const OrderLineTrip = Schema.Struct({
 });
 export type OrderLineTrip = typeof OrderLineTrip.Type;
 
+/**
+ * Where an order line goes when it has a ship-to of its own: one of the customer's delivery
+ * addresses, or the account's own address when `deliveryAddressId` is null. The number is null
+ * and the name "" for the account's.
+ */
+export const LineShipTo = Schema.Struct({
+  deliveryAddressId: Schema.NullOr(RowId),
+  number: Schema.NullOr(Schema.Int),
+  name: Schema.String,
+});
+export type LineShipTo = typeof LineShipTo.Type;
+
 export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine")({
   id: RowId,
   orderNo: Schema.Int,
@@ -259,6 +271,10 @@ export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine
   orderDate: IsoDate,
   customerPo: Schema.String,
   deliveryRef: Schema.String,
+  /** The line's own ship-to; null when it goes where its order goes. */
+  shipTo: Schema.NullOr(LineShipTo),
+  /** The country the line ships to (two letters): anywhere but Canada is cross-border. */
+  shipToCountry: Schema.String,
   despatchedQty: Schema.Number,
   /**
    * Billed on a manual invoice ahead of despatch and not shipped yet: the despatch that ships
@@ -341,6 +357,8 @@ export class SalesOrderSummary extends Schema.Class<SalesOrderSummary>("SalesOrd
   typedPriceLines: Schema.Int,
   /** On hold for a price dispute (`PriceHold`): its invoices can't be issued. */
   priceHeld: Schema.Boolean,
+  /** A line not cancelled ships outside Canada (`isCrossBorder`). */
+  crossBorder: Schema.Boolean,
 }) {}
 
 /** The order book's price filter: an open line at a typed price, or a price-dispute hold. */
@@ -697,6 +715,8 @@ export class AcknowledgementLine extends Schema.Class<AcknowledgementLine>("Ackn
   dueOn: IsoDate,
   /** The customer's delivery reference (release number) for the line; "" when none. */
   deliveryRef: Schema.String,
+  /** Where the line goes when not where the order goes; null when it follows the order. */
+  shipTo: Schema.NullOr(PrintedAddress),
   /** Its call-off schedule in date order; empty without one. */
   callOffs: Schema.Array(AcknowledgementCallOff),
 }) {}
@@ -971,6 +991,11 @@ export const UpdateOrderLineInput = Schema.Struct({
   planOn: Schema.optionalKey(Schema.NullOr(IsoDate)),
   customerPo: Schema.optionalKey(Schema.String),
   deliveryRef: Schema.optionalKey(Schema.String),
+  /**
+   * Where the line goes: one of the customer's delivery addresses, or null for the account's
+   * own. The order's own address puts the line back to following its order. The price stays.
+   */
+  deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
   description: Schema.optionalKey(Schema.String),
   /** Take the new quantity or price although the line is below its minimum order value. */
   acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),

@@ -23,6 +23,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { SpecCustomsFields } from "./Customs.ts";
 import { ApproveDeliverToPricesInput, DeliverToPricing } from "./DeliverToPricing.ts";
 import { MachineCode } from "./Estimating.ts";
 import { ItemNo, ItemPrefixTaken } from "./ItemNumber.ts";
@@ -425,6 +426,8 @@ const SpecVersionFields = {
   lostReasonCode: Schema.NullOr(Code),
   /** Estimated value of the spec's business a year, CAD (the spec's, not the version's). */
   potentialValue: Schema.NullOr(NonNegative),
+  /** For the commercial invoice when it ships abroad (the item's, not the version's). */
+  ...SpecCustomsFields,
   /** What the old system called it (200247); null for an item made in RL One. */
   legacySpecNo: Schema.NullOr(PositiveInt),
   /** The numbers the item had before it was renumbered (`renumberSpec`), newest first. */
@@ -1058,6 +1061,15 @@ export class SpecRpcs extends RpcGroup.make(
    */
   Rpc.make("setSpecPotentialValue", {
     payload: { specNo: ItemNo, potentialValue: Schema.NullOr(NonNegative) },
+    success: SpecDetail,
+    error: NotFound,
+  }),
+  /**
+   * Sets the item's tariff (HS) code and country of origin, for the commercial invoice of a
+   * cross-border shipment. Kept on the item, so every version has them, ordered or not.
+   */
+  Rpc.make("setSpecCustoms", {
+    payload: { specNo: ItemNo, ...SpecCustomsFields },
     success: SpecDetail,
     error: NotFound,
   }),

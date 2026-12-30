@@ -70,6 +70,7 @@ import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { HOUSE_SPEC, isHouseAccount } from "../shared/houseAccount.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { OUTSTANDING_VALUE } from "../shared/LineValue.ts";
+import { ADDRESS_COUNTRY, LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
@@ -114,6 +115,18 @@ const PLANNED_TRIP = `(
   WHERE tol.sales_order_line_id = l.id AND tr.status <> 'done'
     AND l.status = 'open' AND l.quantity > l.despatched_qty)`;
 
+/** A line's own ship-to (`LineShipTo`); null when it goes where its order goes. */
+const OWN_SHIP_TO = `
+  CASE WHEN l.own_ship_to THEN
+    (SELECT json_build_object('deliveryAddressId', l.delivery_address_id, 'number', sa.number,
+                              'name', coalesce(nullif(sa.short_name, ''), sa.name, ''))
+     FROM (SELECT 1) one LEFT JOIN delivery_addresses sa ON sa.id = l.delivery_address_id) END`;
+
+/** The country line `l` of order `so` ships to: its ship-to's, else the account's. */
+const SHIP_TO_COUNTRY = `
+  coalesce((SELECT ${ADDRESS_COUNTRY("sa")} FROM delivery_addresses sa WHERE sa.id = ${LINE_SHIP_TO("l")}),
+           (SELECT ${ADDRESS_COUNTRY("sc")} FROM customers sc WHERE sc.code = so.customer_code))`;
+
 const LINE_COLUMNS = `
   l.id, l.order_no AS "orderNo", l.line_no AS "lineNo", so.customer_code AS "customerCode",
   l.part_id AS "partId", p.part_no AS "partNo", s.item_no AS "specNo",
@@ -125,7 +138,8 @@ const LINE_COLUMNS = `
   ${LINE_VALUE}::float8 AS "lineValue", l.due_on::text AS "dueOn", l.plan_on::text AS "planOn",
   ${NEXT_DUE}::text AS "nextDueOn",
   so.order_date::text AS "orderDate", l.customer_po AS "customerPo",
-  l.delivery_ref AS "deliveryRef", l.despatched_qty::float8 AS "despatchedQty",
+  l.delivery_ref AS "deliveryRef", ${OWN_SHIP_TO} AS "shipTo",
+  ${SHIP_TO_COUNTRY} AS "shipToCountry", l.despatched_qty::float8 AS "despatchedQty",
   (CASE WHEN EXISTS (SELECT 1 FROM invoice_lines ba0
                      WHERE ba0.sales_order_line_id = l.id AND ba0.bills_ahead)
         THEN greatest(${BILLED_AHEAD_LEFT("l.id")}, 0) ELSE 0 END)::float8 AS "billedAheadQty",
@@ -482,6 +496,8 @@ interface NewLine {
   readonly planOn: IsoDate | null;
   readonly customerPo: string;
   readonly deliveryRef: string;
+  /** A ship-to of its own (null inside is the account's address); omitted follows the order. */
+  readonly shipTo?: { readonly deliveryAddressId: number | null } | undefined;
   readonly flags: LineFlags;
   /** A kit: hold free component stock for it before raising component jobs. */
   readonly useComponentStock?: boolean | undefined;
@@ -563,6 +579,9 @@ export class SalesOrderRepo extends Context.Service<
     readonly placeLine: (
       input: CreateOrderFromSpecInput,
       chosen?: ChosenPrice,
+      sellingRate?: number,
+      /** The line's ship-to when not its order's; null for the account's own address. */
+      lineAddressId?: number | null,
     ) => Effect.Effect<
       { readonly orderNo: number; readonly lineId: number },
       LineError,
@@ -762,7 +781,7 @@ export class SalesOrderRepo extends Context.Service<
                  t.outstanding_value AS "outstandingValue", t.next_due_on AS "nextDueOn",
                  so.created_at AS "createdAt", so.acknowledgement, so.rep_code AS "repCode",
                  t.typed_price_lines AS "typedPriceLines",
-                 so.price_hold_at IS NOT NULL AS "priceHeld",
+                 so.price_hold_at IS NOT NULL AS "priceHeld", t.cross_border AS "crossBorder",
                  CASE WHEN so.status = 'open' THEN ${sql.literal(ORDER_STAGE("so.order_no"))} END
                    AS stage
           FROM (
@@ -786,7 +805,9 @@ export class SalesOrderRepo extends Context.Service<
                    coalesce(sum(${sql.literal(OUTSTANDING_VALUE())})
                               FILTER (WHERE l.status = 'open'), 0)::float8 AS outstanding_value,
                    (min(${sql.literal(NEXT_DUE)}) FILTER (WHERE l.status = 'open'))::text
-                     AS next_due_on
+                     AS next_due_on,
+                   coalesce(bool_or(${sql.literal(SHIP_TO_COUNTRY)} <> 'CA')
+                              FILTER (WHERE l.status <> 'cancelled'), false) AS cross_border
             FROM sales_order_lines l WHERE l.order_no = so.order_no
           ) t
           ORDER BY ${orderBy}
@@ -1064,6 +1085,8 @@ export class SalesOrderRepo extends Context.Service<
             plan_on: input.planOn,
             customer_po: input.customerPo,
             delivery_ref: input.deliveryRef,
+            own_ship_to: input.shipTo !== undefined,
+            delivery_address_id: input.shipTo?.deliveryAddressId ?? null,
             exact_qty: input.flags.exactQty,
             disposable_pallets: input.flags.disposablePallets,
             v_on_flats: input.flags.vOnFlats,
@@ -1194,6 +1217,7 @@ export class SalesOrderRepo extends Context.Service<
         input: CreateOrderFromSpecInput,
         chosen?: ChosenPrice,
         sellingRate?: number,
+        lineAddressId?: number | null,
       ) {
         const versions = yield* sql`
             SELECT v.id AS "specVersionId", s.item_no AS "specNo", v.version_no AS "versionNo",
@@ -1267,6 +1291,14 @@ export class SalesOrderRepo extends Context.Service<
             sellingRate,
           );
         }
+        // The line's own ship-to, unless it is the order's: then the line follows the order.
+        const shipTo =
+          lineAddressId === undefined || lineAddressId === orderDeliveryAddressId
+            ? undefined
+            : { deliveryAddressId: lineAddressId };
+        if (shipTo !== undefined && shipTo.deliveryAddressId !== null) {
+          yield* checkDeliveryAddress(shipTo.deliveryAddressId, customer.code);
+        }
         const currency: SaleCurrency =
           existing === null
             ? yield* orderCurrency(sql, orderNo)
@@ -1297,7 +1329,8 @@ export class SalesOrderRepo extends Context.Service<
           partId,
           quantity: input.quantity,
           asOf,
-          deliveryAddressId: orderDeliveryAddressId,
+          deliveryAddressId:
+            shipTo === undefined ? orderDeliveryAddressId : shipTo.deliveryAddressId,
           priceUnitCode,
           currency,
         };
@@ -1415,6 +1448,7 @@ export class SalesOrderRepo extends Context.Service<
           planOn: input.planOn ?? (orderType === "sales_only" ? null : input.dueOn),
           customerPo: input.customerPo ?? "",
           deliveryRef: input.deliveryRef ?? "",
+          shipTo,
           flags: flagsOf(input),
           useComponentStock: input.useComponentStock,
         });
@@ -1671,6 +1705,15 @@ export class SalesOrderRepo extends Context.Service<
           if (input.planOn !== undefined) patch.plan_on = input.planOn;
           if (input.customerPo !== undefined) patch.customer_po = input.customerPo;
           if (input.deliveryRef !== undefined) patch.delivery_ref = input.deliveryRef;
+          if (input.deliveryAddressId !== undefined) {
+            const order = yield* lockOrder(current.orderNo);
+            const follows = input.deliveryAddressId === order.deliveryAddressId;
+            if (!follows && input.deliveryAddressId !== null) {
+              yield* checkDeliveryAddress(input.deliveryAddressId, order.customerCode);
+            }
+            patch.own_ship_to = !follows;
+            patch.delivery_address_id = follows ? null : input.deliveryAddressId;
+          }
           if (input.description !== undefined) patch.description = input.description;
           if (input.rush !== undefined) patch.rush = input.rush;
           if (input.exactQty !== undefined) patch.exact_qty = input.exactQty;
@@ -1960,6 +2003,11 @@ export class SalesOrderRepo extends Context.Service<
                 updated_at = now()
             WHERE order_no = ${orderNo}
           `;
+          // The lines' own ship-tos are the old customer's addresses: they follow the order now.
+          yield* sql`
+            UPDATE sales_order_lines SET own_ship_to = false, delivery_address_id = NULL
+            WHERE order_no = ${orderNo} AND own_ship_to
+          `;
           // The old customer's links would show them another customer's order.
           yield* sql`
             UPDATE status_links SET revoked_at = now(), revoked_by = ${by}
@@ -2119,7 +2167,7 @@ export class SalesOrderRepo extends Context.Service<
                            WHERE u.kind = 'unit' AND u.code = l.price_unit_code), 1)
                    AS "unitPer",
                  l.due_on::text AS "dueOn", so.order_date::text AS "orderDate",
-                 so.delivery_address_id AS "deliveryAddressId",
+                 ${sql.literal(LINE_SHIP_TO("l"))} AS "deliveryAddressId",
                  so.currency_code AS "currencyCode",
                  so.exchange_rate::float8 AS "exchangeRate",
                  EXISTS (SELECT 1 FROM spec_versions sv

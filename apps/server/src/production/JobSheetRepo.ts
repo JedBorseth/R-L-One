@@ -18,6 +18,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { HELD_PALLETS, HELD_QTY, PURCHASE_LINES } from "./kitRows.ts";
 import { PIECES_PER_BOX, PIECES2_PER_BOX, secondSheetOf } from "./pieces.ts";
 import {
@@ -290,7 +291,7 @@ export class JobSheetRepo extends Context.Service<
           LEFT JOIN sales_orders so ON so.order_no = l.order_no
           LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)
           LEFT JOIN delivery_addresses da
-            ON da.id = coalesce(so.delivery_address_id, v.delivery_address_id)
+            ON da.id = coalesce(${sql.literal(LINE_SHIP_TO("l"))}, v.delivery_address_id)
           LEFT JOIN reference_codes pt ON pt.kind = 'pallet_type' AND pt.code = v.pallet_type_code
           WHERE w.wo_no = ${woNo}
         `.pipe(Effect.orDie);

@@ -410,7 +410,7 @@ test("adds a line and a charge to an open order, and edits its details", async (
   await page.getByRole("tab", { name: "Details" }).click();
 
   await page.getByRole("button", { name: "Actions for line 2" }).click();
-  await page.getByRole("menuitem", { name: /Edit PO, reference or description/ }).click();
+  await page.getByRole("menuitem", { name: /Edit PO, ship-to or description/ }).click();
   await page.getByLabel("Description on documents").fill("ZZ second box, printed");
   // The line's flags (PCKt014 Exact Qty?, V on Flats?).
   await page.getByLabel("Exact quantity").check();
@@ -526,7 +526,7 @@ test("orders the job's board with the order, due on the board required date", as
   await page.goto(`/orders/new?customer=${code}&spec=${specNo}`);
   await fillLine(page, 1, 700, businessDaysFromToday(12));
   await line(page, 1)
-    .getByRole("button", { name: /Call-offs, line PO, board and job options/ })
+    .getByRole("button", { name: /Call-offs, line PO, ship-to, board and job options/ })
     .click();
   await line(page, 1).getByLabel("Board required", { exact: true }).fill(boardOn);
   await line(page, 1)

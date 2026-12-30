@@ -48,7 +48,9 @@ import { nextDueOn } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { jsonRows } from "../shared/JsonRows.ts";
+import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { orderInstructionsSql, ordersOnBol } from "../shared/orderInstructions.ts";
+
 import type { PageBounds } from "../shared/Paging.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { CollectionTripService, type TripPickupRow } from "./CollectionTripService.ts";
@@ -265,7 +267,7 @@ const LINE_SELECT = `
   JOIN parts p ON p.id = sol.part_id
   LEFT JOIN spec_versions v ON v.id = p.spec_version_id
   LEFT JOIN LATERAL (${pieceMeasures("sol.part_id")}) pm ON true
-  LEFT JOIN delivery_addresses da ON da.id = so.delivery_address_id
+  LEFT JOIN delivery_addresses da ON da.id = ${LINE_SHIP_TO()}
   LEFT JOIN works_orders w ON w.sales_order_line_id = sol.id
   WHERE sol.status = 'open' AND sol.quantity > sol.despatched_qty`;
 

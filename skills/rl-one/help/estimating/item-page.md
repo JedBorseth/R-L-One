@@ -82,6 +82,10 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
 - **Before approval**: the readiness checklist, while the item can still change.
 - **Potential value**: estimated value of the item's business a year (`prices.view` to see,
   `sales.edit` or `prices.edit` to set: Sales / CSR, Quoting, Manager, Admin).
+- **Customs**: the item's HS code and country of origin (a two-letter code), printed on the
+  commercial invoice when it ships outside Canada ([Print a BOL](../despatch-finance/print-a-bol.md#shipping-to-the-us)).
+  They belong to the item, so they can be set at any time, whatever its versions' status
+  (`estimating.edit`).
 - **Route**: how the job runs through the factory ([Set an item's route](set-an-item-route.md)).
 - **Partition pieces** (partitions converted from a quote): how the partition is cut (slotted or
   die cut, pieces together or separately), each piece with how many a partition takes, its size

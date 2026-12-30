@@ -14,6 +14,7 @@ import { ChevronDownIcon, Trash2Icon, Undo2Icon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
 import { CallOffRows, callOffTotal } from "@/components/orders/call-off-rows";
+import { LineShipToSelect } from "@/components/orders/delivery-address-select";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
 import { orderTypeLabel } from "@/components/orders/order-status";
 import { increasePctText } from "@/components/quotes/requote-dialog";
@@ -119,7 +120,8 @@ export function LineCard({
           customerCode,
           quantity,
           ...(asked === undefined ? {} : { price: asked }),
-          deliveryAddressId,
+          deliveryAddressId:
+            line.deliveryAddressId === undefined ? deliveryAddressId : line.deliveryAddressId,
           ...(isDate(orderDate) ? { orderDate: orderDate as IsoDate } : {}),
           ...(orderNo === undefined ? {} : { orderNo }),
         };
@@ -138,10 +140,15 @@ export function LineCard({
   const option = shown && !rolledBack ? optionAt(shown, shown.price) : null;
   const others = shown && !rolledBack ? shown.options.filter((o) => o !== option) : [];
   const showMore =
-    more || line.callOffs.length > 0 || line.orderBoard || line.buy || line.boardRequiredOn !== "";
+    more ||
+    line.callOffs.length > 0 ||
+    line.orderBoard ||
+    line.buy ||
+    line.deliveryAddressId !== undefined ||
+    line.boardRequiredOn !== "";
   const priceChoices =
     shown !== null && !rolledBack && (others.length > 0 || line.priceText !== null);
-  const optionsLabel = "Call-offs, line PO, board and job options, price choices";
+  const optionsLabel = "Call-offs, line PO, ship-to, board and job options, price choices";
   const sizeText = itemSize(item);
   const itemTitle = [
     item.description || "No description",
@@ -283,7 +290,11 @@ export function LineCard({
           size="icon"
           className="text-muted-foreground relative size-(--control-h)"
           aria-label={optionsLabel}
-          title={priceChoices ? "Price choices, call-offs, line PO, board and job" : optionsLabel}
+          title={
+            priceChoices
+              ? "Price choices, call-offs, line PO, ship-to, board and job"
+              : optionsLabel
+          }
           aria-expanded={showMore}
           onClick={() => setMore(!showMore)}
         >
@@ -415,7 +426,14 @@ export function LineCard({
           </div>
         )}
 
-        {showMore && <LineOptions line={line} quantity={quantity} onChange={change} />}
+        {showMore && (
+          <LineOptions
+            line={line}
+            customerCode={customerCode}
+            quantity={quantity}
+            onChange={change}
+          />
+        )}
 
         {problem && (
           <p role="alert" className="text-destructive text-sm">
@@ -521,13 +539,15 @@ function PriceSourceNote({
   );
 }
 
-/** Order type, plan date, the line's own PO and references, kit stock and call-offs. */
+/** Order type, plan date, the line's own PO, references and ship-to, kit stock and call-offs. */
 function LineOptions({
   line,
+  customerCode,
   quantity,
   onChange,
 }: {
   readonly line: LineDraft;
+  readonly customerCode: string;
   readonly quantity: number | null;
   readonly onChange: (patch: Partial<LineDraft>) => void;
 }) {
@@ -591,6 +611,16 @@ function LineOptions({
             maxLength={60}
             autoComplete="off"
             onChange={(e) => onChange({ deliveryRef: e.target.value })}
+          />
+        </Labelled>
+        <Labelled label="Ship to" id={`${id}-ship-to`} className="w-60">
+          <LineShipToSelect
+            id={`${id}-ship-to`}
+            customerCode={customerCode}
+            value={line.deliveryAddressId}
+            onChange={(deliveryAddressId) =>
+              onChange({ deliveryAddressId, acceptBelowMinimum: false })
+            }
           />
         </Labelled>
         <Labelled

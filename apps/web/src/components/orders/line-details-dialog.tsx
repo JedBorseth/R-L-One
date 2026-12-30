@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { LineShipToSelect } from "@/components/orders/delivery-address-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -22,17 +23,22 @@ import { readPalletPrice } from "@/lib/pallet-charge";
 import { despatchKey } from "@/rpc/despatch";
 import { salesOrdersKey, updateOrderLineAtom } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
+import { tripsKey } from "@/rpc/trips";
 
 /**
  * Change what an open line says on documents (its PO, delivery reference and description), its
- * price per pallet and its flags: rush, exact quantity, disposable pallets, V on flats.
+ * price per pallet, its ship-to and its flags: rush, exact quantity, disposable pallets, V on
+ * flats.
  */
 export function LineDetailsDialog({
   line,
+  orderAddressId,
   open,
   onOpenChange,
 }: {
   readonly line: SalesOrderLine;
+  /** Where the line's order goes; null for the account's own address. */
+  readonly orderAddressId: number | null;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
@@ -45,7 +51,13 @@ export function LineDetailsDialog({
             <Code>{line.partNo}</Code> Printed on the documents raised from now on.
           </DialogDescription>
         </DialogHeader>
-        {open && <DetailsForm line={line} onDone={() => onOpenChange(false)} />}
+        {open && (
+          <DetailsForm
+            line={line}
+            orderAddressId={orderAddressId}
+            onDone={() => onOpenChange(false)}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -53,15 +65,19 @@ export function LineDetailsDialog({
 
 function DetailsForm({
   line,
+  orderAddressId,
   onDone,
 }: {
   readonly line: SalesOrderLine;
+  readonly orderAddressId: number | null;
   readonly onDone: () => void;
 }) {
   const id = useId();
   const update = useAtomSet(updateOrderLineAtom, { mode: "promiseExit" });
   const [customerPo, setCustomerPo] = useState(line.customerPo);
   const [deliveryRef, setDeliveryRef] = useState(line.deliveryRef);
+  const ownShipTo = line.shipTo === null ? undefined : line.shipTo.deliveryAddressId;
+  const [shipTo, setShipTo] = useState(ownShipTo);
   const [description, setDescription] = useState(line.description);
   const [exactQty, setExactQty] = useState(line.exactQty);
   const [disposablePallets, setDisposablePallets] = useState(line.disposablePallets);
@@ -83,6 +99,10 @@ function DetailsForm({
         customerPo: customerPo.trim(),
         deliveryRef: deliveryRef.trim(),
         description: description.trim(),
+        // The order's own address puts the line back to following its order.
+        ...(shipTo === ownShipTo
+          ? {}
+          : { deliveryAddressId: shipTo === undefined ? orderAddressId : shipTo }),
         exactQty,
         disposablePallets,
         vOnFlats,
@@ -91,7 +111,7 @@ function DetailsForm({
           ? { palletPrice }
           : {}),
       },
-      reactivityKeys: [salesOrdersKey, despatchKey, productionKey],
+      reactivityKeys: [salesOrdersKey, despatchKey, productionKey, tripsKey],
     });
     setPending(false);
     if (Exit.isSuccess(exit)) {
@@ -130,6 +150,18 @@ function DetailsForm({
           autoComplete="off"
           onChange={(e) => setDeliveryRef(e.target.value)}
         />
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor={`${id}-ship-to`}>Ship to</Label>
+        <LineShipToSelect
+          id={`${id}-ship-to`}
+          customerCode={line.customerCode}
+          value={shipTo}
+          onChange={setShipTo}
+        />
+        <p className="text-muted-foreground text-xs">
+          Lines for different addresses ship on separate BOLs. The price doesn't change.
+        </p>
       </div>
       <div className="grid gap-2">
         <Label htmlFor={`${id}-description`}>Description on documents</Label>

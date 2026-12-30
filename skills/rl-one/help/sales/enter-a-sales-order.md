@@ -13,7 +13,8 @@ and job (works order); the whole order is saved together or not at all.
 ## Where
 
 Sales → Sales orders → **New order**. Also **New order** on a customer's record (the customer is
-filled in), or from an item's page (the item is the first line). Needs `orders.edit` (Sales /
+filled in), from an item's page (the item is the first line), or **Repeat order** on an earlier
+order ([below](#repeat-an-order)). Needs `orders.edit` (Sales /
 CSR, Manager, Admin).
 
 ## Steps
@@ -58,6 +59,20 @@ there: **Order acknowledgement** (send it next:
 sheets**: every line's, in one run), **Open order**, **Another for** the same customer, or **Order
 for another customer**.
 
+## Repeat an order
+
+1. Open the earlier order (from Sales orders, or the customer's Orders tab) and press **Repeat
+   order**. Any order will do: open, complete or cancelled.
+2. Tick the lines to order again and press **Repeat … lines**. An order of one line skips this.
+3. Order entry opens with those lines: the item, quantity, order type, description and ship-to of
+   each, and the order's own **Deliver to** while that address is still in use.
+4. Change the quantities and due dates, type the new **Customer PO**, and press **Enter order**.
+
+Prices are today's, worked out like any other line's; the old price is not copied. Due dates start
+from today's lead time. The old PO, special instructions, charges and call-offs are not copied. An
+item with no approved or live version can't be ordered, so its line is left out and named above the
+lines.
+
 ## A new item
 
 **New item** beside **Add line** makes a new item for this customer without leaving the order:
@@ -89,6 +104,8 @@ price choice to make. It shows:
 - **Order type**: Make & sell (the default), Make only, Sell from stock.
 - **Plan date** (empty: the due date), **Line PO** (empty: the order's PO), **Delivery
   reference**, **Description on documents**.
+- **Ship to**: **Same as the order**, or another of the customer's addresses for this line. It is
+  priced as delivered there, and ships on a BOL of its own: one BOL per address.
 - For a kit: **Use component stock on hand before making more**.
 - **Board required**: when the board is wanted (empty: the job's first planned step).
 - With `purchasing.edit`: **Order the board now** raises the job's board PO with the order
