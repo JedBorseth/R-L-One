@@ -25,8 +25,8 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { historySession } from "./history/session.ts";
 import { databaseFor, explain, csvField as field, fromCwd, Refused } from "./quote-import/cli.ts";
+import { IMPORT_USER } from "./quote-import/importUser.ts";
 import {
-  IMPORT_USER,
   type ItemResult,
   PreparedItem,
   QuoteImport,

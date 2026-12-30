@@ -2662,7 +2662,8 @@ anyone who can open the screen: the plant owner's rule is that operators see a c
 name, to label skids, and nothing else about it ([auth.md](auth.md)). Approving prices
 (The old system's Approve Prices, `PCKt015`, limited by Spec Pricing Access) needs
 `quotes.approve`: moving a spec to approved is refused without it (`setSpecStatus`), and a quote
-approver must both be named in the quoting settings and hold it. Nobody signs in with a password: a new Microsoft 365 sign-in waits for an admin to
+approver must both be named in the quoting settings and hold it (while nobody named holds it,
+anyone who does may approve, so no quote is stranded). Nobody signs in with a password: a new Microsoft 365 sign-in waits for an admin to
 give a role. There are no screen passwords.
 
 Why: owner decision (2026-12-14). A few fixed roles are easier to reason about and test than

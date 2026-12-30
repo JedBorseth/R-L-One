@@ -11,10 +11,18 @@ import { BENEFIT_LABELS, benefitsTotal, bufferedFxRate, round } from "@rl-one/do
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { PlusIcon, RefreshCwIcon, RotateCcwIcon, SaveIcon, XIcon } from "lucide-react";
+import {
+  PlusIcon,
+  RefreshCwIcon,
+  RotateCcwIcon,
+  SaveIcon,
+  TriangleAlertIcon,
+  XIcon,
+} from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
+import { useQuoteApprovers } from "@/components/quotes/approvers";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import {
   FieldGrid,
@@ -441,7 +449,8 @@ export function QuotingSettingsCard({
           <QuoteHint>
             With approval on and at least one approver named, a quote needs approval before it is
             sent, printed for the customer or converted, unless its author is an approver. With no
-            approvers named, nothing needs approval.
+            approvers named, nothing needs approval. Approvers are notified when a quote is
+            submitted, and each working morning while it waits.
           </QuoteHint>
         </QuoteSection>
       </fieldset>
@@ -736,6 +745,7 @@ function ApproversEditor({
   readonly onChange: (next: ReadonlyArray<string>) => void;
 }) {
   const [text, setText] = useState("");
+  const approvers = useQuoteApprovers(value);
   const email = text.trim().toLowerCase();
   const valid = isStaffEmail(email) && !value.includes(email);
   const add = () => {
@@ -768,6 +778,27 @@ function ApproversEditor({
           </span>
         ))}
       </div>
+      {approvers !== undefined && approvers.unable.length > 0 && (
+        <div
+          role="alert"
+          className="bg-warning-soft text-warning-ink mt-1.5 flex gap-2 rounded-md px-3 py-2 text-sm"
+        >
+          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+          <div className="space-y-1">
+            {approvers.unable.map(({ email: who, why }) => (
+              <p key={who}>
+                {who} can't approve quotes:{" "}
+                {why === "role"
+                  ? "their role doesn't allow it. An admin can give them Quoting or Manager on Users and roles."
+                  : "they haven't signed in to RL One, or their account is disabled."}
+              </p>
+            ))}
+            {approvers.anyone && (
+              <p>Until someone named here can, anyone allowed to approve quotes may decide.</p>
+            )}
+          </div>
+        </div>
+      )}
       <div className="mt-1.5 flex gap-2">
         <StaffInput
           fill="email"

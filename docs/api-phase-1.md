@@ -763,7 +763,7 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | RPC | Purpose |
 | --- | --- |
 | `getQuotingSetup` | Settings, saved rate tables and active price books: everything the engine reads. |
-| `updateQuotingSettings`, `setQuotingRates` | Shared settings (benefits, FX, approval, terms) and one rate table. |
+| `updateQuotingSettings`, `setQuotingRates` | Shared settings (benefits, FX, approval, terms) and one rate table. Approval settings that free a submitted quote take it out of approval. |
 | `latestFxRate` | The latest Bank of Canada USD/CAD rate RL One has saved (null before the first fetch); any signed-in staff. |
 | `refreshFxRate` | Fetch the Bank of Canada's rate now, save it, and set the buying FX to it while "follow the bank" (`fxAuto`) is on. |
 | `countItemPalletCharges`, `applyItemPalletCharge` | Existing items by their pallet charge against the default pallet price, and giving them that price in one go: only items with no pallet charge, or all items (Setup > Quoting rates > Pallet prices > Apply to items). Every version that is not dead of each item that is not archived; order lines and invoices keep what they took (`prices.view` to count; `setup.edit` and `prices.edit` to apply). |
@@ -781,7 +781,7 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `rateQuote` | Set or clear the win chance of a draft or sent quote (copied to its follow-up task). |
 | `summarizeQuotes` | For a quote filter: the weighted pipeline of open quotes, lost quotes by reason, and how many wait for the caller's approval or for a check of an AI conversion. |
 | `listMyQuoteFollowUps` | The signed-in user's open quote follow-ups (first and second) that have fallen due, most recently sent first. |
-| `submitQuote`, `withdrawQuote`, `decideQuote` | Approval: submit with a note; the author or an approver withdraws a submitted quote; approve, send back or reject. |
+| `submitQuote`, `withdrawQuote`, `decideQuote` | Approval: submit with a note; whoever wrote, priced or submitted it, or an approver, withdraws a submitted quote; approve, send back or reject. Each step tells the approvers or the author. |
 | `markQuoteAiReviewed` | Mark a quote converted by AI as checked against its file; until then it is not submitted, approved, sent, won or converted. |
 | `previewQuoteConversion` | What converting a quote will carry to the spec (board, style, packing, route steps without a machine) and what the convert dialog must ask for. |
 | `convertQuote` | A won quote becomes a spec with its board, style, packing, route and price breaks, and optionally a sales order. |
@@ -1043,7 +1043,7 @@ Who may use RL One and what they may do. Every RPC needs `users.manage`, except
 | RPC | Purpose |
 | --- | --- |
 | `listStaffMembers` | Everyone who has signed in, with roles, status (active, pending, disabled), last seen and open sessions. |
-| `listStaffDirectory` | Name and work email of everyone who has signed in and is not disabled, suggested in fields that ask for a colleague. |
+| `listStaffDirectory` | Name and work email of everyone who has signed in and is not disabled, suggested in fields that ask for a colleague, and whether they may approve quotes. |
 | `setStaffRoles` | Replace a user's roles, or with `seen` (the roles the form opened with) add and remove only those ticked or unticked since. Refuses removing your own admin role or the last active admin. |
 | `listExpectedStaff`, `setExpectedStaffRoles` | Roles for people who have not signed in yet, by work email, given to them at their first sign-in. Refused for someone who has signed in, and with `seen` when their roles are no longer those. |
 | `setStaffDisabled` | Disable a user (ending their sessions) or re-enable them. Refuses disabling yourself or the last active admin. |

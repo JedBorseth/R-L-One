@@ -28,7 +28,7 @@ Shared by every quote type; new prices use them as soon as you click **Save sett
 | Pallet prices | What each pallet costs the customer, by name (Standard, Oversize…), with its **Size** (e.g. 40 × 48) and the **Default** a new quote starts at. Up to 12. The standard is a 40 × 48 pallet at $12, the default, so every new quote charges it until staff change it on the quote. While the default has no price, new quotes have no pallet charge. Changing one here changes no quote, item or order already made; **Apply to items** does that for items (below). Needs `prices.view`. |
 | Quote terms | **Closing (printed above the terms)** and **Terms**: see below. |
 | Follow-up | **Follow up after** (working days, Mon–Fri, after a quote is sent; 0 raises no task), **Second follow-up after** (default 10; must be more than the first; 0 for none) and the **Task type** of the CRM tasks. |
-| Approval | **Approval required** (Every quote / Off), **Auto-approve under**, **Minimum margin** (approvers are warned below it), and the **Approvers** (add each by email). With nobody named, nothing needs approval. |
+| Approval | **Approval required** (Every quote / Off), **Auto-approve under**, **Minimum margin** (approvers are warned below it), and the **Approvers** (add each by email). With nobody named, nothing needs approval. A warning shows under an approver who can't approve: they need the Quoting, Manager or Admin role, and to have signed in. |
 
 ## Giving existing items the pallet charge
 

@@ -76,7 +76,11 @@ layer(RpcHandlers.pipe(Layer.provideMerge(SqlLive)))("roles and permissions", (i
         const admin = yield* makeUser(["admin"]);
         const floor = yield* makeUser(["shopfloor"]);
         const leaver = yield* makeUser(["sales"]);
-        const entry = (u: StaffUser) => ({ email: u.email, name: u.name });
+        const entry = (u: StaffUser) => ({
+          email: u.email,
+          name: u.name,
+          approvesQuotes: u.can("quotes.approve"),
+        });
 
         const before = yield* client.listStaffDirectory().pipe(as(floor));
         expect(before.map((m) => ({ ...m }))).toEqual(

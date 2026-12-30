@@ -22,7 +22,8 @@ unless:
 - its largest quantity's total is under **Auto-approve under**.
 
 With nobody named, nothing needs approval. An approver must be named there **and** hold
-`quotes.approve` (Quoting, Manager, Admin).
+`quotes.approve` (Quoting, Manager, Admin). If nobody named there holds it, anyone who does can
+approve, so quotes don't get stuck.
 
 The quote's approval badge reads Needs approval, Awaiting approval, Approved, Changes asked or
 Rejected.
@@ -31,16 +32,21 @@ Rejected.
 
 1. Finish the quote: it needs a customer and at least one priced quantity.
 2. In the **Approval** panel, click **Submit for approval**. The quote is saved first.
-3. Check the prices in the dialog, write a **Note to the approver** (target price, competitor,
-   rush, anything unusual) and click **Submit for approval**.
+3. Check the prices in the dialog and who it goes to, write a **Note to the approver** (target
+   price, competitor, rush, anything unusual) and click **Submit for approval**.
+
+The approvers are notified on the bell and their phones, and reminded each working morning while it
+waits. You're notified when it is approved, sent back or rejected.
 
 While it waits, only an approver can change it. To change it yourself, click **Withdraw** in the
-panel, edit, then submit again. If the approver asks for changes, the panel shows their comment:
-update the quote, save it, and click **Submit again**.
+panel (its author, whoever last changed its prices and whoever submitted it can), edit, then submit
+again. If the approver asks for changes, the panel shows their comment: update the quote, save it,
+and click **Submit again**.
 
 ## Decide (the approver)
 
-1. Open the dashboard's **Quotes to approve** card, or Quotes → **Needs my approval**.
+1. Click the notification, or open the dashboard's **Quotes to approve** card or Quotes →
+   **Needs my approval**.
 2. Open the quote. The Approval panel shows the author's note and, per quantity, cost,
    price, totals and margin (margins under the **Minimum margin** are flagged).
 3. You can edit the quote first if a price needs a nudge.
@@ -58,6 +64,12 @@ update the quote, save it, and click **Submit again**.
 - Saving a draft also brings its prices up to today's rates. If that moves them, it counts as
   changing the prices.
 - A quote converted by AI must be marked checked before it can be submitted or approved.
+- An old quote brought in by the import becomes yours when you are the first to save it, mark it
+  checked or submit it: it shows on your **Mine** tab, and an approver's then needs no approval.
+- If the approval settings change so that a waiting quote no longer needs approval, it leaves
+  approval by itself and its author is told. If the approvers change, it waits for the new ones.
+- Don't want these on your phone? Turn off **Quote approvals** in
+  [Notification settings](../general/comments-and-notifications.md).
 - Each step is recorded in the quote's History with who and when.
 
 ## Related

@@ -38,7 +38,7 @@ const isRole = (role: string): role is Role => (ROLES as ReadonlyArray<string>).
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** "Mon 12/21/26" for a `yyyy-mm-dd` date, the same wherever it runs. */
-const dayName = (isoDate: string) =>
+export const dayName = (isoDate: string) =>
   `${DAYS[new Date(`${isoDate}T00:00:00Z`).getUTCDay()]} ${dateText(isoDate)}`;
 
 /** The follow-ups list, showing one person's open tasks (due by `dueTo`). */

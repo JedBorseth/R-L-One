@@ -562,6 +562,8 @@ export function DataTable<TData extends RowData>({
                       {visibleColumns.map((column) => (
                         <td
                           key={column.id}
+                          // Without it, leaving a column out to fit reads as new rows (`fit.ts`).
+                          data-col={column.id}
                           className={cn(
                             cellClass,
                             "h-(--row-h-dense)",

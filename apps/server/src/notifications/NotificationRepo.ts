@@ -77,6 +77,8 @@ const titleOf = (n: Pick<NewNotification, "kind" | "actorName" | "recordLabel">)
       return `Follow-up due: ${n.recordLabel}`;
     case "problem":
       return `Problem reported: ${n.recordLabel}`;
+    case "approval":
+      return `Approval of ${n.recordLabel}`;
   }
 };
 

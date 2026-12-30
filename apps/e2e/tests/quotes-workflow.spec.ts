@@ -244,6 +244,7 @@ test.describe("approval", () => {
         name: `Submit quote ${quote.reference} for approval`,
       });
       await expect(authorPage.getByText("Unsaved changes")).toHaveCount(0);
+      await expect(dialog).toContainText(/Goes to .+They're notified now/);
       await dialog.getByRole("textbox", { name: "Note to the approver" }).fill("ZZ rush");
       await dialog.getByRole("button", { name: "Submit for approval" }).click();
       await expect(dialog).toHaveCount(0);
@@ -266,12 +267,27 @@ test.describe("approval", () => {
       await openQuote(page, quote);
       const approverBar = page.getByRole("region", { name: "Approval" });
       await expect(approverBar.getByRole("columnheader", { name: "Margin" })).toBeVisible();
+      const news = page.getByRole("list", { name: "Notifications" });
+      await page.getByRole("button", { name: /^Notifications/ }).click();
+      await expect(
+        news.getByRole("button").filter({ hasText: `Approval of Quote ${quote.reference}` }),
+      ).toContainText("submitted it for your approval");
+      await page.keyboard.press("Escape");
+      await expect(news).toHaveCount(0);
       await approverBar.getByRole("button", { name: "Approve" }).click();
       await expect(approverBar).toContainText("Approved by");
       await expect(approverBar).not.toContainText("sends it back for approval");
 
       await authorPage.reload();
       await expect(bar).toContainText("Approved by");
+      await authorPage.getByRole("button", { name: /^Notifications/ }).click();
+      await expect(
+        authorPage
+          .getByRole("list", { name: "Notifications" })
+          .getByRole("button")
+          .filter({ hasText: `Approval of Quote ${quote.reference}` }),
+      ).toContainText("Approved by");
+      await authorPage.keyboard.press("Escape");
       await expect(authorPage.getByRole("textbox", { name: "Partition height" })).toHaveValue("20");
       await sendButton(authorPage).click();
       const send = authorPage.getByRole("dialog", { name: `Send quote ${quote.reference}` });

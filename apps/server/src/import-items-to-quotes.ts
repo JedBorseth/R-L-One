@@ -22,7 +22,7 @@ import * as Redacted from "effect/Redacted";
 import { historySession } from "./history/session.ts";
 import { csvField, databaseFor, explain, fromCwd } from "./quote-import/cli.ts";
 import { ItemsToQuotes, type MovedItem } from "./quote-import/ItemsToQuotes.ts";
-import { IMPORT_USER } from "./quote-import/QuoteImport.ts";
+import { IMPORT_USER } from "./quote-import/importUser.ts";
 import { SharedLive } from "./shared/index.ts";
 
 const countBy = (rows: ReadonlyArray<MovedItem>, key: (r: MovedItem) => string) => {

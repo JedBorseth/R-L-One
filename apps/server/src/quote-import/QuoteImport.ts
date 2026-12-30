@@ -8,6 +8,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuoteRepo } from "../quoting/QuoteRepo.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
+import { IMPORT_USER } from "./importUser.ts";
 import { oldQuoteShape } from "./OldQuote.ts";
 
 /**
@@ -16,12 +17,6 @@ import { oldQuoteShape } from "./OldQuote.ts";
  * person checks one against its file, and converting it makes the item. A number already in
  * RL One, on an item or a quote, is never touched.
  */
-
-export const IMPORT_USER = {
-  id: "quote-import",
-  name: "Quote letter import",
-  email: "quote-import@rlpackaging.ca",
-} as const;
 
 // ---------------------------------------------------------------------------------------
 // The records prepare.py writes (records.jsonl), one item each.

@@ -38,6 +38,7 @@ import { AttachmentStore } from "./attachments/AttachmentStore.ts";
 import { FileStorage } from "./files/FileStorage.ts";
 import { historySession } from "./history/session.ts";
 import { csvField, databaseFor, explain, fromCwd, Refused } from "./quote-import/cli.ts";
+import { IMPORT_USER } from "./quote-import/importUser.ts";
 import {
   attachedKey,
   type ImportedItem,
@@ -47,7 +48,6 @@ import {
   QUOTES_ROOT,
   type SnapshotFile,
 } from "./quote-import/QuoteFiles.ts";
-import { IMPORT_USER } from "./quote-import/QuoteImport.ts";
 
 const importUser = staffUserWithRoles(IMPORT_USER, ["admin"]);
 

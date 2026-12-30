@@ -3,6 +3,7 @@ import {
   type CommentKind,
   CurrentUser,
   Forbidden,
+  type Permission,
   permissionsFor,
   ROLES,
   type Role,
@@ -23,6 +24,15 @@ export type StaffRow = typeof StaffRow.Type;
 export const decodeStaff = Schema.decodeUnknownEffect(Schema.Array(StaffRow));
 
 const isRole = (role: string): role is Role => (ROLES as ReadonlyArray<string>).includes(role);
+
+/** A condition, in SQL, on an `auth_user u`: their account is active and holds `permission`. */
+export const activeWith = (permission: Permission) => `(
+  EXISTS (SELECT 1 FROM staff_roles sr WHERE sr.user_id = u.id AND sr.role IN (${ROLES.filter(
+    (role) => permissionsFor([role]).includes(permission),
+  )
+    .map((role) => `'${role}'`)
+    .join(", ")}))
+  AND NOT EXISTS (SELECT 1 FROM staff_disabled sd WHERE sd.user_id = u.id))`;
 
 /** SQL for `staffWhere`'s rows, to read them within another statement. */
 export const staffRows = (sql: SqlClient.SqlClient, where: Statement.Fragment) =>

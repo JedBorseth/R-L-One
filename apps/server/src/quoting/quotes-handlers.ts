@@ -106,6 +106,7 @@ export const quotesHandlers = Effect.gen(function* () {
         const s = yield* setup.updateSettings(
           palletPrices === undefined || user.can("prices.view") ? settings : rest,
         );
+        if (settings.approval !== undefined) yield* quotes.releaseUnneeded();
         return redactQuotingSetup(user, s);
       }),
     latestFxRate: () => fx.latest(),

@@ -78,7 +78,8 @@ import {
   quotesKey,
   saveQuoteMutation,
 } from "@/rpc/quotes";
-import { ApprovalBar } from "./approval-bar";
+import { ApprovalBar, lastSubmission, waitsForApprover } from "./approval-bar";
+import { useQuoteApprovers } from "./approvers";
 import { BoardCompareOff } from "./board-picker";
 import { ConvertQuoteDialog } from "./convert-dialog";
 import { CustomerCopyFields } from "./copy-fields";
@@ -172,18 +173,22 @@ export function QuoteEditor({
   const canEdit = access.canCall("saveQuote");
   const seePrices = access.can("prices.view");
   const seeCosts = access.can("costs.view");
-  const lockedForApproval = saved.approvalStatus === "submitted" && !saved.canApprove;
+  const lockedForApproval = waitsForApprover(saved);
   // Once sent, a quote stays as the customer got it (a change is a requote); only the internal
   // notes and the requirements page can still change.
   const readOnly = !canEdit || saved.status !== "draft" || lockedForApproval;
   const notesReadOnly = lockedForApproval;
   const viewerMayWithdraw =
-    viewer !== undefined && (saved.createdBy === viewer.id || saved.pricedBy === viewer.id);
-  const viewerIsApprover =
     viewer !== undefined &&
-    ctx.settings.approval.approvers.some(
-      (e) => e.trim().toLowerCase() === viewer.email.trim().toLowerCase(),
-    );
+    (saved.createdBy === viewer.id ||
+      saved.pricedBy === viewer.id ||
+      lastSubmission(saved.events)?.createdBy === viewer.id);
+  const approvers = useQuoteApprovers(ctx.settings.approval.approvers);
+  const isViewer = (email: string) =>
+    viewer !== undefined && email.trim().toLowerCase() === viewer.email.trim().toLowerCase();
+  const viewerIsApprover =
+    ctx.settings.approval.approvers.some(isViewer) ||
+    (approvers?.anyone === true && approvers.able.some((person) => isViewer(person.email)));
 
   // The live calculation: cheap, so on every change.
   const run = useMemo(
@@ -1139,7 +1144,7 @@ function EditorActions({
   const access = useAccess();
   const s = quote.status;
   const gated = gateTitle !== undefined;
-  const locked = quote.approvalStatus === "submitted" && !quote.canApprove;
+  const locked = waitsForApprover(quote);
   const canStatus = access.canCall("setQuoteStatus");
   const canSend = access.canCall("sendQuote");
   const canRequote = access.canCall("requoteQuote");
