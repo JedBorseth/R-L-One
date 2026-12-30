@@ -258,7 +258,7 @@ function ShippedLines({
     const { renderReportPdf } = await import("@/components/pdf/report/render");
     return renderReportPdf({
       title: "Shipped lines",
-      eyebrow: "Despatch",
+      eyebrow: "Delivery and invoicing",
       parameters: printedFilters(search),
       tables: [
         printTable({

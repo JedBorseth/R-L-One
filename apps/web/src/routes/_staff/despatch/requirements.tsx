@@ -444,7 +444,7 @@ function DeliveryRequirementsPage() {
                     import("@/components/pdf/report/render").then((m) =>
                       m.renderReportPdf({
                         title: "Delivery requirements",
-                        eyebrow: "Despatch",
+                        eyebrow: "Delivery and invoicing",
                         description: DESCRIPTION,
                         parameters: [
                           ["Customer", search.customer?.toUpperCase() ?? "All"],
