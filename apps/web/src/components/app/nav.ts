@@ -850,6 +850,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         icon: BanknoteIcon,
         keywords: ["on stop", "credit check", "override"],
       },
+      {
+        title: "Customer pallets",
+        to: "/finance/pallets",
+        requires: "invoicing.view",
+        icon: PackageOpenIcon,
+        keywords: ["empty pallets", "collected", "pallet credit", "pallet balance"],
+      },
     ],
   },
   {

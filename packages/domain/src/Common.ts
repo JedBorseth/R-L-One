@@ -70,6 +70,9 @@ export const businessDate = (at: Date = new Date()): IsoDate => {
   return `${part("year")}-${part("month")}-${part("day")}` as IsoDate;
 };
 
+/** The later of two calendar dates. */
+export const laterDate = (a: IsoDate, b: IsoDate): IsoDate => (a > b ? a : b);
+
 /**
  * A calendar date as staff read it, MM/DD/YY: "2026-12-11" → "12/11/26". Every screen,
  * document and message shows dates this way; a heading may spell one out instead

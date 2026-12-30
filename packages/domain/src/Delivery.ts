@@ -255,14 +255,18 @@ export const cameBack = (d: {
       null)
     : null;
 
-/** How a delivery problem was dealt with: goods came back, a credit was raised, or neither. */
+/**
+ * How a delivery problem was dealt with: goods came back (and were credited, or needed no credit),
+ * a credit was raised, or neither.
+ */
 export const ProblemHandled = Schema.Literals(["return", "credit", "no_action"]);
 export type ProblemHandled = typeof ProblemHandled.Type;
 
 /**
  * A delivery that was short, damaged or refused, or a carrier or pickup load that was not
- * delivered (docs/transport.md, "Deliveries with a problem"). It stays open until a customer
- * return or a credit note deals with it, or someone says nothing more is needed. A load that
+ * delivered (docs/transport.md, "Deliveries with a problem"). It stays open until a credit note, or
+ * a customer return that is credited or needs no credit, deals with it, or someone says nothing
+ * more is needed. A load that
  * came back on our own truck is not one: it waits on the delivery board for another trip.
  */
 export const DeliveryProblem = Schema.Struct({
@@ -272,6 +276,8 @@ export const DeliveryProblem = Schema.Struct({
   capturedAt: Schema.Date,
   /** Null while it is open. */
   handled: Schema.NullOr(ProblemHandled),
+  /** The BOL's returns still to credit, which keep it open (`CustomerReturn.noCredit`). */
+  returnsToCredit: Schema.Array(RowId),
   /** With `no_action`: why nothing more is needed, who said so and when. */
   resolution: Schema.NullOr(
     Schema.Struct({

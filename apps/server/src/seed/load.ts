@@ -193,7 +193,8 @@ export const loadSeed = Effect.gen(function* () {
       const result = yield* effect;
       const after = sql`id > ${before[0]!.n}`;
       yield* sql`
-        UPDATE stock_movements SET occurred_at = ${when}
+        UPDATE stock_movements
+        SET occurred_at = ${when}, moved_on = ${businessDate(when)}::date
         WHERE ${only ? sql.and([after, only(result)]) : after}
       `.pipe(Effect.orDie);
       return result;

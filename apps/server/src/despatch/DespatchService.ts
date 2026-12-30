@@ -1,4 +1,5 @@
 import {
+  businessDate,
   CarrierDetails,
   type CreateDespatchPayload,
   type CurrentUser,
@@ -15,8 +16,10 @@ import {
   FreightLineMethod,
   InsufficientStock,
   InvalidState,
+  type IsoDate,
   type ListDespatchableLinesPayload,
   type ListDespatchesPayload,
+  laterDate,
   NotFound,
   OrderInstructions,
   OverShipment,
@@ -42,6 +45,7 @@ import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { pieceMeasures } from "../production/pieceMeasures.ts";
 import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
 import { hasSchedule, outstandingDeliveries, shipmentDueOn } from "../sales/deliveries.ts";
+import { PREPAYMENT_DUE } from "../sales/prepayment.ts";
 import { actorId } from "../shared/Actor.ts";
 import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
@@ -354,6 +358,9 @@ const CancelLine = Schema.Struct({
   quantity: Schema.Number,
 });
 const decodeCancelLines = Schema.decodeUnknownEffect(Schema.Array(CancelLine));
+const decodeOrderNos = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ orderNo: Schema.Int })),
+);
 const decodeCancelPallets = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ palletId: Schema.Int, quantity: Schema.Number })),
 );
@@ -486,6 +493,7 @@ export class DespatchService extends Context.Service<
             SELECT sol.id AS "salesOrderLineId", so.order_no AS "orderNo", sol.line_no AS "lineNo",
                    so.customer_code AS "customerCode", c.name AS "customerName",
                    c.credit_status AS "creditStatus",
+                   ${sql.literal(PREPAYMENT_DUE("so"))} AS "prepaymentDue",
                    coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
                    ${sql.literal(LINE_SHIP_TO())} AS "deliveryAddressId", sol.part_id AS "partId",
                    p.part_no AS "partNo",
@@ -755,11 +763,13 @@ export class DespatchService extends Context.Service<
       /** Take `line`'s quantity from pallets and record them on the despatch line. */
       const takeStock = Effect.fn("DespatchService.takeStock")(function* (
         despatchNo: number,
+        despatchDate: IsoDate,
         despatchLineId: number,
         line: OrderLineRow,
         request: CreateDespatchPayload["lines"][number],
       ) {
-        const reference = `BOL ${despatchNo}`;
+        // The stock leaves on the BOL's date, whenever it is keyed.
+        const note = { reference: `BOL ${despatchNo}`, movedOn: despatchDate };
         const record = (pallets: ReadonlyArray<{ palletId: number; quantity: number }>) =>
           sql`
             INSERT INTO despatch_pallets (despatch_line_id, pallet_id, quantity)
@@ -788,7 +798,7 @@ export class DespatchService extends Context.Service<
             .changeMany(ids, (pallet, i) =>
               pallet.partId === line.partId &&
               (pallet.worksOrderNo === null || pallet.worksOrderNo === line.worksOrderNo)
-                ? Effect.succeed({ type: "despatch_issue", take: pallets[i]!.quantity, reference })
+                ? Effect.succeed({ ...note, type: "despatch_issue", take: pallets[i]!.quantity })
                 : Effect.fail(
                     new ValidationFailed({
                       message: `Pallet ${pallet.id} does not hold free or job stock of ${line.partNo} for order line ${line.orderNo}/${line.lineNo}`,
@@ -838,8 +848,7 @@ export class DespatchService extends Context.Service<
         yield* ledger
           .changeMany(
             takes.map((t) => t.palletId),
-            (_, i) =>
-              Effect.succeed({ type: "despatch_issue", take: takes[i]!.quantity, reference }),
+            (_, i) => Effect.succeed({ ...note, type: "despatch_issue", take: takes[i]!.quantity }),
           )
           .pipe(Effect.catchTag("NotFound", Effect.die));
         yield* record(takes);
@@ -1155,6 +1164,22 @@ export class DespatchService extends Context.Service<
                 FOR UPDATE OF sol
               `.pipe(Effect.flatMap(decodeOrderLines), Effect.orDie);
               const byId = new Map(orderLines.map((line) => [line.id, line]));
+
+              // Paid for before it ships (docs/sales.md, "Prepayment").
+              const [unpaid] = yield* sql`
+                SELECT so.order_no AS "orderNo" FROM sales_orders so
+                WHERE so.order_no IN (SELECT order_no FROM sales_order_lines
+                                      WHERE id IN ${sql.in(ids)})
+                  AND ${sql.literal(PREPAYMENT_DUE("so"))}
+                ORDER BY so.order_no
+              `.pipe(Effect.flatMap(decodeOrderNos), Effect.orDie);
+              if (unpaid) {
+                return yield* new InvalidState({
+                  entity: "SalesOrder",
+                  key: String(unpaid.orderNo),
+                  message: `The customer pays for order ${unpaid.orderNo} before it ships: nothing can go out until the payment is recorded on the order`,
+                });
+              }
 
               // One despatch goes to one place: every line must deliver to the same
               // address (or all to the account's own), and the note and its invoice go there.
@@ -1480,7 +1505,13 @@ export class DespatchService extends Context.Service<
                   Effect.orDie,
                 );
                 if (request.dropShip !== true) {
-                  yield* takeStock(despatchNo, despatchLine!.id, line, request);
+                  yield* takeStock(
+                    despatchNo,
+                    head!.despatchDate as IsoDate,
+                    despatchLine!.id,
+                    line,
+                    request,
+                  );
                 }
                 yield* sql`
                   UPDATE sales_order_lines
@@ -1655,6 +1686,8 @@ export class DespatchService extends Context.Service<
                     quantity: pallet.quantity,
                     reference,
                     reasonText: reason,
+                    // Back today, but not before the day the BOL took them.
+                    movedOn: laterDate(businessDate(), head.despatchDate as IsoDate),
                   });
                 }
               }

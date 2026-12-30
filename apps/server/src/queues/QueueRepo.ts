@@ -11,12 +11,15 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { RETURN_TO_CREDIT } from "../despatch/returnsToCredit.ts";
+import { PALLETS_TO_CREDIT_COUNT } from "../finance/PalletBalances.ts";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { IN_HOUSE } from "../production/outworkSql.ts";
 import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "../purchasing/boardOrderKind.ts";
 import { buyingRates } from "../purchasing/buyingRate.ts";
 import { SUNDRY_POS_NOT_SENT_WHERE } from "../purchasing/sendState.ts";
 import { ACK_CHANGED } from "../sales/ackChanged.ts";
+import { PREPAYMENT_DUE } from "../sales/prepayment.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { INK_BELOW_MIN_COUNT, INK_TO_ORDER_COUNT, jobInk } from "../stock/inkSql.ts";
 import {
@@ -59,6 +62,9 @@ const decodeCounts = Schema.decodeUnknownEffect(
       linesReadyToShip: Schema.Int,
       despatchesMissingProof: Schema.Int,
       deliveriesWithProblem: Schema.Int,
+      returnsToCredit: Schema.Int,
+      palletsToCredit: Schema.Int,
+      ordersToPrepay: Schema.Int,
       myCrmTasksDue: Schema.Int,
       quotesAwaitingReply: Schema.Int,
       samplesPending: Schema.Int,
@@ -235,6 +241,12 @@ export class QueueRepo extends Context.Service<
             (SELECT count(*)::int FROM despatch_notes d
              WHERE d.status = 'confirmed' AND ${sql.literal(OPEN_PROBLEM)})
               AS "deliveriesWithProblem",
+            (SELECT count(*)::int FROM customer_returns r
+             WHERE ${sql.literal(RETURN_TO_CREDIT("r"))})
+              AS "returnsToCredit",
+            ${sql.literal(PALLETS_TO_CREDIT_COUNT)} AS "palletsToCredit",
+            (SELECT count(*)::int FROM sales_orders so WHERE ${sql.literal(PREPAYMENT_DUE("so"))})
+              AS "ordersToPrepay",
             (SELECT count(*)::int FROM crm_tasks t
              WHERE t.completed_at IS NULL AND t.assigned_to = ${email.toLowerCase()}
                AND t.due_on <= ${asOf}::date)

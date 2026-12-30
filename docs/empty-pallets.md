@@ -58,6 +58,28 @@ the item has none); sample jobs are left out. The buyer unticks or changes amoun
 sundry PO per supplier, at the cost on file unless one is typed. Goods in puts the pallets in
 stock.
 
+## Pallets collected from customers
+
+What a driver collects goes into stock at $0 and also waits for accounts, on **Finance, Customer
+pallets** (`/finance/pallets`, `PalletBalances`) and under "Collected pallets to credit". Each
+collection is one BOL's count by size. Accounts deal with it (`settlePalletCollection`,
+`invoices.credit`) by linking a credit note of the customer's or saying why none is due; either can
+be put back. A count changed afterwards, or a credit note voided, brings it back
+(`pallet_credits` keeps the quantity they decided on).
+
+Each waiting collection says what credit is due (`creditDue`): so many pallets, at the price billed,
+from which invoice. The terms bill pallets when they ship and credit them when they come back, so a
+pallet earns a credit up to the number billed to the customer and not credited yet. The oldest billed
+go to the oldest collected; pallets past the last one billed, or billed at nothing, earn none. A price
+credit lowers what is left to give back and not how many. It is only a prompt: accounts raise the
+credit note on the invoice as any other, and a collection with nothing due still waits for them to
+say so.
+
+The balance by customer has what was **billed** (pallet charge lines on invoices that are not
+void, and "Pallets" typed on a manual invoice), **collected** (on BOLs), **credited** (the same lines
+on credit notes; a credit note that settles a collection and has none counts as all of it) and what is
+**waiting** for accounts.
+
 ## Not yet
 
 - Custom sizes ordered for one job, with the job flagged until they are in (card point 5).

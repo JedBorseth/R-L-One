@@ -7,6 +7,7 @@ import {
   type CustomerReturnReason,
   type DespatchDetail,
   type IsoDate,
+  returnToCredit,
 } from "@rl-one/domain";
 import { customerReturnDispositions, customerReturnReasons } from "@rl-one/domain/literals";
 import { useNavigate } from "@tanstack/react-router";
@@ -15,6 +16,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Loader2Icon } from "lucide-react";
 import { Fragment, type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
+import { StatusBadge as Badge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { condensedTable } from "@/components/data-table/condensed";
 import {
@@ -31,6 +33,7 @@ import {
   cancelledText,
   ErrorNote,
 } from "@/components/purchasing/supplier-returns";
+import { ReasonDialog } from "@/components/reason-dialog";
 import { StatusBadge, statusText } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -54,7 +57,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
-import { date, money, qty, todayIso } from "@/lib/format";
+import { date, dateTime, money, qty, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   cancelCustomerReturnAtom,
@@ -62,6 +65,7 @@ import {
   customerReturnsKey,
   linkCustomerReturnCreditAtom,
   recordCustomerReturnAtom,
+  setCustomerReturnNoCreditAtom,
 } from "@/rpc/customer-returns";
 import { despatchKey } from "@/rpc/despatch";
 import { invoiceKey, invoicesKey } from "@/rpc/invoices";
@@ -345,8 +349,8 @@ export function RecordReturnDialog({
             <Label htmlFor={`${id}-reopen`} className="block font-normal">
               Ship them again
               <span className="text-muted-foreground block text-xs">
-                Reopens the order lines for what came back, so it can be shipped again. Otherwise
-                the lines stay as they are and the customer is credited.
+                Reopens the order lines for what came back, so it can be shipped again. The new BOL
+                bills them again, so the customer is credited for these either way.
               </span>
             </Label>
           </div>
@@ -537,8 +541,67 @@ export function CancelCustomerReturnDialog({
   );
 }
 
-/** The credit note a return has, with its status, or "None". */
+/** Say why a return needs no credit note, which takes it off the list of returns to credit. */
+export function NoCreditDialog({
+  ret,
+  open,
+  onOpenChange,
+}: {
+  readonly ret: CustomerReturn;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  const save = useSaveNoCredit(ret);
+  return (
+    <ReasonDialog
+      title={`No credit for return ${ret.returnNo}?`}
+      description={
+        ret.reopenLines
+          ? "It leaves Returns to credit. These goods ship again and are billed again on the new BOL, so without a credit the customer pays for them twice."
+          : "It leaves Returns to credit, and the invoice stops warning about it."
+      }
+      label="Why no credit is needed"
+      placeholder="e.g. The invoice was corrected before it was sent"
+      missing="Say why the return needs no credit."
+      action="No credit needed"
+      open={open}
+      onOpenChange={onOpenChange}
+      onSave={async (reason) => {
+        const failed = await save(reason);
+        if (!failed) toast.success(`Return ${ret.returnNo} needs no credit`);
+        return failed;
+      }}
+    />
+  );
+}
+
+/** Saves why a return needs no credit; null puts it back on the list. */
+export function useSaveNoCredit(ret: CustomerReturn) {
+  const save = useAtomSet(setCustomerReturnNoCreditAtom, { mode: "promiseExit" });
+  return async (reason: string | null): Promise<string | null> => {
+    const exit = await save({
+      payload: { returnNo: ret.returnNo, reason },
+      reactivityKeys: [customerReturnsKey, despatchKey, invoicesKey],
+    });
+    return Exit.isSuccess(exit) ? null : (describeExit(exit) ?? "Could not save it");
+  };
+}
+
+/** The credit note a return has, with its status, why it needs none, or that it waits for one. */
 export function ReturnCredit({ ret }: { readonly ret: CustomerReturn }) {
+  if (ret.noCredit)
+    return (
+      <span>
+        Not needed: {ret.noCredit.reason}
+        <span className="text-muted-foreground">
+          {" "}
+          ({ret.noCredit.by && `${ret.noCredit.by}, `}
+          {dateTime(ret.noCredit.at)})
+        </span>
+      </span>
+    );
+  if (returnToCredit(ret) && ret.creditNoteNo === null)
+    return <Badge tone="warning">To credit</Badge>;
   if (ret.creditNoteNo === null) return <span className="text-muted-foreground">None</span>;
   return (
     <span className="inline-flex items-center gap-1">
@@ -690,7 +753,7 @@ export function CustomerReturnList({
       cell: (r) =>
         r.creditNoteNo === null ? (
           <span className="text-muted-foreground">
-            {r.cancelledAt === null ? "None" : "Not needed"}
+            {returnToCredit(r) ? "To credit" : "Not needed"}
           </span>
         ) : (
           <InvoiceLink invoiceNo={r.creditNoteNo} />

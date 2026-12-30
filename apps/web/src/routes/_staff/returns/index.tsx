@@ -20,7 +20,8 @@ const returnsSearch = searchParams({
 
 /**
  * Goods customers sent back, newest first (docs/quote-to-invoice-gaps.md 5.10). A return is
- * recorded from its BOL; "Not credited" lists those still waiting for a credit note.
+ * recorded from its BOL; "To credit" lists those waiting for a credit note, or for accounts to say
+ * they need none.
  */
 export const Route = createFileRoute("/_staff/returns/")({
   validateSearch: returnsSearch,
@@ -63,7 +64,7 @@ function CustomerReturnsPage() {
               value={search.credited}
               options={[
                 ["yes", "Credited"],
-                ["no", "Not credited"],
+                ["no", "To credit"],
               ]}
               onChange={(credited) => setSearch({ credited })}
             />

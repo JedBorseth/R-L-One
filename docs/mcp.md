@@ -355,7 +355,7 @@ Claude gives. Add an RPC there when a person can't put right what it does:
 | --- | --- |
 | every `delete…`, merging customers, discarding a timer | gone for good |
 | roles, disabling staff, access hours, operator accounts, company settings, the QuickBooks connection | who may use RL One, and what it is connected to |
-| deciding quotes, deliver-to prices and price changes; credit overrides; the settings that say which quotes need approval | a person's sign-off |
+| deciding quotes, deliver-to prices and price changes; credit overrides; payments that release an order to ship; saying a return or collected pallets need no credit; the settings that say which quotes need approval | a person's sign-off |
 | emailing quotes and proofs, order-status links, declining a customer's request, recording a trip's delivery (it emails the proof) | reaches a customer |
 | issuing, posting, voiding, crediting and amending invoices; periods, years and number sequences | final in the accounts |
 | posting a stocktake, archiving old items, re-costing items, pallet charges on every item | many records at once, with no way back |

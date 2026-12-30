@@ -250,6 +250,14 @@ export const InvoiceSummary = Schema.Struct({
     }),
   ),
   /**
+   * Customer returns not credited yet, nor marked as needing no credit, that this invoice should
+   * wait for: of the goods it bills, or (`billedAgain`) of an earlier BOL whose goods it bills a
+   * second time because the return shipped them again. Empty on void invoices and credit notes.
+   */
+  returnsToCredit: Schema.Array(
+    Schema.Struct({ returnNo: RowId, despatchNo: RowId, billedAgain: Schema.Boolean }),
+  ),
+  /**
    * The signed BOL of the shipment it bills. `kept`: the BOL has its proof of delivery, to go
    * with the invoice. `required`: it has none and the customer wants one, so this pending
    * invoice can't be issued yet (`Customer.signedBolRequired`). Null otherwise.

@@ -70,6 +70,13 @@ export type DeliveryRestriction = typeof DeliveryRestriction.Type;
 
 const DeliveryRestrictions = Schema.Array(DeliveryRestriction);
 
+/**
+ * How many of a pro forma customer's first orders are paid for before they ship (cancelled ones
+ * don't count; docs/sales.md, "Prepayment"). A BOL is refused until a payment is recorded on the
+ * order.
+ */
+export const PrepayOrders = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 99 }));
+
 /** Whether the account trades at home or for export (OrderlineBOX `homeexp`). */
 export const HomeOrExport = Schema.Literals(["home", "export"]);
 export type HomeOrExport = typeof HomeOrExport.Type;
@@ -203,6 +210,10 @@ export class Customer extends Schema.Class<Customer>("Customer")({
   applyDeliveryCharge: Schema.Boolean,
   /** Every order needs the customer's PO number: order entry warns when it is left empty. */
   poRequired: Schema.Boolean,
+  /** With credit status `pro_forma`, how many of its first orders it prepays; null is every one. */
+  prepayOrders: Schema.NullOr(PrepayOrders),
+  /** The next order it places is one to pay for before it ships: order entry warns. */
+  prepaysNextOrder: Schema.Boolean,
   /**
    * The letters this customer's item and quote numbers start with (CPP1001). Null until staff
    * set them or its first quote or item picks some (docs/departures.md, "Item
@@ -279,6 +290,11 @@ const CustomerFields = {
   cashAccount: Schema.optionalKey(Schema.Boolean),
   applyDeliveryCharge: Schema.optionalKey(Schema.Boolean),
   poRequired: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Null is every order. Left out as the account goes on `pro_forma`, it keeps its number, or
+   * takes `CompanySettings.prepayOrdersDefault`.
+   */
+  prepayOrders: Schema.optionalKey(Schema.NullOr(PrepayOrders)),
   /**
    * Two to five letters A-Z, not XXX, that no other customer uses (`ValidationFailed`,
    * `ItemPrefixTaken`); lower case is accepted. `null` or "" clears them. The customer's draft

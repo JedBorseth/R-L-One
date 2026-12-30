@@ -524,8 +524,8 @@ stays open until someone deals with it. One definition (`DELIVERY_PROBLEM` in
 `apps/server/src/transport/deliveryProblems.ts`) feeds everything here. A load that came back on
 our own truck is not one: it waits on the delivery board for another trip.
 
-- **Dealt with** by a customer return on the BOL, by a credit note on its invoice raised after the
-  delivery, or by **Nothing more needed** on the BOL with a reason (`resolveDeliveryProblem`,
+- **Dealt with** by a customer return on the BOL that is credited or marked as needing no credit
+  (below), by a credit note on its invoice raised after the delivery, or by **Nothing more needed** on the BOL with a reason (`resolveDeliveryProblem`,
   `delivery_problem_resolutions`), which can be opened again. Voiding the credit note or
   cancelling the return opens it again too, and so does correcting the outcome or the quantities
   after someone closed it.
@@ -538,6 +538,24 @@ our own truck is not one: it waits on the delivery board for another trip.
   them, everyone with the Sales or Order desk role is told ([notifications.md](notifications.md)).
 - **The invoice warns.** While it is open, the invoice's page and panel and the Issue and Post
   dialogs say what went wrong. Nothing is blocked: accounts decide.
+
+### Returns to credit
+
+Recording a return puts the goods right, not the money. Until a credit note is on it, or someone
+with `invoices.credit` says why it needs none (`setCustomerReturnNoCredit`), a return:
+
+- is counted under "Returns to credit" for accounts, managers and admins, which opens Customer
+  returns filtered to **To credit** (`RETURN_TO_CREDIT` in
+  `apps/server/src/despatch/returnsToCredit.ts` is the one definition);
+- keeps its BOL's delivery problem open, if it has one, and that can't be closed another way;
+- shows on the invoice that bills the goods, and on the Issue and Post dialogs.
+
+Recording one tells the Accounts role (or, with nobody in it, everyone who can credit) as a
+**Problems** notice. Voiding the credit note brings the return back.
+
+With **Ship them again** the order line reopens and the next BOL bills the goods a second time. The
+invoices of later BOLs for that line then warn that they bill the goods again, naming the return,
+until it is credited. The warning never stops an invoice: accounts decide.
 
 ### Ready for pickup
 

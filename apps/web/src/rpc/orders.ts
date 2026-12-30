@@ -73,6 +73,10 @@ export const changeOrderCustomerAtom = RlOneClient.mutation("changeOrderCustomer
 /** Puts an order on hold for a price dispute, or clears it. */
 export const setOrderPriceHoldAtom = RlOneClient.mutation("setOrderPriceHold");
 
+/** A payment made before an order ships, which lets it ship. */
+export const recordOrderPaymentAtom = RlOneClient.mutation("recordOrderPayment");
+export const removeOrderPaymentAtom = RlOneClient.mutation("removeOrderPayment");
+
 /** The customer's other orders with the same PO: a warning against entering one twice. */
 export const ordersWithPoQuery = (input: ListOrdersWithPoInput) =>
   RlOneClient.query("listOrdersWithPo", input, {

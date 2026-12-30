@@ -115,7 +115,9 @@ price choice to make. It shows:
 ## Good to know
 
 - **On stop**: the account can't take the order unless Accounts has given a credit override for
-  one order. Other credit statuses are shown and don't block.
+  one order. A **Pro forma** account's order is taken, but may have to be
+  [paid for before it ships](orders-paid-before-shipping.md): the entry screen says so. Other credit
+  statuses are shown and don't block.
 - **Prospect**: convert it first; the page offers **Convert to customer**
   ([Convert a prospect](convert-a-prospect.md)).
 - **No PO** for a customer that requires one: a warning shows; press **Enter order** again to

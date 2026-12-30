@@ -33,6 +33,7 @@ export const company: CompanySettings = {
   stockBoardOveragePct: 5,
   yieldTolerancePct: 5,
   inkCountDays: 30,
+  prepayOrdersDefault: 2,
   updatedAt: new Date("2026-12-01T00:00:00Z"),
 };
 
@@ -154,6 +155,7 @@ const base = (
     priceHold: null,
     heldOrderNos: [],
     deliveryProblem: null,
+    returnsToCredit: [],
     signedBol: null,
     invoiceAddress: new PrintedAddress({
       name: "ZZ Acme Produce Ltd.",

@@ -312,7 +312,7 @@ export class StockReceipts extends Context.Service<
                 reasonText,
               });
               // A new pallet takes an empty one off stock (docs/empty-pallets.md).
-              yield* useEmptyPallets(sql, ledger, [palletId], reference);
+              yield* useEmptyPallets(sql, ledger, [palletId], { reference });
             }
           }
           return amendment!.id;

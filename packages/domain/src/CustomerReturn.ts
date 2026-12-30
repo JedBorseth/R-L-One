@@ -24,7 +24,7 @@ import { customerReturnDispositions, customerReturnReasons } from "./literals.ts
  * a despatch (BOL). Each line goes back into stock on a new pallet at what it cost when it was
  * despatched, or is scrapped (a loss at that cost, no stock). The return can reopen the order
  * lines so the quantity ships again, and is credited by a credit note raised from it or linked
- * to it. One recorded by mistake is cancelled, until it is credited. OrderlineBOX has only the
+ * to it, or marked as needing no credit. One recorded by mistake is cancelled, until it is credited. OrderlineBOX has only the
  * credit note's "Return Goods" tick (PCKt013); see docs/departures.md, "Customer returns are
  * recorded against the despatch".
  */
@@ -69,6 +69,14 @@ export const CustomerReturnLine = Schema.Struct({
 });
 export type CustomerReturnLine = typeof CustomerReturnLine.Type;
 
+/** Why a return needs no credit, who said so and when. */
+export const ReturnNoCredit = Schema.Struct({
+  reason: Schema.String,
+  at: Schema.Date,
+  by: Schema.NullOr(Schema.String),
+});
+export type ReturnNoCredit = typeof ReturnNoCredit.Type;
+
 export const CustomerReturn = Schema.Struct({
   /** The return number. */
   returnNo: RowId,
@@ -88,6 +96,8 @@ export const CustomerReturn = Schema.Struct({
   /** The credit note for it, raised from it or linked; null while there is none. */
   creditNoteNo: Schema.NullOr(RowId),
   creditNoteStatus: Schema.NullOr(InvoiceStatus),
+  /** Accounts said it needs no credit, and why: it is on nobody's list. Null otherwise. */
+  noCredit: Schema.NullOr(ReturnNoCredit),
   totalQuantity: Schema.Number,
   /** What the scrapped lines cost; null without `costs.view`. */
   scrappedValue: Schema.NullOr(Schema.Number),
@@ -100,6 +110,12 @@ export const CustomerReturn = Schema.Struct({
   createdByName: Schema.NullOr(Schema.String),
 });
 export type CustomerReturn = typeof CustomerReturn.Type;
+
+/** Whether it still waits for a credit note, or for someone to say it needs none. */
+export const returnToCredit = (r: CustomerReturn): boolean =>
+  r.cancelledAt === null &&
+  r.noCredit === null &&
+  (r.creditNoteNo === null || r.creditNoteStatus === "void");
 
 export const CustomerReturnLineInput = Schema.Struct({
   despatchLineId: RowId,
@@ -133,7 +149,10 @@ export const ListCustomerReturnsPayload = Schema.Struct({
   orderNo: Schema.optionalKey(RowId),
   /** Returns credited by this credit note. */
   creditNoteNo: Schema.optionalKey(RowId),
-  /** Only returns with a credit note (true), or still waiting for one (false). */
+  /**
+   * Only returns with a credit note (true), or still waiting for one (false: `returnToCredit`,
+   * the "Returns to credit" queue).
+   */
   credited: Schema.optionalKey(Schema.Boolean),
   returnedFrom: Schema.optionalKey(IsoDate),
   returnedTo: Schema.optionalKey(IsoDate),
@@ -197,6 +216,19 @@ export class CustomerReturnRpcs extends RpcGroup.make(
      * ValidationFailed: not a credit note, another customer's, void, or one that took goods
      * back itself ("Return Goods", which would count them twice).
      */
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * The return needs no credit, and why (the customer pays for it all the same, or its pending
+   * invoice was corrected); null puts it back on the list of returns to credit.
+   */
+  Rpc.make("setCustomerReturnNoCredit", {
+    payload: {
+      returnNo: RowId,
+      reason: Schema.NullOr(Schema.String.check(Schema.isMaxLength(500))),
+    },
+    success: CustomerReturn,
+    /** InvalidState: cancelled, or a credit note is on it. ValidationFailed: a blank reason. */
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   /**

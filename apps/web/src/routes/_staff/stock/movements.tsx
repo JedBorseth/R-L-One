@@ -10,7 +10,7 @@ import { PagedView } from "@/components/paged-view";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartFilter } from "@/components/stock/part-filter";
 import { useAccess } from "@/lib/access";
-import { dateTime, label, price, qty, text } from "@/lib/format";
+import { date, dateTime, label, price, qty, text } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
 import { literal, number, searchParams, string } from "@/lib/search-params";
 
@@ -27,7 +27,13 @@ export const Route = createFileRoute("/_staff/stock/movements")({
 });
 
 const columns: ReadonlyArray<Column<StockMovement>> = [
-  { header: "When", cell: (m) => dateTime(m.occurredAt), sort: (m) => m.occurredAt.toISOString() },
+  { header: "Date", cell: (m) => date(m.movedOn), sort: (m) => m.movedOn },
+  {
+    header: "Keyed",
+    priority: 2,
+    cell: (m) => dateTime(m.occurredAt),
+    sort: (m) => m.occurredAt.toISOString(),
+  },
   {
     header: "Part",
     cell: (m) => (

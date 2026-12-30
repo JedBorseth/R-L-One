@@ -4,6 +4,7 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   ArrowRightIcon,
+  BanknoteIcon,
   BookCheckIcon,
   CalendarX2Icon,
   ClipboardCheckIcon,
@@ -243,6 +244,27 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
     detail: "short, damaged or refused, not dealt with",
     icon: PackageXIcon,
     link: { to: "/despatches", search: { problem: "open" } },
+  },
+  {
+    key: "ordersToPrepay",
+    label: "Orders waiting for payment",
+    detail: "can't ship until it is recorded",
+    icon: BanknoteIcon,
+    link: { to: "/orders", search: { f: "priceFlags:unpaid" } },
+  },
+  {
+    key: "returnsToCredit",
+    label: "Returns to credit",
+    detail: "goods back, no credit note yet",
+    icon: UndoIcon,
+    link: { to: "/returns", search: { credited: "no" } },
+  },
+  {
+    key: "palletsToCredit",
+    label: "Collected pallets to credit",
+    detail: "BOLs with empty pallets brought back",
+    icon: PackageOpenIcon,
+    link: { to: "/finance/pallets" },
   },
   {
     key: "myCrmTasksDue",

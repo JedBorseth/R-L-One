@@ -154,6 +154,15 @@ function BillingPanel({ customer: c }: { readonly customer: Customer }) {
             </span>
           ) : null}
         </Fact>
+        {c.creditStatus === "pro_forma" && (
+          <Fact label="Pays before shipping">
+            {c.prepayOrders === null
+              ? "Every order"
+              : c.prepayOrders === 1
+                ? "First order"
+                : `First ${c.prepayOrders} orders`}
+          </Fact>
+        )}
         <Fact label="Cash account">{c.cashAccount ? "Yes" : "No"}</Fact>
         <Fact label="Tax code" mono>
           {c.taxCode ?? (

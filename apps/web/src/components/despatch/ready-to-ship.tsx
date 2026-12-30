@@ -19,6 +19,8 @@ export interface ReadyToShip {
   readonly quantity: number;
   /** The account is on stop, so shipping is refused. */
   readonly onStop: boolean;
+  /** The customer pays for the order before it ships, and no payment is recorded. */
+  readonly unpaid: boolean;
   /** The one open draft note every ready line is on already, if there is one. */
   readonly draftNo: number | null;
 }
@@ -46,6 +48,7 @@ export const readyToShip = (
     lines: byLine.size,
     quantity: [...byLine.values()].reduce((sum, quantity) => sum + quantity, 0),
     onStop: lines.some((line) => line.creditStatus === "on_stop"),
+    unpaid: lines.some((line) => line.prepaymentDue),
     draftNo: drafts.size === 1 ? (draftNo ?? null) : null,
   };
 };
@@ -96,16 +99,18 @@ export function ReadyToShipStep({
   /** False while something else on the page comes first. */
   readonly main?: boolean;
 }) {
-  const mayShip = useAccess().canCall("createDespatch") && !ready.onStop;
+  const mayShip = useAccess().canCall("createDespatch") && !ready.onStop && !ready.unpaid;
   return (
     <NextStep icon={TruckIcon} action={mayShip && <ShipOrderButton ready={ready} main={main} />}>
       <span className="font-medium">{formatInteger(ready.quantity)} ready to ship</span>
       {ready.lines > 1 && ` on ${ready.lines} lines`}
       {ready.onStop
         ? ", but the customer is on stop, so it can't ship."
-        : ready.draftNo === null
-          ? "."
-          : `, on draft note ${draftLabel(ready.draftNo)}.`}
+        : ready.unpaid
+          ? ", once the customer's payment is recorded."
+          : ready.draftNo === null
+            ? "."
+            : `, on draft note ${draftLabel(ready.draftNo)}.`}
     </NextStep>
   );
 }

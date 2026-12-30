@@ -20,7 +20,7 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
-import { formatNumber } from "@/lib/format";
+import { formatNumber, todayIso } from "@/lib/format";
 import { palletTypesAtom } from "@/rpc/specs";
 import {
   adjustStockAtom,
@@ -38,6 +38,7 @@ import {
 } from "./model";
 import { PartPicker } from "./part-picker";
 import { mutationErrorMessage } from "./rpc-errors";
+import { movedOnPayload, STOCK_DATE_HINT, StockDate } from "./stock-date";
 
 const NEW_PALLET = "new";
 
@@ -54,6 +55,7 @@ const AdjustStockForm = Schema.Struct({
   palletTypeCode: Schema.String,
   reference: Schema.String,
   job: Schema.String.check(Schema.isPattern(/^\d*$/, { message: "Enter a job number" })),
+  movedOn: StockDate,
   unitCost: Schema.UndefinedOr(
     Schema.Number.check(Schema.isGreaterThanOrEqualTo(0, { message: "Enter a cost of 0 or more" })),
   ),
@@ -74,6 +76,7 @@ interface AdjustStockValues {
   palletTypeCode: string;
   reference: string;
   job: string;
+  movedOn: string;
   /** A new pallet's cost per unit; blank takes the part's (a finished part's item's) cost. */
   unitCost: number | undefined;
   confirmShared: boolean;
@@ -127,6 +130,7 @@ function AdjustStockFormBody({
     palletTypeCode: NO_PALLET_TYPE,
     reference: "",
     job: "",
+    movedOn: todayIso(),
     unitCost: undefined,
     confirmShared: false,
     reasonCode: "",
@@ -153,6 +157,7 @@ function AdjustStockFormBody({
         partId: value.partId,
         quantityDelta: value.direction === "add" ? quantity : -quantity,
         reasonText: value.reasonText.trim(),
+        ...movedOnPayload(value.movedOn),
         ...(newPallet ? {} : { palletId: Number(value.palletId) }),
         ...(newPallet && value.locationCode ? { locationCode: value.locationCode } : {}),
         ...(newPallet && value.palletTypeCode !== NO_PALLET_TYPE
@@ -307,7 +312,19 @@ function AdjustStockFormBody({
           }
         </form.Subscribe>
 
-        <ReasonCodeField form={form} />
+        <div className="grid gap-5 sm:grid-cols-2">
+          <form.AppField name="movedOn">
+            {(f) => (
+              <f.TextField
+                label="Date"
+                type="date"
+                max={todayIso()}
+                description={STOCK_DATE_HINT}
+              />
+            )}
+          </form.AppField>
+          <ReasonCodeField form={form} />
+        </div>
 
         <form.AppField name="reasonText">
           {(f) => (

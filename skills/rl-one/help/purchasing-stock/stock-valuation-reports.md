@@ -11,6 +11,18 @@ What stock was worth at the end of a day. Every valuation uses each pallet's own
 it was received, booked or adjusted at), rebuilt from the [stock audit](stock-audit.md), so any
 past day can be run. All need `costs.view`.
 
+Stock counts from **the day it moved**, by its paperwork: the date on the receipt, BOL, material
+issue, return or adjustment. A delivery received on December 30 and keyed on January 5 is in the
+December 31 value. So run a year end again once the last paperwork is keyed.
+
+## Stock at no cost
+
+**Parts at no cost** counts the parts holding stock at $0 that should have a cost. The total is short
+by what they are worth. **Show only them**, or the **Only stock at no cost** filter, lists them; **At
+no cost** is the quantity. Give the pallets a cost by adjusting them out and in again with a **Cost
+per unit** ([Adjust stock](adjust-stock.md)). Trim, reused pallets and pallets collected at a
+delivery are $0 on purpose and are not counted.
+
 ## Material stock valuation
 
 Reports → Inventory reports → **Material stock valuation**. Board, rolls and bought-in material on hand at the end
@@ -42,6 +54,8 @@ any date, next to the parts below their minimum.
 
 ## Good to know
 
+- A report lists at most 5,000 parts. When there are more it says so, and **Total value** and
+  **Parts** still cover all of them. Narrow the filters to list the rest.
 - How RL values stock at month end is still an open question for the owner. Until it is
   decided, the valuations use the cost the system holds.
 - A job's finished stock goes in at its cost price, adjusted by what the board issued to it

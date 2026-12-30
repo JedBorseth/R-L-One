@@ -1,9 +1,10 @@
 import {
   AlreadyExists,
+  businessDate,
   type CurrentUser,
   InsufficientStock,
   InvalidState,
-  type IsoDate,
+  IsoDate,
   inchesText,
   isSharedStock,
   LocationStockLine,
@@ -42,6 +43,7 @@ import { OVERRUN_PALLET, PART_CATEGORY } from "./categories.ts";
 import { type PartRangeInput, partFigures, partRangeWhere } from "./figures.ts";
 import { rollNeeds } from "./rollDemand.ts";
 import { checkUnitChange } from "./unitChange.ts";
+import { palletsAsAt } from "./valuationSql.ts";
 
 export interface ListPartsInput {
   readonly kind?: StockPartKind;
@@ -114,6 +116,7 @@ export interface AdjustStockInput {
   readonly reference?: string;
   readonly worksOrderNo?: number;
   readonly confirmSharedStock?: boolean;
+  readonly movedOn?: IsoDate;
 }
 
 export interface AdjustPalletStockInput {
@@ -123,6 +126,7 @@ export interface AdjustPalletStockInput {
   readonly reasonCode?: string;
   readonly reasonText: string;
   readonly confirmSharedStock?: boolean;
+  readonly movedOn?: IsoDate;
 }
 
 export interface WarehouseUseInput {
@@ -130,6 +134,7 @@ export interface WarehouseUseInput {
   readonly quantity: number;
   readonly palletId?: number;
   readonly note?: string;
+  readonly movedOn?: IsoDate;
 }
 
 export interface TransferStockInput {
@@ -176,6 +181,7 @@ export interface ValuationInput {
   readonly asAt?: IsoDate;
   readonly kind?: StockPartKind;
   readonly partId?: number;
+  readonly noCostOnly?: boolean;
 }
 
 const pageOf = (input: { readonly limit?: number; readonly offset?: number }) => ({
@@ -200,9 +206,14 @@ const decodePartNoRows = Schema.decodeUnknownEffect(
 const decodeWorksOrders = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ woNo: Schema.Int, status: Schema.String })),
 );
-const decodeAsAt = Schema.decodeUnknownEffect(
+const decodeValuationHead = Schema.decodeUnknownEffect(
   Schema.Array(
-    Schema.Struct({ asAt: Schema.String, wipValue: Schema.Number, wipJobs: Schema.Int }),
+    Schema.Struct({
+      asAt: IsoDate,
+      noCostLines: Schema.Int,
+      wipValue: Schema.Number,
+      wipJobs: Schema.Int,
+    }),
   ),
 );
 
@@ -672,6 +683,12 @@ export class StockRepo extends Context.Service<
         return counts!;
       });
 
+      /** Stock already gone or found is dated today or earlier. */
+      const checkMovedOn = (day: IsoDate | undefined) =>
+        day !== undefined && day > businessDate()
+          ? Effect.fail(new ValidationFailed({ message: "The date can't be in the future" }))
+          : Effect.void;
+
       const adjustStock = Effect.fn("StockRepo.adjustStock")(
         function* (input: AdjustStockInput) {
           const reasonText = input.reasonText.trim();
@@ -686,6 +703,7 @@ export class StockRepo extends Context.Service<
             ["locationCode", "location", input.locationCode],
             ["palletTypeCode", "pallet_type", input.palletTypeCode],
           ]);
+          yield* checkMovedOn(input.movedOn);
           const part = yield* findPart(input.partId);
           yield* checkShared(part, input.confirmSharedStock);
           if (
@@ -700,6 +718,7 @@ export class StockRepo extends Context.Service<
             reference: "Adjustment",
             reasonCode: input.reasonCode ?? null,
             reasonText,
+            movedOn: input.movedOn,
           };
           if (input.palletId !== undefined) {
             const pallet = yield* ledger.lockPallet(input.palletId);
@@ -765,12 +784,14 @@ export class StockRepo extends Context.Service<
             ["locationCode", "location", add?.locationCode],
             ["palletTypeCode", "pallet_type", add?.palletTypeCode],
           ]);
+          yield* checkMovedOn(input.movedOn);
           const part = yield* findPart(input.partId);
           yield* checkShared(part, input.confirmSharedStock);
           const note = {
             reference: "Adjustment",
             reasonCode: input.reasonCode ?? null,
             reasonText,
+            movedOn: input.movedOn,
           };
           let changed = 0;
           // Lock in id order, so two adjustments of the same pallets cannot deadlock.
@@ -846,9 +867,11 @@ export class StockRepo extends Context.Service<
             return yield* new ValidationFailed({ message: "Enter a quantity of more than 0" });
           }
           const part = yield* findPart(input.partId);
+          yield* checkMovedOn(input.movedOn);
           const note = {
             reference: "Warehouse use",
             reasonText: input.note?.trim() ?? "",
+            movedOn: input.movedOn,
           };
           if (input.palletId !== undefined) {
             const pallet = yield* ledger.lockPallet(input.palletId);
@@ -1057,15 +1080,16 @@ export class StockRepo extends Context.Service<
           ...(input.partId ? [sql`sm.part_id = ${input.partId}`] : []),
           ...(input.palletId ? [sql`sm.pallet_id = ${input.palletId}`] : []),
           ...(input.type ? [sql`sm.type = ${input.type}`] : []),
-          ...(input.from ? [sql`sm.occurred_at >= ${input.from}::date`] : []),
-          ...(input.to ? [sql`sm.occurred_at < ${input.to}::date + 1`] : []),
+          ...(input.from ? [sql`sm.moved_on >= ${input.from}::date`] : []),
+          ...(input.to ? [sql`sm.moved_on <= ${input.to}::date`] : []),
         ];
         return yield* sql`
           SELECT sm.id, sm.part_id AS "partId", p.part_no AS "partNo", sm.pallet_id AS "palletId",
                  sm.type, sm.quantity_delta::float8 AS "quantityDelta",
                  sm.unit_cost::float8 AS "unitCost", sm.reference, sm.reason_code AS "reasonCode",
                  sm.reason_text AS "reasonText", sm.stock_after::float8 AS "stockAfter",
-                 sm.occurred_at AS "occurredAt", said_by(u.name, sm.via_ai) AS "createdByName"
+                 sm.moved_on::text AS "movedOn", sm.occurred_at AS "occurredAt",
+                 said_by(u.name, sm.via_ai) AS "createdByName"
           FROM stock_movements sm JOIN parts p ON p.id = sm.part_id
           LEFT JOIN auth_user u ON u.id = sm.created_by
           WHERE ${sql.and(where)}
@@ -1076,28 +1100,29 @@ export class StockRepo extends Context.Service<
       /** Stock on hand at the end of `asAt` (default today), from the ledger, in one statement. */
       const valuation = Effect.fn("StockRepo.valuation")(function* (input: ValuationInput) {
         const where = [
-          sql`sm.occurred_at < d.as_at + 1`,
           ...(input.kind ? [sql`p.kind = ${input.kind}`] : []),
           ...(input.partId ? [sql`p.id = ${input.partId}`] : []),
         ];
         const [row] = yield* sql`
-          WITH d AS (SELECT coalesce(${input.asAt ?? null}::date, current_date) AS as_at)
+          WITH d AS (SELECT coalesce(${input.asAt ?? null}::date, current_date) AS as_at),
+          l AS MATERIALIZED (
+            SELECT p.id AS "partId", p.part_no AS "partNo", p.kind, p.description,
+                   sum(pa.qty)::float8 AS quantity, round(sum(pa.val), 2)::float8 AS value,
+                   round(sum(pa.val) / sum(pa.qty), 6)::float8 AS "averageCost",
+                   sum(pa.no_cost_qty)::float8 AS "noCostQty",
+                   (SELECT coalesce(nullif(a.own_asset, ''), a.rule_asset)
+                    FROM part_accounts a WHERE a.part_id = p.id) AS "assetAccount"
+            FROM (${palletsAsAt(sql, sql`(SELECT as_at FROM d)`)}) pa
+            JOIN parts p ON p.id = pa.part_id
+            ${where.length > 0 ? sql`WHERE ${sql.and(where)}` : sql``}
+            GROUP BY p.id
+            HAVING sum(pa.qty) <> 0
+          )
           SELECT d.as_at::text AS "asAt",
-                 coalesce((SELECT json_agg(x ORDER BY x."partNo") FROM (
-                   SELECT g.*, coalesce(nullif(pa.own_asset, ''), pa.rule_asset) AS "assetAccount"
-                   FROM (
-                     SELECT p.id AS "partId", p.part_no AS "partNo", p.kind, p.description,
-                            sum(sm.quantity_delta)::float8 AS quantity,
-                            round(sum(sm.quantity_delta * sm.unit_cost)
-                                  / sum(sm.quantity_delta), 6)::float8 AS "averageCost",
-                            round(sum(sm.quantity_delta * sm.unit_cost), 2)::float8 AS value
-                     FROM stock_movements sm JOIN parts p ON p.id = sm.part_id
-                     WHERE ${sql.and(where)}
-                     GROUP BY p.id
-                     HAVING sum(sm.quantity_delta) <> 0
-                   ) g
-                   JOIN part_accounts pa ON pa.part_id = g."partId"
-                 ) x), '[]'::json) AS lines,
+                 (SELECT count(*) FROM l WHERE l."noCostQty" > 0)::int AS "noCostLines",
+                 coalesce((SELECT json_agg(l ORDER BY l."partNo") FROM l
+                           ${input.noCostOnly ? sql`WHERE l."noCostQty" > 0` : sql``}),
+                          '[]'::json) AS lines,
                  wip.value::float8 AS "wipValue", wip.jobs AS "wipJobs"
           FROM d
           -- Material on open jobs, less the share of the job made: what is made is finished stock.
@@ -1119,7 +1144,7 @@ export class StockRepo extends Context.Service<
             ) j
           ) wip
         `.pipe(Effect.orDie);
-        const [day] = yield* decodeAsAt([row]).pipe(Effect.orDie);
+        const [head] = yield* decodeValuationHead([row]).pipe(Effect.orDie);
         const lines = yield* decodeJsonValuationLines(row!.lines);
         const worthOf = (some: typeof lines) =>
           Math.round(some.reduce((sum, line) => sum + line.value, 0) * 100) / 100;
@@ -1127,14 +1152,15 @@ export class StockRepo extends Context.Service<
         for (const line of lines) {
           accounts.set(line.assetAccount, [...(accounts.get(line.assetAccount) ?? []), line]);
         }
-        const whole = input.kind === undefined && input.partId === undefined;
+        const whole = input.kind === undefined && input.partId === undefined && !input.noCostOnly;
         return new StockValuation({
-          asAt: day!.asAt as IsoDate,
+          asAt: head!.asAt,
+          noCostLines: head!.noCostLines,
           lines,
           totalValue: worthOf(lines),
           rawValue: worthOf(lines.filter((line) => line.kind !== "finished")),
           finishedValue: worthOf(lines.filter((line) => line.kind === "finished")),
-          workInProgress: whole ? { value: day!.wipValue, jobs: day!.wipJobs } : null,
+          workInProgress: whole ? { value: head!.wipValue, jobs: head!.wipJobs } : null,
           accounts: [...accounts]
             .sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true }))
             .map(([assetAccount, held]) => ({

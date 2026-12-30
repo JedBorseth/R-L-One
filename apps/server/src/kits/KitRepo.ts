@@ -1,5 +1,6 @@
 import {
   type AssembleKitsInput,
+  businessDate,
   type CurrentUser,
   InsufficientStock,
   InvalidState,
@@ -615,6 +616,7 @@ export class KitRepo extends Context.Service<
             });
           }
           const createdBy = yield* actorId;
+          const movedOn = input.assembledAt && businessDate(input.assembledAt);
 
           // Issue each component from the pallets held for the kit.
           const needs = yield* sql`
@@ -655,6 +657,7 @@ export class KitRepo extends Context.Service<
                 palletId: pallet.id,
                 quantity: take,
                 reference: `WO ${kit.woNo} kit assembly`,
+                movedOn,
               });
               yield* sql`
                 INSERT INTO material_issues ${sql.insert({
@@ -730,10 +733,11 @@ export class KitRepo extends Context.Service<
               palletTypeCode: pallet.palletTypeCode ?? null,
               sourceJobReceiptId: receipt!.id,
               reference,
+              movedOn,
             })),
           );
           // The empty pallets the kits went on come off stock (docs/empty-pallets.md).
-          yield* useEmptyPallets(sql, ledger, palletIds, reference);
+          yield* useEmptyPallets(sql, ledger, palletIds, { reference, movedOn });
           if (assembledQty + input.quantity < kit.quantity - EPSILON) {
             yield* sql`
               UPDATE works_orders SET status = 'in_progress'

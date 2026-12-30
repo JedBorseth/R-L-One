@@ -19,11 +19,12 @@ the BOL, not here ([record a return](record-a-customer-return.md)).
 
 Columns: Return, Returned on, Code, Customer, BOL, Items, Order / line, Quantity, Goods (Back to
 stock, Scrapped or both), Scrapped value (with `costs.view`), Reason, Ships again, Credit note
-(its number, or "None") and Credit status. A return of several lines lists its items and orders
+(its number, "To credit" while it waits, or "Not needed") and Credit status. A return of several lines lists its items and orders
 on one line; hover to see them all.
 
-Filters: **Customer**, **Credit note** (Credited or Not credited) and **From** / **To**.
-"Not credited" is accounts' to-do list.
+Filters: **Customer**, **Credit note** (Credited or To credit) and **From** / **To**.
+"To credit" is accounts' to-do list, also counted as **Returns to credit** under
+[Waiting on you](../general/waiting-on-you.md).
 
 ## One return
 
@@ -40,13 +41,15 @@ Buttons:
 - **Print returns note**: the returns note, with labels for restocked pallets.
 - **Credit the return**: raise or link the credit note ([credit a return](credit-a-return.md)).
   Needs `invoices.credit` (Accounts, Manager, Admin); gone once credited.
+- **No credit needed…**: say why the customer isn't credited; it leaves the list. **Needs a credit
+  after all** puts it back. Needs `invoices.credit`.
 - **Cancel return**: undo a return
   [recorded by mistake](record-a-customer-return.md#recorded-by-mistake). Needs `despatch.edit`.
 - **Raise complaint**: start a [complaint](../sales/complaints.md) with this return linked. Needs
   `orders.edit`.
 
 A cancelled return stays listed with **Return cancelled** under Goods. It counts for nothing and
-is left out of "Not credited".
+is left out of "To credit".
 
 ## Reasons
 

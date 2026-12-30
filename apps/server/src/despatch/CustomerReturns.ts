@@ -1,15 +1,17 @@
 import {
   businessDate,
   CUSTOMER_RETURN_REASON_LABELS,
-  type CurrentUser,
+  CurrentUser,
   CustomerReturn,
   CustomerReturnLine,
   CustomerReturnReason,
   InvalidState,
   type IsoDate,
   type ListCustomerReturnsPayload,
+  laterDate,
   NotFound,
   type RecordCustomerReturnPayload,
+  ReturnNoCredit,
   type UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -19,9 +21,14 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { InvoiceService } from "../invoicing/InvoiceService.ts";
+import { excerptOf, NotificationRepo } from "../notifications/NotificationRepo.ts";
+import { activeWith, canOpen, staffWhere } from "../notifications/recipients.ts";
 import { actorId } from "../shared/Actor.ts";
+import { withoutContacts } from "../shared/Contacts.ts";
 import { References } from "../shared/References.ts";
+import { findRecords } from "../shared/recordNames.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { RETURN_TO_CREDIT } from "./returnsToCredit.ts";
 
 export interface CreditCustomerReturnInput {
   readonly returnNo: number;
@@ -30,9 +37,10 @@ export interface CreditCustomerReturnInput {
   readonly creditRef?: string;
 }
 
-const HeadRow = CustomerReturn.mapFields(
-  ({ lines, totalQuantity, scrappedValue, ...rest }) => rest,
-);
+const HeadRow = CustomerReturn.mapFields(({ lines, totalQuantity, scrappedValue, ...rest }) => ({
+  ...rest,
+  noCredit: Schema.NullOr(Schema.toCodecJson(ReturnNoCredit)),
+}));
 const LineRow = Schema.Struct({ ...CustomerReturnLine.fields, returnId: Schema.Int });
 const decodeHeads = Schema.decodeUnknownEffect(Schema.Array(HeadRow));
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
@@ -135,6 +143,11 @@ export class CustomerReturns extends Context.Service<
       returnNo: number,
       creditNoteNo: number | null,
     ) => Effect.Effect<CustomerReturn, NotFound | InvalidState | ValidationFailed>;
+    /** It needs no credit, and why; null puts it back on the list of returns to credit. */
+    readonly setNoCredit: (
+      returnNo: number,
+      reason: string | null,
+    ) => Effect.Effect<CustomerReturn, NotFound | InvalidState | ValidationFailed, CurrentUser>;
     readonly cancel: (
       returnNo: number,
       reason: string,
@@ -148,6 +161,47 @@ export class CustomerReturns extends Context.Service<
       const ledger = yield* StockLedger;
       const references = yield* References;
       const invoices = yield* InvoiceService;
+      const notifications = yield* NotificationRepo;
+
+      /**
+       * Tells accounts a return waits for its credit note (docs/notifications.md): whoever holds
+       * the Accounts role, or with nobody in it, everyone who may raise credit notes.
+       */
+      const tellAccounts = Effect.fn("CustomerReturns.tellAccounts")(function* (
+        ret: CustomerReturn,
+      ) {
+        const user = yield* CurrentUser;
+        const key = String(ret.returnNo);
+        const record = (yield* findRecords(sql, "customerReturn", [key]).pipe(Effect.orDie)).get(
+          key,
+        );
+        if (record === undefined) return;
+        const may = (yield* staffWhere(sql, sql.literal(activeWith("invoices.credit")))).filter(
+          (person) => canOpen("customerReturn", person),
+        );
+        const accounts = may.filter((person) => person.roles.includes("accounts"));
+        const items = ret.lines.map((l) => `${l.quantity} of ${l.partNo}`).join(", ");
+        yield* notifications.notify(
+          (accounts.length > 0 ? accounts : may)
+            .filter((person) => person.id !== user.id)
+            .map((person) => ({
+              kind: "problem" as const,
+              userId: person.id,
+              actorId: user.id,
+              actorName: user.name || user.email,
+              recordKind: "customerReturn" as const,
+              recordKey: key,
+              recordLabel: record.label,
+              path: record.path,
+              commentId: null,
+              excerpt: excerptOf(
+                `Goods returned, not credited yet: ${items}${
+                  ret.notes === "" ? "" : ` (${withoutContacts(ret.notes)})`
+                }`,
+              ),
+            })),
+        );
+      });
 
       const selectHeads = sql`
         SELECT r.id AS "returnNo", r.despatch_no AS "despatchNo", i.invoice_no AS "invoiceNo",
@@ -155,6 +209,10 @@ export class CustomerReturns extends Context.Service<
                c.name AS "customerName", r.returned_on::text AS "returnedOn", r.reason, r.notes,
                r.location_code AS "locationCode", r.reopen_lines AS "reopenLines",
                cn.invoice_no AS "creditNoteNo", cn.status AS "creditNoteStatus",
+               CASE WHEN r.no_credit_at IS NOT NULL THEN json_build_object(
+                 'reason', r.no_credit_reason, 'at', r.no_credit_at,
+                 'by', (SELECT u.name FROM auth_user u WHERE u.id = r.no_credit_by)) END
+                 AS "noCredit",
                r.cancelled_at AS "cancelledAt",
                (SELECT u.name FROM auth_user u WHERE u.id = r.cancelled_by) AS "cancelledByName",
                r.cancel_reason AS "cancelReason", r.created_at AS "createdAt",
@@ -213,11 +271,10 @@ export class CustomerReturns extends Context.Service<
               ]
             : []),
           ...(input.creditNoteNo ? [sql`cn.invoice_no = ${input.creditNoteNo}`] : []),
-          // "Not credited" is work left to do: a cancelled return needs no credit.
           ...(input.credited === true
             ? [sql`cn.id IS NOT NULL AND cn.status <> 'void'`]
             : input.credited === false
-              ? [sql`(cn.id IS NULL OR cn.status = 'void') AND r.cancelled_at IS NULL`]
+              ? [sql.literal(RETURN_TO_CREDIT("r"))]
               : []),
           ...(input.returnedFrom ? [sql`r.returned_on >= ${input.returnedFrom}::date`] : []),
           ...(input.returnedTo ? [sql`r.returned_on <= ${input.returnedTo}::date`] : []),
@@ -360,6 +417,10 @@ export class CustomerReturns extends Context.Service<
                     locationCode: locationCode ?? "WHSE",
                     reference,
                     reasonText: CUSTOMER_RETURN_REASON_LABELS[input.reason],
+                    movedOn: laterDate(
+                      input.returnedOn ?? businessDate(),
+                      despatch.despatchDate as IsoDate,
+                    ),
                   })
                 : null;
             yield* sql`
@@ -402,7 +463,9 @@ export class CustomerReturns extends Context.Service<
                             WHERE sol.order_no = so.order_no AND sol.status = 'open')
             `.pipe(Effect.orDie);
           }
-          return yield* get(returnNo).pipe(Effect.orDie);
+          const recorded = yield* get(returnNo).pipe(Effect.orDie);
+          yield* tellAccounts(recorded);
+          return recorded;
         },
         sql.withTransaction,
         Effect.catchTag("SqlError", Effect.die),
@@ -484,7 +547,8 @@ export class CustomerReturns extends Context.Service<
             .pipe(Effect.catchTag("UnknownReference", Effect.die));
           yield* sql`
             UPDATE customer_returns
-            SET credit_note_id = (SELECT id FROM invoices WHERE invoice_no = ${note.invoiceNo})
+            SET credit_note_id = (SELECT id FROM invoices WHERE invoice_no = ${note.invoiceNo}),
+                no_credit_at = NULL, no_credit_by = NULL, no_credit_reason = ''
             WHERE id = ${ret.id}
           `.pipe(Effect.orDie);
           return yield* get(ret.id).pipe(Effect.orDie);
@@ -529,9 +593,47 @@ export class CustomerReturns extends Context.Service<
             creditId = note.id;
           }
           yield* sql`
-            UPDATE customer_returns SET credit_note_id = ${creditId} WHERE id = ${ret.id}
+            UPDATE customer_returns
+            SET credit_note_id = ${creditId}
+                ${
+                  creditId === null
+                    ? sql``
+                    : sql`, no_credit_at = NULL, no_credit_by = NULL, no_credit_reason = ''`
+                }
+            WHERE id = ${ret.id}
           `.pipe(Effect.orDie);
           return yield* get(ret.id).pipe(Effect.orDie);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      const setNoCredit = Effect.fn("CustomerReturns.setNoCredit")(
+        function* (returnNo: number, reason: string | null) {
+          const refuse = (message: string) =>
+            Effect.fail(
+              new InvalidState({ entity: "CustomerReturn", key: String(returnNo), message }),
+            );
+          const ret = yield* lockReturn(returnNo);
+          const why = reason?.trim() ?? "";
+          if (reason !== null) {
+            if (why === "") {
+              return yield* new ValidationFailed({ message: "Say why it needs no credit" });
+            }
+            if (ret.cancelled) return yield* refuse(`Return ${returnNo} is cancelled`);
+            if (ret.creditNoteNo !== null && ret.creditNoteStatus !== "void") {
+              return yield* refuse(
+                `Return ${returnNo} is already credited by credit note ${ret.creditNoteNo}`,
+              );
+            }
+          }
+          yield* sql`
+            UPDATE customer_returns
+            SET no_credit_reason = ${why}, no_credit_by = ${reason === null ? null : yield* actorId},
+                no_credit_at = ${reason === null ? null : sql`now()`}
+            WHERE id = ${returnNo}
+          `.pipe(Effect.orDie);
+          return yield* get(returnNo).pipe(Effect.orDie);
         },
         sql.withTransaction,
         Effect.catchTag("SqlError", Effect.die),
@@ -649,7 +751,7 @@ export class CustomerReturns extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return CustomerReturns.of({ record, list, get, credit, linkCredit, cancel });
+      return CustomerReturns.of({ record, list, get, credit, linkCredit, setNoCredit, cancel });
     }),
-  );
+  ).pipe(Layer.provide(NotificationRepo.layer));
 }

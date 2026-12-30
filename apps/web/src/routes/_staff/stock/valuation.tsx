@@ -8,21 +8,23 @@ import {
 import { stockPartKinds } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { type Column, DataTable } from "@/components/data-table";
-import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
+import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { PartLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { ValuationNotes } from "@/components/report/valuation-notes";
 import { isBelowMinimum } from "@/components/stock/below-minimum";
 import { PartNo } from "@/components/stock/part-no";
 import { useAccess } from "@/lib/access";
 import { date, formatInteger, label, money, price, qty, todayIso } from "@/lib/format";
-import { literal, searchParams, string } from "@/lib/search-params";
+import { boolean, literal, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
 
 const valuationSearch = searchParams({
   asAt: string,
   kind: literal(stockPartKinds),
+  noCost: boolean,
 });
 
 export const Route = createFileRoute("/_staff/stock/valuation")({
@@ -59,6 +61,13 @@ const valuationColumns: ReadonlyArray<Column<StockValuationLine>> = [
     numeric: true,
     sort: (l) => l.averageCost,
     priority: 1,
+  },
+  {
+    header: "At no cost",
+    cell: (l) => (l.noCostQty > 0 ? qty(l.noCostQty) : "—"),
+    numeric: true,
+    sort: (l) => l.noCostQty,
+    priority: 2,
   },
   { header: "Value", cell: (l) => money(l.value), numeric: true, sort: (l) => l.value },
   {
@@ -148,7 +157,11 @@ function ValuationPage() {
 
   const asAt = (search.asAt ?? todayIso()) as IsoDate;
   const kind = search.kind ? { kind: search.kind } : {};
-  const valuationAtom = RlOneClient.query("stockValuation", { asAt, ...kind });
+  const valuationAtom = RlOneClient.query("stockValuation", {
+    asAt,
+    ...kind,
+    ...(search.noCost ? { noCostOnly: true } : {}),
+  });
   const minimumAtom = RlOneClient.query("minimumStockList", kind);
 
   return (
@@ -170,6 +183,13 @@ function ValuationPage() {
           options={StockPartKind.literals}
           onChange={(value) => setSearch({ kind: value })}
         />
+        {showValuation && (
+          <CheckboxFilter
+            label="Only stock at no cost"
+            checked={search.noCost ?? false}
+            onChange={(checked) => setSearch({ noCost: checked || undefined })}
+          />
+        )}
       </FilterBar>
       {showValuation && (
         <Section title={`Stock valuation as at ${date(asAt)}`}>
@@ -182,16 +202,23 @@ function ValuationPage() {
                   </span>
                   <span className="text-muted-foreground">
                     {" "}
-                    across {valuation.lines.length} parts
+                    across {qty(valuation.lines.length)} parts
                   </span>
                 </p>
-                <InventoryFigures valuation={valuation} />
+                <ValuationNotes
+                  valuation={valuation}
+                  noCostOnly={search.noCost ?? false}
+                  onNoCostOnly={(only) => setSearch({ noCost: only || undefined })}
+                />
+                {!search.noCost && <InventoryFigures valuation={valuation} />}
                 <DataTable
                   rows={valuation.lines}
                   exportAs="stock-valuation"
                   columns={valuationColumns}
                   rowKey={(l) => l.partId}
-                  empty="No stock held at that date."
+                  empty={
+                    search.noCost ? "No stock held at no cost." : "No stock held at that date."
+                  }
                 />
               </div>
             )}

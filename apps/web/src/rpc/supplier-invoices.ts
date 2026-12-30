@@ -33,16 +33,24 @@ export const supplierReturnsAtom = (filter: {
 export const returnToSupplierAtom = RlOneClient.mutation("returnToSupplier");
 export const cancelSupplierReturnAtom = RlOneClient.mutation("cancelSupplierReturn");
 
-export const unallocatedReceiptsAtom = (filter: {
+/** One supplier's receipts a supplier invoice can be matched to. */
+export const unallocatedReceiptsAtom = (filter: { readonly supplierCode: string }) =>
+  RlOneClient.query(
+    "listUnallocatedReceipts",
+    { supplierCode: filter.supplierCode, limit: 5000 },
+    { reactivityKeys: [purchasingKey] },
+  );
+
+/** Goods received and not invoiced as at a day, with totals that cover every line. */
+export const receivedNotInvoicedAtom = (filter: {
   readonly supplierCode?: string | undefined;
   readonly asOf?: IsoDate | undefined;
 }) =>
   RlOneClient.query(
-    "listUnallocatedReceipts",
+    "receivedNotInvoiced",
     {
       ...(filter.supplierCode ? { supplierCode: filter.supplierCode } : {}),
       ...(filter.asOf ? { asOf: filter.asOf } : {}),
-      limit: 5000,
     },
     { reactivityKeys: [purchasingKey] },
   );

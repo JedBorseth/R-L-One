@@ -1,6 +1,7 @@
 import {
   type CurrentUser,
   InvalidState,
+  IsoDate,
   NotFound,
   PartStocktake,
   Stocktake,
@@ -103,6 +104,7 @@ const decodePostLines = Schema.decodeUnknownEffect(
       unitCost: Schema.Number,
       sheetCost: Schema.Number,
       counted: Schema.NullOr(Schema.Number),
+      countedOn: IsoDate,
     }),
   ),
 );
@@ -655,7 +657,14 @@ export class StocktakeRepo extends Context.Service<
                    ${stockNow}::float8 AS "currentQty", l.unit_cost::float8 AS "unitCost",
                    p.sheet_cost::float8 AS "sheetCost",
                    (SELECT sum(quantity) FROM stocktake_counts WHERE line_id = l.id)::float8
-                     AS counted
+                     AS counted,
+                   -- The adjustment is dated the day the line was counted; a line not counted,
+                   -- the last day of the count.
+                   coalesce(
+                     (SELECT max(counted_at) FROM stocktake_counts WHERE line_id = l.id),
+                     (SELECT max(sc.counted_at) FROM stocktake_counts sc
+                      JOIN stocktake_lines sl ON sl.id = sc.line_id WHERE sl.stocktake_id = ${id}),
+                     now())::date::text AS "countedOn"
             FROM stocktake_lines l JOIN parts p ON p.id = l.part_id
             WHERE l.stocktake_id = ${id}
             ORDER BY l.id
@@ -687,6 +696,7 @@ export class StocktakeRepo extends Context.Service<
             const counted = line.counted ?? 0;
             const delta = round2(counted - line.currentQty);
             const note = {
+              movedOn: line.countedOn,
               reference: `Stocktake ${id}`,
               reasonText:
                 line.currentQty === line.bookQty

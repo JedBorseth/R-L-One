@@ -95,6 +95,7 @@ Invoicing and finance:
 - [Accounting periods](accounting-periods.md) and [close a period](close-a-period.md).
 - [Sales tax](sales-tax.md): GST and PST for a filing period, charged and paid.
 - [Invoice export](invoice-export.md), with control totals to check against QuickBooks, and [credit overrides](credit-overrides.md).
+- [Customer pallets](customer-pallets.md): empty pallets collected, to credit.
 - [Connect QuickBooks](quickbooks.md): the link to QuickBooks Online.
 
 Setup and reports:
@@ -131,7 +132,8 @@ Setup and reports:
 - **Driver mode**: the phone screen drivers use for their day.
 - **Proof of delivery (POD)**: the signed receipt or scan kept on the BOL.
 - **Outcome**: All good, Short, Damaged, Refused or Not delivered.
-- **Delivery problem**: a delivery that went wrong with no return, credit note or reason yet.
+- **Delivery problem**: a delivery that went wrong, not credited yet and with no reason why not.
+- **Return to credit**: goods back from a customer with no credit note yet, and no reason why not.
 - **Customer return**: goods sent back against a BOL, restocked or scrapped.
 - **Invoice statuses**: **To issue** (pending, still correctable), **Issued** (sent to the
   customer, waiting for QuickBooks), **Posted** (keyed into QuickBooks), **Void**.

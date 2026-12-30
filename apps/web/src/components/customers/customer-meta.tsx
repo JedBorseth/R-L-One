@@ -1,5 +1,6 @@
 import type {
   CreditStatus,
+  Customer,
   CustomerAccountType,
   OnboardingCheck,
   PipelineStage,
@@ -28,6 +29,22 @@ export const creditStatusMeta: Record<
   new_or_closed: { label: "New / closed", tone: "neutral", hint: "No credit account open" },
   on_stop: { label: "On stop", tone: "critical", hint: "Orders and shipping are refused" },
 };
+
+/** "its first 2 orders", or "every order". */
+const prepaidOrders = (n: number | null) =>
+  n === null ? "every order" : n === 1 ? "its first order" : `its first ${n} orders`;
+
+/** What an account's credit status means for it: which orders a pro forma account pays for first. */
+export const creditStatusHint = (
+  customer: Pick<Customer, "creditStatus" | "prepayOrders" | "prepaysNextOrder">,
+) =>
+  customer.creditStatus !== "pro_forma"
+    ? creditStatusMeta[customer.creditStatus].hint
+    : `Pays for ${prepaidOrders(customer.prepayOrders)} before shipping: ${
+        customer.prepaysNextOrder
+          ? "the next order can't ship until its payment is recorded"
+          : "it has placed them, so new orders ship on account"
+      }`;
 
 export const creditStatuses = Object.keys(creditStatusMeta) as ReadonlyArray<CreditStatus>;
 

@@ -4,6 +4,7 @@ import {
   type BookProductionInput,
   type BookProductionToStockInput,
   type BookToStockInput,
+  businessDate,
   type CorrectBookingInput,
   type CurrentUser,
   InsufficientStock,
@@ -839,6 +840,7 @@ export class BookingService extends Context.Service<
               palletId: take.palletId,
               quantity: take.quantity,
               reference: `WO ${job.woNo} material issue`,
+              movedOn: input.issuedAt && businessDate(input.issuedAt),
             });
             const first = n === 0;
             const inserted = yield* sql`
@@ -1073,6 +1075,7 @@ export class BookingService extends Context.Service<
           `.pipe(Effect.flatMap(decodeIds));
           const receiptId = inserted[0]!.id;
           const reference = receiptReference(job.woNo, receiptId);
+          const movedOn = input.receivedAt && businessDate(input.receivedAt);
           const palletIds = yield* ledger.receiveMany(
             pallets.map((pallet) => ({
               type: "production_receipt" as const,
@@ -1086,10 +1089,11 @@ export class BookingService extends Context.Service<
               warehouseCode: input.warehouseCode ?? null,
               sourceJobReceiptId: receiptId,
               reference,
+              movedOn,
             })),
           );
           // The empty pallets the goods went on come off stock (docs/empty-pallets.md).
-          yield* useEmptyPallets(sql, ledger, palletIds, reference);
+          yield* useEmptyPallets(sql, ledger, palletIds, { reference, movedOn });
           yield* markStarted(job.woNo);
           return receiptId;
         }).pipe(

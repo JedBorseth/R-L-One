@@ -25,8 +25,8 @@ The BOL's page → **Record return**. Needs `despatch.edit`.
    location; Warehouse by default).
 5. Add **Notes** ("Crushed on the truck, 2 pallets").
 6. Tick **Ship them again** if the customer still wants the goods: the order lines reopen for
-   what came back so it can be shipped again. Leave it unticked if the customer is just
-   credited.
+   what came back so it can be shipped again. The new BOL bills them again, so the customer is
+   credited for these either way.
 7. Click **Record return**. RL One says "Return … recorded".
 8. Open the return and **Print returns note** for the warehouse; it prints labels for the
    restocked pallets.
@@ -36,7 +36,9 @@ The BOL's page → **Record return**. Needs `despatch.edit`.
 - Back to stock: a new pallet per line, free of any job, at what the shipped pallets cost.
 - Scrapped: no stock; recorded as a loss at that cost (Scrapped value).
 - The BOL can no longer be cancelled, unless the return is.
-- Nothing is credited yet: accounts [credit the return](credit-a-return.md).
+- Nothing is credited yet. Accounts gets a notification, and the return waits under **Returns to
+  credit** until they [credit it](credit-a-return.md) or say it needs none. The BOL's delivery problem,
+  if it has one, stays open until then.
 
 ## Recorded by mistake
 

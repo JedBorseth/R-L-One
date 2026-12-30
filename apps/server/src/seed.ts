@@ -33,6 +33,7 @@ import { DespatchHandlers } from "./despatch/handlers.ts";
 import { CustomerReturnHandlers } from "./despatch/returnHandlers.ts";
 import { EstimatingHandlers } from "./estimating/handlers.ts";
 import { FinanceHandlers } from "./finance/handlers.ts";
+import { PalletBalanceHandlers } from "./finance/palletHandlers.ts";
 import { FloorProblemHandlers } from "./floor/floorProblemHandlers.ts";
 import { FloorHandlers } from "./floor/handlers.ts";
 import { SheetRequestHandlers } from "./floor/sheetRequestHandlers.ts";
@@ -139,6 +140,7 @@ const SeedHandlers = Layer.mergeAll(
   RollStockHandlers,
   InkHandlers,
   EmptyPalletHandlers,
+  PalletBalanceHandlers,
   StocktakeHandlers,
   StockReportHandlers,
   DespatchHandlers,

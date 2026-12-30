@@ -1,6 +1,6 @@
 import type { FinishedValuationLine, IsoDate } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
-import { DateFilter, FilterBar } from "@/components/filters";
+import { CheckboxFilter, DateFilter, FilterBar } from "@/components/filters";
 import { CustomerLink, PartLink, SpecLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
 import {
@@ -18,9 +18,10 @@ import {
   StockReportPage,
   StockReportResult,
 } from "@/components/report/stock-report";
+import { cutText, ValuationNotes } from "@/components/report/valuation-notes";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { date, money, qty, todayIso } from "@/lib/format";
-import { searchParams, string } from "@/lib/search-params";
+import { boolean, searchParams, string } from "@/lib/search-params";
 import { stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
 
@@ -31,6 +32,7 @@ const reportSearch = searchParams({
   from: string,
   to: string,
   style: string,
+  noCost: boolean,
 });
 
 export const Route = createFileRoute("/_staff/reports/finished-stock-valuation")({
@@ -58,6 +60,7 @@ const columns: ReadonlyArray<StockReportColumn<FinishedValuationLine>> = [
   { header: "Description", value: (l) => l.description, className: "max-w-xs truncate" },
   { header: "Quantity", value: (l) => l.quantity, format: "qty" },
   { header: "Average cost", value: (l) => l.averageCost, format: "price" },
+  { header: "At no cost", value: (l) => l.noCostQty || null, format: "qty" },
   { header: "Value", value: (l) => l.value, format: "money" },
   { header: "Last movement", value: (l) => l.lastMovementOn, format: "date" },
 ];
@@ -77,6 +80,7 @@ function FinishedValuationPage() {
       ...(customerCode ? { customerCode } : {}),
       ...(search.location ? { locationCode: search.location } : {}),
       ...partRangePayload(search),
+      ...(search.noCost ? { noCostOnly: true } : {}),
     },
     { reactivityKeys: [stockKey] },
   );
@@ -99,6 +103,11 @@ function FinishedValuationPage() {
           />
           <PartRangeFilter value={search} onChange={setSearch} />
           <StyleFilter value={search.style} onChange={(style) => setSearch({ style })} />
+          <CheckboxFilter
+            label="Only stock at no cost"
+            checked={search.noCost ?? false}
+            onChange={(checked) => setSearch({ noCost: checked || undefined })}
+          />
         </FilterBar>
       }
     >
@@ -114,17 +123,29 @@ function FinishedValuationPage() {
               ...(customerCode ? [`Customer ${customerCode}`] : []),
               ...(search.location ? [`Location ${search.location}`] : []),
               ...partRangeCriteria(search),
+              ...(search.noCost ? ["Only stock at no cost"] : []),
+              ...[cutText(valuation.lines.length, valuation.lineCount, "parts") ?? []].flat(),
             ]}
             summary={
               <div className="space-y-2">
                 <div className="flex flex-wrap gap-8">
                   <ReportFigure label="Total value" value={money(valuation.totalValue)} />
-                  <ReportFigure label="Parts" value={qty(valuation.lines.length)} />
+                  <ReportFigure label="Parts" value={qty(valuation.lineCount)} />
+                  <ReportFigure label="Parts at no cost" value={qty(valuation.noCostLines)} />
                 </div>
+                <ValuationNotes
+                  valuation={valuation}
+                  noCostOnly={search.noCost ?? false}
+                  onNoCostOnly={(only) => setSearch({ noCost: only || undefined })}
+                />
                 <p className="text-muted-foreground text-xs">{valuation.basis}</p>
               </div>
             }
-            empty="No finished stock held at that date."
+            empty={
+              search.noCost
+                ? "No finished stock held at no cost."
+                : "No finished stock held at that date."
+            }
           />
         )}
       </QueryView>

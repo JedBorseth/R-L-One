@@ -28,10 +28,12 @@ import {
   OrderLineItemChanged,
   OrderLineItemChangePreview,
   OrderLinePriceChange,
+  OrderPrepayment,
   OrderWithPo,
   OutdatedOrderLine,
   type PageSalesOrdersInput,
   type PreviewOrderLineItemChangeInput,
+  type RecordOrderPaymentPayload,
   type RollBackOrderLinePricesInput,
   roundLinePrice,
   SalesOrder,
@@ -91,6 +93,7 @@ import { cancelBoughtInLines, linkedPurchaseLines } from "./linkedPurchases.ts";
 import { OrderLineAmendments, repriceNote } from "./OrderLineAmendments.ts";
 import { type LinePricing, OrderPricing } from "./OrderPricing.ts";
 import { ORDER_QUOTES } from "./orderQuotes.ts";
+import { PREPAYMENT_DUE, PREPAYMENT_JSON } from "./prepayment.ts";
 import { asPieceUnit, typedLinePrice } from "./priceUnits.ts";
 
 /**
@@ -197,6 +200,9 @@ const decodeOpenFlag = Schema.decodeUnknownEffect(
 );
 const decodeOrder = Schema.decodeUnknownEffect(SalesOrder);
 const decodeJsonLines = decodeJsonRows(SalesOrderLine);
+const decodeJsonPrepayment = Schema.decodeUnknownEffect(
+  Schema.NullOr(Schema.toCodecJson(OrderPrepayment)),
+);
 const decodeJsonCharges = decodeJsonRows(SalesOrderCharge);
 const decodeJsonAmendments = decodeJsonRows(SalesOrderLineAmendment);
 const decodeJsonPriceChanges = decodeJsonRows(OrderLinePriceChange);
@@ -631,6 +637,13 @@ export class SalesOrderRepo extends Context.Service<
     /** The customer's other orders with the same PO, newest first. */
     readonly withPo: (input: ListOrdersWithPoInput) => Effect.Effect<ReadonlyArray<OrderWithPo>>;
     /** Sets or, with null, clears the order's price-dispute hold. */
+    readonly recordPayment: (
+      input: RecordOrderPaymentPayload,
+    ) => Effect.Effect<SalesOrder, NotFound | InvalidState | ValidationFailed, CurrentUser>;
+    readonly removePayment: (
+      paymentId: number,
+      reason: string,
+    ) => Effect.Effect<SalesOrder, NotFound, CurrentUser>;
     readonly setPriceHold: (
       orderNo: number,
       reason: string | null,
@@ -724,7 +737,8 @@ export class SalesOrderRepo extends Context.Service<
                  ${sql.literal(PENDING_INVOICES)} AS "pendingInvoiceNos",
                  h.price_hold_reason AS "holdReason", h.price_hold_at AS "heldAt",
                  (SELECT coalesce(nullif(hu.name, ''), hu.email) FROM auth_user hu
-                  WHERE hu.id = h.price_hold_by) AS "heldBy"
+                  WHERE hu.id = h.price_hold_by) AS "heldBy",
+                 ${sql.literal(PREPAYMENT_JSON("h"))} AS prepayment
           FROM sales_orders h JOIN customers c ON c.code = h.customer_code
           LEFT JOIN auth_user u ON u.id = h.ack_sent_by
           LEFT JOIN contacts ct ON ct.id = h.contact_id
@@ -741,6 +755,7 @@ export class SalesOrderRepo extends Context.Service<
           charges,
           amendments: lineAmendments,
           priceChanges,
+          prepayment: yield* decodeJsonPrepayment(row.prepayment).pipe(Effect.orDie),
           priceHold:
             row.heldAt === null
               ? null
@@ -784,7 +799,8 @@ export class SalesOrderRepo extends Context.Service<
                  t.outstanding_value AS "outstandingValue", t.next_due_on AS "nextDueOn",
                  so.created_at AS "createdAt", so.acknowledgement, so.rep_code AS "repCode",
                  t.typed_price_lines AS "typedPriceLines",
-                 so.price_hold_at IS NOT NULL AS "priceHeld", t.cross_border AS "crossBorder",
+                 so.price_hold_at IS NOT NULL AS "priceHeld",
+                 ${sql.literal(PREPAYMENT_DUE("so"))} AS "prepaymentDue", t.cross_border AS "crossBorder",
                  CASE WHEN so.status = 'open' THEN ${sql.literal(ORDER_STAGE("so.order_no"))} END
                    AS stage
           FROM (
@@ -866,6 +882,7 @@ export class SalesOrderRepo extends Context.Service<
                                WHERE l.order_no = so.order_no
                                  AND ${sql.literal(TYPED_PRICE("l"))})`,
             held: sql`so.price_hold_at IS NOT NULL`,
+            unpaid: sql.literal(PREPAYMENT_DUE("so")),
           };
           where.push(sql`(${sql.or(input.priceFlags.map((flag) => flags[flag]))})`);
         }
@@ -2159,6 +2176,49 @@ export class SalesOrderRepo extends Context.Service<
         `.pipe(Effect.flatMap(decodeOrdersWithPo), Effect.orDie);
       });
 
+      const recordPayment = Effect.fn("SalesOrderRepo.recordPayment")(
+        function* (input: RecordOrderPaymentPayload) {
+          const note = input.note?.trim() ?? "";
+          if (input.receivedOn > businessDate()) {
+            return yield* new ValidationFailed({
+              message: "The payment date can't be in the future",
+            });
+          }
+          if (input.amount === 0 && note === "") {
+            return yield* new ValidationFailed({
+              message: "Enter what was paid, or say why the order ships without a payment",
+            });
+          }
+          const order = yield* lockOrder(input.orderNo);
+          if (order.status === "cancelled") yield* requireOpenOrder(order);
+          yield* sql`
+            INSERT INTO order_payments (order_no, received_on, amount, reference, note, created_by)
+            VALUES (${input.orderNo}, ${input.receivedOn}::date, ${input.amount},
+                    ${input.reference?.trim() ?? ""}, ${note}, ${yield* actorId})
+          `;
+          return yield* Effect.orDie(get(input.orderNo));
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      const removePayment = Effect.fn("SalesOrderRepo.removePayment")(
+        function* (paymentId: number, reason: string) {
+          const [removed] = yield* sql<{ orderNo: number }>`
+            UPDATE order_payments
+            SET removed_at = now(), removed_by = ${yield* actorId}, removed_reason = ${reason}
+            WHERE id = ${paymentId} AND removed_at IS NULL
+            RETURNING order_no AS "orderNo"
+          `;
+          if (!removed) {
+            return yield* new NotFound({ entity: "OrderPayment", key: String(paymentId) });
+          }
+          return yield* Effect.orDie(get(removed.orderNo));
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
       const setPriceHold = Effect.fn("SalesOrderRepo.setPriceHold")(function* (
         orderNo: number,
         reason: string | null,
@@ -2909,6 +2969,8 @@ export class SalesOrderRepo extends Context.Service<
         cancelOrder,
         changeCustomer,
         withPo,
+        recordPayment,
+        removePayment,
         setPriceHold,
         changeItem,
         previewItemChange,

@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 import { Authentication } from "./Auth.ts";
 import { ValidationFailed } from "./Common.ts";
+import { PrepayOrders } from "./Customer.ts";
 
 /**
  * RL Packaging's own details, printed on invoices, credit notes and despatch notes: one
@@ -65,6 +66,11 @@ export const CompanySettings = Schema.Struct({
    * (`DEFAULT_INK_COUNT_DAYS`, 30, unless changed).
    */
   inkCountDays: Schema.Int,
+  /**
+   * How many of its first orders a customer pays for before they ship once it is put on pro forma,
+   * unless it is given its own number (`Customer.prepayOrders`). 2 unless changed.
+   */
+  prepayOrdersDefault: PrepayOrders,
   updatedAt: Schema.Date,
 });
 export type CompanySettings = typeof CompanySettings.Type;
@@ -81,6 +87,7 @@ export const UpdateCompanySettingsPayload = Schema.Struct({
   stockBoardOveragePct: BoardOveragePct,
   yieldTolerancePct: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 50 })),
   inkCountDays: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 365 })),
+  prepayOrdersDefault: PrepayOrders,
 }).mapFields(Struct.map(Schema.optionalKey));
 export type UpdateCompanySettingsPayload = typeof UpdateCompanySettingsPayload.Type;
 

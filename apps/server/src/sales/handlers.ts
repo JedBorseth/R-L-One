@@ -153,6 +153,9 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
       cancelSalesOrder: (input) => orders.cancelOrder(input).pipe(visible(redactOrder)),
       changeOrderCustomer: (input) => orders.changeCustomer(input).pipe(visible(redactOrder)),
       listOrdersWithPo: (input) => orders.withPo(input),
+      recordOrderPayment: (input) => orders.recordPayment(input).pipe(visible(redactOrder)),
+      removeOrderPayment: ({ paymentId, reason }) =>
+        orders.removePayment(paymentId, reason).pipe(visible(redactOrder)),
       setOrderPriceHold: ({ orderNo, reason }) =>
         orders.setPriceHold(orderNo, reason).pipe(visible(redactOrder)),
       /** Using the new item's price takes `prices.edit`; without it the price is asked for. */

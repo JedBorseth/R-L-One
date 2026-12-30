@@ -92,6 +92,7 @@ export const salesOrderCsvColumns: ReadonlyArray<CsvColumn<SalesOrderSummary>> =
   { header: "Acknowledgement", value: (o) => words(o.acknowledgement) },
   { header: "Typed prices", value: (o) => o.typedPriceLines },
   { header: "Price hold", value: (o) => (o.priceHeld ? "Yes" : "") },
+  { header: "Waiting for payment", value: (o) => (o.prepaymentDue ? "Yes" : "") },
   { header: "Entered", value: (o) => businessDate(o.createdAt) },
 ];
 

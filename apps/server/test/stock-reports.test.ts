@@ -314,7 +314,8 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, ProductionHan
           reference: "ZZ",
         });
         yield* sql`
-          UPDATE stock_movements SET occurred_at = now() - interval '10 days'
+          UPDATE stock_movements
+          SET occurred_at = now() - interval '10 days', moved_on = current_date - 10
           WHERE pallet_id = ${palletId}
         `.pipe(Effect.orDie);
         const [day] = yield* sql<{ asAt: IsoDate }>`

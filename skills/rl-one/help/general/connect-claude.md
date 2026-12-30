@@ -147,6 +147,8 @@ Whatever your role, do these in RL One yourself:
 - Deleting anything, and merging customers.
 - Approvals: quotes, deliver-to prices, price changes, letting an order through for a customer on
   stop.
+- Recording a payment that lets an order ship, and saying that a return or collected pallets need
+  no credit.
 - Sending to a customer: emailing a quote or proof of delivery, order-status links, declining their
   request, recording a trip's delivery.
 - Issuing, voiding, crediting, amending or posting invoices; accounting periods.

@@ -44,6 +44,11 @@ goods-received-not-invoiced accrual. Needs `costs.view`.
   **Invoiced qty**, **Not invoiced**, **Unit**, **Value**, **Home value** (in CAD at the PO's
   exchange rate).
 - A charge on a PO that has come in, and that no invoice bills yet, is a row of its own (**Charge: …**).
+- **Not invoiced (C$)** and **Receipt lines** at the top cover every line; the C$ total has the charges in it too. At most 5,000 are listed,
+  oldest first; the page says so when there are more.
+- **No rate** under Home value is a PO in US dollars, say, saved with no exchange rate. The page counts
+  them, and the C$ total leaves them out: set the rate on the PO
+  ([purchase order](purchase-order-page.md)).
 - Clear them by [matching supplier invoices](match-a-supplier-invoice.md).
 
 ## Supplier price differences

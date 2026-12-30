@@ -87,8 +87,10 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "invoices.amend":
     "Amend issued invoices (quantity, price, PO, tax, cost, date, notes), with a reason",
   "periods.close": "Maintain the accounting calendar and close periods",
-  "credit.override": "Let one order or shipment through for an account on stop",
-  "credit.edit": "Set a customer's credit status, credit limit and payment terms",
+  "credit.override":
+    "Record payments made before shipping, and let one order or shipment through for an account on stop",
+  "credit.edit":
+    "Set a customer's credit status, orders paid before shipping, credit limit and payment terms",
   "setup.view": "View setup tables",
   "setup.edit": "Edit setup tables",
   "rates.edit": "Edit quoting rates, board prices, board and roll grades and supplier prices",
