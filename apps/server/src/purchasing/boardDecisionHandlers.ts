@@ -7,8 +7,10 @@ import {
   BoardStockOption,
   BoardSupplierOption,
   CurrentUser,
+  canCall,
   canSendForBoardDecision,
   Forbidden,
+  permissionNeeded,
   StockBoardSheet,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
@@ -53,6 +55,14 @@ const office = Effect.gen(function* () {
   }
 });
 
+/** Issuing board as a decision is processed takes what issuing it from the job's page does. */
+const mayIssue = Effect.gen(function* () {
+  const user = yield* CurrentUser;
+  if (!canCall(user.permissions, "issueMaterial")) {
+    return yield* new Forbidden({ permission: permissionNeeded("issueMaterial") });
+  }
+});
+
 export const BoardDecisionHandlers = BoardDecisionRpcs.toLayer(
   Effect.gen(function* () {
     const decisions = yield* BoardDecisions;
@@ -66,12 +76,14 @@ export const BoardDecisionHandlers = BoardDecisionRpcs.toLayer(
         decisions.stockSheets(input.woNo).pipe(withCosts(eachOf(blankSheet))),
       useStockBoardForJob: (input) => decisions.useStock(input).pipe(withCosts(blankDecision)),
       returnBoardDecision: (input) => decisions.sendBack(input).pipe(withCosts(blankDecision)),
-      processBoardDecision: ({ id }) =>
-        decisions.process(id).pipe(
+      processBoardDecision: (input) =>
+        (input.issue === undefined ? Effect.void : mayIssue).pipe(
+          Effect.andThen(decisions.process(input)),
           withCosts((r) => ({
             decision: blankDecision(r.decision),
             purchaseOrder: r.purchaseOrder === null ? null : blankOrder(r.purchaseOrder),
             otherOrders: r.otherOrders.map(blankOrder),
+            issuedSheets: r.issuedSheets,
           })),
         ),
       cancelBoardDecision: (input) =>

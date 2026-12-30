@@ -242,6 +242,120 @@ layer(TestLive)("board sourcing decisions", (it) => {
     }),
   );
 
+  it.effect("issues a stock decision's sheets as it is processed, oldest PO first", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const c = yield* clients;
+      const s = yield* setup;
+      // The 500 came in first, on one PO; 100 more on a later one.
+      yield* sql`UPDATE pallets SET po_ref = 'ZZ1', created_at = now() - interval '2 days'
+                 WHERE part_id = ${s.stockPartId}`.pipe(Effect.orDie);
+      yield* sql`INSERT INTO pallets (part_id, quantity, unit_cost, po_ref)
+                 VALUES (${s.stockPartId}, 100, 0.5, 'ZZ2')`.pipe(Effect.orDie);
+      const decide = (woNo: number, sheets: number) =>
+        c.decisions.useStockBoardForJob({ woNo, stockPartId: s.stockPartId, sheets });
+      const onHand = c.decisions
+        .listStockBoardSheets({ woNo: s.woNo })
+        .pipe(Effect.map((all) => all.find((x) => x.partId === s.stockPartId)?.free));
+      const decided = yield* decide(s.woNo, 175);
+
+      // 175 needed and 5% more is 184: off stock, and on the docket as issued.
+      const processed = yield* c.decisions.processBoardDecision({
+        id: decided.id,
+        issue: { quantity: 184, overagePct: 5 },
+      });
+      expect(processed).toMatchObject({ issuedSheets: 184, purchaseOrder: null });
+      expect(processed.decision).toMatchObject({ status: "processed", boardIssued: 184 });
+      expect(processed.decision.events.at(-1)?.summary).toBe(
+        `Job sheet prints stock sheet ${s.stockPartNo}; 184 sheets issued to the job from PO ZZ1`,
+      );
+      expect(yield* onHand).toBe(416);
+      const sheet = yield* c.production.getJobSheet({ woNo: s.woNo });
+      expect(sheet).toMatchObject({ issuedQty: 184, board: { sheetsRequired: 175 } });
+      const job = yield* c.production.getWorksOrder({ woNo: s.woNo });
+      expect(job.boardOveragePct).toBe(5);
+
+      // Pressing it again takes no more.
+      const twice = yield* c.decisions
+        .processBoardDecision({ id: decided.id, issue: { quantity: 184 } })
+        .pipe(Effect.flip);
+      expect(twice).toMatchObject({ _tag: "InvalidState" });
+      expect(yield* onHand).toBe(416);
+
+      // Another job takes them from the PO chosen for it.
+      const second = yield* anotherJob(s.woNo);
+      const other = yield* decide(second, 90);
+      const chosen = yield* c.decisions.processBoardDecision({
+        id: other.id,
+        issue: { quantity: 90, fromPoRef: "ZZ2" },
+      });
+      expect(chosen.decision.events.at(-1)?.summary).toContain(
+        "90 sheets issued to the job from PO ZZ2",
+      );
+    }),
+  );
+
+  it.effect("leaves a decision to process when its board can't be issued with it", () =>
+    Effect.gen(function* () {
+      const c = yield* clients;
+      const s = yield* setup;
+      const decided = yield* c.decisions.useStockBoardForJob({
+        woNo: s.woNo,
+        stockPartId: s.stockPartId,
+        sheets: 175,
+      });
+      const short = yield* c.decisions
+        .processBoardDecision({ id: decided.id, issue: { quantity: 501 } })
+        .pipe(Effect.flip);
+      expect(short).toMatchObject({ _tag: "InsufficientStock", requested: 501, available: 500 });
+      const [waiting] = yield* c.decisions.listBoardDecisions({ woNo: s.woNo });
+      expect(waiting).toMatchObject({ status: "decided", boardIssued: 0 });
+      expect(waiting?.events.map((e) => e.action)).toEqual(["sent", "decided"]);
+
+      // Who may process but not issue board is refused the issue, and may still process.
+      const notTheirs = yield* c.decisions
+        .processBoardDecision({ id: decided.id, issue: { quantity: 175 } })
+        .pipe(asRoles(["orderdesk"]), Effect.flip);
+      expect(notTheirs).toMatchObject({ _tag: "Forbidden", permission: "production.book" });
+
+      // Board issued from the job's page meanwhile is not issued again with the decision.
+      yield* c.production.issueMaterial({
+        woNo: s.woNo,
+        partId: s.stockPartId,
+        quantity: 184,
+      });
+      const again = yield* c.decisions
+        .processBoardDecision({ id: decided.id, issue: { quantity: 184 } })
+        .pipe(Effect.flip);
+      expect(again).toMatchObject({ _tag: "InvalidState" });
+      const processed = yield* c.decisions
+        .processBoardDecision({ id: decided.id })
+        .pipe(asRoles(["orderdesk"]));
+      expect(processed).toMatchObject({ issuedSheets: 0 });
+      expect(processed.decision).toMatchObject({ status: "processed", boardIssued: 184 });
+    }),
+  );
+
+  it.effect("does not issue board that is being ordered from a supplier", () =>
+    Effect.gen(function* () {
+      const c = yield* clients;
+      const s = yield* setup;
+      const sent = yield* c.decisions.sendForBoardDecision({ woNo: s.woNo });
+      yield* c.decisions.decideBoardSourcing({
+        id: sent.id,
+        choice: "order",
+        supplierCode: s.supplier,
+        sheets: 350,
+      });
+      const refused = yield* c.decisions
+        .processBoardDecision({ id: sent.id, issue: { quantity: 350 } })
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "InvalidState" });
+      const [waiting] = yield* c.decisions.listBoardDecisions({ woNo: s.woNo });
+      expect(waiting).toMatchObject({ status: "decided", poNo: null });
+    }),
+  );
+
   it.effect("promises the same free stock sheets to one job at a time", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

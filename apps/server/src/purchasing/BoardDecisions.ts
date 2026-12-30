@@ -10,12 +10,16 @@ import {
   CurrentUser,
   type DecideBoardSourcingInput,
   dateText,
+  type InsufficientStock,
   InvalidState,
+  type IssueDecidedBoardInput,
   inchesText,
+  type MaterialIssue,
   NotFound,
   otherComponentName,
   type PurchaseOrder,
   permissionsFor,
+  poRefText,
   ROLES,
   type Role,
   StockBoardSheet,
@@ -32,6 +36,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { excerptOf, NotificationRepo } from "../notifications/NotificationRepo.ts";
 import { staffWhere } from "../notifications/recipients.ts";
+import { BookingService } from "../production/BookingService.ts";
 import { promisedToOthers, stockPromises } from "../production/boardPromises.ts";
 import { voidJobSheet } from "../production/jobChanges.ts";
 import { PIECES_PER_BOX } from "../production/pieces.ts";
@@ -135,6 +140,10 @@ const jobsText = (woNos: ReadonlyArray<number>) =>
     ? `job ${woNos[0]}`
     : `jobs ${woNos.slice(0, 5).join(", ")}${woNos.length > 5 ? ` and ${woNos.length - 5} more` : ""}`;
 
+/** The PO lots sheets were issued from, once each: "PO 41, PO unknown". */
+const issuedFrom = (issues: ReadonlyArray<MaterialIssue>) =>
+  [...new Set(issues.map((i) => poRefText(i.poRef)))].join(", ");
+
 /** The decision in words, for its history: no prices, which are costs. */
 export const decisionSummary = (d: BoardDecision): string => {
   const others = d.withOtherComponents ? "; its other components' board is ordered too" : "";
@@ -180,13 +189,21 @@ export class BoardDecisions extends Context.Service<
       readonly id: number;
       readonly note: string;
     }) => Effect.Effect<BoardDecision, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly process: (id: number) => Effect.Effect<
+    /**
+     * With `issue`, a stock decision's sheets are issued to the job in the same transaction, so
+     * a refused issue leaves the decision waiting to be processed.
+     */
+    readonly process: (input: {
+      readonly id: number;
+      readonly issue?: IssueDecidedBoardInput;
+    }) => Effect.Effect<
       {
         readonly decision: BoardDecision;
         readonly purchaseOrder: PurchaseOrder | null;
         readonly otherOrders: ReadonlyArray<PurchaseOrder>;
+        readonly issuedSheets: number;
       },
-      DecideErrors,
+      DecideErrors | InsufficientStock,
       CurrentUser
     >;
     readonly cancel: (input: {
@@ -213,6 +230,7 @@ export class BoardDecisions extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const board = yield* BoardPurchasing;
       const notifications = yield* NotificationRepo;
+      const bookings = yield* BookingService;
 
       const select = sql`
         SELECT d.id, d.status, d.wo_no AS "woNo", w.status AS "jobStatus",
@@ -711,12 +729,50 @@ export class BoardDecisions extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /** Issues a stock decision's sheets to its job, unless it is an order or has board already. */
+      const issueDecided = Effect.fn("BoardDecisions.issueDecided")(function* (
+        decision: BoardDecision,
+        issue: IssueDecidedBoardInput,
+      ) {
+        const refused = (message: string) =>
+          new InvalidState({ entity: "BoardDecision", key: String(decision.id), message });
+        if (decision.choice !== "stock" || decision.stockPartId === null) {
+          return yield* refused(
+            `Can't issue board to job ${decision.woNo}: its board is being ordered from a supplier`,
+          );
+        }
+        if (decision.boardIssued > 0) {
+          return yield* refused(
+            `Job ${decision.woNo} already has ${count(decision.boardIssued)} sheets of board issued: process the decision without issuing, or issue more from the job's page`,
+          );
+        }
+        return yield* bookings.issue({
+          ...issue,
+          woNo: decision.woNo,
+          partId: decision.stockPartId,
+          // The decision is the say-so for a sheet that is not the board the spec names.
+          substitute: true,
+        });
+      });
+
       const process = Effect.fn("BoardDecisions.process")(
-        function* (id: number) {
+        function* (input: { readonly id: number; readonly issue?: IssueDecidedBoardInput }) {
           yield* holdNumbers(sql, "purchase");
           const by = yield* actorId;
-          const row = yield* lock(id, ["decided"], "process it");
+          if (input.issue !== undefined) {
+            // The job before its decision, as `send` locks them, so the two can't wait on each
+            // other; and nobody can issue its board from the job's page meanwhile.
+            yield* sql`
+              SELECT wo_no FROM works_orders
+              WHERE wo_no = (SELECT wo_no FROM board_decisions WHERE id = ${input.id})
+              FOR UPDATE
+            `;
+          }
+          const row = yield* lock(input.id, ["decided"], "process it");
           const decision = yield* get(row.id);
+          const issues =
+            input.issue === undefined ? [] : yield* issueDecided(decision, input.issue);
+          const issuedSheets = issues.reduce((sum, i) => sum + i.quantity, 0);
           const lines: Array<ConfirmedBoardLine> = [];
           if (decision.choice === "order") {
             lines.push({
@@ -765,6 +821,9 @@ export class BoardDecisions extends Context.Service<
                 ? `Board PO ${purchaseOrder.poNo} raised`
                 : "No board PO was raised"
               : `Job sheet prints stock sheet ${decision.stockPartNo ?? ""}`.trim(),
+            ...(issues.length > 0
+              ? [`${count(issuedSheets)} sheets issued to the job from ${issuedFrom(issues)}`]
+              : []),
             ...others.map((p) =>
               p.sheets === 0 && p.freeSheets > 0
                 ? `${otherComponentName(p.component)}: ${count(p.freeSheets)} free sheets held for the job`
@@ -780,7 +839,7 @@ export class BoardDecisions extends Context.Service<
             WHERE id = ${row.id}
           `.pipe(Effect.orDie);
           yield* event(row.id, "processed", { summary });
-          return { decision: yield* get(row.id), purchaseOrder, otherOrders };
+          return { decision: yield* get(row.id), purchaseOrder, otherOrders, issuedSheets };
         },
         sql.withTransaction,
         Effect.catchTag("SqlError", Effect.die),
@@ -892,5 +951,5 @@ export class BoardDecisions extends Context.Service<
         cancel,
       });
     }),
-  ).pipe(Layer.provide(NotificationRepo.layer));
+  ).pipe(Layer.provide(NotificationRepo.layer), Layer.provide(BookingService.layer));
 }
