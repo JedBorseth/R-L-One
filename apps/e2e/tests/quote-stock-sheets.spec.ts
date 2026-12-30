@@ -218,9 +218,7 @@ test("slotted boxes: Order as a stock sheet opens the stock sheets to choose one
   await expect(orderAs).toHaveValue("blank");
   await orderAs.selectOption({ label: "A stock sheet" });
   const dialog = page.getByRole("dialog", { name: "Choose a stock sheet" });
-  await expect(sheetIn(dialog, sheet)).toContainText(
-    /\d+ up · trim [\d.]+% · [\d.]+% board used/,
-  );
+  await expect(sheetIn(dialog, sheet)).toContainText(/\d+ up · trim [\d.]+% · [\d.]+% board used/);
   await dialog.getByRole("button", { name: "Use 48 × 96" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(orderAs).toHaveValue("stock");
