@@ -67,13 +67,14 @@ const blobAt = (cwd: string, tree: string, file: string): string | null => {
 };
 
 /**
- * Whether `branch` was built on top of main's version of a file: that exact version is in the
- * branch's own history of it. True when main got the file from a pull request this branch already
- * contains, which a squash merge hides from git, so git reports a conflict that isn't one.
+ * Whether `branch` was built on top of the version of a file that `other` has: that exact version
+ * is in the branch's own history of it. True when main got the file from a pull request this
+ * branch already contains, which a squash merge hides from git, so git reports a conflict that
+ * isn't one.
  */
-export const builtOnMains = (cwd: string, branch: string, main: string, file: string): boolean => {
-  const theirs = blobAt(cwd, main, file);
-  const base = gitIn(cwd, "merge-base", branch, main);
+export const builtOn = (cwd: string, branch: string, other: string, file: string): boolean => {
+  const theirs = blobAt(cwd, other, file);
+  const base = gitIn(cwd, "merge-base", branch, other);
   if (theirs === null || !base.ok) return false;
   const history = must(
     cwd,
@@ -94,8 +95,30 @@ export const builtOnMains = (cwd: string, branch: string, main: string, file: st
 /** Conflicts between a branch and main, less the ones `pnpm pr update` settles by itself. */
 export const conflictsToSettle = (cwd: string, branch: string, main: string): Array<string> =>
   tryMerge(cwd, branch, main).conflicts.filter(
-    (file) => !GENERATED.includes(file) && !builtOnMains(cwd, branch, main, file),
+    (file) => !GENERATED.includes(file) && !builtOn(cwd, branch, main, file),
   );
+
+/**
+ * App code that `branch` and another open branch each changed in the same place. Not what git
+ * reports for the two: that includes conflicts the other one has with main, in files this
+ * branch never touched.
+ */
+export const clashesWith = (
+  cwd: string,
+  branch: string,
+  other: string,
+  main: string,
+): Array<string> => {
+  const base = must(cwd, "merge-base", branch, main);
+  const mine = new Set(lines(must(cwd, "diff", "--name-only", "--no-renames", base, branch)));
+  return tryMerge(cwd, branch, other).conflicts.filter(
+    (file) =>
+      mine.has(file) &&
+      !UNTESTED_BY_BROWSER.test(file) &&
+      !GENERATED.includes(file) &&
+      !builtOn(cwd, other, branch, file),
+  );
+};
 
 const migrationBlobs = (cwd: string, tree: string): Map<string, string> =>
   new Map(
@@ -114,7 +137,7 @@ const migrationBlobs = (cwd: string, tree: string): Map<string, string> =>
  * - settled a conflict in a file those tests never read (docs, the parity tracker, help pages);
  * - renamed a migration so it sorts last, its contents untouched, or dropped the old name of one
  *   that main now has under another;
- * - kept the tested version of a file that was built on top of main's (`builtOnMains`).
+ * - kept the tested version of a file that was built on top of main's (`builtOn`).
  *
  * null when `head` itself conflicts with main.
  */
@@ -145,7 +168,7 @@ export const notSeenByBrowserTests = (
     return !(
       before.conflicts.includes(file) &&
       blobAt(cwd, lands.tree, file) === blobAt(cwd, tested, file) &&
-      builtOnMains(cwd, tested, main, file)
+      builtOn(cwd, tested, main, file)
     );
   });
 };

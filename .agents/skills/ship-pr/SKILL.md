@@ -129,7 +129,7 @@ pnpm pr stack
 It merges in each older open PR whose code conflicts with your branch, and stops for you to settle
 the conflict (keep both sides' changes, commit, run it again). Whichever landed second would have
 to do that anyway, and run all of CI again. Now one run covers both, and whichever is green first
-lands. It leaves out drafts and PRs whose checks are failing. Rerun the local checks if it merged
+lands. It leaves out drafts and PRs whose checks are failing or that conflict with `main`. Rerun the local checks if it merged
 anything, and say in the PR body which PRs yours contains.
 
 ```sh

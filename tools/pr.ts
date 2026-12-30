@@ -26,13 +26,13 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  builtOnMains,
+  builtOn,
+  clashesWith,
   conflictsToSettle,
   GENERATED,
   isAncestor,
   migrationsMainHas,
   notSeenByBrowserTests,
-  tryMerge,
   UNTESTED_BY_BROWSER,
 } from "./pr-git.ts";
 
@@ -408,6 +408,30 @@ const otherOpenPrs = (branch: string): Array<OpenPr> => {
   return open.filter((pr) => tryGit("cat-file", "-e", `${pr.headRefOid}^{commit}`).ok);
 };
 
+const step = (bin: string, ...argv: Array<string>): void => {
+  const done = tryRun(bin, argv);
+  if (!done.ok)
+    refuse(1, [
+      `\`${[bin, ...argv].join(" ")}\` failed:`,
+      `${done.out}\n${done.err}`.trim(),
+      "Fix it, `git add` the fix, then run the command again. Nothing has been pushed.",
+    ]);
+};
+
+const unmerged = (): Array<string> =>
+  git("diff", "--name-only", "--diff-filter=U")
+    .split("\n")
+    .filter((file) => file !== "");
+
+/** Write every file in `GENERATED` again, and stage it. */
+const regenerate = (): void => {
+  step("pnpm", "install", "--frozen-lockfile", "--prefer-offline");
+  step("node", "tools/routes.ts");
+  step("node", "tools/skill.ts", "index");
+  step("node", "tools/parity.ts", "report");
+  git("add", "--update");
+};
+
 const cleanCheckout = (): void => {
   if (git("status", "--porcelain") !== "")
     refuse(1, ["This checkout has uncommitted changes. Commit them first."]);
@@ -439,9 +463,7 @@ const stack = (): never => {
         isAncestor(cwd, other.headRefOid, pr.headRefOid),
     );
     if (inside) continue;
-    const clash = tryMerge(cwd, "HEAD", other.headRefOid).conflicts.filter(
-      (file) => !UNTESTED_BY_BROWSER.test(file) && !GENERATED.includes(file),
-    );
+    const clash = clashesWith(cwd, "HEAD", other.headRefOid, "origin/main");
     if (clash.length === 0) continue;
     const name = `#${other.number} (${other.title})`;
     const why = other.isDraft
@@ -452,23 +474,37 @@ const stack = (): never => {
               (check) => check.status === "COMPLETED" && check.conclusion === "FAILURE",
             )
           ? "its checks are failing"
-          : null;
+          : conflictsToSettle(cwd, other.headRefOid, "origin/main").length > 0
+            ? "it conflicts with main"
+            : null;
     if (why) {
       say(`Conflicts with ${name}, left out because ${why}. That one updates after you land.`);
       continue;
     }
     say(`Building on ${name}: both change`);
     for (const file of clash) say(`  ${file}`);
-    const merged = tryGit("merge", "--no-edit", other.headRefOid);
-    if (!merged.ok) {
-      const left = git("diff", "--name-only", "--diff-filter=U").split("\n");
+    tryGit("merge", "--no-commit", "--no-ff", other.headRefOid);
+    for (const file of unmerged()) {
+      const side = GENERATED.includes(file)
+        ? "--ours"
+        : builtOn(cwd, other.headRefOid, "HEAD", file)
+          ? "--theirs"
+          : null;
+      if (side && tryGit("checkout", side, "--", file).ok) git("add", "--", file);
+    }
+    const left = unmerged();
+    if (left.length > 0) {
       say();
       say("Settle these, keeping both sides' changes, commit, then run `pnpm pr stack` again:");
       for (const file of left) say(`  ${file}`);
       process.exit(3);
     }
+    git("commit", "--quiet", "-m", `Merge #${other.number}`);
     took++;
   }
+  regenerate();
+  if (!tryGit("diff", "--cached", "--quiet").ok)
+    git("commit", "--quiet", "-m", "Write generated files again");
   say(
     took > 0
       ? "Rerun the local checks, push, and name the pull requests this one contains in its body."
@@ -485,20 +521,7 @@ const stack = (): never => {
  */
 const update = (): never => {
   const cwd = process.cwd();
-  const step = (bin: string, ...argv: Array<string>) => {
-    const done = tryRun(bin, argv);
-    if (!done.ok)
-      refuse(1, [
-        `\`${[bin, ...argv].join(" ")}\` failed:`,
-        `${done.out}\n${done.err}`.trim(),
-        "Fix it, `git add` the fix, then run `pnpm pr update` again. Nothing has been pushed.",
-      ]);
-  };
   const merging = () => tryGit("rev-parse", "--verify", "--quiet", "MERGE_HEAD").ok;
-  const unmerged = () =>
-    git("diff", "--name-only", "--diff-filter=U")
-      .split("\n")
-      .filter((file) => file !== "");
 
   if (!merging()) {
     cleanCheckout();
@@ -512,7 +535,7 @@ const update = (): never => {
     for (const file of unmerged()) {
       const side = GENERATED.includes(file)
         ? "--theirs"
-        : builtOnMains(cwd, "HEAD", "origin/main", file)
+        : builtOn(cwd, "HEAD", "origin/main", file)
           ? "--ours"
           : null;
       if (side && tryGit("checkout", side, "--", file).ok) git("add", "--", file);
@@ -533,12 +556,8 @@ const update = (): never => {
     git("rm", "--quiet", "--force", "--", file);
     say(`${file}: main has this one under another name, so it is dropped here.`);
   }
-  step("pnpm", "install", "--frozen-lockfile", "--prefer-offline");
   step("node", "tools/migration.ts", "restamp");
-  step("node", "tools/routes.ts");
-  step("node", "tools/skill.ts", "index");
-  step("node", "tools/parity.ts", "report");
-  git("add", "--update");
+  regenerate();
   step("node", "tools/parity.ts", "check");
   step("pnpm", "lint");
   git("commit", "--quiet", "-m", "Merge main");

@@ -365,7 +365,7 @@ sides changed in different places. So:
 - **Conflicts are settled before the push.** `pnpm pr stack` merges in the older open pull requests
   whose code conflicts with the branch. One run tests both, and whichever is green first lands;
   `pnpm pr merge` closes a pull request that landed inside another. It never takes a draft, one
-  whose checks are failing, or one from a fork (anyone can open those).
+  whose checks are failing or that conflicts with `main`, or one from a fork (anyone can open those).
 - **A pull request may merge while it is behind `main`**, unless it conflicts, adds a migration that
   no longer sorts last (`check-migrations.sh`), or `main` has since changed files it also changes
   (`docs/` and `data/parity.json` don't count). Then `pnpm pr update` merges `main`, renumbers the

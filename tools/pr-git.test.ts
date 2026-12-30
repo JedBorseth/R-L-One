@@ -4,7 +4,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { conflictsToSettle, gitIn, migrationsMainHas, notSeenByBrowserTests } from "./pr-git.ts";
+import {
+  clashesWith,
+  conflictsToSettle,
+  gitIn,
+  migrationsMainHas,
+  notSeenByBrowserTests,
+} from "./pr-git.ts";
 
 const SCREEN = "apps/web/src/screen.tsx";
 const DOC = "docs/departures.md";
@@ -107,4 +113,16 @@ test("the pull request this one was built on lands first, squashed: they count",
   const head = mergeMain({ [SCREEN]: page("first and mine", "bottom") });
   assert.deepEqual(migrationsMainHas(dir, head, "main"), [migration(2)]);
   assert.deepEqual(unseen(tested, commit({ [migration(2)]: null })), []);
+});
+
+test("another branch's conflict with main is not this branch's", () => {
+  branch("other", "main");
+  commit({ [SCREEN]: page("other", "bottom") });
+  git("switch", "--quiet", "main");
+  commit({ [SCREEN]: page("theirs", "bottom") });
+  branch("mine", "main");
+  commit({ "apps/web/src/elsewhere.tsx": "mine\n" });
+  assert.deepEqual(clashesWith(dir, "mine", "other", "main"), []);
+  commit({ [SCREEN]: page("mine", "bottom") });
+  assert.deepEqual(clashesWith(dir, "mine", "other", "main"), [SCREEN]);
 });
