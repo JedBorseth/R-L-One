@@ -58,6 +58,11 @@ With no job open, the right side shows **Booked today** (made, scrap, steps fini
 setup, run and downtime booked on this machine today by anyone) and **Coming up** (the next
 days' jobs).
 
+## Rush jobs
+
+A job with a red **RUSH** mark goes before others. The office sets it on the order or the job. It
+does not move the job in the list: run the list in its order unless planning says so.
+
 ## The Menu
 
 Press **Menu** (top right) for:

@@ -87,7 +87,7 @@ export const SCHEDULE_SELECT = (today: string) => `
              OR (st.allocated + st.free < sol.quantity - sol.despatched_qty
                  AND (SELECT max(o.planned_on) FROM job_operations o
                       WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL) > d.due_on),
-             false) AS late,
+             false) AS late, sol.rush,
            tol.trip_no AS "tripNo", tr.trip_date::text AS "tripDate", tr.status AS "tripStatus"
     FROM sales_order_lines sol
     JOIN sales_orders so ON so.order_no = sol.order_no

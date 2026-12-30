@@ -79,6 +79,8 @@ const titleOf = (n: Pick<NewNotification, "kind" | "actorName" | "recordLabel">)
       return `Problem reported: ${n.recordLabel}`;
     case "approval":
       return `Approval of ${n.recordLabel}`;
+    case "newJob":
+      return `${n.actorName} raised ${n.recordLabel}`;
   }
 };
 

@@ -241,7 +241,7 @@ They need `rlone:write`.
 | `addOrderNote` | `despatch.edit` | adds a staff note |
 | `planOperation` / `moveOperation` / `unplanOperation` | `production.edit` | puts a step on a day; moves it to a machine, day or place; takes it off the plan |
 | `replanWorksOrder`, `rescheduleArrears`, `acceptPlanSuggestions` | `production.edit` | re-plans a job from a day; moves late steps to one day; plans steps on their suggested days |
-| `updateWorksOrder` | `production.edit` | a job's quantity, due date and notes |
+| `updateWorksOrder` | `production.edit` | a job's quantity, due date and notes, and whether it is rush |
 | `createTooling` / `updateTooling` / `retireTooling` | `production.edit` | adds, changes or retires a die or plate |
 | `linkToolingSpec` | `production.edit` | names a die or plate on an item, or takes it off |
 | `setPurchaseOrderLineDueDate` | `updatePurchaseOrderLine` (`purchasing.edit`), `only` the date | a PO line's due date; refused while the PO is locked (printed or sent) |
@@ -249,7 +249,7 @@ They need `rlone:write`.
 | `clearPurchaseFollowUp` | `purchasing.edit` | clears a supplier follow-up; can't be undone |
 | `setPartMinimums` | `updatePart` (`stock.edit`), `only` the levels | a part's minimum and re-order level |
 | `setStockBoardSettings` | `stock.edit` | a stock sheet size's minimum, re-order level, weeks of cover to order and at most, and sheets per bundle |
-| `rescheduleDeliveries` | `despatch.edit` | due dates of order lines (their live jobs follow) or call-off instalments |
+| `rescheduleDeliveries` | `despatch.edit` | due dates of order lines (their live jobs follow) or call-off instalments, with why and whether the customer was told |
 | `planOrderLines` | `despatch.edit` | puts order lines on a planned trip, or takes them off |
 | `createTrip` / `updateTrip` / `setTripStops` | `despatch.edit` | adds a trip; its truck, driver, time or notes; its stops and their order |
 | `setStopCalled` | `despatch.edit` | ticks or clears a call-ahead |

@@ -18,10 +18,12 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { HELD_PALLETS, HELD_QTY, PURCHASE_LINES } from "./kitRows.ts";
 import { PIECES_PER_BOX, PIECES2_PER_BOX, secondSheetOf } from "./pieces.ts";
 import {
   BOARD_OVERAGE_PCT,
   ESTIMATED_HOURS,
+  JOB_RUSH,
   JOB_SAMPLE_JSON,
   JOB_SAMPLE_NOTES,
   OUTSIDE_PROCESS,
@@ -157,6 +159,38 @@ const addressJson = (alias: string, key: string, name: string) => `
     'region', ${alias}.region, 'postcode', ${alias}.postcode, 'country', ${alias}.country,
     'phone', ${alias}.phone) END`;
 
+/** The components of kit job `w` (domain `JobSheetKitComponent`), in the kit's order. */
+const KIT_COMPONENTS = `coalesce((
+  SELECT json_agg(json_build_object(
+           'partNo', kp.part_no,
+           'description', coalesce(nullif(kp.description, ''), kv.description, ''),
+           'qtyPerKit', k.qty_per_kit::float8,
+           'requiredQty', (w.quantity * k.qty_per_kit)::float8,
+           'boughtIn', k.bought_in,
+           'woNos', ARRAY(SELECT cw.wo_no FROM works_orders cw
+                          WHERE cw.kit_wo_no = w.wo_no AND cw.part_id = k.part_id
+                            AND cw.status <> 'cancelled' ORDER BY cw.wo_no),
+           'poNos', ARRAY(SELECT DISTINCT pol.po_no FROM ${PURCHASE_LINES} ORDER BY pol.po_no),
+           'onHandQty', ${HELD_QTY},
+           'locations', ARRAY(SELECT DISTINCT pl.location_code FROM ${HELD_PALLETS}
+                                AND pl.location_code IS NOT NULL ORDER BY pl.location_code))
+         ORDER BY k.seq)
+  FROM kit_job_components k
+  JOIN parts kp ON kp.id = k.part_id
+  LEFT JOIN spec_versions kv ON kv.id = kp.spec_version_id
+  WHERE k.kit_wo_no = w.wo_no), '[]'::json)`;
+
+/** The kit job component job `w` is made for. */
+const KIT_OF = `(
+  SELECT json_build_object(
+           'woNo', kw.wo_no, 'partNo', kp.part_no,
+           'description', coalesce(nullif(kp.description, ''), kv.description, ''),
+           'quantity', kw.quantity::float8, 'dueOn', kw.due_on::text)
+  FROM works_orders kw
+  JOIN parts kp ON kp.id = kw.part_id
+  LEFT JOIN spec_versions kv ON kv.id = kp.spec_version_id
+  WHERE kw.wo_no = w.kit_wo_no)`;
+
 export class JobSheetRepo extends Context.Service<
   JobSheetRepo,
   { readonly get: (woNo: number) => Effect.Effect<JobSheet, NotFound> }
@@ -178,6 +212,9 @@ export class JobSheetRepo extends Context.Service<
                  coalesce(l.exact_qty, false) AS "exactQty",
                  coalesce(l.disposable_pallets, false) AS "disposablePallets",
                  coalesce(l.v_on_flats, false) AS "vOnFlats",
+                 ${sql.literal(JOB_RUSH)} AS rush,
+                 ${sql.literal(KIT_COMPONENTS)} AS "kitComponents",
+                 ${sql.literal(KIT_OF)} AS "kitOf",
                  coalesce(so.special_instructions, '') AS "orderInstructions",
                  c.code AS "customerCode", c.name AS "customerName",
                  ${sql.literal(addressJson("c", "code", "c.name"))} AS "invoiceAddress",

@@ -216,7 +216,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     price: fields("old_price new_price price_source price_increase_id pre_increase_price"),
   },
   sales_order_call_offs: {
-    open: fields("id sales_order_line_id seq due_on quantity reference created_by"),
+    open: fields("id sales_order_line_id seq due_on promised_on quantity reference created_by"),
   },
   sales_order_charges: {
     open: fields("id order_no description recurring invoiced"),
@@ -227,7 +227,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       price_unit_code price_source price_increase_id id order_no line_no part_id description
       order_type quantity due_on plan_on customer_po delivery_ref despatched_qty status
       created_by rolled_back_increase_id rolled_back_at rolled_back_by rollback_reason
-      below_min_accepted_by exact_qty disposable_pallets v_on_flats
+      below_min_accepted_by exact_qty disposable_pallets v_on_flats promised_on rush
     `),
     price: fields("price pre_increase_price rolled_back_from below_min_order_value pallet_price"),
     cost: fields("cost_price"),
@@ -240,7 +240,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       wo_no sales_order_line_id part_id quantity due_on status job_notes special_requirements
       job_sheet_printed_at completed_at created_by kit_wo_no completion_reason auto_completed
       board_required_on board_no_overage board_overage_pct spec_sample_id
-      board_issue_completed_at job_sheet_void_note roll_waste_ft held_at held_by hold_reason
+      board_issue_completed_at job_sheet_void_note roll_waste_ft held_at held_by hold_reason rush
     `),
     cost: fields("unit_cost"),
   },

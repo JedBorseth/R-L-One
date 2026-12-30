@@ -16,6 +16,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   ArrowLeftIcon,
+  CalendarArrowUpIcon,
   CalendarClockIcon,
   CheckIcon,
   CircleCheckIcon,
@@ -39,6 +40,7 @@ import {
   TriangleAlertIcon,
   TruckIcon,
   XCircleIcon,
+  ZapIcon,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -50,6 +52,7 @@ import { ItemFlags } from "@/components/item-flags";
 import { AssembleKitsDialog, KitProgressPanel } from "@/components/kits/kit-progress";
 import { CustomerLink, DespatchLink, OrderRef, SpecLink } from "@/components/links";
 import { OutdatedVersionNotices } from "@/components/orders/item-version-notices";
+import { DateMoveNote, NewDateDialog } from "@/components/orders/new-date";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
 import { noSpeedWork } from "@/components/planning/model";
@@ -112,6 +115,7 @@ import {
   JobBoardDecisions,
   SendForBoardDecisionButton,
 } from "@/components/purchasing/board-decisions";
+import { RushBadge } from "@/components/rush";
 import { closureLabel, jointLabel } from "@/components/specs/spec-detail";
 import { SplitPalletDialog, type SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
 import { ToolingRepairNotices } from "@/components/tooling/tooling-repair";
@@ -130,6 +134,7 @@ import { recordTab, searchParams } from "@/lib/search-params";
 import { inchText } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
 import { kitProgressQuery } from "@/rpc/kits";
+import { salesOrdersKey } from "@/rpc/orders";
 import { outworkQuery } from "@/rpc/outwork";
 import {
   completeOperationAtom,
@@ -137,9 +142,11 @@ import {
   markJobSheetPrintedAtom,
   productionKey,
   updateJobOperationAtom,
+  updateWorksOrderAtom,
   worksOrderQuery,
 } from "@/rpc/production";
 import { jobRollsAtom } from "@/rpc/roll-stock";
+import { tripsKey } from "@/rpc/trips";
 
 export const Route = createFileRoute("/_staff/production/$woNo")({
   validateSearch: searchParams(recordTab),
@@ -210,6 +217,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const [replanOpen, setReplanOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [holdOpen, setHoldOpen] = useState(false);
+  const [newDateOpen, setNewDateOpen] = useState(false);
   const [editingBooking, setEditingBooking] = useState<ProductionBooking | null>(null);
   const [returningIssue, setReturningIssue] = useState<MaterialIssue | null>(null);
   const [assembleOpen, setAssembleOpen] = useState(false);
@@ -224,6 +232,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const [editingStep, setEditingStep] = useState<JobOperation | null>(null);
   const [removing, setRemoving] = useState<JobOperation | null>(null);
   const markPrinted = useAtomSet(markJobSheetPrintedAtom, { mode: "promiseExit" });
+  const updateJob = useAtomSet(updateWorksOrderAtom, { mode: "promiseExit" });
   const [printing, setPrinting] = useState(false);
   const { can, canCall, user } = useAccess();
   const outworkResult = useAtomValue(outworkQuery({ woNo: job.woNo }));
@@ -271,6 +280,15 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const canReplanJob = canCall("replanWorksOrder") && canReplan(job) && bought === undefined;
   const canCancelJob = canCall("cancelWorksOrder") && canCancel(job);
   const canHold = canCall("holdWorksOrder") && outstanding;
+  // The date the customer was given, moved for the order line and the job together.
+  const dated =
+    canCall("rescheduleDeliveries") && outstanding && job.movableLineId
+      ? {
+          lineId: job.movableLineId,
+          dueOn: job.dueOn,
+          name: `Job ${job.woNo} for ${job.customerName ?? "stock"}`,
+        }
+      : null;
   // A job still needing board can go to whoever decides where it comes from.
   const canSendForDecision =
     canSendForBoardDecision(user.permissions) &&
@@ -391,6 +409,17 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
     if (Exit.isSuccess(exit)) toast.success(`Job sheet for job ${job.woNo} marked printed`);
     else toast.error("Couldn't mark the job sheet printed", { description: describeFailure(exit) });
   };
+  const setRush = async (rush: boolean) => {
+    const exit = await updateJob({
+      payload: { woNo: job.woNo, rush },
+      reactivityKeys: [productionKey, salesOrdersKey, tripsKey],
+    });
+    if (Exit.isSuccess(exit)) {
+      toast.success(`Job ${job.woNo} is ${rush ? "rush" : "not rush any more"}`);
+    } else {
+      toast.error("Couldn't change that", { description: describeFailure(exit) });
+    }
+  };
 
   const header = (
     <>
@@ -410,6 +439,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
               Job <span className="font-mono">{job.woNo}</span>
             </span>
             <WorksOrderStatusBadge status={job.status} />
+            <RushBadge rush={job.rush} />
             {job.hold && <StatusBadge tone="critical">On hold</StatusBadge>}
             <SampleBadge sample={job.sample} />
             <JobBoardBadge woNo={job.woNo} />
@@ -531,6 +561,18 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
                       Edit job
                     </DropdownMenuItem>
                   )}
+                  {canEditJob && (
+                    <DropdownMenuItem onSelect={() => void setRush(!job.rush)}>
+                      <ZapIcon />
+                      {job.rush ? "Not rush any more" : "Mark as rush"}
+                    </DropdownMenuItem>
+                  )}
+                  {dated && (
+                    <DropdownMenuItem onSelect={() => setNewDateOpen(true)}>
+                      <CalendarArrowUpIcon />
+                      New due date
+                    </DropdownMenuItem>
+                  )}
                   {canReplanJob && (
                     <DropdownMenuItem onSelect={() => setReplanOpen(true)}>
                       <CalendarClockIcon />
@@ -567,6 +609,15 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
 
       <RunningTimers woNo={job.woNo} />
       <JobHoldNotice job={job} />
+      {job.dateMove && (
+        <div
+          role="status"
+          aria-label="Due date moved"
+          className="bg-warning-soft text-warning-ink rounded-xl px-4 py-3 text-sm"
+        >
+          <DateMoveNote move={job.dateMove} className="text-sm" />
+        </div>
+      )}
 
       {job.jobSheetVoidNote !== "" && job.jobSheetPrintedAt === null && outstanding && (
         <div
@@ -893,6 +944,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
       <EditJobDialog job={job} open={editOpen} onOpenChange={setEditOpen} />
       <ReplanJobDialog job={job} open={replanOpen} onOpenChange={setReplanOpen} />
       <CancelJobDialog job={job} open={cancelOpen} onOpenChange={setCancelOpen} />
+      <NewDateDialog line={newDateOpen ? dated : null} onClose={() => setNewDateOpen(false)} />
       <HoldJobDialog job={holdOpen ? job : null} onClose={() => setHoldOpen(false)} />
 
       <EditBookingDialog

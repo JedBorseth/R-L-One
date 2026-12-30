@@ -69,10 +69,13 @@ dialog.
 
 ## Return board to stock
 
-On the job, under **Material issued**, press **Return** on the issue. Enter the sheets
-returned (pounds for a roll, the part's own unit for anything else; up to what is left of that
-issue) and press **Return to stock**. They go back to the
-same PO they came from.
+**On the tablet**: open the job and press **Return board**. If board was issued more than once, press
+the board that is going back. Type **Sheets returned** and press **Return to stock**. The button
+shows while the job is open and has board that can go back. Needs `production.book`.
+
+**In the office**: on the job, under **Material issued**, press **Return** on the issue. Enter the
+sheets returned (pounds for a roll, the part's own unit for anything else; up to what is left of
+that issue) and press **Return to stock**. They go back to the same PO they came from.
 
 ## Good to know
 

@@ -60,8 +60,12 @@ While paused you can also press **Stop & book** or **Stop for now**.
 
 ## Stop for now
 
-**Stop for now** frees the machine without booking. The time is kept and added to the next
-booking on that job. Use it to go and do something else.
+**Stop for now** frees the machine without booking. The time is kept on the step and booked when
+somebody next stops and books it. Use it to go and do something else.
+
+The time always counts for whoever ran it. If you set up and somebody else runs the job, your
+setup is booked to you, as its own line, when they book the run. The same goes for time kept from
+an earlier day: it is booked on that day.
 
 ## Started by mistake?
 

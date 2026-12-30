@@ -21,10 +21,11 @@ import { describeExit } from "@/lib/errors";
 import { readPalletPrice } from "@/lib/pallet-charge";
 import { despatchKey } from "@/rpc/despatch";
 import { salesOrdersKey, updateOrderLineAtom } from "@/rpc/orders";
+import { productionKey } from "@/rpc/production";
 
 /**
  * Change what an open line says on documents (its PO, delivery reference and description), its
- * price per pallet and its flags: exact quantity, disposable pallets, V on flats.
+ * price per pallet and its flags: rush, exact quantity, disposable pallets, V on flats.
  */
 export function LineDetailsDialog({
   line,
@@ -65,6 +66,7 @@ function DetailsForm({
   const [exactQty, setExactQty] = useState(line.exactQty);
   const [disposablePallets, setDisposablePallets] = useState(line.disposablePallets);
   const [vOnFlats, setVOnFlats] = useState(line.vOnFlats);
+  const [rush, setRush] = useState(line.rush ?? false);
   const { can } = useAccess();
   const canPrice = can("prices.view") && can("prices.edit");
   const [palletText, setPalletText] = useState(
@@ -84,11 +86,12 @@ function DetailsForm({
         exactQty,
         disposablePallets,
         vOnFlats,
+        rush,
         ...(canPrice && palletPrice !== undefined && palletPrice !== line.palletPrice
           ? { palletPrice }
           : {}),
       },
-      reactivityKeys: [salesOrdersKey, despatchKey],
+      reactivityKeys: [salesOrdersKey, despatchKey, productionKey],
     });
     setPending(false);
     if (Exit.isSuccess(exit)) {
@@ -156,6 +159,13 @@ function DetailsForm({
       )}
       <fieldset className="grid gap-2.5">
         <legend className="mb-2 text-sm font-medium">Flags</legend>
+        <FlagField
+          id={`${id}-rush`}
+          label="Rush"
+          hint="Shown on its job, the plan, the tablets, the job sheet and the delivery board."
+          checked={rush}
+          onChange={setRush}
+        />
         <FlagField
           id={`${id}-exact`}
           label="Exact quantity"

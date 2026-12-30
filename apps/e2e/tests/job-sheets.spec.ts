@@ -208,6 +208,25 @@ test("prints several job sheets in one run", async ({ page, request }) => {
   await expect(page.getByText("2 job sheets marked printed")).toBeVisible();
 });
 
+test("several job sheets print grouped by docket type, or one type on its own", async ({
+  page,
+  request,
+}) => {
+  const pad = await newJob(request, { dieCut: true });
+  const box = await newJob(request);
+  await page.goto(`/production/print?wos=${pad.woNo},${box.woNo}`);
+  // Boxes first, whatever order they were picked in.
+  const all = await downloadPdf(page);
+  expect(squashed(all.pages[0] ?? "")).toContain(`Jobno.${box.woNo}`);
+  expect(squashed(all.pages[1] ?? "")).toContain(`Jobno.${pad.woNo}`);
+
+  await page.getByRole("combobox", { name: "Dockets to print" }).click();
+  await page.getByRole("option", { name: "Pad / die cut dockets (1)" }).click();
+  await expect(page.getByRole("heading", { name: "Pad / die cut dockets" })).toBeVisible();
+  const pads = await pdfSaying(page, `Jobno.${pad.woNo}`);
+  expect(pads.pages).toHaveLength(1);
+});
+
 test("a die-cut, printed job says so in its title and names its die, plate and where they are kept", async ({
   page,
   request,

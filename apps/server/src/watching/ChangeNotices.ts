@@ -11,6 +11,7 @@ import {
 } from "../notifications/NotificationRepo.ts";
 import { canOpen } from "../notifications/recipients.ts";
 import { findRecords, RECORD_PAGES, type RecordRef } from "../shared/recordNames.ts";
+import { newJobNotices } from "./newJobs.ts";
 import { WatchRepo } from "./WatchRepo.ts";
 
 /**
@@ -104,7 +105,9 @@ interface Change {
 }
 
 const decodeNoted = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ noted: Schema.NullOr(Schema.String) })),
+  Schema.Array(
+    Schema.Struct({ noted: Schema.NullOr(Schema.String), jobs: Schema.NullOr(Schema.String) }),
+  ),
 );
 /** The record, what changed, and for an order in the plant, the job or BOL it is about. */
 const decodeChange = Schema.decodeUnknownEffect(
@@ -174,7 +177,8 @@ const describeChanges = (
 };
 
 /**
- * Tells people about key changes to the records they watch (docs/notifications.md). The
+ * Tells people about key changes to the records they watch, and Production staff about new jobs
+ * (docs/notifications.md). The
  * database notes the changes as they are written; `Authentication.ts` calls `send` at the end
  * of every call that writes, inside its transaction, so one call is one notification each.
  */
@@ -182,7 +186,8 @@ export class ChangeNotices extends Context.Service<
   ChangeNotices,
   {
     /**
-     * Tells the watchers, other than `user`, of what this transaction changed. Never fails: a
+     * Tells the watchers, other than `user`, of what this transaction changed, and Production
+     * staff of the jobs it raised (`JobFactory.create` notes them). Never fails: a
      * problem is logged, and the change is saved without telling anyone.
      */
     readonly send: (user: StaffUser) => Effect.Effect<void>;
@@ -261,14 +266,23 @@ export class ChangeNotices extends Context.Service<
 
       const send = Effect.fn("ChangeNotices.send")(function* (user: StaffUser) {
         const [row] = yield* sql`
-          SELECT current_setting('rlone.record_changes', true) AS noted
+          SELECT current_setting('rlone.record_changes', true) AS noted,
+                 current_setting('rlone.new_jobs', true) AS jobs
         `.pipe(Effect.flatMap(decodeNoted), Effect.orDie);
-        if (!row?.noted) return;
-        // In a savepoint, so a problem here leaves the save itself standing.
-        yield* tell(user, row.noted).pipe(
-          sql.withTransaction,
-          Effect.catchCause((cause) => Effect.logError("Watchers not told of a change", cause)),
-        );
+        // Each in a savepoint, so a problem here leaves the save itself standing.
+        if (row?.noted) {
+          yield* tell(user, row.noted).pipe(
+            sql.withTransaction,
+            Effect.catchCause((cause) => Effect.logError("Watchers not told of a change", cause)),
+          );
+        }
+        if (row?.jobs) {
+          yield* newJobNotices(sql, user, row.jobs.split(",").map(Number)).pipe(
+            Effect.flatMap(notifications.notify),
+            sql.withTransaction,
+            Effect.catchCause((cause) => Effect.logError("Production not told of a job", cause)),
+          );
+        }
       });
 
       return { send };

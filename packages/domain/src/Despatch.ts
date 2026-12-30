@@ -38,6 +38,7 @@ import { FreightLine, FreightLineInput } from "./Freight.ts";
 import { InvoiceStatus } from "./Invoice.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { despatchStatuses } from "./literals.ts";
+import { OrderDateReason } from "./OrderDates.ts";
 import { EmailOutcome } from "./Quote.ts";
 
 /**
@@ -691,6 +692,14 @@ export type RescheduleTarget = typeof RescheduleTarget.Type;
 export const RescheduleDeliveriesPayload = Schema.Struct({
   targets: Schema.Array(RescheduleTarget).check(Schema.isMinLength(1)),
   dueOn: IsoDate,
+  /**
+   * Why they moved. Unless the customer asked or the old date was a mistake, the date first
+   * promised is kept for on-time shipping (docs/sales.md, "Moved dates").
+   */
+  reason: Schema.optionalKey(OrderDateReason),
+  note: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(1000))),
+  /** The customers have been told of the new date. */
+  customerTold: Schema.optionalKey(Schema.Boolean),
 });
 export type RescheduleDeliveriesPayload = typeof RescheduleDeliveriesPayload.Type;
 

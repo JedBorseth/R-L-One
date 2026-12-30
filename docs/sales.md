@@ -281,6 +281,41 @@ as an amendment); one at a typed price keeps it, and so does one the new custome
 marked typed. The delivery address is the new customer's, Ordered by is cleared, the acknowledgement counts as
 not sent, the order's status links stop working, and a price awaiting approval is withdrawn.
 
+## Moved dates
+
+The due date on an order line (or a call-off instalment) is the one everybody works to. When we
+move it, the day first promised is kept beside it (`promised_on`), so on-time shipping is measured
+against what the customer was told and not against the last date we gave ourselves.
+
+- **Why it moved** is asked wherever a date is moved later: amending the line, rescheduling on
+  Delivery requirements, **New due date** on a job, and a job's due date on the At risk panel
+  (`ORDER_DATE_REASONS`, `packages/domain/src/OrderDates.ts`).
+- **A new promise.** "Customer asked" and "Date was entered wrong" make the new date the
+  promise: we did not miss the old one. Editing a line's call-off schedule does too, since the
+  schedule is the customer's. Every other reason, and a move nobody explained, keeps the first
+  promise. A date put back on or before the promise clears it.
+- **Told the customer.** Each move records whether the customer knows. A line or job due later
+  than promised says "Promised 03/02/27, now 03/09/27 · Board late" and "Customer not told", with
+  **Mark told** (`recordCustomerTold`), until it ships. RL One sends the customer nothing itself.
+- **On time** (Shipping history, the morning numbers and the line's own result) is the ship date
+  against the promise. "Late" work queues still go by the date now due.
+- Moves are kept in `order_date_changes`, one row a move. The migration that added it
+  (`rush_promises_new_jobs`) took the promise of a line already moved later from its amendments,
+  as its first due date, with no reason.
+
+A line with call-offs is moved by instalment on Delivery requirements; its job page offers no
+**New due date**. Code: `apps/server/src/sales/dateMoves.ts`,
+`apps/web/src/components/orders/new-date.tsx`.
+
+## Rush
+
+**Rush** marks an order line that goes before others. It is kept once, on the order line, so its
+job, a kit's component jobs, the plan, the tablets, the job sheet and the delivery board always
+agree; a job with no order line (stock, a sample) keeps its own. Staff set it on order entry, on
+the line's details, or on the job (**More** → **Mark as rush**, which sets the line). It orders
+nothing by itself: planners still decide the run order. It is not the delivery board's own Rush
+tag, which staff put on a card for the truck ([transport.md](transport.md)).
+
 ## Following orders
 
 A rep stars the orders they care about and follows each from the customer's PO to delivery, and

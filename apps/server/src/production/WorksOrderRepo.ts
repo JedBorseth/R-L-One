@@ -56,6 +56,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { containsSized, customerMatches } from "../customers/sqlHelpers.ts";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
+import { DATE_MOVE_JSON, MOVABLE_LINE } from "../sales/dateMoves.ts";
 import { actorId } from "../shared/Actor.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
@@ -98,6 +99,7 @@ import {
   JOB_BOARD_PART,
   JOB_HOLD_JSON,
   JOB_ORDER_NO,
+  JOB_RUSH,
   JOB_SAMPLE_JSON,
   JOB_SAMPLE_NOTES,
   LABOUR_COST,
@@ -688,7 +690,9 @@ export class WorksOrderRepo extends Context.Service<
         const [row] = yield* sql`
           SELECT ${sql.literal(WORKS_ORDER_COLUMNS)}, ${sql.literal(SHEET_COLUMNS)},
                  ${sql.literal(FIT_COLUMNS)}, ${sql.literal(DETAIL_LISTS)},
-                 w.job_sheet_void_note AS "jobSheetVoidNote"
+                 w.job_sheet_void_note AS "jobSheetVoidNote",
+                 ${sql.literal(MOVABLE_LINE("l"))} AS "movableLineId",
+                 ${sql.literal(DATE_MOVE_JSON("l"))} AS "dateMove"
           FROM ${sql.literal(WORKS_ORDER_FROM)}
           WHERE w.wo_no = ${woNo}
         `.pipe(Effect.orDie);
@@ -953,6 +957,22 @@ export class WorksOrderRepo extends Context.Service<
           if (input.dueOn !== undefined) patch.due_on = input.dueOn;
           if (Object.keys(patch).length > 0) {
             yield* sql`UPDATE works_orders SET ${sql.update(patch)} WHERE wo_no = ${job.woNo}`;
+          }
+          if (input.rush !== undefined) {
+            // The order line says it for its job, and a kit for its components (`JOB_RUSH`).
+            yield* sql`
+              WITH root AS (
+                SELECT r.wo_no, r.sales_order_line_id FROM works_orders w
+                JOIN works_orders r ON r.wo_no = coalesce(w.kit_wo_no, w.wo_no)
+                WHERE w.wo_no = ${job.woNo}
+              ), line AS (
+                UPDATE sales_order_lines SET rush = ${input.rush}
+                WHERE id = (SELECT sales_order_line_id FROM root) AND rush <> ${input.rush}
+              )
+              UPDATE works_orders w SET rush = ${input.rush} AND root.sales_order_line_id IS NULL
+              FROM root WHERE w.wo_no = root.wo_no
+                AND w.rush <> (${input.rush} AND root.sales_order_line_id IS NULL)
+            `;
           }
           if (input.quantity !== undefined) {
             yield* sql`
@@ -1945,7 +1965,7 @@ export class WorksOrderRepo extends Context.Service<
                  ${sql.literal(ESTIMATED_HOURS)} AS "estimatedHours",
                  o.run_speed::float8 AS "runSpeed",
                  ${sql.literal(JOB_STEP_JSON)} AS step, ${sql.literal(JOB_SAMPLE_JSON)} AS sample,
-                 ${sql.literal(JOB_HOLD_JSON)} AS hold
+                 ${sql.literal(JOB_HOLD_JSON)} AS hold, ${sql.literal(JOB_RUSH)} AS rush
           FROM job_operations o
           JOIN works_orders w ON w.wo_no = o.wo_no
           ${sql.literal(WORKS_ORDER_JOINS)}

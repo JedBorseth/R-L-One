@@ -197,6 +197,12 @@ export class JobFactory extends Context.Service<
               created_by: yield* actorId,
             })}
           `;
+        // Noted for `ChangeNotices.send`, which tells Production staff as the call ends.
+        yield* sql`
+          SELECT set_config('rlone.new_jobs',
+                            concat_ws(',', nullif(current_setting('rlone.new_jobs', true), ''),
+                                      ${String(input.woNo)}::text), true)
+        `;
 
         const rows = stepRows(input.woNo, input.quantity, route);
         if (rows.length > 0) {

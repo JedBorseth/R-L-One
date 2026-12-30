@@ -7,6 +7,7 @@ import {
   InvalidState,
   type IsoDate,
   NotFound,
+  type OrderDateReason,
   OrderLineAmendmentPreview,
   type OrderLineTrip,
   type PreviewOrderLineAmendmentInput,
@@ -27,6 +28,7 @@ import { MADE_STOCK_WHERE } from "../production/madeStock.ts";
 import { followSalesLineQuantity } from "../purchasing/backToBackQuantity.ts";
 import { actorId } from "../shared/Actor.ts";
 import type { SaleCurrency } from "./currency.ts";
+import { moveNote, promisedAfter, recordCustomerTold, recordMove } from "./dateMoves.ts";
 import { changeLinkedLines, linkedPurchaseLines, previewLines } from "./linkedPurchases.ts";
 import { OrderPricing, type PriceOnFile, type PriceQuery } from "./OrderPricing.ts";
 
@@ -78,6 +80,9 @@ interface Options {
   readonly price?: number | undefined;
   readonly acceptBelowMinimum?: boolean | undefined;
   readonly note?: string | undefined;
+  /** With a new due date: why it moved, and whether the customer was told (`dateMoves.ts`). */
+  readonly dueReason?: OrderDateReason | undefined;
+  readonly customerTold?: boolean | undefined;
   /**
    * The plain line edit (`updateOrderLine`): the job follows only when it can, instead of
    * refusing the change.
@@ -144,6 +149,8 @@ export class OrderLineAmendments extends Context.Service<
       Forbidden | NotFound | InvalidState | ValidationFailed | BelowMinimumOrderValue,
       CurrentUser
     >;
+    /** The customer has been told of the date a move left (`order_date_changes`). */
+    readonly customerTold: (changeId: number) => Effect.Effect<void, NotFound, CurrentUser>;
     /** Amends the line inside the caller's transaction. */
     readonly apply: (
       lineId: number,
@@ -482,9 +489,21 @@ export class OrderLineAmendments extends Context.Service<
           SET quantity = ${quantity}, due_on = ${dueOn}, price = ${price},
               cost_price = ${costPrice},
               status = CASE WHEN ${closes} THEN 'complete' ELSE status END
+              ${dueChanged ? sql`, promised_on = ${promisedAfter(sql, dueOn, options.dueReason)}` : sql``}
               ${Object.keys(priceColumns).length > 0 ? sql`, ${sql.update(priceColumns)}` : sql``}
           WHERE id = ${line.id}
         `.pipe(Effect.orDie);
+        if (dueChanged) {
+          yield* recordMove(sql, {
+            lineId: line.id,
+            callOffId: null,
+            from: line.dueOn,
+            to: dueOn,
+            reason: options.dueReason,
+            note: options.note,
+            customerTold: options.customerTold,
+          });
+        }
         // PO lines bought for the line change with it as the caller confirmed; left unsaid, a
         // back-to-back line follows the quantity it was bought for where it can.
         if (options.purchaseLines !== undefined) {
@@ -534,7 +553,7 @@ export class OrderLineAmendments extends Context.Service<
           }
         }
         const note = [
-          options.note?.trim() ?? "",
+          moveNote({ reason: dueChanged ? options.dueReason : undefined, note: options.note }),
           offTrip === null ? "" : `Taken off ${tripLabel(offTrip)}`,
         ]
           .filter((text) => text !== "")
@@ -607,7 +626,13 @@ export class OrderLineAmendments extends Context.Service<
           Effect.orDie,
         );
 
-      return OrderLineAmendments.of({ preview, amend, apply, priceAwaitsApproval });
+      return OrderLineAmendments.of({
+        preview,
+        amend,
+        customerTold: (changeId) => recordCustomerTold(sql, changeId),
+        apply,
+        priceAwaitsApproval,
+      });
     }),
   );
 }

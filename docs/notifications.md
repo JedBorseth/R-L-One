@@ -209,6 +209,17 @@ either kind, everyone with the Sales role is told. Marking a pickup **Ready for 
 same people, under **Changes to records you watch**
 ([transport.md](transport.md), "Deliveries with a problem" and "Ready for pickup").
 
+## New jobs
+
+When a save raises jobs (an order entered, a quote converted, lines added, a stock job), everyone
+with the **Production** role hears of them, so planning starts without watching a list: "Job 1001 ·
+ZZ Boxes Ltd", or one notification for them all ("3 jobs", opening Production). A kit's component
+jobs count with their kit. Never whoever
+raised them, never a disabled account; other roles can see the jobs but aren't told. **New jobs**
+is its own row in the settings, on the bell and not pushed unless someone turns push on. The
+works order inserts note themselves in the transaction (`JobFactory`), and
+`apps/server/src/watching/newJobs.ts` sends the notices at the end of the save.
+
 ## Quote approvals
 
 Approving a quote ([quoting.md](quoting.md), "Approval") passes between people who don't watch it,

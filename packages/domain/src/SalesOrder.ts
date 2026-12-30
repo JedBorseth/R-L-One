@@ -24,6 +24,7 @@ import {
 } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { orderStages, salesOrderStatuses } from "./literals.ts";
+import { OrderDateMove, OrderDateReason } from "./OrderDates.ts";
 import { PalletPrice } from "./PalletCharge.ts";
 import { PriceHold, PriceHoldReason } from "./PriceHold.ts";
 
@@ -100,11 +101,13 @@ export class BelowMinimumOrderValue extends Schema.TaggedError<BelowMinimumOrder
  * `exactQty`: the customer takes exactly the quantity ordered, so a despatch may not ship
  * over it by the over/under %. `disposablePallets`: the goods go on one-way pallets.
  * `vOnFlats`: the print is V on flats. The last two are carried to the job and the BOL.
+ * `rush`: the line is wanted before others; its job, plan, tablet and delivery cards say so.
  */
 export const OrderLineFlags = {
   exactQty: Schema.Boolean,
   disposablePallets: Schema.Boolean,
   vOnFlats: Schema.Boolean,
+  rush: Schema.optionalKey(Schema.Boolean),
 };
 
 /** The flags as optional inputs; each defaults to false on a new line. */
@@ -112,6 +115,7 @@ export const OrderLineFlagsInput = {
   exactQty: Schema.optionalKey(Schema.Boolean),
   disposablePallets: Schema.optionalKey(Schema.Boolean),
   vOnFlats: Schema.optionalKey(Schema.Boolean),
+  rush: Schema.optionalKey(Schema.Boolean),
 };
 
 /**
@@ -249,6 +253,8 @@ export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine
    * `dueOn`. An open line is late once this has passed.
    */
   nextDueOn: IsoDate,
+  /** Set on an open line due later than we first promised (docs/sales.md, "Moved dates"). */
+  dateMove: Schema.optionalKey(Schema.NullOr(OrderDateMove)),
   planOn: Schema.NullOr(IsoDate),
   orderDate: IsoDate,
   customerPo: Schema.String,
@@ -1046,6 +1052,13 @@ export const AmendOrderLineInput = Schema.Struct({
   quantity: Schema.optionalKey(PositiveInt),
   dueOn: Schema.optionalKey(IsoDate),
   /**
+   * With a new due date, why it moved; `note` says more. Unless the customer asked or the old
+   * date was a mistake, the date first promised is kept for on-time shipping.
+   */
+  dueReason: Schema.optionalKey(OrderDateReason),
+  /** With a new due date: the customer has been told of it. */
+  customerTold: Schema.optionalKey(Schema.Boolean),
+  /**
    * Change the works order's quantity to the new line quantity (default true). Refused when
    * the job has bookings, receipts or material issued: untick it to leave the job as it is.
    * A kit's component jobs and the stock held for it follow the kit job; also refused when a
@@ -1204,6 +1217,12 @@ export class SalesOrderRpcs extends RpcGroup.make(
       ValidationFailed,
       BelowMinimumOrderValue,
     ]),
+  }),
+  /** The customer has been told of the date a move left (`OrderDateMove.changeId`). */
+  Rpc.make("recordCustomerTold", {
+    payload: { changeId: RowId },
+    success: Schema.Void,
+    error: NotFound,
   }),
   /**
    * Cancels an open line that has shipped nothing. An unstarted job is cancelled with it; a job

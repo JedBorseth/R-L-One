@@ -59,6 +59,16 @@ export const shipmentDueOn = (l: string, co: string) => `
            greatest(${l}.due_on, (SELECT max(sd.due_on) FROM sales_order_call_offs sd
                                   WHERE sd.sales_order_line_id = ${l}.id)))`;
 
+/**
+ * The day a shipment of line `l` was first promised: `shipmentDueOn` before we moved it
+ * (docs/sales.md, "Moved dates"). On-time shipping is measured against it.
+ */
+export const shipmentPromisedOn = (l: string, co: string) => `
+  coalesce(${co}.promised_on, ${co}.due_on,
+           greatest(coalesce(${l}.promised_on, ${l}.due_on),
+                    (SELECT max(coalesce(sd.promised_on, sd.due_on)) FROM sales_order_call_offs sd
+                     WHERE sd.sales_order_line_id = ${l}.id)))`;
+
 /** Whether line `l` has a call-off schedule. */
 export const hasSchedule = (l: string) => `
   EXISTS (SELECT 1 FROM sales_order_call_offs sc WHERE sc.sales_order_line_id = ${l}.id)`;

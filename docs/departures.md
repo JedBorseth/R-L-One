@@ -1974,7 +1974,9 @@ Stop books the hours, the operator is picked each time and downtime must have a 
 - "Stop for now" stops a setup or run timer without booking anything and frees the machine, so
   the operator can go and do something else, on this machine or another. Its time (less pauses)
   is kept against the operation and booked with the next timer stopped on that operation, as
-  that booking's setup or run hours; the tablet shows it on the job until then. No quantity is
+  that booking's setup or run hours; the tablet shows it on the job until then. Time
+  held by somebody else, or on another day, is booked to whoever ran it, on the day they ran it,
+  as a booking of its own, so labour counts against who did it. No quantity is
   booked for it. "Started by mistake?" (and the office's Discard) still throws a timer's time
   away, after asking.
 - A timer cannot start on a job that could not be booked: board not issued, job or operation
@@ -4747,3 +4749,36 @@ Why: a full invoice for goods that never arrived costs a dispute and a credit la
 the office hears of it from the driver's phone alone. Migration
 `20270210072112_delivery_problems_and_pickup.sql`; [transport.md](transport.md) ("Deliveries with a
 problem").
+
+## A moved date keeps the first promise
+
+**The old system** has one due date on an order line. Moving it overwrites it, so a delivery we
+postponed counts as on time against the last date we gave.
+
+**RL One** keeps the day first promised, with why it moved and whether the customer has been told,
+and measures on-time shipping against it. A date the customer asked for, or one entered wrong, is a
+new promise ([sales.md](sales.md#moved-dates)). Orders moved later before this was built took their
+first due date as the promise, so past on-time figures can read lower than before.
+
+Why: the audit of 2026-12-29 (O-2) found late work hidden by rescheduling, and nobody could see
+which customers still had to be told. `apps/server/src/sales/dateMoves.ts`.
+
+## Rush is a flag on the order line
+
+**The old system** has no rush mark on an order or a job; staff wrote it in the notes.
+
+**RL One** has **Rush** on the order line, shown on its job, the plan, the tablets, the job sheet
+and the delivery board. It changes no dates and no run order ([sales.md](sales.md#rush)).
+
+Why: the audit of 2026-12-29 (O-8): the floor could not tell which jobs came first.
+
+## A kit's job sheet lists its components
+
+**The old system** prints a kit's docket like any box's, without what goes into it.
+
+**RL One** lists the kit's components on it (per kit, needed, and the job, PO or stock they come
+from), and a component's sheet says which kit job it is for. Several job sheets print grouped by
+docket type, or one type at a time, since each type goes on its own coloured card.
+
+Why: the audit of 2026-12-29 (O-4, O-6): the assembly crew wrote the parts on by hand.
+`apps/web/src/components/production/pdf/job-sheet-pdf.tsx`.

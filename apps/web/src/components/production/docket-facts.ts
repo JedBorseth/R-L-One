@@ -1,5 +1,6 @@
-import type { DocketType, JobSheet } from "@rl-one/domain";
+import type { DocketType, JobSheet, JobSheetKitComponent } from "@rl-one/domain";
 import { type BoardLiner, gradeLiner } from "@rl-one/domain/quoting";
+import { formatInteger } from "@/lib/format";
 
 /**
  * What a docket says and draws, worked out from the job without React: its title, the
@@ -30,6 +31,18 @@ export const docketLabel: Record<DocketType, string> = {
 };
 
 export { docketTypes } from "@rl-one/domain/literals";
+
+/** Where a kit's component comes from: "Job 1002 · 500 in stock at A1". */
+export const componentSource = (c: JobSheetKitComponent) =>
+  [
+    ...c.woNos.map((n) => `Job ${n}`),
+    ...c.poNos.map((n) => `PO ${n}`),
+    c.onHandQty > 0
+      ? `${formatInteger(c.onHandQty)} in stock${c.locations.length > 0 ? ` at ${c.locations.join(", ")}` : ""}`
+      : "",
+  ]
+    .filter((text) => text !== "")
+    .join(" · ") || (c.boughtIn ? "To buy" : "Used, or not started");
 
 /** The docket's title: a die-cut job says so whichever docket it prints on. */
 export const docketTitle = (docket: DocketType, sheet: Pick<JobSheet, "dieCut">) => {

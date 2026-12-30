@@ -31,7 +31,7 @@ rows load as you scroll. Click a row to open
 
 **By shipped line**, one row per line shipped: Shipped, Due, BOL, Customer PO, Order, Code,
 Customer, Customer ref, Item, Description, Quantity, Value (or Weight (lb)), **On time** (Early,
-On time or Late) and **Off by** (how many days early or late). Above the table: "… lines: … early, … on time, … late · …% on or
+On time or Late, against the day first promised when we moved the date) and **Off by** (how many days early or late). Above the table: "… lines: … early, … on time, … late · …% on or
 before the due date". Also filters by **BOL**, **Style** (e.g. 0201), **Late only** and
 **Bought-in only**; **Order by** sorts by date, BOL or order, and **Show** picks value or weight.
 

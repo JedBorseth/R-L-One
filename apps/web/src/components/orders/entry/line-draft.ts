@@ -30,6 +30,8 @@ export interface LineDraft {
   readonly deliveryRef: string;
   readonly description: string;
   readonly useComponentStock: boolean;
+  /** Wanted before others: shown on its job, the plan, the tablets and the delivery board. */
+  readonly rush: boolean;
   readonly callOffs: ReadonlyArray<CallOffRow>;
   /** When the job's board is wanted; empty: its first planned step, else its due date. */
   readonly boardRequiredOn: string;
@@ -55,6 +57,7 @@ export const newLine = (key: number, item: OrderItem): LineDraft => ({
   deliveryRef: "",
   description: item.description,
   useComponentStock: true,
+  rush: false,
   callOffs: [],
   boardRequiredOn: "",
   orderBoard: false,
@@ -187,6 +190,7 @@ export const lineInput = (line: LineDraft, preview: OrderLinePreview): NewOrderL
   ...(line.customerPo.trim() ? { customerPo: line.customerPo.trim() } : {}),
   ...(line.deliveryRef.trim() ? { deliveryRef: line.deliveryRef.trim() } : {}),
   description: line.description.trim() || line.item.description,
+  ...(line.rush ? { rush: true } : {}),
   ...(line.item.kit ? { useComponentStock: line.useComponentStock } : {}),
   ...(line.callOffs.length > 0 ? { callOffs: line.callOffs.map(callOffInput) } : {}),
   ...(makesJob(line) && line.boardRequiredOn

@@ -9,6 +9,7 @@ import {
   type BriefDeliveryAtRisk,
   BriefFinishingLate,
   BriefJobSheet,
+  BriefMovedJob,
   BriefOverdueJob,
   BriefOverduePurchaseOrder,
   type BriefOverloadedDay,
@@ -31,11 +32,13 @@ import { JOB_BOARD_JSON } from "../production/jobBoardSql.ts";
 import { IN_HOUSE } from "../production/outworkSql.ts";
 import {
   ESTIMATED_HOURS,
+  JOB_RUSH,
   MADE_QTY,
   WORKS_ORDER_FROM,
   WORKS_ORDER_JOINS,
 } from "../production/rows.ts";
 import { NEXT_PLACE } from "../production/stepSql.ts";
+import { DATE_MOVE_JSON, MOVABLE_LINE } from "../sales/dateMoves.ts";
 import { ScheduleRepo } from "../transport/ScheduleRepo.ts";
 
 /** Job `w` is outstanding. */
@@ -59,7 +62,8 @@ const JOB_COLUMNS = `
   l.order_no AS "orderNo", p.part_no AS "partNo", s.item_no AS "specNo",
   coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
     AS description,
-  w.quantity::float8 AS quantity, w.due_on::text AS "dueOn"`;
+  w.quantity::float8 AS quantity, w.due_on::text AS "dueOn", ${JOB_RUSH} AS rush,
+  ${MOVABLE_LINE("l")} AS "movableLineId", ${DATE_MOVE_JSON("l")} AS "dateMove"`;
 
 /** Planned hours this close to a machine's are within them: sums of fractions are not exact. */
 const HOURS_TOLERANCE = 1e-6;
@@ -80,6 +84,9 @@ const decodeOverdueJobs = Schema.decodeUnknownEffect(
 );
 const decodeFinishingLate = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ ...BriefFinishingLate.fields, ...Total })),
+);
+const decodeMoved = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ ...BriefMovedJob.fields, ...Total })),
 );
 const decodeShortages = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ ...BriefBoardShortage.fields, ...Total })),
@@ -232,6 +239,23 @@ export class BriefRepo extends Context.Service<
           FROM hit JOIN works_orders w ON w.wo_no = hit.wo_no ${sql.literal(WORKS_ORDER_JOINS)}
           ORDER BY hit.overdue, hit.days DESC, w.wo_no
         `.pipe(Effect.flatMap(decodeFinishingLate), Effect.orDie);
+        return listed(rows);
+      });
+
+      /** Outstanding jobs whose order is due later than we first promised. */
+      const movedJobs = Effect.fn("BriefRepo.movedJobs")(function* (limit: number) {
+        const rows = yield* sql`
+          SELECT x.*, count(*) OVER ()::int AS total,
+                 (x."dateMove" ->> 'dueOn')::date - (x."dateMove" ->> 'promisedOn')::date
+                   AS "daysPastPromise"
+          FROM (
+            SELECT ${sql.literal(JOB_COLUMNS)} FROM ${sql.literal(WORKS_ORDER_FROM)}
+            WHERE ${sql.literal(OUTSTANDING)}
+              AND EXISTS (SELECT 1 FROM order_date_changes dc WHERE dc.sales_order_line_id = l.id)
+          ) x
+          WHERE x."dateMove" IS NOT NULL
+          ORDER BY x."dateMove" ->> 'dueOn', x."woNo" LIMIT ${limit}
+        `.pipe(Effect.flatMap(decodeMoved), Effect.orDie);
         return listed(rows);
       });
 
@@ -454,7 +478,11 @@ export class BriefRepo extends Context.Service<
         limit = BRIEF_ROWS,
       }: OperationsBriefInput) {
         return yield* Effect.all(
-          { willBeLate: finishingLate(asOf, limit, true), overdue: overdueJobs(asOf, limit) },
+          {
+            willBeLate: finishingLate(asOf, limit, true),
+            overdue: overdueJobs(asOf, limit),
+            moved: movedJobs(limit),
+          },
           { concurrency: "unbounded" },
         );
       });

@@ -179,6 +179,9 @@ test("reschedules delivery requirements and notes an order from the list", async
   // Reschedule the selected line.
   await page.getByRole("checkbox", { name: `Select ${line.orderNo}/${line.lineNo}` }).check();
   await page.getByLabel("New due date").fill(later);
+  // Later than promised: it asks why.
+  await page.getByRole("combobox", { name: "Why it moves" }).click();
+  await page.getByRole("option", { name: "Board late" }).click();
   await page.getByRole("button", { name: "Reschedule" }).click();
   await expect(page.getByText("1 line rescheduled")).toBeVisible();
   const [moved] = await rpc<ReadonlyArray<{ dueOn: string }>>(

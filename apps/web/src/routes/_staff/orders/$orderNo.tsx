@@ -94,6 +94,7 @@ import {
   useLineJobs,
   useOrderLineJobs,
 } from "@/components/orders/line-jobs";
+import { DateMoveNote } from "@/components/orders/new-date";
 import { OrderActions, OrderPriceHoldNotice } from "@/components/orders/order-actions";
 import { OrderNextStep } from "@/components/orders/order-next-step";
 import { OrderStatusBadge, orderTypeLabel, ShippedBar } from "@/components/orders/order-status";
@@ -618,6 +619,7 @@ function Muted({ children }: { readonly children: ReactNode }) {
 /** The order line flags that are set, as staff read them. */
 const lineFlags = (line: SalesOrderLine) =>
   [
+    line.rush && "Rush",
     line.exactQty && "Exact quantity",
     line.disposablePallets && "Disposable pallets",
     line.vOnFlats && "V on flats",
@@ -837,10 +839,15 @@ const lineColumns = lineHelper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Due" />,
     cell: (info) => {
       const line = info.row.original;
-      return line.status === "open" && line.outstandingQty > 0 && !calledOff(line) ? (
-        <DateDue on={line.dueOn} late={isLineLate(line)} />
-      ) : (
-        <span className="tabular">{formatDate(info.getValue())}</span>
+      return (
+        <>
+          {line.status === "open" && line.outstandingQty > 0 && !calledOff(line) ? (
+            <DateDue on={line.dueOn} late={isLineLate(line)} />
+          ) : (
+            <span className="tabular">{formatDate(info.getValue())}</span>
+          )}
+          <DateMoveNote move={line.dateMove} className="mt-0.5" />
+        </>
       );
     },
     meta: { label: "Due" },

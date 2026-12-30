@@ -6,6 +6,7 @@ import { IsoDate, PositiveInt, RowId } from "./Common.ts";
 import { DeliveryMethod } from "./Delivery.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { JobBoard } from "./JobBoard.ts";
+import { OrderDateMove } from "./OrderDates.ts";
 import type { Permission } from "./Permissions.ts";
 import { WorksOrderStatus } from "./Production.ts";
 import { PurchaseOrderCategory } from "./Purchasing.ts";
@@ -91,6 +92,14 @@ const JobFields = {
   description: Schema.String,
   quantity: Schema.Number,
   dueOn: IsoDate,
+  rush: Schema.optionalKey(Schema.Boolean),
+  /**
+   * The order line a new date for the job would move (`rescheduleDeliveries`); null for a job
+   * with none, or whose line has call-offs, each with a date of its own.
+   */
+  movableLineId: Schema.optionalKey(Schema.NullOr(RowId)),
+  /** Set when a delivery of its order line is due later than we first promised. */
+  dateMove: Schema.optionalKey(Schema.NullOr(OrderDateMove)),
 };
 
 /** An open or in-progress job due before `asOf`. */
@@ -117,6 +126,15 @@ export const BriefFinishingLate = Schema.Struct({
   overdue: Schema.Boolean,
 });
 export type BriefFinishingLate = typeof BriefFinishingLate.Type;
+
+/** An open or in-progress job due later than we first promised. */
+export const BriefMovedJob = Schema.Struct({
+  ...JobFields,
+  dateMove: OrderDateMove,
+  /** Days from the day first promised to the day it is due now. */
+  daysPastPromise: Schema.Int,
+});
+export type BriefMovedJob = typeof BriefMovedJob.Type;
 
 /**
  * A machine on a day with more work planned than it has hours, as the planning board's row
@@ -271,6 +289,8 @@ export const JobsAtRisk = Schema.Struct({
   willBeLate: BriefList(BriefFinishingLate),
   /** Due before `asOf`. Most days late first. */
   overdue: BriefList(BriefOverdueJob),
+  /** Due later than we first promised, on whatever date they are due now. Soonest due first. */
+  moved: Schema.optionalKey(BriefList(BriefMovedJob)),
 });
 export type JobsAtRisk = typeof JobsAtRisk.Type;
 

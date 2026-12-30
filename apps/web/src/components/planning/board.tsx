@@ -483,6 +483,7 @@ function DraggableCard({
             aria-label={[
               `Job ${item.woNo} on ${item.machineCode}${item.plannedOn ? ` ${formatDate(item.plannedOn)}` : ""}`,
               stepSentence(item.step),
+              item.rush ? "Rush" : "",
               item.hold ? holdText(item.hold) : "",
             ]
               .filter(Boolean)

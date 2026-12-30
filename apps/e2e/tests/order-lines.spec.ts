@@ -178,6 +178,8 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
 
   await dialog.getByLabel("Quantity", { exact: true }).fill("500");
   await dialog.getByLabel("Due date", { exact: true }).fill(newDue);
+  await dialog.getByRole("combobox", { name: "Why it moves" }).click();
+  await page.getByRole("option", { name: "Customer asked" }).click();
   await expect(dialog.getByText(`Job ${woNo}`)).toBeVisible();
   await expect(
     dialog.getByRole("checkbox", { name: "Change the job quantity to 500" }),

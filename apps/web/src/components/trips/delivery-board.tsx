@@ -54,6 +54,7 @@ import { toast } from "sonner";
 import { DespatchLink } from "@/components/links";
 import { shownRects } from "@/components/planning/dnd";
 import { grabCard, useCardSensors } from "@/components/planning/sensors";
+import { RushTag } from "@/components/rush";
 import {
   AddStopButton,
   PoPickupDialog,
@@ -1867,7 +1868,7 @@ export function DeliveryCardView({
         ref={drag.setNodeRef}
         {...drag.listeners}
         {...drag.attributes}
-        aria-label={`Order ${orderText(card)} for ${card.customerName}, due ${formatDate(card.dueOn)}`}
+        aria-label={`${card.rush ? "Rush: " : ""}Order ${orderText(card)} for ${card.customerName}, due ${formatDate(card.dueOn)}`}
         className={cn(
           "focus-visible:ring-ring/50 block w-full rounded-lg text-left outline-none focus-visible:ring-[3px]",
           board.canEdit && !fixed && grabCard,
@@ -1951,8 +1952,9 @@ function CardBody({
         className,
       )}
     >
-      {(cardTags.length > 0 || card.appointment || method) && (
+      {(card.rush || cardTags.length > 0 || card.appointment || method) && (
         <span className="mb-1 flex flex-wrap gap-1">
+          <RushTag rush={card.rush} />
           {cardTags.map((t) => (
             <TagChip key={t.tagId} tag={t} />
           ))}

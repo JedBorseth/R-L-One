@@ -289,8 +289,9 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
   writeTool("updateWorksOrder", {
     title: "Change a job",
     description:
-      "Changes an outstanding job (woNo): quantity, due date (dueOn), jobNotes or " +
-      "specialRequirements; only the fields sent change, and a note replaces the whole text, so " +
+      "Changes an outstanding job (woNo): quantity, due date (dueOn), jobNotes, " +
+      "specialRequirements or rush (wanted before others: shown on the plan, the tablets, the job " +
+      "sheet and the delivery board, for the whole order line); only the fields sent change, and a note replaces the whole text, so " +
       "read it first and keep what should stay. A new quantity becomes the planned quantity of " +
       "every step not complete. Nothing else follows: the sales order line keeps its own " +
       "quantity and due date, board on order is not changed, and planned days stay (then use " +

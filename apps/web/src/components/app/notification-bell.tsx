@@ -61,6 +61,8 @@ const headline = (n: Notification) => {
       return { who: "Problem reported", what: "on", where: n.recordLabel };
     case "approval":
       return { who: "Approval", what: "of", where: n.recordLabel };
+    case "newJob":
+      return { who, what: "raised", where: n.recordLabel };
   }
 };
 

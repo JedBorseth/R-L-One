@@ -54,7 +54,8 @@ A **card** shows the customer, the order/line (with `#n` for a call-off instalme
 quantity and pallets, the due date (red once overdue), where it goes, and flags: Late, Stock
 short, Board to order / on order / late. When its order has other lines still to ship, it says
 which one it is ("Line 1 of 3 on the order"), and it shows the order's **special instructions**.
-Along the top: its **tags** (such as **Rush**,
+A red **RUSH** mark means the order line is marked rush (on the order or its job); it is separate
+from the **Rush** tag below. Along the top: its **tags** (such as **Rush**,
 **Morning** or **Blind ship**), its **appointment** ("Appt 10:30", "Appt 8:00–12:00" or
 "Appointment (time not set)", with its note), and **Carrier** or **Picks up** when the customer
 doesn't usually take our truck. A lock means it is on a trip that has left. A card planned for a

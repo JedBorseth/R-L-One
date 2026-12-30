@@ -155,7 +155,11 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
       "same due date unless it is finished or cancelled, but the days its operations are planned " +
       "on stay as they are; moving an instalment leaves the line and job dates alone. A trip the " +
       "line is planned on does not move either. Nothing is sent to the customer, but an " +
-      "order-status link they have shows the new date. If any line is no longer open, none move." +
+      "order-status link they have shows the new date. If any line is no longer open, none move. " +
+      "When a date moves later, ask why and send reason: customer (they asked) and correction " +
+      "(the date was wrong) make the new date the promise; board, machine, capacity, tooling, " +
+      "outwork and other keep the day first promised for the on-time figures. customerTold says the customer " +
+      "knows; note is what happened." +
       CONFIRM,
     destructive: true,
     idempotent: true,

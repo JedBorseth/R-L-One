@@ -1,16 +1,25 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { WorksOrder } from "@rl-one/domain";
+import type { MaterialIssue, WorksOrder } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { PackageCheckIcon, PackageOpenIcon, TagIcon } from "lucide-react";
+import { PackageCheckIcon, PackageOpenIcon, TagIcon, Undo2Icon } from "lucide-react";
 import { useState } from "react";
 import { BookToStockDialog } from "@/components/production/book-to-stock-dialog";
 import {
   BoardRequirement,
   IssueMaterialDialog,
 } from "@/components/production/issue-material-dialog";
+import { formatDateTime } from "@/components/production/job-detail-tables";
+import { ReturnIssueDialog } from "@/components/production/job-lifecycle-dialogs";
 import { isOutstanding } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
@@ -19,7 +28,7 @@ import { worksOrderQuery } from "@/rpc/production";
 import { bigButton, card } from "./touch";
 
 /**
- * Board in and stock out at the machine: issue the job's board, book what came off to stock
+ * Board in and stock out at the machine: issue the job's board, return what is left, book what came off to stock
  * and print its pallet labels, with the office's own dialogs, so the floor can finish a job.
  */
 export function FloorJobActions({
@@ -42,6 +51,13 @@ function Actions({ job, kitJob }: { readonly job: WorksOrder; readonly kitJob: b
   const { canCall } = useAccess();
   const [issueOpen, setIssueOpen] = useState(false);
   const [stockOpen, setStockOpen] = useState(false);
+  const [returnOpen, setReturnOpen] = useState(false);
+  // Board out to the job that can still go back; undone issues are not listed.
+  const returnable = job.materialIssues.filter(
+    (i) => i.isBoard && i.reversalOf === null && i.returnableQty > 0,
+  );
+  const canReturn =
+    canCall("reverseMaterialIssue") && isOutstanding(job.status) && returnable.length > 0;
   const boardMissing = job.needsBoard && job.boardIssuedQty <= 0;
   const canIssue = canCall("issueMaterial") && isOutstanding(job.status);
   const canStock =
@@ -52,7 +68,7 @@ function Actions({ job, kitJob }: { readonly job: WorksOrder; readonly kitJob: b
     !boardMissing;
   const labels = job.pallets.some((p) => p.quantity > 0);
   const waiting = job.madeQty - job.bookedToStockQty;
-  if (!canIssue && !canStock && !labels) return null;
+  if (!canIssue && !canReturn && !canStock && !labels) return null;
   return (
     <section aria-label="Board and stock" className={cn(card, "space-y-3 p-5")}>
       <p className="text-muted-foreground text-lg tabular">
@@ -92,6 +108,12 @@ function Actions({ job, kitJob }: { readonly job: WorksOrder; readonly kitJob: b
             Issue board
           </Button>
         )}
+        {canReturn && (
+          <Button variant="outline" className={bigButton} onClick={() => setReturnOpen(true)}>
+            <Undo2Icon />
+            Return board
+          </Button>
+        )}
         {canStock && (
           <Button
             variant={waiting > 0 ? "default" : "outline"}
@@ -112,7 +134,62 @@ function Actions({ job, kitJob }: { readonly job: WorksOrder; readonly kitJob: b
         )}
       </div>
       <IssueMaterialDialog job={job} open={issueOpen} onOpenChange={setIssueOpen} />
+      <ReturnBoard job={job} issues={returnable} open={returnOpen} onOpenChange={setReturnOpen} />
       <BookToStockDialog job={job} open={stockOpen} onOpenChange={setStockOpen} />
     </section>
+  );
+}
+
+/**
+ * Board left over goes back to stock, onto the pallet it came off, with the office's own dialog.
+ * A job issued board more than once asks which issue first.
+ */
+function ReturnBoard({
+  job,
+  issues,
+  open,
+  onOpenChange,
+}: {
+  readonly job: WorksOrder;
+  readonly issues: ReadonlyArray<MaterialIssue>;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  const [picked, setPicked] = useState<MaterialIssue | null>(null);
+  const issue = picked ?? (issues.length === 1 ? (issues[0] ?? null) : null);
+  const close = () => {
+    setPicked(null);
+    onOpenChange(false);
+  };
+  if (!open) return null;
+  if (issue !== null) {
+    return <ReturnIssueDialog job={job} issue={issue} onOpenChange={(o) => !o && close()} />;
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && close()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Return board</DialogTitle>
+          <DialogDescription>Which board is going back?</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          {issues.map((i) => (
+            <Button
+              key={i.id}
+              variant="outline"
+              className={cn(bigButton, "h-auto flex-col items-start gap-0 py-3")}
+              onClick={() => setPicked(i)}
+            >
+              <span>
+                {i.partNo} · {formatInteger(i.returnableQty)} sheets
+              </span>
+              <span className="text-muted-foreground text-base font-normal">
+                Issued {formatDateTime(i.issuedAt)}
+              </span>
+            </Button>
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

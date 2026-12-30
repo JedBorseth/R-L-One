@@ -158,7 +158,10 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "A line planned on a delivery trip (the preview's plannedTrip) stays on it when dueOn " +
       "changes: tell the person, and send removeFromTrip true only if they want it off the trip, " +
       "which works while the trip's status is planned. " +
-      "note is the reason, kept in the line's history." +
+      "When dueOn moves later, ask why and send dueReason: customer (they asked) and correction " +
+      "(the date was wrong) make the new date the promise; board, machine, capacity, tooling, " +
+      "outwork and other keep the day first promised for the on-time figures. customerTold says the customer " +
+      "knows. note is more on the reason, kept in the line's history." +
       CONFIRM,
     destructive: true,
     idempotent: true,

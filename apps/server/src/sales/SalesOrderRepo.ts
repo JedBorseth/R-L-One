@@ -83,6 +83,7 @@ import {
   type SaleCurrency,
   saleCurrencyFor,
 } from "./currency.ts";
+import { DATE_MOVE_JSON } from "./dateMoves.ts";
 import { nextDueOn } from "./deliveries.ts";
 import { cancelBoughtInLines, linkedPurchaseLines } from "./linkedPurchases.ts";
 import { OrderLineAmendments, repriceNote } from "./OrderLineAmendments.ts";
@@ -145,7 +146,7 @@ const LINE_COLUMNS = `
   l.rolled_back_from::float8 AS "rolledBackFrom",
   l.below_min_order_value::float8 AS "belowMinOrderValue",
   l.exact_qty AS "exactQty", l.disposable_pallets AS "disposablePallets",
-  l.v_on_flats AS "vOnFlats",
+  l.v_on_flats AS "vOnFlats", l.rush, ${DATE_MOVE_JSON("l")} AS "dateMove",
   (SELECT coalesce(nullif(u.name, ''), u.email) FROM auth_user u WHERE u.id = l.below_min_accepted_by)
     AS "belowMinAcceptedBy",
   l.pallet_price::float8 AS "palletPrice", nullif(v.pallet_qty, 0) AS "palletQty",
@@ -491,16 +492,19 @@ interface LineFlags {
   readonly exactQty: boolean;
   readonly disposablePallets: boolean;
   readonly vOnFlats: boolean;
+  readonly rush: boolean;
 }
 
 const flagsOf = (input: {
   readonly exactQty?: boolean | undefined;
   readonly disposablePallets?: boolean | undefined;
   readonly vOnFlats?: boolean | undefined;
+  readonly rush?: boolean | undefined;
 }): LineFlags => ({
   exactQty: input.exactQty ?? false,
   disposablePallets: input.disposablePallets ?? false,
   vOnFlats: input.vOnFlats ?? false,
+  rush: input.rush ?? false,
 });
 
 /** A price order entry already worked out for a line (`OrderEntry`). */
@@ -1063,6 +1067,7 @@ export class SalesOrderRepo extends Context.Service<
             exact_qty: input.flags.exactQty,
             disposable_pallets: input.flags.disposablePallets,
             v_on_flats: input.flags.vOnFlats,
+            rush: input.flags.rush,
             // The item's price per pallet as it is now, in the order's currency: later changes
             // to the item leave it be.
             pallet_price:
@@ -1667,6 +1672,7 @@ export class SalesOrderRepo extends Context.Service<
           if (input.customerPo !== undefined) patch.customer_po = input.customerPo;
           if (input.deliveryRef !== undefined) patch.delivery_ref = input.deliveryRef;
           if (input.description !== undefined) patch.description = input.description;
+          if (input.rush !== undefined) patch.rush = input.rush;
           if (input.exactQty !== undefined) patch.exact_qty = input.exactQty;
           if (input.disposablePallets !== undefined) {
             patch.disposable_pallets = input.disposablePallets;

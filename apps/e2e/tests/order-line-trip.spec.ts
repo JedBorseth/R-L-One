@@ -48,6 +48,8 @@ test("an order line shows its planned trip, and a new due date takes it off", as
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText(`Planned on ${label}`)).toBeHidden();
     await dialog.getByLabel("Due date", { exact: true }).fill(newDue);
+    await dialog.getByRole("combobox", { name: "Why it moves" }).click();
+    await page.getByRole("option", { name: "Customer asked" }).click();
     await expect(dialog.getByText(`Planned on ${label}`)).toBeVisible();
     const takeOff = dialog.getByRole("checkbox", { name: `Take it off ${label}` });
     await expect(takeOff).toBeChecked();

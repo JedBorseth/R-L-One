@@ -110,6 +110,8 @@ production, book to stock, ship, then complete. Everything else you can do is un
 | Book to stock (Assemble kits on a kit); under More while nothing is waiting | Finished goods into stock | [Book to stock](book-to-stock.md) |
 | More → Edit job, Re-plan dates, Cancel job | Change the job | [Edit, re-plan or cancel](edit-replan-cancel-a-job.md) |
 | More → Put job on hold / Change hold reason; **Release job** in the red note | Stops it being started on the tablets | [Put a job on hold](hold-a-job.md) |
+| More → Mark as rush / Not rush any more | Marks the order line and its jobs as going first | [Rush jobs](#rush-jobs) |
+| More → New due date | Moves the order line and the job, with why | [New due date](#give-the-job-a-new-due-date) |
 | More → Reconcile job | Planned against actual, and put stock and cost right | [Reconcile a job](reconcile-job.md) |
 | Ship this order, in the "ready to ship" note | Opens Shipping with the order's lines picked | [Ship order lines](../despatch-finance/despatch-order-lines.md) |
 | Send for board decision, in the note about its board | Asks purchasing where the board comes from | [Decide where board comes from](../purchasing-stock/decide-where-board-comes-from.md) |
@@ -122,6 +124,32 @@ production, book to stock, ship, then complete. Everything else you can do is un
 | Split, on a row of Pallets | Puts some of a pallet's boxes on a new pallet; print both load tags | [Finished stock](../purchasing-stock/finished-stock.md) |
 | Receive sheets, on Customer's sheets | Records the customer's own sheets for a labour-only job | [A customer's own sheets](../purchasing-stock/receive-goods.md#a-customers-own-sheets) |
 | Used rack trim / Move leftovers to trim, on Board POs and trim | Records uncounted rack trim with its PO, or moves leftover sheets to trim at $0 | [Trim](../purchasing-stock/trim.md) |
+
+## Rush jobs
+
+**More** → **Mark as rush** puts a red **Rush** badge on the job. It shows on the planning board, the
+tablets, the job sheet, the delivery board and the order line. **More** → **Not rush any more**
+takes it off. Needs `production.edit`. For a job on an order it marks the whole order line, and for
+a kit's component the whole kit; Sales can also set it on
+[the line](../sales/change-order-details.md). It doesn't change the plan: move the steps yourself.
+
+## Give the job a new due date
+
+When the job can't make its date:
+
+1. **More** → **New due date**. Needs `despatch.edit` (Purchasing, Manager, Admin).
+2. Pick the date, then **Why it moves**: Customer asked, Date was entered wrong, Board late,
+   Machine down, No room in the plan, Die or plate not ready, Outside supplier late or Other.
+3. Tick **Customer told** if they know. Add a **Note** if it helps.
+4. Press **Save new date**. The order line and the job move together. Planned days stay.
+
+The job then says "Promised 03/02/27, now 03/09/27 · Board late" and **Customer not told** until
+somebody presses **Mark told**. On-time shipping still counts from the day first promised, unless
+the customer asked for the new date or the old one was a mistake.
+
+A line with [call-offs](../sales/call-offs.md) has no **New due date** here: move its deliveries on
+[Delivery requirements](../despatch-finance/delivery-requirements.md). To change only the job's own
+date, use [Edit job](edit-replan-cancel-a-job.md).
 
 ## Plan a step's day
 
