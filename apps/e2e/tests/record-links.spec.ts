@@ -113,10 +113,11 @@ test("links a job to its item, customer, board PO and BOLs, and the order to its
     "href",
     `/despatches/${job.despatchNo}`,
   );
-  // Open item goes to the item, which lists the job.
+  // Open item goes to the item, whose Jobs tab lists the job.
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Open item" }).click();
   await expect(page).toHaveURL(new RegExp(`/specs/${job.specNo}\\?v=1$`));
+  await page.getByRole("tab", { name: /^Jobs/ }).click({ timeout: 30_000 });
   await expect(page.getByTestId("spec-jobs")).toBeVisible({ timeout: 30_000 });
   await expect(
     page.getByTestId("spec-jobs").getByRole("link", { name: `Job ${job.woNo}` }),

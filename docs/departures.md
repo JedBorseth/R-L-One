@@ -563,7 +563,9 @@ prices in another currency (`displaycurr`).
 order records the manual US$ selling divisor (`usdSell`) of the day it is entered, and its
 lines are priced at the customer's US$ price list, else the Canadian price ÷ that divisor, and
 fixed there. Invoices and credit notes carry the order's prices and rate unchanged. Only
-Canadian and US dollars are sold in.
+Canadian and US dollars are sold in. An item is always priced in Canadian dollars; when its
+customer is on US dollars its page shows the US$ price of each break beside the Canadian one,
+instead of a switch to another display currency.
 
 Why: the owner decided (2026-12-18) that an invoice must match what was quoted or ordered, so
 the price is fixed once, on the line, never re-converted at despatch; and one selling rate kept

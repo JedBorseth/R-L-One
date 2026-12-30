@@ -12,7 +12,7 @@ import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
 import { redactPriceHistory } from "./priceHistory.ts";
 
 /**
- * A spec as `user` may see it: break prices, the price per pallet, charge prices and quoted
+ * A spec as `user` may see it: break prices (US$ ones too), the price per pallet, charge prices and quoted
  * price history blanked without `prices.view`, break costs without `costs.view`, markups without
  * that or `margins.view`, the contact's name without `contacts.view`.
  */
@@ -36,6 +36,7 @@ export const redactSpec = (user: StaffUser, spec: SpecDetail): SpecDetail => {
           minOrderValue: prices ? b.minOrderValue : null,
         }),
     ),
+    usdPrices: prices ? spec.usdPrices : null,
     // The estimated value of the spec's business a year is a selling value.
     potentialValue: prices ? spec.potentialValue : null,
     palletPrice: prices ? spec.palletPrice : null,

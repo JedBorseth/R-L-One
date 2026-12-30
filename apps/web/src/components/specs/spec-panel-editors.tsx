@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { ServerError } from "@/components/estimating/dialog-parts";
 import { type RouteOp, RouteOpsEditor } from "@/components/estimating/route-ops-editor";
+import { CadPricesNote } from "@/components/specs/break-price";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -101,6 +102,7 @@ function QtyBreaksForm({
   // The breaks as they were when this opened: the server refuses to save over newer ones.
   const [seen] = useState(spec.revisions.breaks);
   const perThousand = spec.priceUnitCode === "THO";
+  const inCad = spec.currencyCode === "CAD" ? "" : " (CAD)";
   const [rows, setRows] = useState<Array<BreakRow>>(() =>
     spec.qtyBreaks.map((b) => ({
       key: nextKey++,
@@ -180,14 +182,18 @@ function QtyBreaksForm({
           price.
         </DialogDescription>
       </DialogHeader>
+      <CadPricesNote spec={spec} />
       {(spec.status === "approved" || spec.status === "live") && <OnSaleNote spec={spec} />}
       <div className="overflow-hidden rounded-md border">
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Quantity</TableHead>
-              {showCosts && <TableHead>Cost / 1,000</TableHead>}
-              <TableHead>Price {perThousand ? "/ 1,000" : "each"}</TableHead>
+              {showCosts && <TableHead>Cost / 1,000{inCad}</TableHead>}
+              <TableHead>
+                Price {perThousand ? "/ 1,000" : "each"}
+                {inCad}
+              </TableHead>
               <TableHead className="w-12" />
             </TableRow>
           </TableHeader>

@@ -155,7 +155,7 @@ test("picks an approved item for a sample only once approved items are included"
   await expect(row).toContainText("Pending");
 
   // From the item's own page the item is already chosen, so there is nothing to include.
-  await page.goto(`/specs/${specNo}`);
+  await page.goto(`/specs/${specNo}?tab=samples`);
   const panel = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Samples", exact: true }),
   });
@@ -168,7 +168,7 @@ test("picks an approved item for a sample only once approved items are included"
 test("requests a sample on the item page and records a rejection", async ({ page, request }) => {
   const { specNo } = await newSpec(request);
 
-  await page.goto(`/specs/${specNo}`);
+  await page.goto(`/specs/${specNo}?tab=samples`);
   const panel = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Samples", exact: true }),
   });
@@ -224,8 +224,8 @@ test("changes a pending sample request and shows the item's reference and size",
   await expect(dialog).toBeHidden();
   await expect(row.getByRole("cell").filter({ hasText: /^6$/ })).toHaveCount(1);
 
-  // On the item page the panel shows the changed notes.
-  await page.goto(`/specs/${specNo}`);
+  // The item page's Samples tab shows the changed notes.
+  await page.goto(`/specs/${specNo}?tab=samples`);
   const panel = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Samples", exact: true }),
   });
@@ -291,7 +291,7 @@ test("makes a requested sample on a job of its own, and nothing goes into stock"
 
   await rpc(request, "updateSpecVersion", { specNo, stockBoardPartId: sheet.id });
   await rpc(request, "setSpecRoute", { specNo, route: [{ seq: 10, machineCode }] });
-  await page.goto(`/specs/${specNo}`);
+  await page.goto(`/specs/${specNo}?tab=samples`);
   const panel = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Samples", exact: true }),
   });

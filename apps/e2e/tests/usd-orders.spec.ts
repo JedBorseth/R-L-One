@@ -16,6 +16,7 @@ test.setTimeout(90_000);
 interface SavedOrder {
   readonly orderNo: number;
   readonly exchangeRate: number | null;
+  readonly lines: ReadonlyArray<{ readonly price: number | null }>;
 }
 
 test("a US$ customer's order is priced, shown and invoiced in US dollars", async ({
@@ -44,6 +45,20 @@ test("a US$ customer's order is priced, shown and invoiced in US dollars", async
     breaks: [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }],
   });
   await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+
+  // The item page shows the break in both currencies.
+  await page.goto(`/specs/${specNo}`);
+  const breaks = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Price breaks" }) });
+  const priceIn = (currency: string) =>
+    breaks.locator(`td[data-col="Price each (${currency})"]`).first();
+  await expect(priceIn("CAD")).toHaveText("$1.500", { timeout: 30_000 });
+  await expect(breaks.getByTestId("usd-price-note")).toContainText(/C\$[\d.]+ = US\$1/);
+  await expect(priceIn("USD")).toHaveText(/^\$\d+\.\d{3}$/);
+  const usd = Number(((await priceIn("USD").textContent()) ?? "").replace("$", ""));
+  expect(usd).toBeLessThan(1.5);
+
   const created = await rpc<{ order: SavedOrder }>(request, "createOrderFromSpec", {
     specNo,
     quantity: 1000,
@@ -51,6 +66,8 @@ test("a US$ customer's order is priced, shown and invoiced in US dollars", async
     customerPo: `ZZPO-${code}`,
   });
   const order = created.order;
+  // The US dollar price shown is the one the order got.
+  expect(order.lines.map((line) => line.price)).toEqual([usd]);
 
   await page.goto(`/orders/${order.orderNo}`);
   await expect(page.getByTestId("order-currency")).toHaveText("In USD", { timeout: 20_000 });

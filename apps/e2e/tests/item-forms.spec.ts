@@ -282,7 +282,7 @@ test("a die retired while its form was open stays retired, and Needs repair asks
 
 test("an archived item offers no sample", async ({ page, request }) => {
   const { specNo } = await newItem(request);
-  await page.goto(`/specs/${specNo}`);
+  await page.goto(`/specs/${specNo}?tab=samples`);
   const panel = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Samples", exact: true }),
   });

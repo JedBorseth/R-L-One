@@ -55,6 +55,7 @@ import { decodeRows, pageOf, round, selectList, toColumns } from "../estimating/
 import { MADE_QTY } from "../production/rows.ts";
 import { NEXT_PLACE } from "../production/stepSql.ts";
 import { lastOrderOf } from "../sales/lastOrder.ts";
+import { OrderPricing } from "../sales/OrderPricing.ts";
 import { requirePieceUnit } from "../sales/priceUnits.ts";
 import { actorId } from "../shared/Actor.ts";
 import {
@@ -72,6 +73,7 @@ import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { VERSION_ORDERED } from "../shared/sampleParts.ts";
 import { priceHistoryOf } from "./priceHistory.ts";
 import { SAMPLE_MAKING } from "./sampleSql.ts";
+import { usdPricesOf } from "./usdPrices.ts";
 import { moveVersionStock } from "./versionStock.ts";
 
 /** Which version a request names: the latest unless `versionNo` is given. */
@@ -111,10 +113,10 @@ const specSortKeys: Record<(typeof specSorts)[number], ReadonlyArray<SortKey<Spe
   ],
 };
 
-/** An item as `get` reads it, less its last order and the prices it was quoted at. */
+/** An item as `get` reads it, less its last order, its US$ prices and the prices it was quoted at. */
 export type SpecWithoutHistory = Omit<
   typeof SpecDetail.Type,
-  "lastOrder" | "priceHistory" | "lastPriced"
+  "lastOrder" | "priceHistory" | "lastPriced" | "usdPrices"
 >;
 
 export interface SpecListQuery {
@@ -329,6 +331,7 @@ const VersionRow = Schema.Struct({
     lastOrder,
     priceHistory,
     lastPriced,
+    usdPrices,
     ...fields
   }) => fields)(SpecDetail.fields),
   ...AiRowFields,
@@ -601,6 +604,7 @@ export class SpecRepo extends Context.Service<
       const references = yield* References;
       const itemNumbers = yield* ItemNumbers;
       const routeOps = yield* RouteOps;
+      const prices = yield* OrderPricing;
       const ledger = yield* StockLedger;
 
       const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -765,7 +769,8 @@ export class SpecRepo extends Context.Service<
           const [row] = yield* sql`
             SELECT s.item_no AS "specNo", v.version_no AS "versionNo",
                    s.latest_version AS "latestVersion", s.customer_code AS "customerCode",
-                   c.name AS "customerName", s.archived, v.status,
+                   c.name AS "customerName", c.currency_code AS "currencyCode",
+                   s.archived, v.status,
                    v.lost_reason_code AS "lostReasonCode",
                    s.potential_value::float8 AS "potentialValue",
                    s.hs_code AS "hsCode", s.origin_country AS "originCountry",
@@ -824,6 +829,7 @@ export class SpecRepo extends Context.Service<
         Effect.gen(function* () {
           return new SpecDetail({
             ...version,
+            usdPrices: yield* usdPricesOf(sql, prices, version),
             lastOrder: yield* lastOrderOf(sql, version.specNo),
             ...(yield* priceHistoryOf(sql, version.specNo, version.customerCode)),
           });
@@ -2609,5 +2615,5 @@ export class SpecRepo extends Context.Service<
         samplePackingSlip,
       });
     }),
-  );
+  ).pipe(Layer.provide(OrderPricing.layer));
 }

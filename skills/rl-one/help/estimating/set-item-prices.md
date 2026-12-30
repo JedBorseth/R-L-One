@@ -29,6 +29,10 @@ On the item page, the **Price breaks** and **Additional charges** panels.
    breaks; **Add break** adds a row, the bin removes one.
 3. Click **Save breaks**.
 
+Prices, costs and minimums are always typed in Canadian dollars, for a US dollar customer too: the
+item page then shows the USD price beside the CAD one
+([Item page](item-page.md#price-breaks-for-a-us-dollar-customer)).
+
 A break that keeps its quantity keeps its fixed-price pin and its minimum.
 
 On an approved or live item:

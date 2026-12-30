@@ -95,6 +95,8 @@ test("read-only staff see an item's quantities but not its prices or costs", asy
     await expect(page.getByText("$1.25")).toHaveCount(0);
     await expect(page.getByText("ZZ cutting die")).toBeVisible();
     await expect(page.getByText("$345.00")).toHaveCount(0);
+    await page.getByRole("tab", { name: "Samples" }).click();
+    await expect(page.getByText("No samples.")).toBeVisible();
     await expect(page.getByRole("button", { name: "New sample" })).toHaveCount(0);
   } finally {
     await page.context().close();
