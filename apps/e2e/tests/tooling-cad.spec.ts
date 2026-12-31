@@ -112,7 +112,7 @@ test("the item's approved CAD goes on the die PO, is sent with it and follows th
   await page.getByRole("button", { name: "Mark as sent" }).first().click();
   const send = page.getByRole("dialog", { name: `Mark PO ${poNo} as sent` });
   await expect(send.getByRole("link", { name: "ZZ die rev B.dxf" })).toBeVisible();
-  await expect(send.getByRole("alert")).toHaveCount(0);
+  await expect(send.getByRole("alert").filter({ hasText: "approved CAD" })).toHaveCount(0);
   await send.getByRole("button", { name: "Mark as sent" }).click();
   await expect(send).toBeHidden();
   await expect(page.getByTestId("po-send-files")).toContainText("CAD rev B, line 1");
@@ -164,5 +164,7 @@ test("sending a die PO with no approved CAD warns", async ({ page, request }) =>
   await expect(line).toContainText("No approved CAD", { timeout: 30_000 });
   await page.getByRole("button", { name: "Mark as sent" }).first().click();
   const send = page.getByRole("dialog", { name: `Mark PO ${po.poNo} as sent` });
-  await expect(send.getByRole("alert")).toContainText("Line 1 has no approved CAD");
+  await expect(
+    send.getByRole("alert").filter({ hasText: "Line 1 has no approved CAD" }),
+  ).toBeVisible();
 });

@@ -65,6 +65,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("asking a colleague", (it) =>
         width16ths: 160,
         depth16ths: 128,
       });
+      yield* t.client.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
       const about = { kind: "approveItem", recordKey: specNo } as const;
       expect(yield* t.client.getStaffAsk(about).pipe(as(t.desk))).toBeNull();
 

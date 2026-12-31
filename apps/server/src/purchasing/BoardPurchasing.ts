@@ -58,8 +58,10 @@ import {
 import {
   BOARD_NEEDED_BY,
   BOARD_NEEDED_ESTIMATED,
+  BOUGHT_WHOLE,
   CUSTOMER_DUE_ON,
   DECIDED_STOCK_PART,
+  ROLL_FOR_JOB,
 } from "../queues/boardSql.ts";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
@@ -88,15 +90,6 @@ export interface RaiseJobBoardInput {
    */
   readonly addToPoNo?: number;
 }
-
-/**
- * Job `w` is cut from a roll someone planned for it or issued to it, so it is not waiting for
- * sheets to be bought. Rolls are kept in pounds, not sheets, so they are not part of the cover.
- */
-const ROLL_FOR_JOB = `(EXISTS (SELECT 1 FROM job_rolls jr
-    WHERE jr.wo_no = w.wo_no AND jr.used_at IS NULL)
-  OR coalesce((SELECT sum(ri.quantity) FROM material_issues ri JOIN parts rp ON rp.id = ri.part_id
-    WHERE ri.wo_no = w.wo_no AND rp.kind = 'roll'), 0) > 0)`;
 
 const decodeUnsent = Schema.decodeUnknownEffect(
   Schema.Array(
@@ -679,12 +672,7 @@ export class BoardPurchasing extends Context.Service<
           ) x JOIN parts bp ON bp.id = x.part_id
           WHERE bp.kind = 'board'), '[]'::json)`;
       // A job whose order line is bought in whole (back-to-back) needs no board.
-      const notBoughtWhole = sql`
-        NOT EXISTS (
-          SELECT 1 FROM purchase_order_lines pol
-          WHERE pol.status <> 'cancelled' AND w.sales_order_line_id IS NOT NULL
-            AND pol.sales_order_line_id = w.sales_order_line_id)
-      `;
+      const notBoughtWhole = sql`NOT ${sql.literal(BOUGHT_WHOLE)}`;
 
       // Free sheets `pl` of a job board size `p`: held for no job, here, not a stock sheet or trim.
       const freeOwnSize = sql`p.kind = 'board' AND NOT p.is_trim AND NOT p.is_stock_board

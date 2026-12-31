@@ -68,11 +68,15 @@ const listed = (c: Client) =>
       c.pageSalesOrders({ status: "open", priceFlags: ["unpaid"], ...at }),
     ),
     // Jobs, not their boards: a kit's job can need several. Those whose item names no board are
-    // in a section of their own there, as nothing can be proposed for them.
-    jobsNeedingBoard: Effect.map(
-      c.listJobBoardProposals({}),
-      (all) => new Set(all.map((j) => j.worksOrderNo)).size,
-    ),
+    // in a section of their own there, as nothing can be proposed for them. The list also has
+    // jobs whose board is ordered or in but too few; the tile is those with none ordered yet.
+    jobsNeedingBoard: Effect.gen(function* () {
+      const proposed = new Set(
+        (yield* c.listJobBoardProposals({})).map((proposal) => proposal.worksOrderNo),
+      );
+      const boards = yield* c.jobBoardStatus({ asOf: today });
+      return boards.filter((b) => b.state === "to_order" && proposed.has(b.woNo)).length;
+    }),
     boardDecisionsAwaiting: rows(c.listBoardDecisions({ status: "awaiting_decision" })),
     boardDecisionsToProcess: rows(c.listBoardDecisions({ status: "decided" })),
     boardDecisionsReturned: rows(c.listBoardDecisions({ status: "returned" })),

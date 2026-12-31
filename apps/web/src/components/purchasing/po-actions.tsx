@@ -71,8 +71,9 @@ function ErrorNote({ message }: { readonly message: string | null }) {
 }
 
 /**
- * What marking a PO sent needs of it: its page's order (the whole PO, so a tooling PO shows its
- * send check), or a row of "POs not sent".
+ * What marking a PO sent needs of it: its page's order (the whole PO, so it can warn of lines with
+ * no price and show a tooling PO's send check), or a row of "POs not sent", which has a type but
+ * no lines.
  */
 type SentOrder = PurchaseOrder | Pick<PurchaseOrder, "poNo" | "supplierName">;
 
@@ -194,7 +195,7 @@ function MarkSentForm({
       </Field>
       {orders.map(
         (order) =>
-          "type" in order && (
+          "lines" in order && (
             <Fragment key={order.poNo}>
               <UnpricedLines orders={[order]} />
               {order.type === "tooling" && <ToolingSendCheck order={order} />}

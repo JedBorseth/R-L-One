@@ -88,12 +88,12 @@ export class StaffAskRepo extends Context.Service<
         switch (kind) {
           case "approveItem":
             return sql`
-              SELECT 'Item ' || s.spec_no || ' · ' || c.name AS label, '/specs/' || s.spec_no AS path,
+              SELECT 'Item ' || s.item_no || ' · ' || c.name AS label, '/specs/' || s.item_no AS path,
                      (NOT s.archived AND v.status IN ('pending', 'unapproved')) AS waits
               FROM specs s
               JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
               JOIN customers c ON c.code = s.customer_code
-              WHERE s.spec_no::text = ${key}`;
+              WHERE s.item_no = ${key}`;
           case "receiveGoods":
             return sql`
               SELECT 'PO ' || po.po_no || ' · ' || su.name AS label,

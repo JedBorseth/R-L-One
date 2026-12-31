@@ -33,7 +33,7 @@ dashboard and Warehouse / Shipping (Warehouse below) on the Purchasing dashboard
 | Samples out | sent, waiting for the customer's verdict | Samples, pending and sent | Quoting | Sales, Order desk, Quoting |
 | Orders to acknowledge | not sent, or changed since | Sales orders, to acknowledge | Overview, Sales | Sales, Order desk |
 | Overdue steps | steps planned before today, not done | Planning, the overdue steps | Production | Order desk, Production |
-| Jobs with no route | on no machine's plan | Planning, at the jobs with no route | Production | Order desk, Production |
+| Jobs with no route | on no machine's plan, or with a quoted step nobody chose a machine for | Planning, at those jobs | Production | Order desk, Production |
 | Board decisions | stock sheets or order: yours to decide | Board decisions, decide | Overview, Production, Purchasing | Purchasing |
 | Board decisions sent back | the decider has a question | Board decisions, returned | Overview, Sales | Sales, Order desk |
 | Board decisions to process | decided: raise the PO or print | Board decisions, process | Overview, Purchasing | Order desk, Purchasing |

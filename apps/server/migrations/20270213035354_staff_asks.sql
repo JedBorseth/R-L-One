@@ -43,7 +43,7 @@ $$;
 -- The work itself closes the request, whichever screen it is done on.
 CREATE FUNCTION staff_asks_item_decided() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  PERFORM close_staff_asks('approveItem', s.spec_no::text) FROM specs s WHERE s.id = NEW.spec_id;
+  PERFORM close_staff_asks('approveItem', s.item_no) FROM specs s WHERE s.id = NEW.spec_id;
   RETURN NULL;
 END $$;
 CREATE TRIGGER staff_asks_item_decided AFTER UPDATE OF status ON spec_versions
@@ -53,11 +53,11 @@ CREATE TRIGGER staff_asks_item_decided AFTER UPDATE OF status ON spec_versions
 
 CREATE FUNCTION staff_asks_item_moved() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  PERFORM close_staff_asks('approveItem', OLD.spec_no::text);
+  PERFORM close_staff_asks('approveItem', OLD.item_no);
   RETURN NULL;
 END $$;
-CREATE TRIGGER staff_asks_item_archived AFTER UPDATE OF archived, spec_no ON specs
-  FOR EACH ROW WHEN (NEW.archived OR OLD.spec_no IS DISTINCT FROM NEW.spec_no)
+CREATE TRIGGER staff_asks_item_archived AFTER UPDATE OF archived, item_no ON specs
+  FOR EACH ROW WHEN (NEW.archived OR OLD.item_no IS DISTINCT FROM NEW.item_no)
   EXECUTE FUNCTION staff_asks_item_moved();
 CREATE TRIGGER staff_asks_item_deleted AFTER DELETE ON specs
   FOR EACH ROW EXECUTE FUNCTION staff_asks_item_moved();

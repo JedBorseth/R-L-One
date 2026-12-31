@@ -38,7 +38,14 @@ import {
 } from "../tooling/toolingSql.ts";
 import { OPEN_PROBLEM } from "../transport/deliveryProblems.ts";
 import { PICKUP_WAITING } from "../transport/pickups.ts";
-import { BOARD_JOBS_FROM, BOARD_PO_NOS, BOARD_TO_ISSUE, boardState } from "./boardSql.ts";
+import {
+  BOARD_JOBS_FROM,
+  BOARD_PO_NOS,
+  BOARD_TO_ISSUE,
+  BOUGHT_WHOLE,
+  boardState,
+  ROLL_FOR_JOB,
+} from "./boardSql.ts";
 
 /**
  * Every queue count but quotes to approve, which follow `QuoteRepo`'s approval rules,
@@ -114,6 +121,14 @@ const NO_ROUTE_WHERE = `w.status IN ('open', 'in_progress')
     WHERE bl.works_order_no = w.wo_no AND bo.type = 'back_to_back'
       AND bl.status <> 'cancelled')`;
 
+/**
+ * Jobs `w` with work on no machine's plan, which Planning lists and the dashboard counts: those
+ * with no route, and those with quoted steps nobody chose a machine for. One that has started
+ * keeps the steps it was started with.
+ */
+const OFF_THE_PLAN_WHERE = `((${NO_ROUTE_WHERE})
+  OR (w.status = 'open' AND position('${UNROUTED}' IN w.job_notes) > 0))`;
+
 const decodeBoard = Schema.decodeUnknownEffect(Schema.Array(JobBoardStatus));
 const { machineToChoose: _, ...noRouteFields } = JobWithoutRoute.fields;
 const decodeNoRoute = Schema.decodeUnknownEffect(
@@ -160,9 +175,13 @@ const STOCK_BOARD_TO_REORDER = `
 /** The "Stock board below min" queue, and the "To order" page's Stock sheets tab. */
 export const STOCK_BOARD_TO_REORDER_COUNT = `(SELECT count(*)::int FROM ${STOCK_BOARD_TO_REORDER})`;
 
-/** Outstanding jobs whose board is still to order: "Jobs needing board", and the Board tab. */
+/**
+ * Outstanding jobs whose board is still to order: "Jobs needing board", and the Board tab. One
+ * made from a roll, or bought whole, is not on Board to order (`BoardPurchasing`).
+ */
 export const JOBS_NEEDING_BOARD_COUNT = `(SELECT count(*)::int FROM ${BOARD_JOBS_FROM}
-  WHERE w.status IN ('open', 'in_progress') AND ${boardState("CURRENT_DATE")} = 'to_order')`;
+  WHERE w.status IN ('open', 'in_progress') AND ${boardState("CURRENT_DATE")} = 'to_order'
+    AND NOT ${ROLL_FOR_JOB} AND NOT ${BOUGHT_WHOLE})`;
 
 /** New dies and plates won quotes need, with no tooling PO yet ("Tooling to order"). */
 export const TOOLING_TO_ORDER_COUNT = `(SELECT count(*)::int FROM tooling_needs n
@@ -270,7 +289,7 @@ export class QueueRepo extends Context.Service<
              WHERE o.planned_on < ${asOf}::date AND o.completed_at IS NULL
                AND w.status IN ('open', 'in_progress') AND ${sql.literal(IN_HOUSE)})
               AS "planArrears",
-            (SELECT count(*)::int FROM works_orders w WHERE ${sql.literal(NO_ROUTE_WHERE)})
+            (SELECT count(*)::int FROM works_orders w WHERE ${sql.literal(OFF_THE_PLAN_WHERE)})
               AS "jobsWithoutRoute",
             (SELECT count(*)::int FROM (${sql.literal(EXPECTED_HERE)}) d
              WHERE d.eta_on = ${asOf}::date)
@@ -278,7 +297,7 @@ export class QueueRepo extends Context.Service<
             (SELECT count(*)::int FROM purchase_follow_ups f WHERE f.cleared_at IS NULL)
               AS "supplierFollowUps",
             (SELECT count(*)::int FROM trips tr
-             WHERE tr.trip_date = ${asOf}::date AND tr.status <> 'done')
+             WHERE tr.kind = 'delivery' AND tr.trip_date = ${asOf}::date AND tr.status <> 'done')
               AS "tripsToday",
             (SELECT count(*)::int FROM invoices i WHERE i.status = 'pending')
               AS "invoicesToIssue",
@@ -351,9 +370,7 @@ export class QueueRepo extends Context.Service<
           LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
           LEFT JOIN sales_orders so ON so.order_no = l.order_no
           LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)
-          WHERE (${sql.literal(NO_ROUTE_WHERE)})
-             -- One that has started keeps the steps it was started with.
-             OR (w.status = 'open' AND position(${UNROUTED}::text IN w.job_notes) > 0)
+          WHERE ${sql.literal(OFF_THE_PLAN_WHERE)}
           ORDER BY w.due_on, w.wo_no
         `.pipe(
           Effect.flatMap(decodeNoRoute),
