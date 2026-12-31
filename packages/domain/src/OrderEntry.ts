@@ -129,6 +129,8 @@ export class LinePriceOption extends Schema.Class<LinePriceOption>("LinePriceOpt
   increase: Schema.NullOr(
     Schema.Struct({ id: RowId, name: Schema.String, priceBefore: Schema.Number }),
   ),
+  /** An approved increase not in effect on the order date: what ships from then on is billed. */
+  toCome: Schema.NullOr(Schema.Struct({ price: Schema.Number, from: IsoDate })),
 }) {}
 
 /** Something that went wrong with the item before: a complaint, goods sent back, a redo job. */

@@ -425,6 +425,17 @@ export function LineCard({
           {note.text}
         </p>
       )}
+      {/* An increase is billed by the day goods ship, so a line due after it starts pays it. */}
+      {shown && option?.toCome && isDate(line.dueOn) && line.dueOn >= option.toCome.from && (
+        <p
+          role="note"
+          aria-label="Price increase to come"
+          className="text-warning-ink order-last col-span-full text-xs font-medium lg:col-[5/-1] lg:px-1.5 lg:pt-1"
+        >
+          Bills {unitPrice(option.toCome.price, item.priceUnitCode, shown)} if it ships on or after{" "}
+          {formatDate(option.toCome.from)}, when the customer's increase starts
+        </p>
+      )}
 
       <div className="order-last col-span-full grid gap-1.5 empty:hidden lg:col-[2/-1] lg:px-1.5 lg:py-1.5 lg:empty:hidden">
         {item.latestVersion > item.versionNo && (

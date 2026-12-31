@@ -7,7 +7,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { yesNo } from "@/lib/csv";
-import { dateTime, formatMoneyIn, priceEach, qty } from "@/lib/format";
+import { dateTime, formatDate, formatMoneyIn, priceEach, qty } from "@/lib/format";
 import { DeliverToPricingButton } from "./deliver-to-pricing-dialog";
 import {
   DeliverToPriceButton,
@@ -78,7 +78,15 @@ const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
         ? p.bands.map((b, i) => (
             <Fragment key={b.fromQty}>
               <span data-whole="" className="tabular whitespace-nowrap">
-                from {qty(b.fromQty)}: <EachPrice value={b.priceEach} list={p} />
+                from {qty(b.fromQty)}:{" "}
+                <EachPrice value={b.beforeIncrease?.priceEach ?? b.priceEach} list={p} />
+                {b.beforeIncrease && (
+                  <span className="text-muted-foreground">
+                    {" "}
+                    (<EachPrice value={b.priceEach} list={p} /> from{" "}
+                    {formatDate(b.beforeIncrease.until)})
+                  </span>
+                )}
                 {i < p.bands.length - 1 && " ·"}
               </span>{" "}
             </Fragment>
@@ -87,7 +95,12 @@ const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
     className: "w-full min-w-60 whitespace-normal",
     csv: (p) =>
       p.bands
-        .map((b) => `from ${b.fromQty}: ${priceEach(b.priceEach, p.priceUnitPer)}`)
+        .map((b) => {
+          const raised = priceEach(b.priceEach, p.priceUnitPer);
+          return b.beforeIncrease
+            ? `from ${b.fromQty}: ${priceEach(b.beforeIncrease.priceEach, p.priceUnitPer)} (${raised} from ${formatDate(b.beforeIncrease.until)})`
+            : `from ${b.fromQty}: ${raised}`;
+        })
         .join(" / "),
   },
   {

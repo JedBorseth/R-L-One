@@ -109,6 +109,7 @@ const asOption = (pricing: LinePricing): LinePriceOption =>
             name: pricing.row?.increaseName ?? "",
             priceBefore: pricing.beforePrice,
           },
+    toCome: pricing.toCome,
   });
 
 /**

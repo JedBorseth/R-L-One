@@ -18,6 +18,7 @@ import { decodeRows, pageOf, toColumns } from "../estimating/sqlSupport.ts";
 import { accountCurrency, isForeign } from "../sales/currency.ts";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/index.ts";
+import { beforeIncreaseSql } from "../shared/PriceToCome.ts";
 
 export interface CustomerPriceQuery {
   readonly customerCode?: string;
@@ -135,7 +136,15 @@ export class CustomerPriceRepo extends Context.Service<
                ${sql.literal(PRICE_UNIT_PER)} AS "priceUnitPer",
                coalesce((
                  SELECT json_agg(json_build_object('fromQty', b.from_qty,
-                                                   'priceEach', b.price_each::float8)
+                                                   'priceEach', b.price_each::float8,
+                                                   'beforeIncrease', ${sql.literal(
+                                                     beforeIncreaseSql(
+                                                       "customer_band",
+                                                       "cp.id",
+                                                       "b.from_qty",
+                                                       "b.price_each",
+                                                     ),
+                                                   )})
                                  ORDER BY b.from_qty)
                  FROM customer_price_bands b WHERE b.customer_price_id = cp.id
                ), '[]'::json) AS bands
