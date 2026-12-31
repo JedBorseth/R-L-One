@@ -324,11 +324,11 @@ const columns = helper.columns([
     meta: { label: "Status", facet: { options: statusOptions } },
   }),
   // Hidden until ticked under View; its filter finds the invoices that print without terms.
-  helper.accessor((row) => (row.noTerms ? "none" : "set"), {
+  helper.accessor((row) => (row.termsMissing ? "none" : "set"), {
     id: "terms",
     header: header("Payment terms"),
     cell: (info) =>
-      info.row.original.noTerms ? <StatusBadge tone="warning">No terms</StatusBadge> : "",
+      info.row.original.termsMissing ? <StatusBadge tone="warning">No terms</StatusBadge> : "",
     filterFn: "oneOf",
     meta: {
       priority: 3,

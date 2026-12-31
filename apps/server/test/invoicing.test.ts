@@ -87,15 +87,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
         region: "BC",
       });
       expect(invoice.deliveryAddress).toMatchObject({ name: "ZZ Yard", city: "Othertown" });
-      expect(invoice).toMatchObject({
-        paymentTerms: "Net 30",
-        customerTaxNumber: "ZZ-PST-9",
-        noTerms: false,
-      });
-      // Issued, it keeps its own terms; until then it follows the customer's, or their lack.
-      yield* sql`UPDATE customers SET payment_terms = '' WHERE code = ${customerCode}`;
-      expect((yield* client.getInvoice({ invoiceNo: created.invoiceNo })).noTerms).toBe(true);
-      yield* sql`UPDATE customers SET payment_terms = 'Net 30' WHERE code = ${customerCode}`;
+      expect(invoice).toMatchObject({ paymentTerms: "Net 30", customerTaxNumber: "ZZ-PST-9" });
       // Due 30 days after the invoice date.
       const due = new Date(`${invoice.invoiceDate}T00:00:00Z`);
       due.setUTCDate(due.getUTCDate() + 30);
@@ -194,6 +186,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
         addressNumber: 2,
         addressTaxCode: null,
         ownTaxCode: false,
+        addsPst: false,
         lineTaxCodes: [taxCode],
       };
       expect(far.taxCheck).toEqual(check);

@@ -125,5 +125,6 @@ export const redactDeposits = (user: StaffUser, found: OrderDeposits): OrderDepo
           used: null,
           credited: null,
           left: null,
+          leftTax: null,
         })),
       };

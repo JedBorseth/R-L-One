@@ -107,7 +107,10 @@ Admin).
   is still being decided.
 - **Tax code**: once set it can't be cleared here, only changed. Goods delivered to another
   province take that province's code, or the delivery address's own ([Which tax code is
-  used](delivery-addresses.md#which-tax-code-is-used)).
+  used](delivery-addresses.md#which-tax-code-is-used)). A **Tax warning** at the top of the customer
+  means the code isn't the one [Tax by province](../general/tax-by-province.md) has where it is billed,
+  has no rate, or is missing. A customer charged GST only where there is PST gets a note beside its
+  **Tax code** until its PST number is under **Tax number**.
 - **Item letters**: draft quotes take new letters straight away; items and sent quotes keep the
   numbers they have. The customer's count carries on: with `ZZA1000` and `ZZA1001` already made,
   changing the letters to `ZZB` makes the next new quote or item `ZZB1002`. To give an existing
@@ -120,7 +123,8 @@ Admin).
   account as usual. Credit status is described in
   [Put an account on stop](put-an-account-on-stop.md).
 - A customer with no payment terms shows **None set** on its page: its invoices print no terms and no
-  due date. Invoices → **Terms: No payment terms** lists the invoices this affects.
+  due date. Invoices → **Terms: No payment terms** lists the invoices still
+  to issue that this affects.
 - With credit status **Pro forma**, **First orders paid for before shipping** says how many of the
   first orders are [prepaid](orders-paid-before-shipping.md); empty is every order. Accounts set it too.
 - The account code isn't in this window. To change it, see below.

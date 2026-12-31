@@ -33,6 +33,7 @@ export class ProvinceTaxRepo extends Context.Service<
       readonly customerCode: string;
       readonly region: string;
       readonly country: string;
+      readonly taxCode?: string;
     }) => Effect.Effect<ShipToTax, NotFound>;
   }
 >()("rl-one/reference/ProvinceTaxRepo") {
@@ -78,12 +79,21 @@ export class ProvinceTaxRepo extends Context.Service<
         readonly customerCode: string;
         readonly region: string;
         readonly country: string;
+        readonly taxCode?: string;
       }) {
+        const region = input.region.trim().toUpperCase();
+        const country = input.country.trim().toUpperCase();
+        const own = input.taxCode ?? null;
+        // An address's own code was chosen for it: only a missing rate is a problem.
         const [tax] = yield* sql`
-          SELECT t.code AS "taxCode", t.basis
-          FROM customers c,
-               tax_for_place(c.code, ${input.region.trim().toUpperCase()},
-                             ${input.country.trim().toUpperCase()}) t
+          SELECT coalesce(${own}::text, t.code) AS "taxCode", t.basis,
+                 CASE WHEN ${own}::text IS NULL OR p.problem = 'no_rate' THEN p.problem END
+                   AS problem,
+                 p.place_code AS "placeTaxCode"
+          FROM customers c
+          CROSS JOIN LATERAL tax_for_place(c.code, ${region}, ${country}) t
+          CROSS JOIN LATERAL
+            tax_code_problem(coalesce(${own}::text, t.code), ${region}, ${country}) p
           WHERE c.code = ${input.customerCode}
         `.pipe(Effect.flatMap(decodeTax), Effect.orDie);
         if (!tax) return yield* new NotFound({ entity: "Customer", key: input.customerCode });

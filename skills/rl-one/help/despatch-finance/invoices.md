@@ -17,8 +17,13 @@ Delivery and invoicing → **Invoices**. Needs `invoicing.view`. Money shows onl
 
 ## What's on it
 
+- **Not set up yet**, for staff who invoice: the GST number, How to pay, income accounts or accounting periods
+  that are still empty, each with a link to where it is set
+  ([Company details](../general/company-details.md#when-something-is-missing)).
 - Figures: **To issue**, **Awaiting QuickBooks posting**, **Net invoiced** this month (against
-  the same point last month, with a 12-month sparkline) and **Credit notes** this month.
+  the same point last month, with a 12-month sparkline) and **Credit notes** this month. Net invoiced,
+  the credit notes, the chart and the month's table count issued and posted documents only, as the
+  finance reports do: one still **To issue** is in its own figure until it is issued.
 - **Invoiced by month**: goods invoiced and credited, last 12 months.
 - **… so far**: this month by document type (Shipment invoices, Manual invoices, Credit notes),
   with Net goods, Tax and Gross.
@@ -33,8 +38,8 @@ Delivery and invoicing → **Invoices**. Needs `invoicing.view`. Money shows onl
 Views: **All**, **To issue**, **Not sent** (issued, and neither emailed
 from RL One nor [marked sent](issue-and-post-invoices.md#mark-sent)), **Awaiting posting**, **Posted** and **Corrected since export** (changed
 after accounting was given them: [correct them in QuickBooks](invoice-export.md#corrected-since-export)). Search by number, customer or
-PO; filter by Type, Customer or Status, or by **Terms: No payment terms** for those whose customer has
-none. In To issue, sort **By customer** or **By BOL no.**
+PO; filter by Type, Customer or Status, or by **Terms: No payment terms** for those still to
+issue whose customer has none. In To issue, sort **By customer** or **By BOL no.**
 
 Columns: Number, Type (Invoice, Manual invoice, Credit note), Code, Customer, Date, Customer PO,
 Order, BOL, Credits (the invoice a credit note credits, or On account), Total and Status (**To issue**,

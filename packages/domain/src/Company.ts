@@ -2,7 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
-import { Authentication } from "./Auth.ts";
+import { Authentication, Forbidden } from "./Auth.ts";
 import { ValidationFailed } from "./Common.ts";
 import { PrepayOrders } from "./Customer.ts";
 
@@ -107,10 +107,10 @@ export class CompanyRpcs extends RpcGroup.make(
   Rpc.make("getCompanySettings", {
     success: CompanySettings,
   }),
-  /** Changes the fields given. */
+  /** Changes the fields given. `company.tax` alone may change only `taxRegistrations`. */
   Rpc.make("updateCompanySettings", {
     payload: UpdateCompanySettingsPayload,
     success: CompanySettings,
-    error: ValidationFailed,
+    error: Schema.Union([ValidationFailed, Forbidden]),
   }),
 ).middleware(Authentication) {}

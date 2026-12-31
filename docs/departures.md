@@ -1143,12 +1143,25 @@ they start blank. What decides, first to last (`ship_to_tax_code`, `tax_for_plac
 - The customer's code, with a warning on the address and on the pending invoice, when Setup has
   none for the province or its code is retired.
 
+When the province's code replaces the customer's and charges a PST that the customer's leaves off,
+the invoice is still raised at the province's, and warns that the PST needs checking: the customer's
+code may be saying it is PST exempt. A manual invoice and a pending one say why each code is charged.
+
 The customer form suggests the same table's code for the customer's own province or country, so
 there is one place to change what the United States is taxed at.
 
 Accounting can put any code on a pending invoice's lines. The table is read when an invoice is
 raised, so a change reaches new invoices and leaves the ones raised alone; a pending one whose lines
 are at the customer's code says so when the province has another.
+
+A customer's own code still decides in its own province, so one imported wrong (an Ontario customer on
+GST 5%) went unseen. `tax_code_problem` compares it with the table's code for the place, and the
+customer page, its orders, a new manual invoice and a pending invoice warn when it charges another tax,
+has no rate or is missing. No code is ever changed by RL One, and nothing is refused that wasn't. A
+code that only leaves off the province's PST is a note on the customer page, not a warning on each
+order and invoice: a customer that resells what it buys is exempt from PST, and most
+BC customers came over on GST alone. Leaving off QST or HST is a warning. The customer list
+filters by it (**Tax to check**). Migration `20270212232958_tax_code_problem.sql`.
 
 Why: Decided 2026-12-30 (owner delegated the choice): sales tax in Canada follows where goods are
 delivered, and picking the code by hand for each address was forgotten. The table is a setting, so
@@ -1927,6 +1940,8 @@ owner asked for it, by job.
   at each machine's rate, outwork and sundries received, and its share of the freight, duty and other
   charges on what was bought for it ("Landed cost"). No overhead is added, though the quote's cost may
   hold one, so the two margins differ by it even on a job that ran as quoted.
+- A job with no material booked, or whose cost is under half of what was quoted, is flagged on the report
+  and its page, and still counted: which costs are missing is for whoever books them to say.
 - A cost nobody recorded is shown as unknown, never as nothing: a job with no board issued and no
   time booked would otherwise read as all profit.
 - A kit carries its components, in the material it took in; its component jobs, stock jobs, samples
@@ -3379,6 +3394,9 @@ rates all needed Manager, which gave them everything. So:
 - **Receiving is split from buying** (`goods.receive`): the warehouse books goods in and
   returns them without being able to raise or change a purchase order. Purchasing no longer
   ships.
+- **The company's tax registration numbers are accounting's and an admin's** (`company.tax`): the GST
+  number prints on every invoice, and accounting is who has it. The rest of Setup > Company stays with
+  an admin, how to pay above all: a changed bank account there sends customers' money elsewhere.
 - **Credit status, credit limit and payment terms are accounting's** (`credit.edit`), and so is
   how many orders a pro forma customer prepays. Sales keep the rest of the account and see
   those greyed out. The old system keeps them on
@@ -4073,7 +4091,8 @@ board supplier adds is not on the PO, and duty or a customs broker's bill is in 
 - **A job's cost** includes a charge that names it, and its share by value of the charges on the POs
   that buy for it: the billed ones, and those expected once some of the PO has come in
   (`job_landed_costs`). Cost so far, Margin and Gross profit by job all show it on its own line.
-- **Reports › Landed costs** lists the POs with charges and what their goods landed at.
+- **Reports › Landed costs** lists the POs with charges and what their goods landed at: the goods at what
+  suppliers billed for them (the PO price until they do), and the charges.
 - Stock keeps the PO price, for the reason in "Supplier price differences are a report". A PO for
   stock has no job, so its charges are on the report only.
 - A foreign invoice's charge counts at the rate of the PO it names, else the Bank of Canada's for its

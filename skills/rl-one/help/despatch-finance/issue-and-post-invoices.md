@@ -25,18 +25,20 @@ Admin).
    too.
 4. **Invoice date**: leave blank to keep each one's own date (a shipment invoice is dated the
    day it shipped), or set one date for all.
-5. If a **Tax warning** names invoices sent to another province but taxed at the customer's code,
+5. If a **Tax warning** names invoices whose tax code may be wrong for where the goods went,
    check those first ([Correct a pending invoice](correct-a-pending-invoice.md)). You can issue
    them all the same.
+   A **Deposit warning** means one takes off a [deposit](deposits.md) the customer hasn't been billed
+   for yet: issue the deposit too.
+   **No payment terms** names customers whose invoices will print no terms and no due date: set the
+   terms on the customer first. **Not set up yet** means the company has no GST number to print.
 6. If an invoice has no PO and its customer wants one on every order (**No PO** in the register),
    the dialog asks **Why issue without the customer's PO?** Add the PO with **Edit** instead if
    you have it. The reason, who gave it and when stay on the invoice.
 7. If a **delivery warning** names invoices whose goods were short, damaged, refused or not
    delivered, open them and [deal with the delivery](deliveries-with-a-problem.md) first, or issue
    them all the same. **Mark posted** warns too.
-8. If a note names customers with **no payment terms**, their invoices print no terms and no due date.
-   Set the terms on the customer first, or issue them all the same.
-9. Confirm **Issue**. RL One says "… documents issued". They move to **Awaiting posting**.
+8. Confirm **Issue**. RL One says "… documents issued". They move to **Awaiting posting**.
 
 Each goes into an accounting period: the open period its date falls in, or the current one
 if that period is closed. From now on a change needs an [amendment](amend-an-issued-invoice.md)

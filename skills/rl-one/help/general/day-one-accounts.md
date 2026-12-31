@@ -49,7 +49,9 @@ The **Accounts** dashboard: "Invoices to issue and post, the period you're in an
 ## Good to know
 
 - Company details printed on invoices (address, tax registrations, how to pay) are on
-  [Company details](company-details.md); only an Admin changes them.
+  [Company details](company-details.md). You keep the tax registrations; an Admin changes the rest.
+- **Not set up yet** at the top of **Invoices** lists what is still empty (GST number, how to pay, income
+  accounts, accounting periods) and links to each.
 - You keep three [code tables](code-tables.md): Income accounts (and which account each style goes
   to), Charge items and Supplier charges.
 - Tax rates are tax codes on [Code tables](code-tables.md). Which code each province takes is on

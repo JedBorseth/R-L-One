@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import { BookCheckIcon, Loader2Icon, XIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { CrumbLabel } from "@/components/app/breadcrumbs";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
@@ -23,6 +24,7 @@ import { EditSupplierInvoiceAction } from "@/components/purchasing/edit-supplier
 import { RecordSupplierCreditAction } from "@/components/purchasing/supplier-credit";
 import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
+import { ReportWarning } from "@/components/report/valuation-notes";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -282,6 +284,20 @@ function UndoPostedAction({ invoice }: { readonly invoice: PurchaseInvoice }) {
   );
 }
 
+/** Lines accounting can't key: no expense account. */
+function NoAccountNote({ invoice }: { readonly invoice: PurchaseInvoice }) {
+  const canEdit = useAccess().canCall("updatePurchaseInvoice");
+  const without = invoice.lines.filter((l) => l.nominal.trim() === "").length;
+  if (invoice.status === "posted" || without === 0) return null;
+  return (
+    <ReportWarning>
+      {without === 1 ? "1 line has" : `${qty(without)} lines have`} no expense account, so
+      accounting can't key {without === 1 ? "it" : "them"}.{" "}
+      {canEdit ? "Click Edit to add it." : "Ask accounting to add it."}
+    </ReportWarning>
+  );
+}
+
 function SupplierInvoicePage() {
   const access = useAccess();
   const canClear = access.canCall("removePurchaseInvoiceLine");
@@ -325,7 +341,9 @@ function SupplierInvoicePage() {
               </>
             }
           >
+            <CrumbLabel label={`${isCredit ? "Credit note" : "Invoice"} ${invoice.invoiceNo}`} />
             <SupplierInvoiceChangedNote invoice={invoice} />
+            <NoAccountNote invoice={invoice} />
             <RecordTabs
               kind="supplierInvoice"
               recordKey={invoice.id}
