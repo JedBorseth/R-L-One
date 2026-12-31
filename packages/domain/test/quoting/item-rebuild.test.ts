@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS } from "../../src/quoting/common.ts";
 import { QUOTE_ENGINES } from "../../src/quoting/index.ts";
 import {
   cellsNamed,
+  costingAsItemIs,
   type ItemRebuildFacts,
   rebuildTypeOf,
   seedItemRebuild,
@@ -96,6 +97,91 @@ describe("rebuildTypeOf", () => {
     expect(rebuildTypeOf(facts({ description: "ZZ tray", dieCut: true }), null)).toBe("diecut");
     expect(rebuildTypeOf(facts({ description: "ZZ box" }), null)).toBe("slotted");
     expect(rebuildTypeOf(facts({}), "custom")).toBe("custom");
+  });
+
+  // RL's own 201 and 901 are "keyed by hand" in Setup, so every one of them opened as specialty.
+  it.each([
+    ["201", {}, "slotted"],
+    ["0201", {}, "slotted"],
+    ["901", {}, "pad"],
+    // A pad ticked die cut is still a pad, unless a die is named to cut it.
+    ["901", { dieCut: true }, "pad"],
+    ["901", { dieCut: true, dieRef: "ZZ-D1" }, "diecut"],
+    ["TRAY", {}, "tray"],
+    ["299", {}, "specialty"],
+  ] as const)("reads style %s keyed by hand (%o) as %s", (styleNo, patch, type) => {
+    const old = facts({
+      description: "ZZ item",
+      styleNo,
+      blankLayout: null,
+      dimsMode: "manual",
+      ...patch,
+    });
+    expect(rebuildTypeOf(old, null)).toBe(type);
+    if (type !== "diecut") expect(rebuildTypeOf(old, "specialty")).toBe(type);
+  });
+});
+
+describe("a costing of an item changed by hand since", () => {
+  const engine = QUOTE_ENGINES.diecut;
+  /** Two out of a die 24 × 20 on a sheet with no trim. */
+  const costed = engine.normalize(
+    {
+      ...engine.defaults(ctx),
+      W: 12,
+      L: 20,
+      padSheet: { mode: "custom" },
+      dieSheet: { across: 2, along: 1, finishedW: null, finishedL: null, trimW: 0, trimL: 0 },
+    },
+    ctx,
+  );
+  const item = facts({
+    description: "ZZ die cut",
+    dieCut: true,
+    blankLayout: null,
+    dimsMode: "manual",
+    blankWidthIn: 12,
+    blankLengthIn: 20,
+    numberUp: 2,
+    numberOut: [2, 1],
+    sheetWidthIn: 24,
+    sheetLengthIn: 20,
+    dieSize: { widthIn: 24, lengthIn: 20, trimWidthIn: 0, trimLengthIn: 0 },
+  });
+  const now = (patch: Partial<ItemRebuildFacts>) =>
+    costingAsItemIs("diecut", costed, { ...item, ...patch }, QUOTE_ENGINES, ctx);
+
+  it("is the costing's own while nothing differs", () => {
+    expect(now({})).toEqual({ inputs: costed, notes: [] });
+  });
+
+  it("takes the sheet and trim from the item, and says each old and new", () => {
+    const { inputs, notes } = now({
+      sheetWidthIn: 25,
+      sheetLengthIn: 21,
+      dieSize: { widthIn: 24, lengthIn: 20, trimWidthIn: 1, trimLengthIn: 1 },
+      // Contradicts a die that holds two: the costing's number out stays.
+      numberUp: 1,
+      numberOut: [1, 1],
+    });
+    const quote = inputs as unknown as BoxesInputs;
+    expect(quote.dieSheet).toMatchObject({ across: 2, along: 1, trimW: 1, trimL: 1 });
+    expect(quote.orderSheets[0]).toMatchObject({ sheetW: 25, sheetL: 21, up: 2 });
+    expect(notes.join()).toContain("sheet 24 × 20 → 25 × 21; trim 0 × 0 → 1 × 1");
+  });
+
+  it("does so for a box ordered on a bigger sheet than it was costed on", () => {
+    const slotted = QUOTE_ENGINES.slotted;
+    const box = slotted.normalize({ ...slotted.defaults(ctx), L: 12, W: 9, D: 10 }, ctx);
+    const { inputs, notes } = costingAsItemIs(
+      "slotted",
+      box,
+      facts({ lengthIn: 12, widthIn: 9, depthIn: 11, sheetWidthIn: 50, sheetLengthIn: 48 }),
+      QUOTE_ENGINES,
+      ctx,
+    );
+    expect(inputs).toMatchObject({ D: 11, orderSheets: [{ auto: false, sheetW: 50, sheetL: 48 }] });
+    expect(notes.join()).toContain("size 12 × 9 × 10 → 12 × 9 × 11");
   });
 });
 

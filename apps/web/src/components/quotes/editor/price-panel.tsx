@@ -70,6 +70,7 @@ export function PricePanel({
   onValueChange,
   onRemove,
   onGpChange,
+  restorePoint,
   onPriceChange,
   onPricesKept,
   onSentChange,
@@ -105,6 +106,8 @@ export function PricePanel({
   readonly onValueChange: (place: BreakPlace, value: number, own: OwnChoices) => void;
   readonly onRemove: (place: BreakPlace) => void;
   readonly onGpChange: (column: CalcColumn, gpPct: number) => void;
+  /** Remembers the quantities, margins and prices as they are now; calling it puts them back. */
+  readonly restorePoint: () => () => void;
   /** A manual price, or null for the calculated one. Left out, prices can't be typed. */
   readonly onPriceChange?: ((column: CalcColumn, price: number | null) => void) | undefined;
   /** Typed prices older than the job, kept as they are. */
@@ -141,7 +144,18 @@ export function PricePanel({
       values: [...(remembered.current[mode] ?? startAt(mode))],
     });
   };
+  // "+ Add" goes on to the box it made, for the quantity to be typed over.
+  const body = useRef<HTMLTableSectionElement>(null);
+  const [enterRow, setEnterRow] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (enterRow === null) return;
+    const boxes = body.current?.querySelectorAll<HTMLInputElement>('input[data-cell="quantity"]');
+    // The small run, when it shows, is the first of them.
+    boxes?.[boxes.length - 1]?.focus();
+    setEnterRow(null);
+  }, [enterRow]);
   const add = () => {
+    setEnterRow(columns.values.length);
     const last = columns.values.length ? Math.max(...columns.values) : 0;
     onColumnsChange({
       ...columns,
@@ -258,7 +272,7 @@ export function PricePanel({
               )}
             </tr>
           </thead>
-          <tbody onKeyDown={onKeyDown}>
+          <tbody ref={body} onKeyDown={onKeyDown}>
             {rows.map((r) => (
               <PriceRow
                 // Rows are positional: a quantity can repeat while it is typed.
@@ -278,6 +292,7 @@ export function PricePanel({
                   onValueChange,
                   onRemove,
                   onGpChange,
+                  restorePoint,
                   onPriceChange,
                   onSentChange,
                 }}
@@ -340,6 +355,9 @@ export function PricePanel({
   );
 }
 
+/** The most gross profit a break can have, percent (`normalizeGpByCol`). */
+const MAX_GP = 95;
+
 /** The columns a phone has no room for: it says them under the margin and the price instead. */
 const WIDE = "hidden @md/prices:table-cell";
 /**
@@ -372,6 +390,7 @@ function PriceRow({
   onValueChange,
   onRemove,
   onGpChange,
+  restorePoint,
   onPriceChange,
   onSentChange,
 }: {
@@ -390,6 +409,8 @@ function PriceRow({
   readonly onValueChange: (place: BreakPlace, value: number, own: OwnChoices) => void;
   readonly onRemove: (place: BreakPlace) => void;
   readonly onGpChange: (column: CalcColumn, gpPct: number) => void;
+  /** Remembers the quantities, margins and prices as they are now; calling it puts them back. */
+  readonly restorePoint: () => () => void;
   readonly onPriceChange?: ((column: CalcColumn, price: number | null) => void) | undefined;
   readonly onSentChange?: ((column: CalcColumn, sent: boolean) => void) | undefined;
 }) {
@@ -446,6 +467,8 @@ function PriceRow({
               price: { quantity: c?.qty ?? row.value, marks: row.marks },
             };
           }}
+          refuses={(n) => (n > 0 ? null : "Enter 1 or more.")}
+          restorePoint={restorePoint}
           onType={(text) => {
             const n = readNumber(text) ?? Number.NaN;
             const ok = Number.isInteger(n) && n > 0;
@@ -500,10 +523,16 @@ function PriceRow({
                     : marginTone(p.marginPct, minMarginPct),
                 ],
               )}
+              refuses={(n) =>
+                n >= 0 && n <= MAX_GP
+                  ? null
+                  : `Enter a ${realMargin ? "margin" : "gross profit"} from 0 to ${MAX_GP}%. A price in dollars goes under Price each.`
+              }
+              restorePoint={restorePoint}
               onType={(text) => {
                 const clean = text.replace(/[%\s]/g, "");
                 const n = readNumber(text) ?? Number.NaN;
-                const ok = clean !== "" && Number.isFinite(n) && n >= 0 && n <= 95;
+                const ok = clean !== "" && Number.isFinite(n) && n >= 0 && n <= MAX_GP;
                 if (ok) onGpChange(c, n);
                 return ok;
               }}
@@ -553,6 +582,10 @@ function PriceRow({
                   p.priceOverride && "border-brand bg-brand-soft/40 dark:bg-brand-soft/40",
                   typed?.stale && "border-warning bg-warning-soft dark:bg-warning-soft",
                 )}
+                refuses={(n) =>
+                  n > 0 ? null : "Enter more than 0, or clear it for the calculated price."
+                }
+                restorePoint={restorePoint}
                 onType={(text) => {
                   if (text.trim() === "") {
                     onPriceChange?.(c, null);
@@ -661,8 +694,10 @@ function CellInput({
   decimals,
   disabled,
   className,
+  refuses,
   onFocus,
   onType,
+  restorePoint,
 }: {
   readonly cell: "quantity" | "margin" | "price";
   readonly label: string;
@@ -674,13 +709,21 @@ function CellInput({
   readonly disabled: boolean;
   readonly className?: string | undefined;
   readonly onFocus?: (() => void) | undefined;
+  /** Why it can't have a number, said under the box; null when it can. */
+  readonly refuses: (value: number) => string | null;
   /** Takes the text; false when it is not a value this field can have. */
   readonly onType: (text: string) => boolean;
+  readonly restorePoint: () => () => void;
 }) {
   const [text, setText] = useState<string | null>(null);
   const [bad, setBad] = useState(false);
   const input = useRef<HTMLInputElement | null>(null);
   const entered = useRef(false);
+  /** What was there when the box was entered, put back when the first keys of a refused text were taken ("2" of "2.5"). */
+  const undo = useRef<{ taken: boolean; readonly put: () => void }>({
+    taken: false,
+    put: () => {},
+  });
   // Select the number once the one to type over is in the field.
   useLayoutEffect(() => {
     if (!entered.current || text === null) return;
@@ -693,6 +736,7 @@ function CellInput({
       decimals={decimals}
       stacked
       reads={cell === "quantity" ? "whole" : cell === "margin" ? "percent" : "number"}
+      refuses={refuses}
       inputMode="decimal"
       autoComplete="off"
       aria-label={label}
@@ -705,6 +749,7 @@ function CellInput({
         onFocus?.();
         // Something typed that could not be read is still in the box: it stays, to be put right.
         if (text !== null) return;
+        undo.current = { taken: false, put: restorePoint() };
         entered.current = true;
         setText(editing);
       }}
@@ -714,7 +759,10 @@ function CellInput({
       }}
       onChange={(e) => {
         setText(e.target.value);
-        setBad(!onType(e.target.value) && e.target.value.trim() !== "");
+        const taken = onType(e.target.value);
+        if (!taken && undo.current.taken) undo.current.put();
+        undo.current.taken = taken;
+        setBad(!taken && e.target.value.trim() !== "");
       }}
       className={cn("ml-auto h-9 px-1.5 text-right text-[13px] tabular-nums", className)}
     />

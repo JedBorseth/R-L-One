@@ -31,19 +31,24 @@ if the later one is not wanted: it is marked dead.
    check the number of cells and the size: old partitions often hold the size of one cell. For a
    die cut, check the die cutter and the machines. Check the board: the list says so if the item's
    board could not be read (pick the same one) or if its flute is not its style's (the board's is
-   used). Nothing on the item has changed yet.
-3. Correct the quote and **Save**. Then click **Apply to item …**.
-4. Check the board, style and die number, and pick a machine for any step that asks for one.
-5. **Prices**: keep the item's prices and charges, or use the quote's. The quote's must be approved
+   used). If the item was changed after it was costed (a new sheet, trim or step), the quote starts
+   from the item as it is now, and the list says so. Nothing on the item has changed yet.
+3. Read **Applying the quote as saved would change on the item**, under the list. Each sheet size,
+   trim, blank or machine step that would change is shown old → new. To leave one as it is, click
+   **Keep …'s** beside it; **Undo** goes back to the quote's. A kept step is on the route, but its
+   cost is not in the quote.
+4. Correct the quote and **Save**: the list is worked out again. Then click **Apply to item …**.
+5. Check the board, style and die number, and pick a machine for any step that asks for one.
+6. **Prices**: keep the item's prices and charges, or use the quote's. The quote's must be approved
    first if your quotes need approval: use **Submit for approval…** in the menu on the quote's status.
-6. **Approve the new version** (needs `quotes.approve`): ticked, new orders use it straight away. Left
+7. **Approve the new version** (needs `quotes.approve`): ticked, new orders use it straight away. Left
    off, it waits as a pending version.
-7. If the old version has stock, say whether it moves to the new version. Leave it if the product on
+8. If the old version has stock, say whether it moves to the new version. Leave it if the product on
    the shelf is not the same. Only staff with `stock.edit` are asked; for others it stays, and can be
    moved on the item page later.
-8. Read **Old against new**. It shows each thing that changes, and names anything the new version
-   would not have. Tick **Show the … that stay the same** to see everything.
-9. Click **Apply to item …**.
+9. Read **Old against new**. It shows each thing that changes, and names anything the new version
+   would not have. The **Keep …'s** buttons are here too. Tick **Show the … that stay the same** to see everything.
+10. Click **Apply to item …**.
 
 The item has a new version (`ZZ1001` → `ZZ1001.1`). The old version is kept as it was.
 
@@ -55,6 +60,7 @@ The item has a new version (`ZZ1001` → `ZZ1001.1`). The old version is kept as
 
 ## Good to know
 
+- The item keeps its style, unless you quote it as something else or pick another style.
 - A step shown as not on the route has no machine. Add it as on any converted item
   ([Set the route](set-an-item-route.md)).
 - A partition can't be applied until the quote has its cells: the item may not say how many.

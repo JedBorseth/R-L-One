@@ -866,6 +866,10 @@ export function QuoteEditor({
             inputs: withBreakGp(d.inputs, d.inputs.columns ?? columns, column.key, gpPct),
           }))
         }
+        restorePoint={() => {
+          const { inputs, unsent, priceOverrides } = draft;
+          return () => edit((d) => ({ ...d, inputs, unsent, priceOverrides }));
+        }}
         onPriceChange={(column, price) => edit((d) => setOverride(d, column, price))}
         onPricesKept={(stale) =>
           edit((d) => ({ ...d, priceOverrides: stale.reduce(withPriceKept, d.priceOverrides) }))
@@ -1288,7 +1292,7 @@ export function QuoteEditor({
         </Banner>
       )}
       {saved.rebuild !== null && saved.specNo === null && !replacement && (
-        <RebuildNotice rebuild={saved.rebuild} />
+        <RebuildNotice quoteNo={saved.quoteNo} rebuild={saved.rebuild} />
       )}
       {(saved.specNo !== null || saved.salesOrderNo !== null) && (
         <Banner tone="success">
@@ -1355,7 +1359,7 @@ export function QuoteEditor({
             value: "parts",
             label: "Parts",
             count: saved.set?.parts.length ?? 0,
-            content: <QuoteSetPanel quote={saved} />,
+            content: <QuoteSetPanel quote={saved} picked={draft.header.customerCode !== null} />,
           },
           ...(access.canCall("listSpecSamples")
             ? [

@@ -23,6 +23,7 @@ import {
   slottedOutline,
   usableParts,
 } from "@/components/production/slotted-geometry";
+import { trayFolds } from "@/components/production/tray-folds";
 import { inchText, toMm } from "@/lib/units";
 
 /**
@@ -801,8 +802,7 @@ export function TrayBlank({ sheet }: { readonly sheet: JobSheet }) {
   const flute = useFluteFill("vertical");
   const bl = sheet.blankLength16ths;
   const bw = sheet.blankWidth16ths;
-  const dx = (bl - sheet.length16ths) / 2;
-  const dy = (bw - sheet.width16ths) / 2;
+  const { along: dx, across: dy } = trayFolds(sheet);
   if (sheet.length16ths <= 0 || sheet.width16ths <= 0 || dx <= 0 || dy <= 0) {
     return <DieCutBlank sheet={sheet} />;
   }
@@ -866,7 +866,7 @@ export function TrayBlank({ sheet }: { readonly sheet: JobSheet }) {
         {...halo}
       >
         <tspan fontWeight={600}>
-          {inchText(sheet.length16ths)} × {inchText(sheet.width16ths)}
+          {inchText(bl - 2 * dx)} × {inchText(bw - 2 * dy)}
         </tspan>
       </text>
       <Dim x={X(bl / 2)} y={Y(dy / 2)} size={Math.round(dy)} small />

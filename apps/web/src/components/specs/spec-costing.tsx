@@ -194,6 +194,7 @@ function CostingDialog({
               remembered={remembered}
               startAt={(mode) => startingColumns(mode, DEFAULT_QTY_COLUMNS, ctx).values}
               onColumnsChange={(columns) => setInputs({ ...inputs, columns })}
+              restorePoint={() => () => setInputs(inputs)}
               onValueChange={(place, value, own) =>
                 setInputs(
                   withBreakValue(

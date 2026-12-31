@@ -41,9 +41,13 @@ const byQuantity = (result: CalcResult, of: (c: Column) => string | null) => {
 
 /** The board's price at each quantity: a bigger run buys at a cheaper tier. */
 const boardPrices = (result: CalcResult) =>
-  byQuantity(result, ({ values: { perMSF, tier } }) =>
+  byQuantity(result, ({ values: { perMSF, tier, smallSheet } }) =>
     typeof perMSF === "number" && perMSF > 0
-      ? `${formatMoney(perMSF)} per MSF${tier ? `, ${tier}` : ""}`
+      ? `${formatMoney(perMSF)} per MSF${tier ? `, ${tier}` : ""}${
+          typeof smallSheet === "number"
+            ? `, with ${formatMoney(smallSheet)} for a small sheet`
+            : ""
+        }`
       : null,
   );
 

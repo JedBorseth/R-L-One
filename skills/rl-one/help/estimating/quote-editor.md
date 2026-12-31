@@ -270,7 +270,8 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     glue, and the item orders two.
   - **Small runs**: under 5 MSF the supplier's own small-order price and set-up charge are used when
     its price book has them. When it doesn't, the 5 MSF price plus the percentage on Quoting rates
-    is. A $/MSF you type is used as typed. **Small-run board price** in the costing table says which.
+    is. A charge for a small sheet is part of the $/MSF, and named beside it. A $/MSF you type is used
+    as typed. **Small-run board price** in the costing table says which.
 - **More**: parts most quotes leave alone. Click one to open it.
   - **Pallets and freight** on a partition: assembled partitions fold flat and go on the pallet
     in bundles. **Bundle qty** is a list: pick **5**, **10**, **15**, **20** or **25**. It
@@ -408,6 +409,9 @@ On the right, always in view. One row per quantity:
   board out. It can't be sent, marked won or converted until you type **Your $/MSF** (or pick a
   board a book sells). A chipboard partition with no chipboard price, and a sheeter quote or a pad on
   roll stock with no cost per ton or weight, are the same: type the price.
+
+A box says so when it can't have what you typed: half a box in a quantity, or a margin over 95%.
+What you typed stays, the prices stay as they were, and **Save** stops until you correct it.
 
 **Check the prices**, in amber under the rows, names old typed prices, a bigger quantity that costs
 more each than a smaller one, and quantities with no cost. The same box shows when you send the

@@ -1,14 +1,22 @@
+import type { StyleBlankLayout, StyleDimsMode } from "../Estimating.ts";
 import type { SpecPartition } from "../PartitionPieces.ts";
 import type { QuoteTypeId } from "../Quote.ts";
-import { num, round16 } from "./common.ts";
+import { inchesText, num, round16 } from "./common.ts";
 import {
   boardOfItem,
+  dieSheetOfItem,
+  GEOMETRY_COLUMN,
   quoteTypeOfLayout,
+  routeMachines,
   type SpecCostingFacts,
   seedSpecCosting,
+  sixteenths,
+  startingMachines,
 } from "./spec-costing.ts";
+import { BOX_STYLES } from "./types/boxes/geometry.ts";
 import type { BoxesInputs, BoxStyleId } from "./types/boxes/inputs.ts";
 import { inksOfItem } from "./types/boxes/print.ts";
+import { boxesRatesOf } from "./types/boxes.ts";
 import type { CustomInputs } from "./types/custom.ts";
 import type { CustomLaminationInputs } from "./types/custom-lamination.ts";
 import type { LaminationInputs } from "./types/lamination.ts";
@@ -51,6 +59,54 @@ export interface ItemRebuildFacts extends SpecCostingFacts {
 
 type Engines = Readonly<Record<QuoteTypeId, QuoteEngine<BaseInputs>>>;
 
+/**
+ * The layout an RL style number stands for, FEFCO's with or without its leading zero. Setup keeps
+ * some of these styles as "Keyed by hand", which says how an item's sizes are entered and not what
+ * the item is: a 201 is a slotted box and a 901 a pad all the same.
+ */
+const LAYOUT_OF_NUMBER: Readonly<Record<string, StyleBlankLayout>> = {
+  "200": "hsc",
+  "201": "rsc",
+  "203": "fol",
+  "409": "wrap",
+  "503": "sleeve",
+  "900": "pad",
+  "901": "pad",
+  "101": "die_cut",
+  "102": "die_cut",
+  "427": "die_cut",
+  TRAY: "tray",
+  PAD: "pad",
+};
+
+/** What a style's blank is, by its layout in Setup, else by its number; null when neither says. */
+export const layoutOfStyle = (style: {
+  readonly styleNo: string | null;
+  readonly blankLayout: StyleBlankLayout | null;
+}): StyleBlankLayout | null =>
+  style.blankLayout ??
+  LAYOUT_OF_NUMBER[
+    (style.styleNo ?? "")
+      .trim()
+      .toUpperCase()
+      .replace(/^0+(?=\d)/, "")
+  ] ??
+  null;
+
+/** The item with its style read by number where Setup keeps the style as keyed by hand. */
+const withLayout = (facts: ItemRebuildFacts): ItemRebuildFacts => {
+  const blankLayout = layoutOfStyle(facts);
+  return blankLayout === null
+    ? facts
+    : {
+        ...facts,
+        blankLayout,
+        dimsMode: facts.dimsMode === "manual" ? LAID_OUT : facts.dimsMode,
+      };
+};
+/** Any way of entering sizes but by hand. */
+const LAID_OUT: StyleDimsMode = "calculated";
+
 const PARTITION_WORDS = /\b(partitions?|dividers?|cells?)\b/i;
 
 /** The quote type an item is rebuilt as, offered first; `costedAs` is what it was quoted as. */
@@ -63,12 +119,14 @@ export const rebuildTypeOf = (
     | "description"
     | "innerSleeve"
     | "dieCut"
+    | "dieRef"
     | "blankLayout"
-    | "dimsMode"
   >,
   costedAs: QuoteTypeId | null,
 ): QuoteTypeId => {
-  if (costedAs !== null) return costedAs;
+  const layout = layoutOfStyle(facts);
+  // A slotted box or pad costed as a blank typed by hand is still that box or pad.
+  if (costedAs !== null && (costedAs !== "specialty" || layout === null)) return costedAs;
   if (
     facts.partition !== null ||
     /^0?93\d/.test(facts.styleNo ?? "") ||
@@ -78,8 +136,9 @@ export const rebuildTypeOf = (
     return "partition";
   }
   if (facts.innerSleeve) return "lamination";
-  if (facts.dieCut) return "diecut";
-  return quoteTypeOfLayout(facts.blankLayout, facts.dimsMode).type;
+  // A pad ticked as die cut with no die to cut it on is a pad.
+  if (facts.dieCut && !(layout === "pad" && facts.dieRef.trim() === "")) return "diecut";
+  return quoteTypeOfLayout(layout, LAID_OUT).type;
 };
 
 /** A partition's cells as somebody wrote them: how many, and each way when they said. */
@@ -365,10 +424,11 @@ const seedBox = (
  */
 export const seedItemRebuild = (
   type: QuoteTypeId,
-  facts: ItemRebuildFacts,
+  item: ItemRebuildFacts,
   engines: Engines,
   ctx: QuotingContext,
 ): { readonly inputs: BaseInputs; readonly notes: ReadonlyArray<string> } => {
+  const facts = withLayout(item);
   const seed =
     type === "partition"
       ? seedPartition(facts, engines, ctx)
@@ -404,4 +464,151 @@ export const seedItemRebuild = (
         : []),
     ],
   };
+};
+
+const isBoxType = (type: QuoteTypeId): type is BoxStyleId => type in BOX_STYLES;
+
+/**
+ * An item's saved costing as the item is now. People correct an item after it was costed (a trim,
+ * a bigger sheet, a step the quote had not got), and a quote of the old figures would take that
+ * back: what differs is taken from the item, and said old → new. A number out the item contradicts
+ * with its own die size stays the costing's.
+ */
+export const costingAsItemIs = (
+  type: QuoteTypeId,
+  costed: BaseInputs,
+  item: ItemRebuildFacts,
+  engines: Engines,
+  ctx: QuotingContext,
+): { readonly inputs: BaseInputs; readonly notes: ReadonlyArray<string> } => {
+  const was = costed as unknown as BoxesInputs;
+  if (!isBoxType(type) || was.rollStock) return { inputs: costed, notes: [] };
+  const facts = withLayout(item);
+  const engine = engines[type];
+  const quoted = engine.toSpec(costed, GEOMETRY_COLUMN, ctx);
+  const changes: Array<string> = [];
+  const size = (...v: ReadonlyArray<number>) => v.map((x) => inchesText(x)).join(" × ");
+  /** Both sizes are known and are not the same, whichever way round. */
+  const differs = (a: readonly [number, number], b: readonly [number, number]) => {
+    const [aw, al, bw, bl] = [...a, ...b].map(sixteenths) as [number, number, number, number];
+    if (Math.min(aw, al, bw, bl) <= 0) return false;
+    return !((aw === bw && al === bl) || (aw === bl && al === bw));
+  };
+  let next: BoxesInputs = was;
+
+  const flat = type === "diecut" || type === "specialty";
+  const blank = [facts.blankWidthIn, facts.blankLengthIn] as const;
+  if (flat && differs(blank, [quoted.blankWidthIn, quoted.blankLengthIn])) {
+    changes.push(`blank ${size(quoted.blankWidthIn, quoted.blankLengthIn)} → ${size(...blank)}`);
+    next = { ...next, W: blank[0], L: blank[1] };
+  }
+  const box = [facts.lengthIn, facts.widthIn, facts.depthIn] as const;
+  const boxWas = [quoted.lengthIn, quoted.widthIn, quoted.depthIn] as const;
+  if (
+    !flat &&
+    box[0] > 0 &&
+    box[1] > 0 &&
+    box.some((v, i) => sixteenths(v) !== sixteenths(boxWas[i]!))
+  ) {
+    changes.push(`size ${size(...boxWas)} → ${size(...box)}`);
+    next = { ...next, L: box[0], W: box[1], D: box[2] };
+  }
+
+  const sheet = [facts.sheetWidthIn, facts.sheetLengthIn] as const;
+  const sheetWas = [quoted.orderedSheet?.widthIn ?? 0, quoted.orderedSheet?.lengthIn ?? 0] as const;
+  const die = facts.dieSize;
+  const dieNow = [die?.widthIn ?? 0, die?.lengthIn ?? 0] as const;
+  const dieWas = [quoted.dieSize?.widthIn ?? 0, quoted.dieSize?.lengthIn ?? 0] as const;
+  const newSheet = differs(sheet, sheetWas);
+  const newDie = differs(dieNow, dieWas);
+  const up = Math.max(1, Math.round(facts.numberUp) || 1);
+  if (newSheet) changes.push(`sheet ${size(...sheetWas)} → ${size(...sheet)}`);
+  if (newDie) changes.push(`die size ${size(...dieWas)} → ${size(...dieNow)}`);
+  if (type === "diecut" && was.dieSheet && (newSheet || newDie)) {
+    const [sheetW, sheetL] = newSheet ? sheet : sheetWas;
+    // The same die lies on its sheet the way round it was costed.
+    const holds = (w: number, l: number) => w >= dieWas[0] && l >= dieWas[1];
+    const turned =
+      !newDie &&
+      (dieNow[0] > 0
+        ? sixteenths(dieNow[0]) !== sixteenths(dieWas[0])
+        : !holds(sheetW, sheetL) && holds(sheetL, sheetW));
+    const [w, l] = turned && newSheet ? [sheetL, sheetW] : [sheetW, sheetL];
+    const dieSheet = newDie
+      ? dieSheetOfItem(facts, up)
+      : {
+          ...was.dieSheet,
+          trimW: Math.max(0, w - dieWas[0]),
+          trimL: Math.max(0, l - dieWas[1]),
+        };
+    changes.push(
+      `trim ${size(was.dieSheet.trimW, was.dieSheet.trimL)} → ${size(dieSheet.trimW, dieSheet.trimL)}`,
+    );
+    next = {
+      ...next,
+      dieSheet,
+      padSheet: facts.sheetFromStock
+        ? { mode: "stock", stockW: w, stockL: l }
+        : { ...next.padSheet, mode: "custom" },
+    };
+  } else if (newSheet) {
+    const [first, ...more] = next.orderSheets;
+    const { stock: _, ...line } = first ?? { oversPct: null };
+    if (up !== quoted.numberUp) changes.push(`number out ${quoted.numberUp} → ${up}`);
+    next = {
+      ...next,
+      orderSheets: [
+        {
+          ...line,
+          auto: false,
+          sheetW: sheet[0],
+          sheetL: sheet[1],
+          up,
+          ...(facts.sheetFromStock ? { stock: true as const } : {}),
+        },
+        ...more,
+      ],
+      ...(BOX_STYLES[type].padSheet
+        ? { padSheet: { ...next.padSheet, mode: "manual" as const } }
+        : {}),
+    };
+  }
+
+  // A step added to the route is ticked on the quote, where the quote has it.
+  const rows = boxesRatesOf(ctx).machines;
+  const codeOf = (key: string) => rows.find((r) => r.key === key)?.machineCode ?? null;
+  const has = new Set(
+    Object.keys(was.machines)
+      .filter((key) => was.machines[key])
+      .map(codeOf),
+  );
+  const added = Object.keys(routeMachines(type, facts, rows)).filter((key) => {
+    const code = codeOf(key);
+    return code !== null && !has.has(code);
+  });
+  if (added.length > 0) {
+    changes.push(
+      `steps + ${added.map((k) => rows.find((r) => r.key === k)?.label ?? k).join(", ")}`,
+    );
+    const cutter = added.find((k) => k === "rotary" || k === "jumbo" || k === "flatbed");
+    next = {
+      ...next,
+      machines: startingMachines(
+        was.machines,
+        Object.fromEntries(added.map((key) => [key, true])),
+        facts.printed,
+      ),
+      ...(type === "diecut" && (cutter === "rotary" || cutter === "jumbo" || cutter === "flatbed")
+        ? { dcMachine: cutter }
+        : {}),
+    };
+  }
+  return changes.length === 0
+    ? { inputs: costed, notes: [] }
+    : {
+        inputs: engine.normalize(next, ctx),
+        notes: [
+          `The item was changed after it was costed, so it is filled in as it is now: ${changes.join("; ")}. Check those.`,
+        ],
+      };
 };

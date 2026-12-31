@@ -461,7 +461,7 @@ interface ChargeRow {
 }
 
 const chargeUnits = [
-  { value: "LOT", label: "Per order" },
+  { value: "LOT", label: "Once" },
   { value: "EAC", label: "Each" },
 ];
 

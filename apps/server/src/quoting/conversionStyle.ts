@@ -1,4 +1,5 @@
-import { fluteWall } from "@rl-one/domain/quoting";
+import { StyleBlankLayout } from "@rl-one/domain";
+import { fluteWall, layoutOfStyle } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
@@ -19,7 +20,7 @@ const StyleRow = Schema.Struct({
   description: Schema.String,
   live: Schema.Boolean,
   nonCorrugated: Schema.Boolean,
-  blankLayout: Schema.NullOr(Schema.String),
+  blankLayout: Schema.NullOr(StyleBlankLayout),
 });
 type StyleRow = typeof StyleRow.Type;
 const FluteRow = Schema.Struct({
@@ -69,8 +70,8 @@ const WORDS: ReadonlyArray<Word> = [
   { is: /^FOL$/, known: ["203", "FOL", "FULL OVERLAP"], own: ["203", "Full overlap carton"] },
   { is: /^TWO PIECE$/, known: ["2201", "TWO PIECE", "2 PIECE", "2PC"], own: ["2201", "Two-piece"] },
   { is: /MAILER/, known: ["427", "MAILER", "101", "DIE CUT"], own: ["427", "Die-cut mailer"] },
-  // RL keeps its trays with the telescope boxes, style 300.
-  { is: /^TRAY$/, known: ["TRAY", "300"], own: ["TRAY", "Tray"] },
+  // Not the telescope boxes (300): those are a base and a lid, and this is one piece.
+  { is: /^TRAY$/, known: ["TRAY"], own: ["TRAY", "One-piece tray"] },
   { is: /WRAP/, known: ["409", "WRAP", "WRAPAROUND"], own: ["409", "Five-panel wrap"] },
   { is: /^SLEEVE$/, known: ["503", "SLEEVE"], own: ["503", "Sleeve"] },
   { is: /^DIE[- ]CUT$/, known: ["101", "DIE CUT", "102"], own: ["101", "Die cut"] },
@@ -135,7 +136,17 @@ export const chooseStyle = (
   if (text === "") return null;
   const word = WORDS.find((w) => w.is.test(text)) ?? OTHER;
   const wanted = flute?.trim().toUpperCase() || null;
-  const siblings = stylesOf(styles, word);
+  return inFlute(styles, flutes, stylesOf(styles, word), word.own, wanted);
+};
+
+/** The one of a style's flutes (`siblings`) that is in `wanted`, or that one to be added. */
+const inFlute = (
+  styles: ReadonlyArray<StyleRow>,
+  flutes: ReadonlyArray<FluteRow>,
+  siblings: ReadonlyArray<StyleRow>,
+  [ownNo, ownName]: Word["own"],
+  wanted: string | null,
+): ConversionStyleChoice => {
   const use = (st: StyleRow): ConversionStyleChoice => ({
     id: st.id,
     styleNo: st.styleNo,
@@ -148,7 +159,7 @@ export const chooseStyle = (
     if (plain) return use(plain);
   }
   const fluteCode = wanted ?? NO_FLUTE;
-  const styleNo = siblings[0]?.styleNo ?? word.own[0];
+  const styleNo = siblings[0]?.styleNo ?? ownNo;
   // One switched off is still that style in that flute: there can be no second.
   const own = styles.find(
     (st) => st.styleNo === styleNo && st.fluteCode.toUpperCase() === fluteCode,
@@ -159,7 +170,7 @@ export const chooseStyle = (
     siblings.find((st) => fluteWall(st.fluteCode) === fluteWall(fluteCode)) ??
     siblings[0];
   if (from === undefined) {
-    return { id: null, styleNo, fluteCode, description: word.own[1], copyOf: null };
+    return { id: null, styleNo, fluteCode, description: ownName, copyOf: null };
   }
   // RL's style names start with their flute ("C Full Overlap Slotted Carton").
   const [first = "", ...rest] = from.description.split(" ");
@@ -176,10 +187,14 @@ export const chooseStyle = (
   };
 };
 
+/** The styles that go by a slotted box's flaps, which the quote says. */
+const BY_FLAPS = /^(RSC|HSC|FOL|SLEEVE|TWO PIECE)/;
+
 /**
- * The style of the item a quote rebuilds, when it still says what the quote is of: in the
- * quote's flute, and the quote's own style or one of the same layout. "Die cut" and a mailer's
- * style are both cut on a die, so an item keeps the more particular one it has.
+ * The style of the item a quote rebuilds, when it still says what the quote is of: the quote's
+ * own style, one of the same layout, or whatever style the item has when it is quoted as what it
+ * is (`asItIs`). "Die cut" and a mailer's style are both cut on a die, so an item keeps the more
+ * particular one it has, in the flute it is quoted in.
  */
 export const keptStyle = (
   styles: ReadonlyArray<StyleRow>,
@@ -187,11 +202,11 @@ export const keptStyle = (
   styleId: number | null,
   quoteStyle: string | undefined,
   flute: string | null,
+  asItIs: boolean,
 ): ConversionStyleChoice | null => {
   const own = styles.find((st) => st.id === styleId);
   if (own === undefined) return null;
   const wanted = flute?.trim().toUpperCase() || null;
-  if (wanted !== null && !isSameFlute(flutes, own.fluteCode, wanted)) return null;
   const chosen = quoteStyle ? chooseStyle(styles, flutes, quoteStyle, flute) : null;
   const like =
     chosen === null
@@ -199,19 +214,25 @@ export const keptStyle = (
       : styles.find(
           (st) => (chosen.id ?? chosen.copyOf) === st.id || st.styleNo === chosen.styleNo,
         );
+  const ownLayout = layoutOfStyle(own);
   const same =
+    quoteStyle === undefined ||
     chosen === null ||
-    chosen.styleNo === own.styleNo ||
-    (like !== undefined && like.blankLayout !== null && like.blankLayout === own.blankLayout);
-  return same
-    ? {
-        id: own.id,
-        styleNo: own.styleNo,
-        fluteCode: own.fluteCode,
-        description: own.description,
-        copyOf: null,
-      }
-    : null;
+    number(chosen.styleNo) === number(own.styleNo) ||
+    (like !== undefined && ownLayout !== null && layoutOfStyle(like) === ownLayout) ||
+    (asItIs && !BY_FLAPS.test(quoteStyle.trim().toUpperCase()));
+  if (!same) return null;
+  if (wanted !== null && !isSameFlute(flutes, own.fluteCode, wanted)) {
+    const siblings = styles.filter((st) => st.styleNo === own.styleNo);
+    return inFlute(styles, flutes, siblings, [own.styleNo, own.description], wanted);
+  }
+  return {
+    id: own.id,
+    styleNo: own.styleNo,
+    fluteCode: own.fluteCode,
+    description: own.description,
+    copyOf: null,
+  };
 };
 
 export const readStyles = Effect.fn("readStyles")(function* (sql: SqlClient.SqlClient) {

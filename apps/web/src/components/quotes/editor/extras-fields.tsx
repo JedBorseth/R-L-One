@@ -261,12 +261,11 @@ export function ExtrasFields({
                           suffix="%"
                           allowBlank
                           min={0}
+                          max={95}
                           className="w-24"
                           placeholder="the quote's"
                           value={x.gpPct ?? null}
-                          onChange={(v) =>
-                            say(i, "gpPct", v === null ? undefined : Math.min(95, v))
-                          }
+                          onChange={(v) => say(i, "gpPct", v ?? undefined)}
                         />
                       </>
                     )}

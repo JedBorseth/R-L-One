@@ -528,6 +528,7 @@ export function PartitionForm({
               ctx={ctx}
               msf={firstCol?.msf ?? undefined}
               sheet={h.boardSheet}
+              supplied={I.boardSupplied === true}
               compact
               readOnly={readOnly}
             />
@@ -599,6 +600,7 @@ export function PartitionForm({
                           allowBlank
                           min={0}
                           placeholder={laid ? `auto ${laid}` : "auto"}
+                          whole
                           onChange={(v) => setDie(key, { out: v && v > 0 ? Math.round(v) : 0 })}
                         />
                       );
@@ -737,6 +739,7 @@ export function PartitionForm({
               allowBlank
               min={0}
               placeholder={g.set && g.set.sets > 0 ? `auto ${g.set.sets}` : "auto"}
+              whole
               onChange={(v) => set({ sheet: { ...I.sheet, sets: v && v > 0 ? Math.round(v) : 0 } })}
               hint={
                 I.sheet.sets > 0 ? (
@@ -1067,6 +1070,7 @@ export function PartitionForm({
                     label={l.key === PARTITION_SET_KEY ? "Partitions a sheet" : "Number up"}
                     value={l.up}
                     min={1}
+                    whole
                     onChange={(v) => v !== null && v >= 1 && editLine(l.key, { up: Math.round(v) })}
                   />
                   <NumberInput

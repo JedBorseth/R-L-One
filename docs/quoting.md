@@ -905,7 +905,8 @@ converting adds it in the quote's own, copied with its components and route from
 flute whose letters are the same (OrderlineBOX's D is BC), else one of the same wall, else any. A
 style RL One has in no flute is added with typed sizes. A flute with no record is added too. The
 dialog shows the style and says when it will be added; staff can change it. It is blank only when
-someone picks "None".
+someone picks "None". A one-piece **Tray** is its own style (`TRAY`), never the telescope box (300),
+which is a base and a lid.
 
 **Machines for quoted steps** (`route-machines.ts`, `conversionRoute.ts`). A route step takes the
 RL One machine its rate names (`machineCode`). Migration `quoting_machines` filled the blank ones
@@ -1176,6 +1177,10 @@ costs more each than a smaller one, and a price with no cost behind it, whose ma
 cost" and never 100%. The editor, the send, approval, won and convert dialogs all show it. It warns
 and never refuses; what a quote can't be sent without is still the server's to say.
 
+A number box never changes what was typed. Half a box, a margin over 95% or coverage over 100% is
+refused beside the box, stays as typed, stops the save, and the quote goes back to what it had when
+the box was entered, so the "2" on the way to "2.5" is not left as the quantity.
+
 ### Prices as saved, and at today's costs
 
 A price book, a rate or a margin can move after a quote is saved, and a customer may already have
@@ -1276,10 +1281,15 @@ applies the quote to the same item (`ItemRebuildRpcs`, `ItemRebuilds`, general m
 - **Starting.** A draft quote is filled in from the version orders use, or the one open on the page
   (`seedItemRebuild`, `quoting/item-rebuild.ts`): customer, contact, title, references, sizes,
   board, print, die, pallet and quantities. The type is what the item was quoted as, else read from
-  its style and description. Box types take the item's own machines and a new quote's for the work
+  its style and description. A style is known by its number when Setup gives it no blank layout, as
+  the old system's keyed-by-hand ones have none (`layoutOfStyle`: 201 is a slotted box, 901 a pad);
+  a "die cut" tick with no die number does not make a pad a die cut. Box types take the item's own machines and a new quote's for the work
   its route leaves out. An old partition usually holds one cell's size: the whole partition is worked
   out from it and the cell count in its description. What the item does not say is not made up:
   it is listed on the quote (`quotes.rebuild_notes`), and a partition with no cells can't be applied.
+- **What somebody changed after the item was costed** (sheet, trim, die size, number out, blank, an
+  added step) is taken from the item, not the older costing, and listed on the quote
+  (`costingAsItemIs`).
 - **Its board** (`boardOfItem`, which **Cost it** uses too) has the flute of the item's own board; the
   style's flute stands in only when the board names none, and a style that disagrees is said. A sheet
   size after the grade ("ECT 32 C-48 x 80") is left out of it. A grade that still can't be read is
@@ -1297,7 +1307,13 @@ applies the quote to the same item (`ItemRebuildRpcs`, `ItemRebuilds`, general m
   the item's (`rebuiltDesign`). Files, orders and history are the item's already.
 - **Old against new.** `previewItemRebuild` applies it in a transaction that is always rolled back and
   compares the two versions, so the table is what applying gives. What would be lost, each
-  dropped machine step included, is named above it.
+  dropped machine step included, is named above it. The quote's own screen lists the same changes to
+  the box, board, sheet, tools, steps and packing, old → new, before anybody goes to apply it. The
+  item can keep its own sheet (with trim, die size and number out), its blank and scores, or a step
+  the quote has no place for (`keep`, `keepSteps`); a kept step is on the route but not in the
+  quote's cost.
+- **Style.** An item quoted as what it is keeps its style, in the flute it is quoted in
+  (`keptStyle`). It changes when the quote is of something else or somebody picks another.
 - **Prices.** The item keeps its prices, charges and pallet price unless the quote's are picked, and
   then the quote needs its approval like any other. Until somebody submits it for that, or to send
   it, the quote does not say it needs approval (`QuoteSummary.rebuildsItem`). The increases applied since the item was

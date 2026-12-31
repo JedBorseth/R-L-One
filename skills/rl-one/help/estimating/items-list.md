@@ -40,7 +40,7 @@ A narrower screen leaves out **Created** and **Potential / yr** first, then **Cu
 **Style**; **View** brings them back.
 
 Search with **Search items, customers, customer refs…**: item number, customer, customer ref
-(what the customer calls it), the old old-system number. Filter by status from the Status column.
+(what the customer calls it), die number, the old old-system number. Filter by status from the Status column.
 
 An old quote nobody has made an item of yet isn't here: it is on the
 [Quotes list](quotes-list.md). When a search finds no item, **Look for it in quotes** runs the
