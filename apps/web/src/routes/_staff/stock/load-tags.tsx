@@ -23,8 +23,6 @@ function LoadTagsPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const ids = search.pallets?.split(",").map(Number).slice(0, MAX_LOAD_TAGS) ?? null;
-  // A pallet's barcode is its number, which Move a pallet scans; a typed tag has no number.
-  const usual = ids !== null;
   return (
     <ClientOnly
       fallback={
@@ -36,10 +34,10 @@ function LoadTagsPage() {
       <LoadTagsPrint
         key={search.pallets ?? "typed"}
         palletIds={ids}
-        barcode={search.barcode ?? usual}
+        barcode={search.barcode ?? false}
         onBarcodeChange={(barcode) =>
           void navigate({
-            search: (prev) => ({ ...prev, barcode: barcode === usual ? undefined : barcode }),
+            search: (prev) => ({ ...prev, barcode: barcode || undefined }),
             replace: true,
           })
         }

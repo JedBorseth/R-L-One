@@ -79,7 +79,7 @@ const tagsOf = (rows: ReadonlyArray<LoadTag>, barcode: boolean): ReadonlyArray<T
 /**
  * Load tags for any pallets, whatever they came from: bought in, counted, adjusted or split
  * (a job's own pallets have their labels on the job), or typed by hand for a pallet that is not
- * in RL One at all. The same label as a job's, one to a letter page, with a barcode unless unticked.
+ * in RL One at all. The same label as a job's, one to a letter page, with a barcode when ticked.
  */
 export function LoadTagsPrint({
   palletIds,

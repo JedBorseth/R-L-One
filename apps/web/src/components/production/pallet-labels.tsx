@@ -131,12 +131,7 @@ function LoadedLabels({
         postcode: company.postcode,
       }
     : null;
-  // Its number, for Move a pallet to scan.
-  const pallets = useMemo(
-    () => sheet.pallets.map((p) => ({ ...p, barcode: String(p.palletId) })),
-    [sheet],
-  );
-  const onHand = pallets.filter((p) => p.quantity > 0);
+  const onHand = sheet.pallets.filter((p) => p.quantity > 0);
   // A booking's pallets are picked; the others start unticked.
   const skipped =
     excluded ??
@@ -174,7 +169,7 @@ function LoadedLabels({
       ? aheadPallets(sheet.partNo, aheadCount, aheadQty, aheadLast)
       : [];
 
-  const all = options.ahead ? aheadRun : pallets;
+  const all = options.ahead ? aheadRun : sheet.pallets;
   const chosen = options.ahead ? aheadRun : onHand.filter((p) => !skipped.has(p.palletId));
   const printable = options.ahead || onHand.length > 0;
   const set = (patch: Partial<LabelOptions>) => onOptionsChange({ ...options, ...patch });

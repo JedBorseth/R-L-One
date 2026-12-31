@@ -42,9 +42,11 @@ write in. Press **Label booked pallets instead** to go back.
   for goods shipped without our name. Company address is not offered on a blind label.
 - The top of the label is blank with a fold line: fold it into the stack so the label hangs
   down the side of the pallet.
-- A label for a pallet in stock says its pallet number under a barcode of it. Scan it into **Move a
-  pallet** on the [Forklift screen](forklift.md), or type the number. Labels printed ahead of
-  production have none: the pallet has no number yet.
+- A label for a pallet in stock says its pallet number in large figures: type it into **Move a
+  pallet** on the [Forklift screen](forklift.md). Labels printed ahead of production have none:
+  the pallet has no number yet.
+- There is no barcode on the label. A [load tag](../purchasing-stock/load-tags.md) of the same
+  pallet can have one.
 - Opened from a machine's tablet, the page has a **Back to the machine** button.
 - A pallet's quantity is what is on it now (less anything shipped or used).
 - Label text is big and bold to read from a forklift and through shrink wrap. The customer PO
