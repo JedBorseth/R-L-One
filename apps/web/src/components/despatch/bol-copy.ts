@@ -100,11 +100,11 @@ export const printableBols = (despatches: ReadonlyArray<DespatchDetail>) =>
 /** A print run of BOLs' PDF title: the BOL's own label for one, else "3 BOLs 1001-1003". */
 export const bolsTitle = (printable: ReadonlyArray<DespatchDetail>) => {
   const [first] = printable;
-  const last = printable[printable.length - 1];
-  if (first === undefined || last === undefined) return "BOLs";
-  return printable.length === 1
-    ? bolLabel(first)
-    : `${printable.length} BOLs ${first.despatchNo}-${last.despatchNo}`;
+  if (first === undefined) return "BOLs";
+  if (printable.length === 1) return bolLabel(first);
+  // A trip's are in the order of its stops, not of their numbers.
+  const nos = printable.map((d) => d.despatchNo);
+  return `${printable.length} BOLs ${Math.min(...nos)}-${Math.max(...nos)}`;
 };
 
 /** What the PDF is saved as: one BOL by the customer's PO, its label and its date, else the title. */

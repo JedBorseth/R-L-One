@@ -32,6 +32,9 @@ Manager and Admin but not Warehouse / Shipping, Production / Planning or Order d
 - Trips still to do come first; a trip that is done moves below them.
 - On each stop: **Navigate** (Google Maps to the stop), **Call** (rings its phone),
   **Deliver** and **Not delivered** ([a load that comes back](not-delivered.md)).
+- **Blind load** on a stop: don't say it is from RL Packaging or the customer it names. The stop goes
+  by who receives it, and the screen they sign shows only what the
+  [blind packing slip](blind-bol.md) does.
 - "Came back" on a stop: this load was out before and is going again, with why.
 - In their place among the stops: **collection stops** at a supplier
   ([collections](driver-collections.md)), and **quick stops** the office added on the

@@ -23,6 +23,7 @@ import { QueryView } from "@/components/query-view";
 import { MoveStopMenu } from "@/components/trips/move-stop-menu";
 import { StopSummary, TripCard } from "@/components/trips/trip-card";
 import { PlanDialog, TripDialog, type TripTarget } from "@/components/trips/trip-dialogs";
+import { stopBols } from "@/components/trips/trip-rows";
 import { TripsNav } from "@/components/trips/trips-nav";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -179,7 +180,7 @@ function TripDay() {
 
 /** The day's paperwork, every trip in one print: pick lists, drop lists, and the BOLs on them. */
 function PrintDay({ date, trips }: { readonly date: string; readonly trips: ReadonlyArray<Trip> }) {
-  const bols = trips.flatMap((t) => t.stops.map((s) => s.despatchNo));
+  const bols = trips.flatMap((t) => stopBols(t.stops));
   return (
     <fieldset className="ml-auto flex flex-wrap items-center gap-2">
       <legend className="sr-only">Print the day</legend>
@@ -195,7 +196,7 @@ function PrintDay({ date, trips }: { readonly date: string; readonly trips: Read
           Print drop lists
         </Link>
       </Button>
-      {bols.length > 0 && <PrintBolsButton despatchNos={bols} />}
+      {bols.length > 0 && <PrintBolsButton despatchNos={bols} asGiven />}
     </fieldset>
   );
 }

@@ -544,6 +544,37 @@ layer(
     ),
   );
 
+  it.effect("leaves off what nobody has called off yet", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const schedule = yield* RpcTest.makeClient(DeliveryScheduleRpcs);
+        const date = testWednesday();
+        const c = yield* customer();
+        const line = yield* orderLine(c, date, 500);
+        const range = { from: date, to: plusDays(date, 3) as IsoDate };
+        const mine = schedule.deliverySchedule(range).pipe(
+          Effect.map((rows) => rows.filter((r) => r.customerCode === c.customerCode)),
+          Effect.map((rows) => rows.map((r) => r.quantity)),
+        );
+        expect(yield* mine).toEqual([500]);
+        // 100 of it called off: that is what is to deliver, and the other 400 have no day.
+        yield* sql`
+          INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
+          VALUES (${line.lineId}, 1, ${plusDays(date, 1)}::date, 100)
+        `;
+        expect(yield* mine).toEqual([100]);
+        const days = yield* schedule.deliveryScheduleByDay({ from: date });
+        expect(
+          days
+            .flatMap((d) => d.rows)
+            .filter((r) => r.customerCode === c.customerCode)
+            .map((r) => r.quantity),
+        ).toEqual([100]);
+      }),
+    ),
+  );
+
   it.effect("gives free stock to the orders due first, and never the same stock twice", () =>
     rolledBack(
       Effect.gen(function* () {

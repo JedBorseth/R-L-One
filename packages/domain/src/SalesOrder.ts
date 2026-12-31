@@ -25,6 +25,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { DeliveryOutcome } from "./Delivery.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { orderStages, salesOrderStatuses } from "./literals.ts";
 import { OrderDateMove, OrderDateReason } from "./OrderDates.ts";
@@ -703,6 +704,18 @@ export class OutdatedOrderLine extends Schema.Class<OutdatedOrderLine>("Outdated
 export const OrderQuote = Schema.Struct({ quoteNo: Schema.Int, reference: Schema.String });
 export type OrderQuote = typeof OrderQuote.Type;
 
+/** A BOL line of an order whose goods did not all arrive (`SalesOrder.undelivered`). */
+export const OrderUndelivered = Schema.Struct({
+  despatchNo: Schema.Int,
+  salesOrderLineId: RowId,
+  /** `short`, `refused` or `not_delivered`. */
+  outcome: DeliveryOutcome,
+  shipped: Schema.Number,
+  /** How much of it did not arrive; null for a load that came short with nobody counting. */
+  missing: Schema.NullOr(Schema.Number),
+});
+export type OrderUndelivered = typeof OrderUndelivered.Type;
+
 export class SalesOrder extends Schema.Class<SalesOrder>("SalesOrder")({
   orderNo: Schema.Int,
   customerCode: AccountCode,
@@ -747,7 +760,16 @@ export class SalesOrder extends Schema.Class<SalesOrder>("SalesOrder")({
   prepayment: Schema.NullOr(OrderPrepayment),
   /** Invoices billing this order that are not issued yet, lowest number first. */
   pendingInvoiceNos: Schema.Array(Schema.Int),
+  /**
+   * What shipped and the customer did not get, by BOL line, until a return, a credit or a decision
+   * deals with it. An order can be complete, all of it shipped, and still owe this.
+   */
+  undelivered: Schema.Array(OrderUndelivered),
 }) {}
+
+/** Pieces of `lines` that shipped and did not arrive, as far as anyone counted. */
+export const undeliveredQty = (lines: ReadonlyArray<OrderUndelivered>): number =>
+  lines.reduce((sum, l) => sum + (l.missing ?? 0), 0);
 
 /** Another order of the same customer with the same PO (`listOrdersWithPo`). */
 export const OrderWithPo = Schema.Struct({

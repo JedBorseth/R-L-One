@@ -20,7 +20,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { daysBetween } from "../production/Calendar.ts";
 import { stepDone } from "../production/stepSql.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
-import { outstandingDeliveries } from "../sales/deliveries.ts";
+import { nextDueOn, outstandingDeliveries } from "../sales/deliveries.ts";
 import { OUTSTANDING_VALUE, VALUE_TO_SHIP } from "../shared/LineValue.ts";
 
 const decodeOutstanding = Schema.decodeUnknownEffect(Schema.Array(OutstandingOrderLine));
@@ -92,8 +92,8 @@ export class OrderReportRepo extends Context.Service<
           sql`l.status = 'open'`,
           sql`l.quantity > l.despatched_qty`,
           ...(input.partDespatchedOnly ? [sql`l.despatched_qty > 0`] : []),
-          ...(input.dueFrom ? [sql`l.due_on >= ${input.dueFrom}::date`] : []),
-          ...(input.dueTo ? [sql`l.due_on <= ${input.dueTo}::date`] : []),
+          ...(input.dueFrom ? [sql`due.on_date >= ${input.dueFrom}::date`] : []),
+          ...(input.dueTo ? [sql`due.on_date <= ${input.dueTo}::date`] : []),
           ...(input.orderedFrom ? [sql`so.order_date >= ${input.orderedFrom}::date`] : []),
           ...(input.orderedTo ? [sql`so.order_date <= ${input.orderedTo}::date`] : []),
           ...(input.customerFrom ? [sql`so.customer_code >= ${input.customerFrom}`] : []),
@@ -102,7 +102,7 @@ export class OrderReportRepo extends Context.Service<
         const order =
           input.sortBy === "ordered"
             ? sql`so.order_date, so.customer_code, l.order_no, l.line_no`
-            : sql`l.due_on, so.customer_code, l.order_no, l.line_no`;
+            : sql`due.on_date, so.customer_code, l.order_no, l.line_no`;
         const routing = input.includeRouting
           ? sql`coalesce((
               SELECT json_agg(json_build_object(
@@ -116,7 +116,7 @@ export class OrderReportRepo extends Context.Service<
         // lists count it (stock/figures.ts).
         return yield* sql`
           SELECT l.id AS "lineId", l.order_no AS "orderNo", l.line_no AS "lineNo",
-                 so.order_date::text AS "orderDate", l.due_on::text AS "dueOn",
+                 so.order_date::text AS "orderDate", due.on_date::text AS "dueOn",
                  so.customer_code AS "customerCode", c.name AS "customerName",
                  coalesce(nullif(l.customer_po, ''), so.customer_po) AS "customerPo",
                  l.order_type AS "orderType", l.part_id AS "partId", p.part_no AS "partNo",
@@ -136,6 +136,7 @@ export class OrderReportRepo extends Context.Service<
           LEFT JOIN spec_versions v ON v.id = p.spec_version_id
           LEFT JOIN specs s ON s.id = v.spec_id
           LEFT JOIN works_orders w ON w.sales_order_line_id = l.id
+          CROSS JOIN LATERAL (SELECT ${sql.literal(nextDueOn("l"))} AS on_date) due
           LEFT JOIN LATERAL (
             SELECT sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NULL) AS free
             FROM pallets pl WHERE pl.part_id = l.part_id AND pl.quantity > 0

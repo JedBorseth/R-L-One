@@ -373,7 +373,8 @@ export type ProblemHandled = typeof ProblemHandled.Type;
  * lower quantity on its invoice, or a customer return that is credited or needs no credit, deals
  * with it, or someone says nothing more is needed. A load nobody accepted stays open while its
  * invoice still bills any of it (`stillBilled`). A load that
- * came back on our own truck is not one: it waits on the delivery board for another trip.
+ * came back on our own truck is not one: it waits on the delivery board for another trip, and only
+ * its invoice and its order say so (`InvoiceSummary.deliveryProblem`, `SalesOrder.undelivered`).
  */
 export const DeliveryProblem = Schema.Struct({
   outcome: DeliveryOutcome,
@@ -413,16 +414,20 @@ const PROBLEM_WORDS: Record<DeliveryOutcome, string> = {
   not_delivered: "not delivered",
 };
 
-/** What the invoice for a BOL says while its delivery problem is open; null when it has none. */
+/**
+ * What the invoice for a BOL says while its delivery problem is open, a load that came back on our
+ * own truck and waits to go again included; null when it has none.
+ */
 export const invoiceDeliveryWarning = (invoice: {
   readonly deliveryProblem: {
     readonly despatchNo: number;
     readonly outcome: DeliveryOutcome;
     readonly note: string;
+    readonly goesAgain?: boolean;
   } | null;
 }): string | null => {
   const p = invoice.deliveryProblem;
   return p === null
     ? null
-    : `BOL ${p.despatchNo} was ${PROBLEM_WORDS[p.outcome]}${p.note === "" ? "" : `: ${p.note}`}`;
+    : `BOL ${p.despatchNo} was ${PROBLEM_WORDS[p.outcome]}${p.goesAgain ? " and waits for another trip" : ""}${p.note === "" ? "" : `: ${p.note}`}`;
 };

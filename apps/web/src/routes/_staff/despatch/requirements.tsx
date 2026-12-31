@@ -91,10 +91,12 @@ const rowKey = (l: DespatchableLine) =>
 const orderLine = (l: DespatchableLine) =>
   `${l.orderNo}/${l.lineNo}${l.callOffSeq === null ? "" : ` call-off ${l.callOffSeq}`}`;
 
-/** "2 · ZZREL-B" for a call-off instalment; "" for a line with none. */
+/** "2 · ZZREL-B" for a call-off instalment, "Not scheduled" for what is still to call off. */
 const callOffText = (l: DespatchableLine) =>
   l.callOffSeq === null
-    ? ""
+    ? l.unscheduled
+      ? "Not scheduled"
+      : ""
     : `${l.callOffSeq}${l.callOffReference ? ` · ${l.callOffReference}` : ""}`;
 
 const dash = <span className="text-muted-foreground/60">—</span>;
@@ -306,7 +308,7 @@ function DeliveryRequirementsPage() {
       ),
     },
     // Few lines are called off: the column is there only when one is.
-    ...(listed.some((l) => l.callOffSeq !== null)
+    ...(listed.some((l) => l.callOffSeq !== null || l.unscheduled)
       ? [
           {
             header: "Call-off",

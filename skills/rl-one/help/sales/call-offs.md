@@ -24,7 +24,10 @@ Needs `orders.edit` (Sales / CSR, Order desk, Manager, Admin).
 
 1. Pick the **Line** (when the order has more than one open line).
 2. **Add instalment** for each call-off and fill in its **Due** date, **Quantity** and **Customer
-   reference** (their release or call-off number).
+   reference** (their release or call-off number). Each new one starts with the last one's quantity,
+   a week later: change what differs.
+   For a regular release, fill them all in at once: a **quantity**, every **week**, **2 weeks** or
+   **month**, and the first due date, then **Fill in …**. The last takes what is left over.
 3. Check "n of m scheduled" under the rows.
 4. Press **Save schedule** (or **Enter order** when entering the order).
 
@@ -44,7 +47,9 @@ and status (To deliver, Part shipped, Shipped).
 - A cancelled or completed line has nothing **Remaining**: what was not shipped reads
   **Cancelled** or **Closed**.
 - An instalment can't be cut below what has been shipped against it, or removed once anything
-  has.
+  has. One that shipped a little over keeps its quantity, and the later ones can still be changed.
+- **Unscheduled** is what is left to ship that no instalment covers, so a release that shipped over
+  leaves less of it.
 - The line's quantity can't be cut below its schedule.
 - Instalments are numbered in date order.
 - The job is for the line's whole quantity, due on the line's due date. Set the line's due date
@@ -53,7 +58,10 @@ and status (To deliver, Part shipped, Shipped).
   balance ("Not scheduled").
 - The line is **late** when its next unshipped instalment's date has passed.
 - The invoice line reads "… (call-off REF)" so the customer can match it.
-- The acknowledgement lists each instalment with its quantity, date and reference.
+- The acknowledgement lists each instalment with its quantity, date and reference, then how many are
+  still to be called off.
+- What is still to be called off isn't on the
+  [Delivery schedule](../despatch-finance/delivery-schedule.md), as it has no day yet.
 - The customer's status page lists the instalments with their progress and ETA.
 
 ## Good to know

@@ -20,7 +20,8 @@ import { TripStatus } from "./Trip.ts";
  * The delivery schedule: open order lines due between two dates, with the stock that covers
  * them, where the job is and the trip each is planned on (OrderlineBOX's Delivery Schedule,
  * PCKe014), and the same lines over ten working days, a table a day (Delivery Schedule By
- * Day, PCKe016). docs/transport.md, "Delivery schedule".
+ * Day, PCKe016). What a line in instalments has left to call off is on neither: it has no
+ * date yet. docs/transport.md, "Delivery schedule".
  */
 
 export const ScheduleRow = Schema.Struct({

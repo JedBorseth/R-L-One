@@ -80,7 +80,8 @@ named in the window: they are not attached, so send them separately.
 - Each line prints "Your ref …" with what the customer calls the item (BOX32), from the item's
   customer ref.
 - A line's **Delivery reference** prints as "Your delivery ref …", and a line with
-  [call-offs](call-offs.md) lists each delivery: its quantity, date and the customer's reference.
+  [call-offs](call-offs.md) lists each delivery: its quantity, date and the customer's reference, then how many are still to be
+  called off.
   Changing the schedule marks the acknowledgement **Changed since sent**.
 - **Ordered by** prints who placed the order, when the order says.
 - **Pallets (estimate)** prints under each item that has a price per pallet: the pallets the
