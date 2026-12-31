@@ -189,6 +189,14 @@ const columns = columnHelper.columns([
               {q.versionNo} of {q.versionCount}
             </span>
           ) : null}
+          {/* Always drawn and hidden by CSS: text that came and went with the column would make the
+              list fit itself again, for ever (`useFitToWidth`). */}
+          <span
+            className="tabular text-muted-foreground text-[11px] whitespace-nowrap [tr:has(>[data-col=quoteDate])_&]:hidden"
+            title="Quote date"
+          >
+            {formatDate(q.quoteDate)}
+          </span>
         </div>
       );
     },
@@ -336,7 +344,7 @@ const columns = columnHelper.columns([
         </div>
       );
     },
-    meta: { label: "Date" },
+    meta: { priority: 1, label: "Date" },
   }),
   columnHelper.accessor((q) => q.winRatingPct ?? -1, {
     id: "winRating",

@@ -108,8 +108,9 @@ rates here.
 
 One card per rate table: the box types share one (Slotted boxes, Pads, Trays, 5-panel wraps,
 Specialty boxes, Die cut), Laminated and Custom laminated share the Laminated card, and
-Partitions, Sheeter & laminating, Kitted and Custom have their own. A card marked **Placeholder defaults** still has the made-up starting numbers:
-replace them. Each card has **Save**, **Discard** and **Reset to defaults**.
+Partitions, Sheeter & laminating, Kitted and Custom have their own. A card marked **Starting figures** holds nothing of your own yet. On any card, a
+figure nobody has entered says "starting figure" under it, and the line at the top counts how many
+are left: **Show the next one** goes to each in turn. Each card has **Save**, **Discard** and **Reset to defaults**.
 If somebody else saved the same card while you were changing it, yours is refused so theirs isn't
 lost: click **Discard** to see it, then make your change again.
 

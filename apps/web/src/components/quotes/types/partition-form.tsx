@@ -64,6 +64,7 @@ import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { JobPrintSection } from "./job-print-section.tsx";
 import { fedBy, fedHint, MachineCodeField, useMachineFedRates } from "./machine-code-field.tsx";
 import { GpField, PricingField } from "./pricing.tsx";
+import { startingHint } from "./starting-rate.tsx";
 
 /**
  * Partitions (rl-erp legacy/js/templates/partition.js): cells from the box size, 40pt
@@ -1265,12 +1266,6 @@ function Helpers({
 // ---------------------------------------------------------------------------------------
 // Rates
 
-const PLACEHOLDER = "placeholder — enter your rate";
-
-/** Hint for a rate still at its made-up default. */
-const ph = (v: unknown, d: unknown, hint?: string) =>
-  v === d ? (hint ? `${hint} · ${PLACEHOLDER}` : PLACEHOLDER) : hint;
-
 export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
   const D = useMemo(() => defaultPartitionRates(), []);
   const R = useMemo(() => mergeRates(D, value) as PartitionRateTable, [D, value]);
@@ -1287,8 +1282,7 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
     <div className="space-y-4">
       <QuoteHint>
         Benefits from the shared settings: {(ben * 100).toFixed(2)}%. $/pc = (wages × (1 + benefits)
-        + machine) ÷ speed; die cutters use their total $/hr with no benefits. Numbers marked{" "}
-        <em>{PLACEHOLDER}</em> are made-up starting values.
+        + machine) ÷ speed; die cutters use their total $/hr with no benefits.
       </QuoteHint>
       <div className="grid gap-3 md:grid-cols-2">
         {PARTITION_MACHINE_ORDER.map((k) => {
@@ -1313,7 +1307,7 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
               <FieldGrid cols={2}>
                 <NumberInput
                   label={mc.noBen ? "Total $/hr" : "Wages $/hr"}
-                  hint={fedHint(from) ?? ph(mc.wages, dm.wages)}
+                  hint={fedHint(from) ?? startingHint(mc.wages, dm.wages)}
                   disabled={from !== null}
                   value={mc.wages}
                   prefix="$"
@@ -1322,7 +1316,7 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
                 />
                 <NumberInput
                   label="Machine $/hr"
-                  hint={fedHint(from) ?? ph(mc.machine, dm.machine)}
+                  hint={fedHint(from) ?? startingHint(mc.machine, dm.machine)}
                   disabled={from !== null}
                   value={mc.machine}
                   prefix="$"
@@ -1331,7 +1325,9 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
                 />
                 <NumberInput
                   label="Set-up hours"
-                  hint={fedBy(from, "setup") ? fedHint(from) : ph(mc.setupHrs, dm.setupHrs)}
+                  hint={
+                    fedBy(from, "setup") ? fedHint(from) : startingHint(mc.setupHrs, dm.setupHrs)
+                  }
                   disabled={fedBy(from, "setup")}
                   value={mc.setupHrs}
                   min={0}
@@ -1339,7 +1335,9 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
                 />
                 <NumberInput
                   label="Set-up $/hr"
-                  hint={from ? "the wages" : ph(mc.setupRate, dm.setupRate, "blank = wages")}
+                  hint={
+                    from ? "the wages" : startingHint(mc.setupRate, dm.setupRate, "blank = wages")
+                  }
                   disabled={from !== null}
                   value={mc.setupRate}
                   prefix="$"
@@ -1349,7 +1347,7 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
                 />
                 <NumberInput
                   label={unit}
-                  hint={fedBy(from, "speed") ? fedHint(from) : ph(mc.pcsHr, dm.pcsHr)}
+                  hint={fedBy(from, "speed") ? fedHint(from) : startingHint(mc.pcsHr, dm.pcsHr)}
                   disabled={fedBy(from, "speed")}
                   value={mc.pcsHr}
                   min={0}
@@ -1357,7 +1355,7 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
                 />
                 <NumberInput
                   label="Double wall /hr"
-                  hint={ph(mc.pcsHrDW ?? null, dm.pcsHrDW ?? null, "blank = same")}
+                  hint={startingHint(mc.pcsHrDW ?? null, dm.pcsHrDW ?? null, "blank = same")}
                   value={mc.pcsHrDW ?? null}
                   min={0}
                   allowBlank
@@ -1387,7 +1385,7 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
         <FieldGrid cols={4}>
           <NumberInput
             label="Production charge / run"
-            hint={ph(R.productionCharge, D.productionCharge)}
+            hint={startingHint(R.productionCharge, D.productionCharge)}
             value={R.productionCharge}
             prefix="$"
             min={0}
@@ -1395,7 +1393,7 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
           />
           <NumberInput
             label="Manual assembly $/hr"
-            hint={fedHint(assembler) ?? ph(R.manualHourly, D.manualHourly)}
+            hint={fedHint(assembler) ?? startingHint(R.manualHourly, D.manualHourly)}
             disabled={assembler !== null}
             value={shown.manualHourly}
             prefix="$"
@@ -1404,7 +1402,7 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
           />
           <NumberInput
             label="Stripping $/piece/level"
-            hint={ph(R.stripPerPc, D.stripPerPc)}
+            hint={startingHint(R.stripPerPc, D.stripPerPc)}
             value={R.stripPerPc}
             prefix="$"
             min={0}
@@ -1412,7 +1410,7 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
           />
           <NumberInput
             label="Default gross profit"
-            hint={ph(R.gpPct, D.gpPct)}
+            hint={startingHint(R.gpPct, D.gpPct)}
             value={R.gpPct}
             suffix="%"
             min={0}
@@ -1509,7 +1507,7 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
         <FieldGrid cols={4}>
           <NumberInput
             label="Partitions in a bundle"
-            hint={ph(R.bundleQty, D.bundleQty, "a multiple of 5")}
+            hint={startingHint(R.bundleQty, D.bundleQty, "a multiple of 5")}
             value={R.bundleQty}
             min={5}
             onChange={(v) => v !== null && set({ bundleQty: partitionBundleQty(v) })}
@@ -1536,7 +1534,7 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
             <NumberInput
               key={b}
               label={`${b} sq ft`}
-              hint={ph(R.chip.prices[i], D.chip.prices[i])}
+              hint={startingHint(R.chip.prices[i], D.chip.prices[i])}
               value={R.chip.prices[i] ?? 0}
               prefix="$"
               suffix="/MSF"
@@ -1555,7 +1553,7 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
           ))}
           <NumberInput
             label="Chipboard weight"
-            hint={ph(R.chipRoll.lbPerMSF, D.chipRoll.lbPerMSF)}
+            hint={startingHint(R.chipRoll.lbPerMSF, D.chipRoll.lbPerMSF)}
             value={R.chipRoll.lbPerMSF}
             suffix="lb/MSF"
             min={0}
@@ -1563,7 +1561,7 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
           />
           <NumberInput
             label="Chipboard price"
-            hint={ph(
+            hint={startingHint(
               R.chipRoll.perTon,
               D.chipRoll.perTon,
               "for ordering rolls; quotes use the $/MSF above",
@@ -1629,7 +1627,7 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
                 <NumberInput
                   label={i === 0 ? "Manual $" : undefined}
                   aria-label={`${c.name} manual assembly`}
-                  hint={ph(c.manual, D.cells.find((x) => x.name === c.name)?.manual)}
+                  hint={startingHint(c.manual, D.cells.find((x) => x.name === c.name)?.manual)}
                   value={c.manual}
                   prefix="$"
                   min={0}

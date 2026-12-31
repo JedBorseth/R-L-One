@@ -161,7 +161,7 @@ export class ScheduleRepo extends Context.Service<
       input: DeliverySchedulePayload & Followed & PageBounds,
     ) => Effect.Effect<ReadonlyArray<ScheduleRow>, ValidationFailed>;
     readonly byDay: (
-      input: { readonly from: IsoDate } & Followed,
+      input: { readonly from: IsoDate; readonly overdue?: boolean | undefined } & Followed,
     ) => Effect.Effect<ReadonlyArray<ScheduleDay>>;
     /**
      * Deliveries due between two dates that stock doesn't cover, or that go on our truck and
@@ -184,11 +184,13 @@ export class ScheduleRepo extends Context.Service<
         to: string,
         filters: ReadonlyArray<Statement.Fragment>,
         order: Statement.Fragment,
+        overdue: boolean,
         page: PageBounds = {},
       ) =>
         sql`
           ${sql.literal(SCHEDULE_SELECT(`'${businessDate()}'::date`))}
-            AND d.due_on BETWEEN ${from}::date AND ${to}::date
+            AND (d.due_on BETWEEN ${from}::date AND ${to}::date
+                 OR (${overdue} AND d.due_on < least(${from}::date, ${businessDate()}::date)))
           ) l
           WHERE ${sql.and(filters)}
           ORDER BY ${order}
@@ -223,7 +225,7 @@ export class ScheduleRepo extends Context.Service<
               : input.sortBy === "trip"
                 ? sql`l."tripNo" NULLS LAST, ${then}`
                 : then;
-        return yield* rows(input.from, input.to, filters, order, input);
+        return yield* rows(input.from, input.to, filters, order, input.overdue ?? false, input);
       });
 
       /**
@@ -231,7 +233,7 @@ export class ScheduleRepo extends Context.Service<
        * hours, else when the company's week does.
        */
       const byDay = Effect.fn("ScheduleRepo.byDay")(function* (
-        input: { readonly from: IsoDate } & Followed,
+        input: { readonly from: IsoDate; readonly overdue?: boolean | undefined } & Followed,
       ) {
         const { from } = input;
         const calendar = yield* sql`
@@ -257,14 +259,20 @@ export class ScheduleRepo extends Context.Service<
           last,
           followed(input),
           sql`l."dueOn", l."customerCode", l."orderNo", l."lineNo", l."callOffSeq"`,
+          input.overdue ?? false,
         );
-        return days.map((date, i) => ({
-          date,
-          rows: found.filter(
-            (r) =>
-              (i === 0 || r.dueOn >= date) && (i === days.length - 1 || r.dueOn < days[i + 1]!),
-          ),
-        }));
+        const overdue = found.filter((r) => r.dueOn < from);
+        const due = found.filter((r) => r.dueOn >= from);
+        return [
+          ...(overdue.length > 0 ? [{ date: from, overdue: true, rows: overdue }] : []),
+          ...days.map((date, i) => ({
+            date,
+            rows: due.filter(
+              (r) =>
+                (i === 0 || r.dueOn >= date) && (i === days.length - 1 || r.dueOn < days[i + 1]!),
+            ),
+          })),
+        ];
       });
 
       const atRisk = Effect.fn("ScheduleRepo.atRisk")(function* (input: {

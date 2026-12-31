@@ -92,7 +92,7 @@ function AddressPricesBody({
           default prices.
         </DialogDescription>
       </DialogHeader>
-      <div className="grid max-h-[70vh] gap-5 overflow-y-auto px-6 py-5">
+      <div className="relative grid max-h-[70vh] gap-5 overflow-y-auto px-6 py-5">
         <QueryView atom={deliverTo}>
           {(rows) => <CustomerPriceTable rows={rows} showCustomer={false} />}
         </QueryView>

@@ -774,7 +774,7 @@ export function QuoteEditor({
         <MoreSections sections={more} open={openMore} onToggle={toggleMore} />
       </div>
       <PricePanel
-        className="scroll-mt-40 self-start @4xl/quote:sticky @4xl/quote:top-(--quote-panel-top) @4xl/quote:max-h-[calc(100svh-var(--quote-panel-top)-1rem)] @4xl/quote:overflow-y-auto"
+        className="scroll-mt-40 self-start @4xl/quote:sticky @4xl/quote:top-(--quote-panel-top) @4xl/quote:max-h-[calc(100svh-var(--quote-panel-top)-1rem)] @4xl/quote:overflow-y-auto @4xl/quote:[scrollbar-width:thin]"
         columns={columns}
         gpByCol={draft.inputs.gpByCol}
         result={run.result}
@@ -1079,12 +1079,6 @@ export function QuoteEditor({
           >
             Load their version
           </Button>
-        </Banner>
-      )}
-      {lockedForApproval && (
-        <Banner tone="info">
-          Waiting for approval: only an approver can change this quote now
-          {viewerMayWithdraw ? " (withdraw it to make changes)." : "."}
         </Banner>
       )}
       {replacement && (
@@ -1543,7 +1537,10 @@ function EditorActions({
             )}
             {canAsk && (
               <DropdownMenuItem asChild>
-                <Link to="/purchasing/supplier-requests" search={{ quote: quote.quoteNo }}>
+                <Link
+                  to="/purchasing/supplier-requests"
+                  search={{ quote: quote.quoteNo, ask: true }}
+                >
                   <TruckIcon />
                   Ask a supplier for prices
                 </Link>

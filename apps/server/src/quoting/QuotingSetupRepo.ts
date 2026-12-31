@@ -109,7 +109,9 @@ const decodeQuotingMachines = decodeJsonRows(QuotingMachine);
 const MACHINES = jsonRows(
   `SELECT code, description, operators, run_speed::float8 AS "runSpeed",
           setup_minutes AS "setupMinutes", labour_rate::float8 AS "labourRate",
-          variable_rate::float8 AS "variableRate", fixed_rate::float8 AS "fixedRate"
+          variable_rate::float8 AS "variableRate", fixed_rate::float8 AS "fixedRate",
+          max_sheet_width_16ths AS "maxSheetWidth16ths",
+          max_sheet_length_16ths AS "maxSheetLength16ths"
    FROM machines WHERE active`,
   "x.code",
 );

@@ -2536,6 +2536,28 @@ export const quoteConversionSuite = () =>
             ["gluing", glue],
             ["tbd", null],
           ]);
+          // A machine sent for a step whose rate has one by now wins, for that item only: with its
+          // gluing off the route again, the item takes the hand bench and the rate keeps the gluer.
+          const [other] = yield* sql<{ id: number }>`
+            SELECT v.id FROM spec_versions v JOIN specs s ON s.id = v.spec_id
+            WHERE s.item_no = ${specNo} AND v.version_no = 1
+          `;
+          const note = `Not on the route (no RL One machine): ${gluing}`;
+          yield* sql`UPDATE spec_versions SET job_notes = ${note} WHERE id = ${other!.id}`;
+          yield* sql`
+            DELETE FROM spec_route_ops WHERE spec_version_id = ${other!.id} AND machine_code <> ${print}
+          `;
+          const known = yield* quotes.getMissingRouteSteps({ specNo, versionNo: 1 });
+          expect(known.steps.map((st) => [st.machineCode, st.problem])).toEqual([[glue, null]]);
+          yield* quotes.addMissingRouteSteps({
+            specNo,
+            versionNo: 1,
+            machines: [{ step: "gluing", machineCode: hand }],
+          });
+          expect(route((yield* specs.getSpec({ specNo })).route)).toEqual([print, hand]);
+          const unchanged = yield* quotes.previewQuoteConversion({ quoteNo: next.quote.quoteNo });
+          expect(unchanged.steps.find((st) => st.step === "gluing")!.machineCode).toBe(glue);
+
           // Picked while converting, it goes straight on the route.
           const straight = yield* quotes.convertQuote({
             quoteNo: next.quote.quoteNo,

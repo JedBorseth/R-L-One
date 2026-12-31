@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday } from "./dates.ts";
+import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newJob, testCode } from "./print-helpers.ts";
+import { newJob, rpc, testCode } from "./print-helpers.ts";
 
 // Wide enough for every column: a narrower screen leaves Customer ref out first.
 test.use({ storageState: STAFF_STATE, viewport: { width: 1920, height: 1080 } });
@@ -43,4 +43,37 @@ test("the delivery schedule shows what the customer calls the item, on screen, p
   const pdf = await downloadPdf(page);
   expect(pdf.text).toContain("Customer ref");
   expect(pdf.text).toContain(customerRef);
+});
+
+/** An order whose day has passed is what the shipping office most needs to see. */
+test("the delivery schedule and By day open with overdue orders first, marked and described", async ({
+  page,
+}) => {
+  const { specNo } = await newJob(page.request);
+  const due = businessDaysFromToday(-60);
+  const { order } = await rpc<{ order: { orderNo: number } }>(page.request, "createOrderFromSpec", {
+    specNo,
+    quantity: 1000,
+    price: 1.5,
+    dueOn: due,
+    customerPo: `LATE-${specNo}`,
+  });
+
+  await page.goto("/trips/schedule");
+  const row = page
+    .getByRole("table", { name: "Delivery schedule" })
+    .getByRole("row")
+    .filter({ hasText: `${order.orderNo}/1` });
+  await expect(row).toContainText(shownDate(due), { timeout: 30_000 });
+  await expect(row).toContainText("Overdue");
+  await expect(row).toContainText("ZZ printed carton");
+  await page.getByRole("checkbox", { name: "Overdue too" }).click();
+  await expect(row).toHaveCount(0);
+
+  await page.goto("/trips/by-day");
+  const table = page.getByRole("table", { name: "Delivery schedule by day" });
+  const late = table.getByRole("row").filter({ hasText: `${order.orderNo}/1` });
+  await expect(late).toContainText("ZZ printed carton", { timeout: 30_000 });
+  await expect(late).toContainText("Overdue");
+  await expect(table.getByText(/^Overdue: due before/)).toBeVisible();
 });

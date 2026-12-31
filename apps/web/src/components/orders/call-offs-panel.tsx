@@ -309,7 +309,7 @@ function ScheduleEditor({
         </DialogDescription>
       </DialogHeader>
 
-      <div className="grid max-h-[70vh] gap-5 overflow-y-auto px-6 py-5">
+      <div className="relative grid max-h-[70vh] gap-5 overflow-y-auto px-6 py-5">
         {lines.length > 1 && (
           <div className="grid gap-1.5">
             <span className="text-sm font-medium" id="call-off-line-label">

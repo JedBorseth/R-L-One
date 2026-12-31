@@ -650,7 +650,8 @@ or several orders (go-live questionnaire Q7, 2026-12-14).
 prices), records every price it changes, and can undo an applied increase if nothing has
 changed the prices since. A supplier increase raises a price book. A customer increase is
 **approved** (`applyPriceIncrease`), which sets the chosen customers' spec break prices and
-price bands to the new prices and records each old and new price, and then **takes effect on
+price bands to the new prices and records each old and new price (screens show the price of the
+day with the new one and its date beside it, `beforeIncrease`), and then **takes effect on
 its effective date**, by the day goods ship. What ships before the date bills the old price and what
 ships on or after it the new one, whenever the order was entered ("By ship date", below). Order
 entry reads a break or band through the `price_on` SQL function, which gives an order dated before
@@ -686,8 +687,10 @@ goods billed after it at the old price would lose the increase on every blanket 
   invoice raised ahead of shipping bills the price on the order that day.
 
 - **Letters.** `priceIncreaseLetters` gives one letter per customer whose prices change: the %,
-  the date, and each of their prices before and after (their price list where a part has one,
-  else the spec's quoted breaks), in the customer's currency. It prints from the increase
+  the date, that it goes by the day goods ship (open orders included), and each of their prices
+  before and after, in the customer's currency: every quantity break of an item, and its price list
+  where that says more than the breaks (the list a first order starts repeats one break's price for
+  every quantity, so alone it would be wrong for the others). It prints from the increase
   (Letters) with the letterhead, or copies as text for an email. Staff can email them
   once the increase is approved, never automatically ("Staff email invoices, acknowledgements, POs and
   pickup notices").

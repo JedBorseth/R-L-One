@@ -452,7 +452,7 @@ export { customerSorts };
 
 /**
  * One page of the customer list (`pageCustomers`), searched, filtered and sorted on the
- * server. Newest first unless `sort` says otherwise.
+ * server. Customers before prospects, the newest first, unless `sort` says otherwise.
  */
 export const PageCustomersInput = Schema.Struct({
   /** Matches code, name or address: street, city, province, postcode (any case, contains). */
@@ -635,6 +635,8 @@ export class CrmTask extends Schema.Class<CrmTask>("CrmTask")({
   quoteNo: Schema.NullOr(PositiveInt),
   quoteReference: Schema.NullOr(Schema.String),
   taskTypeCode: Code,
+  /** The task type's name (Setup > Codes), or its code when it has none. */
+  taskType: Schema.String,
   /** Staff email; null = nobody. */
   assignedTo: Schema.NullOr(StaffEmail),
   dueOn: IsoDate,

@@ -2115,7 +2115,7 @@
         "apps/e2e/tests/despatch-drafts.spec.ts",
         "apps/e2e/tests/delivery-board.spec.ts"
       ],
-      "notes": "\"Save as draft\" in the Create BOL dialog saves a draft note (D1 on) with the despatch's lines, quantities, pallets and header, checked as a despatch is except for stock, moving no stock and raising no invoice; its page prints the one-page draft note for picking. A line (or call-off instalment) is on one open draft at a time, and a draft is cancelled with a reason (docs/departures.md, docs/despatch-drafts.md). The draft note prints each line's Job # too, so pickers can find the job's pallets. Printing it records when and by whom, and the delivery board's Print BOL makes and prints a card's draft (Trello card 80)."
+      "notes": "\"Save as draft\" in the Create BOL dialog saves a draft note (D1 on) with the despatch's lines, quantities, pallets and header, checked as a despatch is except for stock, moving no stock and raising no invoice; its page prints the one-page draft note for picking. A line (or call-off instalment) is on one open draft at a time, and a draft is cancelled with a reason (docs/departures.md, docs/despatch-drafts.md). The draft note prints each line's Job #, and the pallets to pick it from with their locations. Printing it records when and by whom, and the delivery board's Print BOL makes and prints a card's draft (Trello card 80)."
     },
     "PCKt028": {
       "area": "despatch",
@@ -2154,7 +2154,7 @@
       "e2e": [
         "apps/e2e/tests/despatch-drafts.spec.ts"
       ],
-      "notes": "Balance list (/despatch/balance-list): one customer's open order lines due by a date, for one delivery address or all, stock or not; the lines ticked, with their despatch quantities, print on one page with the quantity required, what goes and the balance owed. Print-only, as in the old system."
+      "notes": "Balance list (/despatch/balance-list): one customer's open order lines due by a date, for one delivery address or all, stock or not, each starting at what is in stock for it; the lines ticked, with their despatch quantities, print on one page with the quantity required, what goes and the balance owed. Print-only, as in the old system."
     },
     "PCKt021": {
       "area": "finance",

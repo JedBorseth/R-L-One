@@ -163,6 +163,8 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("quote requests", (it) => {
       expect(yield* client.getQuoteRequest({ requestNo })).toMatchObject({
         status: "quoting",
         files: 1,
+        // Who asked is the contact picked, though no name was typed on the request.
+        contactName: "Buyer",
         quotes: [{ quoteNo: quote.quoteNo, reference: quote.reference, status: "draft" }],
       });
 
