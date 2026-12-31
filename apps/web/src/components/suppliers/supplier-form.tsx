@@ -325,6 +325,10 @@ const SupplierFields = withForm({
   render: function SupplierFieldsRender({ form, mode }) {
     const currencies = codeOptions(useAtomValue(currenciesAtom));
     const taxCodes = codeOptions(useAtomValue(taxCodesAtom));
+    // A retired code the supplier still carries shows as what it is, not as nothing chosen.
+    const carried = form.options.defaultValues?.taxCode ?? NO_TAX;
+    const retired =
+      carried !== NO_TAX && taxCodes.length > 0 && taxCodes.every((c) => c.value !== carried);
     const buyers = codeOptions(useAtomValue(buyersAtom));
     const AppField = form.AppField;
     const { buying } = useCadRates();
@@ -395,7 +399,18 @@ const SupplierFields = withForm({
                     {(f) => (
                       <f.SelectField
                         label="Purchase tax code"
-                        options={[{ value: NO_TAX, label: "None" }, ...taxCodes]}
+                        options={[
+                          { value: NO_TAX, label: "None" },
+                          ...(retired
+                            ? [
+                                {
+                                  value: carried,
+                                  label: `${carried} · no longer used, pick another`,
+                                },
+                              ]
+                            : []),
+                          ...taxCodes,
+                        ]}
                       />
                     )}
                   </AppField>

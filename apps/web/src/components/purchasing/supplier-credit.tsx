@@ -14,8 +14,10 @@ import {
   chargeForToSave,
   forNothing,
   forPo,
+  OldTaxCodeNote,
   round2,
   rowKey,
+  TAX_NOT_CHOSEN,
   TaxFields,
   type TaxRow,
   taxesToSave,
@@ -232,7 +234,8 @@ function CreditForm({
   /** Null until changed: the supplier's own tax code until then. */
   const { buying } = useCadRates();
   const [typedTaxes, setTypedTaxes] = useState<ReadonlyArray<TaxRow> | null>(null);
-  const taxes = typedTaxes ?? taxRowsFor(supplier?.taxCode);
+  const starting = taxRowsFor(supplier?.taxCode, taxCodes);
+  const taxes = typedTaxes ?? starting.rows;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -280,6 +283,7 @@ function CreditForm({
         ...(l.followUpId === undefined ? {} : { followUpId: l.followUpId }),
       });
     }
+    if (typedTaxes === null && starting.old !== null) return setError(TAX_NOT_CHOSEN);
     const taxesSaved = taxesToSave(taxes, net, taxCodes);
     if (typeof taxesSaved === "string") return setError(taxesSaved);
     setBusy(true);
@@ -448,6 +452,9 @@ function CreditForm({
 
       <div className="grid gap-2">
         <p className="text-sm font-medium">Tax credited</p>
+        {supplierCode && starting.old !== null && (
+          <OldTaxCodeNote supplierCode={supplierCode} code={starting.old} />
+        )}
         <TaxFields rows={taxes} onChange={setTypedTaxes} base={net} currency={currency} />
       </div>
 

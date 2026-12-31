@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { PriceCurrency, ReferenceCode } from "@rl-one/domain";
+import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { PriceInput } from "@/components/price-input";
@@ -42,9 +43,48 @@ export interface TaxRow {
   readonly value: string;
 }
 
-/** The first row for a supplier: its own tax code, worked out until somebody types over it. */
-export const taxRowsFor = (code: string | null | undefined): ReadonlyArray<TaxRow> =>
-  code ? [{ key: 0, code, value: "" }] : [];
+/**
+ * The first row for a supplier: its own tax code, worked out until somebody types over it. `old` is
+ * a code the supplier still carries that can't be worked out, retired or with no rate: the row is
+ * left for whoever keys the bill to fill in. Neither until the codes have loaded.
+ */
+export const taxRowsFor = (
+  code: string | null | undefined,
+  codes: ReadonlyArray<ReferenceCode>,
+): { readonly rows: ReadonlyArray<TaxRow>; readonly old: string | null } => {
+  if (!code || codes.length === 0) return { rows: [], old: null };
+  return rateOf(codes, code) === null
+    ? { rows: [{ key: 0, code: "", value: "" }], old: code }
+    : { rows: [{ key: 0, code, value: "" }], old: null };
+};
+
+/** Said when a bill is saved with that row untouched, so no tax is never taken for granted. */
+export const TAX_NOT_CHOSEN =
+  "Choose the tax on the supplier's document, or remove the tax line if it has none.";
+
+/** Why the tax isn't filled in, and where to put it right for next time. */
+export function OldTaxCodeNote({
+  supplierCode,
+  code,
+}: {
+  readonly supplierCode: string;
+  readonly code: string;
+}) {
+  return (
+    <p role="note" className="bg-warning-soft text-warning-ink mb-3 rounded-lg px-3 py-2.5 text-sm">
+      {supplierCode} still has tax code {code}, which is no longer used or has no rate, so the tax
+      isn't filled in. Choose it from the supplier's document, and correct the{" "}
+      <Link
+        to="/suppliers/$code"
+        params={{ code: supplierCode }}
+        className="font-medium underline underline-offset-2"
+      >
+        supplier's Purchase tax code
+      </Link>{" "}
+      for next time.
+    </p>
+  );
+}
 
 export const useTaxCodes = (): ReadonlyArray<ReferenceCode> =>
   AsyncResult.getOrElse(useAtomValue(taxCodesAtom), () => []);
