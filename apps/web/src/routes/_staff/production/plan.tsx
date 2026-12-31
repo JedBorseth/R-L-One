@@ -15,8 +15,8 @@ import {
 } from "@/components/production/current-machine";
 import { BoardStockFlag, boardGradeText, boardWhereText } from "@/components/production/job-board";
 import { sampleText } from "@/components/production/job-sample";
-import { orderText, productionPlanPrint } from "@/components/production/plan-print";
 import { NoSpeedNotice } from "@/components/production/no-speed";
+import { orderText, productionPlanPrint } from "@/components/production/plan-print";
 import { QueryView } from "@/components/query-view";
 import { codeOf } from "@/components/report/order-report";
 import { ReportActions, type ReportColumn, ReportTable } from "@/components/report/report";

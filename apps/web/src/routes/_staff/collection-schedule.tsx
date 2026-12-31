@@ -251,7 +251,7 @@ const csvOf = (rows: ReadonlyArray<PurchaseOrderBookLine>) =>
       l.partNo,
       l.description,
       l.outstandingQty,
-      l.unitCode,
+      purchaseUnit(l),
       l.pallets,
       l.areaFt2,
       COLLECTION_STATUS_LABELS[l.collectionStatus],
