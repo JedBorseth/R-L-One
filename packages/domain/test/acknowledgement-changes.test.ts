@@ -34,7 +34,9 @@ const sent: AckSnapshot = {
 };
 
 it("tells nothing of an acknowledgement that says what the last one did", () => {
-  expect(acknowledgementChanges(sent, { ...sent, lines: sent.lines.map((l) => ({ ...l })) })).toEqual([]);
+  expect(
+    acknowledgementChanges(sent, { ...sent, lines: sent.lines.map((l) => ({ ...l })) }),
+  ).toEqual([]);
 });
 
 it("tells each thing that differs: lines by number, charges by name, a price with its unit", () => {
