@@ -40,6 +40,8 @@ export const SAVES_ONCE = [
   "cloneStyle",
   "convertProspect",
   "convertQuote",
+  "startItemRebuild",
+  "applyItemRebuild",
   "countEmptyPallets",
   "countInk",
   "createAccountingYear",

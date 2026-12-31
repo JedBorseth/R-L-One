@@ -106,6 +106,11 @@ const setUp = Effect.gen(function* () {
     customerCode,
     inputs: { columns: { mode: "qty", values: [1000] }, unitCost: 1, gpPct: 50 },
   });
+  const rebuild = yield* client.startItemRebuild({
+    specNo: spec.specNo,
+    versionNo: 1,
+    quoteType: "slotted",
+  });
   yield* sql`
     INSERT INTO staff_access_audit (actor_id, user_id, action)
     VALUES (${testUser.id}, ${testUser.id}, 'enable')`;
@@ -120,6 +125,8 @@ const setUp = Effect.gen(function* () {
     woNo,
     decisionId: decision.id,
     quoteNo: quote.quoteNo,
+    rebuildQuoteNo: rebuild.quoteNo,
+    supplierMaterialId,
   };
 }).pipe(Effect.orDie);
 type SetUp = Effect.Success<typeof setUp>;
@@ -159,6 +166,16 @@ const calls: {
     client
       .previewCustomerMerge({ code: s.customerCode, intoCode: s.otherCustomerCode })
       .pipe(Effect.map((preview) => preview.moves.length)),
+  previewItemRebuild: (client, s) =>
+    client
+      .previewItemRebuild({
+        quoteNo: s.rebuildQuoteNo,
+        prices: "item",
+        approve: true,
+        moveStock: false,
+        supplierMaterialId: s.supplierMaterialId,
+      })
+      .pipe(Effect.map((p) => p.refusal === null && p.rows.length > 0)),
   previewOrderLine: (client, s) =>
     client
       .previewOrderLine({
@@ -198,10 +215,11 @@ const calls: {
 };
 
 /**
- * The two that Postgres would refuse in a read-only transaction though they save nothing: one
- * locks rows, the other writes and rolls back. They are compared row by row instead.
+ * The ones that Postgres would refuse in a read-only transaction though they save nothing: one
+ * locks rows, the others write and roll back. They are compared row by row instead.
  */
 const NOT_PLAIN_READS: ReadonlyArray<Lookup> = [
+  "previewItemRebuild",
   "previewOrderLineAmendment",
   "previewOrderLineItemChange",
 ];
@@ -248,6 +266,7 @@ const savedRows = (s: SetUp) =>
       works_orders: `t.wo_no = ${s.woNo}`,
       job_operations: `t.wo_no = ${s.woNo}`,
       job_leftovers: `t.wo_no = ${s.woNo}`,
+      quotes: `t.quote_no = ${s.rebuildQuoteNo}`,
       specs: `t.id = ${s.specId}`,
       spec_versions: `t.spec_id = ${s.specId}`,
       parts: `t.spec_version_id IN (SELECT id FROM spec_versions WHERE spec_id = ${s.specId})`,
@@ -298,7 +317,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("lookups only those who may s
     }),
   );
 
-  it.effect("send no transaction, but for the trial change that rolls itself back", () =>
+  it.effect("send no transaction, but for the trial changes that roll themselves back", () =>
     Effect.gen(function* () {
       const s = yield* setUp;
       const sent: Record<string, ReadonlyArray<string>> = {};
@@ -314,6 +333,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("lookups only those who may s
       }
       expect(sent).toEqual({
         ...Object.fromEntries(READS_ON_WRITE_PERMISSION.map((name) => [name, []])),
+        previewItemRebuild: ["BEGIN", "ROLLBACK"],
         previewOrderLineItemChange: ["BEGIN", "ROLLBACK"],
       });
     }),

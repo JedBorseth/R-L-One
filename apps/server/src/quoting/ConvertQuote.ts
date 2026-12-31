@@ -17,8 +17,10 @@ import {
   QuoteConversionPreview,
   QuoteNoteBlock,
   type QuoteTypeId,
+  rebuiltDesign,
   type SpecChargeInput,
   type SpecComponentInput,
+  type SpecDesignPatch,
   type SpecQtyBreakInput,
   type SpecRouteOpInput,
   sameCombination,
@@ -82,7 +84,7 @@ import { toUnitPrice } from "../sales/OrderPricing.ts";
 import { SalesOrderRepo } from "../sales/SalesOrderRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
-import { SpecRepo } from "../specs/SpecRepo.ts";
+import { SpecRepo, type SpecWithoutHistory } from "../specs/SpecRepo.ts";
 import { rollGradeNamed, supplierMaterialOf } from "../stock/rollGrades.ts";
 import {
   activeMachines,
@@ -93,9 +95,9 @@ import {
   routeOpOf,
   withMachines,
 } from "./conversionRoute.ts";
-import { chooseStyle, ensureStyle, readStyles } from "./conversionStyle.ts";
+import { chooseStyle, ensureStyle, keptStyle, readStyles } from "./conversionStyle.ts";
 import { type EngineRun, QuoteEngines } from "./QuoteEngines.ts";
-import { QuoteRepo, refusedQuantities } from "./QuoteRepo.ts";
+import { QuoteRepo, rebuildOf, refusedQuantities } from "./QuoteRepo.ts";
 import { quoteChargeItems } from "./quoteChargeItems.ts";
 import { soldTheOtherWay } from "./secondPrice.ts";
 
@@ -415,6 +417,18 @@ const pricedAt = (ctx: QuotingContext, column: CalcColumn | undefined): PricedAt
       0,
     ),
 });
+/** The board an item already has. */
+interface OwnBoard {
+  readonly supplierMaterialId: number | null;
+  readonly stockBoardPartId: number | null;
+}
+const innerBoardOf = (item: SpecWithoutHistory | null): OwnBoard | null =>
+  item === null
+    ? null
+    : {
+        supplierMaterialId: item.innerSupplierMaterialId,
+        stockBoardPartId: item.innerStockBoardPartId,
+      };
 
 /** What the engine says the job is, with its route checked against RL One's machines. */
 interface Analysis {
@@ -434,7 +448,37 @@ const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Sc
 const decodeCodes = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ code: Schema.String, description: Schema.String })),
 );
+/** A component of the item a quote rebuilds. */
+const OldComponent = Schema.Struct({
+  seq: Schema.Int,
+  specNo: Schema.NullOr(Schema.String),
+  notes: Schema.String,
+  /** The reference of a piece an earlier quote made; blank for any other. */
+  altRef: Schema.String,
+});
+/** How a piece names the quote that made it: "Quote CPP1001, long piece". */
+const PIECE_REF = /^Quote [^,]+, ./;
+const decodeOldComponents = Schema.decodeUnknownEffect(Schema.Array(OldComponent));
 const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ woNo: Schema.Int })));
+
+/** The item a quote rebuilds, and what stays as it is on it (`ItemRebuilds`). */
+export interface RebuiltItem {
+  /** The version the quote was filled in from. */
+  readonly old: SpecWithoutHistory;
+  readonly keepPrices: boolean;
+}
+
+/** The item version a quote became. */
+export interface ConvertedItem {
+  readonly specNo: string;
+  readonly versionNo: number;
+  /** The items of the product's pieces. */
+  readonly pieces: ReadonlyArray<{ readonly specNo: string; readonly versionNo: number }>;
+  readonly orderNo: number | null;
+}
+
+/** Quote types whose size is the flat blank's: the item's finished size is not on them. */
+const FLAT_TYPES: ReadonlyArray<QuoteTypeId> = ["diecut", "specialty"];
 
 /**
  * Turns a won (or approved) quote into an RL One spec, and optionally a sales order for one
@@ -483,6 +527,18 @@ export class ConvertQuote extends Context.Service<
       input: ConvertQuoteInput,
     ) => Effect.Effect<
       ConvertQuoteResult,
+      NotFound | InvalidState | UnknownReference | ValidationFailed,
+      CurrentUser
+    >;
+    /**
+     * Converts a quote that rebuilds an item (docs/quoting.md, "Rebuild an item from a quote")
+     * onto that item, as its next version, in the caller's transaction (`ItemRebuilds`).
+     */
+    readonly convertOnto: (
+      input: ConvertQuoteInput,
+      item: RebuiltItem,
+    ) => Effect.Effect<
+      ConvertedItem,
       NotFound | InvalidState | UnknownReference | ValidationFailed,
       CurrentUser
     >;
@@ -566,11 +622,26 @@ export class ConvertQuote extends Context.Service<
         board: BoardSpec | null,
         stockSheet: { readonly w: number; readonly l: number } | undefined,
         priced: PricedAt,
+        /** The board of the item the quote rebuilds, which it keeps while the quote is of it. */
+        own: OwnBoard | null = null,
       ) {
-        if (board === null) return null;
+        const mine =
+          own === null
+            ? undefined
+            : rows.find(
+                (r) =>
+                  r.id === (r.kind === "stock" ? own.stockBoardPartId : own.supplierMaterialId),
+              );
+        if (board === null)
+          return mine === undefined
+            ? null
+            : { board: { kind: mine.kind, id: mine.id }, quotedSupplier: null };
         const matches = matcherFor(board);
+        const kept = mine !== undefined && matches(mine) ? mine : undefined;
         const stock = stockSheet
-          ? rows.find((r) => r.kind === "stock" && matches(r) && sameSheet(r, stockSheet))
+          ? kept?.kind === "stock" && sameSheet(kept, stockSheet)
+            ? kept
+            : rows.find((r) => r.kind === "stock" && matches(r) && sameSheet(r, stockSheet))
           : undefined;
         // A board typed on the quote names its supplier; otherwise the price book does, the one
         // Auto priced it from included.
@@ -588,12 +659,21 @@ export class ConvertQuote extends Context.Service<
             ? r.supplierCode === book.supplierCode
             : r.supplierName === from.supplier;
         const supplier = rows.filter((r) => r.kind === "supplier" && matches(r));
-        const pick = stock ?? supplier.find(isQuoted) ?? supplier[0];
+        const pick =
+          stock ??
+          supplier.find((r) => r.id === kept?.id && kept.kind === "supplier") ??
+          supplier.find(isQuoted) ??
+          supplier[0];
         return pick
           ? {
               board: { kind: pick.kind, id: pick.id },
+              // An item that is rebuilt keeps its own board, whoever the quote was priced on.
               quotedSupplier:
-                pick.kind === "supplier" && from.ok && from.supplier !== "" && !isQuoted(pick)
+                pick.kind === "supplier" &&
+                pick.id !== kept?.id &&
+                from.ok &&
+                from.supplier !== "" &&
+                !isQuoted(pick)
                   ? from.supplier
                   : null,
             }
@@ -604,6 +684,7 @@ export class ConvertQuote extends Context.Service<
       const boardsFor = Effect.fn("ConvertQuote.boardsFor")(function* (
         draft: SpecDraft | null,
         priced: PricedAt,
+        old: SpecWithoutHistory | null,
       ) {
         const rows = yield* loadBoards();
         const quoted = draft?.rollGrade;
@@ -628,7 +709,7 @@ export class ConvertQuote extends Context.Service<
         );
         const suggested =
           roll === null
-            ? yield* suggestFor(rows, draft?.board ?? null, draft?.stockSheet, priced)
+            ? yield* suggestFor(rows, draft?.board ?? null, draft?.stockSheet, priced, old)
             : roll.supplierMaterialId === null
               ? null
               : {
@@ -654,18 +735,26 @@ export class ConvertQuote extends Context.Service<
         board: BoardSpec | null,
         stockSheet: { readonly w: number; readonly l: number } | undefined,
         priced: PricedAt,
+        own: OwnBoard | null = null,
       ) {
         const matches = matcherFor(board);
         return {
           matchingBoards: rows.filter(matches).map((r) => ({ kind: r.kind, id: r.id })),
-          suggestedBoard: (yield* suggestFor(rows, board, stockSheet, priced))?.board ?? null,
+          suggestedBoard: (yield* suggestFor(rows, board, stockSheet, priced, own))?.board ?? null,
         };
       });
 
-      const styleFor = Effect.fn("ConvertQuote.styleFor")(function* (draft: SpecDraft | null) {
-        if (!draft?.style) return null;
+      const styleFor = Effect.fn("ConvertQuote.styleFor")(function* (
+        draft: SpecDraft | null,
+        old: SpecWithoutHistory | null,
+      ) {
+        if (!draft?.style && old === null) return null;
         const { styles, flutes } = yield* readStyles(sql);
-        return chooseStyle(styles, flutes, draft.style, draft.board?.flute ?? null);
+        const flute = draft?.board?.flute ?? null;
+        const own =
+          old === null ? null : keptStyle(styles, flutes, old.styleId, draft?.style, flute);
+        if (own !== null || !draft?.style) return own;
+        return chooseStyle(styles, flutes, draft.style, flute);
       });
 
       const preview = Effect.fn("ConvertQuote.preview")(function* (
@@ -694,8 +783,12 @@ export class ConvertQuote extends Context.Service<
         const steps = (route: ReadonlyArray<SpecRouteDraft>) =>
           conversionSteps(ratesKey, route, a.known);
         const priced = pricedAt(ctx, a.column);
-        const { boards, suggested, rows, rollGrade } = yield* boardsFor(a.draft, priced);
-        const style = yield* styleFor(a.draft);
+        // One that rebuilds an item offers the item's own board and style where they still fit.
+        const old = saved.rebuild
+          ? yield* specs.getWithoutHistory(saved.rebuild).pipe(Effect.orDie)
+          : null;
+        const { boards, suggested, rows, rollGrade } = yield* boardsFor(a.draft, priced, old);
+        const style = yield* styleFor(a.draft, old);
         const palletSize = palletSizeOf(a.run, quote.copy.palletSize);
         const pieces: Array<ConversionPiece> = [];
         for (const p of piecesOf(a.draft)) {
@@ -720,7 +813,13 @@ export class ConvertQuote extends Context.Service<
           ? new ConversionInnerBoard({
               boardLabel: inner.boardLabel,
               board: inner.board,
-              ...(yield* boardChoices(rows, inner.board, inner.stockSheet, priced)),
+              ...(yield* boardChoices(
+                rows,
+                inner.board,
+                inner.stockSheet,
+                priced,
+                innerBoardOf(old),
+              )),
             })
           : null;
         return new QuoteConversionPreview({
@@ -815,8 +914,36 @@ export class ConvertQuote extends Context.Service<
         `;
       }, Effect.orDie);
 
-      const convert = Effect.fn("ConvertQuote.convert")(function* (input: ConvertQuoteInput) {
-        const result = yield* Effect.gen(function* () {
+      /**
+       * The components a rebuilt item had: the ones its pieces take over, each by the name it
+       * goes by in the kit, and what else goes in it.
+       */
+      const oldComponents = Effect.fn("ConvertQuote.oldComponents")(function* (
+        old: SpecWithoutHistory,
+      ) {
+        const rows = yield* sql`
+          SELECT c.seq, cs.item_no AS "specNo", c.notes, coalesce(cv.alt_ref, '') AS "altRef"
+          FROM spec_components c
+          JOIN spec_versions v ON v.id = c.spec_version_id
+          JOIN specs s ON s.id = v.spec_id
+          LEFT JOIN specs cs ON cs.id = c.component_spec_id
+          LEFT JOIN spec_versions cv ON cv.spec_id = cs.id AND cv.version_no = cs.latest_version
+          WHERE s.item_no = ${old.specNo} AND v.version_no = ${old.versionNo}
+          ORDER BY c.seq
+        `.pipe(Effect.flatMap(decodeOldComponents), Effect.orDie);
+        const made = rows.filter((r) => r.specNo !== null && PIECE_REF.test(r.altRef));
+        return { made, others: rows.filter((r) => !made.includes(r)).map((r) => r.seq) };
+      });
+
+      /** The transaction of `convert`, and of `convertOnto` for the item the quote rebuilds. */
+      const place = Effect.fn("ConvertQuote.place")(function* (
+        input: ConvertQuoteInput,
+        rebuilt: RebuiltItem | null,
+      ) {
+        return yield* Effect.gen(function* () {
+          const old = rebuilt?.old ?? null;
+          const keepPrices = rebuilt?.keepPrices === true;
+          const done = rebuilt === null ? "converted" : "applied to the item";
           if (input.order !== undefined) {
             yield* holdNumbers(
               sql,
@@ -857,7 +984,13 @@ export class ConvertQuote extends Context.Service<
           if (row.specId !== null) {
             return yield* refuse(`The quote is already converted to item ${row.specNo}`);
           }
-          if (row.status === "lost") return yield* refuse("A lost quote cannot be converted");
+          const rebuilds = rebuildOf(row);
+          if (rebuilds !== null && rebuilt === null) {
+            return yield* refuse(
+              `The quote rebuilds item ${rebuilds.specNo}: apply it to that item instead of converting it to a new one`,
+            );
+          }
+          if (row.status === "lost") return yield* refuse(`A lost quote cannot be ${done}`);
           if (row.customerCode === null) {
             return yield* refuse("Pick a customer before converting the quote");
           }
@@ -866,8 +999,13 @@ export class ConvertQuote extends Context.Service<
               "The quote was converted by AI and nobody has checked it; check it against its file and mark it checked before it is converted",
             );
           }
-          if (locked.needsApproval) {
-            return yield* refuse("The quote needs approval before it is converted");
+          // An item keeping its prices sells at none of the quote's.
+          if (locked.needsApproval && !keepPrices) {
+            return yield* refuse(
+              rebuilt === null
+                ? "The quote needs approval before it is converted"
+                : "The quote's prices need approval before the item takes them. Get the quote approved, or keep the item's prices",
+            );
           }
           if (input.supplierMaterialId !== undefined && input.stockBoardPartId !== undefined) {
             return yield* new ValidationFailed({
@@ -916,7 +1054,7 @@ export class ConvertQuote extends Context.Service<
               : roundUnitPrice(Math.max(0, unitPrice) * since.factor);
 
           // A price an approver did not approve is not the customer's to order.
-          const refused = refusedQuantities(locked);
+          const refused = keepPrices ? [] : refusedQuantities(locked);
           const offered = locked.breaks.filter(
             (b) => !refused.some((q) => sameQuantity(q, b.quantity)),
           );
@@ -934,7 +1072,7 @@ export class ConvertQuote extends Context.Service<
           // The breaks the spec carries, in quantity order.
           const bySeq = new Map(offered.map((b) => [b.seq, b]));
           const seqs = input.breakSeqs ?? offered.map((b) => b.seq);
-          const chosen = [];
+          const chosen: Array<(typeof offered)[number]> = [];
           for (const seq of new Set(seqs)) {
             const b = bySeq.get(seq);
             if (!b)
@@ -945,7 +1083,7 @@ export class ConvertQuote extends Context.Service<
           if (chosen.length === 0) {
             return yield* new ValidationFailed({ message: "The quote has no priced breaks" });
           }
-          if (chosen.length > MAX_SPEC_BREAKS) {
+          if (chosen.length > MAX_SPEC_BREAKS && !keepPrices) {
             return yield* new ValidationFailed({
               message: `An item holds at most ${MAX_SPEC_BREAKS} quantity breaks; choose which to carry`,
             });
@@ -1018,13 +1156,13 @@ export class ConvertQuote extends Context.Service<
             ...chosen.map((b) => b.quantity),
             ...(priceBreak === undefined ? [] : [priceBreak.quantity]),
           ]);
-          if (unpriced !== null) {
-            return yield* refuse(`${unpriced} The quote cannot be converted until then.`);
+          if (unpriced !== null && !keepPrices) {
+            return yield* refuse(`${unpriced} The quote cannot be ${done} until then.`);
           }
           const unsized = missingQuoteSize(quoteType, row.inputs);
           if (unsized !== null) {
             return yield* refuse(
-              `${unsized}. Enter it (requote it, if it was sent) before it is converted.`,
+              `${unsized}. Enter it (requote it, if it was sent) before it is ${done}.`,
             );
           }
 
@@ -1069,6 +1207,7 @@ export class ConvertQuote extends Context.Service<
             stockSheet: { readonly w: number; readonly l: number } | undefined,
             what: string,
             label: string | null,
+            own: OwnBoard | null = null,
           ) {
             if (choice?.supplierMaterialId !== undefined && choice.stockBoardPartId !== undefined) {
               return yield* new ValidationFailed({
@@ -1079,7 +1218,8 @@ export class ConvertQuote extends Context.Service<
             let stockBoardPartId = choice?.stockBoardPartId ?? null;
             if (supplierMaterialId === null && stockBoardPartId === null) {
               const suggested =
-                (yield* suggestFor(rows, board, stockSheet, pricedAt(ctx, column)))?.board ?? null;
+                (yield* suggestFor(rows, board, stockSheet, pricedAt(ctx, column), own))?.board ??
+                null;
               if (suggested?.kind === "supplier") supplierMaterialId = suggested.id;
               if (suggested?.kind === "stock") stockBoardPartId = suggested.id;
               if (suggested === null && board !== null) {
@@ -1161,6 +1301,7 @@ export class ConvertQuote extends Context.Service<
                     draft?.stockSheet,
                     "",
                     boardLabel,
+                    old,
                   );
           // A laminated box's inner sleeve, on the board the quote priced it on.
           const inner = boughtIn === undefined && !kitPieces ? draft?.innerBoard : undefined;
@@ -1171,6 +1312,7 @@ export class ConvertQuote extends Context.Service<
                 inner.stockSheet,
                 " for the inner sleeve",
                 inner.boardLabel,
+                innerBoardOf(old),
               )
             : noBoard;
           const pieceBoards: Array<PickedBoard> = [];
@@ -1187,13 +1329,15 @@ export class ConvertQuote extends Context.Service<
           }
           // The quote's style unless another was picked, added to Styles when RL One does not
           // have it in the quote's flute.
-          const quotedStyle = input.styleId === undefined ? yield* styleFor(draft) : null;
+          const quotedStyle = input.styleId === undefined ? yield* styleFor(draft, old) : null;
           const styleId =
             input.styleId ?? (quotedStyle === null ? null : yield* ensureStyle(sql, quotedStyle));
 
           // Delivery: as picked, else the quote's Ship to, else the customer's default address.
           let deliveryAddressId: number | null = input.deliveryAddressId ?? null;
-          if (input.deliveryAddressId === undefined) {
+          if (input.deliveryAddressId === undefined && old !== null) {
+            deliveryAddressId = row.shipToAddressId ?? old.deliveryAddressId;
+          } else if (input.deliveryAddressId === undefined) {
             const [address] = yield* sql`
               SELECT id FROM delivery_addresses
               WHERE customer_code = ${row.customerCode} AND active
@@ -1333,10 +1477,11 @@ export class ConvertQuote extends Context.Service<
           const palletTypeCode =
             input.palletTypeCode !== undefined
               ? input.palletTypeCode
-              : palletTypeOfSize(
+              : (old?.palletTypeCode ??
+                palletTypeOfSize(
                   palletSizeOf(run, row.palletSize),
                   yield* activeCodes("pallet_type"),
-                );
+                ));
 
           // A blank with scores is as long and wide as they add up to, so a cut to its
           // scores (a laminated box's sleeve) is the blank to the 1/16". A kit of pieces has
@@ -1370,17 +1515,7 @@ export class ConvertQuote extends Context.Service<
             inner && innerBoard.stockBoardPartId === null
               ? ctx.board.resolve(inner.board, quotedMsf).make
               : undefined;
-          const spec = yield* specs.create({
-            customerCode: row.customerCode,
-            ...(row.itemNo === null
-              ? {}
-              : {
-                  quoted: {
-                    itemNo: row.itemNo,
-                    versionNo: row.itemVersion,
-                    reference: row.reference,
-                  },
-                }),
+          const design: SpecDesignPatch = {
             description,
             // What the customer calls it (the copy's "Your ref") is the item's customer ref.
             ...(row.yourRef.trim() === "" ? {} : { customerRef: row.yourRef.trim() }),
@@ -1422,7 +1557,6 @@ export class ConvertQuote extends Context.Service<
             ...(draft?.bundleQty && draft.bundleQty > 0
               ? { bundled: true, bundleQty: Math.round(draft.bundleQty) }
               : {}),
-            palletPrice: row.palletPrice,
             boughtIn: boughtIn !== undefined,
             boughtInType: boughtIn ?? null,
             ...(draft?.innerSleeve && !kitPieces
@@ -1443,6 +1577,34 @@ export class ConvertQuote extends Context.Service<
             internalNotes: notes.join("\n"),
             specialRequirements: requirementsText(row.notesDoc),
             externalNotes: row.customerNotes,
+          };
+          // The number the item has now: it may have been renumbered since the quote took it.
+          const itemNo = old?.specNo ?? row.itemNo;
+          const spec = yield* specs.create({
+            customerCode: row.customerCode,
+            ...(itemNo === null
+              ? {}
+              : {
+                  quoted: {
+                    itemNo,
+                    versionNo: itemNo === row.itemNo ? row.itemVersion : 0,
+                    reference: row.reference,
+                    ...(old === null
+                      ? {}
+                      : {
+                          reason: `Rebuilt from quote ${row.reference} (version ${old.versionNo} before)`,
+                        }),
+                  },
+                }),
+            ...(old === null
+              ? design
+              : rebuiltDesign(old, design, {
+                  flat: FLAT_TYPES.includes(quoteType),
+                  title: row.title,
+                })),
+            // Kept prices are for each of the item's own units.
+            ...(old !== null && keepPrices ? { priceUnitCode: old.priceUnitCode } : {}),
+            palletPrice: old !== null && keepPrices ? old.palletPrice : row.palletPrice,
             route,
           });
           if (made) {
@@ -1450,7 +1612,28 @@ export class ConvertQuote extends Context.Service<
             yield* rememberMachines(sql, engines, ctx, ratesKey, picked, known);
           }
           const specRef = { specNo: spec.specNo, versionNo: spec.versionNo };
-          yield* specs.setQtyBreaks(specRef, qtyBreaks);
+          const itemBreaks: ReadonlyArray<SpecQtyBreakInput> =
+            old !== null && keepPrices
+              ? old.qtyBreaks.map((b) => {
+                  // The cost is the quote's where it priced that quantity, board and all.
+                  const now =
+                    unpriced === null
+                      ? qtyBreaks.find((q) => q.quantity === b.quantity)
+                      : undefined;
+                  const cost = now?.totalCostPer1000 ?? b.totalCostPer1000;
+                  return {
+                    quantity: b.quantity,
+                    ...(cost === null ? {} : { totalCostPer1000: cost }),
+                    ...(b.priceEach === null ? {} : { priceEach: b.priceEach }),
+                    priceFixed: b.priceFixed,
+                    ...(b.minOrderValue === null ? {} : { minOrderValue: b.minOrderValue }),
+                  };
+                })
+              : qtyBreaks;
+          yield* specs.setQtyBreaks(specRef, itemBreaks);
+          if (old !== null && keepPrices) {
+            yield* specs.copyIncreases({ specNo: old.specNo, versionNo: old.versionNo }, specRef);
+          }
           const charges = oneTime
             .map((c) => ({
               kind: c.kind,
@@ -1458,12 +1641,27 @@ export class ConvertQuote extends Context.Service<
               price: r2(c.toConfirm ? (confirmed[c.key] ?? 0) : c.amount),
             }))
             .filter((c) => Number.isFinite(c.price) && c.price > 0);
-          if (charges.length > 0) {
-            yield* specs.setCharges(
-              specRef,
-              charges.map(({ description, price }): SpecChargeInput => ({ description, price })),
-            );
-          }
+          // A rebuilt item keeps the charges it has; the quote's come too with its prices.
+          const specCharges: ReadonlyArray<SpecChargeInput> = [
+            ...(old?.charges ?? []).flatMap(({ description, unitCode, price, amounts }) =>
+              price === null
+                ? []
+                : [
+                    {
+                      description,
+                      unitCode,
+                      price,
+                      amounts: amounts.flatMap((a) =>
+                        a.amount === null ? [] : [{ quantity: a.quantity, amount: a.amount }],
+                      ),
+                    },
+                  ],
+            ),
+            ...(keepPrices ? [] : charges)
+              .filter((c) => !old?.charges.some((o) => o.description === c.description))
+              .map(({ description, price }) => ({ description, price })),
+          ];
+          if (specCharges.length > 0) yield* specs.setCharges(specRef, specCharges);
 
           // Each piece is an item for the same customer: its blank, sheet, board and the steps
           // that cut it. It is sold only in the kit, so its breaks (the kit's, times the pieces
@@ -1472,7 +1670,12 @@ export class ConvertQuote extends Context.Service<
             readonly specNo: typeof spec.specNo;
             readonly versionNo: number;
           }> = [];
+          // A piece the item already had is the same piece, rebuilt.
+          const before = old === null ? { made: [], others: [] } : yield* oldComponents(old);
           for (const [i, p] of pieces.entries()) {
+            const again = before.made.find(
+              (c) => c.notes.toLowerCase() === p.label.toLowerCase(),
+            )?.specNo;
             const up = Math.max(1, Math.round(p.numberUp));
             const pieceBlank = layOut({
               blankW: p.blankWidthIn,
@@ -1486,6 +1689,9 @@ export class ConvertQuote extends Context.Service<
             const pieceCombination = yield* combinationFor(p.board, pieceBoards[i]!);
             const created = yield* specs.create({
               customerCode: row.customerCode,
+              ...(again
+                ? { quoted: { itemNo: again, versionNo: 0, reference: row.reference } }
+                : {}),
               description: p.description,
               altRef: `Quote ${row.reference}, ${p.label.toLowerCase()}`,
               contactId: row.contactId,
@@ -1513,7 +1719,7 @@ export class ConvertQuote extends Context.Service<
             });
             const ref = { specNo: created.specNo, versionNo: created.versionNo };
             const quantities = [
-              ...new Set(qtyBreaks.map((b) => Math.max(1, Math.round(b.quantity * p.perUnit)))),
+              ...new Set(itemBreaks.map((b) => Math.max(1, Math.round(b.quantity * p.perUnit)))),
             ];
             yield* specs.setQtyBreaks(
               ref,
@@ -1530,6 +1736,22 @@ export class ConvertQuote extends Context.Service<
             ...extraComponents,
           ];
           if (components.length > 0) yield* kits.setComponents(specRef, components);
+          // What else went in the item still does, unless its components were listed again.
+          if (old !== null && input.components === undefined && before.others.length > 0) {
+            yield* sql`
+              INSERT INTO spec_components (spec_version_id, seq, component_spec_id,
+                                           component_part_id, supplier_code, unit_cost,
+                                           qty_per_kit, notes, moq, overs_pct, setup_cost)
+              SELECT nv.id, ${components.length}::int + row_number() OVER (ORDER BY c.seq),
+                     c.component_spec_id, c.component_part_id, c.supplier_code, c.unit_cost,
+                     c.qty_per_kit, c.notes, c.moq, c.overs_pct, c.setup_cost
+              FROM specs s
+              JOIN spec_versions ov ON ov.spec_id = s.id AND ov.version_no = ${old.versionNo}
+              JOIN spec_versions nv ON nv.spec_id = s.id AND nv.version_no = ${spec.versionNo}
+              JOIN spec_components c ON c.spec_version_id = ov.id
+              WHERE s.item_no = ${spec.specNo} AND c.seq IN ${sql.in(before.others)}
+            `.pipe(Effect.orDie);
+          }
 
           let orderNo: number | null = null;
           if (input.order !== undefined && orderBreak !== undefined && orderQty !== undefined) {
@@ -1634,10 +1856,13 @@ export class ConvertQuote extends Context.Service<
           if (made) {
             const inputs = costingInputsOf(
               run.inputs,
-              chosen.map((b) => ({
-                quantity: Math.round(b.quantity),
-                columnKey: results.columns[b.seq - 1]?.key,
-              })),
+              (old !== null && keepPrices ? itemBreaks : chosen).map(({ quantity }) => {
+                const own = chosen.find((b) => Math.round(b.quantity) === Math.round(quantity));
+                return {
+                  quantity: Math.round(quantity),
+                  columnKey: own && results.columns[own.seq - 1]?.key,
+                };
+              }),
             );
             yield* sql`
               INSERT INTO spec_costings (spec_version_id, quote_type, inputs, costed_at, costed_by)
@@ -1663,9 +1888,10 @@ export class ConvertQuote extends Context.Service<
           // Whoever converts says which; else the quote's ticks, and what it charges for when the
           // job is made here. A die's number doesn't say it exists: a new one can have its number.
           const charged = chargedTooling(quoteType, run.inputs, oneTime);
+          // An item being rebuilt has been made before, so only what is ticked is new.
           const { newDie, newPlates } = input.newTooling ?? {
-            newDie: row.newDieNeeded || (made && charged.die),
-            newPlates: row.newPlateNeeded || (made && charged.plates),
+            newDie: row.newDieNeeded || (made && old === null && charged.die),
+            newPlates: row.newPlateNeeded || (made && old === null && charged.plates),
           };
           const plateColours =
             row.newPlateColours.length > 0
@@ -1700,19 +1926,27 @@ export class ConvertQuote extends Context.Service<
             item: itemNumber(spec.specNo, spec.versionNo),
             orderNo,
           });
-          return { specNo: spec.specNo, pieceSpecNos: pieceRefs.map((r) => r.specNo), orderNo };
+          return {
+            specNo: spec.specNo,
+            versionNo: spec.versionNo,
+            pieces: pieceRefs,
+            orderNo,
+          };
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+      });
 
+      const convert = Effect.fn("ConvertQuote.convert")(function* (input: ConvertQuoteInput) {
+        const result = yield* place(input, null);
         const quote = yield* quotes.get(input.quoteNo).pipe(Effect.orDie);
         return new ConvertQuoteResult({
           quote,
           specNo: result.specNo,
-          pieceSpecNos: result.pieceSpecNos,
+          pieceSpecNos: result.pieces.map((p) => p.specNo),
           salesOrderNo: result.orderNo,
         });
       });
 
-      return ConvertQuote.of({ preview, convert });
+      return ConvertQuote.of({ preview, convert, convertOnto: place });
     }),
   );
 }

@@ -56,6 +56,7 @@ describe("chooseStyle", () => {
     description,
     live,
     nonCorrugated: false,
+    blankLayout: null,
   });
   const styles = [
     style(1, "0201", "C", "C Regular Slotted Carton"),
