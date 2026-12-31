@@ -172,6 +172,36 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
         unitCost: 1.5,
       });
 
+      // Found on a pallet the books have as empty: it is worth what posting fills it at.
+      const refilled = yield* stock.createPart({ kind: "other", partNo: zz("G") });
+      const emptied = yield* stock.adjustStock({
+        confirmSharedStock: true,
+        partId: refilled.id,
+        quantityDelta: 4,
+        unitCost: 2.5,
+        locationCode: where,
+        reasonText: "ZZ opening",
+      });
+      yield* stock.adjustStock({
+        confirmSharedStock: true,
+        partId: refilled.id,
+        palletId: emptied.id,
+        quantityDelta: -4,
+        reasonText: "ZZ used",
+      });
+      const again = yield* client.recordStocktakeCount({
+        stocktakeId: take.id,
+        code: `P${emptied.id}`,
+        quantity: 3,
+      });
+      expect(again.line).toMatchObject({
+        bookQty: 0,
+        unitCost: 2.5,
+        countedValue: 7.5,
+        varianceValue: 7.5,
+      });
+      yield* client.deleteStocktakeCount({ id: again.count.id });
+
       // Refused: unknown codes, finished parts on a material count, no code at all.
       const unknown = yield* client
         .recordStocktakeCount({ stocktakeId: take.id, code: "ZZNOSUCHPART", quantity: 1 })
@@ -195,7 +225,8 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
 
       const before = yield* client.getStocktake({ id: take.id });
       expect(before).toMatchObject({
-        lineCount: 3,
+        // The refilled pallet's line stays on the list, its count deleted.
+        lineCount: 4,
         countedLines: 3,
         varianceLines: 3,
         counters: 1,

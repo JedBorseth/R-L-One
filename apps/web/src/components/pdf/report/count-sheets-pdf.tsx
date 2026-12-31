@@ -28,7 +28,7 @@ export interface CountBlank {
   readonly key: string;
   readonly line: StocktakeLine;
   readonly pallet: StocktakePallet | null;
-  /** The first of its line, which names the item; the others stand under it. */
+  /** The first of its line, which describes the item; the others only name it. */
   readonly first: boolean;
 }
 
@@ -55,7 +55,7 @@ const columns = (
   showRefs: boolean,
   showLocations: boolean,
 ): ReadonlyArray<PdfColumn<CountBlank>> => {
-  /** A cell of the item, on its first row only. */
+  /** A cell describing the item, on its first row only. */
   const once = (text: (l: StocktakeLine) => string) => (b: CountBlank) =>
     b.first ? text(b.line) : "";
   return [
@@ -63,8 +63,11 @@ const columns = (
     {
       header: "Part",
       cell: ({ line, first }) => {
-        if (!first) return "";
         const size = boardSize(line.partNo, line.width16ths, line.length16ths);
+        // Named on every row: an item's pallets run on to the next page.
+        if (!first) {
+          return [{ text: size ?? line.partNo, mono: size === null, muted: true } satisfies Run];
+        }
         return size === null
           ? [{ text: line.partNo, mono: true, weight: 600 } satisfies Run]
           : [
