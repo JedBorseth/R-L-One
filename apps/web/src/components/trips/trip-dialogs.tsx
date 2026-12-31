@@ -250,6 +250,10 @@ function UnmappedAddresses({
   );
 }
 
+function saveProblem<A, E>(exit: Exit.Exit<A, E>): string | null {
+  return Exit.isSuccess(exit) ? null : (describeExit(exit) ?? "Could not save the place");
+}
+
 function UnmappedAddress({
   stop,
   onSaved,
@@ -274,16 +278,23 @@ function UnmappedAddress({
     setBusy(true);
     setError(null);
     const reactivityKeys = [tripsKey, customersListKey];
-    const exit =
+    const problem =
       stop.deliveryAddressId == null
-        ? await saveAccount({
-            payload: { code: stop.customerCode as CustomerCode, location },
-            reactivityKeys,
-          })
-        : await saveAddress({ payload: { id: stop.deliveryAddressId, location }, reactivityKeys });
+        ? saveProblem(
+            await saveAccount({
+              payload: { code: stop.customerCode as CustomerCode, location },
+              reactivityKeys,
+            }),
+          )
+        : saveProblem(
+            await saveAddress({
+              payload: { id: stop.deliveryAddressId, location },
+              reactivityKeys,
+            }),
+          );
     setBusy(false);
-    if (Exit.isSuccess(exit)) onSaved();
-    else setError(describeExit(exit) ?? "Could not save the place");
+    if (problem === null) onSaved();
+    else setError(problem);
   };
   return (
     <li className="space-y-1">

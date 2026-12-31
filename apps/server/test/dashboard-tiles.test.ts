@@ -26,21 +26,23 @@ const yesterday = addDays(today, -1);
 const makeClient = RpcTest.makeClient(RlOneRpcs);
 type Client = Effect.Success<typeof makeClient>;
 
+interface Page {
+  readonly rows: ReadonlyArray<unknown>;
+  readonly next: string | null;
+}
+
 /** Rows of a list that comes a page at a time, to its last page. */
-const pages = <A extends { readonly rows: ReadonlyArray<unknown>; readonly next: unknown }, E, R>(
-  page: (at: {
-    readonly after?: NonNullable<A["next"]>;
-    readonly limit: number;
-  }) => Effect.Effect<A, E, R>,
+const pages = <E, R>(
+  page: (at: { readonly after?: string; readonly limit: number }) => Effect.Effect<Page, E, R>,
 ) =>
   Effect.gen(function* () {
     let count = 0;
-    let after: NonNullable<A["next"]> | undefined;
+    let after: string | null = null;
     do {
-      const got: A = yield* page({ ...(after === undefined ? {} : { after }), limit: 100 });
+      const got: Page = yield* page({ ...(after === null ? {} : { after }), limit: 100 });
       count += got.rows.length;
-      after = (got.next ?? undefined) as NonNullable<A["next"]> | undefined;
-    } while (after !== undefined);
+      after = got.next;
+    } while (after !== null);
     return count;
   });
 
@@ -237,7 +239,7 @@ layer(testLayer(RpcHandlers), { timeout: "60 seconds" })("dashboard numbers", (i
           ).toBe(lateLines.count);
           expect((yield* c.worksOrderCounts({ asOf: today })).late).toBe(lateJobs.count);
 
-          const { stages } = yield* c.ordersByStage();
+          const { stages } = yield* c.ordersByStage({});
           for (const { stage, orders } of stages) {
             const inStage = yield* pages((at) =>
               c.pageSalesOrders({ status: "open", stages: [stage], ...at }),

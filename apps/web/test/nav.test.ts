@@ -1,6 +1,7 @@
 import { PERMISSIONS } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
-import { navRows, navSections, visibleNavSections } from "../src/components/app/nav.ts";
+import { navItemFor, navRows, navSections, visibleNavSections } from "../src/components/app/nav.ts";
+import { sidebarActiveTo } from "../src/components/app/nav-pins.ts";
 
 describe("visibleNavSections", () => {
   it("leaves Connect Claude out on staging only", () => {
