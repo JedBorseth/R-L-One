@@ -992,9 +992,12 @@ function ProposalTable({
             <SelectTrigger
               aria-label={`Supplier for ${nameOf(p)}`}
               title={p.suppliers.find((s) => s.supplierCode === d.supplierCode)?.supplierName}
-              className="w-40 2xl:w-48"
+              // A long name goes onto a second line instead of being cut off.
+              className="w-40 whitespace-normal text-left leading-tight data-[size=default]:h-auto data-[size=default]:min-h-(--control-h) py-1 *:data-[slot=select-value]:line-clamp-none 2xl:w-48"
             >
-              <SelectValue placeholder="Choose a supplier" />
+              <SelectValue placeholder="Choose a supplier">
+                {p.suppliers.find((s) => s.supplierCode === d.supplierCode)?.supplierName}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               {p.suppliers.map((s) => (

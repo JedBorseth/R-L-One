@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { boardUse, jobSheetsOf, sheetsOfBoard } from "../src/BoardUse.ts";
-import { type JobBoardLayout, withOverage } from "../src/Production.ts";
+import { boardToIssue, type JobBoardLayout, withOverage } from "../src/Production.ts";
 
 /** 1,000 blanks of 24 x 40 inches, counted two out of a 48 x 40 inch sheet: 500 sheets. */
 const layout: JobBoardLayout = {
@@ -103,5 +103,7 @@ describe("sheets of a board for the job's sheets", () => {
 describe("the overage chosen", () => {
   it("rounds the sheets up", () => {
     expect([0, 5, 7.5, 10].map((pct) => withOverage(401, pct))).toEqual([401, 422, 432, 442]);
+    // 100 stock sheets and 50 ordered: the overage is on the 100 only.
+    expect([0, 5, 10].map((pct) => boardToIssue(150, 50, pct))).toEqual([150, 155, 160]);
   });
 });

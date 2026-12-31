@@ -134,6 +134,9 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   await expect(decide.getByRole("radio", { name: `Stock sheet ${stockPartNo}` })).toBeChecked();
   const row = decide.getByTestId(`stock-sheet-${stockPartNo}`);
   await expect(row).toContainText("4 up");
+  // The whole table, the cost included, without scrolling sideways.
+  const table = decide.getByRole("table", { name: "Stock sheets on hand" });
+  await expect(table.getByRole("columnheader", { name: "Cost" })).toBeInViewport({ ratio: 1 });
   await expect(row).toContainText("73.1%");
   await expect(row).not.toContainText("Not the item's board");
   await expect(decide).toContainText("% used is the area of the blanks cut from one sheet");
@@ -230,7 +233,7 @@ test("counts a partition's sheets from its pieces and shows the working", async 
   test.setTimeout(90_000);
   await stubPrint(page);
   // Kept as the old system did: the 24 x 70 sheet as the blank, one out.
-  const { orderJob } = await twoJobsOnOneGrade(request, {
+  const { orderJob, stockJob, stockPartId } = await twoJobsOnOneGrade(request, {
     blankWidth16ths: 24 * 16,
     blankLength16ths: 70 * 16,
     numberOutDeckle: 1,
@@ -258,6 +261,17 @@ test("counts a partition's sheets from its pieces and shows the working", async 
   await expect(decide.getByLabel("Sheets", { exact: true })).toHaveValue("117");
   await page.goto(`/production/${orderJob}/print`);
   expect(squashed((await downloadPdf(page)).text)).toContain(squashed(working));
+
+  // Too few stock sheets for the other job: the top box and the Board box give the same sheets.
+  await rpc(request, "useStockBoardForJob", { woNo: stockJob, stockPartId, sheets: 20 });
+  await page.goto(`/production/${stockJob}/print`);
+  const docket = squashed((await downloadPdf(page)).text);
+  const [, rest] =
+    /20sheetsmake\d+of700\.Theother\d+÷6=(\d+)sheetsofitsownboard/.exec(docket) ?? [];
+  expect(docket).toContain(`Anditsownboard${rest}sheets`);
+  expect(docket).toContain(
+    `Toissue${21 + Number(rest)}(20fromstock+5%=21,and${rest}ofitsownboard)`,
+  );
 });
 
 test("issues a stock decision's board before its docket prints", async ({ page, request }) => {
@@ -490,6 +504,7 @@ test("warns on the order of late board, and sets aside board of the wrong size u
   await page.getByRole("button", { name: "Receive goods" }).click({ timeout: 30_000 });
   const receive = page.getByRole("dialog", { name: "Receive goods" });
   await receive.getByRole("button", { name: "Receive all" }).click();
+  await expect(receive).toContainText("350 sheets");
   await receive.getByLabel("Not what was ordered on line 1").fill("ZZ came 36 x 46");
   await receive.getByRole("button", { name: "Book receipt" }).click();
   await expect(receive).toBeHidden({ timeout: 30_000 });
@@ -497,6 +512,12 @@ test("warns on the order of late board, and sets aside board of the wrong size u
   await page.goto(`/production/${woNo}`);
   const notice = page.getByTestId("set-aside-board");
   await expect(notice).toContainText("not what was ordered: ZZ came 36 x 46", { timeout: 30_000 });
+  // The issue dialog doesn't offer those sheets, and says why.
+  await page.getByRole("button", { name: "Issue material" }).first().click();
+  const issue = page.getByRole("dialog", { name: "Issue material" });
+  await expect(issue).toContainText(`350 sheets on PO ${poNo} can't be issued`);
+  await expect(issue.getByText(/350 (in stock|available)/)).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await notice.getByRole("button", { name: "Accept board" }).click();
   const accept = page.getByRole("dialog", { name: "Accept" });
   await accept.getByRole("button", { name: "Accept board" }).click();

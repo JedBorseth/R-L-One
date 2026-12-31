@@ -43,7 +43,7 @@ import { date, formatNumber, qty } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
 import { postCodeRowProps } from "@/lib/post-code-colours";
 import { literal, searchParams, string } from "@/lib/search-params";
-import { countWord, purchaseLineText } from "@/lib/units";
+import { purchaseLineText, purchaseUnit } from "@/lib/units";
 import {
   collectionKeys,
   collectionTripListAtom,
@@ -152,7 +152,7 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
   {
     header: "To come",
     sort: (l) => l.outstandingQty,
-    cell: (l) => `${qty(l.outstandingQty)} ${countWord(l.unitCode)}`,
+    cell: (l) => `${qty(l.outstandingQty)} ${purchaseUnit(l)}`,
     numeric: true,
   },
   {

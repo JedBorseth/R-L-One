@@ -1,9 +1,11 @@
 import {
   type BoardCombination,
+  boardToIssue,
   type DocketType,
   fluteMismatch,
   type JobSheet,
   type JobSheetKitComponent,
+  withOverage,
 } from "@rl-one/domain";
 import { type BoardLiner, gradeLiner } from "@rl-one/domain/quoting";
 import { formatInteger } from "@/lib/format";
@@ -69,6 +71,27 @@ export const restBoardText = (rest: NonNullable<NonNullable<JobSheet["board"]>["
   }${rest.numberUp > 1 ? `, ${rest.numberUp} out` : ""}, ${rest.grade}${
     rest.fluteCode ? ` · ${rest.fluteCode} flute` : ""
   }`;
+
+/**
+ * The stock sheets to take for the job, with the overage, and how: "+5% at issue"; when its own
+ * board is ordered for the rest, "100 from stock + 5% = 105, and 50 of its own board". Component 2
+ * counts with the stock sheets, as the issue dialog counts it.
+ */
+export const toIssueOf = (
+  board: NonNullable<JobSheet["board"]>,
+  second: JobSheet["secondComponent"],
+  overagePct: number,
+): { readonly sheets: number; readonly how: string } => {
+  const stock = board.sheetsRequired + (second?.sheetsRequired ?? 0);
+  const rest = board.rest?.sheets ?? 0;
+  return {
+    sheets: boardToIssue(stock + rest, rest, overagePct),
+    how:
+      rest > 0
+        ? `${formatInteger(stock)} from stock + ${overagePct}% = ${formatInteger(withOverage(stock, overagePct))}, and ${formatInteger(rest)} of its own board`
+        : `+${overagePct}% at issue`,
+  };
+};
 
 export { docketTypes } from "@rl-one/domain/literals";
 
