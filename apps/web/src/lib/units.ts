@@ -13,6 +13,7 @@ import {
   partNoSize,
   sheetSizeText,
 } from "@rl-one/domain";
+import { formatNumber } from "@/lib/format";
 
 export { describePartNo, parseBoardPartNo, sheetSizeText };
 
@@ -137,6 +138,15 @@ export const purchaseLineGrade = (line: {
 /** What a purchase line is counted in: board is bought in sheets, whatever its unit code. */
 export const purchaseUnit = (line: { readonly unitCode: string; readonly priceBasis: string }) =>
   line.priceBasis === "per_msf" ? "sheets" : line.unitCode;
+
+const pricedPer: Partial<Record<string, string>> = { EAC: "each", THO: "per thousand" };
+
+/** What a price is for, in words, for the units common enough to have them: "each", else "BDL". */
+export const unitWord = (unitCode: string): string => pricedPer[unitCode] ?? unitCode;
+
+/** A quantity in its unit: "5,000" for pieces, "5 BDL" for anything else. */
+export const unitQuantity = (quantity: number, unitCode: string): string =>
+  unitCode === "EAC" ? formatNumber(quantity) : `${formatNumber(quantity)} ${unitCode}`;
 
 /** A sheet size typed in a search, and what was typed around it. */
 export interface SizeSearch {

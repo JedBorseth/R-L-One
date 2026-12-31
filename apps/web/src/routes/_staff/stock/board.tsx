@@ -12,7 +12,7 @@ import {
   type StockBoardLevel,
   type StockBoardLine,
   type StockBoardOrderReviewLine,
-  sizeSpellings,
+  sizedFinder,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -294,9 +294,8 @@ function BoardStockLoaded({
   const [raised, setRaised] = useState<ReadonlyArray<PurchaseOrder>>([]);
 
   const shown = useMemo(() => {
-    // By the size as shown, or the same size typed as a fraction.
-    const needles = sizeSpellings(q.trim().toUpperCase());
-    const found = (text: string) => needles.some((n) => text.toUpperCase().includes(n));
+    // By the size as shown, or the same size written another way.
+    const found = sizedFinder(q);
     return lines.filter(
       (l) =>
         (!onHandOnly || l.onHand > 0) &&

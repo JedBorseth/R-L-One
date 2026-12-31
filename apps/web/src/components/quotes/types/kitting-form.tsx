@@ -31,6 +31,7 @@ import { withOptional } from "./flags.ts";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { fedHint, MachineCodeField, useMachineFedRates } from "./machine-code-field.tsx";
 import { GpField } from "./pricing.tsx";
+import { StartingRate } from "./starting-rate.tsx";
 
 /**
  * Kitted quote form (rl-erp laminate.js 'kitting', round 19): labour lines priced by kits per
@@ -264,8 +265,6 @@ export function KittingPricing({ inputs, onChange, result }: QuoteFormProps<Kitt
   );
 }
 
-const PLACEHOLDER = "placeholder — enter your rate";
-
 export function KittingRates({ value, onChange }: RatesEditorProps) {
   const R: KittingRateTable = useMemo(() => mergeRates(KITTING_DEFAULT_RATES, value), [value]);
   const { shown, machineOf } = useMachineFedRates("kitting", R);
@@ -284,9 +283,11 @@ export function KittingRates({ value, onChange }: RatesEditorProps) {
           onChange={(v) => set({ ratePerPerson: v ?? 0 })}
           hint={
             fedHint(bench) ??
-            (R.ratePerPerson === KITTING_DEFAULT_RATES.ratePerPerson
-              ? PLACEHOLDER
-              : "New labour lines start here")
+            (R.ratePerPerson === KITTING_DEFAULT_RATES.ratePerPerson ? (
+              <StartingRate>New labour lines start here</StartingRate>
+            ) : (
+              "New labour lines start here"
+            ))
           }
         />
         <NumberInput
@@ -294,7 +295,7 @@ export function KittingRates({ value, onChange }: RatesEditorProps) {
           suffix="%"
           value={R.marginPct}
           onChange={(v) => set({ marginPct: v ?? 0 })}
-          hint={R.marginPct === KITTING_DEFAULT_RATES.marginPct ? PLACEHOLDER : undefined}
+          hint={R.marginPct === KITTING_DEFAULT_RATES.marginPct ? <StartingRate /> : undefined}
         />
         <QField label="Default quantities">
           <QuantityListInput

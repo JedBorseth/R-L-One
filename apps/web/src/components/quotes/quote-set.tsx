@@ -15,7 +15,7 @@ import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { ConfirmButton } from "@/components/confirm";
@@ -39,21 +39,95 @@ import { cadUnit } from "./quote-copy";
 
 const OWN_PRICE = "own";
 
-/** The set as `saveQuoteSet` takes it, with `parts` in order. */
-const inputOf = (set: QuoteSet, parts: ReadonlyArray<QuoteSetPart>): SaveQuoteSetInput => {
+/** The set as it is on screen: as saved, with the changes made since. */
+interface SetShown {
+  readonly name: string;
+  readonly priceBy: QuoteSet["priceBy"];
+  readonly parts: ReadonlyArray<QuoteSetPart>;
+  /** Drafts picked as parts that the server hasn't answered with yet: they go last. */
+  readonly added: ReadonlyArray<{ readonly quoteNo: number; readonly reference: string }>;
+}
+
+/** `parts` lettered in the order they are in. */
+const inOrder = (parts: ReadonlyArray<QuoteSetPart>): ReadonlyArray<QuoteSetPart> => {
   const place = new Map(parts.map((p, i) => [p.seq, i + 1]));
-  return {
-    id: set.id,
+  return parts.map((p, i) => ({
+    ...p,
+    seq: i + 1,
+    // A part whose parent moved or went is included where the parent is now, if anywhere.
+    includedIn: p.includedIn === null ? null : (place.get(p.includedIn) ?? null),
+  }));
+};
+
+const inputOf = (id: number, set: SetShown): SaveQuoteSetInput => ({
+  id,
+  name: set.name,
+  priceBy: set.priceBy,
+  parts: [
+    ...set.parts.map((p) => ({ quoteNo: p.quoteNo, perSet: p.perSet, includedIn: p.includedIn })),
+    ...set.added.map((p) => ({ quoteNo: p.quoteNo, perSet: 1, includedIn: null })),
+  ],
+});
+
+/**
+ * The set on screen, and a way to change it. A change shows at once and is saved after the one
+ * before it, starting from what is on screen: nothing typed or picked during a save is lost.
+ */
+function useSetChanges(set: QuoteSet | null) {
+  const save = useAtomSet(saveQuoteSetAtom, { mode: "promiseExit" });
+  const [changed, setChanged] = useState<SetShown | null>(null);
+  const latest = useRef<SetShown | null>(null);
+  const saving = useRef<Promise<void> | null>(null);
+  const saved: SetShown | null = set && {
     name: set.name,
     priceBy: set.priceBy,
-    // A part whose parent moved or went is included where the parent is now, if anywhere.
-    parts: parts.map((p) => ({
-      quoteNo: p.quoteNo,
-      perSet: p.perSet,
-      includedIn: p.includedIn === null ? null : (place.get(p.includedIn) ?? null),
-    })),
+    parts: set.parts,
+    added: [],
   };
-};
+  const show = (next: SetShown | null) => {
+    latest.current = next;
+    setChanged(next);
+  };
+  const saveAll = async (id: number, touched: Set<number>) => {
+    let sent: SetShown | null = null;
+    while (latest.current !== null && latest.current !== sent) {
+      sent = latest.current;
+      const payload = inputOf(id, sent);
+      for (const p of payload.parts) touched.add(p.quoteNo);
+      const exit = await save({ payload, reactivityKeys: [...touched].flatMap(quoteKeys) });
+      if (Exit.isFailure(exit)) {
+        show(null);
+        toast.error("Couldn't change the parts", { description: describeExit(exit) });
+        return;
+      }
+      if (latest.current === sent) {
+        const { name, priceBy, parts } = exit.value;
+        show({ name, priceBy, parts, added: [] });
+        return;
+      }
+    }
+  };
+  // The saved set has loaded: show it.
+  useEffect(() => {
+    if (saving.current === null) show(null);
+  }, [set]);
+  return {
+    shown: changed ?? saved,
+    change: (edit: (now: SetShown) => SetShown) => {
+      const now = latest.current ?? saved;
+      if (set === null || now === null) return;
+      const next = edit(now);
+      show({ ...next, parts: inOrder(next.parts) });
+      saving.current ??= saveAll(set.id, new Set(set.parts.map((p) => p.quoteNo))).finally(() => {
+        saving.current = null;
+      });
+    },
+    /** Once every change made so far is saved. */
+    settled: async () => {
+      await saving.current;
+    },
+  };
+}
 
 /**
  * A multi-part quote (docs/quoting.md, "Multi-part quotes"): this customer's quotes sold together
@@ -63,24 +137,15 @@ const inputOf = (set: QuoteSet, parts: ReadonlyArray<QuoteSetPart>): SaveQuoteSe
 export function QuoteSetPanel({ quote }: { readonly quote: Quote }) {
   const id = useId();
   const { canCall } = useAccess();
-  const save = useAtomSet(saveQuoteSetAtom, { mode: "promiseExit" });
+  const make = useAtomSet(saveQuoteSetAtom, { mode: "promiseExit" });
   const remove = useAtomSet(deleteQuoteSetAtom, { mode: "promiseExit" });
   const [busy, setBusy] = useState(false);
   const { set } = quote;
+  const { shown, change, settled } = useSetChanges(set);
   const mayEdit = canCall("saveQuoteSet");
   const open = mayEdit && (set?.parts ?? [quote]).every((p) => p.status === "draft");
 
-  const run = async (payload: SaveQuoteSetInput) => {
-    setBusy(true);
-    const nos = new Set([...payload.parts, ...(set?.parts ?? [])].map((p) => p.quoteNo));
-    const exit = await save({ payload, reactivityKeys: [...nos].flatMap(quoteKeys) });
-    setBusy(false);
-    if (Exit.isFailure(exit)) {
-      toast.error("Couldn't change the parts", { description: describeExit(exit) });
-    }
-  };
-
-  if (set === null) {
+  if (set === null || shown === null) {
     return (
       <Panel
         title="Parts"
@@ -98,13 +163,23 @@ export function QuoteSetPanel({ quote }: { readonly quote: Quote }) {
           <Button
             size="sm"
             disabled={busy}
-            onClick={() =>
-              void run({
-                name: "",
-                priceBy: "part",
-                parts: [{ quoteNo: quote.quoteNo, perSet: 1, includedIn: null }],
-              })
-            }
+            onClick={async () => {
+              setBusy(true);
+              const exit = await make({
+                payload: {
+                  name: "",
+                  priceBy: "part",
+                  parts: [{ quoteNo: quote.quoteNo, perSet: 1, includedIn: null }],
+                },
+                reactivityKeys: quoteKeys(quote.quoteNo),
+              });
+              setBusy(false);
+              if (Exit.isFailure(exit)) {
+                toast.error("Couldn't make it a multi-part quote", {
+                  description: describeExit(exit),
+                });
+              }
+            }}
           >
             <PlusIcon />
             Make it a multi-part quote
@@ -114,17 +189,21 @@ export function QuoteSetPanel({ quote }: { readonly quote: Quote }) {
     );
   }
 
-  const { parts } = set;
-  const change = (next: ReadonlyArray<QuoteSetPart>, patch: Partial<SaveQuoteSetInput> = {}) =>
-    void run({ ...inputOf(set, next), ...patch });
-  const move = (i: number, by: -1 | 1) => {
-    const next = [...parts];
-    const [part] = next.splice(i, 1);
-    if (part) next.splice(i + by, 0, part);
-    change(next);
-  };
-  const edit = (seq: number, patch: Partial<QuoteSetPart>) =>
-    change(parts.map((p) => (p.seq === seq ? { ...p, ...patch } : p)));
+  const { parts, added } = shown;
+  // By quote number: a letter may be another part's by the time a change is made.
+  const move = (quoteNo: number, by: -1 | 1) =>
+    change((now) => {
+      const next = [...now.parts];
+      const i = next.findIndex((p) => p.quoteNo === quoteNo);
+      const [part] = next.splice(i, 1);
+      if (part) next.splice(i + by, 0, part);
+      return { ...now, parts: next };
+    });
+  const edit = (quoteNo: number, patch: Partial<QuoteSetPart>) =>
+    change((now) => ({
+      ...now,
+      parts: now.parts.map((p) => (p.quoteNo === quoteNo ? { ...p, ...patch } : p)),
+    }));
 
   return (
     <Panel
@@ -139,6 +218,7 @@ export function QuoteSetPanel({ quote }: { readonly quote: Quote }) {
             description="Each part stays as a quote of its own."
             confirmLabel="Take it apart"
             onConfirm={async () => {
+              await settled();
               const exit = await remove({
                 payload: { id: set.id },
                 reactivityKeys: parts.flatMap((p) => quoteKeys(p.quoteNo)),
@@ -156,27 +236,27 @@ export function QuoteSetPanel({ quote }: { readonly quote: Quote }) {
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
         <QField label="What the set is called (on the customer's copy)" htmlFor={`${id}-name`}>
           <Input
-            key={set.name}
+            key={shown.name}
             id={`${id}-name`}
-            defaultValue={set.name}
+            defaultValue={shown.name}
             maxLength={200}
-            disabled={!mayEdit || busy}
+            disabled={!mayEdit}
             placeholder="e.g. Display kit"
             onBlur={(e) => {
               const name = e.target.value.trim();
-              if (name !== set.name) change(parts, { name });
+              if (name !== shown.name) change((now) => ({ ...now, name }));
             }}
           />
         </QField>
         <Segmented
           label="The customer is quoted"
-          value={set.priceBy}
-          disabled={!open || busy}
+          value={shown.priceBy}
+          disabled={!open}
           options={[
             { value: "part", label: "A price for each part" },
             { value: "set", label: "One price for the set" },
           ]}
-          onChange={(priceBy) => change(parts, { priceBy })}
+          onChange={(priceBy) => change((now) => ({ ...now, priceBy }))}
         />
       </div>
       <ol aria-label="Parts" className="divide-y rounded-lg border">
@@ -211,18 +291,18 @@ export function QuoteSetPanel({ quote }: { readonly quote: Quote }) {
                 label={`In one set, part ${letter}`}
                 value={p.perSet}
                 min={1}
-                disabled={!open || busy}
+                disabled={!open}
                 onChange={(v) => {
                   const perSet = Math.round(v ?? 0);
-                  if (perSet >= 1 && perSet !== p.perSet) edit(p.seq, { perSet });
+                  if (perSet >= 1 && perSet !== p.perSet) edit(p.quoteNo, { perSet });
                 }}
               />
               <QField label={`Price of part ${letter}`} htmlFor={`${id}-in-${p.seq}`}>
                 <Select
                   value={p.includedIn === null ? OWN_PRICE : String(p.includedIn)}
-                  disabled={!open || busy}
+                  disabled={!open}
                   onValueChange={(v) =>
-                    edit(p.seq, { includedIn: v === OWN_PRICE ? null : Number(v) })
+                    edit(p.quoteNo, { includedIn: v === OWN_PRICE ? null : Number(v) })
                   }
                 >
                   <SelectTrigger id={`${id}-in-${p.seq}`} className="h-9 w-full">
@@ -246,8 +326,8 @@ export function QuoteSetPanel({ quote }: { readonly quote: Quote }) {
                     variant="ghost"
                     size="icon-sm"
                     aria-label={`Move part ${letter} up`}
-                    disabled={busy || i === 0}
-                    onClick={() => move(i, -1)}
+                    disabled={i === 0}
+                    onClick={() => move(p.quoteNo, -1)}
                   >
                     <ArrowUpIcon />
                   </Button>
@@ -255,8 +335,8 @@ export function QuoteSetPanel({ quote }: { readonly quote: Quote }) {
                     variant="ghost"
                     size="icon-sm"
                     aria-label={`Move part ${letter} down`}
-                    disabled={busy || i === parts.length - 1}
-                    onClick={() => move(i, 1)}
+                    disabled={i === parts.length - 1}
+                    onClick={() => move(p.quoteNo, 1)}
                   >
                     <ArrowDownIcon />
                   </Button>
@@ -264,8 +344,13 @@ export function QuoteSetPanel({ quote }: { readonly quote: Quote }) {
                     variant="ghost"
                     size="icon-sm"
                     aria-label={`Take part ${letter} out`}
-                    disabled={busy || parts.length === 1}
-                    onClick={() => change(parts.filter((o) => o.seq !== p.seq))}
+                    disabled={parts.length === 1}
+                    onClick={() =>
+                      change((now) => ({
+                        ...now,
+                        parts: now.parts.filter((o) => o.quoteNo !== p.quoteNo),
+                      }))
+                    }
                   >
                     <XIcon />
                   </Button>
@@ -274,17 +359,17 @@ export function QuoteSetPanel({ quote }: { readonly quote: Quote }) {
             </li>
           );
         })}
+        {added.map((p) => (
+          <li key={p.quoteNo} className="text-muted-foreground px-3 py-2.5 text-sm">
+            Adding <span className="font-mono">{p.reference}</span>…
+          </li>
+        ))}
       </ol>
-      {open && quote.customerCode !== null && parts.length < MAX_SET_PARTS && (
+      {open && quote.customerCode !== null && parts.length + added.length < MAX_SET_PARTS && (
         <AddPart
           customerCode={quote.customerCode}
-          exclude={parts.map((p) => p.quoteNo)}
-          disabled={busy}
-          onAdd={(quoteNo) =>
-            change(parts, {
-              parts: [...inputOf(set, parts).parts, { quoteNo, perSet: 1, includedIn: null }],
-            })
-          }
+          exclude={[...parts, ...added].map((p) => p.quoteNo)}
+          onAdd={(part) => change((now) => ({ ...now, added: [...now.added, part] }))}
         />
       )}
       {mayEdit && !open && (
@@ -293,13 +378,13 @@ export function QuoteSetPanel({ quote }: { readonly quote: Quote }) {
           change how they go together.
         </p>
       )}
-      <SetPriceList set={set} />
+      <SetPriceList set={shown} />
     </Panel>
   );
 }
 
 /** What the customer is asked for: the set's prices, or each part's with those included in it. */
-function SetPriceList({ set }: { readonly set: QuoteSet }) {
+function SetPriceList({ set }: { readonly set: Pick<QuoteSet, "priceBy" | "parts"> }) {
   const parts = openParts(set.parts);
   const seesPrices = useAccess().can("prices.view");
   if (!seesPrices || parts.length < 2) return null;
@@ -355,13 +440,11 @@ function SetPriceList({ set }: { readonly set: QuoteSet }) {
 function AddPart({
   customerCode,
   exclude,
-  disabled,
   onAdd,
 }: {
   readonly customerCode: string;
   readonly exclude: ReadonlyArray<number>;
-  readonly disabled: boolean;
-  readonly onAdd: (quoteNo: number) => void;
+  readonly onAdd: (part: { quoteNo: number; reference: string }) => void;
 }) {
   const result = useAtomValue(customerQuotesQuery(customerCode));
   if (!AsyncResult.isSuccess(result)) return null;
@@ -371,7 +454,13 @@ function AddPart({
   return (
     <div className="flex flex-wrap items-center gap-2">
       {drafts.length > 0 && (
-        <Select value="" disabled={disabled} onValueChange={(v) => v && onAdd(Number(v))}>
+        <Select
+          value=""
+          onValueChange={(v) => {
+            const picked = drafts.find((q) => String(q.quoteNo) === v);
+            if (picked) onAdd({ quoteNo: picked.quoteNo, reference: picked.reference });
+          }}
+        >
           <SelectTrigger className="w-full sm:w-80" aria-label="Add a part">
             <SelectValue placeholder="Add one of their drafts as a part…" />
           </SelectTrigger>

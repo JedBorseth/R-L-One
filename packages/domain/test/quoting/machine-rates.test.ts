@@ -3,7 +3,9 @@ import {
   boxesRates,
   makeQuotingContext,
   partitionRates,
+  quoteEngine,
   quoteEngines,
+  runQuote,
 } from "../../src/quoting/index.ts";
 
 /** Setup › Machines is the one machine rate table: every quote type's rows read it. */
@@ -122,5 +124,21 @@ describe("machine rates from Setup", () => {
     expect(ctx.savedRates("custom")).toEqual({
       workcenters: [{ key: "wc_glue", kind: "outside", ratePerHr: 12, machineCode: "ZZ1" }],
     });
+  });
+
+  it("warns of a sheet too big for the die cutter, either way round, once Setup has its size", () => {
+    const warned = (sizes: Record<string, number>) => {
+      const ctx = contextWith({ boxes: { machines: [{ key: "rotary", machineCode: "ZZ1" }] } }, [
+        machine("ZZ1", sizes),
+      ]);
+      const diecut = quoteEngine("diecut");
+      const flat = { ...diecut.defaults(ctx), dcMachine: "rotary", dcShape: "flat", L: 60, W: 40 };
+      return runQuote("diecut", flat as never, ctx).result.warnings.some((w) =>
+        /too big for the Rotary/.test(w),
+      );
+    };
+    expect(warned({})).toBe(false);
+    expect(warned({ maxSheetWidth16ths: 80 * 16, maxSheetLength16ths: 50 * 16 })).toBe(false);
+    expect(warned({ maxSheetWidth16ths: 50 * 16, maxSheetLength16ths: 50 * 16 })).toBe(true);
   });
 });

@@ -576,7 +576,7 @@ function CompleteCrmTaskDialog({
         <DialogHeader>
           <DialogTitle>Complete task</DialogTitle>
           <DialogDescription>
-            {task.taskTypeCode} for {task.customerName}
+            {task.taskType} for {task.customerName}
             {task.specNo ? ` · item ${task.specNo}` : ""}
             {task.quoteReference ? ` · quote ${task.quoteReference}` : ""}, due{" "}
             {formatDate(task.dueOn)}. A completed task can no longer be changed.

@@ -56,9 +56,10 @@ const draftOf = (r: QuoteRequest | undefined, customerCode: string | null): Draf
   customerCode: r === undefined ? customerCode : r.customerCode,
   company: r !== undefined && r.customerCode === null ? r.company : "",
   contactId: r?.contactId ?? null,
-  contactName: r?.contactName ?? "",
-  contactEmail: r?.contactEmail ?? "",
-  contactPhone: r?.contactPhone ?? "",
+  // With a contact picked, the request's name, email and phone are the contact's.
+  contactName: r?.contactId === null ? r.contactName : "",
+  contactEmail: r?.contactId === null ? r.contactEmail : "",
+  contactPhone: r?.contactId === null ? r.contactPhone : "",
   title: r?.title ?? "",
   details: r?.details ?? "",
   intake: intakeDraftOf(r?.intake ?? {}),

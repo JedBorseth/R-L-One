@@ -35,7 +35,8 @@ export type ColumnKey =
   | "delivered"
   | "usd"
   | "unit"
-  | "total";
+  | "total"
+  | "totalUsd";
 
 export interface Column {
   readonly key: ColumnKey;
@@ -57,6 +58,7 @@ const HEADS: Record<ColumnKey, { head: string; align: "left" | "right" }> = {
   usd: { head: "Price (US$)", align: "right" },
   unit: { head: "Unit", align: "left" },
   total: { head: "Total (CAD)", align: "right" },
+  totalUsd: { head: "Total (US$)", align: "right" },
 };
 
 /** A piece of a cell: its text and font; `nowrap` pieces never break inside. */
@@ -100,6 +102,7 @@ const cellLines = (item: PdfItem, key: ColumnKey): ReadonlyArray<Line> => {
             usd: r.usd,
             unit: r.unit,
             total: r.total,
+            totalUsd: r.totalUsd,
           }[key as "quantity"];
           if (v === undefined) return [];
           // "per M" never breaks (Chrome would break it in a narrow table).
@@ -127,7 +130,7 @@ const cellLines = (item: PdfItem, key: ColumnKey): ReadonlyArray<Line> => {
             ];
           if (r.price === null) return [];
           if (key === "price" || key === "total") return [plain(r.price)];
-          if (key === "usd") return [plain(r.usd)];
+          if (key === "usd" || key === "totalUsd") return [plain(r.usd)];
           if (key === "unit") return [plain("lot")];
           return [];
         }
@@ -169,6 +172,7 @@ export const tableColumns = (
     ...(data.columns.usd ? (["usd"] as const) : []),
     "unit",
     "total",
+    ...(data.columns.usdTotals ? (["totalUsd"] as const) : []),
   ];
   const sized = keys.map((key, i) => {
     const pad = i === keys.length - 1 ? 0 : CELL_PAD;
@@ -202,7 +206,7 @@ export const tableStartHeight = (
   rowsBeforeSplit: number | null = null,
 ): number => {
   const width = (key: ColumnKey) =>
-    (columns.find((c) => c.key === key)?.width ?? 0) - (key === "total" ? 0 : CELL_PAD);
+    (columns.find((c) => c.key === key)?.width ?? 0) - (key === columns.at(-1)?.key ? 0 : CELL_PAD);
   const lines = (text: string, key: ColumnKey, font = BODY) =>
     text === "" ? 0 : wrappedLines(text, font, width(key));
   const header =

@@ -91,6 +91,7 @@ import {
 } from "./convert-kit-components";
 import { convertedItem } from "./converted-spec";
 import { ExpiredNotice } from "./expired-notice";
+import { QuotePriceCautions } from "./price-cautions";
 import { shipToAddress } from "./quote-copy";
 import { increasePctText } from "./requote-dialog";
 import { StepMachines, stepsWithoutMachine } from "./step-machines";
@@ -193,6 +194,7 @@ export function ConvertQuoteDialog({
           </DialogDescription>
         </DialogHeader>
         {open && <ExpiredNotice quote={quote} onRedated={onChanged} onRequoted={onRequoted} />}
+        {open && <QuotePriceCautions quote={quote} />}
         {open && (
           <ConvertForm
             quote={quote}
