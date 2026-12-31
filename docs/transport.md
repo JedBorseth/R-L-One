@@ -310,7 +310,8 @@ delivery still owed (a call-off line has one per instalment). Each row shows the
 where it goes (name, town, post code and zone: the delivery address's, else the account's),
 the customer PO, the customer ref (what the customer calls the item, from the spec), the item,
 the quantity, the pallets it should take, the job's and the free
-stock (red when they don't cover the line), where the job is (its last machine with goods
+stock (red when they don't cover the line; free stock goes to the part's open deliveries in due
+order, whichever dates are shown, so a row has what the ones before it leave), where the job is (its last machine with goods
 booked), late and board flags, and the trip it is planned on. It filters by planned or
 unplanned and by sufficient or insufficient stock, sorts by due date, customer, zone or trip,
 prints landscape and downloads as CSV. Staff who build trips (`despatch.edit`) plan a line

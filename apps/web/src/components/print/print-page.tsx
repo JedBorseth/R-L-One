@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { printedPhone } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PrinterIcon } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
@@ -413,7 +414,9 @@ export function AddressBlock({
       {address.contactName && (
         <div className="text-muted-foreground">Contact: {address.contactName}</div>
       )}
-      {address.phone && <div className="text-muted-foreground">Tel. {address.phone}</div>}
+      {printedPhone(address.phone) && (
+        <div className="text-muted-foreground">Tel. {address.phone}</div>
+      )}
     </address>
   );
 }
