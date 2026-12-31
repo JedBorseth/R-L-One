@@ -50,17 +50,22 @@ export const pickedMachines = Effect.fn("pickedMachines")(function* (
   return new Map((choices ?? []).map((c) => [c.step, c.machineCode]));
 });
 
-/** The draft with every step's machine: its rate's, else the one picked for it. */
+/**
+ * The draft with every step's machine: the one picked for it, else its rate's. `routed` says a
+ * step is on the route already, so a machine picked for another step on the same rate is not for it.
+ */
 export const withMachines = (
   draft: SpecDraft,
   known: ReadonlySet<string>,
   picked: ReadonlyMap<string, string>,
+  routed: (step: SpecRouteDraft) => boolean = () => false,
 ): SpecDraft => {
   const route = (steps: ReadonlyArray<SpecRouteDraft>) =>
     steps.map((r) => {
       // Setup's machine codes are upper case; one typed on Quoting rates may not be.
       const own = r.machineCode?.trim().toUpperCase() || null;
-      const machineCode = own !== null && known.has(own) ? own : (picked.get(stepOf(r)) ?? own);
+      const keeps = own !== null && known.has(own) && routed(r);
+      const machineCode = keeps ? own : (picked.get(stepOf(r)) ?? own);
       return { ...r, machineCode };
     });
   return {
