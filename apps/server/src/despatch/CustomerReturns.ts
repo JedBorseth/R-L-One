@@ -7,6 +7,7 @@ import {
   CustomerReturnReason,
   InvalidState,
   type IsoDate,
+  isWholeEnough,
   type ListCustomerReturnsPayload,
   laterDate,
   NotFound,
@@ -422,6 +423,11 @@ export class CustomerReturns extends Context.Service<
               });
             }
             const left = qty(row.quantity - row.returned);
+            if (!isWholeEnough(line.quantity, left)) {
+              return yield* new ValidationFailed({
+                message: `Order ${row.orderNo}/${row.lineNo}: enter a whole number of boxes returned`,
+              });
+            }
             if (qty(line.quantity) > left) {
               return yield* refuse(
                 left > 0

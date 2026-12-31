@@ -623,6 +623,7 @@ function BackToBackLine({
       <div className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3 sm:pl-6 lg:grid-cols-6">
         <Cell label="Quantity">
           <Input
+            reads="quantity"
             aria-label={`Quantity, line ${n}`}
             inputMode="numeric"
             autoComplete="off"

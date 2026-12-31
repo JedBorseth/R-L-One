@@ -385,6 +385,7 @@ function SettleDialog({
             <Field>
               <FieldLabel htmlFor={`${id}-credit`}>Credit note number</FieldLabel>
               <Input
+                reads="text"
                 id={`${id}-credit`}
                 inputMode="numeric"
                 value={creditNoteNo}

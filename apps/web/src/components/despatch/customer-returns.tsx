@@ -292,6 +292,7 @@ export function RecordReturnDialog({
                         <Input
                           aria-label={`Quantity returned of ${line.partNo}`}
                           type="number"
+                          reads={Number.isInteger(left) ? "whole" : "number"}
                           inputMode="decimal"
                           min={0}
                           max={left}
@@ -651,6 +652,7 @@ export function CreditReturnDialog({
             <Field>
               <FieldLabel htmlFor={`${id}-credit`}>Credit note number</FieldLabel>
               <Input
+                reads="text"
                 id={`${id}-credit`}
                 inputMode="numeric"
                 value={creditNoteNo}

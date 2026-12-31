@@ -246,6 +246,7 @@ export function ComplaintDialog({
             <Field>
               <FieldLabel htmlFor={`${id}-bol`}>BOL</FieldLabel>
               <Input
+                reads="text"
                 id={`${id}-bol`}
                 inputMode="numeric"
                 autoComplete="off"
@@ -392,6 +393,7 @@ export function LinkComplaintDialog({
         <Field>
           <FieldLabel htmlFor={`${id}-no`}>Number</FieldLabel>
           <Input
+            reads="text"
             id={`${id}-no`}
             inputMode="numeric"
             autoComplete="off"

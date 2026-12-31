@@ -103,6 +103,27 @@ test("a manual invoice shows the total it will be saved with", async ({ page, re
   expect(invoice?.total).toBe(13776);
 });
 
+test("a manual invoice reads $1,234.50, and refuses a fraction instead of running it together", async ({
+  page,
+  request,
+}) => {
+  const { code } = await newCustomer(request, { ratePct: 0 });
+  const dialog = await newManualInvoice(page, code);
+  const quantity = dialog.getByLabel("Quantity, line 1");
+  const total = dialog.getByTestId("manual-invoice-total");
+  await dialog.getByLabel("Description, line 1").fill("ZZ design work");
+  await dialog.getByLabel("Price, line 1").fill("$1,234.50");
+  await quantity.pressSequentially("1 1/2");
+  await quantity.press("Enter");
+  await expect(page.getByRole("alert").filter({ hasText: "type 1.5" })).toBeVisible();
+  await expect(quantity).toHaveValue("1 1/2");
+  await expect(quantity).toBeFocused();
+  await quantity.fill("1.5");
+  await expect(total).toContainText("$1,851.75");
+  await dialog.getByRole("button", { name: "Create invoice" }).click();
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+});
+
 test("a manual invoice for a US dollar order says US dollars, whatever the account is on now", async ({
   page,
   request,

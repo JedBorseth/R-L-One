@@ -210,6 +210,7 @@ function ScoreEditorBody({
             <div className="grid gap-2">
               <Label htmlFor={`${id}-width`}>Blank width (in)</Label>
               <Input
+                reads="size"
                 id={`${id}-width`}
                 value={draft.width}
                 inputMode="decimal"
@@ -221,6 +222,7 @@ function ScoreEditorBody({
             <div className="grid gap-2">
               <Label htmlFor={`${id}-length`}>Blank length (in)</Label>
               <Input
+                reads="size"
                 id={`${id}-length`}
                 value={draft.length}
                 inputMode="decimal"

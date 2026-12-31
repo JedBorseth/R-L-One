@@ -540,6 +540,7 @@ function ReconcileForm({
               <FieldLabel htmlFor="reconcile-trim-width">Width (in)</FieldLabel>
               <Input
                 id="reconcile-trim-width"
+                reads="size"
                 value={trimWidth}
                 onChange={(e) => setTrimWidth(e.target.value)}
               />
@@ -548,6 +549,7 @@ function ReconcileForm({
               <FieldLabel htmlFor="reconcile-trim-length">Length (in)</FieldLabel>
               <Input
                 id="reconcile-trim-length"
+                reads="size"
                 value={trimLength}
                 onChange={(e) => setTrimLength(e.target.value)}
               />
