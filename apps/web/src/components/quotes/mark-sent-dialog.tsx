@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { quoteKeys, sendQuoteMutation } from "@/rpc/quotes";
+import { QuotePriceCautions } from "./price-cautions";
 import {
   LoadQuoteContact,
   NO_CONTACT,
@@ -159,6 +160,9 @@ function MarkSentForm({
           raises the follow-ups.
         </DialogDescription>
       </DialogHeader>
+      {drafts.map((q) => (
+        <QuotePriceCautions key={q.quoteNo} quote={q} sent named={drafts.length > 1} />
+      ))}
       <SentHowFields how={how} contact={contact} onChange={setHow} />
       <div className="grid gap-2">
         <Label htmlFor={noteId}>

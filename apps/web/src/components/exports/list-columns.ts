@@ -128,7 +128,14 @@ export const quoteCsvColumns = (
     ...Array.from({ length: most }, (_, i) => [
       { header: `Qty ${i + 1}`, value: (q: QuoteSummary) => price(q, i)?.quantity ?? null },
       { header: `Unit price ${i + 1}`, value: (q: QuoteSummary) => price(q, i)?.unitPrice ?? null },
-      { header: `Margin % ${i + 1}`, value: (q: QuoteSummary) => price(q, i)?.marginPct ?? null },
+      {
+        header: `Margin % ${i + 1}`,
+        // 100% is a price with no cost behind it: there is no margin to give.
+        value: (q: QuoteSummary) => {
+          const margin = price(q, i)?.marginPct ?? null;
+          return margin !== null && margin >= 100 ? null : margin;
+        },
+      },
       { header: `Total ${i + 1}`, value: (q: QuoteSummary) => price(q, i)?.total ?? null },
     ]).flat(),
   ];

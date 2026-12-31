@@ -1,6 +1,10 @@
 import type { DespatchableLine, SalesOrderLine } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
-import { buildReadyRows, sharedStock } from "../src/components/despatch/model.ts";
+import {
+  balanceQuantities,
+  buildReadyRows,
+  sharedStock,
+} from "../src/components/despatch/model.ts";
 import { readyToShip } from "../src/components/despatch/ready-to-ship.tsx";
 
 const TODAY = "2026-12-21";
@@ -126,5 +130,18 @@ describe("what a ready line is worth", () => {
     expect(rows.map((r) => r.shipQty)).toEqual([85, 85, 85]);
     // 85 at $2, then 80 + 5 at $3, then the last 3 at $1.
     expect(sharedStock(rows)).toEqual({ quantity: 173, valueCad: 85 * 2 + 85 * 3 + 3 });
+  });
+});
+
+describe("what a balance list starts with", () => {
+  it("is what is in stock, once between lines of one item, the ticked ones first", () => {
+    const lines = [
+      line({ partId: 1, freeStock: 60, allocatedStock: 10 }),
+      line({ partId: 1, salesOrderLineId: 2, freeStock: 60 }),
+      line({ partId: 2, salesOrderLineId: 3 }),
+      line({ partId: 3, salesOrderLineId: 4, dropShipPoNo: 9 }),
+    ];
+    expect(balanceQuantities(lines, () => false)).toEqual([70, 0, 0, 100]);
+    expect(balanceQuantities(lines, (l) => l.salesOrderLineId === 2)).toEqual([10, 60, 0, 100]);
   });
 });

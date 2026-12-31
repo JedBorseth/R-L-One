@@ -1,4 +1,9 @@
-import type { DespatchDetail, DraftDespatch, PalletGroup } from "@rl-one/domain";
+import {
+  type DespatchDetail,
+  type DraftDespatch,
+  type PalletGroup,
+  palletsOnLines,
+} from "@rl-one/domain";
 import type { AddressLike } from "@/components/print/print-page";
 import { fileNameOf, namedInFile } from "@/lib/file-name";
 import { formatInteger, formatNumber } from "@/lib/format";
@@ -67,9 +72,15 @@ export const canPrintBlind = (d: DespatchDetail) => blindShipTo(d) !== null;
 export const palletCount = (d: DespatchDetail) =>
   d.palletCount ?? new Set(d.lines.flatMap((l) => l.pallets.map((p) => p.palletId))).size;
 
-/** The pallets a line went on: as recorded, else the stock pallets it was taken from. */
-export const linePallets = (l: DespatchDetail["lines"][number]) =>
-  l.palletCount ?? l.pallets.length;
+/** Each line's pallets, adding up to `palletCount` (`palletsOnLines`). */
+export const linePallets = (d: Pick<DespatchDetail, "lines" | "palletCount">) =>
+  palletsOnLines(
+    d.lines.map((l) => ({
+      palletCount: l.palletCount,
+      stockPallets: l.pallets.map((p) => p.palletId),
+    })),
+    d.palletCount,
+  );
 
 /** "3 × 500, 1 × 120": the pallets by size, of a consignment or of one of its lines. */
 export const palletBreakdown = (d: { readonly palletGroups: ReadonlyArray<PalletGroup> }) =>

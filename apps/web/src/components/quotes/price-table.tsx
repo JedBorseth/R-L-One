@@ -1,6 +1,7 @@
 import {
   type CalcResult,
   type CellFormat,
+  hasNoCost,
   intText,
   priceBreaks,
   unitPriceText,
@@ -8,6 +9,7 @@ import {
 import { Fragment } from "react";
 import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { marginText } from "./price-cautions";
 
 /** A bottom-table cell as its row's `CellFormat` says. */
 export const formatCell = (v: number | string | null | undefined, fmt: CellFormat): string => {
@@ -186,9 +188,13 @@ export function PriceTable({
               {breaks.map((b, i) => (
                 <td
                   key={cols[i]?.key ?? i}
-                  className={cn(cellBase, "font-medium", marginTone(b.marginPct, minMarginPct))}
+                  className={cn(
+                    cellBase,
+                    "font-medium",
+                    hasNoCost(b) ? "text-warning-ink" : marginTone(b.marginPct, minMarginPct),
+                  )}
                 >
-                  {b.marginPct.toFixed(1)}%
+                  {marginText(b)}
                 </td>
               ))}
             </tr>
