@@ -14,7 +14,7 @@ import {
 import { drawingLabel } from "@/components/app/drawing-badge";
 import type { AddressLike } from "@/components/print/print-page";
 import { formatMoney, formatNumber } from "@/lib/format";
-import { countWord, describePartNo, parseBoardPartNo, sizeInches, unitWord } from "@/lib/units";
+import { countWord, describePartNo, parseBoardPartNo, perWord, sizeInches } from "@/lib/units";
 
 /**
  * What a purchase order says to the supplier, word for word: the addresses, each line's item,
@@ -128,7 +128,7 @@ export const priceBasisText = (line: PurchaseOrderLine) =>
     ? "/ MSF"
     : line.priceBasis === "per_ton"
       ? "/ ton"
-      : `/ ${unitWord(line.unitCode) || "unit"}`;
+      : `/ ${perWord(line.unitCode) || "unit"}`;
 
 /** A board sheet line's MSF ordered, else null. */
 export const lineMsf = (line: PurchaseOrderLine) =>

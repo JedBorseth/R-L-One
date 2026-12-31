@@ -27,10 +27,11 @@ Admin).
 | Customer part | The customer's own reference for it. |
 | Deliver to | **Default**, or the delivery address (#2 Main depot) for a deliver-to list. |
 | Description, Currency | Of the list. |
-| Bands | Each band's starting quantity and price each, a US dollar one with its CAD figure. |
+| Bands | Each band's starting quantity and price each, a US dollar one with its CAD figure. A list with one price from the first piece says "at any quantity". |
 | Live | Live lists price orders; inactive ones don't. |
 
-Filters: **Customer** (by name), and **Include inactive** to show lists that are not live.
+Filters: **Search** (the customer, the part, the customer's part or the description; a size works
+with or without spaces), **Customer** (by name), and **Include inactive** to show lists that are not live.
 
 **Recent price changes**, the latest 50: when, customer, part, customer part, deliver to, the
 band's **From qty**, **Old price**, **New price** and the **Reason**.
@@ -53,7 +54,9 @@ band's **From qty**, **Old price**, **New price** and the **Reason**.
   decimals (1.500). One priced per 1,000 or for the lot shows up to 5: $87.65 per 1,000 reads 0.08765. A lot's price shared over its pieces is kept to more decimals
   than are shown, so a repeat order is charged the same lot price.
 - A customer price increase raises every live list of the customers it covers; see
-  [Run a customer price increase](run-a-customer-price-increase.md).
+  [Run a customer price increase](run-a-customer-price-increase.md). Until it starts, a band shows
+  today's price with the new one beside it: "from 0: $1.500 ($1.650 from 02/01/27)". **Edit prices**
+  holds the new price, and a price you change there applies at once.
 
 ## Coming from the old system
 

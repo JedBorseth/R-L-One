@@ -770,7 +770,7 @@ export function BoxPricing({ inputs, onChange, ctx }: BoxFormProps) {
       note={
         placeholderGp ? (
           <span className="text-warning-ink">
-            placeholder: set the starting gross profit on Quoting rates
+            The {inputs.gpPct}% RL One came with: enter your own on Quoting rates
           </span>
         ) : undefined
       }

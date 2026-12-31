@@ -32,7 +32,7 @@ import { useCadRates } from "@/lib/cad-rates";
 import { date, formatMoneyIn, qty } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
 import { cadTwin } from "@/lib/price-twin";
-import { unitWord } from "@/lib/units";
+import { perWord } from "@/lib/units";
 import { salesOrdersKey } from "@/rpc/orders";
 import { purchasingKey } from "@/rpc/purchasing";
 import { boughtInLinesToOrderAtom, raiseBoughtInPurchaseOrdersAtom } from "@/rpc/queues";
@@ -300,7 +300,7 @@ function BoughtInLinesList() {
                   {s.supplierName}
                   {s.price === null
                     ? ""
-                    : ` · ${formatMoneyIn(s.price, s)} / ${unitWord(s.unitCode)}`}
+                    : ` · ${formatMoneyIn(s.price, s)} / ${perWord(s.unitCode)}`}
                 </SelectItem>
               ))}
               {others.map((s) => (
@@ -343,7 +343,7 @@ function BoughtInLinesList() {
             value={draft(l).price}
             onChange={(e) => setDraft(l, { price: e.target.value })}
           />
-          <span className="text-muted-foreground text-xs">/ {unitWord(draft(l).unitCode)}</span>
+          <span className="text-muted-foreground text-xs">/ {perWord(draft(l).unitCode)}</span>
         </span>
       ),
     },

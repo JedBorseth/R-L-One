@@ -21,6 +21,7 @@ import {
   sheetOrder,
   unitPriceText,
 } from "../../common.ts";
+import { largestSheet, sheetTooBig } from "../../machine-rates.ts";
 import { oneTimeAmountText, oneTimeCharge } from "../../one-time.ts";
 import type { PalletFacts } from "../../pallet.ts";
 import type {
@@ -615,6 +616,12 @@ export const calcBoxes = (
     if (cutter && !(cutter.hourly > 0 && num(cutter.pcsPerHr) > 0)) {
       warnings.push(noCutterRate(inp.dcMachine));
     }
+    const tooBig = sheetTooBig(
+      { w: oline.sheetW, l: oline.sheetL },
+      largestSheet(ctx.machines, M.find((m) => m.key === inp.dcMachine)?.machineCode),
+      DIE_CUTTER_LABELS[inp.dcMachine],
+    );
+    if (tooBig) warnings.push(tooBig);
   }
   for (const m of ticked) {
     // "To be decided" is never priced, and the die cutter is said above.

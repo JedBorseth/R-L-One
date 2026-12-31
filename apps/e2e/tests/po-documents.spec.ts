@@ -193,7 +193,7 @@ test("asks a supplier for a quote, marks it sent and enters the prices back", as
 
   const doc = page.getByRole("article", { name: /^Quote request \d+$/ });
   await expect(doc).toContainText("ZZ printed tray", { timeout: 30_000 });
-  await expect(doc).toContainText("5,000 pcs");
+  await expect(doc).toContainText("5,000");
   await expect(doc).toContainText(supplier.name);
 
   await page.getByRole("button", { name: "Mark as sent" }).click();
@@ -204,8 +204,8 @@ test("asks a supplier for a quote, marks it sent and enters the prices back", as
   await expect(page.getByText(/^Sent .* by email to orders@zz\.example/)).toBeVisible();
 
   const reply = page.getByRole("form", { name: "Supplier's reply" });
-  await reply.getByLabel("Price at 1,000 (each)").fill("0.55");
-  await reply.getByLabel("Price at 5,000 (each)").fill("0.42");
+  await reply.getByLabel(/^Price at 1,000, C\$ each/).fill("0.55");
+  await reply.getByLabel(/^Price at 5,000, C\$ each/).fill("0.42");
   await reply.getByRole("button", { name: "Save reply" }).click();
   await expect(page.getByText("Reply saved")).toBeVisible();
   await expect(page.getByText("Replied", { exact: true })).toBeVisible();
@@ -239,21 +239,21 @@ test("asks a supplier to price a kit list of items, each at its own quantities",
   const doc = page.getByRole("article", { name: /^Quote request \d+$/ });
   const first = doc.getByRole("region", { name: "Item 1" });
   await expect(first).toContainText("ZZ shipper", { timeout: 30_000 });
-  await expect(first).toContainText("1,000 pcs");
+  await expect(first).toContainText("1,000");
   const insert = doc.getByRole("region", { name: "Item 2" });
   await expect(insert).toContainText("ZZ foam insert");
-  await expect(insert).toContainText("500 pcs");
-  await expect(insert).toContainText("2,000 pcs");
+  await expect(insert).toContainText("500");
+  await expect(insert).toContainText("2,000");
 
   // The supplier's prices are entered item by item.
   const reply = page.getByRole("form", { name: "Supplier's reply" });
   await reply
     .getByRole("group", { name: "1. ZZ shipper" })
-    .getByLabel("Price at 1,000 (each)")
+    .getByLabel(/^Price at 1,000, C\$ each/)
     .fill("0.80");
   await reply
     .getByRole("group", { name: "2. ZZ foam insert" })
-    .getByLabel("Price at 2,000 (each)")
+    .getByLabel(/^Price at 2,000, C\$ each/)
     .fill("0.12");
   await reply.getByRole("button", { name: "Save reply" }).click();
   await expect(page.getByText("Reply saved")).toBeVisible();

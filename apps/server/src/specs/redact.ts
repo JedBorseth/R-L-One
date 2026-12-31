@@ -33,6 +33,7 @@ export const redactSpec = (user: StaffUser, spec: SpecDetail): SpecDetail => {
           totalCostPer1000: costs ? b.totalCostPer1000 : null,
           markupPct: markups ? b.markupPct : null,
           priceEach: prices ? b.priceEach : null,
+          beforeIncrease: prices ? b.beforeIncrease : null,
           minOrderValue: prices ? b.minOrderValue : null,
         }),
     ),

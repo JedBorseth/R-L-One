@@ -293,6 +293,13 @@ export const SpecDesignPatch = Schema.Struct(
 export type SpecDesignPatch = typeof SpecDesignPatch.Type;
 
 /**
+ * The price before an approved customer increase that is not in effect yet: what is ordered and
+ * shipped before `until` takes it, and what ships from then on the raised price on file.
+ */
+export const BeforeIncrease = Schema.Struct({ priceEach: NonNegative, until: IsoDate });
+export type BeforeIncrease = typeof BeforeIncrease.Type;
+
+/**
  * One quantity break: cost snapshot, markup and the approved price each. The cost and markup
  * are null for callers without `costs.view`, the price for callers without `prices.view`.
  */
@@ -302,6 +309,8 @@ export class SpecQtyBreak extends Schema.Class<SpecQtyBreak>("SpecQtyBreak")({
   totalCostPer1000: Schema.NullOr(Schema.Number),
   markupPct: Schema.NullOr(Schema.Number),
   priceEach: Schema.NullOr(NonNegative),
+  /** Set while `priceEach` waits for an approved increase's date: today's price, and that date. */
+  beforeIncrease: Schema.NullOr(BeforeIncrease),
   /** The price is pinned: a recost keeps it and moves the markup. */
   priceFixed: Schema.Boolean,
   /**
@@ -877,6 +886,8 @@ export const keptPriceEach = (typed: number, kept: ReadonlyArray<number>, per: n
 export class CustomerPriceBand extends Schema.Class<CustomerPriceBand>("CustomerPriceBand")({
   fromQty: NonNegativeInt,
   priceEach: NonNegative,
+  /** Set while `priceEach` waits for an approved increase's date: today's price, and that date. */
+  beforeIncrease: Schema.NullOr(BeforeIncrease),
 }) {}
 
 /**
@@ -976,6 +987,8 @@ const listCustomerPricesFilters = {
   deliveryAddressId: Schema.optionalKey(RowId),
   /** Include price lists that are no longer live. */
   includeInactive: Schema.optionalKey(Schema.Boolean),
+  /** The customer's code or name, the part, the customer's part or the description. */
+  search: Schema.optionalKey(Schema.String),
 };
 
 /** What `listCustomerPriceHistory` and `pageCustomerPriceHistory` filter by. */
@@ -983,6 +996,8 @@ const listCustomerPriceHistoryFilters = {
   customerPriceId: Schema.optionalKey(RowId),
   customerCode: Schema.optionalKey(AccountCode),
   partId: Schema.optionalKey(RowId),
+  /** As the price lists' own search. */
+  search: Schema.optionalKey(Schema.String),
 };
 
 export class SpecRpcs extends RpcGroup.make(

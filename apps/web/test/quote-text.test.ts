@@ -158,10 +158,12 @@ describe("the quote as text to email", () => {
         oneTime: [{ key: "die", label: "Cutting die", kind: "die", amount: 450 }],
       },
     );
-    expect(lines).toContain("500 boxes: $1.250 each (US$1.000 each, $625.00 total)");
+    expect(lines).toContain(
+      "500 boxes: $1.250 each (US$1.000 each, $625.00 total, US$500.00 total)",
+    );
     expect(lines).toContain("Cutting die: $450.00 (US$360.00)");
     expect(lines.join("\n")).toMatch(
-      /Prices in CAD and US\$, valid until .*\nYour account is in US/,
+      /Prices in CAD and US\$, valid until .*\nOrders on your account are priced and invoiced at the US/,
     );
   });
 });

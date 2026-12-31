@@ -104,7 +104,7 @@ import {
   formatPercent,
 } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
-import { countWord, unitWord } from "@/lib/units";
+import { countWord, perWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import {
   goodsReceiptAtom,
@@ -725,7 +725,7 @@ const perText = (line: PurchaseOrderLine) =>
     ? "/ MSF"
     : line.priceBasis === "per_ton"
       ? "/ t"
-      : `/ ${unitWord(line.unitCode) || "unit"}`;
+      : `/ ${perWord(line.unitCode) || "unit"}`;
 
 /** A roll line's price per ton as a price per MSF; null for any other line. */
 const rollPricePerMsf = (line: PurchaseOrderLine) =>

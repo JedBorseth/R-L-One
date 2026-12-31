@@ -40,7 +40,7 @@ import { downloadCsv, toCsv } from "@/lib/csv";
 import { date, formatMoneyIn, label, money, price, qty, rowsSoFar } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
-import { unitWord } from "@/lib/units";
+import { perWord } from "@/lib/units";
 import { purchasingKey } from "@/rpc/purchasing";
 import { buyersAtom } from "@/rpc/suppliers";
 
@@ -182,7 +182,7 @@ const priceBasisText = (l: PurchaseOrderBookLine) =>
     ? "/ MSF"
     : l.priceBasis === "per_ton"
       ? "/ ton"
-      : `/ ${unitWord(l.unitCode) || "unit"}`;
+      : `/ ${perWord(l.unitCode) || "unit"}`;
 
 const costColumns = (
   canEdit: boolean,

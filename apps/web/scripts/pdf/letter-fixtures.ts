@@ -40,7 +40,7 @@ const item = (i: Item) => ({ specNo: null, customerRef: "", ...i });
 const up = (old: number, pct: number = base.pct) =>
   Math.round(old * (1 + pct / 100) * 10_000) / 10_000;
 
-/** A short letter: three prices, CAD. */
+/** A short letter: four prices, CAD. */
 const shortLetter = decode({
   ...base,
   customerCode: "ZZACME",
@@ -59,8 +59,8 @@ const shortLetter = decode({
     item({
       partNo: "900101.001",
       description: "RSC 12 x 10 x 8 32ECT C kraft",
-      basis: "band",
-      quantity: 0,
+      basis: "break",
+      quantity: 500,
       oldPrice: 1.142,
       newPrice: up(1.142),
       priceUnitCode: "EAC",
@@ -68,10 +68,19 @@ const shortLetter = decode({
     item({
       partNo: "900101.001",
       description: "RSC 12 x 10 x 8 32ECT C kraft",
-      basis: "band",
+      basis: "break",
       quantity: 1000,
       oldPrice: 0.986,
       newPrice: up(0.986),
+      priceUnitCode: "EAC",
+    }),
+    item({
+      partNo: "900101.001",
+      description: "RSC 12 x 10 x 8 32ECT C kraft",
+      basis: "band",
+      quantity: 0,
+      oldPrice: 1.05,
+      newPrice: up(1.05),
       priceUnitCode: "EAC",
     }),
     item({

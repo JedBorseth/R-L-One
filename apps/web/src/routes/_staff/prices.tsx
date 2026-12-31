@@ -13,6 +13,7 @@ import { customerPriceHistoryList, customerPricesList } from "@/rpc/customer-pri
 
 const pricesSearch = searchParams({
   customer: string,
+  q: string,
   inactive: boolean,
 });
 
@@ -28,13 +29,15 @@ function PricesPage() {
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
   const customerCode = typedCustomerCode(search.customer);
-  const prices = customerPricesList({
+  const asked = {
     ...(customerCode ? { customerCode } : {}),
+    ...(search.q ? { search: search.q } : {}),
+  };
+  const prices = customerPricesList({
+    ...asked,
     ...(search.inactive ? { includeInactive: true } : {}),
   });
-  const history = customerPriceHistoryList({
-    ...(customerCode ? { customerCode } : {}),
-  });
+  const history = customerPriceHistoryList(asked);
 
   return (
     <Page
@@ -44,6 +47,13 @@ function PricesPage() {
       <Section title="Price lists">
         <div className="space-y-4">
           <FilterBar>
+            <SearchFilter
+              label="Search"
+              placeholder="Customer, part or description…"
+              className="grid w-full gap-1.5 sm:w-72"
+              value={search.q ?? ""}
+              onChange={(value) => setSearch({ q: value || undefined })}
+            />
             <CustomerFilter
               value={search.customer}
               onChange={(customer) => setSearch({ customer })}

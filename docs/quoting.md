@@ -48,7 +48,7 @@ never copy their numbers into this repo.
 
 - **No live business data in the repo** (AGENTS.md). Supplier prices, machine rates, wages,
   margins and customer names from rl-erp stay out of code, tests, docs and commits. Default
-  rate tables use made-up round numbers and say in the UI that they are placeholders to be
+  rate tables use made-up round numbers and say in the UI that they are starting figures to be
   replaced; tests use made-up books and inputs (codes starting `ZZ`). Real price books and
   rates are loaded into the database by `pnpm import:rl-erp` (reads a local rl-erp clone).
   Formulas, allowance tables by flute, layouts and the shape of a rate table are not business
@@ -1775,7 +1775,9 @@ with g the line's gross profit, or the break's:
 
 A US$ line is converted at the quote's buying rate (`settings.fxUSDCAD`) first.
 
-The rows show in the cost breakdown, never on the customer's copy. Converting names them in the
+The rows show in the cost breakdown. The customer's copy names a line only when it is ticked
+(`printed`: "Includes: …"), never its cost; a Custom quote with no board, only a bought-in part, is
+called by that part's name. Converting names them in the
 item's job notes, with their costs in the internal notes; a Custom quote's extras and a Kitted
 one's other costs are named there too ("Extras: …"). Nothing is bought for them. Left out when
 empty, so an older quote reads back as it was saved.

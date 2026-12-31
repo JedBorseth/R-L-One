@@ -186,7 +186,8 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   break's own process): fill in either or both. A number with no cost is a die they already have,
   at no charge. A number with a cost (or **To be confirmed**) is a new die whose number you know
   already: it is billed, the number goes on the item, and the die goes on Tooling to order when the
-  quote is converted.
+  quote is converted. As you type the number the dies on file are offered with their size and number
+  out, and under the box is what is on file for the one you picked, or that there is none.
 - **Extras** (the same on every quote type, under the type's own rows): what else goes in the price
   each.
   - Tick **Handholes** or **Count & band**: both are priced from Quoting rates (point at one to see
@@ -199,7 +200,8 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     **a piece** or **an order**. **With margin** adds each quantity's margin to it; **At cost**
     passes it on as it is. Each line can also name its **Supplier**, be in **US$** (converted at the
     quote's US$ buying rate), add **Shipping, an order** (spread over the quantity) and take **Its
-    own margin**. The cost breakdown lists it; the customer sees one price each. What is billed once
+    own margin**. The cost breakdown lists it; the customer sees one price each, and the line's name
+    only when **On the customer's copy** is ticked ("Includes: Wax coating"). What is billed once
     goes under **Tooling**.
   - An older Custom quote with extras of its own shows them as **Cost lines**, and an older Kitted
     one as **Other costs**. Add new ones under **Extras**. On a Custom quote, extras are added on top

@@ -71,8 +71,10 @@ export class QuoteRequestRepo extends Context.Service<
       const select = sql`
         SELECT r.id AS "requestNo", ${STATUS_SQL} AS status, r.customer_code AS "customerCode",
                coalesce(c.name, r.company) AS company, r.contact_id AS "contactId",
-               r.contact_name AS "contactName", r.contact_email AS "contactEmail",
-               r.contact_phone AS "contactPhone", r.title, r.details, r.intake, r.due_on::text AS "dueOn",
+               coalesce(nullif(concat_ws(' ', nullif(k.forename, ''), k.surname), ''), r.contact_name)
+                 AS "contactName",
+               coalesce(k.email, r.contact_email) AS "contactEmail",
+               coalesce(nullif(k.phone, ''), k.mobile, r.contact_phone) AS "contactPhone", r.title, r.details, r.intake, r.due_on::text AS "dueOn",
                r.assigned_to AS "assignedTo",
                (SELECT u.name FROM auth_user u WHERE lower(u.email) = r.assigned_to LIMIT 1)
                  AS "assignedToName",
@@ -87,6 +89,7 @@ export class QuoteRequestRepo extends Context.Service<
                (SELECT count(*)::int FROM attachments a WHERE a.quote_request_id = r.id) AS files
         FROM quote_requests r
         LEFT JOIN customers c ON c.code = r.customer_code
+        LEFT JOIN contacts k ON k.id = r.contact_id
       `;
       const decode = (rows: ReadonlyArray<unknown>) =>
         decodeRequests(
@@ -117,7 +120,8 @@ export class QuoteRequestRepo extends Context.Service<
             : [
                 sql`(r.id::text = ${search} OR r.title ILIKE ${like} OR r.details ILIKE ${like}
                      OR coalesce(c.name, r.company) ILIKE ${like} OR r.customer_code ILIKE ${like}
-                     OR r.contact_name ILIKE ${like})`,
+                     OR r.contact_name ILIKE ${like}
+                     OR concat_ws(' ', k.forename, k.surname) ILIKE ${like})`,
               ]),
         ];
         const rows = yield* sql`

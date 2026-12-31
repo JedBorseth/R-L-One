@@ -81,8 +81,8 @@ import { useAccess } from "@/lib/access";
 import { useSupplierCurrency } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatDate, formatNumber, todayIso } from "@/lib/format";
-import { cadTwin } from "@/lib/price-twin";
-import { countWord, unitWord } from "@/lib/units";
+import { cadTwin, currencySign } from "@/lib/price-twin";
+import { unitQuantity, unitWord } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
 import { attachmentsKey, attachmentsQuery, copyAttachmentsMutation } from "@/rpc/attachments";
 import { documentEmailKeys, emailSupplierRequestMutation } from "@/rpc/document-emails";
@@ -157,7 +157,7 @@ const requestText = (r: SupplierRequest, files: ReadonlyArray<string>, end: stri
       ? [
           `Please quote for: ${requestItemName(r.items[0]!)}`,
           ...requestItemDetails(r.items[0]!),
-          ...r.breaks.map((b) => `- ${formatNumber(b.quantity)} ${countWord(b.unitCode)}`),
+          ...r.breaks.map((b) => `- ${unitQuantity(b.quantity, b.unitCode)}`),
         ]
       : [
           `Please quote for these ${r.items.length} items:`,
@@ -165,7 +165,7 @@ const requestText = (r: SupplierRequest, files: ReadonlyArray<string>, end: stri
             "",
             `${item.seq}. ${requestItemName(item)}`,
             ...requestItemDetails(item).map((line) => `   ${line}`),
-            ...breaks.map((b) => `   - ${formatNumber(b.quantity)} ${countWord(b.unitCode)}`),
+            ...breaks.map((b) => `   - ${unitQuantity(b.quantity, b.unitCode)}`),
           ]),
         ]),
     ...(files.length > 0 ? ["", `Drawings and files with this request: ${files.join(", ")}.`] : []),
@@ -542,9 +542,9 @@ function RequestDocument({
                 <tr key={b.seq} className="border-foreground/20 border-b">
                   <td className="py-3 pr-2 font-mono">{b.seq}</td>
                   <td className="py-3 pr-2 text-right tabular">
-                    {formatNumber(b.quantity)} {countWord(b.unitCode)}
+                    {unitQuantity(b.quantity, b.unitCode)}
                   </td>
-                  <td className="py-3 text-right">______________ / {unitWord(b.unitCode)}</td>
+                  <td className="py-3 text-right">______________ {unitWord(b.unitCode)}</td>
                 </tr>
               ))}
             </tbody>
@@ -706,7 +706,8 @@ function ReplyForm({ request }: { readonly request: SupplierRequest }) {
             {breaks.map((b) => (
               <div key={b.seq} className="grid gap-1.5">
                 <Label htmlFor={`${id}-${b.seq}`}>
-                  Price at {formatNumber(b.quantity)} ({unitWord(b.unitCode)})
+                  Price at {formatNumber(b.quantity)}, {currencySign(currency.currencyCode)}{" "}
+                  {unitWord(b.unitCode)}
                 </Label>
                 <PriceInput
                   twin={cadTwin(currency)}

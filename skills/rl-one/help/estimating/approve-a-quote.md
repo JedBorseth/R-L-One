@@ -43,7 +43,8 @@ waits. You're notified when it is approved, sent back or rejected.
 While it waits, only an approver can change it. To change it yourself, click **Withdraw** in the
 panel (its author, whoever last changed its prices and whoever submitted it can), edit, then submit
 again. If the approver asks for changes, the panel shows their comment: update the quote, save it,
-and click **Submit again**.
+and click **Submit again**. The window repeats their comment, to check it is done before the quote
+goes back to them.
 
 ### Submit a quote that needs no approval
 

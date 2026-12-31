@@ -77,6 +77,7 @@ export class CrmTaskRepo extends Context.Service<
                s.item_no AS "specNo", s.potential_value::float8 AS "potentialValue",
                q.quote_no AS "quoteNo", q.reference AS "quoteReference",
                t.task_type_code AS "taskTypeCode",
+               coalesce(nullif(tt.description, ''), t.task_type_code) AS "taskType",
                t.assigned_to AS "assignedTo", t.due_on::text AS "dueOn", t.notes,
                t.rating_pct AS "ratingPct", t.created_at AS "createdAt",
                t.completed_at AS "completedAt", t.completion_note AS "completionNote"
@@ -84,6 +85,7 @@ export class CrmTaskRepo extends Context.Service<
         JOIN customers c ON c.code = t.customer_code
         LEFT JOIN specs s ON s.id = t.spec_id
         LEFT JOIN quotes q ON q.id = t.quote_id
+        LEFT JOIN reference_codes tt ON tt.kind = 'crm_task_type' AND tt.code = t.task_type_code
       `;
 
       const find = (id: number) =>
