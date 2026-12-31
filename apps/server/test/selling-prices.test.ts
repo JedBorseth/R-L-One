@@ -737,6 +737,17 @@ layer(
           yield* charged(listed.specNo, BEFORE),
           yield* charged(listed.specNo, EFFECTIVE),
         ]).toEqual([3, 3.3]);
+
+        // Until an increase starts, the item page has today's US$ price and the one to come.
+        const from = day("2034-06-01");
+        yield* quotes.undoPriceIncrease({ id: increase.id });
+        const later = yield* draftIncrease(customerCode, 10, from);
+        yield* quotes.applyPriceIncrease({ id: later.id });
+        const usd = yield* specs.getSpec({ specNo });
+        expect(usd.usdPrices!.breaks.map((b) => [b.priceEach, b.toCome])).toEqual([
+          [1.6, { priceEach: 1.76, from }],
+          [1.2, { priceEach: 1.32, from }],
+        ]);
       }),
     ),
   );
