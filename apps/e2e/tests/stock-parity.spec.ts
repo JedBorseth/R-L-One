@@ -193,10 +193,19 @@ test("imports counts from a scanner file and says why a row was refused", async 
   const dialog = page.getByRole("dialog", { name: "Import counts" });
   await dialog
     .getByLabel("Counts", { exact: true })
-    .fill(`${part.partNo},15,${location}\nZZNOPART,3`);
-  await expect(dialog.getByText("2 rows read.")).toBeVisible();
+    .fill(`${part.partNo},15,${location}\nZZNOPART,3\nZZBUNDLES,433 sheets`);
+  // Said before importing: every row it can't read, and why.
+  await expect(dialog.getByText("2 of 3 rows read.")).toBeVisible();
+  await expect(dialog.getByRole("row").filter({ hasText: "ZZBUNDLES" })).toContainText(
+    "“433 sheets” isn't a plain number",
+  );
   await dialog.getByRole("button", { name: "Import 2 counts" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("ZZNOPART");
+  // And after: that one, and the one the server refused.
+  await expect(dialog.getByRole("alert")).toContainText("1 of 3 rows imported");
+  await expect(dialog.getByRole("row").filter({ hasText: "ZZBUNDLES" })).toBeVisible();
+  await expect(dialog.getByRole("row").filter({ hasText: "ZZNOPART" })).toContainText(
+    "No part or pallet ZZNOPART",
+  );
   await dialog.getByRole("button", { name: "Close" }).first().click();
 
   // The count list (one location: one sheet), not the latest counts below it.

@@ -1623,7 +1623,10 @@ export const ConversionBoardChoice = Schema.Struct({
 });
 export type ConversionBoardChoice = typeof ConversionBoardChoice.Type;
 
-/** The machine picked for a quoted step whose rate names none (`ConversionStep.step`). */
+/**
+ * The machine picked for a quoted step (`ConversionStep.step`). It comes before the one its rate
+ * names, for this item only; a rate that names none keeps it.
+ */
 export const StepMachineChoice = Schema.Struct({
   step: Schema.String,
   machineCode: MachineCode,
@@ -1652,8 +1655,8 @@ export const ConvertQuoteInput = Schema.Struct({
    */
   styleId: Schema.optionalKey(Schema.NullOr(RowId)),
   /**
-   * Machines for the steps whose rate names none, so they go on the route. Each is put on its
-   * rate too, unless somebody has given it one since, so the next quote does not ask.
+   * Machines for the steps whose rate names none, so they go on the route, or to use in place of
+   * the rate's. Each is put on its rate too, unless that names one, so the next quote does not ask.
    */
   machines: Schema.optionalKey(
     Schema.Array(StepMachineChoice).pipe(Schema.check(Schema.isMaxLength(50))),
@@ -1846,7 +1849,10 @@ export class MissingRouteSteps extends Schema.Class<MissingRouteSteps>("MissingR
 export const AddMissingRouteStepsInput = Schema.Struct({
   specNo: ItemNo,
   versionNo: PositiveInt,
-  /** Machines for the steps whose rate still names none; one left out stays in the notes. */
+  /**
+   * Machines for the steps whose rate still names none (one left out stays in the notes), or to
+   * use in place of the one a rate names, on this item only.
+   */
   machines: Schema.optionalKey(
     Schema.Array(StepMachineChoice).pipe(Schema.check(Schema.isMaxLength(50))),
   ),

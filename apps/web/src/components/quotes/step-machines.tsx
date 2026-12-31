@@ -72,3 +72,39 @@ export function StepMachines({
     </fieldset>
   );
 }
+
+/** Steps whose rate names a machine: where each goes, to change for this item only. */
+export function RateMachines({
+  steps,
+  picked,
+  onPick,
+}: {
+  readonly steps: ReadonlyArray<ConversionStep>;
+  readonly picked: Readonly<Record<string, string | null>>;
+  readonly onPick: (step: string, machineCode: string | null) => void;
+}) {
+  return (
+    <fieldset className="grid gap-3 rounded-md border p-3">
+      <legend className="px-1 text-sm font-medium">Machines</legend>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {[...new Map(steps.map((st) => [st.step, st])).values()].map((st) => (
+          <MachineCodeField
+            key={st.step}
+            label={steps
+              .filter((s) => s.step === st.step)
+              .map((s) => s.label)
+              .join(", ")}
+            value={picked[st.step] ?? st.machineCode}
+            onChange={(code) => onPick(st.step, code)}
+            rates={false}
+            hint={
+              (picked[st.step] ?? st.machineCode) === st.machineCode
+                ? "The machine on its rate."
+                : `For this item only: its rate stays on ${st.machineCode}.`
+            }
+          />
+        ))}
+      </div>
+    </fieldset>
+  );
+}

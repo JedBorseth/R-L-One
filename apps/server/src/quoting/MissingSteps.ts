@@ -278,7 +278,14 @@ export class MissingSteps extends Context.Service<
           const known = yield* activeMachines(sql);
           const picked = yield* pickedMachines(input.machines, known);
           const drafted = input.noteOnly === true ? null : draftOf(row, ctx);
-          const draft = drafted === null ? null : withMachines(drafted, known, picked);
+          const quotedLabels = (drafted?.route ?? []).map((r) => r.label);
+          const off = new Set(
+            [row, ...(yield* jobsOf([row.versionId]))].flatMap((r) => [
+              ...unroutedSteps(unroutedText(r.jobNotes) ?? "", quotedLabels).named,
+            ]),
+          );
+          const routed = (r: SpecRouteDraft) => !off.has(r.label);
+          const draft = drafted === null ? null : withMachines(drafted, known, picked, routed);
           const made: ReadonlyArray<Made> =
             draft === null
               ? [{ versionId: row.versionId, numberUp: 1, drafts: [] }]

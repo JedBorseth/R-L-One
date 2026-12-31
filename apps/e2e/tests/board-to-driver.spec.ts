@@ -74,6 +74,9 @@ test("ships a delivery tagged blind on a blind BOL, with its morning window for 
     await expect(form).toContainText("Tagged to ship blind on the delivery board.");
     await expect(form).toContainText("From the delivery board: Morning");
     await form.getByRole("button", { name: "Ship and invoice" }).click();
+    // The new BOL opens over the day; the trip is behind it.
+    await expect(page.getByRole("dialog", { name: /^BOL \d+$/ })).toBeVisible({ timeout: 30_000 });
+    await page.keyboard.press("Escape");
 
     // On the trip as a stop, with the board's word kept though its card is gone.
     await expect(card).toContainText("Shipped", { timeout: 30_000 });
