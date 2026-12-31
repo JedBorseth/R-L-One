@@ -694,11 +694,19 @@ export class GoodsReceiptTag extends Schema.Class<GoodsReceiptTag>("GoodsReceipt
   bundled: Schema.Boolean,
   bundleQty: Schema.Number,
   pallets: Schema.Array(Schema.Struct({ palletId: RowId, quantity: Schema.Number })),
+  /**
+   * Board: the sheets that came in. Board is kept by the sheet, not the pallet, so it has no
+   * `pallets`: whoever prints says how many sheets are in a stack.
+   */
+  sheets: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+  /** Board: the item its job makes; null when it is for no job. */
+  forPartNo: Schema.optionalKey(Schema.NullOr(Schema.String)),
 }) {}
 
 /**
- * The load tags of a goods receipt. Board, kept by the sheet, and rolls have none, and neither
- * does a line whose pallets are used up. A cancelled receipt has no pallets left.
+ * The load tags of a goods receipt: its pallets still in stock, and its board. Rolls have none,
+ * and neither does a line whose pallets are used up, a cancelled receipt, nor one that went
+ * straight to the customer.
  */
 export class GoodsReceiptTags extends Schema.Class<GoodsReceiptTags>("GoodsReceiptTags")({
   grnNo: PositiveInt,

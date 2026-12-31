@@ -1,5 +1,5 @@
 import { Text, View } from "@react-pdf/renderer";
-import type { PriceIncreaseLetter, PriceIncreaseLetterItem } from "@rl-one/domain";
+import type { CompanySettings, PriceIncreaseLetter, PriceIncreaseLetterItem } from "@rl-one/domain";
 import type { ReactNode } from "react";
 import type { Fit } from "@/components/pdf/kit/fit";
 import type { OnLayout } from "@/components/pdf/kit/layout";
@@ -31,6 +31,7 @@ import {
   priceText,
   quantityText,
 } from "@/components/quotes/increases/letter-wording";
+import { companyLetterhead } from "@/lib/company-address";
 
 /**
  * The letter that tells a customer about a price increase, as a PDF drawn by react-pdf with
@@ -80,6 +81,7 @@ export function IncreaseLettersPdf({
   letters,
   signedBy,
   printedOn,
+  company,
   onLayout,
 }: {
   /** Each customer's letter, in order, and how it is set. */
@@ -91,6 +93,8 @@ export function IncreaseLettersPdf({
   readonly signedBy: string;
   /** The date the letters are dated (ISO; today when printed). */
   readonly printedOn: string;
+  /** Our address, phone and email under the logo; null prints the logo alone. */
+  readonly company: CompanySettings | null;
   readonly onLayout?: OnLayout | undefined;
 }) {
   const first = letters[0]?.letter;
@@ -109,6 +113,7 @@ export function IncreaseLettersPdf({
           setting={setting}
           signedBy={signedBy}
           printedOn={printedOn}
+          company={company}
         />
       ))}
     </PdfDocument>
@@ -201,16 +206,19 @@ function LetterPage({
   setting,
   signedBy,
   printedOn,
+  company,
 }: {
   readonly letter: PriceIncreaseLetter;
   readonly setting: LetterSetting;
   readonly signedBy: string;
   readonly printedOn: string;
+  readonly company: CompanySettings | null;
 }) {
   // Gaps and padding, closed up on a tightened letter.
   const g: Rem = (points) => r(setting.tight ? points * TIGHT : points);
   const effective = longDate(letter.effectiveDate);
   const section = g(px(20));
+  const from = companyLetterhead(company);
   const signOff = (
     <View wrap={false} style={{ marginTop: section, ...textSize(r(WORDS), LEADING.normal) }}>
       <Text>Sincerely,</Text>
@@ -224,7 +232,21 @@ function LetterPage({
       lineHeight={LEADING.normal}
       footer={<PageFooter label={`Price adjustment · ${letter.customerCode}`} />}
     >
-      <PdfLetterhead r={r} gap={g} title="Price adjustment">
+      <PdfLetterhead
+        r={r}
+        gap={g}
+        title="Price adjustment"
+        from={
+          from.lines.length > 0 ? (
+            <View style={{ ...textSize(r(px(11)), LEADING.snug), color: COLORS.muted }}>
+              <Text style={{ color: COLORS.foreground, fontWeight: 600 }}>{from.name}</Text>
+              {from.lines.map((line) => (
+                <Text key={line}>{line}</Text>
+              ))}
+            </View>
+          ) : undefined
+        }
+      >
         <PdfFacts
           r={r}
           size={LETTER_BASE}

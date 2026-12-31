@@ -1,5 +1,5 @@
 import { Text, View } from "@react-pdf/renderer";
-import type { OrderAcknowledgement } from "@rl-one/domain";
+import type { CompanySettings, OrderAcknowledgement } from "@rl-one/domain";
 import type { ReactNode } from "react";
 import {
   CANCELLED_TEXT,
@@ -24,6 +24,7 @@ import {
   PdfAddressBlock,
   type PdfFact,
   PdfFactList,
+  PdfFromAddress,
   PdfLetterhead,
   PdfSectionHeading,
   remOf,
@@ -41,12 +42,13 @@ import {
   textSize,
 } from "@/components/pdf/kit/theme";
 import { anywhereMinWidth, WRAP_ANYWHERE } from "@/components/pdf/kit/wrap";
+import { companyLetterhead } from "@/lib/company-address";
 import { amount, date, qty } from "@/lib/format";
 import { acknowledgementsTitle } from "./make-acknowledgement-pdf";
 
 /**
  * The order acknowledgement as the customer gets it, a PDF drawn by react-pdf with no browser:
- * bill-to and ship-to, their PO (or a request for it), our quote, the ship date, the terms
+ * who to call (our address, phone and email under the logo, as on the invoice), bill-to and ship-to, their PO (or a request for it), our quote, the ship date, the terms
  * F.O.B. our plant, each line with its price and amount and its pallets under it, the charges, the
  * total with taxes extra, and the over/under tolerance. Staff without `prices.view` get it with the
  * prices and total blank (the server leaves them out). Pure: no hooks, no RPC; the fonts must be
@@ -69,12 +71,13 @@ const BRAND = "#d67523";
 
 export interface AcknowledgementPdfProps {
   readonly pages: ReadonlyArray<{ readonly ack: OrderAcknowledgement; readonly fit: TableFit }>;
+  readonly company: CompanySettings | null;
   /** The PDF's title; "Order acknowledgement 1234" for one. */
   readonly title?: string;
   readonly onLayout?: OnLayout | undefined;
 }
 
-export function AcknowledgementPdf({ pages, title, onLayout }: AcknowledgementPdfProps) {
+export function AcknowledgementPdf({ pages, company, title, onLayout }: AcknowledgementPdfProps) {
   return (
     <PdfDocument
       title={title ?? acknowledgementsTitle(pages.map((p) => p.ack))}
@@ -82,7 +85,7 @@ export function AcknowledgementPdf({ pages, title, onLayout }: AcknowledgementPd
       onLayout={onLayout}
     >
       {pages.map(({ ack, fit }, i) => (
-        <AcknowledgementPage key={ack.orderNo} ack={ack} fit={fit} index={i} />
+        <AcknowledgementPage key={ack.orderNo} ack={ack} company={company} fit={fit} index={i} />
       ))}
     </PdfDocument>
   );
@@ -91,10 +94,12 @@ export function AcknowledgementPdf({ pages, title, onLayout }: AcknowledgementPd
 /** One acknowledgement, from a new page. `index` is its place in a batch. */
 function AcknowledgementPage({
   ack,
+  company,
   fit,
   index,
 }: {
   readonly ack: OrderAcknowledgement;
+  readonly company: CompanySettings | null;
   readonly fit: TableFit;
   readonly index: number;
 }) {
@@ -103,6 +108,7 @@ function AcknowledgementPage({
   /** `space-y-5` between the sheet's parts. */
   const gap = t(20, 10);
   const shipTo = ack.deliveryAddress ?? ack.invoiceAddress;
+  const from = companyLetterhead(company);
   const pallets = palletRows(ack);
   const leftOut = notInTotal(
     chargeRows(ack).some((c) => c.recurring),
@@ -197,7 +203,15 @@ function AcknowledgementPage({
       footer={<PageFooter label={`Order acknowledgement ${ack.orderNo}`} />}
     >
       <View {...documentStart(index)}>
-        <PdfLetterhead u={u} title="Order acknowledgement">
+        <PdfLetterhead
+          u={u}
+          title="Order acknowledgement"
+          from={
+            from.lines.length > 0 ? (
+              <PdfFromAddress u={u} name={from.name} lines={from.lines} />
+            ) : undefined
+          }
+        >
           <PdfFactList u={u} facts={facts} />
         </PdfLetterhead>
       </View>
@@ -274,6 +288,8 @@ function TotalRow({ label, value }: { readonly label: ReactNode; readonly value:
 /** A row as the table prints it: a title and notes, then the three figure columns. */
 interface Row {
   readonly key: string;
+  /** The order's line number, which the closing words go by; "" on a charge or pallets. */
+  readonly no: string;
   readonly title: string;
   readonly notes: ReadonlyArray<string>;
   readonly qty: string;
@@ -296,6 +312,7 @@ const tableRows = (
     return [
       {
         key: `line-${l.lineNo}`,
+        no: String(l.lineNo),
         title: timesSigns(l.description || "—"),
         notes: lineDetails(ack, l).map(timesSigns),
         qty: qty(l.quantity),
@@ -306,6 +323,7 @@ const tableRows = (
       },
       ...palletsUnder(pallets, l).map((row) => ({
         key: `pallets-${row.lineNo}`,
+        no: "",
         title: row.title,
         notes: [row.note],
         qty: row.pallets === null ? "—" : qty(row.pallets),
@@ -319,6 +337,7 @@ const tableRows = (
   }),
   ...chargeRows(ack).map((c) => ({
     key: `charge-${c.id}`,
+    no: "",
     title: c.description,
     notes: [chargeNote(c)],
     qty: "1",
@@ -383,8 +402,9 @@ const columnWidths = (rows: ReadonlyArray<Row>, available: number) => {
       ) + CELL_PR,
   };
   const tnum = { ...BODY_FONT, tnum: true };
-  const [desc = 0, q = 0, p = 0, a = 0] = autoTableWidths(
+  const [no = 0, desc = 0, q = 0, p = 0, a = 0] = autoTableWidths(
     [
+      figure("#", (row) => widest([row.no], tnum), CELL_PR),
       description,
       figure("Qty", (row) => widest([row.qty], tnum), CELL_PR),
       figure("Unit price", (row) => widest([row.price], tnum) + small(row.priceUnit), CELL_PR),
@@ -396,7 +416,7 @@ const columnWidths = (rows: ReadonlyArray<Row>, available: number) => {
     ],
     available,
   );
-  return { description: desc, qty: q, price: p, amount: a };
+  return { no, description: desc, qty: q, price: p, amount: a };
 };
 
 const muted = { color: COLORS.muted } as const;
@@ -442,6 +462,7 @@ function LinesTable({
         paddingVertical: rowPad,
       }}
     >
+      <Text style={[muted, TNUM, { width: r(w.no), paddingRight: r(CELL_PR) }]}>{x.no}</Text>
       <View style={{ width: r(w.description), paddingRight: r(CELL_PR) }}>
         <Text {...WRAP_ANYWHERE} style={{ fontWeight: 500 }}>
           {x.title}
@@ -476,6 +497,7 @@ function LinesTable({
           borderBottomColor: COLORS.foreground,
         }}
       >
+        <Text style={[headCell, { width: r(w.no), paddingRight: r(CELL_PR) }]}>#</Text>
         <Text style={[headCell, { width: r(w.description), paddingRight: r(CELL_PR) }]}>
           Description
         </Text>

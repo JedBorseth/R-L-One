@@ -1,6 +1,5 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomSet } from "@effect/atom-react";
 import type { CompanySettings, PriceIncreaseLetter } from "@rl-one/domain";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { MailIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
@@ -9,11 +8,11 @@ import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { type EmailStep, EmailSteps } from "@/components/email/email-steps";
 import { signOff } from "@/components/email/sign-off";
 import { useMadePdf } from "@/components/pdf/kit/pdf-frame";
+import { useLetterhead } from "@/components/pdf/use-letterhead";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { todayIso } from "@/lib/format";
 import { documentEmailKeys, emailPriceLetterMutation } from "@/rpc/document-emails";
-import { companySettingsAtom } from "@/rpc/invoices";
 import { letterHeading, longDate } from "./letter-wording";
 import { makeLettersPdf } from "./pdf/use-letter-pdf";
 
@@ -75,10 +74,13 @@ function EmailLetter({
 }) {
   const { user } = useAccess();
   const send = useAtomSet(emailPriceLetterMutation, { mode: "promiseExit" });
-  const company = AsyncResult.getOrElse(useAtomValue(companySettingsAtom), () => null);
+  const company = useLetterhead();
   const input = useMemo(
-    () => ({ letters: [letter], signedBy: user.name, printedOn: todayIso() }),
-    [letter, user.name],
+    () =>
+      company === undefined
+        ? null
+        : { letters: [letter], signedBy: user.name, printedOn: todayIso(), company },
+    [letter, user.name, company],
   );
   const pdf = useMadePdf(input, makeLettersPdf);
   const { increaseId, customerCode, customerName } = letter;
@@ -93,7 +95,7 @@ function EmailLetter({
       customerCode={customerCode}
       name={`the letter to ${customerName}`}
       subject={letterHeading(letter)}
-      body={letterEmailText(letter, user.name, company)}
+      body={letterEmailText(letter, user.name, company ?? null)}
       pdf={pdf}
       pdfName={`Price letter ${customerName}`}
       step={step}

@@ -32,6 +32,7 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, qty, text } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
+import { parseBoardPartNo } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
 import { goodsReceiptAtom, goodsReceiptTagsAtom, purchaseFollowUpsAtom } from "@/rpc/purchasing";
 import { supplierReturnsAtom } from "@/rpc/supplier-invoices";
@@ -150,12 +151,14 @@ function CancelReceiptAction({ grn }: { readonly grn: GoodsReceipt }) {
   );
 }
 
-/** Load tags for the pallets it put into stock; nothing for a receipt of board, rolls or sundries. */
+/** Load tags for the pallets and board it put into stock; nothing for rolls or sundries. */
 function LoadTagsAction({ grn }: { readonly grn: GoodsReceipt }) {
   const canPrint = useAccess().canCall("goodsReceiptTags");
   const result = useAtomValue(
-    queryIf(canPrint && grn.lines.some((l) => l.palletIds.length > 0), () =>
-      goodsReceiptTagsAtom(grn.grnNo),
+    queryIf(
+      canPrint &&
+        grn.lines.some((l) => l.palletIds.length > 0 || parseBoardPartNo(l.partNo) !== null),
+      () => goodsReceiptTagsAtom(grn.grnNo),
     ),
   );
   if (!AsyncResult.isSuccess(result) || !result.value?.lines.length) return null;

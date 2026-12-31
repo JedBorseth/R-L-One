@@ -9,11 +9,9 @@ import { toast } from "sonner";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { acknowledgementText } from "@/components/orders/acknowledgement-wording";
 import { EmailAcknowledgementsButton } from "@/components/orders/email-acknowledgement";
-import {
-  acknowledgementsTitle,
-  makeAcknowledgementPdf,
-} from "@/components/orders/pdf/make-acknowledgement-pdf";
-import { PdfView, usePdf } from "@/components/pdf/document-view";
+import { acknowledgementsTitle } from "@/components/orders/pdf/make-acknowledgement-pdf";
+import { useAcknowledgementPdf } from "@/components/orders/pdf/use-acknowledgement-pdf";
+import { PdfView } from "@/components/pdf/document-view";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -107,7 +105,7 @@ function AcknowledgementLoaded({
   readonly back: ReactNode;
 }) {
   const acks = useMemo(() => [ack], [ack]);
-  const pdf = usePdf(acks, makeAcknowledgementPdf);
+  const pdf = useAcknowledgementPdf(acks);
   const emails = useDocumentEmails("acknowledgement", ack.orderNo);
   return (
     <PdfView

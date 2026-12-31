@@ -51,6 +51,14 @@ it("copies as text what the PDF says of each line", () => {
   }
 });
 
+it("numbers the lines its closing words go by, and says which are rush", () => {
+  const [first, ...rest] = fullAck.lines;
+  const text = acknowledgementText({ ...fullAck, lines: [{ ...first!, rush: true }, ...rest] });
+  expect(text).toMatch(/^1\. RSC/m);
+  expect(text).toMatch(/^2\. /m);
+  expect(text.match(/^ {2}Rush$/gm)).toHaveLength(1);
+});
+
 it("lists what a cancelled order was for, and asks nothing for it", () => {
   const text = acknowledgementText(cancelledAck);
   expect(text).toContain("this order will not be made or shipped");

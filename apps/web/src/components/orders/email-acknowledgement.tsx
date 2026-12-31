@@ -14,14 +14,14 @@ import { useMayEmail } from "@/components/email/email-access";
 import { type EmailStep, EmailSteps, emailsByAccount } from "@/components/email/email-steps";
 import { PickedBar, PickedNotice } from "@/components/email/picked";
 import { signOff } from "@/components/email/sign-off";
-import { usePdf } from "@/components/pdf/document-view";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { documentEmailKeys, emailAcknowledgementsMutation } from "@/rpc/document-emails";
 import { companySettingsAtom } from "@/rpc/invoices";
 import { acknowledgementBatchQuery } from "@/rpc/orders";
 import { acknowledgementText, isCancelled, shipDateText } from "./acknowledgement-wording";
-import { acknowledgementsTitle, makeAcknowledgementPdf } from "./pdf/make-acknowledgement-pdf";
+import { acknowledgementsTitle } from "./pdf/make-acknowledgement-pdf";
+import { useAcknowledgementPdf } from "./pdf/use-acknowledgement-pdf";
 
 /**
  * Email acknowledgements to their customers, from an order's own page or a print run: one email
@@ -145,7 +145,7 @@ function EmailAcknowledgements({
   const { user } = useAccess();
   const send = useAtomSet(emailAcknowledgementsMutation, { mode: "promiseExit" });
   const company = AsyncResult.getOrElse(useAtomValue(companySettingsAtom), () => null);
-  const pdf = usePdf(acks, makeAcknowledgementPdf);
+  const pdf = useAcknowledgementPdf(acks);
   const numbers = acks.map((a) => a.orderNo);
   const [only] = acks;
   if (only === undefined) return null;

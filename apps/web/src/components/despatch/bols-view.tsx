@@ -15,11 +15,13 @@ import { ListRows } from "@/components/data-table/export-context";
 import { MoreRowsToCome } from "@/components/data-table/growing";
 import { DataTableLoadMore } from "@/components/data-table/infinite";
 import { deliveryMethodText } from "@/components/delivery/delivery-terms";
+import { PickAllBox, PickBox, usePicked } from "@/components/email/picked";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, DespatchLink, InvoiceLink, TripLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { LoadingRows } from "@/components/query-view";
 import { StatusBadge, statusText } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import {
   date,
@@ -33,6 +35,7 @@ import {
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { despatchHistoryPaging } from "@/rpc/despatch";
 import { type BolsViewProps, CustomerFilter, positive } from "./bols-search";
+import { PrintBolsButton } from "./despatch-notes-print";
 import { invoiceIn } from "./model";
 
 const columns: ReadonlyArray<Column<DespatchSummary>> = [
@@ -256,9 +259,38 @@ export function BolsView({ search, setSearch }: BolsViewProps) {
   );
 }
 
+/** The BOLs that print: a cancelled one shipped nothing. */
+const printable = (rows: ReadonlyArray<DespatchSummary>) =>
+  rows.filter((d) => d.status !== "cancelled").map((d) => d.despatchNo);
+
+/** A tick on each BOL, to print those together. */
+const pickColumn = (
+  rows: ReadonlyArray<DespatchSummary>,
+  picked: ReadonlySet<number>,
+  pick: ReturnType<typeof usePicked>["pick"],
+): Column<DespatchSummary> => ({
+  header: (
+    <PickAllBox label="Tick all BOLs listed" nos={printable(rows)} picked={picked} pick={pick} />
+  ),
+  className: "w-8",
+  keep: true,
+  cell: (d) => (
+    <PickBox
+      label={`Tick BOL ${d.despatchNo}`}
+      no={d.despatchNo}
+      disabled={d.status === "cancelled"}
+      picked={picked}
+      pick={pick}
+    />
+  ),
+});
+
 function Bols({ search }: Pick<BolsViewProps, "search">) {
   const prices = useAccess().can("prices.view");
+  const { picked, pick, clear } = usePicked();
   const { q, customer, status, order, from, to, proof, problem, pickup } = search;
+  // The whole list is every BOL there is: only a part of it can print in one go.
+  const narrowed = [q, customer, order, from, to, proof, problem, pickup].some(Boolean);
   const payload = useMemo(
     (): PagedPayload<"pageDespatches"> => ({
       ...(q ? { search: q } : {}),
@@ -289,18 +321,40 @@ function Bols({ search }: Pick<BolsViewProps, "search">) {
     ))
     .onSuccess(({ rows }) => (
       <>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {picked.size > 0 ? (
+            <>
+              <Button variant="ghost" onClick={clear}>
+                Clear {picked.size} ticked
+              </Button>
+              <PrintBolsButton despatchNos={[...picked]} />
+            </>
+          ) : narrowed || !list.hasMore ? (
+            <PrintBolsButton
+              despatchNos={printable(rows)}
+              {...(list.hasMore
+                ? { fetchAll: async (onProgress) => printable(await list.fetchAll(onProgress)) }
+                : {})}
+            />
+          ) : (
+            <p className="text-muted-foreground text-sm">
+              To print several, tick them or narrow the list down.
+            </p>
+          )}
+        </div>
         <ListRows value={list}>
           <MoreRowsToCome value={list.hasMore}>
             <DataTable
               rows={rows}
               exportAs="bols"
-              columns={
-                problem === "open"
+              columns={[
+                pickColumn(rows, picked, pick),
+                ...(problem === "open"
                   ? withProblem(seen)
                   : pickup === "waiting"
                     ? withWaiting(seen)
-                    : seen
-              }
+                    : seen),
+              ]}
               rowKey={(d) => d.despatchNo}
               linkRows
               empty="No BOLs match."

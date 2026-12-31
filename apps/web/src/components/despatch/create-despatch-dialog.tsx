@@ -160,7 +160,7 @@ export function CreateDespatchDialog({
   const [busy, setBusy] = useState(false);
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
-      <DialogContent className="gap-0 p-0 sm:max-w-5xl">
+      <DialogContent className="gap-0 p-0 sm:max-w-5xl xl:max-w-6xl">
         {open && (
           <CreateDespatchBody
             rows={rows}
@@ -682,23 +682,24 @@ export function CreateDespatchBody({
         )}
         <ShippingStops rules={rules} answers={answers} onChange={setAnswers} />
         <div className="overflow-x-auto rounded-lg border">
-          {/* One line a row. On a phone the quantities stay put and the rest goes under the line,
-              so nothing is cut off. */}
+          {/* One line a row. What is typed comes straight after the line, so however long the PO
+              or the description the ship quantity is never off to the side. On a phone the
+              quantities stay put and the rest goes under the line, so nothing is cut off. */}
           <table className={cn("w-full text-sm max-sm:table-fixed", condensedTable)}>
             <thead className="bg-muted/40 text-muted-foreground text-xs">
               <tr className="sm:[&>th]:whitespace-nowrap [&>th]:h-8 [&>th]:px-3 max-sm:[&>th]:px-2 [&>th]:font-medium">
                 <th className="text-left">Line</th>
-                {!phone && (
-                  <>
-                    <th className={cn(fillColumn, "text-left")}>Description</th>
-                    <th className="text-left">Customer PO</th>
-                  </>
-                )}
                 <th className="text-right max-sm:hidden">Outstanding</th>
                 <th className="text-right max-sm:hidden">In stock</th>
-                {someDirect && <th className="text-left max-sm:hidden">Ships direct</th>}
                 <th className="text-right max-sm:w-28">Ship</th>
                 <th className="text-right max-sm:w-16">Pallets</th>
+                {someDirect && <th className="text-left max-sm:hidden">Ships direct</th>}
+                {!phone && (
+                  <>
+                    <th className="text-left">Customer PO</th>
+                    <th className={cn(fillColumn, "text-left")}>Description</th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -756,18 +757,10 @@ export function CreateDespatchBody({
                         {direct}
                       </div>
                     </td>
-                    {!phone && (
-                      <>
-                        <td className="text-muted-foreground">
-                          <OneLine fill>{description}</OneLine>
-                        </td>
-                        <td className="text-muted-foreground whitespace-nowrap">{customerPo}</td>
-                      </>
-                    )}
                     <td className="text-muted-foreground text-right whitespace-nowrap tabular max-sm:hidden">
                       {formatNumber(r.outstanding)}
                       {r.line.maxQuantity > r.outstanding && (
-                        <span className="ml-1.5 text-xs">
+                        <span className="block text-xs">
                           up to {formatNumber(r.line.maxQuantity)}
                         </span>
                       )}
@@ -775,11 +768,6 @@ export function CreateDespatchBody({
                     <td className="text-muted-foreground text-right tabular max-sm:hidden">
                       {formatNumber(r.available)}
                     </td>
-                    {someDirect && (
-                      <td className="text-muted-foreground whitespace-nowrap max-sm:hidden">
-                        {direct}
-                      </td>
-                    )}
                     <td className="text-right sm:whitespace-nowrap">
                       <form.Field name={`quantities[${i}]`}>
                         {(field) => {
@@ -814,7 +802,7 @@ export function CreateDespatchBody({
                       <form.Subscribe selector={(state) => state.values.quantities[i]}>
                         {(quantity) =>
                           shipsShort(r, quantity) && (
-                            <Label className="justify-end text-xs font-normal max-sm:mt-1 sm:ml-2 sm:inline-flex">
+                            <Label className="mt-1 justify-end text-xs font-normal">
                               <Checkbox
                                 checked={closeShort[r.id] ?? false}
                                 onCheckedChange={(v) =>
@@ -862,6 +850,25 @@ export function CreateDespatchBody({
                         )}
                       </form.Field>
                     </td>
+                    {someDirect && (
+                      <td className="text-muted-foreground whitespace-nowrap max-sm:hidden">
+                        {direct}
+                      </td>
+                    )}
+                    {!phone && (
+                      <>
+                        <td className="text-muted-foreground">
+                          {typeof customerPo === "string" ? (
+                            <OneLine className="max-w-40">{customerPo}</OneLine>
+                          ) : (
+                            customerPo
+                          )}
+                        </td>
+                        <td className="text-muted-foreground">
+                          <OneLine fill>{description}</OneLine>
+                        </td>
+                      </>
+                    )}
                   </tr>
                 );
               })}

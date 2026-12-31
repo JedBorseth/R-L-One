@@ -11,6 +11,7 @@ import {
   type SupplierAddress,
   supplierPoRef,
 } from "@rl-one/domain";
+import { gradeLiner, HEX_FLUTE, parseStockGrade } from "@rl-one/domain/quoting";
 import { drawingLabel } from "@/components/app/drawing-badge";
 import type { AddressLike } from "@/components/print/print-page";
 import { formatMoney, formatNumber } from "@/lib/format";
@@ -160,6 +161,24 @@ export const itemText = (line: PurchaseOrderLine) => {
   };
 };
 
+const LINERS = { kraft: "Kraft liner", white: "White liner", coated: "Coated liner" } as const;
+
+/**
+ * "Kraft liner", "White liner": the outside of the sheets a board line orders, which its grade
+ * says only when it isn't kraft ("ECT 32 C"). Null for a line that is not board, and for a grade
+ * that can't be read and names no liner: better left out than told wrong to the mill.
+ */
+export const linerText = (line: PurchaseOrderLine): string | null => {
+  const board = parseBoardPartNo(line.partNo);
+  if (board === null) return null;
+  const grade = board.grade.replace(/^TRIM\s+/i, "");
+  const named = gradeLiner(grade);
+  if (named !== "kraft") return LINERS[named];
+  const read = parseStockGrade(grade);
+  // Hex board is priced by its thickness and has no liner colour to choose.
+  return read !== null && read.flute !== HEX_FLUTE ? LINERS.kraft : null;
+};
+
 /** A line's quantity as ordered: sheets, pounds (and tons) for rolls, else units. */
 export const quantityText = (line: PurchaseOrderLine) =>
   line.priceBasis === "per_ton"
@@ -198,9 +217,10 @@ export const toolingLineText = (line: PurchaseOrderLine): string | null => {
     .join(" · ");
 };
 
-/** The small print under a line's item: part number, refs, job, packs, discount, tooling. */
+/** The small print under a line's item: liner, part number, refs, job, packs, discount, tooling. */
 export const lineDetailText = (line: PurchaseOrderLine) =>
   [
+    linerText(line),
     itemText(line).partNo,
     line.supplierRef && `Your ref. ${line.supplierRef}`,
     line.worksOrderNo !== null && `For job ${line.worksOrderNo}`,

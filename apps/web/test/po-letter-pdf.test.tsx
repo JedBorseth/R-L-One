@@ -4,6 +4,7 @@ import { purchaseOrdersPdfFile } from "@/components/purchasing/pdf/po-pdf-file";
 import { MIN_SCALE as PO_MIN_SCALE } from "@/components/purchasing/pdf/po-pdf-fit";
 import { lettersPdfFile } from "@/components/quotes/increases/pdf/letter-pdf-file";
 import { MIN_SCALE as LETTER_MIN_SCALE } from "@/components/quotes/increases/pdf/letter-pdf-fit";
+import { company } from "../scripts/pdf/invoice-fixtures.ts";
 import { letterFixtures } from "../scripts/pdf/letter-fixtures.ts";
 import { registerNodePdfFonts } from "../scripts/pdf/node-fonts.ts";
 import { poFixtures } from "../scripts/pdf/po-fixtures.ts";
@@ -31,6 +32,7 @@ const letters = (name: string) => {
     letters: fixture.letters,
     signedBy: "ZZ Signer",
     printedOn: "2026-12-29",
+    company,
   });
 };
 

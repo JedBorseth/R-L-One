@@ -138,7 +138,8 @@ export class BelowMinimumOrderValue extends Schema.TaggedError<BelowMinimumOrder
  * over it by the over/under %. `disposablePallets`: the goods go on one-way pallets.
  * `vOnFlats`: the print is V on flats. All three print on the job sheet, the first two on the
  * acknowledgement, and disposable pallets on the BOL.
- * `rush`: the line is wanted before others; its job, plan, tablet and delivery cards say so.
+ * `rush`: the line is wanted before others; its job, plan, tablet and delivery cards say so, and
+ * so does the acknowledgement.
  */
 export const OrderLineFlags = {
   exactQty: Schema.Boolean,
@@ -798,6 +799,8 @@ export class AcknowledgementLine extends Schema.Class<AcknowledgementLine>("Ackn
   /** Ships no more than ordered: the over/under tolerance is not the line's. */
   exactQty: Schema.Boolean,
   disposablePallets: Schema.Boolean,
+  /** The line was taken as a rush. */
+  rush: Schema.optionalKey(Schema.Boolean),
 }) {}
 
 /**

@@ -1,13 +1,22 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { type Trip, type TripBoard, tripLabel } from "@rl-one/domain";
-import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, RouteIcon, SparklesIcon } from "lucide-react";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ClipboardListIcon,
+  ListOrderedIcon,
+  PlusIcon,
+  RouteIcon,
+  SparklesIcon,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage } from "@/components/app/page";
 import { useCommentCounts } from "@/components/comments/comments-button";
+import { PrintBolsButton } from "@/components/despatch/despatch-notes-print";
 import { ShipProvider } from "@/components/despatch/ship-line-dialog";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -78,6 +87,8 @@ function TripDay() {
     onSuccess: ({ value }) => [...value.waiting, ...value.trips.flatMap((t) => t.stops)],
   });
 
+  const trips = AsyncResult.isSuccess(board) ? board.value.trips : [];
+
   const goTo = (next: string) =>
     navigate({
       search: (prev) => ({
@@ -143,6 +154,7 @@ function TripDay() {
           </Button>
         )}
         <span className="text-muted-foreground text-sm">{formatDate(date)}</span>
+        {trips.length > 0 && <PrintDay date={date} trips={trips} />}
       </div>
       {/* Each planned line's Ship button opens over the day (Trello card 83). */}
       <ShipProvider>
@@ -161,6 +173,29 @@ function TripDay() {
         </QueryView>
       </ShipProvider>
     </Page>
+  );
+}
+
+/** The day's paperwork, every trip in one print: pick lists, drop lists, and the BOLs on them. */
+function PrintDay({ date, trips }: { readonly date: string; readonly trips: ReadonlyArray<Trip> }) {
+  const bols = trips.flatMap((t) => t.stops.map((s) => s.despatchNo));
+  return (
+    <fieldset className="ml-auto flex flex-wrap items-center gap-2">
+      <legend className="sr-only">Print the day</legend>
+      <Button variant="outline" asChild>
+        <Link to="/trips/print" search={{ date, doc: "pick" }}>
+          <ClipboardListIcon />
+          Print pick lists
+        </Link>
+      </Button>
+      <Button variant="outline" asChild>
+        <Link to="/trips/print" search={{ date, doc: "drop" }}>
+          <ListOrderedIcon />
+          Print drop lists
+        </Link>
+      </Button>
+      {bols.length > 0 && <PrintBolsButton despatchNos={bols} />}
+    </fieldset>
   );
 }
 

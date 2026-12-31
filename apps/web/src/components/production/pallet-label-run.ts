@@ -36,6 +36,8 @@ export interface LabelSheet
   readonly woNo: number | null;
   /** The goods were bought: the date on the label is the day they came in, not were made. */
   readonly received?: boolean;
+  /** The pallet is a stack of board: its quantity is in sheets. */
+  readonly sheets?: boolean;
 }
 
 /** What a label is for: a pallet booked to stock, or one labelled ahead of production. */
