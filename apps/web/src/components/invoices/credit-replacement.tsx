@@ -5,6 +5,7 @@ import { AlertCircleIcon, Link2Icon, Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -62,6 +63,8 @@ function ReplacementBody({
   const save = useAtomSet(setCreditReplacementMutation, { mode: "promiseExit" });
   const current = invoice.replacementInvoiceNo;
   const [number, setNumber] = useState(current === null ? "" : String(current));
+  // Told apart from a mistyped number: saving another customer's invoice takes this tick.
+  const [otherCustomer, setOtherCustomer] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -73,7 +76,11 @@ function ReplacementBody({
     setBusy(true);
     setError(null);
     const exit = await save({
-      payload: { creditNoteNo: invoice.invoiceNo, replacementInvoiceNo },
+      payload: {
+        creditNoteNo: invoice.invoiceNo,
+        replacementInvoiceNo,
+        ...(otherCustomer ? { otherCustomer: true } : {}),
+      },
       reactivityKeys: [invoicesKey],
     });
     setBusy(false);
@@ -114,8 +121,28 @@ function ReplacementBody({
           inputMode="numeric"
           autoComplete="off"
           value={number}
-          onChange={(e) => setNumber(e.target.value)}
+          onChange={(e) => {
+            setNumber(e.target.value);
+            setError(null);
+          }}
         />
+      </div>
+      <div className="flex items-start gap-2">
+        <Checkbox
+          id={`${id}-other`}
+          checked={otherCustomer}
+          onCheckedChange={(checked) => {
+            setOtherCustomer(checked === true);
+            setError(null);
+          }}
+          className="mt-0.5"
+        />
+        <div className="grid gap-0.5">
+          <Label htmlFor={`${id}-other`}>The wrong customer was billed</Label>
+          <p className="text-muted-foreground text-xs">
+            Tick it when the new invoice is for another customer.
+          </p>
+        </div>
       </div>
       {error && (
         <p

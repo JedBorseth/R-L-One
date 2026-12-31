@@ -1,4 +1,4 @@
-import { roundCents, roundTo, toCents, ValidationFailed } from "@rl-one/domain";
+import { dateText, roundCents, roundTo, toCents, ValidationFailed } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
@@ -11,6 +11,32 @@ import { lineTaxParts, shareOut, type TaxPart } from "./taxBreakdown.ts";
  * What a credit note line may take off the invoice line it credits, and what that is worth.
  * Raising a credit note and amending an issued one work it out the same way.
  */
+
+/** Why a credit note can't be dated `credit`: its invoice is dated later. */
+export const creditTooEarly = (credit: string, invoiceNo: number, invoice: string) =>
+  `Invoice ${invoiceNo} is dated ${dateText(invoice)}, so a credit against it can't be dated ${dateText(credit)}: it would count in a tax period before the sale`;
+
+const decodeEarlyCredits = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      creditNo: Schema.Int,
+      creditDate: Schema.String,
+      invoiceNo: Schema.Int,
+      invoiceDate: Schema.String,
+    }),
+  ),
+);
+
+/** The credit notes among the documents `ids`, or against them, dated before their invoice. */
+export const creditDatedEarly = (sql: SqlClient.SqlClient, ids: ReadonlyArray<number>) =>
+  sql`
+    SELECT cn.invoice_no AS "creditNo", cn.invoice_date::text AS "creditDate",
+           inv.invoice_no AS "invoiceNo", inv.invoice_date::text AS "invoiceDate"
+    FROM invoices cn JOIN invoices inv ON inv.id = cn.credited_invoice_id
+    WHERE ${sql.or([sql.in("cn.id", ids), sql.in("inv.id", ids)])}
+      AND cn.status <> 'void' AND cn.invoice_date < inv.invoice_date
+    ORDER BY cn.invoice_no
+  `.pipe(Effect.flatMap(decodeEarlyCredits), Effect.orDie);
 
 /** Money and quantities in integer hundredths, to compare and split without float drift. */
 export const cents = toCents;

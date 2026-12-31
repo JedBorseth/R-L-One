@@ -21,15 +21,18 @@ invoice. Needs `invoices.credit` (Accounts, Manager, Admin).
 1. Open the invoice (say 500456 for ZZACME) and click **Raise credit note**.
 2. Under **Lines to credit**, each line shows **Invoiced** and **Left to credit**. Enter a
    **Credit** quantity on the lines to credit, or click **Credit everything left**.
-3. **At price**: leave blank to credit at the invoiced price. Type a price to make a **price
-   credit** (an overcharge): it credits that quantity at that price, kept to 3
+3. **Price to take off**: leave blank to credit at the invoiced price. For an overcharge, type how much
+   too high the price was, not the right price: billed at 2.50 and agreed at 2.25, type 0.25. The box
+   says what price that leaves. It credits that quantity at that amount (a **price credit**), kept to 3
    decimals and per the same unit as the invoice line.
 4. **Credit reference** (optional), **Customer PO** (starts as the invoice's), **Reason**
    (printed on the credit note, e.g. "200 cartons damaged in transit") and **Credit date**.
+   The credit can't be dated before the invoice: it would count in an earlier tax period than the sale.
    After a short delivery whose lines were counted, the quantity that didn't arrive and the reason are
    filled in already: check them.
 5. When you credit a quantity of an item, answer **Did the goods come back?** (see below).
-6. Check Goods, Tax and **Credit total**, then click **Raise credit note**.
+6. Check Goods, Tax and **Credit total**, then click **Raise credit note**. They show a dash, and say
+   why, while a number can't be used.
 7. RL One says "Credit note … raised … It waits for accounting to issue." and opens it.
 
 The credit note is **To issue**; [issue and post it](issue-and-post-invoices.md) like an
@@ -72,11 +75,27 @@ For tax charged by mistake, such as PST to a customer who is exempt. The goods s
 The lines read "Tax only" with the tax they credit. Goods credited later on the same line take only
 the tax that is left.
 
+## The wrong customer was billed
+
+1. On the invoice, click **Raise credit note**, then **Credit everything left**, and raise it.
+2. On the credit note, click **Bill another customer**. A new manual invoice opens with the lines the
+   credit note credits: description, quantity, price and account.
+3. Pick the **Customer** who should have been billed. Their tax, terms and currency apply. If they are
+   billed in another currency the prices are not converted, and a warning says to check each one.
+4. Check the lines and click **Create invoice**. The credit note and the new invoice then name each
+   other.
+
+It needs `invoicing.edit` and `prices.view` as well. The new invoice's lines have no item or order
+number: those belong to the wrong customer.
+
 ## Good to know
 
 - You can't credit more than was invoiced, or more value than is left to credit.
 - Raised a new invoice in place of the one you credited? Open the credit note, click **Replaced by**
-  and type the new invoice's number. Each then shows the other.
+  and type the new invoice's number. Each then shows the other. If the new invoice is for another
+  customer, tick **The wrong customer was billed** too.
+- Tax is worked out on the credit note's total, for each tax, as on an invoice. The last credit of a
+  line takes exactly the tax that is left of it.
 - **Less deposit** lines can't be credited: credit the goods, and what is left of the deposit on its
   [own invoice](deposits.md).
 - A pending invoice can't be credited: [correct it](correct-a-pending-invoice.md), its quantities too, void the

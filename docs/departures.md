@@ -1157,6 +1157,30 @@ imported invoices to show its rate and is left as it is, with no rate, for accou
 or replace on Setup > Codes. Invoice screens name each code by its description ("G · GST 5%")
 and show a code with no rate as "no rate set", never as 0%.
 
+Two codes that charge the same tax (GST on goods at G and on a die at GP) print it once, with both
+codes' goods under it, so the printed GST is 5% of the amount printed beside it.
+
+## Tax on the invoice's total
+
+**The old system** works VAT out line by line, rounds each to the cent, and prints the sum. RL One
+did the same until 2026-12-31. No document said that was meant: it was copied with the figures.
+
+**RL One** works each tax out on the total it is charged on, over the whole invoice or credit note:
+GST at 5% of everything that carries GST, then PST by itself (`taxOnTotal` in `packages/domain`,
+`settleTax` on the server). The lines still carry their own tax, for credits and the export, and the
+odd cent goes on the largest line so they add up. The forms show the same figure before saving.
+
+- A document already issued keeps its figures. Amending what is taxed on it (a quantity, price, per
+  or tax code) works its tax out this way; a PO, note, date or cost does not.
+- A line that has been credited keeps its tax, and the last credit of a line takes exactly what is
+  left of it, so credits come to what was billed. A deposit comes off with the tax it was billed at.
+- Migration `20270213170441_tax_on_invoice_total.sql` brought what was still waiting to be issued in
+  line.
+
+Why: accounting keys these invoices into QuickBooks Online, which works tax out by rate on the
+taxable total. Rounded line by line, an invoice of several lines came out a cent or two apart from
+QuickBooks and from the rate printed on it.
+
 ## Tax codes come from a table by province
 
 **The old system** taxes an invoice at the customer's tax code wherever the goods go.
@@ -3088,6 +3112,20 @@ export file would miss them. Keeping it apart leaves the check on every credit t
 (audit gaps B-1 and D2-1, 2026-12-30). Migration
 `20270212093319_credit_on_account_and_posting_undo.sql`.
 
+## The wrong customer was billed
+
+**The old system** credits the invoice and keys a new one by hand (`PCKt013`, `PCKt007`), and nothing
+ties the two.
+
+**RL One** bills it again from the credit note (**Bill another customer**): a manual invoice starts
+with the lines the credit note credits, their quantities, prices and accounts, and the customer is
+picked. The parts, order and tax code stay behind, being the wrong customer's. The credit note then
+names that invoice as what replaces it. **Replaced by** takes an invoice of another customer only when
+"The wrong customer was billed" is ticked (`setCreditReplacement`, `otherCustomer`), so a mistyped
+number is still refused.
+
+Why: a correction for another customer was refused as a mistake, and its lines had to be typed again.
+
 ## A credit note can take tax alone
 
 **The old system** credits tax only with the goods it was charged on; accounting credits the line
@@ -3127,6 +3165,16 @@ or the line may be opened again.
 
 Why: the only sign was a column on the order, so the customer stayed over-billed (audit gap OE-1,
 2026-12-30).
+
+## A credit is never dated before its invoice
+
+**The old system** takes any date on a credit (`PCKt013`).
+
+**RL One** refuses a credit note dated before the invoice it credits, and a change of either date that
+would leave it so. A credit starts at today, or at the invoice's date when that is later.
+
+Why: dated earlier, the credit can fall in a tax period and an accounting period before the sale it
+takes back.
 
 ## A credit note says whether the goods came back
 

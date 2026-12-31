@@ -23,6 +23,9 @@ The invoice or credit note → **Amend**. Shown while it is **Issued**. Needs
    If it was issued with the wrong address, terms or tax number, correct the customer (or the
    delivery address) first, then tick **Use the customer's address, terms and tax number as they
    are now**.
+   **Goods**, **Tax** and **Total** under the lines show what it comes to, with the old figure struck
+   through. A dash is worked out when you save (a price per ft² or per pound), or waits for a number
+   that can be read.
 3. Type the **Reason for the amendment**. It is required.
 4. Click **Save amendment**. RL One says "Invoice … amended" with the new total.
 5. Reprint it and send the customer the new copy: they already have the old one. It prints marked
@@ -33,6 +36,10 @@ The invoice or credit note → **Amend**. Shown while it is **Issued**. Needs
 
 - A new quantity, price or per works the line's goods and tax out again, and a new tax code its tax;
   a PO or cost alone leaves the billed values as they were. Totals follow.
+- Tax is worked out on the invoice's total, for each tax, as QuickBooks does. An invoice issued when
+  each line's tax was rounded by itself can move by a cent or two when you amend a quantity, price, per
+  or tax code; it keeps its tax otherwise.
+- The invoice can't be dated later than a credit note against it.
 - Prices are kept to 3 decimals. A price per ft², per 1000 ft² (MSF), per pound or per pallet is
   saved as the price per 1,000 pieces it comes to, from the item's blank size, weight or quantity
   per pallet, so the line then reads per 1,000 (THO). It is refused when the item doesn't have
@@ -40,7 +47,7 @@ The invoice or credit note → **Amend**. Shown while it is **Issued**. Needs
   number in **Price** and reads it per the new unit.
 - A new quantity changes only what is billed. The BOL, the order and stock stay as they were. If
   goods came back, [record a return](record-a-customer-return.md) instead. 0 bills nothing for
-  the line.
+  the line. The pallets it shipped on no longer print on the line, as they hold another quantity.
 - A tax code with no rate is refused: set its rate on Setup → Codes first.
 - Each changed value is listed under **Amendments** on the invoice: when, who, what, old and
   new, and why.

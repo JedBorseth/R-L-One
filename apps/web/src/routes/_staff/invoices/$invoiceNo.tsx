@@ -33,6 +33,7 @@ import {
 import { InvoiceTaxReasons } from "@/components/invoices/invoice-tax-reasons";
 import { InvoiceTaxWarning } from "@/components/invoices/invoice-tax-warning";
 import { InvoiceTermsNote } from "@/components/invoices/invoice-terms-note";
+import { printedTaxes } from "@/components/invoices/invoice-wording";
 import { sendText } from "@/components/invoices/mark-sent";
 import { SignedBolNote } from "@/components/invoices/signed-bol";
 import { CustomerLink, DespatchLink, InvoiceLink, ItemLink, OrderLink } from "@/components/links";
@@ -340,14 +341,14 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                           items={[
                             ["Goods", inBoth(inv.goodsTotal, inv)],
                             // Each tax on its own line (GST and PST apart), as the invoice prints it.
-                            ...inv.taxes.map(
+                            ...printedTaxes(inv.taxes).map(
                               (t) =>
                                 [
-                                  `${invoiceTaxLabel(t)}${t.taxCode ? ` (${t.taxCode})` : ""}`,
+                                  `${invoiceTaxLabel(t)}${t.taxCodes.length > 0 ? ` (${t.taxCodes.join(", ")})` : ""}`,
                                   `${inBoth(t.taxValue, inv)}${taxedGoods(t) === null ? "" : ` on ${inBoth(t.goodsValue, inv)}`}`,
                                 ] as const,
                             ),
-                            ...(inv.taxes.length === 1
+                            ...(printedTaxes(inv.taxes).length === 1
                               ? []
                               : [["Total tax", inBoth(inv.taxTotal, inv)] as const]),
                             [

@@ -30,6 +30,10 @@ export const taxCodeLabel = (codes: ReadonlyArray<ReferenceCode>, code: string):
   return named ? `${code} · ${named}` : `${code} · ${formatRate(rate)}%`;
 };
 
+/** A code's rate and parts as they decode; none for one whose values don't read as a tax code. */
+export const taxCodeAttributes = (code: ReferenceCode): Partial<TaxCodeAttributes> =>
+  Option.getOrElse(decodeAttributes(code.attributes), () => ({}));
+
 const partsOf = (code: ReferenceCode | undefined): ReadonlyArray<TaxComponent> =>
   Option.match(decodeAttributes(code?.attributes), {
     onNone: () => [],

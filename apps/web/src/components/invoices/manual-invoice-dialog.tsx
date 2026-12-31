@@ -43,6 +43,7 @@ import { TaxProblemNote, useShipToTax } from "@/components/customers/tax-warning
 import { condensedTable } from "@/components/data-table/condensed";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { DepositNotIssuedNote } from "@/components/invoices/deposit-not-issued";
+import { type DocumentLine, documentTotals } from "@/components/invoices/document-totals";
 import {
   defaultAccountOf,
   IncomeAccountSelect,
@@ -50,6 +51,7 @@ import {
 } from "@/components/invoices/income-account";
 import { TaxReasons } from "@/components/invoices/invoice-tax-reasons";
 import { type LineItem, LineItemPicker } from "@/components/invoices/line-item-picker";
+import type { RebilledLine } from "@/components/invoices/rebill";
 import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
 import { PriceInput } from "@/components/price-input";
 import { CustomerPicker } from "@/components/quotes/quote-header";
@@ -252,7 +254,7 @@ const savedPrice = (units: ReadonlyArray<ReferenceCode>, line: LineValues) =>
 /** A line's goods value, priced the way the server prices it. */
 const lineGoods = (units: ReadonlyArray<ReferenceCode>, line: LineValues) => {
   const saved = savedPrice(units, line);
-  if (saved === null) return 0;
+  if (saved === null) return Number.isNaN(line.price) ? Number.NaN : 0;
   // A converted price is per 1,000, which the list has like any other unit.
   const per =
     unitOf(units, saved.priceUnitCode).perValue ?? (saved.priceUnitCode === "THO" ? 1000 : 1);
@@ -326,21 +328,42 @@ export function ManualInvoiceDialog({
   open,
   onOpenChange,
   onCreated,
+  rebills,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly onCreated: (invoiceNo: number) => void;
+  /** Starts with what a credit note credited, for the customer who should have been billed. */
+  readonly rebills?: Rebills;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="gap-0 p-0 sm:max-w-[min(77.5rem,calc(100vw-3rem))]">
-        {open && <ManualInvoiceBody onCancel={() => onOpenChange(false)} onCreated={onCreated} />}
+        {open && (
+          <ManualInvoiceBody
+            onCancel={() => onOpenChange(false)}
+            onCreated={onCreated}
+            rebills={rebills}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
 }
 
-function useManualInvoiceForm(onSubmit: (value: ManualInvoiceValues) => Promise<void>) {
+/** A credit note billed again to another customer: its lines and how the goods went. */
+export interface Rebills {
+  readonly creditNoteNo: number;
+  readonly currencyCode: string;
+  readonly haulier: string;
+  readonly noteNo: string;
+  readonly lines: ReadonlyArray<RebilledLine>;
+}
+
+function useManualInvoiceForm(
+  rebills: Rebills | undefined,
+  onSubmit: (value: ManualInvoiceValues) => Promise<void>,
+) {
   return useAppForm({
     defaultValues: {
       customerCode: "",
@@ -348,11 +371,17 @@ function useManualInvoiceForm(onSubmit: (value: ManualInvoiceValues) => Promise<
       invoiceDate: todayIso(),
       customerPo: "",
       salesOrderNo: undefined,
-      haulier: "",
-      noteNo: "",
+      haulier: rebills?.haulier ?? "",
+      noteNo: rebills?.noteNo ?? "",
       invoiceOnly: true,
       narrative: "",
-      lines: [blankLine()],
+      lines: rebills?.lines.map(
+        (line): LineValues => ({
+          ...blankLine(),
+          ...line,
+          priceSource: "typed",
+        }),
+      ) ?? [blankLine()],
     } as ManualInvoiceValues,
     onSubmit: ({ value }) => onSubmit(value),
   });
@@ -363,15 +392,17 @@ type ManualInvoiceForm = ReturnType<typeof useManualInvoiceForm>;
 function ManualInvoiceBody({
   onCancel,
   onCreated,
+  rebills,
 }: {
   readonly onCancel: () => void;
   readonly onCreated: (invoiceNo: number) => void;
+  readonly rebills: Rebills | undefined;
 }) {
   const create = useAtomSet(createManualInvoiceMutation, { mode: "promiseExit" });
   const [error, setError] = useState<string | null>(null);
   const units = AsyncResult.getOrElse(useAtomValue(priceUnitsAtom), () => []);
 
-  const form = useManualInvoiceForm(async (value) => {
+  const form = useManualInvoiceForm(rebills, async (value) => {
     setError(null);
     const problem = checkInvoice(value, units);
     if (problem) {
@@ -433,17 +464,18 @@ function ManualInvoiceBody({
   useDirtyDialog(useFormDirty(form));
   return (
     <form
+      onChange={() => setError(null)}
       onSubmit={(e) => {
         e.preventDefault();
         void form.handleSubmit();
       }}
     >
       <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>New manual invoice</DialogTitle>
+        <DialogTitle>{rebills ? "Bill another customer" : "New manual invoice"}</DialogTitle>
         <DialogDescription>
-          For anything not invoiced by a shipment, such as tooling, a one-off charge or goods sent
-          another way. Pick a part or a charge item to fill the line. It waits for accounting to
-          issue, like any other invoice.
+          {rebills
+            ? `A new invoice of what credit note ${rebills.creditNoteNo} credits. Choose the customer who should have been billed: their tax and terms apply. The credit note then names it, and it waits for accounting to issue.`
+            : "For anything not invoiced by a shipment, such as tooling, a one-off charge or goods sent another way. Pick a part or a charge item to fill the line. It waits for accounting to issue, like any other invoice."}
         </DialogDescription>
       </DialogHeader>
 
@@ -544,7 +576,17 @@ function ManualInvoiceBody({
                 Choose a customer to add lines. Their tax code and currency apply.
               </p>
             ) : (
-              <CustomerSection key={code} code={code as CustomerCode} form={form} />
+              <>
+                {rebills && (
+                  <OtherCurrencyNote
+                    key={`currency-${code}`}
+                    code={code as CustomerCode}
+                    form={form}
+                    rebills={rebills}
+                  />
+                )}
+                <CustomerSection key={code} code={code as CustomerCode} form={form} />
+              </>
             )
           }
         </form.Subscribe>
@@ -580,6 +622,31 @@ function ManualInvoiceBody({
         </form.AppForm>
       </DialogFooter>
     </form>
+  );
+}
+
+/** The lines keep the credit note's amounts, which mean something else in another currency. */
+function OtherCurrencyNote({
+  code,
+  form,
+  rebills,
+}: {
+  readonly code: CustomerCode;
+  readonly form: ManualInvoiceForm;
+  readonly rebills: Rebills;
+}) {
+  const customer = AsyncResult.getOrElse(useAtomValue(invoiceCustomerAtom(code)), () => null);
+  const { currencyCode } = useInvoiceCurrency(form, code, customer);
+  if (customer === null || currencyCode === rebills.currencyCode) return null;
+  return (
+    <div
+      data-testid="rebill-currency"
+      className="bg-warning-soft text-warning-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+    >
+      <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
+      Credit note {rebills.creditNoteNo} is in {rebills.currencyCode}, and this customer is billed
+      in {currencyCode}. The prices were not converted: check each one.
+    </div>
   );
 }
 
@@ -866,14 +933,14 @@ function LinesAndTotals({
       </form.Subscribe>
       <form.Subscribe selector={(s) => s.values.lines}>
         {(lines) => {
-          let goods = 0;
-          let tax = 0;
-          for (const line of lines) {
-            const value = lineGoods(units, line);
-            const code = line.taxCode === DEFAULT_TAX ? defaultTax : line.taxCode;
-            goods += value;
-            tax += roundMoney((value * taxRate(taxCodes, code)) / 100);
-          }
+          const billed = lines.map((line) => {
+            const taxCode = line.taxCode === DEFAULT_TAX ? defaultTax : line.taxCode;
+            return {
+              goods: lineGoods(units, line),
+              taxCode,
+              ratePct: taxRate(taxCodes, taxCode),
+            };
+          });
           return (
             <>
               <TaxReasons
@@ -886,8 +953,8 @@ function LinesAndTotals({
                 form={form}
                 code={code}
                 customer={customer}
-                goods={goods}
-                tax={tax}
+                taxCodes={taxCodes}
+                lines={billed}
                 deposits={deposits}
               />
             </>
@@ -913,6 +980,8 @@ function useDepositsLeft(orderNo: number | undefined, currencyCode: string) {
             issued: d.status !== "pending",
             goods: toCents(d.left ?? 0),
             tax: toCents(d.leftTax ?? 0),
+            taxCode: d.taxCode,
+            taxRatePct: d.taxRatePct,
           },
         ]
       : [],
@@ -934,21 +1003,33 @@ function InvoiceTotals({
   form,
   code,
   customer,
-  goods,
-  tax,
+  taxCodes,
+  lines,
   deposits,
 }: {
   readonly form: ManualInvoiceForm;
   readonly code: CustomerCode;
   readonly customer: InCurrency | null;
-  readonly goods: number;
-  readonly tax: number;
+  readonly taxCodes: ReadonlyArray<ReferenceCode>;
+  readonly lines: ReadonlyArray<DocumentLine>;
   readonly deposits: ReturnType<typeof useDepositsLeft>;
 }) {
   const currency = useInvoiceCurrency(form, code, customer);
-  const off = depositsOff(deposits, { goods: toCents(goods), tax: toCents(tax) });
-  const goodsOff = off.reduce((sum, d) => sum + d.goods, 0) / 100;
-  const taxOff = off.reduce((sum, d) => sum + d.tax, 0) / 100;
+  const { goods, tax } = documentTotals(taxCodes, lines);
+  const off = Number.isNaN(goods)
+    ? []
+    : depositsOff(deposits, { goods: toCents(goods), tax: toCents(tax) });
+  // A deposit keeps the tax of its own invoice, and the tax is on what is left to pay.
+  const net = documentTotals(taxCodes, [
+    ...lines,
+    ...off.map((d) => ({
+      goods: -d.goods / 100,
+      taxCode: d.deposit.taxCode,
+      ratePct: d.deposit.taxRatePct,
+      fixedTax: -d.tax / 100,
+    })),
+  ]);
+  const taxOff = off.reduce((sum, d) => sum + d.tax, 0);
   const waiting = off.filter((d) => !d.deposit.issued).map((d) => d.deposit.invoiceNo);
   return (
     <>
@@ -966,12 +1047,12 @@ function InvoiceTotals({
         ))}
         <div className="flex justify-between">
           <dt className="text-muted-foreground">Tax{taxOff > 0 && " less the deposit's"}</dt>
-          <dd className="tabular">{formatMoneyIn(tax - taxOff, currency)}</dd>
+          <dd className="tabular">{formatMoneyIn(net.tax, currency)}</dd>
         </div>
         <div className="flex justify-between border-t pt-1.5 font-medium">
           <dt>Total</dt>
           <dd className="tabular" data-testid="manual-invoice-total">
-            {formatMoneyIn(goods - goodsOff + tax - taxOff, currency)}
+            {formatMoneyIn(net.goods + net.tax, currency)}
             {customer && currency.currencyCode === HOME_CURRENCY && (
               <span className="text-muted-foreground ml-1 text-xs font-normal">
                 {HOME_CURRENCY}

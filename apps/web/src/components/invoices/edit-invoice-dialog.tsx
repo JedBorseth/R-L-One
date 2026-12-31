@@ -48,6 +48,7 @@ import {
 } from "@/rpc/invoices";
 import { deliveryCount, fewestBilled } from "./billed-quantity";
 import { DepositRow } from "./deposit-row";
+import { billedGoods, documentTotals, known } from "./document-totals";
 
 /**
  * A pending despatch or manual invoice can be corrected before accounting issues it: the
@@ -82,6 +83,8 @@ interface NewLine {
   incomeAccount: string;
 }
 
+/** A line one of whose boxes can't be read. */
+const UNREAD = { goods: Number.NaN, ratePct: 0 };
 const NO_TAX = "__none__";
 /** Select value for a new line that is typed, not a charge item. */
 const TYPED = "__typed__";
@@ -196,19 +199,17 @@ function EditInvoiceForm({
     const quantity = roundMoney(Number(draft.quantity));
     const repriced = price !== line.price || quantity !== line.quantity;
     const retaxed = draft.taxCode !== (line.taxCode ?? NO_TAX);
+    const ratePct = rateOf(draft.taxCode, line);
     if (!repriced && !retaxed && line.goodsValue !== null && line.taxValue !== null) {
-      return { goods: line.goodsValue, tax: line.taxValue };
+      return { goods: line.goodsValue, ratePct };
     }
     if (draft.price.trim() === "" || !Number.isFinite(price)) return null;
     if (draft.quantity.trim() === "" || !Number.isFinite(quantity)) return null;
-    const perValue = per.get(line.priceUnitCode) ?? 1;
-    const priced = line.isCharge
-      ? quantity * price
-      : (quantity === 0 ? 0 : perValue === 0 ? price : (quantity / perValue) * price) *
-        (1 + line.plussagePct / 100) *
-        (1 - line.discountPct / 100);
-    const goods = repriced || line.goodsValue === null ? roundMoney(priced) : line.goodsValue;
-    return { goods, tax: roundMoney((goods * rateOf(draft.taxCode, line)) / 100) };
+    const goods =
+      repriced || line.goodsValue === null
+        ? billedGoods(line, quantity, price, per.get(line.priceUnitCode) ?? 1)
+        : line.goodsValue;
+    return { goods, ratePct };
   };
   const newLineValue = (line: NewLine) => {
     const quantity = Number(line.quantity);
@@ -216,19 +217,21 @@ function EditInvoiceForm({
     if (line.quantity.trim() === "" || line.price.trim() === "") return null;
     if (!Number.isFinite(quantity) || !Number.isFinite(price)) return null;
     const goods = roundMoney(roundMoney(quantity) * price);
-    const rate = line.taxCode === NO_TAX ? 0 : (taxCodeRate(taxCodes, line.taxCode) ?? 0);
-    return { goods, tax: roundMoney((goods * rate) / 100) };
+    const ratePct = line.taxCode === NO_TAX ? 0 : (taxCodeRate(taxCodes, line.taxCode) ?? 0);
+    return { goods, ratePct };
   };
-  const totals = [
-    ...kept.map((line) => lineValue(line, lines[line.id]!)),
-    ...added.map(newLineValue),
-  ].reduce<{ goods: number; tax: number }>(
-    (sum, value) =>
-      value === null
-        ? sum
-        : { goods: sum.goods + value.goods, tax: roundMoney(sum.tax + value.tax) },
-    { goods: 0, tax: 0 },
-  );
+  const codeOf = (code: string) => (code === NO_TAX ? null : code);
+  const totals = documentTotals(taxCodes, [
+    ...kept.map((line) => ({
+      ...(lineValue(line, lines[line.id]!) ?? UNREAD),
+      taxCode: codeOf(lines[line.id]!.taxCode),
+      fixedTax: line.depositInvoiceNo === null ? undefined : (line.taxValue ?? 0),
+    })),
+    // One with no price yet bills nothing yet.
+    ...added
+      .filter((line) => line.price.trim() !== "" && line.quantity.trim() !== "")
+      .map((line) => ({ ...(newLineValue(line) ?? UNREAD), taxCode: codeOf(line.taxCode) })),
+  ]);
 
   const setLine = (id: number, change: Partial<LineDraft>) =>
     setLines((current) => ({ ...current, [id]: { ...current[id]!, ...change } }));
@@ -793,16 +796,16 @@ function EditInvoiceForm({
       <dl className="ml-auto grid min-w-64 gap-1 text-sm">
         <div className="flex justify-between">
           <dt className="text-muted-foreground">Goods</dt>
-          <dd className="tabular">{formatMoneyIn(totals.goods, invoice)}</dd>
+          <dd className="tabular">{formatMoneyIn(known(totals.goods), invoice)}</dd>
         </div>
         <div className="flex justify-between">
           <dt className="text-muted-foreground">Tax</dt>
-          <dd className="tabular">{formatMoneyIn(totals.tax, invoice)}</dd>
+          <dd className="tabular">{formatMoneyIn(known(totals.tax), invoice)}</dd>
         </div>
         <div className="flex justify-between font-medium">
           <dt>Total</dt>
           <dd className="tabular" data-testid="edit-invoice-total">
-            {formatMoneyIn(totals.goods + totals.tax, invoice)}
+            {formatMoneyIn(known(totals.goods + totals.tax), invoice)}
           </dd>
         </div>
       </dl>

@@ -1,4 +1,4 @@
-import type { InvoiceTax, TaxCodeAttributes } from "@rl-one/domain";
+import { type InvoiceTax, roundCents, type TaxCodeAttributes } from "@rl-one/domain";
 
 /** A tax code as the breakdown needs it. */
 export interface TaxCodeInfo {
@@ -81,11 +81,75 @@ export const lineTaxParts = (
   return taxes.map((t, i) => ({ name: t.name, value: shares[i]! / 100 }));
 };
 
+/** What one tax code charged, in cents: a share for each of its taxes. */
+interface CodeShares {
+  readonly goods: number;
+  readonly taxes: ReadonlyArray<{ readonly name: string; readonly ratePct: number }>;
+  readonly shares: Array<number>;
+}
+
+/**
+ * Moves the odd cents between the taxes of combined codes so that a tax several of them share (GST,
+ * of GST + PST and of GST + QST) comes to its rate on all it was charged on. What each code
+ * charged stays the same. Only for tax worked out on the total (`taxOnTotal`): any other leaves a
+ * different sum, and keeps its split by rate.
+ */
+const settleShared = (codes: ReadonlyArray<CodeShares>) => {
+  const keyOf = (t: { readonly name: string; readonly ratePct: number }) =>
+    `${t.name}@${t.ratePct}`;
+  const charged = new Map<string, { ratePct: number; goods: number; tax: number }>();
+  for (const code of codes) {
+    code.taxes.forEach((t, i) => {
+      const sum = charged.get(keyOf(t)) ?? { ratePct: t.ratePct, goods: 0, tax: 0 };
+      sum.goods += code.goods;
+      sum.tax += code.shares[i]!;
+      charged.set(keyOf(t), sum);
+    });
+  }
+  /** Cents each tax is over its rate; less than nothing when it is under. */
+  const over = new Map(
+    [...charged].map(([key, t]) => [key, t.tax - roundCents((t.goods * t.ratePct) / 100)]),
+  );
+  if ([...over.values()].reduce((a, b) => a + b, 0) !== 0) return;
+  const largestFirst = codes.toSorted((a, b) => b.goods - a.goods);
+  for (;;) {
+    const from = [...over].find(([, cents]) => cents > 0)?.[0];
+    if (from === undefined) return;
+    // The way to a tax that is under, from code to code: each step moves a cent within one code.
+    const cameBy = new Map<string, { from: string; code: CodeShares; out: number; in: number }>();
+    const queue = [from];
+    let under: string | undefined;
+    for (let key = queue.shift(); key !== undefined && under === undefined; key = queue.shift()) {
+      for (const code of largestFirst) {
+        const out = code.taxes.findIndex((t) => keyOf(t) === key);
+        if (out < 0 || code.shares[out]! <= 0) continue;
+        code.taxes.forEach((t, i) => {
+          const to = keyOf(t);
+          if (to === from || cameBy.has(to)) return;
+          cameBy.set(to, { from: key!, code, out, in: i });
+          queue.push(to);
+          if (over.get(to)! < 0) under ??= to;
+        });
+      }
+    }
+    if (under === undefined) return;
+    over.set(from, over.get(from)! - 1);
+    over.set(under, over.get(under)! + 1);
+    for (let at = under; at !== from; ) {
+      const step = cameBy.get(at)!;
+      step.code.shares[step.out]! -= 1;
+      step.code.shares[step.in]! += 1;
+      at = step.from;
+    }
+  }
+};
+
 /**
  * The tax summary printed on an invoice: goods and tax grouped by the tax code and rate each
  * line was charged at. A combined code (GST + PST) whose rate still matches the line's rate
  * is split into its components, each taking its share of the tax by rate; the last
- * component takes the rounding so the parts add up to the tax charged. A line whose tax is
+ * component takes the rounding so the parts add up to the tax charged, and a tax that several codes
+ * share still comes to its rate (`settleShared`). A line whose tax is
  * recorded by tax (`taxSplit`) adds to each as recorded. Groups keep the order of the lines they
  * first appear on. A credit of one tax alone leaves the others out.
  */
@@ -129,7 +193,7 @@ export const taxBreakdown = (
     }
     groups.set(key, group);
   }
-  return [...groups.values()].flatMap((g): ReadonlyArray<InvoiceTax> => {
+  const split = [...groups.values()].map((g) => {
     const info = g.taxCode === null ? undefined : codes.get(g.taxCode);
     const charged = taxesOf(g.taxCode, g.ratePct, info);
     // A tax recorded under a name the code no longer has is still shown.
@@ -140,10 +204,16 @@ export const taxBreakdown = (
         .filter((name) => !known.has(name))
         .map((name) => ({ name, ratePct: g.ratePct, registrationNo: "" })),
     ];
-    const shares = shareOut(
-      g.tax,
-      taxes.map((t) => (known.has(t.name) ? t.ratePct : 0)),
-    );
+    const shares = [
+      ...shareOut(
+        g.tax,
+        taxes.map((t) => (known.has(t.name) ? t.ratePct : 0)),
+      ),
+    ];
+    return { g, goods: g.goods, taxes, shares };
+  });
+  if (split.every(({ g }) => g.split.size === 0)) settleShared(split);
+  return split.flatMap(({ g, taxes, shares }): ReadonlyArray<InvoiceTax> => {
     const lines = taxes.map((t, i) => ({
       taxCode: g.taxCode,
       name: t.name,
