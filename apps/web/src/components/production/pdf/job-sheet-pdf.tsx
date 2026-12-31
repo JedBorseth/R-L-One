@@ -22,7 +22,13 @@ import {
   boardLiner,
   componentSource,
   docketTitle,
+  fluteText,
   glueTabOnLength,
+  isKit,
+  NO_KIT_PARTS_TEXT,
+  NO_STEPS_TEXT,
+  NOT_KNOWN_SHEETS_TEXT,
+  noBoardText,
 } from "@/components/production/docket-facts";
 import { sampleText } from "@/components/production/job-sample";
 import {
@@ -240,6 +246,7 @@ function DocketPage({
   const s = scaleOf(fit.zoom);
   const style = [sheet.styleNo, sheet.styleDescription].filter(Boolean).join(" ");
   const figures = docketFigures(sheet, docket, seeCad, inner);
+  const facts = specFacts(sheet, docket, { tooling: false, hasInner: inner !== null });
   return (
     <DocketSheet fit={fit} probe={probe}>
       <DocketHeader
@@ -266,10 +273,9 @@ function DocketPage({
         <ProductHeading
           s={s}
           name={timesSign(sheet.description || sheet.partNo)}
-          detail={[style, sheet.fluteCode && `${sheet.fluteCode} flute`]
-            .filter(Boolean)
-            .join(" · ")}
+          detail={[style, fluteText(sheet)].filter(Boolean).join(" · ")}
           board={sheet.board}
+          kit={isKit(sheet)}
         />
         <View style={{ marginTop: s(6) }}>
           <Drawings s={s} figures={figures} fit={fit} id={`wo${sheet.woNo}-outer`} />
@@ -291,26 +297,34 @@ function DocketPage({
             smaller width panel.
           </Text>
         )}
-        <FactsGrid s={s}>
-          {specFacts(sheet, docket, { tooling: false, hasInner: inner !== null }).map((fact) => (
-            <Size
-              key={fact.key}
-              s={s}
-              label={fact.label}
-              inches={fact.value}
-              mm={fact.detail}
-              wide={fact.wide}
-            />
-          ))}
-        </FactsGrid>
+        {facts.length > 0 && (
+          <FactsGrid s={s}>
+            {facts.map((fact) => (
+              <Size
+                key={fact.key}
+                s={s}
+                label={fact.label}
+                inches={fact.value}
+                mm={fact.detail}
+                wide={fact.wide}
+              />
+            ))}
+          </FactsGrid>
+        )}
       </Box>
 
       <Notes s={s} sheet={sheet} />
 
-      {sheet.kitComponents && sheet.kitComponents.length > 0 && (
+      {sheet.kitComponents && sheet.kitComponents.length > 0 ? (
         <Box s={s} title="Kit components">
           <KitComponents s={s} components={sheet.kitComponents} />
         </Box>
+      ) : (
+        isKit(sheet) && (
+          <Box s={s} title="Kit components">
+            <Text style={{ fontSize: s(15), fontWeight: 700 }}>{NO_KIT_PARTS_TEXT}</Text>
+          </Box>
+        )
       )}
 
       <Box s={s} title={docket === "labour" ? "Steps" : inner ? "Outer route" : "Machine route"}>
@@ -323,6 +337,8 @@ function DocketPage({
             <BoardBlock
               s={s}
               board={sheet.board}
+              none={noBoardText(sheet)}
+              unknown={sheet.gaps.includes("pieces")}
               issuedQty={sheet.issuedQty}
               overagePct={sheet.boardOveragePct}
               orders={sheet.boardOrders}
@@ -596,7 +612,7 @@ function DocketHeader({
         }}
       >
         <View style={{ flexDirection: "row", gap: s(24) }}>
-          <Fact s={s} label="Customer" size="xl" grow>
+          <Fact s={s} label="Customer" size="xl" grow lines={2}>
             <Text>
               {sheet.customerName ?? "Stock job"}
               {sheet.customerCode && (
@@ -607,7 +623,7 @@ function DocketHeader({
               )}
             </Text>
           </Fact>
-          <Fact s={s} label="Customer PO" size="xl">
+          <Fact s={s} label="Customer PO" size="xl" lines={2} maxWidth="45%">
             <Text>{sheet.customerPo || "—"}</Text>
           </Fact>
         </View>
@@ -654,11 +670,13 @@ function ProductHeading({
   name,
   detail,
   board,
+  kit = false,
 }: {
   readonly s: Scale;
   readonly name: string;
   readonly detail: string;
   readonly board: JobSheet["board"];
+  readonly kit?: boolean;
 }) {
   return (
     <View
@@ -669,13 +687,23 @@ function ProductHeading({
         gap: s(12),
       }}
     >
-      <Text style={{ flexShrink: 1, fontSize: s(16), lineHeight: 1.5, fontWeight: 600 }}>
+      {/* The name takes what the style leaves it, and both wrap: neither runs over the other. */}
+      <Text
+        style={{
+          flexGrow: 1,
+          flexShrink: 1,
+          flexBasis: 0,
+          fontSize: s(16),
+          lineHeight: 1.5,
+          fontWeight: 600,
+        }}
+      >
         {name}
       </Text>
-      <Text style={{ flexShrink: 0, paddingBottom: s(2) }}>
+      <Text style={{ flexShrink: 0, maxWidth: "45%", paddingBottom: s(2), textAlign: "right" }}>
         {detail}
-        {" · "}
-        <Text style={{ fontWeight: 600 }}>{linerTagText(board)}</Text>
+        {!kit && detail !== "" ? " · " : ""}
+        {!kit && <Text style={{ fontWeight: 600 }}>{linerTagText(board)}</Text>}
       </Text>
     </View>
   );
@@ -707,7 +735,7 @@ function DocketFooter({ s, sheet }: { readonly s: Scale; readonly sheet: JobShee
         fontSize: s(10),
       }}
     >
-      <Text style={{ flexShrink: 1 }}>
+      <Text style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}>
         Job {sheet.woNo} · raised {formatDate(sheet.createdAt)}
         {sheet.jobSheetPrintedAt ? ` · first printed ${formatDate(sheet.jobSheetPrintedAt)}` : ""}
         {sheet.jobSheetVoidNote ? ` · Replaces the earlier copy. ${sheet.jobSheetVoidNote}` : ""}
@@ -731,7 +759,13 @@ const SIXTEENTHS = Array.from({ length: 15 }, (_, i) => {
 function SixteenthsChart({ s }: { readonly s: Scale }) {
   return (
     <View
-      style={{ flexDirection: "row", alignItems: "center", fontSize: s(6.5), lineHeight: 1.15 }}
+      style={{
+        flexShrink: 0,
+        flexDirection: "row",
+        alignItems: "center",
+        fontSize: s(6.5),
+        lineHeight: 1.15,
+      }}
     >
       <Text style={{ paddingRight: s(4), fontWeight: 600 }}>16ths</Text>
       {SIXTEENTHS.map((x) => (
@@ -840,6 +874,8 @@ function Fact({
   size,
   mono,
   grow,
+  lines = 1,
+  maxWidth,
   children,
 }: {
   readonly s: Scale;
@@ -847,6 +883,10 @@ function Fact({
   readonly size?: "lg" | "xl";
   readonly mono?: boolean;
   readonly grow?: boolean;
+  /** Lines it may wrap to before it is cut short. */
+  readonly lines?: number;
+  /** As much of the row as it may take, so a long one leaves the rest room. */
+  readonly maxWidth?: string;
   readonly children: ReactNode;
 }) {
   const value: Style =
@@ -856,14 +896,19 @@ function Fact({
         ? { fontSize: s(20), lineHeight: 1.25, fontWeight: 700 }
         : { fontWeight: 500 };
   return (
-    <View style={grow ? { flexGrow: 1, flexShrink: 1, flexBasis: 0 } : { flexShrink: 0 }}>
+    <View
+      style={{
+        ...(grow ? { flexGrow: 1, flexShrink: 1, flexBasis: 0 } : { flexShrink: 0 }),
+        ...(maxWidth ? { maxWidth } : {}),
+      }}
+    >
       <Text style={{ fontSize: s(10.5) }}>{label}</Text>
-      {/* `truncate`: one line, cut short with an ellipsis. */}
+      {/* Cut short with an ellipsis past its lines. */}
       <Text
         style={{
           ...value,
           ...(mono ? { fontFamily: MONO } : {}),
-          maxLines: 1,
+          maxLines: lines,
           textOverflow: "ellipsis",
         }}
       >
@@ -1142,6 +1187,8 @@ function BandFact({
 function BoardBlock({
   s,
   board,
+  none = "No board on the item.",
+  unknown = false,
   issuedQty = 0,
   overagePct = 0,
   orders = [],
@@ -1149,12 +1196,18 @@ function BoardBlock({
 }: {
   readonly s: Scale;
   readonly board: JobSheet["board"];
+  /** What it says with no board on the item. */
+  readonly none?: string;
+  /** A partition with no pieces on file: its sheets can't be worked out. */
+  readonly unknown?: boolean;
   readonly issuedQty?: number;
   readonly overagePct?: number;
   readonly orders?: JobSheet["boardOrders"];
   readonly second?: JobSheet["secondComponent"];
 }) {
-  if (!board) return <Text>No board on the item.</Text>;
+  if (!board) return <Text>{none}</Text>;
+  // Sheets someone chose for the job (a board decision) are known, pieces or no pieces.
+  const notKnown = unknown && board.sheetsRequired === 0;
   const size = [board.sheetDeckle16ths, board.sheetChop16ths];
   const rows: Array<readonly [string, ReactNode]> = [
     ["Grade", `${board.grade}${board.fluteCode ? ` · ${board.fluteCode} flute` : ""}`],
@@ -1183,10 +1236,16 @@ function BoardBlock({
   ]);
   rows.push([
     board.orderSheet ? "Press sheets" : "Sheets needed",
-    <Text key="sheets">
-      {formatInteger(board.sheetsRequired)}
-      {board.numberUp > 1 && <Text style={{ fontWeight: 400 }}> ({board.numberUp} out)</Text>}
-    </Text>,
+    notKnown ? (
+      NOT_KNOWN_SHEETS_TEXT
+    ) : (
+      <Text key="sheets">
+        {formatInteger(board.sheetsRequired)}
+        {board.numberUp > 1 && !unknown && (
+          <Text style={{ fontWeight: 400 }}> ({board.numberUp} out)</Text>
+        )}
+      </Text>
+    ),
   ]);
   if (board.orderSheet) {
     rows.push([
@@ -1207,9 +1266,9 @@ function BoardBlock({
       </Text>,
     ]);
   }
-  rows.push(["MSF", msfText(board.msf)]);
+  if (!notKnown) rows.push(["MSF", msfText(board.msf)]);
   if (second) rows.push(["MSF with comp. 2", msfText(board.msf + second.msf)]);
-  if (board.source === "stock" && overagePct > 0) {
+  if (board.source === "stock" && overagePct > 0 && !notKnown) {
     rows.push([
       "To issue",
       <Text key="issue">
@@ -1304,7 +1363,7 @@ function Rows({
       {rows.map(([label, value]) => (
         <View key={label} style={{ flexDirection: "row", gap: s(12) }}>
           <Text style={{ width: s(labelWidth) }}>{label}</Text>
-          <View style={{ flexGrow: 1, flexShrink: 1, fontWeight: 500 }}>
+          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, fontWeight: 500 }}>
             {typeof value === "string" ? <Text>{value}</Text> : value}
           </View>
         </View>
@@ -1488,7 +1547,7 @@ function RouteTable({
   readonly s: Scale;
   readonly operations: JobSheet["operations"];
 }) {
-  if (operations.length === 0) return <Text>No operations on this job.</Text>;
+  if (operations.length === 0) return <Text style={{ fontWeight: 600 }}>{NO_STEPS_TEXT}</Text>;
   const cell = (style: Style, children: ReactNode, key?: string) => (
     <View key={key} style={{ justifyContent: "center", ...style }}>
       {typeof children === "string" ? <Text>{children}</Text> : children}

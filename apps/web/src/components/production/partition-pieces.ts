@@ -47,11 +47,37 @@ const equalSpaces = (size: number, n: number) => {
   return out;
 };
 
+const in16ths = (inches: number) => Math.round(inches * 16);
+
+/** The long and short pieces on the item's own list, null when it lacks either or its slots. */
+const piecesOnFile = (sheet: JobSheet): PartitionPieces | null => {
+  const long = sheet.partition?.pieces.find((p) => p.key === "long");
+  const short = sheet.partition?.pieces.find((p) => p.key === "short");
+  if (!long || !short || long.slots < 1 || short.slots < 1) return null;
+  const piece = (p: typeof long, kind: "long" | "short"): PartitionPiece => ({
+    kind,
+    count: p.perUnit,
+    length16ths: in16ths(p.lengthIn),
+    height16ths: in16ths(p.heightIn),
+    spaces16ths: equalSpaces(in16ths(p.lengthIn), p.slots + 1),
+    slotFrom: kind === "long" ? "top" : "bottom",
+  });
+  return {
+    cellsAlong: long.slots + 1,
+    cellsAcross: short.slots + 1,
+    long: piece(long, "long"),
+    short: piece(short, "short"),
+  };
+};
+
 /**
- * STAND-IN until the spec keeps both pieces: worked out from the partition's inside size
- * (L × W × H) and its cells. Null without a height or a cell count.
+ * The pieces on the item, or, for one that keeps none, worked out from the partition's inside
+ * size (L × W × H) and the cells its style or description names. Null without a height or a cell
+ * count.
  */
 export const partitionPieces = (sheet: JobSheet): PartitionPieces | null => {
+  const onFile = piecesOnFile(sheet);
+  if (onFile) return onFile;
   const cells = cellsOf(sheet);
   const L = sheet.length16ths;
   const W = sheet.width16ths;

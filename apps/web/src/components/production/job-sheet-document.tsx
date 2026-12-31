@@ -20,7 +20,13 @@ import {
   boardLiner,
   componentSource,
   docketTitle,
+  fluteText,
   glueTabOnLength,
+  isKit,
+  NO_KIT_PARTS_TEXT,
+  NO_STEPS_TEXT,
+  NOT_KNOWN_SHEETS_TEXT,
+  noBoardText,
 } from "@/components/production/docket-facts";
 import {
   type LaminatedInner,
@@ -169,11 +175,15 @@ function DocketPage({
 
       <Box>
         <div className="flex items-baseline justify-between gap-3">
-          <h2 className="text-base font-semibold">{sheet.description || sheet.partNo}</h2>
-          <span className="text-muted-foreground shrink-0">
-            {[style, sheet.fluteCode && `${sheet.fluteCode} flute`].filter(Boolean).join(" · ")}
-            {" · "}
-            <LinerTag board={sheet.board} />
+          <h2 className="min-w-0 text-base font-semibold">{sheet.description || sheet.partNo}</h2>
+          <span className="text-muted-foreground max-w-[45%] shrink-0 text-right">
+            {[style, fluteText(sheet)].filter(Boolean).join(" · ")}
+            {!isKit(sheet) && (
+              <>
+                {" · "}
+                <LinerTag board={sheet.board} />
+              </>
+            )}
           </span>
         </div>
         <div className="mt-1.5">
@@ -190,10 +200,16 @@ function DocketPage({
 
       <Notes sheet={sheet} />
 
-      {sheet.kitComponents && sheet.kitComponents.length > 0 && (
+      {sheet.kitComponents && sheet.kitComponents.length > 0 ? (
         <Box title="Kit components">
           <KitComponents components={sheet.kitComponents} />
         </Box>
+      ) : (
+        isKit(sheet) && (
+          <Box title="Kit components">
+            <p className="text-[15px] font-bold">{NO_KIT_PARTS_TEXT}</p>
+          </Box>
+        )
       )}
 
       <Box title={docket === "labour" ? "Steps" : inner ? "Outer route" : "Machine route"}>
@@ -205,6 +221,8 @@ function DocketPage({
           <Box title={inner ? "Outer board" : "Board"} grow>
             <BoardBlock
               board={sheet.board}
+              none={noBoardText(sheet)}
+              unknown={sheet.gaps.includes("pieces")}
               issuedQty={sheet.issuedQty}
               overagePct={sheet.boardOveragePct}
               orders={sheet.boardOrders}
@@ -257,10 +275,10 @@ function InnerSleevePage({
 
       <Box>
         <div className="flex items-baseline justify-between gap-3">
-          <h2 className="text-base font-semibold">
+          <h2 className="min-w-0 text-base font-semibold">
             Inner sleeve for {sheet.description || sheet.partNo}
           </h2>
-          <span className="text-muted-foreground shrink-0">
+          <span className="text-muted-foreground max-w-[45%] shrink-0 text-right">
             {["Sleeve", inner.board?.fluteCode && `${inner.board.fluteCode} flute`]
               .filter(Boolean)
               .join(" · ")}
@@ -366,7 +384,7 @@ function DocketHeader({
       </header>
 
       <section className="rounded-md border px-3 py-1.5">
-        <div className="grid grid-cols-[1fr_auto] gap-x-6">
+        <div className="grid grid-cols-[minmax(0,1fr)_fit-content(45%)] gap-x-6">
           <Fact label="Customer" size="xl">
             {sheet.customerName ?? "Stock job"}
             {sheet.customerCode && (
@@ -547,9 +565,10 @@ function Fact({
       <div className="text-muted-foreground text-[10.5px]">{label}</div>
       <div
         className={cn(
-          "truncate font-medium",
+          "font-medium",
+          // The customer and their PO wrap, so a long PO never cuts the customer's name.
+          size === "xl" ? "line-clamp-2 text-xl leading-tight font-bold" : "truncate",
           size === "lg" && "text-base font-semibold",
-          size === "xl" && "text-xl leading-tight font-bold",
           mono && "font-mono",
         )}
       >
@@ -595,6 +614,7 @@ function SpecFacts({
 }) {
   // The die and plate print in their own bands above.
   const facts = specFacts(sheet, docket, { tooling: false, hasInner: inner !== undefined });
+  if (facts.length === 0) return null;
   return (
     <dl className="mt-2 grid grid-cols-4 gap-x-4 gap-y-1.5 border-t pt-1.5">
       {facts.map((fact) => (
@@ -778,12 +798,18 @@ function Missing({ children }: { readonly children: ReactNode }) {
 
 function BoardBlock({
   board,
+  none = "No board on the item.",
+  unknown = false,
   issuedQty = 0,
   overagePct = 0,
   orders = [],
   second = null,
 }: {
   readonly board: JobSheet["board"];
+  /** What it says with no board on the item. */
+  readonly none?: string;
+  /** A partition with no pieces on file: its sheets can't be worked out. */
+  readonly unknown?: boolean;
   readonly issuedQty?: number;
   /** Stock board's overage at issue, percent; 0 for none. */
   readonly overagePct?: number;
@@ -791,7 +817,9 @@ function BoardBlock({
   /** Component 2, cut from its own sheets of the same board: counted in the MSF total. */
   readonly second?: JobSheet["secondComponent"];
 }) {
-  if (!board) return <p className="text-muted-foreground">No board on the item.</p>;
+  if (!board) return <p className="text-muted-foreground">{none}</p>;
+  // Sheets someone chose for the job (a board decision) are known, pieces or no pieces.
+  const notKnown = unknown && board.sheetsRequired === 0;
   const size = [board.sheetDeckle16ths, board.sheetChop16ths];
   return (
     <div className="flex flex-1 flex-col gap-1.5">
@@ -821,8 +849,8 @@ function BoardBlock({
           {board.sheetDeckle16ths > 0 ? sizeInches(size) : "—"}
         </Row>
         <Row label={board.orderSheet ? "Press sheets" : "Sheets needed"}>
-          {formatInteger(board.sheetsRequired)}
-          {board.numberUp > 1 && (
+          {notKnown ? NOT_KNOWN_SHEETS_TEXT : formatInteger(board.sheetsRequired)}
+          {board.numberUp > 1 && !unknown && (
             <span className="text-muted-foreground font-normal"> ({board.numberUp} out)</span>
           )}
         </Row>
@@ -845,15 +873,17 @@ function BoardBlock({
             </Row>
           </>
         )}
-        <Row label="MSF">
-          <span data-testid="job-sheet-msf">{msfText(board.msf)}</span>
-        </Row>
+        {!notKnown && (
+          <Row label="MSF">
+            <span data-testid="job-sheet-msf">{msfText(board.msf)}</span>
+          </Row>
+        )}
         {second && (
           <Row label="MSF with comp. 2">
             <span data-testid="job-sheet-msf-total">{msfText(board.msf + second.msf)}</span>
           </Row>
         )}
-        {board.source === "stock" && overagePct > 0 && (
+        {board.source === "stock" && overagePct > 0 && !notKnown && (
           <Row label="To issue">
             {/* Both components, as the issue dialog counts them. */}
             {formatInteger(
@@ -1004,7 +1034,7 @@ function KitComponents({
 
 function RouteTable({ operations }: { readonly operations: JobSheet["operations"] }) {
   if (operations.length === 0) {
-    return <p className="text-muted-foreground">No operations on this job.</p>;
+    return <p className="font-semibold">{NO_STEPS_TEXT}</p>;
   }
   return (
     <table className="w-full text-[11.5px]">

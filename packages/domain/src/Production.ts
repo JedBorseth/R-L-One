@@ -26,11 +26,11 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { BoardOveragePct } from "./Company.ts";
+import { ItemGap } from "./ItemGaps.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { JobBoard, JobBoardState } from "./JobBoard.ts";
 import { docketTypes } from "./literals.ts";
 import { OrderDateMove } from "./OrderDates.ts";
-import { ItemGap } from "./ItemGaps.ts";
 import { SpecPartition } from "./PartitionPieces.ts";
 import { BoardOnOrder, CancelLineBoardPo } from "./SalesOrder.ts";
 import { JobSample, SpecRoutePiece } from "./Spec.ts";
