@@ -14,7 +14,7 @@ import { ItemNo } from "./ItemNumber.ts";
 import { partitionCutText, partitionSheetsFor } from "./PartitionPieces.ts";
 import { ConvertQuoteInput, Quote, QuoteNo, QuoteTypeId } from "./Quote.ts";
 import { withUnrouted } from "./quoting/route-notes.ts";
-import type { SpecDesignPatch, SpecDetail } from "./Spec.ts";
+import { type SpecDesignPatch, type SpecDetail, SpecStatus } from "./Spec.ts";
 
 /**
  * "Rebuild from quote" (docs/quoting.md, "Rebuild an item from a quote"): an item made before
@@ -29,6 +29,10 @@ export class ItemRebuildStart extends Schema.Class<ItemRebuildStart>("ItemRebuil
   versionNo: PositiveInt,
   /** The quote type the item reads as, to change before starting. */
   quoteType: QuoteTypeId,
+  /** Later versions nobody has approved: they may hold corrections the one above has not. */
+  newer: Schema.Array(
+    Schema.Struct({ versionNo: PositiveInt, status: SpecStatus, reason: Schema.String }),
+  ),
   /** A rebuild already begun and not applied. */
   open: Schema.NullOr(Schema.Struct({ quoteNo: QuoteNo, reference: Schema.String })),
   /** Why it can't be rebuilt; null when it can. */
@@ -47,7 +51,7 @@ export const ApplyItemRebuildInput = Schema.Struct({
   prices: Schema.Literals(["item", "quote"]),
   /** Approve the new version, so orders use it; also needs `quotes.approve`. */
   approve: Schema.Boolean,
-  /** Move the old version's free stock to the new one (once approved); also needs `stock.edit`. */
+  /** Move the free stock (`ItemRebuildPreview.stockVersionNo`) to the new version (once approved); also needs `stock.edit`. */
   moveStock: Schema.Boolean,
   breakSeqs: fields.breakSeqs,
   supplierMaterialId: fields.supplierMaterialId,
@@ -91,7 +95,9 @@ export class ItemRebuildPreview extends Schema.Class<ItemRebuildPreview>("ItemRe
   rows: Schema.Array(ItemRebuildRow),
   /** The finished size or the blank is another one than the stock was made to. */
   sizeChanged: Schema.Boolean,
-  /** Free finished stock of the version it is rebuilt from. */
+  /** The version whose stock is asked about: the one rebuilt from, else the one orders use. */
+  stockVersionNo: PositiveInt,
+  /** Its free finished stock. */
   freeStock: Schema.Number,
   /** Open jobs nobody has started: they can be switched to the new version afterwards. */
   jobsToStart: Schema.Array(Schema.Int),
@@ -403,12 +409,16 @@ const stepsLost = (before: RebuildSide, after: RebuildSide): ReadonlyArray<ItemR
   }));
 };
 
+/** Lines that say nothing of a partition, whose pieces slot together. */
+const NOT_OF_PARTITIONS: ReadonlyArray<string> = ["Joint", "Closure", "Glue flap"];
+
 /** The item now against the version the quote would make it, line by line, in the page's order. */
 export const rebuildRows = (
   before: RebuildSide,
   after: RebuildSide,
 ): ReadonlyArray<ItemRebuildRow> => [
   ...LINES.flatMap(([group, label, says, sight]) => {
+    if (after.spec.partitionPieces !== null && NOT_OF_PARTITIONS.includes(label)) return [];
     const [was, is] = [says(before).trim(), says(after).trim()];
     if (was === "" && is === "") return [];
     const state =
@@ -443,9 +453,15 @@ export class ItemRebuildRpcs extends RpcGroup.make(
   /**
    * Starts a draft quote filled in from an item version, at its number's next version. Nothing
    * changes on the item until `applyItemRebuild`. One rebuild of an item is open at a time.
+   * `discardNewer` marks the later versions nobody approved (`ItemRebuildStart.newer`) dead.
    */
   Rpc.make("startItemRebuild", {
-    payload: { specNo: ItemNo, versionNo: PositiveInt, quoteType: QuoteTypeId },
+    payload: {
+      specNo: ItemNo,
+      versionNo: PositiveInt,
+      quoteType: QuoteTypeId,
+      discardNewer: Schema.optionalKey(Schema.Boolean),
+    },
     success: Quote,
     error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
   }),
