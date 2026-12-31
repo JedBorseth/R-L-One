@@ -2,7 +2,10 @@ import { createRequire } from "node:module";
 import { extractText, getDocumentProxy } from "unpdf";
 import { beforeAll, expect, it, vi } from "vitest";
 import { registerExtraBold } from "@/components/pdf/kit/extrabold";
-import { palletLabelsPdfFile } from "@/components/production/pdf/production-pdf-files";
+import {
+  loadTagsPdfFile,
+  palletLabelsPdfFile,
+} from "@/components/production/pdf/production-pdf-files";
 import { registerNodePdfFonts } from "../scripts/pdf/node-fonts.ts";
 import { labelPallets, labelSheet } from "../scripts/pdf/production-fixtures.ts";
 
@@ -27,5 +30,30 @@ it("prints a long size and customer ref in full, with no dash of its own", async
   const { text } = await extractText(pdf, { mergePages: true });
   expect(text).toContain("23-004418 - ZZWIDE");
   expect(text).toContain("8.3125");
+  expect(text).not.toMatch(/8\.3125\S?-/);
+});
+
+it("prints a load tag's size with no dash where the inches end", async () => {
+  // Little else on the tag, so the size prints large and fills its line.
+  const sheet = {
+    ...labelSheet,
+    woNo: null,
+    orderNo: null,
+    lineNo: null,
+    customerPo: "",
+    customerRef: "",
+    partNo: "ZZ201C",
+    description: "201C 13.625 x 11.375 x 8.3125",
+    length16ths: 218,
+    width16ths: 182,
+    depth16ths: 133,
+    bundled: false,
+    bundleQty: 0,
+    deliveryAddress: null,
+  };
+  const file = await loadTagsPdfFile([{ pallet: labelPallets[0]!, index: 1, count: 1, sheet }], {});
+  const pdf = await getDocumentProxy(new Uint8Array(await file.blob.arrayBuffer()));
+  const { text } = await extractText(pdf, { mergePages: true });
+  expect(text).toMatch(/8\.3125″\s+346/);
   expect(text).not.toMatch(/8\.3125\S?-/);
 });

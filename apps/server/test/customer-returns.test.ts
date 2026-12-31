@@ -267,6 +267,49 @@ layer(TestLive)("customer returns", (it) => {
     }),
   );
 
+  it.effect("says what a pending invoice's goods shipped as and how many came back", () =>
+    Effect.gen(function* () {
+      const returns = yield* RpcTest.makeClient(CustomerReturnRpcs);
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const d = yield* despatched;
+      const goods = Effect.map(
+        invoices.getInvoice({ invoiceNo: d.invoiceNo }),
+        (i) => i.lines.find((l) => l.despatchLineId === d.despatchLineId)!,
+      );
+      expect(yield* goods).toMatchObject({
+        quantity: 400,
+        raisedQuantity: 400,
+        returnedQuantity: 0,
+      });
+      const back = (quantity: number) =>
+        returns.recordCustomerReturn({
+          despatchNo: d.despatchNo,
+          reason: "damaged",
+          lines: [{ despatchLineId: d.despatchLineId, quantity, disposition: "restock" }],
+        });
+      const first = yield* back(40);
+      yield* back(10);
+      expect((yield* goods).returnedQuantity).toBe(50);
+
+      // Taken off the invoice, corrected twice: the line still knows what shipped.
+      const bill = (quantity: number) =>
+        Effect.flatMap(goods, (line) =>
+          invoices.updatePendingInvoice({
+            invoiceNo: d.invoiceNo,
+            lines: [{ invoiceLineId: line.id, quantity }],
+            quantityReason: "ZZ goods came back",
+          }),
+        );
+      yield* bill(350);
+      yield* bill(360);
+      expect(yield* goods).toMatchObject({ quantity: 360, raisedQuantity: 400 });
+
+      // A return settled another way is not waiting to come off the invoice.
+      yield* returns.setCustomerReturnNoCredit({ returnNo: first.returnNo, reason: "ZZ off it" });
+      expect((yield* goods).returnedQuantity).toBe(10);
+    }),
+  );
+
   it.effect("raises a credit note from the return, once the invoice is issued", () =>
     Effect.gen(function* () {
       const returns = yield* RpcTest.makeClient(CustomerReturnRpcs);

@@ -59,7 +59,12 @@ import {
   quantityCredit,
   taxCredit,
 } from "./creditValues.ts";
-import { type InvoiceLineInput, InvoiceStore, type LockedInvoice } from "./InvoiceStore.ts";
+import {
+  type InvoiceLineInput,
+  InvoiceStore,
+  type LockedInvoice,
+  RAISED_QUANTITY,
+} from "./InvoiceStore.ts";
 
 const decodeFreePallets = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, quantity: Schema.Number })),
@@ -1990,7 +1995,7 @@ export class InvoiceService extends Context.Service<
       /**
        * Correct a pending invoice or manual invoice before it is issued: header PO and notes,
        * each line's price, tax code, PO and gap above it, a charge's quantity (how many
-       * pallets), and with a reason a quantity of goods that did not all arrive. That changes
+       * pallets), and with a reason a quantity of goods that did not all arrive or came back. That changes
        * what is billed only: the BOL, the order and stock keep theirs. A changed price or quantity works the goods out
        * again as when the line was raised (price unit, plussage and discount; a charge is its
        * quantity times its price), and a changed price or tax code the tax, then the totals.
@@ -2030,10 +2035,7 @@ export class InvoiceService extends Context.Service<
                 SELECT id, line_no AS "lineNo", is_charge AS "isCharge", tax_code AS "taxCode",
                        despatch_line_id IS NOT NULL AND NOT is_charge AS shipped,
                        quantity::float8 AS quantity,
-                       coalesce((SELECT a.old_value::numeric FROM invoice_amendments a
-                                 WHERE a.invoice_line_id = invoice_lines.id
-                                   AND a.field = 'quantity'
-                                 ORDER BY a.id LIMIT 1), quantity)::float8 AS "raisedFor",
+                       ${sql.literal(RAISED_QUANTITY("invoice_lines"))}::float8 AS "raisedFor",
                        added_by_hand AS "addedByHand",
                        deposit_invoice_id IS NOT NULL AS "takesDeposit"
                 FROM invoice_lines WHERE invoice_id = ${invoice.id}

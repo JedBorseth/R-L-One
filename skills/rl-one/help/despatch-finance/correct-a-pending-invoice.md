@@ -1,6 +1,6 @@
 ---
 title: Correct a pending invoice
-summary: Change a To issue invoice's customer PO, notes, each line's price, tax code and PO, the quantity billed when some goods didn't arrive, and the gaps between its lines, or add a forgotten charge, before it is issued.
+summary: Change a To issue invoice's customer PO, notes, each line's price, tax code and PO, the quantity billed when some goods didn't arrive or came back, and the gaps between its lines, or add a forgotten charge, before it is issued.
 screens: ["/invoices/$invoiceNo", "/invoices"]
 roles: [accounts, manager, admin]
 ---
@@ -30,18 +30,23 @@ The invoice (page or side sheet) → **Edit**. Shown on an invoice or manual inv
 
 ## Bill only what arrived
 
-When a delivery was short or refused and the invoice is still **To issue**, change the invoice
-rather than crediting it later:
+When a delivery was short or refused, or goods came back, and the invoice is still **To issue**,
+change the invoice rather than crediting it later:
 
 1. Click **Edit**. If the delivery record counted what arrived, a note at the top says so: click
    **Bill what arrived** to fill in the quantities. For a load nobody took it is **Bill none of the
-   goods**.
-2. Or type the **Quantity** yourself on a line counted short, or on any goods line when nobody
-   counted. It can go down, to 0 if none arrived, never above what shipped. Goods whose delivery
-   has no problem recorded, or one already dealt with, have no box: they bill what shipped.
-3. **Why the quantity billed changed** starts with what the delivery record says. It is needed, and
-   is kept under **Amendments** with who and when.
+   goods**. When a [return](credit-a-return.md) not credited yet brought goods back, the note names
+   it: click **Take off what came back**.
+2. Or type the **Quantity** yourself:
+   - on a line counted short, or any goods line when nobody counted: down to 0;
+   - on a line some of which came back: down to what the customer kept;
+   - on a line already billed for fewer: any number up to what shipped, to correct it.
+
+   It never goes above what shipped. Other goods have no box: they bill what shipped.
+3. **Why the quantity billed changed** starts with what the delivery record or the return says. It is
+   needed, and is kept under **Amendments** with who and when.
 4. Change the **Pallets** line too if those shouldn't be billed, then **Save invoice**.
+5. For a return, open it and mark it **No credit needed…**, since the invoice no longer bills it.
 
 Only the bill changes: the BOL, the order and stock stay as they were. To send the rest, ship it on
 another BOL; the order line has to be open for that.

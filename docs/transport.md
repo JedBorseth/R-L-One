@@ -636,7 +636,8 @@ our own truck is not one: it waits on the delivery board for another trip.
 
 - **Dealt with** by a customer return on the BOL that is credited or marked as needing no credit
   (below), by a credit note on its invoice raised after the delivery, by lowering what its pending
-  invoice bills (`updatePendingInvoice`, with why), or by **Nothing more needed** on the BOL with a reason (`resolveDeliveryProblem`,
+  invoice bills (`updatePendingInvoice`, with why; it can be corrected until it is issued, up to what
+  shipped), or by **Nothing more needed** on the BOL with a reason (`resolveDeliveryProblem`,
   `delivery_problem_resolutions`), which can be opened again. Voiding the credit note or
   cancelling the return opens it again too, and so does correcting the outcome or the quantities
   after someone closed it.

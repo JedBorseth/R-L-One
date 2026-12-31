@@ -141,6 +141,88 @@ test("records a return on a BOL, restocks it, reopens the line and credits it", 
   );
 });
 
+test("takes what came back off an invoice not issued yet, and puts it back", async ({
+  page,
+  request,
+}) => {
+  // Shipped off a pallet added by hand, with no delivery problem recorded.
+  const job = await newJob(request);
+  const tax = await newTaxCode(request, 0);
+  await rpc(request, "updateCustomer", { code: job.code, taxCode: tax.code });
+  const order = await rpc<{ lines: ReadonlyArray<{ id: number; partId: number }> }>(
+    request,
+    "getSalesOrder",
+    { orderNo: job.orderNo },
+  );
+  const [line] = order.lines;
+  await rpc(request, "adjustStock", {
+    partId: line!.partId,
+    quantityDelta: 1000,
+    reasonText: "ZZ e2e stock",
+  });
+  const { despatchNo, invoiceNo, lines } = await rpc<{
+    despatchNo: number;
+    invoiceNo: number;
+    lines: ReadonlyArray<{ id: number; pallets: ReadonlyArray<{ palletId: number }> }>;
+  }>(request, "createDespatch", {
+    customerCode: job.code,
+    lines: [{ salesOrderLineId: line!.id, quantity: 600 }],
+  });
+  const { returnNo } = await rpc<{ returnNo: number }>(request, "recordCustomerReturn", {
+    despatchNo,
+    reason: "damaged",
+    lines: [{ despatchLineId: lines[0]!.id, quantity: 100, disposition: "restock" }],
+  });
+
+  // No job booked the pallet in, so its new load tag is the pallet's own, not one of the job's.
+  await page.goto(`/despatches/${despatchNo}`);
+  await expect(page.getByRole("link", { name: "Print its new load tag" })).toHaveAttribute(
+    "href",
+    new RegExp(`^/stock/load-tags\\?pallets=\\D*${lines[0]!.pallets[0]!.palletId}\\D*$`),
+    { timeout: 30_000 },
+  );
+
+  // Down to what the customer kept, no further.
+  await page.goto(`/invoices/${invoiceNo}`);
+  const edit = page.getByRole("dialog", { name: `Edit invoice ${invoiceNo}` });
+  const quantity = edit.getByLabel("Quantity, line 1");
+  const save = edit.getByRole("button", { name: "Save invoice" });
+  await page.getByRole("button", { name: "Edit", exact: true }).click({ timeout: 30_000 });
+  await expect(edit).toContainText(`Goods came back on return ${returnNo}`);
+  await quantity.fill("400");
+  await save.click();
+  await expect(edit.getByRole("alert")).toContainText("no fewer than 500");
+  await edit.getByRole("button", { name: "Take off what came back" }).click();
+  await expect(quantity).toHaveValue("500");
+  await expect(edit.getByLabel("Why the quantity billed changed")).toHaveValue(
+    `Goods came back on return ${returnNo}`,
+  );
+  await save.click();
+  await expect(edit).toBeHidden();
+  const billed = async () =>
+    (
+      await rpc<{ lines: ReadonlyArray<{ quantity: number }> }>(request, "getInvoice", {
+        invoiceNo,
+      })
+    ).lines[0]!.quantity;
+  expect(await billed()).toBe(500);
+
+  // Lowered by mistake: put back up to what shipped, with why.
+  await page.reload();
+  await page.getByRole("button", { name: "Edit", exact: true }).click({ timeout: 30_000 });
+  await expect(quantity).toHaveValue("500");
+  await quantity.fill("601");
+  await save.click();
+  await expect(edit.getByRole("alert")).toContainText("no more than the 600 that shipped");
+  await quantity.fill("600");
+  await save.click();
+  await expect(edit.getByRole("alert")).toContainText("Say why");
+  await edit.getByLabel("Why the quantity billed changed").fill("ZZ the customer kept them");
+  await save.click();
+  await expect(edit).toBeHidden();
+  expect(await billed()).toBe(600);
+});
+
 test("scraps returned goods, and cancels the return recorded by mistake", async ({
   page,
   request,

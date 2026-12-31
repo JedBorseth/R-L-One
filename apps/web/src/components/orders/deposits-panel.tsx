@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { OrderDeposit, OrderDeposits, SalesOrder } from "@rl-one/domain";
+import { roundMoney, toCents } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon, Loader2Icon, PlusIcon } from "lucide-react";
@@ -39,8 +40,6 @@ import {
   orderDepositsAtom,
 } from "@/rpc/invoices";
 import { salesOrdersKey } from "@/rpc/orders";
-
-const cents = (value: number) => Math.round(value * 100);
 
 /**
  * The order's deposits: what each billed, what its invoices have taken off so far, and what is
@@ -186,14 +185,14 @@ function NewDeposit({
   const typed = value.trim() === "" ? Number.NaN : Number(value);
   const orderValue = deposits.orderValue ?? 0;
   const most = deposits.mostDeposit ?? 0;
-  const amount = by === "amount" ? cents(typed) / 100 : Math.round(orderValue * typed) / 100;
+  const amount = by === "amount" ? toCents(typed) / 100 : roundMoney((orderValue * typed) / 100);
 
   const save = async () => {
     if (!(typed > 0) || (by === "percent" && typed > 100)) {
       setError(by === "percent" ? "Enter a percentage from 0 to 100." : "Enter an amount above 0.");
       return;
     }
-    if (cents(amount) > cents(most)) {
+    if (toCents(amount) > toCents(most)) {
       setError(`The order has ${inCurrency(most)} left to bill a deposit on.`);
       return;
     }

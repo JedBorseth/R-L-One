@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { InvoiceDetail, InvoiceLine } from "@rl-one/domain";
-import { invoiceDeliveryWarning, roundLinePrice } from "@rl-one/domain";
+import { invoiceDeliveryWarning, roundLinePrice, roundMoney } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon, Loader2Icon, PlusIcon, XIcon } from "lucide-react";
@@ -44,14 +44,16 @@ import {
   invoiceTaxCodesAtom,
   updatePendingInvoiceMutation,
 } from "@/rpc/invoices";
+import { deliveryCount, fewestBilled, keptOf } from "./billed-quantity";
 import { DepositRow } from "./deposit-row";
 
 /**
  * A pending despatch or manual invoice can be corrected before accounting issues it: the
  * customer's PO and notes, each line's price, tax code and PO, a charge's quantity (how many
- * pallets), how many of a BOL's goods are billed when fewer arrived, and the blank gap printed above a line (layout only, it changes no value). A charge
- * that was forgotten can be added, and one added here taken off again. An issued invoice is
- * amended (`amend-invoice-dialog.tsx`) or credited, and a credit note is voided and raised again.
+ * pallets), how many of a BOL's goods are billed when fewer arrived or some came back, and the
+ * blank gap printed above a line (layout only, it changes no value). A charge that was forgotten
+ * can be added, and one added here taken off again. An issued invoice is amended
+ * (`amend-invoice-dialog.tsx`) or credited, and a credit note is voided and raised again.
  */
 export const canEditInvoice = (invoice: InvoiceDetail) =>
   invoice.type !== "credit_note" && invoice.status === "pending";
@@ -81,7 +83,6 @@ interface NewLine {
 const NO_TAX = "__none__";
 /** Select value for a new line that is typed, not a charge item. */
 const TYPED = "__typed__";
-const round2 = (value: number) => Math.round(value * 100) / 100;
 
 export function EditInvoiceDialog({
   invoice,
@@ -98,11 +99,10 @@ export function EditInvoiceDialog({
         <DialogHeader>
           <DialogTitle>Edit invoice {invoice.invoiceNo}</DialogTitle>
           <DialogDescription>
-            Not issued yet, so it can still be corrected. When its delivery record says fewer
-            arrived than were shipped, lower the quantity and say why. Goods, tax and the total are
-            worked out again when you save. Add a charge that was forgotten with Add charge. Once
-            issued it is amended with a reason until it is posted, and after that corrected by a
-            credit note.
+            Not issued yet, so it can still be corrected. When fewer arrived than were shipped, or
+            some came back, lower the quantity and say why. Goods, tax and the total are worked out
+            again when you save. Add a charge that was forgotten with Add charge. Once issued it is
+            amended with a reason until it is posted, and after that corrected by a credit note.
           </DialogDescription>
         </DialogHeader>
         {open && <EditInvoiceForm invoice={invoice} onDone={() => onOpenChange(false)} />}
@@ -142,38 +142,32 @@ function EditInvoiceForm({
     ),
   );
   const [lines, setLines] = useState(opened);
-  /** Why fewer goods are billed: what the delivery record says, to start with. */
   const recorded = invoiceDeliveryWarning(invoice) ?? "";
-  const [quantityReason, setQuantityReason] = useState(recorded);
-  const delivered = new Map(
-    (invoice.deliveryProblem?.shortLines ?? []).map((l) => [l.despatchLineId, l.delivered]),
-  );
-  /** Nobody took the load, so none of it arrived. */
-  const outcome = invoice.deliveryProblem?.outcome;
-  const noneArrived = outcome === "refused" || outcome === "not_delivered";
-  /**
-   * Goods bill what the BOL shipped, unless its delivery record says less arrived: then the lines
-   * counted at the door, or any line of the BOL when nobody counted.
-   */
-  const canBillFewer = (line: InvoiceLine) =>
-    !line.isCharge &&
-    line.despatchLineId !== null &&
-    invoice.deliveryProblem !== null &&
-    (noneArrived || delivered.size === 0 || delivered.has(line.despatchLineId));
+  const { noneArrived, arrived } = deliveryCount(invoice.deliveryProblem);
+  const fewest = (line: InvoiceLine) => fewestBilled(line, invoice.deliveryProblem);
+  const canChangeQuantity = (line: InvoiceLine) => line.isCharge || fewest(line) !== null;
   /** The lines counted short at the door, or not taken, that this invoice still bills for more. */
   const billedShort = invoice.lines.flatMap((line) => {
-    const count =
-      line.despatchLineId === null
-        ? undefined
-        : noneArrived
-          ? 0
-          : delivered.get(line.despatchLineId);
-    return canBillFewer(line) && count !== undefined && count < line.quantity
-      ? [{ line, count }]
-      : [];
+    const count = arrived(line);
+    return count !== undefined && count < line.quantity ? [{ line, count }] : [];
   });
-  const fewer = invoice.lines.some(
-    (line) => canBillFewer(line) && Number(lines[line.id]!.quantity) !== line.quantity,
+  /** The lines whose goods came back, uncredited, that it still bills as if they had not. */
+  const cameBack = invoice.lines.flatMap((line) =>
+    fewest(line) !== null &&
+    arrived(line) === undefined &&
+    line.returnedQuantity > 0 &&
+    keptOf(line) < line.quantity
+      ? [{ line, count: keptOf(line) }]
+      : [],
+  );
+  const returnNos = invoice.returnsToCredit.flatMap((r) => (r.billedAgain ? [] : [r.returnNo]));
+  const returned = `Goods came back on ${returnNos.length === 1 ? "return" : "returns"} ${returnNos.join(", ")}`;
+  /** Why the quantity of goods billed changed: what the delivery or return says, to start with. */
+  const [quantityReason, setQuantityReason] = useState(
+    recorded !== "" ? recorded : cameBack.length > 0 ? returned : "",
+  );
+  const requantified = invoice.lines.some(
+    (line) => fewest(line) !== null && Number(lines[line.id]!.quantity) !== line.quantity,
   );
   const charges = AsyncResult.getOrElse(useAtomValue(chargeItemsAtom), () => []);
   const [added, setAdded] = useState<ReadonlyArray<NewLine>>([]);
@@ -189,12 +183,20 @@ function EditInvoiceForm({
     return taxCodeRate(taxCodes, code) ?? 0;
   };
 
-  /** The line's goods and tax as the server will work them out. */
+  /**
+   * The line's goods and tax as the server will work them out: again when the price or quantity
+   * changed, the tax when its code did too, and otherwise as they are.
+   */
   const lineValue = (line: InvoiceLine, draft: LineDraft) => {
     // As the server prices it: a new price to 3 decimals, one left alone as it is.
     const typed = Number(draft.price);
     const price = typed === line.price ? typed : roundLinePrice(typed);
-    const quantity = Number(draft.quantity);
+    const quantity = roundMoney(Number(draft.quantity));
+    const repriced = price !== line.price || quantity !== line.quantity;
+    const retaxed = draft.taxCode !== (line.taxCode ?? NO_TAX);
+    if (!repriced && !retaxed && line.goodsValue !== null && line.taxValue !== null) {
+      return { goods: line.goodsValue, tax: line.taxValue };
+    }
     if (draft.price.trim() === "" || !Number.isFinite(price)) return null;
     if (draft.quantity.trim() === "" || !Number.isFinite(quantity)) return null;
     const perValue = per.get(line.priceUnitCode) ?? 1;
@@ -203,24 +205,26 @@ function EditInvoiceForm({
       : (quantity === 0 ? 0 : perValue === 0 ? price : (quantity / perValue) * price) *
         (1 + line.plussagePct / 100) *
         (1 - line.discountPct / 100);
-    const goods = round2(priced);
-    return { goods, tax: round2((goods * rateOf(draft.taxCode, line)) / 100) };
+    const goods = repriced || line.goodsValue === null ? roundMoney(priced) : line.goodsValue;
+    return { goods, tax: roundMoney((goods * rateOf(draft.taxCode, line)) / 100) };
   };
   const newLineValue = (line: NewLine) => {
     const quantity = Number(line.quantity);
     const price = roundLinePrice(Number(line.price));
     if (line.quantity.trim() === "" || line.price.trim() === "") return null;
     if (!Number.isFinite(quantity) || !Number.isFinite(price)) return null;
-    const goods = round2(round2(quantity) * price);
+    const goods = roundMoney(roundMoney(quantity) * price);
     const rate = line.taxCode === NO_TAX ? 0 : (taxCodeRate(taxCodes, line.taxCode) ?? 0);
-    return { goods, tax: round2((goods * rate) / 100) };
+    return { goods, tax: roundMoney((goods * rate) / 100) };
   };
   const totals = [
     ...kept.map((line) => lineValue(line, lines[line.id]!)),
     ...added.map(newLineValue),
   ].reduce<{ goods: number; tax: number }>(
     (sum, value) =>
-      value === null ? sum : { goods: sum.goods + value.goods, tax: round2(sum.tax + value.tax) },
+      value === null
+        ? sum
+        : { goods: sum.goods + value.goods, tax: roundMoney(sum.tax + value.tax) },
     { goods: 0, tax: 0 },
   );
 
@@ -259,7 +263,8 @@ function EditInvoiceForm({
     setNew(key, {
       chargeType: code,
       description: charge.description,
-      price: typeof price === "number" ? String(rate === null ? price : round2(price / rate)) : "",
+      price:
+        typeof price === "number" ? String(rate === null ? price : roundMoney(price / rate)) : "",
       taxCode: typeof taxCode === "string" ? taxCode : usualTax,
       incomeAccount: typeof incomeAccount === "string" ? incomeAccount : "",
     });
@@ -290,11 +295,24 @@ function EditInvoiceForm({
         setError(`Line ${line.lineNo} needs a quantity of 0 or more.`);
         return;
       }
+      const least = fewest(line);
+      if (least !== null && quantity !== line.quantity) {
+        if (quantity > line.raisedQuantity) {
+          setError(
+            `Line ${line.lineNo} can bill no more than the ${formatNumber(line.raisedQuantity)} that shipped.`,
+          );
+          return;
+        }
+        if (quantity < least) {
+          setError(
+            `Line ${line.lineNo} can bill no fewer than ${formatNumber(least)}: ${formatNumber(line.returnedQuantity)} of the ${formatNumber(line.raisedQuantity)} shipped came back.`,
+          );
+          return;
+        }
+      }
       const change = {
         invoiceLineId: line.id,
-        ...((line.isCharge || canBillFewer(line)) && quantity !== line.quantity
-          ? { quantity }
-          : {}),
+        ...(canChangeQuantity(line) && quantity !== line.quantity ? { quantity } : {}),
         ...(price !== line.price ? { price } : {}),
         ...(draft.taxCode !== (line.taxCode ?? NO_TAX) && draft.taxCode !== NO_TAX
           ? { taxCode: draft.taxCode }
@@ -309,7 +327,7 @@ function EditInvoiceForm({
       };
       if (Object.keys(change).length > 1) changes.push(change);
     }
-    if (fewer && quantityReason.trim() === "") {
+    if (requantified && quantityReason.trim() === "") {
       setError("Say why the quantity billed changed.");
       return;
     }
@@ -346,7 +364,7 @@ function EditInvoiceForm({
         ...(customerPo.trim() !== invoice.customerPo ? { customerPo: customerPo.trim() } : {}),
         ...(narrative.trim() !== invoice.narrative ? { narrative: narrative.trim() } : {}),
         lines: changes,
-        ...(fewer ? { quantityReason: quantityReason.trim() } : {}),
+        ...(requantified ? { quantityReason: quantityReason.trim() } : {}),
         ...(addLines.length > 0 ? { addLines } : {}),
         ...(removed.size > 0 ? { removeLineIds: [...removed] } : {}),
       },
@@ -423,6 +441,31 @@ function EditInvoiceForm({
             }}
           >
             {noneArrived ? "Bill none of the goods" : "Bill what arrived"}
+          </Button>
+        </div>
+      )}
+
+      {cameBack.length > 0 && (
+        <div className="bg-warning-soft text-warning-ink flex flex-wrap items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm">
+          <p>
+            {returned}, and this invoice still bills them:{" "}
+            {cameBack
+              .map(
+                ({ line }) =>
+                  `line ${line.lineNo}, ${formatNumber(line.returnedQuantity)} of ${formatNumber(line.raisedQuantity)}`,
+              )
+              .join("; ")}
+            .
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              for (const { line, count } of cameBack) setLine(line.id, { quantity: String(count) });
+            }}
+          >
+            Take off what came back
           </Button>
         </div>
       )}
@@ -509,8 +552,9 @@ function EditInvoiceForm({
                     />
                   </td>
                   <td className="text-muted-foreground text-right tabular">
-                    {/* Goods bill what was shipped, or fewer; a charge (the pallets) can be recounted. */}
-                    {line.isCharge || canBillFewer(line) ? (
+                    {/* Goods bill what shipped, or fewer when they did not all arrive or some came
+                        back; a charge (the pallets) can be recounted. */}
+                    {canChangeQuantity(line) ? (
                       <Input
                         aria-label={`Quantity, line ${line.lineNo}`}
                         type="number"
@@ -760,7 +804,7 @@ function EditInvoiceForm({
         </div>
       </dl>
 
-      {fewer && (
+      {requantified && (
         <div className="grid gap-2">
           <Label htmlFor="invoice-quantity-reason">Why the quantity billed changed</Label>
           <Textarea
@@ -769,7 +813,7 @@ function EditInvoiceForm({
             onChange={(e) => setQuantityReason(e.target.value)}
             rows={2}
             maxLength={500}
-            placeholder="e.g. 200 short at the door, signed for on the BOL"
+            placeholder="e.g. 200 short at the door, or billed 40 too few by mistake"
           />
           <p className="text-muted-foreground text-xs">
             Kept with the invoice, not printed. It changes what is billed only: the BOL, the order

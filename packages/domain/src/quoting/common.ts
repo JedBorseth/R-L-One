@@ -1,5 +1,6 @@
 import { type BoardSupplierPreference, boardSupplierRuleFor } from "../BoardSupplierRules.ts";
 import { inchesText } from "../Inches.ts";
+import { roundTo } from "../Money.ts";
 import type { Benefits, PriceBook, QuotingMachine, QuotingSettingsValue } from "../Quote.ts";
 import { makeBoardPricer, type PreferSupplier } from "./board.ts";
 import { machineLookup, withMachineRates } from "./machine-rates.ts";
@@ -36,16 +37,8 @@ export const numOr = (v: unknown, fallback: number): number => {
   const x = typeof v === "number" ? v : Number(String(v).replace(/[$,\s]/g, ""));
   return Number.isFinite(x) ? x : fallback;
 };
-/**
- * Rounds to `dp` decimals, a half away from zero, as Postgres rounds a `numeric`: a quote's total
- * and its order's line are worked out on either side and must match to the cent. The 15 digits
- * take out the noise of binary arithmetic first (25 × 1.005 is 25.124999999999996).
- */
-export const round = (v: number, dp: number): number => {
-  const f = 10 ** dp;
-  const n = Math.round(Number((Math.abs(v) * f).toPrecision(15))) / f;
-  return v < 0 ? 0 - n : n;
-};
+/** Rounds as Postgres does: a quote's total and its order's line must match to the cent. */
+export const round = roundTo;
 export const r2 = (v: number) => round(v, 2);
 export const r4 = (v: number) => round(v, 4);
 /** A price each: always 3 decimals. */
