@@ -72,6 +72,7 @@ export * from "./machine-rates.ts";
 export * from "./msf-bands.ts";
 export * from "./new-tooling.ts";
 export * from "./one-time.ts";
+export * from "./paid-tooling.ts";
 export * from "./pallet.ts";
 export * from "./pallet-quantity.ts";
 export * from "./pallet-type.ts";
@@ -338,7 +339,10 @@ export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
     priced(
       withMsfBands(
         withHourlyRate(kittingEngine, (col, inputs) =>
-          inputs.costs.reduce((a, c) => a + num(col.values[`x_${c.id}`]), 0),
+          [
+            ...inputs.costs.map((c) => `x_${c.id}`),
+            ...(inputs.parts ?? []).map((p) => `p_${p.id}`),
+          ].reduce((a, key) => a + num(col.values[key]), 0),
         ),
         {
           sqftPerUnit: (inputs) => num(inputs.boardSqft),

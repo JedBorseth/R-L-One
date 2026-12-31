@@ -142,14 +142,23 @@ export interface OneTimeCharge {
    * when every break does.
    */
   readonly quantities?: ReadonlyArray<number>;
+  /** The order that paid for it, on one already paid. */
+  readonly paidOnOrder?: number;
 }
 
 /**
  * What the quote says about a plate, die or tooling beside its amount. "Pending" is `toConfirm`.
- * `on_file` and `customer` are never charged; `shared` charges the amount typed, the customer's
+ * `on_file`, `paid` (with an earlier order of the item, `paid-tooling.ts`) and `customer` are never
+ * charged; `shared` charges the amount typed, the customer's
  * share of it.
  */
-export type ToolingStatus = "estimated" | "on_file" | "customer" | "shared" | "one_time";
+export type ToolingStatus =
+  | "estimated"
+  | "on_file"
+  | "paid"
+  | "customer"
+  | "shared"
+  | "one_time";
 
 /** A cheaper or different way to make it, priced per column (pads: stock vs custom sheet). */
 export interface Alternative {
@@ -496,6 +505,11 @@ export interface BaseInputs {
    * once. Left out when there are none, so an older quote reads back as it was saved.
    */
   readonly oneTimeCharges?: ReadonlyArray<OneTimeInput>;
+  /**
+   * The item's first order, which paid for the tooling whose status is "paid"
+   * (`paid-tooling.ts`). Set when an ordered item is requoted or copied; left out on any other.
+   */
+  readonly toolingPaidOn?: number;
   /**
    * Pieces per pallet typed on a quote type that works out no pallet of its own
    * (`pallet-quantity.ts`). Left out when none is typed.

@@ -659,6 +659,23 @@ export const unpricedBoardMessage = (
 };
 
 /**
+ * Why the margin at those quantities can't be worked out, to finish "The margin can't be worked
+ * out: …"; null when it can. As `unpricedBoardMessage` otherwise.
+ */
+export const missingCostReason = (
+  result: unknown,
+  quantities?: ReadonlyArray<number>,
+): string | null => {
+  const wanted = quantities?.map((q) => round(q, 2));
+  const hit = unpricedColumns(result).filter(
+    (c) => wanted === undefined || wanted.includes(round(c.qty, 2)),
+  );
+  if (hit.length === 0) return null;
+  const why = [...new Set(hit.map((h) => h.why))].join("; ");
+  return `the material has no price at ${hit.map((h) => intText(h.qty)).join(", ")} (${why}), so the cost leaves it out`;
+};
+
+/**
  * The break an order of `quantity` falls in: the largest quoted quantity at or below it (an
  * order between two breaks never takes the larger's price). Undefined when the order is
  * smaller than every break: the quote has no price for it.

@@ -203,7 +203,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       copy_approved_by ai_source_file ai_converted_at ai_confidence ai_reviewed_at
       ai_reviewed_by pallet_size quote_request_id new_die_needed new_plate_needed new_plate_colours length_16ths
       width_16ths depth_16ths priced_by own_terms sent_terms min_order_qty reorder_frequency
-      lead_time_days rebuild_spec_version_id rebuild_notes
+      lead_time_days rebuild_spec_version_id rebuild_notes approved_without_cost
     `),
     price: fields("price_overrides ai_notes pallet_price usd_sell"),
     costing: fields("results"),

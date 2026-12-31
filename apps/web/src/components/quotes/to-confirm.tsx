@@ -42,7 +42,7 @@ export function ToolingStateFields({
     <div className={cn("flex flex-wrap items-center gap-x-2.5 gap-y-1", className)}>
       <select
         aria-label={`${what} status`}
-        title="Prints beside the charge on the customer's copy. On file and customer supplied are never charged."
+        title="Prints beside the charge on the customer's copy. On file, already paid and customer supplied are never charged."
         value={value.status ?? ""}
         onChange={(e) => {
           const status = TOOLING_STATUSES.find((s) => s.value === e.target.value)?.value;

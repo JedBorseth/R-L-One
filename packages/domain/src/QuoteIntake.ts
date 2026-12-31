@@ -83,16 +83,22 @@ export const cleanIntake = (intake: QuoteIntake): QuoteIntake =>
       .filter(([, v]) => v !== "" && v !== undefined),
   ) as QuoteIntake;
 
+/** Words that name a one-piece mailer rather than a tray. */
+const MAILER = /\bmailers?\b|tuck[- ]?(?:top|front)|\broll[- ]?end\b.*\btuck\b|\bpizza\b/i;
+
 /**
  * A quote type's starting inputs with the size and quantities asked for. Only fields the type's
  * own form has are filled (`L`, `W` and `D`, which a partition keeps as its height `H`), so a type
  * sized another way keeps its defaults; the size is in the quote's internal notes either way.
  * `asked` is every quantity wanted, for a request that gave more than a first and a later one.
+ * Die cut work starts as a flat blank, which has no depth: with one asked for it opens as a tray
+ * (a mailer when `words`, the request's title and details, say so) at the three sizes.
  */
 export const withIntake = <I extends BaseInputs>(
   inputs: I,
   intake: QuoteIntake,
   asked: ReadonlyArray<number> = [],
+  words = "",
 ): I => {
   const own = inputs as unknown as Readonly<Record<string, unknown>>;
   const out: Record<string, unknown> = {};
@@ -109,6 +115,9 @@ export const withIntake = <I extends BaseInputs>(
     if (typeof own[key] === "number") out[key] = value;
     else if (key === "D" && typeof own.H === "number") out.H = value;
     else if (typeof dims?.[key] === "number") sized[key] = value;
+  }
+  if (own.dcShape === "flat" && intake.depth !== undefined) {
+    out.dcShape = MAILER.test(words) ? "mailer" : "rotray";
   }
   if (Object.keys(sized).length > 0) out.dims = { ...dims, ...sized };
   const quantities = [

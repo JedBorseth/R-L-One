@@ -21,6 +21,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAccess } from "@/lib/access";
 import { cn } from "@/lib/utils";
+import { whoCan } from "@/lib/who-can";
 import { AddBoardDialog } from "./add-board-dialog";
 import { useQuotingContext } from "./use-quoting";
 
@@ -94,9 +95,12 @@ export const matchOf =
  */
 export function MissingBoard({
   board,
+  named,
   onAdded,
 }: {
   readonly board: BoardSpec;
+  /** What the quote calls the board, for whoever is asked to add it. */
+  readonly named: string | null;
   readonly onAdded: (key: string) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -132,9 +136,19 @@ export function MissingBoard({
         </>
       ) : (
         <span>
-          {canAdd
-            ? "Or add it under Setup › Board grades first."
-            : "Or ask a manager to add it to the board list first."}
+          {canAdd ? (
+            "Or add it under Setup › Board grades first."
+          ) : (
+            <>
+              To keep the quoted board, ask someone with the {whoCan("rates.edit")} role to{" "}
+              {byEct
+                ? 'open this quote, press Convert, then "Add it to the board list"'
+                : "add it under Setup › Board grades"}
+              {named === null ? "" : `: ${named}`}
+              {custom?.supplierName ? ` from ${custom.supplierName}` : ""}. Then convert it here. Until
+              then, mark the quote Won: it waits under To convert.
+            </>
+          )}
         </span>
       )}
     </div>

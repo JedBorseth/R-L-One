@@ -1,5 +1,5 @@
 import type { QuoteTooling } from "@rl-one/domain";
-import type { OneTimeCharge } from "@rl-one/domain/quoting";
+import { isFreeTooling, type OneTimeCharge, oneTimeAmountText } from "@rl-one/domain/quoting";
 import { useId } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -25,8 +25,10 @@ export function NewToolingFields({
 }) {
   const ids = { die: useId(), plates: useId(), colours: useId() };
   const chargeOf = (kind: OneTimeCharge["kind"]) => {
-    const of = charges.filter((c) => c.kind === kind);
-    if (of.length === 0) return null;
+    const all = charges.filter((c) => c.kind === kind);
+    if (all.length === 0) return null;
+    const of = all.filter((c) => !isFreeTooling(c.status));
+    if (of.length === 0) return oneTimeAmountText(all[0]!);
     if (of.some((c) => c.toConfirm)) return "charged, to be confirmed";
     return `charged ${formatMoney(of.reduce((sum, c) => sum + c.amount, 0))}`;
   };

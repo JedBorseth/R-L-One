@@ -22,6 +22,7 @@ import { raiseBookBody } from "./PriceIncreaseRepo.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
 import { QuotingSetupRepo } from "./QuotingSetupRepo.ts";
 import { RatesSchedule } from "./RatesSchedule.ts";
+import { replacedSql } from "./replaced.ts";
 
 const Break = Schema.Struct({ quantity: Schema.Number, priceEach: Schema.Number });
 
@@ -209,7 +210,7 @@ export class PriceBookImpactRepo extends Context.Service<
           FROM quotes q LEFT JOIN customers c ON c.code = q.customer_code
           WHERE (q.status = 'draft'
                  OR q.status = 'sent' AND q.quote_date + q.valid_days >= ${today}::date)
-            AND NOT EXISTS (SELECT 1 FROM quotes r WHERE r.requote_of_id = q.id)
+            AND NOT ${sql.literal(replacedSql("q"))}
             AND EXISTS (SELECT 1 FROM quote_breaks b WHERE b.quote_id = q.id AND b.unit_price > 0)
           ORDER BY q.quote_no
         `);

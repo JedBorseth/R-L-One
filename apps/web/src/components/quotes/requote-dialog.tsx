@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { quoteKeys, requoteQuoteMutation } from "@/rpc/quotes";
 import { defaultRequoteReason } from "./requote-reason";
@@ -72,7 +72,7 @@ export function RequoteDialog({
           <DialogTitle>Requote {quote.reference}</DialogTitle>
           <DialogDescription>
             Makes a new draft version to change and send. Quote {quote.reference} stays as the
-            customer got it.
+            customer got it, and can still be won or converted until the new version is sent.
           </DialogDescription>
         </DialogHeader>
         {open && (
@@ -104,6 +104,7 @@ function RequoteForm({
 }) {
   const requote = useAtomSet(requoteQuoteMutation, { mode: "promiseExit" });
   const increase = quote.priceIncreaseSince;
+  const typed = quote.breaks.filter((b) => b.priceOverride);
   const [reason, setReason] = useState<RequoteReason>(() =>
     withIncrease ? "price_increase" : defaultRequoteReason(quote),
   );
@@ -191,7 +192,13 @@ function RequoteForm({
           checked={prices === "today"}
           onSelect={() => setPrices("today")}
           title="Today's costs"
-          hint="Reprices with today's board and labour costs and rates. Figures typed on the quote, its margins and its waste stay."
+          hint={`Works every price out again from today's board and labour costs and rates.${
+            typed.length === 0
+              ? ""
+              : ` The ${typed.length === 1 ? "price" : "prices"} typed at ${typed
+                  .map((b) => formatInteger(b.quantity))
+                  .join(", ")} ${typed.length === 1 ? "is" : "are"} not kept.`
+          } The old price shows beside each new one. Costs typed on the quote, its margins and its waste stay.`}
         />
       </fieldset>
       {rates !== null && (
