@@ -145,8 +145,8 @@ export function MissingBoard({
                 ? 'open this quote, press Convert, then "Add it to the board list"'
                 : "add it under Setup › Board grades"}
               {named === null ? "" : `: ${named}`}
-              {custom?.supplierName ? ` from ${custom.supplierName}` : ""}. Then convert it here. Until
-              then, mark the quote Won: it waits under To convert.
+              {custom?.supplierName ? ` from ${custom.supplierName}` : ""}. Then convert it here.
+              Until then, mark the quote Won: it waits under To convert.
             </>
           )}
         </span>

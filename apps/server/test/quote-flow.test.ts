@@ -221,6 +221,8 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, DuePrices.live, QuoteRequestNotices.
         INSERT INTO contacts (customer_code, forename, surname)
         VALUES (${customerCode}, 'Robin', ${`Q${word}`}) RETURNING id
       `;
+      // A second one, so neither is picked for the quotes that name nobody.
+      yield* sql`INSERT INTO contacts (customer_code, surname) VALUES (${customerCode}, 'Other')`;
       const byContact = yield* client.createQuote({
         quoteType: "slotted",
         customerCode,

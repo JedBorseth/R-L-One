@@ -16,12 +16,12 @@ import {
   coloursText,
   inchesText,
   isNamelessStep,
+  oneTimeForQty,
   otherWayBreak,
   quotedPriceFor,
   readWonNote,
   roundUnitPrice,
   saysChipboardButCorrugated,
-  oneTimeForQty,
   storedOtherPrice,
   unitPriceText,
 } from "@rl-one/domain/quoting";
@@ -1311,9 +1311,8 @@ function ConvertForm({
           <legend className="px-1 text-sm font-medium">Kit components</legend>
           <p className="text-muted-foreground text-xs">
             Check the items and bought-in parts that go into one kit and how many of each, as the
-            quote has them: ordering the kit makes or takes each item and proposes the
-            bought-in parts to the buyer. Set a part's supplier and buying terms on the item
-            afterwards.
+            quote has them: ordering the kit makes or takes each item and proposes the bought-in
+            parts to the buyer. Set a part's supplier and buying terms on the item afterwards.
           </p>
           <PiecesNotMade quote={quote} onLeave={onClose} />
           <KitComponentsField

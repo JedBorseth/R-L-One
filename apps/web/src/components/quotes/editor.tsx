@@ -105,12 +105,12 @@ import {
   waitsForApprover,
 } from "./approval-bar";
 import { useQuoteApprovers } from "./approvers";
+import { AskedFor } from "./asked-for";
 import { BoardCompareOff } from "./board-picker";
 import { ChangeQuoteTypeDialog } from "./change-type-dialog";
 import { ConvertQuoteDialog } from "./convert-dialog";
-import { earlierPricesOf, requoteInHand } from "./earlier-prices";
 import { CustomerCopyFields } from "./copy-fields";
-import { AskedFor } from "./asked-for";
+import { earlierPricesOf, requoteInHand } from "./earlier-prices";
 import { ApprovalBadge, approvalBesideStatus, isExpired } from "./editor/badges";
 import {
   type Breaks,

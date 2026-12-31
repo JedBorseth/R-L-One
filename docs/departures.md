@@ -798,6 +798,12 @@ decided 2026-12-31 (owner delegated the choice); `selling-prices.test.ts`.
 again before approval ("Approve anyway"). An order line below cost says so beside its price. None of
 them refuses it: selling below cost can be meant. Only staff who see costs (`costs.view`) are told.
 
+An order line typed below its **quoted** price is asked about whatever it costs: it needs a reason,
+which stays on the order, and the people who approve quotes are told in the app. Under the quotes'
+minimum margin it waits for one of them, and the line keeps the price on file meanwhile, since a rep
+could otherwise do on the order what the quote would not let them (docs/sales.md, "A price below the
+quoted one").
+
 Why: a price of $2.25 on a $3.10 cost was saved and approved without a word. `breaksBelowCost`,
 `OrderLinePreview.belowCost`.
 
@@ -5196,6 +5202,10 @@ itself (**Auto-approve under**). A quote with any priced quantity under the **Mi
 approval whatever it is worth, so a small order can't go out under target unseen. Both numbers are
 on Setup → Quoting rates, Approval; a minimum of 0 asks for none. As before, a quote priced by an
 approver needs no approval, and one already approved stays approved.
+
+A quote with a **cost missing** (no board price, say) has no margin to compare, so it needs approval
+at any size and never reads as above the minimum. The approver sees which cost is missing in place of the margins, and
+approves only by ticking that they know the margin isn't known. The quote keeps saying so.
 
 Decided 2026-12-30 (owner delegated the choice): the margin rule applies at every size, because the
 profit improvement plan asks for approval of anything below target. Before, approvers were only

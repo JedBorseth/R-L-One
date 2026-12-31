@@ -291,7 +291,9 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, SupplierRequestNotices.layer)), { ti
           gpPct: 27,
           columns: { mode: "qty", values: [750, 3000] },
         });
-        expect(quote.copy.printed).toBe("ZZ 1 colour");
+        // Said to us, not to the customer: whoever prices it sees it beside the print they pick.
+        expect(quote.copy.printed).toBe("");
+        expect(quote.asked).toMatchObject({ print: "ZZ 1 colour" });
         expect(quote.internalNotes).toContain("Used for: ZZ jars");
       }).pipe(rolledBack),
     );

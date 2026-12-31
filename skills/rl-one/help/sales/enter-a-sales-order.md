@@ -59,7 +59,7 @@ Value, Last ordered.
 8. On the line, type the **Quantity**. The **Due date** follows **Required by** at the
    top until you type a date of its own. The price fills in (see
    [How an order line is priced](how-a-line-is-priced.md)); type over it if you agreed another
-   price. **Last ordered** shows when the customer last ordered the item and at what price (hover
+   price. One [below the quoted price](how-a-line-is-priced.md#below-the-quoted-price) asks why. **Last ordered** shows when the customer last ordered the item and at what price (hover
    for the order and any increases since); **Use $…** there puts the last price plus those
    increases on the line.
    Under the line, **Price per pallet** starts at the item's price, in the order's currency, with

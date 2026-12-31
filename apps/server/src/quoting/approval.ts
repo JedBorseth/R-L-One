@@ -1,7 +1,7 @@
 import type { ApprovalStatus, QuoteStatus, QuotingSettingsValue } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
-import { activeWith } from "../notifications/recipients.ts";
+import { activeWith, staffWhere } from "../notifications/recipients.ts";
 import { settingsFrom } from "./QuotingSetupRepo.ts";
 
 /*
@@ -48,6 +48,21 @@ export const actsAsApprover = (
   rules: ApprovalRules,
   user: { readonly email: string; readonly can: (permission: "quotes.approve") => boolean },
 ) => (isApprover(rules, user.email) || rules.anyoneMayApprove) && user.can("quotes.approve");
+
+/**
+ * Everyone who can approve a quote under `rules`: the named approvers, or everybody holding
+ * `quotes.approve` when nobody is named or none of those named can.
+ */
+export const approversUnder = (sql: SqlClient.SqlClient, rules: ApprovalRules) =>
+  staffWhere(
+    sql,
+    sql`${sql.literal(activeWith("quotes.approve"))}
+        AND ${
+          rules.anyoneMayApprove || rules.approvers.length === 0
+            ? sql`true`
+            : sql`lower(btrim(u.email)) IN ${sql.in(rules.approvers)}`
+        }`,
+  );
 
 /** Whether quotes go through approval at all: it is required, and at least one approver is named. */
 export const approvalOn = (rules: ApprovalRules) =>

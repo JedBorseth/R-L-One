@@ -1,11 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { ApprovalStatus, Quote, QuoteBreak, QuoteEvent } from "@rl-one/domain";
 import {
-  type BaseInputs,
   changeFrom,
   type EarlierPrices,
   earlierPriceAt,
   hasNoCost,
+  type QuotingContext,
   quoteEngine,
   unitPriceText,
 } from "@rl-one/domain/quoting";
@@ -56,6 +56,7 @@ import {
 } from "./price-answers";
 import { marginText, QuotePriceCautions } from "./price-cautions";
 import { marginTone } from "./price-table";
+import { useQuotingContext } from "./use-quoting";
 
 /**
  * Approval state and actions on a quote: submit with a note (author), approve / send back /
@@ -611,12 +612,12 @@ function WhyApproval({ quote }: { readonly quote: Quote }) {
     quote.costMissingWhy !== null
       ? "its margin can't be worked out"
       : autoApproveUnder <= 0
-      ? "every quote that an approver didn't price needs approval"
-      : top >= autoApproveUnder
-        ? `its largest price, ${formatMoney(top)}, isn't under the ${formatMoney(autoApproveUnder)} that goes through without approval`
-        : low
-          ? "a margin is under the minimum, whatever the quote is worth"
-          : "it was sent for approval";
+        ? "every quote that an approver didn't price needs approval"
+        : top >= autoApproveUnder
+          ? `its largest price, ${formatMoney(top)}, isn't under the ${formatMoney(autoApproveUnder)} that goes through without approval`
+          : low
+            ? "a margin is under the minimum, whatever the quote is worth"
+            : "it was sent for approval";
   return (
     <p className="text-sm">
       <span className="font-medium">Why it needs approval:</span> {why}.{" "}
@@ -790,10 +791,16 @@ const savedWarnings = (results: unknown): ReadonlyArray<string> => {
 };
 
 /** The board the quote is on, as its engine names it; null for staff who don't see the inputs. */
-const boardOf = (quote: Quote): string | null =>
-  quote.inputs === null
-    ? null
-    : quoteEngine(quote.quoteType).describe(quote.inputs as BaseInputs).boardLabel;
+const boardOf = (quote: Quote, ctx: QuotingContext): string | null => {
+  if (quote.inputs === null) return null;
+  try {
+    const engine = quoteEngine(quote.quoteType);
+    return engine.describe(engine.normalize(quote.inputs, ctx), ctx).boardLabel;
+  } catch {
+    // Inputs saved by an older version of the type: the calculator says what is wrong.
+    return null;
+  }
+};
 
 function ApproverPanel({
   quote,
@@ -816,6 +823,7 @@ function ApproverPanel({
   const [unticked, setUnticked] = useState(false);
   const commentId = useId();
   const acceptId = useId();
+  const ctx = useQuotingContext();
   const submitted = quote.approvalStatus === "submitted";
   const warnings = savedWarnings(quote.results);
 
@@ -881,8 +889,8 @@ function ApproverPanel({
           <p className="flex items-start gap-2">
             <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span>
-              <b>The margin can't be worked out:</b> {quote.costMissingWhy}. The cost and price below
-              are short of it. Price the board and save, or send it back.
+              <b>The margin can't be worked out:</b> {quote.costMissingWhy}. The cost and price
+              below are short of it. Price the board and save, or send it back.
             </span>
           </p>
           <div className="flex items-start gap-2">
@@ -905,7 +913,7 @@ function ApproverPanel({
       )}
       {seeMargins && <MarginTable quote={quote} />}
       <QuotePriceCautions quote={quote} />
-      <AskedFor asked={quote.asked} board={boardOf(quote)} />
+      <AskedFor asked={quote.asked} board={boardOf(quote, ctx)} />
       {warnings.length > 0 && (
         <div role="note" aria-label="Warnings on the quote" className="space-y-1">
           <h3 className="text-xs font-semibold">Warnings on the quote</h3>

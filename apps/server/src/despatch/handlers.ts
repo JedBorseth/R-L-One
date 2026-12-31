@@ -22,6 +22,7 @@ import { JobFactory } from "../production/JobFactory.ts";
 import { KitJobs } from "../production/KitJobs.ts";
 import { OpenOrderIncreases } from "../sales/OpenOrderIncreases.ts";
 import { OrderLineAmendments } from "../sales/OrderLineAmendments.ts";
+import { OrderPriceCuts } from "../sales/OrderPriceCuts.ts";
 import { OrderPricing } from "../sales/OrderPricing.ts";
 import {
   appointmentWithoutContacts,
@@ -353,6 +354,7 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
       DespatchHistory.layer,
       DeliveryRequirements.layer.pipe(
         Layer.provide(OrderLineAmendments.layer),
+        Layer.provide(OrderPriceCuts.layer),
         Layer.provide(OrderPricing.layer),
         Layer.provide(KitJobs.layer),
         Layer.provide(JobFactory.layer),

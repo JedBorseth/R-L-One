@@ -284,6 +284,9 @@ so each is told when it is their turn:
   who may approve quotes does.
 - **Answered.** Whoever wrote it, priced it and submitted it hear that it was approved, sent back,
   rejected or withdrawn, by whom, with the comment; or that it no longer needs approval.
+- **A price cut on an order.** The same people hear of an order line typed below its quoted price,
+  with the reason, and whether it waits for them ([sales.md](sales.md), "A price below the quoted
+  one"). Whoever typed it hears the answer. `apps/server/src/sales/OrderPriceCuts.ts`.
 - **Still waiting.** On the same morning run as the follow-ups, each approver is reminded of the
   quotes submitted before that day that still wait: one notification for them all ("3 quotes",
   opening Quotes → Needs my approval), which replaces an unread one from the day before. A run
@@ -341,6 +344,8 @@ records") tells people without anybody watching it:
   working day), its estimator, or the Quoting staff. Each due date is reminded once
   (`quote_requests.reminded_due_on`); moving the request to another day reminds again.
 - **Answered.** Whoever logged it hears that a colleague sent a quote for it, or closed it and why.
+- **Priced, approved, refused.** They also hear when a quote for it is priced and submitted, and what the
+  approver said, as if they had written it (`ApprovalNotices`). The quote is under their **Mine**.
 
 Never whoever did it, never a disabled account. The notices use the switches **Work given to
 you**, **Follow-ups and prices due** and **Customer and quote requests**. Starting a quote takes the

@@ -248,10 +248,11 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   },
   order_line_price_changes: {
     open: fields(`
-      id sales_order_line_id line_no from_part_no to_part_id status requested_at requested_by
+      id sales_order_line_id line_no from_part_no to_part_id kind status requested_at requested_by
       decided_at decided_by
     `),
-    price: fields("old_price new_price price_source price_increase_id pre_increase_price"),
+    price: fields("old_price new_price price_source price_increase_id pre_increase_price reason"),
+    margin: fields("approval_why"),
   },
   order_payments: {
     open: fields(`

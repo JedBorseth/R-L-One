@@ -14,7 +14,7 @@ import {
   type DecideOrderLinePriceChangeInput,
   dateText,
   type EnterSalesOrderInput,
-  type Forbidden,
+  Forbidden,
   InvalidState,
   IsoDate,
   type ItemChangePrice,
@@ -28,6 +28,7 @@ import {
   OrderLineItemChanged,
   OrderLineItemChangePreview,
   OrderLinePriceChange,
+  OrderLinePriceCut,
   OrderPrepayment,
   OrderWithPo,
   OutdatedOrderLine,
@@ -93,7 +94,8 @@ import { DATE_MOVE_JSON } from "./dateMoves.ts";
 import { nextDueOn } from "./deliveries.ts";
 import { cancelBoughtInLines, linkedPurchaseLines } from "./linkedPurchases.ts";
 import { OrderLineAmendments, repriceNote } from "./OrderLineAmendments.ts";
-import { type LinePricing, OrderPricing } from "./OrderPricing.ts";
+import { OrderPriceCuts } from "./OrderPriceCuts.ts";
+import { type LinePricing, OrderPricing, type PriceOnFile } from "./OrderPricing.ts";
 import { ORDER_QUOTES } from "./orderQuotes.ts";
 import { PREPAYMENT_DUE, PREPAYMENT_JSON } from "./prepayment.ts";
 import { asPieceUnit, typedLinePrice } from "./priceUnits.ts";
@@ -209,6 +211,7 @@ const decodeJsonPrepayment = Schema.decodeUnknownEffect(
 const decodeJsonCharges = decodeJsonRows(SalesOrderCharge);
 const decodeJsonAmendments = decodeJsonRows(SalesOrderLineAmendment);
 const decodeJsonPriceChanges = decodeJsonRows(OrderLinePriceChange);
+const decodeJsonPriceCuts = decodeJsonRows(OrderLinePriceCut);
 
 /**
  * The price per pallet of item version `v` on order `so`, as `palletChargeIn` works it out: the
@@ -228,9 +231,11 @@ const PRICE_CHANGES = jsonRows(
   `SELECT pc.id, pc.sales_order_line_id AS "lineId", l.line_no AS "lineNo",
           pc.from_part_no AS "fromPartNo", tp.part_no AS "toPartNo",
           l.price_unit_code AS "priceUnitCode",
+          pc.kind, pc.reason, pc.approval_why AS "approvalWhy",
           pc.old_price::float8 AS "oldPrice", pc.new_price::float8 AS "newPrice",
           l.pallet_price::float8 AS "oldPalletPrice",
-          (${PALLET_PRICE_IN("tv", "h")})::float8 AS "newPalletPrice",
+          CASE WHEN pc.kind = 'cut' THEN l.pallet_price::float8
+               ELSE (${PALLET_PRICE_IN("tv", "h")})::float8 END AS "newPalletPrice",
           pc.requested_at AS "requestedAt",
           (SELECT coalesce(nullif(u.name, ''), u.email) FROM auth_user u
            WHERE u.id = pc.requested_by) AS "requestedBy"
@@ -238,8 +243,32 @@ const PRICE_CHANGES = jsonRows(
    JOIN sales_order_lines l ON l.id = pc.sales_order_line_id
    JOIN parts tp ON tp.id = pc.to_part_id
    LEFT JOIN spec_versions tv ON tv.id = tp.spec_version_id
-   WHERE l.order_no = h.order_no AND pc.status = 'pending'`,
+   WHERE l.order_no = h.order_no AND pc.status = 'pending'
+     AND (pc.kind = 'item' OR l.status = 'open')`,
   "x.id",
+);
+
+/**
+ * The last price cut decided on each of an order's lines, for `sales_orders h`: one refused, or
+ * one whose price the line is still at.
+ */
+const PRICE_CUTS = jsonRows(
+  `SELECT DISTINCT ON (l.id) pc.id, l.id AS "lineId", l.line_no AS "lineNo",
+          pc.from_part_no AS "partNo", l.price_unit_code AS "priceUnitCode",
+          pc.old_price::float8 AS "fromPrice", pc.new_price::float8 AS price, pc.reason,
+          pc.status, pc.requested_at AS at,
+          (SELECT coalesce(nullif(u.name, ''), u.email) FROM auth_user u
+           WHERE u.id = pc.requested_by) AS by,
+          (SELECT coalesce(nullif(u.name, ''), u.email) FROM auth_user u
+           WHERE u.id = pc.decided_by) AS "decidedBy"
+   FROM order_line_price_changes pc
+   JOIN sales_order_lines l ON l.id = pc.sales_order_line_id
+   WHERE l.order_no = h.order_no AND l.status <> 'cancelled' AND pc.kind = 'cut'
+     AND (pc.status = 'rejected'
+          OR (pc.status IN ('applied', 'approved') AND l.price = pc.new_price
+              AND l.price_source = 'manual'))
+   ORDER BY l.id, pc.id DESC`,
+  'x."lineNo"',
 );
 
 /** An order's line amendments, for `sales_orders h`, newest first. */
@@ -391,6 +420,13 @@ const decodePriceChangeLocks = Schema.decodeUnknownEffect(
     Schema.Struct({
       id: Schema.Int,
       status: Schema.String,
+      kind: Schema.Literals(["item", "cut"]),
+      reason: Schema.String,
+      requestedBy: Schema.NullOr(Schema.String),
+      priceUnitCode: Schema.String,
+      currencyCode: Schema.String,
+      exchangeRate: Schema.NullOr(Schema.Number),
+      specVersionId: Schema.NullOr(Schema.Int),
       lineId: Schema.Int,
       toPartId: Schema.Int,
       toPartNo: Schema.String,
@@ -565,6 +601,8 @@ const flagsOf = (input: {
 /** A price order entry already worked out for a line (`OrderEntry`). */
 export interface ChosenPrice {
   readonly pricing: LinePricing;
+  /** The price on file it was typed over; null when nothing prices the line. */
+  readonly onFile?: PriceOnFile | null | undefined;
   /** What the minimum order value is checked at, when the line is then rolled back to it. */
   readonly finalPrice?: number | undefined;
   /**
@@ -613,12 +651,14 @@ export class SalesOrderRepo extends Context.Service<
     /**
      * `sellingRate`: the rate of a new order in US dollars when it is not today's (a quote's
      * own US$ selling divisor). `palletPrice`: what the quote said a pallet costs, in the
-     * order's currency; omitted takes the item's.
+     * order's currency; omitted takes the item's. `agreed`: the price is a quote's, so it is
+     * taken as it is, whatever the item's own prices say.
      */
     readonly createFromSpec: (
       input: CreateOrderFromSpecInput,
       sellingRate?: number,
       palletPrice?: number,
+      agreed?: boolean,
     ) => Effect.Effect<SalesOrderLineCreated, LineError, CurrentUser>;
     /**
      * `createFromSpec` without its own transaction or the order read back: one line of an
@@ -631,6 +671,7 @@ export class SalesOrderRepo extends Context.Service<
       /** The line's ship-to when not its order's; null for the account's own address. */
       lineAddressId?: number | null,
       palletPrice?: number,
+      agreed?: boolean,
     ) => Effect.Effect<
       { readonly orderNo: number; readonly lineId: number },
       LineError,
@@ -708,7 +749,7 @@ export class SalesOrderRepo extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<OutdatedOrderLine>>;
     readonly decidePriceChange: (
       input: DecideOrderLinePriceChangeInput,
-    ) => Effect.Effect<SalesOrderLine, NotFound | InvalidState, CurrentUser>;
+    ) => Effect.Effect<SalesOrderLine, NotFound | InvalidState | Forbidden, CurrentUser>;
     readonly setCharges: (
       input: SetOrderChargesInput,
     ) => Effect.Effect<ReadonlyArray<SalesOrderCharge>, NotFound | InvalidState | UnknownReference>;
@@ -731,6 +772,7 @@ export class SalesOrderRepo extends Context.Service<
       const amendments = yield* OrderLineAmendments;
       const kits = yield* KitJobs;
       const pricing = yield* OrderPricing;
+      const cuts = yield* OrderPriceCuts;
       const ledger = yield* StockLedger;
 
       // ---- reads ---------------------------------------------------------------------
@@ -777,6 +819,7 @@ export class SalesOrderRepo extends Context.Service<
                  )} AS charges,
                  ${sql.literal(AMENDMENTS)} AS amendments,
                  ${sql.literal(PRICE_CHANGES)} AS "priceChanges",
+                 ${sql.literal(PRICE_CUTS)} AS "priceCuts",
                  ${sql.literal(PENDING_INVOICES)} AS "pendingInvoiceNos",
                  ${sql.literal(
                    jsonRows(orderUndelivered("h.order_no"), 'x."despatchNo", x."salesOrderLineId"'),
@@ -795,12 +838,14 @@ export class SalesOrderRepo extends Context.Service<
         const charges = yield* decodeJsonCharges(row.charges);
         const lineAmendments = yield* decodeJsonAmendments(row.amendments);
         const priceChanges = yield* decodeJsonPriceChanges(row.priceChanges);
+        const priceCuts = yield* decodeJsonPriceCuts(row.priceCuts);
         return yield* decodeOrder({
           ...row,
           lines,
           charges,
           amendments: lineAmendments,
           priceChanges,
+          priceCuts,
           prepayment: yield* decodeJsonPrepayment(row.prepayment).pipe(Effect.orDie),
           priceHold:
             row.heldAt === null
@@ -1298,12 +1343,48 @@ export class SalesOrderRepo extends Context.Service<
        * caller's transaction. Without `chosen`, the line is priced here: a typed price, else
        * the spec's break, else the customer's bands.
        */
+      /**
+       * What a new line is saved at: the price asked for, unless it is below the one on file
+       * (`onFile`) by more than its taker may decide. Then the line starts at the price on file and
+       * `record`, once the line exists, asks an approver (`OrderPriceCuts`).
+       */
+      const settlePrice = Effect.fn("SalesOrderRepo.settlePrice")(function* (
+        line: {
+          readonly specVersionId: number;
+          readonly quantity: number;
+          readonly orderQuantity: number;
+          readonly priceUnitCode: string;
+          readonly currency: SaleCurrency;
+          readonly accept: boolean;
+        },
+        asked: LinePricing,
+        onFile: PriceOnFile | null,
+        reason: string | undefined,
+        /** What it is then rolled back to, for the minimum order value. */
+        finalPrice?: number,
+      ) {
+        const cut = yield* cuts.judge({ ...line, pricing: asked, onFile: onFile?.price ?? null });
+        const why = cut === null ? null : yield* cuts.reasonFor(reason);
+        // Held against the price asked for, so nobody approves one under it unawares.
+        const accepted = yield* pricing.checkMinimum({ ...line, price: finalPrice ?? asked.price });
+        const waits = onFile !== null && cut !== null && cut.needsApproval !== null;
+        return {
+          priced: waits ? onFile : asked,
+          belowMinimum: waits
+            ? yield* pricing.checkMinimum({ ...line, price: onFile.price })
+            : accepted,
+          record: (lineId: number) =>
+            cut === null || why === null ? Effect.void : cuts.record(lineId, cut, why),
+        };
+      });
+
       const placeLine = Effect.fn("SalesOrderRepo.placeLine")(function* (
         input: CreateOrderFromSpecInput,
         chosen?: ChosenPrice,
         sellingRate?: number,
         lineAddressId?: number | null,
         palletPrice?: number,
+        agreed = false,
       ) {
         const versions = yield* sql`
             SELECT v.id AS "specVersionId", s.item_no AS "specNo", v.version_no AS "versionNo",
@@ -1423,26 +1504,35 @@ export class SalesOrderRepo extends Context.Service<
           priceUnitCode,
           currency,
         };
-        const priced =
+        const asked =
           chosen?.pricing ??
           (typedPrice !== undefined
             ? yield* pricing.given(query, typedPrice)
             : yield* pricing.price(query));
-        if (priced === null) {
+        if (asked === null) {
           return yield* new ValidationFailed({
             message: "price required: the item has no price on file",
           });
         }
-        const price = priced.price;
-        const belowMinimum = yield* pricing.checkMinimum({
-          specVersionId: spec.specVersionId,
-          quantity: input.quantity,
-          orderQuantity,
-          price: chosen?.finalPrice ?? price,
-          priceUnitCode,
-          currency,
-          accept: input.acceptBelowMinimum ?? false,
-        });
+        const settled = yield* settlePrice(
+          {
+            specVersionId: spec.specVersionId,
+            quantity: input.quantity,
+            orderQuantity,
+            priceUnitCode,
+            currency,
+            accept: input.acceptBelowMinimum ?? false,
+          },
+          asked,
+          agreed || asked.source !== "manual"
+            ? null
+            : chosen === undefined
+              ? yield* pricing.price(query)
+              : (chosen.onFile ?? null),
+          input.priceReason,
+          chosen?.finalPrice,
+        );
+        const { priced, belowMinimum } = settled;
         const costPrice = (yield* pricing.cost(spec.specVersionId, input.quantity)) ?? 0;
 
         // The customer's price list for the part starts at the first order's price: the
@@ -1545,6 +1635,7 @@ export class SalesOrderRepo extends Context.Service<
           flags: flagsOf(input),
           useComponentStock: input.useComponentStock,
         });
+        yield* settled.record(lineId);
         return { orderNo, lineId };
       });
 
@@ -1552,13 +1643,14 @@ export class SalesOrderRepo extends Context.Service<
         input: CreateOrderFromSpecInput,
         sellingRate?: number,
         palletPrice?: number,
+        agreed?: boolean,
       ) {
         const result = yield* holdNumbers(
           sql,
           ...(input.orderNo === undefined ? (["sales_order"] as const) : []),
           "job",
         ).pipe(
-          Effect.andThen(placeLine(input, undefined, sellingRate, undefined, palletPrice)),
+          Effect.andThen(placeLine(input, undefined, sellingRate, undefined, palletPrice, agreed)),
           sql.withTransaction,
           Effect.catchTag("SqlError", Effect.die),
         );
@@ -1614,24 +1706,29 @@ export class SalesOrderRepo extends Context.Service<
             priceUnitCode: spec.priceUnitCode,
             currency: { code: order.currencyCode, rate: order.exchangeRate },
           };
-          const priced =
+          const asked =
             input.price !== undefined
               ? yield* pricing.given(query, roundLinePrice(input.price))
               : yield* pricing.price(query);
-          if (priced === null) {
+          if (asked === null) {
             return yield* new ValidationFailed({
               message: "price required: the item has no price on file",
             });
           }
-          const belowMinimum = yield* pricing.checkMinimum({
-            specVersionId: spec.specVersionId,
-            quantity: input.quantity,
-            orderQuantity,
-            price: priced.price,
-            priceUnitCode: spec.priceUnitCode,
-            currency: { code: order.currencyCode, rate: order.exchangeRate },
-            accept: input.acceptBelowMinimum ?? false,
-          });
+          const settled = yield* settlePrice(
+            {
+              specVersionId: spec.specVersionId,
+              quantity: input.quantity,
+              orderQuantity,
+              priceUnitCode: spec.priceUnitCode,
+              currency: query.currency,
+              accept: input.acceptBelowMinimum ?? false,
+            },
+            asked,
+            asked.source === "manual" ? yield* pricing.price(query) : null,
+            input.priceReason,
+          );
+          const { priced, belowMinimum } = settled;
           if (spec.status === "approved") {
             yield* sql`
               UPDATE spec_versions SET status = 'live', updated_at = now()
@@ -1643,7 +1740,7 @@ export class SalesOrderRepo extends Context.Service<
             : input.createWorksOrder
               ? "sales_and_works"
               : "sales_only";
-          return yield* insertLine({
+          const lineId = yield* insertLine({
             orderNo: order.orderNo,
             customerCode: order.customerCode,
             partId: part.id,
@@ -1663,6 +1760,8 @@ export class SalesOrderRepo extends Context.Service<
             flags: flagsOf(input),
             useComponentStock: input.useComponentStock,
           });
+          yield* settled.record(lineId);
+          return lineId;
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* created(input.orderNo, lineId);
       });
@@ -2092,6 +2191,7 @@ export class SalesOrderRepo extends Context.Service<
                 dueOn: input.dueOn,
                 priceOption: input.price === undefined ? "keep" : "set",
                 price: input.price,
+                note: input.priceReason,
                 acceptBelowMinimum: input.acceptBelowMinimum,
                 lenient: true,
               })
@@ -3025,6 +3125,10 @@ export class SalesOrderRepo extends Context.Service<
                    l.pallet_price::float8 AS "palletPrice",
                    pc.price_increase_id AS "priceIncreaseId",
                    pc.pre_increase_price::float8 AS "preIncreasePrice",
+                   pc.kind, pc.reason, pc.requested_by AS "requestedBy",
+                   l.price_unit_code AS "priceUnitCode", so.currency_code AS "currencyCode",
+                   so.exchange_rate::float8 AS "exchangeRate",
+                   tp.spec_version_id AS "specVersionId",
                    l.order_no AS "orderNo", l.line_no AS "lineNo", l.status AS "lineStatus",
                    l.part_id AS "linePartId", l.price::float8 AS price,
                    l.cost_price::float8 AS "costPrice", l.quantity::float8 AS quantity,
@@ -3047,6 +3151,11 @@ export class SalesOrderRepo extends Context.Service<
               `the price change for line ${change.lineNo} was already ${change.status}`,
             );
           }
+          const cut = change.kind === "cut";
+          // Whoever may approve a quote at that price, not everyone who may set prices.
+          if (cut && !(yield* cuts.mayDecide)) {
+            return yield* new Forbidden({ permission: "quotes.approve" });
+          }
           const by = yield* actorId;
           if (input.approve) {
             if (change.lineStatus !== "open") {
@@ -3056,10 +3165,34 @@ export class SalesOrderRepo extends Context.Service<
               return yield* refuse(`line ${change.lineNo} is no longer for ${change.toPartNo}`);
             }
             const repriced = Math.abs(change.newPrice - change.price) >= 0.00005;
+            const newPalletPrice = cut ? change.palletPrice : change.newPalletPrice;
+            // Whoever typed it accepted a line under its minimum order value.
+            const below =
+              cut && change.specVersionId !== null
+                ? yield* pricing
+                    .checkMinimum({
+                      specVersionId: change.specVersionId,
+                      quantity: change.quantity,
+                      orderQuantity:
+                        change.quantity +
+                        (yield* onOrder(change.orderNo, change.linePartId, change.lineId)),
+                      price: change.newPrice,
+                      priceUnitCode: change.priceUnitCode,
+                      currency: { code: change.currencyCode, rate: change.exchangeRate },
+                      accept: true,
+                    })
+                    .pipe(Effect.orDie)
+                : null;
             yield* sql`
               UPDATE sales_order_lines
               SET ${sql.update({
-                pallet_price: change.newPalletPrice,
+                pallet_price: newPalletPrice,
+                ...(cut
+                  ? {
+                      below_min_order_value: below?.minOrderValue ?? null,
+                      below_min_accepted_by: below?.acceptedBy ?? null,
+                    }
+                  : {}),
                 ...(repriced
                   ? {
                       price: change.newPrice,
@@ -3086,10 +3219,12 @@ export class SalesOrderRepo extends Context.Service<
                 new_due_on: change.dueOn,
                 old_price: change.price,
                 new_price: change.newPrice,
-                price_option: repriced ? "reprice" : "keep",
+                price_option: repriced ? (cut ? "set" : "reprice") : "keep",
                 old_cost_price: change.costPrice,
                 new_cost_price: change.costPrice,
-                note: `Item changed from ${change.fromPartNo} to ${change.toPartNo}: ${newPriceTaken(repriced, change.newPalletPrice !== change.palletPrice)}, approved`,
+                note: cut
+                  ? `Price below the one on file, approved. Reason: ${change.reason}`
+                  : `Item changed from ${change.fromPartNo} to ${change.toPartNo}: ${newPriceTaken(repriced, newPalletPrice !== change.palletPrice)}, approved`,
               })}
             `.pipe(Effect.orDie);
           }
@@ -3100,6 +3235,7 @@ export class SalesOrderRepo extends Context.Service<
             WHERE id = ${change.id}
           `.pipe(Effect.orDie);
           yield* sql`UPDATE sales_orders SET updated_at = now() WHERE order_no = ${change.orderNo}`;
+          if (cut) yield* cuts.answered(change, change.requestedBy, input.approve);
           return change.lineId;
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* line(lineId);

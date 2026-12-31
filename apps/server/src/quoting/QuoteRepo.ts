@@ -61,6 +61,7 @@ import {
   customStylesOf,
   forCustomer,
   intText,
+  missingCostReason,
   missingQuoteSize,
   moveCustomQuote,
   otherWayBreak,
@@ -77,7 +78,6 @@ import {
   storedOtherPrice,
   suggestedMove,
   typedPrices,
-  missingCostReason,
   unpricedBoardMessage,
   unpricedColumns,
   withQuoteRates,
@@ -139,9 +139,9 @@ import { paidToolingOf } from "./paidTooling.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
 import { QUOTE_SET_JSON } from "./QuoteSets.ts";
 import { termsToSend } from "./QuoteTerms.ts";
-import { replacedSql, wentOutSql } from "./replaced.ts";
 import { QuotingSetupRepo } from "./QuotingSetupRepo.ts";
 import { TYPE_CHANGE_LOST } from "./redact.ts";
+import { replacedSql, wentOutSql } from "./replaced.ts";
 
 // ---------------------------------------------------------------------------------------
 // Rows
@@ -1241,8 +1241,7 @@ export class QuoteRepo extends Context.Service<
       ) => {
         const topTotal = topTotalOf(breaks);
         const margin = (b: Pick<BreakRow, "quantity" | "marginPct">) =>
-          row.costMissing &&
-          (unknown === "all" || unknown.some((q) => sameQuantity(q, b.quantity)))
+          row.costMissing && (unknown === "all" || unknown.some((q) => sameQuantity(q, b.quantity)))
             ? null
             : b.marginPct;
         return {
@@ -2855,8 +2854,7 @@ export class QuoteRepo extends Context.Service<
                     ...(input.usdSell === undefined ? {} : { usdSell: input.usdSell }),
                   };
             const move = to === undefined ? null : moveOf(row, to, ctx).move;
-            const inputs =
-              move?.inputs ?? (input.inputs === undefined ? row.inputs : input.inputs);
+            const inputs = move?.inputs ?? (input.inputs === undefined ? row.inputs : input.inputs);
             // A save that touches nothing the price goes by leaves the prices as they are: costs
             // may have moved since, and a note must not reprice the quote unsaid. A new quote date
             // is today's prices, as the notice on an expired quote says.
@@ -3852,7 +3850,8 @@ export class QuoteRepo extends Context.Service<
               row.results,
               answers
                 .filter(
-                  (a) => a.approved && !row.hiddenQuantities.some((h) => sameQuantity(h, a.quantity)),
+                  (a) =>
+                    a.approved && !row.hiddenQuantities.some((h) => sameQuantity(h, a.quantity)),
                 )
                 .map((a) => a.quantity),
             );

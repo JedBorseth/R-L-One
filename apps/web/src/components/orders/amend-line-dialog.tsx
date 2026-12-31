@@ -6,6 +6,7 @@ import {
   KitComponentChange,
   type OrderLineAmendmentPreview,
   type OrderLineTrip,
+  roundLinePrice,
   type SalesOrderLine,
   tripLabel,
 } from "@rl-one/domain";
@@ -22,6 +23,7 @@ import { MinimumWarning } from "@/components/orders/minimum-warning";
 import { MoveReasonFields, NO_ANSWER } from "@/components/orders/new-date";
 import { OtherLines, repricedText } from "@/components/orders/other-lines";
 import { PastDueWarning } from "@/components/orders/po-warnings";
+import { PriceCutReason } from "@/components/orders/price-cut-reason";
 import { useCancelPurchases, usePurchaseLineChanges } from "@/components/orders/purchase-lines";
 import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
@@ -228,6 +230,14 @@ function AmendForm({
   const priceValid =
     priceOption !== "set" ||
     (priceText.trim() !== "" && Number.isFinite(typedPrice) && typedPrice >= 0);
+  // Below the quoted or approved price, and what the line is at: the server asks why too.
+  const onFile = current?.repricedPrice ?? line.price;
+  const priceCut =
+    priceOption === "set" &&
+    priceValid &&
+    onFile !== null &&
+    line.price !== null &&
+    roundLinePrice(typedPrice) < Math.min(roundLinePrice(onFile), line.price);
   const belowShipped = quantityValid && quantity < line.despatchedQty;
   const newPrice =
     priceOption === "keep"
@@ -259,6 +269,7 @@ function AmendForm({
     dueValid &&
     (!later || move.reason !== null) &&
     priceValid &&
+    (!priceCut || note.trim() !== "") &&
     !belowShipped &&
     !pending &&
     purchases.valid &&
@@ -317,6 +328,9 @@ function AmendForm({
         closesJob ? `Job ${line.worksOrderNo} was closed with it.` : null,
         !closesJob && dueChanged && current?.jobPlannedLate
           ? `Job ${line.worksOrderNo} has steps planned after the new date: production has been told to re-plan it.`
+          : null,
+        exit.value.priceChanges.some((c) => c.lineId === line.id && c.kind === "cut")
+          ? "Its new price is waiting for approval: until then the line keeps the price it had."
           : null,
         cameOff && trip ? `It was taken off ${tripLabel(trip.tripNo)}.` : null,
         otherLines.length > 0 && repriceOthers ? repricedText(otherLines) : null,
@@ -472,6 +486,14 @@ function AmendForm({
               aria-invalid={!priceValid}
               className="w-40"
             />
+            {priceCut && (
+              <PriceCutReason
+                from={unitPrice(onFile, line.priceUnitCode, line)}
+                needsApproval={undefined}
+                value={note}
+                onChange={setNote}
+              />
+            )}
           </div>
         )}
         <p className="text-muted-foreground text-xs">
@@ -506,16 +528,18 @@ function AmendForm({
         />
       )}
 
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-note`}>Reason</Label>
-        <Input
-          id={`${id}-note`}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="Optional: kept on the line's history"
-          maxLength={200}
-        />
-      </div>
+      {!priceCut && (
+        <div className="grid gap-2">
+          <Label htmlFor={`${id}-note`}>Reason</Label>
+          <Input
+            id={`${id}-note`}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Optional: kept on the line's history"
+            maxLength={200}
+          />
+        </div>
+      )}
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={pending}>

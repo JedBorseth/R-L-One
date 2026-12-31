@@ -207,7 +207,15 @@ layer(
         // Customer B orders it through order entry at a price of their own.
         const second = yield* entry.enterSalesOrder({
           customerCode: b,
-          lines: [{ specNo: item.specNo, quantity: 1000, price: 1.4, dueOn: DUE }],
+          lines: [
+            {
+              specNo: item.specNo,
+              quantity: 1000,
+              price: 1.4,
+              priceReason: "ZZ agreed",
+              dueOn: DUE,
+            },
+          ],
         });
         expect(second.customerCode).toBe(b);
         expect(second.lines.map((l) => [l.partId, l.price])).toEqual([[part.id, 1.4]]);

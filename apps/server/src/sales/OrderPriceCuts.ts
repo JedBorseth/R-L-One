@@ -48,11 +48,8 @@ export class OrderPriceCuts extends Context.Service<
   {
     /** The cut a typed price makes, for the signed-in user; null when it is none. */
     readonly judge: (typed: TypedPrice) => Effect.Effect<PriceCut | null, never, CurrentUser>;
-    /** The reason given for `cut`; refused without one. */
-    readonly reasonFor: (
-      cut: PriceCut,
-      reason: string | undefined,
-    ) => Effect.Effect<string, ValidationFailed>;
+    /** The reason given for a cut; refused without one. */
+    readonly reasonFor: (reason: string | undefined) => Effect.Effect<string, ValidationFailed>;
     /**
      * Keeps a line's cut with its reason, in the caller's transaction, and tells the people who
      * approve quotes. One that needs approval waits, in place of any other the line had waiting.
@@ -116,12 +113,13 @@ export class OrderPriceCuts extends Context.Service<
         } satisfies PriceCut;
       });
 
-      const reasonFor = (cut: PriceCut, reason: string | undefined) => {
+      const reasonFor = (reason: string | undefined) => {
         const given = reason?.trim() ?? "";
         return given === ""
           ? Effect.fail(
               new ValidationFailed({
-                message: `Say why the price is below the ${cut.from} on file: the reason is kept on the order`,
+                message:
+                  "Say why the price is below the one on file: the reason is kept on the order",
               }),
             )
           : Effect.succeed(given);
@@ -135,7 +133,7 @@ export class OrderPriceCuts extends Context.Service<
           Effect.map(([row]) => ({
             recordKind: "salesOrder" as const,
             recordKey: String(orderNo),
-            recordLabel: `Sales order ${orderNo}${row ? ` · ${row.customerName}` : ""}`,
+            recordLabel: `Order ${orderNo}${row ? ` · ${row.customerName}` : ""}`,
             path: `/orders/${orderNo}`,
             commentId: null,
           })),

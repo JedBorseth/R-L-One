@@ -55,10 +55,8 @@ const mapTools = (inputs: unknown, decide: (tool: Tool) => NewStatus): unknown =
             : visit(v, within);
     }
     let done: Json = out;
-    if ("plateCost" in out)
-      done = at(done, "plates", "plateCost", "toConfirm", "status", within);
-    if ("dieCost" in out)
-      done = at(done, "die", "dieCost", "dieToConfirm", "dieStatus", within);
+    if ("plateCost" in out) done = at(done, "plates", "plateCost", "toConfirm", "status", within);
+    if ("dieCost" in out) done = at(done, "die", "dieCost", "dieToConfirm", "dieStatus", within);
     if ("die2Cost" in out) {
       done = at(done, "die", "die2Cost", "die2ToConfirm", "die2Status", within);
     }

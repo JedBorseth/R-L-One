@@ -44,8 +44,8 @@ Beside the tabs, a pair of dates and two switches narrow any tab:
 
 - **Dated … to …**: quotes with a quote date between the two days; fill in one to leave the other
   end open. **×** clears them.
-- **Mine**: quotes you started, and old ones the import brought in that you were the first to work
-  on. **Mine** with **Sent** is what you are waiting to hear about.
+- **Mine**: quotes you started, quotes priced for a [quote request](../sales/quote-requests.md) you
+  recorded, and old ones the import brought in that you were the first to work on. **Mine** with **Sent** is what you are waiting to hear about.
 - **Expired**: drafts and sent quotes past their valid-to date. Not on **To convert**, **Won** or **Lost**.
 
 On **Lost**, chips under the tabs count lost quotes by reason; click one to see only those.

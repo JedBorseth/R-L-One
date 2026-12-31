@@ -152,13 +152,7 @@ export interface OneTimeCharge {
  * charged; `shared` charges the amount typed, the customer's
  * share of it.
  */
-export type ToolingStatus =
-  | "estimated"
-  | "on_file"
-  | "paid"
-  | "customer"
-  | "shared"
-  | "one_time";
+export type ToolingStatus = "estimated" | "on_file" | "paid" | "customer" | "shared" | "one_time";
 
 /** A cheaper or different way to make it, priced per column (pads: stock vs custom sheet). */
 export interface Alternative {

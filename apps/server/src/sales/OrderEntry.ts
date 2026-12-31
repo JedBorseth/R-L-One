@@ -54,6 +54,7 @@ import {
 import { itemHistoryOf } from "./itemHistory.ts";
 import { lastOrderOf } from "./lastOrder.ts";
 import { OrderLineAmendments } from "./OrderLineAmendments.ts";
+import { OrderPriceCuts } from "./OrderPriceCuts.ts";
 import { type LinePricing, manualPrice, OrderPricing, samePrice } from "./OrderPricing.ts";
 import { type ChosenPrice, SalesOrderRepo } from "./SalesOrderRepo.ts";
 
@@ -129,7 +130,9 @@ export class OrderEntry extends Context.Service<
   OrderEntry,
   {
     readonly items: (input: ListOrderItemsInput) => Effect.Effect<ReadonlyArray<OrderItem>>;
-    readonly preview: (input: PreviewOrderLineInput) => Effect.Effect<OrderLinePreview, NotFound>;
+    readonly preview: (
+      input: PreviewOrderLineInput,
+    ) => Effect.Effect<OrderLinePreview, NotFound, CurrentUser>;
     readonly enter: (
       input: EnterSalesOrderInput,
     ) => Effect.Effect<
@@ -153,6 +156,7 @@ export class OrderEntry extends Context.Service<
       const orders = yield* SalesOrderRepo;
       const callOffs = yield* CallOffRepo;
       const prices = yield* OrderPricing;
+      const cuts = yield* OrderPriceCuts;
       const amendments = yield* OrderLineAmendments;
       const board = yield* BoardPurchasing;
       const decisions = yield* BoardDecisions;
@@ -400,6 +404,17 @@ export class OrderEntry extends Context.Service<
         const minimum = yield* prices.minimum(spec.specVersionId, orderQuantity, currency);
         const costEach = yield* prices.cost(spec.specVersionId, input.quantity);
         const pallet = yield* palletChargeIn(sql, spec.palletPriceCad, currency);
+        const cut =
+          price === null || options.some((o) => samePrice(o.price, price))
+            ? null
+            : yield* cuts.judge({
+                specVersionId: spec.specVersionId,
+                quantity: input.quantity,
+                priceUnitCode: spec.priceUnitCode,
+                currency,
+                pricing: manualPrice(price),
+                onFile: proposed?.price ?? null,
+              });
         return new OrderLinePreview({
           specNo: input.specNo,
           versionNo: input.versionNo,
@@ -431,6 +446,7 @@ export class OrderEntry extends Context.Service<
             minimum !== null &&
             orderQuantityValue !== null &&
             orderQuantityValue < minimum.minOrderValue,
+          priceCut: cut && { from: cut.from, needsApproval: cut.needsApproval },
           belowCost:
             lineValue === null || costEach === null
               ? null
@@ -501,7 +517,11 @@ export class OrderEntry extends Context.Service<
           proposed && samePrice(proposed.price, price)
             ? proposed
             : options.find((o) => samePrice(o.price, price));
-        return { pricing: onFile ?? manualPrice(price), orderQuantity } satisfies ChosenPrice;
+        return {
+          pricing: onFile ?? manualPrice(price),
+          onFile: proposed,
+          orderQuantity,
+        } satisfies ChosenPrice;
       });
 
       /**

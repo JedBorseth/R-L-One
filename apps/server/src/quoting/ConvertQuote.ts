@@ -1992,6 +1992,8 @@ export class ConvertQuote extends Context.Service<
                 row.palletPrice === null || !isForeign(currency)
                   ? undefined
                   : amountIn(row.palletPrice, currency),
+                // Agreed on the quote, and approved there when it had to be.
+                true,
               )
               .pipe(
                 // Taken below the minimum above, so this cannot happen.

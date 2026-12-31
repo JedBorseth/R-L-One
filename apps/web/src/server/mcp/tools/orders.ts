@@ -154,7 +154,10 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "the new quantity) or set (with price). reprice also re-prices the preview's otherLines: tell the " +
       "person which and to what, and send repriceOtherLines false to keep their prices, or true to " +
       "re-price them whatever happens to this line's. While a new item's price for the line awaits " +
-      "approval, changing the price needs the right to change prices. " +
+      "approval, changing the price needs the right to change prices. A price below the one on file " +
+      "needs why in note: ask the person, never make one up. It is kept on the order and sent to the " +
+      "people who approve quotes, and under the minimum margin the line keeps its price until one of " +
+      "them approves (priceChanges on the answer): say so. " +
       "BelowMinimumOrderValue means the line is too small for its price break: send " +
       "acceptBelowMinimum true only if the person accepts that. The quantity can't go below what " +
       "is shipped or scheduled in call-offs, and one equal to the shipped quantity closes " +
@@ -253,7 +256,9 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "item with listOrderItems and price it with previewOrderLine. Then show the person every " +
       "line with its quantity, price and date, and anything that differs from the customer's PO. " +
       "One refused line refuses the whole order: say which and why, and don't get round it with " +
-      "acceptBelowMinimum, rollBackReason or a price of your own unless they say so. orderBoard, " +
+      "acceptBelowMinimum, rollBackReason or a price of your own unless they say so. When the preview " +
+      "has priceCut, the price is below the one on file: ask why and send it as priceReason, and say " +
+      "when needsApproval means the line starts at the price on file until a quote approver agrees. orderBoard, " +
       "sendForBoardDecision and buy also set off purchasing: only when asked. Then keep the PO " +
       "with createUploadLink or addFile (kind salesOrder)." +
       CONFIRM,

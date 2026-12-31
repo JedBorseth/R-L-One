@@ -55,6 +55,7 @@ import {
   setLateStep,
 } from "./dateMoves.ts";
 import { changeLinkedLines, linkedPurchaseLines, previewLines } from "./linkedPurchases.ts";
+import { OrderPriceCuts, type PriceCut } from "./OrderPriceCuts.ts";
 import { OrderPricing, type PriceOnFile, type PriceQuery, samePrice } from "./OrderPricing.ts";
 
 const LineRow = Schema.Struct({
@@ -198,7 +199,8 @@ export class OrderLineAmendments extends Context.Service<
     ) => Effect.Effect<OrderLineAmendmentPreview, NotFound | InvalidState>;
     /**
      * A new item's price for the line awaits approval (`OrderLinePriceChange`), so only someone
-     * with `prices.edit` may change its price meanwhile.
+     * with `prices.edit` may change its price meanwhile. A price cut that waits is not one: another
+     * price takes its place.
      */
     readonly priceAwaitsApproval: (lineId: number) => Effect.Effect<boolean>;
     /** Amends the line in its own transaction; returns the line's order number. */
@@ -253,6 +255,7 @@ export class OrderLineAmendments extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const jobs = yield* JobFactory;
       const prices = yield* OrderPricing;
+      const cuts = yield* OrderPriceCuts;
       const kits = yield* KitJobs;
       const ledger = yield* StockLedger;
 
@@ -624,6 +627,9 @@ export class OrderLineAmendments extends Context.Service<
         let price = line.price;
         // Where the new price came from (pricing columns of `20261220100000_effective_prices`).
         let priceColumns: Record<string, unknown> = {};
+        let cut: { readonly made: PriceCut; readonly reason: string } | null = null;
+        // A new price settles one still waiting for approval.
+        if (priceOption !== "keep") yield* cuts.withdraw(line.id);
         if (priceOption === "set") {
           if (options.price === undefined) {
             return yield* new ValidationFailed({ message: "enter the new price" });
@@ -639,6 +645,22 @@ export class OrderLineAmendments extends Context.Service<
               price_increase_id: typed.increaseId,
               pre_increase_price: typed.beforePrice,
             };
+            // Below what the item is quoted or approved at, and below what the line is at: raising
+            // a line back towards its price on file asks nothing.
+            if (price < line.price) {
+              const onFile = (yield* prices.price(priceQuery(line, quantity)))?.price ?? line.price;
+              const made = yield* cuts.judge({
+                specVersionId: line.specVersionId,
+                quantity,
+                priceUnitCode: line.priceUnitCode,
+                currency: currencyOf(line),
+                pricing: typed,
+                onFile,
+              });
+              if (made !== null) {
+                cut = { made, reason: yield* cuts.reasonFor(options.note) };
+              }
+            }
           }
         } else if (priceOption === "reprice") {
           const reprice = yield* repriceAt(line, quantity);
@@ -663,6 +685,25 @@ export class OrderLineAmendments extends Context.Service<
             rollback_reason: "",
           };
         }
+
+        // Under the minimum margin the line keeps its price until an approver agrees.
+        const waits = cut !== null && cut.made.needsApproval !== null;
+        if (waits) {
+          if (line.specVersionId !== null) {
+            yield* prices.checkMinimum({
+              specVersionId: line.specVersionId,
+              quantity,
+              orderQuantity: quantity + line.elsewhereQty,
+              price,
+              priceUnitCode: line.priceUnitCode,
+              currency: currencyOf(line),
+              accept: options.acceptBelowMinimum ?? false,
+            });
+          }
+          price = line.price;
+          priceColumns = {};
+        }
+        if (cut !== null) yield* cuts.record(line.id, cut.made, cut.reason);
 
         const quantityChanged = quantity !== line.quantity;
         const dueChanged = !sameDay(dueOn, line.dueOn);
@@ -842,7 +883,7 @@ export class OrderLineAmendments extends Context.Service<
             new_due_on: dueOn,
             old_price: line.price,
             new_price: price,
-            price_option: priceOption,
+            price_option: waits ? "keep" : priceOption,
             old_cost_price: line.costPrice,
             new_cost_price: costPrice,
             wo_no: job?.woNo ?? null,
@@ -904,7 +945,7 @@ export class OrderLineAmendments extends Context.Service<
       const priceAwaitsApproval = (lineId: number) =>
         sql`
           SELECT id FROM order_line_price_changes
-          WHERE sales_order_line_id = ${lineId} AND status = 'pending'
+          WHERE sales_order_line_id = ${lineId} AND status = 'pending' AND kind = 'item'
         `.pipe(
           Effect.flatMap(decodeIds),
           Effect.map((rows) => rows.length > 0),
