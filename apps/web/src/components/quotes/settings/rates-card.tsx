@@ -90,10 +90,7 @@ export function RatesCard({
 
   /** Saves for today, or for the day given: the waiting changes on show move with it. */
   const onSave = async (effectiveDate: string | undefined = waiting?.effectiveDate) => {
-    if (refusedBox(card.current)) {
-      toast.error("Put the marked box right first.");
-      return;
-    }
+    if (refusedBox(card.current)) return;
     setSaving(true);
     // At the defaults, save an empty table rather than a copy of the placeholders, so the
     // table keeps following the defaults and still reads as "Starting figures".
@@ -183,11 +180,9 @@ export function RatesCard({
                 variant="outline"
                 size="sm"
                 disabled={(!dirty && waiting === null) || saving}
-                onClick={() =>
-                  refusedBox(card.current)
-                    ? toast.error("Put the marked box right first.")
-                    : setDialog("date")
-                }
+                onClick={() => {
+                  if (!refusedBox(card.current)) setDialog("date");
+                }}
               >
                 <CalendarClockIcon />
                 {waiting === null ? "Save for a date…" : "Change date…"}
