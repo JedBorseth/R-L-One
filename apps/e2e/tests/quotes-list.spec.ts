@@ -450,6 +450,13 @@ test("shows when each quote was dated, between two days, and finds a size howeve
   await page.goto(`/quotes?q=${encodeURIComponent(`${tag} 14 3/4X11.375x50`)}`);
   await expect(rowOf(page, quote.reference)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("columnheader", { name: "Date" })).toBeVisible();
+  // Where there is no room for the column, the date is under the quote's number instead.
+  const underNumber = rowOf(page, quote.reference).getByTitle("Quote date");
+  await expect(underNumber).toBeHidden();
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await expect(page.getByRole("columnheader", { name: "Date" })).toBeHidden();
+  await expect(underNumber).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   await page.getByLabel("Dated to").fill("2020-01-31");
   await expect(page.getByText("No quotes match")).toBeVisible();
