@@ -1087,6 +1087,14 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       // The carrier's number often comes after it was picked up; the rest stays.
       const changed = yield* client.setDespatchDelivery({ despatchNo, proNumber: `${pro}-B` });
       expect(changed).toMatchObject({ proNumber: `${pro}-B`, freightClass: "70" });
+      // A form still open on the first number doesn't write over the new one.
+      const stale = yield* client
+        .setDespatchDelivery({ despatchNo, proNumber: `${pro}-C`, opened: { proNumber: pro } })
+        .pipe(Effect.flip);
+      expect(stale).toMatchObject({
+        _tag: "InvalidState",
+        message: expect.stringContaining("Someone else changed the PRO number"),
+      });
       for (const search of [po, `${pro}-B`]) {
         const found = yield* client.pageDespatches({ search });
         expect(found.rows.map((d) => d.despatchNo)).toEqual([despatchNo]);

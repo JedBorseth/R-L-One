@@ -10,6 +10,7 @@ test.use({ storageState: STAFF_STATE });
 
 interface SavedSpec {
   readonly specNo: string;
+  readonly description: string;
   readonly length16ths: number;
   readonly blankWidth16ths: number;
   readonly blankLength16ths: number;
@@ -61,7 +62,7 @@ async function openEdit(page: Page, specNo: string) {
   return sheet;
 }
 
-test("an item saved by a colleague since it was opened is not put back", async ({
+test("an item saved by a colleague while it is open keeps their change and mine", async ({
   page,
   request,
 }) => {
@@ -71,18 +72,19 @@ test("an item saved by a colleague since it was opened is not put back", async (
   const sheet = await openEdit(page, specNo);
   await sheet.getByLabel("Description").fill("ZZ carton, my words");
   await rpc(request, "updateSpecVersion", { specNo, length16ths: 224 });
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toContainText("yours was not saved");
-  expect((await getSpec(request, specNo)).length16ths).toBe(224);
-
-  // What was typed is still there to copy; closing asks, and then the form is the newer item.
+  // Their length comes into the form beside what was typed.
+  await expect(sheet.getByLabel("Length (in)", { exact: true })).toHaveValue("14", {
+    timeout: 30_000,
+  });
   await expect(sheet.getByLabel("Description")).toHaveValue("ZZ carton, my words");
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Discard", exact: true }).click();
+  await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
+  expect(await getSpec(request, specNo)).toMatchObject({
+    length16ths: 224,
+    description: "ZZ carton, my words",
+  });
 
-  // The same for its price breaks.
-  await page.reload();
+  // Both changed its price breaks: neither goes until somebody says which.
   await page.getByRole("button", { name: "Edit price breaks" }).click();
   const breaks = page.getByRole("dialog");
   await breaks.getByLabel("Break 1 price").fill("2");
@@ -93,9 +95,16 @@ test("an item saved by a colleague since it was opened is not put back", async (
       { quantity: 1000, priceEach: 0.5 },
     ],
   });
+  const notice = breaks.getByRole("alert").filter({ hasText: "Someone else saved this" });
+  await expect(notice).toContainText("Price breaks: theirs is 500 at 1, 1000 at 0.5", {
+    timeout: 30_000,
+  });
   await breaks.getByRole("button", { name: "Save breaks" }).click();
   await expect(breaks).toContainText("yours was not saved");
   expect((await getSpec(request, specNo)).qtyBreaks).toHaveLength(2);
+  await expect(breaks.getByLabel("Break 1 price")).toHaveValue("2");
+  await notice.getByRole("button", { name: "Use theirs" }).click();
+  await expect(breaks.getByLabel("Break 2 price")).toHaveValue("0.5");
 });
 
 test("a laminated item's step still makes the sleeve after it moves, and its figures are checked", async ({
@@ -167,10 +176,10 @@ test("an item's form stays open while it saves, so a refusal is seen", async ({
     await route.continue();
   });
   await sheet.getByLabel("Description").fill("ZZ carton, renamed");
-  // Someone else changes the design before the save arrives, so the save is refused.
-  await rpc(request, "updateSpecVersion", { specNo, altRef: "ZZ-THEIRS" });
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect.poll(() => asked).toBe(true);
+  // Someone else changes the design before the save arrives, so the save is refused.
+  await rpc(request, "updateSpecVersion", { specNo, altRef: "ZZ-THEIRS" });
   await page.keyboard.press("Escape");
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(sheet).toBeVisible();

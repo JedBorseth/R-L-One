@@ -1107,6 +1107,51 @@ layer(TestLayer)("quote RPCs", (it) => {
     }).pipe(withSettings(APPROVAL_OFF)),
   );
 
+  it.effect("refuses a save made on a quote someone has saved since", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const opened = yield* rpc.createQuote({ quoteType: "custom", title: "ZZ two editors" });
+      const seenUpdatedAt = opened.updatedAt;
+      yield* rpc.saveQuote({
+        quoteNo: opened.quoteNo,
+        seenUpdatedAt,
+        inputs: { columns: { mode: "qty", values: [1000] }, unitCost: 2, gpPct: 50 },
+      });
+      const refused = yield* rpc
+        .saveQuote({ quoteNo: opened.quoteNo, seenUpdatedAt, title: "ZZ over it" })
+        .pipe(as(rep), Effect.flip);
+      expect(refused).toMatchObject({
+        _tag: "InvalidState",
+        message: expect.stringContaining("Someone else saved this quote"),
+      });
+      const now = yield* rpc.getQuote({ quoteNo: opened.quoteNo });
+      expect(now.title).toBe("ZZ two editors");
+      expect(now.inputs).toMatchObject({ unitCost: 2 });
+    }),
+  );
+
+  it.effect("a save that changes no price leaves the saved ones, whatever costs have done", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const sql = yield* SqlClient.SqlClient;
+      const quote = yield* rpc.createQuote({
+        quoteType: "custom",
+        title: "ZZ saved price",
+        inputs: { columns: { mode: "qty", values: [1000] }, unitCost: 1, gpPct: 50 },
+      });
+      expect(quote.breaks[0]!.unitPrice).toBe(2);
+      // As it was saved before costs went up.
+      yield* sql`
+        UPDATE quote_breaks b SET unit_price = 1.8, calc_unit_price = 1.8
+        FROM quotes q WHERE q.id = b.quote_id AND q.quote_no = ${quote.quoteNo}
+      `;
+      const noted = yield* rpc.saveQuote({ quoteNo: quote.quoteNo, internalNotes: "ZZ rang them" });
+      expect(noted.breaks[0]!.unitPrice).toBe(1.8);
+      const repriced = yield* rpc.saveQuote({ quoteNo: quote.quoteNo, inputs: quote.inputs });
+      expect(repriced.breaks[0]!.unitPrice).toBe(2);
+    }),
+  );
+
   it.effect("pages the quotes list past any cap, searched, filtered and sorted on the server", () =>
     Effect.gen(function* () {
       const rpc = yield* quoteClient;
