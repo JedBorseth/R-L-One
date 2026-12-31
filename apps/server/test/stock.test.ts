@@ -43,6 +43,11 @@ layer(testLayer(StockHandlers))("stock RPCs", (it) => {
       }
       const grade = partNo.slice(0, -"-0773x1547".length);
       expect(yield* found(`${grade} 48.3125 x 96.6875`)).toBe(true);
+      // A grade that reads like a size itself is still the grade.
+      const sizeLike = `${zz("B")}4X7`;
+      yield* fixtures.boardPart(sizeLike, 773, 1547);
+      const graded = yield* client.listParts({ search: `${sizeLike} 48.3125 x 96.6875` });
+      expect(graded.map((p) => p.partNo)).toEqual([`${sizeLike}-0773x1547`]);
       expect(yield* found("ZZNOTIT 48.3125 x 96.6875")).toBe(false);
       expect(yield* found("48.3125 x 90")).toBe(false);
       expect(yield* found("99999999999 x 1")).toBe(false);
