@@ -2,7 +2,7 @@
 title: Start here
 summary: What RL One is, how it is laid out by area, your first steps, and the words used everywhere.
 screens: []
-roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly, driver]
+roles: [admin, manager, sales, orderdesk, estimating, production, shopfloor, purchasing, accounts, readonly, driver]
 ---
 
 # Start here
@@ -37,7 +37,7 @@ sidebar, see [Roles and permissions](roles-and-permissions.md).
 3. Learn the [command menu](command-menu.md) (⌘K or Ctrl+K). It is the quickest way to any
    screen, record or "New …" form.
 4. Read the "Day one" page for your job:
-   [Sales / CSR](day-one-sales.md) · [Quoting](day-one-estimating.md) ·
+   [Sales / CSR](day-one-sales.md) · [Order desk](day-one-order-desk.md) · [Quoting](day-one-estimating.md) ·
    [Production / Planning](day-one-production.md) · [Shop floor](day-one-shop-floor.md) ·
    [Purchasing](day-one-purchasing.md) · [Accounts](day-one-accounts.md) ·
    [Driver](day-one-driver.md) · [Admin and managers](day-one-admin.md)
@@ -104,7 +104,9 @@ sidebar, see [Roles and permissions](roles-and-permissions.md).
 - **Lead time**: days added to the order date (sales) or today (purchase) to propose a due date.
 - **Access hours**: the hours of the day an admin lets someone use RL One.
 - **Preview as role**: an admin seeing RL One exactly as a role sees it.
-- **Production / staging**: the real RL One, and a copy with made-up data for trying things.
+- **Production / staging**: the real RL One, and a copy for trying things. The copy
+  holds real customers and their real addresses: use made-up records of your own there, and never
+  send a customer an email from it.
 - **Sizes**: in decimal inches (12.375"). You may type a fraction (`12 3/8`, `12-3/8`, `12⅜`); it
   then shows as 12.375. Board is **width × length**.
 - **Numbers**: type quantities and money as you write them (`1,250`, `$1,234.50`). A box that can't

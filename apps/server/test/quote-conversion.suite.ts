@@ -31,6 +31,7 @@ import { ProductionHandlers } from "../src/production/handlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { QueueHandlers } from "../src/queues/handlers.ts";
 import { QuoteHandlers } from "../src/quoting/handlers.ts";
+import { SECOND_PRICE } from "../src/quoting/secondPrice.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SpecCostingHandlers } from "../src/specs/costing-handlers.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
@@ -1430,6 +1431,47 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
+      "a second price stored before it was kept as sold reads the same everywhere",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const { quote } = yield* quoteFor("partition", (d) => ({
+            ...(d as object),
+            material: "chip",
+            assembly: true,
+            bothWays: true,
+            columns: { mode: "qty", values: [2000] },
+          }));
+          const { quoteNo } = quote;
+          const own = quote.breaks[0]!.unitPrice!;
+          const flat = otherUnitPrice(storedOtherPrice(quote.results)!, 2000, own)!;
+          yield* quotes.saveQuote({ quoteNo, copy: { prices: "other" } });
+          // As it was stored: both prices unrounded, and the difference between those.
+          const price = own - 0.0004;
+          const add = flat + 0.0004 - price;
+          expect(Math.round((own + add) * 1000) / 1000).not.toBe(flat);
+          yield* sql`
+            UPDATE quotes SET results = jsonb_set(
+              jsonb_set(results, '{columns,0,pricePerPc}', to_jsonb(${price}::float8)),
+              '{otherPrice,addByQty,2000}', to_jsonb(${add}::float8))
+            WHERE quote_no = ${quoteNo}
+          `;
+          const stored = yield* quotes.getQuote({ quoteNo });
+          expect(otherUnitPrice(storedOtherPrice(stored.results)!, 2000, own)).toBe(flat);
+          // A set's prices are worked out in SQL.
+          const [row] = yield* sql<{ price: number }>`
+            SELECT ${sql.literal(SECOND_PRICE("q", "b"))}::float8 AS price
+            FROM quotes q JOIN quote_breaks b ON b.quote_id = q.id WHERE q.quote_no = ${quoteNo}
+          `;
+          expect(row?.price).toBe(flat);
+          const sent = yield* quotes.sendQuote({ quoteNo, method: "phone", recipients: [] });
+          expect(sent.sends[0]?.prices).toMatchObject([{ quantity: 2000, unitPrice: flat }]);
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
       "whole partitions on one sheet convert to one item cut from that sheet, with its pallet",
       () =>
         Effect.gen(function* () {
@@ -2642,6 +2684,11 @@ export const quoteConversionSuite = () =>
           const mill = yield* fixtures.supplier();
           const book = yield* priceBook(grade, mill);
           yield* material(`${grade} C`, [mill]);
+          // Tray styles other test files left behind are not the ones to choose between.
+          yield* sql`
+            UPDATE styles SET description = 'ZZ set aside'
+            WHERE style_no LIKE 'ZZ%' AND description ILIKE '%tray%'
+          `;
           yield* sql`
             INSERT INTO styles (style_no, flute_code, description)
             VALUES ('300', 'C', 'C Telescopic Base & Lid')

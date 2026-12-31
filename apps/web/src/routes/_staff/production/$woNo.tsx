@@ -71,6 +71,7 @@ import {
   needsCloseOut,
   shippedInFull,
 } from "@/components/production/complete-job-dialog";
+import { ARRIVES_CUT_TEXT, arrivesCut } from "@/components/production/docket-facts";
 import { IssueMaterialDialog } from "@/components/production/issue-material-dialog";
 import { JobBoardPanel } from "@/components/production/job-board-panel";
 import { JobCustomerSheetsPanel } from "@/components/production/job-customer-sheets";
@@ -110,6 +111,7 @@ import { JobStepsDialog, StepsToItem } from "@/components/production/job-steps-d
 import { JobTrimPanel } from "@/components/production/job-trim-panel";
 import { nextJobStep } from "@/components/production/next-job-step";
 import { NoSpeedNotice } from "@/components/production/no-speed";
+import { OrderQuantityNotice } from "@/components/production/order-quantity-notice";
 import { ReconcileJobDialog, ReconciliationsPanel } from "@/components/production/reconcile-job";
 import { RedoBadge, RedoNotice } from "@/components/production/redo";
 import {
@@ -303,7 +305,10 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         job.status !== "cancelled" &&
         !(job.needsBoard && job.boardIssuedQty <= 0));
   const canAddStep = canCall("addJobOperation") && isRouteEditable(job);
-  const canSetSteps = canCall("setJobSteps") && job.operations.length === 0 && bought === undefined;
+  // Bought cut to size: it has no steps on purpose.
+  const cut = job.operations.length === 0 && arrivesCut(job);
+  const canSetSteps =
+    canCall("setJobSteps") && job.operations.length === 0 && bought === undefined && !cut;
   // Reconcile job: planned against actual, the office's last step before Complete job.
   const canReconcile =
     canCall("closeOutJob") &&
@@ -703,6 +708,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
       )}
       <RedoNotice redo={job.redoFor} />
       <JobSplitNotice job={job} />
+      <OrderQuantityNotice job={job} onEdit={canEditJob ? () => setEditOpen(true) : undefined} />
 
       {job.jobSheetVoidNote !== "" && job.jobSheetPrintedAt === null && outstanding && (
         <div
@@ -799,9 +805,16 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
             {job.orderNo !== null && (
               <OrderRef customerPo={job.customerPo} orderNo={job.orderNo} lineNo={job.lineNo} />
             )}{" "}
-            has shipped in full, but the job is still open. Complete it so it leaves Production and
-            Planning.
+            has shipped in full, but the job is still open.{" "}
+            {canCancel(job)
+              ? "Nobody has started it: cancel it, unless the goods are still wanted for stock. That takes it off Production and Planning, and frees its board."
+              : "Complete it so it leaves Production and Planning."}
           </span>
+          {canCancelJob && (
+            <Button size="sm" variant="outline" onClick={() => setCancelOpen(true)}>
+              Cancel job
+            </Button>
+          )}
           {canComplete && (
             <Button size="sm" variant="outline" onClick={() => setCompleteOpen(true)}>
               Complete job
@@ -889,6 +902,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         }
       >
         <NoSpeedNotice work={noSpeed} className="mb-3" />
+        {cut && <p className="text-muted-foreground mb-3 text-sm">{ARRIVES_CUT_TEXT}</p>}
         <JobStatusTable
           job={job}
           onBook={openBook}
@@ -1427,7 +1441,7 @@ function JobFacts({ job }: { readonly job: WorksOrder }) {
               Printed {formatDateTime(job.jobSheetPrintedAt)}
             </span>
           ) : isOutstanding(job.status) && job.jobSheetVoidNote !== "" ? (
-            <StatusBadge tone="critical" className="h-auto py-0.5 whitespace-normal">
+            <StatusBadge tone="critical" wrap>
               Reprint needed — earlier copy void
             </StatusBadge>
           ) : isOutstanding(job.status) ? (

@@ -1,8 +1,10 @@
 import { expect, layer } from "@effect/vitest";
-import { type IsoDate, SalesOrderRpcs } from "@rl-one/domain";
+import { type IsoDate, ProductionRpcs, SalesOrderRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
+import { ProductionHandlers } from "../src/production/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { asRoles, fixtures, testLayer } from "./support.ts";
 
@@ -32,7 +34,9 @@ const jobOf = (woNo: number) =>
     return job!;
   });
 
-layer(testLayer(SalesOrderHandlers))("order line amendments and multi-line orders", (it) => {
+const handlers = Layer.merge(SalesOrderHandlers, ProductionHandlers);
+
+layer(testLayer(handlers))("order line amendments and multi-line orders", (it) => {
   it.effect("amends quantity and due date with the job following and the price re-priced", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(SalesOrderRpcs);
@@ -206,6 +210,14 @@ layer(testLayer(SalesOrderHandlers))("order line amendments and multi-line order
         jobQuantityFrom: null,
       });
       expect((yield* jobOf(woNo)).quantity).toBe(1000);
+
+      // The job says what the order takes now, until somebody gives it a quantity.
+      const jobs = yield* RpcTest.makeClient(ProductionRpcs);
+      expect(yield* jobs.getWorksOrder({ woNo })).toMatchObject({ orderLineQtyNow: 1400 });
+      expect(yield* jobs.updateWorksOrder({ woNo, quantity: 1450 })).toMatchObject({
+        quantity: 1450,
+        orderLineQtyNow: null,
+      });
     }),
   );
 
@@ -399,7 +411,10 @@ layer(testLayer(SalesOrderHandlers))("order line amendments and multi-line order
         specialInstructions: "ZZ ring first",
         opened: { specialInstructions: order.specialInstructions },
       });
-      expect(both).toMatchObject({ customerPo: "ZZ-FIRST", specialInstructions: "ZZ ring first" });
+      expect(both).toMatchObject({
+        customerPo: "ZZ-FIRST",
+        specialInstructions: "ZZ ring first",
+      });
 
       yield* client.updateOrderLine({
         lineId: line.id,

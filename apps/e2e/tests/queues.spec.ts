@@ -298,6 +298,12 @@ test("Planning gives a job with no route its steps, and its item too", async ({
   request,
 }) => {
   const { code, specNo, line } = await newOrder(request, {}, "Steps");
+  const other = await rpc<{ line: { worksOrderNo: number } }>(request, "createOrderFromSpec", {
+    specNo,
+    quantity: 500,
+    price: 1.5,
+    dueOn: businessDaysFromToday(20),
+  });
   const first = await createTestMachine(request, { description: "ZZ steps press", runSpeed: 1000 });
   const second = await createTestMachine(request, { description: "ZZ steps gluer" });
   // As Production / Planning, who may not edit items: the route is theirs to set.
@@ -315,9 +321,15 @@ test("Planning gives a job with no route its steps, and its item too", async ({
       await dialog.getByRole("button", { name: `Add ${machineCode}`, exact: false }).click();
     }
     await expect(dialog.getByRole("checkbox", { name: /Save these steps to item/ })).toBeChecked();
+    // The item's other job waits for its own steps unless somebody says otherwise.
+    await expect(
+      dialog.getByRole("checkbox", { name: /Also the item's other job/ }),
+    ).not.toBeChecked();
     await dialog.getByRole("button", { name: "Save steps" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(row).toHaveCount(0, { timeout: 30_000 });
+    await expect(row.filter({ hasText: String(line.worksOrderNo) })).toHaveCount(0, {
+      timeout: 30_000,
+    });
   } finally {
     await page.context().close();
   }
@@ -327,6 +339,10 @@ test("Planning gives a job with no route its steps, and its item too", async ({
     { woNo: line.worksOrderNo },
   );
   expect(steps.operations.map((o) => o.machineCode)).toEqual([first, second]);
+  const left = await rpc<{ operations: ReadonlyArray<unknown> }>(request, "getWorksOrder", {
+    woNo: other.line.worksOrderNo,
+  });
+  expect(left.operations).toEqual([]);
   const item = await rpc<{ route: ReadonlyArray<{ machineCode: string }> }>(request, "getSpec", {
     specNo,
   });

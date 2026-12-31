@@ -117,8 +117,9 @@ export class StatusLinkRpcs extends RpcGroup.make(
 // What the customer sees
 
 /**
- * A line's progress as the customer reads it: on order (goods we buy in, not here yet), still
- * being made, here and waiting to ship, part of it shipped, or all of it shipped.
+ * A line's progress as the customer reads it: entered and nothing planned yet, on order (goods we
+ * buy in, not here yet), waiting for its board, planned but not started, being made, here and
+ * waiting to ship, part of it shipped, or all of it shipped.
  */
 export const OrderProgress = Schema.Literals(orderProgresses);
 export type OrderProgress = typeof OrderProgress.Type;

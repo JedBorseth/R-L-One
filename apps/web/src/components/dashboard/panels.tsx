@@ -34,6 +34,7 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { ItemFlags } from "@/components/item-flags";
 import { OrderRef } from "@/components/links";
 import { OneLine } from "@/components/one-line";
+import { OrderStatusBadge } from "@/components/orders/order-status";
 import { isBelowMinimum } from "@/components/stock/below-minimum";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -1046,17 +1047,6 @@ function AttentionBody({ item }: { readonly item: AttentionItem }) {
   );
 }
 
-const orderStatusTone: Record<SalesOrderSummary["status"], Tone> = {
-  open: "info",
-  complete: "success",
-  cancelled: "neutral",
-};
-const orderStatusLabel: Record<SalesOrderSummary["status"], string> = {
-  open: "Open",
-  complete: "Complete",
-  cancelled: "Cancelled",
-};
-
 const recentColumns = createDataTableColumns<SalesOrderSummary>();
 const recentOrderColumns = recentColumns.columns([
   recentColumns.accessor("orderNo", {
@@ -1089,9 +1079,7 @@ const recentOrderColumns = recentColumns.columns([
   recentColumns.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
     cell: (info) => (
-      <StatusBadge tone={orderStatusTone[info.getValue()]}>
-        {orderStatusLabel[info.getValue()]}
-      </StatusBadge>
+      <OrderStatusBadge status={info.getValue()} undelivered={info.row.original.undelivered} />
     ),
     meta: { label: "Status" },
   }),

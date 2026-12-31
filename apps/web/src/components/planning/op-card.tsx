@@ -18,6 +18,7 @@ import { sampleText } from "@/components/production/job-sample";
 import { StepLine } from "@/components/production/job-step";
 import { shownStep, stepSentence } from "@/components/production/job-step-text";
 import { RedoTag } from "@/components/production/redo";
+import { OrderShippedTag } from "@/components/production/status";
 import { RushTag } from "@/components/rush";
 import { formatCompact, formatDate, formatInteger, formatNumber } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
@@ -127,6 +128,7 @@ export function BoardCard({
           <span className="font-mono text-[11.5px] font-semibold">{item.woNo}</span>
           <RushTag rush={item.rush} />
           <RedoTag redo={item.redo} />
+          <OrderShippedTag shipped={item.orderShipped} />
           {showMachine && (
             <span className="bg-muted text-muted-foreground rounded px-1 font-mono text-[10px] font-medium">
               {item.machineCode}
@@ -205,6 +207,7 @@ export function DrawerCard({
           <span className="font-mono text-xs font-semibold">{item.woNo}</span>
           <RushTag rush={item.rush} />
           <RedoTag redo={item.redo} />
+          <OrderShippedTag shipped={item.orderShipped} />
           <span className="bg-foreground text-background rounded px-1 font-mono text-[10px] font-semibold">
             {item.machineCode}
           </span>

@@ -7,6 +7,23 @@ import {
   swapOtherPrice,
 } from "@rl-one/domain/quoting";
 
+/**
+ * What quote `q` sells at break `b` at its second price: `otherUnitPrice` with `storedOtherPrice`,
+ * in SQL. A quote with none, or none for the quantity, sells at its own.
+ */
+export const SECOND_PRICE = (q: string, b: string) => {
+  const add = `(${q}.results->'otherPrice'->'addByQty'->>(trim_scale(${b}.quantity)::text))::float8`;
+  const each = `(col->>'pricePerPc')::float8`;
+  return `coalesce(round((${b}.unit_price + coalesce(
+    (SELECT round((${each} + ${add})::numeric, 3)
+            - CASE WHEN col->'values'->>'minApplied' = '1' THEN ${each}::numeric
+                   ELSE round(${each}::numeric, 3) END
+     FROM jsonb_array_elements(CASE WHEN jsonb_typeof(${q}.results->'columns') = 'array'
+                                    THEN ${q}.results->'columns' ELSE '[]' END) col
+     WHERE (col->>'qty')::numeric = ${b}.quantity LIMIT 1),
+    ${add}::numeric))::numeric, 3), ${b}.unit_price)`;
+};
+
 /** What a conversion reads of a quote's price. */
 interface SoldBreak {
   readonly quantity: number;

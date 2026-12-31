@@ -14,7 +14,7 @@ record, add a file, enter an order. Claude works in RL One as you, with your rol
 ## Where
 
 Overview → **Connect Claude**, on production RL One. It shows the **Connector URL** with a copy
-button, and these steps. It isn't in the sidebar on staging (the copy with made-up data), and
+button, and these steps. It isn't in the sidebar on staging (the copy for trying things), and
 opened there it only says to connect to production instead ("Only on production").
 
 ## Steps

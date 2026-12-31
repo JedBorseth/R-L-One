@@ -190,6 +190,20 @@ const NOTHING_BOOKED = `(w.created_by IS DISTINCT FROM '${IMPORT_USER.id}'
   AND ${ON_HAND_QTY} <= 0)`;
 
 /** A job's lists as JSON columns, for `works_orders w`. */
+/**
+ * What order line `l` takes now, for an open job `w` still making what it took before somebody
+ * changed it. Null where that says nothing: the job was given another quantity on purpose, or
+ * shares its line or its board with other jobs (split, merged).
+ */
+const ORDER_LINE_QTY_NOW = `(CASE WHEN w.sales_order_line_id = l.id AND l.status = 'open'
+  AND w.status IN ('open', 'in_progress') AND l.quantity <> w.quantity
+  AND NOT EXISTS (SELECT 1 FROM works_orders x
+                  WHERE x.split_from_wo_no = w.wo_no OR x.merged_into_wo_no = w.wo_no)
+  AND EXISTS (SELECT 1 FROM sales_order_line_amendments a
+              WHERE a.sales_order_line_id = l.id AND a.old_quantity = w.quantity
+                AND a.new_quantity <> a.old_quantity AND a.amended_at >= w.created_at)
+  THEN l.quantity::float8 END)`;
+
 const DETAIL_LISTS = `
   ${jsonRows(`SELECT ${OPERATION_COLUMNS} FROM job_operations o WHERE o.wo_no = w.wo_no`, "x.seq")}
     AS operations,
@@ -768,6 +782,7 @@ export class WorksOrderRepo extends Context.Service<
                  (CASE WHEN w.split_from_wo_no IS NULL
                        THEN ${sql.literal(MOVABLE_LINE("l"))} END) AS "movableLineId",
                  ${sql.literal(DATE_MOVE_JSON("l"))} AS "dateMove",
+                 ${sql.literal(ORDER_LINE_QTY_NOW)} AS "orderLineQtyNow",
                  w.split_from_wo_no AS "splitFrom", w.merged_into_wo_no AS "mergedInto",
                  (SELECT json_build_object('source', r.source, 'sourceNo', r.source_no,
                                            'reason', r.reason, 'originalWoNo', r.original_wo_no)
@@ -2353,7 +2368,10 @@ export class WorksOrderRepo extends Context.Service<
             if (check.boardMissing) problems.push("its board has not been issued");
             if (check.nothingBooked) problems.push("nothing has been booked on it");
           }
-          const reason = input.reason?.trim() ?? "";
+          // Goods of an order that shipped in full came from somewhere else: that is the reason.
+          const shippedInFull =
+            line !== undefined && line.status !== "cancelled" && line.outstanding <= 0;
+          const reason = input.reason?.trim() || (shippedInFull ? "Its order shipped in full" : "");
           if (problems.length > 0 && reason === "") {
             return yield* new ValidationFailed({
               message: `job ${woNo} cannot be completed yet: ${problems.join(" and ")}. Give a reason to complete it anyway`,

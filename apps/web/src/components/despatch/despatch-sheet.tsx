@@ -33,6 +33,7 @@ import { currentPlace, rememberPlanningScroll } from "@/lib/planning-back";
 import { cn } from "@/lib/utils";
 import { despatchAtom } from "@/rpc/despatch";
 import { palletBreakdown, palletCount } from "./bol-copy";
+import { BolJobsLeftOpen } from "./bol-jobs-left-open";
 import {
   despatchStatusLabels,
   despatchStatusTones,
@@ -190,6 +191,7 @@ function DespatchDetailView({
       </SheetHeader>
       <ScrollArea className="min-h-0 flex-1">
         <div className="space-y-7 px-6 py-5">
+          <BolJobsLeftOpen despatch={d} />
           <dl
             className={cn(
               "bg-border grid gap-px overflow-hidden rounded-lg border",

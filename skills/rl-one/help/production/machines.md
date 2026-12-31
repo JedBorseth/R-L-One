@@ -35,7 +35,8 @@ Hourly rates show only to staff with `costs.view`.
 8. **Alternate machines**: up to five, in order, each with the widths it takes. **Add
    alternate**.
 9. **Capabilities**: die cutter, slotter, slitter, gluer, stitcher, printer, case maker,
-   assembler, stripper, hand work, slit scorer, flute feed either way.
+   assembler, stripper, hand work, slit scorer, flute feed either way. Fill them in for every
+   machine: a die-cut job on machines with none says RL One can't tell whether it die cuts.
 10. **Planning board**: **Planned on** (Its own line on the board, Not on the board, or another
     machine's line) and **Board sequence** (its place down the board).
 11. **Active**.

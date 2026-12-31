@@ -15,6 +15,7 @@ import {
 import { taxProblemOptions } from "@/components/customers/customer-meta";
 import { signedValue } from "@/components/invoices/invoice-meta";
 import { orderStageLabel } from "@/components/orders/order-stage";
+import { orderStatusText } from "@/components/orders/order-status";
 import { poCategoryLabels, poSendStateLabels, poTypeLabels } from "@/components/purchasing/po-meta";
 import type { PoRow } from "@/components/purchasing/po-table";
 import { statusText } from "@/components/status-badge";
@@ -111,7 +112,7 @@ export const salesOrderCsvColumns: ReadonlyArray<CsvColumn<SalesOrderSummary>> =
   { header: "Rep", value: (o) => o.repCode },
   { header: "Order date", value: (o) => o.orderDate },
   { header: "Customer PO", value: (o) => o.customerPo },
-  { header: "Status", value: (o) => words(o.status) },
+  { header: "Status", value: orderStatusText },
   { header: "Production", value: (o) => (o.stage ? orderStageLabel[o.stage] : null) },
   { header: "Lines", value: (o) => o.lineCount },
   { header: "Order value", value: (o) => cents(o.orderValue) },

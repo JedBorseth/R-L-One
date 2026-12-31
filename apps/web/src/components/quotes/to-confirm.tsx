@@ -39,7 +39,7 @@ export function ToolingStateFields({
   readonly className?: string | undefined;
 }) {
   return (
-    <div className={cn("flex flex-wrap items-center gap-x-2.5 gap-y-1", className)}>
+    <div className={cn("flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1", className)}>
       <select
         aria-label={`${what} status`}
         title="Prints beside the charge on the customer's copy. On file and customer supplied are never charged."
@@ -48,7 +48,7 @@ export function ToolingStateFields({
           const status = TOOLING_STATUSES.find((s) => s.value === e.target.value)?.value;
           onChange({ ...value, status } as ToolingState);
         }}
-        className="border-input bg-background focus-visible:ring-ring/50 h-9 rounded-md border px-1.5 text-xs shadow-xs outline-none focus-visible:ring-[3px] disabled:opacity-50"
+        className="border-input bg-background focus-visible:ring-ring/50 h-9 max-w-full min-w-0 rounded-md border px-1.5 text-xs shadow-xs outline-none focus-visible:ring-[3px] disabled:opacity-50"
       >
         <option value="">New</option>
         {TOOLING_STATUSES.map((s) => (

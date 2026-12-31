@@ -127,6 +127,7 @@ import { RepeatOrderButton } from "@/components/orders/repeat-order";
 import { RollBackDialog } from "@/components/orders/roll-back-dialog";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
+import { JobsLeftOpen } from "@/components/production/job-left-open";
 import { PoLineStatusBadge } from "@/components/purchasing/po-meta";
 import { StatusLinksPanel } from "@/components/status-links/status-links-panel";
 import { ToolingRepairNotices } from "@/components/tooling/tooling-repair";
@@ -378,11 +379,11 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
               <span className="font-mono tracking-tight">{order.orderNo}</span>
             )}
             {/* All shipped is not all there while a load was short, refused or came back. */}
-            {order.status === "complete" && order.undelivered.length > 0 ? (
-              <StatusBadge tone="warning">Shipped, not all delivered</StatusBadge>
-            ) : (
-              <OrderStatusBadge status={order.status} late={late} />
-            )}
+            <OrderStatusBadge
+              status={order.status}
+              late={late}
+              undelivered={order.undelivered.length > 0}
+            />
             {order.prepayment?.due && <StatusBadge tone="warning">To be paid</StatusBadge>}
             {order.priceHold !== null && <StatusBadge tone="warning">Price hold</StatusBadge>}
             {live.some((l) => isCrossBorder(l.shipToCountry)) && <CrossBorderBadge />}
@@ -422,6 +423,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
         <TaxProblemNote customerCode={order.customerCode} address={address ?? null} on="order" />
       )}
       <UndeliveredNotice order={order} />
+      <JobsLeftOpen orderNo={order.orderNo} customerName={order.customerName} />
       <OrderNextStep order={order} />
     </>
   );

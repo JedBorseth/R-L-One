@@ -24,6 +24,7 @@ README: what the area is for, its screens and its words.
 - [Day one: Accounts](general/day-one-accounts.md): For accounts staff, what your dashboard shows and the things you'll do most (issue and post invoices, credit notes, supplier invoices, sales tax, periods and credit overrides).
 - [Day one: Admin and managers](general/day-one-admin.md): For admins, managers and read-only users, the Overview dashboard, every role's dashboard, and the admin jobs (users, roles, setup and company details).
 - [Day one: Driver](general/day-one-driver.md): For drivers, signing in on your phone and using driver mode for your own trips and deliveries.
+- [Day one: Order desk](general/day-one-order-desk.md): For the order desk, who take an order from the quote to the invoice, with what your dashboard shows and the fifteen things you'll do most.
 - [Day one: Production / Planning](general/day-one-production.md): For planners and production managers, what your dashboard shows and the things you'll do most (jobs, planning, bookings and stock).
 - [Day one: Purchasing](general/day-one-purchasing.md): For buyers, what your dashboard shows and the things you'll do most (board decisions, POs, goods in and stock), and what Warehouse / Shipping does beside you.
 - [Day one: Quoting](general/day-one-estimating.md): For staff who quote: what your dashboard shows and the things you'll do most (items, quotes, approvals, samples and customer prices).

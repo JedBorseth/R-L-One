@@ -3,6 +3,7 @@ title: Quote a new box
 summary: Start a quote, enter the box size, board and print, set the quantities and check the prices.
 screens: ["/quotes/new", "/quotes/$quoteNo"]
 roles: [sales, estimating, manager, admin]
+words: [quote, new quote, quote a box]
 ---
 
 # Quote a new box

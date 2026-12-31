@@ -501,6 +501,11 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   movableLineId: Schema.optionalKey(Schema.NullOr(RowId)),
   /** Set when a delivery of its order line is due later than we first promised. */
   dateMove: Schema.optionalKey(Schema.NullOr(OrderDateMove)),
+  /**
+   * What the order line takes now, when that was changed and this job still makes what the line
+   * took before (a started job is not resized with its line); null when the two agree.
+   */
+  orderLineQtyNow: Schema.optionalKey(Schema.NullOr(Schema.Number)),
   /** The job this one was split off (`splitWorksOrder`); null for any other. */
   splitFrom: Schema.NullOr(Schema.Int),
   /** What the job makes again; null (or absent) for a job that is no redo. */
@@ -908,10 +913,15 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   dieCut: Schema.Boolean,
   dieRef: Schema.String,
   /**
-   * False when none of the job's steps can die cut: each is here, on a machine set up with what
-   * it does, and none of those is a die cutter. Absent when the item is not die cut.
+   * False when no step of the job is known to die cut: each is here, and none is on a machine set
+   * up as a die cutter. Absent when the item is not die cut.
    */
   dieCutStep: Schema.optionalKey(Schema.Boolean),
+  /**
+   * With `dieCutStep` false, the machines on the route with nothing filled in for what they can
+   * do (Setup, Machines): one of them may die cut, and nobody can tell from here.
+   */
+  dieCutUnknown: Schema.optionalKey(Schema.Array(Schema.String)),
   /**
    * The die's finished size on the item (every piece it cuts, edge to edge, without the trim)
    * and the number out it cuts, width × length; null when the item has no die size. The job may
@@ -1050,6 +1060,8 @@ export class OrderLineJob extends Schema.Class<OrderLineJob>("OrderLineJob")({
    * null otherwise.
    */
   boardAfterLineDue: Schema.NullOr(IsoDate),
+  /** The order line has shipped in full, whatever became of the job. */
+  orderShipped: Schema.optionalKey(Schema.Boolean),
 }) {}
 
 export const OrderJobSheetInput = Schema.Struct({ orderNo: PositiveInt, woNo: PositiveInt });
@@ -1075,6 +1087,8 @@ const PreviousOperationFields = {
   rush: Schema.optionalKey(Schema.Boolean),
   /** The job makes goods again: raised from a return, or linked to a complaint as its redo. */
   redo: Schema.optionalKey(Schema.Boolean),
+  /** The order line the job is for has shipped in full, so there may be nothing left to make. */
+  orderShipped: Schema.optionalKey(Schema.Boolean),
 };
 
 /**

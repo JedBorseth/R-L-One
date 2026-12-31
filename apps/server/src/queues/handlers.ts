@@ -13,6 +13,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { PortalRequestRepo } from "../portal-requests/PortalRequestRepo.ts";
+import { BoardPurchasing } from "../purchasing/BoardPurchasing.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { visibleOrders } from "../purchasing/redact.ts";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
@@ -23,6 +24,7 @@ import { EmptyPalletLive } from "../stock/emptyPalletHandlers.ts";
 import { RollStockRepo } from "../stock/RollStockRepo.ts";
 import { eachOf, withCosts } from "../stock/redact.ts";
 import { RollStockLive } from "../stock/rollStockHandlers.ts";
+import { StockRepo } from "../stock/StockRepo.ts";
 import { BoughtInPurchasing } from "./BoughtInPurchasing.ts";
 import { QueueRepo } from "./QueueRepo.ts";
 import { StockOnOrderRepo } from "./StockOnOrderRepo.ts";
@@ -45,6 +47,7 @@ export const QueueHandlers = QueueRpcs.toLayer(
     const rolls = yield* RollStockRepo;
     const toOrder = yield* ToOrderRepo;
     const pallets = yield* EmptyPalletRepo;
+    const board = yield* BoardPurchasing;
     return {
       workQueues: ({ asOf }) =>
         Effect.gen(function* () {
@@ -60,7 +63,10 @@ export const QueueHandlers = QueueRpcs.toLayer(
             const rollStockToOrder = user.can(QUEUE_PERMISSIONS.rollStockToOrder)
               ? yield* rolls.countToOrder()
               : null;
-            return { quotesToApprove, customerRequests, rollStockToOrder };
+            const jobsNeedingBoard = user.can(QUEUE_PERMISSIONS.jobsNeedingBoard)
+              ? yield* board.countToOrder()
+              : null;
+            return { quotesToApprove, customerRequests, rollStockToOrder, jobsNeedingBoard };
           });
           // Two at a time, no more: each takes its own connection, and the calls a screen makes
           // together share a pool of 10.
@@ -82,15 +88,21 @@ export const QueueHandlers = QueueRpcs.toLayer(
           const user = yield* CurrentUser;
           const mine = (tab: ToOrderTab) => user.can(TO_ORDER_TAB_PERMISSIONS[tab]);
           // Two at a time, as `workQueues`: each takes its own connection.
-          const [counts, rollCount, palletCount] = yield* Effect.all(
+          const [counts, boardCount, rollCount, palletCount] = yield* Effect.all(
             [
               toOrder.counts(),
+              mine("board") ? board.countToOrder() : Effect.succeed(null),
               mine("rolls") ? rolls.countToOrder() : Effect.succeed(null),
               mine("emptyPallets") ? pallets.countToOrder() : Effect.succeed(null),
             ],
             { concurrency: 2 },
           );
-          const all: ToOrderCounts = { ...counts, rolls: rollCount, emptyPallets: palletCount };
+          const all: ToOrderCounts = {
+            ...counts,
+            board: boardCount,
+            rolls: rollCount,
+            emptyPallets: palletCount,
+          };
           const visible = { ...all };
           for (const tab of toOrderTabs) if (!mine(tab)) visible[tab] = null;
           return visible;
@@ -115,6 +127,9 @@ export const QueueHandlers = QueueRpcs.toLayer(
   Layer.provide(PortalRequestRepo.layer),
   Layer.provide(StockOnOrderRepo.layer),
   Layer.provide(ToOrderRepo.layer),
+  Layer.provide(
+    BoardPurchasing.layer.pipe(Layer.provide(PurchasingRepo.layer), Layer.provide(StockRepo.layer)),
+  ),
   Layer.provide(EmptyPalletLive),
   Layer.provide(RollStockLive),
 );

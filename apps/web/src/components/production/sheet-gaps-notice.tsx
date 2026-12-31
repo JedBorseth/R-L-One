@@ -4,6 +4,7 @@ import { itemNumber } from "@rl-one/domain/literals";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { TriangleAlertIcon } from "lucide-react";
+import { ARRIVES_CUT_TEXT, arrivesCut } from "@/components/production/docket-facts";
 import { sheetChecks } from "@/components/production/sheet-gaps";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -23,8 +24,16 @@ export function SheetGapsNotice({
 }) {
   const { canCall } = useAccess();
   const checks = sheetChecks(sheet);
-  const noSteps = onPrintPage && sheet.gaps.includes("route") && sheet.operations.length === 0;
-  if (checks.length === 0 && !noSteps) return null;
+  const cut = onPrintPage && sheet.operations.length === 0 && arrivesCut(sheet);
+  const noSteps =
+    onPrintPage && !cut && sheet.gaps.includes("route") && sheet.operations.length === 0;
+  if (checks.length === 0 && !noSteps) {
+    return cut ? (
+      <p role="note" className="text-muted-foreground text-sm print:hidden">
+        {ARRIVES_CUT_TEXT}
+      </p>
+    ) : null;
+  }
   return (
     <div
       role="note"

@@ -142,7 +142,7 @@ straight to the tablet's default printer.
 - Cancelled jobs are left out of a batch.
 - The tablet can open a job by scanning the barcode on its sheet.
 - **Check first**, at the top of a sheet, lists what doesn't agree: a die cut item with no die
-  cutting step, or a die the size of more blanks than the item says it cuts. The print page says it
+  cutting step (or only machines with no **Capabilities** filled in, which it names), or a die the size of more blanks than the item says it cuts. The print page says it
   too, with **Open item**, and says when the job has no steps. Put it right, then print.
 - If a band says "Die ref not on the item", "Die size: Not on the item" or "Location not recorded", fix it on the item or in
   [Dies and plates](dies-and-plates.md).

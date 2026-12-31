@@ -33,7 +33,8 @@ Production / Planning, Manager, Admin) to move anything. Old links to the machin
   the drawer, and the week's crew. A card shows the customer, **PO**, job number, part, the day
   planned to the due date (red when it's behind or after due), quantity, hours, board grade and
   **Sheet** size, with a red **Rush** on a [rush job](job-page.md#rush-jobs) and **Redo** on one
-  that makes goods again for a return or a complaint. Board cut from stock with too few sheets
+  that makes goods again for a return or a complaint. **Shipped** marks a job whose order has
+  already shipped in full: open it to cancel or complete it. Board cut from stock with too few sheets
   left says how many: "Short 716 sheets of stock board". A job waiting on a new die or plates shows it on the card ("Die on order",
   "Plates to order"; see [Tooling to order](../purchasing-stock/tooling-to-order.md)), or on a
   repair ("Die ZZ-101 needs repair"; see

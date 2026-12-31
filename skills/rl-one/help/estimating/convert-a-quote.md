@@ -3,6 +3,7 @@ title: Turn a won quote into an item and order
 summary: Convert a quote the customer accepted into an item with its board, style, route and price breaks, and optionally raise the sales order.
 screens: ["/quotes/$quoteNo"]
 roles: [sales, estimating, manager, admin]
+words: [convert, convert a quote, quote to order]
 ---
 
 # Turn a won quote into an item and order

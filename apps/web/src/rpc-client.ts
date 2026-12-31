@@ -94,10 +94,17 @@ export const quietly = (atom: object): (() => void) => {
   };
 };
 
-const onUnauthorized = (quietOn: string | undefined) => () =>
-  quietOn !== undefined && window.location.pathname === quietOn
-    ? clearCachedSessionUser()
-    : handleUnauthorizedSession();
+/**
+ * What to do about a call refused because the session ended: when to send it again, once the
+ * person has signed in over the page, or undefined to let it fail.
+ */
+const onUnauthorized = (quietOn: string | undefined, saving: boolean) => {
+  if (quietOn === undefined || window.location.pathname !== quietOn) {
+    return handleUnauthorizedSession(saving);
+  }
+  clearCachedSessionUser();
+  return undefined;
+};
 
 /** Notes the end of `call` as the last write when `tag` is a mutation. */
 const trackWrites = <A, E, R>(tag: string, call: Effect.Effect<A, E, R>) =>
@@ -132,12 +139,21 @@ const makeRlOneRpcClient = RpcClient.make(RlOneRpcs, { flatten: true }).pipe(
               );
         const quietOn =
           quietCalls.size > 0 ? quietCalls.get(callKey(tag, payload) ?? "")?.path : undefined;
-        const call = Effect.tapError(result, (error) =>
-          hasTag(error, "Unauthorized")
-            ? Effect.sync(onUnauthorized(quietOn))
-            : hasTag(error, "Forbidden")
-              ? Effect.sync(handleForbidden)
-              : Effect.void,
+        // The server did nothing with a call it refused, so sending it again saves it once.
+        const call = result.pipe(
+          Effect.catch((error) => {
+            if (!hasTag(error, "Unauthorized")) return Effect.fail(error);
+            const back = onUnauthorized(quietOn, mutationTags.has(tag));
+            return back === undefined
+              ? Effect.fail(error)
+              : Effect.andThen(
+                  Effect.promise(() => back),
+                  result,
+                );
+          }),
+          Effect.tapError((error) =>
+            hasTag(error, "Forbidden") ? Effect.sync(handleForbidden) : Effect.void,
+          ),
         );
         return trackWrites(tag, call);
       }) as typeof client,

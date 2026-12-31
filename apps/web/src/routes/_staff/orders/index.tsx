@@ -453,7 +453,11 @@ const columns = columnHelper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
     cell: (info) => (
       <span className="inline-flex gap-1.5">
-        <OrderStatusBadge status={info.getValue()} late={isLate(info.row.original.nextDueOn)} />
+        <OrderStatusBadge
+          status={info.getValue()}
+          late={isLate(info.row.original.nextDueOn)}
+          undelivered={info.row.original.undelivered}
+        />
         {info.row.original.crossBorder && <CrossBorderBadge />}
       </span>
     ),

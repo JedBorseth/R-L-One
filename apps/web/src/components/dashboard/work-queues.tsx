@@ -120,7 +120,7 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
   {
     key: "jobsNeedingBoard",
     label: "Jobs needing board",
-    detail: "no board ordered yet",
+    detail: "to order, or short of it",
     icon: LayersIcon,
     link: { to: "/board-to-order" },
   },

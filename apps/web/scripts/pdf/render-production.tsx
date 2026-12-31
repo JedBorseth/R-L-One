@@ -14,6 +14,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { JobSheet } from "@rl-one/domain";
 import { registerExtraBold } from "../../src/components/pdf/kit/extrabold.ts";
 import type { LabelPallet } from "../../src/components/production/pallet-label-run.ts";
 import {
@@ -83,6 +84,26 @@ const fixtures: ReadonlyArray<{
     name: "docket-die-wrong-out",
     expected: 1,
     make: () => dockets([docketInput(fx.dieCutWrongOut)]),
+  },
+  {
+    name: "docket-die-cutter-not-known",
+    expected: 1,
+    make: () =>
+      dockets([
+        docketInput(
+          new JobSheet({ ...fx.dieCutWrongOut, dieCutUnknown: ["ZZGUL", "ZZGL1", "ZZSLI"] }),
+        ),
+      ]),
+  },
+  {
+    name: "docket-long-not-known",
+    expected: 1,
+    make: () =>
+      dockets([
+        docketInput(
+          new JobSheet({ ...fx.dieCutLong, dieCutStep: false, dieCutUnknown: ["ZZPRESS"] }),
+        ),
+      ]),
   },
   {
     name: "docket-laminated-die-cut",
