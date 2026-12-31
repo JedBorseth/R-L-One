@@ -41,9 +41,11 @@ Buttons:
 
 - **Print returns note**: the returns note, with labels for restocked pallets.
 - **Credit the return**: raise or link the credit note ([credit a return](credit-a-return.md)).
-  Needs `invoices.credit` (Accounts, Manager, Admin); gone once credited.
-- **No credit needed…**: say why the customer isn't credited; it leaves the list. **Needs a credit
-  after all** puts it back. Needs `invoices.credit`.
+  Needs `invoices.credit` (Accounts, Manager, Admin); gone once credited, or
+  once its goods came off an invoice not issued yet.
+- **No credit needed…**: say why the customer isn't credited; it leaves the list. Taking the goods
+  [off an invoice not issued yet](correct-a-pending-invoice.md#bill-only-what-arrived) does this by
+  itself. **Needs a credit after all** puts it back. Needs `invoices.credit`.
 - **Make them again**: raise the job for scrapped goods the customer still wants
   ([how](record-a-customer-return.md#raise-the-job-later)). Needs `orders.edit`; gone once a job
   makes them.

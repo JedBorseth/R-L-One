@@ -6,6 +6,7 @@ import {
   InvoiceStatus,
   NotFound,
   type OrderDeposits,
+  roundMoney,
   type UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -151,7 +152,7 @@ export class Deposits extends Context.Service<
               const amount =
                 "amount" in input.of
                   ? cents(input.of.amount) / 100
-                  : Math.round(orderValue * input.of.percent) / 100;
+                  : roundMoney((orderValue * input.of.percent) / 100);
               if (amount <= 0) {
                 return yield* new ValidationFailed({ message: "The deposit comes to 0.00" });
               }
