@@ -216,22 +216,28 @@ export function StatusBadge({
   tone,
   children,
   className,
+  wrap = false,
 }: {
   readonly tone: Tone;
   readonly children: ReactNode;
   readonly className?: string;
+  /** A long label goes onto more lines in a narrow place, the pill growing with it. */
+  readonly wrap?: boolean;
 }) {
   const t = toneClasses[tone];
   return (
     <span
-      data-whole
+      data-whole={wrap ? undefined : ""}
       className={cn(
-        "inline-flex h-[22px] compact:h-5 items-center gap-1.5 rounded-full px-2 text-xs font-medium whitespace-nowrap",
+        "inline-flex items-center gap-1.5 px-2 text-xs font-medium",
+        wrap
+          ? "min-h-[22px] rounded-xl py-0.5 whitespace-normal compact:min-h-5"
+          : "h-[22px] rounded-full whitespace-nowrap compact:h-5",
         t.pill,
         className,
       )}
     >
-      <span className={cn("size-1.5 rounded-full", t.dot)} aria-hidden />
+      <span className={cn("size-1.5 shrink-0 rounded-full", t.dot)} aria-hidden />
       {children}
     </span>
   );

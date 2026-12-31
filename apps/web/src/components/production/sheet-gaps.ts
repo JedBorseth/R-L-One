@@ -31,11 +31,20 @@ export const dieHolds = (sheet: JobSheet): number | null => {
   return ways.length === 0 || ways.includes(said) ? null : (ways[0] ?? null);
 };
 
+/** "GUL", "GUL and GL1", "GUL, GL1 and SLI". */
+const listed = (codes: ReadonlyArray<string>) =>
+  codes.length < 2 ? codes.join() : `${codes.slice(0, -1).join(", ")} and ${codes.at(-1)}`;
+
 /** What doesn't agree, a sentence each, then what to do; empty when it all does. */
 export const sheetChecks = (sheet: JobSheet): ReadonlyArray<string> => {
   const check: Array<string> = [];
   if (sheet.operations.length > 0 && sheet.dieCut && sheet.dieCutStep === false) {
-    check.push("The item is die cut, but no step here is on a die cutter.");
+    const unknown = sheet.dieCutUnknown ?? [];
+    check.push(
+      unknown.length === 0
+        ? "The item is die cut, but no step here is on a die cutter."
+        : `The item is die cut, and nothing is filled in for what ${listed(unknown)} can do (Setup, Machines), so RL One can't tell whether ${unknown.length === 1 ? "it die cuts" : "one of them die cuts"}.`,
+    );
   }
   const holds = dieHolds(sheet);
   if (holds !== null && sheet.die) {

@@ -93,7 +93,8 @@ function JobStepsForm({ job, onDone }: { readonly job: JobRef; readonly onDone: 
   const [nextKey, setNextKey] = useState(1);
   const [find, setFind] = useState("");
   const [toItem, setToItem] = useState(true);
-  const [toOthers, setToOthers] = useState(true);
+  // Other jobs change only when asked to.
+  const [toOthers, setToOthers] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ids = useId();
