@@ -72,8 +72,8 @@ export function ItemBox({
   readonly focus: number;
   readonly invalid: boolean;
   readonly onPick: (item: OrderItem) => void;
-  /** Picked one that isn't approved yet. */
-  readonly onSetUp: (item: WaitingItem) => void;
+  /** Picked one that isn't approved yet. Without it, none are listed. */
+  readonly onSetUp?: ((item: WaitingItem) => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -147,10 +147,13 @@ export function ItemBox({
               setOpen(false);
               onPick(item);
             }}
-            onSetUp={(item) => {
-              setOpen(false);
-              onSetUp(item);
-            }}
+            onSetUp={
+              onSetUp &&
+              ((item) => {
+                setOpen(false);
+                onSetUp(item);
+              })
+            }
           />
         </PopoverContent>
       </Command>
@@ -247,7 +250,7 @@ function ItemList({
   readonly onEntered: () => void;
   readonly onHighlight: Dispatch<SetStateAction<string>>;
   readonly onPick: (item: OrderItem) => void;
-  readonly onSetUp: (item: WaitingItem) => void;
+  readonly onSetUp?: ((item: WaitingItem) => void) | undefined;
 }) {
   const settled = useSettled(search.trim());
   const result = useAtomValue(
@@ -261,7 +264,9 @@ function ItemList({
   const items = AsyncResult.isSuccess(result) ? result.value : [];
   const canSeeItems = useAccess().canCall("pageSpecs");
   const waitingResult = useAtomValue(
-    queryIf(canSeeItems && settled !== "", () => unapprovedItemsQuery(customerCode, settled)),
+    queryIf(canSeeItems && onSetUp !== undefined && settled !== "", () =>
+      unapprovedItemsQuery(customerCode, settled),
+    ),
   );
   // One listed above has an older version that can be ordered. A full page may be hiding one
   // of those, so say nothing until the search is narrower.
@@ -357,7 +362,7 @@ function ItemList({
             <CommandItem
               key={spec.specNo}
               value={waitingRow(spec)}
-              onSelect={() => onSetUp({ specNo: spec.specNo, versionNo: spec.versionNo })}
+              onSelect={() => onSetUp?.({ specNo: spec.specNo, versionNo: spec.versionNo })}
               className="items-start gap-3 py-2"
             >
               <span className="grid min-w-0 flex-1 gap-0.5 leading-tight">
