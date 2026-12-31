@@ -1,4 +1,4 @@
-import { sizeSearchText } from "@rl-one/domain";
+import { sizedFinder } from "@rl-one/domain";
 import {
   type CellData,
   columnFacetingFeature,
@@ -41,9 +41,8 @@ export const filterFn_oneOf = constructFilterFn({
  * size however it is typed ("48x96", "48 x 96", "48 1/2 X 96").
  */
 export const filterFn_searchText = constructFilterFn({
-  filter: (dataValue: unknown, search: string) =>
-    sizeSearchText(String(dataValue ?? "")).includes(search),
-  resolveFilterValue: (value: unknown) => sizeSearchText(String(value ?? "").trim()),
+  filter: (dataValue: unknown, found: (text: string) => boolean) => found(String(dataValue ?? "")),
+  resolveFilterValue: (value: unknown) => sizedFinder(String(value ?? "")),
   autoRemove: (value: unknown) => String(value ?? "").trim() === "",
 });
 

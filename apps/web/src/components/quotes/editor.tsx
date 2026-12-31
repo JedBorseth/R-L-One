@@ -3,11 +3,11 @@ import { awaitsConversion, type ConvertQuoteResult, partLetter, type Quote } fro
 import {
   type Alternative,
   type BaseInputs,
+  type CalcColumn,
   type ColumnsInput,
   cutsFromRoll,
   DEFAULT_QTY_COLUMNS,
   forCustomer,
-  overrideKey,
   type QuoteRates,
   type QuotingContext,
   quoteBoards,
@@ -15,7 +15,9 @@ import {
   runQuote,
   setupRates,
   startingColumns,
+  withPriceKept,
   withQuoteRates,
+  withTypedPrice,
 } from "@rl-one/domain/quoting";
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -327,13 +329,16 @@ export function QuoteEditor({
         d,
         quoteType,
         ctx,
-        change({ inputs: d.inputs, unsent: d.unsent }, d.inputs.columns ?? columns),
+        change(
+          { inputs: d.inputs, unsent: d.unsent, overrides: d.priceOverrides },
+          d.inputs.columns ?? columns,
+        ),
       ),
     );
-  const setOverride = (d: QuoteDraft, key: string, price: number | null): QuoteDraft => {
-    const { [key]: _, ...rest } = d.priceOverrides;
-    return { ...d, priceOverrides: price === null ? rest : { ...rest, [key]: price } };
-  };
+  const setOverride = (d: QuoteDraft, column: CalcColumn, price: number | null): QuoteDraft => ({
+    ...d,
+    priceOverrides: withTypedPrice(d.priceOverrides, column, price),
+  });
 
   /* -------------------------------------------------------------------------------------- */
   /* Mutations                                                                              */
@@ -454,7 +459,12 @@ export function QuoteEditor({
     });
     setBusy(null);
     if (Exit.isSuccess(exit)) {
-      toast.success(`Copied to quote ${exit.value.reference}`);
+      toast.success(
+        `Copied to quote ${exit.value.reference}`,
+        saved.breaks.some((b) => b.priceOverride)
+          ? { description: "Its prices are worked out afresh, not the typed ones." }
+          : undefined,
+      );
       leavingRef.current = true;
       try {
         await navigate({ to: "/quotes/$quoteNo", params: { quoteNo: String(exit.value.quoteNo) } });
@@ -573,6 +583,12 @@ export function QuoteEditor({
   const setCopy = (patch: Partial<QuoteDraft["copy"]>) =>
     edit((d) => ({ ...d, copy: { ...d.copy, ...patch } }));
   const noteIds = { customer: useId(), internal: useId() };
+
+  // A copy leaves the original's typed prices behind: said until something is done with it.
+  const copiedAfresh =
+    saved.status === "draft" && saved.events.length === 1 && !dirty
+      ? saved.events.find((e) => e.action === "duplicated" && /worked out afresh/.test(e.note))
+      : undefined;
 
   const discard = () => {
     setDraft(baseline);
@@ -782,11 +798,14 @@ export function QuoteEditor({
         onGpChange={(column, gpPct) =>
           // Margin and price set the same thing: a typed margin takes back a typed price.
           edit((d) => ({
-            ...setOverride(d, overrideKey(column), null),
+            ...setOverride(d, column, null),
             inputs: withBreakGp(d.inputs, d.inputs.columns ?? columns, column.key, gpPct),
           }))
         }
-        onPriceChange={(column, price) => edit((d) => setOverride(d, overrideKey(column), price))}
+        onPriceChange={(column, price) => edit((d) => setOverride(d, column, price))}
+        onPricesKept={(stale) =>
+          edit((d) => ({ ...d, priceOverrides: stale.reduce(withPriceKept, d.priceOverrides) }))
+        }
         onSentChange={(column, sent) =>
           edit((d) =>
             withBreaks(d, quoteType, ctx, {
@@ -1042,6 +1061,7 @@ export function QuoteEditor({
         viewerIsApprover={viewerIsApprover}
       />
 
+      {copiedAfresh !== undefined && <Banner tone="info">{copiedAfresh.note}.</Banner>}
       {conflict && (
         <Banner tone="warning">
           <span className="flex-1">

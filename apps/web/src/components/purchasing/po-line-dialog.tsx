@@ -8,8 +8,8 @@ import {
   type ReferenceCode,
   type StockPart,
   sheetFt2Of,
+  sizedFinder,
   sizeSearch,
-  sizeSearchText,
   type Tooling,
   type ToolingLineInput,
 } from "@rl-one/domain";
@@ -1255,8 +1255,7 @@ function BoardPicker({
   const [search, setSearch] = useState("");
   const result = useAtomValue(partsOfKindAtom("board"));
   // A size typed as a fraction, or with any x, finds the size shown.
-  const needle = sizeSearchText(search.trim());
-  const found = (text: string) => sizeSearchText(text).includes(needle);
+  const found = sizedFinder(search);
   const size = sizeSearch(search);
   // "48 x 96", with or without the grade.
   const ofSize = (p: StockPart) => {

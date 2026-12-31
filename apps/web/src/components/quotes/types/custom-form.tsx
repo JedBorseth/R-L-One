@@ -65,6 +65,7 @@ import {
 import { StockSheetDialog } from "../stock-sheets-card.tsx";
 import { hasNoAmount, ToolingStateFields, withToolingState } from "../to-confirm.tsx";
 import { ratesFor } from "./boxes/shared.tsx";
+import { DieNumberInput } from "./die-number-input.tsx";
 import { DieSheetFields } from "./die-sheet-fields.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { InksSection } from "./job-print-section.tsx";
@@ -990,10 +991,9 @@ function ToolingSection({
   return (
     <QuoteSection title="Tooling & freight">
       <FieldGrid cols={3}>
-        <TextInput
+        <DieNumberInput
           label="Die number"
           value={inputs.dieRef ?? ""}
-          placeholder="New or existing, if it has one"
           onChange={(typed) => {
             const { dieRef: _, ...rest } = inputs;
             onChange(typed === "" ? rest : { ...rest, dieRef: typed });

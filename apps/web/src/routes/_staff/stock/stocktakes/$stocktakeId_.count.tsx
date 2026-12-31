@@ -4,7 +4,7 @@ import {
   PalletAlreadyCounted,
   type StocktakeDetail,
   type StocktakeLine,
-  sizeSearchText,
+  sizedFinder,
 } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
@@ -56,12 +56,10 @@ const sizeOf = (line: StocktakeLine) => boardSize(line.partNo, line.width16ths, 
 
 /** The lines with the typed text in their number, size, description or customer's number. */
 const linesLike = (lines: ReadonlyArray<StocktakeLine>, typed: string) => {
-  const wanted = sizeSearchText(typed.trim());
-  if (wanted.length < 2) return [];
+  if (typed.trim().length < 2) return [];
+  const found = sizedFinder(typed);
   return lines.filter((l) =>
-    [l.partNo, sizeOf(l), l.description, l.customerRef].some(
-      (text) => text != null && sizeSearchText(text).includes(wanted),
-    ),
+    [l.partNo, sizeOf(l), l.description, l.customerRef].some((text) => text != null && found(text)),
   );
 };
 

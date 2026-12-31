@@ -13,8 +13,8 @@ import {
   type StockBoardLevel,
   type StockBoardLine,
   type StockBoardOrderReviewLine,
+  sizedFinder,
   sizeSearch,
-  sizeSearchText,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -297,8 +297,7 @@ function BoardStockLoaded({
 
   const shown = useMemo(() => {
     // By the size as shown, however it is typed: "48x96", "48 X 96", a fraction, or with a grade.
-    const needle = sizeSearchText(q.trim());
-    const found = (text: string) => sizeSearchText(text).includes(needle);
+    const found = sizedFinder(q);
     const size = sizeSearch(q);
     const ofSize = (l: StockBoardLine) =>
       size !== null &&

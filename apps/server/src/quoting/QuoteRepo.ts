@@ -54,6 +54,7 @@ import {
   blankOverrideChange,
   type CalcResult,
   type CustomInputs,
+  carriedPrices,
   clamp,
   customStylesOf,
   forCustomer,
@@ -73,9 +74,11 @@ import {
   setupRates,
   storedOtherPrice,
   suggestedMove,
+  typedPrices,
   unpricedBoardMessage,
   withQuoteRates,
   withStartingMargin,
+  withWorkedPrices,
 } from "@rl-one/domain/quoting";
 import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
@@ -84,7 +87,12 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { copyFilesSql } from "../attachments/drawingSql.ts";
-import { containsPattern, containsSized, customerMatches } from "../customers/sqlHelpers.ts";
+import {
+  containsPattern,
+  containsSized,
+  customerMatches,
+  isSizeTyped,
+} from "../customers/sqlHelpers.ts";
 import { pageOf } from "../estimating/sqlSupport.ts";
 import { checkedMessage, cleanRecipients, emailDocument, pdfFile } from "../mail/emailRecords.ts";
 import { TaskNotices } from "../notifications/TaskNotices.ts";
@@ -816,7 +824,7 @@ const priceSignature = (
 ) =>
   stable({
     inputs,
-    overrides,
+    overrides: typedPrices(overrides),
     prices: breaks.map((b) => [b.quantity, b.unitPrice]),
     // The selling divisor moves the customer's US$ price without moving a CA$ one.
     ...(rates === null ? {} : { rates }),
@@ -1406,6 +1414,7 @@ export class QuoteRepo extends Context.Service<
                    OR q.reference ILIKE ${`${search.replace(/[\\%_]/g, "\\$&")}%`}
                    OR ${containsSized(sql, "q.title", search)}
                    OR ${containsSized(sql, "q.description", search)}
+                   OR ${isSizeTyped(sql, "q", search)}
                    OR q.your_ref ILIKE ${containsPattern(search)}
                    OR ${writtenOn(containsPattern(search), seesContacts(user))}
                    OR ${customerMatches(sql, "q.customer_code", containsPattern(search))})`,
@@ -1888,16 +1897,19 @@ export class QuoteRepo extends Context.Service<
         quoteId: number,
         quoteType: QuoteTypeId,
         rawInputs: unknown,
-        overrides: Record<string, number>,
+        typed: Record<string, number>,
         setupCtx: QuotingContext,
         /** The quote's own exchange rates; null follows Setup's (a quote from before). */
         rates: QuoteRates | null,
         /** Whose quote it is: board may come from a supplier preferred for them alone. */
         customerCode: string | null,
+        /** The quote as last saved: what its typed prices were typed against. */
+        last: Parameters<typeof withWorkedPrices>[2] = null,
       ) {
         const ctx = withQuoteRates(forCustomer(setupCtx, customerCode), rates);
         const run = engines.run(quoteType, rawInputs, ctx);
-        const breaks = priceBreaks(run.result, overrides);
+        const breaks = priceBreaks(run.result, typed);
+        const overrides = withWorkedPrices(typed, breaks, last);
         const description = [run.description.title, run.description.boardLabel]
           .filter((s): s is string => !!s)
           .join(" · ");
@@ -2590,6 +2602,7 @@ export class QuoteRepo extends Context.Service<
               ctx,
               rates,
               customerCode,
+              { overrides: overridesOf(row.priceOverrides), breaks: locked.breaks },
             );
             if (to !== undefined) {
               const moved = typedPricesMoved(locked.breaks, priced.breaks);
@@ -2778,7 +2791,16 @@ export class QuoteRepo extends Context.Service<
             // Another customer's artwork and letters stay with them.
             if (customer === source.customerCode) yield* copyQuoteFiles(source.id, created.id);
             if (requestNo !== undefined) yield* requestNotices.started(requestNo);
-            yield* event(created.id, "duplicated", `Copied from quote ${source.reference}`);
+            const typed = (yield* breaksOf([source.id])).filter((b) => b.priceOverride);
+            yield* event(
+              created.id,
+              "duplicated",
+              `Copied from quote ${source.reference}${
+                typed.length === 0
+                  ? ""
+                  : `. Prices are worked out afresh: the one${typed.length === 1 ? "" : "s"} typed at ${typed.map((b) => intText(b.quantity)).join(", ")} stayed on ${source.reference}`
+              }`,
+            );
             return created.quoteNo;
           }),
         );
@@ -3119,14 +3141,17 @@ export class QuoteRepo extends Context.Service<
             const overrides: Record<string, number> =
               input.prices === "today"
                 ? {}
-                : factor === 1
-                  ? sentPriceOverrides(breaks)
-                  : Object.fromEntries(
-                      breaks.map((b) => [
-                        String(Math.round(b.quantity * 100) / 100),
-                        roundUnitPrice(b.unitPrice * factor),
-                      ]),
-                    );
+                : carriedPrices(
+                    factor === 1
+                      ? sentPriceOverrides(breaks)
+                      : Object.fromEntries(
+                          breaks.map((b) => [
+                            String(Math.round(b.quantity * 100) / 100),
+                            roundUnitPrice(b.unitPrice * factor),
+                          ]),
+                        ),
+                    breaks,
+                  );
             // Setup's exchange rates today, unless the quoter keeps the quote's.
             yield* price(
               created.id,

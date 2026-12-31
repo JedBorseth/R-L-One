@@ -1,4 +1,4 @@
-import { sizeSearch, sizeSearchSpellings } from "@rl-one/domain";
+import { sizePattern, sizeSearch, sizeSpellings, typedSize } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
@@ -20,14 +20,29 @@ export const startsPattern = (text: string) => `${escapeLike(text)}%`;
 /**
  * Whether a column (a name, never input) contains `text`, with a size in it matched in decimals
  * or in fractions (descriptions saved before sizes were shown in decimals hold "12 1/4"), and
- * with its sides joined any way: "48x96", "48 × 96".
+ * with or without spaces: "12.25x10" finds "12.25 × 10".
  */
 export const containsSized = (sql: SqlClient.SqlClient, column: string, text: string) =>
   sql.or(
-    sizeSearchSpellings(text.trim()).map(
-      (t) => sql`${sql.literal(column)} ILIKE ${containsPattern(t)}`,
-    ),
+    sizeSpellings(text.trim()).map((t) => {
+      const size = sizePattern(t);
+      return size === null
+        ? sql`${sql.literal(column)} ILIKE ${containsPattern(t)}`
+        : sql`${sql.literal(column)} ~* ${size}`;
+    }),
   );
+
+/**
+ * Whether the row of `table` (a name, never input) is the size `text` is, when `text` is nothing
+ * but a size: an item's description need not say its size.
+ */
+export const isSizeTyped = (sql: SqlClient.SqlClient, table: string, text: string) => {
+  const size = typedSize(text);
+  if (size === null) return sql`false`;
+  const t = sql.literal(table);
+  return sql`(${t}.length_16ths = ${size.length} AND ${t}.width_16ths = ${size.width}
+              AND ${size.depth === null ? sql`true` : sql`${t}.depth_16ths = ${size.depth}`})`;
+};
 
 /**
  * Whether part `p` (a row of `parts`) is what `text` looks for: in its number, its description or

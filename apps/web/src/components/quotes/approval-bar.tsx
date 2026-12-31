@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { ApprovalStatus, Quote, QuoteBreak, QuoteEvent } from "@rl-one/domain";
-import { unitPriceText } from "@rl-one/domain/quoting";
+import { hasNoCost, unitPriceText } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertTriangleIcon, CheckIcon, SendIcon, Undo2Icon, XIcon } from "lucide-react";
@@ -40,6 +40,8 @@ import {
   PriceApprovals,
   priceDecisions,
 } from "./price-answers";
+import { marginText, QuotePriceCautions } from "./price-cautions";
+import { marginTone } from "./price-table";
 
 /**
  * Approval state and actions on a quote: submit with a note (author), approve / send back /
@@ -406,6 +408,10 @@ function SubmitForm({
   const [pending, setPending] = useState(false);
   const noteId = useId();
   const currency = useQuoteCurrency(quote);
+  const access = useAccess();
+  const seeMargins = access.can("margins.view") && access.can("prices.view");
+  const setup = useAtomValue(quotingSetupAtom);
+  const minMargin = AsyncResult.isSuccess(setup) ? setup.value.settings.approval.minMarginPct : 0;
   const noBreaks = quote.breaks.length === 0;
   const noCustomer = quote.customerCode === null;
 
@@ -460,6 +466,7 @@ function SubmitForm({
                 <th className="px-3 py-2 text-right font-medium">Quantity</th>
                 <th className="px-3 py-2 text-right font-medium">Unit price</th>
                 <th className="px-3 py-2 text-right font-medium">Total</th>
+                {seeMargins && <th className="px-3 py-2 text-right font-medium">Margin</th>}
               </tr>
             </thead>
             <tbody className="tabular-nums">
@@ -470,12 +477,25 @@ function SubmitForm({
                     {formatCadIn(b.unitPrice, currency, unitPriceText)}
                   </td>
                   <td className="px-3 py-1.5 text-right">{formatCadIn(b.total, currency)}</td>
+                  {seeMargins && (
+                    <td
+                      className={cn(
+                        "px-3 py-1.5 text-right font-medium",
+                        hasNoCost(b)
+                          ? "text-warning-ink"
+                          : b.marginPct !== null && marginTone(b.marginPct, minMargin),
+                      )}
+                    >
+                      {marginText(b)}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+      <QuotePriceCautions quote={quote} />
       {!notesFilled(quote.notesDoc) && (
         <p className="text-muted-foreground text-sm">
           The customer requirements page is empty; the approver will see that.
@@ -733,6 +753,7 @@ function ApproverPanel({
   return (
     <div className="mt-4 space-y-4 border-t pt-4">
       {seeMargins && <MarginTable quote={quote} />}
+      <QuotePriceCautions quote={quote} />
       {quote.breaks.length > 0 && (
         <details className="group rounded-md border px-3 py-2">
           <summary className="cursor-pointer text-sm font-medium">
@@ -863,7 +884,7 @@ function MarginTable({ quote, compact }: { readonly quote: Quote; readonly compa
                   {formatMoney(b.unitCost === null ? null : b.unitCost * b.quantity)}
                 </td>
                 <td className="px-3 py-1.5 text-right">{formatCadIn(b.total, currency)}</td>
-                <td className="px-3 py-1.5 text-right font-semibold">{pct(b.marginPct)}</td>
+                <td className="px-3 py-1.5 text-right font-semibold">{marginText(b)}</td>
               </tr>
             ))}
           </tbody>
@@ -893,7 +914,8 @@ function MarginTable({ quote, compact }: { readonly quote: Quote; readonly compa
           </div>
         </div>
       ) : (
-        minMargin > 0 && (
+        minMargin > 0 &&
+        !breaks.some(hasNoCost) && (
           <p className="text-success-ink text-xs">
             Every break is at or above the {pct(minMargin)} minimum margin.
           </p>

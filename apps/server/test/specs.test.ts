@@ -1377,6 +1377,15 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
       });
       expect(wide.map((m) => m.spec.specNo)).toContain(far.specNo);
 
+      // A size typed in the items search finds it too, though no description says it.
+      for (const search of ["12 x 10 x 8", "12X10X8", '12" × 10" × 8"', "12 10 8"]) {
+        const { rows } = yield* rpc.pageSpecs({ customerCode, search, limit: 50 });
+        expect(
+          rows.map((s) => s.specNo),
+          search,
+        ).toEqual([exact.specNo]);
+      }
+
       // Only items of one style.
       const styleNo = zz("");
       yield* sql`
