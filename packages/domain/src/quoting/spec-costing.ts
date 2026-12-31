@@ -57,6 +57,8 @@ export interface SpecCostingFacts {
   readonly dieSize?: SpecDieSize;
   readonly sheetWidthIn: number;
   readonly sheetLengthIn: number;
+  /** That sheet is a stock size the blanks are cut from. */
+  readonly sheetFromStock?: boolean;
   /** The machine codes on the spec's route. */
   readonly routeMachineCodes: ReadonlyArray<string>;
   readonly quantities: ReadonlyArray<number>;
@@ -151,6 +153,33 @@ const routeMachines = (
   return machines;
 };
 
+/** Rate rows that do the same work: a route that names one needs none of the others. */
+const SAME_WORK: ReadonlyArray<ReadonlyArray<string>> = [
+  ["aopack", "jumbo", "jumboprint"],
+  ["gluing", "stapling"],
+];
+
+/**
+ * The machines a quote started from an item has ticked: a new quote's, less those the route
+ * does the work of on another machine, and the route's own. An old item's route is often short
+ * (a guillotine and nothing else), so the route alone would leave steps out.
+ */
+const startingMachines = (
+  usual: Readonly<Record<string, boolean>>,
+  routed: Readonly<Record<string, boolean>>,
+  printed: boolean,
+): Record<string, boolean> => {
+  const start: Record<string, boolean> = { ...usual };
+  if (start.jumboprint && !printed) {
+    delete start.jumboprint;
+    start.jumbo = true;
+  }
+  for (const group of SAME_WORK) {
+    if (group.some((key) => routed[key])) for (const key of group) delete start[key];
+  }
+  return { ...start, ...routed };
+};
+
 /**
  * A die-cut item's die for the quote engine: its own number out, die size and trim, so it is
  * costed on the sheet it is made on. The trim is what the die leaves on the item's sheet when it
@@ -177,21 +206,43 @@ const dieSheetOfItem = (facts: SpecCostingFacts, up: number): DieSheet => {
 /**
  * The starting inputs for costing a spec: its sizes, style, board, print, route machines and
  * quantity breaks as box quote inputs, normalized by the engine. `notes` say what it could not
- * read, for staff to set by hand.
+ * read, for staff to set by hand. `as` starts a quote of that type from the item instead
+ * (`seedItemRebuild`), with a new quote's machines where the route has none for the work.
  */
 export const seedSpecCosting = (
   facts: SpecCostingFacts,
   engines: Readonly<Record<QuoteTypeId, QuoteEngine<BaseInputs>>>,
   ctx: QuotingContext,
+  as?: BoxStyleId,
 ): {
   readonly quoteType: QuoteTypeId;
   readonly inputs: BaseInputs;
   readonly notes: ReadonlyArray<string>;
 } => {
   const notes: Array<string> = [];
-  const { type, flaps } = quoteTypeOfLayout(facts.blankLayout, facts.dimsMode);
-  const machines = routeMachines(type, facts, boxesRatesOf(ctx).machines);
-  if (facts.routeMachineCodes.length === 0) {
+  const styled = quoteTypeOfLayout(facts.blankLayout, facts.dimsMode);
+  const type = as ?? styled.type;
+  const { flaps } = styled;
+  const routed = routeMachines(type, facts, boxesRatesOf(ctx).machines);
+  const machines =
+    as === undefined
+      ? routed
+      : startingMachines(
+          (engines[type].defaults(ctx) as unknown as BoxesInputs).machines,
+          routed,
+          facts.printed,
+        );
+  if (as !== undefined) {
+    const steps = Object.keys(routed).length;
+    const cutter = type !== "diecut" || DIE_CUTTER_KEYS.some((k) => routed[k]);
+    if (steps === 0 || !cutter) {
+      notes.push(
+        `The item's route ${
+          steps === 0 ? "names no machine this quote prices" : "has no die cutter"
+        }, so a new quote's machines are ticked: check them.`,
+      );
+    }
+  } else if (facts.routeMachineCodes.length === 0) {
     notes.push("The item has no route, so no machine is ticked: tick the machines that make it.");
   } else if (Object.keys(machines).length === 0) {
     notes.push(
@@ -215,7 +266,7 @@ export const seedSpecCosting = (
   }
   const up = Math.max(1, Math.round(facts.numberUp) || 1);
   const sheet = facts.sheetWidthIn > 0 && facts.sheetLengthIn > 0;
-  const cutter = DIE_CUTTER_KEYS.find((k) => machines[k]);
+  const cutter = DIE_CUTTER_KEYS.find((k) => routed[k]);
   const dieSheet = type === "diecut" ? dieSheetOfItem(facts, up) : null;
   const raw: Record<string, unknown> = {
     columns: {
@@ -242,6 +293,7 @@ export const seedSpecCosting = (
             sheetW: sheet ? facts.sheetWidthIn : facts.blankWidthIn,
             sheetL: sheet ? facts.sheetLengthIn : facts.blankLengthIn * up,
             up,
+            ...(sheet && facts.sheetFromStock ? { stock: true } : {}),
           }
         : { auto: true, sheetW: 0, sheetL: 0, up: 1 },
     ],
