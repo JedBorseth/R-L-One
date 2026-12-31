@@ -128,6 +128,21 @@ test.describe("an admin", () => {
     await worker.close();
   });
 
+  test("lets Accounts change the company's tax numbers and nothing else there", async ({
+    browser,
+  }) => {
+    const page = await pageAs(browser, ["accounts"]);
+    await page.goto("/setup/company");
+    await expect(page.getByRole("button", { name: "Add registration" })).toBeEnabled({
+      timeout: 30_000,
+    });
+    await expect(page.getByRole("button", { name: "Save company details" })).toBeVisible();
+    // How customers pay stays with an admin.
+    await expect(page.getByLabel("How to pay")).toBeDisabled();
+    await expect(page.getByLabel("Company name")).toBeDisabled();
+    await page.context().close();
+  });
+
   test("previews RL One as a role", async ({ browser }) => {
     // Its own admin session: the preview cookie must not leak into other tests.
     const page = await pageAs(browser, ["admin"]);

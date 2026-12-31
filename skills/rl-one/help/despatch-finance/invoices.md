@@ -17,6 +17,9 @@ Delivery and invoicing → **Invoices**. Needs `invoicing.view`. Money shows onl
 
 ## What's on it
 
+- **Not set up yet**, for staff who invoice: the GST number, How to pay, income accounts or accounting periods
+  that are still empty, each with a link to where it is set
+  ([Company details](../general/company-details.md#when-something-is-missing)).
 - Figures: **To issue**, **Awaiting QuickBooks posting**, **Net invoiced** this month (against
   the same point last month, with a 12-month sparkline) and **Credit notes** this month. Net invoiced,
   the credit notes, the chart and the month's table count issued and posted documents only, as the

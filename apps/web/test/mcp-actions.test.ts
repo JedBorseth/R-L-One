@@ -58,7 +58,8 @@ describe("the rest of RL One, through findActions", () => {
   it("leaves deletes and staff access to the screens, whatever is added later", () => {
     const open = RPC_NAMES.filter(
       (name) =>
-        (name.startsWith("delete") || (RPC_PERMISSIONS[name] === "users.manage" && isSave(name))) &&
+        (name.startsWith("delete") ||
+          ([RPC_PERMISSIONS[name]].flat().includes("users.manage") && isSave(name))) &&
         whyNot(name) === undefined,
     );
     expect(open).toEqual([]);
