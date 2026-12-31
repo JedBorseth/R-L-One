@@ -42,7 +42,9 @@ Emailed when our driver delivers".
 - Subject "Delivered: your PO … (BOL …)", or "Delivered: BOL …" when there is no PO.
 - When it was delivered (date and time), who received it, the lines and quantities, and a
   closing from RL Packaging.
-- Attached: a copy with the BOL number, PO, when, who received it and the **signature only**.
+- Attached: a copy with the BOL number, PO, ship-to, the goods and quantities (what was short, if
+  any), when, who received it and the **signature only**. A [blind load](blind-bol.md)'s says packing
+  slip and names neither RL Packaging nor our item numbers.
   Never the driver's photo, the location, the note, prices or staff names.
 
 ## Send it from the BOL

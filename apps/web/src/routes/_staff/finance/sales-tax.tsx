@@ -6,6 +6,7 @@ import { SetupGaps } from "@/components/finance/setup-gaps";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
+import { cents } from "@/lib/csv";
 import { addDays, formatInteger, formatMoney, formatRate, monthKey, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
 import { salesTaxAtom } from "@/rpc/finance";
@@ -47,6 +48,7 @@ const lineColumns: ReadonlyArray<Column<SalesTaxLine>> = [
     cell: (l) => formatMoney(l.invoicedGoods),
     numeric: true,
     sort: (l) => l.invoicedGoods,
+    csv: (l) => cents(l.invoicedGoods),
   },
   {
     header: "Credited before tax",
@@ -54,12 +56,14 @@ const lineColumns: ReadonlyArray<Column<SalesTaxLine>> = [
     cell: (l) => formatMoney(l.creditedGoods),
     numeric: true,
     sort: (l) => l.creditedGoods,
+    csv: (l) => cents(l.creditedGoods),
   },
   {
     header: "Net before tax",
     cell: (l) => formatMoney(l.goods),
     numeric: true,
     sort: (l) => l.goods,
+    csv: (l) => cents(l.goods),
   },
   {
     header: "Tax invoiced",
@@ -67,6 +71,7 @@ const lineColumns: ReadonlyArray<Column<SalesTaxLine>> = [
     cell: (l) => formatMoney(l.invoicedTax),
     numeric: true,
     sort: (l) => l.invoicedTax,
+    csv: (l) => cents(l.invoicedTax),
   },
   {
     header: "Tax credited",
@@ -74,8 +79,15 @@ const lineColumns: ReadonlyArray<Column<SalesTaxLine>> = [
     cell: (l) => formatMoney(l.creditedTax),
     numeric: true,
     sort: (l) => l.creditedTax,
+    csv: (l) => cents(l.creditedTax),
   },
-  { header: "Net tax", cell: (l) => formatMoney(l.tax), numeric: true, sort: (l) => l.tax },
+  {
+    header: "Net tax",
+    cell: (l) => formatMoney(l.tax),
+    numeric: true,
+    sort: (l) => l.tax,
+    csv: (l) => cents(l.tax),
+  },
 ];
 
 /**

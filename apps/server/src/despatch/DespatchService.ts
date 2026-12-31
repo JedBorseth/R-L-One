@@ -691,6 +691,10 @@ export class DespatchService extends Context.Service<
                    v.pallet_type_code AS "palletTypeCode",
                    pm.weight_lb::float8 AS "unitWeightLb", pm.no_weight AS "noWeight",
                    nullif(pm.board, '') AS "board", pm.pallet_qty AS "piecesPerPallet",
+                   (SELECT max(pa.quantity) FROM pallets pa
+                    WHERE pa.part_id = sol.part_id AND pa.quantity > 0
+                      AND (pa.works_order_no IS NULL OR pa.works_order_no = wo.wo_no)
+                      AND NOT ${atCustomerLocation(sql, "pa")})::float8 AS "largestPallet",
                    ${sql.literal(VALUE_TO_SHIP("coalesce(d.quantity, 0)", "sol"))}::float8
                      AS "outstandingValue",
                    (SELECT count(*) FROM sales_order_notes n

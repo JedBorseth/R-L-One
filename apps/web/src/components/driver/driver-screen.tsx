@@ -32,6 +32,7 @@ import {
   CameraIcon,
   CheckCircle2Icon,
   CloudOffIcon,
+  EyeOffIcon,
   MapPinIcon,
   NavigationIcon,
   PackageOpenIcon,
@@ -92,6 +93,7 @@ import {
   writeQueue,
 } from "./device";
 import { drawReceipt, loadPhoto } from "./receipt";
+import { customerCopyLines, goodsLines, paperName, shownLines, stopName } from "./receipt-lines";
 import { SignaturePad, type SignaturePadHandle } from "./signature-pad";
 
 const recordDeliveryMutation = RlOneClient.mutation("recordDelivery");
@@ -109,9 +111,9 @@ const stopsLeft = (trip: Trip, isDone: (trip: Trip, stop: TripStopOnTrip) => boo
   trip.pickups.filter((p) => !pickupDone(p)).length;
 
 /** Where a load that came back is now, for the trip it came back from. */
-const wentAgainText = ({ tripNo, delivered }: NonNullable<TripStopOnTrip["wentAgain"]>) =>
+const wentAgainText = ({ tripNo, delivered, outcome }: NonNullable<TripStopOnTrip["wentAgain"]>) =>
   delivered
-    ? `It has been delivered since${tripNo === null ? "" : `, on ${tripLabel(tripNo)}`}.`
+    ? `${outcome === "refused" ? "It was refused" : "It has been delivered"} since${tripNo === null ? "" : `, on ${tripLabel(tripNo)}`}.`
     : `It is on ${tripLabel(tripNo ?? 0)} now: deliver it there.`;
 
 /** Weak signal can leave the stops loading: after this long, the phone shows what it kept. */
@@ -422,7 +424,7 @@ export function DriverScreen({
             <h2 className="text-xl font-semibold">
               {screen.sent.kind === "refused" ? "Not taken" : outcomeHeading(screen.outcome)}
             </h2>
-            <p>{screen.stop.customerName}</p>
+            <p>{stopName(screen.stop)}</p>
             {(screen.outcome === "short" || screen.outcome === "damaged") && (
               <Badge variant="destructive">{DELIVERY_OUTCOME_LABELS[screen.outcome]}</Badge>
             )}
@@ -446,7 +448,7 @@ export function DriverScreen({
                 </Button>
               ) : next ? (
                 <Button size="lg" className="h-12" onClick={() => openStop(next.trip, next.stop)}>
-                  Next stop: {next.stop.customerName}
+                  Next stop: {stopName(next.stop)}
                 </Button>
               ) : (
                 screen.sent.kind !== "refused" && (
@@ -650,10 +652,11 @@ function TripStops({
           const place = mapStop(stop);
           const time = deliveryTimeText(stop);
           const address = [...stop.deliverTo.lines, ...formatPlace(stop.deliverTo)];
+          const name = stopName(stop);
           return (
             <li
               key={stop.despatchNo}
-              aria-label={`Stop ${stop.seq}: ${stop.customerName}`}
+              aria-label={`Stop ${stop.seq}: ${name}`}
               className={cn("bg-card shadow-card grid gap-3 rounded-xl p-4", done && "opacity-70")}
             >
               <div className="flex items-start gap-3">
@@ -661,10 +664,8 @@ function TripStops({
                   {stop.seq}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="font-semibold">{stop.customerName}</p>
-                  {stop.deliverTo.name !== stop.customerName && (
-                    <p className="text-sm">{stop.deliverTo.name}</p>
-                  )}
+                  <p className="font-semibold">{name}</p>
+                  {stop.deliverTo.name !== name && <p className="text-sm">{stop.deliverTo.name}</p>}
                   {address.length > 0 && (
                     <p className="text-muted-foreground text-sm">{address.join(", ")}</p>
                   )}
@@ -691,6 +692,15 @@ function TripStops({
                   )}
                 </div>
               </div>
+              {stop.blind && (
+                <p className="bg-warning/15 flex items-start gap-2 rounded-md p-2 text-sm">
+                  <EyeOffIcon className="mt-0.5 size-4 shrink-0" />
+                  <span>
+                    <span className="font-semibold">Blind load.</span> Don't say it is from RL
+                    Packaging{stop.customerName !== name && ` or ${stop.customerName}`}.
+                  </span>
+                </p>
+              )}
               <StopLines lines={stop.lines} />
               {waiting?.refused && !done && (
                 <p className="bg-destructive/10 text-destructive flex items-start gap-2 rounded-md p-2 text-sm">
@@ -724,7 +734,7 @@ function TripStops({
                   <Checkbox
                     className="mt-0.5 size-5"
                     checked={ticked[stop.despatchNo] ?? stop.calledAt !== null}
-                    aria-label={`Called ${stop.customerName}`}
+                    aria-label={`Called ${name}`}
                     onCheckedChange={async (checked) => {
                       setTicked((prev) => ({ ...prev, [stop.despatchNo]: checked === true }));
                       setUncalled(null);
@@ -767,7 +777,7 @@ function TripStops({
                           variant="outline"
                           size="lg"
                           className="h-12"
-                          aria-label={`Deliver to ${stop.customerName} after all`}
+                          aria-label={`Deliver to ${name} after all`}
                           onClick={() => onDeliver(stop)}
                         >
                           Deliver after all
@@ -778,7 +788,7 @@ function TripStops({
                           variant="ghost"
                           size="lg"
                           className="h-12"
-                          aria-label={`Change delivery to ${stop.customerName}`}
+                          aria-label={`Change delivery to ${name}`}
                           disabled={offline}
                           onClick={() => setChanging(stop)}
                         >
@@ -809,7 +819,7 @@ function TripStops({
                   <Button
                     size="lg"
                     className="col-span-2 h-12"
-                    aria-label={`Deliver to ${stop.customerName}`}
+                    aria-label={`Deliver to ${name}`}
                     onClick={() => onDeliver(stop)}
                   >
                     Deliver
@@ -818,7 +828,7 @@ function TripStops({
                     variant="ghost"
                     size="lg"
                     className="col-span-2 h-12"
-                    aria-label={`Not delivered to ${stop.customerName}`}
+                    aria-label={`Not delivered to ${name}`}
                     onClick={() => setFailing(stop)}
                   >
                     Not delivered
@@ -863,7 +873,9 @@ function StopLines({ lines = [] }: { readonly lines?: TripStopOnTrip["lines"] })
       {lines.map((line) => (
         <li key={line.despatchLineId}>
           <span className="tabular font-semibold">{formatNumber(line.quantity)}</span> ×{" "}
-          <span className="font-mono">{line.partNo}</span> {line.description}
+          {/* A blind load's lines have only their description. */}
+          <span className={cn(line.description !== "" && "font-mono")}>{line.partNo}</span>{" "}
+          {line.description}
         </li>
       ))}
     </ul>
@@ -1375,7 +1387,8 @@ function DeliveryForm({
   const location = useLocation();
   const exception = outcome !== "delivered";
   const counting = useDeliveryCounts();
-  const lines = stop.lines ?? [];
+  // As the paper with the load names them: the receiver reads this screen.
+  const lines = shownLines(stop);
 
   const confirm = async () => {
     setError(null);
@@ -1401,7 +1414,8 @@ function DeliveryForm({
           stop.customerPos.length > 0 ? `PO ${stop.customerPos.join(", ")}` : "",
           name ? `${receiverLabel(outcome)}: ${name}` : "",
           `Outcome: ${DELIVERY_OUTCOME_LABELS[outcome]}${note.trim() ? ` · ${note.trim()}` : ""}`,
-          ...countLines(counts, lines, palletSizes),
+          ...goodsLines(stop.lines ?? [], counts.shortLines),
+          ...countLines({ emptyPallets: counts.emptyPallets }, [], palletSizes),
           `Signed: ${dateTime(capturedAt)}`,
           `Location: ${location ? `${location.lat}, ${location.lng}` : "not available"}`,
           `${tripLabel(trip.tripNo)} · ${trip.truckName}${driverName ? ` · ${driverName}` : ""}`,
@@ -1412,12 +1426,13 @@ function DeliveryForm({
       // What the customer may be emailed: the signature, never the photo, the location, the
       // note or who drove (docs/transport.md, "Emailing the proof of delivery").
       const customerCopy = await drawReceipt({
-        title: `Proof of delivery · BOL ${stop.despatchNo}`,
-        lines: [
-          stop.customerPos.length > 0 ? `PO ${stop.customerPos.join(", ")}` : "",
-          `${outcome === "refused" ? "Refused" : "Delivered"}: ${dateTime(capturedAt)}`,
-          name ? `${receiverLabel(outcome)}: ${name}` : "",
-        ].filter((line) => line.trim() !== ""),
+        title: `Proof of delivery · ${paperName(stop)}`,
+        lines: customerCopyLines(stop, {
+          outcome,
+          receiverName: name,
+          capturedAt,
+          shortLines: counts.shortLines,
+        }),
         signature,
         photo: null,
       });
@@ -1442,7 +1457,7 @@ function DeliveryForm({
   };
 
   return (
-    <section aria-label={`Deliver to ${stop.customerName}`} className="grid gap-4">
+    <section aria-label={`Deliver to ${stopName(stop)}`} className="grid gap-4">
       <div>
         <Button variant="ghost" size="sm" onClick={onCancel}>
           <ArrowLeftIcon />
@@ -1461,14 +1476,14 @@ function DeliveryForm({
         </p>
       )}
       <div className="bg-card shadow-card grid gap-1 rounded-xl p-4">
-        <h2 className="text-lg font-semibold">{stop.customerName}</h2>
+        <h2 className="text-lg font-semibold">{stopName(stop)}</h2>
         <p className="text-muted-foreground text-sm">
           {stop.customerPos.length > 0 && `PO ${stop.customerPos.join(", ")} · `}
-          BOL {stop.despatchNo} · {stop.pallets} pallet{stop.pallets === 1 ? "" : "s"}
+          {paperName(stop)} · {stop.pallets} pallet{stop.pallets === 1 ? "" : "s"}
           {stop.weightLb !== null &&
             ` · ${weightText(Math.round(stop.weightLb), stop.weightEstimated)}`}
         </p>
-        <StopLines lines={stop.lines} />
+        <StopLines lines={lines} />
       </div>
       <div className="bg-card shadow-card grid gap-4 rounded-xl p-4">
         <div className="grid gap-2">

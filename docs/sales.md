@@ -26,10 +26,15 @@ Rules (`CallOffRepo`, `DespatchService`):
 - Staff enter and amend the whole schedule at once (`setCallOffs`, the order screen's
   "Call-off schedules" panel). Instalments are numbered 1, 2, 3 in date order. Together they
   may not exceed the line's quantity; the rest is the **unscheduled** balance, not yet called
-  off. The line's quantity cannot be cut below its schedule.
+  off: what is left to ship less what the instalments still have to deliver, so one that shipped over
+  leaves less. The line's quantity cannot be cut below its schedule.
+- A new instalment starts from the last: as many, a week later. **Fill in** makes all that are left in
+  one go (so many every week, two weeks or month from a date), the last taking the remainder
+  (`filledCallOffs`).
 - An instalment's **despatched** quantity is the sum of the despatch lines that name it on
   despatch notes not cancelled; cancelling a despatch gives the quantity back. An instalment
-  cannot be cut below what it has despatched, or removed once anything has.
+  cannot be cut below what it has despatched, or removed once anything has. One that shipped over its
+  quantity may stay as it is, so the later ones can still be changed.
 - The despatch due list (`listDespatchableLines`) shows a line with a schedule as one row per
   instalment still to deliver, on the instalment's date, for its outstanding quantity (capped
   at what the line has left), then one row for the unscheduled balance ("Not scheduled"), on the
@@ -365,7 +370,7 @@ case and spaces around it, and cancelled orders. The screens show them as a warn
 PO is sometimes two orders on purpose, so nothing is refused.
 
 **Release references.** A line's delivery reference and its call-off schedule print on the
-acknowledgement, and a changed schedule marks it changed since sent. The delivery reference is
+acknowledgement, with how many are still to be called off, and a changed schedule marks it changed since sent. The delivery reference is
 copied onto the invoice line when it is raised (`invoice_lines.delivery_ref`); a call-off's own
 reference is in that line's description.
 

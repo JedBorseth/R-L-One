@@ -1174,7 +1174,7 @@ odd cent goes on the largest line so they add up. The forms show the same figure
   or tax code) works its tax out this way; a PO, note, date or cost does not.
 - A line that has been credited keeps its tax, and the last credit of a line takes exactly what is
   left of it, so credits come to what was billed. A deposit comes off with the tax it was billed at.
-- Migration `20270213152942_tax_on_invoice_total.sql` brought what was still waiting to be issued in
+- Migration `20270213170441_tax_on_invoice_total.sql` brought what was still waiting to be issued in
   line.
 
 Why: accounting keys these invoices into QuickBooks Online, which works tax out by rate on the
@@ -2407,6 +2407,9 @@ sheets the job needs carry no overs, and nothing adds extra board for the job.
   typed. The standard has the same limit, so it can always be chosen: the migration brought a
   standard above 10 down to 10. Jobs issued before this with the overage off stay at 0. Short of free stock for the extra, the line takes what there is and the dialog says how
   many short it is.
+- When the stock sheets chosen make too few and the job's own board is ordered for the rest, the
+  overage is on the stock sheets only (`boardToIssue`): 100 from stock and 50 ordered is
+  105 + 50 = 155 at 5%, and the docket says so.
 - A board decision keeps the exact sheets needed (board-to-order and decisions show and order
   those); the overage is added at issue only. The job sheet prints the exact sheets and, under
   them, "To issue 420 (+5% at issue)".

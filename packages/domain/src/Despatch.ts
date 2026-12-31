@@ -175,6 +175,11 @@ export const DespatchableLine = Schema.Struct({
   /** The item's quantity per pallet; null when it has none. */
   piecesPerPallet: Schema.NullOr(Schema.Int),
   /**
+   * The most on one stock pallet it could ship from. More than `piecesPerPallet` is goods booked in
+   * as one lump, so the stock records don't say how many pallets go (`plannedPallets`).
+   */
+  largestPallet: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+  /**
    * The open draft despatch note this row is on (the same order line and call-off), if any:
    * its note is printed for picking but not yet confirmed.
    */
@@ -194,6 +199,23 @@ export const DespatchableLine = Schema.Struct({
   marks: BoardMarks,
 });
 export type DespatchableLine = typeof DespatchableLine.Type;
+
+/**
+ * How many pallets `quantity` of a line was planned on, as the trips and the delivery board count
+ * them: its quantity over the item's per pallet. Undefined when the stock pallets say it better, or
+ * the item has no quantity per pallet: a BOL with no count of its own counts those.
+ */
+export const plannedPallets = (
+  line: Pick<DespatchableLine, "piecesPerPallet" | "largestPallet">,
+  quantity: number | undefined,
+): number | undefined =>
+  line.piecesPerPallet !== null &&
+  line.piecesPerPallet > 0 &&
+  (line.largestPallet ?? 0) > line.piecesPerPallet &&
+  quantity !== undefined &&
+  quantity > 0
+    ? Math.ceil(quantity / line.piecesPerPallet)
+    : undefined;
 
 export const ListDespatchableLinesPayload = Schema.Struct({
   customerCode: Schema.optionalKey(AccountCode),

@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { addDays, date, formatNumber, todayIso } from "@/lib/format";
-import { countWord } from "@/lib/units";
+import { deliveryUnit } from "@/lib/units";
 import { expectedDeliveriesAtom } from "@/rpc/expected-deliveries";
 import {
   arrange,
@@ -183,7 +183,7 @@ function DaySection({
                   <td className="px-3 py-3 text-right font-semibold tabular whitespace-nowrap">
                     {formatNumber(d.outstandingQty)}{" "}
                     <span className="text-muted-foreground text-base font-normal">
-                      {d.kind === "sheets" ? "sheets" : countWord(d.unitCode, d.outstandingQty)}
+                      {deliveryUnit(d, d.outstandingQty)}
                     </span>
                   </td>
                   <td className="px-3 py-3 text-right font-semibold tabular">

@@ -10,7 +10,7 @@ import {
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { SettingsIcon, TagIcon, TagsIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -42,6 +42,7 @@ import {
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
+import { useSaveInTurn } from "@/lib/save-in-turn";
 import { cn } from "@/lib/utils";
 import {
   deleteDeliveryTagMutation,
@@ -98,18 +99,47 @@ export function CardTagsMenu({
   readonly tags: ReadonlyArray<DeliveryTag>;
   readonly onManage: () => void;
 }) {
-  const setTags = useAtomSet(setDeliveryCardTagsMutation, { mode: "promiseExit" });
+  // Ticked one right after another, on this card or the next: each is saved, in turn.
+  const setTags = useSaveInTurn(setDeliveryCardTagsMutation);
   const canManage = useAccess().canCall("saveDeliveryTag");
-  const toggle = async (tagId: number, on: boolean) => {
-    const tagIds = on ? [...card.tagIds, tagId] : card.tagIds.filter((id) => id !== tagId);
+  /** Ticks just made, shown until the board has them. */
+  const [ticked, setTicked] = useState<ReadonlyMap<number, boolean>>(new Map());
+  const saving = useRef(0);
+  const isOn = (tagId: number) => ticked.get(tagId) ?? card.tagIds.includes(tagId);
+  // The board read again: what it agrees with is no longer waited for.
+  useEffect(() => {
+    if (saving.current > 0) return;
+    setTicked((was) => {
+      const left = [...was].filter(([tagId, on]) => card.tagIds.includes(tagId) !== on);
+      return left.length === was.size ? was : new Map(left);
+    });
+  }, [card.tagIds]);
+  const toggle = async (tag: DeliveryTag, on: boolean) => {
+    setTicked((was) => new Map(was).set(tag.tagId, on));
+    saving.current += 1;
     const exit = await setTags({
-      payload: { salesOrderLineId: card.salesOrderLineId, callOffSeq: card.callOffSeq, tagIds },
+      payload: {
+        salesOrderLineId: card.salesOrderLineId,
+        callOffSeq: card.callOffSeq,
+        add: on ? [tag.tagId] : [],
+        remove: on ? [] : [tag.tagId],
+      },
       reactivityKeys: [tripsKey],
     });
-    if (!Exit.isSuccess(exit)) toast.error(describeExit(exit) ?? "Could not tag it");
+    saving.current -= 1;
+    if (Exit.isSuccess(exit)) return;
+    setTicked((was) => new Map([...was].filter(([tagId]) => tagId !== tag.tagId)));
+    toast.error(
+      `${on ? `${tag.name} is not on` : `${tag.name} is still on`} order ${orderText(card)}: ${describeExit(exit) ?? "it could not be saved"}`,
+    );
   };
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        // Opened again with nothing on its way: what the board says, whoever changed it.
+        if (open && saving.current === 0) setTicked(new Map());
+      }}
+    >
       <DropdownMenuTrigger asChild>
         <Button
           type="button"
@@ -131,9 +161,9 @@ export function CardTagsMenu({
         {tags.map((t) => (
           <DropdownMenuCheckboxItem
             key={t.tagId}
-            checked={card.tagIds.includes(t.tagId)}
+            checked={isOn(t.tagId)}
             onSelect={(e) => e.preventDefault()}
-            onCheckedChange={(on) => void toggle(t.tagId, on === true)}
+            onCheckedChange={(on) => void toggle(t, on === true)}
           >
             <TagChip tag={t} />
           </DropdownMenuCheckboxItem>

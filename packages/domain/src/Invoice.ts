@@ -379,6 +379,8 @@ export const InvoiceSummary = Schema.Struct({
       note: Schema.String,
       /** What was counted at the door of the lines that came up short; empty when nobody counted. */
       shortLines: Schema.Array(ShortLine),
+      /** Our own truck brought it back and it waits for another trip. */
+      goesAgain: Schema.optionalKey(Schema.Boolean),
     }),
   ),
   /**

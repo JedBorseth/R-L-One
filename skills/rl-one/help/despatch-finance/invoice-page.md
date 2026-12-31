@@ -27,7 +27,7 @@ Click an invoice number anywhere, or **Open full page** in the register's side s
 - **No payment terms**: the customer has none, so the invoice prints no terms and no due date. Set
   them on the customer.
 - **Delivery warning**: the goods it bills were short, damaged, refused or not delivered, and nothing
-  has been returned or credited yet. Open the BOL it names to
+  has been returned or credited yet. One that came back on our own truck says it waits for another trip. Open the BOL it names to
   [deal with it](deliveries-with-a-problem.md). You can still issue and post the invoice. It warns the same way
   when goods it bills came back and are [not credited yet](credit-a-return.md), or when it bills goods a
   second time after they came back and shipped again.

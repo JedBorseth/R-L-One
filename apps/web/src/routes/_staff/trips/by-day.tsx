@@ -195,7 +195,7 @@ function Days({ days }: { readonly days: ReadonlyArray<ScheduleDay> }) {
     ...onScreen(scheduleColumns(null, comments))
       .filter((c) => SHOWN.has(c.header))
       .map(
-        ({ value, cell, total, ...column }): ReportColumn<Line> => ({
+        ({ value, cell, lines: _, total, ...column }): ReportColumn<Line> => ({
           ...column,
           value: (l) => value(l.row),
           ...(cell ? { cell: (l: Line) => cell(l.row) } : {}),

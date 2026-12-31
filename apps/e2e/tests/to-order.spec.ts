@@ -153,6 +153,8 @@ test("POs not sent lists every kind of PO until it is printed or marked as sent"
   // Marked as sent, it leaves the list.
   await page.getByRole("button", { name: `Mark PO ${sundry.poNo} as sent` }).click();
   const dialog = page.getByRole("dialog", { name: `Mark PO ${sundry.poNo} as sent` });
+  // The tape has no price, and would go to the supplier at $0.00: it says so, as the PO's page does.
+  await expect(dialog).toContainText("line 1 has no price", { timeout: 20_000 });
   await dialog.getByRole("button", { name: "Mark as sent" }).click();
   await expect(page.getByText(`PO ${sundry.poNo} marked as sent`)).toBeVisible();
   await expect(row(sundry.poNo)).toHaveCount(0);

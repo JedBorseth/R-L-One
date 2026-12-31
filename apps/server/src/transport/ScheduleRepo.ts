@@ -18,7 +18,7 @@ import type * as Statement from "effect/sql/Statement";
 import { postCodeEntry } from "../freight/postCodeSql.ts";
 import { pieceMeasures } from "../production/pieceMeasures.ts";
 import { BOARD_FIGURES, boardState } from "../queues/boardSql.ts";
-import { outstandingDeliveries } from "../sales/deliveries.ts";
+import { hasSchedule, outstandingDeliveries } from "../sales/deliveries.ts";
 import { AT_CUSTOMER_LOCATION } from "../shared/customerLocations.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
@@ -153,6 +153,12 @@ export const SCHEDULE_SELECT = (today: string) => `
     ${BOARD_FIGURES}
     WHERE sol.status = 'open'`;
 
+/**
+ * Row `d` of `SCHEDULE_SELECT` is a delivery someone asked for. What a line in instalments has
+ * left to call off is not: nobody knows when it goes, so it is on Shipping and the order alone.
+ */
+const CALLED_FOR = `(d.call_off_id IS NOT NULL OR NOT ${hasSchedule("sol")})`;
+
 /** The delivery schedule and the schedule by day (docs/transport.md, "Delivery schedule"). */
 export class ScheduleRepo extends Context.Service<
   ScheduleRepo,
@@ -189,6 +195,7 @@ export class ScheduleRepo extends Context.Service<
       ) =>
         sql`
           ${sql.literal(SCHEDULE_SELECT(`'${businessDate()}'::date`))}
+            AND ${sql.literal(CALLED_FOR)}
             AND (d.due_on BETWEEN ${from}::date AND ${to}::date
                  OR (${overdue} AND d.due_on < least(${from}::date, ${businessDate()}::date)))
           ) l
@@ -283,6 +290,7 @@ export class ScheduleRepo extends Context.Service<
         return yield* sql`
           SELECT r.*, count(*) OVER ()::int AS total FROM (
             ${sql.literal(SCHEDULE_SELECT(`'${businessDate()}'::date`))}
+              AND ${sql.literal(CALLED_FOR)}
               AND d.due_on BETWEEN ${input.from}::date AND ${input.to}::date
             ) l
             WHERE NOT l.covered OR (l."onOurTrips" AND l."tripNo" IS NULL)

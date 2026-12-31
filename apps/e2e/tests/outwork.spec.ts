@@ -110,7 +110,10 @@ test("sends one step of a job to a supplier, and books its hand work by crew", a
   await page.getByRole("option", { name: supplier }).click();
   await expect(raise.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("1000");
   await raise.getByRole("spinbutton", { name: "Price" }).fill("0.25");
+  // The dialog says what it is still waiting for.
+  await expect(raise.getByText("Still needed: the day it is due back.")).toBeVisible();
   await raise.getByLabel("Due back").fill(businessDaysFromToday(5));
+  await expect(raise.getByText(/^Still needed/)).toHaveCount(0);
   await raise.getByRole("button", { name: "Raise purchase order" }).click();
   await expect(raise).toBeHidden();
 

@@ -438,9 +438,14 @@ export const OrderDeliveryLanePayload = Schema.Struct({
 });
 export type OrderDeliveryLanePayload = typeof OrderDeliveryLanePayload.Type;
 
+/**
+ * Tick and untick a card's tags. Only what changed, never the whole set: a set made from an older
+ * look at the card would take off a tag put on since (Blind ship, once).
+ */
 export const SetDeliveryCardTagsPayload = Schema.Struct({
   ...CardKey,
-  tagIds: Schema.Array(RowId),
+  add: Schema.Array(RowId),
+  remove: Schema.Array(RowId),
 });
 export type SetDeliveryCardTagsPayload = typeof SetDeliveryCardTagsPayload.Type;
 

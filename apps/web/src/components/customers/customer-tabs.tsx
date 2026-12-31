@@ -47,7 +47,7 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { signedValue } from "@/components/invoices/invoice-meta";
 import { OrderLink } from "@/components/links";
 import { MapLink } from "@/components/map-link";
-import { fillColumn, OneLine } from "@/components/one-line";
+import { fillColumn, OneLine, wrapsWithin } from "@/components/one-line";
 import { AddressPricesButton } from "@/components/prices/address-prices-dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useAccess } from "@/lib/access";
@@ -117,11 +117,14 @@ const orderStatusMeta: Record<SalesOrderStatus, { label: string; tone: Tone }> =
   cancelled: { label: "Cancelled", tone: "neutral" },
 };
 
+const CustomerPo = ({ po }: { readonly po: string }) =>
+  po ? <span className={wrapsWithin}>{po}</span> : <Dash />;
+
 const orderColumnHelper = createDataTableColumns<SalesOrderSummary>();
 const orderColumns = orderColumnHelper.columns([
   orderColumnHelper.accessor("customerPo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
-    cell: (info) => info.getValue() || <Dash />,
+    cell: (info) => <CustomerPo po={info.getValue()} />,
     enableSorting: false,
   }),
   orderColumnHelper.accessor("orderNo", {
@@ -304,7 +307,7 @@ const invoiceColumns = invoiceColumnHelper.columns([
   }),
   invoiceColumnHelper.accessor("customerPo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
-    cell: (info) => info.getValue() || <Dash />,
+    cell: (info) => <CustomerPo po={info.getValue()} />,
     meta: { label: "Customer PO", priority: 2 },
     enableSorting: false,
   }),

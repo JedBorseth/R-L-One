@@ -35,7 +35,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { orderItemsQuery } from "@/rpc/order-entry";
-import { specQuery } from "@/rpc/specs";
+import { specQuery, specSummaryQuery } from "@/rpc/specs";
 
 /** An item of the order being typed that can't be ordered until this version is approved. */
 export interface WaitingItem {
@@ -196,6 +196,11 @@ function SetUpFields({ spec }: { readonly spec: SpecDetail }) {
   const canEditDesign = useCanEditDesign()(spec);
   const [editing, setEditing] = useState<"breaks" | "route" | null>(null);
   const closeEditor = (open: boolean) => !open && setEditing(null);
+  // The style's and board's names, which the item itself holds only as ids.
+  const found = useAtomValue(specSummaryQuery(spec.specNo, spec.archived));
+  const summary = AsyncResult.isSuccess(found)
+    ? found.value.find((s) => s.specNo === spec.specNo)
+    : undefined;
   return (
     <>
       <SheetHeader className="space-y-1 border-b p-5">
@@ -223,7 +228,7 @@ function SetUpFields({ spec }: { readonly spec: SpecDetail }) {
           action={canEditDesign && <SpecEditDialog spec={spec} label="Edit design and board" />}
         >
           <SpecSize spec={spec} />
-          <SpecFacts spec={spec} summary={undefined} />
+          <SpecFacts spec={spec} summary={summary} />
         </Section>
         <Section
           title={seesPrices ? "Price breaks" : "Quantity breaks"}

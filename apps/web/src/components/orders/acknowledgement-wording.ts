@@ -104,6 +104,12 @@ export const enclosedText = (d: OrderAcknowledgement["documents"][number]) =>
 const callOffText = (c: OrderAcknowledgement["lines"][number]["callOffs"][number]) =>
   `Delivery ${c.seq}: ${qty(c.quantity)} on ${date(c.dueOn)}${c.reference ? ` (your ref ${c.reference})` : ""}`;
 
+/** What a line in deliveries leaves to be called off; null when they cover it. */
+const toCallOffText = (line: OrderAcknowledgement["lines"][number]) => {
+  const left = line.quantity - line.callOffs.reduce((sum, c) => sum + c.quantity, 0);
+  return line.callOffs.length > 0 && left > 0 && `${qty(left)} still to be called off`;
+};
+
 /** Where a line goes when not where the order goes: "Ships to ZZ Depot, 1 Dock Rd, Kelowna BC". */
 const shipToText = (a: NonNullable<OrderAcknowledgement["lines"][number]["shipTo"]>) =>
   `Ships to ${[a.name, ...a.lines, [a.city, a.region, a.postcode].filter(Boolean).join(" ")]
@@ -134,7 +140,7 @@ export const lineDetails = (
       line.callOffs.length === 0 &&
       line.dueOn !== ack.shipBy &&
       `Ships ${date(line.dueOn)}`,
-    ...(isCancelled(ack) ? [] : line.callOffs.map(callOffText)),
+    ...(isCancelled(ack) ? [] : [...line.callOffs.map(callOffText), toCallOffText(line)]),
   ].filter((s): s is string => typeof s === "string" && s !== "");
 
 const pad = (s: string, n: number, right = false) =>

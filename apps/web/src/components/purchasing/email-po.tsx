@@ -22,6 +22,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
+import { endOn } from "@/lib/sentence";
 import { attachmentsQuery } from "@/rpc/attachments";
 import { documentEmailKeys, emailPurchaseOrdersMutation } from "@/rpc/document-emails";
 import { companySettingsAtom } from "@/rpc/invoices";
@@ -181,7 +182,7 @@ function EmailPos({
       open
       onOpenChange={(next) => !next && onClose()}
       title={several ? `Email ${only?.supplierName}` : `Email PO ${only?.poNo}`}
-      description={`To ${only?.supplierName}. Look it over: nothing goes until you press Send email. Once it has gone ${several ? "the send is recorded on each PO and they are locked" : "the send is recorded and the PO is locked"}.`}
+      description={`To ${endOn(only?.supplierName)} Look it over: nothing goes until you press Send email. Once it has gone ${several ? "the send is recorded on each PO and they are locked" : "the send is recorded and the PO is locked"}.`}
       document="purchase_order"
       numbers={numbers}
       name={several ? `${orders.length} POs` : `PO ${only?.poNo}`}

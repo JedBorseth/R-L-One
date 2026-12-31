@@ -347,7 +347,7 @@ function PastRecosts() {
               {
                 header: "When",
                 cell: (r) => dateTime(r.createdAt),
-                sort: (r) => r.createdAt.getTime(),
+                sort: (r) => r.createdAt,
               },
               {
                 header: "Items",

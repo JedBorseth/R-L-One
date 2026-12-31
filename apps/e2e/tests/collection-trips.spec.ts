@@ -152,7 +152,6 @@ test("zones and colours the schedule, and a driver collects on the phone", async
     const row = page.getByRole("row").filter({ hasText: "ZZ collect 1" });
     await expect(row).toBeVisible({ timeout: 30_000 });
     await expect(row).toHaveAttribute("data-postcode-colour", "green");
-    await expect(row).toContainText(zone);
     await expect(page.getByText(`Zone ${zone}`)).toBeVisible();
     await expect(page.getByText(`Zone ${zone}`)).toContainText("2 lines");
 

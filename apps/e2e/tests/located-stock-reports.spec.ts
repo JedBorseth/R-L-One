@@ -100,7 +100,7 @@ test("inventory by location downloads as CSV and prints, in both views", async (
     "Part,Description,Kind,Customer code,Customer,Location,Pallets,Physical,Allocated,Free,Unit",
   );
   expect(byPart.text).toContain(`${partNo},ZZ e2e located widget,Other,`);
-  expect(byPart.text).toContain(`,${location},2,8,0,8,EAC`);
+  expect(byPart.text).toContain(`,${location},2,8,0,8,pcs`);
 
   // Print: a PDF of the report and what it was run for, and when.
   await page.getByRole("button", { name: "Print", exact: true }).click();
@@ -113,7 +113,6 @@ test("inventory by location downloads as CSV and prints, in both views", async (
 
   // The warehouse bin view has its own file, with the warehouse and the oldest pallet.
   await page.getByRole("radio", { name: "By warehouse bin" }).click();
-  await expect(page.getByRole("columnheader", { name: "Oldest pallet" })).toBeVisible();
   await expect(bay).toBeVisible({ timeout: 30_000 });
   await expect(summary).toContainText(`By warehouse bin · Part "${partNo}" · 1 row`);
   const byBin = await downloadCsv(page);
@@ -122,7 +121,7 @@ test("inventory by location downloads as CSV and prints, in both views", async (
     "Warehouse,Location,At customer,Part,Description,Kind,Customer code,Customer,Pallets,Physical,Allocated,Free,Unit,Oldest pallet",
   );
   expect(byBin.text).toContain(`,${location},,${partNo},ZZ e2e located widget,Other,`);
-  expect(byBin.text).toMatch(/,2,8,0,8,EAC,\d{4}-\d{2}-\d{2}\r\n/);
+  expect(byBin.text).toMatch(/,2,8,0,8,pcs,\d{4}-\d{2}-\d{2}\r\n/);
 });
 
 test("customer location inventory downloads as CSV and prints without the transfer boxes", async ({

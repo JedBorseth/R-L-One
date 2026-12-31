@@ -18,6 +18,7 @@ import {
 } from "@/components/despatch/proof-customer-tick";
 import { ACCEPT_ATTRIBUTE, useProofUpload } from "@/components/despatch/proof-upload";
 import { drawReceipt } from "@/components/driver/receipt";
+import { goodsLines } from "@/components/driver/receipt-lines";
 import { SignaturePad, type SignaturePadHandle } from "@/components/driver/signature-pad";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,6 +35,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
+import { endOn } from "@/lib/sentence";
 import { deliveryRecordKeys, recordDeliveryWithoutTripMutation } from "@/rpc/trips";
 import {
   countLines,
@@ -132,7 +134,8 @@ function RecordDeliveryForm({
                 .join(", "),
               receiverName ? `${receiverLabel(outcome)}: ${receiverName}` : "",
               `Outcome: ${DELIVERY_OUTCOME_LABELS[outcome]}${what ? ` · ${what}` : ""}`,
-              ...countLines(counts, lines, sizes),
+              ...goodsLines(lines, counts.shortLines),
+              ...countLines({ emptyPallets: counts.emptyPallets }, [], sizes),
               `Signed: ${dateTime(capturedAt)}`,
               `Customer pickup · recorded by ${user.name}`,
             ].filter((line) => line !== ""),
@@ -176,7 +179,7 @@ function RecordDeliveryForm({
         <DialogDescription>
           {pickup
             ? `${d.customerName} picked it up. They can sign here on the screen.`
-            : `${d.haulier || "A carrier"} took it to ${d.customerName}.`}{" "}
+            : `${d.haulier || "A carrier"} took it to ${endOn(d.customerName)}`}{" "}
           Nobody is emailed.
         </DialogDescription>
       </DialogHeader>

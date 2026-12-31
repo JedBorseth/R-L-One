@@ -958,7 +958,7 @@ export class DeliveryBoardService extends Context.Service<
       const setTags = Effect.fn("DeliveryBoardService.setTags")(function* (
         input: SetDeliveryCardTagsPayload,
       ) {
-        const tagIds = [...new Set(input.tagIds)];
+        const tagIds = [...new Set(input.add)];
         const seq = seqOf(input.callOffSeq);
         yield* sql
           .withTransaction(
@@ -978,14 +978,17 @@ export class DeliveryBoardService extends Context.Service<
                                WHERE ct.sales_order_line_id = ${input.salesOrderLineId}
                                  AND ct.call_off_seq = ${seq}) AS blind
               `.pipe(Effect.orDie);
-              yield* sql`
-                DELETE FROM delivery_board_card_tags
-                WHERE sales_order_line_id = ${input.salesOrderLineId} AND call_off_seq = ${seq}
-              `.pipe(Effect.orDie);
+              if (input.remove.length > 0)
+                yield* sql`
+                  DELETE FROM delivery_board_card_tags
+                  WHERE sales_order_line_id = ${input.salesOrderLineId} AND call_off_seq = ${seq}
+                    AND tag_id IN ${sql.in(input.remove)}
+                `.pipe(Effect.orDie);
               for (const tagId of tagIds) {
                 yield* sql`
                   INSERT INTO delivery_board_card_tags (sales_order_line_id, call_off_seq, tag_id)
                   VALUES (${input.salesOrderLineId}, ${seq}, ${tagId})
+                  ON CONFLICT DO NOTHING
                 `.pipe(Effect.orDie);
               }
               // Tagged blind after its BOL was drafted: the draft goes blind too, and what was

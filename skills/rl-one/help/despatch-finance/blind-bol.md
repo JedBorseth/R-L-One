@@ -48,6 +48,8 @@ delivery references, quantities, carrier, PRO number, special instructions and t
 
 - Only a shipment to a delivery address with a name can be blind. To the account address, or
   an unnamed address, the tick is greyed out: a blind note never shows the customer's own name.
+- The [driver's phone](driver-mode.md) says **Blind load** on the stop. The screen the receiver signs,
+  and the signed copy the customer may be emailed, show only what the slip does.
 - Turning blind off is always allowed.
 - The BOL's page shows "Blind (no RL Packaging details)".
 

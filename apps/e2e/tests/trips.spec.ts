@@ -116,7 +116,11 @@ test("asks where an address is when Plan the day can't place it, and plans it th
     floorSpots: 4,
     maxWeightLb: 2000,
   });
+  // One going to the account's own address, one to a site of its customer's.
   const lost = await delivery(request, date, null);
+  const site = await delivery(request, date, null, {
+    site: { name: "ZZ Far Yard", addressLines: ["9 ZZ Yard Road"], city: "Othertown" },
+  });
   const settings = await rpc<{ plantLocation: unknown }>(request, "getTransportSettings", null);
   if (!settings.plantLocation) {
     await rpc(request, "updateTransportSettings", {
@@ -130,20 +134,39 @@ test("asks where an address is when Plan the day can't place it, and plans it th
   await page.getByRole("button", { name: "Plan the day" }).click();
   const plan = page.getByRole("dialog", { name: "Plan the day" });
   const unmapped = plan.getByRole("region", { name: "Not on the map" });
-  await expect(unmapped).toContainText("1 address has no place on the map");
+  await expect(unmapped).toContainText("2 addresses have no place on the map");
   await expect(plan).not.toContainText("Nothing to plan for this day");
 
   // The place, pasted as Google Maps gives it, is kept on the address and the day planned again.
-  const box = unmapped.getByRole("textbox", { name: /^Place on the map for / });
-  await box.fill("somewhere near the bridge");
-  await unmapped.getByRole("button", { name: "Save" }).click();
-  await expect(unmapped.getByRole("alert")).toContainText("No place in that");
-  await box.fill("https://www.google.com/maps/place/ZZ/@49.2,-122.3,15z/data=!3d49.2!4d-122.3");
-  await unmapped.getByRole("button", { name: "Save" }).click();
+  const place = (name: string) =>
+    unmapped
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("textbox", { name: `Place on the map for ${name}` }) });
+  const yard = place("ZZ Far Yard");
+  await yard.getByRole("textbox").fill("somewhere near the bridge");
+  await yard.getByRole("button", { name: "Save" }).click();
+  await expect(yard.getByRole("alert")).toContainText("No place in that");
+  await yard
+    .getByRole("textbox")
+    .fill("https://www.google.com/maps/place/ZZ/@49.2,-122.3,15z/data=!3d49.2!4d-122.3");
+  await yard.getByRole("button", { name: "Save" }).click();
   await expect(plan.getByRole("region", { name: "Planned trip 1" })).toContainText(
-    String(lost.despatchNo),
+    String(site.despatchNo),
   );
+  await expect(yard).toHaveCount(0);
+  // On the site it is for, not on the customer's own address.
+  expect(await rpc(request, "listDeliveryAddresses", { customerCode: site.code })).toMatchObject([
+    { name: "ZZ Far Yard", location: { lat: 49.2, lng: -122.3 } },
+  ]);
+  expect(await rpc(request, "getCustomer", { code: site.code })).toMatchObject({ location: null });
+
+  await unmapped.getByRole("textbox").fill("49.21, -122.31");
+  await unmapped.getByRole("button", { name: "Save" }).click();
   await expect(unmapped).toHaveCount(0);
+  await expect(plan).toContainText(String(lost.despatchNo));
+  expect(await rpc(request, "getCustomer", { code: lost.code })).toMatchObject({
+    location: { lat: 49.21, lng: -122.31 },
+  });
   await rpc(request, "setTruckActive", { code: truckCode, active: false });
 });
 

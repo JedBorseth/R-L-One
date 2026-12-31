@@ -40,9 +40,10 @@ export interface Column<T> {
   /**
    * What the column sorts by: its heading becomes a button that sorts the rows, once the table
    * has every row there is (in `PagedView`, not while the server has more to send). Empty values
-   * come last either way. Not used with `groupBy`, whose order is the groups'.
+   * come last either way. Not used with `groupBy`, whose order is the groups'. An instant is
+   * given as it is, so the file of a table with `exportAs` has its date and time.
    */
-  sort?: (row: T) => string | number | null | undefined;
+  sort?: (row: T) => string | number | Date | null | undefined;
   /**
    * What the column writes to the file of a table with `exportAs`, when that is not what it
    * sorts by: a value, or columns of their own for a cell that shows several facts. A column
@@ -79,6 +80,10 @@ interface Sorting {
   readonly desc: boolean;
 }
 
+/** An instant as a number, to sort by. */
+const sortable = (value: string | number | Date | null | undefined) =>
+  value instanceof Date ? value.getTime() : value;
+
 const sortText = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
 /** The rows in the order of `by`, those with nothing in the column last. */
@@ -89,7 +94,7 @@ const sortRows = <T,>(
 ): ReadonlyArray<T> => {
   const blank = (v: unknown) => v === null || v === undefined || v === "";
   return rows
-    .map((row) => ({ row, value: by(row) }))
+    .map((row) => ({ row, value: sortable(by(row)) }))
     .sort((a, b) => {
       if (blank(a.value) || blank(b.value)) return Number(blank(a.value)) - Number(blank(b.value));
       const order =

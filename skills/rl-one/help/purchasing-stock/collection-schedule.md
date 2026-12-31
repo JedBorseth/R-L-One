@@ -21,11 +21,12 @@ Purchasing → Tracking → **Collection schedule**. Needs `purchasing.view`. Se
 Filters: **Due from**, **Due to**, **Supplier** (by name), **PO type**, a tick box for each collection status
 (On order, Ready, Collected, Late), and **Sort by** (Due date, Customer, Zone or Trip; Zone groups the lines under each zone).
 
-Columns: **Due**, **PO line**, **Supplier** (hover for its name), **Zone**; the sales order it is
-for: **Code**, **Customer**, **Sales order**, **Order due** and **Customer PO**; then **PO status**,
+Columns: **Due**, **PO line**, **Supplier**, **Zone**; the sales order it is
+for: **Customer** (code and name), **Sales order**, **Order due** and **Customer PO**; then **PO status**,
 **Part**, **Description**, **To come**, **Area**, **Pallets**, **Collection** (status), **Trip** and
 **Trip date**. **Part collected** is there only while a trip has fetched part of a line. The footer
-totals lines, pallets and area. Click a heading to sort by it (not while sorted by **Zone**, which
+totals lines, pallets and area, and says how many lines have no pallet count (—): the item has
+no pallet quantity, or the board's flute no sheets per stack, to work it out from. Click a heading to sort by it (not while sorted by **Zone**, which
 groups the lines). The CSV has every column, whatever the screen leaves out to fit.
 
 ## Set collection statuses

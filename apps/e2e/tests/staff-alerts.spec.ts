@@ -41,7 +41,7 @@ test("an admin sends everyone an alert from SYSTEM, after confirming it", async 
   }).toPass({ timeout: 30_000 });
   await page.getByRole("radio", { name: "SYSTEM" }).click();
   // It is for everyone unless someone is picked, and says who that is.
-  await expect(page.getByRole("radio", { name: "Everyone" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /^Everyone \([\d,]+ people\)$/ })).toBeChecked();
   await expect(page.getByText(/^Goes to [\d,]+ people$/)).toBeVisible();
   await expect(page.getByRole("list", { name: "Who gets it" })).toContainText("zz-e2e");
   await send.click();

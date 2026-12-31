@@ -21,7 +21,8 @@ Cancelled), and the customer (a link to its record, with **Cash account** when s
 in US dollars shows **In USD**, and its prices and values are in US dollars
 ([Orders in US dollars](orders-in-us-dollars.md)). **Price typed** marks an open line at a price
 nothing on file gives, and **Price hold** an order [held for a price
-dispute](hold-for-a-price-dispute.md). **To be paid** marks one that can't ship until its payment is
+dispute](hold-for-a-price-dispute.md). **Shipped, not all delivered** replaces Complete while a load was short, refused or came back.
+**To be paid** marks one that can't ship until its payment is
 [recorded](orders-paid-before-shipping.md). **Cross-border** marks an order with a line that ships
 outside Canada: its BOL prints with a [commercial invoice for
 customs](../despatch-finance/print-a-bol.md#shipping-to-the-us).
@@ -66,6 +67,10 @@ it leaves out Make only lines, which are never invoiced.
 
 Above the lines, notices when something needs deciding:
 
+- **Not all delivered** (amber): each BOL that was delivered short, refused or not delivered, with how
+  many arrived and how many are outstanding. The line's status and the shipment say so too. It goes when the
+  load is delivered, returned, credited or
+  [closed](../despatch-finance/deliveries-with-a-problem.md).
 - **On hold for a price dispute** (amber): what is in dispute, who held it and when. **Clear hold**
   lets its invoices be issued again.
 - **Line 1: price change awaiting approval** (amber): the line was switched to a new version
@@ -108,7 +113,8 @@ Then the panels:
   the redo. **Raise complaint** starts one.
 - **Shipments**, **Returns** and **Invoices** raised for the order (for staff who may see them).
   Each BOL shows its number, day, pieces, how many lines, the carrier, the delivery trip it went
-  on (**RT-105**, which opens that day's trip board on the trip), its invoice and the total with
+  on (**RT-105**, which opens that day's trip board on the trip), how the delivery went if anything
+  was wrong, its invoice and the total with
   tax. The BOL, trip and invoice are links. **All shipments** and **All invoices**
   open those lists for this order only.
 - **Purchase orders**: PO lines raised for the order, such as board for its jobs, bought-in

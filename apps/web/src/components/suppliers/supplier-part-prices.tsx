@@ -114,7 +114,7 @@ const priceColumns = (
     header: "Updated",
     priority: 3,
     cell: (p) => formatDate(p.updatedAt),
-    sort: (p) => p.updatedAt.getTime(),
+    sort: (p) => p.updatedAt,
   },
   ...(canEdit
     ? [

@@ -79,6 +79,7 @@ import { References } from "../shared/References.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { ORDER_STAGE } from "../summaries/orderStageSql.ts";
+import { ORDER_UNDELIVERED } from "../transport/deliveryProblems.ts";
 import { ACK_CHANGED } from "./ackChanged.ts";
 import { closeLineJob } from "./closeLineJob.ts";
 import {
@@ -777,6 +778,9 @@ export class SalesOrderRepo extends Context.Service<
                  ${sql.literal(AMENDMENTS)} AS amendments,
                  ${sql.literal(PRICE_CHANGES)} AS "priceChanges",
                  ${sql.literal(PENDING_INVOICES)} AS "pendingInvoiceNos",
+                 ${sql.literal(
+                   jsonRows(ORDER_UNDELIVERED, 'x."despatchNo", x."salesOrderLineId"'),
+                 )} AS undelivered,
                  h.price_hold_reason AS "holdReason", h.price_hold_at AS "heldAt",
                  (SELECT coalesce(nullif(hu.name, ''), hu.email) FROM auth_user hu
                   WHERE hu.id = h.price_hold_by) AS "heldBy",
