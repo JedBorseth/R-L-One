@@ -1,6 +1,7 @@
 import { CUSTOMER_BOARD_TEXT } from "../../board.ts";
 import { inchesText, intText, num, sheetOrder } from "../../common.ts";
 import { isFreeTooling } from "../../one-time.ts";
+import { COUNT_AND_BAND } from "../../route-notes.ts";
 import type {
   CalcColumn,
   OrderSheet,
@@ -298,7 +299,6 @@ export const boxesToSpec = (
   if (st.dieCut) {
     notes.push(dieNote(inp.die));
   }
-  if (inp.style === "pad" && inp.band) notes.push("Count and band");
   // The quantity per pallet in use: typed, else worked out from the pallet pattern.
   const pallet = boxPallet(inp, g.blank, R, { auto: opts.autoPallet !== false });
   const perPallet = Math.round(pallet.perPallet);
@@ -365,11 +365,13 @@ export const boxesToSpec = (
     colours: printed ? Math.max(1, colours) : 0,
     ...(printed && inks ? { inks } : {}),
     board: inp.boardSupplied ? null : inp.board,
+    ...(inp.boardSupplied ? { suppliedBoard: inp.board } : {}),
     boardLabel,
     ...(g.blanks > 1 ? { piecesPerUnit: g.blanks } : {}),
     route,
     sheets: [os],
     jobNotes: notes,
+    ...(inp.style === "pad" && inp.band ? { floorNotes: [COUNT_AND_BAND] } : {}),
     ...(sl
       ? {
           scores: {

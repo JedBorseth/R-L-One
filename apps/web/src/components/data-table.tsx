@@ -29,10 +29,10 @@ export interface Column<T> {
   className?: string;
   /**
    * How readily the column is left out when the table is too wide for the screen: 3 first,
-   * then 2, then 1. A note under the table names what was left out and shows it again. Leave it
-   * out for a column the screen is no use without.
+   * then 2, then 1, and 0 last of all. A note under the table names what was left out and shows
+   * it again. Leave it out for a column the screen is no use without.
    */
-  priority?: 1 | 2 | 3;
+  priority?: 0 | 1 | 2 | 3;
   /** Never left out, in a table that sets no priorities, which otherwise leaves out from the right. */
   keep?: boolean;
   /** Long text (a description, a name): wraps onto more lines rather than widen the table. */

@@ -551,6 +551,7 @@ const toSpec = (I: CustomLaminationInputs, column: CalcColumn, ctx: QuotingConte
     colours: printed && first ? printColours(first.print) : 0,
     ...(printed && first?.print.inks ? { inks: first.print.inks } : {}),
     board: first && !first.boardSupplied ? first.board : null,
+    ...(first?.boardSupplied ? { suppliedBoard: first.board } : {}),
     boardLabel: first ? ctx.board.label(first.board) : null,
     route,
     sheets,

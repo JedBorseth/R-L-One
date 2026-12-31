@@ -1,4 +1,11 @@
-import { CurrentUser, ExchangeRates, Forbidden, type Quote, QuoteEmailed } from "@rl-one/domain";
+import {
+  CurrentUser,
+  ExchangeRates,
+  Forbidden,
+  type Quote,
+  QuoteConversionPreview,
+  QuoteEmailed,
+} from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RouteOps } from "../estimating/RouteOps.ts";
@@ -240,7 +247,14 @@ export const quotesHandlers = Effect.gen(function* () {
       }),
     deleteQuoteSet: ({ id }) => sets.remove(id),
     /** Raising the sales order as well is an order entry, so it also needs `orders.edit`. */
-    previewQuoteConversion: ({ quoteNo, otherPrice }) => converter.preview(quoteNo, otherPrice),
+    previewQuoteConversion: ({ quoteNo, otherPrice }) =>
+      Effect.gen(function* () {
+        const user = yield* CurrentUser;
+        const preview = yield* converter.preview(quoteNo, otherPrice);
+        return user.can("prices.view")
+          ? preview
+          : new QuoteConversionPreview({ ...preview, freight: [] });
+      }),
     getMissingRouteSteps: missingSteps.get,
     addMissingRouteSteps: missingSteps.add,
     convertQuote: (input) =>

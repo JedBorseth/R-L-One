@@ -11,6 +11,7 @@ import {
   unitPriceText,
 } from "../../common.ts";
 import { refreshFigures } from "../../copied-rates.ts";
+import { COUNT_AND_BAND } from "../../route-notes.ts";
 import type {
   CalcColumn,
   CalcResult,
@@ -489,11 +490,11 @@ export const rollPadToSpec = (
         : "",
       note ? `Scores / slots: ${note}` : "",
       dieCut ? dieNote(inp.die) : "",
-      inp.band ? "Count and band" : "",
       perPallet > 0
         ? `Pallet: ${perPalletText(pallet)} · ${shipsText(pallet)} · load ${loadText(pallet)}`
         : "",
     ].filter(Boolean),
+    ...(inp.band ? { floorNotes: [COUNT_AND_BAND] } : {}),
   };
 };
 

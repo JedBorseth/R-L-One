@@ -8,6 +8,7 @@ import {
   type JobSheet,
   partitionCutText,
   partitionSheetsFor,
+  partitionWorking,
   sheetFt2Of,
   withOverage,
 } from "@rl-one/domain";
@@ -23,6 +24,8 @@ import {
   componentSource,
   docketTitle,
   glueTabOnLength,
+  orderNote,
+  restBoardText,
 } from "@/components/production/docket-facts";
 import { sampleText } from "@/components/production/job-sample";
 import {
@@ -151,7 +154,7 @@ const jobNotes = (sheet: JobSheet) =>
       : "",
     sheet.specialRequirements.trim(),
     sheet.jobNotes.trim(),
-    sheet.orderInstructions.trim() ? `Order: ${sheet.orderInstructions.trim()}` : "",
+    orderNote(sheet),
     sheet.documents.length > 0
       ? `See documents: ${sheet.documents
           .map((d) => (d.notes.trim() ? `${d.reference} (${d.notes.trim()})` : d.reference))
@@ -998,7 +1001,13 @@ function PartitionBand({ s, sheet }: { readonly s: Scale; readonly sheet: JobShe
   const sheets = partitionSheetsFor(p, sheet.quantity);
   const inches = (w: number, l: number) => `${inchesText(w)} × ${inchesText(l)}″`;
   return (
-    <Band s={s} label="Partition" note={`${p.cells} · ${partitionCutText(p)}.`}>
+    <Band
+      s={s}
+      label="Partition"
+      note={[`${p.cells} · ${partitionCutText(p)}`, ...partitionWorking(p, sheet.quantity)]
+        .map((text) => `${text}.`)
+        .join(" ")}
+    >
       {p.pieces.map((x) => (
         <BandFact key={x.key} s={s} label={`${x.label} (H × L)`}>
           {`${x.perUnit} × ${inches(x.heightIn, x.lengthIn)} · ${formatInteger(sheet.quantity * x.perUnit)}`}
@@ -1188,6 +1197,7 @@ function BoardBlock({
       {board.numberUp > 1 && <Text style={{ fontWeight: 400 }}> ({board.numberUp} out)</Text>}
     </Text>,
   ]);
+  if (board.rest) rows.push(["And its own board", restBoardText(board.rest)]);
   if (board.orderSheet) {
     rows.push([
       "Order sheet (W × L)",
@@ -1214,7 +1224,10 @@ function BoardBlock({
       "To issue",
       <Text key="issue">
         {formatInteger(
-          withOverage(board.sheetsRequired + (second?.sheetsRequired ?? 0), overagePct),
+          withOverage(
+            board.sheetsRequired + (board.rest?.sheets ?? 0) + (second?.sheetsRequired ?? 0),
+            overagePct,
+          ),
         )}
         <Text style={{ fontWeight: 400 }}> (+{overagePct}% at issue)</Text>
       </Text>,

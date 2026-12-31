@@ -6,6 +6,7 @@ import {
   type JobSheet,
   partitionCutText,
   partitionSheetsFor,
+  partitionWorking,
   sheetFt2Of,
   withOverage,
 } from "@rl-one/domain";
@@ -21,6 +22,8 @@ import {
   componentSource,
   docketTitle,
   glueTabOnLength,
+  orderNote,
+  restBoardText,
 } from "@/components/production/docket-facts";
 import {
   type LaminatedInner,
@@ -114,7 +117,7 @@ const jobNotes = (sheet: JobSheet) =>
       : "",
     sheet.specialRequirements.trim(),
     sheet.jobNotes.trim(),
-    sheet.orderInstructions.trim() ? `Order: ${sheet.orderInstructions.trim()}` : "",
+    orderNote(sheet),
     // The spec's documents marked "remind on job sheet" (PCKt001g), on one line so the sheet
     // still fits its page.
     sheet.documents.length > 0
@@ -686,7 +689,12 @@ function PartitionBand({ sheet }: { readonly sheet: JobSheet }) {
   const sheets = partitionSheetsFor(p, sheet.quantity);
   const inches = (w: number, l: number) => `${inchesText(w)} × ${inchesText(l)}″`;
   return (
-    <Band label="Partition" note={`${p.cells} · ${partitionCutText(p)}.`}>
+    <Band
+      label="Partition"
+      note={[`${p.cells} · ${partitionCutText(p)}`, ...partitionWorking(p, sheet.quantity)]
+        .map((text) => `${text}.`)
+        .join(" ")}
+    >
       {p.pieces.map((x) => (
         <BandFact key={x.key} label={`${x.label} (H × L)`}>
           {x.perUnit} × {inches(x.heightIn, x.lengthIn)} ·{" "}
@@ -826,6 +834,11 @@ function BoardBlock({
             <span className="text-muted-foreground font-normal"> ({board.numberUp} out)</span>
           )}
         </Row>
+        {board.rest && (
+          <Row label="And its own board">
+            <span data-testid="job-sheet-rest">{restBoardText(board.rest)}</span>
+          </Row>
+        )}
         {board.orderSheet && (
           <>
             <Row label="Order sheet (W × L)">
@@ -857,7 +870,10 @@ function BoardBlock({
           <Row label="To issue">
             {/* Both components, as the issue dialog counts them. */}
             {formatInteger(
-              withOverage(board.sheetsRequired + (second?.sheetsRequired ?? 0), overagePct),
+              withOverage(
+                board.sheetsRequired + (board.rest?.sheets ?? 0) + (second?.sheetsRequired ?? 0),
+                overagePct,
+              ),
             )}
             <span className="text-muted-foreground font-normal"> (+{overagePct}% at issue)</span>
           </Row>

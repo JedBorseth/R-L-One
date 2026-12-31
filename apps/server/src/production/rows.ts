@@ -4,6 +4,7 @@ import {
   JobReceipt,
   MaterialIssue,
   ProductionBooking,
+  RECEIPT_TOLERANCE_PCT,
   WorksOrderPallet,
   WorksOrderSummary,
 } from "@rl-one/domain";
@@ -204,6 +205,9 @@ export const DECIDED_STOCK_PART = DECIDED_STOCK("stock_part_id");
 /** The sheets of it decided for job `w`'s first component, else null. */
 export const DECIDED_STOCK_SHEETS = DECIDED_STOCK("sheets");
 
+/** Blanks out of one of those sheets, else null. */
+export const DECIDED_STOCK_UP = DECIDED_STOCK("number_up");
+
 /** When that decision was made, else null. */
 export const DECIDED_STOCK_AT = DECIDED_STOCK("decided_at");
 
@@ -251,16 +255,33 @@ export const PRESS_PER_ORDER_SHEET = `(CASE WHEN v.stock_board_part_id IS NULL
 const OTHER_SHEETS = `(${SECOND_COMPONENT_SHEETS} + ${INNER_SLEEVE_SHEETS})`;
 
 /**
+ * Order sheets of its own board job `w` (spec version `v`) still needs when the stock sheets a
+ * board decision chose for it make too few: what they leave, over the item's number up. 0 when
+ * no stock sheets were chosen, when how many blanks they give is not known, and when they leave
+ * no more than the receipt tolerance short, as board counts everywhere. Those sheets stay on
+ * Board to order, print on the job sheet and count in the job's board.
+ */
+export const DECIDED_REST_SHEETS = `(CASE
+    WHEN v.stock_board_part_id IS NULL AND v.supplier_material_id IS NOT NULL
+      AND ${DECIDED_STOCK_SHEETS} * ${DECIDED_STOCK_UP}
+          < w.quantity * ${PIECES_PER_BOX} * ${(100 - RECEIPT_TOLERANCE_PCT) / 100}
+    THEN ceil((w.quantity * ${PIECES_PER_BOX} - ${DECIDED_STOCK_SHEETS} * ${DECIDED_STOCK_UP})
+              / (greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1)
+                 * ${PRESS_PER_ORDER_SHEET}))
+    ELSE 0 END)`;
+
+/**
  * Sheets of board job `w` (spec version `v`, part `p`) needs: its quantity times the pieces
  * per box over the number up and the press sheets on each order sheet (board comes in as order
  * sheets; Trello card 101), rounded up, with no overs (RL orders no extra board), plus the
  * second component's sheets when the spec has one, plus a laminated job's inner-sleeve sheets
  * (`INNER_SLEEVE_SHEETS`), as the job sheet works them out (`JobSheetRepo`, `PIECES_PER_BOX`,
  * `SECOND_COMPONENT_SHEETS`). A job a board decision put on stock sheets needs the sheets
- * decided for its first component, as its job sheet prints. Null when the job needs no board.
+ * decided for its first component, as its job sheet prints, and its own board for whatever they
+ * leave short (`DECIDED_REST_SHEETS`). Null when the job needs no board.
  */
 export const BOARD_REQUIRED = `(CASE WHEN ${NEEDS_BOARD} THEN
-    coalesce(${DECIDED_STOCK_SHEETS}, ceil(w.quantity
+    coalesce(${DECIDED_STOCK_SHEETS} + ${DECIDED_REST_SHEETS}, ceil(w.quantity
          * ${PIECES_PER_BOX}
          / (greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1)
             * ${PRESS_PER_ORDER_SHEET})))
@@ -441,6 +462,7 @@ export const BOARD_LAYOUT_JSON = `(CASE WHEN ${NEEDS_BOARD} THEN json_build_obje
     'blankWidth16ths', nullif(v.blank_width_16ths, 0),
     'blankLength16ths', nullif(v.blank_length_16ths, 0),
     'rotate', coalesce(v.die_cut, false),
+    'partition', v.partition_pieces,
     'blanks', (w.quantity * ${PIECES_PER_BOX})::float8,
     'sheetWidth16ths', CASE WHEN ${DECIDED_STOCK_PART} IS NULL THEN ${ORDER_SHEET_WIDTH}
                             ELSE ${DECIDED_STOCK("sheet_deckle_16ths")} END,
@@ -450,7 +472,7 @@ export const BOARD_LAYOUT_JSON = `(CASE WHEN ${NEEDS_BOARD} THEN json_build_obje
                      THEN greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1)
                           * ${PRESS_PER_ORDER_SHEET}
                      ELSE ${DECIDED_STOCK("number_up")} END,
-    'otherSheets', ${OTHER_SHEETS}::int) END)`;
+    'otherSheets', (${OTHER_SHEETS} + ${DECIDED_REST_SHEETS})::int) END)`;
 
 /**
  * The job, order and part columns of the planning board, for an operation `o` of job `w`

@@ -162,6 +162,39 @@ export function buildReadyRows(
 }
 
 /**
+ * What all of `rows` could ship together. Each row says what it could ship if it went first, so
+ * two orders for one item both count its free stock (and two call-offs their job's): here every
+ * pallet counts once, for the row due first.
+ */
+export const sharedStock = (
+  rows: ReadonlyArray<ReadyRow>,
+): { readonly quantity: number; readonly valueCad: number } => {
+  const freeLeft = new Map<number, number>();
+  const jobLeft = new Map<number, number>();
+  let quantity = 0;
+  let valueCad = 0;
+  for (const r of [...rows].sort((a, b) => a.dueOn.localeCompare(b.dueOn))) {
+    const { partId, salesOrderLineId, allocatedStock, freeStock } = r.line;
+    let ships = r.shipQty;
+    if (!r.dropShip) {
+      const job = jobLeft.get(salesOrderLineId) ?? Math.max(0, allocatedStock);
+      const free = freeLeft.get(partId) ?? Math.max(0, freeStock);
+      const fromJob = Math.min(job, r.shipQty);
+      const fromFree = Math.min(free, r.shipQty - fromJob);
+      jobLeft.set(salesOrderLineId, job - fromJob);
+      freeLeft.set(partId, free - fromFree);
+      ships = fromJob + fromFree;
+    }
+    quantity += ships;
+    // A lot price is one sum, whatever ships; any other goes by the piece.
+    if (ships > 0)
+      valueCad +=
+        r.lotValue === null ? ((r.valueReadyCad ?? 0) * ships) / r.shipQty : (r.valueReadyCad ?? 0);
+  }
+  return { quantity, valueCad };
+};
+
+/**
  * Where a line's goods go as one short label: "ZZ Yard · Othertown", "Address 2", "Account
  * address · Testville".
  */

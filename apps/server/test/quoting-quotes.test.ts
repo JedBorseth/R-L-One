@@ -2154,7 +2154,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       expect(spec).toMatchObject({
         customerCode,
         contactId,
-        description: "ZZ RSC 12 × 10 × 8",
+        description: "ZZ convert, ZZ box 12 × 10 × 8",
         altRef: `Quote ${quote.reference}`,
         length16ths: 192,
         width16ths: 160,
@@ -2555,7 +2555,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       expect(ack.lines).toHaveLength(1);
       expect(ack.lines[0]).toMatchObject({
         lineNo: 1,
-        description: "ZZ RSC 12 × 10 × 8",
+        description: "ZZ acknowledged, ZZ box 12 × 10 × 8",
         quantity: 1000,
         price: 2,
         priceUnitText: "each",
