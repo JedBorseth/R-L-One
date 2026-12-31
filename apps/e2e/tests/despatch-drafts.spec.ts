@@ -72,6 +72,8 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
   // The line's job, so the pickers can find its pallets: right after its order and line.
   expect(draftPdf.text).toContain("Job #");
   expect(draftPdf.text).toContain(`${ref} ${woNo} `);
+  // And the pallet itself: which one, how many off it, and where it stands.
+  expect(draftPdf.text).toMatch(/#\d+ × 400 \S+/);
 
   // Confirm with what was loaded: 380 of the 400.
   await page.goto(`/despatches/drafts/${draftNo}`);

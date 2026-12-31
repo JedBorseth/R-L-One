@@ -48,7 +48,9 @@ The BOL fits its own pages, so there is nothing to set in the print dialog:
   and stock lines), Item (with the customer's ref., the line's delivery ref. and the call-off),
   Ordered (with "500 before" when earlier BOLs shipped some), Shipped (marked Part or Complete,
   with "600 to follow" when more is still to ship) and Pallets. Under the item, "Pallets: 3 × 3,200,
-  1 × 3,204" says how the line sits on its pallets, when that is known.
+  1 × 3,204" says how the line sits on its pallets, when that is known. The Pallets column adds up to the
+  total under it: a pallet two lines share counts on the first and says "Shared" on the other, and
+  when only the whole load's count is known the lines are left blank.
 - Delivery: method, Carrier, Freight terms, Window (unless any time), Pallets, Pallet sizes,
   Gross and Net weight (lb), Volume (ft³), Lines, Total quantity, the customer's delivery
   instructions, the orders' **Special instructions**, Call ahead and the BOL's note.
