@@ -29,9 +29,9 @@ import {
   isKit,
   isSolidBoard,
   NO_KIT_PARTS_TEXT,
-  NO_STEPS_TEXT,
   NOT_KNOWN_SHEETS_TEXT,
   noBoardText,
+  noStepsText,
   operationTexts,
   orderNote,
   ourOrderText,
@@ -342,7 +342,12 @@ function DocketPage({
       )}
 
       <Box s={s} title={docket === "labour" ? "Steps" : inner ? "Outer route" : "Machine route"}>
-        <RouteTable s={s} operations={outerOperations(sheet)} does={operationTexts(sheet)} />
+        <RouteTable
+          s={s}
+          operations={outerOperations(sheet)}
+          does={operationTexts(sheet)}
+          none={noStepsText(sheet)}
+        />
       </Box>
 
       <View style={{ flexGrow: 1, flexDirection: "row", gap: s(10) }}>
@@ -477,7 +482,12 @@ function InnerSleevePage({
       <Notes s={s} sheet={sheet} />
 
       <Box s={s} title="Inner route">
-        <RouteTable s={s} operations={inner.operations} does={operationTexts(sheet)} />
+        <RouteTable
+          s={s}
+          operations={inner.operations}
+          does={operationTexts(sheet)}
+          none={noStepsText(sheet)}
+        />
       </Box>
 
       <View style={{ flexGrow: 1, flexDirection: "row", gap: s(10) }}>
@@ -1570,13 +1580,16 @@ function RouteTable({
   s,
   operations,
   does,
+  none,
 }: {
   readonly s: Scale;
   readonly operations: JobSheet["operations"];
   /** `operationTexts` of the sheet. */
   readonly does: ReadonlyMap<number, string>;
+  /** What it says with no steps. */
+  readonly none: string;
 }) {
-  if (operations.length === 0) return <Text style={{ fontWeight: 600 }}>{NO_STEPS_TEXT}</Text>;
+  if (operations.length === 0) return <Text style={{ fontWeight: 600 }}>{none}</Text>;
   const cell = (style: Style, children: ReactNode, key?: string) => (
     <View key={key} style={{ justifyContent: "center", ...style }}>
       {typeof children === "string" ? <Text>{children}</Text> : children}
