@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import { countryOfRegion, type SupplierAddress } from "@rl-one/domain";
+import { regionToSave, type SupplierAddress } from "@rl-one/domain";
 import type * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { EllipsisIcon, MapPinPlusIcon, PencilIcon, Trash2Icon } from "lucide-react";
@@ -12,6 +12,7 @@ import {
   locationText,
 } from "@/components/delivery/location-field";
 import { useAppForm } from "@/components/form";
+import { RegionField, regionCheck } from "@/components/region-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -35,7 +36,7 @@ import {
   supplierKey,
   updateSupplierAddressAtom,
 } from "@/rpc/suppliers";
-import { knowsRegionsOf, placeMismatch } from "./supplier-form";
+import { placeMismatch } from "./supplier-form";
 
 const AddressForm = Schema.Struct({
   name: Schema.String.check(Schema.isPattern(/\S/, { message: "Name the address" })),
@@ -43,9 +44,7 @@ const AddressForm = Schema.Struct({
     Schema.isPattern(/^(?:[^\n]*\n){0,3}[^\n]*$/, { message: "At most 4 address lines" }),
   ),
   city: Schema.String,
-  region: Schema.String.check(
-    Schema.isPattern(/^([A-Za-z]{2})?$/, { message: "Two letters, like ON" }),
-  ),
+  region: Schema.String,
   postcode: Schema.String,
   country: Schema.String.check(
     Schema.isPattern(/^[A-Za-z]{2}$/, { message: "Two letters, like CA or US" }),
@@ -241,7 +240,7 @@ function AddressFields({
           .map((l) => l.trim())
           .filter(Boolean),
         city: value.city.trim(),
-        region: value.region.trim().toUpperCase(),
+        region: regionToSave(value.region, value.country),
         postcode: value.postcode.trim().toUpperCase(),
         country: value.country.trim().toUpperCase(),
         location: locationOf(value.location),
@@ -279,25 +278,22 @@ function AddressFields({
         <form.AppField name="address">
           {(f) => <f.TextareaField label="Address" rows={3} placeholder="One line per row" />}
         </form.AppField>
-        <div className="grid gap-4 sm:grid-cols-[1fr_6rem_9rem_6rem]">
+        <div className="grid gap-4 sm:grid-cols-2">
           <form.AppField name="city">
             {(f) => <f.TextField label="City" autoComplete="off" />}
           </form.AppField>
-          <form.AppField
-            name="region"
-            listeners={{
-              // A province or state says which country it is in, unless the address is
-              // abroad: another country's region can share its two letters.
-              onChange: ({ value }) => {
-                const country = countryOfRegion(value);
-                if (country !== null && knowsRegionsOf(form.getFieldValue("country"))) {
-                  form.setFieldValue("country", country);
-                }
-              },
-            }}
-          >
-            {(f) => (
-              <f.TextField label="Province" autoComplete="off" transform={(v) => v.toUpperCase()} />
+          <form.AppField name="region" validators={regionCheck("country")}>
+            {() => (
+              <form.Subscribe selector={(s) => [s.values.country, s.values.postcode] as const}>
+                {([country, postcode]) => (
+                  <RegionField
+                    label="Province"
+                    country={country}
+                    onCountry={(c) => form.setFieldValue("country", c)}
+                    postcode={postcode}
+                  />
+                )}
+              </form.Subscribe>
             )}
           </form.AppField>
           <form.AppField name="postcode">
