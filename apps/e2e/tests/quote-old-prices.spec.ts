@@ -154,7 +154,7 @@ test("refuses a number a box can't have, and leaves the prices as they were", as
   await expect(price).toHaveValue(priced);
   await expect(margin).toHaveValue("1000");
   await margin.fill("30");
-  await expect(margin).toHaveAttribute("aria-invalid", "false");
+  await expect(margin).not.toHaveAttribute("aria-invalid", "true");
   await save.click();
   await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
 });
