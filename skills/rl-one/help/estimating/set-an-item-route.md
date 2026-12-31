@@ -13,9 +13,9 @@ gives jobs with no steps, which Planning never sees.
 
 ## Where
 
-On the item page, the **Route** panel ("How the job runs through the factory") → **Edit**
-(**Set route** when it has none). With `production.edit` (Production / Planning, Order desk,
-Manager, Admin) at any status except archived. With only `estimating.edit`, on the latest version
+On the item page, the **Route** panel ("How the job runs through the factory") → **Edit**.
+With `production.edit` (Production / Planning, Order desk, Manager, Admin) at any status except
+archived. With only `estimating.edit`, on the latest version
 while pending or unapproved.
 
 ## Steps

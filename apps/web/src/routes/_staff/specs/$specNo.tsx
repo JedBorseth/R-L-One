@@ -365,12 +365,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
             title="Route"
             description="How the job runs through the factory"
             action={
-              canEditRoute && (
-                <EditButton
-                  label={spec.route.length === 0 ? "Set route" : "Edit route"}
-                  onClick={() => setEditing("route")}
-                />
-              )
+              canEditRoute && <EditButton label="Edit route" onClick={() => setEditing("route")} />
             }
           >
             <div className="space-y-4">
