@@ -515,7 +515,7 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`,
 | `listParts`, `getPart` | Parts (finished, board, other) with physical, free, allocated and on-order quantities, and pallets. |
 | `pageParts` | `listParts` a page at a time with no cap ([paging](#paged-lists)). |
 | `createPart`, `updatePart` | Board sizes, chipboard rolls (width and basis weight, stocked in pounds) and other stocked items; minimum and re-order levels, sheet cost. |
-| `listPallets` | Pallets by part, job, location, finished or material stock; free only; board held for an outstanding job with none issued yet. Each pallet carries its part's description and kind. |
+| `listPallets` | Pallets by part, customer, job, location, finished or material stock; free only; board held for an outstanding job with none issued yet. Each pallet carries its part's description and kind. |
 | `pagePallets` | `listPallets` a page at a time with no cap ([paging](#paged-lists)). |
 | `openPalletCounts` | How many pallets have stock, and how many of those are allocated to a job. |
 | `adjustStock` | Add or remove stock with a reason; a new pallet can take a reference, a job and a cost. With no cost, a new pallet of a finished part takes its item's cost (the costing of the break at or below the quantity, else of the smallest break) and any other part its own unit cost; `adjustPalletStock` does the same. `movedOn` dates it when it is keyed later (default today, never ahead); `adjustPalletStock` and `recordWarehouseUse` take it too. Shared stock (board, rolls, bought-in parts) needs `confirmSharedStock`. |
@@ -898,6 +898,10 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `getMissingRouteSteps` | The quoted steps an item was converted without because no machine was set for them: each with its machine now, and the item's jobs with whether they can take them. |
 | `addMissingRouteSteps` | Puts those steps on the item's route and on its jobs nobody has started, takes them out of the job notes, voids the printed job sheet, and keeps a machine picked for a step on its rate when the rate names none; picked for a step whose rate names one, it is used on this item only. Or only removes the note. |
 | `convertQuote` | A won quote becomes a spec with its board, style, packing, route and price breaks, raised by the customer's price increases since when asked, and optionally a sales order. `otherPrice` sells it at the quote's second price (a partition assembled or not); left out, at the one the customer's copy gave. |
+| `getItemRebuild` | What rebuilding an item from a quote starts from: the version orders use (or the one named), the quote type it reads as, a rebuild already begun, and why it can't be rebuilt. |
+| `startItemRebuild` | A draft quote filled in from an item version, with notes of what the item does not say. One at a time for an item. |
+| `previewItemRebuild` | What applying the rebuild quote would do, without saving: the item now against the version it would get, line by line, the free stock, the unstarted jobs, or why it is refused. Prices and costs only for those who see them. |
+| `applyItemRebuild` | Applies the quote to the same item as its next version, keeping the item's prices or taking the quote's, approving it and moving the old version's free stock when asked. |
 | `listStockSheets` | Full stock sheets with free stock whose grade matches a quote's board, for the editor's Stock sheets card, with what a sheet cost (it prices hex) for staff who see costs or a quote's workings. |
 | `listPriceIncreases`, `savePriceIncrease`, `deletePriceIncrease` | Supplier and customer price increases, drafted. `savePriceIncrease` takes the draft as the form opened with it (`seen`) and refuses with `InvalidState` when somebody else has changed it since. `excludeItems` and `excludeGrades` are what a customer increase leaves alone. A supplier increase applied ahead of its date changes the book on that date (`bookPending`). |
 | `priceIncreaseImpact`, `applyPriceIncrease`, `undoPriceIncrease` | Check, approve (apply) and undo an increase; a customer increase takes effect on its effective date, by the day goods ship. |
@@ -940,6 +944,7 @@ listed on Tooling to order until a tooling PO is raised for it.
 | `listToolingNeeds` | Tooling to order: dies and plates a converted quote said it needs, with the quote's charge, the item and order; open, dismissed or ordered. |
 | `dismissToolingNeed`, `restoreToolingNeed` | Take a need off Tooling to order (with a note), or put it back. |
 | `flagToolingRepair`, `markToolingRepaired` | Mark a die or plate set as needing repair (with what is wrong), or clear the flag once it is fixed (Trello card 105). |
+| `listToolingGaps` | Die or plate numbers that items name and the register doesn't have, with the items: the notice on Dies and Printing plates. |
 | `listToolingRepairs` | Tooling to order > Repairs: flagged tools that open orders and jobs need, with the lines and jobs, and the repair history. |
 
 ### Preferred board suppliers: `BoardSupplierRuleRpcs`

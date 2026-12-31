@@ -4,9 +4,10 @@ import { SPEC_SIZE_TOLERANCE_16THS } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactNode, useId, useMemo } from "react";
+import { CustomerFilter } from "@/components/account-filter";
 import { CustomerCodeQuery, typedCustomerCode } from "@/components/customer-code-query";
 import { type Column, DataTable } from "@/components/data-table";
-import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
+import { CheckboxFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { CustomerLink, QuoteLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
@@ -300,11 +301,9 @@ function BySizePage() {
               value={search.tol ?? ""}
               onChange={(v) => setSearch({ tol: v || undefined })}
             />
-            <SearchFilter
-              label="Customer code"
-              className="grid w-full gap-1.5 sm:w-40"
-              value={search.customer ?? ""}
-              onChange={(customer) => setSearch({ customer: customer || undefined })}
+            <CustomerFilter
+              value={search.customer}
+              onChange={(customer) => setSearch({ customer })}
             />
             <SelectFilter
               label="Style"

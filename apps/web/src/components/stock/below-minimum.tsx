@@ -2,6 +2,7 @@ import type { MinimumStockLine } from "@rl-one/domain";
 import { CircleCheckIcon } from "lucide-react";
 import { Code, EmptyMessage } from "@/components/app/page";
 import { formatInteger, formatNumber } from "@/lib/format";
+import { describePartNo } from "@/lib/units";
 import { categoryLabels } from "./model";
 
 /**
@@ -48,9 +49,9 @@ export function BelowMinimumList({
               className="hover:bg-muted/60 focus-visible:ring-ring/50 grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 rounded-lg px-2 py-2.5 text-left transition-colors outline-none focus-visible:ring-[3px]"
             >
               <div className="flex min-w-0 items-baseline gap-2">
-                <Code>{line.partNo}</Code>
+                <Code>{describePartNo(line.partNo)}</Code>
                 <span className="text-muted-foreground truncate text-sm">
-                  {line.description || categoryLabels[line.category]}
+                  {describePartNo(line.description) || categoryLabels[line.category]}
                 </span>
               </div>
               <div className="text-right text-sm">

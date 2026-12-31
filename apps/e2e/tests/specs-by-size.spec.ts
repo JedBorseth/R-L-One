@@ -50,7 +50,7 @@ test("finds items within an inch of a size unless told otherwise, closest first"
   const query = new URLSearchParams({ l: "8", w: "6", d: "3", customer: code });
   await page.goto(`/specs/by-size?${query.toString()}`);
   await expect(page.getByLabel("Length")).toHaveValue("8");
-  await expect(page.getByLabel("Customer code")).toHaveValue(code);
+  await expect(page.getByRole("combobox", { name: "Customer" })).toContainText(code);
 
   const table = page.getByRole("table");
   const row = (item: { specNo: string }) => table.getByRole("row").filter({ hasText: item.specNo });

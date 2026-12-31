@@ -12,6 +12,7 @@ import type {
   CalcResult,
   CalcRow,
   PriceExtra,
+  QuoteDescription,
   QuoteEngine,
   QuotingContext,
   SpecDraft,
@@ -70,6 +71,7 @@ const readExtras = (raw: unknown): ReadonlyArray<PriceExtra> =>
           ...(x.currency === "USD" ? { currency: "USD" as const } : {}),
           ...(numOr(x.gpPct, -1) >= 0 ? { gpPct: Math.min(95, numOr(x.gpPct, 0)) } : {}),
           ...(num(x.shipping) > 0 ? { shipping: num(x.shipping) } : {}),
+          ...(x.printed === true ? { printed: true as const } : {}),
         }))
     : [];
 
@@ -161,6 +163,17 @@ const noteOf = (x: PriceExtra): string => {
   return `${labelFrom(x)}: ${sign}${cost} per ${x.per}${shipping}`;
 };
 
+/**
+ * A Custom quote for a part we only buy in and sell on has no style, size or board to describe:
+ * what is sold is the part, not "Custom".
+ */
+const namedForPart = (d: QuoteDescription, extras: ReadonlyArray<PriceExtra>): QuoteDescription => {
+  const part = extras.find((x) => x.kind === "bought_in" && x.label.trim() !== "");
+  return part === undefined || d.title !== "Custom" || d.boardLabel !== null
+    ? d
+    : { ...d, title: part.label.trim(), lines: [part.label.trim(), ...d.lines.slice(1)] };
+};
+
 /** `engine` with the list of extras every quote type takes. */
 export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): QuoteEngine<I> => ({
   ...engine,
@@ -221,8 +234,13 @@ export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): Q
     };
   },
   describe: (inputs, ctx) => {
-    const d = engine.describe(inputs, ctx);
-    const words = rateExtraWords(inputs, ctx);
+    const extras = inputs.priceExtras ?? [];
+    const d = namedForPart(engine.describe(inputs, ctx), extras);
+    const printed = extras.filter((x) => x.printed && priceExtraLabel(x) !== d.title);
+    const words = [
+      ...rateExtraWords(inputs, ctx),
+      ...(printed.length > 0 ? [`Includes: ${printed.map(priceExtraLabel).join(", ")}`] : []),
+    ];
     return words.length === 0 ? d : { ...d, lines: [...d.lines, ...words] };
   },
   toSpec: (inputs, column, ctx): SpecDraft => {

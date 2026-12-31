@@ -20,7 +20,7 @@ Purchasing sees the costs alone.
 ## Steps
 
 1. Set **Completed from** and **Completed to**. They start at the first of this month to today.
-2. Narrow it to one **Customer** (the account code) or one **Rep**'s customers.
+2. Narrow it to one **Customer** (by name) or one **Rep**'s customers.
 3. **Group by** Customer or Rep for a subtotal each.
 4. **Download CSV** opens the same rows in Excel. **Print** opens a landscape PDF.
 

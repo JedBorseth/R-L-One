@@ -93,12 +93,6 @@ const IsoDateField = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: "Enter a date" }),
 );
 
-/** A task type's words, or its code when it has none or is retired. */
-export const useTaskTypeName = () => {
-  const types = useTaskTypes();
-  return (code: string) => types.find((t) => t.code === code)?.description || code;
-};
-
 /** Task type codes as select options, keeping a retired code a task still uses. */
 const typeOptions = (types: ReadonlyArray<ReferenceCode>, current?: string) => [
   ...types.map((t) => ({
@@ -581,14 +575,13 @@ function CompleteCrmTaskDialog({
   readonly open: boolean;
   readonly setOpen: (open: boolean) => void;
 }) {
-  const typeName = useTaskTypeName();
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Complete task</DialogTitle>
           <DialogDescription>
-            {typeName(task.taskTypeCode)} for {task.customerName}
+            {task.taskType} for {task.customerName}
             {task.specNo ? ` · item ${task.specNo}` : ""}
             {task.quoteReference ? ` · quote ${task.quoteReference}` : ""}, due{" "}
             {formatDate(task.dueOn)}. A completed task can no longer be changed.

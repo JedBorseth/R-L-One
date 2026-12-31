@@ -22,15 +22,16 @@ Admin).
 
 | Column | What it is |
 | --- | --- |
-| Customer | The account code. |
+| Customer | The name, with the account code. |
 | Part | The part number (the item once ordered). |
 | Customer part | The customer's own reference for it. |
 | Deliver to | **Default**, or the delivery address (#2 Main depot) for a deliver-to list. |
 | Description, Currency | Of the list. |
-| Bands | Each band's starting quantity and price each, a US dollar one with its CAD figure. |
+| Bands | Each band's starting quantity and price each, a US dollar one with its CAD figure. A list with one price from the first piece says "at any quantity". |
 | Live | Live lists price orders; inactive ones don't. |
 
-Filters: **Customer code**, and **Include inactive** to show lists that are not live.
+Filters: **Search** (the customer, the part, the customer's part or the description; a size works
+with or without spaces), **Customer** (by name), and **Include inactive** to show lists that are not live.
 
 **Recent price changes**, the latest 50: when, customer, part, customer part, deliver to, the
 band's **From qty**, **Old price**, **New price** and the **Reason**.

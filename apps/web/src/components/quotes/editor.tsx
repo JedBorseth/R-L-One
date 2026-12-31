@@ -157,6 +157,7 @@ import {
   useUndoDecision,
 } from "./quote-status-menu";
 import { QuoteTimeline } from "./quote-timeline";
+import { RebuildNotice } from "./rebuild-apply";
 import { forgetQuote, RecentQuotes } from "./recent-quotes";
 import { RequoteDialog } from "./requote-dialog";
 import { SendQuoteDialog } from "./send-dialog";
@@ -561,7 +562,7 @@ export function QuoteEditor({
     }
   };
 
-  const onConverted = (r: ConvertQuoteResult) => {
+  const onConverted = (r: Pick<ConvertQuoteResult, "quote">) => {
     accept(r.quote);
     setDialog(null);
   };
@@ -834,7 +835,7 @@ export function QuoteEditor({
         <MoreSections sections={more} open={openMore} onToggle={toggleMore} />
       </div>
       <PricePanel
-        className="scroll-mt-40 self-start @4xl/quote:sticky @4xl/quote:top-(--quote-panel-top) @4xl/quote:max-h-[calc(100svh-var(--quote-panel-top)-1rem)] @4xl/quote:overflow-y-auto"
+        className="scroll-mt-40 self-start @4xl/quote:sticky @4xl/quote:top-(--quote-panel-top) @4xl/quote:max-h-[calc(100svh-var(--quote-panel-top)-1rem)] @4xl/quote:overflow-y-auto @4xl/quote:[scrollbar-width:thin]"
         columns={columns}
         gpByCol={draft.inputs.gpByCol}
         result={result}
@@ -1205,12 +1206,6 @@ export function QuoteEditor({
           )}
         </Banner>
       )}
-      {lockedForApproval && (
-        <Banner tone="info">
-          Waiting for approval: only an approver can change this quote now
-          {viewerMayWithdraw ? " (withdraw it to make changes)." : "."}
-        </Banner>
-      )}
       {replacement && (
         <Banner tone="info">
           <span className="flex-1">
@@ -1287,10 +1282,13 @@ export function QuoteEditor({
           Saving these price or input changes sends the quote back for approval.
         </Banner>
       )}
+      {saved.rebuild !== null && saved.specNo === null && !replacement && (
+        <RebuildNotice rebuild={saved.rebuild} />
+      )}
       {(saved.specNo !== null || saved.salesOrderNo !== null) && (
         <Banner tone="success">
           <span>
-            Converted
+            {saved.rebuild === null ? "Converted" : "Applied"}
             {saved.specNo !== null && (
               <>
                 {" "}
@@ -1540,6 +1538,8 @@ function EditorActions({
   const canSend = access.canCall("sendQuote");
   const canRequote = access.canCall("requoteQuote");
   const canConvert = mayConvert(access, quote);
+  // Its item may keep its own prices, so applying it waits for no approval.
+  const rebuild = quote.rebuild !== null;
   const canDelete =
     access.canCall("deleteQuote") &&
     s === "draft" &&
@@ -1591,12 +1591,12 @@ function EditorActions({
         <ActionButton
           icon={<FileOutputIcon />}
           // The next step for a quote with nothing left to save or approve.
-          primary={!dirty && !gated && !locked}
-          disabled={working || gated || locked}
-          title={gateTitle}
+          primary={!dirty && (rebuild || (!gated && !locked))}
+          disabled={working || (!rebuild && (gated || locked))}
+          title={rebuild ? undefined : gateTitle}
           onClick={onConvert}
         >
-          Convert to order
+          {quote.rebuild ? `Apply to item ${quote.rebuild.specNo}` : "Convert to order"}
         </ActionButton>
       )}
       {canRequote && s !== "draft" && quote.replacedBy === null && (
@@ -1667,7 +1667,10 @@ function EditorActions({
             )}
             {canAsk && (
               <DropdownMenuItem asChild>
-                <Link to="/purchasing/supplier-requests" search={{ quote: quote.quoteNo }}>
+                <Link
+                  to="/purchasing/supplier-requests"
+                  search={{ quote: quote.quoteNo, ask: true }}
+                >
                   <TruckIcon />
                   Ask a supplier for prices
                 </Link>

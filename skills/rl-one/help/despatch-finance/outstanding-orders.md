@@ -15,8 +15,9 @@ Reports → Order reports → **Outstanding orders**. Needs `orders.view`. Value
 
 ## Steps
 
-1. Set **Due from** / **Due to** and **Customer from** / **Customer to** (account codes, e.g.
-   ZZA to ZZM), or leave them for everything.
+1. Set **Due from** / **Due to** and **Customer from** / **Customer to** (chosen by name;
+   they run in account code order), or leave them for everything. Choosing the first fills in the
+   second, for one customer.
 2. **Sort by**: Due date or Order date.
 3. Tick **Part shipped only** for lines that have shipped some but not all.
 4. Tick **Show routing** to add each job's route.

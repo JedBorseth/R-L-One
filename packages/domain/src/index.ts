@@ -48,6 +48,8 @@ export * from "./Invoice.ts";
 export * from "./ItemFlag.ts";
 export * from "./ItemNumber.ts";
 export * from "./ItemOrdering.ts";
+export * from "./ItemRebuild.ts";
+export * from "./ItemWording.ts";
 export * from "./JobBoard.ts";
 export * from "./Kit.ts";
 export * from "./Lamination.ts";

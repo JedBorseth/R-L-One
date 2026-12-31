@@ -97,7 +97,7 @@ test("inventory by location downloads as CSV and prints, in both views", async (
   const byPart = await downloadCsv(page);
   expect(byPart.name).toMatch(/^inventory-by-location-\d{4}-\d{2}-\d{2}\.csv$/);
   expect(byPart.text).toContain(
-    "Part,Description,Kind,Customer,Location,Pallets,Physical,Allocated,Free,Unit",
+    "Part,Description,Kind,Customer code,Customer,Location,Pallets,Physical,Allocated,Free,Unit",
   );
   expect(byPart.text).toContain(`${partNo},ZZ e2e located widget,Other,`);
   expect(byPart.text).toContain(`,${location},2,8,0,8,EAC`);
@@ -119,7 +119,7 @@ test("inventory by location downloads as CSV and prints, in both views", async (
   const byBin = await downloadCsv(page);
   expect(byBin.name).toMatch(/^inventory-by-warehouse-bin-\d{4}-\d{2}-\d{2}\.csv$/);
   expect(byBin.text).toContain(
-    "Warehouse,Location,At customer,Part,Description,Kind,Customer,Pallets,Physical,Allocated,Free,Unit,Oldest pallet",
+    "Warehouse,Location,At customer,Part,Description,Kind,Customer code,Customer,Pallets,Physical,Allocated,Free,Unit,Oldest pallet",
   );
   expect(byBin.text).toContain(`,${location},,${partNo},ZZ e2e located widget,Other,`);
   expect(byBin.text).toMatch(/,2,8,0,8,EAC,\d{4}-\d{2}-\d{2}\r\n/);

@@ -32,6 +32,7 @@ of the item's own.
 | **New version** | Approved or live | [Change an approved item](change-an-approved-item.md). |
 | **Change status** | Latest version | Mark unapproved, Back to pending, Back to unapproved, Mark dead (lost), Revive as pending, as the status allows. |
 | **Edit** | Pending or unapproved latest version; any version not archived with `prices.edit` | The design form (below). Also on the **Design** panel. |
+| **Rebuild from quote** / **Continue rebuild** | Made here and not archived; needs `estimating.edit` | [Rebuild an old item](rebuild-an-item.md). |
 | **New order** | Approved or live, needs `orders.edit` | Opens a new sales order for this item. |
 | **Copy**, **Move**, **Archive** / **Restore** | | [Copy, move, archive or delete](copy-move-archive-items.md). |
 

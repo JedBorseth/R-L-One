@@ -134,6 +134,7 @@ const SHIP_TO_COUNTRY = `
 
 const LINE_COLUMNS = `
   l.id, l.order_no AS "orderNo", l.line_no AS "lineNo", so.customer_code AS "customerCode",
+  (SELECT cn.name FROM customers cn WHERE cn.code = so.customer_code) AS "customerName",
   l.part_id AS "partId", p.part_no AS "partNo", s.item_no AS "specNo",
   v.version_no AS "versionNo", l.description, coalesce(v.customer_ref, '') AS "customerRef",
   l.order_type AS "orderType",

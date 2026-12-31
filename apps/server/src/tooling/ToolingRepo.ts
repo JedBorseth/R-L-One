@@ -9,6 +9,7 @@ import {
   NotFound,
   SPEC_SIZE_TOLERANCE_16THS,
   Tooling,
+  ToolingGap,
   type ToolingKind,
   ToolingNeed,
   ToolingRepairNeed,
@@ -120,6 +121,7 @@ export class ToolingRepo extends Context.Service<
     readonly listRepairs: (
       query: ListToolingRepairsQuery,
     ) => Effect.Effect<ReadonlyArray<ToolingRepairNeed>>;
+    readonly listGaps: (kind: ToolingKind) => Effect.Effect<ReadonlyArray<ToolingGap>>;
   }
 >()("rl-one/tooling/ToolingRepo") {
   static readonly layer = Layer.effect(
@@ -596,6 +598,22 @@ export class ToolingRepo extends Context.Service<
 
       const decodeRepairNeeds = decodeJsonRows(ToolingRepairNeed);
 
+      const decodeGaps = decodeRows(ToolingGap);
+      const listGaps = Effect.fn("ToolingRepo.listGaps")(function* (kind: ToolingKind) {
+        const ref = sql.literal(kind === "die" ? "btrim(v.die_ref)" : "btrim(v.print_ref)");
+        return yield* sql`
+          SELECT min(${ref}) AS number, array_agg(s.item_no ORDER BY s.item_no) AS "specNos"
+          FROM specs s
+          JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+          WHERE NOT s.archived AND ${ref} <> ''
+            AND NOT EXISTS (SELECT 1 FROM tooling t
+                            WHERE (t.kind = 'die') = ${kind === "die"}
+                              AND upper(t.number) = upper(${ref}))
+          GROUP BY upper(${ref})
+          ORDER BY count(*) DESC, upper(${ref})
+        `.pipe(decodeGaps);
+      });
+
       const listRepairs = Effect.fn("ToolingRepo.listRepairs")(function* (
         query: ListToolingRepairsQuery,
       ) {
@@ -661,6 +679,7 @@ export class ToolingRepo extends Context.Service<
         flagRepair,
         markRepaired,
         listRepairs,
+        listGaps,
       });
     }),
   );

@@ -31,8 +31,8 @@ CSR, Order desk, Quoting, Manager, Admin).
 ### Email it from orders@
 
 4. Pick **Email from orders@**.
-5. Check **To** (email addresses, separated by commas; the quote's contact is filled in when it
-   has an email), the **Subject** ("Quote" and its number) and the **Message**: the same text
+5. Check **To** (email addresses, separated by commas; the quote's contact is filled in, or
+   the customer's own email when no contact is picked or theirs has none), the **Subject** ("Quote" and its number) and the **Message**: the same text
    **Copy quote text** gives. It lists what the customer's copy does: the prices, each or per M,
    the one-time charges (dies, plates, tooling; one with no price yet reads "to be confirmed"),
    the pallets, and US$ prices for a US$ account. Change anything you like. Add a **Note** for the sent log if you
@@ -64,7 +64,7 @@ Every try, sent or not, shows in the **Sent log** with who pressed send.
 5. Send the email from your mailbox, hand the quote over, or read it out.
 6. Under **How**, pick **By email**, **In person**, **By phone** or **Another way**.
 7. Fill in **Sent to**. By email it needs the addresses, separated by commas; the other ways take a
-   name, or can be left blank. The quote's contact is filled in when it has one. Add a **Note** if
+   name, or can be left blank. The quote's contact is filled in, or the customer's own email. Add a **Note** if
    it helps (what you told them, a follow-up date…).
 8. Click **Mark sent**.
 

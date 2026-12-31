@@ -46,6 +46,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatPlace, qty } from "@/lib/format";
+import { countWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { collectionKeys } from "@/rpc/collection-trips";
 import { purchasingKey } from "@/rpc/purchasing";
@@ -135,7 +136,7 @@ export function PickupSummary({
               PO {c.poNo}/{c.lineNo}
             </PurchaseOrderLink>{" "}
             · {c.partNo ? `${c.partNo} ` : ""}
-            {c.description} · {qty(c.tripQty)} {c.unitCode} · {c.pallets} pallet
+            {c.description} · {qty(c.tripQty)} {countWord(c.unitCode)} · {c.pallets} pallet
             {c.pallets === 1 ? "" : "s"}
             {c.collectedQty !== null && ` · collected ${qty(c.collectedQty)}`}
           </li>
@@ -392,7 +393,7 @@ function LinePicker({
                   {l.partNo && <span className="font-mono text-[0.93em]">{l.partNo} </span>}
                   <span className="text-muted-foreground">{l.description}</span>
                   <span className="text-muted-foreground block text-xs">
-                    {qty(l.toCollectQty)} {l.unitCode} to collect
+                    {qty(l.toCollectQty)} {countWord(l.unitCode)} to collect
                     {l.pallets !== null && ` · ${l.pallets} pallet${l.pallets === 1 ? "" : "s"}`}
                     {l.dueOn && ` · due ${formatDate(l.dueOn)}`}
                     {onOther(l) && ` · on ${tripLabel(l.collectionTripNo!)}: moves here`}

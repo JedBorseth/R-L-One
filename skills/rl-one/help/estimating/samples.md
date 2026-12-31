@@ -18,7 +18,7 @@ replies need `estimating.edit` (Sales / CSR, Order desk, Quoting, Manager, Admin
 ## What it shows
 
 Filters: **Status** (pending, approved, rejected), **Making** (to make, being made, made, sent) and
-**Customer code**. With a **Making** filter the earliest due come first.
+**Customer** (by name). With a **Making** filter the earliest due come first.
 
 | Column | What it is |
 | --- | --- |

@@ -67,6 +67,7 @@ Items:
 - [Set an item's route](set-an-item-route.md)
 - [Approve an item](approve-an-item.md)
 - [Change an approved item](change-an-approved-item.md)
+- [Rebuild an old item from a quote](rebuild-an-item.md)
 - [Make an item a kit](make-a-kit.md)
 - [Add an inner sleeve (laminated box)](add-an-inner-sleeve.md)
 - [Copy, move, archive or delete items](copy-move-archive-items.md)

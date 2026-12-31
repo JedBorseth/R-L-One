@@ -1,0 +1,332 @@
+import { expect, layer } from "@effect/vitest";
+import {
+  ItemRebuildRpcs,
+  ProductionRpcs,
+  QuoteRpcs,
+  SalesOrderRpcs,
+  SpecRpcs,
+} from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { RpcTest } from "effect/rpc";
+import * as SqlClient from "effect/sql/SqlClient";
+import { ProductionHandlers } from "../src/production/handlers.ts";
+import { QuoteHandlers } from "../src/quoting/handlers.ts";
+import { ItemRebuildHandlers } from "../src/quoting/item-rebuild-handlers.ts";
+import { SalesOrderHandlers } from "../src/sales/handlers.ts";
+import { SpecHandlers } from "../src/specs/handlers.ts";
+import { firstId, freshGrade, material, priceBook, withQuoting } from "./quote-conversion.suite.ts";
+import { asRoles, fixtures, testLayer, zz } from "./support.ts";
+
+/**
+ * Rebuilding an old item from a quote of it (docs/quoting.md, "Rebuild an item from a quote"),
+ * with the real engines and made-up ZZ items. Run by `quoting-quotes.test.ts` beside the
+ * conversion tests, whose shared settings and rate tables these change too.
+ */
+
+const TestLive = testLayer(
+  Layer.mergeAll(
+    ItemRebuildHandlers,
+    QuoteHandlers,
+    SpecHandlers,
+    SalesOrderHandlers,
+    ProductionHandlers,
+  ),
+);
+
+const clients = Effect.all({
+  rebuilds: RpcTest.makeClient(ItemRebuildRpcs),
+  quotes: RpcTest.makeClient(QuoteRpcs),
+  specs: RpcTest.makeClient(SpecRpcs),
+  orders: RpcTest.makeClient(SalesOrderRpcs),
+  production: RpcTest.makeClient(ProductionRpcs),
+});
+
+const machine = fixtures.machine();
+
+/** Points the Boxes rate table's rows at `codes`, until `withQuoting` puts the table back. */
+const machinesAre = (codes: Readonly<Record<string, string>>) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const machines = Object.entries(codes).map(([key, machineCode]) => ({ key, machineCode }));
+    yield* sql`
+      INSERT INTO quoting_rates (rates_key, value)
+      VALUES ('boxes', ${JSON.stringify({ machines })}::jsonb)
+      ON CONFLICT (rates_key) DO UPDATE SET value = excluded.value
+    `.pipe(Effect.orDie);
+  });
+
+/**
+ * An old die cut: its route is one guillotine step, its die number and references are kept as
+ * text, it has 400 in stock and one open order whose job nobody has started.
+ */
+const oldDieCut = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const { orders } = yield* clients;
+  const grade = freshGrade();
+  const mill = yield* fixtures.supplier();
+  yield* priceBook(grade, mill);
+  const board = yield* material(`${grade} C`, [mill]);
+  const [guillotine, rotary, sheeter] = [yield* machine, yield* machine, yield* machine];
+  yield* machinesAre({ guillotine, rotary, sheeter });
+  yield* sql`UPDATE machines SET description = 'ZZ Guillotine' WHERE code = ${guillotine}`;
+  const customerCode = yield* fixtures.customer();
+  const item = yield* fixtures.spec(customerCode, { machines: [guillotine] });
+  yield* sql`
+    UPDATE spec_versions SET
+      description = 'ZZ old tray', joint = 'none', die_cut = true, die_ref = 'ZZ-D7',
+      blank_width_16ths = 320, blank_length_16ths = 480,
+      supplier_material_id = ${board.supplierMaterialIds[0]!},
+      customer_ref = 'ZZ-REF 9', job_notes = 'ZZ stack face down',
+      special_requirements = 'ZZ no print marks', pallet_qty = 600
+    WHERE id = ${item.specVersionId}
+  `;
+  const { line } = yield* orders.createOrderFromSpec({
+    specNo: item.specNo as never,
+    quantity: 1000,
+    dueOn: "2030-01-15" as never,
+  });
+  const partId = yield* firstId(sql`
+    SELECT id FROM parts WHERE spec_version_id = ${item.specVersionId} AND kind = 'finished'
+  `);
+  yield* sql`
+    INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${partId}, 400, 0.5)
+  `;
+  return { ...item, specNo: item.specNo as never, woNo: line.worksOrderNo!, rotary, guillotine };
+}).pipe(Effect.orDie);
+
+export const itemRebuildSuite = () =>
+  layer(TestLive)("rebuilding an item from a quote", (it) => {
+    it.effect(
+      "an old die cut with only a guillotine step is the same item with every step timed",
+      () =>
+        Effect.gen(function* () {
+          const { rebuilds, quotes, specs, orders, production } = yield* clients;
+          const item = yield* oldDieCut;
+          const { specNo } = item;
+
+          const start = yield* rebuilds.getItemRebuild({ specNo });
+          expect(start).toMatchObject({ versionNo: 1, quoteType: "diecut", open: null });
+          const quote = yield* rebuilds.startItemRebuild({
+            specNo,
+            versionNo: 1,
+            quoteType: "diecut",
+          });
+          expect(quote.rebuild).toMatchObject({ specNo, versionNo: 1 });
+          expect(quote.customerCode).toBe((yield* specs.getSpec({ specNo })).customerCode);
+          const seeded = quote.inputs as {
+            readonly dcMachine: string;
+            readonly columns: { readonly values: ReadonlyArray<number> };
+          };
+          expect(seeded.columns.values).toEqual([500, 1000]);
+          // The item never said what cuts it, so the quote starts on the usual die cutter.
+          expect(seeded.dcMachine).toBe("rotary");
+
+          // One rebuild at a time, and it is not a quote to make a new item of.
+          const again = yield* rebuilds
+            .startItemRebuild({ specNo, versionNo: 1, quoteType: "diecut" })
+            .pipe(Effect.flip);
+          expect(again.message).toContain(quote.reference);
+          const converted = yield* quotes
+            .convertQuote({ quoteNo: quote.quoteNo })
+            .pipe(Effect.flip);
+          expect(converted._tag).toBe("InvalidState");
+
+          const keep = { quoteNo: quote.quoteNo, prices: "item", approve: true } as const;
+          const preview = yield* rebuilds.previewItemRebuild({ ...keep, moveStock: false });
+          expect(preview).toMatchObject({
+            refusal: null,
+            fromVersionNo: 1,
+            toVersionNo: 2,
+            freeStock: 400,
+            sizeChanged: false,
+            jobsToStart: [item.woNo],
+          });
+          const row = (label: string) => preview.rows.find((r) => r.label === label);
+          // A die cut's quote has no guillotine step: said, not dropped quietly.
+          expect(preview.rows.filter((r) => r.state === "lost").map((r) => r.label)).toEqual([
+            "ZZ Guillotine step",
+          ]);
+          expect(row("Die number")).toMatchObject({ before: "ZZ-D7", state: "same" });
+          expect(row("Customer ref")).toMatchObject({ before: "ZZ-REF 9", state: "same" });
+          expect(row("Price each")).toMatchObject({ state: "same" });
+          expect(row("Sheet")).toMatchObject({ before: "", state: "added" });
+          expect(row("Steps, set-up and speed")?.state).toBe("changed");
+          // Looking saved nothing.
+          expect((yield* specs.getSpec({ specNo })).versions).toHaveLength(1);
+
+          // Approving is for those who may, as on the item page.
+          const barred = yield* rebuilds
+            .applyItemRebuild({ ...keep, moveStock: false })
+            .pipe(asRoles(["sales"]), Effect.flip);
+          expect(barred._tag).toBe("Forbidden");
+
+          const applied = yield* rebuilds.applyItemRebuild({ ...keep, moveStock: true });
+          expect(applied).toMatchObject({ specNo, versionNo: 2, jobsToStart: [item.woNo] });
+          expect(applied.quote.specNo).toBe(specNo);
+
+          const now = yield* specs.getSpec({ specNo });
+          expect(now).toMatchObject({
+            versionNo: 2,
+            status: "approved",
+            description: "ZZ old tray",
+            dieCut: true,
+            dieRef: "ZZ-D7",
+            customerRef: "ZZ-REF 9",
+            specialRequirements: "ZZ no print marks",
+            palletQty: 600,
+          });
+          expect(now.jobNotes).toContain("ZZ stack face down");
+          expect([now.blankWidth16ths, now.blankLength16ths].sort()).toEqual([320, 480]);
+          expect(now.sheetDeckle16ths * now.sheetChop16ths).toBeGreaterThan(0);
+          expect(now.qtyBreaks.map((b) => [b.quantity, b.priceEach])).toEqual([
+            [500, 2],
+            [1000, 1.5],
+          ]);
+          const steps = now.route.map((op) => op.machineCode);
+          expect(steps).toContain(item.rotary);
+          for (const op of now.route) {
+            expect(op.setupMinutes).toBeGreaterThan(0);
+            expect(op.runSpeed).toBeGreaterThan(0);
+          }
+          // The stock came across because it was asked to; the old version is as it was.
+          expect(now.versions.map((v) => [v.versionNo, v.stock])).toEqual([
+            [1, 0],
+            [2, 400],
+          ]);
+          const old = yield* specs.getSpec({ specNo, versionNo: 1 });
+          expect(old.route.map((op) => op.machineCode)).toEqual([item.guillotine]);
+
+          // The order is still the item's, and its job can be switched to the new version.
+          const [line] = yield* orders.listOutdatedOrderLines({ specNo });
+          expect(line).toMatchObject({ woNo: item.woNo, lockedReason: null });
+          yield* orders.changeOrderLineItem({
+            lineId: line!.lineId,
+            specNo,
+            versionNo: 2,
+          });
+          const sheet = yield* production.getJobSheet({ woNo: item.woNo });
+          expect(sheet.operations.map((op) => op.machineCode)).toEqual(steps);
+
+          // A quote is applied once.
+          const twice = yield* rebuilds
+            .applyItemRebuild({ ...keep, moveStock: false })
+            .pipe(Effect.flip);
+          expect(twice._tag).toBe("InvalidState");
+          expect((yield* rebuilds.getItemRebuild({ specNo })).open).toBeNull();
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "a partition held as one cell gets its piece list and the sheets its jobs need",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const { rebuilds, quotes, specs, orders, production } = yield* clients;
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          const book = yield* priceBook(grade, mill);
+          const board = yield* material(`${grade} C`, [mill]);
+          const customerCode = yield* fixtures.customer();
+          const { specNo: made, specVersionId } = yield* fixtures.spec(customerCode);
+          const specNo = made as never;
+          // One small square, one out of a sheet: a job for 1,000 asks for 1,000 small squares.
+          yield* sql`
+            UPDATE spec_versions SET
+              description = 'ZZ 12 cell partition', length_16ths = 48, width_16ths = 48,
+              depth_16ths = 160, blank_width_16ths = 48, blank_length_16ths = 48,
+              supplier_material_id = ${board.supplierMaterialIds[0]!}
+            WHERE id = ${specVersionId}
+          `;
+          const start = yield* rebuilds.getItemRebuild({ specNo });
+          expect(start.quoteType).toBe("partition");
+          const quote = yield* rebuilds.startItemRebuild({
+            specNo,
+            versionNo: 1,
+            quoteType: "partition",
+          });
+          expect(quote.rebuild!.notes.join(" ")).toContain("is one cell");
+          expect(quote.inputs).toMatchObject({ cellType: "12 cell - 3 x 4", H: 10 });
+
+          const inputs = quote.inputs as { readonly board: object; readonly cutting: object };
+          yield* quotes.saveQuote({
+            quoteNo: quote.quoteNo,
+            inputs: {
+              ...inputs,
+              L: 12,
+              W: 10,
+              board: { ...inputs.board, supplier: book },
+              cutting: {
+                ...inputs.cutting,
+                method: "diecut",
+                together: false,
+                dies: { long: { out: 6, w: 0, l: 0 }, short: { out: 8, w: 0, l: 0 } },
+              },
+            },
+          });
+          const applied = yield* rebuilds.applyItemRebuild({
+            quoteNo: quote.quoteNo,
+            prices: "quote",
+            approve: true,
+            moveStock: false,
+          });
+          expect(applied).toMatchObject({ specNo, versionNo: 2 });
+          const now = yield* specs.getSpec({ specNo });
+          expect(now.partitionPieces?.pieces.map((p) => [p.key, p.perUnit])).toEqual([
+            ["long", 2],
+            ["short", 3],
+          ]);
+          // The quote's prices were asked for.
+          const saved = yield* quotes.getQuote({ quoteNo: quote.quoteNo });
+          expect(now.qtyBreaks.map((b) => b.priceEach)).toEqual(
+            saved.breaks.map((b) => b.unitPrice),
+          );
+
+          const { line } = yield* orders.createOrderFromSpec({
+            specNo,
+            quantity: 1000,
+            dueOn: "2030-01-15" as never,
+          });
+          const sheet = yield* production.getJobSheet({ woNo: line.worksOrderNo! });
+          expect(sheet.partition?.pieces).toHaveLength(2);
+          // 2,000 long pieces 6 out, 3,000 short pieces 8 out.
+          expect(sheet.board?.sheetsRequired).toBe(334);
+          expect(sheet.secondComponent?.sheetsRequired).toBe(375);
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "an item that is archived or bought in is not rebuilt, and one is not moved to another customer",
+      () =>
+        Effect.gen(function* () {
+          const { rebuilds, quotes } = yield* clients;
+          const customerCode = yield* fixtures.customer();
+          const bought = yield* fixtures.spec(customerCode, { boughtIn: true });
+          const about = yield* rebuilds.getItemRebuild({ specNo: bought.specNo as never });
+          expect(about.refusal).toContain("bought in");
+          const refused = yield* rebuilds
+            .startItemRebuild({
+              specNo: bought.specNo as never,
+              versionNo: 1,
+              quoteType: "custom",
+            })
+            .pipe(Effect.flip);
+          expect(refused.message).toBe(about.refusal);
+
+          const item = yield* fixtures.spec(customerCode);
+          const quote = yield* rebuilds.startItemRebuild({
+            specNo: item.specNo as never,
+            versionNo: 1,
+            quoteType: "slotted",
+          });
+          const other = yield* fixtures.customer(zz("C"));
+          const moved = yield* quotes
+            .saveQuote({ quoteNo: quote.quoteNo, customerCode: other as never })
+            .pipe(Effect.flip);
+          expect(moved._tag).toBe("ValidationFailed");
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+  });

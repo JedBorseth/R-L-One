@@ -1,8 +1,11 @@
-import { type Code, poRefText, type StockPallet } from "@rl-one/domain";
+import { type Code, MAX_LOAD_TAGS, poRefText, type StockPallet } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PrinterIcon, ScissorsIcon } from "lucide-react";
 import { useState } from "react";
+import { customerColumn } from "@/components/account-column";
+import { CustomerFilter } from "@/components/account-filter";
 import { type Column, DataTable } from "@/components/data-table";
+import { PickAllBox, PickBox, usePicked } from "@/components/email/picked";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { JobLink, PartLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
@@ -15,7 +18,7 @@ import { PartFilter } from "@/components/stock/part-filter";
 import { SplitPalletDialog, type SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { dateTime, label, money, price, qty, text } from "@/lib/format";
+import { dateTime, formatInteger, label, money, price, qty, text } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
 import { boolean, literal, number, searchParams, string } from "@/lib/search-params";
 
@@ -25,6 +28,7 @@ type StockView = (typeof stockViews)[number];
 
 const palletsSearch = searchParams({
   part: number,
+  customer: string,
   location: string,
   /** Left out: finished boxes, unless a part or Board to issue says which stock is meant. */
   stock: literal(stockViews),
@@ -59,6 +63,7 @@ const columns: ReadonlyArray<Column<StockPallet>> = [
     sort: (p) => p.partDescription,
     className: "w-full",
   },
+  customerColumn,
   {
     header: "Kind",
     cell: (p) => label(p.partKind),
@@ -135,11 +140,13 @@ const positiveInt = (value: string) => {
 };
 
 /** Load tag, on an open pallet's row: board is kept by the sheet and has none. */
+const hasLoadTag = (p: StockPallet) => p.partKind !== "board" && p.quantity > 0;
+
 const loadTagColumn: Column<StockPallet> = {
   header: "",
   keep: true,
   cell: (p) =>
-    p.partKind !== "board" && p.quantity > 0 ? (
+    hasLoadTag(p) ? (
       <LoadTagLink
         palletIds={[p.id]}
         label={`Load tag for pallet ${p.id}`}
@@ -185,6 +192,7 @@ function FinishedStockPage() {
   const { can, canCall } = useAccess();
   const showCosts = can("costs.view");
   const [splitting, setSplitting] = useState<SplitPalletTarget | null>(null);
+  const { picked, pick } = usePicked();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const setSearch = (patch: Partial<typeof search>) =>
@@ -196,6 +204,7 @@ function FinishedStockPage() {
     {
       ...(search.part ? { partId: search.part } : {}),
       ...(search.job ? { worksOrderNo: search.job } : {}),
+      ...(search.customer ? { customerCode: search.customer } : {}),
       ...(search.location ? { locationCode: search.location as typeof Code.Type } : {}),
       ...(stock === "all" ? {} : { stockClass: stock }),
       ...(search.free ? { freeOnly: true } : {}),
@@ -239,6 +248,10 @@ function FinishedStockPage() {
               value={search.job ? String(search.job) : ""}
               onChange={(job) => setSearch({ job: positiveInt(job) })}
             />
+            <CustomerFilter
+              value={search.customer}
+              onChange={(customer) => setSearch({ customer })}
+            />
             <PartFilter value={search.part} onChange={(part) => setSearch({ part })} />
             <SelectFilter
               label="Stock"
@@ -270,22 +283,63 @@ function FinishedStockPage() {
             />
           </FilterBar>
           <PagedView query={list} noun="pallets">
-            {(pallets) => (
-              <DataTable
-                rows={pallets}
-                exportAs="pallets"
-                columns={[
-                  ...(showCosts ? columns : columnsWithoutCosts).filter(
-                    (c) => stock !== "finished" || c.header !== "PO",
-                  ),
-                  ...(search.closed ? [closedColumn] : []),
-                  loadTagColumn,
-                  ...(canCall("splitPallet") ? [splitColumn(setSplitting)] : []),
-                ]}
-                rowKey={(p) => p.id}
-                empty="No pallets match."
-              />
-            )}
+            {(pallets) => {
+              // Only pallets the list shows: a tick the filters hide does nothing.
+              const tagged = pallets.filter(hasLoadTag).map((p) => p.id);
+              const ticked = tagged.filter((id) => picked.has(id));
+              return (
+                <>
+                  {ticked.length > 0 && (
+                    <div className="flex items-center gap-3 text-sm">
+                      <span className="tabular">{formatInteger(ticked.length)} ticked</span>
+                      <LoadTagLink palletIds={ticked.slice(0, MAX_LOAD_TAGS)} size="sm">
+                        Print {formatInteger(Math.min(ticked.length, MAX_LOAD_TAGS))} load{" "}
+                        {ticked.length === 1 ? "tag" : "tags"}
+                      </LoadTagLink>
+                      {ticked.length > MAX_LOAD_TAGS && (
+                        <span className="text-muted-foreground">
+                          {MAX_LOAD_TAGS} print at a time.
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  <DataTable
+                    rows={pallets}
+                    exportAs="pallets"
+                    columns={[
+                      {
+                        header: (
+                          <PickAllBox
+                            nos={tagged}
+                            label="Tick every pallet shown"
+                            picked={picked}
+                            pick={pick}
+                          />
+                        ),
+                        cell: (p) =>
+                          hasLoadTag(p) && (
+                            <PickBox
+                              no={p.id}
+                              label={`Tick pallet ${p.id}`}
+                              picked={picked}
+                              pick={pick}
+                            />
+                          ),
+                        className: "w-9 pr-0",
+                      },
+                      ...(showCosts ? columns : columnsWithoutCosts).filter(
+                        (c) => stock !== "finished" || c.header !== "PO",
+                      ),
+                      ...(search.closed ? [closedColumn] : []),
+                      loadTagColumn,
+                      ...(canCall("splitPallet") ? [splitColumn(setSplitting)] : []),
+                    ]}
+                    rowKey={(p) => p.id}
+                    empty="No pallets match."
+                  />
+                </>
+              );
+            }}
           </PagedView>
           <SplitPalletDialog
             pallet={splitting}

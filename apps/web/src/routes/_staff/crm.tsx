@@ -3,11 +3,7 @@ import { crmTaskStatuses, itemNumber } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { RowRecordButtons } from "@/components/app/record-sheet";
 import { useCommentCounts } from "@/components/comments/comments-button";
-import {
-  CrmTaskActions,
-  NewCrmTaskButton,
-  useTaskTypeName,
-} from "@/components/crm/crm-task-dialogs";
+import { CrmTaskActions, NewCrmTaskButton } from "@/components/crm/crm-task-dialogs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SelectFilter, StaffFilter } from "@/components/filters";
 import { CustomerLink, QuoteLink, SpecLink } from "@/components/links";
@@ -39,27 +35,20 @@ export const Route = createFileRoute("/_staff/crm")({
   component: CrmPage,
 });
 
-const TYPE = "Type";
-
-/** What kind of task it is, in the words Setup gives its code. */
-const typeColumn = (nameOf: (code: string) => string): Column<CrmTask> => ({
-  header: TYPE,
-  cell: (t) => nameOf(t.taskTypeCode),
-  sort: (t) => nameOf(t.taskTypeCode),
-});
-
 const columns: ReadonlyArray<Column<CrmTask>> = [
   { header: "Due", cell: (t) => date(t.dueOn), sort: (t) => t.dueOn },
   {
     header: "Customer",
-    cell: (t) => <CustomerLink code={t.customerCode} />,
-    sort: (t) => t.customerCode,
-  },
-  {
-    header: "Name",
-    priority: 2,
-    cell: (t) => <OneLine className="max-w-44">{t.customerName}</OneLine>,
+    cell: (t) => (
+      <OneLine className="max-w-40" text={`${t.customerName} (${t.customerCode})`}>
+        <CustomerLink code={t.customerCode}>{t.customerName}</CustomerLink>
+      </OneLine>
+    ),
     sort: (t) => t.customerName,
+    csv: [
+      { header: "Customer code", value: (t) => t.customerCode },
+      { header: "Customer", value: (t) => t.customerName },
+    ],
   },
   {
     header: "Item",
@@ -68,11 +57,17 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
   },
   {
     header: "Quote",
+    priority: 1,
     cell: (t) =>
       t.quoteNo ? <QuoteLink quoteNo={t.quoteNo}>{t.quoteReference ?? t.quoteNo}</QuoteLink> : "—",
     sort: (t) => (t.quoteNo ? (t.quoteReference ?? String(t.quoteNo)) : null),
   },
-  typeColumn((code) => code),
+  {
+    header: "Task",
+    cell: (t) => <OneLine className="max-w-36">{t.taskType}</OneLine>,
+    sort: (t) => t.taskType,
+    csv: (t) => t.taskType,
+  },
   {
     header: "Assigned to",
     priority: 1,
@@ -87,6 +82,7 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
   },
   {
     header: "Rating",
+    priority: 2,
     cell: (t) => (t.ratingPct == null ? "—" : `${t.ratingPct}%`),
     numeric: true,
     sort: (t) => t.ratingPct,
@@ -130,14 +126,16 @@ const specColumns: ReadonlyArray<Column<SpecSummary>> = [
   },
   {
     header: "Customer",
-    cell: (s) => <CustomerLink code={s.customerCode} />,
-    sort: (s) => s.customerCode,
-  },
-  {
-    header: "Name",
-    priority: 2,
-    cell: (s) => <OneLine className="max-w-56">{s.customerName}</OneLine>,
+    cell: (s) => (
+      <OneLine className="max-w-56" text={`${s.customerName} (${s.customerCode})`}>
+        <CustomerLink code={s.customerCode}>{s.customerName}</CustomerLink>
+      </OneLine>
+    ),
     sort: (s) => s.customerName,
+    csv: [
+      { header: "Customer code", value: (s) => s.customerCode },
+      { header: "Customer", value: (s) => s.customerName },
+    ],
   },
   {
     header: "Description",
@@ -231,10 +229,7 @@ function CrmPage() {
   const navigate = Route.useNavigate();
   const { can, canCall, user } = useAccess();
   // The potential value a year is a selling value: blank from the server without `prices.view`.
-  const typeName = useTaskTypeName();
-  const shown = columns
-    .filter((c) => c.header !== "Potential / yr" || can("prices.view"))
-    .map((c) => (c.header === TYPE ? typeColumn(typeName) : c));
+  const shown = columns.filter((c) => c.header !== "Potential / yr" || can("prices.view"));
   const listed = [
     ...shown,
     ...(search.status === "completed" || search.status === "all" ? completedColumns : []),

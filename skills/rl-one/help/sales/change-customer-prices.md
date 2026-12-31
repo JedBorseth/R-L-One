@@ -18,7 +18,7 @@ row, or its **Edit prices** button. Needs `prices.edit` (Order desk, Quoting, Ma
 
 ## Steps
 
-1. Find the list (filter **Customer code** on Customer prices) and click it.
+1. Find the list (filter **Customer** on Customer prices) and click it.
 2. Under **Price bands**, each row is a **From quantity** and a **Price each**:
    - change a quantity or price in place;
    - **Add band** for another break (up to 10);

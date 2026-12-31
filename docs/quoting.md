@@ -48,7 +48,7 @@ never copy their numbers into this repo.
 
 - **No live business data in the repo** (AGENTS.md). Supplier prices, machine rates, wages,
   margins and customer names from rl-erp stay out of code, tests, docs and commits. Default
-  rate tables use made-up round numbers and say in the UI that they are placeholders to be
+  rate tables use made-up round numbers and say in the UI that they are starting figures to be
   replaced; tests use made-up books and inputs (codes starting `ZZ`). Real price books and
   rates are loaded into the database by `pnpm import:rl-erp` (reads a local rl-erp clone).
   Formulas, allowance tables by flute, layouts and the shape of a rate table are not business
@@ -1218,6 +1218,37 @@ The old system costs every spec from its style formula, board price bands and ro
   cut and hand holes (any kind). Specs record nothing a case-maker condition can test, so a row
   that needs a case maker is left out.
 
+### Rebuild an item from a quote
+
+Items brought over from the old system often have no sheet, a short route or no piece list, so
+their dockets come out thin. **Rebuild from quote** on the item page quotes such an item again and
+applies the quote to the same item (`ItemRebuildRpcs`, `ItemRebuilds`, general manager's request,
+2026-12-30). One item at a time.
+
+- **Starting.** A draft quote is filled in from the version orders use, or the one open on the page
+  (`seedItemRebuild`, `quoting/item-rebuild.ts`): customer, contact, title, references, sizes,
+  board, print, die, pallet and quantities. The type is what the item was quoted as, else read from
+  its style and description. Box types take the item's own machines and a new quote's for the work
+  its route leaves out. An old partition usually holds one cell's size: the whole partition is worked
+  out from it and the cell count in its description. What the item does not say is not made up:
+  it is listed on the quote (`quotes.rebuild_notes`), and a partition with no cells can't be applied.
+- **The quote** knows its item (`quotes.rebuild_spec_version_id`). It keeps the item's customer, can't
+  be converted into another item, and is not counted as won business. A requote carries it on.
+- **Applying** runs the conversion (`ConvertQuote.convertOnto`) onto the item's next version, so it
+  gets the blank, scores, sheet, board, timed steps, packing and pieces a converted quote gives. The
+  old version is never changed. The quote's figures replace the item's even where they are blank;
+  what a quote never says (references, notes, packing, plate, classification, deliver to) stays
+  the item's (`rebuiltDesign`). Files, orders and history are the item's already.
+- **Old against new.** `previewItemRebuild` applies it in a transaction that is always rolled back and
+  compares the two versions, so the table is what applying gives. What would be lost, each
+  dropped machine step included, is named above it.
+- **Prices.** The item keeps its prices, charges and pallet price unless the quote's are picked, and
+  then the quote needs its approval like any other. The increases applied since the item was
+  priced go with kept prices.
+- **Stock** is asked about when the version is approved at once (`quotes.approve`) by somebody who may
+  move it (`stock.edit`). Left alone, it stays on the old version.
+- **Jobs** nobody has started stay on the old version until somebody uses **Switch** on the item page.
+
 ### Partition sheet layout
 
 Staff (Trello card 54, December 2026): "The program is choosing to make each piece its own sheet
@@ -1752,7 +1783,9 @@ with g the line's gross profit, or the break's:
 
 A US$ line is converted at the quote's buying rate (`settings.fxUSDCAD`) first.
 
-The rows show in the cost breakdown, never on the customer's copy. Converting names them in the
+The rows show in the cost breakdown. The customer's copy names a line only when it is ticked
+(`printed`: "Includes: …"), never its cost; a Custom quote with no board, only a bought-in part, is
+called by that part's name. Converting names them in the
 item's job notes, with their costs in the internal notes; a Custom quote's extras and a Kitted
 one's other costs are named there too ("Extras: …"). Nothing is bought for them. Left out when
 empty, so an older quote reads back as it was saved.

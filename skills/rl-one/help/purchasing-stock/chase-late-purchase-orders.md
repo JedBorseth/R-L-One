@@ -19,7 +19,7 @@ Purchasing → Tracking → **PO order book**, then the **Chase list** tab. Need
 
 1. Choose **Take**: **Overdue only**, **Due in 3 days**, **Due in 7 days** (the default) or
    **Due in 14 days**.
-2. Narrow to one **Supplier code**, or tick **Not acknowledged only**.
+2. Narrow to one **Supplier** (by name), or tick **Not acknowledged only**.
 3. Read each line: **Expected** (with the date it was due, and whether the supplier confirmed),
    **When** (how late or how soon), **Phone** (the supplier's), **PO / line**, **Supplier**,
    **Part**, **Product**, **To come**, **Customer** and **Job** (what it is for) and

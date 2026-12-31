@@ -29,7 +29,7 @@ import {
 import { type ReactNode, useMemo } from "react";
 import { Code, EmptyMessage, Panel, StatusBadge, type Tone } from "@/components/app/page";
 import { TrendChart } from "@/components/charts/charts";
-import { CrmTaskActions, useTaskTypeName } from "@/components/crm/crm-task-dialogs";
+import { CrmTaskActions } from "@/components/crm/crm-task-dialogs";
 import { ContactActions } from "@/components/customers/add-contact-dialog";
 import {
   DeliveryAddressActions,
@@ -939,13 +939,13 @@ const taskColumns = taskColumnHelper.columns([
       );
     },
   }),
-  taskColumnHelper.accessor("taskTypeCode", {
+  taskColumnHelper.accessor("taskType", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Task" />,
     cell: (info) => {
-      const { specNo, taskTypeCode } = info.row.original;
+      const { specNo, taskType } = info.row.original;
       return (
         <span className="font-medium">
-          <TaskTypeName code={taskTypeCode} />
+          {taskType}
           {specNo && <span className="text-muted-foreground font-normal"> · item {specNo}</span>}
         </span>
       );
@@ -985,10 +985,6 @@ const taskColumns = taskColumnHelper.columns([
     meta: { align: "right" },
   }),
 ]);
-
-function TaskTypeName({ code }: { readonly code: string }) {
-  return <>{useTaskTypeName()(code)}</>;
-}
 
 const taskOrder: Record<TaskState, number> = { overdue: 0, open: 1, done: 2 };
 

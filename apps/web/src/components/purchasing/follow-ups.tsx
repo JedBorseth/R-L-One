@@ -29,6 +29,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatNumber } from "@/lib/format";
+import { countWord } from "@/lib/units";
 import { clearPurchaseFollowUpAtom, purchasingKey } from "@/rpc/purchasing";
 
 /**
@@ -52,7 +53,7 @@ const reasonLabels: Record<PurchaseFollowUpReason, string> = {
 const quantityText = (f: PurchaseFollowUp) =>
   f.priceBasis === "per_ton"
     ? formatTons(f.quantity / LB_PER_TON)
-    : `${formatNumber(f.quantity)}${f.unitCode ? ` ${f.unitCode}` : ""}`;
+    : `${formatNumber(f.quantity)}${f.unitCode ? ` ${countWord(f.unitCode)}` : ""}`;
 
 /** A flag shown on a PO, a PO line or a PO list row while follow-ups are open. */
 export function FollowUpFlag({

@@ -14,6 +14,7 @@ import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/pr
 import { EmailPosButton } from "@/components/purchasing/email-po";
 import { poPdfTitle } from "@/components/purchasing/pdf/po-pdf-data";
 import { makePurchaseOrdersPdf, usePoPdfInputs } from "@/components/purchasing/pdf/use-po-pdf";
+import { UnpricedLines } from "@/components/purchasing/po-actions";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -195,6 +196,7 @@ function BatchPdf({
     >
       {form}
       <OrderPicker orders={orders} picked={picked} />
+      <UnpricedLines orders={orders} />
       {view.frame}
     </PrintShell>
   );

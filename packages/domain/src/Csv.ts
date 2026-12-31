@@ -16,11 +16,14 @@ export type CsvValue = string | number | boolean | null | undefined;
  */
 const KEEP_AS_TEXT = /^(?:0\d+|\d{16,})$/;
 
+/** A number without the noise adding decimals leaves (178.07999999999998), to eight places. */
+const csvNumber = (value: number) =>
+  Number.isFinite(value) ? String(Number(value.toFixed(8))) : "";
+
 const csvField = (value: CsvValue): string => {
   if (value === null || value === undefined) return "";
   if (typeof value === "string" && KEEP_AS_TEXT.test(value)) return `"=""${value}"""`;
-  const text =
-    typeof value === "number" ? (Number.isFinite(value) ? String(value) : "") : String(value);
+  const text = typeof value === "number" ? csvNumber(value) : String(value);
   // A leading =, +, - or @ makes a spreadsheet read text as a formula; numbers are fine.
   const safe = typeof value === "string" && /^[=+\-@]/.test(text) ? `'${text}` : text;
   return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;

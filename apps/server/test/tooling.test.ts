@@ -168,8 +168,22 @@ layer(testLayer(ToolingHandlers))("tooling RPCs", (it) => {
       // An archived spec does not count.
       yield* sql`UPDATE specs SET archived = true WHERE id = ${second.specId}`.pipe(Effect.orDie);
 
+      // Until it is on the register, it is listed as missing with the item that names it.
+      const missing = (kind: "die" | "plate", number: string) =>
+        rpc
+          .listToolingGaps({ kind })
+          .pipe(
+            Effect.map((gaps) =>
+              gaps.filter((g) => g.number.toUpperCase() === number.toUpperCase()),
+            ),
+          );
+      expect(yield* missing("die", dieNumber)).toMatchObject([{ specNos: [first.specNo] }]);
+      expect(yield* missing("plate", dieNumber)).toEqual([]);
+
       const die = yield* rpc.createTooling({ kind: "die", number: dieNumber });
       expect(die.specNos).toEqual([first.specNo]);
+      expect(yield* missing("die", dieNumber)).toEqual([]);
+      expect(yield* missing("plate", plateNumber)).toMatchObject([{ specNos: [first.specNo] }]);
       const plate = yield* rpc.createTooling({ kind: "plate", number: plateNumber });
       expect(plate.specNos).toEqual([first.specNo]);
     }),

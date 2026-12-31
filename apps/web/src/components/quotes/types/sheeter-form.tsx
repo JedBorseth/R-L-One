@@ -23,7 +23,6 @@ import {
   InchInput,
   NumberInput,
   QuoteForm,
-  QuoteHint,
   QuoteSection,
   TextInput,
 } from "../fields.tsx";
@@ -32,6 +31,7 @@ import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { JobPrintSection } from "./job-print-section.tsx";
 import { fedBy, fedHint, MachineCodeField, useMachineFedRates } from "./machine-code-field.tsx";
 import { PricingField } from "./pricing.tsx";
+import { startingHint } from "./starting-rate.tsx";
 
 /**
  * Sheeter & laminating (rl-erp legacy/js/templates/sheeter.js): sheets cut from roll stock
@@ -267,9 +267,6 @@ export function SheeterPricing({ inputs, onChange }: QuoteFormProps<SheeterInput
   );
 }
 
-const PLACEHOLDER = "placeholder — enter your rate";
-const ph = (v: unknown, d: unknown) => (v === d ? PLACEHOLDER : undefined);
-
 export function SheeterRates({ value, onChange }: RatesEditorProps) {
   const D = useMemo(() => defaultSheeterRates(), []);
   const R = useMemo(() => mergeRates(D, value) as SheeterRateTable, [D, value]);
@@ -295,7 +292,7 @@ export function SheeterRates({ value, onChange }: RatesEditorProps) {
   ) => (
     <NumberInput
       label={label}
-      hint={fedHint(from) ?? ph(R[k], D[k])}
+      hint={fedHint(from) ?? startingHint(R[k], D[k])}
       disabled={from !== null}
       value={shown[k]}
       prefix={opts.prefix}
@@ -309,9 +306,6 @@ export function SheeterRates({ value, onChange }: RatesEditorProps) {
 
   return (
     <div className="space-y-4">
-      <QuoteHint>
-        Numbers marked <em>{PLACEHOLDER}</em> are made-up starting values.
-      </QuoteHint>
       <QuoteSection title="Sheeter rates">
         <FieldGrid cols={3}>
           {num("Board waste", "wastePct", { suffix: "%" })}
@@ -382,7 +376,7 @@ export function SheeterRates({ value, onChange }: RatesEditorProps) {
               <NumberInput
                 label={i === 0 ? "$ / ton" : undefined}
                 aria-label={`${c.label} $ per ton`}
-                hint={ph(c.ton, D.chips.find((x) => x.label === c.label)?.ton)}
+                hint={startingHint(c.ton, D.chips.find((x) => x.label === c.label)?.ton)}
                 value={c.ton}
                 prefix="$"
                 min={0}

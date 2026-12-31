@@ -40,6 +40,7 @@ Buttons, each only when it applies and your role allows it:
 | **Save** (⌘S / Ctrl+S) | Saves. Reads "Saved" when nothing has changed. **Discard** drops unsaved changes. |
 | **Send 4 prices** | Records the send ([Send a quote](send-a-quote.md)). It counts the quantities ticked to send. Drafts only. |
 | **Convert to order** | Makes the item, and optionally the order ([Convert](convert-a-quote.md)). |
+| **Apply to item …** | In place of Convert to order, on a quote that rebuilds an old item ([Rebuild](rebuild-an-item.md)). |
 | The status (**Draft ▾**, **Approved ▾**, **Sent ▾**…) | Every change the quote can take: convert, approve, sent, won, lost, or undo one ([Change a quote's status](change-a-quotes-status.md)). |
 | **Requote** | New version of a sent, won or lost quote ([Requote](requote.md)). |
 | **Print** | The [customer's copy](quote-customers-copy.md). Needs `prices.view`. |
@@ -199,7 +200,8 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     **a piece** or **an order**. **With margin** adds each quantity's margin to it; **At cost**
     passes it on as it is. Each line can also name its **Supplier**, be in **US$** (converted at the
     quote's US$ buying rate), add **Shipping, an order** (spread over the quantity) and take **Its
-    own margin**. The cost breakdown lists it; the customer sees one price each. What is billed once
+    own margin**. The cost breakdown lists it; the customer sees one price each, and the line's name
+    only when **On the customer's copy** is ticked ("Includes: Wax coating"). What is billed once
     goes under **Tooling**.
   - An older Custom quote with extras of its own shows them as **Cost lines**, and an older Kitted
     one as **Other costs**. Add new ones under **Extras**. On a Custom quote, extras are added on top

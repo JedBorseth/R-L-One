@@ -8,7 +8,7 @@ import { useMadePdf, usePdfViewer } from "@/components/pdf/kit/pdf-frame";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { EmailPosButton } from "@/components/purchasing/email-po";
 import { makePurchaseOrdersPdf, usePoPdfInputs } from "@/components/purchasing/pdf/use-po-pdf";
-import { MarkSentDialog } from "@/components/purchasing/po-actions";
+import { MarkSentDialog, UnpricedLines } from "@/components/purchasing/po-actions";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { purchaseOrderAtom } from "@/rpc/purchasing";
@@ -125,6 +125,7 @@ function OrderPdf({
         </>
       }
     >
+      <UnpricedLines orders={orders} />
       {view.frame}
       {canMarkSent && <MarkSentDialog order={order} open={marking} onOpenChange={setMarking} />}
     </PrintShell>
