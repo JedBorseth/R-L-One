@@ -11,8 +11,10 @@ Deliveries can be recorded anywhere, even in a dead spot.
 
 ## What you see
 
-- "No connection. These are the stops this phone last loaded." at the top when the phone is
-  offline. The day's stops still open.
+- Driver mode opens and reloads with no signal, once it has been opened that day with signal on
+  the same phone.
+- "No connection. These are the stops this phone last loaded (…). Deliveries you record are kept on
+  this phone and sent when there is signal." at the top while the phone is offline.
 - A delivery recorded offline (or whose send gets no answer within 20 seconds) is kept on the
   phone. The stop says "Signed by … · waiting to send".
 - A banner: "… signed deliveries waiting to send. They go by themselves when there is signal."

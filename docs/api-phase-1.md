@@ -283,7 +283,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `getJobSheet` | What the job sheet prints: the job with its order, customer, spec, scores, board and route; a kit's components, or the kit a component is for; rush. |
 | `listOrderLineJobs` | The jobs made for a sales order's lines (kit components included): next machine, made quantity, job sheet printed, board state. Needs only `orders.view`. |
 | `getOrderJobSheet` | A job's sheet seen from its sales order, for a job made for one of its lines; needs only `orders.view` and records nothing. |
-| `addJobOperation`, `updateJobOperation`, `deleteJobOperation` | Edit a job's routing (operations with bookings cannot be deleted). |
+| `addJobOperation`, `updateJobOperation`, `deleteJobOperation` | Edit a job's routing (operations with bookings cannot be deleted). A supplier's step needs no machine. |
 | `reorderJobOperations` | Put a job's steps in another order in one call; refused with `JobRouteChanged` when the steps are not the ones the caller saw. |
 | `planOperation` | Set an operation's planned date and run order; snaps to a working day and can push later operations. |
 | `replanWorksOrder` | Re-plan a job's steps still to do from a start day, each on its machine's next working day. |
@@ -338,9 +338,9 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `listPurchaseOrderLines` | Lines across POs: by supplier, part, job, category, order, due or expected date (the supplier's ETA, else the due date), outstanding, unacknowledged; sorted by due, expected or order date (PO order book, chase list, collection schedule), or by collection status. Each line carries its acknowledgement, expected and received values, the customer and spec it is for, the sales order line it is bought for (with its due date and the customer's PO), the pallets and area still to come, its collection status and the collection trip it is on (with that trip's date). |
 | `pagePurchaseOrderLines` | `listPurchaseOrderLines` a page at a time with no cap ([paging](#paged-lists)). |
 | `setPurchaseOrderLineAcknowledged`, `setPurchaseOrderLineExpectedValue` | PO order book entries (`PCKt008`): the supplier's acknowledgement of a line (who and when), and the value the buyer expects to be invoiced (needs `costs.view` too). |
-| `getPurchaseOrder` | Header (with who raised it, and the customer's delivery address when the supplier delivers there), lines with values and received quantities, receipts, and each time it was sent. |
+| `getPurchaseOrder` | Header (with who raised it, and the customer's delivery address when the supplier delivers there), lines with values and received quantities, receipts, each time it was sent and whether it changed since (`sendState`). |
 | `createPurchaseOrder` | Sundry, board (job or stock; sheets per MSF, chipboard rolls in pounds per ton; board only of a grade the supplier supplies), stocked-product and back-to-back POs, all numbered from one series; delivered to our works, the customer, or blank (no address). |
-| `updatePurchaseOrder` | Notes, delivery, supplier address, exchange rate (foreign POs). A back-to-back PO set to deliver to the customer goes wherever its sales order goes. Refused while the PO is printed (locked). |
+| `updatePurchaseOrder` | Its supplier until it is first sent (prices kept, so the same currency, and no board lines), notes, delivery, supplier address, exchange rate (foreign POs). A back-to-back PO set to deliver to the customer goes wherever its sales order goes. Refused while the PO is printed (locked). |
 | `setPurchaseOrderCharges` | What the supplier charges beside the lines (tariff, freight, ink, setup, pallets), in the PO's currency: in the PO's value and print, waiting to be billed. Replaces the list; one a supplier invoice bills stays as it is. Not once the PO is printed or cancelled. Needs `costs.view` too. |
 | `addPurchaseOrderLine`, `updatePurchaseOrderLine`, `completePurchaseOrderLine`, `cancelPurchaseOrderLine` | Line maintenance with the open / part received / complete states; expense coding on sundry lines, pack size and supplier ref on bought-in lines, local price on foreign POs. A printed PO's lines are locked, except for the job of a sundry that isn't stocked. |
 | `cancelPurchaseOrder` | Cancels every line of a PO; refused once anything has been received on it. |
@@ -451,7 +451,7 @@ docs/departures.md, "Outwork".
 | RPC | Purpose |
 | --- | --- |
 | `listOutwork` | Steps and whole items with suppliers, for one job, one order or all open: to order, ordered, out, part back, back; what was sent and received; when it is due back. |
-| `raiseOutworkOrder` | The subcontract PO for a job step: a sundry PO, category out work, linked to the job and step; or, called off against the supplier's blanket PO (`WIPm007`), a new line on that open outwork PO. |
+| `raiseOutworkOrder` | The subcontract PO for a job step: a sundry PO, category out work, linked to the job and step, in sheets for a step before the job is cut (`inSheets`); or, called off against the supplier's blanket PO (`WIPm007`), a new line on that open outwork PO. |
 | `raiseLineOrder` | The back-to-back PO for an order line's whole item; its job, if any, comes off the plan. |
 | `recordOutworkSend` | Pieces sent out to the supplier against the PO line; a negative quantity corrects. |
 

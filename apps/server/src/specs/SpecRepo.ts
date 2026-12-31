@@ -2382,6 +2382,8 @@ export class SpecRepo extends Context.Service<
                sa.version_no AS "versionNo", q.quote_no AS "quoteNo",
                q.reference AS "quoteReference",
                coalesce(s.customer_code, q.customer_code) AS "customerCode",
+               (SELECT c.name FROM customers c
+                WHERE c.code = coalesce(s.customer_code, q.customer_code)) AS "customerName",
                coalesce(v.customer_ref, q.your_ref, '') AS "customerRef", st.style_no AS "styleNo",
                coalesce(m.grade, bm.grade) AS grade,
                coalesce(v.length_16ths, q.length_16ths, 0) AS "length16ths",

@@ -41,6 +41,7 @@ const subPageNames: Partial<Record<keyof FileRoutesById, string>> = {
   "/_staff/price-increases/$id_/letters": "Letters",
   "/_staff/stock/stocktakes/$stocktakeId_/count": "Count",
   "/_staff/trips/$tripNo/print": "Print",
+  "/_staff/samples_/$id/packing-slip": "Packing slip",
 };
 
 /** What a record in the URL is called, by the route param holding it ("Order 12"). */

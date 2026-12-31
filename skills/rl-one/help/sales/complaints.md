@@ -26,7 +26,9 @@ the customer's **Complaints** tab.
    [delivery with a problem](../despatch-finance/deliveries-with-a-problem.md), the notes start with
    what went wrong.
 2. Pick the **Reason**.
-3. Check **Raised on**, and the **Order** and **BOL** it is about. Both are optional.
+3. Check **Raised on**, and the **Order or their PO** and **BOL** it is about. Both are optional. The
+   order is found by the customer's PO number or ours; with no customer picked yet, picking the
+   order fills the customer in.
 4. Type what the customer said in **Notes**.
 5. Click **Raise complaint**. Its page opens.
 
@@ -34,7 +36,16 @@ Add photos on its **Documents** tab, and talk about it under **Comments**.
 
 ## Link what was done
 
-On the complaint, under **Done about it**, click **Link**, pick **Return**, **Redo order**,
+On the complaint, under **Done about it**:
+
+- **Record return** records the goods sent back, on the complaint's BOL, or on one of its order's
+  that you pick, and links the return. Needs `despatch.edit`.
+- **Enter redo order** starts an order with the lines of the order complained about. Check the
+  quantities and the prices (0 when the customer isn't paying for it) and enter it: it is linked as
+  the redo.
+- A return already recorded on the same BOL shows with a **Link return** button.
+
+For anything else, click **Link**, pick **Return**, **Redo order**,
 **Redo job** or **Credit note**, and type its number. A linked return's credit note shows by
 itself. **Unlink** takes one off.
 
@@ -42,9 +53,8 @@ With `costs.view`, **Redo material** shows what the material issued to the redo 
 order's jobs or the return's replacement jobs has cost. Every redo is on
 [Redo cost](../production/report-redo-cost.md), by week.
 
-Linking only points at the record. The return, order and credit note are made on their own
-screens, as always: [record a return](../despatch-finance/record-a-customer-return.md),
-[enter an order](enter-a-sales-order.md),
+Linking only points at the record. See [record a return](../despatch-finance/record-a-customer-return.md),
+[enter an order](enter-a-sales-order.md) and
 [raise a credit note](../despatch-finance/raise-a-credit-note.md).
 
 ## Close it

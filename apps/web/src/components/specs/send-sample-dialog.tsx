@@ -77,19 +77,22 @@ interface ShipTo {
   readonly text: string;
 }
 
-/** Where a sample can go: the usual delivery address first, the account's own last. */
-const shipToChoices = (
+/**
+ * Where a sample can go, first where the customer's orders go: the default delivery address, or
+ * the account's own when it has none.
+ */
+export const shipToChoices = (
   customer: Customer | null,
   addresses: ReadonlyArray<DeliveryAddress>,
-): ReadonlyArray<ShipTo> => [
-  ...[...addresses]
+): ReadonlyArray<ShipTo> => {
+  const sites = [...addresses]
     .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.number - b.number)
     .map((a) => ({
       key: String(a.id),
       label: [a.shortName || a.name, a.city].filter(Boolean).join(", "),
       text: addressText(a.name || (customer?.name ?? ""), a.contactName, a),
-    })),
-  ...(customer
+    }));
+  const own = customer
     ? [
         {
           key: "own",
@@ -97,8 +100,9 @@ const shipToChoices = (
           text: addressText(customer.name, "", customer),
         },
       ]
-    : []),
-];
+    : [];
+  return addresses.some((a) => a.isDefault) ? [...sites, ...own] : [...own, ...sites];
+};
 
 /** Records that a sample went to the customer, or corrects what was recorded. */
 export function SendSampleDialog({

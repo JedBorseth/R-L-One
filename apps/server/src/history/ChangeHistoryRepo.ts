@@ -1,7 +1,6 @@
 import {
   ATTACHMENT_KINDS,
   type AttachmentKind,
-  businessFormat,
   ChangeAction,
   ChangeHistoryEntry,
   ChangeHistoryPage,
@@ -98,17 +97,7 @@ const settingText = (value: unknown): string =>
     ? `(${settingsText(value)})`
     : (formatHistoryValue("", value) ?? "none");
 
-/** A moment as the database records it, "2027-01-22T15:45:00.123456+00:00". */
-const MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})$/;
-const momentFormat = businessFormat("en-US", {
-  month: "2-digit",
-  day: "2-digit",
-  year: "2-digit",
-  hour: "numeric",
-  minute: "2-digit",
-});
-
-/** A recorded value written out: inches for sixteenths, Yes/No, plant time, lists joined. */
+/** A recorded value written out: inches for sixteenths, Yes/No, lists joined. */
 export const formatHistoryValue = (field: string, value: unknown): string | null => {
   if (value === null || value === undefined) return null;
   if (isOmitted(value)) return "(large value)";
@@ -117,10 +106,7 @@ export const formatHistoryValue = (field: string, value: unknown): string | null
     if (field.endsWith("_16ths")) return `${inchesText(value / 16)}"`;
     return String(field === "price_each" ? shownPriceEach(value, 1000) : value);
   }
-  if (typeof value === "string") {
-    if (MOMENT.test(value)) return momentFormat.format(new Date(value));
-    return value === "" ? null : value;
-  }
+  if (typeof value === "string") return value === "" ? null : value;
   if (Array.isArray(value)) {
     const items = value.map((v) => formatHistoryValue(field, v)).filter((v) => v !== null);
     return items.length === 0 ? null : items.join(", ");
@@ -154,6 +140,8 @@ const NAMED_IDS = [
   { field: /(^|_)spec_id$/, table: "specs", name: "item_no" },
   { field: /^(material_id|grade_ids)$/, table: "materials", name: "grade" },
 ] as const;
+/** Columns saying who did something: most hold a staff member's id, some a name as typed. */
+const NAMES_STAFF = /_(by|user_id)$/;
 const namedIds = (field: string) => NAMED_IDS.find((n) => n.field.test(field));
 
 /** A code's attributes without the ones `user` may not see on its Setup screen. */
@@ -256,24 +244,22 @@ export class ChangeHistoryRepo extends Context.Service<
           `.pipe(Effect.orDie);
           for (const row of found) if (row.name) names.set(`${table}/${row.id}`, row.name);
         }
-        // Who printed, sent or decided it is kept by their id: show their name.
-        const people = new Set<string>();
+        // Who printed, sent or approved it is kept by id: show their name, as beside the entry.
+        const staffIds = new Set<string>();
         for (const row of page) {
           for (const [field, values] of Object.entries(row.changes)) {
-            if (!field.endsWith("_by")) continue;
-            for (const value of values) if (typeof value === "string") people.add(value);
+            if (!NAMES_STAFF.test(field)) continue;
+            for (const value of values) if (typeof value === "string") staffIds.add(value);
           }
         }
         const staff = new Map<string, string>();
-        if (people.size > 0) {
+        if (staffIds.size > 0) {
           const found = yield* sql<{ id: string; name: string }>`
-            SELECT id, coalesce(nullif(name, ''), email) AS name FROM auth_user
-            WHERE ${sql.in("id", [...people])}
+            SELECT id, name FROM auth_user WHERE ${sql.in("id", [...staffIds])}
           `.pipe(Effect.orDie);
-          for (const person of found) staff.set(person.id, person.name);
+          for (const row of found) staff.set(row.id, row.name);
         }
         const named = (field: string, raw: unknown): unknown => {
-          if (field.endsWith("_by") && typeof raw === "string") return staff.get(raw) ?? raw;
           const ids = namedIds(field);
           if (ids === undefined) return raw;
           if (Array.isArray(raw)) return raw.map((v) => named(field, v));
@@ -282,6 +268,7 @@ export class ChangeHistoryRepo extends Context.Service<
         // Notes and other text lose phone numbers and emails without `contacts.view`.
         const contacts = seesContacts(user);
         const value = (field: string, raw: unknown) =>
+          (NAMES_STAFF.test(field) && typeof raw === "string" ? staff.get(raw) : undefined) ??
           formatHistoryValue(field, named(field, contacts ? raw : maskContacts(raw)));
         return new ChangeHistoryPage({
           entries: page.map(

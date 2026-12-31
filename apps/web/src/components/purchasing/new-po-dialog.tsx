@@ -317,6 +317,7 @@ function NewPurchaseOrderBody({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />
+          <FieldDescription>Printed on the supplier's copy of the PO.</FieldDescription>
         </Field>
       </div>
 

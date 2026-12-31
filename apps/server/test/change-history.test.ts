@@ -54,36 +54,6 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it)
     }),
   );
 
-  it.effect("names who printed a PO, and gives the time as the plant's clock had it", () =>
-    Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(RlOneRpcs);
-      const { partId, materialId } = yield* fixtures.boardPart();
-      const supplierCode = yield* fixtures.supplier();
-      const sql = yield* SqlClient.SqlClient;
-      yield* sql`
-        INSERT INTO supplier_materials (material_id, supplier_code)
-        VALUES (${materialId}, ${supplierCode})`;
-      yield* sql`
-        INSERT INTO auth_user (id, name, email, email_verified)
-        VALUES (${testUser.id}, ${testUser.name}, ${testUser.email}, true)
-        ON CONFLICT DO NOTHING`;
-      const { poNo } = yield* client.createPurchaseOrder({
-        type: "board",
-        supplierCode,
-        lines: [{ partId, quantity: 100, price: 90 }],
-      });
-      yield* client.markPurchaseOrdersPrinted({ poNos: [poNo] });
-      const page = yield* client.listRecordHistory({ kind: "purchaseOrder", key: String(poNo) });
-      const fields = page.entries.flatMap((e) => (e.action === "update" ? e.fields : []));
-      const [person] = yield* sql<{ name: string }>`
-        SELECT name FROM auth_user WHERE id = ${testUser.id}`;
-      expect(fields.find((f) => f.field === "printed_by")?.after).toBe(person!.name);
-      expect(fields.find((f) => f.field === "printed_at")?.after).toMatch(
-        /^\d{2}\/\d{2}\/\d{2}, \d{1,2}:\d{2}\s[AP]M$/,
-      );
-    }),
-  );
-
   it.effect("shows a record's child rows, and follows a renamed key", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(RlOneRpcs);
@@ -340,6 +310,25 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it)
         actorName: testUser.name,
         fields: [{ field: "works_order_no", before: null, after: String(line.worksOrderNo) }],
       });
+    }),
+  );
+
+  it.effect("names who printed or sent a document, not their id", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
+      const po = yield* client.createPurchaseOrder({
+        type: "sundry",
+        supplierCode: yield* fixtures.supplier(),
+        lines: [{ description: "ZZ tape", quantity: 10, price: 4 }],
+      });
+      yield* client.markPurchaseOrdersPrinted({ poNos: [po.poNo] });
+      const { entries } = yield* client.listRecordHistory({
+        kind: "purchaseOrder",
+        key: String(po.poNo),
+      });
+      const who = entries.flatMap((e) => e.fields).filter((f) => f.field.endsWith("_by"));
+      expect(who.map((f) => f.after)).toContain(testUser.name);
+      expect(who.map((f) => f.after)).not.toContain(testUser.id);
     }),
   );
 
