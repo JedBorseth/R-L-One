@@ -344,6 +344,7 @@ function RollGradeForm({
                                 : `Width ${i + 1} full roll (lb)`
                           }
                           value={w[field]}
+                          reads={field === "widthIn" ? "size" : "number"}
                           inputMode="decimal"
                           autoComplete="off"
                           onChange={(e) =>

@@ -328,6 +328,7 @@ function AdjustPalletsBody({
             <Field>
               <FieldLabel htmlFor="add-job">Allocate to job</FieldLabel>
               <Input
+                reads="text"
                 id="add-job"
                 inputMode="numeric"
                 placeholder="Free stock"

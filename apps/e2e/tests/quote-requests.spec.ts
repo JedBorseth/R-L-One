@@ -22,8 +22,8 @@ test("records a quote request and starts the quote from it", async ({ page }) =>
   await add.getByLabel("What is wanted").fill("ZZ gift mailer");
   await add.getByLabel("Company").fill(company);
   await add.getByLabel("Details").fill("ZZ 250 to start, printed inside");
-  await add.getByLabel("Length (in)").fill("12.5");
-  await add.getByLabel("Width (in)").fill("10");
+  await add.getByLabel("Length (in)").fill("12 1/2");
+  await add.getByLabel("Width (in)").fill('10"');
   await add.getByLabel("Depth (in)").fill("8");
   await add.getByLabel("First quantity").fill("250");
   await add.getByLabel("Budget").fill("ZZ under a dollar");

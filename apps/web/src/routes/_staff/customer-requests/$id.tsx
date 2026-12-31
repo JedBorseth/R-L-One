@@ -347,6 +347,7 @@ function AcceptOrderDialog({
             <div className="grid gap-1.5">
               <Label htmlFor={`${id}-qty`}>Quantity</Label>
               <Input
+                reads="quantity"
                 id={`${id}-qty`}
                 inputMode="numeric"
                 value={quantity}

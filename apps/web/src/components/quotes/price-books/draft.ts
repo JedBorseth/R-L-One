@@ -95,8 +95,8 @@ export const newId = (prefix: string, taken: ReadonlyArray<string>) => {
 /** "$1,234.50", "US 12", "—" → number, null (blank = price on request) or NaN. */
 export const parsePrice = (v: string | null | undefined): number | null => {
   if (v == null) return null;
-  const s = String(v).replace(/[$\s]/g, "").replace(/^US/i, "");
-  if (s === "" || s === "-" || s === "—") return null;
+  const s = String(v).trim().replace(/^US/i, "").trim();
+  if (s === "" || s === "-" || s === "$" || s === "—") return null;
   return readNumber(s) ?? Number.NaN;
 };
 

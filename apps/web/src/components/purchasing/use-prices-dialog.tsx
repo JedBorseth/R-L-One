@@ -416,6 +416,7 @@ export function UsePricesDialog({
             <div className="grid gap-1.5">
               <Label htmlFor={`${id}-quote`}>Quote number</Label>
               <Input
+                reads="text"
                 id={`${id}-quote`}
                 inputMode="numeric"
                 autoComplete="off"

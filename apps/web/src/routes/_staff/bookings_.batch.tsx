@@ -346,6 +346,7 @@ function BatchBookingsPage() {
           <div className="grid gap-1.5">
             <Label htmlFor="batch-job">Job no.</Label>
             <Input
+              reads="text"
               id="batch-job"
               className="w-32"
               inputMode="numeric"

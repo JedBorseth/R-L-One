@@ -249,6 +249,7 @@ function RangeForm({ search }: { readonly search: InvoicesPrintSearch }) {
       <div className="grid gap-1.5">
         <Label htmlFor="range-from-no">From invoice no.</Label>
         <Input
+          reads="text"
           id="range-from-no"
           inputMode="numeric"
           value={fromNo}
@@ -258,6 +259,7 @@ function RangeForm({ search }: { readonly search: InvoicesPrintSearch }) {
       <div className="grid gap-1.5">
         <Label htmlFor="range-to-no">To invoice no.</Label>
         <Input
+          reads="text"
           id="range-to-no"
           inputMode="numeric"
           value={toNo}

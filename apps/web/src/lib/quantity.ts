@@ -4,17 +4,17 @@ export const MAX_ASKED_QUANTITY = 10_000_000;
 /** Said by a quantity box that holds something else. */
 export const WHOLE_QUANTITY = "Enter a whole number, like 2500";
 
-const WHOLE = /^(\d+|\d{1,3}(?:,\d{3})+)(\.\d+)?(k?)$/i;
+const WHOLE = /^(\d+|\d{1,3}(?:,\d{3})+|\d{1,3}(?: \d{3})+)(\.\d+)?(k?)$/i;
 
 /**
- * A quantity as people write one: "2500", "2,500", "2.5k". Null for anything that is not a
+ * A quantity as people write one: "2500", "2,500", "2 500", "2.5k". Null for anything that is not a
  * whole number above 0, so nothing is guessed: "700.5" and "1,50" are refused, not read as
  * some other quantity.
  */
 export const parseWholeQuantity = (text: string): number | null => {
   const match = WHOLE.exec(text.trim());
   if (!match) return null;
-  const typed = Number(`${match[1]!.replaceAll(",", "")}${match[2] ?? ""}`);
+  const typed = Number(`${match[1]!.replace(/[, ]/g, "")}${match[2] ?? ""}`);
   // Whole to within rounding: 2.3 × 1000 is 2299.9999….
   const value = Math.round(typed * (match[3] ? 1000 : 1) * 1e6) / 1e6;
   return Number.isSafeInteger(value) && value > 0 ? value : null;

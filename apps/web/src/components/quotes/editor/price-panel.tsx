@@ -21,7 +21,7 @@ import {
 import { HelpTip } from "@/components/help-tip";
 import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
-import { formatCadIn, formatMoney } from "@/lib/format";
+import { formatCadIn, formatMoney, readNumber } from "@/lib/format";
 import { foreignTwin, type PriceTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 import { QUOTE_DENSE, Segmented } from "../fields";
@@ -437,7 +437,7 @@ function PriceRow({
             };
           }}
           onType={(text) => {
-            const n = Number(text.replace(/[,\s]/g, ""));
+            const n = readNumber(text) ?? Number.NaN;
             const ok = Number.isInteger(n) && n > 0;
             if (ok) onValueChange(row.place, n, own.current);
             return ok;
@@ -492,7 +492,7 @@ function PriceRow({
               )}
               onType={(text) => {
                 const clean = text.replace(/[%\s]/g, "");
-                const n = Number(clean);
+                const n = readNumber(text) ?? Number.NaN;
                 const ok = clean !== "" && Number.isFinite(n) && n >= 0 && n <= 95;
                 if (ok) onGpChange(c, n);
                 return ok;
@@ -543,12 +543,11 @@ function PriceRow({
                   typed?.stale && "border-warning bg-warning-soft dark:bg-warning-soft",
                 )}
                 onType={(text) => {
-                  const clean = text.replace(/[$,\s]/g, "");
-                  if (clean === "") {
+                  if (text.trim() === "") {
                     onPriceChange?.(c, null);
                     return true;
                   }
-                  const n = Number(clean);
+                  const n = readNumber(text) ?? Number.NaN;
                   const ok = Number.isFinite(n) && n > 0;
                   if (ok) onPriceChange?.(c, n);
                   return ok;
@@ -667,6 +666,7 @@ function CellInput({
     <PriceInput
       twin={twin}
       stacked
+      reads={cell === "quantity" ? "whole" : cell === "margin" ? "percent" : "number"}
       inputMode="decimal"
       autoComplete="off"
       aria-label={label}
