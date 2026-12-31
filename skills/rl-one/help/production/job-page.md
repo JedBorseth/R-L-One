@@ -167,7 +167,8 @@ When the job can't make its date:
 2. Pick the date, then **Why it moves**: Customer asked, Date was entered wrong, Board late,
    Machine down, No room in the plan, Die or plate not ready, Outside supplier late or Other.
 3. Tick **Customer told** if they know. Add a **Note** if it helps.
-4. Press **Save new date**. The order line and the job move together. Planned days stay.
+4. Press **Save new date**. The order line and the job move together. Planned days stay:
+   Production is told when a step is then planned after the new date.
 
 The job then says "Promised 03/02/27, now 03/09/27 · Board late" and **Customer not told** until
 somebody presses **Mark told**. On-time shipping still counts from the day first promised, unless

@@ -2,6 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication, Forbidden } from "./Auth.ts";
+import { ItemFlutes } from "./BoardGrades.ts";
 import {
   AccountCode,
   Code,
@@ -101,6 +102,8 @@ export class OrderItem extends Schema.Class<OrderItem>("OrderItem")({
   ordering: ItemOrdering,
   /** Finished stock not held for a job. */
   freeStockQty: Schema.Number,
+  /** The style's flute and the board's, which should be the same (`fluteMismatch`). */
+  flutes: ItemFlutes,
   breaks: Schema.Array(OrderItemBreak),
   quoteCharges: Schema.Array(OrderItemCharge),
 }) {}

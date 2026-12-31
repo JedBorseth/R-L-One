@@ -1,4 +1,4 @@
-import type { SpecSample, SpecVersionSummary } from "@rl-one/domain";
+import { type SpecSample, type SpecVersionSummary, sampleOfNumber } from "@rl-one/domain";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { Panel } from "@/components/app/page";
@@ -19,7 +19,7 @@ import { NewSampleDialog } from "./sample-dialogs";
 
 const sampleColumns: ReadonlyArray<Column<SpecSample>> = [
   { header: "Sample", cell: (s) => s.sampleNo, numeric: true, sort: (s) => s.sampleNo },
-  { header: "Version", priority: 3, cell: (s) => `v${s.versionNo}`, sort: (s) => s.versionNo },
+  { header: "Item", priority: 3, cell: sampleOfNumber, sort: (s) => s.versionNo },
   sampleStatusColumn,
   // First to go when the table doesn't fit: it is on the samples list too.
   ...sampleMakingColumns(1),

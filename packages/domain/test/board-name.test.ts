@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardName, phoneCutShort } from "../src/index.ts";
+import { boardName, fluteMismatch, phoneCutShort } from "../src/index.ts";
 
 describe("a board's name", () => {
   it("says the flute once, wherever the grade has it", () => {
@@ -10,6 +10,29 @@ describe("a board's name", () => {
     expect(boardName("ECT 48 BC", "C")).toBe("ECT 48 BC C");
     expect(boardName("NT C", null)).toBe("NT C");
     expect(boardName("", null)).toBe("");
+  });
+});
+
+describe("an item's style and board of two flutes", () => {
+  const says = (style: string | null, board: string | null) => fluteMismatch({ style, board });
+
+  it("is said, by both flutes", () => {
+    expect(says("C", "B")).toBe("The style is for C flute and the board is B flute.");
+    expect(says("C", "BC")).toContain("BC flute");
+    expect(says("D", "C")).toContain("double wall");
+  });
+
+  it("is not said of one flute, or of codes that are not flutes", () => {
+    for (const [style, board] of [
+      ["C", "C"],
+      ["EB", "BE"],
+      ["D", "BC"],
+      [null, "B"],
+      ["C", null],
+      ["A", "B"],
+      ["C", "Q"],
+    ] as const)
+      expect([style, board, says(style, board)]).toEqual([style, board, null]);
   });
 });
 

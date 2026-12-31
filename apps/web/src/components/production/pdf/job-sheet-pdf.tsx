@@ -31,9 +31,11 @@ import {
   NO_STEPS_TEXT,
   NOT_KNOWN_SHEETS_TEXT,
   noBoardText,
+  operationTexts,
   orderNote,
   ourOrderText,
   restBoardText,
+  sheetFluteMismatch,
 } from "@/components/production/docket-facts";
 import { sampleText } from "@/components/production/job-sample";
 import {
@@ -231,6 +233,18 @@ function DocketSheet({
 const SHEET_WIDTH = 720;
 const BOX_INSIDE = SHEET_WIDTH - 2 - 24;
 
+/** Something to check before the job runs, boxed so it is not missed. */
+const checkLine = (s: Scale) => ({
+  marginTop: s(4),
+  borderWidth: s(2),
+  borderColor: INK,
+  borderRadius: s(2),
+  paddingHorizontal: s(8),
+  paddingVertical: s(2),
+  fontSize: s(12),
+  fontWeight: 700,
+});
+
 function DocketPage({
   sheet,
   docket,
@@ -251,6 +265,7 @@ function DocketPage({
   const s = scaleOf(fit.zoom);
   const style = [sheet.styleNo, sheet.styleDescription].filter(Boolean).join(" ");
   const figures = docketFigures(sheet, docket, seeCad, inner);
+  const flutes = sheetFluteMismatch(sheet);
   const facts = specFacts(sheet, docket, { tooling: false, hasInner: inner !== null });
   return (
     <DocketSheet fit={fit} probe={probe}>
@@ -285,19 +300,9 @@ function DocketPage({
         <View style={{ marginTop: s(6) }}>
           <Drawings s={s} figures={figures} fit={fit} id={`wo${sheet.woNo}-outer`} />
         </View>
+        {flutes !== null && <Text style={checkLine(s)}>{`Check the flute: ${flutes}`}</Text>}
         {glueTabOnLength(sheet) && (
-          <Text
-            style={{
-              marginTop: s(4),
-              borderWidth: s(2),
-              borderColor: INK,
-              borderRadius: s(2),
-              paddingHorizontal: s(8),
-              paddingVertical: s(2),
-              fontSize: s(12),
-              fontWeight: 700,
-            }}
-          >
+          <Text style={checkLine(s)}>
             Check the item: its glue tab is on a length panel. RL Packaging puts the glue tab on the
             smaller width panel.
           </Text>
@@ -333,7 +338,7 @@ function DocketPage({
       )}
 
       <Box s={s} title={docket === "labour" ? "Steps" : inner ? "Outer route" : "Machine route"}>
-        <RouteTable s={s} operations={outerOperations(sheet)} />
+        <RouteTable s={s} operations={outerOperations(sheet)} does={operationTexts(sheet)} />
       </Box>
 
       <View style={{ flexGrow: 1, flexDirection: "row", gap: s(10) }}>
@@ -468,7 +473,7 @@ function InnerSleevePage({
       <Notes s={s} sheet={sheet} />
 
       <Box s={s} title="Inner route">
-        <RouteTable s={s} operations={inner.operations} />
+        <RouteTable s={s} operations={inner.operations} does={operationTexts(sheet)} />
       </Box>
 
       <View style={{ flexGrow: 1, flexDirection: "row", gap: s(10) }}>
@@ -1444,7 +1449,7 @@ const monoWidth = (text: string, size: number) => text.length * 0.6 * size;
  * cell, then the row's room to spare shared in proportion; when they are too wide together, the
  * dates and quantities keep theirs and the machine and operation share what is left.
  */
-const routeColumns = (operations: JobSheet["operations"]) => {
+const routeColumns = (operations: JobSheet["operations"], does: ReadonlyMap<number, string>) => {
   const widest = (cells: ReadonlyArray<number>) => Math.max(...cells);
   const header = (t: string) => measure(t, ROUTE_TEXT, 500);
   const machine = widest([
@@ -1458,9 +1463,7 @@ const routeColumns = (operations: JobSheet["operations"]) => {
   ]);
   const operation = widest([
     header("Operation"),
-    ...operations.map((op) =>
-      measure(op.operationDescription || op.operationCode || "—", ROUTE_TEXT),
-    ),
+    ...operations.map((op) => measure(does.get(op.seq) ?? "—", ROUTE_TEXT)),
   ]);
   const planned = widest([
     header("Planned"),
@@ -1557,9 +1560,12 @@ function KitComponents({
 function RouteTable({
   s,
   operations,
+  does,
 }: {
   readonly s: Scale;
   readonly operations: JobSheet["operations"];
+  /** `operationTexts` of the sheet. */
+  readonly does: ReadonlyMap<number, string>;
 }) {
   if (operations.length === 0) return <Text style={{ fontWeight: 600 }}>{NO_STEPS_TEXT}</Text>;
   const cell = (style: Style, children: ReactNode, key?: string) => (
@@ -1570,7 +1576,7 @@ function RouteTable({
   const line = (
     <View style={{ height: s(16), borderBottomWidth: s(1), borderBottomColor: WRITE_LINE }} />
   );
-  const w = routeColumns(operations);
+  const w = routeColumns(operations, does);
   const cols = {
     n: { width: s(COL.n) },
     machine: { width: s(w.machine) },
@@ -1614,7 +1620,7 @@ function RouteTable({
               </Text>
             ),
           )}
-          {cell(cols.op, op.operationDescription || op.operationCode || "—")}
+          {cell(cols.op, does.get(op.seq) ?? "—")}
           {cell(cols.planned, formatDate(op.plannedOn))}
           {cell(cols.qty, formatInteger(op.plannedQty))}
           {op.completedAt ? (

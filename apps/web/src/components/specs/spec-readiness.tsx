@@ -1,4 +1,4 @@
-import type { SpecDetail } from "@rl-one/domain";
+import { fluteMismatch, type SpecDetail } from "@rl-one/domain";
 import { CheckCircle2Icon, CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { Panel } from "@/components/app/page";
 import { formatInteger, priceEach } from "@/lib/format";
@@ -13,7 +13,16 @@ import { cn } from "@/lib/utils";
  * palletised. A bought-in spec has no board or route of ours.
  */
 export interface Readiness {
-  readonly key: "ai" | "description" | "price" | "cost" | "size" | "board" | "route" | "pallet";
+  readonly key:
+    | "ai"
+    | "description"
+    | "price"
+    | "cost"
+    | "flute"
+    | "size"
+    | "board"
+    | "route"
+    | "pallet";
   readonly label: string;
   readonly ok: boolean;
   /** True when the server refuses approval without it. */
@@ -93,6 +102,16 @@ export const specReadiness = (
       ok: false,
       blocks: false,
       why: belowCostText(belowCost),
+    });
+  }
+  const flutes = spec.boughtIn ? null : fluteMismatch(spec.flutes);
+  if (flutes !== null) {
+    checks.push({
+      key: "flute",
+      label: "Style and board of one flute",
+      ok: false,
+      blocks: false,
+      why: `${flutes} The blank and its scores are worked out for the style's: change the style or the board.`,
     });
   }
   if (!spec.boughtIn) {

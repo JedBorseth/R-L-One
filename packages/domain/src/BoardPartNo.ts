@@ -1,4 +1,4 @@
-import { inchesText } from "./Inches.ts";
+import { inchesText, partNoSize } from "./Inches.ts";
 
 /** A board sheet by its grade and size, sixteenths of an inch. */
 export interface BoardSheetName {
@@ -6,10 +6,6 @@ export interface BoardSheetName {
   readonly deckle16ths: number;
   readonly chop16ths: number;
 }
-
-/** One size in a board part number, in sixteenths: four or more digits are sixteenths, else inches. */
-export const partNoSize = (s: string) =>
-  /^\d{4,}$/.test(s) ? Number(s) : Math.round(Number(s) * 16);
 
 /**
  * A board part number's grade and sheet size, width × length. RL One numbers new board

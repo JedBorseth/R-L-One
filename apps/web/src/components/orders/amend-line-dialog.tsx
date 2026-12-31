@@ -13,7 +13,7 @@ import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { InfoIcon } from "lucide-react";
+import { InfoIcon, TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
@@ -693,6 +693,15 @@ function JobOptions({
         resized={close !== true && quantity !== null && adjustJob && preview.jobQuantityCanFollow}
         moved={close !== true && dueOn !== null && moveJobDue && preview.jobDueCanFollow}
       />
+      {close !== true && preview.jobPlannedLate !== null && (
+        <p
+          role="note"
+          className="bg-warning-soft text-warning-ink flex gap-2 rounded-lg px-3 py-2.5 text-sm"
+        >
+          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>{preview.jobPlannedLate}</span>
+        </p>
+      )}
       {(close === true ? [] : preview.jobNotes).map((text) => (
         <p key={text} className="text-muted-foreground flex gap-1.5 text-xs">
           <InfoIcon className="mt-px size-3.5 shrink-0" />

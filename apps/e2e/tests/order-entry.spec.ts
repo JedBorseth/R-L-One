@@ -1,7 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { downloadPdf } from "./pdf-text.ts";
+import { downloadPdf, squashed } from "./pdf-text.ts";
 import { newTaxCode, rpc, testCode } from "./quotes-helpers.ts";
 
 /**
@@ -747,13 +747,39 @@ test("dates new lines from the order date and makes a new item without leaving t
   await dialog.getByRole("button", { name: "Create item" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(/\/orders\/new/);
-  await expect(page.getByTestId("new-items")).toContainText("pending");
-  await expect(page.getByRole("link", { name: /Open item/ })).toBeVisible();
-  await expect(line(page, 1)).toBeVisible();
+  // It is set up beside the order, which stays as it was.
+  const panel = page
+    .getByRole("dialog")
+    .filter({ hasText: "Approving the item puts it on the order" });
+  await expect(panel).toContainText("ZZ brand new shipper");
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByTestId("new-items")).toContainText("is pending");
+  await page
+    .getByTestId("new-items")
+    .getByRole("button", { name: /^Set up / })
+    .click();
+  await panel.getByRole("button", { name: "Edit price breaks" }).click();
+  const breaks = page.getByRole("dialog", { name: "Price breaks" });
+  await breaks.getByRole("button", { name: "Add break" }).click();
+  await breaks.getByLabel("Break 1 quantity").fill("250");
+  await breaks.getByLabel("Break 1 price").fill("2.5");
+  await breaks.getByRole("button", { name: "Save breaks" }).click();
+  await expect(breaks).toHaveCount(0);
+  await panel.getByRole("button", { name: "Approve" }).click();
+  await page.getByRole("button", { name: "Approve anyway" }).click();
+  // Approved, it is the order's second line, ready for its quantity.
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByTestId("new-items")).toHaveCount(0);
+  await expect(line(page, 2)).toContainText("ZZ brand new shipper");
+  await expect(line(page, 2).getByLabel("Quantity", { exact: true })).toBeFocused();
+  await line(page, 2).getByLabel("Quantity", { exact: true }).fill("250");
+  await expect(line(page, 2).getByLabel("Price each")).toHaveValue("2.5");
+  await expect(due).toHaveValue(typed);
   await expect(page.getByRole("heading", { level: 1, name: "New order" })).toBeVisible();
 });
 
-test("shows a match that isn't approved yet, and opens it to approve", async ({
+test("sets up a match that isn't approved yet, which then goes on the order", async ({
   page,
   request,
 }) => {
@@ -774,9 +800,99 @@ test("shows a match that isn't approved yet, and opens it to approve", async ({
     .getByPlaceholder("Item, part number, their reference or description…")
     .fill("ZZ waiting");
   const waiting = page.getByRole("option").filter({ hasText: description });
-  await expect(waiting).toContainText("Open to approve");
-  // It opens in a tab of its own, so the order being typed stays.
-  const [item] = await Promise.all([page.waitForEvent("popup"), waiting.click()]);
-  await expect(item).toHaveURL(new RegExp(`/specs/${specNo}$`));
-  await item.close();
+  await expect(waiting).toContainText("Set up and approve");
+  await waiting.click();
+  await expect(page.getByRole("dialog")).toContainText(description);
+  await page.keyboard.press("Escape");
+  // Approved by someone else while the order is open: it joins the order just the same.
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo,
+    breaks: [{ quantity: 100, totalCostPer1000: 1000, priceEach: 3 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  await expect(line(page, 1)).toContainText(description, { timeout: 30_000 });
+});
+
+test("takes an item with Enter, and sells it from stock instead of making it", async ({
+  page,
+  request,
+}) => {
+  const { code } = await newAccount(request);
+  const specNo = await approvedSpec(request, code, "ZZ stocked carton");
+  await approvedSpec(request, code, "ZZ other carton");
+  // Ordered before, with 1,000 made for stock since.
+  const { line: before } = await rpc<{ line: { partId: number } }>(request, "createOrderFromSpec", {
+    specNo,
+    quantity: 1000,
+    dueOn: businessDaysFromToday(5),
+  });
+  await rpc(request, "adjustStock", {
+    partId: before.partId,
+    quantityDelta: 1000,
+    reasonText: "ZZ e2e opening stock",
+  });
+
+  await page.goto(`/orders/new?customer=${code}`);
+  const box = page.getByPlaceholder("Item, part number, their reference or description…");
+  await box.click();
+  // The rows for one search, then for another: Enter still takes the match, however soon.
+  await box.fill("ZZ other");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await box.fill(specNo);
+  await box.press("Enter");
+  await expect(line(page, 1)).toContainText("ZZ stocked carton");
+  await fillLine(page, 1, 500, businessDaysFromToday(10));
+  await expect(line(page, 1)).toContainText("1,000 in stock, held for no job");
+  await line(page, 1).getByRole("button", { name: "Sell from stock" }).click();
+  await expect(line(page, 1)).toContainText("no job is raised");
+  const { order } = await enterOrder(page, request);
+  expect(order.lines[0]?.worksOrderNo).toBeNull();
+});
+
+test("warns of an item whose style is one flute and its board another, to the job sheet", async ({
+  page,
+  request,
+}) => {
+  const { code } = await newAccount(request);
+  for (const flute of ["B", "C"]) await rpc(request, "upsertFlute", { code: flute });
+  const style = await rpc<{ id: number }>(request, "createStyle", {
+    styleNo: testCode(),
+    fluteCode: "C",
+    description: "ZZ shipper",
+  });
+  const mill = testCode();
+  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
+  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+    grade: `ZZ ${testCode()} B`,
+    description: "ZZ e2e board",
+    fluteCode: "B",
+  });
+  const board = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+    materialId: grade.id,
+    supplierCode: mill,
+    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
+  });
+  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: code,
+    description: "ZZ two flute carton",
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+    styleId: style.id,
+    supplierMaterialId: board.id,
+  });
+  await rpc(request, "setSpecQtyBreaks", { specNo, breaks: [{ quantity: 500, priceEach: 2 }] });
+  const says = "The style is for C flute and the board is B flute.";
+
+  // Before it is approved, on the order, and on the job sheet the floor gets.
+  await page.goto(`/specs/${specNo}`);
+  await expect(page.getByRole("list", { name: "Before approval" })).toContainText(says);
+  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  await page.goto(`/orders/new?customer=${code}`);
+  await addLine(page, "ZZ two flute carton");
+  await fillLine(page, 1, 1000, businessDaysFromToday(10));
+  await expect(line(page, 1).getByRole("note").filter({ hasText: says })).toBeVisible();
+  const { order } = await enterOrder(page, request);
+  await page.goto(`/production/${order.lines[0]?.worksOrderNo}/print`);
+  expect(squashed((await downloadPdf(page)).text)).toContain(squashed(`Check the flute: ${says}`));
 });

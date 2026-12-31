@@ -91,7 +91,10 @@ function MovePalletBody({
     if (palletId === null) return;
     setSaving(locationCode);
     setError(null);
-    const exit = await move({ payload: { palletId, locationCode }, reactivityKeys: [stockKey, stocktakeKey] });
+    const exit = await move({
+      payload: { palletId, locationCode },
+      reactivityKeys: [stockKey, stocktakeKey],
+    });
     setSaving(null);
     if (Exit.isSuccess(exit)) {
       toast.success(`Pallet #${palletId} is at ${exit.value.locationCode}`);

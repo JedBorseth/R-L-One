@@ -26,7 +26,8 @@ Order desk, Manager, Admin), and emailing `contacts.view` too.
 1. Open the acknowledgement. The page shows it as a PDF, made in your browser. A line above it
    says whether it has been sent, and by whom.
 2. Click **Email it**. Check **To** (the contact marked for **Order acknowledgements**, else who
-   placed the order, else the account's own email), the subject, the message and the PDF, then
+   placed the order, else the account's own email; it says when the address on file is one of RL
+   Packaging's own, which won't reach the customer), the subject, the message and the PDF, then
    **Send email**. Nothing goes before that. It goes from orders@rlpackaging.ca; you get a copy, and
    replies come to you. Once it has gone the acknowledgement is marked sent, and you are done.
    Or send it yourself: **Print** it, **Download PDF** and attach the file to your email, or

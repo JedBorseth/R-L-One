@@ -50,6 +50,7 @@ import {
 } from "@/components/ui/field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useHighlightedRow } from "@/hooks/use-highlighted-row";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, formatInteger, todayIso } from "@/lib/format";
@@ -445,6 +446,12 @@ function SpecPicker({
   const [noItems, noUnapproved] = customerCode
     ? ["None of this customer's items", "None of this customer's unapproved items"]
     : ["No items", "No unapproved items"];
+  const [highlighted, setHighlighted] = useState("");
+  useHighlightedRow(
+    setHighlighted,
+    search,
+    rows.map((s) => String(s.specNo)),
+  );
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -470,7 +477,7 @@ function SpecPicker({
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-(--radix-popover-trigger-width) min-w-80 p-0" align="start">
-        <Command shouldFilter={false}>
+        <Command shouldFilter={false} value={highlighted} onValueChange={setHighlighted}>
           <CommandInput
             placeholder="Item no., customer ref or description…"
             value={draft}

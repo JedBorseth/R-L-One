@@ -79,14 +79,17 @@ export const jobLabel = (job: OrderLineJob) =>
       ? `Split job ${job.woNo}`
       : `Job ${job.woNo}`;
 
-/** Where a job has got: "On Jumbo", "At a supplier", "Complete". */
+/** Where a job has got: "Next: Jumbo" until that step starts, then "On Jumbo"; "Complete". */
 export const jobStateText = (job: OrderLineJob): string => {
   if (job.status === "cancelled") return "Job cancelled";
   if (job.status === "complete") return "Complete";
   if (!job.hasRoute) return job.boughtToSize ? "Bought cut to size" : "No route yet";
   if (job.nextMachineCode === null) return "Every step done";
-  if (job.nextMachineCode === "outwork") return "At a supplier";
-  return `On ${job.nextMachineName ?? job.nextMachineCode}`;
+  if (job.nextMachineCode === "outwork") {
+    return job.nextStarted ? "At a supplier" : "Next: a supplier";
+  }
+  const machine = job.nextMachineName ?? job.nextMachineCode;
+  return job.nextStarted ? `On ${machine}` : `Next: ${machine}`;
 };
 
 /** The order's jobs show where their board is: one of them is open and needs some. */

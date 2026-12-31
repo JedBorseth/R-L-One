@@ -76,7 +76,14 @@ import { JobFactory } from "./JobFactory.ts";
 import { settleJobBoard } from "./jobBoard.ts";
 import { JOB_BOARD_COSTING_JSON } from "./jobBoardCosting.ts";
 import { JOB_BOARD_JSON, ROUTE_TEXT } from "./jobBoardSql.ts";
-import { dueMove, noteJobChange, quantityMove, REPRINT, voidSheetFor } from "./jobChanges.ts";
+import {
+  dueMove,
+  noteJobChange,
+  plannedAfterDue,
+  quantityMove,
+  REPRINT,
+  voidSheetFor,
+} from "./jobChanges.ts";
 import { completeJob, reopenJob } from "./jobCompletion.ts";
 import { JOB_MARGIN_JSON, LANDED_COST, MATERIAL_COST } from "./jobProfitSql.ts";
 import { liveSplits } from "./jobSplitSql.ts";
@@ -1002,6 +1009,8 @@ export class WorksOrderRepo extends Context.Service<
               ...(quantity === job.quantity ? [] : [quantityMove(job.quantity, quantity)]),
               ...(dueOn === job.dueOn ? [] : [dueMove(job.dueOn, dueOn)]),
             ];
+            const late = dueOn === job.dueOn ? null : yield* plannedAfterDue(sql, job.woNo, dueOn);
+            if (late !== null) said.push(late);
             if (said.length > 0) {
               yield* noteJobChange(sql, job.woNo, `${said.join(". ")}.${voided ? REPRINT : ""}`);
             }

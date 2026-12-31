@@ -30,7 +30,13 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { JobFactory, type JobProgress } from "../production/JobFactory.ts";
-import { dueMove, noteJobChange, quantityMove, REPRINT } from "../production/jobChanges.ts";
+import {
+  dueMove,
+  noteJobChange,
+  plannedAfterDue,
+  quantityMove,
+  REPRINT,
+} from "../production/jobChanges.ts";
 import { type KitChangeRecord, KitJobs } from "../production/KitJobs.ts";
 import { MADE_STOCK_WHERE } from "../production/madeStock.ts";
 import { followSalesLineQuantity } from "../purchasing/backToBackQuantity.ts";
@@ -508,6 +514,10 @@ export class OrderLineAmendments extends Context.Service<
             SELECT 1 FROM works_orders
             WHERE wo_no = ${job.woNo} AND job_sheet_printed_at IS NOT NULL
           `.pipe(Effect.orDie)).length > 0;
+        const lateSteps =
+          job?.dueCanMove && !sameDay(line.dueOn, dueOn)
+            ? yield* plannedAfterDue(sql, job.woNo, dueOn)
+            : null;
         return new OrderLineAmendmentPreview({
           lineId: line.id,
           quantity,
@@ -555,6 +565,10 @@ export class OrderLineAmendments extends Context.Service<
             ...(kit?.blocked ? [kit.blocked] : []),
             ...(kit?.notes ?? []),
           ],
+          jobPlannedLate:
+            lateSteps === null
+              ? null
+              : `${lateSteps}. Production is told when you save; the steps keep their days until the job is planned again.`,
           jobStarted:
             job !== undefined &&
             job.status !== "cancelled" &&
@@ -780,6 +794,7 @@ export class OrderLineAmendments extends Context.Service<
               : dueChanged && !sameDay(job.dueOn, dueOn)
                 ? `The order is now due ${dateText(dueOn)}; the job is still due ${dateText(job.dueOn)}`
                 : null,
+            dueChanged ? yield* plannedAfterDue(sql, job.woNo, dueOn) : null,
           ].filter((text) => text !== null);
           if (said.length > 0) {
             yield* noteJobChange(sql, job.woNo, `${said.join(". ")}.${sheetVoided ? REPRINT : ""}`);

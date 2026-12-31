@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { GlobalSearchInput, GlobalSearchResult, SearchHit } from "@rl-one/domain";
+import type { GlobalSearchInput, GlobalSearchResult, SearchHit, SearchKind } from "@rl-one/domain";
 import { useLocation, useMatch, useNavigate } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -92,6 +92,21 @@ function useRecordSearch(wanted: GlobalSearchInput | null) {
   };
 }
 
+/**
+ * A record's date. A sales order has two, so each is named: the day it was ordered, and the day it
+ * is next due while something is left to ship. A job's is the day it is due.
+ */
+const dateNote = (
+  kind: SearchKind,
+  { date, dueOn }: Partial<Pick<SearchHit, "date" | "dueOn">>,
+): string => {
+  if (!date) return "";
+  if (kind === "order") {
+    return `Ordered ${formatDate(date)}${dueOn ? ` · Due ${formatDate(dueOn)}` : ""}`;
+  }
+  return kind === "job" ? `Due ${formatDate(date)}` : formatDate(date);
+};
+
 /** A record on two lines: number, name and status over what else tells it apart. */
 function RecordRow({
   record,
@@ -99,7 +114,7 @@ function RecordRow({
   disabled = false,
   onSelect,
 }: {
-  readonly record: RecentRecord & Partial<Pick<SearchHit, "date" | "status">>;
+  readonly record: RecentRecord & Partial<Pick<SearchHit, "date" | "dueOn" | "status">>;
   readonly value: string;
   readonly disabled?: boolean;
   readonly onSelect: () => void;
@@ -116,7 +131,7 @@ function RecordRow({
         {(record.subtitle || record.date) && (
           <div className="text-muted-foreground flex gap-2 text-xs">
             {record.subtitle && <span className="truncate">{record.subtitle}</span>}
-            {record.date && <span className="shrink-0">{formatDate(record.date)}</span>}
+            {record.date && <span className="shrink-0">{dateNote(record.kind, record)}</span>}
           </div>
         )}
       </div>

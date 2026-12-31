@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { orderItemsQuery } from "@/rpc/order-entry";
-import { CELL, CELL_FIELD, Labelled, LINE_COLUMNS } from "./line-card";
+import { CELL, CELL_FIELD, Labelled } from "./line-card";
 import type { EntryLines, WaitingLine } from "./use-entry-lines";
 
 /** How often a line looks for its item: Add lines holds live updates while something is typed. */
@@ -26,6 +26,7 @@ export function WaitingLineRow({
   number,
   customerCode,
   orderNo,
+  columns,
   onReady,
 }: {
   readonly entry: EntryLines;
@@ -33,6 +34,8 @@ export function WaitingLineRow({
   readonly number: number;
   readonly customerCode: string;
   readonly orderNo: number | undefined;
+  /** `lineColumns` of the order's currency. */
+  readonly columns: string;
   readonly onReady: (item: OrderItem) => void;
 }) {
   const id = useId();
@@ -58,7 +61,7 @@ export function WaitingLineRow({
   return (
     <section
       aria-label={`Line ${number}, waiting for approval`}
-      className={`bg-warning-soft/40 grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 px-(--panel-p) py-2 lg:gap-0 lg:p-0 ${LINE_COLUMNS}`}
+      className={`bg-warning-soft/40 grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 px-(--panel-p) py-2 lg:gap-0 lg:p-0 ${columns}`}
     >
       <span className={cn(CELL, "text-muted-foreground text-xs font-medium tabular")}>
         {number}

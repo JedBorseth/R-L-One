@@ -45,14 +45,18 @@ Value, Last ordered.
 6. The order starts with one empty line. Type in its item box and pick the item; you can type the
    quantity and due date first if you like. The search covers the customer's approved and live items
    and the **Stock items** ("Item, part number, their reference or description…"), last ordered
-   first, the customer's own before stock items. A match with no approved version is listed under
-   **Not approved yet, so can't be ordered**: pick it to open the item in a new tab, approve it
-   there, and it joins the list here. If you can't approve items, picking it puts it on a line of
-   its own: type the quantity and due date, and click **Ask for approval**
+   first, the customer's own before stock items. **Enter** takes the highlighted match: the item whose
+   number or customer ref you typed in full, else the first. You can press it before the list has
+   loaded. A match with no approved version is listed under
+   **Not approved yet, so can't be ordered**: pick it to set it up beside the order and approve it,
+   and it goes on the order ([A new item](#a-new-item)). If you can't approve items, picking it puts
+   it on a line of its own: type the quantity and due date, and click **Ask for approval**
    ([Ask a colleague](../general/ask-a-colleague.md)). The line says who was asked and when, and becomes
-   an ordinary line by itself once the item is approved. The order can't be entered while a line
+   an ordinary line by itself once the item is approved. The order can't be entered while such a line
    waits: remove the line to enter the rest now, and add it later.
-7. On the line, type the **Quantity**. The **Due date** follows **Required by** at the
+7. If some of the item is already in stock, the line says how many and offers **Sell from stock**: the
+   line then sells that stock, with no job and no board to order. **Make them instead** goes back.
+8. On the line, type the **Quantity**. The **Due date** follows **Required by** at the
    top until you type a date of its own. The price fills in (see
    [How an order line is priced](how-a-line-is-priced.md)); type over it if you agreed another
    price. **Last ordered** shows when the customer last ordered the item and at what price (hover
@@ -68,13 +72,13 @@ Value, Last ordered.
    the item, newest first, each a link that opens in a new tab. **Notes on job …** are the notes on
    the item's last job, such as a correction to make next time.
    **Below the first break of …: check the price** means nobody quoted so few.
-8. Press **Add line**, under the lines, for each one more. The same item on another date, or to another ship-to, is another
+9. Press **Add line**, under the lines, for each one more. The same item on another date, or to another ship-to, is another
    line, with its own job. Its lines share a price break
    ([Split deliveries](how-a-line-is-priced.md#good-to-know)).
-9. Add **Charges** if needed (plates, dies, freight): **Add charge**, a description and value,
+10. Add **Charges** if needed (plates, dies, freight): **Add charge**, a description and value,
    and tick **Every shipment** for one billed on each shipment. **Work out freight** proposes the
    freight from the rate card ([Order charges](order-charges.md)).
-10. Check the totals and press **Enter order**.
+11. Check the totals and press **Enter order**.
 
 The order opens as "Order … entered", listing each line with links to its item and job. From
 there: **Order acknowledgement** (send it next:
@@ -101,10 +105,14 @@ lines.
 
 **New item** beside **Add line** makes a new item for this customer without leaving the order:
 a description, their reference, style and flute, and sizes, then **Create item**. The item
-starts **Pending**, so it can't go on the order yet: a note under the lines links to it (it opens
-in a new tab). Add its board, route and prices there and approve it, or ask for its approval
-([Approve an item](../estimating/approve-an-item.md)); then **Add line** finds it. Needs
-permission to create items.
+starts **Pending**, so it can't go on the order yet. A panel opens beside the order with what it
+still needs: set its board, price breaks and route there and **Approve** it, or ask for its approval
+([Approve an item](../estimating/approve-an-item.md)). Once it is approved it goes on the order as a
+line, ready for its quantity, and what you had typed is still there. Close the panel to finish
+later: a note under the lines says what the order is waiting for, **Set up …** opens the panel
+again, and the cross leaves the item off. If someone else approves it while the order is open, it
+joins just the same. **Enter order** saves without the items in that note. Creating an item needs
+permission to create items; approving it, permission to approve prices.
 
 ## Send for a board decision
 

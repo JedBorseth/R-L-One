@@ -862,7 +862,10 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   customerRef: Schema.String,
   styleNo: Schema.NullOr(Schema.String),
   styleDescription: Schema.String,
+  /** The board's flute. */
   fluteCode: Schema.NullOr(Schema.String),
+  /** The style's, which should be the same (`fluteMismatch`); null when it is not corrugated. */
+  styleFluteCode: Schema.NullOr(Schema.String),
   length16ths: Sixteenths,
   width16ths: Sixteenths,
   depth16ths: Sixteenths,
@@ -996,6 +999,8 @@ export class OrderLineJob extends Schema.Class<OrderLineJob>("OrderLineJob")({
   nextMachineCode: Schema.NullOr(Schema.String),
   /** That machine's description; null for outwork, no step, or a machine with none. */
   nextMachineName: Schema.NullOr(Schema.String),
+  /** That step has begun: work is booked on it, a timer is on it, or it is out at the supplier. */
+  nextStarted: Schema.Boolean,
   /** The job has a route (at least one step). */
   hasRoute: Schema.Boolean,
   /** With no route on purpose: a piece bought cut to size, ready for the next job. */

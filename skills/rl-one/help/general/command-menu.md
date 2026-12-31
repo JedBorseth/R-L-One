@@ -42,6 +42,8 @@ sidebar, or **Jump to…** in the top bar.
   found in decimals or fractions: `21.375 x 38` and `21 3/8 x 38` find the same. A phone number
   is found however it is written, as `(604) 555-0199` or `6045550199`; written with brackets, dashes
   or spaces, it is looked for only among customers, suppliers and contacts.
+  A sales order shows the day it was ordered and, while something is left to ship, the day it is
+  next due; a job shows its due date.
 - **Help pages** come last: type what you want to do ("return goods to a supplier") and the page
   that says how opens beside your screen. **Help with this screen** (type "help") opens the pages
   about the screen you are on.

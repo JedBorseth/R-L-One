@@ -17,6 +17,7 @@ import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { decodeRows } from "../estimating/sqlSupport.ts";
+import { nextDueOn } from "../sales/deliveries.ts";
 
 /**
  * How like the words typed a name must be (pg_trgm's `word_similarity`, 0 to 1) to be offered
@@ -121,7 +122,10 @@ export class SearchRepo extends Context.Service<
       );
       const hitColumns = sql.literal(`
         d.kind, d.key, d.number, d.title, d.subtitle, d.account_code AS "accountCode", d.status,
-        d.is_open AS "isOpen", d.doc_date::text AS date`);
+        d.is_open AS "isOpen", d.doc_date::text AS date,
+        CASE WHEN d.kind = 'order' THEN (
+          SELECT min(${nextDueOn("l")}) FROM sales_order_lines l
+          WHERE l.order_no = d.key::int AND l.status = 'open')::text END AS "dueOn"`);
       const newestFirst = sql.literal("is_open DESC, doc_date DESC NULLS LAST, seq DESC");
       const limit = sql.literal(String(SEARCH_HITS_PER_KIND));
       const newest = sql.literal(String(NEWEST));

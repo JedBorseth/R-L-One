@@ -8,7 +8,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { BOARD_JOBS_FROM, BOARD_LAST_DUE_ON, boardState } from "../queues/boardSql.ts";
 import { JobSheetRepo } from "./JobSheetRepo.ts";
 import { MADE_QTY } from "./rows.ts";
-import { NEXT_PLACE } from "./stepSql.ts";
+import { NEXT_PLACE, NEXT_STARTED } from "./stepSql.ts";
 
 const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(OrderLineJob));
 
@@ -41,6 +41,7 @@ export class OrderLineJobs extends Context.Service<
                  nx.code AS "nextMachineCode",
                  (SELECT nullif(m.description, '') FROM machines m WHERE m.code = nx.code)
                    AS "nextMachineName",
+                 ${sql.literal(NEXT_STARTED)} AS "nextStarted",
                  EXISTS (SELECT 1 FROM job_operations ro WHERE ro.wo_no = w.wo_no) AS "hasRoute",
                  position(${BOUGHT_TO_SIZE}::text IN w.job_notes) > 0 AS "boughtToSize",
                  ${sql.literal(MADE_QTY)} AS "madeQty",

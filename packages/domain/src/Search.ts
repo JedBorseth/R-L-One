@@ -95,6 +95,8 @@ export const SearchHit = Schema.Struct({
   isOpen: Schema.Boolean,
   /** The document's date; null for kinds without one. */
   date: Schema.NullOr(IsoDate),
+  /** When a sales order is next due: its earliest line not all shipped. Null for the rest. */
+  dueOn: Schema.NullOr(IsoDate),
 });
 export type SearchHit = typeof SearchHit.Type;
 

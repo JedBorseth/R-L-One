@@ -93,6 +93,25 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("jobs the office changes", (i
     }),
   );
 
+  it.effect("warns of steps planned after a date brought forward, and tells Production", () =>
+    Effect.gen(function* () {
+      const { client, line, woNo, told } = yield* printed;
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`UPDATE job_operations SET planned_on = '2033-04-28' WHERE wo_no = ${woNo}`;
+      const sooner = (dueOn: string) => ({ lineId: line.id, dueOn: day(dueOn) });
+
+      const fits = yield* client.previewOrderLineAmendment(sooner("2033-04-28"));
+      expect(fits.jobPlannedLate).toBeNull();
+      const late = yield* client.previewOrderLineAmendment(sooner("2033-04-20"));
+      expect(late.jobPlannedLate).toMatch(
+        /^A step is planned after 04\/20\/33: .* on 04\/28\/33\./,
+      );
+
+      yield* client.amendOrderLine(sooner("2033-04-20"));
+      expect((yield* told)[0]).toContain("A step is planned after 04/20/33");
+    }),
+  );
+
   it.effect("voids it when an instruction printed on it changes, and only then", () =>
     Effect.gen(function* () {
       const { client, line, woNo, job, told } = yield* printed;
