@@ -3,6 +3,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useCallback, useContext } from "react";
 import { resetAnalytics } from "@/lib/analytics";
 import { clearCommentDrafts } from "@/lib/comment-drafts";
+import { forgetDriverPage } from "@/lib/driver-page";
 import { clearCachedSessionUser } from "@/lib/session-cache";
 
 /**
@@ -17,6 +18,7 @@ export function useSignOut(redirect?: string) {
     clearCachedSessionUser();
     clearCommentDrafts();
     registry.reset();
+    await forgetDriverPage();
     await resetAnalytics();
     await authClient.signOut();
     await router.navigate({ to: "/sign-in", search: { redirect, error: undefined } });

@@ -89,7 +89,12 @@ import {
 import { fillCustomerPo } from "./fillCustomerPo.ts";
 import { notOpenMessage } from "./notOpenMessage.ts";
 import { PROOF_EMAILING_COLUMNS, proofEmailingOf } from "./ProofEmails.ts";
-import { groupedPallets, LINE_PALLET_GROUPS, linePalletsProblem } from "./palletGroups.ts";
+import {
+  groupedPallets,
+  LINE_PALLET_GROUPS,
+  linePalletsProblem,
+  totalPalletsProblem,
+} from "./palletGroups.ts";
 
 /** The country BOL `d` ships to: its delivery address's, else its customer's (`c`). */
 const SHIPS_TO_COUNTRY = `
@@ -464,15 +469,33 @@ const decodeTrips = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ status: Schema.String })),
 );
 
+/**
+ * The order a BOL takes pallets `pa` in for order line `sol`: the line's job pallets first, then
+ * free pallets of the part, oldest first. Of the free ones, those bought for this line go first
+ * and those bought for another line last. A draft note tells the picker the same pallets.
+ */
+export const PICK_JOINS = `
+  LEFT JOIN goods_receipt_lines gl ON gl.id = pa.source_grn_line_id
+  LEFT JOIN purchase_order_lines pol ON pol.id = gl.po_line_id`;
+export const PICK_ORDER = `
+  (pa.works_order_no IS NULL),
+  (CASE WHEN pol.sales_order_line_id = sol.id THEN 0
+        WHEN pol.sales_order_line_id IS NULL THEN 1 ELSE 2 END),
+  pa.created_at, pa.id`;
+
 /** Quantities in integer hundredths (the columns are numeric(14, 2)). */
 export const cents = (value: number) => Math.round(value * 100);
 
 /**
  * The most an order line may ship in all, in hundredths: its quantity plus the over/under
- * allowance (go-live questionnaire D4: "up to the over/under %"), rounded down.
+ * allowance (go-live questionnaire D4: "up to the over/under %"), rounded down: to a whole box
+ * when whole boxes were ordered.
  */
-const shipLimitCents = (quantity: number, overUnderPct: number) =>
-  Math.floor((cents(quantity) * (100 + Math.max(0, overUnderPct))) / 100 + 1e-6);
+const shipLimitCents = (quantity: number, overUnderPct: number) => {
+  const step = cents(quantity) % 100 === 0 ? 100 : 1;
+  const limit = (cents(quantity) * (100 + Math.max(0, overUnderPct))) / 100;
+  return Math.floor(limit / step + 1e-6) * step;
+};
 
 /** What may still ship against a line: its limit less what has shipped, never below 0. */
 export const maxQuantityFor = (quantity: number, despatchedQty: number, overUnderPct: number) =>
@@ -611,7 +634,8 @@ export class DespatchService extends Context.Service<
                         THEN ceil(coalesce(d.quantity, 0) / v.pallet_qty)::int
                    END AS "palletsRequired",
                    v.pallet_type_code AS "palletTypeCode",
-                   pm.weight_lb::float8 AS "unitWeightLb", pm.pallet_qty AS "piecesPerPallet",
+                   pm.weight_lb::float8 AS "unitWeightLb", pm.no_weight AS "noWeight",
+                   nullif(pm.board, '') AS "board", pm.pallet_qty AS "piecesPerPallet",
                    ${sql.literal(VALUE_TO_SHIP("coalesce(d.quantity, 0)", "sol"))}::float8
                      AS "outstandingValue",
                    (SELECT count(*) FROM sales_order_notes n
@@ -920,19 +944,14 @@ export class DespatchService extends Context.Service<
           return;
         }
 
-        // The line's job pallets first, then free pallets of the part, oldest first. Of the free
-        // ones, those bought for this line go first and those bought for another line last.
         const candidates = yield* sql`
           SELECT pa.id, pa.quantity::float8 AS quantity FROM pallets pa
-          LEFT JOIN goods_receipt_lines gl ON gl.id = pa.source_grn_line_id
-          LEFT JOIN purchase_order_lines pol ON pol.id = gl.po_line_id
+          JOIN sales_order_lines sol ON sol.id = ${request.salesOrderLineId}
+          ${sql.literal(PICK_JOINS)}
           WHERE pa.part_id = ${line.partId} AND pa.quantity > 0
             AND (pa.works_order_no IS NULL OR pa.works_order_no = ${line.worksOrderNo})
             AND NOT ${atCustomerLocation(sql, "pa")}
-          ORDER BY (pa.works_order_no IS NULL),
-                   (CASE WHEN pol.sales_order_line_id = ${request.salesOrderLineId} THEN 0
-                         WHEN pol.sales_order_line_id IS NULL THEN 1 ELSE 2 END),
-                   pa.created_at, pa.id
+          ORDER BY ${sql.literal(PICK_ORDER)}
           FOR UPDATE OF pa
         `.pipe(Effect.flatMap(decodeCandidates), Effect.orDie);
         const available = candidates.reduce((sum, p) => sum + cents(p.quantity), 0);
@@ -1572,6 +1591,8 @@ export class DespatchService extends Context.Service<
               // The consignment's own count, given for all of it. The lines' counts are not one:
               // a line left blank counts the stock pallets it is taken from, known below.
               const palletCount = input.palletCount ?? (groups.length > 0 ? groupPallets : null);
+              const wrongTotal = totalPalletsProblem(palletCount, input.lines.map(palletsOf));
+              if (wrongTotal !== null) return yield* new ValidationFailed({ message: wrongTotal });
 
               const despatchNo =
                 input.despatchNo === undefined
@@ -2147,6 +2168,12 @@ export class DespatchService extends Context.Service<
               const only = lineCounts.length === 1 ? lineCounts[0]! : null;
               if (only !== null && only.palletCount !== null && input.linePallets === undefined) {
                 typed.set(only.despatchLineId, palletCount);
+              }
+              if (input.palletCount !== undefined || input.linePallets !== undefined) {
+                const wrongTotal = totalPalletsProblem(palletCount, [...typed.values()]);
+                if (wrongTotal !== null) {
+                  return yield* new ValidationFailed({ message: wrongTotal });
+                }
               }
               for (const line of lineCounts) {
                 const next = typed.get(line.despatchLineId) ?? null;

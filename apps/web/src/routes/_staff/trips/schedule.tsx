@@ -13,7 +13,7 @@ import { ChevronLeftIcon, ChevronRightIcon, KanbanIcon, TableIcon, TruckIcon } f
 import { useCommentCounts } from "@/components/comments/comments-button";
 import { ListHead } from "@/components/data-table/frozen";
 import { ShipProvider } from "@/components/despatch/ship-line-dialog";
-import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
+import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { AreaHistoryButton } from "@/components/history/history-sheet";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -22,7 +22,7 @@ import { printTable } from "@/components/report/report-print";
 import { DeliveryBoardView } from "@/components/trips/delivery-board";
 import { DeliveryTagsButton } from "@/components/trips/delivery-card-tags";
 import { DeliveryTripsTab } from "@/components/trips/delivery-trips-tab";
-import { scheduleColumns } from "@/components/trips/schedule";
+import { onScreen, scheduleColumns } from "@/components/trips/schedule";
 import { TripsNav } from "@/components/trips/trips-nav";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -43,6 +43,8 @@ import { deliveryBoardAtom, deliveryScheduleAtom, tripListAtom } from "@/rpc/tri
 const scheduleSearch = searchParams({
   from: string,
   to: string,
+  /** Lines due before Due from and still owed: shown until a Due from is picked. */
+  overdue: literal(["show", "hide"] as const),
   planned: literal(["planned", "unplanned"] as const),
   stock: literal(["sufficient", "insufficient"] as const),
   sort: literal(["customer", "zone", "trip"] as const),
@@ -225,10 +227,13 @@ function TablePage() {
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
   const canPlan = useAccess().canCall("planOrderLines");
   const from = search.from ?? todayIso();
-  const to = search.to ?? addDays(from, 14);
+  // Two weeks from today, wherever Due from is moved to before that.
+  const to = search.to ?? addDays([from, todayIso()].sort()[1] as string, 14);
+  const overdue = search.overdue ? search.overdue === "show" : search.from === undefined;
   const atom = deliveryScheduleAtom({
     from: from as IsoDate,
     to: to as IsoDate,
+    ...(overdue ? { overdue } : {}),
     ...(search.planned ? { planned: search.planned } : {}),
     ...(search.stock ? { stock: search.stock } : {}),
     ...(search.sort ? { sortBy: search.sort } : {}),
@@ -267,7 +272,10 @@ function TablePage() {
               columns={columns}
               rep={search.rep}
               facts={[
-                ["Due", `${formatDate(from)} to ${formatDate(to)}`],
+                [
+                  "Due",
+                  `${formatDate(from)} to ${formatDate(to)}${overdue ? ", and overdue" : ""}`,
+                ],
                 ["Trips", search.planned ? PLANNED_LABELS[search.planned] : "Planned or unplanned"],
                 ["Stock", search.stock ? STOCK_LABELS[search.stock] : "Sufficient or insufficient"],
                 ...(search.starred ? ([["Starred", "Only"]] as const) : []),
@@ -284,6 +292,11 @@ function TablePage() {
             <FilterBar>
               <DateFilter label="Due from" value={from} onChange={(v) => setSearch({ from: v })} />
               <DateFilter label="Due to" value={to} onChange={(v) => setSearch({ to: v })} />
+              <CheckboxFilter
+                label="Overdue too"
+                checked={overdue}
+                onChange={(checked) => setSearch({ overdue: checked ? "show" : "hide" })}
+              />
               <SelectFilter
                 label="Trips"
                 value={search.planned}
@@ -354,7 +367,7 @@ function ScheduleTable({
     <ReportTable
       label="Delivery schedule"
       rows={rows}
-      columns={scheduleColumns(trips, comments, canShip)}
+      columns={onScreen(scheduleColumns(trips, comments, canShip))}
       rowKey={scheduleKey}
       rowProps={(r) =>
         // A post code's colour is the truck's: it stays, and the star alone says starred.

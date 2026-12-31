@@ -3,6 +3,7 @@ import {
   DeliveryScheduleRpcs,
   DespatchRpcs,
   type IsoDate,
+  type ScheduleRow,
   TransportSetupRpcs,
   TripRpcs,
 } from "@rl-one/domain";
@@ -580,6 +581,29 @@ layer(
           [withJob.lineId, 60, 85, true],
           last,
         ]);
+        // What is still owed from before comes first when asked for, and once.
+        const overdue = yield* sql`
+          UPDATE sales_order_lines SET due_on = current_date - 3 WHERE id = ${later.lineId}
+          RETURNING due_on::text AS "dueOn"`;
+        expect(overdue).toHaveLength(1);
+        const range = { from: date, to: plusDays(date, 2) as IsoDate };
+        const ids = (rows: ReadonlyArray<ScheduleRow>) =>
+          rows.filter((r) => r.customerCode === c.customerCode).map((r) => r.salesOrderLineId);
+        expect(ids(yield* schedule.deliverySchedule(range))).toEqual([
+          first.lineId,
+          withJob.lineId,
+        ]);
+        expect(ids(yield* schedule.deliverySchedule({ ...range, overdue: true }))).toEqual([
+          later.lineId,
+          first.lineId,
+          withJob.lineId,
+        ]);
+        const days = yield* schedule.deliveryScheduleByDay({ from: date, overdue: true });
+        expect(days).toHaveLength(11);
+        expect([days[0]!.overdue, ids(days[0]!.rows)]).toEqual([true, [later.lineId]]);
+        expect([days[1]!.date, ids(days[1]!.rows)]).toEqual([date, [first.lineId]]);
+        yield* sql`UPDATE sales_order_lines SET due_on = ${plusDays(date, 2)}::date
+                   WHERE id = ${later.lineId}`;
         // Asking for later days only doesn't hand it stock an earlier order needs.
         expect(yield* read(plusDays(date, 2))).toEqual([last]);
       }),

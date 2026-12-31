@@ -91,7 +91,12 @@ import { tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
 import { BilledAheadShort } from "./billed-ahead-short";
 import { canShipBlind, deliverToLabel, draftLabel, type ReadyRow } from "./model";
-import { despatchPalletCount, grossWeightEstimate, palletWeightHint } from "./pallet-weight";
+import {
+  despatchPalletCount,
+  grossWeightEstimate,
+  noWeightReason,
+  palletWeightHint,
+} from "./pallet-weight";
 import { answersFor, NOT_ANSWERED, ShippingStops } from "./shipping-stops";
 import { useDespatchCustomer } from "./use-despatch-customer";
 
@@ -612,7 +617,7 @@ export function CreateDespatchBody({
         </DialogDescription>
       </DialogHeader>
 
-      <div className="grid max-h-[60vh] gap-5 overflow-y-auto px-6 py-5">
+      <div className="relative grid max-h-[60vh] gap-5 overflow-y-auto px-6 py-5">
         {stopped && override !== null && (
           <div
             role="status"
@@ -1024,6 +1029,9 @@ export function CreateDespatchBody({
                 rows.map((r) => r.line.palletTypeCode),
                 palletTypes,
               );
+              const noWeight = noWeightReason(
+                rows.filter((r) => !gone.has(r.id)).map((r) => r.line),
+              );
               return (
                 <form.Field name="grossWeight">
                   {(field) => (
@@ -1053,9 +1061,14 @@ export function CreateDespatchBody({
                           ? grossTyped
                             ? `Estimated: ${formatNumber(estimate)} lb.`
                             : "Estimated from the board. Type the real weight if you have it."
-                          : hint
-                            ? `${formatNumber(hint.pallets)} ${hint.palletType} ${hint.pallets === 1 ? "pallet weighs" : "pallets weigh"} ${formatNumber(hint.weightLb)} lb empty.`
-                            : null}
+                          : [
+                              noWeight &&
+                                `${noWeight} Type the weight, or the BOL prints without one.`,
+                              hint &&
+                                `${formatNumber(hint.pallets)} ${hint.palletType} ${hint.pallets === 1 ? "pallet weighs" : "pallets weigh"} ${formatNumber(hint.weightLb)} lb empty.`,
+                            ]
+                              .filter(Boolean)
+                              .join(" ") || null}
                       </p>
                     </div>
                   )}
@@ -1313,7 +1326,7 @@ export function CreateDespatchBody({
                   <p className="font-medium">
                     This also raises the invoice
                     {priced && value > 0
-                      ? ` (about ${formatMoneyIn(value, rows[0]!)} before tax)`
+                      ? `: about ${formatMoneyIn(value, rows[0]!)} for the goods. Any pallet charge, freight and tax come on top`
                       : ""}
                     .
                   </p>

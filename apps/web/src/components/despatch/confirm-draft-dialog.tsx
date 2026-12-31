@@ -71,7 +71,7 @@ export function ConfirmDraftDialog({
   const [busy, setBusy] = useState(false);
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
-      <DialogContent className="sm:max-w-4xl">
+      <DialogContent className="sm:max-w-5xl">
         {open && (
           <ConfirmDraftBody
             draft={draft}
@@ -265,7 +265,7 @@ export function ConfirmDraftBody({
                   </td>
                   <td className="text-muted-foreground whitespace-nowrap">
                     {line.customerPo.trim() ? (
-                      `PO ${line.customerPo}`
+                      <OneLine>{`PO ${line.customerPo}`}</OneLine>
                     ) : (
                       <Input
                         className="h-7 w-40 text-xs"
@@ -296,7 +296,7 @@ export function ConfirmDraftBody({
                       }
                     />
                     {shortBy(line, entry) > 0 && (
-                      <Label className="ml-2 inline-flex text-xs font-normal">
+                      <Label className="mt-1 justify-end text-xs font-normal">
                         <Checkbox
                           checked={entry?.close ?? false}
                           onCheckedChange={(v) => update({ close: v === true })}
