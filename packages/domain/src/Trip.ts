@@ -66,6 +66,11 @@ export const TripStop = Schema.Struct({
   customerPos: Schema.Array(Schema.String),
   /** Where the goods go: the delivery address, or the account's own. */
   deliverTo: PrintedAddress,
+  /**
+   * The customer's delivery address they go to; null for the account's own. Missing on a day a
+   * phone kept from an older version.
+   */
+  deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
   location: Schema.NullOr(GeoPoint),
   deliveryWindow: DeliveryWindow,
   /**
@@ -296,7 +301,7 @@ export const Trip = Schema.Struct({
   linesWithoutWeight: Schema.Int,
   /** Stops and planned lines whose site restrictions the truck does not meet. */
   restrictionProblems: Schema.Array(RestrictionProblem),
-  /** Estimates from the trip settings; null until the plant is on the map. */
+  /** Estimates from the trip settings; null until the plant and one of its stops are on the map. */
   estimate: Schema.NullOr(
     Schema.Struct({
       leavesAt: Schema.String,

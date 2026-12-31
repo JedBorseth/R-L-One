@@ -48,6 +48,16 @@ describe("navRows", () => {
     ]);
   });
 
+  it("leads delivery with the delivery schedule, above Shipping", () => {
+    // Trello card 141: one click to it, not a tab to find on Trips.
+    expect(shape(section("Delivery and invoicing")).slice(0, 2)).toEqual([
+      "Delivery schedule",
+      "Shipping",
+    ]);
+    expect(sidebarActiveTo(navItemFor("/trips/schedule"), [])).toBe("/trips/schedule");
+    expect(sidebarActiveTo(navItemFor("/trips/collections"), [])).toBe("/trips");
+  });
+
   it("lists a sub-group of one screen as that screen", () => {
     const trips = section("Delivery and invoicing").filter((item) => item.to === "/driver");
     expect(shape(trips)).toEqual(["Driver mode"]);

@@ -72,3 +72,12 @@ export const shipmentPromisedOn = (l: string, co: string) => `
 /** Whether line `l` has a call-off schedule. */
 export const hasSchedule = (l: string) => `
   EXISTS (SELECT 1 FROM sales_order_call_offs sc WHERE sc.sales_order_line_id = ${l}.id)`;
+
+/**
+ * The day job `w` is needed: the next instalment of an open line called off in instalments, else
+ * the job's own due date. A job is late once it has passed.
+ */
+export const JOB_NEEDED_BY = `
+  coalesce((SELECT ${nextDueOn("nl")} FROM sales_order_lines nl
+            WHERE nl.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
+              AND nl.status = 'open' AND ${hasSchedule("nl")}), w.due_on)`;

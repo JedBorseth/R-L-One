@@ -16,6 +16,7 @@ import {
   AddNoteButton,
   AddStopAt,
   AddTripButton,
+  BesideStrip,
   CourierMenu,
   cardKey,
   courierDrop,
@@ -23,6 +24,7 @@ import {
   type DropData,
   dayText,
   isNote,
+  LANE_LIST,
   LaneCount,
   NoteCard,
   noteKey,
@@ -35,7 +37,6 @@ import {
   useBoard,
   useTarget,
 } from "./delivery-board";
-import { PinnedScrollStrip } from "./pinned-scroll-strip";
 import { RouteMapsMenu } from "./route-maps";
 
 /**
@@ -77,9 +78,11 @@ export function DeliveryTripsTab({ board }: { readonly board: DeliveryBoard }) {
 
   return (
     <section aria-label="Trips" data-trips-tab>
-      <PinnedScrollStrip name="delivery-trips" className="-mx-5 px-5 pb-2" barClassName="-mx-5">
+      <BesideStrip
+        name="delivery-trips"
+        fixed={<NotOnTripColumn cards={notOnTrip.filter(ctx.shows)} week={week} />}
+      >
         <div className="flex min-w-max items-start gap-4">
-          <NotOnTripColumn cards={notOnTrip.filter(ctx.shows)} week={week} />
           {week.map((date) => (
             <DayGroup
               key={date}
@@ -90,7 +93,7 @@ export function DeliveryTripsTab({ board }: { readonly board: DeliveryBoard }) {
             />
           ))}
         </div>
-      </PinnedScrollStrip>
+      </BesideStrip>
     </section>
   );
 }
@@ -133,7 +136,12 @@ function Column({
         {facts}
       </header>
       {menu}
-      <div className="flex min-h-16 flex-1 flex-col gap-2 px-2 pb-2">{children}</div>
+      <div
+        data-scroll-y={dataKey}
+        className={cn("flex min-h-16 flex-1 flex-col gap-2 px-2 pb-2 [&>*]:shrink-0", LANE_LIST)}
+      >
+        {children}
+      </div>
     </section>
   );
 }

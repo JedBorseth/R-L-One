@@ -22,8 +22,11 @@ export interface StockReportColumn<T> {
   /** What the screen shows; by default `value` in `format`. */
   readonly cell?: (row: T) => ReactNode;
   readonly format?: StockReportFormat;
-  /** Add the column up in a total row. */
-  readonly total?: boolean;
+  /**
+   * Add the column up in a total row, on screen and in print; or the total itself, for a report
+   * that lists only its first rows and knows what all of them come to.
+   */
+  readonly total?: boolean | number;
   readonly className?: string;
   /** How readily it is left out on a narrow screen (`ReportColumn.priority`). */
   readonly priority?: 1 | 2 | 3;
@@ -51,7 +54,11 @@ const asReportColumn = <T,>(column: StockReportColumn<T>): ReportColumn<T> => {
     ...(format === "qty" || format === "money" || format === "price"
       ? { numeric: true, format: numberFormats[format] }
       : {}),
-    ...(column.total ? { total: "sum" as const } : {}),
+    ...(typeof column.total === "number"
+      ? { total: () => column.total as number }
+      : column.total
+        ? { total: "sum" as const }
+        : {}),
     ...(column.className ? { className: column.className } : {}),
     ...(column.priority ? { priority: column.priority } : {}),
   };

@@ -117,7 +117,8 @@ test("purchasing sees the goods due in today and what to order", async ({ browse
     ).toBeVisible();
 
     await due.click();
-    await expect(page).toHaveURL(/\/expected-deliveries\?/);
+    // Today's only: the day it counted, not every delivery to come.
+    await expect(page).toHaveURL(new RegExp(`/expected-deliveries\\?.*day=${businessToday()}`));
     await expect(page.getByRole("heading", { name: "Expected deliveries" })).toBeVisible();
   } finally {
     await page.context().close();

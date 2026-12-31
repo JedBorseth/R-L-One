@@ -1,6 +1,7 @@
 import type { GoodsReceiptSummary, IsoDate } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PackageOpenIcon } from "lucide-react";
+import { Anchor } from "@/components/app/anchor";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { GoodsReceiptLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
@@ -107,22 +108,24 @@ function GoodsInPage() {
         </Button>
       }
     >
-      <Section
-        title="Supplier follow-ups"
-        description="Damaged or over-received goods to ask credit for, and lines closed short to ask the supplier to send the rest."
-      >
-        <div>
-          <QueryView atom={purchaseFollowUpsAtom({ openOnly: true })}>
-            {(followUps) => (
-              <FollowUpList
-                followUps={followUps}
-                showOrder
-                empty="Nothing open: every follow-up has been cleared."
-              />
-            )}
-          </QueryView>
-        </div>
-      </Section>
+      <Anchor id="follow-ups">
+        <Section
+          title="Supplier follow-ups"
+          description="Damaged or over-received goods to ask credit for, and lines closed short to ask the supplier to send the rest."
+        >
+          <div>
+            <QueryView atom={purchaseFollowUpsAtom({ openOnly: true })}>
+              {(followUps) => (
+                <FollowUpList
+                  followUps={followUps}
+                  showOrder
+                  empty="Nothing open: every follow-up has been cleared."
+                />
+              )}
+            </QueryView>
+          </div>
+        </Section>
+      </Anchor>
       <Section title="Receipts">
         <div className="space-y-4">
           <FilterBar>

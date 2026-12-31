@@ -58,6 +58,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { containsSized, customerMatches } from "../customers/sqlHelpers.ts";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { DATE_MOVE_JSON, MOVABLE_LINE } from "../sales/dateMoves.ts";
+import { JOB_NEEDED_BY } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
@@ -555,7 +556,7 @@ const BOOKED_TO_STOCK = `coalesce((SELECT sum(r.quantity) FROM job_receipts r
  * It starts from the open order lines and the jobs without a line, so what was made and booked
  * is never added up for the jobs of finished orders, however many years of them there are.
  */
-const TO_BOOK_TO_STOCK = `
+export const TO_BOOK_TO_STOCK = `
   SELECT w.wo_no FROM (
     SELECT lj.* FROM sales_order_lines l JOIN works_orders lj ON lj.sales_order_line_id = l.id
     WHERE l.status = 'open'
@@ -763,6 +764,9 @@ export class WorksOrderRepo extends Context.Service<
         }
         if (input.dueFrom !== undefined) where.push(sql`w.due_on >= ${input.dueFrom}::date`);
         if (input.dueTo !== undefined) where.push(sql`w.due_on <= ${input.dueTo}::date`);
+        if (input.lateOn !== undefined) {
+          where.push(sql`${sql.literal(JOB_NEEDED_BY)} < ${input.lateOn}::date`);
+        }
         if (input.specNo !== undefined) where.push(sql`s.item_no = ${input.specNo}`);
         if (input.jobSheetPrinted === true) where.push(sql`w.job_sheet_printed_at IS NOT NULL`);
         if (input.jobSheetPrinted === false) where.push(sql`w.job_sheet_printed_at IS NULL`);
@@ -799,7 +803,7 @@ export class WorksOrderRepo extends Context.Service<
                    count(*) FILTER (WHERE w.status = 'in_progress')::int AS "inProgress",
                    count(*) FILTER (WHERE w.due_on >= ${asOf}::date
                                       AND w.due_on <= ${asOf}::date + 7)::int AS "dueThisWeek",
-                   count(*) FILTER (WHERE w.due_on < ${asOf}::date)::int AS late,
+                   count(*) FILTER (WHERE ${sql.literal(JOB_NEEDED_BY)} < ${asOf}::date)::int AS late,
                    count(*) FILTER (WHERE w.job_sheet_printed_at IS NULL)::int AS "sheetsToPrint"
             FROM works_orders w
             WHERE w.status IN ('open', 'in_progress')

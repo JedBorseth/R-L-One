@@ -12,8 +12,7 @@ plan it by dragging it to a lane, the way deliveries were planned on the Deliver
 
 ## Where
 
-Delivery and invoicing → Trucks and drivers → **Trips**, then **Delivery schedule**
-at the top and **Board** at the top right (beside **Table** and **Trips**). Seeing it needs `despatch.view`; moving cards, adding
+Delivery and invoicing → **Delivery schedule**, then **Board** at the top right (beside **Table** and **Trips**). Seeing it needs `despatch.view`; moving cards, adding
 trips, tags, appointments, notes and stops and making BOLs needs `despatch.edit`. Picking a PO
 for pickup also needs `purchasing.view`.
 
@@ -25,7 +24,10 @@ where they are under **Waiting for a trip** ([Not delivered](not-delivered.md)).
 **Shipped, not on a trip** lists the BOLs taken off a trip after they shipped: **Add to trip** puts
 one on any planned trip from today on, without changing its ship date or invoice.
 
-Lanes, left to right:
+**Unscheduled** stays at the left of the screen whichever day you scroll to (on a phone, above the
+other lanes). The other lanes slide sideways, and the board opens on today: days gone by are to
+the left. A long lane scrolls on its own, so the trips at the top of each day stay in view while
+you drag. Lanes, left to right:
 
 - **Unscheduled**: deliveries due by the last day shown (overdue ones too, up to three months
   back) that nobody has put anywhere yet.
@@ -53,6 +55,7 @@ and their phone. A PO pickup lists its PO lines (PO number/line, Sundry or Board
 **Done** marks one that's been made.
 
 A **card** shows the customer, the order/line (with `#n` for a call-off instalment), the item,
+the customer's PO,
 quantity and pallets, the due date (red once overdue), where it goes, and flags: Late, Stock
 short, Board to order / on order / late. When its order has other lines still to ship, it says
 which one it is ("Line 1 of 3 on the order"), and it shows the order's **special instructions**.
@@ -63,8 +66,8 @@ from the **Rush** tag below. Along the top: its **tags** (such as **Rush**,
 doesn't usually take our truck. A lock means it is on a trip that has left. A card planned for a
 day not shown says when.
 
-Under each card, two rows of buttons that always fit inside the card: **Tag** and **Appt**, with
-which BOL it is on once it has one ("BOL D7 printed 12/22/26", or "not printed"); then **Print
+Under each card, two rows of buttons that always fit inside the card: **Tag**, **Appt** and
+**Add to trip…** (**Change trip…** once it is on one), with which BOL it is on once it has one ("BOL D7 printed 12/22/26", or "not printed"); then **Print
 BOL** (or **Reprint BOL**) and **Ship** side by side across the bottom, each half the card wide.
 
 Cards sit in each lane in the order staff dragged them into, the same for everyone; cards
@@ -106,7 +109,9 @@ the order too (below).
 trucks (trucks with no trip that day come first; each shows its usual driver, who drives the new
 trip) or **Courier trip**. The new trip shows in the day straight away.
 
-**Put a card on a trip without dragging:** hover the card and open its **⋯** menu. Under
+**Put a card on a trip without dragging:** click **Add to trip…** under the card and pick a trip:
+every trip still to go out on the days shown is listed by day, with the pallet spaces used.
+**Another day, or a new trip…** opens the move dialog. Or hover the card and open its **⋯** menu. Under
 **Trip on** (the day it is planned for, or its due day if it isn't on a day yet), pick **Trip
 1**, **Courier 1** and so on, or **No trip yet**. Or choose **Move to…** to pick the lane, the
 day and the trip in a dialog. Keyboard: tab to a card, press space, move it with the arrow keys

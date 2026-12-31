@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { WorkQueues } from "@rl-one/domain";
+import { DeliveryKind, type WorkQueues } from "@rl-one/domain";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -115,7 +115,7 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
     label: "Orders to acknowledge",
     detail: "not sent, or changed since",
     icon: MailCheckIcon,
-    link: { to: "/orders", search: { view: "acknowledge" } },
+    link: { to: "/orders", search: { view: "acknowledge", rep: "all" } },
   },
   {
     key: "jobsNeedingBoard",
@@ -238,21 +238,21 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
   {
     key: "boardToIssue",
     label: "Board in, not issued",
-    detail: "jobs with board waiting for them",
+    detail: "pallets of board waiting for their job",
     icon: PackageOpenIcon,
     link: { to: "/stock/pallets", search: { boardToIssue: true } },
   },
   {
     key: "jobsToBookToStock",
     label: "Jobs to book to stock",
-    detail: "finished, nothing in stock yet",
+    detail: "made, not all in stock yet",
     icon: FactoryIcon,
     link: { to: "/production", search: { list: "to-stock" } },
   },
   {
     key: "linesReadyToShip",
     label: "Lines ready to ship",
-    detail: "open order lines with stock",
+    detail: "with stock, each call-off its own line",
     icon: TruckIcon,
     link: { to: "/despatch" },
   },
@@ -275,7 +275,7 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
     label: "Orders waiting for payment",
     detail: "can't ship until it is recorded",
     icon: BanknoteIcon,
-    link: { to: "/orders", search: { f: "priceFlags:unpaid" } },
+    link: { to: "/orders", search: { f: "priceFlags:unpaid", rep: "all" } },
   },
   {
     key: "returnsToCredit",
@@ -338,14 +338,14 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
     label: "Overdue steps",
     detail: "steps planned before today, not done",
     icon: CalendarX2Icon,
-    link: { to: "/planning" },
+    link: { to: "/planning", search: { overdue: true } },
   },
   {
     key: "jobsWithoutRoute",
     label: "Jobs with no route",
     detail: "on no machine's plan",
     icon: RouteOffIcon,
-    link: { to: "/planning" },
+    link: { to: "/planning", hash: "no-route" },
   },
   {
     key: "goodsDueToday",
@@ -354,7 +354,7 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
     icon: PackageCheckIcon,
     link: {
       to: "/expected-deliveries",
-      search: { kinds: "sheets,rolls,boxes,tooling,other" },
+      search: { kinds: DeliveryKind.literals.join(","), day: today },
     },
   },
   {
@@ -362,7 +362,7 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
     label: "Supplier follow-ups",
     detail: "raised at goods in, not cleared",
     icon: MessageSquareWarningIcon,
-    link: { to: "/goods-in" },
+    link: { to: "/goods-in", hash: "follow-ups" },
   },
   {
     key: "tripsToday",
@@ -390,7 +390,7 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
     label: "Billed, not shipped",
     detail: "goods or deposits to credit on closed orders",
     icon: FileMinusIcon,
-    link: { to: "/invoices" },
+    link: { to: "/invoices", hash: "billed-not-shipped" },
   },
   {
     key: "supplierInvoicesToPost",

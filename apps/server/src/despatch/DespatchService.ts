@@ -62,7 +62,7 @@ import { OpenOrderIncreases } from "../sales/OpenOrderIncreases.ts";
 import { PREPAYMENT_DUE } from "../sales/prepayment.ts";
 import { actorId } from "../shared/Actor.ts";
 import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
-import { atCustomerLocation } from "../shared/customerLocations.ts";
+import { AT_CUSTOMER_LOCATION, atCustomerLocation } from "../shared/customerLocations.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { IS_LOT_UNIT, KEPT_QTY, VALUE_TO_SHIP } from "../shared/LineValue.ts";
@@ -199,6 +199,21 @@ export const DROP_SHIP_PO = (lineId: string) => `
   JOIN purchase_orders po ON po.po_no = pol.po_no
   WHERE pol.sales_order_line_id = ${lineId} AND po.type = 'back_to_back'
     AND po.deliver_to = 'customer' AND po.status <> 'cancelled' AND pol.status <> 'cancelled'`;
+
+/**
+ * How many rows "Ready to ship" lists (`listDespatchable` with no filter): open order lines, or
+ * each call-off of them, with stock that can ship, or that a supplier delivers direct.
+ */
+export const READY_TO_SHIP_COUNT = `(
+  SELECT count(*)::int FROM sales_order_lines sol
+  LEFT JOIN works_orders wo ON wo.sales_order_line_id = sol.id
+  LEFT JOIN LATERAL (${outstandingDeliveries("sol")}) d ON true
+  WHERE sol.status = 'open'
+    AND (EXISTS (SELECT 1 FROM pallets pa
+                 WHERE pa.part_id = sol.part_id AND pa.quantity > 0
+                   AND (pa.works_order_no IS NULL OR pa.works_order_no = wo.wo_no)
+                   AND NOT ${AT_CUSTOMER_LOCATION("pa")})
+         OR (${DROP_SHIP_PO("sol.id")}) IS NOT NULL))`;
 
 /** A despatch line with its order line, part and pallets (`dl`). */
 const LINE_SELECT = `

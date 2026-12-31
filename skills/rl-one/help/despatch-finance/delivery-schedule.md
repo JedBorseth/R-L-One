@@ -12,8 +12,8 @@ and which trip it is on.
 
 ## Where
 
-Delivery and invoicing → Trucks and drivers → **Trips**, then **Delivery schedule**
-at the top. Needs `despatch.view`;
+Delivery and invoicing → **Delivery schedule**, first in the section. It is also a tab at the top
+of the **Trips** screens. Needs `despatch.view`;
 planning lines onto trips needs `despatch.edit`.
 
 ## What's on it

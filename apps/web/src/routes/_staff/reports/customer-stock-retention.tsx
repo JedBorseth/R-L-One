@@ -17,6 +17,7 @@ import {
   StockReportPage,
   StockReportResult,
 } from "@/components/report/stock-report";
+import { ReportWarning } from "@/components/report/valuation-notes";
 import { useAccess } from "@/lib/access";
 import { addDays, date, money, qty, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
@@ -35,6 +36,10 @@ export const Route = createFileRoute("/_staff/reports/customer-stock-retention")
   validateSearch: reportSearch,
   component: CustomerStockRetentionPage,
 });
+
+/** The day it was booked in, or that the old system gave none. */
+const booked = (p: RetainedPallet) =>
+  p.sinceImport ? `Since import, ${date(p.bookedOn)}` : date(p.bookedOn);
 
 const columns: ReadonlyArray<StockReportColumn<RetainedPallet>> = [
   {
@@ -61,8 +66,13 @@ const columns: ReadonlyArray<StockReportColumn<RetainedPallet>> = [
     value: (p) => p.worksOrderNo,
     cell: (p) => (p.worksOrderNo ? <JobLink woNo={p.worksOrderNo} /> : "Free"),
   },
-  { header: "Booked", value: (p) => p.bookedOn, format: "date" },
-  { header: "Age (days)", value: (p) => p.ageDays, format: "qty" },
+  { header: "Booked", value: booked },
+  {
+    header: "Age (days)",
+    value: (p) => p.ageDays,
+    cell: (p) => (p.sinceImport ? `${qty(p.ageDays)}+` : qty(p.ageDays)),
+    format: "qty",
+  },
   { header: "Quantity", value: (p) => p.quantity, format: "qty" },
 ];
 
@@ -71,6 +81,18 @@ const costColumns: ReadonlyArray<StockReportColumn<RetainedPallet>> = [
   { header: "Unit cost", value: (p) => p.unitCost, format: "price" },
   { header: "Value", value: (p) => p.value, format: "money" },
 ];
+
+/** Some pallets' real age isn't known: they came over from the old system without a date. */
+function SinceImportNote({ count }: { readonly count: number }) {
+  if (count === 0) return null;
+  return (
+    <ReportWarning>
+      {count === 1 ? "1 pallet was" : `${qty(count)} pallets were`} already here when the stock came
+      over from the old system, with no booking date. They are listed first whatever date you ask
+      for, as “Since import”: they are at least that old.
+    </ReportWarning>
+  );
+}
 
 function CustomerStockRetentionPage() {
   const search = Route.useSearch();
@@ -124,14 +146,17 @@ function CustomerStockRetentionPage() {
               ...partRangeCriteria(search),
             ]}
             summary={
-              <div className="flex flex-wrap gap-8">
-                {showCosts && (
-                  <ReportFigure
-                    label="Value held"
-                    value={money(pallets.reduce((sum, p) => sum + p.value, 0))}
-                  />
-                )}
-                <ReportFigure label="Pallets" value={qty(pallets.length)} />
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-8">
+                  {showCosts && (
+                    <ReportFigure
+                      label="Value held"
+                      value={money(pallets.reduce((sum, p) => sum + p.value, 0))}
+                    />
+                  )}
+                  <ReportFigure label="Pallets" value={qty(pallets.length)} />
+                </div>
+                <SinceImportNote count={pallets.filter((p) => p.sinceImport).length} />
               </div>
             }
             empty="No customer stock held from before that date."

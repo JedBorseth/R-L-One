@@ -11,6 +11,8 @@ export const Route = createFileRoute("/_staff/expected-deliveries/")({
     /** Kinds shown, comma-separated ("sheets,boxes"); sheets alone when not given. */
     kinds: string,
     supplier: code,
+    /** Only what is expected on this day (the dashboard's "Goods due in today"). */
+    day: string,
     /** How lines sort inside each day; ETA when not given. */
     sort: literal(["supplier", "po", "jobRun"] as const),
   }),

@@ -151,12 +151,17 @@ function OrderForm({
     startBlank: specNo === undefined && repeat === undefined,
   });
   const customerField = (
-    <div title={entry.lines.length > 0 ? "Remove the lines to pick another customer" : undefined}>
-      <Labelled label="Customer" id={`${id}-customer`} className="w-60">
+    // `min-w-0`: a long name is cut in its own box, not run under Customer PO.
+    <div
+      className="w-60 min-w-0"
+      title={entry.lines.length > 0 ? "Remove the lines to pick another customer" : undefined}
+    >
+      <Labelled label="Customer" id={`${id}-customer`} className="grid-cols-1">
         <CustomerPicker
           id={`${id}-customer`}
           value={code}
           onChange={onCode}
+          className="w-full min-w-0"
           allowNone={false}
           buyersOnly
           placeholder="Pick a customer"

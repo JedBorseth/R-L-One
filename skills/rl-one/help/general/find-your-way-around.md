@@ -50,7 +50,7 @@ and the screen itself in the middle.
   | Finished stock | By location, Customer locations |
   | Production | Production plan |
   | Bookings | Batch bookings |
-  | Trips | Delivery schedule, Collection trips |
+  | Trips | Collection trips |
 
   Not sure where a screen is? Press ⌘K and type its name: the [command menu](command-menu.md)
   finds every screen, folded or not.

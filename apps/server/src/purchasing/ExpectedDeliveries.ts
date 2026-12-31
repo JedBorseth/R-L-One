@@ -67,6 +67,16 @@ const PICKUP_TRIP = `
 const STILL_TO_COME = `l.status IN ('open', 'part_received') AND l.quantity > l.received_qty`;
 
 /**
+ * PO lines the screen lists, as rows with the day each is expected (`eta_on`): what "Goods due in
+ * today" counts.
+ */
+export const EXPECTED_HERE = `
+  SELECT ${EXPECTED_ON("l")} AS eta_on
+  FROM purchase_order_lines l
+  JOIN purchase_orders po ON po.po_no = l.po_no
+  WHERE ${STILL_TO_COME} AND ${COMES_HERE}`;
+
+/**
  * Expected deliveries (domain ExpectedDelivery.ts): PO lines still to come, by the day the
  * office expects them, with the ETA kept apart from the line's due date and every change of it
  * recorded with who, when and a note.

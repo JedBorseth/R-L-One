@@ -104,6 +104,49 @@ test("plans the day's deliveries into a trip, morning stop first, and sends it o
   await rpc(request, "setTruckActive", { code: truckCode, active: false });
 });
 
+test("asks where an address is when Plan the day can't place it, and plans it then", async ({
+  page,
+  request,
+}) => {
+  const date = testDate();
+  const truckCode = testCode().slice(0, 8);
+  await rpc(request, "saveTruck", {
+    code: truckCode,
+    name: `ZZ Truck ${truckCode}`,
+    floorSpots: 4,
+    maxWeightLb: 2000,
+  });
+  const lost = await delivery(request, date, null);
+  const settings = await rpc<{ plantLocation: unknown }>(request, "getTransportSettings", null);
+  if (!settings.plantLocation) {
+    await rpc(request, "updateTransportSettings", {
+      ...settings,
+      plantLocation: { lat: 49.05, lng: -122.38 },
+    });
+  }
+
+  await page.goto(`/trips?date=${date}`);
+  await expect(page.getByRole("link", { name: String(lost.despatchNo) })).toBeVisible();
+  await page.getByRole("button", { name: "Plan the day" }).click();
+  const plan = page.getByRole("dialog", { name: "Plan the day" });
+  const unmapped = plan.getByRole("region", { name: "Not on the map" });
+  await expect(unmapped).toContainText("1 address has no place on the map");
+  await expect(plan).not.toContainText("Nothing to plan for this day");
+
+  // The place, pasted as Google Maps gives it, is kept on the address and the day planned again.
+  const box = unmapped.getByRole("textbox", { name: /^Place on the map for / });
+  await box.fill("somewhere near the bridge");
+  await unmapped.getByRole("button", { name: "Save" }).click();
+  await expect(unmapped.getByRole("alert")).toContainText("No place in that");
+  await box.fill("https://www.google.com/maps/place/ZZ/@49.2,-122.3,15z/data=!3d49.2!4d-122.3");
+  await unmapped.getByRole("button", { name: "Save" }).click();
+  await expect(plan.getByRole("region", { name: "Planned trip 1" })).toContainText(
+    String(lost.despatchNo),
+  );
+  await expect(unmapped).toHaveCount(0);
+  await rpc(request, "setTruckActive", { code: truckCode, active: false });
+});
+
 test("starts a trip by hand from a waiting despatch, with the truck's usual driver", async ({
   page,
   request,

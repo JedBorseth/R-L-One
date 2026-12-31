@@ -335,7 +335,10 @@ const ToolingMonths = Schema.Int.check(
 
 export const ListToolingQuery = Schema.Struct({
   kind: Schema.optionalKey(ToolingKind),
-  /** Number, description, location, maker or note contains. */
+  /**
+   * Number, description, location, maker or note contains; or the number or customer of an item
+   * made with it.
+   */
   search: Schema.optionalKey(Schema.String),
   condition: Schema.optionalKey(ToolingCondition),
   /** Include retired tools (always included when `condition` is retired). */

@@ -249,7 +249,15 @@ export class ToolingRepo extends Context.Service<
             ? sql`true`
             : sql`(t.number ILIKE ${like} OR t.description ILIKE ${like}
                    OR t.location ILIKE ${like} OR t.maker ILIKE ${like}
-                   OR t.condition_note ILIKE ${like})`,
+                   OR t.condition_note ILIKE ${like}
+                   -- Or the items made with it: by item number, or whose they are.
+                   OR EXISTS (
+                     SELECT 1 FROM specs s
+                     JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+                     JOIN customers c ON c.code = s.customer_code
+                     WHERE NOT s.archived AND ${names}
+                       AND (s.item_no ILIKE ${like} OR c.code ILIKE ${like} OR c.name ILIKE ${like})
+                   ))`,
           query.specNo === undefined
             ? sql`true`
             : sql`EXISTS (

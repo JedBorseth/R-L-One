@@ -26,6 +26,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { containsPattern } from "../customers/sqlHelpers.ts";
+import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { nextDueOn } from "../sales/deliveries.ts";
 import { PART_CATEGORY } from "./categories.ts";
 import { type PartRangeInput, partFigures, partRangeWhere } from "./figures.ts";
@@ -103,6 +104,12 @@ const decodeCover = Schema.decodeUnknownEffect(
 );
 const decodeRetained = Schema.decodeUnknownEffect(Schema.Array(RetainedPallet));
 const decodeAsAt = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ asAt: Schema.String })));
+
+/**
+ * Who the stock that came over from the old system is booked in by: its own import and the
+ * accounting stock list's (`STOCK_IMPORT_USER`, whose code the deployed worker doesn't carry).
+ */
+const STOCK_IMPORTERS: ReadonlyArray<string> = [IMPORT_USER.id, "inventory-import"];
 
 /** The stock reports (go-live questionnaire R1). Read-only. */
 export class StockReportRepo extends Context.Service<
@@ -339,8 +346,9 @@ export class StockReportRepo extends Context.Service<
         const where = [
           sql`p.kind = 'finished'`,
           sql`pl.quantity > 0`,
-          sql`src.created_at::date <= coalesce(${input.bookedBefore ?? null}::date,
-                                                 current_date - 90)`,
+          // Stock the old system gave no date for may be older than any day asked for: always in.
+          sql`(bk.since_import OR bk.booked_on <= coalesce(${input.bookedBefore ?? null}::date,
+                                                          current_date - 90))`,
           ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
           ...partRangeWhere(sql, input),
         ];
@@ -352,18 +360,34 @@ export class StockReportRepo extends Context.Service<
                    coalesce(pl.works_order_no,
                             (SELECT jr.wo_no FROM job_receipts jr
                              WHERE jr.id = src.source_job_receipt_id)) AS "worksOrderNo",
-                   src.created_at::date::text AS "bookedOn",
-                   (current_date - src.created_at::date)::int AS "ageDays",
+                   bk.booked_on::text AS "bookedOn",
+                   (current_date - bk.booked_on)::int AS "ageDays",
+                   bk.since_import AS "sinceImport",
                    pl.quantity::float8 AS quantity, pl.unit_cost::float8 AS "unitCost",
                    round(pl.quantity * pl.unit_cost, 2)::float8 AS value
             FROM pallets pl
             -- A pallet split off another was booked in with it.
             JOIN pallets src ON src.id = coalesce(pl.split_from, pl.id)
+            CROSS JOIN LATERAL (
+              SELECT EXISTS (
+                SELECT 1 FROM stock_movements m
+                WHERE m.pallet_id = src.id AND m.created_by IN ${sql.in(STOCK_IMPORTERS)}
+                  AND m.quantity_delta > 0 AND m.occurred_at <= src.created_at + interval '1 day'
+              ) AS brought_over
+            ) im
+            -- Brought over from the old system, a pallet is as old as the job that made it, when
+            -- that is known; else all RL One knows is that it was here by then.
+            LEFT JOIN works_orders made ON im.brought_over AND made.wo_no = src.works_order_no
+              AND made.completed_at < src.created_at
+            CROSS JOIN LATERAL (
+              SELECT coalesce(made.completed_at, src.created_at)::date AS booked_on,
+                     im.brought_over AND made.wo_no IS NULL AS since_import
+            ) bk
             JOIN parts p ON p.id = pl.part_id
             JOIN customers c ON c.code = p.customer_code
             LEFT JOIN spec_versions v ON v.id = p.spec_version_id
             WHERE ${sql.and(where)}
-            ORDER BY src.created_at, pl.id
+            ORDER BY bk.since_import DESC, bk.booked_on, pl.id
             LIMIT ${STOCK_REPORT_LIMIT}
           `.pipe(Effect.flatMap(decodeRetained), Effect.orDie);
       });

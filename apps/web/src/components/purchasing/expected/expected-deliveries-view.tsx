@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { DELIVERY_KIND_LABELS, DeliveryKind, type ExpectedDelivery } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { ReactNode } from "react";
-import { FilterBar, SelectFilter } from "@/components/filters";
+import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { QueryView } from "@/components/query-view";
@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
 import { downloadCsv } from "@/lib/csv";
-import { todayIso } from "@/lib/format";
+import { formatDate, todayIso } from "@/lib/format";
 import { expectedDeliveriesAtom } from "@/rpc/expected-deliveries";
 import { type CalendarView, DeliveriesCalendar } from "./deliveries-calendar";
 import { DeliveriesList } from "./deliveries-list";
@@ -21,6 +21,8 @@ export interface ExpectedDeliveriesSearch {
   readonly view?: CalendarView | undefined;
   readonly kinds?: string | undefined;
   readonly supplier?: string | undefined;
+  /** Only what is expected on this day. */
+  readonly day?: string | undefined;
   readonly sort?: Exclude<Sort, "eta"> | undefined;
 }
 
@@ -57,7 +59,11 @@ export function ExpectedDeliveriesView({
     (a, b) => a[1].localeCompare(b[1]),
   );
   const filter = (rows: ReadonlyArray<ExpectedDelivery>) =>
-    search.supplier ? rows.filter((d) => d.supplierCode === search.supplier) : rows;
+    rows.filter(
+      (d) =>
+        (!search.supplier || d.supplierCode === search.supplier) &&
+        (!search.day || d.etaOn === search.day),
+    );
   const sort: Sort = search.sort ?? "eta";
 
   return (
@@ -83,6 +89,7 @@ export function ExpectedDeliveriesView({
                           parameters: [
                             ["Show", kinds.map((k) => DELIVERY_KIND_LABELS[k]).join(", ")],
                             ["Supplier", search.supplier ?? "All"],
+                            ...(search.day ? [["Expected", formatDate(search.day)] as const] : []),
                             ["Each day by", SORT_LABELS[sort]],
                           ],
                         }),
@@ -143,6 +150,11 @@ export function ExpectedDeliveriesView({
                 value={search.supplier}
                 options={suppliers.map(([code, name]) => [code, `${code} · ${name}`] as const)}
                 onChange={(supplier) => setSearch({ supplier })}
+              />
+              <DateFilter
+                label="Expected on"
+                value={search.day}
+                onChange={(day) => setSearch({ day })}
               />
               {!search.view && (
                 <SelectFilter
