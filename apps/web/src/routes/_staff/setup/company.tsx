@@ -162,7 +162,9 @@ const companyFields = (value: CompanyValues, showTarget: boolean) => {
 function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
   const save = useAtomSet(updateCompanySettingsMutation, { mode: "promiseExit" });
   const { can, canCall } = useAccess();
-  const canEdit = canCall("updateCompanySettings");
+  // Accounts changes the tax registrations alone; everything else is an admin's.
+  const canEditTax = canCall("updateCompanySettings");
+  const canEdit = can("users.manage");
   // The target is a money figure; staff without `prices.view` neither see nor send it.
   const showTarget = can("prices.view");
   const [error, setError] = useState<string | null>(null);
@@ -193,7 +195,7 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
       }}
     >
       <SavedFormGuard form={form} values={values} what="The company details have" />
-      {/* Read-only for staff who can't change setup (`updateCompanySettings`). */}
+      {/* Read-only for staff who can't change them (`updateCompanySettings`). */}
       {!canEdit && <NeedsRole what="Changing company details" permission="users.manage" />}
       <fieldset disabled={!canEdit} className="space-y-6">
         <Section title="Name and address" description="Printed under the logo.">
@@ -224,7 +226,8 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
             </form.AppField>
           </div>
         </Section>
-
+      </fieldset>
+      <fieldset disabled={!canEditTax} className="mt-6">
         <Section
           title="Tax registrations"
           description="Printed in the footer of invoices and credit notes. A tax code's own registration number wins for that tax."
@@ -280,7 +283,8 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
             )}
           </form.Field>
         </Section>
-
+      </fieldset>
+      <fieldset disabled={!canEdit} className="mt-6 space-y-6">
         <Section
           title="Payment details"
           description="Printed on invoices under Remit to, after the address above, with the due date from the customer's terms."
@@ -398,7 +402,8 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
             </div>
           </Section>
         )}
-
+      </fieldset>
+      <div className="mt-6 space-y-6">
         {error && (
           <p
             role="alert"
@@ -408,7 +413,7 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
           </p>
         )}
         <div className="flex items-center gap-4">
-          {canEdit && (
+          {canEditTax && (
             <form.AppForm>
               <form.SubmitButton>Save company details</form.SubmitButton>
             </form.AppForm>
@@ -417,7 +422,7 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
             Last changed {dateTime(settings.updatedAt)}
           </span>
         </div>
-      </fieldset>
+      </div>
     </form>
   );
 }

@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { AccountingExportsSection } from "@/components/finance/accounting-exports";
 import { downloadInvoiceExport } from "@/components/finance/invoice-export";
 import { PostingTotalsView } from "@/components/finance/posting-totals";
+import { SetupGaps } from "@/components/finance/setup-gaps";
 import { VoidNumbers } from "@/components/finance/void-numbers";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -113,6 +114,7 @@ function ExportPage() {
       title="Invoice export"
       description="Issued and posted invoices and credit notes as a CSV file, one row per line with the invoice's values, for accounting. Credit notes count negative."
     >
+      <SetupGaps show={["incomeAccounts"]} />
       <Section title="Extract invoice details">
         <form
           noValidate

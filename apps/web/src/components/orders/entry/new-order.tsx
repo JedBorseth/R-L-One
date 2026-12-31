@@ -35,6 +35,7 @@ import {
 import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
 import { ConvertProspectDialog } from "@/components/customers/onboarding";
 import { StandingInstructionsNote } from "@/components/customers/standing-instructions";
+import { TaxProblemNote } from "@/components/customers/tax-warning";
 import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
 import { JobLink, SpecLink } from "@/components/links";
 import {
@@ -260,13 +261,6 @@ function AccountFacts({
           one order through ({override.createdBy || "accounts"}: {override.reason}).
         </p>
       )}
-      {!prospect && customer.taxCode === null && (
-        <p className="text-muted-foreground flex gap-1.5">
-          <TriangleAlertIcon className="text-warning-ink mt-0.5 size-4 shrink-0" aria-hidden />
-          No tax code on the account: its invoices can't be issued until one is set on the
-          customer's record.
-        </p>
-      )}
       <StandingInstructionsNote text={customer.deliveryInstructions} compact />
       {prospect && (
         <div className="flex flex-wrap items-center gap-3">
@@ -343,6 +337,7 @@ function OrderDetails({
     entry.lines[0]?.item.deliveryAddressId ??
     null;
   const deliveryAddressId = picked === undefined ? usual : picked;
+  const shipTo = addresses?.find((a) => a.id === deliveryAddressId);
 
   const save = async () => {
     const collected = entry.collect();
@@ -465,6 +460,11 @@ function OrderDetails({
           </PoWarning>
         )}
         <DuplicatePoWarning customerCode={code} customerPo={customerPo} />
+        {customer !== undefined &&
+          customer.accountType !== "prospect" &&
+          (deliveryAddressId === null || shipTo !== undefined) && (
+            <TaxProblemNote customerCode={code} address={shipTo ?? null} on="order" />
+          )}
         <FutureOrderDateWarning orderDate={orderDate} dueField="Required by" />
         {canEditAttachments("salesOrder", can) && <PoFiles files={files} onChange={setFiles} />}
         <div className="flex flex-wrap items-start gap-x-4 gap-y-2">

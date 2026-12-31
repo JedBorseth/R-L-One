@@ -405,6 +405,7 @@ function StockScreen({ adjusting, setAdjusting, partForm, setPartForm }: HeaderD
     ? (valuationResult.value ?? undefined)
     : undefined;
   const totalValue = valuation?.lines.reduce((sum, l) => sum + l.value, 0);
+  const noCostLines = valuation?.noCostLines ?? 0;
   const customers = AsyncResult.isSuccess(customersResult)
     ? (customersResult.value ?? undefined)
     : undefined;
@@ -482,6 +483,7 @@ function StockScreen({ adjusting, setAdjusting, partForm, setPartForm }: HeaderD
           rows={partRows}
           showCosts={showCosts}
           totalValue={totalValue}
+          noCostLines={noCostLines}
           onShowBelowMinimum={showBelowMinimum}
           onSelectPart={setOpenPartId}
         />
@@ -599,6 +601,7 @@ function StockFigures({
   rows,
   showCosts,
   totalValue,
+  noCostLines,
   onShowBelowMinimum,
   onSelectPart,
 }: {
@@ -607,6 +610,8 @@ function StockFigures({
   readonly showCosts: boolean;
   /** Undefined until the valuation loads. */
   readonly totalValue: number | undefined;
+  /** Parts holding stock with no cost: the value is short by them. */
+  readonly noCostLines: number;
   readonly onShowBelowMinimum: () => void;
   readonly onSelectPart: (partId: number) => void;
 }) {
@@ -622,6 +627,7 @@ function StockFigures({
         rows={rows}
         showValue={showCosts}
         totalValue={totalValue}
+        noCostLines={noCostLines}
         belowMinimum={minimum}
         palletCount={pallets?.open}
         allocatedPallets={pallets?.allocated}
@@ -664,6 +670,7 @@ function StockStats({
   rows,
   showValue,
   totalValue,
+  noCostLines,
   belowMinimum,
   palletCount,
   allocatedPallets,
@@ -672,6 +679,7 @@ function StockStats({
   /** False for staff who can't see costs: no stock value tile. */
   readonly showValue: boolean;
   readonly totalValue: number | undefined;
+  readonly noCostLines: number;
   readonly belowMinimum: ReadonlyArray<{ readonly shortfall: number }> | undefined;
   readonly palletCount: number | undefined;
   readonly allocatedPallets: number | undefined;
@@ -690,8 +698,28 @@ function StockStats({
         <StatCard
           label="Stock value"
           icon={CoinsIcon}
-          value={totalValue === undefined ? <ValueSkeleton /> : formatMoneyCompact(totalValue)}
-          footer={inStock === undefined ? undefined : `${formatInteger(inStock)} parts in stock`}
+          value={
+            totalValue === undefined ? (
+              <ValueSkeleton />
+            ) : totalValue === 0 && noCostLines > 0 ? (
+              "Not costed"
+            ) : (
+              formatMoneyCompact(totalValue)
+            )
+          }
+          footer={
+            inStock === undefined ? undefined : noCostLines > 0 ? (
+              <Link
+                to="/stock/valuation"
+                search={{ noCost: true }}
+                className="text-warning-ink underline-offset-4 hover:underline"
+              >
+                {formatInteger(noCostLines)} of {formatInteger(inStock)} parts in stock have no cost
+              </Link>
+            ) : (
+              `${formatInteger(inStock)} parts in stock`
+            )
+          }
         />
       )}
       <StatCard

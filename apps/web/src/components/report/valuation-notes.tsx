@@ -1,6 +1,6 @@
 import { TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { formatNumber, qty } from "@/lib/format";
+import { formatNumber, money, qty } from "@/lib/format";
 
 /** A warning line above a report's table: what its figures leave out. */
 export function ReportWarning({ children }: { readonly children: ReactNode }) {
@@ -18,6 +18,27 @@ export function ReportWarning({ children }: { readonly children: ReactNode }) {
 /** How many of a report's lines are listed, when it has more than it lists; else null. */
 export const cutText = (listed: number, all: number, what: string) =>
   listed < all ? `First ${qty(listed)} of ${qty(all)} ${what} listed` : null;
+
+/** A line's value; stock that should have a cost and has none is no $0.00. */
+export const valueText = (value: number, noCostQty: number | null) =>
+  value === 0 && (noCostQty ?? 0) > 0 ? "No cost" : money(value);
+
+/** A valuation's total; "Not costed" when all that would count towards it has no cost. */
+export const totalValueText = (valuation: {
+  readonly totalValue: number;
+  readonly noCostLines: number;
+}) =>
+  valuation.totalValue === 0 && valuation.noCostLines > 0
+    ? "Not costed"
+    : money(valuation.totalValue);
+
+/** For the printed copy, which leaves the warning on screen out. */
+export const noCostCriteria = (noCostLines: number, noCostOnly: boolean) =>
+  noCostLines === 0 || noCostOnly
+    ? []
+    : [
+        `${formatNumber(noCostLines)} ${noCostLines === 1 ? "part" : "parts"} at no cost, not in the total`,
+      ];
 
 interface Valuation {
   readonly lines: ReadonlyArray<unknown>;

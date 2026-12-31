@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { useMayEmail } from "@/components/email/email-access";
 import { downloadInvoiceExport } from "@/components/finance/invoice-export";
+import { SetupGaps } from "@/components/finance/setup-gaps";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -41,15 +42,23 @@ import {
   exportInvoiceLinesLookup,
   periodLabel,
 } from "@/rpc/finance";
-import { invoicesKey, issueInvoicesMutation, markInvoicesPostedMutation } from "@/rpc/invoices";
+import {
+  invoicesKey,
+  invoiceTaxCodesAtom,
+  issueInvoicesMutation,
+  markInvoicesPostedMutation,
+} from "@/rpc/invoices";
 import { useMarkCorrected } from "./changed-since-export";
+import { DepositsNotIssued } from "./deposit-not-issued";
 import { EmailInvoiceBatch, isEmailable } from "./email-invoice";
 import { isHeld } from "./invoice-checks";
 import { BatchDeliveryWarning } from "./invoice-delivery-warning";
 import { formatBatchValue } from "./invoice-table";
 import { BatchTaxWarning } from "./invoice-tax-warning";
+import { TermsMissing } from "./invoice-terms-note";
 import { canMarkSent, MarkSentDialog } from "./mark-sent";
 import { LeftOutForSignedBol, waitsForSignedBol } from "./signed-bol";
+import { numbersOnCodes } from "./tax-codes";
 
 type BatchError =
   | { readonly _tag: "InvalidState"; entity: string; key: string; message: string }
@@ -368,6 +377,9 @@ export function ConfirmBatchDialog({
 
         <LeftOutForSignedBol rows={waiting} />
         {action === "issue" && <BatchTaxWarning rows={rows} />}
+        {action === "issue" && <DepositsNotIssued rows={rows} />}
+        {action === "issue" && <TermsMissing rows={rows} />}
+        {action === "issue" && rows.some((r) => r.taxTotal !== 0) && <BatchSetupGaps />}
         {held.length > 0 && (
           <p
             role="alert"
@@ -494,4 +506,10 @@ export function ConfirmBatchDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+/** Taxed invoices about to be issued with no GST number to print, on the company or a tax code. */
+function BatchSetupGaps() {
+  const codes = AsyncResult.getOrElse(useAtomValue(invoiceTaxCodesAtom), () => null);
+  return codes === null ? null : <SetupGaps show={["gst"]} gstPrinted={numbersOnCodes(codes)} />;
 }

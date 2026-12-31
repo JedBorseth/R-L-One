@@ -14,7 +14,9 @@ import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerReturnList } from "@/components/despatch/customer-returns";
 import { DetailList } from "@/components/detail-list";
+import { SetupGaps } from "@/components/finance/setup-gaps";
 import { ChangedSinceExportNote } from "@/components/invoices/changed-since-export";
+import { DepositsNotIssued } from "@/components/invoices/deposit-not-issued";
 import { EmailInvoiceButton, InvoiceEmails } from "@/components/invoices/email-invoice";
 import { IncomeAccount } from "@/components/invoices/income-account";
 import { InvoiceActions } from "@/components/invoices/invoice-actions";
@@ -29,7 +31,9 @@ import {
   shipmentFacts,
   taxedGoods,
 } from "@/components/invoices/invoice-meta";
+import { InvoiceTaxReasons } from "@/components/invoices/invoice-tax-reasons";
 import { InvoiceTaxWarning } from "@/components/invoices/invoice-tax-warning";
+import { InvoiceTermsNote } from "@/components/invoices/invoice-terms-note";
 import { sendText } from "@/components/invoices/mark-sent";
 import { SignedBolNote, waitsForSignedBol } from "@/components/invoices/signed-bol";
 import { CustomerLink, DespatchLink, InvoiceLink, ItemLink, OrderLink } from "@/components/links";
@@ -321,9 +325,18 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
             onDone={() => undefined}
           />
           <ChangedSinceExportNote invoice={inv} />
+          <SetupGaps
+            show={[
+              ...(inv.taxes.some((t) => t.ratePct > 0) ? (["gst"] as const) : []),
+              ...(inv.type === "credit_note" ? [] : (["postcode", "howToPay"] as const)),
+            ]}
+            gstPrinted={inv.taxes.some((t) => t.registrationNo !== "")}
+          />
           <InvoiceChecks invoice={inv} />
           <SignedBolNote invoice={inv} />
           <InvoiceTaxWarning invoice={inv} />
+          <InvoiceTermsNote invoice={inv} />
+          <DepositsNotIssued rows={[inv]} />
           <InvoiceDeliveryWarning invoice={inv} />
           <RecordTabs
             kind="invoice"
@@ -358,6 +371,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                             ],
                           ]}
                         />
+                        <InvoiceTaxReasons invoice={inv} />
                       </Section>
                     )}
                     <Section title="Details">
