@@ -37,6 +37,7 @@ import { emailQuoteMutation, quoteKeys, sendQuoteMutation } from "@/rpc/quotes";
 import { ExpiredNotice } from "./expired-notice";
 import type { QuotePdfInput } from "./pdf/quote-pdf-data";
 import { blobBytes, makeQuotePdf, useQuotePdfInput } from "./pdf/use-quote-pdf";
+import { QuotePriceCautions } from "./price-cautions";
 import { cadTotal, cadUnit, copyBreaks } from "./quote-copy";
 import { quotesText } from "./quote-text";
 import {
@@ -308,6 +309,7 @@ function SendForm({
         </TabsList>
       </Tabs>
       <SentPrices quote={quote} />
+      <QuotePriceCautions quote={quote} sent />
       {parts.length > 1 && (
         <p role="note" className="bg-muted/60 rounded-lg px-3 py-2 text-sm">
           It goes with the other parts of the multi-part quote, and each is recorded as sent:{" "}

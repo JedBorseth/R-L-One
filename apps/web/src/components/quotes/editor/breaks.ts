@@ -3,8 +3,15 @@ import {
   type CalcColumn,
   type CalcResult,
   type ColumnsInput,
+  isStalePrice,
   type PricedBreak,
+  type PriceOverrides,
   priceBreaks,
+  priceMarksAt,
+  type TypedPrice,
+  typedPriceAt,
+  withoutPriceAt,
+  withPriceMoved,
 } from "@rl-one/domain/quoting";
 
 /**
@@ -27,6 +34,10 @@ export interface BreakRow {
   readonly ownGp: number | undefined;
   /** The same quantity as a row above, which is the one that counts. */
   readonly duplicate: boolean;
+  /** Its price typed or carried over, and whether the job changed after that; null when neither. */
+  readonly typed: (TypedPrice & { readonly stale: boolean }) | null;
+  /** The typed price as it is kept, to go with the quantity (`OwnChoices.price`). */
+  readonly marks: PriceOverrides;
 }
 
 /** The engines' key of a column (`q1000`, `s20000`). */
@@ -52,14 +63,22 @@ export const breakRows = (
     const i = at.get(key);
     const duplicate = seen.has(key);
     seen.add(key);
+    const column = i === undefined || duplicate ? undefined : result.columns[i];
+    const breakPriced = column === undefined ? undefined : priced[i ?? 0];
+    const typed = column === undefined ? null : typedPriceAt(overrides, column.qty);
     return {
       place,
       value,
       key,
-      column: i === undefined || duplicate ? undefined : result.columns[i],
-      priced: i === undefined || duplicate ? undefined : priced[i],
+      column,
+      priced: breakPriced,
       ownGp: gpByCol?.[key],
       duplicate,
+      typed:
+        typed === null || breakPriced === undefined
+          ? null
+          : { ...typed, stale: isStalePrice(typed, breakPriced.calcUnitPrice) },
+      marks: column === undefined ? {} : priceMarksAt(overrides, column.qty),
     };
   };
   const small =
@@ -69,11 +88,13 @@ export const breakRows = (
   return [...small, ...columns.values.map((v, i) => row(i, v, breakKey(columns.mode, v)))];
 };
 
-/** What the Send ticks and margins leave on the quote: `inputs`, and the breaks not sent. */
+/** What the rows leave on the quote: `inputs`, the breaks not sent and the typed prices. */
 export interface Breaks {
   readonly inputs: BaseInputs;
   /** Column keys of the breaks that don't go to the customer. */
   readonly unsent: ReadonlyArray<string>;
+  /** Manual prices by quantity, with their marks (`quoting/typed-prices.ts`). */
+  readonly overrides: PriceOverrides;
 }
 
 /** Only the margins of breaks still on the quote (a removed break's doesn't come back). */
@@ -91,18 +112,21 @@ export const withBreakGp = (
   gpByCol: { ...keepGp(inputs.gpByCol, breakKeys(columns)), [key]: gpPct },
 });
 
-/** A break's own margin and Send tick, as they were when its quantity began to be edited. */
+/** A break's own margin, Send tick and typed price, as its quantity began to be edited. */
 export interface OwnChoices {
   readonly gpPct: number | undefined;
   readonly sent: boolean;
+  /** The quantity it was, and the price typed for it (`priceMarksAt`; empty with none). */
+  readonly price?: { readonly quantity: number; readonly marks: PriceOverrides };
 }
 
 /**
- * The quantity at `place` changed to `value`, taking its own margin and Send tick with it.
+ * The quantity at `place` changed to `value`, taking its own margin, Send tick and typed price
+ * with it: the price stays as typed and says the quantity it was typed for (never repriced silently).
  * They come from `own` because typing passes through other quantities on the way (1, 10, 100).
  */
 export const withBreakValue = (
-  { inputs, unsent }: Breaks,
+  { inputs, unsent, overrides }: Breaks,
   columns: ColumnsInput,
   place: BreakPlace,
   value: number,
@@ -115,6 +139,7 @@ export const withBreakValue = (
         columns: { ...columns, small: { show: true, qty: value } },
       },
       unsent,
+      overrides,
     };
   }
   const was = breakKey(columns.mode, columns.values[place] ?? value);
@@ -136,12 +161,31 @@ export const withBreakValue = (
       ...unsent.filter((k) => (k !== was && k !== key) || others.includes(k)),
       ...(taken || own.sent ? [] : [key]),
     ],
+    overrides:
+      columns.mode === "qty"
+        ? movedPrice(overrides, columns.values, place, taken ? null : value, own)
+        : overrides,
   };
+};
+
+/** The typed prices with the one at `place` moved to `to`; dropped at a quantity another row has. */
+const movedPrice = (
+  overrides: PriceOverrides,
+  values: ReadonlyArray<number>,
+  place: number,
+  to: number | null,
+  { price }: OwnChoices,
+): PriceOverrides => {
+  if (price === undefined || Object.keys(price.marks).length === 0) return overrides;
+  const at = values[place];
+  const shared = values.some((v, i) => i !== place && v === at);
+  const left = at === undefined || shared ? overrides : withoutPriceAt(overrides, at);
+  return to === null ? left : withPriceMoved(left, price.marks, price.quantity, to);
 };
 
 /** The break at `place` taken off the quote. */
 export const withoutBreak = (
-  { inputs, unsent }: Breaks,
+  { inputs, unsent, overrides }: Breaks,
   columns: ColumnsInput,
   place: BreakPlace,
 ): Breaks => {
@@ -152,6 +196,7 @@ export const withoutBreak = (
         columns: { ...columns, small: { show: false, qty: columns.small?.qty ?? 0 } },
       },
       unsent,
+      overrides,
     };
   }
   const next = { ...columns, values: columns.values.filter((_, i) => i !== place) };
@@ -163,6 +208,11 @@ export const withoutBreak = (
       ...(inputs.gpByCol === undefined ? {} : { gpByCol: keepGp(inputs.gpByCol, keys) }),
     },
     unsent: unsent.filter((k) => keys.includes(k)),
+    // Its typed price goes with it: the quantity added again is worked out afresh.
+    overrides:
+      columns.mode === "qty" && !next.values.includes(columns.values[place] ?? 0)
+        ? withoutPriceAt(overrides, columns.values[place] ?? 0)
+        : overrides,
   };
 };
 
