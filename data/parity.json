@@ -2233,6 +2233,7 @@
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/despatch-corrections.spec.ts",
         "apps/e2e/tests/order-desk.spec.ts",
+        "apps/e2e/tests/quote-price-rules.spec.ts",
         "apps/e2e/tests/document-emails.spec.ts"
       ],
       "notes": "Issuing gives each line with no tax code the delivery address's, its province's or the customer's code first, and refuses, naming the customer, while neither has one; an exempt customer has a zero-rated code (docs/departures.md, \"Invoices need a tax code\"). The printed invoice leaves a blank gap above a line marked `spaceBefore`: a new invoice marks its first charge after goods, and staff move, add or remove gaps with Edit while it is pending (updatePendingInvoice; docs/departures.md, \"Gaps between invoice lines\"). It also refuses an invoice held for a price dispute, or billing an order that is, and one without the PO its customer requires unless a reason is given (docs/departures.md, \"Price disputes hold the invoice\" and \"An invoice without a required PO needs a reason\"). A customer can be set to need the signed BOL: its shipment invoices can't be issued until the BOL has a proof of delivery (docs/departures.md, \"An invoice can wait for the signed BOL\"). Issuing never emails an invoice: staff email each from its page, with the shipment's signed BOL in the same PDF where the customer requires it (docs/departures.md, \"Staff email invoices, acknowledgements, POs and pickup notices\"). An invoice for goods going to the United States prints their origin, who made them and the weight per pallet; each line prints how it sat on its pallets."
@@ -2885,6 +2886,7 @@
         "apps/e2e/tests/quote-email.spec.ts",
         "apps/e2e/tests/quote-requests.spec.ts",
         "apps/e2e/tests/quote-decisions.spec.ts",
+        "apps/e2e/tests/quote-price-rules.spec.ts",
         "apps/e2e/tests/quote-change-type.spec.ts"
       ],
       "gaps": [
