@@ -116,18 +116,22 @@ const slotted: QuoteTypeId = "slotted";
  * Holds the quoting settings and every item's versions until the caller's transaction ends, for
  * a test that changes all items at once: a row of another test file's it had to wait for, while
  * that file waited for one of these, would be a deadlock. It holds nothing while it waits, so
- * take it before anything else in the transaction, and make records before the transaction.
+ * take it before anything else in the transaction, and make records before the transaction. It
+ * waits in line for the versions, half a second at a time: with other files busy there may be no
+ * moment when nobody is writing one, and those who come after it wait their turn.
  */
 const holdItems = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   yield* Effect.gen(function* () {
+    yield* sql`SET LOCAL lock_timeout = '500ms'`;
+    yield* sql`LOCK TABLE spec_versions IN EXCLUSIVE MODE`;
     yield* sql`SELECT id FROM quoting_settings WHERE id = 1 FOR UPDATE NOWAIT`;
-    yield* sql`LOCK TABLE spec_versions IN EXCLUSIVE MODE NOWAIT`;
+    yield* sql`SET LOCAL lock_timeout TO DEFAULT`;
   }).pipe(
     sql.withTransaction,
     // Postgres does the waiting: the tests' own clock stands still.
     Effect.tapError(() => sql`SELECT pg_sleep(0.01)`),
-    Effect.retry({ times: 1000 }),
+    Effect.retry({ times: 200 }),
   );
 });
 

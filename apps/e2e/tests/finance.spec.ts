@@ -276,6 +276,7 @@ test("makes the calendar, closes a period and opens it again", async ({ page, re
 
   // Period end, with an invoice still to issue: the list of what to finish says so.
   const customerCode = testCode();
+  // An invoice needs a tax code to be issued.
   const tax = await newTaxCode(request, 0);
   await rpc(request, "createCustomer", {
     code: customerCode,

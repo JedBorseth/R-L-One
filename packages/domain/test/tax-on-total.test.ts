@@ -41,6 +41,15 @@ describe("taxOnTotal", () => {
     expect(total(taxes)).toBe(55_856 + 4685 + 72_734);
   });
 
+  it("leaves no more on one line than rounding every line of each tax could", () => {
+    // Four codes of GST and PST. PST on 450.64 is 31.54, and code by code 31.56: both cents come
+    // off the largest line, 2.08 cents under its own 12%.
+    const goods = [24_209, 2608, 5596, 12_651];
+    const taxes = taxOnTotal(goods.map((g, i) => both(g, { taxCode: `GP${i}` })));
+    expect(taxes).toEqual([2903, 313, 672, 1519]);
+    expect(total(taxes)).toBe(2253 + 3154);
+  });
+
   it("leaves a settled tax alone and never goes past the most a line can take", () => {
     expect(taxOnTotal([line(1030, { fixedTax: 52 }), line(1030), line(1030)])).toEqual([
       52, 51, 52,
