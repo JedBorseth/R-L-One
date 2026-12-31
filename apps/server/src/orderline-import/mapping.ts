@@ -11,7 +11,7 @@ export const text = (value: string | number | null | undefined): string =>
 /**
  * A note as it was typed. OrderlineBOX kept notes as lines of 30 letters, cut wherever the 30th
  * fell, through words and numbers ("INSTRUCTIO" / "NS"), and its reads give each as a line. One
- * padded out to 30 with spaces was a line of its own. `20270213014201_join_cut_notes.sql` did the
+ * padded out to 30 with spaces was a line of its own. `20270213050113_join_cut_notes.sql` did the
  * same to notes imported before this.
  */
 export const noteText = (value: string | null | undefined): string => {
