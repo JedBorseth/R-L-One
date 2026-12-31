@@ -1312,6 +1312,18 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   /** The multi-part quote it is a part of; null on its own. */
   set: Schema.NullOr(QuoteSet),
   events: Schema.Array(QuoteEvent),
+  /**
+   * The item version it rebuilds ("Rebuild from quote", `startItemRebuild`): the quote is
+   * applied to that item (`applyItemRebuild`), not converted to a new one. `notes` say what the
+   * item could not tell the quote. Null for any other quote.
+   */
+  rebuild: Schema.NullOr(
+    Schema.Struct({
+      specNo: ItemNo,
+      versionNo: PositiveInt,
+      notes: Schema.Array(Schema.String),
+    }),
+  ),
   /** The quote this one requotes, and every version of the family (this one included). */
   requoteOf: Schema.NullOr(Schema.String),
   versions: Schema.Array(QuoteVersion),
