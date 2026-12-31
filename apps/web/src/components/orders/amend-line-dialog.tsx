@@ -19,7 +19,7 @@ import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { MadeStockChoice } from "@/components/orders/cancel-line-dialog";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
-import { MoveReasonFields, NO_ANSWER } from "@/components/orders/new-date";
+import { MoveReasonFields, NO_ANSWER, WhyNotSaved } from "@/components/orders/new-date";
 import { OtherLines, repricedText } from "@/components/orders/other-lines";
 import { PastDueWarning } from "@/components/orders/po-warnings";
 import { useCancelPurchases, usePurchaseLineChanges } from "@/components/orders/purchase-lines";
@@ -254,17 +254,27 @@ function AmendForm({
       : null;
   const otherLines = quantityChanged && canPrice ? (current?.otherLines ?? []) : [];
   const repriceOthers = othersAnswer ?? priceOption === "reprice";
-  const canSave =
-    quantityValid &&
-    dueValid &&
-    (!later || move.reason !== null) &&
-    priceValid &&
-    !belowShipped &&
-    !pending &&
-    purchases.valid &&
-    (madeQty === 0 || madeStock !== null) &&
-    (!quantityChanged || previewCurrent) &&
-    (belowMinimum === null || acceptMinimum);
+  /** Why it can't be saved yet, said beside the greyed Save; null when it can. */
+  const missing = !quantityValid
+    ? "Enter the quantity as a whole number."
+    : belowShipped
+      ? "The quantity can't be less than what has shipped."
+      : !dueValid
+        ? "Pick the due date."
+        : later && move.reason === null
+          ? "The date is later: pick “Why it moves” to save."
+          : !priceValid
+            ? "Enter the price."
+            : !purchases.valid
+              ? "Check the quantities on the purchase order lines."
+              : madeQty !== 0 && madeStock === null
+                ? "Say where the boxes already made go."
+                : belowMinimum !== null && !acceptMinimum
+                  ? "The line is below the minimum order value: tick to accept it."
+                  : quantityChanged && !previewCurrent
+                    ? "Working out the new quantity…"
+                    : null;
+  const canSave = missing === null && !pending;
 
   const save = async () => {
     setPending(true);
@@ -517,6 +527,7 @@ function AmendForm({
         />
       </div>
 
+      <WhyNotSaved missing={missing} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
           Cancel

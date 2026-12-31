@@ -61,6 +61,7 @@ import {
 } from "@/components/freight/despatch-freight";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { ShippingWithoutPoWarning } from "@/components/orders/po-warnings";
+import { ShippingLeavesJobsOpen } from "@/components/production/job-left-open";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -94,6 +95,7 @@ import {
   despatchInvoicePreviewAtom,
   despatchKey,
 } from "@/rpc/despatch";
+import { productionKey } from "@/rpc/production";
 import { stockKey } from "@/rpc/stock";
 import { tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
@@ -430,7 +432,7 @@ export function CreateDespatchBody({
           ...(value.despatchNo !== undefined ? { despatchNo: value.despatchNo } : {}),
         },
         // Planning views (trips, the delivery board) show what is still to ship.
-        reactivityKeys: [despatchKey, stockKey, tripsKey],
+        reactivityKeys: [despatchKey, stockKey, tripsKey, productionKey],
       });
       setBusy(false);
       if (Exit.isSuccess(exit)) {
@@ -482,6 +484,27 @@ export function CreateDespatchBody({
   useEffect(() => {
     if (goneCount > 0) void form.validate("change");
   }, [goneCount, form]);
+
+  /** The lines these quantities ship the last of, by order; goods the supplier sends aside. */
+  const shippedInFullBy = (quantities: ReadonlyArray<number | undefined>) => {
+    const shipping = new Map<number, { row: ReadyRow; quantity: number; closes: boolean }>();
+    for (const [i, row] of rows.entries()) {
+      if (gone.has(row.id) || dropShips[i]) continue;
+      const id = row.line.salesOrderLineId;
+      const sum = shipping.get(id) ?? { row, quantity: 0, closes: false };
+      shipping.set(id, {
+        row,
+        quantity: sum.quantity + (quantities[i] ?? 0),
+        closes: sum.closes || (closeShort[row.id] === true && shipsShort(row, quantities[i])),
+      });
+    }
+    const byOrder = new Map<number, ReadonlyArray<number>>();
+    for (const [id, { row, quantity, closes }] of shipping) {
+      if (!closes && quantity < row.line.quantity - row.line.despatchedQty) continue;
+      byOrder.set(row.line.orderNo, [...(byOrder.get(row.line.orderNo) ?? []), id]);
+    }
+    return byOrder;
+  };
 
   /** What stops these lines shipping as entered, checked before the server is asked. */
   const problemWith = (value: FormValues): string | null => {
@@ -961,6 +984,14 @@ export function CreateDespatchBody({
             .filter((r) => !gone.has(r.id) && !r.customerPo.trim() && !customerPos[r.id]?.trim())
             .map((r) => r.orderRef)}
         />
+
+        <form.Subscribe selector={(s) => s.values.quantities}>
+          {(quantities) =>
+            [...shippedInFullBy(quantities)].map(([orderNo, lineIds]) => (
+              <ShippingLeavesJobsOpen key={orderNo} orderNo={orderNo} lineIds={lineIds} />
+            ))
+          }
+        </form.Subscribe>
 
         <div className="grid gap-5 sm:grid-cols-3">
           <form.AppField name="despatchDate">

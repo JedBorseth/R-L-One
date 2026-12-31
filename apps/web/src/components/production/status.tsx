@@ -47,8 +47,22 @@ export function WorksOrderStatusBadge({ status }: { readonly status: WorksOrderS
  */
 export function ShippedBadge() {
   return (
-    <span title="Its order has shipped in full. Open the job and complete it, so it leaves Production.">
+    <span title="Its order has shipped in full. Open the job to cancel it, or to complete it, so it leaves Production.">
       <StatusBadge tone="info">Order shipped</StatusBadge>
+    </span>
+  );
+}
+
+/** The same on a planning card, where there is room for a tag only. */
+export function OrderShippedTag({ shipped }: { readonly shipped: boolean | undefined }) {
+  if (!shipped) return null;
+  return (
+    <span
+      data-whole=""
+      title="Its order has shipped in full. Open the job to cancel it, or to complete it."
+      className="bg-info-soft text-info-ink shrink-0 rounded px-1 text-[10px] font-semibold"
+    >
+      Shipped
     </span>
   );
 }

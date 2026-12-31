@@ -3,6 +3,7 @@ title: Print a BOL
 summary: Print or reprint the bill of lading for a shipment, or several in one run, with both addresses, the pallets and signature boxes.
 screens: ["/despatches/$despatchNo/print", "/despatches/print"]
 roles: [purchasing, manager, admin, sales, accounts, readonly]
+words: [bol, bill of lading, packing slip]
 ---
 
 # Print a BOL

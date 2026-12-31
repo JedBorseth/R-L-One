@@ -391,6 +391,17 @@ export const JOB_SAMPLE_NOTES = `coalesce((
 export const LINE_OUTSTANDING = `
   (CASE WHEN l.status = 'open' THEN greatest(l.quantity - l.despatched_qty, 0) ELSE 0 END)`;
 
+/**
+ * Whether the order line job `w` is for has shipped in full: its own line, or for a job split
+ * off another or a kit component's, that job's line.
+ */
+export const ORDER_SHIPPED = `
+  EXISTS (SELECT 1 FROM sales_order_lines l
+          WHERE l.id = coalesce(w.sales_order_line_id,
+                                (SELECT parent.sales_order_line_id FROM works_orders parent
+                                 WHERE parent.wo_no = coalesce(w.kit_wo_no, w.split_from_wo_no)))
+            AND l.status <> 'cancelled' AND ${LINE_OUTSTANDING} <= 0)`;
+
 /** Select list for `works_orders w` with `WORKS_ORDER_JOINS`. */
 export const WORKS_ORDER_COLUMNS = `
   w.wo_no AS "woNo", l.id AS "salesOrderLineId", l.order_no AS "orderNo",
@@ -517,7 +528,7 @@ export const BOARD_JOB_COLUMNS = `
     AS description,
   ${PREVIOUS_OPERATION_COLUMNS}, ${JOB_STEP_JSON} AS step, ${JOB_SAMPLE_JSON} AS sample,
   ${JOB_HOLD_JSON} AS hold, ${JOB_CAD_READY_JSON} AS "cadReady", ${JOB_RUSH} AS rush,
-  ${JOB_REDO} AS redo, ${SHEET_COLUMNS}, item_flag_ids(s.id) AS "flagIds"`;
+  ${JOB_REDO} AS redo, ${ORDER_SHIPPED} AS "orderShipped", ${SHEET_COLUMNS}, item_flag_ids(s.id) AS "flagIds"`;
 
 export const PALLET_COLUMNS = `
   pl.id AS "palletId", pp.part_no AS "partNo",

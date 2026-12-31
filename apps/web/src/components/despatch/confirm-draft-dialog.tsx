@@ -27,6 +27,7 @@ import { useAccess } from "@/lib/access";
 import { date, qty, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { confirmDraftDespatchAtom, despatchKey } from "@/rpc/despatch";
+import { productionKey } from "@/rpc/production";
 import { stockKey } from "@/rpc/stock";
 import { tripsKey } from "@/rpc/trips";
 import { BilledAheadShort } from "./billed-ahead-short";
@@ -206,7 +207,7 @@ export function ConfirmDraftBody({
             }
           : {}),
       },
-      reactivityKeys: [despatchKey, stockKey, tripsKey],
+      reactivityKeys: [despatchKey, stockKey, tripsKey, productionKey],
     });
     setBusy(false);
     if (Exit.isSuccess(exit)) {

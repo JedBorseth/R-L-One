@@ -13,6 +13,7 @@ import { Route as StaffRouteImport } from './routes/_staff'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as RpcRouteImport } from './routes/rpc'
 import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as SignedInRouteImport } from './routes/signed-in'
 import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known/$'
 import { Route as StaffIndexRouteImport } from './routes/_staff/index'
 import { Route as StaffSplatRouteImport } from './routes/_staff/$'
@@ -233,6 +234,11 @@ const RpcRoute = RpcRouteImport.update({
 const SignInRoute = SignInRouteImport.update({
   id: '/sign-in',
   path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignedInRoute = SignedInRouteImport.update({
+  id: '/signed-in',
+  path: '/signed-in',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DotwellKnownSplatRoute = DotwellKnownSplatRouteImport.update({
@@ -1310,6 +1316,7 @@ export interface FileRoutesByFullPath {
   '/mcp': typeof McpRoute
   '/rpc': typeof RpcRoute
   '/sign-in': typeof SignInRoute
+  '/signed-in': typeof SignedInRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/$': typeof StaffSplatRoute
   '/board-decisions': typeof StaffBoardDecisionsRoute
@@ -1516,6 +1523,7 @@ export interface FileRoutesByTo {
   '/mcp': typeof McpRoute
   '/rpc': typeof RpcRoute
   '/sign-in': typeof SignInRoute
+  '/signed-in': typeof SignedInRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/$': typeof StaffSplatRoute
   '/board-decisions': typeof StaffBoardDecisionsRoute
@@ -1725,6 +1733,7 @@ export interface FileRoutesById {
   '/mcp': typeof McpRoute
   '/rpc': typeof RpcRoute
   '/sign-in': typeof SignInRoute
+  '/signed-in': typeof SignedInRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/_staff/$': typeof StaffSplatRoute
   '/_staff/board-decisions': typeof StaffBoardDecisionsRoute
@@ -1935,6 +1944,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/rpc'
     | '/sign-in'
+    | '/signed-in'
     | '/.well-known/$'
     | '/$'
     | '/board-decisions'
@@ -2141,6 +2151,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/rpc'
     | '/sign-in'
+    | '/signed-in'
     | '/.well-known/$'
     | '/$'
     | '/board-decisions'
@@ -2349,6 +2360,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/rpc'
     | '/sign-in'
+    | '/signed-in'
     | '/.well-known/$'
     | '/_staff/$'
     | '/_staff/board-decisions'
@@ -2558,6 +2570,7 @@ export interface RootRouteChildren {
   McpRoute: typeof McpRoute
   RpcRoute: typeof RpcRoute
   SignInRoute: typeof SignInRoute
+  SignedInRoute: typeof SignedInRoute
   DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
   ApiLiveRoute: typeof ApiLiveRoute
   FilesSplatRoute: typeof FilesSplatRoute
@@ -2601,6 +2614,13 @@ declare module '@tanstack/react-router' {
       path: '/sign-in'
       fullPath: '/sign-in'
       preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/signed-in': {
+      id: '/signed-in'
+      path: '/signed-in'
+      fullPath: '/signed-in'
+      preLoaderRoute: typeof SignedInRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/.well-known/$': {
@@ -4425,6 +4445,7 @@ const rootRouteChildren: RootRouteChildren = {
   McpRoute: McpRoute,
   RpcRoute: RpcRoute,
   SignInRoute: SignInRoute,
+  SignedInRoute: SignedInRoute,
   DotwellKnownSplatRoute: DotwellKnownSplatRoute,
   ApiLiveRoute: ApiLiveRoute,
   FilesSplatRoute: FilesSplatRoute,

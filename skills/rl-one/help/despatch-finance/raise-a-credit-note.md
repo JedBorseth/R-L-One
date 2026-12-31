@@ -3,6 +3,7 @@ title: Raise a credit note
 summary: Credit some or all of an issued or posted invoice, by quantity, by percentage, as a price credit or tax only, never more than was invoiced.
 screens: ["/invoices/$invoiceNo", "/invoices"]
 roles: [accounts, manager, admin]
+words: [credit note, credit an invoice, refund]
 ---
 
 # Raise a credit note

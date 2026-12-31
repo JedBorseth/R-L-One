@@ -3,6 +3,7 @@ title: Follow orders to delivery
 summary: Star the orders you care about, see each one go from the customer's PO to delivery on your dashboard, hear when it is made and shipped, and narrow the order, production and shipping lists to one rep's customers.
 screens: []
 roles: [sales, estimating, production, shopfloor, purchasing, accounts, manager, admin, readonly]
+words: [where is my order, order status, track an order]
 ---
 
 # Follow orders to delivery

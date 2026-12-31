@@ -3,6 +3,7 @@ title: Sales orders
 summary: The order book: every customer order, what it is worth, what is left to ship, where production has got to, a rep's own orders and what is due this week, and which acknowledgements still need sending.
 screens: ["/orders"]
 roles: [sales, estimating, production, shopfloor, purchasing, accounts, manager, admin, readonly]
+words: [find an order, order list]
 ---
 
 # Sales orders

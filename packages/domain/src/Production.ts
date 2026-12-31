@@ -1049,6 +1049,8 @@ export class OrderLineJob extends Schema.Class<OrderLineJob>("OrderLineJob")({
    * null otherwise.
    */
   boardAfterLineDue: Schema.NullOr(IsoDate),
+  /** The order line has shipped in full, whatever became of the job. */
+  orderShipped: Schema.optionalKey(Schema.Boolean),
 }) {}
 
 export const OrderJobSheetInput = Schema.Struct({ orderNo: PositiveInt, woNo: PositiveInt });
@@ -1074,6 +1076,8 @@ const PreviousOperationFields = {
   rush: Schema.optionalKey(Schema.Boolean),
   /** The job makes goods again: raised from a return, or linked to a complaint as its redo. */
   redo: Schema.optionalKey(Schema.Boolean),
+  /** The order line the job is for has shipped in full, so there may be nothing left to make. */
+  orderShipped: Schema.optionalKey(Schema.Boolean),
 };
 
 /**

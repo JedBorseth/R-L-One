@@ -9,6 +9,7 @@ import type {
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PrinterIcon } from "lucide-react";
 import { LinePrice } from "@/components/app/line-price";
+import { RecordNotFound } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerReturnList } from "@/components/despatch/customer-returns";
@@ -18,7 +19,7 @@ import { ChangedSinceExportNote } from "@/components/invoices/changed-since-expo
 import { DepositsNotIssued } from "@/components/invoices/deposit-not-issued";
 import { EmailInvoiceButton, InvoiceEmails } from "@/components/invoices/email-invoice";
 import { IncomeAccount } from "@/components/invoices/income-account";
-import { InvoiceActions } from "@/components/invoices/invoice-actions";
+import { InvoiceActions, WhoCorrectsInvoice } from "@/components/invoices/invoice-actions";
 import { HandOffButton } from "@/components/invoices/invoice-batch";
 import { InvoiceChecks } from "@/components/invoices/invoice-checks";
 import { InvoiceDeliveryWarning } from "@/components/invoices/invoice-delivery-warning";
@@ -247,15 +248,18 @@ const MONEY = new Set(["Price", "Goods", "Tax", "Total"]);
 const withoutMoney = <T,>(columns: ReadonlyArray<Column<T>>) =>
   columns.filter((c) => typeof c.header !== "string" || !MONEY.has(c.header));
 
+/** For a number that is nobody's: what it is and where to look. */
+const missing = (no: string | number) => ({
+  kind: "Invoice",
+  id: String(no),
+  back: { to: "/invoices", label: "All invoices" } as const,
+});
+
 function InvoicePage() {
   const { invoiceNo } = Route.useParams();
   const no = Number(invoiceNo);
   if (!Number.isInteger(no) || no <= 0) {
-    return (
-      <Page title="Invoice">
-        <ErrorMessage message={`"${invoiceNo}" is not an invoice number.`} />
-      </Page>
-    );
+    return <RecordNotFound {...missing(invoiceNo)} />;
   }
   return <InvoiceDetailView invoiceNo={no} />;
 }
@@ -268,6 +272,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
   return (
     <QueryView
       atom={atom}
+      notFound={missing(invoiceNo)}
       loading={
         <DetailPageSkeleton
           title={
@@ -325,6 +330,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
           <InvoiceTaxWarning invoice={inv} />
           <InvoiceTermsNote invoice={inv} />
           <DepositsNotIssued rows={[inv]} />
+          <WhoCorrectsInvoice invoice={inv} />
           <InvoiceDeliveryWarning invoice={inv} />
           <RecordTabs
             kind="invoice"

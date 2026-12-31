@@ -4,7 +4,7 @@ import { useCallback, useContext } from "react";
 import { resetAnalytics } from "@/lib/analytics";
 import { clearCommentDrafts } from "@/lib/comment-drafts";
 import { forgetDriverPage } from "@/lib/driver-page";
-import { clearCachedSessionUser } from "@/lib/session-cache";
+import { signingOut } from "@/lib/session-cache";
 
 /**
  * Signs the user out and opens the sign-in page, which returns to `redirect` afterwards.
@@ -15,7 +15,7 @@ export function useSignOut(redirect?: string) {
   const registry = useContext(RegistryContext);
   return useCallback(async () => {
     const { authClient } = await import("@/lib/auth-client");
-    clearCachedSessionUser();
+    signingOut();
     clearCommentDrafts();
     registry.reset();
     await forgetDriverPage();

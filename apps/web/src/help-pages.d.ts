@@ -5,6 +5,8 @@ declare module "virtual:help/index" {
     readonly title: string;
     readonly summary: string;
     readonly screens: ReadonlyArray<string>;
+    readonly words: ReadonlyArray<string>;
+    readonly headings: ReadonlyArray<string>;
   }>;
   export default pages;
 }

@@ -12,12 +12,14 @@ import {
   Undo2Icon,
 } from "lucide-react";
 import { useState } from "react";
+import { RecordNotFound } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { ComplaintsSection, RaiseComplaintButton } from "@/components/complaints/complaints";
 import { type Column, DataTable } from "@/components/data-table";
 import { deliveryMethodText } from "@/components/delivery/delivery-terms";
 import { OrderInstructionsText } from "@/components/delivery/order-instructions";
 import { palletBreakdown, palletCount } from "@/components/despatch/bol-copy";
+import { BolJobsLeftOpen } from "@/components/despatch/bol-jobs-left-open";
 import { CancelDespatchDialog } from "@/components/despatch/cancel-despatch-dialog";
 import { CorrectDespatchDialog } from "@/components/despatch/correct-despatch-dialog";
 import { CustomerReturnList, RecordReturnDialog } from "@/components/despatch/customer-returns";
@@ -158,15 +160,18 @@ function DirectFromSupplier({ lines }: { readonly lines: ReadonlyArray<DespatchL
   );
 }
 
+/** For a number that is nobody's: what it is and where to look. */
+const missing = (no: string | number) => ({
+  kind: "BOL",
+  id: String(no),
+  back: { to: "/despatches", label: "All BOLs" } as const,
+});
+
 function DespatchNotePage() {
   const { despatchNo } = Route.useParams();
   const no = Number(despatchNo);
   if (!Number.isInteger(no) || no <= 0) {
-    return (
-      <Page title="BOL">
-        <ErrorMessage message={`"${despatchNo}" is not a BOL number.`} />
-      </Page>
-    );
+    return <RecordNotFound {...missing(despatchNo)} />;
   }
   return <DespatchDetailView despatchNo={no} />;
 }
@@ -191,6 +196,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
   return (
     <QueryView
       atom={atom}
+      notFound={missing(despatchNo)}
       loading={
         <DetailPageSkeleton
           title={
@@ -301,6 +307,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
             {mayCancel && (
               <CancelDespatchDialog despatch={d} open={cancelling} onOpenChange={setCancelling} />
             )}
+            <BolJobsLeftOpen despatch={d} />
             <DeliveryProblemPanel despatch={d} />
             <ReadyForPickup despatch={d} />
             {d.status === "confirmed" && <DirectFromSupplier lines={d.lines} />}

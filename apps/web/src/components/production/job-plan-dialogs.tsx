@@ -241,7 +241,8 @@ export function CancelJobDialog({
   open,
   onOpenChange,
 }: {
-  readonly job: WorksOrder;
+  readonly job: Pick<WorksOrder, "woNo" | "customerName" | "partNo"> &
+    (Pick<WorksOrder, "heldBoardQty"> | { readonly boardHeld: boolean });
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
@@ -298,9 +299,10 @@ export function CancelJobDialog({
         <p className="text-sm">
           The job comes off production and the planning board, and can't be reopened. Nothing has
           been booked, issued or received on it.
-          {job.heldBoardQty > 0 && (
-            <> The board held for it ({formatInteger(job.heldBoardQty)}) goes back to free stock.</>
-          )}
+          {"boardHeld" in job
+            ? job.boardHeld && " The board held for it goes back to free stock."
+            : job.heldBoardQty > 0 &&
+              ` The board held for it (${formatInteger(job.heldBoardQty)}) goes back to free stock.`}
         </p>
         {onOrder && (
           <div

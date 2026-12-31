@@ -2364,7 +2364,10 @@ export class WorksOrderRepo extends Context.Service<
             if (check.boardMissing) problems.push("its board has not been issued");
             if (check.nothingBooked) problems.push("nothing has been booked on it");
           }
-          const reason = input.reason?.trim() ?? "";
+          // Goods of an order that shipped in full came from somewhere else: that is the reason.
+          const shippedInFull =
+            line !== undefined && line.status !== "cancelled" && line.outstanding <= 0;
+          const reason = input.reason?.trim() || (shippedInFull ? "Its order shipped in full" : "");
           if (problems.length > 0 && reason === "") {
             return yield* new ValidationFailed({
               message: `job ${woNo} cannot be completed yet: ${problems.join(" and ")}. Give a reason to complete it anyway`,

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { LogOutIcon } from "lucide-react";
+import { CircleHelpIcon, LogOutIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { showHelp } from "@/components/help/help-store";
 import { Button } from "@/components/ui/button";
 import { CompactView } from "@/lib/compact-view";
 import type { SessionUser } from "@/server/session";
@@ -42,6 +43,17 @@ export function OutsideShell({
           <span className="text-muted-foreground hidden max-w-48 truncate text-sm sm:inline">
             {user.name || user.email}
           </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground"
+            onClick={() =>
+              showHelp({ at: "page", path: "sales/design-requests.md#if-you-are-the-designer" })
+            }
+          >
+            <CircleHelpIcon />
+            <span className="max-sm:sr-only">Help</span>
+          </Button>
           <NotificationBell />
           <NotificationSettingsDialog />
           <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={onSignOut}>
