@@ -767,7 +767,7 @@ const longNote =
     6,
   );
 
-/** Far more than fits: long notes, twelve steps, and a check that names their machine. */
+/** Far more than fits: long notes and twelve steps. */
 export const dieCutLong = new JobSheet({
   ...dieCutMailer,
   woNo: 990132,
@@ -776,6 +776,4 @@ export const dieCutLong = new JobSheet({
   operations: Array.from({ length: 12 }, (_, i) =>
     op(10 * (i + 1), "ZZPRESS", "ZZ test press", "", 1000),
   ),
-  dieCutStep: false,
-  dieCutUnknown: ["ZZPRESS"],
 });

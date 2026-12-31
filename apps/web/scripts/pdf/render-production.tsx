@@ -98,7 +98,12 @@ const fixtures: ReadonlyArray<{
   {
     name: "docket-long-not-known",
     expected: 1,
-    make: () => dockets([docketInput(fx.dieCutLong)]),
+    make: () =>
+      dockets([
+        docketInput(
+          new JobSheet({ ...fx.dieCutLong, dieCutStep: false, dieCutUnknown: ["ZZPRESS"] }),
+        ),
+      ]),
   },
   {
     name: "docket-laminated-die-cut",
