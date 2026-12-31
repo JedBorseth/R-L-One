@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessToday } from "./dates.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { newJob, rpc, testCode } from "./print-helpers.ts";
 
 /**
  * Each role's dashboard (docs/auth.md, "Dashboards"): the queues and panels that member of
@@ -101,6 +101,41 @@ test("production open on the plan's arrears, late jobs, load and low stock", asy
   } finally {
     await page.context().close();
   }
+});
+
+test("the count of jobs with no route opens on their list, though the plan above loads later", async ({
+  page,
+  request,
+}) => {
+  const { woNo } = await newJob(request);
+  const { operations } = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(
+    request,
+    "getWorksOrder",
+    { woNo },
+  );
+  await rpc(request, "deleteJobOperation", { operationId: operations[0]!.id });
+  // Holds the machines' plan, which the board above the list is made of, until the list shows.
+  let release = () => {};
+  const listed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
+    if (route.request().postData()?.includes('"machineSchedule"')) await listed;
+    await route.continue();
+  });
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await page.goto("/?dashboard=production");
+  await queues(page)
+    .getByRole("link", { name: /^Jobs with no route: / })
+    .click();
+  const list = page.locator("#no-route");
+  await expect(list).toBeInViewport({ timeout: 30_000 });
+  const before = await page.evaluate(() => document.documentElement.scrollHeight);
+  release();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollHeight), { timeout: 30_000 })
+    .toBeGreaterThan(before);
+  await expect(list).toBeInViewport();
 });
 
 test("purchasing sees the goods due in today and what to order", async ({ browser }) => {

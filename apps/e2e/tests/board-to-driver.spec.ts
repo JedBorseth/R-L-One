@@ -59,7 +59,8 @@ test("ships a delivery tagged blind on a blind BOL, with its morning window for 
     await rpc(request, "setDeliveryCardTags", {
       salesOrderLineId: line.salesOrderLineId,
       callOffSeq: null,
-      tagIds: [blind.tagId, early.tagId],
+      add: [blind.tagId, early.tagId],
+      remove: [],
     });
 
     await page.goto(`/trips?date=${date}`);
