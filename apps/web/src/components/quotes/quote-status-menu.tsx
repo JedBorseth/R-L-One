@@ -85,13 +85,19 @@ export const quoteStatusChoices = (
   const open = quote.status === "draft" || quote.status === "sent";
 
   if (mayConvert(access, quote)) {
-    const order = access.can("orders.edit");
-    add(
-      "convert",
-      convertLabel(access),
-      order ? "Makes the item and the order" : "Makes the item, to approve and then order",
-      held ?? noCustomer,
-    );
+    // One that rebuilds an item may keep the item's prices, which nobody has to approve.
+    if (quote.rebuild !== null) {
+      add("convert", `Apply to item ${quote.rebuild.specNo}…`, "Shows old against new first");
+    } else {
+      add(
+        "convert",
+        convertLabel(access),
+        access.can("orders.edit")
+          ? "Makes the item and the order"
+          : "Makes the item, to approve and then order",
+        held ?? noCustomer,
+      );
+    }
   }
   if (open) {
     if (

@@ -66,6 +66,7 @@ import { QueueHandlers } from "./queues/handlers.ts";
 import { QuickBooksHandlers } from "./quickbooks/handlers.ts";
 import { QuoteRequestHandlers } from "./quote-requests/handlers.ts";
 import { QuoteHandlers } from "./quoting/handlers.ts";
+import { ItemRebuildHandlers } from "./quoting/item-rebuild-handlers.ts";
 import { RecordTabsHandlers } from "./record-tabs/handlers.ts";
 import { ReferenceHandlers } from "./reference/handlers.ts";
 import { OrderReportHandlers } from "./reports/handlers.ts";
@@ -154,6 +155,7 @@ const SeedHandlers = Layer.mergeAll(
   InvoiceHandlers,
   CompanyHandlers,
   QuoteHandlers,
+  ItemRebuildHandlers,
   QuoteRequestHandlers,
   DesignRequestHandlers,
   DeliveryBoardHandlers,

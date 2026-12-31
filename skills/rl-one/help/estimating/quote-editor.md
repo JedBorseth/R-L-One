@@ -40,6 +40,7 @@ Buttons, each only when it applies and your role allows it:
 | **Save** (⌘S / Ctrl+S) | Saves. Reads "Saved" when nothing has changed. **Discard** drops unsaved changes. |
 | **Send 4 prices** | Records the send ([Send a quote](send-a-quote.md)). It counts the quantities ticked to send. Drafts only. |
 | **Convert to order** | Makes the item, and optionally the order ([Convert](convert-a-quote.md)). |
+| **Apply to item …** | In place of Convert to order, on a quote that rebuilds an old item ([Rebuild](rebuild-an-item.md)). |
 | The status (**Draft ▾**, **Approved ▾**, **Sent ▾**…) | Every change the quote can take: convert, approve, sent, won, lost, or undo one ([Change a quote's status](change-a-quotes-status.md)). |
 | **Requote** | New version of a sent, won or lost quote ([Requote](requote.md)). |
 | **Print** | The [customer's copy](quote-customers-copy.md). Needs `prices.view`. |
