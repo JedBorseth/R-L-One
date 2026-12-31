@@ -152,7 +152,8 @@ test("refuses a number a box can't have, and leaves the prices as they were", as
   await margin.click();
   await margin.press("ControlOrMeta+a");
   await margin.pressSequentially("1000");
-  await margin.press("Tab");
+  // Not with Tab: that enters the price, which then shows without its dollar sign.
+  await margin.blur();
   await expect(page.getByRole("alert").filter({ hasText: "from 0 to 95%" })).toBeVisible();
   await expect(price).toHaveValue(priced);
   await expect(margin).toHaveValue("1000");
