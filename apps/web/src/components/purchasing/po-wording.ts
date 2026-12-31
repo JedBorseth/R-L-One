@@ -168,6 +168,39 @@ export const priceBasisText = (line: PurchaseOrderLine) =>
       ? "/ ton"
       : (UNIT_WORDS[line.unitCode]?.per ?? `/ ${line.unitCode || "unit"}`);
 
+/**
+ * A line nobody has priced: it is kept at 0. Not one whose price is hidden (null) from staff who
+ * can't see costs.
+ */
+export const isUnpriced = (line: PurchaseOrderLine) =>
+  line.status !== "cancelled" && line.price === 0;
+
+/**
+ * A line's price as the supplier reads it, "$61.255 / MSF". A line with no price says so: at
+ * "$0.00" the supplier may take it as the price agreed.
+ */
+export const linePriceText = (line: PurchaseOrderLine, currency: string) =>
+  isUnpriced(line)
+    ? "Price to be confirmed"
+    : `${formatUnitPrice(line.price, currency)} ${priceBasisText(line)}`;
+
+/** The order's total; an order with nothing priced yet has none to print. */
+export const totalText = (order: PurchaseOrder) =>
+  !order.totalValue && linesToPrint(order).some(isUnpriced)
+    ? "To be confirmed"
+    : formatAmount(order.totalValue, order.currencyCode);
+
+/** Under the total: the lines it leaves out because they have no price; null when it has them all. */
+export const unpricedText = (order: PurchaseOrder): string | null => {
+  const nos = linesToPrint(order)
+    .filter(isUnpriced)
+    .map((l) => l.lineNo);
+  if (nos.length === 0) return null;
+  return nos.length === 1
+    ? `The total excludes line ${nos[0]}, whose price is to be confirmed.`
+    : `The total excludes lines ${nos.join(", ")}, whose prices are to be confirmed.`;
+};
+
 /** A board sheet line's MSF ordered, else null. */
 export const lineMsf = (line: PurchaseOrderLine) =>
   line.priceBasis === "per_msf" && line.sheetFt2 !== null

@@ -1,3 +1,4 @@
+import { PurchaseOrder, PurchaseOrderLine } from "@rl-one/domain";
 import { extractText, getDocumentProxy } from "unpdf";
 import { beforeAll, describe, expect, it } from "vitest";
 import { purchaseOrdersPdfFile } from "@/components/purchasing/pdf/po-pdf-file";
@@ -110,6 +111,42 @@ it(
     // Units in words, never the code.
     expect(ours).toMatch(/\d pcs /);
     expect(ours).not.toMatch(/\bEAC?\b/);
+  },
+  SLOW,
+);
+
+it(
+  "never prints a line nobody priced at $0.00, and says the total leaves it out",
+  async () => {
+    const [input] = poFixtures().find((f) => f.name === "08-sundry-16-lines")!.inputs;
+    const print = async (unpriced: ReadonlyArray<number>) => {
+      const lines = input!.order.lines.map((l) =>
+        unpriced.includes(l.lineNo) ? new PurchaseOrderLine({ ...l, price: 0, value: 0 }) : l,
+      );
+      const all = lines.every((l) => l.price === 0);
+      const order = new PurchaseOrder({
+        ...input!.order,
+        lines,
+        charges: all ? [] : input!.order.charges,
+        totalValue: all ? 0 : input!.order.totalValue,
+      });
+      const file = await purchaseOrdersPdfFile([{ ...input!, order }]);
+      const pdf = await getDocumentProxy(new Uint8Array(await file!.blob.arrayBuffer()));
+      const { text } = await extractText(pdf, { mergePages: true });
+      return text.replace(/\s+/g, " ");
+    };
+
+    const some = await print([2, 5]);
+    expect(some.match(/Price to be confirmed/g)).toHaveLength(2);
+    expect(some).toContain(
+      "The total excludes lines 2, 5, whose prices are to be confirmed. Prices are before tax.",
+    );
+    expect(some).not.toMatch(/\$0\.00/);
+
+    // With nothing priced there is no total to give.
+    const none = await print(input!.order.lines.map((l) => l.lineNo));
+    expect(none).toContain("Total (CAD) To be confirmed");
+    expect(none).not.toMatch(/\$0\.00/);
   },
   SLOW,
 );

@@ -16,8 +16,9 @@ The PO's page → **Email supplier**, **Print** and **Mark as sent**, or a row o
 [**POs not sent**](to-order.md#pos-not-sent), which lists every PO not yet printed or sent.
 Emailing and marking sent need `purchasing.edit`.
 
-A line with no price prints as $0.00, which a supplier may take as the price. The PO's page, its
-print page and **Mark as sent** name those lines first. Set the price, unless it is free.
+A line with no price prints **Price to be confirmed**, never $0.00, and a note under the total says
+which lines it leaves out. The PO's page, its print page and **Mark as sent** name those lines
+first. Set the price; if the supplier isn't charging for the line, say so in the PO's **Notes**.
 
 ## Email it to the supplier
 

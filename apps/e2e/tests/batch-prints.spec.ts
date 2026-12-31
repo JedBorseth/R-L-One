@@ -20,7 +20,11 @@ test("prints the POs ticked on the purchase order list, in one run", async ({ pa
     const { poNo } = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
       type: "sundry",
       supplierCode,
-      lines: [{ description: "ZZ tape", quantity, price: 3 }],
+      lines: [
+        { description: "ZZ tape", quantity, price: 3 },
+        // Nobody has priced the last order's second line.
+        ...(quantity === 7 ? [{ description: "ZZ straps", quantity, price: 0 }] : []),
+      ],
     });
     poNos.push(poNo);
   }
@@ -37,7 +41,14 @@ test("prints the POs ticked on the purchase order list, in one run", async ({ pa
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("2 orders to print", {
     timeout: 30_000,
   });
+  // A line with no price is named before it goes, and never prints as $0.00.
+  await expect(
+    page.getByRole("alert").filter({ hasText: `PO ${third}: line 2 has no price` }),
+  ).toBeVisible();
   const run = await downloadPdf(page);
+  expect(run.text).toContain("Price to be confirmed");
+  expect(run.text).toContain("The total excludes line 2,");
+  expect(run.text).not.toContain("$0.00");
   expect(run.pages).toHaveLength(2);
   expect(run.text).toContain(`Please quote PO ${first} on`);
   expect(run.text).toContain(`Please quote PO ${third} on`);
