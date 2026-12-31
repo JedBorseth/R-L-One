@@ -172,6 +172,12 @@ test("times setup, run and downtime on a tablet and books them", async ({ page, 
   await expect(stop.getByRole("alert")).toContainText("more than the 1,000 planned");
   await good.fill("100");
   await expect(stop.getByRole("radio", { name: "Part done" })).toBeChecked();
+  // Scrap uses up what is left too: 590 good and 10 scrapped is the whole of it.
+  await good.fill("590");
+  await stop.getByRole("textbox", { name: "Scrap" }).fill("10");
+  await expect(stop.getByRole("radio", { name: /^Done/ })).toBeChecked();
+  await good.fill("100");
+  await expect(stop.getByRole("radio", { name: "Part done" })).toBeChecked();
   await stop.getByRole("button", { name: "All 600 left" }).click();
   await expect(good).toHaveValue("600");
   await expect(stop.getByRole("radio", { name: /^Done/ })).toBeChecked();

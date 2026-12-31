@@ -28,6 +28,14 @@ back to its list. Check the number; it may have been typed wrong in the link.
 "This page hit a problem and couldn't be shown." Try again, or go back to the dashboard. If it
 keeps happening, tell an admin which page and what you clicked.
 
+## RL One was updated while this page was open
+
+RL One gets a new version now and then. A page left open across one reloads itself once when it
+needs something new, at the same address. If you have typed something that may not be saved, it
+doesn't: a message at the bottom right says "RL One was updated while this page was open". Save what
+you are doing, then press **Reload** on the message. "That part of RL One didn't load" means the
+connection dropped, or the part is still missing after a reload: try again in a minute.
+
 ## A list or panel that failed to load
 
 A list that couldn't load shows a message with **Try again**. Usually the network dropped for a

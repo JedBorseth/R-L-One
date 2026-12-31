@@ -242,6 +242,53 @@ test("starts a trip by hand from a waiting despatch, with the truck's usual driv
   await rpc(request, "setTruckActive", { code: truckCode, active: false });
 });
 
+test("the BOLs on the print buttons are the BOLs that print, without a cancelled one", async ({
+  page,
+  request,
+}) => {
+  // A load that came back waits on every day after, so later than any day another test plans.
+  const date = testDate().replace(/^\d{4}/, "2096");
+  const truckCode = testCode().slice(0, 8);
+  await rpc(request, "saveTruck", {
+    code: truckCode,
+    name: `ZZ Truck ${truckCode}`,
+    floorSpots: 10,
+    maxWeightLb: 5000,
+  });
+  const stops = [
+    await delivery(request, date, { lat: 49.1, lng: -122.3 }),
+    await delivery(request, date, { lat: 49.2, lng: -122.4 }),
+    await delivery(request, date, { lat: 49.3, lng: -122.5 }),
+  ];
+  const [back] = stops;
+  const { tripNo } = await rpc<{ tripNo: number }>(request, "createTrip", {
+    tripDate: date,
+    truckCode,
+    despatchNos: stops.map((s) => s.despatchNo),
+  });
+  await page.goto(`/trips?date=${date}`);
+  const day = page.getByRole("group", { name: "Print the day" });
+  const trip = page.getByRole("article").filter({ hasText: `ZZ Truck ${truckCode}` });
+  await expect(day.getByRole("link", { name: "Print 3 BOLs" })).toBeVisible();
+
+  // The first comes back undelivered, and the office cancels it: it stays on the trip as history.
+  await rpc(request, "recordNotDelivered", {
+    tripNo,
+    despatchNo: back!.despatchNo,
+    reason: "ZZ customer closed",
+    location: null,
+    capturedAt: `${date}T20:00:00.000Z`,
+    idempotencyKey: `${testCode()}-back`,
+  });
+  await rpc(request, "cancelDespatch", { despatchNo: back!.despatchNo, reason: "ZZ test" });
+  await page.reload();
+  await expect(trip).toContainText(String(back!.despatchNo));
+  await expect(trip.getByRole("link", { name: "Print 2 BOLs" })).toBeVisible();
+  await day.getByRole("link", { name: "Print 2 BOLs" }).click();
+  await expect(page).toHaveTitle(/^2 BOLs /);
+  await rpc(request, "setTruckActive", { code: truckCode, active: false });
+});
+
 test("keeps every press of a stop's arrow, and never undoes a colleague's change", async ({
   page,
   request,
