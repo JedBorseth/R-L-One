@@ -979,6 +979,8 @@ export interface SeedProduct {
   readonly style: StyleKey;
   /** Inside dimensions in inches (depth 0 for pads). */
   readonly size: readonly [number, number, number];
+  /** A partition's cells along its length and across its width. */
+  readonly cells?: readonly [number, number];
   /** Days after the window starts before the item is first ordered (new products). */
   readonly introDay?: number;
   /** Not ordered: a quote that is pending, unapproved or lost. */
@@ -1093,7 +1095,12 @@ export const customers: ReadonlyArray<SeedCustomer> = [
       { name: "Apple bushel carton", style: "FOL_C", size: [19.5, 12.5, 11] },
       { name: "Peach 2-layer tray", style: "TRAY_B", size: [19.5, 12, 4.5] },
       { name: "Bin divider pad", style: "PAD_C", size: [46, 38, 0] },
-      { name: "Apple cell partition 80 ct", style: "PART_C", size: [18.5, 11.75, 10.5] },
+      {
+        name: "Apple cell partition 80 ct",
+        style: "PART_C",
+        size: [18.5, 11.75, 10.5],
+        cells: [5, 4],
+      },
     ],
   },
   {
@@ -1297,7 +1304,7 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     products: [
       { name: "6 x 750 mL bottle shipper", style: "RSC_C", size: [10, 7, 12.5] },
       { name: "Cider 4-pack carrier", style: "CRASH_B", size: [5.5, 5.5, 6] },
-      { name: "Bottle cell partition 6 ct", style: "PART_C", size: [9.5, 6.5, 12] },
+      { name: "Bottle cell partition 6 ct", style: "PART_C", size: [9.5, 6.5, 12], cells: [3, 2] },
     ],
   },
   {
@@ -1415,7 +1422,7 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     products: [
       { name: "Mug 4-pack carton", style: "RSC_BC", size: [9, 9, 5] },
       { name: "Vase shipper", style: "RSC_BC", size: [10, 10, 16] },
-      { name: "Mug cell partition", style: "PART_C", size: [9, 9, 5] },
+      { name: "Mug cell partition", style: "PART_C", size: [9, 9, 5], cells: [2, 2] },
     ],
   },
   {
@@ -1531,7 +1538,7 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     products: [
       { name: "Gift box assortment", style: "MAIL_E", size: [10, 10, 4] },
       { name: "Ornament shipper", style: "RSC_B", size: [16, 12, 10] },
-      { name: "Ornament cell partition", style: "PART_C", size: [16, 12, 3] },
+      { name: "Ornament cell partition", style: "PART_C", size: [16, 12, 3], cells: [4, 3] },
     ],
   },
   {

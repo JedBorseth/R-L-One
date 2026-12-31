@@ -918,6 +918,7 @@
         "apps/e2e/tests/spec-editor.spec.ts",
         "apps/e2e/tests/spec-editor-parity.spec.ts",
         "apps/e2e/tests/job-sheets.spec.ts",
+        "apps/e2e/tests/old-item-gaps.spec.ts",
         "apps/e2e/tests/styles-costing.spec.ts",
         "apps/e2e/tests/production-batch.spec.ts",
         "apps/e2e/tests/order-acknowledgement.spec.ts",
@@ -1093,6 +1094,7 @@
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
         "apps/e2e/tests/job-sheets.spec.ts",
+        "apps/e2e/tests/old-item-gaps.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/production-plan.spec.ts",
         "apps/e2e/tests/job-sheet-msf.spec.ts",

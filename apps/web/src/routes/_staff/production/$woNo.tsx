@@ -81,6 +81,7 @@ import {
   PalletsTable,
   ReceiptsTable,
 } from "@/components/production/job-detail-tables";
+import { JobGapsNote } from "@/components/production/job-gaps-note";
 import { HoldJobDialog, JobHoldNotice } from "@/components/production/job-hold";
 import { JobInksPanel } from "@/components/production/job-inks";
 import {
@@ -810,6 +811,9 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
     <>
       <JobFacts job={job} />
 
+      {outstanding && canCall("getJobSheet") && (
+        <JobGapsNote woNo={job.woNo} hasSteps={job.operations.length > 0} />
+      )}
       {job.specNo !== null && job.versionNo !== null && (
         <MissingSteps
           specNo={job.specNo}

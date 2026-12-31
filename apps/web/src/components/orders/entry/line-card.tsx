@@ -16,6 +16,7 @@ import * as Atom from "effect/reactivity/Atom";
 import { ChevronDownIcon, Trash2Icon, TriangleAlertIcon, Undo2Icon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
+import { CountedInput } from "@/components/counted-input";
 import { CallOffRows, callOffTotal } from "@/components/orders/call-off-rows";
 import { LineShipToSelect } from "@/components/orders/delivery-address-select";
 import { ItemOrderingNote } from "@/components/orders/item-ordering-note";
@@ -23,6 +24,7 @@ import { MinimumWarning } from "@/components/orders/minimum-warning";
 import { orderTypeLabel } from "@/components/orders/order-status";
 import { PriceInput } from "@/components/price-input";
 import { increasePctText } from "@/components/quotes/requote-dialog";
+import { ItemGapsNote } from "@/components/specs/item-gaps-note";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -454,6 +456,7 @@ export function LineCard({
             {itemNumber(item.specNo, item.versionNo)}.
           </p>
         )}
+        {makesJob(line) && <ItemGapsNote gaps={item.gaps} specNo={item.specNo} newTab />}
         {shown && <ItemHistoryNote history={shown.itemHistory} />}
         {showMore && shown && (
           <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
@@ -949,7 +952,7 @@ function LineOptions({
           id={`${id}-description`}
           className="max-w-xl min-w-64 flex-1"
         >
-          <Input
+          <CountedInput
             id={`${id}-description`}
             value={line.description}
             maxLength={200}

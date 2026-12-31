@@ -13,6 +13,7 @@ import { PROMISED_AHEAD } from "../production/boardPromises.ts";
 import { HELD_QTY, USED_QTY } from "../production/kitRows.ts";
 import {
   INNER_SLEEVE_SHEETS,
+  PARTITION_WITHOUT_PIECES,
   PIECES_PER_BOX,
   SECOND_COMPONENT_SHEETS,
 } from "../production/pieces.ts";
@@ -44,11 +45,12 @@ const samePile = (alias: string) =>
 
 /**
  * Sheets of the first component: pieces over the number up and the press sheets on each order
- * sheet, plus a laminated box's sleeves.
+ * sheet, plus a laminated box's sleeves. Null for a partition with no pieces on file: nothing says.
  */
-const FIRST_SHEETS = `(ceil(w.quantity * ${PIECES_PER_BOX}
+const FIRST_SHEETS = `((CASE WHEN NOT ${PARTITION_WITHOUT_PIECES} THEN
+    ceil(w.quantity * ${PIECES_PER_BOX}
     / (greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1)
-       * ${PRESS_PER_ORDER_SHEET}))
+       * ${PRESS_PER_ORDER_SHEET})) END)
   + ${INNER_SLEEVE_SHEETS})`;
 
 /**

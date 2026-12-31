@@ -6038,6 +6038,30 @@ quantity up. Decided 2026-12-30 (owner delegated the choice): a band's quantity 
 band its price is for, because an order one piece short is billed by the supplier at the dearer
 band. [quoting.md](quoting.md), "Breaks by MSF"; `withMsfBands`, `settings.msfBands`.
 
+## An item with no blank or no pieces says so
+
+**The old system** prints and orders from whatever an item holds. A partition kept there as a name
+and one cell's size, with a count of cells for its number out, printed a small square and asked for
+far too few sheets; a box with no blank printed 0.0625 × 0.0625.
+
+**RL One** makes no figure up from what is missing. `ITEM_GAPS` (`apps/server/src/specs/itemGaps.ts`,
+domain `ItemGap`) lists what an item made here has no record of: its pieces (a partition with no piece
+list), its blank, its board, its route. The order line, the item, the job, Board decisions and Board
+to order say so, and the job sheet prints "This partition has no pieces on file" or "No blank on file"
+where its drawing would be. A partition's sheets are not known until its pieces are on file: 0 are
+counted as needed, and the job stays on Board to order until board is ordered for it. The order is
+still taken: the item can be completed while the job waits. Kits, bought-in items and hand work are
+asked for nothing they don't use.
+
+The pieces are typed on the item page (`partitionEntryDesign`), all cut from one sheet, and save what
+a won partition quote saves; pieces cut from sheets of their own are requoted. An approved item with
+no route can be given its first one in place.
+
+The job sheet also shows a number out as across × along only when that is known to fit the sheet. An
+old item often holds "1 × 30" for 30 on a sheet however they lie: the one split that fits is used, and
+with none or several it says "30 from a sheet" and draws no layout (`sheetSplit`). A box with one
+flap score is drawn half slotted, open at the top (`slottedGeometry`).
+
 ## A die cut quote says its number out, finished size and sheet size
 
 **rl-erp** worked out how many blanks fit the largest custom sheet, or the stock sheet, and priced

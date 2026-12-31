@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { CountedInput } from "@/components/counted-input";
 import { LineShipToSelect } from "@/components/orders/delivery-address-select";
 import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
@@ -169,7 +170,7 @@ function DetailsForm({
       </div>
       <div className="grid gap-2">
         <Label htmlFor={`${id}-description`}>Description on documents</Label>
-        <Input
+        <CountedInput
           id={`${id}-description`}
           value={description}
           maxLength={200}

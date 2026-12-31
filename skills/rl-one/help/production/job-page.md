@@ -33,6 +33,9 @@ Production → **Production**, then press a job. Or type the job number in the s
   - **Reprint needed — earlier copy void** (red): the job changed after its sheet was
     printed (its item, quantity, due date or the order line's instructions); it says what. Press **Print job sheet** and take the old copy off the
     floor. It goes once the sheet is printed again.
+  - **The item has no …** (amber): its pieces, blank, board or route aren't on file, so the job
+    sheet can't show them. See
+    [Complete an item with something missing](../estimating/complete-an-old-item.md).
   - **Quoted, but not on the route** (amber): a step from the quote had no machine, so planning
     can't see it. **Add to the route** puts it on the job and its item, until the job starts. See
     [Steps not on the route](../estimating/item-page.md#steps-not-on-the-route).

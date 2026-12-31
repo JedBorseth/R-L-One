@@ -6,6 +6,35 @@ const UNROUTED = "Not on the route (no RL One machine):";
 /** The same steps with their times, in the item's internal notes. */
 const UNROUTED_TIMES = "Steps with no RL One machine:";
 
+/** The job note for a job counted into bands before it is packed. */
+export const COUNT_AND_BAND = "Count and band";
+
+/** What starts a job note about work the route can't show, in somebody's own words. */
+const WORK_NOTES = ["Outside work:", "Bought-in parts:", "Extras:"] as const;
+
+/**
+ * Somebody's own words for a cost without the money in them: "64 trays at 500/h, $156/h" is
+ * "64 trays at 500/h" on the floor. Our rates and costs never print on shop paper.
+ */
+export const withoutMoney = (text: string): string =>
+  text
+    .replace(
+      /[\s,;:·@(-]*(?:\bat\s+)?(?:US|CA|C)?\$\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:US|CA)D?\b)?(?:\s?(?:\/|per\s|an\s|a\s|each\b)\s?[a-z]*\.?)?\)?/gi,
+      "",
+    )
+    .replace(/\s{2,}/g, " ")
+    .trim();
+
+/**
+ * Job notes as the floor reads them, on the job sheet and the tablet: an outside work, bought-in
+ * or extras line loses any money typed in it. Other lines are left as somebody wrote them.
+ */
+export const shopFloorNotes = (notes: string): string =>
+  notes
+    .split("\n")
+    .map((line) => (WORK_NOTES.some((start) => line.startsWith(start)) ? withoutMoney(line) : line))
+    .join("\n");
+
 const lines = (notes: string) => notes.split("\n");
 const isNote = (line: string) => line.trimStart().startsWith(UNROUTED);
 

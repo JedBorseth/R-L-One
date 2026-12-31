@@ -111,7 +111,9 @@ order. Stock sheets promised to another job are not free to this one.
   scores are set. The sleeve's line is proposed even when the outer is on stock board.
 - A job already partly covered is proposed again only once it is short by more than the
   supplier's shipping tolerance.
-- A line with a problem (no supplier, no sheet size) can't be ticked; the problem is shown.
+- A line with a problem (no supplier, no sheet size) can't be ticked; the problem is shown. A
+  partition with no pieces on file is one: its sheets can't be worked out, so **Up** shows "—" until
+  the item has them ([Complete an item](../estimating/complete-an-old-item.md)).
 - A job cut from a [roll](roll-stock.md) is listed like any other, to buy sheets of its grade. Once
   a roll is planned for it or issued to it, on the job, it leaves the list.
 - **Jobs with no board on the item** are listed apart: set the board on the item, or order it

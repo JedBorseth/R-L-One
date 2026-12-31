@@ -6,6 +6,7 @@ import {
   rateExtraWords,
   readRateExtras,
 } from "./rate-extras.ts";
+import { COUNT_AND_BAND } from "./route-notes.ts";
 import type {
   BaseInputs,
   CalcColumn,
@@ -250,10 +251,12 @@ export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): Q
     if (extras.length === 0 && ticked.length === 0) return draft;
     return {
       ...draft,
+      ...(ticked.includes(BAND_EXTRA)
+        ? { floorNotes: [...(draft.floorNotes ?? []), COUNT_AND_BAND] }
+        : {}),
       ...(ticked.includes(HAND_HOLES_EXTRA) ? { handHoles: "full_cut" as const } : {}),
       jobNotes: [
         ...draft.jobNotes,
-        ...(ticked.includes(BAND_EXTRA) ? ["Count and band"] : []),
         ...(extras.length > 0
           ? ["Outside work and bought-in parts priced:", ...extras.map(noteOf)]
           : []),

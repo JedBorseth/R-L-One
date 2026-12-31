@@ -15,13 +15,14 @@ import {
   sheetFt2Of,
 } from "@rl-one/domain";
 import { isHandWork } from "@rl-one/domain/literals";
-import { floorNotes, parseStockGrade } from "@rl-one/domain/quoting";
+import { floorNotes, parseStockGrade, shopFloorNotes } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
+import { ITEM_GAPS } from "../specs/itemGaps.ts";
 import { HELD_PALLETS, HELD_QTY, PURCHASE_LINES } from "./kitRows.ts";
 import { isSundryLine } from "./outworkSql.ts";
 import { PIECES_PER_BOX, PIECES2_PER_BOX, secondSheetOf } from "./pieces.ts";
@@ -48,6 +49,9 @@ const msfOf = (sheets: number, sheetFt2: number) =>
  * addresses, spec design, board and the board it needs, the board ordered for it, and the
  * route with planned dates. Read-only; `markJobSheetPrinted` records the print.
  */
+
+/** Solid board, quoted by its thickness ("40pt Chipboard"): it has no flute. */
+const isChipboard = (grade: string) => /\bchip(?:\s?board)?\b|\b\d+\s?pt\b/i.test(grade);
 
 const decodeJobSheet = Schema.decodeUnknownEffect(JobSheet);
 
@@ -292,6 +296,7 @@ export class JobSheetRepo extends Context.Service<
                  w.job_notes AS "jobNotes", w.special_requirements AS "specialRequirements",
                  ${sql.literal(JOB_SAMPLE_JSON)} AS sample,
                  ${sql.literal(JOB_SAMPLE_NOTES)} AS "sampleNotes",
+                 ${sql.literal(ITEM_GAPS)} AS gaps,
                  v.id AS "versionId", l.id AS "salesOrderLineId"
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
@@ -490,7 +495,11 @@ export class JobSheetRepo extends Context.Service<
         const numberUp = Math.max(1, facts.numberOutDeckle * facts.numberOutChop);
         // Blanks a box takes: its style's first component quantity (2 for a two-piece box).
         const piecesPerBox = Math.max(1, facts.piecesPerBox);
-        const sheetsRequired = Math.ceil((facts.quantity * piecesPerBox) / numberUp);
+        // A partition with no pieces on file: how many sheets it takes is not known.
+        const piecesUnknown = (header.gaps as ReadonlyArray<string>).includes("pieces");
+        const sheetsRequired = piecesUnknown
+          ? 0
+          : Math.ceil((facts.quantity * piecesPerBox) / numberUp);
         const board = boards[0];
         // The sheet ordered for the job (carried from the quote), else the stock board's,
         // else the blank times the number out plus trim.
@@ -517,6 +526,7 @@ export class JobSheetRepo extends Context.Service<
           trimLength16ths: facts.orderTrimLength16ths,
         };
         const orderSheet =
+          !piecesUnknown &&
           board?.source === "mill" &&
           deckle > 0 &&
           chop > 0 &&
@@ -602,20 +612,21 @@ export class JobSheetRepo extends Context.Service<
 
         // On a decided stock sheet: its size, the blanks it takes and the sheets chosen. The
         // blanks lie across and down it as the layout drawing shows, unless they are turned.
-        const decidedFit = stockDecision
-          ? (partitionsOnSheet(
-              facts.partition,
-              stockDecision.deckle16ths / 16,
-              stockDecision.chop16ths / 16,
-            ) ??
-            blanksOnSheet(
-              facts.blankWidth16ths,
-              facts.blankLength16ths,
-              stockDecision.deckle16ths,
-              stockDecision.chop16ths,
-              facts.dieCut,
-            ))
-          : null;
+        const decidedFit =
+          stockDecision && !piecesUnknown
+            ? (partitionsOnSheet(
+                facts.partition,
+                stockDecision.deckle16ths / 16,
+                stockDecision.chop16ths / 16,
+              ) ??
+              blanksOnSheet(
+                facts.blankWidth16ths,
+                facts.blankLength16ths,
+                stockDecision.deckle16ths,
+                stockDecision.chop16ths,
+                facts.dieCut,
+              ))
+            : null;
         // A partition on decided stock sheets is cut from them: its first (or only) sheet.
         const partition =
           facts.partition && stockDecision
@@ -642,15 +653,17 @@ export class JobSheetRepo extends Context.Service<
         // The board's flute, not the style's: a style names a group of flutes ("D" is any double
         // wall), and the floor would take it for the board.
         const runsOn = stockDecision ?? board;
-        const fluteCode =
+        const named =
           (runsOn && (runsOn.fluteCode ?? parseStockGrade(runsOn.grade)?.flute)) ??
           header.fluteCode;
+        // Chipboard has no flute, whatever the style's is.
+        const fluteCode = (runsOn && isChipboard(runsOn.grade)) || named === "NA" ? null : named;
 
         const { versionId: _v, salesOrderLineId: _l, ...fields } = header;
         return yield* decodeJobSheet({
           ...fields,
           fluteCode,
-          jobNotes: floorNotes(String(header.jobNotes), operationFacts),
+          jobNotes: floorNotes(shopFloorNotes(String(header.jobNotes)), operationFacts),
           ...(decidedFit && !decidedFit.turned && decidedFit.up > 0
             ? { numberOutDeckle: decidedFit.across, numberOutChop: decidedFit.down }
             : {}),
@@ -697,7 +710,7 @@ export class JobSheetRepo extends Context.Service<
                   supplierName: board.supplierName,
                   sheetDeckle16ths: deckle,
                   sheetChop16ths: chop,
-                  numberUp,
+                  numberUp: piecesUnknown ? 1 : numberUp,
                   sheetsRequired,
                   ...(orderSheet ? { orderSheet } : {}),
                   sheetFt2: Math.round(sheetFt2 * 1000) / 1000,

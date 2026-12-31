@@ -398,6 +398,8 @@ export type ShipToTax = typeof ShipToTax.Type;
 export const ProposedDueDateInput = Schema.Struct({
   from: IsoDate,
   days: Schema.optionalKey(LeadDays),
+  /** A lead time given to a customer, in the days the plant works; in place of `days`. */
+  workingDays: Schema.optionalKey(LeadDays),
 });
 export type ProposedDueDateInput = typeof ProposedDueDateInput.Type;
 

@@ -169,6 +169,11 @@ price choice to make. It shows:
   what other orders are due to sell from stock.
 - Only approved and live items can be ordered. "This customer has no approved or live item"
   means an item must be approved first ([Approve an item](../estimating/approve-an-item.md)).
+- An amber note on a line says its item has no pieces, blank, board or route on file, so its job
+  can't show it. You can still enter the order; **Complete the item** opens it
+  ([Complete an item with something missing](../estimating/complete-an-old-item.md)).
+- **Description on documents** holds 200 characters. It counts them as you get near, and says so
+  when it is full.
 - A line shows its item's minimum order, lead time and how often it is ordered, when the
   [item](../estimating/item-page.md) has them. Under the minimum order it warns, and takes the line.
 - A line below its minimum order value needs **Take the line below the minimum** ticked.
