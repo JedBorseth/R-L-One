@@ -23,6 +23,7 @@ import { OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
 import { dateTime, formatDate, formatMoneyIn, formatNumber, formatRate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { invoiceAtom } from "@/rpc/invoices";

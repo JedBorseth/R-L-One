@@ -62,7 +62,8 @@ export function ItemBox({
   readonly focus: number;
   readonly invalid: boolean;
   readonly onPick: (item: OrderItem) => void;
-  readonly onWait: (item: PendingItem) => void;
+  /** Where a line can wait for approval; without it, an item opens on its page, to ask there. */
+  readonly onWait?: ((item: PendingItem) => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -111,11 +112,14 @@ export function ItemBox({
               setOpen(false);
               onPick(item);
             }}
-            onWait={(item) => {
-              setOpen(false);
-              setSearch("");
-              onWait(item);
-            }}
+            onWait={
+              onWait &&
+              ((item) => {
+                setOpen(false);
+                setSearch("");
+                onWait(item);
+              })
+            }
           />
         </PopoverContent>
       </Command>
@@ -187,7 +191,7 @@ function ItemList({
   readonly taken: ReadonlySet<string>;
   readonly search: string;
   readonly onPick: (item: OrderItem) => void;
-  readonly onWait: (item: PendingItem) => void;
+  readonly onWait: ((item: PendingItem) => void) | undefined;
 }) {
   const settled = useSettled(search.trim());
   const result = useAtomValue(
@@ -280,7 +284,7 @@ function ItemList({
               value={`unapproved ${spec.specNo}`}
               // In a tab of its own: the order being typed here isn't saved yet.
               onSelect={() =>
-                canApprove
+                canApprove || onWait === undefined
                   ? window.open(`/specs/${encodeURIComponent(spec.specNo)}`, "_blank")
                   : onWait({
                       specNo: spec.specNo,
@@ -303,9 +307,9 @@ function ItemList({
                 <span className="truncate">{spec.description || "No description"}</span>
               </span>
               <span className="text-muted-foreground flex shrink-0 items-center gap-1 text-xs">
-                {canApprove ? (
+                {canApprove || onWait === undefined ? (
                   <>
-                    Open to approve
+                    {canApprove ? "Open to approve" : "Open to ask for approval"}
                     <ExternalLinkIcon className="size-3.5" aria-hidden />
                   </>
                 ) : (

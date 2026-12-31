@@ -7,8 +7,7 @@ import type {
   PriceCurrency,
 } from "@rl-one/domain";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { PrinterIcon, SendIcon } from "lucide-react";
-import { useState } from "react";
+import { PrinterIcon } from "lucide-react";
 import { LinePrice } from "@/components/app/line-price";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
@@ -35,7 +34,7 @@ import { InvoiceTaxReasons } from "@/components/invoices/invoice-tax-reasons";
 import { InvoiceTaxWarning } from "@/components/invoices/invoice-tax-warning";
 import { InvoiceTermsNote } from "@/components/invoices/invoice-terms-note";
 import { sendText } from "@/components/invoices/mark-sent";
-import { SignedBolNote, waitsForSignedBol } from "@/components/invoices/signed-bol";
+import { SignedBolNote } from "@/components/invoices/signed-bol";
 import { CustomerLink, DespatchLink, InvoiceLink, ItemLink, OrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";

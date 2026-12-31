@@ -136,9 +136,7 @@ export function SpecStatusActions({
           Approve
         </Button>
       )}
-      {waitsForOther && (
-        <AskStaff kind="approveItem" recordKey={spec.specNo} says="Approving it" />
-      )}
+      {waitsForOther && <AskStaff kind="approveItem" recordKey={spec.specNo} says="Approving it" />}
       {canRaise && (
         <Button size="sm" variant="outline" onClick={() => setOpen("version")}>
           <GitBranchPlusIcon />
