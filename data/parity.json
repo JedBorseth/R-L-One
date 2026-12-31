@@ -2115,7 +2115,7 @@
         "apps/e2e/tests/despatch-drafts.spec.ts",
         "apps/e2e/tests/delivery-board.spec.ts"
       ],
-      "notes": "\"Save as draft\" in the Create BOL dialog saves a draft note (D1 on) with the despatch's lines, quantities, pallets and header, checked as a despatch is except for stock, moving no stock and raising no invoice; its page prints the one-page draft note for picking. A line (or call-off instalment) is on one open draft at a time, and a draft is cancelled with a reason (docs/departures.md, docs/despatch-drafts.md). The draft note prints each line's Job # too, so pickers can find the job's pallets. Printing it records when and by whom, and the delivery board's Print BOL makes and prints a card's draft (Trello card 80)."
+      "notes": "\"Save as draft\" in the Create BOL dialog saves a draft note (D1 on) with the despatch's lines, quantities, pallets and header, checked as a despatch is except for stock, moving no stock and raising no invoice; its page prints the one-page draft note for picking. A line (or call-off instalment) is on one open draft at a time, and a draft is cancelled with a reason (docs/departures.md, docs/despatch-drafts.md). The draft note prints each line's Job #, and the pallets to pick it from with their locations. Printing it records when and by whom, and the delivery board's Print BOL makes and prints a card's draft (Trello card 80)."
     },
     "PCKt028": {
       "area": "despatch",
@@ -2154,7 +2154,7 @@
       "e2e": [
         "apps/e2e/tests/despatch-drafts.spec.ts"
       ],
-      "notes": "Balance list (/despatch/balance-list): one customer's open order lines due by a date, for one delivery address or all, stock or not; the lines ticked, with their despatch quantities, print on one page with the quantity required, what goes and the balance owed. Print-only, as in the old system."
+      "notes": "Balance list (/despatch/balance-list): one customer's open order lines due by a date, for one delivery address or all, stock or not, each starting at what is in stock for it; the lines ticked, with their despatch quantities, print on one page with the quantity required, what goes and the balance owed. Print-only, as in the old system."
     },
     "PCKt021": {
       "area": "finance",
@@ -4099,7 +4099,7 @@
         "apps/e2e/tests/stocktake.spec.ts"
       ],
       "gaps": [],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). Counts are entered by scanning or typing a part or pallet number on a phone or tablet, several counters at once; a supervisor posts every variance in one step (the old system updates per row). Posting sets each line's stock to its count from the stock there now, and lines whose stock moved since the list was frozen must be confirmed as counted after the movement first. Approval of shared-stock adjustments (K6) and adjustment reasons (K4) are still open, so posting needs no approval and records the stocktake as the reason. The count list, its printed sheets and CSV export, show each finished item's customer reference, as the old system's entry rows do; the counting screen shows it when a part number is entered."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). Counts are entered by scanning or typing a part or pallet number on a phone or tablet, several counters at once; a supervisor posts every variance in one step (the old system updates per row). Posting sets each line's stock to its count from the stock there now, and lines whose stock moved since the list was frozen must be confirmed as counted after the movement first. A pallet counted by its number is the pallet posting changes, and a second count of it asks whether to replace or add. Approval of shared-stock adjustments (K6) and adjustment reasons (K4) are still open, so posting needs no approval and records the stocktake as the reason. The count list, its printed sheets and CSV export, show each finished item's customer reference, as the old system's entry rows do; the counting screen shows it when a part number is entered."
     },
     "PCKs028": {
       "area": "stock",

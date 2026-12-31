@@ -23,10 +23,10 @@ import { DetailPageSkeleton, QueryView } from "@/components/query-view";
 import { ReportFigure } from "@/components/report/stock-report";
 import { StatusBadge } from "@/components/status-badge";
 import { FormAlert } from "@/components/stock/form-alert";
+import { ImportCountsDialog } from "@/components/stock/import-counts-dialog";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import {
   CountsTable,
-  parseCountRows,
   parseStocktakeId,
   StocktakeNotFound,
   scopeLabels,
@@ -57,7 +57,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
 import { downloadCsv, toCsv } from "@/lib/csv";
@@ -65,7 +64,6 @@ import { dateTime, label, money, price, qty, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   cancelStocktakeAtom,
-  importCountsAtom,
   postStocktakeAtom,
   stocktakeAndStockKeys,
   stocktakeAtom,
@@ -525,7 +523,7 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
         open={dialog === "cancel"}
         onClose={() => setDialog(null)}
       />
-      <ImportDialog
+      <ImportCountsDialog
         stocktake={stocktake}
         open={dialog === "import"}
         onClose={() => setDialog(null)}
@@ -708,119 +706,5 @@ function CancelDialog({
         return exit;
       }}
     />
-  );
-}
-
-function ImportDialog({
-  stocktake,
-  open,
-  onClose,
-}: {
-  readonly stocktake: StocktakeDetail;
-  readonly open: boolean;
-  readonly onClose: () => void;
-}) {
-  const importCounts = useAtomSet(importCountsAtom, { mode: "promiseExit" });
-  const [input, setInput] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [rejected, setRejected] = useState<ReadonlyArray<string>>([]);
-  const [importing, setImporting] = useState(false);
-  const rows = parseCountRows(input);
-
-  const submit = async () => {
-    // Counts add up, so the same rows must never go in twice.
-    if (importing) return;
-    setError(null);
-    setRejected([]);
-    setImporting(true);
-    const exit = await importCounts({
-      payload: { stocktakeId: stocktake.id, rows },
-      reactivityKeys: [stocktakeKey],
-    });
-    setImporting(false);
-    if (Exit.isFailure(exit)) {
-      setError(mutationErrorMessage(exit.cause));
-      return;
-    }
-    toast.success(`${qty(exit.value.recorded)} counts imported`);
-    if (exit.value.rejected.length === 0) {
-      setInput("");
-      onClose();
-    } else {
-      // The others are counted: only these are left to correct and import again.
-      setInput(
-        exit.value.rejected
-          .flatMap((r) => rows[r.row - 1] ?? [])
-          .map((r) => [r.code, r.quantity, ...(r.locationCode ? [r.locationCode] : [])].join(","))
-          .join("\n"),
-      );
-      setRejected(exit.value.rejected.map((r) => `Row ${r.row} (${r.code}): ${r.message}`));
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-[560px]" dirty={input.trim() !== ""}>
-        <DialogHeader>
-          <DialogTitle>Import counts</DialogTitle>
-          <DialogDescription>
-            Paste counts from a scanner file or spreadsheet, one per row: part or pallet number,
-            quantity, and optionally the location. Each row adds to its line's count.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-1.5">
-          <Label htmlFor="import-counts">Counts</Label>
-          <Textarea
-            id="import-counts"
-            rows={8}
-            className="font-mono text-sm"
-            placeholder={"ZZ-PART-1,120\nP1234,40,WHSE"}
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-          />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-muted-foreground text-xs">{qty(rows.length)} rows read.</p>
-            <Label className="text-sm font-normal">
-              <span className="text-muted-foreground">Or load a file:</span>
-              <input
-                type="file"
-                accept=".csv,.txt,.tsv,text/csv,text/plain"
-                aria-label="Count file"
-                className="file:border-input file:bg-background max-w-56 text-sm file:mr-2 file:rounded-md file:border file:px-2 file:py-1"
-                onChange={async (event) => {
-                  const file = event.target.files?.[0];
-                  if (file) setInput(await file.text());
-                }}
-              />
-            </Label>
-          </div>
-        </div>
-        {rejected.length > 0 && (
-          <div
-            role="alert"
-            className="bg-critical-soft text-critical-ink rounded-lg px-3 py-2.5 text-sm"
-          >
-            <p className="font-medium">
-              These rows were not imported. Correct them and import again; the rest are counted.
-            </p>
-            <ul className="mt-1 list-disc pl-5">
-              {rejected.map((message) => (
-                <li key={message}>{message}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-        <FormAlert message={error} />
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Close
-          </Button>
-          <Button onClick={() => void submit()} disabled={rows.length === 0 || importing}>
-            <UploadIcon />
-            {importing ? "Importing…" : `Import ${qty(rows.length)} counts`}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

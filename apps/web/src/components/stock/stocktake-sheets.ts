@@ -47,23 +47,27 @@ export interface SheetValue {
   readonly book: number;
   /** The stock counted; `null` while nothing on the sheet is counted. */
   readonly counted: number | null;
+  /** What posting moves the stock value by: the lines' own figures added up. */
   readonly variance: number;
 }
 
 /**
- * What each count sheet is worth at book unit cost, as the old system's stocktake valuations
+ * What each count sheet is worth, its book and counted stock at book unit cost, as the old system's stocktake valuations
  * (`PCKp029`, `PCKp030`) total it: every line on the sheet, whatever the filter shows. Stock
  * found during the count is under `null`.
  */
 export const sheetValues = (lines: ReadonlyArray<StocktakeLine>) => {
-  const sums = new Map<number | null, { book: number; counted: number | null; variance: number }>();
+  const sums = new Map<
+    number | null,
+    { book: number; counted: number | null /** In cents. */; variance: number }
+  >();
   for (const line of lines) {
     const sum = sums.get(line.sheetNo) ?? { book: 0, counted: null, variance: 0 };
     sum.book += micros(line.bookQty, line.unitCost);
     if (line.countedQty !== null) {
       sum.counted = (sum.counted ?? 0) + micros(line.countedQty, line.unitCost);
     }
-    sum.variance += micros(line.variance ?? 0, line.unitCost);
+    sum.variance += Math.round((line.varianceValue ?? 0) * 100);
     sums.set(line.sheetNo, sum);
   }
   const values = new Map<number | null, SheetValue>();
@@ -71,7 +75,7 @@ export const sheetValues = (lines: ReadonlyArray<StocktakeLine>) => {
     values.set(sheetNo, {
       book: cents(sum.book),
       counted: sum.counted === null ? null : cents(sum.counted),
-      variance: cents(sum.variance),
+      variance: sum.variance / 100,
     });
   }
   return values;

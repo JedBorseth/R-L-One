@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { maxQuantityFor } from "../src/despatch/DespatchService.ts";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
@@ -679,7 +680,11 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       const [ready] = yield* client.listDespatchableLines({ customerCode });
       const pct = ready!.overUnderPct;
       expect(pct).toBeGreaterThanOrEqual(0);
-      expect(ready!.maxQuantity).toBe(Math.floor(1000 * (100 + pct)) / 100);
+      expect(ready!.maxQuantity).toBe(Math.floor(10 * (100 + pct)));
+      // Whole boxes ordered: 10% over 85 is 93 boxes, never 93.5.
+      expect(maxQuantityFor(85, 0, 10)).toBe(93);
+      expect(maxQuantityFor(85, 40, 10)).toBe(53);
+      expect(maxQuantityFor(10.5, 0, 10)).toBe(11.55);
 
       // A part shipment first, then the rest plus the allowance.
       yield* client.createDespatch({
@@ -697,7 +702,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         requested: 1000,
         orderedQty: 1000,
       });
-      expect(tooMuch.allowed).toBe(Math.floor(1000 * (100 + tooMuch.overUnderPct)) / 100 - 400);
+      expect(tooMuch.allowed).toBe(Math.floor(10 * (100 + tooMuch.overUnderPct)) - 400);
       expect(yield* lineState(lineId)).toEqual({ qty: 400, status: "open" });
 
       // 5% over the order quantity is within any allowance the settings hold during tests

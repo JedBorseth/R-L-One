@@ -41,6 +41,14 @@ export const Route = createFileRoute("/_staff/despatches/drafts/$draftNo")({
   component: DraftNotePage,
 });
 
+/** "#265 × 190 at A-12, #266 × 40": the pallets to pick a line from. */
+const pickText = (l: DraftDespatchLine) =>
+  l.picks
+    .map(
+      (p) => `#${p.palletId} × ${qty(p.quantity)}${p.locationCode ? ` at ${p.locationCode}` : ""}`,
+    )
+    .join(", ");
+
 const lineColumns: ReadonlyArray<Column<DraftDespatchLine>> = [
   {
     header: "Order / line",
@@ -78,6 +86,10 @@ const lineColumns: ReadonlyArray<Column<DraftDespatchLine>> = [
   { header: "Due", sort: (l) => l.dueOn, cell: (l) => date(l.dueOn) },
   { header: "Quantity", sort: (l) => l.quantity, cell: (l) => qty(l.quantity), numeric: true },
   { header: "Pallets", cell: (l) => l.palletCount ?? "—", numeric: true },
+  {
+    header: "Pick from",
+    cell: (l) => <OneLine>{pickText(l)}</OneLine>,
+  },
   {
     header: "Outstanding",
     sort: (l) => l.outstanding,

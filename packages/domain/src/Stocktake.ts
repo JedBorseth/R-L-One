@@ -54,7 +54,7 @@ const stocktakeFields = {
   countedLines: Schema.Int,
   /** Lines with a variance (see `StocktakeLine.variance`). */
   varianceLines: Schema.Int,
-  /** Sum of counted lines' variance value at their book unit cost. */
+  /** Sum of counted lines' variance value: what posting moves the stock value by. */
   varianceValue: Schema.Number,
   /** Value of the frozen book quantities. */
   bookValue: Schema.Number,
@@ -109,6 +109,10 @@ export class StocktakeLine extends Schema.Class<StocktakeLine>("StocktakeLine")(
   unitCost: Schema.Number,
   /** Value of the stock counted: `countedQty` at `unitCost`. `null` = not counted yet. */
   countedValue: Schema.NullOr(Schema.Number),
+  /**
+   * What posting moves, or moved, the stock value by: each pallet it changes at that pallet's
+   * own cost, so it can differ from `variance` at `unitCost`. `null` = not counted yet.
+   */
   varianceValue: Schema.NullOr(Schema.Number),
   lastCountedAt: Schema.NullOr(Schema.Date),
   lastCountedBy: Schema.NullOr(Schema.String),
@@ -177,11 +181,33 @@ export class StocktakeCountResult extends Schema.Class<StocktakeCountResult>(
   count: StocktakeCount,
 }) {}
 
+/**
+ * The pallet was already counted on this stocktake. Nothing is saved until the counter says
+ * whether the new count replaces the earlier one or adds to it (`ifCounted`).
+ */
+export class PalletAlreadyCounted extends Schema.TaggedError<PalletAlreadyCounted>()(
+  "PalletAlreadyCounted",
+  {
+    palletId: RowId,
+    partNo: Schema.String,
+    locationCode: Schema.String,
+    /** What it was counted as so far. */
+    quantity: Schema.Number,
+    countedBy: Schema.NullOr(Schema.String),
+    countedAt: Schema.Date,
+  },
+) {}
+
 /** One row of an imported count file. */
 export const StocktakeImportRow = Schema.Struct({
   code: Schema.String,
   quantity: NonNegative,
   locationCode: Schema.optionalKey(Code),
+  /**
+   * The quantity is the line's whole count, as in the exported count list, not one more pallet
+   * or stack: refused when the line is already counted, which would count it twice.
+   */
+  wholeLine: Schema.optionalKey(Schema.Boolean),
 });
 export type StocktakeImportRow = typeof StocktakeImportRow.Type;
 
@@ -245,9 +271,23 @@ export class StocktakeRpcs extends RpcGroup.make(
       locationCode: Schema.optionalKey(Code),
       /** Added to the line's count: count each pallet or stack as you go. */
       quantity: NonNegative,
+      /** A pallet already counted: take this count instead of the earlier one, or as well. */
+      ifCounted: Schema.optionalKey(Schema.Literals(["replace", "add"])),
+      /**
+       * The part is on the count list at another location, and was found at this one too.
+       * Without it, such a count is refused (`ValidationFailed`): it is more often the wrong
+       * location than stock in two places.
+       */
+      foundHere: Schema.optionalKey(Schema.Boolean),
     },
     success: StocktakeCountResult,
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+    error: Schema.Union([
+      NotFound,
+      InvalidState,
+      ValidationFailed,
+      UnknownReference,
+      PalletAlreadyCounted,
+    ]),
   }),
   Rpc.make("importStocktakeCounts", {
     payload: { stocktakeId: RowId, rows: Schema.Array(StocktakeImportRow) },
