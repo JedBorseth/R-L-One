@@ -12,8 +12,8 @@ import {
 import { Separator } from "@/components/ui/separator";
 
 /**
- * Ticking documents in a list to email them together: the ticks, the bar that floats over the
- * list once some are ticked, and what stands in while they load.
+ * Ticking documents in a list to email or print them together: the ticks, the bar that floats over
+ * the list once some are ticked, and what stands in while they load.
  */
 
 /** The numbers ticked. They are kept while the list is searched or filtered. */
@@ -78,12 +78,14 @@ export function PickBox({
 /**
  * The floating bar over a list once some are ticked. `children` emails them, and is shown once
  * `action` is pressed; its `onClose` clears the ticks when every email was sent or skipped.
+ * Without an `action` (staff who may not email) the bar has only `print`.
  */
 export function PickedBar({
   label,
   count,
   most,
   action,
+  print,
   onClear,
   children,
 }: {
@@ -91,7 +93,9 @@ export function PickedBar({
   readonly count: number;
   /** The most that load at once. */
   readonly most: number;
-  readonly action: string;
+  readonly action?: string | undefined;
+  /** What prints them, beside the email button: a button or link. */
+  readonly print?: ReactNode;
   readonly onClear: () => void;
   readonly children: (onClose: (finished: boolean) => void) => ReactNode;
 }) {
@@ -106,10 +110,13 @@ export function PickedBar({
       >
         <span className="text-sm font-medium tabular whitespace-nowrap">{count} selected</span>
         <Separator orientation="vertical" className="mx-2 h-5" />
-        <Button size="sm" variant="ghost" disabled={count > most} onClick={() => setOpen(true)}>
-          <MailIcon />
-          {count > most ? `Email at most ${most} at once` : action}
-        </Button>
+        {print}
+        {action !== undefined && (
+          <Button size="sm" variant="ghost" disabled={count > most} onClick={() => setOpen(true)}>
+            <MailIcon />
+            {count > most ? `Email at most ${most} at once` : action}
+          </Button>
+        )}
         <Separator orientation="vertical" className="mx-1 h-5" />
         <Button
           size="icon"

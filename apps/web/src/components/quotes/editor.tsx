@@ -1021,12 +1021,7 @@ export function QuoteEditor({
                 disabled={busy !== null || undoing}
                 onPick={onStatus}
               />
-              {approvalBesideStatus(saved) && (
-                <ApprovalBadge
-                  approvalStatus={saved.approvalStatus}
-                  needsApproval={saved.needsApproval}
-                />
-              )}
+              {approvalBesideStatus(saved) && <ApprovalBadge quote={saved} />}
               {expired && (
                 <span className="text-warning-ink text-xs font-medium">
                   Expired {formatDate(saved.validUntil)}

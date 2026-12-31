@@ -28,20 +28,35 @@ export function TripPdfDocument({
   readonly onePage?: boolean;
   readonly onLayout?: OnLayout | undefined;
 }) {
-  const s = sheetStyles(fit.tight);
   return (
     <PdfDocument title={tripPdfTitle(doc)} onLayout={onLayout}>
-      <PdfPage fontSize={BASE * fit.scale} lineHeight={LEADING.snug} onePage={onePage}>
-        {/* Collection first: "pick" | "drop" share one variant, which two checks can't narrow away. */}
-        {doc.kind === "collection" ? (
-          <CollectionSheet s={s} trip={doc.trip} supplierCode={doc.supplierCode} />
-        ) : doc.kind === "pick" ? (
-          <PickList s={s} sheet={doc.sheet} />
-        ) : (
-          <DropList s={s} sheet={doc.sheet} />
-        )}
-      </PdfPage>
+      <SheetPage doc={doc} fit={fit} onePage={onePage} />
     </PdfDocument>
+  );
+}
+
+/** One sheet's page. */
+function SheetPage({
+  doc,
+  fit,
+  onePage,
+}: {
+  readonly doc: TripPdf;
+  readonly fit: Fit;
+  readonly onePage: boolean;
+}) {
+  const s = sheetStyles(fit.tight);
+  return (
+    <PdfPage fontSize={BASE * fit.scale} lineHeight={LEADING.snug} onePage={onePage}>
+      {/* Collection first: "pick" | "drop" share one variant, which two checks can't narrow away. */}
+      {doc.kind === "collection" ? (
+        <CollectionSheet s={s} trip={doc.trip} supplierCode={doc.supplierCode} />
+      ) : doc.kind === "pick" ? (
+        <PickList s={s} sheet={doc.sheet} />
+      ) : (
+        <DropList s={s} sheet={doc.sheet} />
+      )}
+    </PdfPage>
   );
 }
 
@@ -74,4 +89,22 @@ export const tripPdfFile = async (doc: TripPdf): Promise<TripPdfFile> => {
     <TripPdfDocument doc={doc} fit={fit} onePage onLayout={onLayout} />
   ));
   return { blob, pageCount: pages.length, fit, renders: renders + 1 };
+};
+
+/** Several trips' sheets as one PDF, a page each, each set as it is when printed alone. */
+export const tripsPdfFile = async (
+  title: string,
+  docs: ReadonlyArray<TripPdf>,
+): Promise<{ readonly blob: Blob; readonly pageCount: number }> => {
+  // One at a time: each fit renders several times, and renders share react-pdf's font cache.
+  const pages: Array<{ readonly doc: TripPdf; readonly fit: Fit }> = [];
+  for (const doc of docs) pages.push({ doc, fit: (await tripPdfFile(doc)).fit });
+  const rendered = await renderPdf((onLayout) => (
+    <PdfDocument title={title} onLayout={onLayout}>
+      {pages.map(({ doc, fit }) => (
+        <SheetPage key={tripPdfTitle(doc)} doc={doc} fit={fit} onePage />
+      ))}
+    </PdfDocument>
+  ));
+  return { blob: rendered.blob, pageCount: rendered.pages.length };
 };

@@ -68,8 +68,8 @@ layer(testLayer(Layer.mergeAll(OrderEntryHandlers, SpecHandlers)))("an item's US
         expect(spec.usdPrices).toEqual({
           rate: 1.32,
           breaks: [
-            { seq: 1, priceEach: 1.515, from: "break", beforeIncrease: false },
-            { seq: 2, priceEach: 1.136, from: "break", beforeIncrease: false },
+            { seq: 1, priceEach: 1.515, from: "break", toCome: null },
+            { seq: 2, priceEach: 1.136, from: "break", toCome: null },
           ],
         });
         expect(yield* proposed(specNo, [500, 1000])).toEqual([1.515, 1.136]);

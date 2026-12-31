@@ -12,6 +12,7 @@ import { ArrowLeftIcon, CheckIcon, CopyIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useMadePdf, usePdfViewer } from "@/components/pdf/kit/pdf-frame";
+import { useLetterhead } from "@/components/pdf/use-letterhead";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { EmailLettersButton, LetterEmails } from "@/components/quotes/increases/email-letters";
 import { letterText } from "@/components/quotes/increases/letter-wording";
@@ -125,9 +126,13 @@ function LettersPdf({
     () => (customer === undefined ? all : all.filter((l) => l.customerCode === customer)),
     [all, customer],
   );
+  const company = useLetterhead();
   const input = useMemo(
-    () => (shown.length === 0 ? null : { letters: shown, signedBy, printedOn: todayIso() }),
-    [shown, signedBy],
+    () =>
+      shown.length === 0 || company === undefined
+        ? null
+        : { letters: shown, signedBy, printedOn: todayIso(), company },
+    [shown, signedBy, company],
   );
   const pdf = useMadePdf(input, makeLettersPdf);
   const first = all[0];

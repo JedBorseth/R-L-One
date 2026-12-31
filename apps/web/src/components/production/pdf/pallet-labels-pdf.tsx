@@ -494,7 +494,7 @@ export function PalletLabelPdf({
           </BigRow>
           <BigRow s={s} divider>
             <Caption s={s} center>
-              Quantity on pallet
+              {sheet.sheets ? "Sheets in this stack" : "Quantity on pallet"}
             </Caption>
             <Text
               style={{

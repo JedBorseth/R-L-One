@@ -142,7 +142,8 @@ export class AcknowledgementRepo extends Context.Service<
                              ORDER BY co.seq)
                            FROM sales_order_call_offs co
                            WHERE co.sales_order_line_id = l.id), '[]'::json) AS "callOffs",
-                 l.exact_qty AS "exactQty", l.disposable_pallets AS "disposablePallets"
+                 l.exact_qty AS "exactQty", l.disposable_pallets AS "disposablePallets",
+                 l.rush
           FROM sales_order_lines l
           JOIN sales_orders so ON so.order_no = l.order_no
           JOIN parts p ON p.id = l.part_id

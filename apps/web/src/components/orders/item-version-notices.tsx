@@ -221,8 +221,6 @@ export function OutdatedLinesPanel({ specNo }: { readonly specNo: string }) {
   const change = useAtomSet(changeOrderLineItemAtom, { mode: "promiseExit" });
   const [switching, setSwitching] = useState(false);
   const [chosen, setChosen] = useState<OutdatedOrderLine | null>(null);
-  // Switched, the line leaves the list (and the last one the panel): the dialog stays.
-  if (lines.length === 0) return <SwitchDialog line={chosen} onClose={() => setChosen(null)} />;
   const mayChange = canCall("changeOrderLineItem");
   const switchable = lines.filter((l) => l.lockedReason === null);
 
@@ -252,27 +250,38 @@ export function OutdatedLinesPanel({ specNo }: { readonly specNo: string }) {
   };
 
   return (
-    <Panel
-      title="Open orders still on an older version"
-      description="Switch them so the order and job sheet make this version. A started job stays on its version."
-      action={
-        mayChange &&
-        switchable.length > 0 && (
-          <Button size="sm" variant="outline" disabled={switching} onClick={() => void switchAll()}>
-            {switching ? "Switching…" : `Switch all that can (${switchable.length})`}
-          </Button>
-        )
-      }
-    >
-      <div data-testid="outdated-lines">
-        <DataTable
-          rows={lines}
-          columns={outdatedColumns(lines, mayChange ? setChosen : undefined)}
-          rowKey={(line) => line.lineId}
-        />
-      </div>
+    <>
+      {lines.length > 0 && (
+        <Panel
+          title="Open orders still on an older version"
+          description="Switch them so the order and job sheet make this version. A started job stays on its version."
+          action={
+            mayChange &&
+            switchable.length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={switching}
+                onClick={() => void switchAll()}
+              >
+                {switching ? "Switching…" : `Switch all that can (${switchable.length})`}
+              </Button>
+            )
+          }
+        >
+          <div data-testid="outdated-lines">
+            <DataTable
+              rows={lines}
+              columns={outdatedColumns(lines, mayChange ? setChosen : undefined)}
+              rowKey={(line) => line.lineId}
+            />
+          </div>
+        </Panel>
+      )}
+      {/* Outside the panel: switched, the last line takes the panel with it, and a dialog in it
+          would start again and say the line can't be changed to the version it is now on. */}
       <SwitchDialog line={chosen} onClose={() => setChosen(null)} />
-    </Panel>
+    </>
   );
 }
 

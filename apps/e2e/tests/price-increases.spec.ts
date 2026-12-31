@@ -349,6 +349,37 @@ test("an approved increase prices new orders, and a line can be rolled back to t
   await expect(page.getByRole("tooltip")).toContainText("ZZ long-standing order");
 });
 
+test("Customer prices keeps today's price until an approved increase starts", async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  const customer = await newCustomerWithSpec(request);
+  // The first order starts the customer's price list, at what it paid.
+  await rpc(request, "createOrderFromSpec", {
+    specNo: customer.specNo,
+    quantity: 500,
+    dueOn: "2034-01-15",
+  });
+  const increase = await rpc<{ id: number }>(request, "savePriceIncrease", {
+    kind: "customer",
+    name: `ZZ to come ${customer.code}`,
+    effectiveDate: "2098-06-01",
+    defaultPct: 10,
+    customers: [{ customerCode: customer.code, pct: 10, reason: "" }],
+  });
+  increasesToUndo.push(increase.id);
+  await rpc(request, "applyPriceIncrease", { id: increase.id });
+
+  await page.goto(`/prices?customer=${customer.code}`);
+  const row = page
+    .getByRole("row")
+    .filter({ has: page.getByRole("button", { name: `Edit prices for ${customer.specNo}` }) });
+  await expect(row).toContainText("$2.000 ($2.200 from 06/01/98) on the first order", {
+    timeout: 30_000,
+  });
+});
+
 test("open orders entered before an increase are raised from its list, or kept as an exception", async ({
   page,
   request,

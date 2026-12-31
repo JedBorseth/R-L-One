@@ -237,7 +237,7 @@ README: what the area is for, its screens and its words.
 - [Enter a back-to-back order](purchasing-stock/back-to-back-order.md): Sell bought-in items to a customer and order them from the supplier in one go.
 - [Expected deliveries](purchasing-stock/expected-deliveries.md): What is still to arrive on POs, by day, with an ETA (and AM/PM) kept apart from the due date; change ETAs one line or many at once, see the calendar, and the forklift tablet view.
 - [Finished stock](purchasing-stock/finished-stock.md): Finished boxes on hand, pallet by pallet, with pallet quantities and the job they're for; board and other material one filter away.
-- [Goods received](purchasing-stock/goods-received.md): Find receipts (GRNs) and open follow-ups, read a goods received note, and print load tags for its pallets.
+- [Goods received](purchasing-stock/goods-received.md): Find receipts (GRNs) and open follow-ups, read a goods received note, and print load tags for its pallets and board.
 - [Ink](purchasing-stock/ink.md): Every ink colour as stock: on hand (also in pails), on order, used, what open jobs need, minimum, supplier and price.
 - [Ink to order](purchasing-stock/ink-to-order.md): Inks short for open jobs and stock ink below its minimum, by supplier, in whole pails; change the amounts and create one ink PO per supplier, and count ink on hand on the same screen.
 - [Inventory](purchasing-stock/stock.md): The stock list split by type (stock sheets, finish stock, rolls, trim, overrun, custom sheets, finish customer's product, other), and a part's page with its pallets and movements.
@@ -330,7 +330,7 @@ README: what the area is for, its screens and its words.
 - [Plan the day](despatch-finance/plan-the-day.md): Let RL One pack the day's waiting BOLs into the fewest trips, morning deliveries first, each in driving order.
 - [Print a balance list](despatch-finance/balance-list.md): For one customer, print what goes now and what each line still owes after it.
 - [Print a BOL](despatch-finance/print-a-bol.md): Print or reprint the bill of lading for a shipment, or several in one run, with both addresses, the pallets and signature boxes.
-- [Print a trip's pick and drop lists](despatch-finance/trip-pick-and-drop-lists.md): Print or download the loading list (last drop first, with pallets and locations) and the driver's stop list for a trip, each a one-page PDF.
+- [Print a trip's pick and drop lists](despatch-finance/trip-pick-and-drop-lists.md): Print or download the loading list (last drop first, with pallets and locations) and the driver's stop list for a trip, each a one-page PDF, or for every trip of a day in one print.
 - [Print invoices](despatch-finance/print-invoices.md): Print one invoice or credit note, a ticked batch, or a range by number, date or customer, marked "Copy" for reprints.
 - [Proof of delivery](despatch-finance/proof-of-delivery.md): Keep the signed BOL or the driver's signed receipt on the shipment, find BOLs still missing one, and clear many at once.
 - [Raise a credit note](despatch-finance/raise-a-credit-note.md): Credit some or all of an issued or posted invoice, by quantity, by percentage, as a price credit or tax only, never more than was invoiced.
