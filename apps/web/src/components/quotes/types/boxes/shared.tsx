@@ -22,6 +22,7 @@ import {
 } from "@rl-one/domain/quoting";
 import { RotateCcwIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { freightText } from "@/components/quotes/editor/facts";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -781,7 +782,7 @@ export function BoxPricing({ inputs, onChange, ctx }: BoxFormProps) {
 /** Truck freight, and how the job goes on pallets and trucks. */
 export function BoxShipping({ inputs, onChange, ctx, result, readOnly }: BoxFormProps) {
   const set = useSet(inputs, onChange);
-  const freightPc = result.columns[0]?.values.freightPc;
+  const freight = freightText(result);
   const R = ratesFor(ctx);
   const st = BOX_STYLES[inputs.style];
   const pallet = result.pallet;
@@ -826,10 +827,9 @@ export function BoxShipping({ inputs, onChange, ctx, result, readOnly }: BoxForm
               setFreight({ orderQty: orderQty && orderQty > 0 ? orderQty : null })
             }
           />
-          {inputs.freight.truck > 0 && typeof freightPc === "number" && (
+          {inputs.freight.truck > 0 && freight !== null && (
             <p className="text-muted-foreground col-span-6 self-end pb-1 text-xs">
-              Freight {unitPriceText(freightPc)} each on the first column (
-              {formatMoney(inputs.freight.truck)} a truck).
+              Freight {freight} ({formatMoney(inputs.freight.truck)} a truck).
             </p>
           )}
         </FieldRow>

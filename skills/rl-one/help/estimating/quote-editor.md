@@ -204,8 +204,8 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     only when **On the customer's copy** is ticked ("Includes: Wax coating"). What is billed once
     goes under **Tooling**.
   - An older Custom quote with extras of its own shows them as **Cost lines**, and an older Kitted
-    one as **Other costs**. Add new ones under **Extras**. On a Custom quote, extras are added on top
-    of the minimum order charge.
+    one as **Other costs**. Add new ones under **Extras**. On a Custom quote, extras count
+    towards the minimum order charge: it is the least the order is billed, not an amount added.
 - **Another process for larger quantities** (die cut, die cut partitions, and laminated quotes die
   cut after laminating): short runs stay on the cutter you picked, and larger ones run on another.
   Type **From quantity**, what it **Runs on**, its **Stripping**, **Number out** and its own die. Up
@@ -377,6 +377,12 @@ On the right, always in view. One row per quantity:
     minimum order sets the total, click into the price to see its fourth decimal.
 - **$/h** under a cost is what that quantity earns an hour: the price less board and what is bought
   in, over the labour hours, set-up included. It needs `costs.view`.
+- For a customer in US dollars, **Price each** has a box in each currency and the totals are under
+  them. The US$ total is the US$ price, to 3 decimals, times the quantity, as on the customer's copy
+  and the order.
+- **Board price** and **Pallet** under the rows say which quantity each figure is for: a bigger run
+  can buy its board at a cheaper tier, and spreads the truck over more pieces. The line beside the
+  board picker says how much board (MSF) its price is for: the first quantity's.
 - **Target $ an hour**, beside the margin for all breaks, prices every quantity to earn that much
   an hour instead of by its margin. The margins follow. Clear it to go back to margins.
 - The margin **for all breaks** is under the rows (a markup on sheeter quotes). Changing it clears
@@ -434,6 +440,9 @@ kept their rates follows the quoting settings until you type one.
 ## Board and costing tab
 
 - **Cost breakdown**: every cost behind each price. Look here; set prices on the Quote tab.
+  **Material** is the board, plus the waste Quoting rates allow, the board supplier's set-up and a
+  custom sheet's set-up; the "Of that" lines under it say how much each one is. A laminated quote
+  has them for each piece or layer.
 - **Sheets to order**: what the board order would be. Never on the customer's copy.
 - **Stock sheets** (box types, corrugated partitions): full stock sheets of matching board with free
   stock, each with its number up, trim and **% board used**; **Use** cuts the job from one.

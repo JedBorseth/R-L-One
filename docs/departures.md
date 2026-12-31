@@ -5123,6 +5123,9 @@ someone types it across.
 outside work, a bought-in part, or a die, plates or tooling. Staff say what each is for and can leave
 one out; board is checked on the board form first, because its grade decides more than its price.
 
+Outside work and a bought-in part keep each quantity's own price. Board, roll stock and a one-time
+charge have one price on a quote, so staff pick which.
+
 Decided 2026-12-30 (owner delegated the choice): all priced lines carry over, not only board, so
 nothing a supplier charges is left to be typed again, or forgotten.
 

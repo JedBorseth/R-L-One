@@ -606,6 +606,40 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
+      "takes the board from the supplier Auto priced it at, or says it is another's",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const [grade, unlisted] = [freshGrade(), freshGrade()];
+          const other = yield* fixtures.supplier();
+          const mill = yield* fixtures.supplier();
+          yield* priceBook(grade, mill);
+          const only = yield* priceBook(unlisted, mill);
+          // The other supplier is first on the board list, and has no price for either.
+          const both = yield* material(`${grade} C`, [other, mill]);
+          const theirs = yield* material(`${unlisted} C`, [other]);
+          const quoted = (key: string) =>
+            quoteFor("slotted", (d) => ({ ...(d as object), board: quoteBoard(key, "auto") }));
+
+          const { quote } = yield* quoted(grade);
+          const preview = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
+          expect(preview.suggestedBoard?.id).toBe(both.supplierMaterialIds[1]);
+          expect(preview.quotedSupplier).toBeNull();
+          const { specNo } = yield* quotes.convertQuote({ quoteNo: quote.quoteNo });
+          expect((yield* specs.getSpec({ specNo })).supplierMaterialId).toBe(
+            both.supplierMaterialIds[1],
+          );
+
+          const second = yield* quoted(unlisted);
+          const said = yield* quotes.previewQuoteConversion({ quoteNo: second.quote.quoteNo });
+          expect(said.suggestedBoard?.id).toBe(theirs.supplierMaterialIds[0]);
+          expect(said.quotedSupplier).toBe(`ZZ book ${only}`);
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
       "asks for the board when no RL One board matches the quote's",
       () =>
         Effect.gen(function* () {

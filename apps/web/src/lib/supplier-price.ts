@@ -212,6 +212,8 @@ export const guessPriceUse = (description: string, unitCode: string): PriceUse =
 export interface SupplierCost {
   readonly amount: number;
   readonly per: "piece" | "order" | "once";
+  /** Each quantity's own price, smallest first, when the supplier gave more than one. */
+  readonly costs?: ReadonlyArray<{ readonly quantity: number; readonly cost: number }>;
 }
 
 /**
@@ -236,6 +238,34 @@ export const supplierCost = (
     : { amount: Math.round((cad / pieces) * 10000) / 10000, per: "piece" };
 };
 
+/**
+ * Outside work or a bought-in part at every price the supplier gave, each for its own quantity. Null
+ * when they can't go on one line: a unit with no pieces, or some for a piece and some for the lot.
+ */
+export const supplierCostByQuantity = (
+  prices: ReadonlyArray<{
+    readonly price: number;
+    readonly unitCode: string;
+    readonly quantity: number;
+  }>,
+  use: Exclude<SupplierCostUse, "one_time">,
+  cadPer: number,
+): SupplierCost | null => {
+  const at = prices
+    .map((p) => ({ quantity: p.quantity, cost: supplierCost(p, use, cadPer) }))
+    .sort((a, b) => a.quantity - b.quantity);
+  const first = at[0]?.cost;
+  if (!first) return null;
+  const costs = at.flatMap(({ quantity, cost }) =>
+    cost !== null && cost.per === first.per && quantity > 0
+      ? [{ quantity, cost: cost.amount }]
+      : [],
+  );
+  const quantities = new Set(costs.map((c) => c.quantity));
+  if (costs.length !== prices.length || quantities.size !== costs.length) return null;
+  return { ...first, ...(costs.length > 1 ? { costs } : {}) };
+};
+
 const list = (v: unknown): ReadonlyArray<Record<string, unknown>> =>
   Array.isArray(v) ? v.filter((x) => typeof x === "object" && x !== null) : [];
 
@@ -253,7 +283,8 @@ const withRow = (
   if (at >= 0) {
     return rows.map((r, i) => {
       if (i !== at) return r;
-      const { toConfirm: _, ...kept } = r;
+      // One price now where there were several is that price at every quantity.
+      const { toConfirm: _, costs: __, ...kept } = r;
       return { ...kept, ...row };
     });
   }
@@ -263,7 +294,9 @@ const withRow = (
 /**
  * The inputs of a quote with a supplier's cost on it: with the one-time charges, or with the
  * extras every type has. A row already called `name` is replaced, also one in the list of its own
- * an older Custom or Kitted quote has, so using a price twice doesn't count it twice. Null when the quote holds no more of them.
+ * an older Custom or Kitted quote has, so using a price twice doesn't count it twice. That list
+ * holds one cost a row, so prices by quantity take the row's place among the extras. Null when the
+ * quote holds no more of them.
  */
 export const withSupplierCost = (
   quote: { readonly quoteType: string; readonly inputs: unknown },
@@ -272,7 +305,12 @@ export const withSupplierCost = (
   cost: SupplierCost,
   markup: boolean,
 ): Record<string, unknown> | null => {
-  const inputs = (quote.inputs ?? {}) as Record<string, unknown>;
+  const saved = (quote.inputs ?? {}) as Record<string, unknown>;
+  const ownList = { custom: "extras", kitting: "costs" }[quote.quoteType];
+  const inputs =
+    cost.costs && ownList && saved[ownList] !== undefined && use !== "one_time"
+      ? { ...saved, [ownList]: list(saved[ownList]).filter((r) => !sameName(r.desc, name)) }
+      : saved;
   const put = (key: string, rows: ReadonlyArray<Record<string, unknown>> | null) =>
     rows === null ? null : { ...inputs, [key]: rows };
   const perOrder = cost.per !== "piece";
@@ -307,6 +345,7 @@ export const withSupplierCost = (
     kind: use,
     label: name,
     cost: cost.amount,
+    ...(cost.costs ? { costs: cost.costs } : {}),
     per: perOrder ? "order" : "piece",
     markup,
   };

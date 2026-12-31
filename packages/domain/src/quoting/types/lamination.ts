@@ -28,6 +28,7 @@ import type {
   SpecDraft,
   SpecRouteDraft,
 } from "../types.ts";
+import { carriedParts, materialPartRows } from "./boxes/material-parts.ts";
 import { coloursText, normalizePrint, printColours } from "./boxes/print.ts";
 import {
   type BoxesInputs,
@@ -675,11 +676,13 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
     const values: Record<string, number | string | null> = {
       made,
       outerBoard: v(po, "material") * f,
+      ...carriedParts(po, "outerBoard", f),
       outerMach:
         (num(po?.costPerPc) - v(po, "material") - v(po, "customInk") - v(po, "insertCharge")) * f,
       ...(v(po, "insertCharge") > 0 ? { outerInsert: v(po, "insertCharge") * f } : {}),
       ...(v(po, "customInk") > 0 ? { customInk: v(po, "customInk") * f } : {}),
       innerBoard: v(pi, "material") * f,
+      ...carriedParts(pi, "innerBoard", f),
       innerMach: (num(pi?.costPerPc) - v(pi, "material") - v(pi, "insertCharge")) * f,
       ...(v(pi, "insertCharge") > 0 ? { innerInsert: v(pi, "insertCharge") * f } : {}),
       lamSetup,
@@ -736,11 +739,13 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
   const rows: Array<CalcRow> = [
     { key: "made", label: "Pieces made (incl. spoilage)", fmt: "int", section: "Quantity" },
     { key: "outerBoard", label: "Outer — board", fmt: "money4", section: "Pieces" },
+    ...materialPartRows(columns, "outerBoard", "Outer"),
     ...ruleRow("outerRule", "Outer"),
     ...insertRow("outerInsert", "Outer"),
     { key: "outerMach", label: `Outer — ${LAMINATION_MACHINES[I.outer.machine]}`, fmt: "money4" },
     ...(customInkRow ? [customInkRow] : []),
     { key: "innerBoard", label: "Inner — board", fmt: "money4" },
+    ...materialPartRows(columns, "innerBoard", "Inner"),
     ...ruleRow("innerRule", "Inner"),
     ...insertRow("innerInsert", "Inner"),
     {

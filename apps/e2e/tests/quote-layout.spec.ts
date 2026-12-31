@@ -83,6 +83,30 @@ test("a typed margin sets the price, and a typed price sets the margin", async (
   expect(await breakQuantities(page)).toEqual(["1,500", "2,500", "5,000", "10,000"]);
 });
 
+test("a US$ customer's prices fit beside the quote, and total as the order will", async ({
+  page,
+  request,
+}) => {
+  const customer = await newCustomer(request);
+  await rpc(request, "updateCustomer", { code: customer.code, currencyCode: "USD" });
+  const quote = await newQuote(request, { quoteType: "partition", customerCode: customer.code });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openQuote(page, quote);
+
+  // Two boxes a price: the US$ one to 3 decimals, and its total is that times the quantity.
+  const usd = pricePanel(page).getByRole("textbox", { name: "Price each, 2,500, in US$" });
+  await expect(usd).toHaveValue(/^\d+\.\d{2,3}$/);
+  const total = (Number(await usd.inputValue()) * 2500).toLocaleString("en-CA", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  await expect(priceRow(page, "2,500")).toContainText(`$${total} USD`);
+  const overflow = await pricePanel(page)
+    .getByRole("table")
+    .evaluate((table) => table.scrollWidth - (table.parentElement?.clientWidth ?? 0));
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
 test("only the quantities ticked are sent; converting still offers them all", async ({
   page,
   request,

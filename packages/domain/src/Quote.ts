@@ -687,8 +687,10 @@ export class QuotingMachine extends Schema.Class<QuotingMachine>("QuotingMachine
   /** $ an hour for the machine. */
   variableRate: Schema.Number,
   fixedRate: Schema.Number,
-  /** The largest sheet it takes, sixteenths; null or left out while Setup has none. */
+  /** The sheets it takes, sixteenths of an inch; null or left out where Setup has no limit. */
+  minSheetWidth16ths: Schema.optionalKey(Schema.NullOr(Schema.Int)),
   maxSheetWidth16ths: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+  minSheetLength16ths: Schema.optionalKey(Schema.NullOr(Schema.Int)),
   maxSheetLength16ths: Schema.optionalKey(Schema.NullOr(Schema.Int)),
 }) {}
 
@@ -1973,6 +1975,8 @@ export class QuoteConversionPreview extends Schema.Class<QuoteConversionPreview>
   suggestedBoard: Schema.NullOr(
     Schema.Struct({ kind: Schema.Literals(["supplier", "stock"]), id: RowId }),
   ),
+  /** The supplier whose price the quote used, when `suggestedBoard` is another's; else null. */
+  quotedSupplier: Schema.NullOr(Schema.String),
   /** The quote's style in words ("RSC", "Pad"), and the RL One style it means. */
   style: Schema.String,
   suggestedStyle: Schema.NullOr(ConversionStyle),

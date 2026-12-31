@@ -38,7 +38,8 @@ what each pallet costs (**40 × 48 pallets (extra)**, naming the pallet when the
 size, with how many pallets each quantity takes when that is known, or "Pallets included" when
 they are free; nothing when the quote has no pallet charge); and one-time charges as "lot" rows, with "To
 be confirmed" in place of an amount for one whose cost isn't known yet, and its status (estimated,
-on file, supplied by you, your share) when the quote gives one. A partition priced both ways prints a
+on file, supplied by you, your share) when the quote gives one. Outside work and bought-in parts
+print by name when **On the customer's copy** is ticked on them, under **Extras**. A partition priced both ways prints a
 second block of prices, assembled and unassembled, unless **Prices on the copy** gives only one. No costs or margins ever
 print, and nor does the sheet we order from the board supplier or how many come out of it (those
 stay on the quote's **Sheets to order**).
@@ -66,7 +67,7 @@ customer): the CAD price ÷ the quote's own US$ selling divisor (shown under the
 quote editor; it starts as the one in the quoting settings and stays with the quote). For a US$
 customer it adds a **Total (US$)** column too, at the printed US$ price, as the order bills it.
 Where the terms say "Prices are in Canadian dollars", a copy with US$ prices says Canadian dollars
-and US dollars, as marked.
+and US dollars, as marked. Terms worded any other way print as they were typed, so check them.
 
 ## Steps
 

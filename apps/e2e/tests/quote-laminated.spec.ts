@@ -190,10 +190,18 @@ test("a laminated quote is joined from two sheets, glued, cut two ways and price
   const selling = priceOf(page, "1,000");
   await expect(selling).toHaveValue(/^\$\d/);
   const each = async () => Number((await selling.inputValue()).replace(/[$,]/g, ""));
+  // A new laminated box is priced glued; unglued, the quote says the joint is left out.
+  const joint = page
+    .getByRole("region", { name: "Gluing the joint" })
+    .getByRole("checkbox", { name: "Glue the joint" });
+  await expect(joint).toBeChecked();
+  const withGlue = await each();
+  await joint.uncheck();
+  await expect.poll(each).toBeLessThan(withGlue);
+  await expect(page.getByText(/Gluing the joint is not in this price/).first()).toBeVisible();
   const plain = await each();
 
-  const glue = page.getByRole("region", { name: "Gluing the joint" });
-  await glue.getByRole("checkbox", { name: "Glue the joint" }).check();
+  await joint.check();
   await expect.poll(each).toBeGreaterThan(plain);
 
   const outer = page.getByRole("region", { name: "Outer piece" });

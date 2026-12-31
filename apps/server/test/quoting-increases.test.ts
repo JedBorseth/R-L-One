@@ -887,7 +887,7 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
       yield* sql`INSERT INTO flutes (code) VALUES (${flute})`;
       const styleNo = zz("S");
       const [rsc] = yield* sql<{ id: number }>`
-        INSERT INTO styles (style_no, flute_code, description) VALUES (${styleNo}, ${flute}, 'ZZ RSC')
+        INSERT INTO styles (style_no, flute_code, description) VALUES (${styleNo}, ${flute}, 'ZZ shipper')
         RETURNING id
       `;
       const [chip] = yield* sql<{ id: number }>`

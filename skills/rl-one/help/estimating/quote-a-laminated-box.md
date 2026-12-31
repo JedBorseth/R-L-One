@@ -103,7 +103,9 @@ die ([Quote editor](quote-editor.md)).
 
 ## Gluing the joint
 
-Under **Gluing the joint**, tick **Glue the joint** and pick the **Gluing difficulty**, 1 to 4. It
+A new Laminated quote starts with **Glue the joint** ticked, under **Gluing the joint**. Untick it for a
+box sold flat; the quote then says gluing is not in the price. On Custom laminated, tick it yourself.
+Pick the **Gluing difficulty**, 1 to 4. It
 prices the gluer from the Boxes card on [Quoting rates](quoting-rates.md), and converting adds the
 gluing step last.
 

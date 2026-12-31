@@ -8,6 +8,7 @@ import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { cellWithNote, condensedTable } from "@/components/data-table/condensed";
+import { formatBreakTotalIn } from "@/components/quotes/break-total";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -490,7 +491,7 @@ function SubmitForm({
                   <td className="px-3 py-1.5 text-right">
                     {formatCadIn(b.unitPrice, currency, unitPriceText)}
                   </td>
-                  <td className="px-3 py-1.5 text-right">{formatCadIn(b.total, currency)}</td>
+                  <td className="px-3 py-1.5 text-right">{formatBreakTotalIn(b, currency)}</td>
                   {seeMargins && (
                     <td
                       className={cn(
@@ -897,7 +898,7 @@ function MarginTable({ quote, compact }: { readonly quote: Quote; readonly compa
                 <td className="px-3 py-1.5 text-right">
                   {formatMoney(b.unitCost === null ? null : b.unitCost * b.quantity)}
                 </td>
-                <td className="px-3 py-1.5 text-right">{formatCadIn(b.total, currency)}</td>
+                <td className="px-3 py-1.5 text-right">{formatBreakTotalIn(b, currency)}</td>
                 <td className="px-3 py-1.5 text-right font-semibold">{marginText(b)}</td>
               </tr>
             ))}

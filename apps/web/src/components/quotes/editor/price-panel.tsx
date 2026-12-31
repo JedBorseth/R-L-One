@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { formatCadIn, formatMoney, readNumber } from "@/lib/format";
 import { foreignTwin, type PriceTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
+import { foreignBreakTotal } from "../break-total";
 import { QUOTE_DENSE, Segmented } from "../fields";
 import { marginText, PriceCautionList } from "../price-cautions";
 import { marginTone } from "../price-table";
@@ -117,7 +118,6 @@ export function PricePanel({
   readonly className?: string | undefined;
 }) {
   const titleId = useId();
-  const wide = foreignTwin(currency) ? WIDE_TWIN : WIDE;
   const rows = breakRows(columns, gpByCol, result, overrides);
   const sqft = columns.mode === "sqft";
   const small = columns.small ?? { show: true, qty: SMALL_RUN_DEFAULT };
@@ -229,7 +229,7 @@ export function PricePanel({
         </div>
       </header>
 
-      <div className="relative overflow-x-auto">
+      <div className="relative overflow-x-auto overflow-y-hidden">
         <table className="w-full border-separate border-spacing-0 text-[13px] tabular-nums">
           <thead>
             <tr className="[&>th]:text-muted-foreground [&>th]:border-b [&>th]:px-1 [&>th]:pt-1.5 [&>th]:pb-1 [&>th]:text-right [&>th]:text-xs [&>th]:font-medium [&>th]:whitespace-nowrap [&>th:first-child]:pl-3 [&>th:last-child]:pr-2">
@@ -240,14 +240,14 @@ export function PricePanel({
               )}
               <th scope="col">{sqft ? "Total sq ft" : "Quantity"}</th>
               {showPrices && showCosts && (
-                <th scope="col" className={wide}>
+                <th scope="col" className={WIDE}>
                   Cost
                 </th>
               )}
               <th scope="col">{showPrices && showMargins ? "Margin" : "Gross profit"}</th>
               {showPrices && <th scope="col">Price each</th>}
               {showPrices && (
-                <th scope="col" className={wide}>
+                <th scope="col" className={totals(foreignTwin(currency)).column}>
                   Total
                 </th>
               )}
@@ -342,8 +342,14 @@ export function PricePanel({
 
 /** The columns a phone has no room for: it says them under the margin and the price instead. */
 const WIDE = "hidden @md/prices:table-cell";
-/** With a second currency's box in the row there is room for them only from here. */
-const WIDE_TWIN = "hidden @2xl/prices:table-cell";
+/**
+ * The totals. A price in two currencies takes two boxes, which leaves no room for a column of
+ * them beside the quote: they go under the price there, so nothing has to be scrolled sideways.
+ */
+const totals = (twin: PriceTwin | null) =>
+  twin === null
+    ? { column: WIDE, note: "@md/prices:hidden" }
+    : { column: "hidden @xl/prices:table-cell", note: "@xl/prices:hidden" };
 
 /** Whether two margins read the same at one decimal. */
 const sameMargin = (a: number, b: number) => Math.abs(a - b) < 0.05;
@@ -393,8 +399,7 @@ function PriceRow({
   const own = useRef<OwnChoices>({ gpPct: undefined, sent: true });
   const realMargin = showPrices && showMargins;
   const twin = foreignTwin(currency);
-  const wide = twin ? WIDE_TWIN : WIDE;
-  const narrow = twin ? "@2xl/prices:hidden" : "@md/prices:hidden";
+  const foreign = p ? foreignBreakTotal(p, currency) : null;
   const costs = showPrices && showCosts;
   // A typed price earns more or less an hour than the calculated one by the difference in price.
   const perHour =
@@ -433,7 +438,7 @@ function PriceRow({
           }
           shown={intText(row.value)}
           disabled={readOnly}
-          className={sqft && row.place !== "small" ? "w-20" : "w-[4.5rem]"}
+          className={sqft && row.place !== "small" ? "w-20" : "w-16"}
           onFocus={() => {
             own.current = {
               gpPct: row.ownGp,
@@ -464,7 +469,7 @@ function PriceRow({
         )}
       </td>
       {costs && (
-        <td className={cn(cell, plain, wide, "text-right whitespace-nowrap")}>
+        <td className={cn(cell, plain, WIDE, "text-right whitespace-nowrap")}>
           {p ? unitPriceText(p.unitCost) : none}
           {perHour !== null && (
             <span
@@ -486,7 +491,7 @@ function PriceRow({
               editing={realMargin && p.priceOverride ? p.marginPct.toFixed(1) : gpText(c.gpPct)}
               disabled={readOnly}
               className={cn(
-                "w-[4.25rem]",
+                "w-[3.75rem]",
                 realMargin && [
                   "font-medium",
                   // With no cost, or a cost that leaves the board out, a margin says nothing good.
@@ -503,7 +508,11 @@ function PriceRow({
                 return ok;
               }}
             />
-            {costs && <span className={cn(note, narrow)}>cost {unitPriceText(p.unitCost)}</span>}
+            {costs && (
+              <span className={cn(note, "@md/prices:hidden")}>
+                cost {unitPriceText(p.unitCost)}
+              </span>
+            )}
             {realMargin &&
               (minimum ? (
                 <span className={note} title="This quantity is billed at the order minimum.">
@@ -536,6 +545,7 @@ function PriceRow({
                 // Two boxes each say their currency, so the first drops its "$".
                 shown={twin ? String(p.unitPrice) : unitPriceText(p.unitPrice)}
                 twin={twin}
+                decimals={3}
                 editing={String(p.unitPrice)}
                 disabled={readOnly || onPriceChange === undefined}
                 className={cn(
@@ -554,7 +564,14 @@ function PriceRow({
                   return ok;
                 }}
               />
-              <span className={cn(note, narrow)}>total {formatCadIn(p.total, currency)}</span>
+              <span className={cn(note, totals(twin).note)}>
+                total {formatMoney(p.total)}
+                {twin && foreign !== null && (
+                  <span className="block">
+                    {formatMoney(foreign)} {twin.other}
+                  </span>
+                )}
+              </span>
               {typed && (
                 <span
                   className={cn(note, typed.stale && "text-warning-ink font-medium")}
@@ -595,13 +612,19 @@ function PriceRow({
       )}
       {showPrices && (
         <td
-          className={cn(cell, plain, wide, "text-right whitespace-nowrap", readOnly && "pr-3")}
+          className={cn(
+            cell,
+            plain,
+            totals(twin).column,
+            "text-right whitespace-nowrap",
+            readOnly && "pr-3",
+          )}
           data-testid="break-total"
         >
           {p ? formatMoney(p.total) : none}
-          {p && twin && (
+          {twin && foreign !== null && (
             <span className={note}>
-              {formatMoney(p.total * twin.per)} {twin.other}
+              {formatMoney(foreign)} {twin.other}
             </span>
           )}
         </td>
@@ -635,6 +658,7 @@ function CellInput({
   shown,
   editing = shown,
   twin = null,
+  decimals,
   disabled,
   className,
   onFocus,
@@ -645,6 +669,8 @@ function CellInput({
   readonly shown: string;
   readonly editing?: string | undefined;
   readonly twin?: PriceTwin | null | undefined;
+  /** The decimals `twin`'s box shows. */
+  readonly decimals?: number | undefined;
   readonly disabled: boolean;
   readonly className?: string | undefined;
   readonly onFocus?: (() => void) | undefined;
@@ -664,6 +690,7 @@ function CellInput({
   return (
     <PriceInput
       twin={twin}
+      decimals={decimals}
       stacked
       reads={cell === "quantity" ? "whole" : cell === "margin" ? "percent" : "number"}
       inputMode="decimal"

@@ -403,16 +403,27 @@ describe("custom engine: tooling, freight, price", () => {
 
   it("the minimum order charge lifts a small total", () => {
     const { ctx } = makeCtx({ rates: { minOrderCharge: 150 } });
+    const at = (inputs: Partial<CustomInputs>) =>
+      runQuote("custom", { ...base(ctx), columns: { mode: "qty", values: [100] }, ...inputs }, ctx)
+        .result;
     // price 125 < 150 → $150, $1.50 each
-    const c = col(ctx, base(ctx), 100);
+    const c = at({}).columns[0]!;
     expect(c.total).toBe(150);
     expect(c.pricePerPc).toBe(1.5);
     expect(c.values.minApplied).toBe(1);
     // (150 − 100) ÷ 150
     expect(c.marginPct).toBe(33.33);
-    expect(
-      customEngine.calc(base(ctx), ctx).warnings.some((w) => w.startsWith("Minimum order")),
-    ).toBe(true);
+    expect(at({}).warnings.some((w) => w.startsWith("Minimum order"))).toBe(true);
+    // A part at $0.40 and 20% margin is $0.50: 125 + 50 is over the minimum, which adds nothing.
+    const part = { kind: "bought_in", label: "ZZ part", cost: 0.4, per: "piece", markup: true };
+    const sold = at({ priceExtras: [part as never] });
+    expect(sold.columns[0]?.total).toBeCloseTo(175, 6);
+    expect(sold.columns[0]?.values.minApplied).toBeUndefined();
+    expect(sold.warnings.some((w) => w.startsWith("Minimum order"))).toBe(false);
+    // $0.08 is $0.10 each: 125 + 10 is still under it, so $150 in all, not $160.
+    const small = at({ priceExtras: [{ ...part, cost: 0.08 } as never] }).columns[0]!;
+    expect(small.total).toBe(150);
+    expect(small.values.pxPrice).toBe(1.5);
   });
 
   it("caps the margin at 95%", () => {

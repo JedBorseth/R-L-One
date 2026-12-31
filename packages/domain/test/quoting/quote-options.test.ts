@@ -10,6 +10,7 @@ import {
   quoteBoards,
   quoteEngine,
   quoteEngines,
+  roundUnitPrice,
   runQuote,
   unpricedBoardMessage,
 } from "../../src/quoting/index.ts";
@@ -417,7 +418,7 @@ describe("a die cutting process for each break", () => {
 describe("gluing the joint of a laminated quote", () => {
   it("costs the gluer at its difficulty, and puts it on the route", () => {
     for (const type of ["lamination", "custom_lamination"] as const) {
-      const plain = job(type, [1000]);
+      const plain = { ...job(type, [1000]), gluing: undefined };
       const glued = { ...plain, gluing: { difficulty: 2 } };
       const [a, b] = [col(type, plain), col(type, glued)];
       const made = Number(a.values.made);
@@ -473,7 +474,11 @@ describe("a partition's options", () => {
       label: "Shipped unassembled",
       ownLabel: "Assembled",
     });
-    expect(run.result.columns[0]!.pricePerPc + add).toBeCloseTo(flat.pricePerPc, 9);
+    // Both to the 3 decimals they are sold at.
+    const [ownPrice, otherPrice] = [run.result.columns[0]!, flat].map((c) =>
+      roundUnitPrice(c.pricePerPc),
+    );
+    expect(ownPrice! + add).toBeCloseTo(otherPrice!, 9);
 
     // Sold unassembled: its price, its total and what it costs, from the same quote.
     const way = otherWayRun("partition", both, ctx)!;

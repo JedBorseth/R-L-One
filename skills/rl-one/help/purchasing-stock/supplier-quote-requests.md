@@ -75,7 +75,9 @@ on the quote in one go.
      partition or [pads off a roll](../estimating/quote-a-pad-from-a-roll.md), which work out their own
      trim, so no roll width is asked for. Board priced by weight asks for its weight too.
    - **Outside work** or **A bought-in part**: a cost on each piece, or on the order when the price
-     is for the lot. **Price it at the quote's margin** is on; turn it off to pass the cost on as it is.
+     is for the lot. With several quantities priced, **Each quantity at its own price** puts them all on
+     the quote, each on its own quantity; pick one instead to use it at every quantity. Board, roll
+     stock and one-time charges take one price. **Price it at the quote's margin** is on; turn it off to pass the cost on as it is.
    - **A die, plates or tooling**: a one-time charge.
    - **Leave it out** (when several items are priced): nothing goes on the quote.
 3. Click **Use on the quote**. For board, the board form opens with the supplier and price filled in:

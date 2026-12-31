@@ -760,7 +760,6 @@ export interface CustomBreak {
   readonly unitCost: number;
   readonly price: number;
   readonly unitPrice: number;
-  readonly minApplied: boolean;
   readonly toolingSeparate: number;
   readonly freightSeparate: number;
   readonly labourSharePct: number;
@@ -874,16 +873,9 @@ export const customBreak = (
   const marginBase = boardCost + insertCost + labourCost + overheadCost + extrasMarkup;
   const passThrough = extrasPass + toolAmort + freightCost;
 
-  let calcPrice = qty > 0 ? marginBase / (1 - margin) + passThrough : 0;
-  let unitPrice = qty > 0 ? roundUnitPrice(calcPrice / qty) : 0;
-  calcPrice = r2(unitPrice * qty);
-  let minApplied = false;
-  const minOrder = num(R.minOrderCharge);
-  if (qty > 0 && minOrder > 0 && calcPrice < minOrder) {
-    calcPrice = r2(minOrder);
-    unitPrice = r4(minOrder / qty);
-    minApplied = true;
-  }
+  // The minimum order charge is on the finished price, extras and all (`withOrderMinimum`).
+  const unitPrice = qty > 0 ? roundUnitPrice((marginBase / (1 - margin) + passThrough) / qty) : 0;
+  const calcPrice = r2(unitPrice * qty);
 
   return {
     qty,
@@ -902,7 +894,6 @@ export const customBreak = (
     unitCost: qty > 0 ? r4(totalCost / qty) : 0,
     price: calcPrice,
     unitPrice,
-    minApplied,
     toolingSeparate: r2(toolingSeparate),
     freightSeparate: r2(freightSeparate),
     labourSharePct: totalCost > 0 ? r2(((labourCost + overheadCost) / totalCost) * 100) : 0,
@@ -1051,7 +1042,6 @@ const columnValues = (b: CustomBreak): Record<string, number | string | null> =>
     price: b.price,
     separate:
       b.toolingSeparate + b.freightSeparate > 0 ? r2(b.toolingSeparate + b.freightSeparate) : null,
-    minApplied: b.minApplied ? 1 : 0,
   };
   b.lines.forEach((l, i) => {
     v[`board.${i}.sheets`] = l.sheets;
@@ -1159,12 +1149,6 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
   if (heavy) {
     warnings.push(
       `Labour-heavy job: labour and overhead are ${Math.round(heavy.labourSharePct)}% of cost at ${intText(heavy.qty)} (${heavy.labourHrs.toFixed(1)} h). The run rates matter more than the board price; check them with the floor.`,
-    );
-  }
-  const minHit = breaks.filter((b) => b.minApplied);
-  if (minHit.length) {
-    warnings.push(
-      `Minimum order charge ($${R.minOrderCharge.toFixed(2)}) applies at ${minHit.map((b) => intText(b.qty)).join(", ")}.`,
     );
   }
 
