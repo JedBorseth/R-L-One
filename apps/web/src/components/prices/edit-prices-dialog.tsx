@@ -279,7 +279,7 @@ export function EditPricesFormBody({
         </DialogDescription>
       </DialogHeader>
 
-      <div className="grid max-h-[70vh] gap-5 overflow-y-auto px-6 py-5">
+      <div className="relative grid max-h-[70vh] gap-5 overflow-y-auto px-6 py-5">
         {deliverTo &&
           (deliverTo.addressId !== undefined ? (
             <p className="text-sm">

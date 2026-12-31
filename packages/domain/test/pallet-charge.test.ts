@@ -4,6 +4,7 @@ import {
   palletEstimate,
   palletFill,
   palletsFor,
+  palletsOnLines,
   palletsToBill,
   receiptPallets,
 } from "../src/PalletCharge.ts";
@@ -78,6 +79,32 @@ describe("the pallets a despatch bills", () => {
   it("gives a lone line with no count the consignment's, less what the others say", () => {
     expect(palletsToBill([line(null, [1])], 3)).toEqual([3]);
     expect(palletsToBill([line(2, [1]), line(null, [2])], 5)).toEqual([2, 3]);
+  });
+});
+
+describe("the pallets the BOL prints beside each line", () => {
+  const line = (palletCount: number | null, ...stockPallets: ReadonlyArray<number>) => ({
+    palletCount,
+    stockPallets,
+  });
+  const counts = (...args: Parameters<typeof palletsOnLines>) =>
+    palletsOnLines(...args).map((l) => (l.shared === 0 ? l.count : `${l.count}+${l.shared}`));
+
+  it("add up to the BOL's own total when lines share a stock pallet", () => {
+    const lines = [line(null, 1, 2), line(null, 3, 4), line(null, 2), line(null, 4, 5)];
+    expect(counts(lines, null)).toEqual([2, 2, "0+1", "1+1"]);
+    expect(counts(lines, 5)).toEqual([2, 2, "0+1", "1+1"]);
+    // Loaded on fewer than the stock came from: the last lines share.
+    expect(counts(lines, 4)).toEqual([2, 2, "0+1", "0+2"]);
+  });
+
+  it("give a lone line the count typed for the whole BOL", () => {
+    expect(counts([line(null, 1)], 4)).toEqual([4]);
+    expect(counts([line(2), line(null, 1)], 5)).toEqual([2, 3]);
+  });
+
+  it("say nothing for lines nobody counted when the BOL has more pallets than they do", () => {
+    expect(counts([line(null, 1), line(null, 2)], 6)).toEqual([null, null]);
   });
 });
 

@@ -251,7 +251,8 @@ A stop weighs the gross weight on its BOL. Where there is none, RL One estimates
 - **What one piece weighs**: the item's blanks (every piece and both components of a box) times
   its board grade's weight in lb per 1,000 ft² (Setup > Board grades, `materials.lbs_per_msf`), as
   a price per pound works it out (`pieceMeasures`). A grade with no weight, and a laminated item
-  (its inner board is another grade), give no estimate. An item keeps no weight of its own.
+  (its inner board is another grade), give no estimate. An item keeps no weight of its own. Create
+  BOL says which board or item is the reason (`DespatchableLine.noWeight`).
 - **A planned order line**: that times what it still owes, plus its pallets at the empty weight of
   the item's pallet type (Setup > Codes), when that has one.
 - **A BOL with no gross weight**: its lines the same way, plus its pallets when its items all go on
@@ -488,8 +489,13 @@ phone (375 px wide) first.
   kept on the phone and shows as "waiting to send". It goes by itself when the phone is back
   online (and every 30 seconds), or with "Send now". Each delivery carries a key, so one that
   arrives twice is recorded once. One the server refuses (the stop came off the trip, say)
-  stays on the phone with the reason, for the office to sort out. The day's stops are kept on
-  the phone too, so the list still opens without signal.
+  stays on the phone with the reason, for the office to sort out, and its stop is still to do.
+- **Opening it with no signal.** The day's stops are kept on the phone, and so are driver mode's
+  page and files (`apps/web/src/lib/driver-page.ts`), each time it loads. The service worker
+  (`apps/web/public/sw.js`) opens them when the server can't be reached, or has not answered in 6
+  seconds, at `/driver` and, for someone whose home it is, at `/`. A line at the top says there is
+  no connection, when the stops were loaded, and that what is recorded will be sent. Signing out
+  deletes the page and the stops, never a signed delivery.
 
 Code: `packages/domain/src/DriverMode.ts` (contract), `apps/server/src/transport/DriverService.ts`,
 `apps/web/src/components/driver/`, migration `20261229010330_driver_mode.sql`.
@@ -511,7 +517,9 @@ was offered to someone, who signed.
   next trip the stop says which trip it came back from and why. The shipment and its invoice stand
   as they were; if the goods aren't going again, cancel the BOL or record a return as usual.
 - **Delivered after all.** While the BOL is on no other trip, the driver can still deliver the stop
-  (**Deliver after all**). The attempt stays on record.
+  (**Deliver after all**). The attempt stays on record. Once it is on another trip or has been
+  delivered, the stop says where it went (`TripStop.wentAgain`) in place of the button, and a form
+  already open can't be confirmed: a load is delivered on one trip only.
 - Nothing is emailed to the customer. Those watching the BOL or its order are told
   ([notifications.md](notifications.md)).
 

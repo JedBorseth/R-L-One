@@ -1,5 +1,6 @@
 import { DeliveryCounts, DeliveryOutcome, DriverDay, GeoPoint } from "@rl-one/domain";
 import * as Schema from "effect/Schema";
+import { DRIVER_DAY_KEY } from "@/lib/driver-page";
 
 /**
  * What a driver's phone keeps between visits (docs/transport.md, "Driver mode"): the last
@@ -8,7 +9,6 @@ import * as Schema from "effect/Schema";
  * memory for the session.
  */
 
-const DAY = "rl-one:driver-day";
 const QUEUE = "rl-one:driver-queue";
 
 const attempt = <A>(f: () => A): A | null => {
@@ -23,20 +23,35 @@ const DayJson = Schema.toCodecJson(DriverDay);
 const encodeDay = Schema.encodeSync(DayJson);
 const decodeDay = Schema.decodeUnknownOption(DayJson);
 
+/** A day as the phone kept it, and when it was loaded (null for one an older version kept). */
+export interface KeptDay {
+  readonly day: DriverDay;
+  readonly loadedAt: Date | null;
+}
+
 /** The last day loaded for `account` and `key` (date and driver). */
-export const cachedDay = (account: string, key: string): DriverDay | null => {
-  const raw = attempt(() => localStorage.getItem(DAY));
+export const cachedDay = (account: string, key: string): KeptDay | null => {
+  const raw = attempt(() => localStorage.getItem(DRIVER_DAY_KEY));
   if (!raw) return null;
   const stored = attempt(
-    () => JSON.parse(raw) as { account?: string; key?: string; day?: unknown },
+    () => JSON.parse(raw) as { account?: string; key?: string; day?: unknown; at?: number },
   );
   if (!stored || stored.account !== account || stored.key !== key) return null;
   const day = decodeDay(stored.day);
-  return day._tag === "Some" ? day.value : null;
+  if (day._tag === "None") return null;
+  return {
+    day: day.value,
+    loadedAt: typeof stored.at === "number" ? new Date(stored.at) : null,
+  };
 };
 
 export const cacheDay = (account: string, key: string, day: DriverDay) =>
-  attempt(() => localStorage.setItem(DAY, JSON.stringify({ account, key, day: encodeDay(day) })));
+  attempt(() =>
+    localStorage.setItem(
+      DRIVER_DAY_KEY,
+      JSON.stringify({ account, key, day: encodeDay(day), at: Date.now() }),
+    ),
+  );
 
 /** A delivery signed on the phone, or one not delivered (no signature), waiting to be sent. */
 export const QueuedDelivery = Schema.Struct({

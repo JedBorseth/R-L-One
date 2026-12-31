@@ -124,6 +124,22 @@ describe("a BOL", () => {
     }
   });
 
+  it("has a pallets column that adds up to its total when lines share a pallet", async () => {
+    const [first, second] = fx.twoLineBol.lines;
+    const { pages } = await bols([
+      {
+        ...fx.twoLineBol,
+        palletCount: null,
+        lines: [
+          { ...first!, palletCount: null, pallets: [{ palletId: 7, quantity: 1 }] },
+          { ...second!, palletCount: null, pallets: [{ palletId: 7, quantity: 1 }] },
+        ],
+      },
+    ]);
+    // One pallet: the first line's 1, "Shared" on the second, and 1 under the rule.
+    expect(pages[0]).toMatch(/ 1 .* Shared .*Total [\d,.]+ 1 /);
+  });
+
   it("of two lines is one page at full size", async () => {
     const { pageCount, fits } = await bols([fx.twoLineBol]);
     expect(pageCount).toBe(1);

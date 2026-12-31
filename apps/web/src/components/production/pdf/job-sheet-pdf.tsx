@@ -620,7 +620,7 @@ function DocketHeader({
               {sheet.customerName ?? "Stock job"}
               {sheet.customerCode && (
                 <Text style={{ fontFamily: MONO, fontSize: s(16), fontWeight: 400 }}>
-                  {"\u2002"}
+                  {"  "}
                   {sheet.customerCode}
                 </Text>
               )}

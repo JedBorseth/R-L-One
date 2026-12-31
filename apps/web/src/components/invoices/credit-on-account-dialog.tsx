@@ -210,7 +210,7 @@ function CreditBody({
         </DialogDescription>
       </DialogHeader>
 
-      <div className="grid max-h-[70vh] gap-5 overflow-y-auto px-6 py-5">
+      <div className="relative grid max-h-[70vh] gap-5 overflow-y-auto px-6 py-5">
         <div className="bg-warning-soft text-warning-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm">
           <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
           Not checked against an invoice: nothing stops it crediting more than was billed. If the
