@@ -99,7 +99,7 @@ test("adds a customer with its tax code and currency, and makes its PO required"
   expect([saved.taxCode, saved.currencyCode, saved.poRequired]).toEqual([tax.code, "USD", true]);
 });
 
-test("adds a customer with its buyer, who is then the contact to pick on a quote", async ({
+test("adds a customer with its buyer, who is then the contact on their quotes", async ({
   page,
   request,
 }) => {
@@ -139,17 +139,16 @@ test("adds a customer with its buyer, who is then the contact to pick on a quote
   await expect(row).toContainText("555-0123");
   await expect(row).toContainText("bea@zz-test.example");
 
-  // Picked on a quote, they are who the customer's copy is for the attention of.
+  // Their only contact, so a new quote is to them, and its customer's copy for their attention.
   const quote = await newQuote(request, {
     quoteType: "partition",
     customerCode: code,
     title: "ZZ for the buyer",
   });
   await openQuote(page, quote);
-  await page.getByRole("combobox", { name: "Contact", exact: true }).click();
-  await page.getByRole("option", { name: "ZZ Bea Buyerson · Buyer" }).click();
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText(`Quote ${quote.reference} saved`)).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Contact", exact: true })).toContainText(
+    "ZZ Bea Buyerson",
+  );
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   expect((await downloadPdf(page)).text).toContain("Attn: ZZ Bea Buyerson");
 });
