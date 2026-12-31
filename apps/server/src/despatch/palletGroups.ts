@@ -28,6 +28,22 @@ export const linePalletsProblem = (
     : null;
 };
 
+/**
+ * What is wrong with a BOL's pallets against its lines'; null when they agree. Lines may make more
+ * than the BOL (two share a pallet), but when every line is counted and they make fewer, one of
+ * the counts is wrong and the BOL's column would not add up to its total.
+ */
+export const totalPalletsProblem = (
+  total: number | null,
+  lines: ReadonlyArray<number | null>,
+): string | null => {
+  if (total === null || lines.length < 2 || lines.some((n) => n === null)) return null;
+  const sum = lines.reduce<number>((n, l) => n + (l ?? 0), 0);
+  return sum < total
+    ? `The lines go on ${sum} pallets, not the ${total} the BOL says: change the BOL's pallets or a line's`
+    : null;
+};
+
 /** The stock pallets BOL line `dl` was taken from. */
 const STOCK_PALLETS = (dl: string) =>
   `(SELECT count(*) FROM despatch_pallets gp WHERE gp.despatch_line_id = ${dl}.id)`;
