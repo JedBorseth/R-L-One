@@ -93,10 +93,8 @@ export const specFacts = (
     ];
   }
   // A pad or strip with no product size on the spec is its blank, as its drawing shows.
-  // A partition whose cells nobody recorded still prints its height.
-  const wholePartition = shape === "partition" && sheet.depth16ths > 0;
   const dims =
-    shape === "flat" || (shape === "partition" && !wholePartition)
+    shape === "flat" || shape === "partition"
       ? [sheet.length16ths || sheet.blankLength16ths, sheet.width16ths || sheet.blankWidth16ths]
       : [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
   const blank = [sheet.blankWidth16ths, sheet.blankLength16ths];
@@ -112,9 +110,8 @@ export const specFacts = (
   if (!isKit(sheet) || dims.some((d) => d > 0)) {
     facts.push({
       key: "size",
-      label: wholePartition
-        ? "Inside size (L × W × H)"
-        : shape === "partition"
+      label:
+        shape === "partition"
           ? "Strip (L × H)"
           : shape === "flat"
             ? "Size (L × W)"
