@@ -18,7 +18,7 @@ import { poCategoryLabels, poSendStateLabels, poTypeLabels } from "@/components/
 import type { PoRow } from "@/components/purchasing/po-table";
 import { statusText } from "@/components/status-badge";
 import { categoryLabels, levelLabels, type StockLevel } from "@/components/stock/model";
-import { type CsvColumn, yesNo } from "@/lib/csv";
+import { type CsvColumn, cents, yesNo } from "@/lib/csv";
 import { dateTimeForCsv, label } from "@/lib/format";
 
 /*
@@ -56,7 +56,7 @@ export const customerCsvColumns: ReadonlyArray<CsvColumn<CustomerSummary>> = [
   { header: "Last contact", value: (c) => c.lastContactOn },
   { header: "Next follow-up", value: (c) => c.nextFollowUpOn },
   { header: "Credit", value: (c) => words(c.creditStatus) },
-  { header: "Credit limit", value: (c) => c.creditLimit },
+  { header: "Credit limit", value: (c) => cents(c.creditLimit) },
   { header: "Cash account", value: (c) => yesNo(c.cashAccount) },
   { header: "Payment terms", value: (c) => c.paymentTerms },
   { header: "Currency", value: (c) => c.currencyCode },
@@ -100,7 +100,7 @@ export const supplierCsvColumns: ReadonlyArray<CsvColumn<SupplierListRow>> = [
   { header: "Status", value: (s) => s.status },
   { header: "Postcode", value: (s) => s.postcode },
   { header: "Open POs", value: (s) => s.openPos },
-  { header: "On order (C$)", value: (s) => s.onOrder },
+  { header: "On order (C$)", value: (s) => cents(s.onOrder) },
 ];
 
 export const salesOrderCsvColumns: ReadonlyArray<CsvColumn<SalesOrderSummary>> = [
@@ -113,8 +113,8 @@ export const salesOrderCsvColumns: ReadonlyArray<CsvColumn<SalesOrderSummary>> =
   { header: "Status", value: (o) => words(o.status) },
   { header: "Production", value: (o) => (o.stage ? orderStageLabel[o.stage] : null) },
   { header: "Lines", value: (o) => o.lineCount },
-  { header: "Order value", value: (o) => o.orderValue },
-  { header: "Outstanding value", value: (o) => o.outstandingValue },
+  { header: "Order value", value: (o) => cents(o.orderValue) },
+  { header: "Outstanding value", value: (o) => cents(o.outstandingValue) },
   { header: "Next due", value: (o) => o.nextDueOn },
   { header: "Acknowledgement", value: (o) => words(o.acknowledgement) },
   { header: "Typed prices", value: (o) => o.typedPriceLines },
@@ -146,7 +146,7 @@ export const quoteCsvColumns = (
           return margin !== null && margin >= 100 ? null : margin;
         },
       },
-      { header: `Total ${i + 1}`, value: (q: QuoteSummary) => price(q, i)?.total ?? null },
+      { header: `Total ${i + 1}`, value: (q: QuoteSummary) => cents(price(q, i)?.total ?? null) },
     ]).flat(),
   ];
 };
@@ -165,7 +165,7 @@ const quoteDetailColumns: ReadonlyArray<CsvColumn<QuoteSummary>> = [
   { header: "Status", value: (q) => words(q.status) },
   { header: "Approval", value: (q) => words(q.approvalStatus) },
   { header: "Quantities", value: (q) => q.breaks.map((b) => b.quantity).join(" / ") },
-  { header: "Top total", value: (q) => q.topTotal },
+  { header: "Top total", value: (q) => cents(q.topTotal) },
   { header: "Lowest margin %", value: (q) => q.minMarginPct },
   { header: "Win rating %", value: (q) => q.winRatingPct },
   { header: "Lost reason", value: (q) => q.lostReason ?? q.lostReasonCode },
@@ -207,7 +207,7 @@ export const stockCsvColumns: ReadonlyArray<CsvColumn<StockListRow>> = [
   { header: "On order", value: (r) => r.onOrder },
   { header: "Minimum", value: (r) => r.minStock },
   { header: "Unit value", value: (r) => r.unitValue },
-  { header: "Value", value: (r) => r.value },
+  { header: "Value", value: (r) => cents(r.value) },
   { header: "Level", value: (r) => levelLabels[r.level] },
 ];
 
@@ -226,7 +226,7 @@ export const specCsvColumns: ReadonlyArray<CsvColumn<SpecSummary>> = [
   { header: "Grade", value: (s) => s.grade },
   { header: "Flute", value: (s) => s.fluteCode },
   { header: "Stock", value: (s) => s.stock },
-  { header: "Potential a year", value: (s) => s.potentialValue },
+  { header: "Potential a year", value: (s) => cents(s.potentialValue) },
   { header: "Archived", value: (s) => yesNo(s.archived) },
   { header: "Created", value: (s) => businessDate(s.createdAt) },
 ];
@@ -246,8 +246,8 @@ export const purchaseOrderCsvColumns: ReadonlyArray<CsvColumn<PoRow>> = [
   { header: "Open lines", value: (p) => p.openLines },
   { header: "Overdue lines", value: (p) => p.overdueLines },
   { header: "Follow-ups", value: (p) => p.openFollowUps },
-  { header: "Value", value: (p) => p.totalValue },
-  { header: "Still to come", value: (p) => p.outstandingValue },
+  { header: "Value", value: (p) => cents(p.totalValue) },
+  { header: "Still to come", value: (p) => cents(p.outstandingValue) },
   { header: "Currency", value: (p) => p.currencyCode },
 ];
 
@@ -265,10 +265,10 @@ export const invoiceCsvColumns: ReadonlyArray<CsvColumn<InvoiceSummary>> = [
   { header: "Old invoice no.", value: (i) => i.oldInvoiceNo },
   { header: "Customer PO", value: (i) => i.customerPo },
   { header: "Items", value: (i) => i.itemCount },
-  { header: "Goods and charges", value: (i) => i.goodsTotal },
-  { header: "Charges", value: (i) => i.chargesTotal },
-  { header: "Tax", value: (i) => i.taxTotal },
-  { header: "Total", value: (i) => i.total },
+  { header: "Goods and charges", value: (i) => cents(i.goodsTotal) },
+  { header: "Charges", value: (i) => cents(i.chargesTotal) },
+  { header: "Tax", value: (i) => cents(i.taxTotal) },
+  { header: "Total", value: (i) => cents(i.total) },
   { header: "Currency", value: (i) => i.currencyCode },
   { header: "Exchange rate", value: (i) => i.exchangeRate },
   { header: "Issued", value: (i) => i.issuedAt && dateTimeForCsv(i.issuedAt) },

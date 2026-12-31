@@ -33,6 +33,7 @@ export function OverageField({
   overagePct,
   needed,
   required,
+  fromStock = false,
   onChange,
 }: {
   /** The company's standard, percent. */
@@ -45,6 +46,8 @@ export function OverageField({
   readonly needed: number;
   /** With it. */
   readonly required: number;
+  /** They are only the job's stock sheets: the rest is its own board, ordered with no extra. */
+  readonly fromStock?: boolean;
   readonly onChange: (text: string) => void;
 }) {
   const id = useId();
@@ -97,8 +100,8 @@ export function OverageField({
         {invalid
           ? `Enter a percent from 0 to ${MAX_BOARD_OVERAGE_PCT}.`
           : overagePct > 0
-            ? `${formatInteger(required - needed)} extra sheets on the ${formatInteger(needed)} the job needs. The standard is ${formatNumber(standardPct)}%.`
-            : `No extra: issue exactly the ${formatInteger(needed)} sheets the job needs.`}
+            ? `${formatInteger(required - needed)} extra sheets on the ${formatInteger(needed)} the job needs${fromStock ? " from stock" : ""}. The standard is ${formatNumber(standardPct)}%.`
+            : `No extra: issue exactly the ${formatInteger(needed)} sheets the job needs${fromStock ? " from stock" : ""}.`}
       </span>
     </div>
   );

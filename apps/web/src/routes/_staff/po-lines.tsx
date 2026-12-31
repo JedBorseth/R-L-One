@@ -36,7 +36,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { type RateFor, useCadRates } from "@/lib/cad-rates";
-import { downloadCsv, toCsv } from "@/lib/csv";
+import { cents, downloadCsv, toCsv } from "@/lib/csv";
 import { date, formatMoneyIn, label, money, price, qty, rowsSoFar } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
@@ -351,10 +351,10 @@ const orderBookCsv = (rows: ReadonlyArray<PurchaseOrderBookLine>, showCosts: boo
             l.price,
             priceBasisText(l).slice(2),
             l.discountPct,
-            l.value,
-            l.expectedValue,
-            l.receivedValue,
-            l.invoicedValue,
+            cents(l.value),
+            cents(l.expectedValue),
+            cents(l.receivedValue),
+            cents(l.invoicedValue),
           ]
         : []),
       l.invoices.map((invoice) => invoice.invoiceNo).join(" "),

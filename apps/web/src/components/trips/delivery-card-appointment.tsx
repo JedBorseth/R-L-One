@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { describeExit } from "@/lib/errors";
+import { endOn } from "@/lib/sentence";
 import { setDeliveryCardAppointmentMutation, tripsKey } from "@/rpc/trips";
 
 /**
@@ -155,7 +156,7 @@ function AppointmentForm({
       <DialogHeader>
         <DialogTitle>Appointment for order {orderText(card)}</DialogTitle>
         <DialogDescription>
-          {card.customerName}. A delivery time or window the customer booked.
+          {endOn(card.customerName)} A delivery time or window the customer booked.
           {card.deliveryWindow !== "any" &&
             ` They usually take deliveries: ${deliveryWindowLabel(card.deliveryWindow)}.`}
         </DialogDescription>

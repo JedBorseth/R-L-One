@@ -14,6 +14,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { WhoseToggle } from "@/components/whose-toggle";
 import { useAccess } from "@/lib/access";
+import { cents } from "@/lib/csv";
 import { date, formatDate, money } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
 import { literal, number, searchParams, string } from "@/lib/search-params";
@@ -98,6 +99,7 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
     cell: (t) => money(t.potentialValue),
     numeric: true,
     sort: (t) => t.potentialValue,
+    csv: (t) => cents(t.potentialValue),
   },
   {
     header: "Status",
@@ -113,7 +115,7 @@ const completedColumns: ReadonlyArray<Column<CrmTask>> = [
     header: "Completed",
     priority: 1,
     cell: (t) => (t.completedAt ? formatDate(t.completedAt) : "—"),
-    sort: (t) => t.completedAt?.toISOString(),
+    sort: (t) => t.completedAt,
   },
   {
     header: "Outcome",
@@ -151,13 +153,14 @@ const specColumns: ReadonlyArray<Column<SpecSummary>> = [
   {
     header: "Created",
     cell: (s) => formatDate(s.createdAt),
-    sort: (s) => s.createdAt.toISOString(),
+    sort: (s) => s.createdAt,
   },
   {
     header: "Potential / yr",
     cell: (s) => money(s.potentialValue),
     numeric: true,
     sort: (s) => s.potentialValue,
+    csv: (s) => cents(s.potentialValue),
   },
 ];
 

@@ -21,7 +21,7 @@ const STYLE_NAMES: Readonly<Record<string, string>> = {
 const NUMBER = String.raw`\d+(?:\.\d+)?(?:[ -]\d+/\d+)?`;
 const SIZE = `${NUMBER}(?:\\s*[x×]\\s*${NUMBER}){1,2}`;
 const STYLE_LINE = new RegExp(`^0*(\\d{3})([A-Z]{0,2})\\s+(${SIZE})\\s*((?:in|")?\\.?)$`, "i");
-const SIZE_LINE = new RegExp(`^${SIZE}\\s*(?:in|")?\\.?$`, "i");
+const SIZES = new RegExp(SIZE, "gi");
 
 /** A flute letter that says two walls: the old system's D, or a pair ("BC"). */
 const doubleWall = (flute: string) => flute.length === 2 || flute.toUpperCase() === "D";
@@ -36,7 +36,10 @@ export const isStyleLine = (description: string) => {
   return m?.[1] !== undefined && m[1] in STYLE_NAMES;
 };
 
-/** "201D 24 x 18 x 12" as "Regular slotted carton, double wall, 24 x 18 x 12 (201D)"; other text as it is. */
+/**
+ * "201D 24 x 18 x 12" as "Regular slotted carton, double wall, 24 x 18 x 12 (201D)". Other text is
+ * as it is, but for a size in it finer than a sixteenth.
+ */
 export const printedDescription = (description: string): string => {
   const text = description.trim();
   const m = STYLE_LINE.exec(text);
@@ -46,5 +49,5 @@ export const printedDescription = (description: string): string => {
     const wall = doubleWall(flute) ? ", double wall" : "";
     return `${name}${wall}, ${toSixteenths(size)}${inches ? ` ${inches}` : ""} (${no}${flute})`;
   }
-  return SIZE_LINE.test(text) ? toSixteenths(text) : description;
+  return description.replace(SIZES, toSixteenths);
 };

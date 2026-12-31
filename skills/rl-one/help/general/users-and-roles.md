@@ -16,6 +16,10 @@ Setup → Company and access → **Users and roles**. Admins only.
 
 ## The Users tab
 
+- **Add someone new** at the top says how a person is added. Nobody is made an account here: each
+  signs in with their own work Microsoft account. Either press **Add someone** and give them their
+  roles now, or ask them to sign in and then press **Give a role** on their row.
+- **Search** finds people by name, email or role, in both lists below.
 - A yellow note at the top says how many people "have signed in and are waiting for a role".
   They're listed first.
 - Each row: **Name** ("You" marks yourself), **Email**, **Roles**, **Status** and **Last seen**.
@@ -33,8 +37,8 @@ Setup → Company and access → **Users and roles**. Admins only.
 Below the list: people given roles before their first sign-in, by email. They get the roles
 the moment they sign in, and move up to the Users list.
 
-- **Add someone**: their email and roles ([Give someone a role](give-someone-a-role.md)). This
-  is also how someone outside the company is let in: an address that is not @rlpackaging.ca can
+- **Add someone**, at the top of the tab, puts a person here: their email and roles
+  ([Give someone a role](give-someone-a-role.md)). This is also how someone outside the company is let in: an address that is not @rlpackaging.ca can
   sign in only once it is on this list, and can be given only the **Outside designer** role.
 - **Edit roles** (or click the row): change the roles, or **Remove** the person.
 
@@ -51,7 +55,7 @@ One card per role with its description and every permission it grants, in plain 
 ## Good to know
 
 - People join the Users list when they first sign in. To set someone up before that, use
-  **Add someone** under "Not signed in yet".
+  **Add someone** at the top of the Users tab.
 - Nobody can lock everyone out: you can't take away your own Admin role or disable yourself, and
   the last active admin can't be removed.
 - Changes apply on the person's next click; they don't need to sign out.

@@ -106,7 +106,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "costs.view": "See costs and supplier prices",
   "margins.view": "See the profit margins on quotes and items",
   "contacts.view": "See customer addresses, phone numbers, emails, contacts, terms and credit",
-  "quotes.approve": "Approve or reject quotes",
+  "quotes.approve": "Approve or reject quotes, and approve items",
   "company.tax": "Change the company's tax registration numbers, printed on invoices",
   "users.manage": "Manage users and roles",
 };

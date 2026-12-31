@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessToday } from "./dates.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { newJob, rpc, testCode } from "./print-helpers.ts";
 
 /**
  * Each role's dashboard (docs/auth.md, "Dashboards"): the queues and panels that member of
@@ -101,6 +101,75 @@ test("production open on the plan's arrears, late jobs, load and low stock", asy
   } finally {
     await page.context().close();
   }
+});
+
+test("the count of jobs with no route opens on their list, though the plan above loads later", async ({
+  page,
+  request,
+}) => {
+  const { woNo } = await newJob(request);
+  const { operations } = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(
+    request,
+    "getWorksOrder",
+    { woNo },
+  );
+  await rpc(request, "deleteJobOperation", { operationId: operations[0]!.id });
+  // The machines' plan, which the board above the list is made of, comes once the test says so.
+  // The page asks for both in one request, answered a line at a time: only the plan's is held.
+  await page.addInitScript(() => {
+    const real = window.fetch;
+    const planLoads = new Promise<void>((resolve) => {
+      window.addEventListener("zz-plan-loads", () => resolve(), { once: true });
+    });
+    window.fetch = async (input, init) => {
+      const sent = init?.body ? await new Response(init.body).text() : "";
+      const answer = await real(input, init);
+      const plan = sent.split("\n").find((line) => line.includes('"tag":"machineSchedule"'));
+      if (!plan || !answer.body) return answer;
+      const planId = String(JSON.parse(plan).id);
+      let rest = "";
+      const held: Array<string> = [];
+      const lines = new TransformStream<string, string>({
+        transform(text, out) {
+          const whole = (rest + text).split("\n");
+          rest = whole.pop() ?? "";
+          for (const line of whole) {
+            const ofPlan = line !== "" && String(JSON.parse(line).requestId) === planId;
+            if (ofPlan) held.push(line);
+            else out.enqueue(`${line}\n`);
+          }
+        },
+        async flush(out) {
+          await planLoads;
+          for (const line of held) out.enqueue(`${line}\n`);
+          out.enqueue(rest);
+        },
+      });
+      const body = answer.body
+        .pipeThrough(new TextDecoderStream())
+        .pipeThrough(lines)
+        .pipeThrough(new TextEncoderStream());
+      return new Response(body, { status: answer.status, headers: answer.headers });
+    };
+  });
+  // Tall enough that the page can't scroll until the plan is there: Chrome keeps its place by
+  // itself only on a page that has already scrolled.
+  await page.setViewportSize({ width: 1440, height: 2000 });
+  await page.goto("/?dashboard=production");
+  // A busy plan, however little the tests beside this one have planned.
+  await page.addStyleTag({
+    content: '[aria-label="Planning board"] { min-height: 5000px }',
+  });
+  await queues(page)
+    .getByRole("link", { name: /^Jobs with no route: / })
+    .click();
+  const list = page.locator("#no-route");
+  const board = page.getByRole("region", { name: "Planning board" });
+  await expect(list).toBeInViewport();
+  await expect(board).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event("zz-plan-loads")));
+  await expect(board).toHaveCount(1);
+  await expect(list).toBeInViewport();
 });
 
 test("purchasing sees the goods due in today and what to order", async ({ browser }) => {

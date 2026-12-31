@@ -27,6 +27,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { endOn } from "@/lib/sentence";
 import {
   createContactMutation,
   customerKeys,
@@ -86,7 +87,7 @@ export function AddContactDialog({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Add contact</DialogTitle>
-          <DialogDescription>A person at {customerName}.</DialogDescription>
+          <DialogDescription>A person at {endOn(customerName)}</DialogDescription>
         </DialogHeader>
         {open && <ContactFields customerCode={customerCode} onDone={() => setOpen(false)} />}
       </DialogContent>

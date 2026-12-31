@@ -113,7 +113,7 @@ date.
 - "Behind plan" or "After due date" on a step means it is late against its plan or the job's due
   date.
 - Changing the job's route does not change the item's route by itself. When they differ, the job
-  says so and offers **Save these steps to the item too**, for its next orders. Jobs already
+  says so under the steps and offers **Save these steps to the item too**, for its next orders. Jobs already
   raised keep their own steps.
 
 ## Coming from the old system

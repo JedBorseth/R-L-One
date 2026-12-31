@@ -24,7 +24,9 @@ can have them issued as the decision is processed, before its docket prints.
 
 1. The dialog opens with the job's board as the first line, filled in with the sheets still to
    issue (up to what is in stock). For a job cut from stock sheets, that includes the
-   overage: the grey line at the top reads, for example, "400 needed + 5% = 420 sheets".
+   overage: the grey line at the top reads, for example, "400 needed + 5% = 420 sheets". When
+   the stock sheets chosen were too few and the job's own board was ordered for the rest, the extra
+   is on the stock sheets only: "100 from stock + 5% = 105, and 50 of its own board = 155 sheets".
 2. **Extra sheets** (stock board only): press **None**, **5%** or **10%**, or type a percent
    from 0 to 10. 5% (the company's standard) is chosen to start with. None issues exactly the
    sheets the job needs. The sheets on the first line change to match, unless you have typed
@@ -109,7 +111,12 @@ that issue) and press **Return to stock**. They go back to the same PO they came
   a line, and the job then shows as over.
 - The extra sheets are costed to the job's material, like the rest of its board. The cost a
   sheet used for its finished stock doesn't change.
-- The job sheet prints the exact sheets needed, with "To issue 420 (+5% at issue)" under it.
+- The job sheet prints the exact sheets needed, with "To issue 420 (+5% at issue)" under it, or "To
+  issue 155 (100 from stock + 5% = 105, and 50 of its own board)".
+- Board set aside at goods in as
+  [not what was ordered](../purchasing-stock/receive-goods.md#board-that-is-not-what-was-ordered)
+  isn't offered. The dialog says how many sheets and on which PO; press **Accept board** on the job
+  first if they will do.
 - RL One takes the sheets from board held for the job first, then free stock, oldest PO first
   (or only the PO chosen). It never takes board held for another job or stock at a customer's
   location. If there isn't enough, it refuses and says how much is available.

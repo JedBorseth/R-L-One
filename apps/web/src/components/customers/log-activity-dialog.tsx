@@ -24,6 +24,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { todayIso } from "@/lib/format";
+import { endOn } from "@/lib/sentence";
 import {
   contactsAtom,
   crmTasksKey,
@@ -67,7 +68,7 @@ export function LogActivityDialog({
         <DialogHeader>
           <DialogTitle>Log activity</DialogTitle>
           <DialogDescription>
-            A call, visit, email or meeting with {customerName}.
+            A call, visit, email or meeting with {endOn(customerName)}
           </DialogDescription>
         </DialogHeader>
         {open && <ActivityFields customerCode={customerCode} onDone={() => setOpen(false)} />}

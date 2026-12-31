@@ -30,7 +30,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatNumber } from "@/lib/format";
-import { countWord } from "@/lib/units";
+import { purchaseLineText, purchaseUnit } from "@/lib/units";
 import { clearPurchaseFollowUpAtom, purchasingKey } from "@/rpc/purchasing";
 
 /**
@@ -55,7 +55,7 @@ const reasonLabels: Record<PurchaseFollowUpReason, string> = {
 const quantityText = (f: PurchaseFollowUp) =>
   f.priceBasis === "per_ton"
     ? formatTons(f.quantity / LB_PER_TON)
-    : `${formatNumber(f.quantity)}${f.unitCode ? ` ${countWord(f.unitCode)}` : ""}`;
+    : `${formatNumber(f.quantity)} ${purchaseUnit(f)}`.trim();
 
 /** A flag shown on a PO, a PO line or a PO list row while follow-ups are open. */
 export function FollowUpFlag({
@@ -128,8 +128,8 @@ export function FollowUpList({
       header: "Item",
       priority: 1,
       className: fillColumn,
-      cell: (f) => <OneLine fill text={f.description || f.partNo} />,
-      sort: (f) => f.description || f.partNo,
+      cell: (f) => <OneLine fill text={purchaseLineText(f)} />,
+      sort: purchaseLineText,
     },
     {
       header: "GRN",
@@ -152,7 +152,7 @@ export function FollowUpList({
       header: "Raised",
       priority: 2,
       cell: (f) => formatDate(f.raisedAt),
-      sort: (f) => f.raisedAt.getTime(),
+      sort: (f) => f.raisedAt,
     },
     ...(followUps.some((f) => f.note)
       ? [

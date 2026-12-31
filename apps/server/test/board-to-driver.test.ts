@@ -121,7 +121,8 @@ layer(
         });
         yield* board.setDeliveryCardTags({
           ...order.key,
-          tagIds: [blind.tagId, morning.tagId, rush.tagId],
+          add: [blind.tagId, morning.tagId, rush.tagId],
+          remove: [],
         });
 
         // Planned, before its BOL: the printed trip has it already.
@@ -182,7 +183,7 @@ layer(
         const { deliveryMethod: _, ...payload } = order.payload;
         const draft = yield* despatches.createDraftDespatch(payload);
         expect(draft.blind).toBe(false);
-        yield* board.setDeliveryCardTags({ ...order.key, tagIds: [blind.tagId] });
+        yield* board.setDeliveryCardTags({ ...order.key, add: [blind.tagId], remove: [] });
         expect((yield* despatches.getDraftDespatch({ draftNo: draft.draftNo })).blind).toBe(true);
         const made = yield* despatches.confirmDraftDespatch({ draftNo: draft.draftNo });
         expect(made.blind).toBe(true);
@@ -197,7 +198,7 @@ layer(
         const despatches = yield* RpcTest.makeClient(DespatchRpcs);
         const { blind } = yield* tags;
         const order = yield* orderLine("");
-        yield* board.setDeliveryCardTags({ ...order.key, tagIds: [blind.tagId] });
+        yield* board.setDeliveryCardTags({ ...order.key, add: [blind.tagId], remove: [] });
         const { deliveryMethod: _, ...draft } = order.payload;
         for (const refused of [
           yield* despatches.createDespatch(order.payload).pipe(Effect.flip),

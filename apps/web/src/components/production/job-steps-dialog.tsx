@@ -346,7 +346,7 @@ export function StepsToItem({ job }: { readonly job: WorksOrder }) {
     <div
       role="note"
       aria-label="Steps differ from the item"
-      className="bg-info-soft text-info-ink mb-3 flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm"
+      className="bg-info-soft text-info-ink mt-3 flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm"
     >
       <RouteIcon className="size-4 shrink-0" aria-hidden />
       <span className="min-w-60 flex-1">

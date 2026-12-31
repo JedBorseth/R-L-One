@@ -837,7 +837,7 @@ moving cards, tags, appointments and notes needs `despatch.edit`.
 | `deliveryBoard` | Lanes for a span of days: unscheduled, hold and customer pick-up, then each weekday with its notes, its trips and their order lines, and the lines planned with no trip yet. |
 | `moveDeliveryCard` | Move an order line (or a call-off instalment) to a lane: onto a trip, onto a day with no trip, or off its trip into hold, pick-up or unscheduled. |
 | `orderDeliveryLane` | Put a delivery board lane's cards in order, top first: Unscheduled, Hold, Customer pick-up / courier, a day's no-trip cards, or a planned trip (its order of planned lines). Cards left off keep their places. |
-| `setDeliveryCardTags` | Set a card's tags. |
+| `setDeliveryCardTags` | Tick and untick a card's tags, leaving its others. |
 | `setDeliveryCardAppointment` | Set a card's appointment time or delivery window and note, or clear it. |
 | `listDeliveryTags`, `saveDeliveryTag`, `deleteDeliveryTag` | The board's tags: list, add or change one (name, colour, blind ship, part of the day), remove one from every card. |
 | `saveDeliveryNote`, `deleteDeliveryNote` | Add, edit (text and colour) or delete a free-text note on a day, on a trip or courier trip, in hold or in pick-up. |

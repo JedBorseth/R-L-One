@@ -334,6 +334,7 @@ export class OutworkRepo extends Context.Service<
             jobOperation: {
               id: step.id,
               qtyEach: covers > 0 ? covers / input.quantity : 1,
+              inSheets: input.inSheets ?? false,
             },
           };
           // Called off against the supplier's blanket PO: a new line on it (WIPm007).

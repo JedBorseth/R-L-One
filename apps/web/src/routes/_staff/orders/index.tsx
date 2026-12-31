@@ -46,10 +46,12 @@ import { type TableSearch, tableSearch } from "@/components/data-table/url-state
 import { useMayEmail } from "@/components/email/email-access";
 import { PickAllBox, PickBox, usePicked } from "@/components/email/picked";
 import { salesOrderCsvColumns, withRepNames } from "@/components/exports/list-columns";
+import { wrapsWithin } from "@/components/one-line";
 import { CrossBorderBadge } from "@/components/orders/cross-border";
 import { OrderBatchBar } from "@/components/orders/email-acknowledgement";
 import { OrderStageBadge, orderStageOptions } from "@/components/orders/order-stage";
 import { OrderStatusBadge, orderStatusOptions } from "@/components/orders/order-status";
+import { NameAndCode } from "@/components/purchasing/cells";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -406,7 +408,9 @@ const columns = columnHelper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
     cell: (info) =>
       info.getValue() ? (
-        <span className="block max-w-[130px] truncate font-medium">{info.getValue()}</span>
+        <span className={cn(wrapsWithin, "max-w-24 font-medium lg:max-w-[130px]")}>
+          {info.getValue()}
+        </span>
       ) : (
         <span className="text-muted-foreground/50">—</span>
       ),
@@ -420,16 +424,7 @@ const columns = columnHelper.columns([
   columnHelper.accessor("customerName", {
     id: "customer",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
-    cell: (info) => (
-      <div className="flex max-w-[220px] items-baseline gap-2" title={info.getValue()}>
-        <span data-whole="" className="truncate font-medium">
-          {info.getValue()}
-        </span>
-        <span data-whole="" className="text-muted-foreground font-mono text-[11.5px]">
-          {info.row.original.customerCode}
-        </span>
-      </div>
-    ),
+    cell: (info) => <NameAndCode name={info.getValue()} code={info.row.original.customerCode} />,
     filterFn: "oneOf",
     meta: { label: "Customer", facet: {} },
   }),
@@ -461,14 +456,14 @@ const columns = columnHelper.columns([
       </span>
     ),
     filterFn: "oneOf",
-    meta: { label: "Status", facet: { options: orderStatusOptions } },
+    meta: { priority: 0, label: "Status", facet: { options: orderStatusOptions } },
   }),
   columnHelper.accessor("stage", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Production" />,
     cell: (info) => <OrderStageBadge stage={info.getValue()} />,
     enableSorting: false,
     filterFn: "oneOf",
-    meta: { priority: 0, label: "Production", facet: { options: orderStageOptions } },
+    meta: { priority: 1, label: "Production", facet: { options: orderStageOptions } },
   }),
   columnHelper.accessor("acknowledgement", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Acknowledgement" />,
@@ -509,7 +504,7 @@ const columns = columnHelper.columns([
       ) : (
         <span className="text-muted-foreground/50">—</span>
       ),
-    meta: { label: "Outstanding", align: "right" },
+    meta: { priority: 0, label: "Outstanding", align: "right" },
   }),
 ]);
 

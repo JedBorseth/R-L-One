@@ -23,6 +23,7 @@ import { PartFilter } from "@/components/stock/part-filter";
 import { SplitPalletDialog, type SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { cents } from "@/lib/csv";
 import {
   dateTime,
   formatInteger,
@@ -122,6 +123,7 @@ const columns: ReadonlyArray<Column<StockPallet>> = [
     cell: (p) => money(palletValue(p)),
     numeric: true,
     sort: palletValue,
+    csv: (p) => cents(palletValue(p)),
     priority: 1,
   },
   {
@@ -132,7 +134,7 @@ const columns: ReadonlyArray<Column<StockPallet>> = [
   {
     header: "Created",
     cell: (p) => dateTime(p.createdAt),
-    sort: (p) => p.createdAt.toISOString(),
+    sort: (p) => p.createdAt,
     priority: 2,
   },
 ];
@@ -141,7 +143,7 @@ const columns: ReadonlyArray<Column<StockPallet>> = [
 const closedColumn: Column<StockPallet> = {
   header: "Closed",
   cell: (p) => dateTime(p.closedAt),
-  sort: (p) => p.closedAt?.toISOString(),
+  sort: (p) => p.closedAt,
   priority: 1,
 };
 

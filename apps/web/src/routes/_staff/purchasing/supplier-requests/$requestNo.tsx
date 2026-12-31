@@ -82,6 +82,7 @@ import { useSupplierCurrency } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatDate, formatNumber, todayIso } from "@/lib/format";
 import { cadTwin, currencySign } from "@/lib/price-twin";
+import { endOn } from "@/lib/sentence";
 import { unitQuantity, unitWord } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
 import { attachmentsKey, attachmentsQuery, copyAttachmentsMutation } from "@/rpc/attachments";
@@ -325,7 +326,7 @@ function EmailRequestButton({
         open={open}
         onOpenChange={setOpen}
         title={`Email quote request ${requestNo}`}
-        description={`To ${request.supplierName}. Look it over: nothing goes until you press Send email. Once it has gone the request is marked sent.`}
+        description={`To ${endOn(request.supplierName)} Look it over: nothing goes until you press Send email. Once it has gone the request is marked sent.`}
         document="supplier_request"
         numbers={[requestNo]}
         name={`quote request ${requestNo}`}
@@ -786,7 +787,7 @@ function MarkSentDialog({
   return (
     <DialogShell
       title={`Mark request ${request.requestNo} as sent`}
-      description={`Record how it went to ${request.supplierName}.`}
+      description={`Record how it went to ${endOn(request.supplierName)}`}
       onClose={onClose}
     >
       <form

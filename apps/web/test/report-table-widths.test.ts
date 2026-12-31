@@ -5,6 +5,7 @@ import {
   reportLook,
   rowItems,
 } from "@/components/pdf/kit/report-table";
+import { pdfColumnOf } from "@/components/pdf/report/report-pdf";
 import { reportPdfFile } from "@/components/pdf/report/report-pdf-file";
 import type { ReportColumn } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
@@ -72,4 +73,17 @@ describe("a printed list wider than its page", () => {
     // It wraps as the same name typed does, so the list takes as many pages.
     expect(pasted?.pageCount).toBe(typed?.pageCount);
   }, 30_000);
+});
+
+describe("a printed column of several facts", () => {
+  it("puts each on a line of its own, and leaves out the blank ones", () => {
+    const { cell } = pdfColumnOf<Row>({
+      header: "Order and customer",
+      value: (r) => r.po,
+      lines: (r) => [r.po, "", r.customer],
+    });
+    const row = { id: 1, customer: "ZZ Mill", po: "ZZ-1", description: "" };
+    expect(cell(row)).toEqual(["ZZ-1", { text: "ZZ Mill", muted: true }]);
+    expect(cell({ ...row, po: "", customer: "" })).toEqual(["—"]);
+  });
 });

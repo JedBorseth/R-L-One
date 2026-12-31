@@ -1,6 +1,6 @@
 ---
 title: User preferences
-summary: Set a user's default stock location, sales rep, whether they are on the order desk, rows to load at a time, print immediately and access hours.
+summary: Set a user's default stock location, sales rep, whether they are told of customer requests, rows to load at a time, print immediately and access hours.
 screens: ["/setup/users"]
 roles: [admin]
 ---
@@ -22,8 +22,9 @@ Setup → Company and access → **Users and roles** → Users tab → **Prefere
      customers** on the other lists ([Follow orders to delivery](../sales/follow-orders.md)). The follow-ups of
      quotes sent to those customers are theirs too. Leave
      it at **None** for staff who aren't reps. Two people can share a rep.
-   - **Order desk**: tick it for whoever answers customers but doesn't hold the Order desk or Sales role, or is linked to a rep. They are
-     told of every [customer request](../sales/customer-requests.md) they may answer, and of delivery
+   - **Tell them of customer requests and delivery problems**: tick it for whoever answers customers
+     but doesn't hold the Order desk or Sales role, or is linked to a rep. It only adds
+     notifications: it gives no access, and is not the Order desk role. They are told of every [customer request](../sales/customer-requests.md) they may answer, and of delivery
      problems nobody else is told of. Sales staff who aren't linked to a rep are told already.
    - **Rows to load at a time**: how many rows a list shows at first, and adds each time they
      scroll near its end (10, 25, 50, 100, or "Standard (50)"). The longest lists (orders,

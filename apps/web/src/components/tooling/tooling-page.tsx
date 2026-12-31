@@ -22,6 +22,7 @@ import { StatusBadge, statusText } from "@/components/status-badge";
 import { ToolingGaps } from "@/components/tooling/tooling-gaps";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { cents } from "@/lib/csv";
 import { date, formatDate, formatMoney, label, qty, text } from "@/lib/format";
 import { sizeInches } from "@/lib/units";
 import { toolingListAtom, toolingSettingsAtom } from "@/rpc/tooling";
@@ -400,6 +401,7 @@ export function ToolingPage({
             header: "Cost",
             cell: (t) => (t.cost === null ? "—" : formatMoney(t.cost)),
             sort: (t) => t.cost,
+            csv: (t) => cents(t.cost),
             numeric: true,
             priority: 3,
           } satisfies Column<Tooling>,
@@ -407,6 +409,7 @@ export function ToolingPage({
             header: "Charged",
             cell: (t) => (t.cost === null ? "—" : formatMoney(t.charge ?? 0)),
             sort: (t) => (t.cost === null ? null : (t.charge ?? 0)),
+            csv: (t) => (t.cost === null ? null : cents(t.charge ?? 0)),
             numeric: true,
             priority: 3,
           } satisfies Column<Tooling>,
@@ -414,6 +417,7 @@ export function ToolingPage({
             header: "Difference",
             cell: (t) => <Difference cost={t.cost} charge={t.charge} />,
             sort: (t) => (t.cost === null ? null : (t.charge ?? 0) - t.cost),
+            csv: (t) => (t.cost === null ? null : cents((t.charge ?? 0) - t.cost)),
             numeric: true,
             priority: 3,
           } satisfies Column<Tooling>,

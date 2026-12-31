@@ -673,11 +673,11 @@ function BoardCard({ sheet }: { readonly sheet: JobSheet }) {
   );
 }
 
-/** Where the job's board stands in the warehouse: pallets kept for it and not issued yet. */
+/** Where the job's board stands: pallets kept for it, not issued yet and not set aside. */
 function BoardPallets({ woNo }: { readonly woNo: number }) {
   const pallets = lastKnown(useAtomValue(jobPalletsQuery(woNo)))?.value ?? [];
   return pallets
-    .filter((p) => parseBoardPartNo(p.partNo) !== null && p.quantity > 0)
+    .filter((p) => parseBoardPartNo(p.partNo) !== null && p.quantity > 0 && p.notAsOrdered === null)
     .map((p) => (
       <li key={p.id} className="flex items-center gap-3 font-medium">
         <MapPinIcon className="size-6 shrink-0" />

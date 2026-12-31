@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
-import { type CsvColumn, csvOf, downloadCsv } from "@/lib/csv";
+import { type CsvColumn, cents, csvOf, downloadCsv } from "@/lib/csv";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatInteger, todayIso } from "@/lib/format";
 import { purchasingKey } from "@/rpc/purchasing";
@@ -58,7 +58,7 @@ const COLUMNS: ReadonlyArray<CsvColumn<PurchaseInvoiceExportRow>> = [
   { header: "Expense Account", value: (r) => r.nominal },
   { header: "Quantity", value: (r) => (r.isCharge ? null : r.quantity) },
   { header: "Unit", value: (r) => r.unitCode },
-  { header: "PO Value", value: (r) => (r.isCharge ? null : r.receiptValue) },
+  { header: "PO Value", value: (r) => (r.isCharge ? null : cents(r.receiptValue)) },
   { header: "Invoiced Value", value: (r) => r.value },
   { header: "Invoice Total", value: (r) => r.invoiceTotal },
   { header: "Tax Codes", value: (r) => r.taxCodes },

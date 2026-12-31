@@ -106,7 +106,7 @@ const jobColumns: ReadonlyArray<Column<BoardTraceJob>> = [
   {
     header: "First used",
     cell: (j) => formatDate(j.firstUsedAt),
-    sort: (j) => j.firstUsedAt.toISOString(),
+    sort: (j) => j.firstUsedAt,
   },
 ];
 
@@ -135,12 +135,12 @@ const stockColumns: ReadonlyArray<Column<BoardLot>> = [
   {
     header: "Received",
     cell: (l) => formatDate(l.receivedAt),
-    sort: (l) => l.receivedAt.toISOString(),
+    sort: (l) => l.receivedAt,
   },
 ];
 
 const trimColumns: ReadonlyArray<Column<TrimMove>> = [
-  { header: "When", cell: (m) => dateTime(m.createdAt), sort: (m) => m.createdAt.toISOString() },
+  { header: "When", cell: (m) => dateTime(m.createdAt), sort: (m) => m.createdAt },
   {
     header: "From",
     cell: (m) =>
