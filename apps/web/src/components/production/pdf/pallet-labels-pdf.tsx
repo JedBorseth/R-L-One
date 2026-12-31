@@ -297,6 +297,13 @@ export function PalletLabelPdf({
   const columns = supplier ? 4 : 3;
   // A hair under a third (or quarter) of the row, so rounding never wraps the last one.
   const colWidth = ((LABEL.width - 2 * PAD_X) / zoom - (columns - 1) * 8) / columns - 0.5;
+  /** Its columns: two for a supplier, and as many as a long customer ref needs to print in full. */
+  const fieldWidth = (f: (typeof fields)[number]) => {
+    const across = (n: number) => n * colWidth + (n - 1) * 8;
+    let span = f.wide ? 2 : 1;
+    while (span < columns && truncateTo(f.value, across(span), 14, 700, f.mono) !== f.value) span++;
+    return across(span);
+  };
   return (
     <View
       // One label a page, always: never spill onto another. (Not on the Page: there, react-pdf
@@ -389,25 +396,28 @@ export function PalletLabelPdf({
         </View>
 
         <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: s(8), rowGap: s(3) }}>
-          {fields.map((f) => (
-            <View key={f.label} style={{ width: s(f.wide ? 2 * colWidth + 8 : colWidth) }}>
-              <Text style={{ fontSize: s(10), fontWeight: 600, textTransform: "uppercase" }}>
-                {f.label}
-              </Text>
-              <Text
-                style={{
-                  fontSize: s(14),
-                  lineHeight: 1.15,
-                  fontWeight: 700,
-                  maxLines: 1,
-                  textOverflow: "ellipsis",
-                  ...(f.mono ? { fontFamily: MONO } : {}),
-                }}
-              >
-                {truncateTo(f.value, f.wide ? 2 * colWidth + 8 : colWidth, 14, 700, f.mono)}
-              </Text>
-            </View>
-          ))}
+          {fields.map((f) => {
+            const width = fieldWidth(f);
+            return (
+              <View key={f.label} style={{ width: s(width) }}>
+                <Text style={{ fontSize: s(10), fontWeight: 600, textTransform: "uppercase" }}>
+                  {f.label}
+                </Text>
+                <Text
+                  style={{
+                    fontSize: s(14),
+                    lineHeight: 1.15,
+                    fontWeight: 700,
+                    maxLines: 1,
+                    textOverflow: "ellipsis",
+                    ...(f.mono ? { fontFamily: MONO } : {}),
+                  }}
+                >
+                  {truncateTo(f.value, width, 14, 700, f.mono)}
+                </Text>
+              </View>
+            );
+          })}
         </View>
 
         {pallet.barcode !== undefined && (
@@ -450,7 +460,8 @@ export function PalletLabelPdf({
               >
                 {sizeInches(dims)}
                 <Text style={{ fontSize: s(14), fontWeight: 600 }}>
-                  {"\u2002"}
+                  {/* Ordinary spaces: react-pdf puts a dash where it breaks at any other. */}
+                  {"  "}
                   {sizeMm(dims)}
                 </Text>
               </Text>

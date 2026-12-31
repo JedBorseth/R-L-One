@@ -331,6 +331,9 @@ layer(testLayer(DespatchHandlers))("despatch parity", (it) => {
           includeWithoutStock: true,
         });
         expect(typed[0]!.palletTypeCode).toBe(palletType);
+
+        // No weight without a board: the shipper is told why the BOL has none.
+        expect(typed[0]).toMatchObject({ unitWeightLb: null, noWeight: "no_board" });
       }),
   );
 

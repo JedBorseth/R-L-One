@@ -119,7 +119,13 @@ layer(testLayer(handlers))("draft despatch notes", (it) => {
         palletCount: 2,
         despatchNo: null,
       });
-      expect(draft.lines[0]).toMatchObject({ quantity: 50, outstanding: 100, inStock: 60 });
+      expect(draft.lines[0]).toMatchObject({
+        quantity: 50,
+        outstanding: 100,
+        inStock: 60,
+        // What the picker is to fetch: the pallet confirming it would take.
+        picks: [{ palletId, quantity: 50, locationCode: "WHSE" }],
+      });
       // Nothing moved: the stock is still on its pallet and the line still owes it all.
       expect(yield* palletQty(palletId)).toBe(60);
 

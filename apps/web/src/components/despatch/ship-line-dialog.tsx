@@ -403,7 +403,7 @@ function PickLines({
           BOL; next, set the quantities and pallets loaded.
         </DialogDescription>
       </DialogHeader>
-      <div className="grid max-h-[60vh] gap-3 overflow-y-auto px-6 py-5">
+      <div className="relative grid max-h-[60vh] gap-3 overflow-y-auto px-6 py-5">
         <fieldset className="overflow-hidden rounded-lg border">
           <legend className="sr-only">Lines on this BOL</legend>
           <table className={cn("w-full text-sm", condensedTable)}>
