@@ -113,12 +113,16 @@ test("a shipper sees the customer's hours and sets terms before shipping; accoun
   browser,
   request,
 }) => {
-  const job = await newJob(request, { palletPrice: 12 });
+  const job = await newJob(request, {}, { palletPrice: 12 });
   await rpc(request, "updateCustomer", {
     code: job.code,
     deliveryInstructions: "ZZ receiving 8 to 2, dock 4",
   });
-  await rpc(request, "bookToStock", { woNo: job.woNo, quantity: 1000 });
+  await rpc(request, "bookToStock", {
+    woNo: job.woNo,
+    quantity: 1000,
+    pallets: [250, 250, 250, 250].map((quantity) => ({ quantity })),
+  });
   const lines = await rpc<ReadonlyArray<{ salesOrderLineId: number; lineNo: number }>>(
     request,
     "listDespatchableLines",

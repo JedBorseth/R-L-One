@@ -192,7 +192,10 @@ test("opens from the menu, and puts a waiting delivery on a far-off trip from it
   const waiting = unscheduled.getByRole("button", { name });
   await expect(waiting).toBeVisible();
 
-  // What waits stays on screen beside the trip, however far along the trip's day is.
+  // What waits stays on screen beside the trip, however far along the trip's day is. Other tests
+  // star orders too, so this one may be some way down the lane's own list.
+  await waiting.scrollIntoViewIfNeeded();
+  await expect(waiting).toBeInViewport();
   const onto = page.locator(`[data-trip="${trip.tripNo}"]`);
   await onto.scrollIntoViewIfNeeded();
   await expect(onto).toBeInViewport();

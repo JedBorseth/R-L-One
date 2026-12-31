@@ -52,6 +52,10 @@ interface SavedOrder {
 
 async function openOrderEdit(page: Page, orderNo: number) {
   await page.goto(`/orders/${orderNo}`);
+  return editOpenOrder(page);
+}
+
+async function editOpenOrder(page: Page) {
   await page
     .getByRole("button", { name: "Edit order date, delivery and instructions" })
     .click({ timeout: 30_000 });
@@ -173,14 +177,28 @@ test("Back asks before a form or a supplier invoice loses what was typed", async
   request,
 }) => {
   const { orderNo } = await newOrder(request);
+  // Opened from the list, so Back stays in the app: out of a page loaded on its own, the browser
+  // asks instead. Retried: typing before the page hydrates searches nothing.
   await page.goto("/orders");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  const dialog = await openOrderEdit(page, orderNo);
+  const search = page.getByLabel("Search", { exact: true });
+  await expect(async () => {
+    await search.fill("");
+    await search.fill(String(orderNo));
+    await expect(page).toHaveURL(/[?&]q=/, { timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  await page
+    .getByRole("row")
+    .getByRole("link", { name: String(orderNo), exact: true })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
+  const dialog = await editOpenOrder(page);
   await dialog.getByLabel("Special instructions").fill("ZZ half typed");
   await page.goBack();
   const asks = page.getByRole("alertdialog", { name: "Leave without saving?" });
   await asks.getByRole("button", { name: "Keep editing" }).click();
   await expect(dialog.getByLabel("Special instructions")).toHaveValue("ZZ half typed");
+  // Staying puts the order's address back a moment later.
+  await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
   await page.goBack();
   await asks.getByRole("button", { name: "Discard" }).click();
   await expect(page).toHaveURL(/\/orders(\?.*)?$/);
