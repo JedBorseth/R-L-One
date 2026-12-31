@@ -185,7 +185,8 @@ test("orders stock sheets on a board PO raised by hand", async ({ page, request 
   await dialog.getByRole("button", { name: "Add line" }).click();
   await expect(dialog).toBeHidden();
   // 200 sheets of 48" x 96" (32 ft²) is 6.4 MSF at the mill's $100.
-  await expect(lineRow(page, 1)).toContainText(sheet.partNo);
+  await expect(lineRow(page, 1)).toContainText(grade);
+  await expect(lineRow(page, 1)).toContainText("48 × 96 in");
   await expect(lineRow(page, 1)).toContainText("$640.00");
 });
 

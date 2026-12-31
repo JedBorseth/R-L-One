@@ -43,6 +43,8 @@ export interface BoardSupplierTerms {
   readonly smallOrderPremium: number | null;
   /** How far the supplier may ship over or under, %. */
   readonly tolerancePct: number;
+  /** The price book linked to the supplier, which prices a grade with no `bands`; null for none. */
+  readonly priceBookCode?: string | null;
 }
 
 /** A stock sheet of the job's grade with free stock. */
@@ -228,7 +230,12 @@ export const boardOrderHints = (input: BoardHintInput): ReadonlyArray<BoardHint>
     hints.push(
       hint({
         kind: "no_price",
-        message: `${supplier.supplierName} has no price on file for this grade: enter the price per MSF.`,
+        message:
+          `${supplier.supplierName} has no price on file for this grade, and ` +
+          (supplier.priceBookCode
+            ? `its price book (${supplier.priceBookCode}) doesn't sell it`
+            : "no price book is linked to it") +
+          ": set it on Setup › Board prices, or enter the price per MSF.",
         supplierCode: supplier.supplierCode,
       }),
     );
@@ -369,7 +376,7 @@ export const boardOrderHints = (input: BoardHintInput): ReadonlyArray<BoardHint>
         hint({
           kind: "stock_sheet",
           message:
-            `Stock sheet ${s.partNo} (${inchesText(s.sheetW)} x ${inchesText(s.sheetL)}) gives ${best.up} up at ` +
+            `Stock sheet ${inchesText(s.sheetW)} x ${inchesText(s.sheetL)} gives ${best.up} up at ` +
             `${Math.round(best.trimPct)}% waste: ${count(best.needed)} of the ${count(s.onHand)} free sheets ` +
             `cost ${moneyText(best.cost)}, ${moneyText(valueCad - best.cost)} less than ordering.`,
           partId: s.partId,

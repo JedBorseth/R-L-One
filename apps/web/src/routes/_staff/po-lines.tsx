@@ -39,6 +39,7 @@ import { downloadCsv, toCsv } from "@/lib/csv";
 import { date, formatMoneyIn, label, money, price, qty, rowsSoFar } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
+import { purchaseLineText } from "@/lib/units";
 import { purchasingKey } from "@/rpc/purchasing";
 import { buyersAtom } from "@/rpc/suppliers";
 
@@ -108,8 +109,8 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
     header: "Description",
     priority: 0,
     className: fillColumn,
-    cell: (l) => <OneLine fill text={l.description} />,
-    sort: (l) => l.description,
+    cell: (l) => <OneLine fill text={purchaseLineText(l)} />,
+    sort: purchaseLineText,
   },
   {
     header: "Customer",

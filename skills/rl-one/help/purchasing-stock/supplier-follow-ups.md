@@ -15,6 +15,7 @@ supplier. They stay open until someone clears them.
 | Reason | Ask the supplier |
 | --- | --- |
 | Damaged goods recorded at goods in | **Ask supplier for credit** |
+| Board that came as another size or grade | **Ask supplier for credit** |
 | Received over the ordered quantity | **Ask supplier for credit** |
 | Goods returned to the supplier for credit | **Ask supplier for credit** |
 | Goods returned that the supplier had billed, even when it sends them again | **Ask supplier for credit** |
@@ -25,6 +26,10 @@ supplier. They stay open until someone clears them.
 On Goods received (**Supplier follow-ups**, across all POs), on the PO's page, on each GRN, and
 as a **Follow up** flag on the PO and its line. Each is a row: what to ask for, the reason and
 quantity, the line and item, the GRN, when it was raised and any note.
+
+A **Not what was ordered** row has **Accept board** while its sheets are set aside: it lets the job use
+them ([Not what was ordered](receive-goods.md#board-that-is-not-what-was-ordered)). The follow-up stays
+open for the credit.
 
 ## Clear one
 

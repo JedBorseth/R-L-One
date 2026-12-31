@@ -13,6 +13,7 @@ import { Code, StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { AcceptBoardButton } from "@/components/purchasing/set-aside-board";
 import { FormAlert } from "@/components/stock/form-alert";
 import { formatTons } from "@/components/stock/roll-figures";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
@@ -46,6 +47,7 @@ const reasonLabels: Record<PurchaseFollowUpReason, string> = {
   over_received: "Over-received",
   short: "Short",
   returned: "Returned",
+  wrong_goods: "Not what was ordered",
 };
 
 /** The quantity a follow-up is about, in the line's unit (tons for a roll line). */
@@ -84,7 +86,8 @@ export function FollowUpList({
   readonly empty?: string;
 }) {
   const [clearing, setClearing] = useState<PurchaseFollowUp | null>(null);
-  const canClear = useAccess().canCall("clearPurchaseFollowUp");
+  const { canCall } = useAccess();
+  const canClear = canCall("clearPurchaseFollowUp");
   if (followUps.length === 0) {
     return <p className="text-muted-foreground px-5 py-4 text-sm">{empty}</p>;
   }
@@ -171,6 +174,23 @@ export function FollowUpList({
                     f.clearNote ? ` · ${f.clearNote}` : ""
                   }`,
             sort: (f: PurchaseFollowUp) => f.clearedAt?.getTime(),
+          },
+        ]
+      : []),
+    ...(canCall("acceptReceivedBoard") && followUps.some((f) => f.setAsideSheets > 0)
+      ? [
+          {
+            header: "Set aside",
+            cell: (f: PurchaseFollowUp) =>
+              f.grnLineId !== null &&
+              f.setAsideSheets > 0 && (
+                <AcceptBoardButton
+                  grnLineId={f.grnLineId}
+                  sheets={f.setAsideSheets}
+                  note={f.note}
+                  poNo={f.poNo}
+                />
+              ),
           },
         ]
       : []),

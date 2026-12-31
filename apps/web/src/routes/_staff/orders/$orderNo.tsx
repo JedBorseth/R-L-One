@@ -96,6 +96,7 @@ import {
 } from "@/components/orders/item-version-notices";
 import { LineDetailsDialog } from "@/components/orders/line-details-dialog";
 import {
+  BoardAfterDueNotice,
   componentJobRows,
   jobLabel,
   LineJobCell,
@@ -151,6 +152,7 @@ import {
 } from "@/lib/format";
 import { palletLines, palletPriceText, palletSumText } from "@/lib/pallet-charge";
 import { boolean, recordTab, searchParams } from "@/lib/search-params";
+import { purchaseLineText } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { customerReturnsAtom } from "@/rpc/customer-returns";
@@ -363,6 +365,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
 
   const details = (
     <>
+      <BoardAfterDueNotice lines={live} />
       <div className="bg-card shadow-card grid grid-cols-2 divide-y rounded-xl sm:divide-y-0 lg:grid-cols-4 lg:divide-x [&>*]:border-border/70">
         {prices ? (
           <Figure label="Order value" value={formatMoneyIn(total, order)}>
@@ -1613,8 +1616,8 @@ const purchaseColumns = (
   },
   {
     header: "Description",
-    cell: (l) => <OneLine fill>{l.description || l.partNo}</OneLine>,
-    sort: (l) => l.description || l.partNo,
+    cell: (l) => <OneLine fill>{purchaseLineText(l)}</OneLine>,
+    sort: purchaseLineText,
     className: fillColumn,
   },
   {

@@ -45,6 +45,7 @@ import { EmailPosButton } from "@/components/purchasing/email-po";
 import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
 import { MatchInvoiceStep } from "@/components/purchasing/match-invoice";
 import { millScoresText } from "@/components/purchasing/mill-scores";
+import { NoPriceNotice } from "@/components/purchasing/no-price-notice";
 import {
   CancelPoDialog,
   CancelReceiptDialog,
@@ -103,6 +104,7 @@ import {
   formatPercent,
 } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
+import { purchaseLineGrade, purchaseLineText, purchaseUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import {
   goodsReceiptAtom,
@@ -327,6 +329,8 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
       />
 
       {anyReceived && <MatchInvoiceStep supplierCode={order.supplierCode} poNo={order.poNo} />}
+
+      {order.totalValue !== null && <NoPriceNotice order={order} />}
 
       {needingItem.length > 0 && (
         <div
@@ -689,26 +693,21 @@ function useLinesFor(poNo: number): ReadonlyMap<number, PurchaseOrderBookLine> {
     : new Map<number, PurchaseOrderBookLine>();
 }
 
-/** A line's part: a sheet by its size, then its part number as far as it fits. */
+/** A line's part: a sheet by its size in inches (its part number on hover), else the number. */
 function LinePart({ line }: { readonly line: PurchaseOrderLine }) {
   if (!line.partNo) return "—";
   const size = boardSize(line.partNo);
-  const text = size === null ? line.partNo : `${size} · ${line.partNo}`;
-  const partNo = (
-    <span
-      className={cn("min-w-0 truncate", size !== null && "text-muted-foreground text-[11.5px]")}
-    >
-      <Code>{line.partNo}</Code>
-    </span>
-  );
   return (
     <span
       data-whole=""
-      title={text}
-      className="flex max-w-36 items-baseline gap-2 min-[1400px]:max-w-56"
+      title={line.partNo}
+      className="block max-w-36 truncate min-[1400px]:max-w-56"
     >
-      {size !== null && <span className="shrink-0 font-medium tabular">{size}</span>}
-      {partNo}
+      {size === null ? (
+        <Code>{line.partNo}</Code>
+      ) : (
+        <span className="font-medium tabular">{size}</span>
+      )}
     </span>
   );
 }
@@ -794,8 +793,8 @@ function LinesTable({
       header: "Description",
       priority: 1,
       className: fillColumn,
-      cell: (l) => <OneLine fill text={l.description} className="font-medium" />,
-      sort: (l) => l.description,
+      cell: (l) => <OneLine fill text={purchaseLineGrade(l)} className="font-medium" />,
+      sort: purchaseLineGrade,
     },
     ...when((l) => l.tooling !== null, { header: "Tool", cell: (l) => <ToolCell line={l} /> }),
     ...when((l) => (l.tooling?.specNos.length ?? 0) > 0, {
@@ -926,12 +925,29 @@ function LinesTable({
       sort: chargeToText,
     }),
     { header: "Due", cell: (l) => formatDate(l.dueOn), sort: (l) => l.dueOn },
-    ...when((l) => l.dueOn !== null && !isSettled(l), {
+    // The date the supplier last gave (Expected deliveries), when it is not the one ordered for.
+    ...when((l) => !isSettled(l) && l.expectedOn !== l.dueOn, {
+      header: "Expected",
+      cell: (l) =>
+        isSettled(l) || l.expectedOn === null ? (
+          ""
+        ) : (
+          <span
+            className={cn(
+              l.dueOn !== null && l.expectedOn > l.dueOn && "text-warning-ink font-medium",
+            )}
+          >
+            {formatDate(l.expectedOn)}
+          </span>
+        ),
+      sort: (l) => l.expectedOn,
+    }),
+    ...when((l) => l.expectedOn !== null && !isSettled(l), {
       header: "When",
       priority: 1,
       cell: (l) => {
-        if (l.dueOn === null || isSettled(l)) return "";
-        const due = dueState(l.dueOn);
+        if (l.expectedOn === null || isSettled(l)) return "";
+        const due = dueState(l.expectedOn);
         return (
           <span
             className={
@@ -942,7 +958,7 @@ function LinesTable({
                   : "text-muted-foreground"
             }
           >
-            {formatDue(l.dueOn)}
+            {formatDue(l.expectedOn)}
           </span>
         );
       },
@@ -968,7 +984,7 @@ function LinesTable({
               /{" "}
               {isRoll(l)
                 ? formatTons(l.quantity / LB_PER_TON)
-                : `${formatNumber(l.quantity)} ${l.unitCode}`}
+                : `${formatNumber(l.quantity)} ${purchaseUnit(l)}`}
             </span>
           </span>
         </span>
@@ -1219,7 +1235,7 @@ function ReceiptLines({ grnNo, lines }: { readonly grnNo: number; readonly lines
               {
                 header: "Item received",
                 className: fillColumn,
-                cell: (l) => <OneLine fill text={l.description || l.partNo} />,
+                cell: (l) => <OneLine fill text={purchaseLineText(l)} />,
               },
               { header: "Closed", cell: (l) => (l.markComplete ? "Closed short" : "—") },
               {

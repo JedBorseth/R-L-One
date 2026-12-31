@@ -34,7 +34,8 @@ const isSecondSheet = (alias: string) => `(${HAS_SECOND_COMPONENT}
 /** Stock of part `p` held for the jobs `jobs` selects, and on order for them. */
 export const coveredFor = (jobs: string) => `(
     coalesce((SELECT sum(hp.quantity) FROM pallets hp
-              WHERE hp.part_id = p.id AND hp.quantity > 0 AND hp.works_order_no IN (${jobs})), 0)
+              WHERE hp.part_id = p.id AND hp.quantity > 0 AND hp.not_as_ordered IS NULL
+                AND hp.works_order_no IN (${jobs})), 0)
     + coalesce((SELECT sum(greatest(hl.quantity - hl.received_qty, 0)) FROM purchase_order_lines hl
                 WHERE hl.part_id = p.id AND hl.status IN ('open', 'part_received')
                   AND hl.works_order_no IN (${jobs})), 0))`;

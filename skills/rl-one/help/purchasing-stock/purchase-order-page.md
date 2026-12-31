@@ -23,6 +23,9 @@ Click a PO anywhere (the PO list, a supplier, a job, a GRN), or go to `/purchasi
 - **Line … has no item**: a board PO for a customer order with a sheet line RL One can't find
   the item for, so the supplier would get the plain PO number for it. Edit the line and give it
   its **Job** ([Item codes on board POs](board-po-item-codes.md)).
+- **Line … has no price per MSF** (costs only): a board line at $0. It says whether the supplier has
+  a [price book](../estimating/board-price-books.md) linked; **Board prices** goes to where it is
+  set. Edit the line to type a price.
 - Board lines for a customer's item show **Supplier's PO**, for example 70158-Z1014A: the PO
   number with the item code the supplier puts on the load tag.
 - **Goods received on this PO aren't matched to the supplier's invoice yet**: **Match supplier
@@ -36,8 +39,10 @@ On **Details**:
 
 - **Supplier follow-ups**: what to take up with the supplier. See [Supplier
   follow-ups](supplier-follow-ups.md).
-- **Lines**, one row each: **Part**, **Description**, **Due** and **When** (how late or how
-  soon), **Received** against ordered, **Price** (per MSF for board, per ton for rolls, per unit
+- **Lines**, one row each: **Part** (board by its sheet size in inches; the part number shows on
+  hover), **Description**, **Due**, **Expected** (the ETA from [Expected
+  deliveries](expected-deliveries.md), when it is not the due date) and **When** (how late or how
+  soon it is expected), **Received** against ordered, **Price** (per MSF for board, per ton for rolls, per unit
   otherwise), **Value** and **Status**. The rest have a column only when a line on the PO uses
   them: **Job** (and its step, for outwork), **For order**, **Customer** and **Item** (what the
   goods are for, all links), **Supplier's PO**, **Mill scores**, **Supplier ref**, **Pack**,

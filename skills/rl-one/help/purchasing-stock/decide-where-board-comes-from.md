@@ -81,12 +81,14 @@ nothing, so until the office answers, the job has no board on the way. What happ
 
 ## The stock board picker
 
-Lists every stock board with free sheets, of any grade, best use first. For each sheet:
+Lists every stock board with free sheets, of any grade, best use first; sheets with too few free
+for the job come after the rest. For each sheet:
 
 - **Sheet** (its size in inches), **Board** (its grade), **Free** sheets (red when fewer
   than the job needs). Free leaves out sheets promised to other jobs, which **Promised** shows
   when any sheet listed has some.
-- **Up**: how many of the job's blanks one sheet gives.
+- **Up**: how many of the job's blanks one sheet gives; **turned** when some of them lie the other
+  way round on the sheet.
 - **% used**: the area of the blanks cut from one sheet over the sheet's area. The rest is
   trim, so a higher % wastes less board.
 - **Sheets** the job needs of it and, with `costs.view`, their **Cost** at the free pallets'
@@ -96,7 +98,7 @@ Lists every stock board with free sheets, of any grade, best use first. For each
 
 Filters: **Grade** (ECT or test), **Flute**, **Liner** (when stock has more than one), **Item's
 board only**, **Blank fits** (on at first) and **Enough free stock**. The best-fitting sheet of
-the item's own board is chosen to start with; the line under the list says what the chosen
+the item's own board with enough free is chosen to start with; the line under the list says what the chosen
 sheet gives.
 
 A job put on another grade is issued that board as its own (not as a substitute), and the
@@ -108,6 +110,9 @@ On **Ready to process**:
 
 - An order: click **Raise board PO**. The PO is raised for the job, as from Board to order. It
   is refused if the job's board is already covered by then, so it is never ordered twice.
+  When the supplier has a board PO that has not been printed or sent yet, RL One asks first:
+  **Add to PO N** puts the sheets on it, so the supplier gets one PO for several jobs, or
+  **Raise a new PO**.
   It prints the item's [linerboard combination](../estimating/linerboard-combination.md), as
   every board PO does.
 - Either way, when the decision orders the other components too, their sheets go on the same PO

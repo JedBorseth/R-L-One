@@ -213,6 +213,17 @@ const DETAIL_LISTS = `
     `x.id`,
   )} AS leftovers,
   ${JOB_SAMPLE_NOTES} AS "sampleNotes",
+  ${jsonRows(
+    `SELECT pl.source_grn_line_id AS "grnLineId", gl.grn_no AS "grnNo", ol.po_no AS "poNo",
+            ap.part_no AS "partNo", sum(pl.quantity)::float8 AS sheets,
+            min(pl.not_as_ordered) AS note
+     FROM pallets pl JOIN parts ap ON ap.id = pl.part_id
+     JOIN goods_receipt_lines gl ON gl.id = pl.source_grn_line_id
+     JOIN purchase_order_lines ol ON ol.id = gl.po_line_id
+     WHERE pl.works_order_no = w.wo_no AND pl.quantity > 0 AND pl.not_as_ordered IS NOT NULL
+     GROUP BY pl.source_grn_line_id, gl.grn_no, ol.po_no, ap.part_no`,
+    `x."grnLineId"`,
+  )} AS "setAsideBoard",
   ${NEEDS_BOARD} AS "needsBoard",
   ${JOB_BOARD_PART} AS "boardPartId",
   coalesce(v.pallet_qty, 0) AS "palletQty", v.pallet_type_code AS "palletTypeCode",

@@ -91,11 +91,12 @@ const NEED_JOINS = `
                + coalesce((SELECT sum(hp.quantity) FROM pallets hp
                            JOIN parts hpp ON hpp.id = hp.part_id
                            WHERE hp.works_order_no = w.wo_no AND hp.quantity > 0
+                             AND hp.not_as_ordered IS NULL
                              AND hpp.kind IN ${BOARD_KINDS} AND ${samePile("hpp")}), 0)
                + coalesce((SELECT greatest(sum(fp.quantity) - ${PROMISED_AHEAD("ss.part_id")}, 0)
                            FROM pallets fp
                            WHERE fp.part_id = ss.part_id AND fp.works_order_no IS NULL
-                             AND fp.quantity > 0), 0)
+                             AND fp.quantity > 0 AND fp.not_as_ordered IS NULL), 0)
            END AS have
   ) n ON w.wo_no IS NOT NULL`;
 

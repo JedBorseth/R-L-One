@@ -5,7 +5,15 @@
  * Board sheets are bought and stocked in inches and show inches only.
  */
 
-import { fractionsToDecimals, inchesText } from "@rl-one/domain";
+import {
+  describePartNo,
+  fractionsToDecimals,
+  inchesText,
+  parseBoardPartNo,
+  sheetSizeText,
+} from "@rl-one/domain";
+
+export { describePartNo, parseBoardPartNo, sheetSizeText };
 
 /**
  * Sixteenths as decimal inches, to 4 places with trailing zeros dropped, no unit mark: 244 → "15.25", 293 → "18.3125", 192 → "12". A sixteenth is exactly 0.0625″.
@@ -40,29 +48,6 @@ export interface BoardSheet {
   readonly deckle16ths: number;
   readonly chop16ths: number;
 }
-
-/** One size in a board part number: four or more digits are sixteenths, else inches. */
-const partNoSize = (s: string) => (/^\d{4,}$/.test(s) ? Number(s) : Math.round(Number(s) * 16));
-
-/**
- * A board part number's grade and sheet size, width × length. RL One numbers new board
- * parts in inches after the grade ("ECT 32 C-48x96", "ECT 32 C-39.25x78.5"); older ones,
- * and those imported from OrderlineBOX, carry the size in zero-padded sixteenths
- * ("ECT 32 C-0244x1004" is 15.25 × 62.75). Anything else (a finished part, a sundry) is
- * null.
- */
-export const parseBoardPartNo = (partNo: string | null | undefined): BoardSheet | null => {
-  const m = /^(.*\S)\s*-\s*(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)$/i.exec(partNo ?? "");
-  if (!m?.[2] || !m[3]) return null;
-  const deckle16ths = partNoSize(m[2]);
-  const chop16ths = partNoSize(m[3]);
-  if (deckle16ths <= 0 || chop16ths <= 0) return null;
-  return { grade: m[1] ?? "", deckle16ths, chop16ths };
-};
-
-/** A board sheet, width × length in inches: "48 × 80 in", "39.25 × 78.5 in". */
-export const sheetSizeText = (width16ths: number, length16ths: number) =>
-  `${inchText(width16ths)} × ${inchText(length16ths)} in`;
 
 /** A board part's sheet size from its part number ("48 × 80 in"), else null. */
 export const boardSizeOf = (partNo: string | null | undefined) => {
@@ -121,8 +106,36 @@ export const describeSheets = (row: {
     chop16ths: row.length16ths,
   });
 
-/** The same from the part number alone. */
-export const describePartNo = (partNo: string) => describePart({ partNo });
+/** A purchase line that says no more of its board than the part number does. */
+const namedByPartNo = (line: {
+  readonly partNo: string | null;
+  readonly description: string;
+}): line is { readonly partNo: string; readonly description: string } =>
+  line.partNo !== null &&
+  parseBoardPartNo(line.partNo) !== null &&
+  (line.description.trim() === "" || line.description.trim() === line.partNo);
+
+/** What a purchase or receipt line is for: its description, or board by its grade and size. */
+export const purchaseLineText = (line: {
+  readonly partNo: string | null;
+  readonly description: string;
+}) =>
+  namedByPartNo(line)
+    ? describePartNo(line.partNo)
+    : line.description || (line.partNo === null ? "" : describePartNo(line.partNo));
+
+/** The same beside a column that has the sheet's size already: board by its grade alone. */
+export const purchaseLineGrade = (line: {
+  readonly partNo: string | null;
+  readonly description: string;
+}) => {
+  const board = namedByPartNo(line) ? parseBoardPartNo(line.partNo) : null;
+  return board ? board.grade : line.description;
+};
+
+/** What a purchase line is counted in: board is bought in sheets, whatever its unit code. */
+export const purchaseUnit = (line: { readonly unitCode: string; readonly priceBasis: string }) =>
+  line.priceBasis === "per_msf" ? "sheets" : line.unitCode;
 
 /** A sheet size typed in a search, and what was typed around it. */
 export interface SizeSearch {

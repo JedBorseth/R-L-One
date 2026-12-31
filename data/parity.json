@@ -2487,6 +2487,7 @@
         "getPurchaseOrder",
         "listPurchaseFollowUps",
         "pagePurchaseFollowUps",
+        "acceptReceivedBoard",
         "clearPurchaseFollowUp",
         "receiveSupplierDelivery",
         "goodsReceiptTags"

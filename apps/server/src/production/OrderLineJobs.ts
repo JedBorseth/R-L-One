@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { BOARD_JOBS_FROM, boardState } from "../queues/boardSql.ts";
+import { BOARD_JOBS_FROM, BOARD_LAST_DUE_ON, boardState } from "../queues/boardSql.ts";
 import { JobSheetRepo } from "./JobSheetRepo.ts";
 import { MADE_QTY } from "./rows.ts";
 import { NEXT_PLACE } from "./stepSql.ts";
@@ -45,7 +45,9 @@ export class OrderLineJobs extends Context.Service<
                  coalesce((SELECT sum(r.quantity) FROM job_receipts r WHERE r.wo_no = w.wo_no), 0)
                    ::float8 AS "bookedToStockQty",
                  ${sql.literal(boardState("today.d"))} AS "boardState",
-                 CASE WHEN b.on_order > 0 THEN b.due_on::text END AS "boardDueOn"
+                 CASE WHEN b.on_order > 0 THEN b.due_on::text END AS "boardDueOn",
+                 CASE WHEN b.on_order > 0 AND ${sql.literal(BOARD_LAST_DUE_ON)} > l.due_on
+                   THEN ${sql.literal(BOARD_LAST_DUE_ON)}::text END AS "boardAfterLineDue"
           FROM (SELECT ${asOf}::date AS d) today, ${sql.literal(BOARD_JOBS_FROM)}
           CROSS JOIN LATERAL (SELECT ${sql.literal(NEXT_PLACE)} AS code) nx
           LEFT JOIN works_orders k ON k.wo_no = coalesce(w.kit_wo_no, w.split_from_wo_no)

@@ -7,7 +7,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { FormAlert } from "@/components/stock/form-alert";
-import { MoveToTrimDialog, type TrimFrom } from "@/components/stock/move-to-trim-dialog";
+import {
+  type JobTrimBoard,
+  MoveToTrimDialog,
+  type TrimFrom,
+} from "@/components/stock/move-to-trim-dialog";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -23,7 +27,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatNumber } from "@/lib/format";
-import { describeSheets } from "@/lib/units";
+import { describeSheets, parseBoardPartNo } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
 import { productionKey } from "@/rpc/production";
 import { jobTrimAtom, markRackTrimAtom, stockKey, unmarkRackTrimAtom } from "@/rpc/stock";
@@ -36,6 +40,23 @@ export const jobBoardPos = (job: WorksOrder): ReadonlyArray<string | null> => {
     seen.set(issue.poRef ?? "", issue.poRef);
   }
   return [...seen.values()];
+};
+
+/** The sheet a job ran on: the last board issued to it, else the one its item names. */
+const jobTrimBoard = (job: WorksOrder): JobTrimBoard => {
+  const issued = job.materialIssues
+    .filter((i) => i.isBoard && !i.trim && i.quantity > 0)
+    .reduce<WorksOrder["materialIssues"][number] | null>(
+      (last, i) => (last === null || i.id > last.id ? i : last),
+      null,
+    );
+  const sheet = parseBoardPartNo(issued?.partNo);
+  return {
+    partId: issued?.partId ?? job.boardPartId,
+    partNo: issued?.partNo ?? null,
+    width16ths: sheet?.deckle16ths ?? job.sheetWidth16ths,
+    length16ths: sheet?.chop16ths ?? job.sheetLength16ths,
+  };
 };
 
 /**
@@ -82,7 +103,7 @@ export function JobTrimPanel({ job }: { readonly job: WorksOrder }) {
                 setMoving({
                   kind: "job",
                   woNo: job.woNo,
-                  boardPartId: job.boardPartId,
+                  board: jobTrimBoard(job),
                   poRefs: pos,
                 })
               }

@@ -53,6 +53,7 @@ import {
   decisionText,
   NeededBy,
 } from "@/components/purchasing/board-decisions";
+import { BoardPricesButton } from "@/components/purchasing/board-prices-button";
 import { BoughtInLinesToOrder } from "@/components/purchasing/bought-in-to-order";
 import { KitPartsToOrder } from "@/components/purchasing/kit-parts-to-order";
 import { withMillScoresLabel } from "@/components/purchasing/mill-scores";
@@ -893,7 +894,6 @@ function ProposalTable({
     ...[orderColumn<BoardProposal>(), ...itemColumns<BoardProposal>()].map(ofProposal),
     {
       header: "Board",
-      priority: 0,
       cell: ({ proposal: p }) => <Code>{p.grade}</Code>,
       sort: (l) => l.proposal.grade,
     },
@@ -964,7 +964,11 @@ function ProposalTable({
             value={d.supplierCode}
             onValueChange={(supplierCode) => onChange(p, { supplierCode, price: undefined })}
           >
-            <SelectTrigger aria-label={`Supplier for ${nameOf(p)}`} className="w-28 2xl:w-48">
+            <SelectTrigger
+              aria-label={`Supplier for ${nameOf(p)}`}
+              title={p.suppliers.find((s) => s.supplierCode === d.supplierCode)?.supplierName}
+              className="w-40 2xl:w-48"
+            >
               <SelectValue placeholder="Choose a supplier" />
             </SelectTrigger>
             <SelectContent>
@@ -1177,6 +1181,23 @@ function ProposalDetail({
           ` · ${formatNumber(msf)} MSF${price === null ? "" : ` at ${moneyOf(line, price)}`}`}
       </p>
       {p.partition && <PartitionWorking partition={p.partition} quantity={p.jobQuantity} />}
+      {p.setAside && (
+        <p
+          className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2"
+          data-testid={`set-aside-${tagOf(p)}`}
+        >
+          {qty(p.setAside.sheets)} sheets came but are not what was ordered: {p.setAside.note}.
+          Accept them on{" "}
+          <Link
+            to="/production/$woNo"
+            params={{ woNo: String(p.worksOrderNo) }}
+            className="font-medium underline underline-offset-4"
+          >
+            job {p.worksOrderNo}
+          </Link>{" "}
+          or order again.
+        </p>
+      )}
       {p.stockDecided && (
         <p className="text-warning-ink" data-testid={`stock-decided-${tagOf(p)}`}>
           {qty(p.stockDecided.sheets)} stock sheets of {p.stockDecided.partNo} are decided for this
@@ -1246,6 +1267,7 @@ function ProposalDetail({
                 <LightbulbIcon className="mt-0.5 size-4 shrink-0" />
               )}
               <span className="min-w-0">{h.message}</span>
+              {h.kind === "no_price" && <BoardPricesButton />}
               {h.quantity !== null && h.quantity !== d.sheets && (
                 <Button
                   variant="outline"
@@ -1451,7 +1473,7 @@ function UseStockBoardDialog({
               <span>{error}</span>
             </div>
           )}
-          <DialogFooter>
+          <DialogFooter className="bg-background sticky bottom-0 z-10 border-t py-3">
             <Button variant="outline" onClick={onClose} disabled={busy}>
               Back
             </Button>

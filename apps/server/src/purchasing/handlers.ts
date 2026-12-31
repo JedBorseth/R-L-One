@@ -181,6 +181,7 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
         offsetPage(repo.listPurchaseFollowUps, input).pipe(withCosts(eachRowOf(blankFollowUp))),
       clearPurchaseFollowUp: (input) =>
         repo.clearPurchaseFollowUp(input).pipe(withCosts(blankFollowUp)),
+      acceptReceivedBoard: (input) => repo.acceptReceivedBoard(input),
       rollNeeds: (input) => rolls.needs(input),
       raiseRollPurchaseOrder: (input) => rolls.raise(input),
       listJobBoardProposals: (input) => board.proposals(input),
