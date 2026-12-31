@@ -131,6 +131,7 @@ QuickBooks, then click **Corrected in QuickBooks** on its page. Exporting it aga
   before.
 - A **Quantity** left blank bills all of the receipt; one that is 0, negative or not a number is
   refused, never taken as all of it.
+- Leaving the page with something typed or ticked asks **Leave without saving?** first.
 - Two people matching the same receipt at the same moment can't both bill it: the second is
   told it is already on a supplier invoice.
 - The PO order book shows each line's invoices and "Inv comp" from this matching.

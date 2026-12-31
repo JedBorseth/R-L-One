@@ -42,6 +42,9 @@ After the invoice is issued, correct freight with a [credit note](raise-a-credit
 
 ## Good to know
 
+- If someone else changes the BOL while you have a form open, their change comes into it and what
+  you typed stays. Where you both changed the same thing, choose **Keep what I typed** or **Use
+  theirs**.
 - Freight is added automatically only for accounts with **Apply delivery charge**, and only
   once a freight method is chosen in [Freight setup](freight-setup.md). Until then nothing is
   added, but the shipper can type a freight line in the Create BOL dialog.

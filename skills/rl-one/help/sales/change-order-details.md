@@ -79,6 +79,9 @@ its own price list. A line with a **Ship to** of its own stays where it is.
 - To change quantity, date or price, see [Amend an order line](amend-an-order-line.md).
 - To put the order on another account, see
   [Change an order's customer](change-an-orders-customer.md).
+- If someone else changes the order while you have one of these forms open, their change comes into
+  it and what you typed stays. Where you both changed the same thing, choose **Keep what I typed**
+  or **Use theirs**.
 - **History** on the order shows every change with who made it.
 
 ## Coming from the old system

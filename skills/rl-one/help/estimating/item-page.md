@@ -266,10 +266,12 @@ scores drops the ticks on lines that are no longer there. The item page lists th
   ([Change an approved item](change-an-approved-item.md)). Without it, only the latest version,
   while pending or unapproved and never ordered, can be changed. The route of an approved item
   opens only when a change to its design left it out of date.
-- If someone else saves the item's design, price breaks, route or charges while you have the same
-  form open, your save is refused: "… after you opened this, so yours was not saved". Note what
-  you typed, close the form and make your change again. Nothing of theirs is lost.
-- Closing a form with something typed in it asks **Discard changes?** first.
+- If someone else saves the item's design, price breaks or charges while you have the same form
+  open, what they changed comes into it and what you typed stays. Where you both changed the same
+  thing, choose **Keep what I typed** or **Use theirs**. For the route, your save is refused
+  instead: "… after you opened this, so yours was not saved". Close the form and make your change
+  again. Nothing of theirs is lost.
+- Closing a form with something typed in it asks **Discard changes?** first, and so does going Back.
 - Only approved and live items, not archived, can be ordered. The first order makes it Live.
 - Shop floor staff see the item without prices, costs or customer contact details.
 

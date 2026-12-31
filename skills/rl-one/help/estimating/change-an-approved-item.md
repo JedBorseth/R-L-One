@@ -96,8 +96,9 @@ go **Back to unapproved**. To move part of a pallet, or to another item, use
   status) and be reworked in place.
 - Without `prices.edit`, a design can be changed only on the latest version, while it is pending or
   unapproved and has never been ordered.
-- If someone else saved the design while you had it open, your save is refused, so nothing of
-  theirs is lost. Close the window and make your change again.
+- If someone else saves the design while you have it open, what they changed comes into your
+  window and what you typed stays. Where you both changed the same thing, choose **Keep what I
+  typed** or **Use theirs**.
 - While a sample is being made, what is made can't be changed on that version.
 - A requote won on an item already made becomes its next version.
 - Open orders stay on the version they were ordered on, and so do their jobs and job sheets.

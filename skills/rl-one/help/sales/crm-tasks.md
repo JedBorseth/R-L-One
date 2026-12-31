@@ -55,7 +55,8 @@ Clicking an item opens it.
 ## Good to know
 
 - Tasks raised on a customer's record, as a follow-up when logging a contact, or when a quote is
-  sent all land here. Sending a quote raises two: "Follow up quote …" and, later, "Second
+  sent all land here. A follow-up raised without notes of its own carries what was written about
+  the call or visit. Sending a quote raises two: "Follow up quote …" and, later, "Second
   follow-up on quote …".
 - A completed task can't be changed.
 - A quote's follow-ups go to the account's rep, when an admin has linked that rep to a member of
