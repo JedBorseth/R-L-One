@@ -60,6 +60,7 @@ export * from "./common.ts";
 export * from "./converted-item.ts";
 export * from "./copied-rates.ts";
 export * from "./hourly.ts";
+export * from "./item-rebuild.ts";
 export * from "./job-print.ts";
 export * from "./join.ts";
 export * from "./liner-upgrades.ts";

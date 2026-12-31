@@ -51,6 +51,7 @@ import {
   withIntake,
 } from "@rl-one/domain";
 import {
+  type BaseInputs,
   blankOverrideChange,
   type CalcResult,
   type CustomInputs,
@@ -278,6 +279,11 @@ const QuoteRowSchema = Schema.Struct({
   minOrderQty: Schema.NullOr(Schema.Int),
   reorderFrequency: Schema.String,
   leadTimeDays: Schema.NullOr(Schema.Int),
+  /** The item version it rebuilds, by its number now; null for any other quote. */
+  rebuildVersionId: Schema.NullOr(Schema.Int),
+  rebuildSpecNo: Schema.NullOr(ItemNo),
+  rebuildVersionNo: Schema.NullOr(Schema.Int),
+  rebuildNotes: Schema.Array(Schema.String),
   ...AiRowFields,
 });
 /** A quote as stored, with its customer, spec number and author joined. */
@@ -521,6 +527,8 @@ const QUOTE_SELECT = `
   q.pallet_size AS "palletSize", c.classification_code AS "classificationCode",
   q.own_terms AS "ownTerms", q.sent_terms AS "sentTerms", q.min_order_qty AS "minOrderQty",
   q.reorder_frequency AS "reorderFrequency", q.lead_time_days AS "leadTimeDays",
+  q.rebuild_spec_version_id AS "rebuildVersionId", rs.item_no AS "rebuildSpecNo",
+  rv.version_no AS "rebuildVersionNo", q.rebuild_notes AS "rebuildNotes",
   ${aiSelect("q")}`;
 
 const QUOTE_FROM = `
@@ -533,7 +541,9 @@ const QUOTE_FROM = `
 /** With the rep the author is, for the customer's copy. */
 const QUOTE_ROW_FROM = `${QUOTE_FROM}
   LEFT JOIN staff_preferences ap ON ap.user_id = q.created_by
-  LEFT JOIN reference_codes ar ON ar.kind = 'rep' AND ar.code = ap.rep_code`;
+  LEFT JOIN reference_codes ar ON ar.kind = 'rep' AND ar.code = ap.rep_code
+  LEFT JOIN spec_versions rv ON rv.id = q.rebuild_spec_version_id
+  LEFT JOIN specs rs ON rs.id = rv.spec_id`;
 
 /**
  * Quote `q` is won and waits for somebody to make its item (domain `awaitsConversion`). One a
@@ -685,6 +695,12 @@ const orderingColumns = (o: ItemOrdering) => ({
   reorder_frequency: o.reorderFrequency.trim(),
   lead_time_days: o.leadTimeDays,
 });
+
+/** The item a quote rebuilds; null for any other quote. */
+export const rebuildOf = (row: QuoteRow): Quote["rebuild"] =>
+  row.rebuildSpecNo === null || row.rebuildVersionNo === null
+    ? null
+    : { specNo: row.rebuildSpecNo, versionNo: row.rebuildVersionNo, notes: row.rebuildNotes };
 
 /** The AI conversion a copy of `row` carries: its own while nobody has checked it, else none. */
 const uncheckedAiOf = (row: QuoteRow): Record<string, unknown> =>
@@ -882,6 +898,24 @@ export interface OldQuoteInput {
   readonly shape: OldQuoteShape;
 }
 
+/** A quote filled in from an item (`ItemRebuilds.start`), for `QuoteRepo.createRebuild`. */
+export interface ItemRebuildDraft {
+  readonly itemNo: string;
+  readonly versionId: number;
+  /** The item version as shown (CPP1001.1). */
+  readonly item: string;
+  readonly customerCode: string;
+  readonly contactId: number | null;
+  readonly title: string;
+  readonly copy: QuoteCopyPatch;
+  readonly ordering: ItemOrdering;
+  readonly quoteType: QuoteTypeId;
+  readonly inputs: BaseInputs;
+  /** The item was never quoted: it starts at the margin a new quote does. */
+  readonly newlyPriced: boolean;
+  readonly notes: ReadonlyArray<string>;
+}
+
 /** Why a quote left approval with no answer: the settings or its total changed. */
 const NOT_NEEDED = "It no longer needs approval";
 
@@ -958,6 +992,8 @@ export class QuoteRepo extends Context.Service<
     readonly create: (
       input: CreateQuoteInput,
     ) => Effect.Effect<Quote, NotFound | UnknownReference | ValidationFailed, CurrentUser>;
+    /** Starts a draft that rebuilds an item, at the item number's next version. */
+    readonly createRebuild: (input: ItemRebuildDraft) => Effect.Effect<Quote, never, CurrentUser>;
     /**
      * Adds a quote read from an old letter, under the letter's own number, unchecked. The
      * caller has made sure nothing has the number and gives the engine's `context`, read once
@@ -1270,6 +1306,7 @@ export class QuoteRepo extends Context.Service<
           ordering: orderingOf(row!),
           set: found.set ?? null,
           events,
+          rebuild: rebuildOf(row!),
           requoteOf: row!.requoteOf,
           versions: versions.map(
             ({ id, hiddenQuantities, copyPrices, results, breaks: priced, ...v }) => ({
@@ -1989,6 +2026,9 @@ export class QuoteRepo extends Context.Service<
         /** Terms typed for this quote alone. */
         readonly ownTerms?: string | null;
         readonly ordering?: ItemOrdering;
+        /** The item version it rebuilds, whose number it takes the next version of. */
+        readonly rebuild?: { readonly itemNo: string; readonly versionId: number };
+        readonly rebuildNotes?: ReadonlyArray<string>;
       }) {
         const user = yield* CurrentUser;
         // The quote's key, past any number a quote from before item numbers holds.
@@ -2002,9 +2042,17 @@ export class QuoteRepo extends Context.Service<
         const [row] = yield* sql`
           INSERT INTO quotes ${sql.insert({
             quote_no: quoteNo,
-            ...(fields.itemNo === undefined
-              ? yield* numberFor(fields.customerCode, fields.requoteOf)
-              : { item_no: fields.itemNo, item_version: 1, quote_code: null }),
+            ...(fields.rebuild !== undefined
+              ? {
+                  item_no: fields.rebuild.itemNo,
+                  item_version: yield* itemNumbers.nextVersion(fields.rebuild.itemNo),
+                  quote_code: null,
+                  rebuild_spec_version_id: fields.rebuild.versionId,
+                  rebuild_notes: [...(fields.rebuildNotes ?? [])],
+                }
+              : fields.itemNo === undefined
+                ? yield* numberFor(fields.customerCode, fields.requoteOf)
+                : { item_no: fields.itemNo, item_version: 1, quote_code: null }),
             quote_type: fields.quoteType,
             customer_code: fields.customerCode,
             contact_id: fields.contactId,
@@ -2328,6 +2376,48 @@ export class QuoteRepo extends Context.Service<
         return yield* get(quoteNo).pipe(Effect.orDie);
       });
 
+      const createRebuild = Effect.fn("QuoteRepo.createRebuild")(function* (
+        input: ItemRebuildDraft,
+      ) {
+        const quoteNo = yield* transaction(
+          Effect.gen(function* () {
+            const { ctx } = yield* setup.context();
+            const created = yield* insertQuote({
+              quoteType: input.quoteType,
+              customerCode: input.customerCode,
+              contactId: input.contactId,
+              title: input.title,
+              validDays: ctx.settings.defaultValidDays,
+              copy: input.copy,
+              ordering: input.ordering,
+              rebuild: { itemNo: input.itemNo, versionId: input.versionId },
+              rebuildNotes: input.notes,
+            });
+            yield* price(
+              created.id,
+              input.quoteType,
+              input.newlyPriced
+                ? withStartingMargin(
+                    input.inputs,
+                    startingMarginFor(
+                      ctx.settings.startingMargins,
+                      yield* classificationOf(input.customerCode),
+                      input.quoteType,
+                    ),
+                  )
+                : input.inputs,
+              {},
+              ctx,
+              setupRates(ctx.settings),
+              input.customerCode,
+            );
+            yield* event(created.id, "created", `To rebuild item ${input.item}`);
+            return created.quoteNo;
+          }),
+        );
+        return yield* get(quoteNo).pipe(Effect.orDie);
+      });
+
       const importOld = Effect.fn("QuoteRepo.importOld")(function* (
         input: OldQuoteInput,
         ctx: QuotingContext,
@@ -2542,6 +2632,11 @@ export class QuoteRepo extends Context.Service<
 
             const customerCode =
               input.customerCode === undefined ? row.customerCode : input.customerCode;
+            if (customerCode !== row.customerCode && row.rebuildSpecNo !== null) {
+              return yield* new ValidationFailed({
+                message: `The quote rebuilds item ${row.rebuildSpecNo}, so it stays with the item's customer. Copy it to quote another customer`,
+              });
+            }
             let contactId = input.contactId === undefined ? row.contactId : input.contactId;
             if (
               input.contactId === undefined &&
@@ -3099,6 +3194,15 @@ export class QuoteRepo extends Context.Service<
               copyOf: source,
               ownTerms: source.ownTerms,
               ordering: orderingOf(source),
+              // Requoted before it was applied, it is still the item's rebuild.
+              ...(source.specId === null &&
+              source.rebuildVersionId !== null &&
+              source.rebuildSpecNo !== null
+                ? {
+                    rebuild: { itemNo: source.rebuildSpecNo, versionId: source.rebuildVersionId },
+                    rebuildNotes: source.rebuildNotes,
+                  }
+                : {}),
             });
             // "As sent": the sent prices become manual prices, so today's calculated price
             // shows beneath each one. "With the increase": those prices raised by the
@@ -3697,6 +3801,7 @@ export class QuoteRepo extends Context.Service<
         get,
         rate,
         create,
+        createRebuild,
         importOld,
         save: (input) => save(input),
         previewTypeChange,

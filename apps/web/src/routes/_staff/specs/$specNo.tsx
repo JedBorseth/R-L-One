@@ -28,6 +28,7 @@ import { SpecSourceQuote } from "@/components/quotes/converted-spec";
 import { MinOrderDialog } from "@/components/specs/min-order-dialog";
 import { MissingSteps } from "@/components/specs/missing-steps";
 import { PalletPriceDialog } from "@/components/specs/pallet-price-dialog";
+import { RebuildFromQuote } from "@/components/specs/rebuild-from-quote";
 import { SpecAiConversion } from "@/components/specs/spec-ai-conversion";
 import { SpecCostingPanel } from "@/components/specs/spec-costing";
 import { SpecCustoms } from "@/components/specs/spec-customs";
@@ -171,6 +172,7 @@ function SpecNotFound({ specNo }: { readonly specNo: string }) {
 }
 
 function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
+  const { v } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const [minimums, setMinimums] = useState(false);
   const [palletPrice, setPalletPrice] = useState(false);
@@ -219,6 +221,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
             <RecordNav list="pageSpecs" current={spec.specNo} />
             <SpecStatusActions spec={spec} checks={checks} />
             {canEditDesign && <SpecEditDialog spec={spec} />}
+            <RebuildFromQuote spec={spec} version={v} />
             <SpecOrderButton spec={spec} />
             <SpecHousekeepingActions spec={spec} />
           </>
