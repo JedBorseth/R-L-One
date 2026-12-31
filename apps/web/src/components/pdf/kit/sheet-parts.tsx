@@ -1,4 +1,5 @@
 import { Text, View } from "@react-pdf/renderer";
+import { printedPhone } from "@rl-one/domain";
 import type { ReactNode } from "react";
 import type { AddressLike } from "@/components/print/print-page";
 import { PdfLogo } from "./page";
@@ -160,7 +161,7 @@ export function PdfAddress({
       {last ? <Text>{last}</Text> : null}
       {address.country && address.country !== "CA" ? <Text>{address.country}</Text> : null}
       {address.contactName ? <Text style={quiet}>Contact: {address.contactName}</Text> : null}
-      {address.phone ? <Text style={quiet}>Tel. {address.phone}</Text> : null}
+      {printedPhone(address.phone) ? <Text style={quiet}>Tel. {address.phone}</Text> : null}
     </View>
   );
 }

@@ -87,7 +87,7 @@ const columns = columnHelper.columns([
   }),
   columnHelper.accessor("customerPo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="PO" />,
-    cell: (info) => <OneLine className="max-w-32">{info.getValue()}</OneLine>,
+    cell: (info) => <OneLine className="max-w-24 2xl:max-w-32">{info.getValue()}</OneLine>,
     meta: { label: "Customer PO", priority: 2 },
   }),
   columnHelper.accessor((row) => row.orderNo ?? 0, {
@@ -111,12 +111,12 @@ const columns = columnHelper.columns([
   columnHelper.accessor("description", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Description" />,
     cell: (info) => (
-      <OneLine fill className="text-muted-foreground">
+      <OneLine fill className="text-muted-foreground min-w-24">
         {info.getValue()}
       </OneLine>
     ),
     // Shares the room left with "Waiting for".
-    meta: { label: "Description", priority: 2, cellClassName: "w-1/2" },
+    meta: { label: "Description", priority: 1, cellClassName: "w-1/2" },
   }),
   columnHelper.accessor("customerRef", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer ref" />,
@@ -145,7 +145,8 @@ const columns = columnHelper.columns([
     id: "dueIn",
     header: "Due in",
     cell: ({ row }) => <DueLabel dueOn={row.original.dueOn} status={row.original.status} />,
-    meta: { label: "Due in", priority: 1 },
+    // Due has its colour, so the days are the first to go.
+    meta: { label: "Due in", priority: 3 },
   }),
   columnHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,

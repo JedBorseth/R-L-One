@@ -450,3 +450,154 @@ test("values the stock counted by line and by count sheet, for staff who see cos
     await viewer.context().close();
   }
 });
+
+test("leaves nothing of a refused count behind, and asks about the wrong location and a second count", async ({
+  page,
+  request,
+}) => {
+  // Two locations of its own, and a customer's stock, so the list has several and only its own.
+  const [first, second] = [testCode("CA", 10), testCode("CB", 10)];
+  for (const code of [first, second]) {
+    await rpc(request, "upsertReferenceCode", {
+      kind: "location",
+      code,
+      description: "ZZ e2e count bay",
+    });
+  }
+  const customerCode = testCode();
+  await rpc(request, "createCustomer", { code: customerCode, name: `ZZ Counts ${customerCode}` });
+  const stocked = async (locationCode: string) => {
+    const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+      customerCode,
+      description: "ZZ counted RSC",
+      length16ths: 293,
+      width16ths: 200,
+      depth16ths: 168,
+    });
+    await rpc(request, "setSpecQtyBreaks", {
+      specNo,
+      breaks: [{ quantity: 1000, priceEach: 1.5 }],
+    });
+    await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+    const order = await rpc<{ line: { partId: number } }>(request, "createOrderFromSpec", {
+      specNo,
+      quantity: 1000,
+      price: 1.5,
+      dueOn: businessDaysFromToday(10),
+    });
+    const pallet = await rpc<{ id: number }>(request, "adjustStock", {
+      partId: order.line.partId,
+      quantityDelta: 200,
+      reasonText: "ZZ e2e opening stock",
+      locationCode,
+    });
+    return { partId: order.line.partId, palletId: pallet.id };
+  };
+  const a = await stocked(first);
+  const b = await stocked(second);
+  const take = await rpc<{
+    id: number;
+    lines: ReadonlyArray<{ partId: number; partNo: string }>;
+  }>(request, "createStocktake", { scope: "finished", customerCode });
+  const partNo = (partId: number) => take.lines.find((l) => l.partId === partId)?.partNo ?? "";
+
+  await page.goto(`/stock/stocktakes/${take.id}/count`);
+  const code = page.getByLabel("Part or pallet number");
+  const quantity = page.getByLabel("Quantity counted");
+  await expect(code).toBeFocused({ timeout: 30_000 });
+  // No location is chosen for the counter.
+  await expect(page.getByRole("button", { name: first, exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+
+  // Refused: the 10 goes, so the 0 typed next is 0 and not 100.
+  await code.fill("P999999999");
+  await code.press("Enter");
+  await quantity.pressSequentially("10");
+  await quantity.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("Not saved: 10 × P999999999");
+  await expect(code).toHaveValue("");
+  await expect(quantity).toHaveValue("");
+  await code.pressSequentially(`P${a.palletId}`);
+  await code.press("Enter");
+  await quantity.pressSequentially("0");
+  await quantity.press("Enter");
+  const saved = page.getByRole("status");
+  await expect(saved.filter({ hasText: "Counted 0" })).toContainText("Line total 0");
+
+  // The same pallet again: nothing is added until it is said which count is right.
+  await code.fill(`P${a.palletId}`);
+  await code.press("Enter");
+  await quantity.pressSequentially("1,190");
+  await quantity.press("Enter");
+  const again = page.getByRole("region", { name: /is already counted/ });
+  await expect(again).toContainText("You entered 1,190");
+  await again.getByRole("button", { name: /^Replace it/ }).click();
+  await expect(saved.filter({ hasText: "Counted 1,190" })).toContainText("Line total 1,190");
+
+  // A part counted with the other location chosen: it asks, and counts it where the books have it.
+  await page.getByRole("button", { name: first, exact: true }).click();
+  await code.fill(partNo(b.partId));
+  await code.press("Enter");
+  await quantity.pressSequentially("7");
+  await quantity.press("Enter");
+  const where = page.getByRole("region", { name: /^Where did you count 7/ });
+  await where.getByRole("button", { name: new RegExp(`^${second} · book 200`) }).click();
+  await expect(saved.filter({ hasText: "Counted 7" })).toContainText(`at ${second}`);
+  const after = await rpc<{ lineCount: number }>(request, "getStocktake", { id: take.id });
+  expect(after.lineCount).toBe(2);
+  await rpc(request, "cancelStocktake", { id: take.id });
+});
+
+test("imports the count list it exports", async ({ page, request }) => {
+  const location = testCode("X", 10);
+  await rpc(request, "upsertReferenceCode", {
+    kind: "location",
+    code: location,
+    description: "ZZ e2e export bay",
+  });
+  const partNo = testCode("XP-", 14);
+  const part = await rpc<{ id: number }>(request, "createPart", {
+    kind: "other",
+    partNo,
+    description: 'ZZ e2e pad; 12" x 9", white',
+  });
+  await rpc(request, "adjustStock", {
+    confirmSharedStock: true,
+    partId: part.id,
+    quantityDelta: 20,
+    reasonText: "ZZ e2e opening stock",
+    locationCode: location,
+  });
+  const take = await rpc<{ id: number }>(request, "createStocktake", {
+    scope: "material",
+    locationCode: location,
+  });
+  await page.goto(`/stock/stocktakes/${take.id}`);
+  const saved = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export CSV" }).click({ timeout: 30_000 });
+  const csv = await readFile((await (await saved).path()) ?? "", "utf8");
+  // Counted is the first empty cell after Unit, Book and Now.
+  const filled = csv.replace("EAC,20,20,,", "EAC,20,20,18,");
+  expect(filled).not.toBe(csv);
+
+  await page.getByRole("button", { name: "Import counts" }).click();
+  const dialog = page.getByRole("dialog", { name: "Import counts" });
+  await dialog.getByLabel("Count file").setInputFiles({
+    name: "counted.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(filled),
+  });
+  await expect(dialog.getByText("1 of 1 row read.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Import 1 count" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("1 of 1", { exact: true })).toBeVisible();
+
+  // The same file again adds nothing: the line is counted.
+  await page.getByRole("button", { name: "Import counts" }).click();
+  await dialog.getByLabel("Counts", { exact: true }).fill(filled);
+  await expect(dialog.getByText("0 of 1 row read.")).toBeVisible();
+  await expect(dialog.getByRole("alert")).toContainText("Already counted");
+  await rpc(request, "cancelStocktake", { id: take.id });
+});

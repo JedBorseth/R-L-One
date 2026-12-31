@@ -28,8 +28,8 @@ customer](add-a-customer.md)).
 2. **Name**: the site or consignee (required). A blind BOL shows this name, never the
    customer's.
 3. **Short name** (optional): shown instead of the name when picking an address for an order.
-4. **Address** (street lines, one per row, up to 4), **City**, **Province / state** (two
-   letters, like ON or WA), **Postcode** and **Country** (Canada or United States). Typing a
+4. **Address** (street lines, one per row, up to 4), **City**, **Province / state** (its
+   name or two letters, like ON or WA, or pick it from the list), **Postcode** and **Country** (Canada or United States). Typing a
    province or state sets the country: a US state makes it US. See
    [Addresses in the US](#addresses-in-the-us).
 5. **Contact name**, **Contact email** and **Phone** (all optional): who to ask for at this site.
@@ -87,6 +87,9 @@ so every warehouse has the right one. The card shows the name, email and phone.
   United States, and a Canadian province sets it back to Canada. With no province or state, it
   stays Canada unless you choose United States.
 - A state with the wrong country is refused: "WA is a US state: the country is US".
+- The full name shows under the box, because the two letters can be somewhere else: AL is Alabama,
+  not Alberta. Letters that are no province or state are refused, and a Canadian postcode with a US
+  state (or a ZIP code with a province) is pointed out.
 - The country shows on the address's card and prints under the address on the BOL, draft BOLs
   and drop lists. Canada is never printed.
 - It works the same when the address is added from order entry (**New address**). A ship-to
