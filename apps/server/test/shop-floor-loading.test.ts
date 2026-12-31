@@ -315,6 +315,7 @@ layer(testLayer(ProductionHandlers))("shop-floor loading", (it) => {
         blankWidth16ths: 384,
         blankLength16ths: 640,
         rotate: true,
+        partition: null,
         blanks: 1000,
         sheetWidth16ths: 768,
         sheetLength16ths: 1280,
