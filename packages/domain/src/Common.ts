@@ -70,6 +70,43 @@ export const businessDate = (at: Date = new Date()): IsoDate => {
   return `${part("year")}-${part("month")}-${part("day")}` as IsoDate;
 };
 
+const wallClock = businessFormat("en-CA", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** The plant's date and time of `at` as a `datetime-local` box holds it: "2026-12-31T14:48". */
+export const plantMinute = (at: Date): string => {
+  const parts = wallClock.formatToParts(at);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
+};
+
+/**
+ * The instant a date and time typed in such a box is at the plant, whatever zone the device is
+ * set to; null for one that is not a time. `new Date(typed)` would read it as the device's own.
+ */
+export const plantInstant = (typed: string): Date | null => {
+  const minute = typed.slice(0, 16);
+  const wall = Date.parse(`${minute}:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(minute) || Number.isNaN(wall)) return null;
+  // Seven hours behind UTC; eight in the winters before the clocks stopped changing.
+  const [summer, winter] = [7, 8].map((hours) => new Date(wall + hours * 3_600_000));
+  return plantMinute(summer!) !== minute && plantMinute(winter!) === minute ? winter! : summer!;
+};
+
+/** Midday at the plant on a calendar date: what is booked for a day gone by. */
+export const plantNoon = (day: string): Date => {
+  const at = plantInstant(`${day}T12:00`);
+  if (at === null) throw new Error(`not a date: ${day}`);
+  return at;
+};
+
 /** The later of two calendar dates. */
 export const laterDate = (a: IsoDate, b: IsoDate): IsoDate => (a > b ? a : b);
 

@@ -61,9 +61,6 @@ export const showOnboarding = (customer: Customer) =>
   customer.onboarding.convertedAt !== null ||
   missingChecks(customer).length < checks.length;
 
-const localDate = (date: Date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-
 /** On the Details tab: each check, received or not, and how the account was converted. */
 export function OnboardingPanel({ customer }: { readonly customer: Customer }) {
   const { onboarding } = customer;
@@ -83,7 +80,7 @@ export function OnboardingPanel({ customer }: { readonly customer: Customer }) {
         {onboarding.convertedAt && (
           <li className="py-2.5">
             <div className="text-foreground">
-              Converted to a customer {formatDate(localDate(onboarding.convertedAt))}
+              Converted to a customer {formatDate(onboarding.convertedAt)}
               {onboarding.convertedBy && (
                 <span className="text-muted-foreground"> · {onboarding.convertedBy}</span>
               )}

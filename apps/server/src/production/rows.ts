@@ -149,6 +149,8 @@ export const BOOKING_COLUMNS = `
   (CASE WHEN b.crew_size IS NOT NULL THEN round(${CREW_HOURS}, 4) END)::float8
     AS "stdLabourHours",
   b.corrects_id AS "correctsId",
+  (SELECT cu.name FROM auth_user cu WHERE b.corrects_id IS NOT NULL AND cu.id = b.created_by)
+    AS "correctedBy",
   b.idempotency_key AS "idempotencyKey", b.created_at AS "createdAt"`;
 
 export const RECEIPT_COLUMNS = `

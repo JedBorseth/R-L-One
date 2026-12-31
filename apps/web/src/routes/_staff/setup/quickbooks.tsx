@@ -14,6 +14,7 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
+import { endOn } from "@/lib/sentence";
 import {
   checkQuickBooksConnectionMutation,
   disconnectQuickBooksMutation,
@@ -222,7 +223,7 @@ function CheckResult({ check }: { readonly check: QuickBooksCheck }) {
   return (
     <Section
       title="What QuickBooks holds"
-      description={`Read from QuickBooks ${dateTime(check.checkedAt)}.`}
+      description={`Read from QuickBooks ${endOn(dateTime(check.checkedAt))}`}
     >
       <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1.5 text-sm">
         <dt className="text-muted-foreground">Customers</dt>

@@ -175,6 +175,8 @@ export class ProductionBooking extends Schema.Class<ProductionBooking>("Producti
   notes: Schema.String,
   /** Set on a correcting booking: the booking it corrects (its values are deltas). */
   correctsId: Schema.NullOr(RowId),
+  /** Who made the correction (the name on their account); null on any other booking. */
+  correctedBy: Schema.optionalKey(Schema.NullOr(Schema.String)),
   idempotencyKey: Schema.NullOr(Schema.String),
   createdAt: Schema.Date,
 }) {}

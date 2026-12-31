@@ -59,6 +59,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
+import { endOn } from "@/lib/sentence";
 import { cn } from "@/lib/utils";
 import {
   attachmentsKey,
@@ -666,7 +667,7 @@ function EditFileForm({
         <DialogTitle>{drawings ? "Change file" : "Rename or add a note"}</DialogTitle>
         <DialogDescription>
           {file.updatedAt
-            ? `Last changed by ${file.updatedBy ?? "someone"} on ${dateTime(file.updatedAt)}.`
+            ? `Last changed by ${file.updatedBy ?? "someone"} on ${endOn(dateTime(file.updatedAt))}`
             : "Keep the file's ending, such as .pdf, when renaming it."}
         </DialogDescription>
       </DialogHeader>

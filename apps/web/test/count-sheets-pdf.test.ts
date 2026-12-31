@@ -12,15 +12,15 @@ beforeAll(() => {
 });
 
 it("prints a blank for every pallet, and no costs", async () => {
-  const line = (id: number, partNo: string, bookQty: number) =>
+  const line = (id: number, partNo: string, bookQty: number, size: number | null = null) =>
     new StocktakeLine({
       id,
       partId: id,
       partNo,
       kind: "other",
       description: "ZZ counted widget",
-      width16ths: null,
-      length16ths: null,
+      width16ths: size,
+      length16ths: size,
       unitCode: "EAC",
       customerCode: null,
       customerName: null,
@@ -42,10 +42,11 @@ it("prints a blank for every pallet, and no costs", async () => {
       addedDuringCount: false,
       postedDelta: null,
     });
-  const lines = [line(1, "ZZ-MANY", 3000), line(2, "ZZ-ONE", 40)];
+  const lines = [line(1, "ZZ-MANY", 3000), line(2, "ZZ-ONE", 40), line(3, "ZZ-SHEET", 60, 640)];
   const pallets = [
     ...Array.from({ length: 30 }, (_, i) => ({ lineId: 1, palletId: 9001 + i, quantity: 100 })),
     { lineId: 2, palletId: 9100, quantity: 40 },
+    ...[9201, 9202, 9203].map((palletId) => ({ lineId: 3, palletId, quantity: 20 })),
   ].map((p) => new StocktakePallet(p));
   const stocktake = new StocktakeDetail({
     id: 77,
@@ -75,6 +76,8 @@ it("prints a blank for every pallet, and no costs", async () => {
   for (const { palletId } of pallets) expect(text).toMatch(new RegExp(`P${palletId}\\b[^P]*_{10}`));
   // Its pallets run over a page, so each says what it is of.
   expect(text.split("ZZ-MANY")).toHaveLength(31);
+  // One sheet size is stocked in several boards: every row names its board, not only the size.
+  expect(text.split("ZZ-SHEET")).toHaveLength(4);
   expect(text).toContain("Stock found that isn't listed above");
   expect(text).not.toMatch(/98\.76|1,234\.50|\$/);
 });

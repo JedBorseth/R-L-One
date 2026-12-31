@@ -59,7 +59,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
-import { date, dateTime, formatDate, formatMoney } from "@/lib/format";
+import { addDays, date, dateTime, formatDate, formatMoney, todayIso } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
 import { cadTwin } from "@/lib/price-twin";
 import { accountCodesAtom, crmTaskTypesAtom } from "@/rpc/customers";
@@ -575,13 +575,7 @@ function QuoteTermsSection({
 }
 
 /** Today plus the default validity, as the copy prints it. */
-const validUntilExample = (days: number) => {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return date(
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`,
-  );
-};
+const validUntilExample = (days: number) => date(addDays(todayIso(), days));
 
 /**
  * Pallet prices with their names and sizes trimmed, and rows with neither a name nor a price

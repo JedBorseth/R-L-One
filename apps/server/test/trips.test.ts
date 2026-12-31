@@ -34,9 +34,13 @@ import {
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
-/** A date of its own for each test, far from any real one, so boards don't mix. */
+/**
+ * A date of its own for each test, so boards don't mix. Gone by, because a load that comes back
+ * undelivered in another test file (today, or on a day of its own from 2040) waits on every later
+ * day; and after the years whose unbilled loads the accounting period tests count.
+ */
 const testDate = (): IsoDate => {
-  const year = 2040 + Math.floor(Math.random() * 50);
+  const year = 2022 + Math.floor(Math.random() * 3);
   const month = String(1 + Math.floor(Math.random() * 12)).padStart(2, "0");
   const day = String(1 + Math.floor(Math.random() * 28)).padStart(2, "0");
   return `${year}-${month}-${day}` as IsoDate;

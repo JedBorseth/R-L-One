@@ -18,7 +18,8 @@ Production → **Bookings**. Needs `production.view`.
 
 1. Filter by **Machine** (its code), **Job no.**, **From** and **To**.
 2. The table shows: Booked at, Job, Seq, Machine, Op, Good, Scrap, Setup h, Run h, Down h, Operator (with whoever worked it with them),
-   Crew, Reason, Notes. A correction says "Corrects #…".
+   Crew, Reason, Notes. A correction says "Corrects #…", and under Operator
+   "Corrected by" and who made it.
 
 ## A machine's outstanding jobs
 

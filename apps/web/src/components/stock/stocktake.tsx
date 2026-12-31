@@ -26,6 +26,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { dateTime, qty } from "@/lib/format";
+import { endOn } from "@/lib/sentence";
 import { changeCountAtom, deleteCountAtom, lineCountsAtom, stocktakeKey } from "@/rpc/stocktakes";
 import { parseQuantity } from "./count-rows";
 import { FormAlert } from "./form-alert";
@@ -100,7 +101,7 @@ export function CountsTable({
                   className={touch ? "size-11" : undefined}
                   aria-label={`Delete count of ${qty(c.quantity)} × ${c.partNo}`}
                   title={`Delete this count of ${qty(c.quantity)} × ${c.partNo}?`}
-                  description={`Counted at ${c.locationCode} on ${dateTime(c.countedAt)}. The line goes back to its other counts, or to not counted.`}
+                  description={`Counted at ${c.locationCode} on ${endOn(dateTime(c.countedAt))} The line goes back to its other counts, or to not counted.`}
                   confirmLabel="Delete count"
                   cancelLabel="Keep it"
                   failureMessage={(exit) =>
@@ -193,7 +194,8 @@ function ChangeCountDialog({
                 ? ` (${count.scannedCode})`
                 : ""}
               , counted as {qty(count.quantity)}
-              {count.countedBy ? ` by ${count.countedBy}` : ""} on {dateTime(count.countedAt)}.
+              {count.countedBy ? ` by ${count.countedBy}` : ""} on{" "}
+              {endOn(dateTime(count.countedAt))}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-1.5">

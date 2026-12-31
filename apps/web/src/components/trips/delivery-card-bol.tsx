@@ -30,7 +30,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { formatDate, formatInteger } from "@/lib/format";
+import { dateTime, formatDate, formatInteger } from "@/lib/format";
 import {
   currentPlace,
   rememberPlanningScroll,
@@ -164,7 +164,7 @@ export function CardBolHint({ card }: { readonly card: DeliveryCard }) {
       className="text-muted-foreground ml-auto px-1 text-right text-[10.5px]"
       title={
         card.bolPrintedAt
-          ? `Printed ${card.bolPrintedAt.toLocaleString()}${card.bolPrintedBy ? ` by ${card.bolPrintedBy}` : ""}`
+          ? `Printed ${dateTime(card.bolPrintedAt)}${card.bolPrintedBy ? ` by ${card.bolPrintedBy}` : ""}`
           : undefined
       }
     >

@@ -269,12 +269,13 @@ export function JobWaitsFor({ woNo }: { readonly woNo: number }) {
 
 /**
  * The board badge for one job (its page header), with a link to each purchase order its board
- * is on. Nothing while loading or not allowed.
+ * is on. Nothing while loading or not allowed. A job that is finished or cancelled waits for
+ * nothing, so all it says is that its board was issued.
  */
-export function JobBoardBadge({ woNo }: { readonly woNo: number }) {
+export function JobBoardBadge(props: { readonly woNo: number; readonly outstanding: boolean }) {
   const allowed = useAccess().canCall("jobBoardStatus");
   if (!allowed) return null;
-  return <LoadedJobBoardBadge woNo={woNo} />;
+  return <LoadedJobBoardBadge {...props} />;
 }
 
 /** Asks for a job's board to be issued, once there is board here to issue. */
@@ -288,7 +289,13 @@ export function AskForBoard({ woNo }: { readonly woNo: number }) {
   return <AskStaff kind="issueBoard" recordKey={String(woNo)} />;
 }
 
-function LoadedJobBoardBadge({ woNo }: { readonly woNo: number }) {
+function LoadedJobBoardBadge({
+  woNo,
+  outstanding,
+}: {
+  readonly woNo: number;
+  readonly outstanding: boolean;
+}) {
   const today = todayIso();
   const result = useAtomValue(jobBoardStatusQuery(today, woNo));
   const status = AsyncResult.isSuccess(result) ? result.value[0] : undefined;
@@ -297,8 +304,8 @@ function LoadedJobBoardBadge({ woNo }: { readonly woNo: number }) {
   const toolingPos = [...new Set(status.tooling.flatMap((t) => (t.poNo === null ? [] : [t.poNo])))];
   return (
     <>
-      <BoardStatusBadge status={status} />
-      <ToolingStatusBadges status={status} />
+      {(outstanding || status.state === "issued") && <BoardStatusBadge status={status} />}
+      {outstanding && <ToolingStatusBadges status={status} />}
       {seesPos && status.poNos.length > 0 && (
         <span className="text-sm font-normal tracking-normal" data-testid="job-board-pos">
           {status.poNos.map((poNo, i) => (

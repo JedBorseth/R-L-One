@@ -40,6 +40,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { dateTime, formatInteger } from "@/lib/format";
+import { endOn } from "@/lib/sentence";
 import { shrinkImage } from "@/lib/shrink-image";
 import { staffMembersAtom } from "@/rpc/access";
 import {
@@ -495,7 +496,7 @@ function SentTable({ alerts }: { readonly alerts: ReadonlyArray<StaffAlert> }) {
             <DialogHeader>
               <DialogTitle>Who got it</DialogTitle>
               <DialogDescription>
-                Sent {dateTime(shown.sentAt)}. To: {audience(shown)} ({people(shown.sentTo)}).
+                Sent {endOn(dateTime(shown.sentAt))} To: {audience(shown)} ({people(shown.sentTo)}).
               </DialogDescription>
             </DialogHeader>
             <ul aria-label="Who got it" className="max-h-80 divide-y overflow-y-auto text-sm">

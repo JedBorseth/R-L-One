@@ -505,7 +505,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
             {job.hold && <StatusBadge tone="critical">On hold</StatusBadge>}
             {job.cadReady && <StatusBadge tone="success">CAD ready</StatusBadge>}
             <SampleBadge sample={job.sample} />
-            <JobBoardBadge woNo={job.woNo} />
+            <JobBoardBadge woNo={job.woNo} outstanding={outstanding} />
             <ItemFlags ids={job.flagIds} labelled />
           </span>
         }

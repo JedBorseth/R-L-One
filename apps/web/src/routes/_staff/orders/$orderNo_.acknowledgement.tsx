@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
+import { endOn } from "@/lib/sentence";
 import {
   markAcknowledgementSentAtom,
   orderAcknowledgementQuery,
@@ -127,7 +128,7 @@ function AcknowledgementLoaded({
     >
       <p className="text-muted-foreground text-sm" aria-live="polite">
         {ack.ackSentAt
-          ? `Sent ${dateTime(ack.ackSentAt)}${ack.ackSentBy ? ` by ${ack.ackSentBy}` : ""}.`
+          ? endOn(`Sent ${dateTime(ack.ackSentAt)}${ack.ackSentBy ? ` by ${ack.ackSentBy}` : ""}`)
           : "Not sent yet. Email it from here, or send it yourself (print, download or copy the text) and mark it sent."}
         {ack.changedSinceSent && " The order has changed since: send the customer this one."}
         {!ack.customerPo && " The customer's PO is missing: it asks them for it."}

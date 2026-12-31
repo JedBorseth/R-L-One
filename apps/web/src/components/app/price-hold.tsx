@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
+import { endOn } from "@/lib/sentence";
 
 /** On a record held for a price dispute: why, since when and by whom, and how to clear it. */
 export function PriceHoldNotice({
@@ -41,7 +42,7 @@ export function PriceHoldNotice({
           {hold.reason && <>: {hold.reason}</>}
         </p>
         <p className="text-xs">
-          Held by {hold.heldBy ?? "someone"} on {dateTime(hold.heldAt)}. {children}
+          Held by {hold.heldBy ?? "someone"} on {endOn(dateTime(hold.heldAt))} {children}
         </p>
       </div>
       {action}

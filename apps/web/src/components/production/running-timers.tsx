@@ -1,5 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { ProductionTimer, ReferenceCode, TimerKind } from "@rl-one/domain";
+import {
+  type ProductionTimer,
+  plantInstant,
+  plantMinute,
+  type ReferenceCode,
+  type TimerKind,
+} from "@rl-one/domain";
 import { ClientOnly, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -171,16 +177,6 @@ function TimerRow({
   );
 }
 
-/** `datetime-local` values, in the browser's own time zone and to the minute. */
-const toLocalInput = (date: Date) => {
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 16);
-};
-const fromLocalInput = (value: string) => {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date;
-};
-
 function FormShell({
   title,
   timer,
@@ -305,7 +301,7 @@ function StopForm({ timer, onDone }: FormProps) {
   const [good, setGood] = useState("");
   const [scrap, setScrap] = useState("");
   const [wasteReason, setWasteReason] = useState(NONE);
-  const [openedAt] = useState(() => toLocalInput(new Date()));
+  const [openedAt] = useState(() => plantMinute(new Date()));
   const [stoppedAt, setStoppedAt] = useState(openedAt);
   // Null until somebody sets the box: it follows the good quantity.
   const [chosen, setChosen] = useState<boolean | null>(null);
@@ -328,7 +324,7 @@ function StopForm({ timer, onDone }: FormProps) {
       return;
     }
     // Left alone, it stops now, to the second.
-    const at = stoppedAt === openedAt ? undefined : fromLocalInput(stoppedAt);
+    const at = stoppedAt === openedAt ? undefined : plantInstant(stoppedAt);
     if (at === null) {
       setError("Enter when it stopped.");
       return;
@@ -406,7 +402,7 @@ function StopForm({ timer, onDone }: FormProps) {
           label="Stopped at"
           type="datetime-local"
           value={stoppedAt}
-          min={toLocalInput(timer.startedAt)}
+          min={plantMinute(timer.startedAt)}
           onChange={(e) => setStoppedAt(e.target.value)}
           hint="Change it when the machine stopped earlier than now."
         />
@@ -451,13 +447,13 @@ function CorrectForm({ timer, onDone }: FormProps) {
   const [kind, setKind] = useState<TimerKind>(timer.kind);
   const [operator, setOperator] = useState(timer.operatorCode);
   const [reason, setReason] = useState(timer.downtimeReasonCode ?? NONE);
-  const original = toLocalInput(timer.startedAt);
+  const original = plantMinute(timer.startedAt);
   const [startedAt, setStartedAt] = useState(original);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
-    const at = startedAt === original ? undefined : fromLocalInput(startedAt);
+    const at = startedAt === original ? undefined : plantInstant(startedAt);
     if (at === null) {
       setError("Enter when it started.");
       return;

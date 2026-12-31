@@ -1,5 +1,5 @@
 import {
-  BUSINESS_TIME_ZONE,
+  businessFormat,
   CurrentUser,
   DeliveryOutcome,
   InvalidState,
@@ -160,14 +160,12 @@ interface Facts {
   readonly lines: ReadonlyArray<Line>;
 }
 
-const dateFormat = new Intl.DateTimeFormat("en-US", {
-  timeZone: BUSINESS_TIME_ZONE,
+const dateFormat = businessFormat("en-US", {
   month: "2-digit",
   day: "2-digit",
   year: "2-digit",
 });
-const timeFormat = new Intl.DateTimeFormat("en-US", {
-  timeZone: BUSINESS_TIME_ZONE,
+const timeFormat = businessFormat("en-US", {
   hour: "numeric",
   minute: "2-digit",
   hour12: true,

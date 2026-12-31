@@ -1,5 +1,6 @@
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
+  businessDate,
   type Customer,
   CustomerCode,
   type DeliveryAddress,
@@ -376,7 +377,7 @@ function RecordHeader({
             {customer.homeOrExport === "export" && <StatusBadge tone="info">Export</StatusBadge>}
             {customer.inactive && <StatusBadge tone="neutral">Inactive</StatusBadge>}
             <span className="hidden sm:inline">·</span>
-            <span>Since {formatMonthYear(localIso(customer.createdAt))}</span>
+            <span>Since {formatMonthYear(businessDate(customer.createdAt))}</span>
           </div>
         </div>
       </div>
@@ -402,9 +403,6 @@ function RecordHeader({
     </header>
   );
 }
-
-const localIso = (date: Date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
 /* -------------------------------------------------------------------------------------------- */
 /* Highlights strip                                                                             */

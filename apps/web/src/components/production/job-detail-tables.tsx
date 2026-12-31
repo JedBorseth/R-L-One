@@ -151,13 +151,19 @@ const bookingColumns = bookingHelper.columns([
       meta: { label: "Reasons" },
     },
   ),
-  bookingHelper.accessor((r) => r.operatorCode ?? "", {
+  bookingHelper.accessor((r) => r.operatorCode ?? r.correctedBy ?? "", {
     id: "operator",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Operator" />,
     // How many were on the crew is the next column's.
     cell: ({ row: { original: b } }) =>
       b.operatorCode === null ? (
-        "—"
+        b.correctedBy ? (
+          <span data-whole="" className="text-muted-foreground text-xs whitespace-nowrap">
+            Corrected by {b.correctedBy}
+          </span>
+        ) : (
+          "—"
+        )
       ) : (
         <span data-whole="" className="whitespace-nowrap">
           <Code>{b.operatorCode}</Code>

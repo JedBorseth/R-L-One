@@ -19,6 +19,7 @@ import { useAccess } from "@/lib/access";
 import { type CsvColumn, cents, csvOf, downloadCsv } from "@/lib/csv";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatInteger, todayIso } from "@/lib/format";
+import { endOn } from "@/lib/sentence";
 import { purchasingKey } from "@/rpc/purchasing";
 import {
   exportPurchaseInvoiceLinesLookup,
@@ -206,7 +207,7 @@ export function SupplierInvoiceChangedNote({ invoice }: { readonly invoice: Purc
     >
       <RefreshCwIcon className="size-4 shrink-0" aria-hidden />
       <p className="min-w-0 flex-1">
-        Changed after accounting was given it on {dateTime(invoice.exportedAt)}. If it is in
+        Changed after accounting was given it on {endOn(dateTime(invoice.exportedAt))} If it is in
         QuickBooks, correct it there.
       </p>
       {canCall("markPurchaseInvoicesExported") && (
