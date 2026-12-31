@@ -46,15 +46,49 @@ const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 
 /**
+ * CTEs ending in `claims`: per delivery still owed (`line_id`, and `seq`, null for one no
+ * instalment calls off), the pieces of its part's free stock that other lines' earlier
+ * deliveries take (`before`). A delivery takes only what its line's own job stock leaves short.
+ */
+const FREE_STOCK_CLAIMS = `
+  owed AS (
+    SELECT ol.id AS line_id, ol.part_id, ol.order_no, ol.line_no, od.seq, od.due_on, od.quantity,
+           sum(od.quantity) OVER (PARTITION BY ol.id ORDER BY od.due_on, od.seq NULLS LAST
+                                  ROWS UNBOUNDED PRECEDING) AS upto,
+           coalesce((SELECT sum(pa.quantity) FROM works_orders ow
+                     JOIN pallets pa ON pa.works_order_no = ow.wo_no
+                     WHERE ow.sales_order_line_id = ol.id AND pa.part_id = ol.part_id
+                       AND pa.quantity > 0 AND NOT ${AT_CUSTOMER_LOCATION("pa")}), 0) AS job_stock
+    FROM sales_order_lines ol
+    CROSS JOIN LATERAL (${outstandingDeliveries("ol")}) od
+    WHERE ol.status = 'open'
+  ), short AS (
+    SELECT o.*, greatest(o.upto - o.job_stock, 0)
+                - greatest(o.upto - o.quantity - o.job_stock, 0) AS claim
+    FROM owed o
+  ), claims AS MATERIALIZED (
+    SELECT s.line_id, s.seq,
+           sum(s.claim) OVER (PARTITION BY s.part_id
+                              ORDER BY s.due_on, s.order_no, s.line_no, s.seq NULLS LAST
+                              ROWS UNBOUNDED PRECEDING)
+           - sum(s.claim) OVER (PARTITION BY s.line_id ORDER BY s.due_on, s.seq NULLS LAST
+                                ROWS UNBOUNDED PRECEDING) AS before
+    FROM short s
+  )`;
+
+/**
  * Open order lines due between two dates, one row per delivery still owed (a call-off line
  * has a row per instalment), with the stock that could cover the line, where its job and
  * board are, and the trip it is planned on. The stock rule is Delivery requirements' (the
  * job's pallets and the part's free pallets, none already at the customer), and the board's is
- * the board status's. Its zone is the delivery address's, else the zone its post code maps to
+ * the board status's. Free pallets go to the part's open deliveries in due order, whichever dates
+ * are asked for, so a row's free stock is what the orders due before it leave: two orders of 85
+ * are not both covered by the same 93. Its zone is the delivery address's, else the zone its post code maps to
  * (PCKm020), else the account's; its colour is its post code's.
  */
 export const SCHEDULE_SELECT = (today: string) => `
   SELECT * FROM (
+    WITH ${FREE_STOCK_CLAIMS}
     SELECT sol.id AS "salesOrderLineId", so.order_no AS "orderNo", sol.line_no AS "lineNo",
            d.seq AS "callOffSeq", d.due_on::text AS "dueOn",
            so.customer_code AS "customerCode", c.name AS "customerName",
@@ -104,15 +138,17 @@ export const SCHEDULE_SELECT = (today: string) => `
     LEFT JOIN trip_order_lines tol ON tol.sales_order_line_id = sol.id
     LEFT JOIN trips tr ON tr.trip_no = tol.trip_no
     CROSS JOIN LATERAL (${outstandingDeliveries("sol")}) d
+    LEFT JOIN claims ON claims.line_id = sol.id AND claims.seq IS NOT DISTINCT FROM d.seq
     CROSS JOIN LATERAL (
       SELECT coalesce((SELECT sum(pa.quantity) FROM pallets pa
                        WHERE w.wo_no IS NOT NULL AND pa.works_order_no = w.wo_no
                          AND pa.part_id = sol.part_id AND pa.quantity > 0
                          AND NOT ${AT_CUSTOMER_LOCATION("pa")}), 0) AS allocated,
-             coalesce((SELECT sum(pa.quantity) FROM pallets pa
-                       WHERE pa.part_id = sol.part_id AND pa.works_order_no IS NULL
-                         AND pa.quantity > 0
-                         AND NOT ${AT_CUSTOMER_LOCATION("pa")}), 0) AS free
+             greatest(coalesce((SELECT sum(pa.quantity) FROM pallets pa
+                                WHERE pa.part_id = sol.part_id AND pa.works_order_no IS NULL
+                                  AND pa.quantity > 0
+                                  AND NOT ${AT_CUSTOMER_LOCATION("pa")}), 0)
+                      - coalesce(claims.before, 0), 0) AS free
     ) st
     ${BOARD_FIGURES}
     WHERE sol.status = 'open'`;
