@@ -13,6 +13,8 @@ const LABELS: Partial<Record<string, string>> = {
   gpPct: "Gross profit %",
   od: "Outside dimensions",
   dieRef: "Die number",
+  columns: "Quantities",
+  values: "",
 };
 
 /** The same size in millimetres, kept beside the inches: it says nothing more. */
@@ -21,6 +23,7 @@ const isRepeat = (key: string) => /^mm[A-Z]?/.test(key);
 const word = (key: string) =>
   LABELS[key] ??
   key
+    .replace(/Pct$/, " %")
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .replaceAll("_", " ")
     .toLowerCase();
@@ -56,7 +59,7 @@ const leaves = (
       if (!isRepeat(key)) leaves(v, [...path, word(key)], out);
     }
   } else {
-    const name = path.join(" ");
+    const name = path.filter(Boolean).join(" ");
     out.set(
       name.charAt(0).toUpperCase() + name.slice(1),
       Array.isArray(value) ? value.map(scalar).join(", ") || "none" : scalar(value),
