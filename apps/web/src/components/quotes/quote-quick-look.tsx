@@ -23,6 +23,7 @@ import { ApprovalBar } from "./approval-bar";
 import {
   ApprovalBadge,
   approvalBesideStatus,
+  approvalKey,
   isExpired,
   QuoteStandingBadge,
   quoteTypeTitle,
@@ -115,7 +116,7 @@ function QuoteQuickLookView({ quote }: { readonly quote: Quote }) {
     quote.canApprove &&
     !quote.aiUnreviewed &&
     (quote.status === "draft" || quote.status === "sent") &&
-    (quote.needsApproval || quote.approvalStatus !== "none");
+    approvalKey(quote) !== null;
   const tooling = quoteToolingText(quote);
   return (
     <>
@@ -125,12 +126,7 @@ function QuoteQuickLookView({ quote }: { readonly quote: Quote }) {
             Quote <span className="font-mono">{quote.reference}</span>
           </SheetTitle>
           <QuoteStandingBadge quote={quote} />
-          {approvalBesideStatus(quote) && (
-            <ApprovalBadge
-              approvalStatus={quote.approvalStatus}
-              needsApproval={quote.needsApproval}
-            />
-          )}
+          {approvalBesideStatus(quote) && <ApprovalBadge quote={quote} />}
         </div>
         <SheetDescription className="text-foreground text-sm">
           {quote.title || "Untitled"}

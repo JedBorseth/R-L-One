@@ -34,6 +34,7 @@ import {
   withdrawQuoteAtom,
 } from "@/rpc/quote-workflow";
 import { useQuoteApprovers } from "./approvers";
+import { approvalKey } from "./editor/badges";
 import { NotesEditor, notesFilled } from "./notes-editor";
 import {
   type PriceAnswers,
@@ -118,6 +119,9 @@ export function ApprovalBar({
   const status = quote.approvalStatus;
   // Nothing to show when the settings need no approval for this quote.
   if (!quote.needsApproval && (status === "none" || status === "submitted")) return null;
+  // Nor for a rebuild that keeps its item's prices: whether it takes the quote's is asked when
+  // it is applied, and the status menu submits it for that, or to send it.
+  if (approvalKey(quote) === null) return null;
   const seeMargins = access.can("margins.view") && access.can("prices.view");
 
   // A quote converted by AI goes to approval once someone has checked it.

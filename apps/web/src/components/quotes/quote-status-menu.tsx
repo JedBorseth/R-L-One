@@ -116,7 +116,12 @@ export const quoteStatusChoices = (
       quote.approvalStatus !== "submitted" &&
       access.canCall("submitQuote")
     ) {
-      add("submit", "Submit for approval…", "An approver is told", noCustomer);
+      add(
+        "submit",
+        "Submit for approval…",
+        quote.rebuildsItem ? "To use its prices or send it" : "An approver is told",
+        noCustomer,
+      );
     }
     if (quote.status === "draft" && access.canCall("sendQuote")) {
       add("send", "Sent…", "Email it, or say who has the prices", held ?? noCustomer);

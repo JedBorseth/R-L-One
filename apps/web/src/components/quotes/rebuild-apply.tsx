@@ -196,6 +196,10 @@ function ApplyForm({
   // What the table shows is what the button does.
   const current = JSON.stringify(settled) === JSON.stringify(input) && !previewResult.waiting;
 
+  const stockOn = itemNumber(
+    rebuild.specNo,
+    preview === null ? rebuild.versionNo : preview.stockVersionNo,
+  );
   const asksStock = approve && mayMoveStock && (preview?.freeStock ?? 0) > 0;
   const from = itemNumber(rebuild.specNo, rebuild.versionNo);
   const problem =
@@ -361,7 +365,7 @@ function ApplyForm({
       {asksStock && preview !== null && (
         <fieldset className="grid gap-2">
           <legend className="mb-2 text-sm font-medium">
-            {formatInteger(preview.freeStock)} in stock on {from}
+            {formatInteger(preview.freeStock)} in stock on {stockOn}
           </legend>
           {preview.sizeChanged && (
             <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
@@ -377,7 +381,7 @@ function ApplyForm({
               Move it to the new version
             </Choice>
             <Choice id={`${id}-leave`} value="no">
-              Leave it on {from}
+              Leave it on {stockOn}
             </Choice>
           </RadioGroup>
         </fieldset>
@@ -385,7 +389,7 @@ function ApplyForm({
 
       {!asksStock && preview !== null && preview.refusal === null && preview.freeStock > 0 && (
         <p className="text-muted-foreground text-sm">
-          The {formatInteger(preview.freeStock)} in stock stay on {from}.{" "}
+          The {formatInteger(preview.freeStock)} in stock stay on {stockOn}.{" "}
           {approve
             ? "Someone who may change stock can move them on the item page."
             : "They can be moved on the item page once the new version is approved."}

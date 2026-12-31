@@ -209,9 +209,12 @@ export class OrderEntry extends Context.Service<
                    -- A stock item's usual address is the house account's, not this customer's.
                    CASE WHEN s.customer_code = ${input.customerCode}
                         THEN v.delivery_address_id END AS "deliveryAddressId",
-                   (SELECT max(so.order_date) FROM sales_order_lines l
+                   -- Any version: a corrected or rebuilt item is still the one they ordered.
+                   (SELECT max(so.order_date) FROM spec_versions ov
+                    JOIN parts op ON op.spec_version_id = ov.id
+                    JOIN sales_order_lines l ON l.part_id = op.id
                     JOIN sales_orders so ON so.order_no = l.order_no
-                    WHERE l.part_id = p.id AND l.status <> 'cancelled'
+                    WHERE ov.spec_id = s.id AND l.status <> 'cancelled'
                       AND so.customer_code = ${input.customerCode}) AS ordered_on
             FROM specs s
             CROSS JOIN LATERAL (
