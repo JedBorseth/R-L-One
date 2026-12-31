@@ -7,6 +7,7 @@ import type { MadePdf } from "@/components/pdf/pdf-view";
 import type { ReportPrint } from "@/components/report/report-print";
 import { formatDate, todayIso } from "@/lib/format";
 import { BalanceListPdf, type BalanceListPrint } from "./balance-list-pdf";
+import { CountSheetsPdf, type CountSheetsPrint } from "./count-sheets-pdf";
 import { type MorningPrint, MorningSheetPdf } from "./morning-pdf";
 import {
   MachineJobsPdf,
@@ -31,7 +32,11 @@ const made = async (doc: (onLayout: OnLayout) => ReactElement): Promise<MadePdf>
 export const reportPdfFile = (report: ReportPrint, printedOn: string = formatDate(todayIso())) =>
   made((onLayout) => <ReportPdf report={report} printedOn={printedOn} onLayout={onLayout} />);
 
-/** A stocktake's count sheets. */
+/** A stocktake's count sheets, to write the counts on. */
+export const countSheetsPdfFile = (print: CountSheetsPrint) =>
+  made((onLayout) => <CountSheetsPdf print={print} onLayout={onLayout} />);
+
+/** A stocktake as its screen has it: what is counted, and what it is worth. */
 export const stocktakePdfFile = (print: StocktakePrint) =>
   made((onLayout) => <StocktakePdf print={print} onLayout={onLayout} />);
 

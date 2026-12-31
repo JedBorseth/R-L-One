@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { type APIRequestContext, expect, test } from "@playwright/test";
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { testCode } from "./test-codes.ts";
@@ -19,6 +19,165 @@ async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown)
   expect(message?.exit._tag, JSON.stringify(message)).toBe("Success");
   return message?.exit.value as A;
 }
+
+/** A location and an open stocktake of its own, over parts with a pallet each of these quantities. */
+async function openCount(request: APIRequestContext, quantities: ReadonlyArray<number>) {
+  const location = testCode("Q", 10);
+  await rpc(request, "upsertReferenceCode", {
+    kind: "location",
+    code: location,
+    description: "ZZ e2e counted bay",
+  });
+  const parts: Array<{ partId: number; partNo: string; palletId: number }> = [];
+  for (const quantityDelta of quantities) {
+    const partNo = testCode("CQ-", 14);
+    const { id: partId } = await rpc<{ id: number }>(request, "createPart", {
+      kind: "other",
+      partNo,
+      description: "ZZ e2e counted widget",
+    });
+    const pallet = await rpc<{ id: number }>(request, "adjustStock", {
+      confirmSharedStock: true,
+      partId,
+      quantityDelta,
+      reasonText: "ZZ e2e opening stock",
+      locationCode: location,
+    });
+    parts.push({ partId, partNo, palletId: pallet.id });
+  }
+  const { id } = await rpc<{ id: number }>(request, "createStocktake", {
+    scope: "material",
+    locationCode: location,
+  });
+  const counts = () =>
+    rpc<ReadonlyArray<{ scannedCode: string; quantity: number }>>(request, "listStocktakeCounts", {
+      stocktakeId: id,
+    });
+  return { id, location, parts, counts };
+}
+
+/** Types a count as a scanner and a quick counter do, waiting for nothing after it. */
+async function enterCount(page: Page, code: string, quantity: number) {
+  await page.getByLabel("Part or pallet number").fill(code);
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Quantity counted").fill(String(quantity));
+  await page.keyboard.press("Enter");
+}
+
+async function openCountScreen(page: Page, id: number) {
+  await page.goto(`/stock/stocktakes/${id}/count`);
+  await expect(page.getByLabel("Part or pallet number")).toBeFocused({ timeout: 30_000 });
+}
+
+const COUNT_CALL = /\/rpc\/?(\?.*)?$/;
+
+test("saves every count typed while the last one is still saving, each on its own pallet", async ({
+  page,
+  request,
+}) => {
+  const { id, location, parts, counts } = await openCount(
+    request,
+    Array.from({ length: 11 }, () => 50),
+  );
+  // Each save takes far longer than typing the next count.
+  await page.route(COUNT_CALL, async (route) => {
+    if (route.request().postData()?.includes('"recordStocktakeCount"')) {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    }
+    await route.continue();
+  });
+  await openCountScreen(page, id);
+  for (const [i, { palletId }] of parts.entries()) await enterCount(page, `P${palletId}`, 101 + i);
+
+  // The green box names what was saved, down to the last one typed.
+  await expect(page.getByRole("status").filter({ hasText: "Counted 111 ×" })).toContainText(
+    `${parts.at(-1)?.partNo} at ${location}`,
+    { timeout: 30_000 },
+  );
+  await expect(page.getByText(/^Saving /)).toHaveCount(0);
+  const saved = await counts();
+  expect(new Map(saved.map((c) => [c.scannedCode, c.quantity]))).toEqual(
+    new Map(parts.map(({ palletId }, i) => [`P${palletId}`, 101 + i])),
+  );
+  expect(saved).toHaveLength(11);
+  await rpc(request, "cancelStocktake", { id });
+});
+
+test("asks before counting an item a second time, whoever counted it first", async ({
+  page,
+  browser,
+  request,
+}) => {
+  const { id, parts, counts } = await openCount(request, [140, 140]);
+  const [typed, both] = parts.map((part) => part.partNo) as [string, string];
+  await openCountScreen(page, id);
+  const status = page.getByRole("status");
+
+  // Typed again to correct it: replaced, not added.
+  await enterCount(page, typed, 140);
+  await expect(status.filter({ hasText: "Counted 140 ×" })).toBeVisible();
+  await enterCount(page, typed, 104);
+  const again = page.getByRole("region", { name: `${typed} at` });
+  await expect(again).toContainText("140 by");
+  await expect(again).toContainText("You entered 104. Nothing is saved yet.");
+  await again.getByRole("button", { name: "Replace 140 with 104" }).click();
+  await expect(status.filter({ hasText: "Counted 104 ×" })).toContainText("Line total 104");
+  await enterCount(page, typed, 6);
+  await again.getByRole("button", { name: "Add 6 more (another place)" }).click();
+  await expect(status.filter({ hasText: "Counted 6 ×" })).toContainText("Line total 110");
+
+  // Two people at the same moment: one is saved, and the other is asked.
+  const other = await pageAs(browser, ["warehouse"]);
+  try {
+    await openCountScreen(other, id);
+    await Promise.all([enterCount(page, both, 139), enterCount(other, both, 138)]);
+    const asked = (p: Page) => p.getByRole("region", { name: `${both} at` });
+    await expect
+      .poll(async () => (await asked(page).count()) + (await asked(other).count()))
+      .toBe(1);
+    expect(await counts()).toHaveLength(3);
+  } finally {
+    await other.context().close();
+  }
+  await rpc(request, "cancelStocktake", { id });
+});
+
+test("counts once when the connection drops during a save, and says what it knows", async ({
+  page,
+  context,
+  request,
+}) => {
+  const { id, parts, counts } = await openCount(request, [183, 20]);
+  const [first, second] = parts.map((part) => part.partNo) as [string, string];
+  await openCountScreen(page, id);
+  // The count reaches the server and is saved; its answer never comes back.
+  let lost = false;
+  await page.route(COUNT_CALL, async (route) => {
+    if (lost || !route.request().postData()?.includes('"recordStocktakeCount"')) {
+      return route.continue();
+    }
+    lost = true;
+    await route.fetch();
+    await context.setOffline(true);
+    return route.abort("connectionreset");
+  });
+  await enterCount(page, first, 183);
+  const waiting = page.getByRole("region", { name: "Waiting for the connection" });
+  await expect(waiting).toContainText(`No answer yet for 183 × ${first}`);
+  // The screen stays, and the next count can be typed.
+  await enterCount(page, second, 19);
+  await expect(waiting).toContainText(`Waiting behind it: 19 × ${second}`);
+  expect(await counts()).toHaveLength(1);
+
+  await context.setOffline(false);
+  await expect(page.getByRole("status").filter({ hasText: "Counted 19 ×" })).toContainText(
+    `Before that: Counted 183 × ${first}`,
+    { timeout: 30_000 },
+  );
+  await expect(waiting).toHaveCount(0);
+  expect((await counts()).map((c) => c.quantity)).toEqual([19, 183]);
+  await rpc(request, "cancelStocktake", { id });
+});
 
 test("freezes a count list, counts by scan on the count screen and posts the variance", async ({
   page,
@@ -83,6 +242,11 @@ test("freezes a count list, counts by scan on the count screen and posts the var
   await code.press("Enter");
   await quantity.fill("8");
   await quantity.press("Enter");
+  // Its pallet is counted: is this the same stock, or the rest of it?
+  await page
+    .getByRole("region", { name: `${partNo} at` })
+    .getByRole("button", { name: "Add 8 more (another pallet)" })
+    .click();
   await expect(page.getByRole("status").filter({ hasText: "Counted 8" })).toContainText(
     "Line total 18",
   );
@@ -119,65 +283,76 @@ test("freezes a count list, counts by scan on the count screen and posts the var
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Posted");
 });
 
-test("posts against stock now, once the lines that moved during the count are confirmed", async ({
+test("posts a line whose stock moved after it was counted only once it is ticked", async ({
   page,
   request,
 }) => {
-  const location = testCode("M", 10);
-  await rpc(request, "upsertReferenceCode", {
-    kind: "location",
-    code: location,
-    description: "ZZ e2e moved bay",
-  });
-  const partNo = testCode("MV-", 14);
-  const part = await rpc<{ id: number }>(request, "createPart", {
-    kind: "other",
-    partNo,
-    description: "ZZ e2e moved widget",
-  });
-  const pallet = await rpc<{ id: number }>(request, "adjustStock", {
-    confirmSharedStock: true,
-    partId: part.id,
-    quantityDelta: 100,
-    reasonText: "ZZ e2e opening stock",
-    locationCode: location,
-  });
-  const take = await rpc<{ id: number; lines: ReadonlyArray<{ id: number }> }>(
-    request,
-    "createStocktake",
-    { scope: "material", locationCode: location },
-  );
-  // 40 go out during the count; the recount finds the 60 left.
-  await rpc(request, "adjustStock", {
-    confirmSharedStock: true,
-    partId: part.id,
-    palletId: pallet.id,
-    quantityDelta: -40,
-    reasonText: "ZZ e2e shipped",
-  });
-  await rpc(request, "recordStocktakeCount", {
-    stocktakeId: take.id,
-    lineId: take.lines[0]?.id,
-    quantity: 60,
-  });
+  const { id, location, parts } = await openCount(request, [100, 50, 30]);
+  const [shipped, still, fixed] = parts as [
+    (typeof parts)[number],
+    (typeof parts)[number],
+    (typeof parts)[number],
+  ];
+  const ship = (part: typeof shipped, quantity: number) =>
+    rpc(request, "adjustStock", {
+      confirmSharedStock: true,
+      partId: part.partId,
+      palletId: part.palletId,
+      quantityDelta: -quantity,
+      reasonText: "ZZ e2e shipped",
+    });
+  const count = (part: typeof shipped, quantity: number) =>
+    rpc(request, "recordStocktakeCount", { stocktakeId: id, code: part.partNo, quantity });
+  // One moves before it is counted: nothing to ask. Two move after it.
+  await ship(still, 5);
+  for (const [part, quantity] of [
+    [shipped, 100],
+    [still, 45],
+    [fixed, 300],
+  ] as const) {
+    await count(part, quantity);
+  }
+  await ship(shipped, 40);
+  await ship(fixed, 10);
 
-  await page.goto(`/stock/stocktakes/${take.id}`);
-  await expect(page.getByText(/Stock moved on 1 line since the list was frozen/)).toBeVisible({
+  await page.goto(`/stock/stocktakes/${id}`);
+  await expect(page.getByText(/Stock moved on 2 lines after they were counted/)).toBeVisible({
     timeout: 30_000,
   });
   await page.getByRole("radio", { name: "Moved" }).click();
-  // The count list's row (the latest counts below name the part too, but not its description).
-  const row = page.getByRole("row").filter({ hasText: "ZZ e2e moved widget" });
-  // Book 100, now 60, counted 60: nothing to post.
-  await expect(row).toContainText("100");
-  await expect(row).toContainText("60");
+  const sheet = page.getByRole("region", { name: "Count sheet 1", exact: true });
+  await expect(sheet.getByRole("row").filter({ hasText: shipped.partNo })).toBeVisible();
+  await expect(sheet.getByRole("row").filter({ hasText: still.partNo })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Post adjustments" }).click();
   const post = page.getByRole("dialog", { name: "Post adjustments" });
-  await expect(post).toContainText(`${partNo} at ${location}`);
   const postButton = post.getByRole("button", { name: /^Post \d+ adjustments/ });
+  await expect(post.getByRole("checkbox", { name: `${still.partNo} at` })).toHaveCount(0);
+  const tick = post.getByRole("checkbox", { name: `${shipped.partNo} at ${location}` });
+  // The warning about parts with no cost lists the part too, without its location.
+  await expect(
+    post.getByRole("listitem").filter({ hasText: `${shipped.partNo} at ${location}` }),
+  ).toContainText("Stock went from 100 to 60 (-40)");
   await expect(postButton).toBeDisabled();
-  await post.getByRole("checkbox", { name: /counted after the stock moved/ }).check();
+  await tick.check();
+  // Each line has its own.
+  await expect(postButton).toBeDisabled();
+  await post.getByRole("button", { name: "Keep counting" }).click();
+
+  // The other was miscounted as well: its counts are a click on its Counted figure away.
+  await sheet.getByRole("button", { name: `counts of ${fixed.partNo}` }).click();
+  const lineCounts = page.getByRole("dialog", { name: `Counts of ${fixed.partNo}` });
+  await lineCounts.getByRole("button", { name: /^Change count of 300/ }).click();
+  const change = page.getByRole("dialog", { name: "Change count" });
+  await change.getByLabel("Quantity counted").fill("20");
+  await change.getByRole("button", { name: "Save count" }).click();
+  await expect(change).toBeHidden();
+  await expect(lineCounts).toContainText("Counted 20 ");
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Post adjustments" }).click();
+  await post.getByRole("checkbox", { name: `${shipped.partNo} at ${location}` }).check();
+  await post.getByRole("checkbox", { name: `${fixed.partNo} at ${location}` }).check();
   await postButton.click();
   await expect(post).toBeHidden();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Posted");
@@ -539,7 +714,7 @@ test("leaves nothing of a refused count behind, and asks about the wrong locatio
   await quantity.press("Enter");
   const again = page.getByRole("region", { name: /is already counted/ });
   await expect(again).toContainText("You entered 1,190");
-  await again.getByRole("button", { name: /^Replace it/ }).click();
+  await again.getByRole("button", { name: "Replace 0 with 1,190" }).click();
   await expect(saved.filter({ hasText: "Counted 1,190" })).toContainText("Line total 1,190");
 
   // A part counted with the other location chosen: it asks, and counts it where the books have it.

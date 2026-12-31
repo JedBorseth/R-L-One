@@ -23,14 +23,14 @@ import { dateTime, money, price, qty } from "@/lib/format";
 import { BODY, contentPx, ListPage } from "./page";
 
 /**
- * A stocktake's count sheets as Stock › Stocktakes › Print has them (the screen printed
- * landscape): the stocktake's name and what it covers, its progress figures, then each count
+ * A stocktake as Stock › Stocktakes › Print has it (the screen printed landscape; the sheets to
+ * count on are `count-sheets-pdf.tsx`): the stocktake's name and what it covers, its progress figures, then each count
  * sheet starting a page of its own, its lines with the headers on every page, and what the
  * sheet is worth. The lines are those the screen shows (its filter and sheet); a sheet's value
  * covers every line on it, as on the screen.
  */
 
-/** `text-amber-700`, the screen's colour for stock that moved since the list was frozen. */
+/** `text-amber-700`, the screen's colour for stock that moved after it was counted. */
 const AMBER = "#b45309";
 
 const varianceInk = (value: number | null) =>
@@ -80,7 +80,7 @@ const lineColumns = (
     cell: (l) => [
       {
         text: qty(l.currentQty),
-        ...(l.currentQty !== l.bookQty && !posted ? { color: AMBER } : {}),
+        ...(l.movedSince !== null ? { color: AMBER } : {}),
       },
     ],
   },
@@ -103,7 +103,11 @@ const lineColumns = (
   },
   ...(showCosts
     ? ([
-        { header: "Unit cost", align: "right", cell: (l) => price(l.unitCost) },
+        {
+          header: "Unit cost",
+          align: "right",
+          cell: (l) => (l.unitCost === 0 ? "No cost" : price(l.unitCost)),
+        },
         { header: "Counted value", align: "right", cell: (l) => money(l.countedValue) },
         { header: "Variance value", align: "right", cell: (l) => money(l.varianceValue) },
       ] satisfies ReadonlyArray<PdfColumn<StocktakeLine>>)
@@ -186,7 +190,7 @@ export function StocktakePdf({
   const columns = lineColumns(counting, posted, showCosts, showRefs);
   const sheets = countSheets(lines);
   const values = sheetValues(stocktake.lines);
-  const moved = stocktake.lines.filter((l) => l.currentQty !== l.bookQty).length;
+  const moved = stocktake.lines.filter((l) => l.movedSince !== null).length;
   const title = `Stocktake ${stocktake.id}`;
   const width = contentPx("landscape");
   return (
@@ -225,10 +229,9 @@ export function StocktakePdf({
           </View>
           {counting && moved > 0 && (
             <Text style={{ ...textSize(px(12), 1.4286), color: AMBER, marginTop: px(8) }}>
-              Stock moved on {qty(moved)} {moved === 1 ? "line" : "lines"} since the list was
-              frozen. Posting sets stock to the count from the stock there now, so a count taken
-              before the movement would undo it: recount those lines, and confirm them when you
-              post.
+              Stock moved on {qty(moved)} {moved === 1 ? "line" : "lines"} after{" "}
+              {moved === 1 ? "it was" : "they were"} counted, or since the list was frozen if not
+              counted. Posting sets stock to the count, so count those lines again.
             </Text>
           )}
           {showing.length > 0 && (

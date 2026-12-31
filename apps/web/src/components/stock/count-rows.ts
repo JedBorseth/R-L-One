@@ -251,7 +251,7 @@ export const leaveOutCounted = (
         reason:
           already === quantity
             ? "Already counted"
-            : `Already counted as ${qty(already)}: correct it on the count screen`,
+            : `Already counted as ${qty(already)}: click its Counted figure to correct it`,
       });
     }
   }

@@ -27,7 +27,8 @@ Manager, Admin).
 4. A **Description** (defaults to "… stocktake").
 5. Click **Freeze count list**. It shows how many lines on how many count sheets.
 
-Avoid moving that stock until the count is posted. A part and location can be on only one open
+Avoid moving that stock until the count is posted: posting asks about every line that moved after
+it was counted. A part and location can be on only one open
 stocktake at a time. If another open count has some of the lines, nothing is frozen: it names that
 stocktake with a link to it, and how many lines it has. Post or cancel it to count everything on
 the new one, or click **Freeze the other N lines** to leave those to it.
@@ -35,19 +36,24 @@ the new one, or click **Freeze the other N lines** to leave those to it.
 ## 2. Count
 
 - Click **Count** to open the [counting screen](count-a-stocktake.md) on a phone or tablet.
-  Several people can count at once; each count adds to its line.
-- **Print** the count sheets to hand out (pick a sheet, or **Every sheet**): a landscape PDF, each
-  count sheet starting a new page.
+  Several people can count at once; anything counted a second time asks first.
+- **Count sheets** prints sheets to hand out (pick a sheet, or **Every sheet**): each pallet by its
+  number with a blank for its count, blanks for stock that isn't listed, and who counted and when.
+  No costs. Each count sheet starts a new page.
+- **Print** is the stocktake as the screen has it, with what is counted and, with costs, its value.
 - **Import counts**: paste rows from a scanner file or spreadsheet, part or pallet number,
   quantity, and optionally location (`ZZ-PART-1,120`), or load the file. A file with a headings
   row is read by its headings. It says how many of the file's rows it read and lists every row it
   leaves out with its row number and why ("433 sheets" isn't a plain number, no count, no such
   part), before you import and again after. The rows left out stay in the box to correct and import
   again.
-- A big file shows how many rows are in so far. Keep the window open until it is done. If the
-  connection drops part way, the rows still to go stay in the box: press **Import** to carry on.
+- Rows for the same part in one file add up, as several stacks. Rows for stock that was counted
+  before the import, as when a file is imported a second time, are held back and listed with what
+  is already counted, by whom and when: **Leave them out**, **Replace the earlier counts**, or
+  **Add to them (other stock)**. The other rows are imported.
+- A file is saved whole. If the connection drops, press **Import** again: nothing goes in twice.
 - Board shows its sheet size in inches first, on the list, the printed sheets, the CSV (**Size**)
-  and the counting screen. A line not counted yet prints a blank to write the count on.
+  and the counting screen.
 - To count in a spreadsheet, **Export CSV**, fill in the **Counted** column, and import that file.
   Lines with nothing in Counted are left as not counted, and lines already counted are left out, so
   importing it twice doesn't count anything twice.
@@ -61,8 +67,11 @@ the new one, or click **Freeze the other N lines** to leave those to it.
 **Variance value**). When finished stock is on the list it also shows **Customer ref**, the
 customer's own reference for the item; the printed sheets and the CSV export carry it too. Filter:
 **All**, **Not counted**, **Variances**, **Moved**. Stock found off the list shows under "Found
-during the count" with a book of 0. A count entered by mistake can be deleted from the counts
-list.
+during the count" with a book of 0. **Moved** shows the lines whose stock moved after they were
+counted (or since the list was frozen, if not counted).
+
+To correct a count, click the line's **Counted** figure: it lists every count on the line, with
+who made it and when. The pencil changes how many it says, the bin deletes it.
 
 ## What the stocktake is worth
 
@@ -90,8 +99,11 @@ they are left out of the screen, the print and the CSV.
 1. Click **Post adjustments**.
 2. Choose whether to **Count the N uncounted lines as zero** (otherwise their stock is left as
    it is).
-3. If stock moved on some lines since the list was frozen ("Now" differs from "Book"), confirm
-   they were counted after the stock moved (recounted). Otherwise recount them first.
+3. Stock that moved after it was counted (shipped, received, booked in) is listed line by line: the
+   count, the stock before and after the movement, and what posting makes it. Posting sets stock to
+   the count, so an old count would put shipped stock back. Count the line again, or tick it when
+   its count is what is there now. Every such line needs its own tick. If its stock moves again,
+   the tick goes.
 4. Read the warnings, if any. **Pallets missed**: a line counted pallet by pallet with some of its
    pallets not counted; posting empties those. **No cost**: counted stock that adds $0.00 to the
    value until a cost is set on the part.
