@@ -865,7 +865,8 @@ export class InvoiceStore extends Context.Service<
                       WHEN da.id IS NOT NULL
                       THEN ${sql.literal(addressJson("da", "coalesce(nullif(da.name, ''), c.name)"))}
                  END AS "deliveryAddress",
-                 coalesce(i.payment_terms, c.payment_terms) AS "paymentTerms",
+                 coalesce(i.payment_terms, invoice_terms(i.type, coalesce(i.deposit_order_no, i.sales_order_no),
+                                                         c.code, c.payment_terms)) AS "paymentTerms",
                  coalesce(i.customer_tax_number, c.tax_number) AS "customerTaxNumber",
                  -- A credit note takes the rep of the invoice it credits.
                  (SELECT jsonb_build_object('code', r.code,

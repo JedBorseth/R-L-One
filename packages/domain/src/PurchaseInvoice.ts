@@ -154,7 +154,13 @@ const invoiceFields = {
   /** The supplier's invoice number. */
   invoiceNo: Schema.String,
   internalRef: Schema.String,
+  /** The supplier's own date: the due date and the invoice's name in reports go by it. */
   invoiceDate: IsoDate,
+  /**
+   * The day the reports count it on: `invoiceDate`, or the first day of the open accounting period
+   * when it came in after its own month was closed.
+   */
+  accountingDate: IsoDate,
   dueDate: Schema.NullOr(IsoDate),
   currencyCode: Schema.String,
   /** Canadian dollars per one unit of `currencyCode`; null in Canadian dollars or with no rate. */
@@ -257,6 +263,8 @@ export const PurchaseInvoiceExportRow = Schema.Struct({
   supplierCode: Schema.String,
   supplierName: Schema.String,
   invoiceDate: IsoDate,
+  /** The day it counts on: later than `invoiceDate` when that is in a closed accounting period. */
+  accountingDate: IsoDate,
   dueDate: Schema.NullOr(IsoDate),
   postedOn: Schema.NullOr(IsoDate),
   postingRef: Schema.String,

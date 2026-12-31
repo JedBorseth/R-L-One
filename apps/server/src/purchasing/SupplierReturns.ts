@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { closedMessage, openPeriodStart, requireOpenDay } from "../finance/periods.ts";
 import { actorId } from "../shared/Actor.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { purchaseValueSql } from "./purchaseValues.ts";
@@ -278,6 +279,10 @@ export class SupplierReturns extends Context.Service<
             Math.max(qty(line.invoiced - line.billedAll), 0),
           );
 
+          yield* requireOpenDay(sql, input.returnedOn, "The return", {
+            entity: "GoodsReceiptLine",
+            key,
+          });
           const returnedOn = input.returnedOn ?? businessDate();
           const [made] = yield* sql`
             INSERT INTO supplier_returns (grn_line_id, quantity, retain_stock, expect_replacement,
@@ -414,6 +419,16 @@ export class SupplierReturns extends Context.Service<
           `.pipe(Effect.flatMap(decodeCancelRows), Effect.orDie);
           if (!ret) return yield* new NotFound({ entity: "SupplierReturn", key });
           if (ret.cancelled) return yield* refuse(`Return ${id} is already cancelled`);
+          const start = yield* openPeriodStart(sql);
+          if (start !== null && ret.returnedOn < start) {
+            return yield* refuse(
+              closedMessage(
+                `Return ${id}`,
+                ret.returnedOn,
+                "it stays. If the goods are back, add them to stock on the day they came",
+              ),
+            );
+          }
           // A cleared follow-up is how RL One knows the supplier has credited the return.
           if (ret.creditSettled) {
             return yield* refuse(

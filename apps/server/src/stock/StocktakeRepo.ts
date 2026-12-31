@@ -1108,12 +1108,15 @@ export class StocktakeRepo extends Context.Service<
                    (SELECT sum(quantity) FROM stocktake_counts WHERE line_id = l.id)::float8
                      AS counted,
                    -- The adjustment is dated the day the line was counted; a line not counted,
-                   -- the last day of the count.
-                   coalesce(
+                   -- the last day of the count. Never a day in a closed accounting period, whose
+                   -- stock value it would change: then the first open one.
+                   greatest(coalesce(
                      (SELECT max(counted_at) FROM stocktake_counts WHERE line_id = l.id),
                      (SELECT max(sc.counted_at) FROM stocktake_counts sc
                       JOIN stocktake_lines sl ON sl.id = sc.line_id WHERE sl.stocktake_id = ${id}),
-                     now())::date::text AS "countedOn"
+                     now())::date,
+                     CASE WHEN open_period_start() IS NOT NULL
+                          THEN least(open_period_start(), current_date) END)::text AS "countedOn"
             FROM stocktake_lines l
             JOIN stocktakes s ON s.id = l.stocktake_id
             JOIN parts p ON p.id = l.part_id

@@ -15,10 +15,13 @@ import type {
   UpdatePendingInvoicePayload,
 } from "@rl-one/domain";
 import {
+  businessDate,
   ChargeTypeAttributes,
+  dateText,
   InsufficientStock,
   InvalidState,
   isWholeEnough,
+  laterDate,
   NotFound,
   OverInvoiced,
   roundLinePrice,
@@ -33,7 +36,14 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { settleReturnsTakenOff } from "../despatch/returnsToCredit.ts";
 import { recordAccountingExport } from "../finance/AccountingExports.ts";
 import { bindCreditOverrides, claimCreditOverride } from "../finance/CreditOverrides.ts";
-import { assignPeriods, periodLabel } from "../finance/periods.ts";
+import {
+  assignPeriods,
+  closedDay,
+  closedMessage,
+  openPeriodStart,
+  periodLabel,
+  requireOpenDay,
+} from "../finance/periods.ts";
 import { accountCurrency, amountIn, orderCurrency, type SaleCurrency } from "../sales/currency.ts";
 import { OrderPricing } from "../sales/OrderPricing.ts";
 import { asPieceUnit, partMeasures, typedLinePrice } from "../sales/priceUnits.ts";
@@ -309,7 +319,11 @@ export class InvoiceService extends Context.Service<
     /** A credit note for a customer, against no invoice in RL One (docs/departures.md). */
     readonly createCreditOnAccount: (
       input: CreateCreditOnAccountPayload,
-    ) => Effect.Effect<InvoiceDetail, NotFound | ValidationFailed | UnknownReference, CurrentUser>;
+    ) => Effect.Effect<
+      InvoiceDetail,
+      NotFound | InvalidState | ValidationFailed | UnknownReference,
+      CurrentUser
+    >;
     readonly issue: (
       invoiceNos: ReadonlyArray<number>,
       invoiceDate?: string,
@@ -1094,6 +1108,10 @@ export class InvoiceService extends Context.Service<
                     "The account is on stop: nothing can be shipped to it. Invoice only, or add a shipment credit override first",
                 });
               }
+              yield* requireOpenDay(sql, input.invoiceDate, "The invoice", {
+                entity: "Invoice",
+                key: customer.code,
+              });
               const invoiceNo = yield* sequences.next("manual_invoice");
               const invoiceId = yield* store.insertHeader({
                 invoiceNo,
@@ -1148,6 +1166,10 @@ export class InvoiceService extends Context.Service<
             message: creditTooEarly(given, invoice.invoiceNo, dated!.invoiceDate),
           });
         }
+        yield* requireOpenDay(sql, given, "The credit", {
+          entity: "Invoice",
+          key: String(invoice.invoiceNo),
+        });
         return given ?? dated!.usual;
       });
 
@@ -1472,6 +1494,10 @@ export class InvoiceService extends Context.Service<
               message: `Invoice ${known.invoiceNo} is in RL One: raise the credit note from that invoice, so it is checked against what is left to credit`,
             });
           }
+          yield* requireOpenDay(sql, input.creditDate, "The credit", {
+            entity: "Invoice",
+            key: customer.code,
+          });
           const currency = yield* accountCurrency(sql, customer.currencyCode);
           const lines = yield* Effect.forEach(input.lines, (line, index) =>
             Effect.gen(function* () {
@@ -1568,7 +1594,9 @@ export class InvoiceService extends Context.Service<
         }).pipe(Effect.catchTag("SqlError", Effect.die));
 
       /**
-       * Issue: `invoiceDate` given, every invoice takes it; omitted, each keeps its own. Lines
+       * Issue: `invoiceDate` given, every invoice takes it; omitted, each keeps its own, unless
+       * that is in a closed accounting period, whose figures it would change: then it is dated
+       * today (or the first open day, when later), as the Issue box says first. Lines
        * with no tax code take the customer's first, and none issue while it has none. Nor
        * while one is on a price hold, or misses a PO its customer requires, unless
        * `withoutPoReason` says why it goes without, or waits for the signed BOL its customer
@@ -1625,10 +1653,21 @@ export class InvoiceService extends Context.Service<
               `.pipe(Effect.orDie);
             }
             for (const invoice of locked) yield* store.fillMissingTax(invoice);
+            const start = yield* openPeriodStart(sql);
+            if (start !== null && invoiceDate !== undefined && invoiceDate < start) {
+              return yield* refuse(
+                locked[0]!.invoiceNo,
+                `The invoice date ${dateText(invoiceDate)} is in a closed accounting period: use ${dateText(start)} or later`,
+              );
+            }
+            const openDay = start === null ? null : laterDate(businessDate(), start);
             yield* sql`
               UPDATE invoices
               SET status = 'issued', issued_at = now(),
-                  invoice_date = coalesce(${invoiceDate ?? null}::date, invoice_date)
+                  invoice_date = CASE
+                    WHEN ${invoiceDate ?? null}::date IS NOT NULL THEN ${invoiceDate ?? null}::date
+                    WHEN invoice_date < ${start}::date THEN ${openDay}::date
+                    ELSE invoice_date END
               WHERE id IN ${sql.in(locked.map((row) => row.id))}
             `.pipe(Effect.asVoid, Effect.orDie);
             const [early] = yield* creditDatedEarly(
@@ -1843,6 +1882,20 @@ export class InvoiceService extends Context.Service<
                       : `Credit note ${invoiceNo} is already void`
                     : `Only a pending invoice can be voided; this one is ${statusLabel[invoice.status]}`,
                 });
+              }
+              if (invoice.status === "issued") {
+                const day = yield* closedDay(sql, invoice.id);
+                if (day !== null) {
+                  return yield* new InvalidState({
+                    entity: "Invoice",
+                    key: String(invoiceNo),
+                    message: closedMessage(
+                      `Credit note ${invoiceNo}`,
+                      day,
+                      "bill the amount back on a manual invoice instead of voiding it",
+                    ),
+                  });
+                }
               }
               const [taken] = credit ? [] : yield* depositUses(invoice.id);
               if (taken) {

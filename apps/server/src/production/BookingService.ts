@@ -29,6 +29,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { requireOpenDay } from "../finance/periods.ts";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { actorId } from "../shared/Actor.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
@@ -865,6 +866,10 @@ export class BookingService extends Context.Service<
             FROM parts p WHERE p.id = ${partId}
           `;
           const fallbackCost = register?.cost ?? 0;
+          yield* requireOpenDay(sql, input.issuedAt && businessDate(input.issuedAt), "The issue", {
+            entity: "WorksOrder",
+            key: String(job.woNo),
+          });
           const createdBy = yield* actorId;
           const ids: Array<number> = [];
           for (const [n, take] of takes.entries()) {
@@ -1055,6 +1060,12 @@ export class BookingService extends Context.Service<
               "the job makes a sample, which never goes into stock: complete the job instead",
             );
           }
+          yield* requireOpenDay(
+            sql,
+            input.receivedAt && businessDate(input.receivedAt),
+            "The booking",
+            { entity: "WorksOrder", key: String(job.woNo) },
+          );
           yield* requireBoard(job.woNo, "booking to stock");
           const pallets = input.pallets ?? [{ quantity: input.quantity }];
           yield* references.checkAll([

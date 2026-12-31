@@ -39,7 +39,7 @@ import {
   SUPPLIER_CHANGED_SINCE_EXPORT,
 } from "../finance/AccountingExports.ts";
 import { EXPORT_ROW_LIMIT } from "../finance/InvoiceExportRepo.ts";
-import { requireOpenPeriod } from "../finance/periods.ts";
+import { closedMessage, openPeriodStart } from "../finance/periods.ts";
 import { type PostingLine, postingTotals } from "../finance/postingTotals.ts";
 import { HOME_CURRENCY } from "../sales/currency.ts";
 import { actorId } from "../shared/Actor.ts";
@@ -149,6 +149,7 @@ const HeaderRow = Schema.Struct({
   type: Schema.String,
   status: Schema.String,
   supplierCode: Schema.String,
+  invoiceNo: Schema.String,
   invoiceDate: Schema.String,
   dueDate: Schema.NullOr(Schema.String),
 });
@@ -351,7 +352,7 @@ export class PurchaseInvoices extends Context.Service<
                  coalesce((
                    SELECT sum(il.quantity) FROM purchase_invoice_lines il
                    JOIN purchase_invoices pi ON pi.id = il.invoice_id
-                   WHERE il.grn_line_id = gl.id AND ${by(sql`pi.invoice_date`)}
+                   WHERE il.grn_line_id = gl.id AND ${by(sql`pi.accounting_date`)}
                  ), 0) AS allocated
           FROM goods_receipt_lines gl
           JOIN goods_receipts g ON g.grn_no = gl.grn_no
@@ -438,8 +439,8 @@ export class PurchaseInvoices extends Context.Service<
         const where = [
           sql`il.value <> il.receipt_value`,
           ...(input.supplierCode ? [sql`pi.supplier_code = ${input.supplierCode}`] : []),
-          ...(input.invoicedFrom ? [sql`pi.invoice_date >= ${input.invoicedFrom}::date`] : []),
-          ...(input.invoicedTo ? [sql`pi.invoice_date <= ${input.invoicedTo}::date`] : []),
+          ...(input.invoicedFrom ? [sql`pi.accounting_date >= ${input.invoicedFrom}::date`] : []),
+          ...(input.invoicedTo ? [sql`pi.accounting_date <= ${input.invoicedTo}::date`] : []),
         ];
         return yield* sql`
           SELECT il.id, pi.id AS "invoiceId", pi.invoice_no AS "invoiceNo",
@@ -477,6 +478,7 @@ export class PurchaseInvoices extends Context.Service<
         SELECT pi.id, pi.type, pi.supplier_code AS "supplierCode", s.name AS "supplierName",
                pi.invoice_no AS "invoiceNo", pi.internal_ref AS "internalRef",
                pi.invoice_date::text AS "invoiceDate", pi.due_date::text AS "dueDate",
+               pi.accounting_date::text AS "accountingDate",
                pi.currency_code AS "currencyCode",
                CASE WHEN pi.currency_code <> ${HOME_CURRENCY}
                     THEN supplier_invoice_rate(pi.id) END::float8 AS "exchangeRate",
@@ -526,8 +528,8 @@ export class PurchaseInvoices extends Context.Service<
           ...(input.supplierCode ? [sql`pi.supplier_code = ${input.supplierCode}`] : []),
           ...(input.type ? [sql`pi.type = ${input.type}`] : []),
           ...(input.status ? [sql`pi.status = ${input.status}`] : []),
-          ...(input.invoicedFrom ? [sql`pi.invoice_date >= ${input.invoicedFrom}::date`] : []),
-          ...(input.invoicedTo ? [sql`pi.invoice_date <= ${input.invoicedTo}::date`] : []),
+          ...(input.invoicedFrom ? [sql`pi.accounting_date >= ${input.invoicedFrom}::date`] : []),
+          ...(input.invoicedTo ? [sql`pi.accounting_date <= ${input.invoicedTo}::date`] : []),
           ...(dueBy ? [sql`pi.due_date <= ${dueBy}::date`] : []),
           ...(input.ids ? [sql`pi.id IN ${sql.in(input.ids)}`] : []),
           ...(input.poLineId ? [billing(sql`l.id = ${input.poLineId}`)] : []),
@@ -595,6 +597,7 @@ export class PurchaseInvoices extends Context.Service<
           SELECT pi.id AS "invoiceId", pi.invoice_no AS "invoiceNo", pi.type, pi.status,
                  pi.supplier_code AS "supplierCode", s.name AS "supplierName",
                  pi.invoice_date::text AS "invoiceDate", pi.due_date::text AS "dueDate",
+                 pi.accounting_date::text AS "accountingDate",
                  ${businessDay("pi.posted_at")}::text AS "postedOn",
                  pi.posting_ref AS "postingRef", pi.internal_ref AS "internalRef",
                  pi.currency_code AS "currencyCode",
@@ -717,6 +720,30 @@ export class PurchaseInvoices extends Context.Service<
         }
       });
 
+      /** The day invoice `id` counts on, when that is in a closed period; else null. */
+      const closedOn = (id: number) =>
+        sql<{ day: string }>`
+          SELECT accounting_date::text AS day FROM purchase_invoices
+          WHERE id = ${id} AND accounting_date < open_period_start()
+        `.pipe(
+          Effect.orDie,
+          Effect.map((rows) => rows[0]?.day ?? null),
+        );
+
+      const taxesDiffer = Effect.fn("PurchaseInvoices.taxesDiffer")(function* (
+        id: number,
+        taxes: ReadonlyArray<TaxInput>,
+      ) {
+        const had = yield* sql<{ code: string; value: number }>`
+          SELECT tax_code AS code, abs(tax_value)::float8 AS value
+          FROM purchase_invoice_taxes WHERE invoice_id = ${id}
+        `.pipe(Effect.orDie);
+        const kept = new Map(had.map((row) => [row.code, row.value]));
+        return (
+          taxes.length !== kept.size || taxes.some((t) => kept.get(t.taxCode) !== round2(t.value))
+        );
+      });
+
       /** The PO or the job a charge or a credit names: one or neither, and one there is. */
       const checkFor = Effect.fn("PurchaseInvoices.checkFor")(function* (line: {
         readonly description: string;
@@ -791,10 +818,21 @@ export class PurchaseInvoices extends Context.Service<
               message: `${invoiceNo} is a credit note from ${input.supplierCode}, not an invoice`,
             });
           }
-          yield* requireOpenPeriod(sql, input.invoiceDate, {
-            entity: "PurchaseInvoice",
-            key: invoiceNo,
-          });
+          yield* openPeriodStart(sql);
+          if (existing) {
+            const day = yield* closedOn(existing.id);
+            if (day !== null) {
+              return yield* new InvalidState({
+                entity: "PurchaseInvoice",
+                key: String(existing.id),
+                message: closedMessage(
+                  `Invoice ${invoiceNo}`,
+                  day,
+                  `nothing more goes on it. Enter the rest under a number of its own (${invoiceNo}-2), which counts in the open period`,
+                ),
+              });
+            }
+          }
           const currencyCode = existing?.currencyCode ?? supplier.currencyCode;
           // A charge already on the invoice is refused, not added again: the invoice keyed in
           // a second time (thinking it had not saved) would otherwise bill its delivery twice.
@@ -1099,10 +1137,7 @@ export class PurchaseInvoices extends Context.Service<
               AND lower(btrim(invoice_no)) = lower(${creditNo})
           `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
           if (twin.length > 0) return yield* taken;
-          yield* requireOpenPeriod(sql, input.creditDate, {
-            entity: "PurchaseInvoice",
-            key: creditNo,
-          });
+          yield* openPeriodStart(sql);
           let currencyCode = supplier.currencyCode;
           if (input.creditedInvoiceId !== undefined) {
             const [credited] = yield* sql`
@@ -1225,7 +1260,7 @@ export class PurchaseInvoices extends Context.Service<
       const update = Effect.fn("PurchaseInvoices.update")(
         function* (input: UpdatePurchaseInvoicePayload) {
           const [invoice] = yield* sql`
-            SELECT id, type, status, supplier_code AS "supplierCode",
+            SELECT id, type, status, supplier_code AS "supplierCode", invoice_no AS "invoiceNo",
                    invoice_date::text AS "invoiceDate", due_date::text AS "dueDate"
             FROM purchase_invoices WHERE id = ${input.id}
             FOR UPDATE
@@ -1256,12 +1291,23 @@ export class PurchaseInvoices extends Context.Service<
             if (twin.length > 0) return yield* taken;
           }
           const invoiceDate = input.invoiceDate ?? invoice.invoiceDate;
-          // One entered before its period closed may still be corrected, but not moved into one.
-          if (invoiceDate !== invoice.invoiceDate) {
-            yield* requireOpenPeriod(sql, invoiceDate, {
-              entity: "PurchaseInvoice",
-              key: String(invoice.id),
-            });
+          // One counted in a period since closed may still have its number, dates, accounts and
+          // notes put right: it stays in that period (`date_supplier_invoice`). Its tax would
+          // change what the period closed with.
+          yield* openPeriodStart(sql);
+          if (input.taxes !== undefined) {
+            const day = yield* closedOn(invoice.id);
+            if (day !== null && (yield* taxesDiffer(invoice.id, input.taxes))) {
+              return yield* new InvalidState({
+                entity: "PurchaseInvoice",
+                key: String(invoice.id),
+                message: closedMessage(
+                  `Invoice ${invoice.invoiceNo}`,
+                  day,
+                  "its tax stays as it is. Enter the difference as a supplier credit, or as another invoice, which counts in the open period",
+                ),
+              });
+            }
           }
           const due = input.dueDate === undefined ? invoice.dueDate : input.dueDate;
           if (due !== null && due < invoiceDate) {
@@ -1318,6 +1364,19 @@ export class PurchaseInvoices extends Context.Service<
               entity: "PurchaseInvoice",
               key: String(invoice.id),
               message: "The invoice has been posted to accounting: it can no longer change",
+            });
+          }
+          yield* openPeriodStart(sql);
+          const day = yield* closedOn(invoice.id);
+          if (day !== null) {
+            return yield* new InvalidState({
+              entity: "PurchaseInvoice",
+              key: String(invoice.id),
+              message: closedMessage(
+                "It",
+                day,
+                "its lines stay as they are. Enter a supplier credit, which counts in the open period",
+              ),
             });
           }
           // A credit taken off is still to be had: its follow-up opens again.
@@ -1409,7 +1468,7 @@ export class PurchaseInvoices extends Context.Service<
             AND NOT EXISTS (
               SELECT 1 FROM purchase_invoice_lines il
               JOIN purchase_invoices pi ON pi.id = il.invoice_id
-              WHERE il.po_charge_id = c.id AND ${by(sql`pi.invoice_date`)})
+              WHERE il.po_charge_id = c.id AND ${by(sql`pi.accounting_date`)})
             ${input.supplierCode ? sql`AND po.supplier_code = ${input.supplierCode}` : sql``}
             ${input.poNo ? sql`AND c.po_no = ${input.poNo}` : sql``}
             ${input.asOf === undefined ? sql`` : sql`AND r.received`}
@@ -1500,7 +1559,7 @@ export class PurchaseInvoices extends Context.Service<
       ) {
         const rows = yield* sql`
           SELECT pi.id, pi.invoice_no AS "documentNo", pi.type = 'credit_note' AS "isCredit",
-                 s.name, pi.invoice_date::text AS date, pi.currency_code AS "currencyCode",
+                 s.name, pi.accounting_date::text AS date, pi.currency_code AS "currencyCode",
                  supplier_invoice_rate(pi.id)::float8 AS rate, il.nominal AS account,
                  il.value::float8 AS net,
                  coalesce('GRN ' || gl.grn_no, nullif(il.description, ''), '') AS "lineName"
@@ -1509,7 +1568,7 @@ export class PurchaseInvoices extends Context.Service<
           JOIN purchase_invoice_lines il ON il.invoice_id = pi.id
           LEFT JOIN goods_receipt_lines gl ON gl.id = il.grn_line_id
           WHERE ${matching(input)}
-          ORDER BY pi.invoice_date, pi.id, il.id
+          ORDER BY pi.accounting_date, pi.id, il.id
         `.pipe(Effect.flatMap(decodePostings), Effect.orDie);
         const taxes = yield* sql`
           SELECT pi.id, tx.tax_code AS "taxCode", rc.description AS "taxCodeName",
@@ -1525,7 +1584,7 @@ export class PurchaseInvoices extends Context.Service<
         );
         // In the invoice list's own words: when accounting had it, and the day it last changed.
         const changed = yield* sql`
-          SELECT pi.id, pi.invoice_no AS "documentNo", s.name, pi.invoice_date::text AS date,
+          SELECT pi.id, pi.invoice_no AS "documentNo", s.name, pi.accounting_date::text AS date,
                  'changed_since_export' AS problem,
                  ${businessDay("pi.exported_at")}::text || ' / '
                    || ${businessDay("pi.updated_at")}::text AS detail

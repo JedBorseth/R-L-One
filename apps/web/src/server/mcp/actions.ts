@@ -106,6 +106,7 @@ const ON_SCREEN_ONLY: { readonly [Name in RpcName]?: string } = {
   updateAccountingYear: LEDGER,
   createNextAccountingYear: LEDGER,
   closeAccountingPeriod: LEDGER,
+  reopenAccountingPeriod: SIGN_OFF,
   setNumberSequence: LEDGER,
 
   postStocktake: SWEEPING,

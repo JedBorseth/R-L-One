@@ -24,6 +24,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { requireOpenDay } from "../finance/periods.ts";
 import { completeJob } from "../production/jobCompletion.ts";
 import { COSTED_BREAKS } from "../production/KitJobs.ts";
 import {
@@ -617,6 +618,10 @@ export class KitRepo extends Context.Service<
           }
           const createdBy = yield* actorId;
           const movedOn = input.assembledAt && businessDate(input.assembledAt);
+          yield* requireOpenDay(sql, movedOn, "The assembly", {
+            entity: "WorksOrder",
+            key: String(kit.woNo),
+          });
 
           // Issue each component from the pallets held for the kit.
           const needs = yield* sql`
