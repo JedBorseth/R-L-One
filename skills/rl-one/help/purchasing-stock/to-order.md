@@ -54,10 +54,11 @@ Every open PO raised and not yet printed or marked as sent, whatever it buys, ol
   back-to-back POs), each with its count. Only the kinds on the list show.
 - **Search** by PO number, supplier code or supplier name.
 - **Print** on a row opens that PO to print; **Print all** opens the POs shown (up to 100) in
-  one print run. On the print page, **Mark printed** locks them and takes them off this list.
+  one print run, or only the ticked ones when you tick some. On the print page, **Mark printed** locks them and takes them off this list.
 - **Mark as sent** records how the PO went to the supplier, as on the
   [PO's page](send-a-purchase-order.md); it locks the PO and takes it off this list. Needs
-  `purchasing.edit`.
+  `purchasing.edit`. To mark several that went the same way, tick them and press **Mark N as
+  sent**.
 - **Print board orders** (top right) opens [Print board orders](print-board-orders.md), with
   its **Stock board** and **Job orders** tabs and **Print all**, unchanged.
 - POs brought over from OrderlineBOX are left out: the old system sent them.

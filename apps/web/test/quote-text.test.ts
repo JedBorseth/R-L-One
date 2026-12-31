@@ -7,7 +7,7 @@ import {
   type PdfDocItem,
   termsOf,
 } from "../src/components/quotes/pdf/quote-pdf-data.ts";
-import { describeQuote, termsInUsd } from "../src/components/quotes/quote-copy.ts";
+import { describeQuote } from "../src/components/quotes/quote-copy.ts";
 import { type QuoteTextInput, quotesText, quoteText } from "../src/components/quotes/quote-text.ts";
 
 const copy = {
@@ -159,10 +159,12 @@ describe("the quote as text to email", () => {
         oneTime: [{ key: "die", label: "Cutting die", kind: "die", amount: 450 }],
       },
     );
-    expect(lines).toContain("500 boxes: $1.250 each (US$1.000 each, US$500.00 total)");
+    expect(lines).toContain(
+      "500 boxes: $1.250 each (US$1.000 each, $625.00 total, US$500.00 total)",
+    );
     expect(lines).toContain("Cutting die: $450.00 (US$360.00)");
     expect(lines.join("\n")).toMatch(
-      /Prices in CAD and US\$, valid until .*\nYour account is in US/,
+      /Prices in CAD and US\$, valid until .*\nOrders on your account are priced and invoiced at the US/,
     );
   });
 
@@ -176,25 +178,19 @@ describe("the quote as text to email", () => {
     const usd = { showUsd: true, perPallet: 1000 };
     const billed = text(at, { palletPrice: 12 }, { ...usd, accountInUsd: true });
     // 2,795 × US$0.926, not C$3,415.49 ÷ 1.32 (US$2,587.49); 3 × US$9.09.
-    expect(billed).toContain("2,795 boxes: $1.222 each (US$0.926 each, US$2,588.17 total)");
-    expect(billed).toContain("2,795: 3 pallets, US$27.27");
-    // For reference only: billed in Canadian dollars, which the sums then say.
+    expect(billed).toContain(
+      "2,795 boxes: $1.222 each (US$0.926 each, $3,415.49 total, US$2,588.17 total)",
+    );
+    expect(billed).toContain("2,795: 3 pallets, $36.00 CAD (US$27.27)");
+    // For reference only: billed in Canadian dollars, so the total is too.
     const beside = text(at, { palletPrice: 12 }, usd);
     expect(beside).toContain("2,795 boxes: $1.222 each (US$0.926 each, $3,415.49 total)");
-    expect(beside).toContain("2,795: 3 pallets, $36.00 CAD");
     expect(
       formatBreakTotalIn(
         { quantity: 2795, unitPrice: 1.222, total: 3415.49 },
         { currencyCode: "USD", exchangeRate: 1.32 },
       ),
     ).toBe("$3,415.49 ($2,588.17 USD)");
-  });
-
-  it("does not tell an account billed in US dollars that the prices are Canadian", () => {
-    expect(termsInUsd("Prices are in Canadian dollars, FOB our plant.")).toBe(
-      "Prices are in US dollars, FOB our plant.",
-    );
-    expect(termsInUsd("ZZ terms, Canadian dollars")).toBe("ZZ terms, Canadian dollars");
   });
 });
 

@@ -3,10 +3,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { useMemo } from "react";
+import { SupplierFilter } from "@/components/account-filter";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { GoodsReceiptLink, PurchaseOrderLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
-import { CodeFilter, codeOf, OrderReportPage } from "@/components/report/order-report";
+import { codeOf, OrderReportPage } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
 import { ReportFigure } from "@/components/report/stock-report";
 import { cutText, ReportWarning } from "@/components/report/valuation-notes";
@@ -211,8 +212,7 @@ function UnallocatedPurchaseReceiptsPage() {
       filters={
         <FilterBar>
           <DateFilter label="As at" value={asOf} onChange={(next) => setSearch({ asOf: next })} />
-          <CodeFilter
-            label="Supplier"
+          <SupplierFilter
             value={search.supplier}
             onChange={(supplier) => setSearch({ supplier })}
           />

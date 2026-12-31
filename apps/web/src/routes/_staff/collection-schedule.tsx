@@ -13,11 +13,13 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { DownloadIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { SupplierFilter } from "@/components/account-filter";
 import { type Column, DataTable } from "@/components/data-table";
-import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
-import { CustomerLink, OrderLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
+import { CustomerLink, OrderLink, PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
+import { SupplierCell } from "@/components/purchasing/cells";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -39,6 +41,7 @@ import { date, formatNumber, qty } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
 import { postCodeRowProps } from "@/lib/post-code-colours";
 import { literal, searchParams, string } from "@/lib/search-params";
+import { countWord } from "@/lib/units";
 import {
   collectionKeys,
   collectionTripListAtom,
@@ -90,12 +93,8 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
   },
   {
     header: "Supplier",
-    sort: (l) => l.supplierCode,
-    cell: (l) => (
-      <span title={l.supplierName}>
-        <SupplierLink code={l.supplierCode} />
-      </span>
-    ),
+    sort: (l) => l.supplierName,
+    cell: (l) => <SupplierCell code={l.supplierCode} name={l.supplierName} />,
   },
   { header: "Zone", sort: (l) => l.zoneCode, cell: (l) => l.zoneCode ?? "—" },
   // The sales order the line is bought for: its customer, number, due date and PO.
@@ -174,7 +173,7 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
   {
     header: "To come",
     sort: (l) => l.outstandingQty,
-    cell: (l) => `${qty(l.outstandingQty)} ${l.unitCode}`,
+    cell: (l) => `${qty(l.outstandingQty)} ${countWord(l.unitCode)}`,
     numeric: true,
   },
   {
@@ -527,11 +526,9 @@ function CollectionSchedulePage() {
               onChange={(from) => setSearch({ from })}
             />
             <DateFilter label="Due to" value={search.to} onChange={(to) => setSearch({ to })} />
-            <SearchFilter
-              label="Supplier code"
-              className="grid w-36 gap-1.5"
-              value={search.supplier ?? ""}
-              onChange={(v) => setSearch({ supplier: v.trim().toUpperCase() || undefined })}
+            <SupplierFilter
+              value={search.supplier}
+              onChange={(supplier) => setSearch({ supplier })}
             />
             <SelectFilter
               label="PO type"

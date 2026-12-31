@@ -319,7 +319,9 @@ why.
 
 ## Amending issued invoices (PCKs025, SOPe002)
 
-A pending invoice is edited freely ("Edit", `updatePendingInvoice`). Once issued and until it
+A pending invoice is edited freely ("Edit", `updatePendingInvoice`). The quantity of goods shipped on a
+BOL can only go down, for goods that didn't arrive, and asks why: the change is kept in
+`invoice_amendments`, and the BOL, the order and stock keep theirs. Once issued and until it
 is posted, **Amend** on the invoice changes, as the old system's Maintain Printed/Updated
 Invoices does: the customer PO, notes and invoice date, and each line's price, per, tax code,
 cost, PO and income account, and also its quantity, which the old system only shows. A reason is required.

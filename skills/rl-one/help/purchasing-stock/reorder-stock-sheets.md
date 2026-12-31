@@ -39,6 +39,9 @@ sheets** tab of Purchasing → [To order](to-order.md), with the To order tabs a
 - **Use / week** is sheets issued to jobs (less any returned) a week over the last 13 weeks.
   **Weeks cover** is available ÷ use a week. While RL One has less than a window's history, the
   average is over the history there is.
+- Click a heading to sort by it, again for the other way round, and once more for the usual order.
+- **Download CSV** and **Print** hold the sizes shown, in the order shown, with every column and
+  the flute in one of its own.
 - Filters: **Search** (grade or part), **Due a re-order only**, **Include custom sheets** (adds
   board bought for one job, which can't be ticked). Trim is never listed: it is not bought.
 

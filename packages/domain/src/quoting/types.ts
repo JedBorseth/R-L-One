@@ -547,7 +547,7 @@ export interface PriceExtra {
   readonly gpPct?: number;
   /** Shipping it in, per order, in `currency`. */
   readonly shipping?: number;
-  /** Ticked to be named on the customer's copy: its name only, never its cost or supplier. */
+  /** The customer's copy names it; left out, only staff see it. */
   readonly printed?: true;
 }
 

@@ -20,6 +20,7 @@ import {
 } from "@/components/invoices/invoice-wording";
 import { documentStart } from "@/components/pdf/kit/batch";
 import type { TableFit } from "@/components/pdf/kit/fit-table";
+import { itemText } from "@/components/pdf/kit/item-text";
 import type { OnLayout } from "@/components/pdf/kit/layout";
 import {
   PdfAddressBlock,
@@ -32,7 +33,7 @@ import {
 } from "@/components/pdf/kit/letterhead";
 import { autoTableWidths, type PdfFont, widest } from "@/components/pdf/kit/measure";
 import { PageFooter, PdfDocument, PdfPage } from "@/components/pdf/kit/page";
-import { TNUM, timesSigns } from "@/components/pdf/kit/text";
+import { TNUM } from "@/components/pdf/kit/text";
 import {
   COLORS,
   FONT,
@@ -378,7 +379,7 @@ const lineCells = (inv: InvoiceDetail) => {
   return inv.lines.map((l: Line, index) => ({
     key: l.id,
     gapBefore: l.spaceBefore && index > 0,
-    description: timesSigns(l.description || "—"),
+    description: itemText(l.description || "—"),
     detail:
       [l.partNo, l.isCharge && "Charge", lineAdjustments(l)].filter(Boolean).join(" · ") || null,
     ref: lineRefText(inv, l) || null,

@@ -1,11 +1,11 @@
 import type { IsoDate, RetainedPallet } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
+import { CustomerFilter } from "@/components/account-filter";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { CustomerLink, JobLink, PartLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
 import {
   accountCode,
-  CustomerCodeFilter,
   PartRangeFilter,
   partRangeCriteria,
   partRangePayload,
@@ -102,7 +102,7 @@ function CustomerStockRetentionPage() {
             value={before}
             onChange={(value) => setSearch({ before: value })}
           />
-          <CustomerCodeFilter
+          <CustomerFilter
             value={search.customer}
             onChange={(value) => setSearch({ customer: value })}
           />

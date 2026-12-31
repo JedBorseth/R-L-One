@@ -5,6 +5,7 @@ import {
   type DeliveryCard,
   type DeliveryTag,
   type DeliveryTagColour,
+  type TagWindow,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -176,13 +177,14 @@ export function DeliveryTagsDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Delivery board tags</DialogTitle>
           <DialogDescription>
             Tags go on delivery cards, such as Rush or Morning. Removing a tag takes it off every
-            card. A <strong>blind ship</strong> tag makes a BOL made from the card start blind (no
-            RL Packaging name, logo or address).
+            card. A <strong>blind ship</strong> tag makes the delivery's BOL start blind (no RL
+            Packaging name, logo or address), wherever it is made. A <strong>morning</strong> or{" "}
+            <strong>afternoon</strong> tag is its delivery window on the BOL and for the driver.
           </DialogDescription>
         </DialogHeader>
         {open && <TagList />}
@@ -205,7 +207,7 @@ function TagList() {
         <span className="text-muted-foreground text-sm">Loading tags…</span>
       )}
       {tags.map((t) => (
-        <TagRow key={`${t.tagId}|${t.name}|${t.colour}|${t.blind}`} tag={t} />
+        <TagRow key={`${t.tagId}|${t.name}|${t.colour}|${t.blind}|${t.deliveryWindow}`} tag={t} />
       ))}
       <TagRow tag={null} />
     </div>
@@ -219,18 +221,29 @@ function TagRow({ tag }: { readonly tag: DeliveryTag | null }) {
   const [name, setName] = useState(tag?.name ?? "");
   const [colour, setColour] = useState<DeliveryTagColour>(tag?.colour ?? "blue");
   const [blind, setBlind] = useState(tag?.blind ?? false);
+  const [window, setWindow] = useState<TagWindow | null>(tag?.deliveryWindow ?? null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const trimmed = name.trim();
   const changed =
-    tag === null || trimmed !== tag.name || colour !== tag.colour || blind !== tag.blind;
+    tag === null ||
+    trimmed !== tag.name ||
+    colour !== tag.colour ||
+    blind !== tag.blind ||
+    window !== tag.deliveryWindow;
   const who = tag ? tag.name : "new tag";
 
   const onSave = async () => {
     if (!trimmed) return;
     setBusy(true);
     const exit = await save({
-      payload: { ...(tag ? { tagId: tag.tagId } : {}), name: trimmed, colour, blind },
+      payload: {
+        ...(tag ? { tagId: tag.tagId } : {}),
+        name: trimmed,
+        colour,
+        blind,
+        deliveryWindow: window,
+      },
       reactivityKeys: [tripsKey],
     });
     setBusy(false);
@@ -239,6 +252,7 @@ function TagRow({ tag }: { readonly tag: DeliveryTag | null }) {
       if (!tag) {
         setName("");
         setBlind(false);
+        setWindow(null);
       }
     } else toast.error(describeExit(exit) ?? "Could not save the tag");
   };
@@ -291,6 +305,23 @@ function TagRow({ tag }: { readonly tag: DeliveryTag | null }) {
               {DELIVERY_TAG_COLOURS[c]}
             </SelectItem>
           ))}
+        </SelectContent>
+      </Select>
+      <Select
+        value={window ?? "none"}
+        onValueChange={(v) => setWindow(v === "none" ? null : (v as TagWindow))}
+      >
+        <SelectTrigger
+          size="sm"
+          aria-label={tag ? `Delivery window: ${tag.name}` : "New tag delivery window"}
+          className="w-28"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="none">Any time</SelectItem>
+          <SelectItem value="am">Morning</SelectItem>
+          <SelectItem value="pm">Afternoon</SelectItem>
         </SelectContent>
       </Select>
       <span className="flex items-center gap-1.5 text-xs">

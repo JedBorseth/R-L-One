@@ -90,8 +90,9 @@ export function ExtrasFields({
               The rest are typed: work another company does and parts we buy in, for each piece or
               for the whole order. With margin, each quantity's margin is added, or the line's own;
               at cost, the customer pays what we pay. A US$ cost is converted at the quote's buying
-              rate, and shipping is spread over the order. The customer sees one unit price. What is
-              billed once, such as a die, goes under Tooling.
+              rate, and shipping is spread over the order. The customer sees one unit price, and
+              reads what is in it for the lines ticked On the customer's copy. What is billed once,
+              such as a die, goes under Tooling.
             </p>
           </>
         }
@@ -250,19 +251,6 @@ export function ExtrasFields({
                       value={x.shipping ?? null}
                       onChange={(v) => say(i, "shipping", v && v > 0 ? v : undefined)}
                     />
-                    <label
-                      className="flex items-center gap-1.5"
-                      title="Its name prints under the product, never its cost or supplier"
-                    >
-                      <input
-                        type="checkbox"
-                        className="accent-foreground size-4"
-                        checked={x.printed === true}
-                        disabled={x.label.trim() === ""}
-                        onChange={(e) => say(i, "printed", e.target.checked || undefined)}
-                      />
-                      On the customer's copy
-                    </label>
                     {x.markup && (
                       <>
                         <span className="text-muted-foreground" aria-hidden>
@@ -282,6 +270,13 @@ export function ExtrasFields({
                         />
                       </>
                     )}
+                    <CheckChip
+                      checked={x.printed === true}
+                      title="Name it on the customer's copy. Its cost never prints."
+                      onChange={(on) => say(i, "printed", on ? true : undefined)}
+                    >
+                      On the customer's copy
+                    </CheckChip>
                   </div>
                 </li>
               );

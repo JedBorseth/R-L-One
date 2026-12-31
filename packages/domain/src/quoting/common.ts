@@ -115,11 +115,23 @@ export const round16 = (inches: number) => Math.round(inches * 16) / 16;
 export const ceilInt = (v: number) => Math.ceil(v - 1e-9);
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** "18 5/16", "18-5/16", "18.3125", "5/8" → inches; NaN when unreadable. */
+const VULGAR: Readonly<Record<string, string>> = {
+  "¼": "1/4",
+  "½": "1/2",
+  "¾": "3/4",
+  "⅛": "1/8",
+  "⅜": "3/8",
+  "⅝": "5/8",
+  "⅞": "7/8",
+};
+
+/** "18 5/16", "18-5/16", "18.3125", "5/8", `9.5"`, "9½ in" → inches; NaN when unreadable. */
 export const parseInches = (text: string): number => {
   const s = text
+    .replace(/[¼½¾⅛⅜⅝⅞]/g, (c) => ` ${VULGAR[c]}`)
     .trim()
-    .replace(/["”]/g, "")
+    // The unit only at the end: 9"5 is not 95.
+    .replace(/\s*(?:["”″]|''|in\.?|inch|inches)$/i, "")
     .replace(/\s*-\s*(?=\d+\/)/, " ");
   if (s === "") return NaN;
   // A space parts the whole inches from the fraction: "15/16" is not 1 and 5/16.

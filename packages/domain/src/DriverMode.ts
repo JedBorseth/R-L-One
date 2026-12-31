@@ -71,7 +71,8 @@ export const RecordDeliveryPayload = Schema.Struct({
   tripNo: TripNo,
   despatchNo: RowId,
   outcome: SignedOutcome,
-  receiverName: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(RECEIVER_NAME_MAX)),
+  /** Who received it, or who refused it; required unless refused. */
+  receiverName: Schema.String.check(Schema.isMaxLength(RECEIVER_NAME_MAX)),
   /** Required when the outcome is not "delivered". */
   note: Schema.String.check(Schema.isMaxLength(RECEIPT_NOTE_MAX)),
   ...DeliveryCounts,
@@ -121,7 +122,7 @@ export type RecordNotDeliveredPayload = typeof RecordNotDeliveredPayload.Type;
 export const ChangeDeliveryPayload = Schema.Struct({
   despatchNo: RowId,
   outcome: DeliveryOutcome,
-  /** Who received it; required unless not delivered. */
+  /** Who received it; required unless refused or not delivered. */
   receiverName: Schema.String.check(Schema.isMaxLength(RECEIVER_NAME_MAX)),
   /** Required when anything but all good. */
   note: Schema.String.check(Schema.isMaxLength(RECEIPT_NOTE_MAX)),
@@ -139,7 +140,7 @@ export type ChangeDeliveryPayload = typeof ChangeDeliveryPayload.Type;
 export const RecordDeliveryWithoutTripPayload = Schema.Struct({
   despatchNo: RowId,
   outcome: DeliveryOutcome,
-  /** Who received it; required unless not delivered. */
+  /** Who received it; required unless refused or not delivered. */
   receiverName: Schema.String.check(Schema.isMaxLength(RECEIVER_NAME_MAX)),
   /** Required when anything but all good; why, when not delivered. */
   note: Schema.String.check(Schema.isMaxLength(RECEIPT_NOTE_MAX)),

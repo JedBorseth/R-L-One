@@ -11,7 +11,6 @@ import {
   setContents,
   setOf,
   setTitle,
-  usdPricesOf,
   usdSellOf,
   wholeSetRows,
 } from "./pdf/quote-pdf-data";
@@ -36,11 +35,17 @@ export interface QuoteTextInput {
 /** "$1.379 each", or "$1,379.00 per M". */
 const priced = (price: string, unit: string) => `${price} ${unit}`;
 
-const rowText = (row: Extract<PdfRow, { kind: "break" }>, pieces: string): string => {
+const rowText = (
+  row: Extract<PdfRow, { kind: "break" }>,
+  pieces: string,
+  /** The account is billed in US$: so is the total. */
+  usdTotals: boolean,
+): string => {
   const more = [
     row.usd && priced(row.usd, row.unit),
     row.delivered && `${priced(row.delivered, row.unit)} delivered`,
     `${row.total} total`,
+    usdTotals && row.totalUsd && `${row.totalUsd} total`,
   ].filter(Boolean);
   return `${row.quantity} ${pieces}: ${priced(row.price, row.unit)} (${more.join(", ")})`;
 };
@@ -48,7 +53,7 @@ const rowText = (row: Extract<PdfRow, { kind: "break" }>, pieces: string): strin
 const inUsd = (usd: string) => (usd === "" ? "" : ` (${usd})`);
 
 /** A quote's prices, pallets and one-time charges, in sentences. */
-const rowsText = (rows: ReadonlyArray<PdfRow>, pieces: string) => {
+const rowsText = (rows: ReadonlyArray<PdfRow>, pieces: string, usdTotals: boolean) => {
   const of = <K extends PdfRow["kind"]>(kind: K) =>
     rows.filter((r): r is Extract<PdfRow, { kind: K }> => r.kind === kind);
 
@@ -57,7 +62,11 @@ const rowsText = (rows: ReadonlyArray<PdfRow>, pieces: string) => {
   const prices = rows
     .slice(0, lastPrice + 1)
     .flatMap((row) =>
-      row.kind === "break" ? [rowText(row, pieces)] : row.kind === "span" ? [`${row.text}:`] : [],
+      row.kind === "break"
+        ? [rowText(row, pieces, usdTotals)]
+        : row.kind === "span"
+          ? [`${row.text}:`]
+          : [],
     );
   const notes = rows
     .slice(lastPrice + 1)
@@ -112,8 +121,11 @@ const notesOf = (q: PdfDocItem["quote"]) => filled([q.customerNotes.trim()]);
 export const quoteText = ({ item, settings, accountInUsd, showUsd }: QuoteTextInput): string => {
   const { quote: q } = item;
   const usdSell = usdSellOf(q, settings);
-  const usd = usdPricesOf(showUsd, accountInUsd);
-  const { prices, more, once } = rowsText(itemRows(item, true, usd, usdSell), unitOf(q));
+  const { prices, more, once } = rowsText(
+    itemRows(item, true, showUsd, usdSell),
+    unitOf(q),
+    accountInUsd,
+  );
   return paragraphs([
     filled([
       `Quote ${q.reference}${q.customerName ? ` for ${q.customerName}` : ""}`,
@@ -147,10 +159,9 @@ export const quotesText = ({
   if (set === null) return quoteText({ item: first, settings, accountInUsd, showUsd });
   const customer = first.quote.customerName;
   const usdSell = usdSellOf(first.quote, settings);
-  const usd = usdPricesOf(showUsd, accountInUsd);
-  const whole = wholeSetRows(set, usd, usdSell).map((row) =>
+  const whole = wholeSetRows(set, showUsd, usdSell).map((row) =>
     // Its quantity says "500 sets".
-    rowText(row, "").replace(" :", ":"),
+    rowText(row, "", accountInUsd).replace(" :", ":"),
   );
   return paragraphs([
     filled([
@@ -159,8 +170,8 @@ export const quotesText = ({
     ]),
     ...items.flatMap((item) => {
       const { quote: q } = item;
-      const part = partRows(item, items, set, true, usd, usdSellOf(q, settings));
-      const { prices, more, once } = rowsText(part.rows, unitOf(q));
+      const part = partRows(item, items, set, true, showUsd, usdSellOf(q, settings));
+      const { prices, more, once } = rowsText(part.rows, unitOf(q), accountInUsd);
       return [
         [
           `Part ${part.letter}: ${q.title || q.description}`,

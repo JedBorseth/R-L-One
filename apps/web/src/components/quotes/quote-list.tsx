@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  type IsoDate,
   type QuoteApprovalState,
   type QuoteFilter,
   type QuoteSort,
@@ -25,7 +26,7 @@ import {
 import { type ReactNode, useContext, useMemo, useState } from "react";
 import { AiUncheckedBadge } from "@/components/app/ai-conversion";
 import { Code, EmptyMessage, Panel, StatCard } from "@/components/app/page";
-import { RepLabel } from "@/components/customers/rep-label";
+import { RepLabel, useRepNames } from "@/components/customers/rep-label";
 import { besideStatus } from "@/components/data-table/condensed";
 import {
   DataTable,
@@ -39,7 +40,8 @@ import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns, type FacetOption } from "@/components/data-table/features";
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
-import { quoteCsvColumns } from "@/components/exports/list-columns";
+import { DateInput } from "@/components/date-input";
+import { quoteCsvColumns, withRepNames } from "@/components/exports/list-columns";
 import { ItemFlags } from "@/components/item-flags";
 import { OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
@@ -187,6 +189,14 @@ const columns = columnHelper.columns([
               {q.versionNo} of {q.versionCount}
             </span>
           ) : null}
+          {/* Always drawn and hidden by CSS: text that came and went with the column would make the
+              list fit itself again, for ever (`useFitToWidth`). */}
+          <span
+            className="tabular text-muted-foreground text-[11px] whitespace-nowrap [tr:has(>[data-col=quoteDate])_&]:hidden"
+            title="Quote date"
+          >
+            {formatDate(q.quoteDate)}
+          </span>
         </div>
       );
     },
@@ -391,6 +401,9 @@ export function QuoteList({
   onMineChange,
   expired = false,
   onExpiredChange,
+  from,
+  to,
+  onDatesChange,
   lostReason,
   onLostReasonChange,
   showAllPrices = false,
@@ -407,6 +420,10 @@ export function QuoteList({
   /** Only drafts and sent quotes past their valid-until date; no handler hides the choice. */
   readonly expired?: boolean;
   readonly onExpiredChange?: ((on: boolean) => void) | undefined;
+  /** Only quotes dated from this day, and up to this one. */
+  readonly from?: string | undefined;
+  readonly to?: string | undefined;
+  readonly onDatesChange?: (dates: { from?: string; to?: string }) => void;
   /** On the Lost tab: only quotes lost for this reason code. */
   readonly lostReason?: string | undefined;
   readonly onLostReasonChange?: (code: string | undefined) => void;
@@ -420,6 +437,7 @@ export function QuoteList({
   /** Opens a quote for an approver to look over, from its status. */
   readonly onReview?: (quoteNo: number) => void;
 }) {
+  const repNames = useRepNames();
   const access = useAccess();
   const seePrices = access.can("prices.view");
   const seeMargins = seePrices && access.can("margins.view");
@@ -431,6 +449,8 @@ export function QuoteList({
       ...tabFilter[tab],
       ...(mine ? { mine: true } : {}),
       ...(expired ? { expired: true } : {}),
+      ...(from ? { from: from as IsoDate } : {}),
+      ...(to ? { to: to as IsoDate } : {}),
       ...(tab === "lost" && lostReason ? { lostReasonCode: lostReason } : {}),
       ...(query.search ? { search: query.search } : {}),
       ...(status ? { statuses: status as ReadonlyArray<QuoteStatus> } : {}),
@@ -443,12 +463,17 @@ export function QuoteList({
         ? { sort: query.sort as { by: QuoteSort; desc: boolean } }
         : {}),
     };
-  }, [tab, mine, expired, lostReason, query, sorts]);
+  }, [tab, mine, expired, from, to, lostReason, query, sorts]);
   useRememberRecordList("pageQuotes", payload);
   const list = useInfiniteList("pageQuotes", payload, quoteListPaging);
   const { result, rows } = list;
   const filtered =
-    query.search !== undefined || Object.keys(query.filters).length > 0 || mine || expired;
+    query.search !== undefined ||
+    Object.keys(query.filters).length > 0 ||
+    mine ||
+    expired ||
+    from !== undefined ||
+    to !== undefined;
   // The counts on the tabs come from the totals over every quote, not from the rows loaded.
   const totals = useAtomValue(quoteSummaryQuery(ALL));
   const awaitingCount = AsyncResult.isSuccess(totals)
@@ -568,6 +593,7 @@ export function QuoteList({
               </div>
             </Tabs>
             <div className="flex flex-wrap items-center gap-2">
+              {onDatesChange && <QuoteDates from={from} to={to} onChange={onDatesChange} />}
               <Narrow on={mine} onChange={onMineChange}>
                 Mine
               </Narrow>
@@ -596,7 +622,7 @@ export function QuoteList({
           >
             <ExportCsvButton
               table={table}
-              columns={quoteCsvColumns}
+              columns={(quotes) => withRepNames(quoteCsvColumns(quotes), repNames)}
               filename="quotes"
               fetchAll={list.fetchAll}
             />
@@ -651,6 +677,53 @@ export function QuoteList({
           .render()}
       </Panel>
     </QuoteStatusHost>
+  );
+}
+
+/** The days quotes were dated between; either end may be left open. */
+function QuoteDates({
+  from,
+  to,
+  onChange,
+}: {
+  readonly from: string | undefined;
+  readonly to: string | undefined;
+  readonly onChange: (dates: { from?: string; to?: string }) => void;
+}) {
+  const set = (next: { from: string | undefined; to: string | undefined }) =>
+    onChange({
+      ...(next.from ? { from: next.from } : {}),
+      ...(next.to ? { to: next.to } : {}),
+    });
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-sm">
+      <span className="text-muted-foreground">Dated</span>
+      <DateInput
+        aria-label="Dated from"
+        className="h-8 w-36"
+        max={to}
+        value={from}
+        onChange={(day) => set({ from: day, to })}
+      />
+      <span className="text-muted-foreground">to</span>
+      <DateInput
+        aria-label="Dated to"
+        className="h-8 w-36"
+        min={from}
+        value={to}
+        onChange={(day) => set({ from, to: day })}
+      />
+      {(from || to) && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Clear the dates"
+          onClick={() => onChange({})}
+        >
+          <XIcon />
+        </Button>
+      )}
+    </div>
   );
 }
 

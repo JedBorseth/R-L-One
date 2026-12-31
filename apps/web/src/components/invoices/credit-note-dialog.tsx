@@ -6,7 +6,7 @@ import type {
   InvoiceLine,
   IsoDate,
 } from "@rl-one/domain";
-import { roundLinePrice } from "@rl-one/domain";
+import { invoiceDeliveryWarning, roundLinePrice } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon } from "lucide-react";
@@ -198,7 +198,8 @@ const checkCredit = (value: CreditValues, lines: ReadonlyArray<InvoiceLine>) => 
  * credit, at the invoiced price or a price of its own (an overcharge), a percentage of it (an
  * allowance), or tax alone (charged by mistake), the reason printed on it, its own reference and
  * PO, and what became of the goods. `start` fills one line in, to credit goods billed that never
- * shipped.
+ * shipped. Otherwise a delivery problem still open fills in what it recorded: the reason, and how
+ * many of each line were counted short at the door.
  */
 export function CreditNoteDialog({
   invoice,
@@ -260,6 +261,17 @@ function CreditNoteBody({
       ? 0
       : Math.max(0, cents(line.quantity) - cents(credited?.get(line.id)?.quantity ?? 0)) / 100;
   const nothingLeft = credited !== undefined && lines.every((l) => remaining(l) === 0);
+  const delivered = new Map(
+    (invoice.deliveryProblem?.shortLines ?? []).map((l) => [l.despatchLineId, l.delivered]),
+  );
+  /** How many of the line to start at, undefined for none. */
+  const startAt = (line: InvoiceLine) => {
+    if (start !== undefined) return line.id === start.invoiceLineId ? start.quantity : undefined;
+    const count = line.despatchLineId === null ? undefined : delivered.get(line.despatchLineId);
+    return line.isCharge || count === undefined || count >= line.quantity
+      ? undefined
+      : (cents(line.quantity) - cents(count)) / 100;
+  };
   const perOf = (line: InvoiceLine) =>
     invoice.priceUnits.find((u) => u.code === line.priceUnitCode)?.perValue ?? 1;
 
@@ -274,9 +286,9 @@ function CreditNoteBody({
       percents: lines.map(() => undefined),
       taxName: ALL_TAX,
       taxes: lines.map(() => undefined),
-      quantities: lines.map((l) => (l.id === start?.invoiceLineId ? start.quantity : undefined)),
+      quantities: lines.map(startAt),
       prices: lines.map(() => undefined),
-      narrative: start?.narrative ?? "",
+      narrative: start?.narrative ?? invoiceDeliveryWarning(invoice) ?? "",
       creditDate: todayIso(),
       goodsBack: null,
       creditRef: "",
@@ -509,6 +521,11 @@ function CreditNoteBody({
                           return (
                             <Input
                               type="number"
+                              reads={
+                                !line.isCharge && line.partNo && Number.isInteger(left)
+                                  ? "whole"
+                                  : "number"
+                              }
                               inputMode="decimal"
                               aria-label={`Quantity to credit on line ${line.lineNo}`}
                               className="h-8 w-24 text-right tabular"

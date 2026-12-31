@@ -61,6 +61,8 @@ import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { formatDate, formatNumber, todayIso } from "@/lib/format";
+import { readTyped } from "@/lib/typed-number";
+import { countWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { outworkKeys } from "@/rpc/outwork";
@@ -109,12 +111,11 @@ const validator = Schema.toStandardSchemaV1(ReceiveGoodsForm);
  * or ";" (commas are thousands separators). `null` when any is not a positive number.
  */
 export const parseRollWeights = (text: string): ReadonlyArray<number> | null => {
-  const parts = text
-    .replace(/,/g, "")
+  const weights = text
     .split(/[\s+;]+/)
-    .filter((p) => p !== "");
-  const weights = parts.map(Number);
-  return weights.every((w) => Number.isFinite(w) && w > 0) ? weights : null;
+    .filter((p) => p !== "")
+    .map((p) => readTyped(p, "number")?.value ?? 0);
+  return weights.every((w) => w > 0) ? weights : null;
 };
 
 /** What one form line books: a quantity, and for a roll line one pallet per roll. */
@@ -136,7 +137,7 @@ const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 const lineQuantityText = (line: PurchaseOrderLine, quantity: number) =>
   isRoll(line)
     ? formatTons(quantity / LB_PER_TON)
-    : `${formatNumber(quantity)}${line.unitCode ? ` ${line.unitCode}` : ""}`;
+    : `${formatNumber(quantity)}${line.unitCode ? ` ${countWord(line.unitCode)}` : ""}`;
 
 /** How a line's receipt compares with what was ordered, before it is booked. */
 type LineCheck =
@@ -207,7 +208,7 @@ const lineFacts = (
   `Ordered ${
     isRoll(line)
       ? formatTons(line.quantity / LB_PER_TON)
-      : `${formatNumber(line.quantity)} ${line.unitCode}`
+      : `${formatNumber(line.quantity)} ${countWord(line.unitCode)}`
   }`,
   ...(line.dueOn === null ? [] : [`Due ${formatDate(line.dueOn)}`]),
 ];
@@ -640,7 +641,7 @@ function ReceiveGoodsBody({
                     ) : (
                       <>
                         {formatNumber(line.outstandingQty)}{" "}
-                        <span className="text-xs">{line.unitCode}</span>
+                        <span className="text-xs">{countWord(line.unitCode)}</span>
                       </>
                     )}
                   </span>
@@ -926,6 +927,7 @@ function RollWeightsInput({
   return (
     <div className="col-span-full -mt-1 grid gap-1 pl-[3rem]">
       <Input
+        reads="text"
         inputMode="decimal"
         aria-label={`Roll weights for line ${line.lineNo}`}
         placeholder="Each roll's weight in lb, e.g. 1480 1470"

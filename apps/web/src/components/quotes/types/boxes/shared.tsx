@@ -771,7 +771,7 @@ export function BoxPricing({ inputs, onChange, ctx }: BoxFormProps) {
       note={
         placeholderGp ? (
           <span className="text-warning-ink">
-            The app's starting figure: set RL's own on Quoting rates
+            The {inputs.gpPct}% RL One came with: enter your own on Quoting rates
           </span>
         ) : undefined
       }

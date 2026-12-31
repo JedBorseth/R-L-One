@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
+import { CarrierGapsWarning } from "@/components/delivery/carrier-gaps";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { ShippingWithoutPoWarning } from "@/components/orders/po-warnings";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
@@ -112,6 +113,8 @@ export function ConfirmDraftBody({
 }) {
   const confirm = useAtomSet(confirmDraftDespatchAtom, { mode: "promiseExit" });
   const customer = useDespatchCustomer(draft.customerCode);
+  const deliveryMethod = draft.deliveryTerms.deliveryMethod ?? customer?.deliveryMethod;
+  const freightTerms = draft.deliveryTerms.freightTerms ?? customer?.freightTerms;
   const today = todayIso();
   const idempotencyKey = useMemo(() => crypto.randomUUID(), []);
   const [lines, setLines] = useState<ReadonlyArray<PickedLine>>(() =>
@@ -281,6 +284,7 @@ export function ConfirmDraftBody({
                   <td className="text-right whitespace-nowrap">
                     <Input
                       type="number"
+                      reads={Number.isInteger(line.outstanding) ? "whole" : "number"}
                       inputMode="decimal"
                       className="inline-flex h-8 w-24 text-right tabular"
                       aria-label={`Quantity loaded for line ${ref}`}
@@ -343,6 +347,17 @@ export function ConfirmDraftBody({
             : [],
         )}
       />
+      {deliveryMethod !== undefined && freightTerms !== undefined && (
+        <CarrierGapsWarning
+          facts={{
+            deliveryMethod,
+            freightTerms,
+            haulier: draft.haulier,
+            freightBillTo: draft.carrierDetails.freightBillTo ?? "",
+          }}
+          where="with Change delivery on the BOL"
+        />
+      )}
       <div className="grid gap-2 sm:w-56">
         <Label htmlFor="draft-despatch-date">Ship date</Label>
         <Input

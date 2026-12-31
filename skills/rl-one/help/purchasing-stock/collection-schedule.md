@@ -18,7 +18,7 @@ Purchasing → Tracking → **Collection schedule**. Needs `purchasing.view`. Se
 
 ## What it shows
 
-Filters: **Due from**, **Due to**, **Supplier code**, **PO type**, a tick box for each collection status
+Filters: **Due from**, **Due to**, **Supplier** (by name), **PO type**, a tick box for each collection status
 (On order, Ready, Collected, Late), and **Sort by** (Due date, Customer, Zone or Trip; Zone groups the lines under each zone).
 
 Columns: **Due**, **PO line**, **Supplier** (hover for its name), **Zone**; the sales order it is

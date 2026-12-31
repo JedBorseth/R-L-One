@@ -63,6 +63,7 @@ export const CustomerContactRow = Schema.Struct({
   customerName: Schema.String,
   accountType: Schema.String,
   repCode: Schema.NullOr(Schema.String),
+  repName: Schema.NullOr(Schema.String),
   sectorCode: Schema.NullOr(Schema.String),
   lapsedReasonCode: Schema.NullOr(Schema.String),
   inactive: Schema.Boolean,
@@ -175,7 +176,10 @@ export class SpecialExportRepo extends Context.Service<
                                              ' > ' ORDER BY ro.seq)
                            FROM spec_route_ops ro WHERE ro.spec_version_id = v.id), '') AS route,
                  v.price_unit_code AS "priceUnitCode",
-                 qb.seq, qb.quantity, qb.price_each::float8 AS "priceEach",
+                 qb.seq, qb.quantity,
+                 -- Today's price: a raised one waits for its increase's date.
+                 (SELECT t.price FROM price_on('spec_break', qb.spec_version_id, qb.seq,
+                                               qb.price_each, current_date) t)::float8 AS "priceEach",
                  s.created_at AS "createdAt"
           FROM specs s
           JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
@@ -196,6 +200,8 @@ export class SpecialExportRepo extends Context.Service<
         sql`
           SELECT a.code AS "customerCode", a.name AS "customerName",
                  a.account_type AS "accountType", a.rep_code AS "repCode",
+                 (SELECT nullif(rc.description, '') FROM reference_codes rc
+                   WHERE rc.kind = 'rep' AND rc.code = a.rep_code) AS "repName",
                  a.sector_code AS "sectorCode", a.lapsed_reason_code AS "lapsedReasonCode",
                  a.inactive, a.address_lines AS "addressLines", a.city, a.region, a.postcode,
                  a.country, a.phone AS "accountPhone", a.email AS "accountEmail",

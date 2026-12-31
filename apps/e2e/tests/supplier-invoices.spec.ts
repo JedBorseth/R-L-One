@@ -97,7 +97,7 @@ test("returns goods to the supplier from the receipt, and the PO line is expecte
   await expect(note).toContainText(`${r.poNo} line 1`);
   await expect(note).toContainText("ZZADV-9");
   await expect(note).toContainText("ZZ wrong gauge");
-  await expect(note).toContainText("4 EAC");
+  await expect(note).toContainText("4 pcs");
   await expect(note).toContainText("Please send a replacement");
   await expect(page.getByRole("button", { name: /Print/ })).toBeVisible();
   await page.goBack();

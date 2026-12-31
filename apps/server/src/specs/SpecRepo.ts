@@ -50,6 +50,7 @@ import {
   containsPattern,
   containsSized,
   customerMatches,
+  isSizeTyped,
   startsPattern,
 } from "../customers/sqlHelpers.ts";
 import { RouteOps } from "../estimating/RouteOps.ts";
@@ -72,6 +73,7 @@ import {
 import { ItemNumbers, References, StockLedger } from "../shared/index.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
+import { beforeIncreaseSql } from "../shared/PriceToCome.ts";
 import { VERSION_ORDERED } from "../shared/sampleParts.ts";
 import { followItemChange, IN_USE } from "./itemChanges.ts";
 import { settlePartition } from "./partitionSheets.ts";
@@ -401,6 +403,8 @@ const DETAIL_LISTS = `
   ${jsonRows(
     `SELECT qb.seq, qb.quantity, qb.total_cost_per_1000::float8 AS "totalCostPer1000",
             qb.markup_pct::float8 AS "markupPct", qb.price_each::float8 AS "priceEach",
+            ${beforeIncreaseSql("spec_break", "qb.spec_version_id", "qb.seq", "qb.price_each")}
+              AS "beforeIncrease",
             qb.price_fixed AS "priceFixed", qb.min_order_value::float8 AS "minOrderValue"
      FROM spec_qty_breaks qb WHERE qb.spec_version_id = v.id`,
     "x.seq",
@@ -980,7 +984,8 @@ export class SpecRepo extends Context.Service<
             ? sql`true`
             : sql`(item_number(s.item_no, v.version_no) ILIKE ${containsPattern(search)}
                    OR s.spec_no::text LIKE ${startsPattern(search)} OR v.customer_ref ILIKE ${containsPattern(search)}
-                   OR v.alt_ref ILIKE ${containsPattern(search)} OR ${containsSized(sql, "v.description", search)})`,
+                   OR v.alt_ref ILIKE ${containsPattern(search)} OR ${containsSized(sql, "v.description", search)}
+                   OR ${isSizeTyped(sql, "v", search)})`,
         ]);
         return yield* decodeSummaries(sql`
           ${summaryFrom} ${summaryJoins}
@@ -1016,6 +1021,7 @@ export class SpecRepo extends Context.Service<
             : sql`(item_number(s.item_no, v.version_no) ILIKE ${containsPattern(search)}
                    OR s.spec_no::text LIKE ${startsPattern(search)} OR v.customer_ref ILIKE ${containsPattern(search)}
                    OR v.alt_ref ILIKE ${containsPattern(search)} OR ${containsSized(sql, "v.description", search)}
+                   OR ${isSizeTyped(sql, "v", search)}
                    OR ${customerMatches(sql, "s.customer_code", containsPattern(search))})`,
           paging.where ?? sql`true`,
         ]);
@@ -2391,6 +2397,8 @@ export class SpecRepo extends Context.Service<
                sa.version_no AS "versionNo", q.quote_no AS "quoteNo",
                q.reference AS "quoteReference",
                coalesce(s.customer_code, q.customer_code) AS "customerCode",
+               (SELECT cn.name FROM customers cn
+                 WHERE cn.code = coalesce(s.customer_code, q.customer_code)) AS "customerName",
                coalesce(v.customer_ref, q.your_ref, '') AS "customerRef", st.style_no AS "styleNo",
                coalesce(m.grade, bm.grade) AS grade,
                coalesce(v.length_16ths, q.length_16ths, 0) AS "length16ths",

@@ -80,6 +80,10 @@ const columnsFor = (showCosts: boolean): ReadonlyArray<Column<Stocktake>> => [
     cell: (s) => `${qty(s.countedLines)} of ${qty(s.lineCount)}`,
     numeric: true,
     sort: (s) => s.countedLines,
+    csv: [
+      { header: "Counted", value: (s) => s.countedLines },
+      { header: "Parts to count", value: (s) => s.lineCount },
+    ],
   },
   {
     header: "Variances",

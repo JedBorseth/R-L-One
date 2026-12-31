@@ -50,7 +50,7 @@ test("finds items within an inch of a size unless told otherwise, closest first"
   const query = new URLSearchParams({ l: "8", w: "6", d: "3", customer: code });
   await page.goto(`/specs/by-size?${query.toString()}`);
   await expect(page.getByLabel("Length")).toHaveValue("8");
-  await expect(page.getByLabel("Customer code")).toHaveValue(code);
+  await expect(page.getByRole("combobox", { name: "Customer" })).toContainText(code);
 
   const table = page.getByRole("table");
   const row = (item: { specNo: string }) => table.getByRole("row").filter({ hasText: item.specNo });
@@ -213,4 +213,17 @@ test("narrows to one style, and the quote editor names items of the size being q
     "href",
     /by-size/,
   );
+});
+
+test("a size no item has leads from the items search to sizes close to it", async ({
+  page,
+  request,
+}) => {
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ Sizes ${code}` });
+  const near = await newItem(request, code, `ZZ near ${code}`, [71, 53, 37]);
+  await page.goto(`/specs?q=${encodeURIComponent("71 x 53 x 37.0625")}`);
+  await page.getByRole("link", { name: "Look for sizes close to it" }).click({ timeout: 30_000 });
+  await expect(page.getByLabel("Depth")).toHaveValue("37.0625");
+  await expect(page.getByRole("row").filter({ hasText: near.specNo })).toBeVisible();
 });

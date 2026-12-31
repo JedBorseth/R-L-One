@@ -165,7 +165,7 @@ export function ApprovalBar({
           {lastSubmit && <Note text={lastSubmit.note} strong />}
           {!quote.canApprove && (
             <p className="text-muted-foreground text-xs">
-              The quote is read-only until an approver decides
+              Only an approver can change the quote until it is decided
               {viewerMayWithdraw ? ". Withdraw it to change it." : "."}
             </p>
           )}
@@ -413,6 +413,8 @@ function SubmitForm({
   const seeMargins = access.can("margins.view") && access.can("prices.view");
   const setup = useAtomValue(quotingSetupAtom);
   const minMargin = AsyncResult.isSuccess(setup) ? setup.value.settings.approval.minMarginPct : 0;
+  const last = lastApprovalEvent(quote.events);
+  const answered = last?.action === "changes" || last?.action === "rejected" ? last : null;
   const noBreaks = quote.breaks.length === 0;
   const noCustomer = quote.customerCode === null;
 
@@ -450,6 +452,18 @@ function SubmitForm({
         void go();
       }}
     >
+      {answered !== null && (
+        <div
+          role="note"
+          className="bg-warning-soft text-warning-ink grid gap-1 rounded-md px-3 py-2 text-sm"
+        >
+          <p className="font-medium">
+            {answered.action === "rejected" ? "Rejected" : "Sent back"} by {who(answered)}. Check
+            that this is done before it goes again:
+          </p>
+          <Note text={answered.note} strong tone="warning" />
+        </div>
+      )}
       {noCustomer && (
         <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
           Pick a customer on the quote before submitting it for approval.

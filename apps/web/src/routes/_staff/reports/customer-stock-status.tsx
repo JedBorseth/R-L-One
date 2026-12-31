@@ -1,9 +1,10 @@
 import type { CustomerStockStatusLine } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
+import { CustomerFilter } from "@/components/account-filter";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
 import { CustomerLink, OrderLink, PartLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
-import { accountCode, CustomerCodeFilter } from "@/components/report/stock-filters";
+import { accountCode } from "@/components/report/stock-filters";
 import {
   type StockReportColumn,
   StockReportPage,
@@ -114,7 +115,7 @@ function CustomerStockStatusPage() {
       description="Each customer's finished stock against their open order lines. Balance = stock − ordered; below zero the orders need more than is in stock."
       filters={
         <FilterBar>
-          <CustomerCodeFilter
+          <CustomerFilter
             value={search.customer}
             onChange={(value) => setSearch({ customer: value })}
           />

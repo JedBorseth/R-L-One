@@ -21,6 +21,14 @@ import { draftLabel } from "./model";
  * the signatures (docs/departures.md, "Blind despatch notes").
  */
 
+/**
+ * A shipment a freight company takes with no gross weight on it: it charges by the weight, so the
+ * BOL leaves a blank to write it in and the screen says so.
+ */
+export const needsWeight = (
+  d: Pick<DespatchDetail, "deliveryMethod" | "haulier" | "grossWeight">,
+) => d.grossWeight === null && (d.deliveryMethod === "carrier" || d.haulier.trim() !== "");
+
 /** Where the goods went: the despatch's delivery address, else the customer's own. */
 export const shipTo = (d: DespatchDetail): AddressLike => {
   const a = d.deliveryAddress;

@@ -14,7 +14,7 @@ import {
 import { drawingLabel } from "@/components/app/drawing-badge";
 import type { AddressLike } from "@/components/print/print-page";
 import { formatMoney, formatNumber } from "@/lib/format";
-import { describePartNo, parseBoardPartNo, sizeInches } from "@/lib/units";
+import { countWord, describePartNo, parseBoardPartNo, perWord, sizeInches } from "@/lib/units";
 
 /**
  * What a purchase order says to the supplier, word for word: the addresses, each line's item,
@@ -128,7 +128,7 @@ export const priceBasisText = (line: PurchaseOrderLine) =>
     ? "/ MSF"
     : line.priceBasis === "per_ton"
       ? "/ ton"
-      : `/ ${line.unitCode || "unit"}`;
+      : `/ ${perWord(line.unitCode) || "unit"}`;
 
 /** A board sheet line's MSF ordered, else null. */
 export const lineMsf = (line: PurchaseOrderLine) =>
@@ -164,7 +164,7 @@ export const itemText = (line: PurchaseOrderLine) => {
 export const quantityText = (line: PurchaseOrderLine) =>
   line.priceBasis === "per_ton"
     ? `${formatNumber(line.quantity)} lb (${formatNumber(line.quantity / LB_PER_TON)} t)`
-    : `${formatNumber(line.quantity)} ${line.priceBasis === "per_msf" ? "sheets" : line.unitCode}`;
+    : `${formatNumber(line.quantity)} ${line.priceBasis === "per_msf" ? "sheets" : countWord(line.unitCode)}`;
 
 /** What the maker needs to know: number up, die or print size, press sheet, board. */
 export const makerFacts = (line: PurchaseOrderLine): ReadonlyArray<string> => {

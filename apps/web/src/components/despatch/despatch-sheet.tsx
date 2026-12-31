@@ -141,9 +141,11 @@ function DespatchDetailView({
           {d.status === "confirmed" &&
             (d.proofOfDelivery ? (
               <StatusBadge tone="success">Proof of delivery</StatusBadge>
-            ) : (
+            ) : d.proofStatus === "missing" ? (
               <StatusBadge tone="warning">No proof of delivery</StatusBadge>
-            ))}
+            ) : d.proofStatus === "on_file" ? (
+              <StatusBadge tone="success">Signed copy on paper</StatusBadge>
+            ) : null)}
           {d.blind && <StatusBadge tone="neutral">Blind note</StatusBadge>}
           {d.crossBorder && <CrossBorderBadge />}
         </div>

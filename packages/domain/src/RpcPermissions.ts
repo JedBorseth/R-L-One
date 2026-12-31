@@ -400,6 +400,7 @@ export const RPC_PERMISSIONS = {
   // every role that sees those screens holds the register's `production.view`.
   flagToolingRepair: "tooling.edit",
   markToolingRepaired: "tooling.edit",
+  listToolingGaps: "tooling.view",
   listToolingRepairs: "tooling.view",
   getWorksOrder: "production.view",
   createStockWorksOrder: "production.edit",
@@ -846,6 +847,7 @@ export const RPC_PERMISSIONS = {
   createTrip: "despatch.edit",
   updateTrip: "despatch.edit",
   setTripStops: "despatch.edit",
+  moveTripStop: "despatch.edit",
   setTripStatus: "despatch.edit",
   setStopCalled: "despatch.edit",
   deleteTrip: "despatch.edit",
@@ -907,6 +909,7 @@ export const RPC_PERMISSIONS = {
   markQuickStopDone: "signedIn",
   // A signed proof of delivery: the drivers' paperwork, filed by despatch staff.
   uploadProofOfDelivery: "despatch.edit",
+  setProofOnFile: "despatch.edit",
   setProofForCustomer: "despatch.edit",
   emailProofOfDelivery: "despatch.edit",
   // Documents staff email (docs/email.md). The handlers also need the sender to see what the

@@ -939,7 +939,15 @@ layer(TestLayer)("quote RPCs", (it) => {
         customerCode,
         title: "ZZ box 12.25 × 10 × 8",
       });
-      for (const search of ["12 1/4", "12.25", "12-1/4"]) {
+      for (const search of [
+        "12 1/4",
+        "12.25",
+        "12-1/4",
+        "12.25x10x8",
+        "12 1/4X10X8",
+        '12.25" x 10"',
+        "12.25*10",
+      ]) {
         const found = yield* rpc.listQuotes({ customerCode, search });
         expect(
           found.map((q) => q.quoteNo),

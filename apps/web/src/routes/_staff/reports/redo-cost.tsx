@@ -2,12 +2,13 @@ import { useAtomValue } from "@effect/atom-react";
 import type { RedoCostLine } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { CustomerFilter } from "@/components/account-filter";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { ListHead } from "@/components/data-table/frozen";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { ComplaintLink, CustomerReturnLink, JobLink, OrderLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
-import { CodeFilter, codeOf } from "@/components/report/order-report";
+import { codeOf } from "@/components/report/order-report";
 import { rangeText, reportRange } from "@/components/report/production-filters";
 import {
   ReportActions,
@@ -133,8 +134,7 @@ function RedoCostPage() {
               value={to}
               onChange={(value) => setSearch({ to: value })}
             />
-            <CodeFilter
-              label="Customer"
+            <CustomerFilter
               value={search.customer}
               onChange={(customer) => setSearch({ customer })}
             />

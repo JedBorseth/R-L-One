@@ -1,14 +1,19 @@
+import { useAtomSet } from "@effect/atom-react";
 import {
   businessDate,
   DELIVERY_OUTCOME_LABELS,
   DespatchStatus,
   type DespatchSummary,
   type IsoDate,
+  MAX_PROOFS_ON_FILE,
+  type ProofStatus,
 } from "@rl-one/domain";
 import { ClientOnly } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CircleAlertIcon } from "lucide-react";
-import { useMemo } from "react";
+import { ArchiveIcon, CircleAlertIcon, FilesIcon, Loader2Icon } from "lucide-react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { EmptyMessage } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { ListRows } from "@/components/data-table/export-context";
@@ -20,6 +25,9 @@ import { CustomerLink, DespatchLink, InvoiceLink, TripLink } from "@/components/
 import { OneLine } from "@/components/one-line";
 import { LoadingRows } from "@/components/query-view";
 import { StatusBadge, statusText } from "@/components/status-badge";
+import { mutationErrorMessage } from "@/components/stock/rpc-errors";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useAccess } from "@/lib/access";
 import {
   date,
@@ -31,9 +39,18 @@ import {
   todayIso,
 } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
-import { despatchHistoryPaging } from "@/rpc/despatch";
+import { despatchHistoryPaging, despatchKey, setProofOnFileAtom } from "@/rpc/despatch";
 import { type BolsViewProps, CustomerFilter, positive } from "./bols-search";
 import { invoiceIn } from "./model";
+import { ProofsDialog } from "./proofs-dialog";
+
+/** Where a signed proof of delivery stands, when no file says when it came. */
+const PROOF_TEXT: Record<ProofStatus, string> = {
+  uploaded: "Uploaded",
+  on_file: "On paper",
+  missing: "Missing",
+  not_needed: "Not needed",
+};
 
 const columns: ReadonlyArray<Column<DespatchSummary>> = [
   {
@@ -126,14 +143,16 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
         ? null
         : d.proofUploadedAt
           ? dateTimeForCsv(d.proofUploadedAt)
-          : "Missing",
+          : PROOF_TEXT[d.proofStatus],
     cell: (d) =>
       d.status !== "confirmed" ? (
         "—"
       ) : d.proofUploadedAt ? (
         dateTime(d.proofUploadedAt)
+      ) : d.proofStatus === "missing" ? (
+        <span className="text-warning-ink font-medium">{PROOF_TEXT.missing}</span>
       ) : (
-        <span className="text-warning-ink font-medium">Missing</span>
+        PROOF_TEXT[d.proofStatus]
       ),
   },
 ];
@@ -257,7 +276,10 @@ export function BolsView({ search, setSearch }: BolsViewProps) {
 }
 
 function Bols({ search }: Pick<BolsViewProps, "search">) {
-  const prices = useAccess().can("prices.view");
+  const { can, canCall } = useAccess();
+  const prices = can("prices.view");
+  const clearing = search.proof === "missing" && canCall("setProofOnFile");
+  const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set());
   const { q, customer, status, order, from, to, proof, problem, pickup } = search;
   const payload = useMemo(
     (): PagedPayload<"pageDespatches"> => ({
@@ -289,17 +311,26 @@ function Bols({ search }: Pick<BolsViewProps, "search">) {
     ))
     .onSuccess(({ rows }) => (
       <>
+        {clearing && (
+          <ClearProofs
+            // Only what is on screen: a BOL that has left the list is no longer ticked.
+            ticked={rows.filter((d) => ticked.has(d.despatchNo)).map((d) => d.despatchNo)}
+            onDone={() => setTicked(new Set())}
+          />
+        )}
         <ListRows value={list}>
           <MoreRowsToCome value={list.hasMore}>
             <DataTable
               rows={rows}
               exportAs="bols"
               columns={
-                problem === "open"
-                  ? withProblem(seen)
-                  : pickup === "waiting"
-                    ? withWaiting(seen)
-                    : seen
+                clearing
+                  ? [tickColumn(rows, ticked, setTicked), ...seen]
+                  : problem === "open"
+                    ? withProblem(seen)
+                    : pickup === "waiting"
+                      ? withWaiting(seen)
+                      : seen
               }
               rowKey={(d) => d.despatchNo}
               linkRows
@@ -311,4 +342,98 @@ function Bols({ search }: Pick<BolsViewProps, "search">) {
       </>
     ))
     .render();
+}
+
+/** Ticks the BOLs whose signed copies are on file, in the list of those missing one. */
+const tickColumn = (
+  rows: ReadonlyArray<DespatchSummary>,
+  ticked: ReadonlySet<number>,
+  setTicked: (next: ReadonlySet<number>) => void,
+): Column<DespatchSummary> => ({
+  header: (
+    <Checkbox
+      aria-label="Tick all"
+      checked={rows.length > 0 && rows.every((d) => ticked.has(d.despatchNo))}
+      onCheckedChange={(c) =>
+        setTicked(c === true ? new Set(rows.map((d) => d.despatchNo)) : new Set())
+      }
+    />
+  ),
+  cell: (d) => (
+    <Checkbox
+      aria-label={`Tick BOL ${d.despatchNo}`}
+      checked={ticked.has(d.despatchNo)}
+      onCheckedChange={(c) => {
+        const next = new Set(ticked);
+        if (c === true) next.add(d.despatchNo);
+        else next.delete(d.despatchNo);
+        setTicked(next);
+      }}
+    />
+  ),
+  keep: true,
+});
+
+/** Clears many missing proofs at once: scans dropped together, or copies already filed on paper. */
+function ClearProofs({
+  ticked,
+  onDone,
+}: {
+  readonly ticked: ReadonlyArray<number>;
+  readonly onDone: () => void;
+}) {
+  const setOnFile = useAtomSet(setProofOnFileAtom, { mode: "promiseExit" });
+  const mayUpload = useAccess().canCall("uploadProofOfDelivery");
+  const [uploading, setUploading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const mark = async (despatchNos: ReadonlyArray<number>, onFile: boolean) => {
+    setBusy(true);
+    const exit = await setOnFile({
+      payload: { despatchNos: [...despatchNos], onFile },
+      reactivityKeys: [despatchKey],
+    });
+    setBusy(false);
+    if (Exit.isFailure(exit)) {
+      toast.error(mutationErrorMessage(exit.cause));
+      return;
+    }
+    const { changed } = exit.value;
+    const bols = changed.length === 1 ? "1 BOL" : `${changed.length} BOLs`;
+    if (!onFile) toast.success(`${bols} missing a proof of delivery again`);
+    else {
+      onDone();
+      toast.success(`Signed copy on file for ${bols}`, {
+        ...(changed.length > 0
+          ? { action: { label: "Undo", onClick: () => void mark(changed, false) } }
+          : {}),
+      });
+    }
+  };
+  const many = ticked.length > MAX_PROOFS_ON_FILE;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {mayUpload && (
+        <Button type="button" variant="outline" size="sm" onClick={() => setUploading(true)}>
+          <FilesIcon />
+          Upload signed BOLs…
+        </Button>
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={busy || ticked.length === 0 || many}
+        onClick={() => void mark(ticked, true)}
+      >
+        {busy ? <Loader2Icon className="animate-spin" /> : <ArchiveIcon />}
+        Signed copy on file{ticked.length > 0 && ` (${ticked.length})`}
+      </Button>
+      <p className="text-muted-foreground text-xs">
+        {many
+          ? `At most ${MAX_PROOFS_ON_FILE} at a time.`
+          : "Tick the BOLs whose signed copy is in the filing cabinet."}
+      </p>
+      <ProofsDialog open={uploading} onOpenChange={setUploading} />
+    </div>
+  );
 }

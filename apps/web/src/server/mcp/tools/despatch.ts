@@ -231,6 +231,18 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
     destructive: true,
     idempotent: true,
   }),
+  writeTool("moveTripStop", {
+    title: "Move a shipped BOL to another trip",
+    description:
+      "Puts a BOL that has shipped and is not delivered on another planned trip, as its last " +
+      "stop, taking it off the planned trip it is on; tripNo null only takes it off. Use it for a " +
+      "BOL waiting in getTripBoard (offTripNo is the trip it was taken off) or one on the wrong " +
+      "trip or day: the BOL, its ship date and its invoice stay as they are. Trips that have left " +
+      "are refused. It does not check the load: read the trip again with getTrip." +
+      CONFIRM,
+    destructive: true,
+    idempotent: true,
+  }),
   writeTool("setStopCalled", {
     title: "Tick a call-ahead",
     description:

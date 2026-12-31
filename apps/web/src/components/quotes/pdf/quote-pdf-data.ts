@@ -6,6 +6,7 @@ import {
   leadTimeText,
   openParts,
   palletsFor,
+  palletTotal,
   partLetter,
   partPrices,
   type Quote,
@@ -36,8 +37,8 @@ import {
   quoteTermsExtra,
   shipToAddress,
   type TextLine,
+  termsForUsd,
   termsHeading,
-  termsInUsd,
   textParagraphs,
   usdTotal,
   usdUnit,
@@ -109,14 +110,6 @@ export interface QuotePdfInput {
   readonly seesContacts: boolean;
 }
 
-/**
- * The US$ prices on a copy: none, beside the Canadian ones for reference, or what the customer
- * is billed (their account is in US dollars), when the totals are in US dollars too.
- */
-export type UsdPrices = "none" | "beside" | "billed";
-export const usdPricesOf = (showUsd: boolean, accountInUsd: boolean): UsdPrices =>
-  !showUsd ? "none" : accountInUsd ? "billed" : "beside";
-
 export type PdfRow =
   | {
       readonly kind: "break";
@@ -126,6 +119,7 @@ export type PdfRow =
       readonly usd: string;
       readonly unit: string;
       readonly total: string;
+      readonly totalUsd: string;
     }
   /** Spans from Quantity to the end: "Pallets included", "No prices on this quote yet." */
   | { readonly kind: "span"; readonly text: string; readonly muted: boolean }
@@ -144,8 +138,6 @@ export type PdfRow =
       /** "To be confirmed", "No charge". */
       readonly says: string;
       readonly usd: string;
-      /** The charge again under Total, in the currency of the totals. */
-      readonly total: string;
     };
 
 export interface PdfItem {
@@ -185,6 +177,7 @@ export interface QuotePdfData {
   /** Who prepared the quote; null when nobody is on file, or they are the rep above. */
   readonly preparedBy: { readonly name: string; readonly lines: ReadonlyArray<string> } | null;
   readonly note: string;
+  /** `usdTotals`: the account pays in US$, so the totals are what it will be billed. */
   readonly columns: {
     readonly delivered: boolean;
     readonly usd: boolean;
@@ -210,33 +203,13 @@ export const usdSellOf = (q: PdfQuote, settings: QuotePdfInput["settings"]): num
   return d > 0 ? d : 1;
 };
 
-/**
- * What a quantity comes to. In US dollars it is the US$ price as printed times the quantity,
- * which is what the order says, not the Canadian total converted.
- */
-const breakTotal = (
-  b: {
-    readonly quantity: number;
-    readonly unitPrice: number | null;
-    readonly total: number | null;
-  },
-  usd: UsdPrices,
-  usdSell: number,
-) =>
-  usd !== "billed"
-    ? cadTotal(b.total)
-    : usdTotal(
-        b.unitPrice === null ? null : r2(roundUnitPrice(b.unitPrice / usdSell) * b.quantity),
-      );
-
 /** One quote's price rows; the quote text (../quote-text.ts) says the same ones. */
 export const itemRows = (
   item: PdfDocItem,
   showDelivered: boolean,
-  usd: UsdPrices,
+  showUsd: boolean,
   usdSell: number,
 ): ReadonlyArray<PdfRow> => {
-  const showUsd = usd !== "none";
   const { quote: q, oneTime, perPallet } = item;
   const breaks = copyBreaks(q);
   const perM = q.copy.priceUnit === "per_m";
@@ -246,11 +219,10 @@ export const itemRows = (
   const palletSize = q.copy.palletSize.trim();
   const cadPrice = (v: number | null) =>
     perM ? cadTotal(v === null ? null : v * 1000) : cadUnit(v);
+  /** The US$ price as it prints: the order is billed at this one, to the same places. */
+  const usdOf = (v: number) => roundUnitPrice(v / usdSell);
   const usdPrice = (v: number | null) =>
     perM ? usdTotal(v === null ? null : v * 1000) : usdUnit(v);
-  /** An amount in the currency of the totals, `times` over: a pallet's price is rounded first. */
-  const inTotals = (cad: number, times = 1) =>
-    usd === "billed" ? usdTotal(r2(cad / usdSell) * times) : cadTotal(r2(cad * times));
   const rows: Array<PdfRow> = [];
   if (breaks.length === 0 && oneTime.length === 0) {
     rows.push({ kind: "span", text: "No prices on this quote yet.", muted: true });
@@ -262,11 +234,10 @@ export const itemRows = (
     quantity: formatInteger(b.quantity),
     price: cadPrice(b.unitPrice),
     delivered: delivered && b.deliveredUnitPrice !== null ? cadPrice(b.deliveredUnitPrice) : "",
-    usd: showUsd
-      ? usdPrice(b.unitPrice === null ? null : roundUnitPrice(b.unitPrice / usdSell))
-      : "",
+    usd: showUsd ? usdPrice(b.unitPrice === null ? null : usdOf(b.unitPrice)) : "",
     unit: unitWord,
-    total: breakTotal(b, usd, usdSell),
+    total: cadTotal(b.total),
+    totalUsd: showUsd && b.unitPrice !== null ? usdTotal(r2(usdOf(b.unitPrice) * b.quantity)) : "",
   });
   const other = item.otherPrice;
   if (other && breaks.length > 0) rows.push({ kind: "span", text: other.ownLabel, muted: false });
@@ -302,7 +273,9 @@ export const itemRows = (
       return count === null
         ? []
         : [
-            `${formatInteger(b.quantity)}: ${countPallets(count)}, ${inTotals(palletPrice, count)}${usd === "beside" ? " CAD" : ""}`,
+            `${formatInteger(b.quantity)}: ${countPallets(count)}, ${cadTotal(palletTotal(count, palletPrice))}${
+              showUsd ? ` CAD (${usdTotal(r2(count * r2(palletPrice / usdSell)))})` : ""
+            }`,
           ];
     });
     if (counts.length > 0) rows.push({ kind: "palletCounts", counts });
@@ -318,7 +291,6 @@ export const itemRows = (
       price: priced ? cadTotal(c.amount) : null,
       says: free ? "No charge" : "To be confirmed",
       usd: showUsd && priced ? usdTotal(c.amount / usdSell) : "",
-      total: priced ? inTotals(c.amount) : "",
     });
   }
   return rows;
@@ -373,11 +345,12 @@ export const partRows = (
   items: ReadonlyArray<PdfDocItem>,
   set: Pick<QuoteSet, "priceBy" | "parts">,
   showDelivered: boolean,
-  usd: UsdPrices,
+  showUsd: boolean,
   usdSell: number,
 ): PartRows => {
   const part = set.parts.find((p) => p.quoteNo === item.quote.quoteNo);
-  if (!part) return { letter: "", lines: [], rows: itemRows(item, showDelivered, usd, usdSell) };
+  if (!part)
+    return { letter: "", lines: [], rows: itemRows(item, showDelivered, showUsd, usdSell) };
   const lines =
     set.priceBy === "set" || set.parts.some((p) => p.perSet > 1)
       ? [`${formatInteger(part.perSet)} in a set`]
@@ -391,12 +364,14 @@ export const partRows = (
         : null;
   if (noPrice !== null) {
     const unpriced = { ...item, otherPrice: null };
-    const rows = itemRows(unpriced, showDelivered, usd, usdSell).filter((r) => r.kind !== "break");
+    const rows = itemRows(unpriced, showDelivered, showUsd, usdSell).filter(
+      (r) => r.kind !== "break",
+    );
     return { letter, lines, rows: [{ kind: "span", text: noPrice, muted: false }, ...rows] };
   }
   const included = set.parts.filter((p) => p.includedIn === part.seq);
   if (included.length === 0) {
-    return { letter, lines, rows: itemRows(item, showDelivered, usd, usdSell) };
+    return { letter, lines, rows: itemRows(item, showDelivered, showUsd, usdSell) };
   }
   const prices = partPrices(set.parts, part.seq);
   const breaks = item.quote.breaks.map((b) => {
@@ -424,13 +399,13 @@ export const partRows = (
     });
   });
   const raised = { ...item, quote: { ...item.quote, breaks } };
-  return { letter, lines, rows: itemRows(raised, showDelivered, usd, usdSell) };
+  return { letter, lines, rows: itemRows(raised, showDelivered, showUsd, usdSell) };
 };
 
 /** The price rows of a whole set, one for each number of sets every part is priced for. */
 export const wholeSetRows = (
   set: Pick<QuoteSet, "priceBy" | "parts">,
-  usd: UsdPrices,
+  showUsd: boolean,
   usdSell: number,
 ): ReadonlyArray<Extract<PdfRow, { kind: "break" }>> =>
   set.priceBy !== "set"
@@ -444,13 +419,10 @@ export const wholeSetRows = (
                 quantity: `${formatInteger(sets)} ${sets === 1 ? "set" : "sets"}`,
                 price: cadUnit(price),
                 delivered: "",
-                usd: usd === "none" ? "" : usdUnit(roundUnitPrice(price / usdSell)),
+                usd: showUsd ? usdUnit(roundUnitPrice(price / usdSell)) : "",
                 unit: "a set",
-                total: breakTotal(
-                  { quantity: sets, unitPrice: price, total: price * sets },
-                  usd,
-                  usdSell,
-                ),
+                total: cadTotal(price * sets),
+                totalUsd: showUsd ? usdTotal(r2(roundUnitPrice(price / usdSell) * sets)) : "",
               },
             ],
       );
@@ -467,7 +439,13 @@ export const quotePdfData = (input: QuotePdfInput): QuotePdfData | null => {
   const quotes = items.map((i) => i.quote);
   const first = quotes[0];
   if (!first) return null;
-  const settings = { ...input.settings, ...termsOf(first, input.settings) };
+  const own = termsOf(first, input.settings);
+  const settings = {
+    ...input.settings,
+    ...own,
+    terms: showUsd ? termsForUsd(own.terms) : own.terms,
+  };
+  const accountInUsd = customer?.currencyCode === "USD";
   const set = setOf(quotes);
   const customerCode = first.customerCode ?? null;
   const usdSells = [...new Set(quotes.map((q) => usdSellOf(q, settings)))];
@@ -513,9 +491,7 @@ export const quotePdfData = (input: QuotePdfInput): QuotePdfData | null => {
   // The rep who quotes their own account is named once, as the contact.
   const isRep = author !== null && author.repCode !== null && author.repCode === customer?.repCode;
 
-  const accountInUsd = customer?.currencyCode === "USD";
-  const usd = usdPricesOf(showUsd, accountInUsd);
-  const terms = termsHeading(usd === "billed" ? termsInUsd(settings.terms) : settings.terms);
+  const terms = termsHeading(settings.terms);
   const extra = quoteTermsExtra({
     printValidUntil: settings.printValidUntil,
     validUntil,
@@ -586,14 +562,14 @@ export const quotePdfData = (input: QuotePdfInput): QuotePdfData | null => {
             lines: filled([author.phone, author.name.trim() === "" ? null : author.email]),
           },
     note,
-    columns: { delivered: anyDelivered, usd: showUsd, usdTotals: usd === "billed" },
+    columns: { delivered: anyDelivered, usd: showUsd, usdTotals: showUsd && accountInUsd },
     items: [
       ...items.map((item, i) => {
         const q = item.quote;
         const part =
           set === null
             ? null
-            : partRows(item, items, set, anyDelivered, usd, usdSellOf(q, settings));
+            : partRows(item, items, set, anyDelivered, showUsd, usdSellOf(q, settings));
         const { title, lines } = itemTitleLines(q, item.description);
         return {
           key: q.quoteNo,
@@ -608,7 +584,7 @@ export const quotePdfData = (input: QuotePdfInput): QuotePdfData | null => {
           customerNotes: q.customerNotes.trim() !== "" ? q.customerNotes : "",
           join: q.copy.join,
           printed: q.copy.printed || printedText(item.description),
-          rows: part?.rows ?? itemRows(item, anyDelivered, usd, usdSellOf(q, settings)),
+          rows: part?.rows ?? itemRows(item, anyDelivered, showUsd, usdSellOf(q, settings)),
         };
       }),
       ...(set === null || set.priceBy !== "set"
@@ -625,7 +601,7 @@ export const quotePdfData = (input: QuotePdfInput): QuotePdfData | null => {
               customerNotes: "",
               join: "",
               printed: "",
-              rows: wholeSetRows(set, usd, usdSellOf(first, settings)),
+              rows: wholeSetRows(set, showUsd, usdSellOf(first, settings)),
             },
           ]),
     ],

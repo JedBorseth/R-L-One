@@ -16,7 +16,8 @@ Driver mode → the stop → **Deliver**.
 ## Steps
 
 1. Tap **Deliver** on the stop.
-2. **Received by**: the name of the person taking the load.
+2. **Received by**: the name of the person taking the load. If they refuse it, this becomes **Refused
+   by** and is optional.
 3. **Anything wrong with the load?**: **All good**, **Short**, **Damaged** or **Refused**.
 4. **Note**: optional when all good ("left at dock door 3"); required otherwise ("1 pallet
    short").
@@ -42,7 +43,7 @@ Driver mode → the stop → **Deliver**.
   emailed it when the delivery is **All good**
   ([Email proof of delivery](email-proof-of-delivery.md)).
 - The BOL's page shows who received it, the outcome and the note.
-- The stop shows "Delivered · signed by …" ("Refused · signed by …" for a refused load).
+- The stop shows "Delivered · signed by …" ("Refused · by …" for a refused load, when they gave a name).
 - The first delivery puts the trip **Out**; the last makes it **Done**.
 
 ## Good to know

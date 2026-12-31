@@ -49,6 +49,7 @@ import {
   withRollPrice,
   withSupplierCost,
 } from "@/lib/supplier-price";
+import { perWord } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
 import { quoteKeys, quoteQuery, saveQuoteMutation } from "@/rpc/quotes";
 import { supplierAtom } from "@/rpc/suppliers";
@@ -346,7 +347,7 @@ export function UsePricesDialog({
         return setProblem(
           named(
             line,
-            `A price per ${breakOf(request, line).unitCode} doesn't say what one piece costs. Type it on the quote yourself.`,
+            `A price per ${perWord(breakOf(request, line).unitCode)} doesn't say what one piece costs. Type it on the quote yourself.`,
           ),
         );
       }
@@ -435,6 +436,7 @@ export function UsePricesDialog({
             <div className="grid gap-1.5">
               <Label htmlFor={`${id}-quote`}>Quote number</Label>
               <Input
+                reads="text"
                 id={`${id}-quote`}
                 inputMode="numeric"
                 autoComplete="off"
@@ -555,7 +557,7 @@ function LineFields({
             ...(canEvery ? [{ value: "every", label: "Each quantity at its own price" }] : []),
             ...priced.map((b) => ({
               value: String(b.seq),
-              label: `${formatMoneyIn(b.price, supplierIn, priceText)} / ${b.unitCode} at ${formatNumber(b.quantity)}`,
+              label: `${formatMoneyIn(b.price, supplierIn, priceText)} / ${perWord(b.unitCode)} at ${formatNumber(b.quantity)}`,
             })),
           ]}
         />

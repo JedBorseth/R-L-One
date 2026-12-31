@@ -10,6 +10,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 /**
@@ -168,12 +169,9 @@ export function ChoiceButtons({
 /** At most this many digits in a number typed on the keypad: enough for a job number. */
 const MAX_DIGITS = 9;
 
-/** Digits only, without leading zeros. */
-export const digits = (text: string) =>
-  text
-    .replace(/\D/g, "")
-    .replace(/^0+(?=\d)/, "")
-    .slice(0, MAX_DIGITS);
+/** The number once a key is pressed, without leading zeros. It starts over what was no number. */
+const pressed = (value: string, digit: string) =>
+  `${/^\d*$/.test(value) ? value : ""}${digit}`.replace(/^0+(?=\d)/, "").slice(0, MAX_DIGITS);
 
 /**
  * A number typed on the screen's own `Keypad`. `inputMode="none"` keeps the tablet's keyboard,
@@ -209,17 +207,17 @@ export function NumberField({
       )}
     >
       <span className="text-muted-foreground block text-base font-medium">{label}</span>
-      <input
+      <Input
         id={id}
-        // biome-ignore lint/a11y/noAutofocus: the dialog is opened to type this number.
+        reads="whole"
         autoFocus={autoFocus}
         autoComplete="off"
         inputMode="none"
         placeholder="0"
         value={value}
-        onChange={(e) => onChange(digits(e.target.value))}
+        onChange={(e) => onChange(e.target.value)}
         onFocus={onFocus}
-        className="placeholder:text-muted-foreground/50 w-full bg-transparent text-4xl font-semibold outline-none tabular"
+        className="placeholder:text-muted-foreground/50 h-auto rounded-none border-0 bg-transparent p-0 text-4xl font-semibold shadow-none focus-visible:ring-0 aria-invalid:ring-0 tabular md:text-4xl dark:bg-transparent"
       />
     </label>
   );
@@ -257,7 +255,7 @@ export function Keypad({
           type="button"
           variant="outline"
           className={key}
-          onClick={() => onChange(digits(value + d))}
+          onClick={() => onChange(pressed(value, d))}
         >
           {d}
         </Button>
@@ -274,7 +272,7 @@ export function Keypad({
         type="button"
         variant="outline"
         className={key}
-        onClick={() => onChange(digits(`${value}0`))}
+        onClick={() => onChange(pressed(value, "0"))}
       >
         0
       </Button>

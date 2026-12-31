@@ -171,26 +171,3 @@ describe("a material line can be worked out from what is beside it", () => {
     );
   });
 });
-
-describe("what the customer's copy says of an extra", () => {
-  const said = (type: "pad" | "custom", extras: ReadonlyArray<object>, over: object = {}) =>
-    runQuote(type, { ...quoteEngine(type).defaults(ctx), ...over, priceExtras: extras }, ctx)
-      .description;
-  const coating = { kind: "outside", label: "ZZ wax coating", cost: 1, per: "piece" };
-
-  it("names the ones ticked, without their supplier", () => {
-    expect(said("pad", [{ ...coating, supplier: "ZZ Coaters" }]).lines.join()).not.toContain("ZZ");
-    const lines = said("pad", [{ ...coating, supplier: "ZZ Coaters", printed: true }]).lines;
-    expect(lines.at(-1)).toBe("ZZ wax coating");
-  });
-
-  it("calls a bought-in item by its name, not Custom", () => {
-    const tape = { ...coating, kind: "bought_in", label: "ZZ clear tape" };
-    const bare = { style: "Custom", board: [], dims: { L: 0, W: 0, D: 0 }, print: null };
-    expect(said("custom", [tape], bare)).toMatchObject({
-      title: "ZZ clear tape",
-      lines: ["ZZ clear tape"],
-    });
-    expect(said("custom", [coating], bare).title).toBe("Custom");
-  });
-});

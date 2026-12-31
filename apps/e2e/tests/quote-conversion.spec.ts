@@ -348,7 +348,7 @@ test("a new die that has its number is billed, on the item, and on Tooling to or
 
   await openQuote(page, quote);
   const number = testCode();
-  await page.getByRole("textbox", { name: "Die number", exact: true }).fill(number);
+  await page.getByRole("combobox", { name: "Die number", exact: true }).fill(number);
   await page.getByRole("textbox", { name: "New die (one-time)" }).fill("350");
   await page.getByRole("button", { name: /^Save/ }).click();
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();

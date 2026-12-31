@@ -195,6 +195,7 @@ function HeaderForm({
           <Field>
             <FieldLabel htmlFor={ids.salesOrder}>Sales order</FieldLabel>
             <Input
+              reads="text"
               id={ids.salesOrder}
               inputMode="numeric"
               autoComplete="off"

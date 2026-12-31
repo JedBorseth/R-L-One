@@ -1,9 +1,9 @@
 import type { IsoDate, PurchaseOrderBookLine } from "@rl-one/domain";
 import { purchaseOrderCategories } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
+import { SupplierFilter } from "@/components/account-filter";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import {
-  CodeFilter,
   poColumns as c,
   codeOf,
   OrderReportPage,
@@ -106,8 +106,7 @@ function OutstandingPurchaseOrdersPage() {
             value={search.to}
             onChange={(to) => setSearch({ to })}
           />
-          <CodeFilter
-            label="Supplier"
+          <SupplierFilter
             value={search.supplier}
             onChange={(supplier) => setSearch({ supplier })}
           />

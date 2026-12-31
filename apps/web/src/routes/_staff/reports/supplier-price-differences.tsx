@@ -1,9 +1,10 @@
 import type { IsoDate, PurchaseVariance } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { SupplierFilter } from "@/components/account-filter";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { JobLink, PurchaseOrderLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
-import { CodeFilter, codeOf, OrderReportPage, rangeText } from "@/components/report/order-report";
+import { codeOf, OrderReportPage, rangeText } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
 import { ReportWarning } from "@/components/report/valuation-notes";
 import { date, formatMoney, formatNumber, todayIso } from "@/lib/format";
@@ -182,8 +183,7 @@ function SupplierPriceDifferencesPage() {
             onChange={(next) => setSearch({ from: next })}
           />
           <DateFilter label="Invoiced to" value={to} onChange={(next) => setSearch({ to: next })} />
-          <CodeFilter
-            label="Supplier"
+          <SupplierFilter
             value={search.supplier}
             onChange={(supplier) => setSearch({ supplier })}
           />

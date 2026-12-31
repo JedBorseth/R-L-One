@@ -49,6 +49,21 @@ export class SupplierRequestBreak extends Schema.Class<SupplierRequestBreak>(
   price: Schema.NullOr(Schema.Number),
 }) {}
 
+/** The item as made: its inside size, board and print. */
+export const SupplierRequestItemDetails = Schema.Struct({
+  /** Length, width and depth; 0 where the item has none. */
+  length16ths: Schema.Int,
+  width16ths: Schema.Int,
+  depth16ths: Schema.Int,
+  /** The board grade; null when none is on the item. */
+  grade: Schema.NullOr(Schema.String),
+  fluteCode: Schema.NullOr(Schema.String),
+  dieCut: Schema.Boolean,
+  printed: Schema.Boolean,
+  colours: Schema.Array(Schema.String),
+});
+export type SupplierRequestItemDetails = typeof SupplierRequestItemDetails.Type;
+
 /** One line of a request's kit list: what the supplier is to price. */
 export class SupplierRequestItem extends Schema.Class<SupplierRequestItem>("SupplierRequestItem")({
   seq: PositiveInt,
@@ -56,6 +71,8 @@ export class SupplierRequestItem extends Schema.Class<SupplierRequestItem>("Supp
   specNo: Schema.NullOr(ItemNo),
   customerCode: Schema.NullOr(Schema.String),
   description: Schema.String,
+  /** What the item's latest version says of it, for the supplier to price; null with no item. */
+  details: Schema.NullOr(SupplierRequestItemDetails),
 }) {}
 
 export class SupplierRequest extends Schema.Class<SupplierRequest>("SupplierRequest")({

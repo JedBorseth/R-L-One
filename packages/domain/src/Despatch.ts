@@ -30,6 +30,7 @@ import {
   DeliveryProblem,
   DeliveryTerms,
   DeliveryTermsInput,
+  DeliveryWindow,
   DriverNoteInput,
   OrderInstructions,
   PastDelivery,
@@ -37,6 +38,7 @@ import {
   ShippingAnswers,
   StopDelivery,
 } from "./Delivery.ts";
+import { BoardMarks, DeliveryAppointment } from "./DeliveryPlan.ts";
 import { FreightLine, FreightLineInput } from "./Freight.ts";
 import { InvoiceStatus } from "./Invoice.ts";
 import { ItemNo } from "./ItemNumber.ts";
@@ -55,6 +57,17 @@ export const DespatchNo = RowId;
 
 export const DespatchStatus = Schema.Literals(despatchStatuses);
 export type DespatchStatus = typeof DespatchStatus.Type;
+
+/**
+ * Where a BOL's signed proof of delivery stands: uploaded (or drawn by our driver's phone), on
+ * paper in the office's file, still missing, or not needed, as the BOL is cancelled or the load
+ * was refused or came back.
+ */
+export const ProofStatus = Schema.Literals(["uploaded", "on_file", "missing", "not_needed"]);
+export type ProofStatus = typeof ProofStatus.Type;
+
+/** The most BOLs marked "signed copy on file" at once. */
+export const MAX_PROOFS_ON_FILE = 500;
 
 /** The most a weight (lb) or volume (ft³) can be: far over any truck, so a slip of the keys. */
 export const MAX_SHIPMENT_MEASURE = 9_999_999;
@@ -174,6 +187,8 @@ export const DespatchableLine = Schema.Struct({
   notifyBeforeShipping: Schema.Boolean,
   /** They need the invoice before it ships. */
   invoiceBeforeShipping: Schema.Boolean,
+  /** What the delivery board says of it: its BOL starts from this (`deliveryPlanOf`). */
+  marks: BoardMarks,
 });
 export type DespatchableLine = typeof DespatchableLine.Type;
 
@@ -284,7 +299,8 @@ export const CreateDespatchPayload = Schema.Struct({
   ...CarrierDetailsInput,
   /**
    * Print the despatch note blind: without RL Packaging's name, logo or address, for goods
-   * shipped on the customer's behalf. Defaults to the delivery address's "Always ship blind";
+   * shipped on the customer's behalf. Defaults to blind when a delivery on it is tagged blind on
+   * the delivery board or the address always ships blind (`startsBlind`);
    * `setDespatchBlind` changes it later.
    * Needs a delivery address with a name: a blind note never names the customer.
    */
@@ -424,6 +440,7 @@ export const DespatchSummary = Schema.Struct({
   crossBorder: Schema.Boolean,
   /** When the signed proof of delivery was uploaded; null while there is none. */
   proofUploadedAt: Schema.NullOr(Schema.Date),
+  proofStatus: ProofStatus,
   /** The delivery trip it is a stop on, and that trip's date; null when on none. */
   tripNo: Schema.NullOr(Schema.Int),
   tripDate: Schema.NullOr(IsoDate),
@@ -479,6 +496,16 @@ export const UploadProofOfDeliveryPayload = Schema.Struct({
   customerMaySee: Schema.optionalKey(Schema.Boolean),
 });
 export type UploadProofOfDeliveryPayload = typeof UploadProofOfDeliveryPayload.Type;
+
+/**
+ * Whether `quantity` may go out, come back or be billed: boxes are whole. A part of one is only
+ * let through where the quantity still left has one, which some old records do.
+ */
+export const isWholeEnough = (quantity: number, left: number) =>
+  Number.isInteger(quantity) || !Number.isInteger(left);
+/** Why it may not, for order line `ref` ("300245/1"). */
+export const partBoxText = (ref: string, quantity: number) =>
+  `Order ${ref}: ${quantity} is not a whole number. Boxes ship whole.`;
 
 /**
  * A despatch line asks for more than the order line may still take: its outstanding quantity
@@ -591,11 +618,16 @@ export const DespatchDetail = Schema.Struct({
   proofEmailing: ProofEmailing,
   /** For the driver alone: on the trip sheet and in driver mode, never on the BOL or invoice. */
   driverNote: Schema.String,
+  /** Its appointment and tags on the delivery board when it was made (`deliveryPlanOf`). */
+  appointment: Schema.NullOr(DeliveryAppointment),
+  boardTags: Schema.Array(Schema.String),
   /** Whoever shipped it said the customer had been told, and had been sent the invoice. */
   customerNotified: Schema.Boolean,
   invoiceSentFirst: Schema.Boolean,
   /** Who said it is ready for the customer to pick up. */
   readyForPickupBy: Schema.NullOr(Schema.String),
+  /** Who said its signed copy is kept on paper, and when; null when nobody has. */
+  proofOnFile: Schema.NullOr(Schema.Struct({ at: Schema.Date, by: Schema.NullOr(Schema.String) })),
 });
 export type DespatchDetail = typeof DespatchDetail.Type;
 
@@ -645,7 +677,7 @@ export const ListDespatchesPayload = Schema.Struct({
   /** Despatch dates from/to, inclusive. */
   from: Schema.optionalKey(IsoDate),
   to: Schema.optionalKey(IsoDate),
-  /** Only confirmed despatches with no proof of delivery uploaded yet. */
+  /** Only despatches whose signed proof of delivery is still missing (`ProofStatus`). */
   missingProof: Schema.optionalKey(Schema.Boolean),
   deliveryMethod: Schema.optionalKey(DeliveryMethod),
   ...Paging,
@@ -669,7 +701,7 @@ export const PageDespatchesPayload = Schema.Struct({
   /** Despatch dates from/to, inclusive. */
   from: Schema.optionalKey(IsoDate),
   to: Schema.optionalKey(IsoDate),
-  /** Only confirmed despatches with no proof of delivery uploaded yet. */
+  /** Only despatches whose signed proof of delivery is still missing (`ProofStatus`). */
   missingProof: Schema.optionalKey(Schema.Boolean),
   /** Only BOLs whose delivery problem nobody has dealt with yet. */
   openProblem: Schema.optionalKey(Schema.Boolean),
@@ -853,7 +885,7 @@ export const CreateDraftDespatchPayload = Schema.Struct({
   haulier: Schema.optionalKey(Schema.String),
   ...DeliveryTermsInput,
   ...CarrierDetailsInput,
-  /** Defaults to the delivery address's "Always ship blind", as on `createDespatch`. */
+  /** Defaults as on `createDespatch`: the board's blind tag, or "Always ship blind". */
   blind: Schema.optionalKey(Schema.Boolean),
   grossWeight: Schema.optionalKey(ShipmentMeasure),
   netWeight: Schema.optionalKey(ShipmentMeasure),
@@ -957,6 +989,9 @@ export const DraftDespatch = Schema.Struct({
   volume: Schema.NullOr(Schema.Number),
   palletGroups: Schema.Array(PalletGroup),
   driverNote: Schema.String,
+  /** When it is to arrive: the window keyed on the draft, else the board's, else the customer's. */
+  deliveryWindow: DeliveryWindow,
+  appointment: Schema.NullOr(DeliveryAppointment),
   /** What confirming it asks for: the customer told, the invoice sent (`shippingRulesFor`). */
   notifyBeforeShipping: Schema.Boolean,
   invoiceBeforeShipping: Schema.Boolean,
@@ -1101,6 +1136,21 @@ export class DespatchRpcs extends RpcGroup.make(
     payload: UploadProofOfDeliveryPayload,
     success: ProofOfDelivery,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * The signed copies of these BOLs are kept on paper (or are not after all), so they stop
+   * counting as missing. One with a proof uploaded is left as it is. `changed`: those it marked.
+   */
+  Rpc.make("setProofOnFile", {
+    payload: {
+      despatchNos: Schema.Array(DespatchNo).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(MAX_PROOFS_ON_FILE),
+      ),
+      onFile: Schema.Boolean,
+    },
+    success: Schema.Struct({ changed: Schema.Array(Schema.Int) }),
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   /**
    * Whether the customer can open the uploaded proof from their order-status page. Our driver's

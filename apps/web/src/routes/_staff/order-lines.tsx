@@ -1,21 +1,21 @@
 import { type IsoDate, type SalesOrderLine, SalesOrderStatus } from "@rl-one/domain";
 import { itemNumber, salesOrderStatuses } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
+import { customerColumn } from "@/components/account-column";
+import { CustomerFilter } from "@/components/account-filter";
 import { CustomerCodeQuery, typedCustomerCode } from "@/components/customer-code-query";
 import { type Column, DataTable } from "@/components/data-table";
-import {
-  CheckboxFilter,
-  DateFilter,
-  FilterBar,
-  SearchFilter,
-  SelectFilter,
-} from "@/components/filters";
+import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
-import { CustomerLink, JobLink, OrderRef, PartLink, SpecLink } from "@/components/links";
+import { JobLink, OrderRef, PartLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
+import {
+  isLateLine,
+  OrderStatusBadge,
+  orderLineStatusText,
+} from "@/components/orders/order-status";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
-import { StatusBadge, statusText } from "@/components/status-badge";
 import { FollowFilterFields, followPayload } from "@/components/watching/follow-filters";
 import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
@@ -62,11 +62,7 @@ const columns: ReadonlyArray<Column<SalesOrderLine>> = [
       { header: "Line", value: (l) => l.lineNo },
     ],
   },
-  {
-    header: "Customer",
-    cell: (l) => <CustomerLink code={l.customerCode} />,
-    sort: (l) => l.customerCode,
-  },
+  customerColumn,
   {
     header: "Item",
     cell: (l) => (
@@ -115,7 +111,7 @@ const columns: ReadonlyArray<Column<SalesOrderLine>> = [
   },
   {
     header: "Value",
-    priority: 2,
+    priority: 0,
     cell: (l) => formatMoneyIn(l.lineValue, l),
     numeric: true,
     // In Canadian dollars, so that US$ lines fall where they belong.
@@ -134,9 +130,9 @@ const columns: ReadonlyArray<Column<SalesOrderLine>> = [
   },
   {
     header: "Status",
-    cell: (l) => <StatusBadge kind="order" status={l.status} />,
-    sort: (l) => l.status,
-    csv: (l) => statusText(l.status, "order"),
+    cell: (l) => <OrderStatusBadge status={l.status} late={isLateLine(l)} />,
+    sort: orderLineStatusText,
+    csv: orderLineStatusText,
   },
 ];
 
@@ -176,11 +172,9 @@ function OrderLinesPage() {
       <Section title="Lines">
         <div className="space-y-4">
           <FilterBar>
-            <SearchFilter
-              label="Customer code"
-              className="grid w-full gap-1.5 sm:w-40"
-              value={search.customer ?? ""}
-              onChange={(customer) => setSearch({ customer: customer || undefined })}
+            <CustomerFilter
+              value={search.customer}
+              onChange={(customer) => setSearch({ customer })}
             />
             <SelectFilter
               label="Status"

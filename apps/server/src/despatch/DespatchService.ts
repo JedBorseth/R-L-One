@@ -7,6 +7,7 @@ import {
   type CurrentUser,
   CustomsLine,
   carrierDefaultsFor,
+  DeliveryAppointment,
   DeliveryProblem,
   DeliveryTerms,
   DespatchAddress,
@@ -21,6 +22,7 @@ import {
   InsufficientStock,
   InvalidState,
   type IsoDate,
+  isWholeEnough,
   type ListDespatchableLinesPayload,
   type ListDespatchesPayload,
   laterDate,
@@ -34,6 +36,7 @@ import {
   ProofContentType,
   palletsToBill,
   palletTotal,
+  partBoxText,
   type SetDespatchDeliveryPayload,
   ShippingRules,
   shippingRulesFor,
@@ -73,6 +76,14 @@ import { orderInstructionsSql, ordersOnBol } from "../shared/orderInstructions.t
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import {
+  appointmentFor,
+  appointmentJson,
+  BLIND_NEEDS_ADDRESS,
+  BOARD_MARKS,
+  blindOf,
+  boardPlan,
+} from "../transport/boardMarks.ts";
 import { IS_DRIVERS_RECEIPT } from "../transport/DeliveryRecords.ts";
 import { DELIVERY_PROBLEM_JSON, OPEN_PROBLEM } from "../transport/deliveryProblems.ts";
 import { PICKUP_WAITING } from "../transport/pickups.ts";
@@ -93,6 +104,7 @@ import {
   linePalletsProblem,
   totalPalletsProblem,
 } from "./palletGroups.ts";
+import { PROOF_MISSING, PROOF_STATUS } from "./proofStatus.ts";
 
 /** The country BOL `d` ships to: its delivery address's, else its customer's (`c`). */
 const SHIPS_TO_COUNTRY = `
@@ -147,7 +159,7 @@ const SUMMARY_COLUMNS = `
   i.total::float8 AS "invoiceTotal", i.exchange_rate::float8 AS "invoiceExchangeRate",
   coalesce(i.currency_code, c.currency_code) AS "invoiceCurrencyCode",
   d.created_at AS "createdAt", d.blind, ${SHIPS_TO_COUNTRY} NOT IN ('', 'CA') AS "crossBorder",
-  pr.uploaded_at AS "proofUploadedAt",
+  pr.uploaded_at AS "proofUploadedAt", ${PROOF_STATUS} AS "proofStatus",
   ts.trip_no AS "tripNo", tr.trip_date::text AS "tripDate",
   ${DELIVERY_PROBLEM_JSON} AS "deliveryProblem", d.ready_for_pickup_at AS "readyForPickupAt"`;
 
@@ -280,9 +292,13 @@ const decodePrinted = Schema.decodeUnknownEffect(
       proofUploadedBy: Schema.NullOr(Schema.String),
       proofCustomerMaySee: Schema.NullOr(Schema.Boolean),
       readyForPickupBy: Schema.NullOr(Schema.String),
+      proofOnFileAt: Schema.NullOr(Schema.Date),
+      proofOnFileBy: Schema.NullOr(Schema.String),
       driverNote: Schema.String,
       customerNotified: Schema.Boolean,
       invoiceSentFirst: Schema.Boolean,
+      appointment: Schema.NullOr(DeliveryAppointment),
+      boardTags: Schema.Array(Schema.String),
       palletsBilled: Schema.NullOr(Schema.Number),
       destinationCountry: Schema.String,
       freightMethod: Schema.NullOr(FreightLineMethod),
@@ -361,9 +377,6 @@ const decodeAddressOwners = Schema.decodeUnknownEffect(
     }),
   ),
 );
-
-export const BLIND_NEEDS_ADDRESS =
-  "A blind BOL needs a delivery address with a name: it never shows the customer's own name or address";
 
 const OrderLineRow = Schema.Struct({
   id: Schema.Int,
@@ -650,7 +663,8 @@ export class DespatchService extends Context.Service<
                    (c.notify_before_shipping OR coalesce(da.notify_before_shipping, false))
                      AS "notifyBeforeShipping",
                    (c.invoice_before_shipping OR coalesce(da.invoice_before_shipping, false))
-                     AS "invoiceBeforeShipping"
+                     AS "invoiceBeforeShipping",
+                   ${sql.literal(BOARD_MARKS("sol.id", "coalesce(d.seq, 0)"))} AS marks
             FROM sales_order_lines sol
             JOIN sales_orders so ON so.order_no = sol.order_no
             JOIN customers c ON c.code = so.customer_code
@@ -688,7 +702,7 @@ export class DespatchService extends Context.Service<
 
       const summarySelect = sql.literal(`SELECT ${SUMMARY_COLUMNS} FROM ${SUMMARY_FROM}`);
 
-      const missingProof = sql`d.status = 'confirmed' AND pr.despatch_no IS NULL`;
+      const missingProof = sql.literal(PROOF_MISSING);
       const openProblem = sql.literal(`d.status = 'confirmed' AND ${OPEN_PROBLEM}`);
       const hasOrder = (orderNo: number) =>
         sql`EXISTS (SELECT 1 FROM despatch_lines dl
@@ -793,7 +807,9 @@ export class DespatchService extends Context.Service<
                  pr.size_bytes AS "proofSizeBytes", pu.name AS "proofUploadedBy",
                  CASE WHEN ${sql.literal(IS_DRIVERS_RECEIPT("pr"))} THEN NULL
                       ELSE pr.customer_may_see END AS "proofCustomerMaySee",
-                 rfp.name AS "readyForPickupBy", d.driver_note AS "driverNote",
+                 rfp.name AS "readyForPickupBy", d.proof_on_file_at AS "proofOnFileAt",
+                 pof.name AS "proofOnFileBy", d.driver_note AS "driverNote",
+                 d.appointment, d.board_tags AS "boardTags",
                  d.customer_notified AS "customerNotified",
                  d.invoice_sent_first AS "invoiceSentFirst",
                  CASE WHEN i.type = 'invoice' AND i.status <> 'void' AND EXISTS (
@@ -818,6 +834,7 @@ export class DespatchService extends Context.Service<
           LEFT JOIN delivery_addresses da ON da.id = d.delivery_address_id
           LEFT JOIN auth_user pu ON pu.id = pr.uploaded_by
           LEFT JOIN auth_user rfp ON rfp.id = d.ready_for_pickup_by
+          LEFT JOIN auth_user pof ON pof.id = d.proof_on_file_by
           ${sql.literal(DELIVERY_JOIN)}
           WHERE d.despatch_no = ${despatchNo}
         `.pipe(Effect.orDie);
@@ -881,7 +898,13 @@ export class DespatchService extends Context.Service<
             : null,
           proofEmailing,
           readyForPickupBy: proof.readyForPickupBy,
+          proofOnFile:
+            proof.proofOnFileAt === null
+              ? null
+              : { at: proof.proofOnFileAt, by: proof.proofOnFileBy },
           driverNote: proof.driverNote,
+          appointment: proof.appointment,
+          boardTags: proof.boardTags,
           customerNotified: proof.customerNotified,
           invoiceSentFirst: proof.invoiceSentFirst,
         };
@@ -1367,7 +1390,7 @@ export class DespatchService extends Context.Service<
               // province").
               let taxCode = customer.taxCode;
               let addressName = "";
-              let blind = input.blind ?? false;
+              let alwaysBlind = false;
               let shipTo: (CarrierDefaults & ShippingRules) | null = null;
               if (deliveryAddressId !== null) {
                 const [address] = yield* sql`
@@ -1389,20 +1412,13 @@ export class DespatchService extends Context.Service<
                 taxCode = address.taxCode;
                 addressName = address.name.trim();
                 shipTo = address;
-                blind = input.blind ?? (address.alwaysBlind && addressName !== "");
+                alwaysBlind = address.alwaysBlind;
               }
               // Told first, or invoiced first: whoever ships says it was done.
               const rules = shippingRulesFor(customer, shipTo);
               const stop = shippingStop(rules, input);
               if (stop !== null) {
                 return yield* new ValidationFailed({ message: stop });
-              }
-              // A blind note names only the consignee: without a named delivery address it
-              // would print the customer's own name and address.
-              if (blind && addressName === "") {
-                return yield* new ValidationFailed({
-                  message: BLIND_NEEDS_ADDRESS,
-                });
               }
               // Lines whose lot price (one sum for the line) an invoice not void has billed.
               // Read once the lines are locked, so two first despatches can't both bill it.
@@ -1475,6 +1491,17 @@ export class DespatchService extends Context.Service<
                 }
               }
 
+              // What the delivery board says of the deliveries on it: when, and whether blind.
+              const plan = yield* boardPlan(
+                sql,
+                customer.deliveryWindow,
+                input.lines.map((l) => ({
+                  salesOrderLineId: l.salesOrderLineId,
+                  seq: callOffFor.get(l.salesOrderLineId)?.seq ?? 0,
+                })),
+              );
+              const blind = yield* blindOf(input.blind, plan, alwaysBlind, addressName);
+
               const pct = yield* overUnderPct;
               for (const request of input.lines) {
                 const line = byId.get(request.salesOrderLineId);
@@ -1489,6 +1516,12 @@ export class DespatchService extends Context.Service<
                 // A line may ship over its order quantity by the over/under %, no further; an
                 // exact-quantity line not at all.
                 const linePct = line.exactQty ? 0 : pct;
+                const left = (cents(line.quantity) - cents(line.despatchedQty)) / 100;
+                if (!isWholeEnough(request.quantity, left)) {
+                  return yield* new ValidationFailed({
+                    message: partBoxText(`${line.orderNo}/${line.lineNo}`, request.quantity),
+                  });
+                }
                 const allowed = maxQuantityFor(line.quantity, line.despatchedQty, linePct);
                 if (cents(request.quantity) > cents(allowed)) {
                   return yield* new OverShipment({
@@ -1611,7 +1644,7 @@ export class DespatchService extends Context.Service<
               const createdBy = yield* actorId;
               const terms: DeliveryTerms = {
                 deliveryMethod: input.deliveryMethod ?? customer.deliveryMethod,
-                deliveryWindow: input.deliveryWindow ?? customer.deliveryWindow,
+                deliveryWindow: input.deliveryWindow ?? plan.deliveryWindow,
                 freightTerms: input.freightTerms ?? customer.freightTerms,
                 callAhead: input.callAhead ?? customer.callAhead,
                 callAheadNote: input.callAheadNote ?? customer.callAheadNote,
@@ -1627,7 +1660,8 @@ export class DespatchService extends Context.Service<
                                             call_ahead, call_ahead_note, pallet_count,
                                             pallet_groups, pro_number, freight_bill_to,
                                             freight_class, declared_value, driver_note,
-                                            customer_notified, invoice_sent_first)
+                                            customer_notified, invoice_sent_first,
+                                            appointment, board_tags)
                 VALUES (${despatchNo}, ${customer.code}, ${deliveryAddressId},
                         coalesce(${input.despatchDate ?? null}::date, current_date),
                         ${input.narrative ?? ""}, ${input.haulier ?? usual?.carrierName ?? ""},
@@ -1641,7 +1675,9 @@ export class DespatchService extends Context.Service<
                         ${input.freightClass?.trim() ?? usual?.freightClass ?? ""},
                         ${input.declaredValue ?? null},
                         ${input.driverNote?.trim() ?? rules.driverNote},
-                        ${input.customerNotified === true}, ${input.invoiceSentFirst === true})
+                        ${input.customerNotified === true}, ${input.invoiceSentFirst === true},
+                        ${appointmentJson(appointmentFor(plan, input.deliveryWindow))}::jsonb,
+                        ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(plan.tags)}::jsonb)))
                 RETURNING despatch_no AS "despatchNo", status, despatch_date::text AS "despatchDate"
               `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
               yield* bindCreditOverrides(sql, customer.code, "despatch", despatchNo);
@@ -2284,7 +2320,12 @@ export class DespatchService extends Context.Service<
               }),
           ...(fields.deliveryWindow === undefined
             ? {}
-            : { delivery_window: fields.deliveryWindow }),
+            : {
+                delivery_window: fields.deliveryWindow,
+                // Another window given here replaces the appointment the board had.
+                appointment: sql`CASE WHEN delivery_window = ${fields.deliveryWindow}
+                                      THEN appointment END`,
+              }),
           ...(fields.freightTerms === undefined ? {} : { freight_terms: fields.freightTerms }),
           ...(fields.callAhead === undefined ? {} : { call_ahead: fields.callAhead }),
           ...(fields.callAheadNote === undefined

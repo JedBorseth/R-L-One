@@ -6,8 +6,8 @@ import {
   FREIGHT_TERMS_LABELS,
 } from "@rl-one/domain";
 import { bolLabel, palletCount, shipTo } from "@/components/despatch/bol-copy";
+import { itemText } from "@/components/pdf/kit/item-text";
 import { PageFooter, PdfPage } from "@/components/pdf/kit/page";
-import { timesSigns } from "@/components/pdf/kit/text";
 import { COLORS, LEADING } from "@/components/pdf/kit/theme";
 import { companyAddressLines } from "@/lib/company-address";
 import { countryName, TO_FILL_IN } from "@/lib/customs";
@@ -108,9 +108,7 @@ export function CustomsPage({
         columns={[
           {
             header: "Goods",
-            cells: customs.lines.map((l) => [
-              piece(sc, timesSigns(l.description), { weight: 500 }),
-            ]),
+            cells: customs.lines.map((l) => [piece(sc, itemText(l.description), { weight: 500 })]),
           },
           {
             header: "HS code",

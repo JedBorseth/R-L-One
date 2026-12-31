@@ -316,6 +316,7 @@ function LaminationForm({
                 <div className="grid gap-1.5">
                   <Label htmlFor="inner-height">Height (in)</Label>
                   <Input
+                    reads="size"
                     id="inner-height"
                     inputMode="decimal"
                     value={height}
@@ -325,6 +326,7 @@ function LaminationForm({
                 <div className="grid gap-1.5">
                   <Label htmlFor="inner-length">Length (in)</Label>
                   <Input
+                    reads="size"
                     id="inner-length"
                     inputMode="decimal"
                     value={length}

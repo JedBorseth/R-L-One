@@ -149,12 +149,12 @@ test("adds a collection stop between drops and the driver collects it on the pho
     await pickup
       .getByRole("button", { name: `Collected from ${supplierName}, PO ${po.poNo}/1` })
       .click();
-    await expect(pickup).toContainText("Collected 10 EAC");
+    await expect(pickup).toContainText("Collected 10 pcs");
     await expect(run).toContainText("3 of 3 to go");
     await pickup
       .getByRole("button", { name: `Collected from ${supplierName}, PO ${po.poNo}/2` })
       .click();
-    await expect(pickup).toContainText("Collected 20 EAC");
+    await expect(pickup).toContainText("Collected 20 pcs");
     await expect(run).toContainText("2 of 3 to go");
     expect(
       await page.evaluate(

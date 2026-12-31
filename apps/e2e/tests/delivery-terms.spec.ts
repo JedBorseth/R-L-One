@@ -69,8 +69,13 @@ test("a customer's delivery terms go onto its shipment, which can go another way
   await expect(page.getByText("Carrier: ZZ Freightways")).toBeVisible();
   await page.getByRole("button", { name: "Change delivery" }).click();
   const change = page.getByRole("dialog", { name: /^Delivery for BOL/ });
-  await choose(page, change, "Delivery method", "Customer pickup");
+  // With no carrier named the BOL would print without one: it says so before saving.
+  const missing = change.getByRole("status", { name: "Missing from the BOL" });
+  await expect(missing).toBeHidden();
   await change.getByLabel("Carrier", { exact: true }).fill("");
+  await expect(missing).toContainText("No carrier is named");
+  await choose(page, change, "Delivery method", "Customer pickup");
+  await expect(missing).toBeHidden();
   await change.getByRole("button", { name: "Save" }).click();
   await expect(change).toBeHidden();
   await expect(page.getByText("Customer pickup")).toBeVisible();

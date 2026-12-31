@@ -45,7 +45,7 @@ import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/i
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
 import { useMayEmail } from "@/components/email/email-access";
 import { PickAllBox, PickBox, usePicked } from "@/components/email/picked";
-import { salesOrderCsvColumns } from "@/components/exports/list-columns";
+import { salesOrderCsvColumns, withRepNames } from "@/components/exports/list-columns";
 import { CrossBorderBadge } from "@/components/orders/cross-border";
 import { OrderBatchBar } from "@/components/orders/email-acknowledgement";
 import { OrderStageBadge, orderStageOptions } from "@/components/orders/order-stage";
@@ -728,7 +728,7 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
         <DataTableToolbar table={table} searchPlaceholder="Search orders, customers, POs…">
           <ExportCsvButton
             table={table}
-            columns={salesOrderCsvColumns}
+            columns={withRepNames(salesOrderCsvColumns, repNames)}
             filename="sales-orders"
             fetchAll={list.fetchAll}
           />

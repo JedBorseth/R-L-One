@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { DespatchLine } from "@rl-one/domain";
-import { deliveryWindowLabel, FREIGHT_TERMS_LABELS } from "@rl-one/domain";
+import { deliveryTimeText, FREIGHT_TERMS_LABELS } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -325,7 +325,10 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                                 <TripLink key="t" tripNo={d.tripNo} tripDate={d.tripDate} />
                               ),
                             ],
-                            ["Delivery window", deliveryWindowLabel(d.deliveryWindow)],
+                            ["Delivery window", deliveryTimeText(d) ?? "Any time"],
+                            ...(d.boardTags.length > 0
+                              ? [["Tags", d.boardTags.join(", ")] as const]
+                              : []),
                             ["Freight terms", FREIGHT_TERMS_LABELS[d.freightTerms]],
                             ...(d.deliveryMethod === "carrier"
                               ? ([
