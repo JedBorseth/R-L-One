@@ -99,7 +99,32 @@ test("a pickup is marked ready, signed for short, and warned about until it is d
   await expect(raise.getByLabel("Notes")).toHaveValue("Short: ZZ one bundle missing");
   await raise.getByRole("button", { name: "Close", exact: true }).first().click();
   await expect(raise).toBeHidden();
-  await problem.getByRole("button", { name: "Nothing more needed…" }).click();
+  // The invoice isn't issued yet, so it is lowered to what was counted at the door.
+  await page.goto(`/invoices/${invoiceNo}`);
+  await page.getByRole("button", { name: "Edit", exact: true }).click({ timeout: 30_000 });
+  const edit = page.getByRole("dialog", { name: `Edit invoice ${invoiceNo}` });
+  await edit.getByRole("button", { name: "Bill what arrived" }).click();
+  await expect(edit.getByLabel("Quantity, line 1")).toHaveValue("200");
+  await expect(edit.getByLabel("Why the quantity billed changed")).toHaveValue(
+    /ZZ one bundle missing/,
+  );
+  await edit.getByRole("button", { name: "Save invoice" }).click();
+  await expect(edit).toBeHidden();
+  await expect(warning).toBeHidden();
+  await page.goto(`/despatches/${despatchNo}`);
+  await expect(problem).toContainText("lowered", { timeout: 30_000 });
+
+  // Billed in full after all, it waits again, until someone says nothing more is needed.
+  const invoice = await rpc<{ lines: ReadonlyArray<{ id: number }> }>(request, "getInvoice", {
+    invoiceNo,
+  });
+  await rpc(request, "updatePendingInvoice", {
+    invoiceNo,
+    lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 250 }],
+    quantityReason: "ZZ the bundle turned up",
+  });
+  await page.reload();
+  await problem.getByRole("button", { name: "Nothing more needed…" }).click({ timeout: 30_000 });
   const close = page.getByRole("dialog", { name: `Nothing more needed for BOL ${despatchNo}?` });
   await close.getByLabel("Why no return or credit is needed").fill("ZZ bundle sent since");
   await close.getByRole("button", { name: "Close the problem" }).click();

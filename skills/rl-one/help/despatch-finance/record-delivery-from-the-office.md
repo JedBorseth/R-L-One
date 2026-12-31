@@ -19,7 +19,7 @@ confirmed BOL that isn't on a trip, until a delivery is recorded.
 1. Click **Record delivery**.
 2. Pick what happened: **All good**, **Short**, **Damaged**, **Refused** or **Not delivered**.
 3. **Delivered** (or **Picked up**): when. It starts at now.
-4. **Received by**: who took the load.
+4. **Received by**: who took the load. For a refused load it is **Refused by**, and optional.
 5. **What was wrong**: a short note, needed for anything but all good.
 6. When it was **Short**, **How many arrived?** asks for each line. Leave a line blank if all of it
    came or nobody counted.
@@ -46,7 +46,8 @@ confirmed BOL that isn't on a trip, until a delivery is recorded.
   [change how it goes](change-delivery-or-freight.md).
 - Recorded it wrong? **Correct delivery record** ([Change a delivery record](change-a-delivery-record.md)).
 - With neither a signature nor a file, the delivery is recorded and the proof of delivery still
-  shows Missing: upload it when it comes.
+  shows Missing: upload it when it comes, or click **Signed copy on file** if it stays on paper. The
+  record says "Delivered", not "Signed", as nobody signed on screen.
 
 ## Coming from the old system
 

@@ -21,7 +21,9 @@ Manager, Admin).
 2. Click **Credit the return**.
 3. Choose:
    - **Raise a credit note from the return**: credits what came back at the invoiced price,
-     against the BOL's invoice. Edit **Reason on the credit note** if you like.
+     against the BOL's invoice. **Charges on the invoice** lists the invoice's charges, such as
+     its pallets: enter how many to credit. When the whole load came back they are filled in; when
+     only some did, they start empty. Edit **Reason on the credit note** if you like.
    - **Link an existing credit note**: type the **Credit note number** of one raised by hand.
 4. Click **Raise credit note** or **Link credit note**.
 
@@ -42,8 +44,12 @@ time" with the return's number.
 
 ## Good to know
 
-- Raising one needs the BOL's invoice to be issued. If the BOL has no invoice, link a credit
-  note raised by hand.
+- Raising one needs the BOL's invoice to be issued. While it is **To issue**, take what came back off
+  it with **Edit** ([Bill only what arrived](correct-a-pending-invoice.md#bill-only-what-arrived)) and
+  mark the return **No credit needed…**. If the BOL has no invoice, link a credit note raised by hand.
+- When a refused load's goods are credited but its pallets or other charges are not, the BOL says its
+  invoice still bills some of it, and stays on
+  [Deliveries with a problem](deliveries-with-a-problem.md).
 - A credit note that answered "Back in stock" can't be linked to a return, so goods are
   never restocked twice.
 

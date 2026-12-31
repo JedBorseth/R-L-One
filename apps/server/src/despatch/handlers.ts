@@ -246,6 +246,7 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
       setReadyForPickup: ({ despatchNo, ready }) =>
         visible(followUps.setReady(despatchNo, ready).pipe(Effect.andThen(found(despatchNo)))),
       uploadProofOfDelivery: (input) => proofs.upload(input),
+      setProofOnFile: ({ despatchNos, onFile }) => proofs.setOnFile(despatchNos, onFile),
       setProofForCustomer: ({ despatchNo, customerMaySee }) =>
         proofs.setForCustomer(despatchNo, customerMaySee),
       /** The despatch with the record of the email just sent or tried (docs/email.md). */

@@ -43,7 +43,9 @@ that order alone with its lines ticked, so go straight to step 2.
    for, all optional: **PRO number**, **Freight class**, **Declared value ($)** and **Bill freight
    to** (a third party's name, address and account). The freight class and who is billed start with
    what the [address](../sales/delivery-addresses.md) or the [customer](../sales/edit-a-customer.md)
-   usually has. No PRO number yet? Add it later with
+   usually has. If it goes by carrier and none is named, or the freight is Third party and
+   **Bill freight to** is empty, a note above the buttons says so: the BOL would print without them.
+   You can still ship. No PRO number yet? Add it later with
    [Change delivery](change-delivery-or-freight.md).
 8. Optional: **Gross weight (lb)**, **Net weight (lb)**, **Volume (ft³)**, **Pallets**, and a
    **Pallet breakdown** ("2 pallets of 500"); the groups must hold everything shipped, and each

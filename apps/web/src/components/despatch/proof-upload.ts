@@ -56,10 +56,14 @@ async function shrinkPhoto(file: File): Promise<{ blob: Blob; type: ProofContent
 
 const jpegName = (name: string) => `${name.replace(/\.[^.]+$/, "")}.jpg`;
 
-/** Uploads `file` for BOL `despatchNo`; what went wrong, or null once it is saved. */
-export function useProofUpload(despatchNo: number) {
+/** Uploads a file for a BOL; what went wrong, or null once it is saved. */
+export function useProofUpload() {
   const upload = useAtomSet(uploadProofOfDeliveryAtom, { mode: "promiseExit" });
-  return async (file: File, customerMaySee: boolean): Promise<string | null> => {
+  return async (
+    despatchNo: number,
+    file: File,
+    customerMaySee: boolean,
+  ): Promise<string | null> => {
     if (!isAccepted(file.type)) return "Choose a PDF or a photo (JPEG, PNG or WebP).";
     const { blob, type } = await shrinkPhoto(file);
     if (blob.size > PROOF_MAX_BYTES)

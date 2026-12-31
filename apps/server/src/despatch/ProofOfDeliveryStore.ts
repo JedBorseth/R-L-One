@@ -32,6 +32,17 @@ const decodeStatus = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ status: Schema.String })),
 );
 
+const decodeOnFile = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      despatchNo: Schema.Int,
+      status: Schema.String,
+      onFile: Schema.Boolean,
+      uploaded: Schema.Boolean,
+    }),
+  ),
+);
+
 const PROOF_COLUMNS = `
   p.file_name AS "fileName", p.content_type AS "contentType", p.size_bytes AS "sizeBytes",
   u.name AS "uploadedBy", p.uploaded_at AS "uploadedAt",
@@ -49,6 +60,15 @@ export class ProofOfDeliveryStore extends Context.Service<
     readonly upload: (
       input: UploadProofOfDeliveryPayload,
     ) => Effect.Effect<ProofOfDelivery, NotFound | InvalidState | ValidationFailed, CurrentUser>;
+    /** Their signed copies are kept on paper, or are not after all; the BOLs this changed. */
+    readonly setOnFile: (
+      despatchNos: ReadonlyArray<number>,
+      onFile: boolean,
+    ) => Effect.Effect<
+      { readonly changed: ReadonlyArray<number> },
+      NotFound | InvalidState,
+      CurrentUser
+    >;
     /** Shows an uploaded proof on the customer's order-status page, or takes it off. */
     readonly setForCustomer: (
       despatchNo: number,
@@ -129,6 +149,48 @@ export class ProofOfDeliveryStore extends Context.Service<
         return proof!;
       });
 
+      const setOnFile = Effect.fn("ProofOfDeliveryStore.setOnFile")(
+        function* (despatchNos: ReadonlyArray<number>, onFile: boolean) {
+          const by = yield* actorId;
+          const asked = [...new Set(despatchNos)];
+          const rows = yield* sql`
+            SELECT d.despatch_no AS "despatchNo", d.status,
+                   d.proof_on_file_at IS NOT NULL AS "onFile",
+                   EXISTS (SELECT 1 FROM despatch_proofs p WHERE p.despatch_no = d.despatch_no)
+                     AS uploaded
+            FROM despatch_notes d WHERE ${sql.in("d.despatch_no", asked)}
+            ORDER BY d.despatch_no FOR UPDATE
+          `.pipe(Effect.flatMap(decodeOnFile));
+          const found = new Set(rows.map((r) => r.despatchNo));
+          const unknown = asked.find((no) => !found.has(no));
+          if (unknown !== undefined) {
+            return yield* new NotFound({ entity: "Despatch", key: String(unknown) });
+          }
+          const cancelled = rows.find((r) => r.status !== "confirmed");
+          if (onFile && cancelled !== undefined) {
+            return yield* new InvalidState({
+              entity: "Despatch",
+              key: String(cancelled.despatchNo),
+              message: `BOL ${cancelled.despatchNo} is cancelled: nothing was delivered on it`,
+            });
+          }
+          const changed = rows
+            .filter((r) => r.onFile !== onFile && !(onFile && r.uploaded))
+            .map((r) => r.despatchNo);
+          if (changed.length > 0) {
+            yield* sql`
+              UPDATE despatch_notes
+              SET proof_on_file_at = CASE WHEN ${onFile} THEN now() END,
+                  proof_on_file_by = CASE WHEN ${onFile} THEN ${by} END
+              WHERE ${sql.in("despatch_no", changed)}
+            `;
+          }
+          return { changed };
+        },
+        sql.withTransaction,
+        Effect.catchTags({ SqlError: Effect.die, SchemaError: Effect.die }),
+      );
+
       const setForCustomer = Effect.fn("ProofOfDeliveryStore.setForCustomer")(function* (
         despatchNo: number,
         customerMaySee: boolean,
@@ -200,7 +262,7 @@ export class ProofOfDeliveryStore extends Context.Service<
         return { ...receipt, data };
       });
 
-      return ProofOfDeliveryStore.of({ upload, setForCustomer, get, pastReceipt });
+      return ProofOfDeliveryStore.of({ upload, setOnFile, setForCustomer, get, pastReceipt });
     }),
   );
 }

@@ -2025,6 +2025,7 @@
         "correctDespatch",
         "setDespatchDelivery",
         "uploadProofOfDelivery",
+        "setProofOnFile",
         "setProofForCustomer",
         "getProofOfDelivery",
         "listDeliveryAddresses"

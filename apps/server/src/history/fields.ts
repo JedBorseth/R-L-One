@@ -362,6 +362,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       freight_terms call_ahead call_ahead_note pallet_count pallet_groups freight_method
       freight_description freight_invoice_line_id pro_number freight_class declared_value
       ready_for_pickup_at ready_for_pickup_by customer_notified invoice_sent_first
+      proof_on_file_at proof_on_file_by
       board_tags off_trip_no off_trip_date
     `),
     price: fields("freight_amount"),

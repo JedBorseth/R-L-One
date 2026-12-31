@@ -590,7 +590,7 @@ Code: `apps/server/src/transport/DeliveryRecords.ts`,
 A BOL that goes by carrier, or that the customer picks up, is on no trip, so no driver records it.
 **Record delivery** under Proof of delivery on the BOL does (`recordDeliveryWithoutTrip`,
 `despatch.edit`), with the same outcomes: all good, short, damaged, refused or not delivered. It
-takes when it happened, who received it, a note (needed for anything but all good), the counts
+takes when it happened, who received it (optional for a load that was refused, as nobody did), a note (needed for anything but all good), the counts
 below, and a scan or photo of the signed BOL if there is one.
 
 - **A pickup is signed on screen.** The customer signs with a mouse, finger or pen; the receipt
@@ -622,10 +622,14 @@ stays open until someone deals with it. One definition (`DELIVERY_PROBLEM` in
 our own truck is not one: it waits on the delivery board for another trip.
 
 - **Dealt with** by a customer return on the BOL that is credited or marked as needing no credit
-  (below), by a credit note on its invoice raised after the delivery, or by **Nothing more needed** on the BOL with a reason (`resolveDeliveryProblem`,
+  (below), by a credit note on its invoice raised after the delivery, by lowering what its pending
+  invoice bills (`updatePendingInvoice`, with why), or by **Nothing more needed** on the BOL with a reason (`resolveDeliveryProblem`,
   `delivery_problem_resolutions`), which can be opened again. Voiding the credit note or
   cancelling the return opens it again too, and so does correcting the outcome or the quantities
   after someone closed it.
+- **A refused or undelivered load stays open while its invoice still bills any of it**, the pallets
+  usually: crediting the goods alone doesn't close it (`stillBilled`). A return marked as needing no
+  credit, or Nothing more needed, does.
 - **A complaint** can be raised from the BOL's note about it, with what went wrong as its notes. It
   records what the customer said and doesn't close the problem.
 - **The queue.** "Deliveries with a problem" under Waiting on you counts the open ones for staff
@@ -635,6 +639,17 @@ our own truck is not one: it waits on the delivery board for another trip.
   them, everyone with the Sales or Order desk role is told ([notifications.md](notifications.md)).
 - **The invoice warns.** While it is open, the invoice's page and panel and the Issue and Post
   dialogs say what went wrong. Nothing is blocked: accounts decide.
+
+### Signed copies still missing
+
+`PROOF_STATUS` (`apps/server/src/despatch/proofStatus.ts`) says where each BOL's proof of delivery
+stands: uploaded, on file on paper, missing, or not needed because the BOL is cancelled or the load
+was refused or came back. The queue, the BOLs list's filter and its column all read it.
+
+**Signed copy on file** (`setProofOnFile`) marks one BOL, or many ticked in the list, as kept on paper,
+with who and when. It is not a file: an invoice that needs the signed BOL still waits for one. **Upload
+signed BOLs…** takes many scans at once and matches each to the BOL number in its name
+(`apps/web/src/components/despatch/proof-files.ts`); a BOL that has a proof is never overwritten there.
 
 ### Returns to credit
 

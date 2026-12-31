@@ -13,6 +13,7 @@ import {
   mapsStopUrl,
   RECEIPT_NOTE_MAX,
   RECEIVER_NAME_MAX,
+  receiverNeeded,
   SignedOutcome,
   type StopDelivery,
   TRIP_PICKUP_KIND_LABELS,
@@ -51,6 +52,7 @@ import {
 import {
   ChangeDeliveryDialog,
   NotDeliveredDialog,
+  receiverLabel,
 } from "@/components/delivery/delivery-record-dialogs";
 import { OrderInstructionsText } from "@/components/delivery/order-instructions";
 import { lastKnown, useCatchUp } from "@/components/floor/live";
@@ -161,6 +163,14 @@ const outcomeHeading = (outcome: DeliveryOutcome) =>
   outcome === "refused" || outcome === "not_delivered"
     ? DELIVERY_OUTCOME_LABELS[outcome]
     : "Delivered";
+
+/** What a delivery still on the phone says: nobody has to be named for a load they refused. */
+const waitingText = (d: Pick<QueuedDelivery, "outcome" | "receiverName" | "note">) =>
+  d.outcome === "not_delivered"
+    ? `Not delivered: ${d.note}`
+    : d.outcome === "refused"
+      ? ["Refused", d.receiverName && `by ${d.receiverName}`].filter(Boolean).join(" ")
+      : `Signed by ${d.receiverName}`;
 
 /**
  * The driver's phone (docs/transport.md, "Driver mode"): today's stops in order, with
@@ -879,7 +889,7 @@ function StopOutcome({
       )}
       {waiting || !delivery ? (
         <>
-          {failed ? `Not delivered: ${waiting?.note}` : `Signed by ${waiting?.receiverName}`} ·{" "}
+          {waiting && waitingText(waiting)} ·{" "}
           {waiting?.refused ? "not taken by the office" : "waiting to send"}
         </>
       ) : failed ? (
@@ -888,8 +898,10 @@ function StopOutcome({
         </>
       ) : (
         <>
-          {outcomeHeading(delivery.outcome)} · signed by {delivery.receiverName} at{" "}
-          {time(delivery.capturedAt)}
+          {outcomeHeading(delivery.outcome)}
+          {delivery.receiverName &&
+            ` · ${delivery.outcome === "refused" ? "by" : "signed by"} ${delivery.receiverName}`}{" "}
+          at {time(delivery.capturedAt)}
           {(delivery.outcome === "short" || delivery.outcome === "damaged") && (
             <Badge variant="destructive">{DELIVERY_OUTCOME_LABELS[delivery.outcome]}</Badge>
           )}
@@ -1367,7 +1379,8 @@ function DeliveryForm({
   const confirm = async () => {
     setError(null);
     const name = receiver.trim();
-    if (name === "") return setError("Enter the name of the person receiving the load.");
+    if (receiverNeeded(outcome) && name === "")
+      return setError("Enter the name of the person receiving the load.");
     if (exception && note.trim() === "")
       return setError(
         `Add a short note about what was ${DELIVERY_OUTCOME_LABELS[outcome].toLowerCase()}.`,
@@ -1385,7 +1398,7 @@ function DeliveryForm({
           `${stop.customerName}${stop.deliverTo.name !== stop.customerName ? ` · ${stop.deliverTo.name}` : ""}`,
           [...stop.deliverTo.lines, ...formatPlace(stop.deliverTo)].join(", "),
           stop.customerPos.length > 0 ? `PO ${stop.customerPos.join(", ")}` : "",
-          `Received by: ${name}`,
+          name ? `${receiverLabel(outcome)}: ${name}` : "",
           `Outcome: ${DELIVERY_OUTCOME_LABELS[outcome]}${note.trim() ? ` · ${note.trim()}` : ""}`,
           ...countLines(counts, lines, palletSizes),
           `Signed: ${dateTime(capturedAt)}`,
@@ -1401,8 +1414,8 @@ function DeliveryForm({
         title: `Proof of delivery · BOL ${stop.despatchNo}`,
         lines: [
           stop.customerPos.length > 0 ? `PO ${stop.customerPos.join(", ")}` : "",
-          `Delivered: ${dateTime(capturedAt)}`,
-          `Received by: ${name}`,
+          `${outcome === "refused" ? "Refused" : "Delivered"}: ${dateTime(capturedAt)}`,
+          name ? `${receiverLabel(outcome)}: ${name}` : "",
         ].filter((line) => line.trim() !== ""),
         signature,
         photo: null,
@@ -1458,13 +1471,16 @@ function DeliveryForm({
       </div>
       <div className="bg-card shadow-card grid gap-4 rounded-xl p-4">
         <div className="grid gap-2">
-          <Label htmlFor="receiver">Received by</Label>
+          <Label htmlFor="receiver">
+            {receiverLabel(outcome)}
+            {!receiverNeeded(outcome) && " (optional)"}
+          </Label>
           <Input
             id="receiver"
             className="h-12 text-base"
             autoComplete="off"
             autoCapitalize="words"
-            placeholder="Receiver's name"
+            placeholder={outcome === "refused" ? "Name, if they gave one" : "Receiver's name"}
             maxLength={RECEIVER_NAME_MAX}
             value={receiver}
             onChange={(e) => setReceiver(e.currentTarget.value)}

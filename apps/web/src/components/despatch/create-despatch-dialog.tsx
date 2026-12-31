@@ -40,6 +40,7 @@ import {
   NO_CARRIER_DETAILS,
   typedCarrierDetails,
 } from "@/components/delivery/carrier-details";
+import { type CarrierFacts, CarrierGapsWarning } from "@/components/delivery/carrier-gaps";
 import {
   type DeliveryTermsDraft,
   DeliveryTermsDraftSchema,
@@ -504,6 +505,19 @@ export function CreateDespatchBody({
   /** As changed on this shipment, else the customer's usual way. */
   const goesByCarrier = (delivery: DeliveryTermsDraft | null) =>
     (delivery ?? customer)?.deliveryMethod === "carrier";
+
+  /** How it would go if saved now; null until the customer's usual terms are known. */
+  const carrierFactsOf = (value: FormValues): CarrierFacts | null => {
+    const terms = value.delivery ?? customer;
+    return terms === null
+      ? null
+      : {
+          deliveryMethod: terms.deliveryMethod,
+          freightTerms: terms.freightTerms,
+          haulier: value.haulier ?? (goesByCarrier(value.delivery) ? usual.carrierName : ""),
+          freightBillTo: value.carrier.freightBillTo ?? usual.freightBillTo,
+        };
+  };
 
   /** The despatch as entered, for `createDespatch` or `createDraftDespatch`. */
   const payloadOf = (value: FormValues, customerCode: ReadyRow["line"]["customerCode"]) => {
@@ -1382,6 +1396,15 @@ export function CreateDespatchBody({
           }}
         </form.Subscribe>
       </div>
+
+      {/* Outside the scrolling part too, so it is read before either button is pressed. */}
+      <form.Subscribe selector={(s) => s.values}>
+        {(values) => (
+          <div className="px-6 pb-4 empty:hidden">
+            <CarrierGapsWarning facts={carrierFactsOf(values)} />
+          </div>
+        )}
+      </form.Subscribe>
 
       {/* Outside the scrolling part, so it is in view from the button that caused it. */}
       {serverError && (
