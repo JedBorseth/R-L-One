@@ -1,4 +1,5 @@
 import { INTAKE_REPEAT_LABELS, type QuoteIntake } from "@rl-one/domain";
+import { parseInches } from "@rl-one/domain/quoting";
 import { useId } from "react";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -14,6 +15,13 @@ import {
 export type IntakeDraft = { readonly [K in keyof Required<QuoteIntake>]: string };
 
 const NUMBERS = ["length", "width", "depth", "firstQuantity", "futureQuantity"] as const;
+const NUMBER_LABELS: Readonly<Record<(typeof NUMBERS)[number], string>> = {
+  length: "Length",
+  width: "Width",
+  depth: "Depth",
+  firstQuantity: "First quantity",
+  futureQuantity: "Later quantity",
+};
 
 export const intakeDraftOf = (intake: QuoteIntake): IntakeDraft => {
   const text = (v: string | number | undefined) => (v === undefined ? "" : String(v));
@@ -46,16 +54,17 @@ export const intakeOf = (
       out[key] = typed;
       continue;
     }
-    const n = Number(typed.replaceAll(",", ""));
+    const label = NUMBER_LABELS[key as (typeof NUMBERS)[number]];
     const isSize = key === "length" || key === "width" || key === "depth";
+    const n = isSize ? parseInches(typed.replace(/^\./, "0.")) : Number(typed.replaceAll(",", ""));
     if (!(n > 0) || (isSize && n > 1000)) {
       return {
         error: isSize
-          ? "Type each size in inches, like 12.5, or leave it blank."
-          : "Type each quantity as a number, or leave it blank.",
+          ? `${label}: type inches, like 5.125 or 5 1/8, or leave it blank.`
+          : `${label}: type a number, like 1,000, or leave it blank.`,
       };
     }
-    if (!isSize && !Number.isInteger(n)) return { error: "Quantities are whole numbers." };
+    if (!isSize && !Number.isInteger(n)) return { error: `${label}: type a whole number.` };
     out[key] = n;
   }
   return { intake: out as QuoteIntake };
@@ -77,7 +86,8 @@ export function IntakeFields({
       <FieldLabel htmlFor={`${id}-${key}`}>{label}</FieldLabel>
       <Input
         id={`${id}-${key}`}
-        inputMode={(NUMBERS as ReadonlyArray<string>).includes(key) ? "decimal" : undefined}
+        // A size may be a fraction ("5 1/8"), which a number pad has no keys for.
+        inputMode={key === "firstQuantity" || key === "futureQuantity" ? "numeric" : undefined}
         autoComplete="off"
         value={value[key]}
         maxLength={maxLength}
