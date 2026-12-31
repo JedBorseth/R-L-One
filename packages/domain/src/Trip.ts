@@ -99,6 +99,15 @@ export const TripStop = Schema.Struct({
    * On that trip itself it is null, and `delivery` says it was not delivered.
    */
   cameBack: Schema.NullOr(StopDelivery),
+  /**
+   * On the trip it came back from: where the BOL has gone since, so it can't be delivered here
+   * after all. The trip it is on now, or null for one that went out without a trip of ours, and
+   * whether it has been delivered. Null while it has gone nowhere else. Missing on a day a phone
+   * kept from an older version.
+   */
+  wentAgain: Schema.optionalKey(
+    Schema.NullOr(Schema.Struct({ tripNo: Schema.NullOr(Schema.Int), delivered: Schema.Boolean })),
+  ),
   /** The ship-to's delivery restrictions (the delivery address's, else the account's). */
   restrictions: Schema.Array(DeliveryRestriction),
   /** A planned trip one of its order lines was planned onto; null when none was. */

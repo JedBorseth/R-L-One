@@ -1,4 +1,4 @@
-import { LB_PER_KG } from "@rl-one/domain";
+import { type DespatchableLine, LB_PER_KG } from "@rl-one/domain";
 
 type PalletTypes = ReadonlyArray<{
   readonly code: string;
@@ -77,4 +77,28 @@ export const grossWeightEstimate = (
         ? pallets * (emptyPalletLb(types, lines[0]!.palletTypeCode) ?? 0)
         : 0;
   return lines.length === 0 ? null : Math.max(Math.round(goods + empties), 1);
+};
+
+/**
+ * Why a BOL's gross weight has no estimate, naming the boards and items to put right; null when
+ * every line's item has a weight.
+ */
+export const noWeightReason = (
+  lines: ReadonlyArray<Pick<DespatchableLine, "partNo" | "noWeight" | "board">>,
+): string | null => {
+  const items = (why: DespatchableLine["noWeight"]) => [
+    ...new Set(lines.filter((l) => l.noWeight === why).map((l) => l.partNo)),
+  ];
+  const boards = [
+    ...new Set(
+      lines.filter((l) => l.noWeight === "board_weight").map((l) => l.board ?? `of ${l.partNo}`),
+    ),
+  ];
+  const reasons = [
+    boards.length > 0 && `Board ${boards.join(", ")} has no weight on file (Setup > Board grades).`,
+    items("no_board").length > 0 && `${items("no_board").join(", ")}: no board on the item.`,
+    items("no_size").length > 0 && `${items("no_size").join(", ")}: no blank size on the item.`,
+    items("laminated").length > 0 && `${items("laminated").join(", ")}: laminated.`,
+  ].filter(Boolean);
+  return reasons.length === 0 ? null : `No estimate. ${reasons.join(" ")}`;
 };
