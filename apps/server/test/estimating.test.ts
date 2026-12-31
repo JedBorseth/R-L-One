@@ -186,8 +186,9 @@ layer(testLayer(EstimatingHandlers))("estimating RPCs", (it) => {
   it.effect("creates and updates machines", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
-      const master = code6();
-      const code = code6();
+      // Other files' machines have random codes too, but `zz` never draws a 0 or a 1.
+      const master = `${zz().slice(0, 5)}0`;
+      const code = `${zz().slice(0, 5)}1`;
       yield* rpc.createMachine({ code: master, description: "Master", isPlanningResource: true });
       const machine = yield* rpc.createMachine({
         code,

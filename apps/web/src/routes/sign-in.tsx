@@ -51,7 +51,8 @@ function SignInPage() {
     const { error } = await authClient.signIn.social({
       provider: "microsoft",
       callbackURL,
-      errorCallbackURL: "/sign-in",
+      // Trying again after a refusal still goes where they were going.
+      errorCallbackURL: `/sign-in?redirect=${encodeURIComponent(callbackURL)}`,
     });
     if (error) {
       setError(error.message ?? "Couldn't start Microsoft sign-in.");

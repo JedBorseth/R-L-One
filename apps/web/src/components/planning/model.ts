@@ -63,6 +63,8 @@ export interface PlanItem {
   readonly rush?: boolean | undefined;
   /** The job makes goods again: a return's or a complaint's. */
   readonly redo?: boolean | undefined;
+  /** The order line the job is for has shipped in full. */
+  readonly orderShipped?: boolean | undefined;
   /** Blanks per hour the step is planned at; 0 when none is set. */
   readonly runSpeed?: number | undefined;
   /** The job's board sheet; null when the spec does not say. */
@@ -167,6 +169,7 @@ export const fromScheduled = (op: ScheduledOperation): PlanItem => ({
   cadReady: op.cadReady,
   rush: op.rush,
   redo: op.redo,
+  orderShipped: op.orderShipped,
   runSpeed: op.runSpeed,
   step: op.step,
   sheet: sheetOf(op),
@@ -207,6 +210,7 @@ export const fromUnplanned = (op: UnplannedOperation): PlanItem => ({
   cadReady: op.cadReady,
   rush: op.rush,
   redo: op.redo,
+  orderShipped: op.orderShipped,
   runSpeed: op.runSpeed,
   step: op.step,
   sheet: sheetOf(op),

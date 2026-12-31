@@ -51,6 +51,10 @@ export interface HelpPage {
   readonly summary: string;
   readonly screens: ReadonlyArray<string>;
   readonly roles: ReadonlyArray<string>;
+  /** Everyday words staff type for the task that its title doesn't say (Help's search reads them). */
+  readonly words: ReadonlyArray<string>;
+  /** Its section headings, without those most pages have. */
+  readonly headings: ReadonlyArray<string>;
   readonly body: string;
 }
 
@@ -58,6 +62,15 @@ export interface Problem {
   readonly path: string;
   readonly message: string;
 }
+
+/** Sections nearly every page has: they say nothing of what a page is about. */
+const COMMON_HEADINGS = new Set([
+  "Where",
+  "Steps",
+  "Good to know",
+  "Related",
+  "Coming from the old system",
+]);
 
 const unquote = (value: string) => value.trim().replace(/^(["'])(.*)\1$/, "$2");
 
@@ -124,6 +137,10 @@ export const readHelpPages = (helpDir = HELP_DIR): ReadonlyArray<HelpPage> =>
         summary: asString(fields.summary),
         screens: asList(fields.screens),
         roles: asList(fields.roles),
+        words: asList(fields.words),
+        headings: [...body.matchAll(/^#{2,3} (.+)$/gm)]
+          .map(([, heading = ""]) => heading.trim())
+          .filter((heading) => !COMMON_HEADINGS.has(heading)),
         body,
       };
     });

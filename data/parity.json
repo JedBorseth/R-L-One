@@ -2053,6 +2053,7 @@
         "Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14)."
       ],
       "e2e": [
+        "apps/e2e/tests/shipped-from-stock.spec.ts",
         "apps/e2e/tests/next-steps.spec.ts",
         "apps/e2e/tests/despatch.spec.ts",
         "apps/e2e/tests/despatch-note.spec.ts",

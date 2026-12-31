@@ -48,6 +48,7 @@ import { CheckboxFilter, DateFilter, FilterBar } from "@/components/filters";
 import { JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
+import { ShippedBadge } from "@/components/production/status";
 import {
   BoardDecisionStatusBadge,
   decisionText,
@@ -439,7 +440,8 @@ const withoutBoardColumns: ReadonlyArray<Column<JobWithoutBoard>> = [
     header: "Job",
     cell: (j) => (
       <span className="font-medium">
-        <JobLink woNo={j.worksOrderNo}>{j.worksOrderNo}</JobLink>
+        <JobLink woNo={j.worksOrderNo}>{j.worksOrderNo}</JobLink>{" "}
+        {j.orderShipped && <ShippedBadge />}
       </span>
     ),
     sort: (j) => j.worksOrderNo,
@@ -633,10 +635,13 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
                   setDrafts(
                     (m) =>
                       new Map(
-                        orderable.map((p) => [
-                          keyOf(p),
-                          { ...(m.get(keyOf(p)) ?? draftOf(p)), ticked: true },
-                        ]),
+                        // Nobody needs the board of an order that has gone.
+                        orderable
+                          .filter((p) => !p.orderShipped)
+                          .map((p) => [
+                            keyOf(p),
+                            { ...(m.get(keyOf(p)) ?? draftOf(p)), ticked: true },
+                          ]),
                       ),
                   )
                 }
@@ -897,6 +902,7 @@ function ProposalTable({
                 {badge}
               </span>
             )}
+            {p.orderShipped && <ShippedBadge />}
             {covered(p) > 0 && (
               <span
                 data-whole=""

@@ -3,6 +3,7 @@ title: Issue and post invoices
 summary: Mark checked invoices as issued, record when they were sent to the customer, then mark them posted once keyed into QuickBooks, with the export file.
 screens: ["/invoices"]
 roles: [accounts, manager, admin]
+words: [invoice, issue an invoice, invoice an order]
 ---
 
 # Issue and post invoices

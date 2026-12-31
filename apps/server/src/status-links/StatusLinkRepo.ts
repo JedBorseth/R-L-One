@@ -34,6 +34,7 @@ import { actorId } from "../shared/Actor.ts";
 import { AT_CUSTOMER_LOCATION } from "../shared/customerLocations.ts";
 import { FREE_STOCK_LEFT } from "../shared/freeStock.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
+import { LINE_STAGE_JOINS } from "../summaries/lineStageSql.ts";
 import { IS_DRIVERS_RECEIPT } from "../transport/DeliveryRecords.ts";
 import { describeLine, latest, plannedReadyOn } from "./progress.ts";
 import { hashToken, isTokenShaped, newToken, TOKEN_HINT_LENGTH } from "./token.ts";
@@ -103,6 +104,8 @@ const LineRow = Schema.Struct({
   dueOn: IsoDate,
   jobStatus: Schema.NullOr(Schema.String),
   boughtIn: Schema.Boolean,
+  started: Schema.Boolean,
+  waitingForMaterials: Schema.Boolean,
   lastOp: Schema.NullOr(
     Schema.Struct({
       machineCode: Schema.String,
@@ -173,6 +176,8 @@ const linesJson = jsonRows(
           l.quantity::float8 AS quantity, l.despatched_qty::float8 AS "despatchedQty",
           l.status, l.due_on::text AS "dueOn", wo.status AS "jobStatus",
           ${BOUGHT_IN} AS "boughtIn",
+          coalesce(work.started, false) AS started,
+          coalesce(work.missing, false) AS "waitingForMaterials",
           (SELECT json_build_object(
                     'machineCode', o.machine_code, 'plannedOn', o.planned_on::text,
                     'machineHours', (o.setup_minutes / 60.0
@@ -219,6 +224,7 @@ const linesJson = jsonRows(
    JOIN parts p ON p.id = l.part_id
    LEFT JOIN spec_versions v ON v.id = p.spec_version_id
    LEFT JOIN works_orders wo ON wo.sales_order_line_id = l.id
+   ${LINE_STAGE_JOINS}
    WHERE l.order_no = so.order_no AND l.status <> 'cancelled'`,
   `x."lineNo"`,
 );
@@ -514,7 +520,10 @@ export class StatusLinkRepo extends Context.Service<
                     ? plannedReadyOn(view, { ...op, plannedOn: op.plannedOn }, bufferDays)
                     : null;
                 const readyOn = latest(runOn, l.dueBackOn);
-                const { progress, eta, callOffs } = describeLine({ ...l, readyOn }, today);
+                const { progress, eta, callOffs } = describeLine(
+                  { ...l, readyOn, planned: op?.plannedOn != null },
+                  today,
+                );
                 return new OrderStatusLine({
                   lineNo: l.lineNo,
                   description: l.description,

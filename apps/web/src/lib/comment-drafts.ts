@@ -21,5 +21,8 @@ export const keepCommentDraft = (key: string, draft: CommentDraft): void => {
   else drafts.set(key, draft);
 };
 
+/** Whether any comment is half written. */
+export const hasCommentDrafts = (): boolean => drafts.size > 0;
+
 /** Forgets them all, when somebody signs out. */
 export const clearCommentDrafts = (): void => drafts.clear();

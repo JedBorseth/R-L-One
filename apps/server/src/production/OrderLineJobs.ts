@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { BOARD_JOBS_FROM, BOARD_LAST_DUE_ON, boardState } from "../queues/boardSql.ts";
 import { JobSheetRepo } from "./JobSheetRepo.ts";
-import { MADE_QTY } from "./rows.ts";
+import { MADE_QTY, ORDER_SHIPPED } from "./rows.ts";
 import { NEXT_PLACE, NEXT_STARTED } from "./stepSql.ts";
 
 const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(OrderLineJob));
@@ -50,7 +50,8 @@ export class OrderLineJobs extends Context.Service<
                  ${sql.literal(boardState("today.d"))} AS "boardState",
                  CASE WHEN b.on_order > 0 THEN b.due_on::text END AS "boardDueOn",
                  CASE WHEN b.on_order > 0 AND ${sql.literal(BOARD_LAST_DUE_ON)} > l.due_on
-                   THEN ${sql.literal(BOARD_LAST_DUE_ON)}::text END AS "boardAfterLineDue"
+                   THEN ${sql.literal(BOARD_LAST_DUE_ON)}::text END AS "boardAfterLineDue",
+                 ${sql.literal(ORDER_SHIPPED)} AS "orderShipped"
           FROM (SELECT ${asOf}::date AS d) today, ${sql.literal(BOARD_JOBS_FROM)}
           CROSS JOIN LATERAL (SELECT ${sql.literal(NEXT_PLACE)} AS code) nx
           LEFT JOIN works_orders k ON k.wo_no = coalesce(w.kit_wo_no, w.split_from_wo_no)

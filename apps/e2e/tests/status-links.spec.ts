@@ -68,7 +68,9 @@ test("staff send a customer a status link, and revoking it closes the page", asy
     await expect(order).toContainText("ZZ-PO-77");
     await expect(order).toContainText("ZZ status carton");
     await expect(order).toContainText("Your part no. ZZ-PART-77");
-    await expect(order).toContainText("In production");
+    // Nobody has started it, so it doesn't say "In production".
+    await expect(order).toContainText("Order received");
+    await expect(order).not.toContainText("In production");
     await expect(order).toContainText("0 of 1,000 shipped");
     await expect(order).toContainText("Expected to ship");
     // No prices, and nothing of the staff side.

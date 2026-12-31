@@ -3,6 +3,7 @@ title: Ship order lines (create a BOL)
 summary: Ship one or more order lines of a customer on a BOL, which takes the stock and raises the invoice.
 screens: ["/despatch"]
 roles: [purchasing, manager, admin]
+words: [ship, ship an order, ship this order, create a bol]
 ---
 
 # Ship order lines (create a BOL)
@@ -85,6 +86,21 @@ that order alone with its lines ticked, so go straight to step 2.
     the signed BOL ([Proof of delivery](proof-of-delivery.md)). **Ship another** goes back to everything ready to ship.
 
 Or click **Save as draft** to print a note for picking first ([drafts](draft-despatch-notes.md)).
+
+## Shipping from stock when the line has a job
+
+A line set to be made can ship from stock instead. Its job then stays open, with its board still to
+buy, until somebody cancels it. RL One never cancels it by itself, as the goods may still be wanted
+for stock.
+
+- **Before you ship**, the Create BOL dialog says "Job 300456 to make these has not started", and
+  whether its board is still to buy, on order or held.
+- **After**, the BOL and the order say the job is still open, with **Cancel job 300456**. That
+  takes it off Production and the planning board and frees board held for it. If its board is on
+  a PO, you choose whether to cancel that or keep it as free stock. Needs `production.edit` (Order
+  desk, Production / Planning, Manager, Admin); for anyone else the notice names who can.
+- Until then the job is marked **Order shipped** on Board to order and **Shipped** on the
+  planning board, and **Tick all** on Board to order leaves it out.
 
 ## Notify first and Invoice before shipping
 
