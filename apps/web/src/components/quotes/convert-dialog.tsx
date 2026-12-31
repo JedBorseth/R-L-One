@@ -1572,35 +1572,6 @@ function OpenOrders({
   );
 }
 
-/** Why a job cut from a roll has no roll grade to pick yet, and what that costs it. */
-function RollGradeNote({
-  roll,
-}: {
-  readonly roll: NonNullable<QuoteConversionPreview["rollGrade"]>;
-}) {
-  if (roll.adds) {
-    return (
-      <p className="text-muted-foreground text-xs">
-        Roll grade {roll.code} is not on the board list yet: converting adds it there, bought from{" "}
-        {roll.supplierCode}, so the job counts in roll demand.
-      </p>
-    );
-  }
-  return (
-    <p role="alert" className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
-      {roll.code === null
-        ? `No roll grade matches ${roll.quoted}`
-        : `Roll grade ${roll.code} has no active supplier`}
-      , and the board list has no board of that name, so nobody is asked to buy it: the job sheet
-      only names it. Set it up on{" "}
-      <Link to="/setup/roll-grades" className="font-medium underline underline-offset-4">
-        Setup › Roll grades
-      </Link>{" "}
-      and convert again, or pick a board.
-    </p>
-  );
-}
-
 /** Converting without an order leaves a pending spec: say who picks it up (1.3). */
 function WaitsForApproval({ pieces }: { readonly pieces: number }) {
   return (
