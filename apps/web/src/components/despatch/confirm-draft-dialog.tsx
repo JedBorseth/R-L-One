@@ -283,6 +283,7 @@ export function ConfirmDraftBody({
                   <td className="text-right whitespace-nowrap">
                     <Input
                       type="number"
+                      reads={Number.isInteger(line.outstanding) ? "whole" : "number"}
                       inputMode="decimal"
                       className="inline-flex h-8 w-24 text-right tabular"
                       aria-label={`Quantity loaded for line ${ref}`}

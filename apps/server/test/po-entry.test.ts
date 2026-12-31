@@ -116,6 +116,50 @@ layer(testLayer(PurchasingHandlers))("sundry and stocked-product PO entry", (it)
     }),
   );
 
+  it.effect("moves a PO to another supplier until it has gone to the first", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const first = yield* fixtures.supplier();
+      const second = yield* fixtures.supplier();
+      const inUsd = yield* fixtures.supplier();
+      yield* sql`UPDATE suppliers SET currency_code = 'USD' WHERE code = ${inUsd}`;
+
+      // An empty PO goes to anyone, and takes on their currency.
+      const empty = yield* client.createPurchaseOrder({ type: "sundry", supplierCode: first });
+      const moved = yield* client.updatePurchaseOrder({
+        poNo: empty.poNo,
+        supplierCode: inUsd,
+        exchangeRate: 1.3,
+      });
+      expect(moved).toMatchObject({
+        supplierCode: inUsd,
+        currencyCode: "USD",
+        exchangeRate: 1.3,
+      });
+
+      // Priced lines are kept as they are, so only in the same currency.
+      const { poNo } = yield* client.createPurchaseOrder({
+        type: "sundry",
+        supplierCode: first,
+        lines: [{ description: "ZZ tape", quantity: 3, price: 12.5 }],
+      });
+      const otherMoney = yield* client
+        .updatePurchaseOrder({ poNo, supplierCode: inUsd })
+        .pipe(Effect.flip);
+      expect(otherMoney._tag).toBe("InvalidState");
+      const priced = yield* client.updatePurchaseOrder({ poNo, supplierCode: second });
+      expect([priced.supplierCode, priced.totalValue]).toEqual([second, 37.5]);
+
+      yield* client.recordPurchaseOrderSent({ poNo, method: "phone" });
+      yield* client.unlockPurchaseOrder({ poNo });
+      const sent = yield* client
+        .updatePurchaseOrder({ poNo, supplierCode: first })
+        .pipe(Effect.flip);
+      expect(sent).toMatchObject({ _tag: "InvalidState" });
+    }),
+  );
+
   it.effect("orders only bought-in products, and asks before an older item version", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(PurchasingRpcs);

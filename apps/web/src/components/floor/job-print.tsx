@@ -187,11 +187,12 @@ export function TagDialog({
             </Label>
             <Input
               id="tag-each"
+              reads="whole"
               inputMode="numeric"
               value={each}
               placeholder="Leave empty to write in"
               className="h-16 text-2xl tabular select-text"
-              onChange={(e) => setEach(e.target.value.replace(/\D/g, ""))}
+              onChange={(e) => setEach(e.target.value)}
             />
           </div>
           {pallets > 1 && (
@@ -201,11 +202,12 @@ export function TagDialog({
               </Label>
               <Input
                 id="tag-last"
+                reads="whole"
                 inputMode="numeric"
                 value={last}
                 placeholder="Same"
                 className="h-16 text-2xl tabular select-text"
-                onChange={(e) => setLast(e.target.value.replace(/\D/g, ""))}
+                onChange={(e) => setLast(e.target.value)}
               />
             </div>
           )}

@@ -64,7 +64,7 @@ function TitleCell({ quote: q }: { readonly quote: QuoteSummary }) {
     // cut short to fit it; `data-whole` keeps it from wrapping, so a quote stays on one line.
     <div
       data-whole=""
-      className="flex min-w-80 items-baseline gap-2 [contain:inline-size]"
+      className="flex min-w-40 items-baseline gap-2 [contain:inline-size]"
       title={q.description ? `${title} · ${q.description}` : title}
     >
       <span className="min-w-0 truncate font-medium">{title}</span>
@@ -166,7 +166,7 @@ const columns = columnHelper.columns([
     cell: (info) => {
       const q = info.row.original;
       return (
-        <span className="flex items-center gap-1.5">
+        <span className="flex flex-wrap items-center gap-x-1.5">
           <QuoteStandingBadge quote={q} />
           {q.aiUnreviewed && <AiUncheckedBadge />}
           {q.status === "lost" && q.lostReason && (
@@ -191,7 +191,7 @@ const columns = columnHelper.columns([
   columnHelper.accessor("quoteDate", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Date" />,
     cell: (info) => <span className="tabular">{formatDate(info.getValue())}</span>,
-    meta: { label: "Date" },
+    meta: { label: "Date", priority: 1 },
   }),
   // Only an open quote runs out.
   columnHelper.accessor((q) => (isOpen(q) ? q.validUntil : ""), {

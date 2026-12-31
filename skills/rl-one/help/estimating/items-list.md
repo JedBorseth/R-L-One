@@ -36,6 +36,9 @@ with no copy of their old quote yet; shown to staff who see prices and contact d
 | Potential / yr | The estimated yearly value (needs `prices.view`). |
 | Created | When the item was made. |
 
+A narrower screen leaves out **Created** and **Potential / yr** first, then **Customer ref** and
+**Style**; **View** brings them back.
+
 Search with **Search items, customers, customer refs…**: item number, customer, customer ref
 (what the customer calls it), the old old-system number. Filter by status from the Status column.
 

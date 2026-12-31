@@ -101,13 +101,13 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
   // The sales order the line is bought for: its customer, number, due date and PO.
   {
     header: "Code",
-    priority: 2,
+    priority: 3,
     sort: (l) => l.customerCode,
     cell: (l) => (l.customerCode === null ? "—" : <CustomerLink code={l.customerCode} />),
   },
   {
     header: "Customer",
-    priority: 3,
+    priority: 0,
     className: "w-1/6",
     sort: (l) => l.customerName,
     cell: (l) => (
@@ -118,7 +118,7 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
   },
   {
     header: "Sales order",
-    priority: 2,
+    priority: 1,
     sort: (l) => l.linkedOrderNo,
     cell: (l) =>
       l.linkedOrderNo === null ? (

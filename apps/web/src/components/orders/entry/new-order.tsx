@@ -56,8 +56,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
+import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger, formatMoney, todayIso } from "@/lib/format";
 import { uploadAttachmentFile } from "@/rpc/attachments";
+import { complaintsKey, linkComplaintAtom } from "@/rpc/complaints";
 import { customerAtom } from "@/rpc/customers";
 import { enterSalesOrderAtom, orderEntryKeys, orderItemsQuery } from "@/rpc/order-entry";
 import { Labelled } from "./line-card";
@@ -76,6 +78,8 @@ export interface RepeatOf {
 interface Entered {
   readonly order: SalesOrder;
   readonly notAttached: ReadonlyArray<string>;
+  /** The complaint it is the redo for, and why it could not be linked to it; null when it was. */
+  readonly complaint: { readonly no: number; readonly problem: string | null } | null;
 }
 
 /** Puts files on a saved order; returns why each that failed did. */
@@ -94,16 +98,19 @@ const attachFiles = async (orderNo: number, files: ReadonlyArray<File>) => {
 /**
  * Enter a customer's order (docs/sales.md, "Order entry"): the customer and their PO, then a
  * line per job. `customer` and `specNo` start it from the customer's record or a spec, and
- * `repeat` from the lines of an earlier order.
+ * `repeat` from the lines of an earlier order. The first one entered is linked to `complaintNo`
+ * as its redo.
  */
 export function NewOrder({
   customer: initialCustomer,
   specNo,
   repeat,
+  complaintNo,
 }: {
   readonly customer: string | undefined;
   readonly specNo: string | undefined;
   readonly repeat: RepeatOf | undefined;
+  readonly complaintNo?: number | undefined;
 }) {
   const [code, setCode] = useState<string | null>(initialCustomer ?? null);
   const [entered, setEntered] = useState<Entered | null>(null);
@@ -124,6 +131,7 @@ export function NewOrder({
       onCode={setCode}
       specNo={round === 0 ? specNo : undefined}
       repeat={round === 0 ? repeat : undefined}
+      complaintNo={round === 0 ? complaintNo : undefined}
       onEntered={setEntered}
     />
   );
@@ -134,12 +142,14 @@ function OrderForm({
   onCode,
   specNo,
   repeat,
+  complaintNo,
   onEntered,
 }: {
   readonly code: string | null;
   readonly onCode: (code: string | null) => void;
   readonly specNo: string | undefined;
   readonly repeat: RepeatOf | undefined;
+  readonly complaintNo: number | undefined;
   readonly onEntered: (entered: Entered) => void;
 }) {
   const id = useId();
@@ -169,7 +179,15 @@ function OrderForm({
   );
   return (
     <Page>
-      <PageHeader eyebrow="Sales orders" title="New order" />
+      <PageHeader
+        eyebrow="Sales orders"
+        title="New order"
+        {...(complaintNo === undefined
+          ? {}
+          : {
+              description: `The redo for complaint ${complaintNo}: it is linked when you enter the order. Check the quantities and prices.`,
+            })}
+      />
       {code ? (
         <OrderDetails
           code={code}
@@ -177,6 +195,7 @@ function OrderForm({
           onConverted={(c) => onCode(c.code)}
           specNo={specNo}
           repeat={repeat}
+          complaintNo={complaintNo}
           entry={entry}
           orderDate={orderDate}
           onOrderDate={setOrderDate}
@@ -280,6 +299,7 @@ function OrderDetails({
   onConverted,
   specNo,
   repeat,
+  complaintNo,
   entry,
   orderDate,
   onOrderDate,
@@ -293,6 +313,7 @@ function OrderDetails({
   readonly onConverted: (customer: Customer) => void;
   readonly specNo: string | undefined;
   readonly repeat: RepeatOf | undefined;
+  readonly complaintNo: number | undefined;
   readonly entry: ReturnType<typeof useEntryLines>;
   readonly orderDate: string;
   readonly onOrderDate: (date: string) => void;
@@ -303,6 +324,7 @@ function OrderDetails({
   const id = useId();
   const navigate = useNavigate();
   const enter = useAtomSet(enterSalesOrderAtom, { mode: "promiseExit" });
+  const link = useAtomSet(linkComplaintAtom, { mode: "promiseExit" });
   const { customer } = useCustomer(code);
   const { selling } = useCadRates();
   const overridden =
@@ -364,7 +386,21 @@ function OrderDetails({
       leaving.current = true;
       // The order is saved: a file that fails is said on the next screen, which takes it again.
       const notAttached = await attachFiles(exit.value.orderNo, files);
-      onEntered({ order: exit.value, notAttached });
+      const linked =
+        complaintNo === undefined
+          ? null
+          : await link({
+              payload: { complaintNo, kind: "order", no: exit.value.orderNo },
+              reactivityKeys: [complaintsKey],
+            });
+      onEntered({
+        order: exit.value,
+        notAttached,
+        complaint:
+          complaintNo === undefined || linked === null
+            ? null
+            : { no: complaintNo, problem: describeExit(linked) },
+      });
     } else {
       setPending(false);
       entry.fail(exit);
@@ -643,10 +679,12 @@ function FirstSpec({
 function OrderEntered({
   order,
   notAttached,
+  complaint,
   onAgain,
 }: {
   readonly order: SalesOrder;
   readonly notAttached: ReadonlyArray<string>;
+  readonly complaint: Entered["complaint"];
   readonly onAgain: (customerCode: string | null) => void;
 }) {
   const { unitPrice } = usePriceUnits();
@@ -700,6 +738,28 @@ function OrderEntered({
             <p key={problem}>{problem}</p>
           ))}
         </div>
+      )}
+      {complaint !== null && (
+        <p
+          role={complaint.problem === null ? "status" : "alert"}
+          className={
+            complaint.problem === null
+              ? "text-sm"
+              : "bg-critical-soft text-critical-ink rounded-lg px-4 py-3 text-sm"
+          }
+        >
+          {complaint.problem === null
+            ? "Linked as the redo for "
+            : `The order is saved, but it couldn't be linked: ${complaint.problem} Link it on `}
+          <Link
+            to="/complaints/$complaintNo"
+            params={{ complaintNo: String(complaint.no) }}
+            className="font-medium underline underline-offset-2"
+          >
+            complaint {complaint.no}
+          </Link>
+          .
+        </p>
       )}
       <Panel title="Lines">
         <ul className="divide-border/70 -my-2 divide-y text-sm">

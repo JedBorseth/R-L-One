@@ -27,7 +27,8 @@ needs `estimating.edit`.
    print in **Details**.
 5. **What to ask**: size, board, **First quantity** and **Later quantity**, print, what goes in it and
    how heavy, delivery limits, **One time or repeat**, budget and what they pay now. All optional: fill
-   in what they tell you while you have them on the phone.
+   in what they tell you while you have them on the phone. Sizes are in inches, as a decimal
+   or a fraction (`5.125` or `5 1/8`).
 6. Optional: **Assigned to** (one of our own people, who is told on their bell) and **Price due
    by**. Assigned to nobody, everyone in Quoting is told.
 7. Click **Record request**. Its page opens: add drawings, photos and emails on its **Documents**

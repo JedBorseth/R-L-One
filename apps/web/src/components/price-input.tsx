@@ -26,6 +26,8 @@ export function PriceInput({
   const own = useRef<HTMLInputElement>(null);
   /** What is being typed in the second box; null when it is not being typed in. */
   const [draft, setDraft] = useState<string | null>(null);
+  /** The second box is typing into the first, not somebody. */
+  const crossing = useRef(false);
   if (twin === null) return <Input className={className} {...props} />;
 
   const tell = (type: "focusin" | "focusout") =>
@@ -35,11 +37,21 @@ export function PriceInput({
   return (
     <span className={cn("flex min-w-0 gap-1.5", stacked ? "w-fit flex-col gap-1" : "flex-wrap")}>
       <Boxed sign={currencySign(twin.own)}>
-        <Input {...props} ref={own} className={cn(className, "min-w-28 pl-9")} />
+        <Input
+          {...props}
+          ref={own}
+          className={cn(className, "min-w-28 pl-9")}
+          onChange={(e) => {
+            // Typed here: a price the second box could not read no longer stands.
+            if (!crossing.current) setDraft(null);
+            props.onChange?.(e);
+          }}
+        />
       </Boxed>
       <Boxed sign={other}>
         <Input
           type={props.type}
+          reads={props.reads}
           step={props.type === "number" ? "any" : undefined}
           min={props.min}
           inputMode="decimal"
@@ -58,10 +70,12 @@ export function PriceInput({
             setDraft(text);
             if (own.current === null) return;
             // What is not a number goes across as typed, for the screen to refuse as it does.
+            crossing.current = true;
             typeInto(
               own.current,
               readNumber(text) === null ? text : convertedPrice(text, 1 / twin.per, decimals),
             );
+            crossing.current = false;
           }}
           onBlur={() => {
             setDraft(null);

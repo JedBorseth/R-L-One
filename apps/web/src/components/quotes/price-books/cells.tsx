@@ -1,4 +1,4 @@
-import { type ComponentProps, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { PriceInput } from "@/components/price-input";
 import type { PriceTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
@@ -49,47 +49,52 @@ export function NumCell({
       setBad(false);
     }
   }, [value]);
-  const box: ComponentProps<"input"> = {
-    type: "text",
-    inputMode: "decimal",
-    autoComplete: "off",
-    "aria-label": label,
-    "aria-invalid": bad || undefined,
-    title: bad
-      ? min === undefined
-        ? "Enter a number"
-        : `Enter a number, ${min} or more`
-      : (title ?? (shown !== String(value ?? "") ? `Exact: ${value}` : undefined)),
-    placeholder: blank,
-    value: text,
-    onChange: (e) => {
-      const t = e.target.value;
-      setText(t);
-      const n = parsePrice(t);
-      if (
-        Number.isNaN(n) ||
-        (n === null && !allowBlank) ||
-        (n !== null && min != null && n < min)
-      ) {
-        setBad(true);
-        return;
+  return (
+    <PriceInput
+      twin={twin}
+      stacked
+      type="text"
+      inputMode="decimal"
+      autoComplete="off"
+      aria-label={label}
+      aria-invalid={bad || undefined}
+      title={
+        bad
+          ? min === undefined
+            ? "Enter a number"
+            : `Enter a number, ${min} or more`
+          : (title ?? (shown !== String(value ?? "") ? `Exact: ${value}` : undefined))
       }
-      setBad(false);
-      onChange(n);
-    },
-    onBlur: () => {
-      if (bad) {
-        setText(fmt4(value));
+      placeholder={blank}
+      value={text}
+      onChange={(e) => {
+        const t = e.target.value;
+        setText(t);
+        const n = parsePrice(t);
+        if (
+          Number.isNaN(n) ||
+          (n === null && !allowBlank) ||
+          (n !== null && min != null && n < min)
+        ) {
+          setBad(true);
+          return;
+        }
         setBad(false);
-      }
-    },
-    className: cn(
-      cellClass,
-      "w-24 text-right tabular-nums placeholder:text-muted-foreground/60",
-      className,
-    ),
-  };
-  return twin === null ? <input {...box} /> : <PriceInput {...box} twin={twin} stacked />;
+        onChange(n);
+      }}
+      onBlur={() => {
+        if (bad) {
+          setText(fmt4(value));
+          setBad(false);
+        }
+      }}
+      className={cn(
+        cellClass,
+        "w-24 text-right tabular-nums placeholder:text-muted-foreground/60",
+        className,
+      )}
+    />
+  );
 }
 
 export function TextCell({

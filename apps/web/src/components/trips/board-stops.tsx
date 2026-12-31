@@ -845,6 +845,7 @@ function PoPickupForm({
         <div className="grid gap-1.5">
           <Label htmlFor="po-pickup-po">PO number</Label>
           <Input
+            reads="text"
             id="po-pickup-po"
             inputMode="numeric"
             value={poText}

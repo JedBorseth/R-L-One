@@ -105,5 +105,9 @@ sidebar, see [Roles and permissions](roles-and-permissions.md).
 - **Access hours**: the hours of the day an admin lets someone use RL One.
 - **Preview as role**: an admin seeing RL One exactly as a role sees it.
 - **Production / staging**: the real RL One, and a copy with made-up data for trying things.
-- **Sizes**: in decimal inches (12.375"). You may type a fraction (`12 3/8`); it then shows as
-  12.375. Board is **width × length**.
+- **Sizes**: in decimal inches (12.375"). You may type a fraction (`12 3/8`, `12-3/8`, `12⅜`); it
+  then shows as 12.375. Board is **width × length**.
+- **Numbers**: type quantities and money as you write them (`1,250`, `$1,234.50`). A box that can't
+  read what you typed keeps it, turns red and says why, and the main button waits until it is
+  fixed: `1 1/2` is refused in a quantity or a price (type `1.5`), and so is part of a box where
+  boxes are counted whole. The mouse wheel never changes a number.

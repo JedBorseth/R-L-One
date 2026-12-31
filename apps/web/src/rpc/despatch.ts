@@ -72,6 +72,32 @@ export const confirmedDespatchesFromAtom = (from: string) =>
 export const despatchAtom = (despatchNo: number) =>
   RlOneClient.query("getDespatch", { despatchNo }, keys);
 
+/** The newest shipped BOLs with this BOL, invoice or customer PO number in them. */
+export const bolSearchQuery = (customerCode: string | undefined, search: string) =>
+  RlOneClient.query(
+    "pageDespatches",
+    {
+      statuses: ["confirmed"],
+      ...(customerCode === undefined ? {} : { customerCode }),
+      ...(search === "" ? {} : { search }),
+      limit: 20,
+    },
+    keys,
+  );
+
+/** The shipped BOLs of one order. */
+export const orderBolsQuery = (orderNo: number, customerCode: string | undefined) =>
+  RlOneClient.query(
+    "pageDespatches",
+    {
+      statuses: ["confirmed"],
+      orderNo,
+      ...(customerCode === undefined ? {} : { customerCode }),
+      limit: 20,
+    },
+    keys,
+  );
+
 export const createDespatchAtom = RlOneClient.mutation("createDespatch");
 
 /** Cancel a despatch: stock back on its pallets, its lines reopened, its pending invoice void. */

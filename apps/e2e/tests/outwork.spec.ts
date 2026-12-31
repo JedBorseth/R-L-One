@@ -165,6 +165,24 @@ test("sends one step of a job to a supplier, and books its hand work by crew", a
   await expect(page.getByTestId("job-costs")).toContainText("$490.00");
 });
 
+test("adds a supplier's step to a job without asking for a machine of ours", async ({
+  page,
+  request,
+}) => {
+  const { woNo } = await newOrder(request);
+  await page.goto(`/production/${woNo}`);
+  await page.getByRole("button", { name: "Add step" }).click();
+  const add = page.getByRole("dialog", { name: "Add a step" });
+  await expect(add.getByRole("combobox", { name: "Machine" })).toBeVisible();
+  await add.getByRole("combobox", { name: "Done by" }).click();
+  await page.getByRole("option", { name: /Printing/ }).click();
+  await expect(add.getByRole("combobox", { name: "Machine" })).toHaveCount(0);
+  await add.getByRole("button", { name: "Add to route" }).click();
+  await expect(add).toBeHidden();
+  const outwork = page.locator("section").filter({ hasText: "Work suppliers do for this job" });
+  await expect(outwork.getByRole("row").filter({ hasText: "Printing" })).toContainText("No PO yet");
+});
+
 test("buys an order line whole from a supplier and completes its job on receipt", async ({
   page,
   request,

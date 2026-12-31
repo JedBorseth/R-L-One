@@ -12,12 +12,15 @@ order and the invoice all know.
 
 ## Where
 
-The BOL's page → **Record return**. Needs `despatch.edit`.
+The BOL's page → **Record return**. Or **Record return** on
+[Customer returns](customer-returns.md) or on a [complaint](../sales/complaints.md): pick the BOL by
+its number, the order number or the customer's PO, unless the complaint already says which. Needs
+`despatch.edit`.
 
 ## Steps
 
-1. Open the BOL (find it on BOLs by customer or order).
-2. Click **Record return**. The dialog lists each line's item, order / line and
+1. Click **Record return** in one of those places.
+2. The dialog lists each line's item, order / line and
    description, with **Shipped** and **Left to return**.
 3. On each line that came back, enter **Returned** and choose **Goods**: **Back to stock** or
    **Scrapped**.

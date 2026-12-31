@@ -314,6 +314,7 @@ function PlanForm({
           Step {op.seq} on {op.machineCode}
         </Label>
         <Input
+          reads="text"
           id={`planned-${op.id}`}
           value={typed}
           placeholder="MM/DD/YY"

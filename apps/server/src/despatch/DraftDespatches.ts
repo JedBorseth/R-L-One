@@ -14,11 +14,13 @@ import {
   type DraftPick,
   type InsufficientStock,
   InvalidState,
+  isWholeEnough,
   type ListDraftDespatchesPayload,
   NotFound,
   OverShipment,
   PalletGroup,
   PrintedAddress,
+  partBoxText,
   ShippingRules,
   shippingRulesFor,
   ValidationFailed,
@@ -435,6 +437,12 @@ export class DraftDespatches extends Context.Service<
                   });
                 }
                 const linePct = line.exactQty ? 0 : pct;
+                const left = (cents(line.quantity) - cents(line.despatchedQty)) / 100;
+                if (!isWholeEnough(request.quantity, left)) {
+                  return yield* new ValidationFailed({
+                    message: partBoxText(`${line.orderNo}/${line.lineNo}`, request.quantity),
+                  });
+                }
                 const allowed = maxQuantityFor(line.quantity, line.despatchedQty, linePct);
                 if (cents(request.quantity) > cents(allowed)) {
                   return yield* new OverShipment({

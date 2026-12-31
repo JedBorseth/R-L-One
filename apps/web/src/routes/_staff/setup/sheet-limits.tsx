@@ -346,6 +346,7 @@ function LimitForm({
     <div className="grid gap-2">
       <Label htmlFor={`${ids}-${key}`}>{label}</Label>
       <Input
+        reads="size"
         id={`${ids}-${key}`}
         inputMode="decimal"
         value={sizes[key]}
@@ -490,6 +491,7 @@ function TargetForm({
         <div className="grid gap-2">
           <Label htmlFor={`${ids}-w`}>Target width (in)</Label>
           <Input
+            reads="size"
             id={`${ids}-w`}
             inputMode="decimal"
             value={width}
@@ -499,6 +501,7 @@ function TargetForm({
         <div className="grid gap-2">
           <Label htmlFor={`${ids}-l`}>Target length (in)</Label>
           <Input
+            reads="size"
             id={`${ids}-l`}
             inputMode="decimal"
             value={length}
@@ -508,6 +511,7 @@ function TargetForm({
         <div className="grid gap-2">
           <Label htmlFor={`${ids}-t`}>Full die cut trim (in)</Label>
           <Input
+            reads="size"
             id={`${ids}-t`}
             inputMode="decimal"
             value={trim}

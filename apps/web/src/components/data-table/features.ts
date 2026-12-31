@@ -104,10 +104,10 @@ declare module "@tanstack/react-table" {
     align?: "left" | "right" | "center";
     /**
      * How readily the column is left out when the list is too wide for the screen: 3 first,
-     * then 2, then 1 (`fit.ts`). Staff bring it back from the View menu. Leave it out for a
-     * column the screen is no use without.
+     * then 2, then 1, and 0 last of all (`fit.ts`). Staff bring it back from the View menu.
+     * Leave it out for a column the screen is no use without.
      */
-    priority?: 1 | 2 | 3;
+    priority?: 0 | 1 | 2 | 3;
     /** Long text (a description, a name): wraps onto more lines rather than widen the list. */
     wrap?: boolean;
     /** Extra classes for this column's cells. */

@@ -181,7 +181,7 @@ test("scraps returned goods, and cancels the return recorded by mistake", async 
   await page.goto(`/despatches/${despatchNo}`);
   await expect(page.getByText("Return cancelled")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "Record return" }).click();
-  await expect(dialog.getByRole("spinbutton").first()).toHaveAttribute("max", "600");
+  await expect(dialog.getByRole("spinbutton").first()).toHaveAttribute("aria-valuemax", "600");
 });
 
 test("raises a job to make scrapped goods again, with the return or after", async ({

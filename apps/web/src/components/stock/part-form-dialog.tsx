@@ -313,12 +313,22 @@ function PartFormBody({
                 <div className="grid gap-5 sm:grid-cols-2">
                   <form.AppField name="deckle">
                     {(f) => (
-                      <f.TextField label="Width (in)" placeholder="48.5" inputMode="decimal" />
+                      <f.TextField
+                        reads="size"
+                        label="Width (in)"
+                        placeholder="48.5"
+                        inputMode="decimal"
+                      />
                     )}
                   </form.AppField>
                   <form.AppField name="chop">
                     {(f) => (
-                      <f.TextField label="Length (in)" placeholder="62.75" inputMode="decimal" />
+                      <f.TextField
+                        reads="size"
+                        label="Length (in)"
+                        placeholder="62.75"
+                        inputMode="decimal"
+                      />
                     )}
                   </form.AppField>
                 </div>
@@ -342,7 +352,9 @@ function PartFormBody({
                 </form.AppField>
                 <div className="grid gap-5 sm:grid-cols-2">
                   <form.AppField name="rollWidthIn">
-                    {(f) => <f.NumberField label="Roll width (in)" min={0} step="any" />}
+                    {(f) => (
+                      <f.NumberField reads="size" label="Roll width (in)" min={0} step="any" />
+                    )}
                   </form.AppField>
                   <form.AppField name="lbPerMsf">
                     {(f) => <f.NumberField label="Basis weight (lb / MSF)" min={0} step="any" />}

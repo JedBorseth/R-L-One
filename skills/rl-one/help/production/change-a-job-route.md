@@ -20,7 +20,7 @@ needs `production.edit`; ticking a step complete needs `production.book`.
 
 1. Press **Add step**.
 2. **Done by**: "Us, on a machine", or a supplier's process (see [Outwork](outwork.md)).
-3. **Machine**: where it runs (for a supplier's step: where it would run in-house).
+3. **Machine**: where it runs. A supplier's step needs none.
 4. **Position**: First step, Before …, or After … another step.
 5. Press **Add to route**.
 

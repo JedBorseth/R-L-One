@@ -1,5 +1,5 @@
 import { expect, layer } from "@effect/vitest";
-import type { IsoDate, SpecDetail } from "@rl-one/domain";
+import type { IsoDate, SpecDetail, SpecPartition } from "@rl-one/domain";
 import { SpecRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
@@ -1634,6 +1634,62 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
       expect(everyone.map((s) => s.specNo).sort()).toEqual([mine.specNo, theirs.specNo].sort());
       const nobody = yield* rpc.listSpecs({ customerCode, createdBy: "zz-nobody@rlpackaging.ca" });
       expect(nobody).toEqual([]);
+    }),
+  );
+
+  it.effect("counts a partition's sheets from its piece list, not one sheet a partition", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      const { specNo, specVersionId } = yield* fixtures.spec(yield* fixtures.customer());
+      // As the old system kept a partition: its 24 x 70 sheet as the blank, one out.
+      yield* sql`
+        UPDATE spec_versions SET blank_width_16ths = ${24 * 16}, blank_length_16ths = ${70 * 16}
+        WHERE id = ${specVersionId}
+      `;
+      const partitionPieces: SpecPartition = {
+        cells: "6 cell - 2 x 3",
+        method: "slotted",
+        together: true,
+        dieTrimIn: 0,
+        pieces: [
+          { key: "long", label: "Long pieces", perUnit: 1, heightIn: 8, lengthIn: 15, slots: 2 },
+          { key: "short", label: "Short pieces", perUnit: 2, heightIn: 8, lengthIn: 10, slots: 1 },
+        ],
+        sheets: [],
+      };
+      const saved = yield* rpc.updateSpecVersion({ specNo, partitionPieces });
+      expect(saved).toMatchObject({
+        numberOutDeckle: 3,
+        numberOutChop: 2,
+        piecesPerUnit: 1,
+        sheetDeckle16ths: 24 * 16,
+        sheetChop16ths: 70 * 16,
+        blankWidth16ths: 8 * 16,
+        blankLength16ths: 15 * 16,
+      });
+      expect(saved.partitionPieces?.sheets).toMatchObject([{ key: "set", up: 6 }]);
+
+      // A bigger sheet gives more; more than can be cut from it is refused.
+      const bigger = yield* rpc.updateSpecVersion({
+        specNo,
+        sheetDeckle16ths: 32 * 16,
+        sheetChop16ths: 70 * 16,
+      });
+      expect(bigger.numberOutDeckle * bigger.numberOutChop).toBe(8);
+      const tooMany = yield* rpc
+        .updateSpecVersion({ specNo, numberOutDeckle: 5, numberOutChop: 3 })
+        .pipe(Effect.flip);
+      expect(tooMany).toMatchObject({ _tag: "ValidationFailed" });
+
+      // Cut apart from the same sheet, the short pieces are the second component's sheets.
+      const apart = yield* rpc.updateSpecVersion({
+        specNo,
+        partitionPieces: { ...partitionPieces, together: false },
+      });
+      expect(apart.numberOutDeckle * apart.numberOutChop).toBe(16);
+      expect(apart).toMatchObject({ pieces2PerUnit: 2, blank2Length16ths: 160 });
+      expect(apart.numberOutDeckle2 * apart.numberOutChop2).toBe(28);
     }),
   );
 });

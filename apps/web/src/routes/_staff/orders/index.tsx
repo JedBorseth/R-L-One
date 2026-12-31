@@ -468,7 +468,7 @@ const columns = columnHelper.columns([
     cell: (info) => <OrderStageBadge stage={info.getValue()} />,
     enableSorting: false,
     filterFn: "oneOf",
-    meta: { priority: 1, label: "Production", facet: { options: orderStageOptions } },
+    meta: { priority: 0, label: "Production", facet: { options: orderStageOptions } },
   }),
   columnHelper.accessor("acknowledgement", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Acknowledgement" />,
@@ -548,7 +548,7 @@ function DueCell({ due }: { readonly due: string | null }) {
   const late = isLate(due);
   return (
     <span className="inline-flex items-baseline gap-1.5 tabular">
-      <span className={cn(late ? "text-warning-ink font-medium" : "text-foreground")}>
+      <span data-whole="" className={cn(late ? "text-warning-ink font-medium" : "text-foreground")}>
         {formatDate(due)}
       </span>
       <span className={cn("text-xs", late ? "text-warning-ink" : "text-muted-foreground")}>

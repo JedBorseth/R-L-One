@@ -22,6 +22,7 @@ import {
   InsufficientStock,
   InvalidState,
   type IsoDate,
+  isWholeEnough,
   type ListDespatchableLinesPayload,
   type ListDespatchesPayload,
   laterDate,
@@ -35,6 +36,7 @@ import {
   ProofContentType,
   palletsToBill,
   palletTotal,
+  partBoxText,
   type SetDespatchDeliveryPayload,
   ShippingRules,
   shippingRulesFor,
@@ -1512,6 +1514,12 @@ export class DespatchService extends Context.Service<
                 // A line may ship over its order quantity by the over/under %, no further; an
                 // exact-quantity line not at all.
                 const linePct = line.exactQty ? 0 : pct;
+                const left = (cents(line.quantity) - cents(line.despatchedQty)) / 100;
+                if (!isWholeEnough(request.quantity, left)) {
+                  return yield* new ValidationFailed({
+                    message: partBoxText(`${line.orderNo}/${line.lineNo}`, request.quantity),
+                  });
+                }
                 const allowed = maxQuantityFor(line.quantity, line.despatchedQty, linePct);
                 if (cents(request.quantity) > cents(allowed)) {
                   return yield* new OverShipment({

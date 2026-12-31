@@ -66,6 +66,7 @@ export function BlankLineRow({
           className={CELL_FIELD}
         >
           <Input
+            reads="quantity"
             id={`${id}-qty`}
             inputMode="numeric"
             autoComplete="off"
@@ -93,7 +94,12 @@ export function BlankLineRow({
           id={`${id}-price`}
           className={CELL_FIELD}
         >
-          <Input id={`${id}-price`} disabled title="Fills in once the line has an item" />
+          <Input
+            reads="text"
+            id={`${id}-price`}
+            disabled
+            title="Fills in once the line has an item"
+          />
         </Labelled>
         <span className={cn(CELL, "text-muted-foreground hidden justify-end text-sm lg:flex")}>
           —

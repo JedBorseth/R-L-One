@@ -74,6 +74,7 @@ import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { VERSION_ORDERED } from "../shared/sampleParts.ts";
 import { followItemChange, IN_USE } from "./itemChanges.ts";
+import { settlePartition } from "./partitionSheets.ts";
 import { priceHistoryOf } from "./priceHistory.ts";
 import { SAMPLE_MAKING } from "./sampleSql.ts";
 import { usdPricesOf } from "./usdPrices.ts";
@@ -1271,6 +1272,7 @@ export class SpecRepo extends Context.Service<
               "Only an item whose style has two or more components has a second component's blank, number out or scores",
           });
         }
+        yield* settlePartition(sql, versionId, input);
       });
 
       const designRow = (input: SpecDesignPatch) => {
@@ -2389,6 +2391,8 @@ export class SpecRepo extends Context.Service<
                sa.version_no AS "versionNo", q.quote_no AS "quoteNo",
                q.reference AS "quoteReference",
                coalesce(s.customer_code, q.customer_code) AS "customerCode",
+               (SELECT c.name FROM customers c
+                WHERE c.code = coalesce(s.customer_code, q.customer_code)) AS "customerName",
                coalesce(v.customer_ref, q.your_ref, '') AS "customerRef", st.style_no AS "styleNo",
                coalesce(m.grade, bm.grade) AS grade,
                coalesce(v.length_16ths, q.length_16ths, 0) AS "length16ths",

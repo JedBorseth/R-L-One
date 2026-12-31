@@ -6,7 +6,7 @@ import {
   useRouter,
   useRouterState,
 } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { NoAccess, NoAccessYet, PreviewBanner } from "@/components/app/access-gate";
 import { AppHeader, CommandMenu, type CommandMenuHandle } from "@/components/app/app-header";
 import { AppSidebar } from "@/components/app/app-sidebar";
@@ -15,6 +15,7 @@ import { navItemFor } from "@/components/app/nav";
 import { isOutsidePage, OutsideShell } from "@/components/app/outside-shell";
 import { PageEditing } from "@/components/app/page-editing";
 import { usePwa } from "@/components/app/use-pwa";
+import { useHelpView } from "@/components/help/help-store";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -23,6 +24,7 @@ import { AppRegistryProvider } from "@/lib/atom-registry";
 import { CompactView } from "@/lib/compact-view";
 import { useTrackDashboardVisits } from "@/lib/from-dashboard";
 import { useLiveUpdates } from "@/lib/live-updates";
+import { preloadable } from "@/lib/preloadable";
 import { getCachedSessionUser, onAccessRefused, setCachedSessionUser } from "@/lib/session-cache";
 import { useSignOut } from "@/lib/use-sign-out";
 import { getSessionUser } from "@/server/session";
@@ -57,6 +59,16 @@ export const Route = createFileRoute("/_staff")({
   },
   component: StaffLayout,
 });
+
+const HelpPanel = preloadable(() => import("@/components/help/help-panel").then((m) => m.default));
+
+/** The Help panel, loaded the first time somebody opens it. */
+function Help() {
+  const [wanted, setWanted] = useState(false);
+  const view = useHelpView();
+  if (view !== null && !wanted) setWanted(true);
+  return wanted ? <HelpPanel /> : null;
+}
 
 /**
  * The atom registry every AtomRpc query resolves in, the tooltip provider and the toaster.
@@ -144,6 +156,7 @@ function StaffShell() {
         <div className="flex-1">{allowed ? <Outlet /> : <NoAccess needs={required} />}</div>
       </SidebarInset>
       <CommandMenu handle={searchMenu} user={user} onSignOut={signOut} />
+      <Help />
     </SidebarProvider>
   );
 }

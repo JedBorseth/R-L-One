@@ -43,8 +43,17 @@ const sampleColumns: ReadonlyArray<Column<SpecSample>> = [
   { header: "Sample", cell: (s) => s.sampleNo, numeric: true, sort: (s) => s.sampleNo },
   {
     header: "Customer",
-    cell: (s) => (s.customerCode === null ? "—" : <CustomerLink code={s.customerCode} />),
-    sort: (s) => s.customerCode,
+    cell: (s) =>
+      s.customerCode === null ? (
+        "—"
+      ) : (
+        <CustomerLink code={s.customerCode}>
+          <OneLine className="max-w-44" text={`${s.customerName ?? ""} (${s.customerCode})`}>
+            {s.customerName || s.customerCode}
+          </OneLine>
+        </CustomerLink>
+      ),
+    sort: (s) => s.customerName ?? s.customerCode,
   },
   sampleStatusColumn,
   ...sampleMakingColumns(),
@@ -71,7 +80,7 @@ const sampleColumns: ReadonlyArray<Column<SpecSample>> = [
     cell: (s) => <OneLine className="max-w-32">{s.grade}</OneLine>,
     sort: (s) => s.grade,
   },
-  { ...sampleNotesColumn, priority: 2 },
+  { ...sampleNotesColumn, priority: 1 },
 ];
 
 function SamplesPage() {

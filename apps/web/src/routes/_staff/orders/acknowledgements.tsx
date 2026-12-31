@@ -249,6 +249,7 @@ function RangeForm({ search }: { readonly search: AcknowledgementsSearch }) {
       <div className="grid gap-1.5">
         <Label htmlFor="ack-from-no">From order no.</Label>
         <Input
+          reads="text"
           id="ack-from-no"
           inputMode="numeric"
           value={fromNo}
@@ -258,6 +259,7 @@ function RangeForm({ search }: { readonly search: AcknowledgementsSearch }) {
       <div className="grid gap-1.5">
         <Label htmlFor="ack-to-no">To order no.</Label>
         <Input
+          reads="text"
           id="ack-to-no"
           inputMode="numeric"
           value={toNo}

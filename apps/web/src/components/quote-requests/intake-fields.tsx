@@ -9,6 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { readTyped } from "@/lib/typed-number";
 
 /** The intake as typed: a text box each. */
 export type IntakeDraft = { readonly [K in keyof Required<QuoteIntake>]: string };
@@ -46,16 +47,15 @@ export const intakeOf = (
       out[key] = typed;
       continue;
     }
-    const n = Number(typed.replaceAll(",", ""));
     const isSize = key === "length" || key === "width" || key === "depth";
+    const n = readTyped(typed, isSize ? "size" : "whole")?.value ?? 0;
     if (!(n > 0) || (isSize && n > 1000)) {
       return {
         error: isSize
-          ? "Type each size in inches, like 12.5, or leave it blank."
-          : "Type each quantity as a number, or leave it blank.",
+          ? `The ${key} isn't a size. Type inches, like 12.5 or 12 1/2, or leave it blank.`
+          : `The ${key === "firstQuantity" ? "first" : "later"} quantity isn't a whole number. Type one like 1,250, or leave it blank.`,
       };
     }
-    if (!isSize && !Number.isInteger(n)) return { error: "Quantities are whole numbers." };
     out[key] = n;
   }
   return { intake: out as QuoteIntake };
@@ -77,7 +77,13 @@ export function IntakeFields({
       <FieldLabel htmlFor={`${id}-${key}`}>{label}</FieldLabel>
       <Input
         id={`${id}-${key}`}
-        inputMode={(NUMBERS as ReadonlyArray<string>).includes(key) ? "decimal" : undefined}
+        reads={
+          !(NUMBERS as ReadonlyArray<string>).includes(key)
+            ? undefined
+            : key.endsWith("Quantity")
+              ? "whole"
+              : "size"
+        }
         autoComplete="off"
         value={value[key]}
         maxLength={maxLength}
