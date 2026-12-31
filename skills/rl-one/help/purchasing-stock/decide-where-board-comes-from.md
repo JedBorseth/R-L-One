@@ -151,6 +151,8 @@ Each job shows **Board needed by** and **Customer due** side by side, the same a
 
 ## Good to know
 
+- "Sheets not known" is a partition with no pieces on file. **Open the item** and
+  [put them on it](../estimating/complete-an-old-item.md), or choose stock sheets and type how many.
 - **Trim** of the job's grade with free sheets is listed first in the stock board picker, with a
   **Trim $0** badge. When one trim size covers the whole job, it is picked to start with ("Trim
   … covers this job at $0"). Quotes still price the job at full board cost. See
