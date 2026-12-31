@@ -153,6 +153,7 @@ export const rollBackOf = (line: LineDraft, preview: OrderLinePreview | null) =>
 /** Where a price comes from: "Quoted break of 1,000", "ZZ depot price list, from 500". */
 export const optionLabel = (option: LinePriceOption) => {
   if (option.source === "break") return `Quoted break of ${formatInteger(option.fromQuantity)}`;
+  if (option.firstOrderPrice) return "First order's price";
   const list = option.deliverTo ? `${option.deliverTo.name} price list` : "Customer price list";
   return option.fromQuantity > 0 ? `${list}, from ${formatInteger(option.fromQuantity)}` : list;
 };
@@ -181,6 +182,9 @@ export const priceNote = (
           : `Below ${from}, where ${deliverTo ? `the ${deliverTo.name}` : "the customer's"} price list starts: check the price`,
       check: true,
     };
+  }
+  if (proposed.firstOrderPrice) {
+    return { text: "What the first order paid: the item has no quantity break", check: true };
   }
   return source === "break" && fromQuantity !== orderQuantity && fromQuantity !== quantity
     ? { text: `The price for ${from}, the break below`, check: false }

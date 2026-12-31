@@ -8,6 +8,7 @@ import {
   handWorkOf,
   int,
   invoiceStatus,
+  noteText,
   oldItemNumbers,
   parseAddress,
   parseBoardPartNo,
@@ -54,6 +55,22 @@ describe("OrderlineBOX value mapping", () => {
   it("reads OrderlineBOX's unit values the way RL One prices", () => {
     expect(unitPerValue(1000)).toBe(1000);
     expect(unitPerValue(null)).toBe(1);
+  });
+
+  it("joins a note's 30-letter lines back into what was typed", () => {
+    // Cut through a word, a number and beside a space.
+    expect(noteText("ZZ see drawing for pallet INST\nRUCTIONS")).toBe(
+      "ZZ see drawing for pallet INSTRUCTIONS",
+    );
+    expect(noteText("ZZ extra scores @ 2.625,3.5, 6\n.375 and 12.5 in from the left\n edge")).toBe(
+      "ZZ extra scores @ 2.625,3.5, 6.375 and 12.5 in from the left edge",
+    );
+    // Padded out to 30, it was a line of its own; a shorter or longer one was never cut.
+    expect(noteText("ZZ die charge: $15            \n$1 per pallet")).toBe(
+      "ZZ die charge: $15\n$1 per pallet",
+    );
+    expect(noteText("ZZ four out\nZZ labour only")).toBe("ZZ four out\nZZ labour only");
+    expect(noteText(null)).toBe("");
   });
 
   describe("old item numbers", () => {

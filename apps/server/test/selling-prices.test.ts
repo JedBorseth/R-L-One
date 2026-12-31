@@ -111,48 +111,62 @@ const breakPrices = (specVersionId: number) =>
 layer(
   testLayer(Layer.mergeAll(SalesOrderHandlers, OrderEntryHandlers, SpecHandlers, IncreaseHandlers)),
 )("selling prices", (it) => {
-  it.effect("prices a first order from the break and repeats from the bands (Q2)", () =>
-    Effect.gen(function* () {
-      const { orders } = yield* clients;
-      const { customerCode, specNo, specVersionId } = yield* setup;
+  it.effect(
+    "prices first orders and repeats alike from the breaks, until staff agree a price list (Q2)",
+    () =>
+      Effect.gen(function* () {
+        const { orders, specs } = yield* clients;
+        const { customerCode, specNo, specVersionId } = yield* setup;
 
-      const first = yield* orders.createOrderFromSpec({
-        specNo,
-        quantity: 1000,
-        dueOn: DUE,
-        orderDate: BEFORE,
-      });
-      expect(first.line.price).toBe(1.5);
-      expect(first.line.priceSource).toBe("break");
-      // The price list starts at the first order's price.
-      expect(yield* bandPrices(customerCode)).toEqual([[0, 1.5]]);
+        const first = yield* orders.createOrderFromSpec({
+          specNo,
+          quantity: 1000,
+          dueOn: DUE,
+          orderDate: BEFORE,
+        });
+        expect(first.line.price).toBe(1.5);
+        expect(first.line.priceSource).toBe("break");
+        // The price list starts at the first order's price.
+        expect(yield* bandPrices(customerCode)).toEqual([[0, 1.5]]);
 
-      // A repeat at another quantity takes the band, not the 500 break's 2.00.
-      const repeat = yield* orders.createOrderFromSpec({
-        specNo,
-        quantity: 600,
-        dueOn: DUE,
-        orderDate: BEFORE,
-      });
-      expect(repeat.line.price).toBe(1.5);
-      expect(repeat.line.priceSource).toBe("band");
-      // A repeat line on another order of theirs: the band too.
-      const machine = yield* fixtures.machine();
-      const other = yield* fixtures.spec(customerCode, { machines: [machine] });
-      const second = yield* orders.createOrderFromSpec({
-        specNo: other.specNo,
-        quantity: 500,
-        dueOn: DUE,
-      });
-      const added = yield* orders.addOrderLine({
-        orderNo: second.order.orderNo,
-        partId: first.line.partId,
-        quantity: 400,
-        dueOn: DUE,
-      });
-      expect(added.line).toMatchObject({ price: 1.5, priceSource: "band" });
-      expect(yield* breakPrices(specVersionId)).toEqual([2, 1.5]);
-    }),
+        // What that order paid never prices another quantity: 600 takes the 500 break, and
+        // 2,000 the 1,000 break.
+        const repeat = yield* orders.createOrderFromSpec({
+          specNo,
+          quantity: 600,
+          dueOn: DUE,
+          orderDate: BEFORE,
+        });
+        expect(repeat.line.price).toBe(2);
+        expect(repeat.line.priceSource).toBe("break");
+        // A repeat line on another order of theirs: the break too.
+        const machine = yield* fixtures.machine();
+        const other = yield* fixtures.spec(customerCode, { machines: [machine] });
+        const second = yield* orders.createOrderFromSpec({
+          specNo: other.specNo,
+          quantity: 500,
+          dueOn: DUE,
+        });
+        const added = yield* orders.addOrderLine({
+          orderNo: second.order.orderNo,
+          partId: first.line.partId,
+          quantity: 400,
+          dueOn: DUE,
+        });
+        // 400 is below the first break: the first break's price, never the cheaper one paid once.
+        expect(added.line).toMatchObject({ price: 2, priceSource: "break" });
+
+        // Saved by staff, the same list is an agreed price and goes before the breaks.
+        yield* specs.setCustomerPriceBands({
+          customerCode,
+          partId: first.line.partId!,
+          bands: [{ fromQty: 0, priceEach: 1.5 }],
+          reason: "ZZ agreed for any quantity",
+        });
+        const agreed = yield* orders.createOrderFromSpec({ specNo, quantity: 600, dueOn: DUE });
+        expect(agreed.line).toMatchObject({ price: 1.5, priceSource: "band" });
+        expect(yield* breakPrices(specVersionId)).toEqual([2, 1.5]);
+      }),
   );
 
   it.effect("never writes a line's price back to the price list or breaks (Q3)", () =>
@@ -233,7 +247,7 @@ layer(
       expect(before.line.priceIncreaseId).toBeNull();
       expect(yield* bandPrices(customerCode)).toEqual([[0, 1.65]]);
 
-      // Repeats: before the date the old band, from the date the new one.
+      // Repeats: before the date the old price, from the date the new one.
       const repeatBefore = yield* orders.createOrderFromSpec({
         specNo,
         quantity: 2000,
@@ -249,7 +263,7 @@ layer(
       });
       expect(repeatAfter.line).toMatchObject({
         price: 1.65,
-        priceSource: "band",
+        priceSource: "break",
         priceIncreaseId: draft.id,
         priceIncreaseName: draft.name,
         preIncreasePrice: 1.5,
@@ -321,6 +335,8 @@ layer(
       const { orders, quotes, specs } = yield* clients;
       const { customerCode, specNo, specVersionId } = yield* setup;
       yield* sql`UPDATE spec_versions SET price_unit_code = 'THO' WHERE id = ${specVersionId}`;
+      // An item with no quantity break: what its first order paid prices the next ones.
+      yield* sql`DELETE FROM spec_qty_breaks WHERE spec_version_id = ${specVersionId}`;
       const order = { specNo, quantity: 750, dueOn: DUE };
       yield* orders.createOrderFromSpec({ ...order, price: 87.65 });
       expect(yield* bandPrices(customerCode)).toEqual([[0, 0.08765]]);

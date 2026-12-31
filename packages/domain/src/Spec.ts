@@ -896,6 +896,11 @@ export class CustomerPrice extends Schema.Class<CustomerPrice>("CustomerPrice")(
   description: Schema.String,
   currencyCode: Code,
   live: Schema.Boolean,
+  /**
+   * The item's first order started it and nobody has set it since: it holds what that order paid,
+   * and prices another only when the item has no quantity break.
+   */
+  startedByOrder: Schema.Boolean,
   /** The item's price unit's `perValue`: 1 each, 1,000 per thousand, 0 a lot. */
   priceUnitPer: NonNegative,
   bands: Schema.Array(CustomerPriceBand),

@@ -1438,7 +1438,8 @@ export class SalesOrderRepo extends Context.Service<
         const costPrice = (yield* pricing.cost(spec.specVersionId, input.quantity)) ?? 0;
 
         // The customer's price list for the part starts at the first order's price: the
-        // ordering customer's, a stock item's too, so each customer has their own.
+        // ordering customer's, a stock item's too, so each customer has their own. Until staff
+        // set it, it prices repeats only when the item has no break (`OrderPricing.price`).
         const prices = yield* sql`
             SELECT id FROM customer_prices
             WHERE customer_code = ${customer.code} AND part_id = ${partId}
@@ -1469,6 +1470,7 @@ export class SalesOrderRepo extends Context.Service<
                 description: spec.description,
                 // In the order's currency, as the price that starts it.
                 currency_code: currency.code,
+                started_by_order: true,
               })}
               RETURNING id
             `.pipe(

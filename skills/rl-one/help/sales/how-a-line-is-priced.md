@@ -17,12 +17,13 @@ A price you type on the line always wins. Otherwise:
 
 1. **Quoted break**: if the item was quoted for **exactly** this quantity, that break's price
    ("Quoted break of 1,000"). The quantity is everything the order takes of the item.
-2. **Customer price list**: else the customer's price list for the part, at the band the
+2. **Customer price list**: else the price list set for the customer and the part, at the band the
    quantity falls in. If the order's delivery address has its own (deliver-to) list with a band
    at or below the quantity, that list is used first ("ZZ Warehouse price list, from 500").
 3. **The nearest price**: else, between two quoted breaks, the break below ("The price for 500, the
    break below"). Below the first break, the first break's price, with **Below the first break of
    240: check the price** under it: a short run usually costs more each, so check before you save.
+   An item with no quantity break takes what its first order paid, and says so.
 4. **Nothing**: only when the item has no price at all. The line says "This item has no price on
    file: type one".
 
@@ -58,8 +59,12 @@ does clearing the price box.
   dollars and cents. An order made from a quote with a minimum order can show a fourth decimal: it is
   billed at exactly the price quoted.
 - **Typed prices** are kept to 3 decimals; more are rounded as you type. They are the line's alone. "Typed price: the price list is not changed."
-- **First order**: the item's first order starts the customer's price list at its price,
-  unless that price is $0.
+- **First order**: the item's first order starts the customer's price list at its price (unless that
+  is $0), marked as the first order's. It is what one order paid, not an agreed price, so orders keep
+  taking the quantity breaks; **Use first order's price** offers it. Save it on
+  [Customer prices](change-customer-prices.md) to make it the agreed price.
+- **Below cost**: a line that sells for less than it costs says "Below what it costs to make this
+  many: check the price" (with `costs.view`). It can still be entered.
 - **Changing a saved line's price** needs `orders.edit`, as entering it does: re-price it from
   file or type another ([Amend an order line](amend-an-order-line.md)).
 - **Minimum order value**: a line worth less than the minimum for its quantity break (with the
@@ -68,7 +73,7 @@ does clearing the price box.
   it anyway; the line keeps who accepted it.
 - **Last order**: on a repeat, a note shows the customer's last order of the item, its quantity
   and price, and every customer increase since ("Increases since: …"). **Use $…** puts that
-  price, raised by those increases, on the line as a typed price. It is a reference, not the
+  price, raised by any increases since, on the line as a typed price. It is an offer, never the
   proposed price.
 - Without `prices.view`, the last-order note shows the order and quantity only.
 - Changing an order's delivery address later doesn't re-price its lines.

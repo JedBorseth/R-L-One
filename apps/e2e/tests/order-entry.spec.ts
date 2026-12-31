@@ -237,6 +237,44 @@ test("fills the price below the first break and says so, until one is typed", as
   ]);
 });
 
+test("prices a repeat at the break its quantity falls in, and offers the last price", async ({
+  page,
+  request,
+}) => {
+  const { code } = await newAccount(request);
+  const specNo = await approvedSpec(request, code, "ZZ repeated carton");
+  await rpc(request, "createOrderFromSpec", {
+    specNo,
+    quantity: 1000,
+    dueOn: businessDaysFromToday(5),
+  });
+
+  await page.goto(`/orders/new?customer=${code}&spec=${specNo}`);
+  const price = line(page, 1).getByLabel("Price each");
+  const quantity = line(page, 1).getByLabel("Quantity", { exact: true });
+  // 700 costs what 500 does each, not the cheaper price the 1,000 of the first order paid.
+  await fillLine(page, 1, 700, businessDaysFromToday(12));
+  await expect(price).toHaveValue("2");
+  await expect(line(page, 1).getByRole("note", { name: "Price note" })).toHaveText(
+    "The price for 500, the break below",
+  );
+  await quantity.fill("3000");
+  await expect(price).toHaveValue("1.5");
+  await quantity.fill("120");
+  await expect(price).toHaveValue("2");
+  await expect(line(page, 1).getByRole("note", { name: "Price note" })).toHaveText(
+    "Below the first break of 500: check the price",
+  );
+  // What it last sold for is there to pick.
+  await line(page, 1).getByRole("button", { name: "Use $1.500 ea" }).click();
+  await expect(price).toHaveValue("1.5");
+  await expect(line(page, 1)).toContainText("$180.00");
+
+  // A price under the cost of making them says so.
+  await price.fill("0.9");
+  await expect(line(page, 1).getByRole("note", { name: "Below cost" })).toBeVisible();
+});
+
 test("prices a repeat order from the customer's bands", async ({ page, request }) => {
   const { code } = await newAccount(request);
   const specNo = await approvedSpec(request, code, "ZZ repeat carton");
@@ -353,7 +391,7 @@ test("prices an order for a delivery address from that address's list", async ({
   const price = line(page, 1).getByLabel("Price each");
   await page.getByRole("combobox", { name: "Deliver to" }).click();
   await page.getByRole("option", { name: "Account address" }).click();
-  await expect(price).toHaveValue("1.5");
+  await expect(price).toHaveValue("2");
   await page.getByRole("combobox", { name: "Deliver to" }).click();
   await page.getByRole("option", { name: /ZZ north depot/ }).click();
   await expect(line(page, 1)).toContainText("ZZ north depot price list");

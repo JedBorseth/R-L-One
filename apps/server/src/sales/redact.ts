@@ -152,21 +152,23 @@ export const redactLinePreview = (user: StaffUser, seen: OrderLinePreview): Orde
             lastJobNote: { ...lastJobNote, note: withoutContacts(lastJobNote.note) },
           },
         });
-  return user.can("prices.view")
-    ? preview
-    : new OrderLinePreview({
-        ...preview,
-        proposed: null,
-        options: [],
-        price: null,
-        lineValue: null,
-        orderQuantityValue: null,
-        otherLines: withoutPrices(preview.otherLines),
-        minimum: null,
-        palletPrice: null,
-        palletPriceCad: null,
-        lastOrder: redactLastOrder(preview.lastOrder),
-      });
+  if (user.can("prices.view")) {
+    return user.can("costs.view") ? preview : new OrderLinePreview({ ...preview, belowCost: null });
+  }
+  return new OrderLinePreview({
+    ...preview,
+    belowCost: null,
+    proposed: null,
+    options: [],
+    price: null,
+    lineValue: null,
+    orderQuantityValue: null,
+    otherLines: withoutPrices(preview.otherLines),
+    minimum: null,
+    palletPrice: null,
+    palletPriceCad: null,
+    lastOrder: redactLastOrder(preview.lastOrder),
+  });
 };
 
 /**

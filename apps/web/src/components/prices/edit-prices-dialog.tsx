@@ -275,7 +275,9 @@ export function EditPricesFormBody({
           .{" "}
           {deliverTo || price.deliveryAddressId !== null
             ? "Orders delivered to this address take their price from these bands, before the customer's default prices."
-            : "Repeat orders take their price from these bands while the list is live, and every change is kept in the price history."}
+            : price.startedByOrder
+              ? "The first order's price, kept for reference: repeat orders take the item's quantity breaks. Save it to make it the price agreed with this customer, which goes before the breaks except at exactly a break's quantity."
+              : "Repeat orders take their price from these bands while the list is live, and every change is kept in the price history."}
         </DialogDescription>
       </DialogHeader>
 
