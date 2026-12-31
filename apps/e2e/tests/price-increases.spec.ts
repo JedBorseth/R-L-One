@@ -394,7 +394,7 @@ test("open orders entered before an increase are raised from its list, or kept a
       orderDate: "2026-01-05",
       ...(price === undefined ? {} : { price }),
     }).then((r) => r.order.orderNo);
-  const [raised, kept, typed] = [await enter(), await enter(), await enter(1.8)];
+  const [raised, kept, typed] = [await enter(), await enter(), await enter(2.1)];
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Vancouver" });
   const increase = await rpc<{ id: number; name: string }>(request, "savePriceIncrease", {
     kind: "customer",
