@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
+import { endOn } from "@/lib/sentence";
 import { invoicesKey, markInvoicesExportedMutation } from "@/rpc/invoices";
 
 /**
@@ -52,7 +53,7 @@ export function ChangedSinceExportNote({ invoice }: { readonly invoice: InvoiceS
       <RefreshCwIcon className="size-4 shrink-0" aria-hidden />
       <p className="min-w-0 flex-1">
         {invoice.status === "void" ? "Voided" : "Amended"} after accounting was given it on{" "}
-        {dateTime(invoice.exportedAt)}. If it is in QuickBooks,{" "}
+        {endOn(dateTime(invoice.exportedAt))} If it is in QuickBooks,{" "}
         {invoice.status === "void" ? "take it out" : "correct it"} there.
       </p>
       {canCall("markInvoicesExported") && (

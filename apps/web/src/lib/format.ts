@@ -247,7 +247,7 @@ export const timeAgo = (at: Date, now: Date = new Date()) => {
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours} h ago`;
   if (hours < 48) return "yesterday";
-  return localDateTime(at);
+  return plantDateTime(at);
 };
 
 /** Initials for an avatar from a name or email. */
@@ -274,17 +274,12 @@ const priceFormat = new Intl.NumberFormat("en-CA", {
   maximumFractionDigits: 4,
 });
 const qtyFormat = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 2 });
-const timeFormat = new Intl.DateTimeFormat("en-CA", { hour: "numeric", minute: "2-digit" });
-const localDateFormat = new Intl.DateTimeFormat("en-CA", {
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
+const timeFormat = businessFormat("en-CA", { hour: "numeric", minute: "2-digit" });
 
-/** The viewer's calendar date of an instant, "12/11/26". */
-const localDate = (value: Date) => dateText(localDateFormat.format(value));
-/** An instant in the viewer's time zone, "12/11/26 2:05 p.m.". */
-const localDateTime = (value: Date) => `${localDate(value)} ${timeFormat.format(value)}`;
+/** The plant's time of day of an instant, "2:05 p.m.", whatever zone the device is set to. */
+export const timeOfDay = (value: Date) => timeFormat.format(value);
+/** An instant in plant time, "12/11/26 2:05 p.m.". */
+const plantDateTime = (value: Date) => `${formatDate(value)} ${timeOfDay(value)}`;
 
 /**
  * A money amount on screen, the same as `formatMoney` ("$1,234.50"): every screen shows money
@@ -335,8 +330,8 @@ export const stockReference = (reference: string) => reference.replace(/^WO (?=\
 /** A calendar date ("2026-12-11" → "12/11/26"). */
 export const date = (value: string | null | undefined) => (value ? dateText(value) : dash);
 
-/** An instant in the viewer's time zone, "12/11/26 2:05 p.m.". */
-export const dateTime = (value: Date | null | undefined) => (value ? localDateTime(value) : dash);
+/** An instant in plant time, "12/11/26 2:05 p.m.", whatever zone the device is set to. */
+export const dateTime = (value: Date | null | undefined) => (value ? plantDateTime(value) : dash);
 
 const csvTime = businessFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 

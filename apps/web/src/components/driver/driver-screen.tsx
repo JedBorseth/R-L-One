@@ -76,7 +76,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { keepDriverPage } from "@/lib/driver-page";
 import { describeExit } from "@/lib/errors";
-import { dateTime, formatNumber, formatPlace, todayIso } from "@/lib/format";
+import { dateTime, formatNumber, formatPlace, timeOfDay, todayIso } from "@/lib/format";
 import { countWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { collectionKeys } from "@/rpc/collection-trips";
@@ -133,8 +133,6 @@ function useSlow(loading: boolean) {
 const REFUSALS = new Set(["NotFound", "InvalidState", "ValidationFailed", "Forbidden"]);
 
 const OUTCOMES = SignedOutcome.literals;
-
-const time = (d: Date) => d.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" });
 
 const telHref = (phone: string) => `tel:${phone.replace(/[^0-9+]/g, "")}`;
 
@@ -339,7 +337,8 @@ export function DriverScreen({
             <h1 className="text-xl font-semibold">Driver mode</h1>
             <p className="text-muted-foreground text-sm">
               {day?.driver ? day.driver.name : "No driver"} ·{" "}
-              {new Date(`${date}T12:00:00`).toLocaleDateString("en-CA", {
+              {new Date(`${date}T12:00:00Z`).toLocaleDateString("en-CA", {
+                timeZone: "UTC",
                 weekday: "long",
                 month: "short",
                 day: "numeric",
@@ -906,14 +905,14 @@ function StopOutcome({
         </>
       ) : failed ? (
         <>
-          Not delivered at {time(delivery.capturedAt)}: {delivery.note}
+          Not delivered at {timeOfDay(delivery.capturedAt)}: {delivery.note}
         </>
       ) : (
         <>
           {outcomeHeading(delivery.outcome)}
           {delivery.receiverName &&
             ` · ${delivery.outcome === "refused" ? "by" : "signed by"} ${delivery.receiverName}`}{" "}
-          at {time(delivery.capturedAt)}
+          at {timeOfDay(delivery.capturedAt)}
           {(delivery.outcome === "short" || delivery.outcome === "damaged") && (
             <Badge variant="destructive">{DELIVERY_OUTCOME_LABELS[delivery.outcome]}</Badge>
           )}

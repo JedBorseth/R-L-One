@@ -216,6 +216,9 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       });
       expect(correction.correctsId).toBe(booking.id);
       expect(correction.goodQty).toBe(-100);
+      // It names no operator: it says who made it.
+      expect(correction).toMatchObject({ operatorCode: null, correctedBy: testUser.name });
+      expect(booking.correctedBy).toBeNull();
       const negative = yield* client
         .correctBooking({ bookingId: booking.id, goodQty: -1000 })
         .pipe(Effect.flip);

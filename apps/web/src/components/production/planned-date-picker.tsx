@@ -346,6 +346,7 @@ function PlanForm({
       </div>
       <Calendar
         mode="single"
+        today={toLocal(todayIso())}
         selected={day === null ? undefined : toLocal(day)}
         onSelect={(date) => pick(date ? toIso(date) : null)}
         month={month}

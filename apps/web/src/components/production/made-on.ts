@@ -1,3 +1,4 @@
+import { plantNoon } from "@rl-one/domain";
 import { formatDate, todayIso } from "@/lib/format";
 
 /**
@@ -5,7 +6,7 @@ import { formatDate, todayIso } from "@/lib/format";
  * yesterday in every report. Today's is booked now; an earlier day's at midday that day.
  */
 export const madeOnPayload = (madeOn: string): { readonly bookedAt?: Date } =>
-  madeOn === "" || madeOn === todayIso() ? {} : { bookedAt: new Date(`${madeOn}T12:00:00`) };
+  madeOn === "" || madeOn === todayIso() ? {} : { bookedAt: plantNoon(madeOn) };
 
 /** " for 12/30/26" after what was booked, when it was not today. */
 export const madeOnText = (madeOn: string): string =>

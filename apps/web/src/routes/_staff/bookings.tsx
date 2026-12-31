@@ -40,6 +40,15 @@ export const Route = createFileRoute("/_staff/bookings")({
   component: BookingsPage,
 });
 
+/**
+ * Who ran it, and whoever worked it with them, though the hours are the operator's. A correction
+ * has no operator of its own: it says who made it.
+ */
+const whoOf = (b: ProductionBooking) =>
+  b.operatorCode === null && b.correctedBy
+    ? `Corrected by ${b.correctedBy}`
+    : [b.operatorCode, ...b.helperNames].filter(Boolean).join(" + ");
+
 /** Why the machine stood and why sheets were scrapped, as the job's page says them. */
 const reasonsOf = (b: ProductionBooking) =>
   [
@@ -67,10 +76,9 @@ const columns: ReadonlyArray<Column<ProductionBooking>> = [
   { header: "Down h", sort: (b) => b.downHours, cell: (b) => qty(b.downHours), numeric: true },
   {
     header: "Operator",
-    sort: (b) => b.operatorCode,
-    // Whoever worked it with them is named too, though the hours are the operator's.
-    cell: (b) => text([b.operatorCode, ...b.helperNames].filter(Boolean).join(" + ")),
-    csv: (b) => [b.operatorCode, ...b.helperNames].filter(Boolean).join(" + "),
+    sort: whoOf,
+    cell: (b) => text(whoOf(b)),
+    csv: whoOf,
   },
   {
     header: "Crew",

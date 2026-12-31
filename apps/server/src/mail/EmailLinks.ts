@@ -1,4 +1,4 @@
-import { BUSINESS_TIME_ZONE, EMAIL_LINK_DAYS } from "@rl-one/domain";
+import { businessFormat, EMAIL_LINK_DAYS } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -35,7 +35,7 @@ export const newLink = (site: string) => {
 
 /** The last day a link made at `now` surely works, as the email says it: "January 29, 2027". */
 export const linkWorksUntil = (now: Date): string =>
-  new Intl.DateTimeFormat("en-US", { timeZone: BUSINESS_TIME_ZONE, dateStyle: "long" }).format(
+  businessFormat("en-US", { dateStyle: "long" }).format(
     new Date(now.getTime() + (EMAIL_LINK_DAYS - 1) * 86_400_000),
   );
 

@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useAccess } from "@/lib/access";
 import { dateTime, formatInteger } from "@/lib/format";
+import { endOn } from "@/lib/sentence";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { jobCheckFactsQuery } from "@/rpc/close-out";
@@ -414,9 +415,11 @@ export function ClockTimeDialog({
   return (
     <FloorDialog
       title={`Did the ${what} really take ${minutesText(counted)}?`}
-      description={`Job ${timer.woNo}, ${timer.operatorName}. The clock has been on since ${dateTime(timer.startedAt)}${
-        plannedMinutes === null ? "" : `, and ${minutesText(plannedMinutes)} was planned`
-      }. If it was left running, type how long the ${what} took.`}
+      description={`Job ${timer.woNo}, ${timer.operatorName}. ${endOn(
+        `The clock has been on since ${dateTime(timer.startedAt)}${
+          plannedMinutes === null ? "" : `, and ${minutesText(plannedMinutes)} was planned`
+        }`,
+      )} If it was left running, type how long the ${what} took.`}
       onClose={onClose}
       busy={busy}
       className="sm:max-w-4xl"

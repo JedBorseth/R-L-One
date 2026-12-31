@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { Permission } from "@rl-one/domain";
-import { businessFormat } from "@rl-one/domain";
+import { businessFormat, plantMinute } from "@rl-one/domain";
 import {
   ClientOnly,
   createFileRoute,
@@ -300,7 +300,7 @@ const longToday = () =>
   }).format(new Date());
 
 const greeting = () => {
-  const hour = new Date().getHours();
+  const hour = Number(plantMinute(new Date()).slice(11, 13));
   return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 };
 

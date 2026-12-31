@@ -26,6 +26,7 @@ import {
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
+import { endOn } from "@/lib/sentence";
 import { invoiceKey, invoicesKey, markInvoicesSentMutation } from "@/rpc/invoices";
 import { sendMethodLabel, typeMeta } from "./invoice-meta";
 
@@ -155,7 +156,7 @@ function MarkSentBody({
         {again.length > 0 && (
           <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
             {only?.lastSent
-              ? `Sent already on ${dateTime(only.lastSent.sentAt)}. `
+              ? `Sent already on ${endOn(dateTime(only.lastSent.sentAt))} `
               : `Sent already: ${again.map((r) => r.invoiceNo).join(", ")}. `}
             Each time is kept.
           </p>

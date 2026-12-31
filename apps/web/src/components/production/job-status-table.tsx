@@ -47,6 +47,7 @@ import { StatusBadge, type Tone } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
 import { useFitColumns, useFitToWidth } from "@/components/data-table/fit";
 import { TableFrame } from "@/components/data-table/frozen";
+import { lastKnown } from "@/components/floor/live";
 import { PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
@@ -61,6 +62,7 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger, formatNumber, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { runningTimersAtom } from "@/rpc/floor";
 import {
   acceptPlanSuggestionsAtom,
   machinesAtom,
@@ -75,23 +77,12 @@ import { shownStep, stepSentence } from "./job-step-text";
 import { jobFitOf, machineCheck, misfitSentence } from "./machine-fit";
 import { PlannedDateCell } from "./planned-date-picker";
 import { firstMovable, isOperationEditable, isRouteEditable, useStepOrder } from "./route-editor";
-
-type OpState = "done" | "running" | "planned" | "unplanned" | "outside";
-
-const opState = (op: JobOperation): OpState =>
-  op.completedAt !== null
-    ? "done"
-    : op.outsideProcessCode !== null
-      ? "outside"
-      : op.bookedQty > 0 || op.bookingCount > 0
-        ? "running"
-        : op.plannedOn !== null
-          ? "planned"
-          : "unplanned";
+import { type OpState, opState } from "./step-state";
 
 const stateLabel: Record<OpState, { label: string; tone: Tone }> = {
   done: { label: "Complete", tone: "success" },
   running: { label: "Running", tone: "info" },
+  started: { label: "Started", tone: "info" },
   planned: { label: "Planned", tone: "neutral" },
   unplanned: { label: "Not planned", tone: "warning" },
   outside: { label: "Outwork", tone: "info" },
@@ -271,6 +262,7 @@ export function JobStatusTable({
   readonly onToggleComplete?: ((op: JobOperation) => void) | undefined;
 }) {
   const { ops, move, saving } = useStepOrder(job);
+  const timers = lastKnown(useAtomValue(runningTimersAtom))?.value ?? [];
   const today = todayIso();
   const { canCall } = useAccess();
   const open = job.status === "open" || job.status === "in_progress";
@@ -377,7 +369,10 @@ export function JobStatusTable({
               <TableBody>
                 <MaterialRow job={job} canIssue={canIssue} onIssue={onIssue} />
                 {ops.map((op, index) => {
-                  const state = opState(op);
+                  const state = opState(
+                    op,
+                    timers.some((t) => t.operationId === op.id),
+                  );
                   const done = state === "done";
                   const late = lateOf(op);
                   const { label, tone } = stateLabel[state];

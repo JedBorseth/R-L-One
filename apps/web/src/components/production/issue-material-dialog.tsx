@@ -4,6 +4,7 @@ import {
   boardToIssue,
   boardUse,
   jobSheetsOf,
+  plantNoon,
   type StockPartKind,
   sheetsOfBoard,
   type WorksOrder,
@@ -583,7 +584,7 @@ function IssueMaterialForm({
             ...(line.partId !== job.boardPartId && (choice?.kind ?? "board") === "board"
               ? { substitute: true }
               : {}),
-            ...(backdated ? { issuedAt: new Date(`${value.issuedOn}T12:00:00`) } : {}),
+            ...(backdated ? { issuedAt: plantNoon(value.issuedOn) } : {}),
             ...(standardPct !== null ? { overagePct } : {}),
           },
           reactivityKeys: [productionKey, stockKey],

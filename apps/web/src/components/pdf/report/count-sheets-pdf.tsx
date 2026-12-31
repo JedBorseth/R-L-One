@@ -64,14 +64,13 @@ const columns = (
       header: "Part",
       cell: ({ line, first }) => {
         const size = boardSize(line.partNo, line.width16ths, line.length16ths);
-        // Named on every row: an item's pallets run on to the next page.
-        if (!first) {
-          return [{ text: size ?? line.partNo, mono: size === null, muted: true } satisfies Run];
-        }
+        // Named in full on every row: an item's pallets run on to the next page, and one sheet
+        // size is stocked in more than one board.
+        const look = first ? { weight: 600 as const } : { muted: true };
         return size === null
-          ? [{ text: line.partNo, mono: true, weight: 600 } satisfies Run]
+          ? [{ text: line.partNo, mono: true, ...look } satisfies Run]
           : [
-              { text: size, weight: 600 } satisfies Run,
+              { text: size, ...look } satisfies Run,
               { text: line.partNo, mono: true, muted: true, size: 10 } satisfies Run,
             ];
       },

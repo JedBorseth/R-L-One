@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { plantTimeOfDay } from "../src/Access.ts";
-import { businessDate, businessFormat } from "../src/Common.ts";
+import {
+  businessDate,
+  businessFormat,
+  plantInstant,
+  plantMinute,
+  plantNoon,
+} from "../src/Common.ts";
 
 const clock = businessFormat("en-GB", {
   year: "numeric",
@@ -37,5 +43,35 @@ describe("the plant's date and time", () => {
   it("goes from 1:59 to 3:00 on the night of the last change", () => {
     expect(at("2026-03-08T09:59:00Z")).toBe("08/03/2026, 01:59");
     expect(at("2026-03-08T10:00:00Z")).toBe("08/03/2026, 03:00");
+  });
+});
+
+describe("a date and time typed at the plant", () => {
+  const typed = (text: string) => plantInstant(text)?.toISOString();
+
+  it("is 7 hours behind UTC all year, since the clocks stopped changing", () => {
+    expect(typed("2026-12-31T14:48")).toBe("2026-12-31T21:48:00.000Z");
+    expect(typed("2027-07-01T23:30")).toBe("2027-07-02T06:30:00.000Z");
+    expect(plantNoon("2026-12-31").toISOString()).toBe("2026-12-31T19:00:00.000Z");
+  });
+
+  it("is 8 behind in the winters before that", () => {
+    expect(typed("2026-01-15T14:48")).toBe("2026-01-15T22:48:00.000Z");
+    expect(typed("2025-07-01T14:48")).toBe("2025-07-01T21:48:00.000Z");
+    // The hour the clocks skipped on the last change is read as the one after it.
+    expect(typed("2026-03-08T01:59")).toBe("2026-03-08T09:59:00.000Z");
+    expect(typed("2026-03-08T03:00")).toBe("2026-03-08T10:00:00.000Z");
+  });
+
+  it("reads back what it shows", () => {
+    for (const at of ["2026-12-31T21:48:00Z", "2026-01-15T07:30:00Z", "2027-07-01T07:00:00Z"]) {
+      expect(plantInstant(plantMinute(new Date(at)))).toEqual(new Date(at));
+    }
+  });
+
+  it("is nothing when it is not a time", () => {
+    for (const text of ["", "2026-12-31", "2026-13-01T10:00", "soon"]) {
+      expect(plantInstant(text)).toBeNull();
+    }
   });
 });

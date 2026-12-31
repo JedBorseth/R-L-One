@@ -3,6 +3,8 @@ import {
   DELIVERY_OUTCOME_LABELS,
   DeliveryOutcome,
   type DespatchDetail,
+  plantInstant,
+  plantMinute,
   RECEIPT_NOTE_MAX,
   RECEIVER_NAME_MAX,
   receiverNeeded,
@@ -73,10 +75,6 @@ export function RecordDeliveryButton(props: Props) {
   );
 }
 
-/** A date as a `datetime-local` box holds it: this computer's time, to the minute. */
-const localMinute = (at: Date) =>
-  new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-
 function RecordDeliveryForm({
   despatch: d,
   lines,
@@ -87,7 +85,7 @@ function RecordDeliveryForm({
   const upload = useProofUpload();
   const { user } = useAccess();
   const pickup = d.deliveryMethod === "pickup";
-  const [now] = useState(() => localMinute(new Date()));
+  const [now] = useState(() => plantMinute(new Date()));
   const [at, setAt] = useState(now);
   const [outcome, setOutcome] = useState<DeliveryOutcome>("delivered");
   const [receiver, setReceiver] = useState("");
@@ -108,8 +106,8 @@ function RecordDeliveryForm({
     const receiverName = receiver.trim();
     const what = note.trim();
     // Left as it opened, it happened just now.
-    const capturedAt = at === now ? new Date() : new Date(at);
-    if (Number.isNaN(capturedAt.getTime()))
+    const capturedAt = at === now ? new Date() : plantInstant(at);
+    if (capturedAt === null)
       return setError(pickup ? "Enter when it was picked up." : "Enter when it was delivered.");
     if (receiverNeeded(outcome) && receiverName === "")
       return setError("Enter who received the load.");
@@ -207,7 +205,7 @@ function RecordDeliveryForm({
           id="delivery-at"
           type="datetime-local"
           value={at}
-          max={localMinute(new Date())}
+          max={plantMinute(new Date())}
           onChange={(e) => setAt(e.currentTarget.value)}
         />
       </div>
