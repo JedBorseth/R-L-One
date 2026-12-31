@@ -207,8 +207,21 @@ test("takes what came back off an invoice not issued yet, and puts it back", asy
     ).lines[0]!.quantity;
   expect(await billed()).toBe(500);
 
+  // That settles the return: nobody is asked to credit it as well.
+  const creditIt = page.getByRole("button", { name: "Credit the return" });
+  await page.goto(`/returns/${returnNo}`);
+  await expect(
+    page.getByText(`Not needed: Taken off invoice ${invoiceNo} before issue`),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(creditIt).toHaveCount(0);
+  await page.goto(`/returns?customer=${job.code}`);
+  await expect(page.getByRole("link", { name: String(returnNo), exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText("To credit", { exact: true })).toHaveCount(0);
+
   // Lowered by mistake: put back up to what shipped, with why.
-  await page.reload();
+  await page.goto(`/invoices/${invoiceNo}`);
   await page.getByRole("button", { name: "Edit", exact: true }).click({ timeout: 30_000 });
   await expect(quantity).toHaveValue("500");
   await quantity.fill("601");
@@ -221,6 +234,13 @@ test("takes what came back off an invoice not issued yet, and puts it back", asy
   await save.click();
   await expect(edit).toBeHidden();
   expect(await billed()).toBe(600);
+
+  // Billed again, so the return waits for a credit again.
+  await page.goto(`/returns/${returnNo}`);
+  await expect(page.getByText("The customer has not been credited")).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(creditIt).toBeVisible();
 });
 
 test("scraps returned goods, and cancels the return recorded by mistake", async ({

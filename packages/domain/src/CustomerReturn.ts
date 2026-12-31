@@ -84,6 +84,11 @@ export const ReturnNoCredit = Schema.Struct({
   reason: Schema.String,
   at: Schema.Date,
   by: Schema.NullOr(Schema.String),
+  /**
+   * Nobody had to say so: its goods came off this invoice before it was issued. It waits for a
+   * credit again when the invoice bills them after all. Null when somebody said it needs none.
+   */
+  takenOffInvoiceNo: Schema.NullOr(RowId),
 });
 export type ReturnNoCredit = typeof ReturnNoCredit.Type;
 
@@ -225,7 +230,8 @@ export class CustomerReturnRpcs extends RpcGroup.make(
      * Raises a credit note against the despatch's invoice for every line of the return, at
      * the invoiced price, without taking the goods back again (the return did), and for the
      * `charges` asked for. ValidationFailed: one is not a charge on that invoice.
-     * InvalidState: the return already has a credit note, the despatch has no invoice, the
+     * InvalidState: the return already has a credit note or came off the invoice before it was
+     * issued, the despatch has no invoice, the
      * invoice is not issued (or is void), or more is credited than is left to credit.
      */
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),

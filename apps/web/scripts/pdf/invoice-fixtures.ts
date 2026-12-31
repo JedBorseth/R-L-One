@@ -85,7 +85,7 @@ const line = (over: Partial<Line> & Pick<Line, "description" | "quantity">): Lin
     costPrice: null,
     isCharge: false,
     raisedQuantity: over.quantity,
-    returnedQuantity: 0,
+    keptQuantity: null,
     incomeAccount: null,
     incomeAccountName: "",
     spaceBefore: false,

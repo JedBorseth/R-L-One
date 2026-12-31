@@ -6,7 +6,7 @@ const line = (over: Partial<Parameters<typeof fewestBilled>[0]> = {}) => ({
   despatchLineId: 7,
   quantity: 600,
   raisedQuantity: 600,
-  returnedQuantity: 0,
+  keptQuantity: null,
   ...over,
 });
 const problem = (
@@ -19,7 +19,7 @@ it("opens a goods line's quantity only when goods did not arrive, came back, or 
   expect(fewestBilled(line(), null)).toBeNull();
   expect(fewestBilled(line({ despatchLineId: null }), null)).toBeNull();
   // Came back and not credited: down to what the customer kept.
-  expect(fewestBilled(line({ returnedQuantity: 100 }), null)).toBe(500);
+  expect(fewestBilled(line({ keptQuantity: 500 }), null)).toBe(500);
   // Lowered before: it can be put right, whether or not anything still says why.
   expect(fewestBilled(line({ quantity: 500 }), null)).toBe(0);
   // A delivery problem opens the lines it counted, or all of them when nobody counted.

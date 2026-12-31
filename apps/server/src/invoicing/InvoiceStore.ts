@@ -22,7 +22,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { LINE_PALLET_GROUPS } from "../despatch/palletGroups.ts";
-import { INVOICE_RETURNS_JSON, RETURN_TO_CREDIT } from "../despatch/returnsToCredit.ts";
+import { INVOICE_RETURNS_JSON, KEPT_QUANTITY } from "../despatch/returnsToCredit.ts";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { actorId } from "../shared/Actor.ts";
 import { DEPOSIT_LEFT, DEPOSIT_USED, DEPOSIT_USED_TAX } from "../shared/DepositValue.ts";
@@ -392,12 +392,7 @@ const DETAIL_LISTS = `
             coalesce(l.kept_item ->> 'customerRef', v.customer_ref, '') AS "customerRef",
             l.delivery_ref AS "deliveryRef", l.description, l.quantity::float8 AS quantity,
             ${RAISED_QUANTITY("l")}::float8 AS "raisedQuantity",
-            CASE WHEN l.is_charge OR l.despatch_line_id IS NULL THEN 0
-                 ELSE (SELECT coalesce(sum(crl.quantity), 0) FROM customer_return_lines crl
-                       JOIN customer_returns cr ON cr.id = crl.return_id
-                       WHERE crl.despatch_line_id = l.despatch_line_id
-                         AND ${RETURN_TO_CREDIT("cr")})
-            END::float8 AS "returnedQuantity",
+            ${KEPT_QUANTITY("l")}::float8 AS "keptQuantity",
             l.price::float8 AS price, l.price_unit_code AS "priceUnitCode",
             l.goods_value::float8 AS "goodsValue", l.tax_code AS "taxCode",
             l.tax_rate_pct::float8 AS "taxRatePct", l.tax_value::float8 AS "taxValue",

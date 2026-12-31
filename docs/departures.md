@@ -1710,7 +1710,7 @@ loss at that cost. The return can reopen the order lines, taking what came back 
 despatched quantity so it ships again. It is credited by a credit note raised from it (the
 returned lines at the invoiced price, against the BOL's issued invoice) or by linking one
 raised by hand. While that invoice is not issued yet, what came back is taken off it instead, with
-why, and the return marked as needing no credit. A BOL with a return can no longer be cancelled,
+why, which settles the return until the invoice bills the goods again. A BOL with a return can no longer be cancelled,
 unless the return is.
 
 Why: the stock, the order and the money each need to know what came back

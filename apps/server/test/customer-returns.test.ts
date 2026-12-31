@@ -267,7 +267,7 @@ layer(TestLive)("customer returns", (it) => {
     }),
   );
 
-  it.effect("says what a pending invoice's goods shipped as and how many came back", () =>
+  it.effect("settles returns taken off a pending invoice, until it bills them again", () =>
     Effect.gen(function* () {
       const returns = yield* RpcTest.makeClient(CustomerReturnRpcs);
       const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
@@ -276,37 +276,66 @@ layer(TestLive)("customer returns", (it) => {
         invoices.getInvoice({ invoiceNo: d.invoiceNo }),
         (i) => i.lines.find((l) => l.despatchLineId === d.despatchLineId)!,
       );
-      expect(yield* goods).toMatchObject({
-        quantity: 400,
-        raisedQuantity: 400,
-        returnedQuantity: 0,
-      });
       const back = (quantity: number) =>
-        returns.recordCustomerReturn({
-          despatchNo: d.despatchNo,
-          reason: "damaged",
-          lines: [{ despatchLineId: d.despatchLineId, quantity, disposition: "restock" }],
-        });
-      const first = yield* back(40);
-      yield* back(10);
-      expect((yield* goods).returnedQuantity).toBe(50);
-
-      // Taken off the invoice, corrected twice: the line still knows what shipped.
+        returns
+          .recordCustomerReturn({
+            despatchNo: d.despatchNo,
+            reason: "damaged",
+            lines: [{ despatchLineId: d.despatchLineId, quantity, disposition: "restock" }],
+          })
+          .pipe(Effect.map((r) => r.returnNo));
       const bill = (quantity: number) =>
         Effect.flatMap(goods, (line) =>
           invoices.updatePendingInvoice({
             invoiceNo: d.invoiceNo,
             lines: [{ invoiceLineId: line.id, quantity }],
-            quantityReason: "ZZ goods came back",
+            quantityReason: "ZZ",
           }),
         );
-      yield* bill(350);
-      yield* bill(360);
-      expect(yield* goods).toMatchObject({ quantity: 360, raisedQuantity: 400 });
+      const toCredit = Effect.map(
+        returns.listCustomerReturns({ despatchNo: d.despatchNo, credited: false }),
+        (rows) => rows.map((r) => r.returnNo).sort((x, y) => x - y),
+      );
+      expect(yield* goods).toMatchObject({
+        quantity: 400,
+        raisedQuantity: 400,
+        keptQuantity: null,
+      });
 
-      // A return settled another way is not waiting to come off the invoice.
-      yield* returns.setCustomerReturnNoCredit({ returnNo: first.returnNo, reason: "ZZ off it" });
-      expect((yield* goods).returnedQuantity).toBe(10);
+      // Lowered for something else first: that is not the goods that come back later.
+      yield* bill(390);
+      const first = yield* back(40);
+      const second = yield* back(10);
+      expect(yield* goods).toMatchObject({ raisedQuantity: 400, keptQuantity: 340 });
+
+      // Only a return whose goods are all off is settled, the oldest first.
+      yield* bill(360);
+      expect(yield* toCredit).toEqual([first, second]);
+      yield* bill(345);
+      expect(yield* toCredit).toEqual([second]);
+      expect((yield* returns.getCustomerReturn({ returnNo: first })).noCredit).toMatchObject({
+        reason: `Taken off invoice ${d.invoiceNo} before issue`,
+        takenOffInvoiceNo: d.invoiceNo,
+      });
+      yield* bill(340);
+      expect(yield* toCredit).toEqual([]);
+
+      // One recorded after that comes off what the invoice bills now.
+      const third = yield* back(5);
+      expect((yield* goods).keptQuantity).toBe(335);
+      yield* bill(335);
+      expect(yield* toCredit).toEqual([]);
+
+      // Billed again: they wait for a credit again.
+      yield* bill(350);
+      expect(yield* toCredit).toEqual([second, third]);
+
+      // Once issued, one still off it can't be credited as well, and one billed can.
+      yield* invoices.issueInvoices({ invoiceNos: [d.invoiceNo] });
+      const twice = yield* returns.creditCustomerReturn({ returnNo: first }).pipe(Effect.flip);
+      expect(twice).toMatchObject({ _tag: "InvalidState" });
+      yield* returns.creditCustomerReturn({ returnNo: second });
+      expect(yield* toCredit).toEqual([third]);
     }),
   );
 

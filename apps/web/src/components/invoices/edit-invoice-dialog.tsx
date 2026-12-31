@@ -37,6 +37,8 @@ import { formatMoneyIn, formatNumber, formatRate } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
 import { cadTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
+import { customerReturnsKey } from "@/rpc/customer-returns";
+import { despatchKey } from "@/rpc/despatch";
 import {
   chargeItemsAtom,
   invoiceKey,
@@ -44,7 +46,7 @@ import {
   invoiceTaxCodesAtom,
   updatePendingInvoiceMutation,
 } from "@/rpc/invoices";
-import { deliveryCount, fewestBilled, keptOf } from "./billed-quantity";
+import { deliveryCount, fewestBilled } from "./billed-quantity";
 import { DepositRow } from "./deposit-row";
 
 /**
@@ -155,9 +157,9 @@ function EditInvoiceForm({
   const cameBack = invoice.lines.flatMap((line) =>
     fewest(line) !== null &&
     arrived(line) === undefined &&
-    line.returnedQuantity > 0 &&
-    keptOf(line) < line.quantity
-      ? [{ line, count: keptOf(line) }]
+    line.keptQuantity !== null &&
+    line.keptQuantity < line.quantity
+      ? [{ line, count: line.keptQuantity }]
       : [],
   );
   const returnNos = invoice.returnsToCredit.flatMap((r) => (r.billedAgain ? [] : [r.returnNo]));
@@ -305,7 +307,7 @@ function EditInvoiceForm({
         }
         if (quantity < least) {
           setError(
-            `Line ${line.lineNo} can bill no fewer than ${formatNumber(least)}: ${formatNumber(line.returnedQuantity)} of the ${formatNumber(line.raisedQuantity)} shipped came back.`,
+            `Line ${line.lineNo} can bill no fewer than ${formatNumber(least)}, which is what the customer kept.`,
           );
           return;
         }
@@ -368,7 +370,8 @@ function EditInvoiceForm({
         ...(addLines.length > 0 ? { addLines } : {}),
         ...(removed.size > 0 ? { removeLineIds: [...removed] } : {}),
       },
-      reactivityKeys: [invoicesKey, invoiceKey(invoice.invoiceNo)],
+      // Goods taken off settle their return, and the delivery problem with it.
+      reactivityKeys: [invoicesKey, invoiceKey(invoice.invoiceNo), customerReturnsKey, despatchKey],
     });
     setBusy(false);
     if (Exit.isSuccess(exit)) {
@@ -451,11 +454,11 @@ function EditInvoiceForm({
             {returned}, and this invoice still bills them:{" "}
             {cameBack
               .map(
-                ({ line }) =>
-                  `line ${line.lineNo}, ${formatNumber(line.returnedQuantity)} of ${formatNumber(line.raisedQuantity)}`,
+                ({ line, count }) =>
+                  `line ${line.lineNo}, ${formatNumber(roundMoney(line.quantity - count))} of ${formatNumber(line.quantity)}`,
               )
               .join("; ")}
-            .
+            . Taking them off settles the return.
           </p>
           <Button
             type="button"

@@ -1,9 +1,8 @@
 import type { InvoiceDetail, InvoiceLine } from "@rl-one/domain";
-import { roundMoney } from "@rl-one/domain";
 
 type Billed = Pick<
   InvoiceLine,
-  "isCharge" | "despatchLineId" | "quantity" | "raisedQuantity" | "returnedQuantity"
+  "isCharge" | "despatchLineId" | "quantity" | "raisedQuantity" | "keptQuantity"
 >;
 
 /** What the BOL's delivery record says of its goods, while nothing deals with it yet. */
@@ -28,10 +27,6 @@ export const deliveryCount = (problem: InvoiceDetail["deliveryProblem"]) => {
   };
 };
 
-/** Goods left of a BOL's line once what came back is taken off. */
-export const keptOf = (line: Billed) =>
-  Math.max(0, roundMoney(line.raisedQuantity - line.returnedQuantity));
-
 /**
  * The fewest of a line's goods a pending invoice can be changed to bill, the most being what
  * shipped (`raisedQuantity`); null when its quantity stays. Goods bill what the BOL shipped,
@@ -41,5 +36,5 @@ export const keptOf = (line: Billed) =>
 export const fewestBilled = (line: Billed, problem: InvoiceDetail["deliveryProblem"]) => {
   if (line.isCharge || line.despatchLineId === null) return null;
   if (deliveryCount(problem).covers(line) || line.quantity < line.raisedQuantity) return 0;
-  return line.returnedQuantity > 0 ? keptOf(line) : null;
+  return line.keptQuantity;
 };

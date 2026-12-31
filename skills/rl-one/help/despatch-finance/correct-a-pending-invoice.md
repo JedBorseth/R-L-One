@@ -46,7 +46,10 @@ change the invoice rather than crediting it later:
 3. **Why the quantity billed changed** starts with what the delivery record or the return says. It is
    needed, and is kept under **Amendments** with who and when.
 4. Change the **Pallets** line too if those shouldn't be billed, then **Save invoice**.
-5. For a return, open it and mark it **No credit needed…**, since the invoice no longer bills it.
+
+Taking all of a return's goods off settles it: it leaves **To credit** and says "Taken off invoice …
+before issue". Bill them again before the invoice is issued and the return goes back on the list. If you
+cancel a return recorded by mistake, put the quantity back up here too.
 
 Only the bill changes: the BOL, the order and stock stay as they were. To send the rest, ship it on
 another BOL; the order line has to be open for that.
