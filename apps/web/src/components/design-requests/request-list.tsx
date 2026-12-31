@@ -1,5 +1,6 @@
 import { DESIGN_REQUEST_STATUS_LABELS, type DesignRequest, isDesignClosed } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
+import { MessageSquareIcon, PaperclipIcon } from "lucide-react";
 import { StatusBadge as Badge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink } from "@/components/links";
@@ -91,6 +92,51 @@ const columns: ReadonlyArray<Column<DesignRequest>> = [
   },
 ];
 
+/** One request on a phone, all of it a link: what the table's columns say, stacked. */
+function RequestCard({ request: r }: { readonly request: DesignRequest }) {
+  return (
+    <Link
+      to="/design-requests/$requestNo"
+      params={{ requestNo: String(r.requestNo) }}
+      className="hover:bg-muted/50 grid gap-1.5 py-3"
+    >
+      <span className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="font-mono font-medium">{r.requestNo}</span>
+        <StatusBadge kind="designRequest" status={r.status} />
+        {r.rush && <RushBadge />}
+      </span>
+      <span className="font-medium break-words">{r.title}</span>
+      {r.company !== "" && (
+        <span className="text-muted-foreground text-sm break-words">{r.company}</span>
+      )}
+      <span className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        {r.dueOn !== null && (
+          <span>
+            Due <DesignDue request={r} />
+          </span>
+        )}
+        {r.cadNo !== "" && <span className="break-words">CAD {r.cadNo}</span>}
+        {(
+          [
+            [PaperclipIcon, r.files, "file"],
+            [MessageSquareIcon, r.comments, "comment"],
+          ] as const
+        ).map(
+          ([Icon, count, noun]) =>
+            count > 0 && (
+              <span key={noun} className="flex items-center gap-1">
+                <Icon className="size-3.5" aria-hidden />
+                {count}
+                <span className="sr-only">{count === 1 ? noun : `${noun}s`}</span>
+              </span>
+            ),
+        )}
+      </span>
+    </Link>
+  );
+}
+
+/** The requests as a table, or stacked where a table would scroll sideways: up to a tablet. */
 export function DesignRequestTable({
   requests,
   empty,
@@ -99,14 +145,31 @@ export function DesignRequestTable({
   readonly empty: string;
 }) {
   return (
-    <DataTable
-      label="Design requests"
-      exportAs="design-requests"
-      rows={requests}
-      columns={columns}
-      rowKey={(r) => r.requestNo}
-      linkRows
-      empty={empty}
-    />
+    <>
+      <div className="hidden lg:block print:block">
+        <DataTable
+          label="Design requests"
+          exportAs="design-requests"
+          rows={requests}
+          columns={columns}
+          rowKey={(r) => r.requestNo}
+          linkRows
+          empty={empty}
+        />
+      </div>
+      <div className="lg:hidden print:hidden">
+        {requests.length === 0 ? (
+          <p className="text-muted-foreground py-6 text-center text-sm">{empty}</p>
+        ) : (
+          <ul aria-label="Design requests" className="divide-y border-y">
+            {requests.map((r) => (
+              <li key={r.requestNo}>
+                <RequestCard request={r} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </>
   );
 }

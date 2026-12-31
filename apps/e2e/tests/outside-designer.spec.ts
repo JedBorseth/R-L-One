@@ -1,8 +1,26 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { pageAs, STAFF_STATE, signIn } from "./auth.ts";
 import { testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
+
+/** Whatever on the page is wider than its box and scrolls sideways, by its classes. */
+const sidewaysScrollers = (page: Page) =>
+  page.evaluate(() =>
+    [document.documentElement, ...document.querySelectorAll("main *")]
+      .filter(
+        (el) =>
+          el.scrollWidth > el.clientWidth + 1 &&
+          (el === document.documentElement || /auto|scroll/.test(getComputedStyle(el).overflowX)),
+      )
+      .map((el) => `${el.tagName} ${el.className}`),
+  );
+
+/** A one-pixel PNG. */
+const PICTURE = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
 
 /**
  * Someone outside the company who draws for us (docs/auth.md, "People outside the company"): an
@@ -64,9 +82,29 @@ test("a design request goes to the outside designer and back, and they open noth
   await add.getByLabel("What to draw").fill(title);
   await add.getByLabel("Company").fill("ZZ Jam Co");
   await add.getByLabel("Inside size (L × W × D)").fill("12 x 9 x 4");
+  // Pictures go along with it: one picked from the computer, one pasted.
+  await add
+    .getByLabel("Pictures and files to add")
+    .setInputFiles({ name: "ZZ jars.png", mimeType: "image/png", buffer: PICTURE });
+  await add.getByLabel("Details").evaluate((field, png) => {
+    const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File([bytes], "image.png", { type: "image/png" }));
+    field.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
+    );
+  }, PICTURE.toString("base64"));
+  await expect(add.getByRole("img")).toHaveCount(2);
   await add.getByRole("button", { name: "Send request" }).click();
   await expect(ours).toHaveURL(/\/design-requests\/\d+$/);
   const requestNo = ours.url().split("/").pop()!;
+  const pictures = (of: Page) => of.getByRole("list", { name: "Pictures", exact: true });
+  await expect(pictures(ours).getByRole("img")).toHaveCount(2, { timeout: 30_000 });
+  const desktop = ours.viewportSize()!;
+  await ours.setViewportSize({ width: 390, height: 844 });
+  await expect(ours.getByRole("tab", { name: /History/ })).toBeInViewport({ ratio: 1 });
+  expect(await sidewaysScrollers(ours)).toEqual([]);
+  await ours.setViewportSize(desktop);
 
   const page = await pageAs(browser, ["designer"]);
   // Everything their page asks the server for is theirs to ask.
@@ -89,7 +127,25 @@ test("a design request goes to the outside designer and back, and they open noth
       .getByRole("link", { name: requestNo, exact: true })
       .click({ timeout: 30_000 });
     await expect(page.getByText("12 x 9 x 4")).toBeVisible({ timeout: 30_000 });
+    for (const name of ["ZZ jars.png", "Picture 2.png"]) {
+      const picture = pictures(page).getByRole("img", { name });
+      // Drawn, not a broken image: the designer may read the file itself.
+      await expect
+        .poll(() => picture.evaluate((img) => (img as HTMLImageElement).naturalWidth))
+        .toBeGreaterThan(0);
+    }
     await expect(page.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
+
+    // On a phone nothing on either page scrolls sideways: the list is stacked, not a table.
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await sidewaysScrollers(page)).toEqual([]);
+    await page.goto("/design-requests");
+    await expect(
+      page.getByRole("list", { name: "Design requests" }).getByRole("link", { name: title }),
+    ).toBeVisible({ timeout: 30_000 });
+    expect(await sidewaysScrollers(page)).toEqual([]);
+    await page.goto(`/design-requests/${requestNo}`);
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     await page.getByRole("button", { name: "Ask a question" }).click();
     const ask = page.getByRole("dialog", { name: "Ask a question" });
