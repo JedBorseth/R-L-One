@@ -109,7 +109,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKe009` | Board Shortages | `phase-1` | `done` | 19 |  |
 | `PCKe011` | PO Progress Chase List | `phase-1` | `done` | 3 |  |
 | `PCKt018` | Back to Back Order | `phase-1` | `done` | 23 |  |
-| `PCKt005` | Board Stock Orders | `phase-1` | `e2e` | 21 | Extra board for a job that already has its sheets (a remake) cannot be ordered for the job, as the old system's Job Board lines are: a board PO line entered by hand names no job, and Board to order and board decisions refuse a job that is not short, counting issued sheets, so the extra sheets come in as free stock and are allocated to the job on receipt.; A job's board PO cannot be delivered to the customer's delivery address or to an outwork supplier's address: Create Order's board section (PCKt001eb) offers both (docs/screens/PCKt001-subscreens.md). The stock board order header (PCKt005) is recorded as company or blank, with one unlabelled option in its dump (docs/screens/PCKt005.md). Whether RL has board delivered anywhere but its own works is a question for the owner. |
+| `PCKt005` | Board Stock Orders | `phase-1` | `e2e` | 22 | Extra board for a job that already has its sheets (a remake) cannot be ordered for the job, as the old system's Job Board lines are: a board PO line entered by hand names no job, and Board to order and board decisions refuse a job that is not short, counting issued sheets, so the extra sheets come in as free stock and are allocated to the job on receipt.; A job's board PO cannot be delivered to the customer's delivery address or to an outwork supplier's address: Create Order's board section (PCKt001eb) offers both (docs/screens/PCKt001-subscreens.md). The stock board order header (PCKt005) is recorded as company or blank, with one unlabelled option in its dump (docs/screens/PCKt005.md). Whether RL has board delivered anywhere but its own works is a question for the owner. |
 | `PCKt016` | Stocked Products Purchase Orders | `phase-1` | `done` | 15 |  |
 | `POPt001` | Sundry Purchase Orders | `phase-1` | `e2e` | 19 | A sundry PO line entered by hand is free text only, where the old system's order type also offers Stocked Parts: a stocked item other than ink, a kit part or a bought-in product (tape, pallets) cannot be picked, so receiving it adds no stock.; A sundry PO raised by hand names a sales order but not a job: the old Manual Order box is unchecked and is read as either, and RL One numbers jobs apart from orders; whether a sundry PO should name a job is a question for the owner. |
 | `PCKt029` | Receive Orders By Supplier | `phase-1` | `done` | 13 |  |
@@ -118,7 +118,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKt008` | PO Order Book | `phase-1` | `done` | 6 |  |
 | `PCKp005` | Board Orders (Batch) | `phase-1` | `done` | 5 |  |
 | `PCKp045` | Board Orders (Select) | `phase-1` | `done` | 7 |  |
-| `PCKp023` | Supplier Requests | `phase-1` | `e2e` | 10 | An item's page does not list the supplier quote requests that ask for it; they are found with the Item no. filter on the request list. |
+| `PCKp023` | Supplier Requests | `phase-1` | `e2e` | 14 | An item's page does not list the supplier quote requests that ask for it; they are found with the Item no. filter on the request list. |
 | `PCKp062` | Supplier Returns | `phase-1` | `done` | 5 |  |
 | `PCKe019` | Collection Schedule | `phase-1` | `done` | 10 |  |
 | `PCKs003` | Delete Board Orders | `phase-1` | `done` | 3 |  |
@@ -187,10 +187,10 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `SAGESOPs001` | Update Invoices | `later` | `e2e` | 5 | Posting does not send invoices to the accounting system: the old system's Update can write them to it (switched to N/A at RL), and RL One marks the batch posted and downloads its export file, with nothing sent to QuickBooks Online until the owner says what to send (A3, A4). |
 | `PCKt013` | Create Manual Credit | `phase-1` | `done` | 21 |  |
 | `SAGESOPs008` | Update Credit Notes | `later` | `ui` | 4 | Posting does not send credit notes to the accounting system: the old system's Update can write them to it (switched to N/A at RL), and RL One marks them posted and downloads their export file, with nothing sent to QuickBooks Online until the owner says what to send (A3, A4). |
-| `PCKt017` | Allocate PO Invoice | `phase-1` | `done` | 18 |  |
+| `PCKt017` | Allocate PO Invoice | `phase-1` | `done` | 19 |  |
 | `SAGEpops001` | Update PO Invoice to Sage | `later` | `e2e` | 5 | Supplier invoices are not sent to the accounting system: Export CSV on Supplier invoices downloads their lines for accounting to key or import, but the old system's Update can write them to it (PO invoices are N/A at RL), and RL One only marks one posted once accounting has keyed it (what goes to QuickBooks Online is open, A3). |
 | `SOPp043` | Reprint Invoices | `phase-1` | `done` | 3 |  |
-| `PCKp066` | Unallocated Purchase Receipts | `phase-1` | `done` | 3 |  |
+| `PCKp066` | Unallocated Purchase Receipts | `phase-1` | `done` | 4 |  |
 | `PCKs013` | Export Invoice Details | `phase-1` | `done` | 7 |  |
 | `PCKs017` | Override Credit Check | `phase-1` | `e2e` | 4 | Overrides answer the keyed 'on stop' status only; checking a balance against the credit limit waits on accounting's balances (go-live questionnaire A15).; A shipment override cannot be used from the Shipping screen: an account on stop has its lines locked there and no "Ship this order" button even with an unused override, and a draft BOL is refused. Only the Ship button on trips, the delivery schedule and the delivery board, or a manual invoice that ships stock, can use it. |
 | `SOPs010` | Period End | `phase-1` | `e2e` | 3 | Period end's 'Re-number Retained Items' and 'Clearing Periods' options are not built: what they do is undocumented and RL One has no retained-items ledger. |

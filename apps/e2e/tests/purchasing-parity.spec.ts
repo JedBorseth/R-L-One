@@ -104,7 +104,9 @@ test("enters a back-to-back order and its PO together, then sees it on the colle
 
   await page.goto("/purchasing");
   // The list renders in the browser only: once it shows, the page is interactive.
-  await expect(page.getByPlaceholder("Search POs, suppliers…")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible({
+    timeout: 30_000,
+  });
   await page.getByRole("button", { name: "Back-to-back order" }).click();
   const dialog = page.getByRole("dialog", { name: "New back-to-back order" });
   await expect(dialog).toBeVisible();
@@ -170,7 +172,9 @@ test("enters a back-to-back order the supplier delivers to the customer, and the
   await address("ZZ Site", "9 ZZ Yard", "Othertown");
 
   await page.goto("/purchasing");
-  await expect(page.getByPlaceholder("Search POs, suppliers…")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible({
+    timeout: 30_000,
+  });
   await page.getByRole("button", { name: "Back-to-back order" }).click();
   const dialog = page.getByRole("dialog", { name: "New back-to-back order" });
   await expect(dialog).toBeVisible();

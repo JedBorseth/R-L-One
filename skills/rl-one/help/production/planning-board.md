@@ -35,7 +35,9 @@ Production / Planning, Manager, Admin) to move anything. Old links to the machin
   **Sheet** size, with a red **Rush** on a [rush job](job-page.md#rush-jobs) and **Redo** on one
   that makes goods again for a return or a complaint. **Shipped** marks a job whose order has
   already shipped in full: open it to cancel or complete it. Board cut from stock with too few sheets
-  left says how many: "Short 716 sheets of stock board". A job waiting on a new die or plates shows it on the card ("Die on order",
+  left says how many: "Short 716 sheets of stock board". Board on order that comes after the job is
+  planned to run says so in red ("Board late for this run, due 01/28/27"): move the job or chase the
+  supplier. A job waiting on a new die or plates shows it on the card ("Die on order",
   "Plates to order"; see [Tooling to order](../purchasing-stock/tooling-to-order.md)), or on a
   repair ("Die ZZ-101 needs repair"; see
   [Flag a die or plate for repair](die-or-plate-repairs.md)), and one

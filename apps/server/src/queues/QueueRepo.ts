@@ -45,9 +45,7 @@ import {
   BOARD_LAST_DUE_ON,
   BOARD_PO_NOS,
   BOARD_TO_ISSUE,
-  BOUGHT_WHOLE,
   boardState,
-  ROLL_FOR_JOB,
 } from "./boardSql.ts";
 
 /**

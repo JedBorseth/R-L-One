@@ -3006,7 +3006,8 @@ request must confirm it (`acceptOverReceipt`); beyond the tolerance over the ord
 `receiveGoods` refuses with `OverReceiptRefused`. A receipt line can record a damaged quantity
 and a note. Goods-in raises a supplier follow-up on the PO line for damage and for an
 over-receipt ("ask supplier for credit"), and when a line is closed more than the tolerance
-short ("ask supplier to send the rest"). The
+short ("ask supplier to send the rest"). A buyer who closes a line on the PO is asked first whether
+the rest is still wanted, and nothing is asked for unless they tick it. The
 PO, the PO lists, goods received and each GRN show the open follow-ups; staff clear each one
 once it is resolved (`clearPurchaseFollowUp`), which records who and when, and keeps it as
 history.
@@ -3855,7 +3856,8 @@ printed (`orderslocked`).
   outwork it booked comes off the job step, which reopens. It is refused once any of its stock
   has been issued, moved, allocated, adjusted or despatched, or when the job it booked onto is
   no longer open (reopen the job first).
-- **A whole PO** can be cancelled while nothing has been received on it.
+- **A whole PO** can be cancelled, whether or not goods have come on it ("Cancelling a PO that goods
+  have come on", below).
 - **Sending.** A PO is emailed to the supplier, printed or saved as PDF from its own page.
   Emailing it records the send; "Mark as sent" records how it
   went (email, phone, post, other), to whom, a note, who and when, and locks the PO ("Printed
@@ -4176,6 +4178,57 @@ back can no longer be undone as if it never happened. The old system's effect of
 outstanding PO quantity is unknown (docs/functional/03-purchasing-inventory.md section 2.11), so
 the buyer says which applies. Migration `20270101030000_supplier_returns_and_invoices.sql`,
 `apps/server/src/purchasing/PurchaseInvoices.ts` and `SupplierReturns.ts`.
+
+## A supplier's bill for more than came
+
+**The old system** matches a supplier's invoice to receipts (`PCKt017`); how it took a bill for more than
+its receipts isn't known.
+
+**RL One** first refused one, so a bill for 1,000 against 600 received could not be entered as it was
+sent. Now:
+
+- The quantity on the bill is typed as it is. What is above the receipt is an invoice line of its own
+  against the PO line (`purchase_invoice_lines.po_line_id`), said on the form before it is saved and kept
+  only once somebody ticks that it is right (`acceptNotReceived`). A bill that comes before any of the
+  goods is entered the same way (`orderLines`).
+- A follow-up asks the supplier for a credit. Goods that come later are on the bill already: they are not
+  offered to be billed again, and the follow-up goes by itself (`followUpSync.ts`).
+- The PO order book has columns for what is credited, left to invoice, and billed and not received. Price
+  differences apart, received + billed not received = invoiced - credited + left to invoice, on every
+  line. **Unmatched receipts and supplier invoices** lists both kinds with a total each.
+- A credit for goods returned, damaged or not received is not a change of price: Supplier price
+  differences adds it up apart. Goods credited as damaged and then sent back are not asked for again.
+
+Why: a bill has to be entered as the supplier sent it to agree with their statement, and paying for goods
+that never came, or asking twice for one credit, both came of figures that left the difference out.
+Migration `20270213191224_buying_week.sql` (`purchase_receipt_billing`, `purchase_billed_ahead`).
+
+## Cancelling a PO that goods have come on
+
+**The old system** deletes a PO's lines one by one; what it does with one part received isn't known.
+
+**RL One** cancels the rest of the PO in one go and asks what becomes of the goods: keep them, which
+closes their lines at what came, or cancel their receipts too, by the rules of cancelling each receipt,
+all or none. Either way the supplier is asked for nothing more: an open "send the rest" goes. A credit
+still owed stays.
+
+Why: cancelling a receipt first and the PO after took a dozen presses, and the PO left behind went on
+asking the supplier for goods nobody wanted. `PurchasingRepo.cancelPurchaseOrder`.
+
+## Several suppliers are asked at once, and the price picked is kept
+
+**The old system** makes one request to one supplier (`PCKp023`) and leaves the prices on it.
+
+**RL One** makes the same request to up to eight suppliers and shows their answers side by side, the
+lowest marked in Canadian dollars on one unit. A PO is raised from the one picked, linked to its request.
+Its price is then kept, unless the buyer unticks it: for board, the supplier's price for orders of that
+size, which purchase orders start from, and the same tier of its price list, which quotes start from; for
+a bought-in product, the supplier's price on file. A cheaper price on the supplier's printed list still
+wins for quotes, and the form says so. The other tiers are left alone: an answer for 500 sheets says
+nothing about 10,000. Keeping a price takes `purchasing.decide` or `rates.edit`.
+
+Why: buyers were ringing round and typing the winner in three places, and the next quote still used the
+old price. `SupplierRequestOrders.ts`, `BoardList.keepAnswer`.
 
 ## Returning goods a supplier has billed
 

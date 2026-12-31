@@ -57,4 +57,4 @@ stocked have none.
 - [Receive goods](receive-goods.md)
 - [Cancel a goods receipt](cancel-a-goods-receipt.md)
 - [Return goods to a supplier](return-goods-to-supplier.md)
-- [Unallocated purchase receipts](purchasing-reports.md)
+- [Unmatched receipts and supplier invoices](purchasing-reports.md)

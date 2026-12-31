@@ -17,7 +17,8 @@ Production → **Production**, then press a job. Or type the job number in the s
 ## What is on it
 
 - **Header**: job number, status (Open, In progress, Complete, Cancelled), a board badge
-  ("Board to order", "Board due 12 Dec", "Board late", "Board in, not issued", "Board issued"…),
+  ("Board to order", "Board due 12 Dec", "Board late", "Board in, not issued", "Board 300 of 350 in", "Board issued"…; red "Board late for this
+  run, due 01/28/27" when it comes after the job is planned to run),
   each board PO for the job (**Board PO 123**, a link to the PO), a tooling badge when a new
   die or plate set is still to order or on order ("Die to order", "Die on order, due
   12/18/26", "Plates late") or its die or plates need repair ("Die ZZ-101 needs repair: Rule

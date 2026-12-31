@@ -6,7 +6,7 @@ import {
   bandOf,
   bandPrice,
   HOME_CURRENCY,
-  type PriceBook,
+  PriceBook,
   UnknownReference,
   ValidationFailed,
   wallOfFlute,
@@ -358,7 +358,7 @@ export class BoardList extends Context.Service<
           } else if (book) {
             const answer = withAnsweredPrice(book, board, msf);
             quotingNow = pricedAt(book);
-            quotingThen = pricedAt({ ...book, body: answer.body });
+            quotingThen = pricedAt(new PriceBook({ ...book, body: answer.body }));
             tierText = answer.tier.label;
             if (quotingThen !== null && quotingThen < input.perMsf - 0.005) {
               notes.push(

@@ -165,7 +165,9 @@ test("orders stock sheets on a board PO raised by hand", async ({ page, request 
   const { sheet } = await boardFor(request, supplier.code);
 
   await page.goto("/purchasing");
-  await expect(page.getByPlaceholder("Search POs, suppliers…")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible({
+    timeout: 30_000,
+  });
   await page.getByRole("button", { name: "New PO", exact: true }).click();
   let dialog = page.getByRole("dialog", { name: "New purchase order" });
   await dialog.getByLabel("Type").click();

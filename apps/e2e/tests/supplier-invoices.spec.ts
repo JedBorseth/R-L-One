@@ -200,7 +200,7 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
     `/reports/unallocated-purchase-receipts?supplier=${r.supplierCode}&asOf=${invoiceDate}`,
   );
   await expect(
-    page.getByRole("heading", { name: "Unallocated purchase receipts", level: 1 }),
+    page.getByRole("heading", { name: "Unmatched receipts and supplier invoices", level: 1 }),
   ).toBeVisible();
   const waiting = page.getByRole("row").filter({ hasText: `${r.poNo}/1` });
   await expect(waiting).toBeVisible({ timeout: 30_000 });

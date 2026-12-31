@@ -54,7 +54,7 @@ test("lists purchase orders and opens one", async ({ page, request }) => {
 
   await page.goto("/purchasing");
   await expect(page.getByRole("heading", { name: "Purchase orders", level: 1 })).toBeVisible();
-  const search = page.getByPlaceholder("Search POs, suppliers…");
+  const search = page.getByPlaceholder("Search PO, supplier, job, grade, size…");
   await expect(search).toBeVisible({ timeout: 30_000 });
   for (const label of [
     "Open purchase orders",

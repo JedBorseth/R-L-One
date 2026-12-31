@@ -37,7 +37,8 @@ day is allowed and warned about.
 
 The Current period box lists what to finish before closing, each with a link: pending invoices, issued
 ones not posted, supplier invoices not posted, and goods received and not invoiced at the period's last
-day (the accrual). The counts are of everything dated up to that day, whatever period it was issued
+day (the accrual). Reports > Unmatched receipts and supplier invoices lists those, and with them the
+goods suppliers have billed that had not come by then, which the accrual leaves out. The counts are of everything dated up to that day, whatever period it was issued
 into, so invoices older than the calendar are in them.
 
 **Reopen <month>** (`reopenAccountingPeriod`, `periods.reopen`, Admin only) opens the most recently

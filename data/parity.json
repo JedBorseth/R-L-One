@@ -2382,7 +2382,8 @@
         "listBoughtInLinesToOrder",
         "raiseBoughtInPurchaseOrders",
         "reviewStockBoardOrder",
-        "raiseRollStockOrder"
+        "raiseRollStockOrder",
+        "setPurchaseOrderSupplierNo"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
@@ -2406,12 +2407,14 @@
         "apps/e2e/tests/record-links.spec.ts",
         "apps/e2e/tests/board-stock-reorder.spec.ts",
         "apps/e2e/tests/board-stock-standard-order.spec.ts",
-        "apps/e2e/tests/roll-stock.spec.ts"
+        "apps/e2e/tests/roll-stock.spec.ts",
+        "apps/e2e/tests/buying-week.spec.ts"
       ],
       "gaps": [
         "Extra board for a job that already has its sheets (a remake) cannot be ordered for the job, as the old system's Job Board lines are: a board PO line entered by hand names no job, and Board to order and board decisions refuse a job that is not short, counting issued sheets, so the extra sheets come in as free stock and are allocated to the job on receipt.",
         "A job's board PO cannot be delivered to the customer's delivery address or to an outwork supplier's address: Create Order's board section (PCKt001eb) offers both (docs/screens/PCKt001-subscreens.md). The stock board order header (PCKt005) is recorded as company or blank, with one unlabelled option in its dump (docs/screens/PCKt005.md). Whether RL has board delivered anywhere but its own works is a question for the owner."
-      ]
+      ],
+      "notes": "A PO can be cancelled after goods have come, keeping them or cancelling their receipts with it, and holds the supplier's own order number, which finds it (docs/departures.md, \"Cancelling a PO that goods have come on\")."
     },
     "PCKt016": {
       "area": "purchasing",
@@ -2616,9 +2619,10 @@
         "apps/e2e/tests/suppliers.spec.ts",
         "apps/e2e/tests/order-reports.spec.ts",
         "apps/e2e/tests/purchasing-parity.spec.ts",
-        "apps/e2e/tests/supplier-invoices.spec.ts"
+        "apps/e2e/tests/supplier-invoices.spec.ts",
+        "apps/e2e/tests/buying-week.spec.ts"
       ],
-      "notes": "Each line shows its supplier invoices (linked; the old system `InvNo`, `PCKt008a`), invoiced value and \"Inv comp\", worked out from matching invoices on Supplier invoices rather than typed on the row (docs/departures.md, \"Supplier invoice numbers come from matching\"). The order book loads lines a page at a time as it is scrolled, with no cap, and Download CSV exports every line that matches the filters (docs/departures.md, \"Lists have no pages\")."
+      "notes": "Each line shows its supplier invoices (linked; the old system `InvNo`, `PCKt008a`), invoiced value and \"Inv comp\", worked out from matching invoices on Supplier invoices rather than typed on the row (docs/departures.md, \"Supplier invoice numbers come from matching\"). The order book loads lines a page at a time as it is scrolled, with no cap, and Download CSV exports every line that matches the filters (docs/departures.md, \"Lists have no pages\"). What is credited, what is left to invoice and what is billed and not received have columns of their own, and agree with what came line by line."
     },
     "PCKt017": {
       "area": "finance",
@@ -2641,7 +2645,8 @@
         "listLandedCosts",
         "getSupplierPostingTotals",
         "receivedNotInvoiced",
-        "markPurchaseInvoicesExported"
+        "markPurchaseInvoicesExported",
+        "billedNotReceived"
       ],
       "screens": [
         "apps/web/src/routes/_staff/supplier-invoices/index.tsx",
@@ -2652,9 +2657,10 @@
       ],
       "gaps": [],
       "e2e": [
-        "apps/e2e/tests/supplier-invoices.spec.ts"
+        "apps/e2e/tests/supplier-invoices.spec.ts",
+        "apps/e2e/tests/buying-week.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Matching happens in RL One as the old system does: supplier, supplier invoice number, internal ref, invoice and due dates; the supplier's receipts not yet invoiced to tick, all of each or part of it (`PCKt017s` split), the invoiced value where it differs from the PO price (accepted explicitly, the old system's match tolerance is 0), and charges with no receipt (`PCKt017d` delivery). Clear from the invoice removes a line. Nothing is posted to an accounting system: Export CSV gives accounting the lines as a file, and Mark posted records that accounting has keyed it, as markInvoicesPosted does for sales invoices (SAGEpops001 is unchanged); one marked by mistake is undone with a reason. Matching stays in RL One and Accounts may do it (docs/departures.md, \"Supplier invoices are matched in RL One\"). Allocating needs purchasing.edit or invoicing.edit, and costs.view; marking posted needs invoices.issue. Supplier price differences lists what was billed off the PO price, and charges, by supplier, PO or job. Every line has an expense account (the PO line's, else the supplier's default nominal; a charge's from the Supplier charges code table); the due date fills from the supplier's payment terms; the list filters by due date with totals; an entered invoice's number, dates, reference, notes and accounts can be corrected (docs/departures.md, \"Supplier invoices: expense accounts, terms and corrections\"); several are marked posted at once. Tax is recorded by tax code and a supplier's credit note is a document of its own. A charge can bill one on the PO, or name a PO or a job, whose cost it goes on (docs/departures.md, \"Landed cost\"). None can be dated in a closed period. Control totals give counts and totals to check against QuickBooks. Export CSV notes the invoices as given to accounting, and those changed since are listed to correct in QuickBooks."
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Matching happens in RL One as the old system does: supplier, supplier invoice number, internal ref, invoice and due dates; the supplier's receipts not yet invoiced to tick, all of each or part of it (`PCKt017s` split), the invoiced value where it differs from the PO price (accepted explicitly, the old system's match tolerance is 0), and charges with no receipt (`PCKt017d` delivery). Clear from the invoice removes a line. Nothing is posted to an accounting system: Export CSV gives accounting the lines as a file, and Mark posted records that accounting has keyed it, as markInvoicesPosted does for sales invoices (SAGEpops001 is unchanged); one marked by mistake is undone with a reason. Matching stays in RL One and Accounts may do it (docs/departures.md, \"Supplier invoices are matched in RL One\"). Allocating needs purchasing.edit or invoicing.edit, and costs.view; marking posted needs invoices.issue. Supplier price differences lists what was billed off the PO price, and charges, by supplier, PO or job. Every line has an expense account (the PO line's, else the supplier's default nominal; a charge's from the Supplier charges code table); the due date fills from the supplier's payment terms; the list filters by due date with totals; an entered invoice's number, dates, reference, notes and accounts can be corrected (docs/departures.md, \"Supplier invoices: expense accounts, terms and corrections\"); several are marked posted at once. Tax is recorded by tax code and a supplier's credit note is a document of its own. A charge can bill one on the PO, or name a PO or a job, whose cost it goes on (docs/departures.md, \"Landed cost\"). None can be dated in a closed period. Control totals give counts and totals to check against QuickBooks. Export CSV notes the invoices as given to accounting, and those changed since are listed to correct in QuickBooks. A bill for more than came is kept, the extra apart as billed and not received, with a follow-up asking for a credit until it comes (docs/departures.md, \"A supplier's bill for more than came\")."
     },
     "SAGEpops001": {
       "area": "finance",
@@ -3005,7 +3011,11 @@
         "recordSupplierRequestReply",
         "cancelSupplierRequest",
         "getDocumentEmailing",
-        "emailSupplierRequest"
+        "emailSupplierRequest",
+        "askOtherSuppliers",
+        "supplierRequestChoices",
+        "raiseSupplierRequestOrder",
+        "keepSupplierRequestPrices"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/supplier-requests/index.tsx",
@@ -3014,12 +3024,13 @@
       "e2e": [
         "apps/e2e/tests/po-documents.spec.ts",
         "apps/e2e/tests/quote-requests.spec.ts",
-        "apps/e2e/tests/document-emails.spec.ts"
+        "apps/e2e/tests/document-emails.spec.ts",
+        "apps/e2e/tests/buying-week.spec.ts"
       ],
       "gaps": [
         "An item's page does not list the supplier quote requests that ask for it; they are found with the Item no. filter on the request list."
       ],
-      "notes": "Purchasing › Supplier quote requests: a request names a supplier and a kit list of one or more items (`PCKt001dk`), each a spec or a description with its own quantity breaks; it is emailed from orders@ by a person with its files, printed or copied, recorded as sent (method and to whom), and the supplier's prices are entered against each break when they reply. The request list filters by item number: it finds the open requests that ask for the item, wherever it is on a kit list (replied and cancelled ones with the tick). The Quoting role can ask too, for one of its quotes, its drawings go on the request (uploaded, or added from the quote), and \"Use these prices\" puts everything the supplier priced on the quote: board, outside work, bought-in parts, and dies, plates or tooling as one-time charges. A board price can go on the board list instead. Whoever asked, and the author of the quote it is for, are told when the reply is due and when it comes in."
+      "notes": "Purchasing › Supplier quote requests: a request names a supplier and a kit list of one or more items (`PCKt001dk`), each a spec or a description with its own quantity breaks; it is emailed from orders@ by a person with its files, printed or copied, recorded as sent (method and to whom), and the supplier's prices are entered against each break when they reply. The request list filters by item number: it finds the open requests that ask for the item, wherever it is on a kit list (replied and cancelled ones with the tick). The Quoting role can ask too, for one of its quotes, its drawings go on the request (uploaded, or added from the quote), and \"Use these prices\" puts everything the supplier priced on the quote: board, outside work, bought-in parts, and dies, plates or tooling as one-time charges. A board price can go on the board list instead. Whoever asked, and the author of the quote it is for, are told when the reply is due and when it comes in. Several suppliers can be asked for the same things and their answers compared side by side; a PO is raised from the one picked and its price kept for buying and quoting (docs/departures.md, \"Several suppliers are asked at once, and the price picked is kept\")."
     },
     "PCKp007": {
       "area": "production",
@@ -3620,16 +3631,18 @@
       "rpcs": [
         "listUnallocatedReceipts",
         "listUnbilledPurchaseCharges",
-        "receivedNotInvoiced"
+        "receivedNotInvoiced",
+        "billedNotReceived"
       ],
       "screens": [
         "apps/web/src/routes/_staff/reports/unallocated-purchase-receipts.tsx"
       ],
       "gaps": [],
       "e2e": [
-        "apps/e2e/tests/supplier-invoices.spec.ts"
+        "apps/e2e/tests/supplier-invoices.spec.ts",
+        "apps/e2e/tests/buying-week.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Receipts no supplier invoice covers, as at a day (receipts, returns and invoices dated on or before it), per supplier, valued at the PO price in the PO's and the home currency: the goods-received-not-invoiced accrual. The total covers every line even when only the oldest 5,000 are listed, and lines on a PO in another currency with no exchange rate are flagged and left out of it. Charges on their POs still to be billed are listed too, by the same rule."
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Receipts no supplier invoice covers, as at a day (receipts, returns and invoices dated on or before it), per supplier, valued at the PO price in the PO's and the home currency: the goods-received-not-invoiced accrual. The total covers every line even when only the oldest 5,000 are listed, and lines on a PO in another currency with no exchange rate are flagged and left out of it. Charges on their POs still to be billed are listed too, by the same rule. The same screen lists the other way round: goods billed that have not come, or went back and are not credited, with their own total."
     },
     "PCKm025": {
       "area": "transport",
@@ -4298,7 +4311,8 @@
       "plan": "phase-1",
       "rpcs": [
         "getAccountingCalendar",
-        "closeAccountingPeriod", "reopenAccountingPeriod"
+        "closeAccountingPeriod",
+        "reopenAccountingPeriod"
       ],
       "screens": [
         "apps/web/src/routes/_staff/finance/calendar.tsx"

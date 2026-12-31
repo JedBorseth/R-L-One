@@ -81,7 +81,9 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
     description:
       "Purchase orders, newest number first, one row each: supplier, type, order date, status, " +
       "number of lines, value, open follow-ups and when it was printed or sent (printedAt). " +
-      "search takes part of a PO number, supplier code or supplier name. statuses are open (nothing " +
+      "search takes part of a PO number, supplier code or name, the supplier's own order number, a " +
+      "job or item number, a board grade, a sheet size (48 x 96), what a line buys, or a delivery " +
+      "note number. statuses are open (nothing " +
       "received), part_received, complete and cancelled; outstandingOnly keeps orders with " +
       "something still to come. Rows have no due dates or items: use pagePurchaseOrderLines for " +
       "what is late or what was bought, and getPurchaseOrder for one order in full. next is the " +
@@ -184,8 +186,9 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
     title: "List supplier follow-ups",
     description:
       "Things to take up with suppliers after a delivery: damaged, over_received or returned " +
-      "goods or board of the wrong size or grade (ask for credit), or a line closed short (ask them to send the rest), with the PO " +
-      "line, quantity and note. Open ones only unless you pass openOnly: false, which adds " +
+      "goods or board of the wrong size or grade, or goods billed that have not come " +
+      "(billed_not_received; it goes by itself when they come): ask for credit; or a line closed " +
+      "short: ask them to send the rest. Each has the PO line, quantity and note. Open ones only unless you pass openOnly: false, which adds " +
       "those cleared, with who cleared them and how. Narrow by supplierCode or poNo.",
     defaults: { openOnly: true, limit: PAGE },
   }),
@@ -224,7 +227,9 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
     description:
       "Requests for a supplier to price one or more items (each an item number or a description), " +
       "newest first: items lists them, and breaks gives each item's quantities (itemSeq) " +
-      "asked for, when it was sent, the reply-by date, and the prices once they replied. Open " +
+      "asked for, when it was sent, the reply-by date, and the prices (each per priceUnitCode, in " +
+      "currencyCode) once they replied. Requests for the same things to several suppliers share a " +
+      "groupNo: pass it to compare their answers. orders are the POs raised from it. Open " +
       "ones (draft and sent) only, unless you pass a status (draft, sent, replied, cancelled) or " +
       "includeClosed. Narrow by supplierCode or specNo. A reply is late when status is sent and " +
       "replyBy has passed.",

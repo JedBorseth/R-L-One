@@ -105,7 +105,9 @@ test("a new US$ purchase order starts with the Bank of Canada rate", async ({ pa
   const fx = await rpc<FxRate | null>(request, "latestFxRate", null);
 
   await page.goto("/purchasing");
-  await expect(page.getByPlaceholder("Search POs, suppliers…")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible({
+    timeout: 30_000,
+  });
   await page.getByRole("button", { name: "New PO", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New purchase order" });
   await dialog.getByLabel("Supplier").click();

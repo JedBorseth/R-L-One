@@ -159,6 +159,8 @@ const order = (over: Record<string, unknown> & { readonly lines: ReadonlyArray<L
     followUps: [],
     sends: [],
     sendState: null,
+    supplierOrderNo: "",
+    supplierRequestNo: null,
     ...over,
     lines: over.lines.map((l) => ({ ...l, poNo })),
   });

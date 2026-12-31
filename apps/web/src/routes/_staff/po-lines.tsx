@@ -216,14 +216,14 @@ const costColumns = (
   },
   {
     header: "Expected",
-    priority: 1,
+    priority: 2,
     cell: (l) => <ExpectedValueInput line={l} canEdit={canEdit} />,
     numeric: true,
   },
   // Received + billed not received = invoiced - credited + left to invoice, price differences apart.
   {
-    header: "Received",
-    priority: 2,
+    header: "Received value",
+    priority: 1,
     wrapHeading: true,
     hint: "What came, at the line's price",
     cell: (l) => formatMoneyIn(l.receivedValue, buying(l), money),
@@ -232,7 +232,7 @@ const costColumns = (
   },
   {
     header: "Invoiced",
-    priority: 2,
+    priority: 1,
     wrapHeading: true,
     hint: "What the supplier has billed for the line",
     cell: (l) => formatMoneyIn(l.invoicedValue, buying(l), money),
@@ -241,7 +241,7 @@ const costColumns = (
   },
   {
     header: "Credited",
-    priority: 2,
+    priority: 1,
     wrapHeading: true,
     hint: "What the supplier's credit notes gave back",
     cell: (l) => (l.creditedValue ? formatMoneyIn(l.creditedValue, buying(l), money) : "—"),
@@ -250,7 +250,7 @@ const costColumns = (
   },
   {
     header: "Left to invoice",
-    priority: 2,
+    priority: 1,
     wrapHeading: true,
     hint: "Received and on no supplier invoice yet",
     cell: (l) => (l.unbilledQty > 0 ? formatMoneyIn(l.unbilledValue, buying(l), money) : "—"),
@@ -258,8 +258,8 @@ const costColumns = (
     sort: (l) => l.unbilledValue,
   },
   {
-    header: "Billed, not received",
-    priority: 2,
+    header: "Billed not received",
+    priority: 1,
     wrapHeading: true,
     hint: "Billed and not here: still to come, or sent back and not credited yet",
     cell: (l) =>

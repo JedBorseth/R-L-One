@@ -158,7 +158,8 @@ its own line, with the total above; the × takes off one entered by mistake.
 A tooling PO's die or plate line asks for the **Die number** (or plate number) marked on it, the
 **Shelf location**, whether it **Matches the CAD** (or artwork), **Yes** or **No**, and its
 **Condition** (Good to start). A note and **Add photo** are optional, for what doesn't match. A
-repair asks only for the check and the condition. One that doesn't match is still received and
+repair asks only for the check and the condition. What is marked **(needed)** must be filled in; the form
+lists all that is missing at once. One that doesn't match is still received and
 flagged as needing repair. See
 [Order dies and plates](tooling-to-order.md#receive-it).
 

@@ -245,7 +245,7 @@ README: what the area is for, its screens and its words.
 - [Inventory audit](purchasing-stock/stock-audit.md): Every stock movement, newest first, with its type, reference and reason.
 - [Inventory by location](purchasing-stock/stock-by-location.md): Where stock is, added up from its pallets: each part's stock at each location, or warehouse by warehouse and bin by bin with the oldest pallet. Downloads as CSV and prints.
 - [Item codes on board POs](purchasing-stock/board-po-item-codes.md): Board ordered for a customer's item goes to the supplier as the PO number with a disguised item code after it (70158-Z1014A), so the load tag says which item it is for without naming the customer.
-- [Match a supplier invoice](purchasing-stock/match-a-supplier-invoice.md): Allocate a supplier's invoice to the goods received it bills, with its charges, duty, tax and due date, record a supplier's credit note, check control totals, and mark one or several posted.
+- [Match a supplier invoice](purchasing-stock/match-a-supplier-invoice.md): Allocate a supplier's invoice to the goods received it bills, or to more than came, with its charges, duty, tax and due date, record a supplier's credit note, check control totals, and mark one or several posted.
 - [Order board for jobs (Board to order)](purchasing-stock/board-to-order.md): Check RL One's proposed board PO lines for jobs short of board, change what you need, and raise one board PO per supplier.
 - [Order board with or without mill scores](purchasing-stock/order-board-with-or-without-mill-scores.md): Choose whether a job's board sheets come from the mill scored with the item's mill scores (the default) or plain, and change it on the PO line before it is printed.
 - [Order bought-in order lines and kit parts](purchasing-stock/order-bought-in-and-kit-parts.md): Raise POs for sales order lines of bought-in products, and for bought-in parts that kit jobs are short of.
@@ -256,7 +256,7 @@ README: what the area is for, its screens and its words.
 - [Print load tags](purchasing-stock/load-tags.md): Print the tag for any pallet, whatever it came from (bought in, counted, adjusted or split), or type one by hand, with or without a barcode.
 - [Print or send a purchase order](purchasing-stock/send-a-purchase-order.md): Email a PO to the supplier with its files, or print or download it, and record that it was sent and how.
 - [Purchase orders](purchasing-stock/purchase-orders.md): The purchase order list: what is open, due and overdue, value on order, and where new POs start.
-- [Purchasing reports](purchasing-stock/purchasing-reports.md): Outstanding POs, POs by supplier, unallocated purchase receipts, supplier price differences, landed costs (freight, duty, tariffs) and supplier returns, to filter, print and download.
+- [Purchasing reports](purchasing-stock/purchasing-reports.md): Outstanding POs, POs by supplier, unmatched receipts and supplier invoices, supplier price differences, landed costs (freight, duty, tariffs) and supplier returns, to filter, print and download.
 - [Raise a purchase order](purchasing-stock/raise-a-purchase-order.md): Raise a PO for sundries, bought-in stocked products or stock board sheets, then add its lines.
 - [Read stock valuations](purchasing-stock/stock-valuation-reports.md): Material and finished stock valued as at any day, at pallet cost, rebuilt from the stock audit.
 - [Receive a delivery by supplier](purchasing-stock/receive-by-supplier.md): Book one supplier delivery note against lines of several POs at once.

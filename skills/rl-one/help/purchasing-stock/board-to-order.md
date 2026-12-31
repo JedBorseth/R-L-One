@@ -55,7 +55,9 @@ with **Show them**.
   [preferred supplier](../estimating/board-grades.md) "(preferred supplier)"), **Sheets**,
   **$ / MSF** (blank = the supplier's price) and **Due**. The MSF and value update as you type.
   The price is the supplier's own for the grade, else the one in the
-  [price book](../estimating/board-price-books.md) linked to that supplier. With neither, **Value**
+  [price book](../estimating/board-price-books.md) linked to that supplier. With neither, the last price
+  paid that supplier for the grade is filled in, marked **Last price paid**, and the details name its PO.
+  With none of them, **Value**
   says **No price** and the row's details say which is missing: no price book is linked to the
   supplier, or the book doesn't sell the grade. **Board prices** beside it goes to Setup → Board
   prices, where **Linked supplier, for POs** is set.
@@ -135,7 +137,9 @@ order. Stock sheets promised to another job are not free to this one.
 - Board arriving on these POs is held for its job at goods in.
 - Further down: **Bought-in parts for kits** and **Bought-in order lines**
   ([order bought-in and kit parts](order-bought-in-and-kit-parts.md)), and a **Board inventory**
-  panel (sheets in stock, on order, needed and left per grade and size; tick **Stock board
+  panel (sheets in stock, set aside, on order, needed and left per grade and size. **Required** counts
+  every open job's sheets, those bought for the job too. Sheets **Set aside** as not what was ordered are
+  not in **Available**; tick **Stock board
   only** to narrow it, **Re-order stock sheets** to go to Board inventory).
 - The order entrant can also tick "Order the board now" on a job line when entering the order,
   which raises the same proposal with the order (see the [sales area](../sales/README.md)).

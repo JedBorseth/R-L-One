@@ -497,7 +497,6 @@ function FilesToTake({
   const [busy, setBusy] = useState<number | null>(null);
   const none = () => [] as ReadonlyArray<Attachment>;
   const places = from.map((f) => `${f.kind} ${f.key}`).join(", ");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `places` says what `from` holds
   const elsewhere = useMemo(
     () =>
       Atom.make((get) =>

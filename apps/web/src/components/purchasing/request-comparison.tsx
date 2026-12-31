@@ -7,7 +7,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useCadRates } from "@/lib/cad-rates";
 import { type ComparedRow, compareRequests } from "@/lib/compare-requests";
-import { formatMoneyIn, price as priceText } from "@/lib/format";
+import { formatMoneyIn, priceInMoney } from "@/lib/format";
 import { pricedPerWords } from "@/lib/units";
 import { requestItemName, requestQuantity } from "./request-item";
 
@@ -92,7 +92,7 @@ export function RequestComparison({
           return (
             <span className="inline-flex items-center gap-2">
               <span className="tabular">
-                {formatMoneyIn(given.price, buying(r), priceText)}{" "}
+                {formatMoneyIn(given.price, buying(r), priceInMoney)}{" "}
                 <span className="text-muted-foreground">{pricedPerWords(given.priceUnitCode)}</span>
               </span>
               {row.cheapest.includes(r.requestNo) && <Badge tone="success">Lowest</Badge>}

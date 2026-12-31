@@ -33,7 +33,7 @@ import {
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
-import { formatMoneyIn, price as priceText, todayIso } from "@/lib/format";
+import { formatMoneyIn, priceInMoney, todayIso } from "@/lib/format";
 import { pricedPerWords } from "@/lib/units";
 import { whoCan } from "@/lib/who-can";
 import { estimatingKey } from "@/rpc/estimating";
@@ -228,7 +228,7 @@ function OrderForm({
                           const b = request.breaks.find((x) => x.seq === c.seq)!;
                           return (
                             <SelectItem key={c.seq} value={String(c.seq)}>
-                              {formatMoneyIn(b.price, currency, priceText)}{" "}
+                              {formatMoneyIn(b.price, currency, priceInMoney)}{" "}
                               {pricedPerWords(b.priceUnitCode)} at {requestQuantity(item, b)}
                             </SelectItem>
                           );
@@ -261,7 +261,7 @@ function OrderForm({
                   <p className="text-sm">
                     Comes to {formatMoneyIn(choice.value, currency)}
                     {choice.price !== null && item.board !== null
-                      ? `, at ${formatMoneyIn(choice.price, currency, priceText)} per MSF`
+                      ? `, at ${formatMoneyIn(choice.price, currency, priceInMoney)} per MSF`
                       : ""}
                     .
                   </p>
@@ -340,10 +340,10 @@ function KeptPrices({
     then === null
       ? now === null
         ? "no price"
-        : `stays ${formatMoneyIn(now, currency, priceText)}`
+        : `stays ${formatMoneyIn(now, currency, priceInMoney)}`
       : now !== null && Math.abs(now - then) < 1e-6
-        ? `already ${formatMoneyIn(then, currency, priceText)}`
-        : `${now === null ? "none" : formatMoneyIn(now, currency, priceText)} → ${formatMoneyIn(then, currency, priceText)}`;
+        ? `already ${formatMoneyIn(then, currency, priceInMoney)}`
+        : `${now === null ? "none" : formatMoneyIn(now, currency, priceInMoney)} → ${formatMoneyIn(then, currency, priceInMoney)}`;
   const same = kept.buyingNow === kept.quotingNow && kept.buyingThen === kept.quotingThen;
   return (
     <div className="text-muted-foreground text-sm">

@@ -303,6 +303,10 @@ export const amount = (value: number | null | undefined) =>
 export const price = (value: number | null | undefined) =>
   unknown(value) ? dash : priceFormat.format(value);
 
+/** A unit price with its sign, up to four decimals ("$0.4125"). */
+export const priceInMoney = (value: number | null | undefined) =>
+  unknown(value) ? dash : `$${priceFormat.format(value)}`;
+
 const decimals = (min: number, max: number) =>
   new Intl.NumberFormat("en-CA", { minimumFractionDigits: min, maximumFractionDigits: max });
 const eachFormat = decimals(3, 3);
