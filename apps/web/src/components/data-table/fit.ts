@@ -6,7 +6,8 @@ import { useIsMobile } from "@/hooks/use-mobile";
  * A list that is too wide for the screen drops its least needed columns instead of scrolling
  * sideways. A row stays on one line while it can: the headings wrap onto two lines and the
  * reference columns (`meta.priority` 3) are left out first. Then columns of long text (names,
- * descriptions) wrap onto more lines (never a date or a size), and then more columns are left out, 2 before 1. A word is
+ * descriptions) wrap onto more lines (never a date or a size), and then more columns are left out, 2 before 1 before 0. An amount
+ * with its Canadian figure beside it puts that underneath. A word is
  * split only when all that is not enough. A column without a priority always stays, and so does one holding a
  * control (a button, a tick box, a field, a menu). A table that sets no priorities leaves out
  * columns from the right, except the first and those staff act on (`actedOn`), but not on a
@@ -21,6 +22,8 @@ interface FitState {
   hidden: ReadonlySet<string>;
   /** Columns of long text that wrap to fit: kept while the table is on screen. */
   readonly wrapped: Set<string>;
+  /** Columns of amounts with their Canadian figure underneath, and how wide each must stay. */
+  readonly stacked: Map<string, number>;
   /** Nothing else fitted the table: wrapped text may break inside a word. */
   splitWords: boolean;
   /** Columns the user brought back: never left out again. */
@@ -50,6 +53,7 @@ const stateOf = (given: object): FitState => {
     state = {
       hidden: NONE,
       wrapped: new Set(),
+      stacked: new Map(),
       splitWords: false,
       kept: new Set(),
       menus: 0,
@@ -190,6 +194,30 @@ const WHOLE = "button,[data-slot=badge],[data-whole]";
 export const wrapRule = (cell: string, splitWords = true) =>
   `${cell}{white-space:normal;overflow-wrap:${splitWords ? "anywhere" : "break-word"};min-width:6rem}${cell} :is(.truncate,.whitespace-nowrap):not(:is(${WHOLE}),:is(${WHOLE}) *){white-space:normal}${cell} :is(${WHOLE}){white-space:nowrap;overflow-wrap:normal}`;
 
+/** "$1,234.50 USD ($1,703.61 CAD)": an amount, and what it is in the other currency. */
+const TWO_AMOUNTS = /^(.*\S)\s+(\(.*)$/;
+
+/**
+ * How wide column `id` is with its second amounts under the first, or null when none of its cells
+ * has two. Figures are all about as wide, so each line has its share of the letters.
+ */
+const stackedWidth = (box: HTMLElement, id: string) => {
+  let width = 0;
+  let found = false;
+  const range = document.createRange();
+  for (const cell of cellsOf(box, id)) {
+    const text = (cell.textContent ?? "").trim();
+    range.selectNodeContents(cell);
+    const { width: wide } = range.getBoundingClientRect();
+    const [, first = "", second = ""] = TWO_AMOUNTS.exec(text) ?? [];
+    found ||= second !== "";
+    const share = second === "" ? 1 : Math.max(first.length, second.length) / text.length;
+    width = Math.max(width, wide * share);
+  }
+  // A letter or two to spare, and the cell's own sides.
+  return found ? Math.ceil(width) + 28 : null;
+};
+
 /** A style sheet of a table's own, removed with it. */
 const ownSheet = () => {
   const sheet = document.createElement("style");
@@ -229,11 +257,14 @@ export function useFitToWidth(
     box.setAttribute("data-fit", name);
     const sheet = ownSheet();
     const drawWrapped = () => {
-      sheet.textContent = [...state.wrapped]
-        .map((id) =>
-          wrapRule(`[data-fit="${name}"] td[data-col="${CSS.escape(id)}"]`, state.splitWords),
-        )
-        .join("\n");
+      const cellOf = (id: string) => `[data-fit="${name}"] td[data-col="${CSS.escape(id)}"]`;
+      sheet.textContent = [
+        ...[...state.wrapped].map((id) => wrapRule(cellOf(id), state.splitWords)),
+        ...[...state.stacked].map(
+          ([id, width]) =>
+            `${cellOf(id)},${cellOf(id)} .whitespace-nowrap{white-space:normal}${cellOf(id)}{min-width:${width}px}`,
+        ),
+      ].join("\n");
     };
     drawWrapped();
     /** Columns that hold a control: never left out. Found while they are on screen. */
@@ -284,7 +315,15 @@ export function useFitToWidth(
       if (wide > room + 1 && level >= reference) {
         const last = level >= ids.length;
         for (const c of columns) {
-          if (state.hidden.has(c.id) || c.numeric || state.wrapped.has(c.id)) continue;
+          if (state.hidden.has(c.id) || state.wrapped.has(c.id)) continue;
+          if (c.numeric) {
+            const width = state.stacked.has(c.id) ? null : stackedWidth(box, c.id);
+            if (width !== null) {
+              state.stacked.set(c.id, width);
+              drawWrapped();
+            }
+            continue;
+          }
           // A wrapped column stays wrapped: with room to spare it is as wide as its text anyway.
           if (holdsLongText(box, c.id, last)) {
             state.wrapped.add(c.id);

@@ -384,7 +384,7 @@ const orderColumn = <T extends JobOf>(): Column<T> => ({
 const itemColumns = <T extends JobOf>(): ReadonlyArray<Column<T>> => [
   {
     header: "Customer",
-    priority: 1,
+    priority: 0,
     cell: (j) => (
       <OneLine text={j.customerName ?? j.customerCode} className="max-w-36">
         {j.customerCode && (
@@ -890,7 +890,7 @@ function ProposalTable({
     ...[orderColumn<BoardProposal>(), ...itemColumns<BoardProposal>()].map(ofProposal),
     {
       header: "Board",
-      priority: 1,
+      priority: 0,
       cell: ({ proposal: p }) => <Code>{p.grade}</Code>,
       sort: (l) => l.proposal.grade,
     },
@@ -1105,7 +1105,7 @@ const ofProposal = (column: Column<BoardProposal>): Column<HintedLine> => {
   return {
     header: column.header,
     cell: (l) => column.cell(l.proposal),
-    ...(column.priority ? { priority: column.priority } : {}),
+    ...(column.priority !== undefined ? { priority: column.priority } : {}),
     ...(column.numeric ? { numeric: true } : {}),
     ...(column.className ? { className: column.className } : {}),
     ...(sort ? { sort: (l: HintedLine) => sort(l.proposal) } : {}),

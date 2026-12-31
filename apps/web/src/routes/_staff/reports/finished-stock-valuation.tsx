@@ -40,7 +40,8 @@ export const Route = createFileRoute("/_staff/reports/finished-stock-valuation")
   component: FinishedValuationPage,
 });
 
-const columns: ReadonlyArray<StockReportColumn<FinishedValuationLine>> = [
+/** `whole`: every part is listed, so the lines add up to the total. */
+const columnsOf = (whole: boolean): ReadonlyArray<StockReportColumn<FinishedValuationLine>> => [
   {
     header: "Customer",
     value: (l) => l.customerCode,
@@ -61,7 +62,7 @@ const columns: ReadonlyArray<StockReportColumn<FinishedValuationLine>> = [
   { header: "Quantity", value: (l) => l.quantity, format: "qty" },
   { header: "Average cost", value: (l) => l.averageCost, format: "price" },
   { header: "At no cost", value: (l) => l.noCostQty || null, format: "qty" },
-  { header: "Value", value: (l) => l.value, format: "money" },
+  { header: "Value", value: (l) => l.value, format: "money", total: whole },
   { header: "Last movement", value: (l) => l.lastMovementOn, format: "date" },
 ];
 
@@ -116,10 +117,11 @@ function FinishedValuationPage() {
           <StockReportResult
             name="finished-stock-valuation"
             rows={valuation.lines}
-            columns={columns}
+            columns={columnsOf(valuation.lines.length === valuation.lineCount)}
             rowKey={(l) => l.partId}
             criteria={[
               `As at ${date(valuation.asAt)}`,
+              `Total value ${money(valuation.totalValue)}`,
               ...(customerCode ? [`Customer ${customerCode}`] : []),
               ...(search.location ? [`Location ${search.location}`] : []),
               ...partRangeCriteria(search),

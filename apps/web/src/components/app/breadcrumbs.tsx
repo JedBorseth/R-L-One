@@ -59,7 +59,14 @@ const recordNouns: Readonly<Record<string, string>> = {
   stocktakeId: "Stocktake",
   partId: "Part",
   styleId: "Style",
-  id: "Increase",
+};
+
+/** The same for a param several kinds of record use (`id`), by the screen it is under. */
+const idNouns: Readonly<Record<string, string>> = {
+  "/price-increases": "Increase",
+  "/samples": "Sample",
+  "/supplier-invoices": "Supplier invoice",
+  "/customer-requests": "Request",
 };
 
 // What the current page calls itself once it has loaded (a part number rather than the
@@ -174,7 +181,7 @@ export function useBreadcrumbs(): {
       const param = Object.keys(params).find((key) => params[key] === segment);
       const last = index === rest.length - 1;
       const named = last && leaf ? subPageNames[leaf.routeId as keyof FileRoutesById] : undefined;
-      const noun = param ? recordNouns[param] : undefined;
+      const noun = param && (recordNouns[param] ?? idNouns[item.to]);
       const route = router.getMatchedRoutes(path)[2];
       const isPage = route !== undefined && route.id !== notFoundRouteId;
       crumbs.push({
