@@ -44,7 +44,7 @@ const columns: ReadonlyArray<Column<CustomerRequest>> = [
   {
     header: "Received",
     cell: (r) => dateTime(r.createdAt),
-    sort: (r) => r.createdAt.toISOString(),
+    sort: (r) => r.createdAt,
   },
   { header: "Kind", cell: (r) => kindLabel[r.kind], sort: (r) => kindLabel[r.kind] },
   {

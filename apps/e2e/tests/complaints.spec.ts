@@ -139,6 +139,15 @@ test("finds the order by the customer's PO, then starts its return and its redo 
     .click();
   // The order says whose it is.
   await expect(raise.getByRole("combobox", { name: "Customer" })).toContainText(r.code);
+  // Typing an order again and pressing Enter picks it: it never clears the one there.
+  const order = raise.getByRole("combobox", { name: "Order or their PO" });
+  await order.click();
+  await expect(page.getByRole("option", { name: "None" })).toBeVisible();
+  await page.getByPlaceholder("Their PO, or our order number…").fill(customerPo);
+  await expect(page.getByRole("option", { name: "None" })).toHaveCount(0);
+  await expect(page.getByRole("option").filter({ hasText: String(r.orderNo) })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(order).toContainText(String(r.orderNo));
   await raise.getByRole("combobox", { name: "Reason" }).click();
   await page.getByRole("option", { name: "Print fault" }).click();
   await raise.getByRole("button", { name: "Raise complaint" }).click();

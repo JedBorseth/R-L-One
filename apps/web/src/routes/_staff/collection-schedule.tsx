@@ -13,15 +13,17 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { DownloadIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { customerColumn } from "@/components/account-column";
 import { SupplierFilter } from "@/components/account-filter";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
-import { CustomerLink, OrderLink, PurchaseOrderLink } from "@/components/links";
-import { OneLine } from "@/components/one-line";
+import { OrderLink, PurchaseOrderLink } from "@/components/links";
+import { fillColumn, OneLine, wrapsWithin } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { SupplierCell } from "@/components/purchasing/cells";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
+import { SheetPartLink } from "@/components/stock/sheet-part-link";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -41,7 +43,7 @@ import { date, formatNumber, qty } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
 import { postCodeRowProps } from "@/lib/post-code-colours";
 import { literal, searchParams, string } from "@/lib/search-params";
-import { countWord } from "@/lib/units";
+import { purchaseLineText, purchaseUnit } from "@/lib/units";
 import {
   collectionKeys,
   collectionTripListAtom,
@@ -80,6 +82,10 @@ export const Route = createFileRoute("/_staff/collection-schedule")({
 
 const area = (ft2: number | null) => (ft2 === null ? "—" : `${formatNumber(Math.round(ft2))} ft²`);
 
+/** Why a line's pallets are a dash: the figures they are worked out from are not on file. */
+const NO_PALLETS =
+  "No pallet quantity on the item, and no sheets per stack on the board's flute, to work it out from";
+
 const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
   { header: "Due", sort: (l) => l.dueOn, cell: (l) => date(l.dueOn) },
   {
@@ -96,25 +102,9 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
     sort: (l) => l.supplierName,
     cell: (l) => <SupplierCell code={l.supplierCode} name={l.supplierName} />,
   },
-  { header: "Zone", sort: (l) => l.zoneCode, cell: (l) => l.zoneCode ?? "—" },
+  { header: "Zone", priority: 3, sort: (l) => l.zoneCode, cell: (l) => l.zoneCode ?? "—" },
   // The sales order the line is bought for: its customer, number, due date and PO.
-  {
-    header: "Code",
-    priority: 3,
-    sort: (l) => l.customerCode,
-    cell: (l) => (l.customerCode === null ? "—" : <CustomerLink code={l.customerCode} />),
-  },
-  {
-    header: "Customer",
-    priority: 0,
-    className: "w-1/6",
-    sort: (l) => l.customerName,
-    cell: (l) => (
-      <OneLine fill className="min-w-32">
-        {l.customerName ?? ""}
-      </OneLine>
-    ),
-  },
+  { ...customerColumn, priority: 0 },
   {
     header: "Sales order",
     priority: 1,
@@ -137,16 +127,9 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
   },
   {
     header: "Customer PO",
-    priority: 3,
+    priority: 2,
     sort: (l) => l.customerPo,
-    cell: (l) =>
-      l.customerPo ? (
-        <span data-whole="" className="block max-w-28 truncate" title={l.customerPo}>
-          {l.customerPo}
-        </span>
-      ) : (
-        "—"
-      ),
+    cell: (l) => (l.customerPo ? <span className={wrapsWithin}>{l.customerPo}</span> : "—"),
   },
   {
     header: "PO status",
@@ -158,27 +141,23 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
     header: "Part",
     priority: 1,
     sort: (l) => l.partNo,
-    cell: (l) => (l.partNo ? <span className="font-mono text-[0.93em]">{l.partNo}</span> : "—"),
+    cell: (l) => <SheetPartLink part={l} />,
   },
   {
     header: "Description",
-    className: "w-1/4",
+    className: fillColumn,
     sort: (l) => l.description,
-    cell: (l) => (
-      <OneLine fill className="text-muted-foreground min-w-32">
-        {l.description}
-      </OneLine>
-    ),
+    cell: (l) => <OneLine fill text={purchaseLineText(l)} className="text-muted-foreground" />,
   },
   {
     header: "To come",
     sort: (l) => l.outstandingQty,
-    cell: (l) => `${qty(l.outstandingQty)} ${countWord(l.unitCode)}`,
+    cell: (l) => `${qty(l.outstandingQty)} ${purchaseUnit(l)}`,
     numeric: true,
   },
   {
     header: "Area",
-    priority: 3,
+    priority: 2,
     sort: (l) => l.areaFt2,
     cell: (l) => area(l.areaFt2),
     numeric: true,
@@ -186,7 +165,7 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
   {
     header: "Pallets",
     sort: (l) => l.pallets,
-    cell: (l) => (l.pallets === null ? "—" : l.pallets),
+    cell: (l) => l.pallets ?? <span title={NO_PALLETS}>—</span>,
     numeric: true,
   },
 ];
@@ -272,7 +251,7 @@ const csvOf = (rows: ReadonlyArray<PurchaseOrderBookLine>) =>
       l.partNo,
       l.description,
       l.outstandingQty,
-      l.unitCode,
+      purchaseUnit(l),
       l.pallets,
       l.areaFt2,
       COLLECTION_STATUS_LABELS[l.collectionStatus],
@@ -443,7 +422,7 @@ function CollectionSchedulePage() {
           >
             <SelectTrigger
               size="sm"
-              className="w-36"
+              className="w-32"
               aria-label={`Collection trip for PO ${l.poNo}/${l.lineNo}`}
             >
               <SelectValue />
@@ -577,6 +556,7 @@ function CollectionSchedulePage() {
               const amended = Object.keys(pending).length;
               const pallets = rows.reduce((n, l) => n + (l.pallets ?? 0), 0);
               const ft2 = rows.reduce((n, l) => n + (l.areaFt2 ?? 0), 0);
+              const unknown = rows.filter((l) => l.pallets === null).length;
               return (
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -584,6 +564,13 @@ function CollectionSchedulePage() {
                       {rows.length} {rows.length === 1 ? "line" : "lines"} · {formatNumber(pallets)}{" "}
                       {pallets === 1 ? "pallet" : "pallets"} · {area(ft2)}
                       {loadingMore && " so far, loading more…"}
+                      {unknown > 0 && (
+                        <span className="block text-xs">
+                          Pallets not known for {unknown} {unknown === 1 ? "line" : "lines"} (—):
+                          the item has no pallet quantity, and for board its flute has no sheets per
+                          stack.
+                        </span>
+                      )}
                     </p>
                     <div className="flex flex-wrap gap-2">
                       {canSetStatus && (

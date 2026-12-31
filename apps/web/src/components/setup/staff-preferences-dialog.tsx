@@ -236,10 +236,12 @@ function PreferencesForm({
           onCheckedChange={(next) => setOrderDesk(next === true)}
         />
         <label htmlFor="pref-order-desk" className="grid cursor-pointer gap-0.5">
-          <span className="text-sm font-medium">Order desk</span>
+          <span className="text-sm font-medium">
+            Tell them of customer requests and delivery problems
+          </span>
           <span className="text-muted-foreground text-xs">
-            Told of every customer request they can answer, and of delivery problems nobody else is
-            told of, whatever their roles.
+            Every customer request they can answer, and delivery problems nobody else is told of. It
+            only adds notifications: it gives no access, and is not the Order desk role.
           </span>
         </label>
       </div>

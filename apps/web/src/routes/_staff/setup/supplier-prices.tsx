@@ -390,7 +390,7 @@ function PastChanges() {
                 {
                   header: "When",
                   cell: (c) => dateTime(c.createdAt),
-                  sort: (c) => c.createdAt.getTime(),
+                  sort: (c) => c.createdAt,
                 },
                 {
                   header: "Starts on",
@@ -529,7 +529,7 @@ function PriceHistory() {
                   {
                     header: "When",
                     cell: (e) => dateTime(e.changedAt),
-                    sort: (e) => e.changedAt.getTime(),
+                    sort: (e) => e.changedAt,
                   },
                   {
                     header: "Supplier",

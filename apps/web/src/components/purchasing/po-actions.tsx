@@ -9,7 +9,7 @@ import {
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlertIcon, DownloadIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
-import { Fragment, useId, useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import { drawingLabel } from "@/components/app/drawing-badge";
 import { useDirtyDialog } from "@/components/confirm";
@@ -34,10 +34,12 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
+import { endOn } from "@/lib/sentence";
 import { attachmentsQuery } from "@/rpc/attachments";
 import {
   cancelGoodsReceiptAtom,
   cancelPurchaseOrderAtom,
+  purchaseOrderAtom,
   purchasingKey,
   recordPurchaseOrderSentAtom,
   unlockPurchaseOrderAtom,
@@ -73,8 +75,8 @@ function ErrorNote({ message }: { readonly message: string | null }) {
 
 /**
  * What marking a PO sent needs of it: its page's order (the whole PO, so it can warn of lines with
- * no price and show a tooling PO's send check), or a row of "POs not sent", which has a type but
- * no lines.
+ * no price and show a tooling PO's send check), or a row of "POs not sent", whose lines the dialog
+ * reads itself.
  */
 type SentOrder = PurchaseOrder | Pick<PurchaseOrder, "poNo" | "supplierName">;
 
@@ -102,7 +104,7 @@ export function MarkSentDialog({
           </DialogTitle>
           <DialogDescription>
             {more.length === 0
-              ? `Record how it went to ${order.supplierName}. Your name and the time are kept with it.`
+              ? `Record how it went to ${endOn(order.supplierName)} Your name and the time are kept with it.`
               : `Record how POs ${[order, ...more].map((o) => o.poNo).join(", ")} went to their suppliers. Your name and the time are kept with each.`}
           </DialogDescription>
         </DialogHeader>
@@ -194,14 +196,12 @@ function MarkSentForm({
         <FieldLabel htmlFor={ids.note}>Note</FieldLabel>
         <Textarea id={ids.note} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
-      {orders.map(
-        (order) =>
-          "lines" in order && (
-            <Fragment key={order.poNo}>
-              <UnpricedLines orders={[order]} />
-              {order.type === "tooling" && <ToolingSendCheck order={order} />}
-            </Fragment>
-          ),
+      {orders.map((order) =>
+        "lines" in order ? (
+          <SendCheck key={order.poNo} order={order} />
+        ) : (
+          <LoadedSendCheck key={order.poNo} poNo={order.poNo} />
+        ),
       )}
       <ErrorNote message={error} />
       <DialogFooter>
@@ -215,6 +215,33 @@ function MarkSentForm({
       </DialogFooter>
     </div>
   );
+}
+
+/** What to look at before a PO goes: lines with no price, and a tooling PO's drawings. */
+function SendCheck({ order }: { readonly order: PurchaseOrder }) {
+  return (
+    <>
+      <UnpricedLines orders={[order]} />
+      {order.type === "tooling" && <ToolingSendCheck order={order} />}
+    </>
+  );
+}
+
+/** The same for a row of "POs not sent", which has no lines: they are read when the dialog opens. */
+function LoadedSendCheck({ poNo }: { readonly poNo: number }) {
+  return AsyncResult.builder(useAtomValue(purchaseOrderAtom(poNo)))
+    .onInitial(() => (
+      <p role="status" className="text-muted-foreground text-sm">
+        Checking PO {poNo} for lines with no price…
+      </p>
+    ))
+    .onFailure(() => (
+      <ErrorNote
+        message={`Couldn't check PO ${poNo} for lines with no price. Look at it before it goes.`}
+      />
+    ))
+    .onSuccess((order) => <SendCheck order={order} />)
+    .render();
 }
 
 /**
@@ -362,7 +389,7 @@ export function CancelPoDialog({
           <DialogTitle>Cancel PO {order.poNo}?</DialogTitle>
           <DialogDescription>
             Every line is struck off the order and nothing more is expected from{" "}
-            {order.supplierName}. Tell the supplier if the order has gone to them.
+            {endOn(order.supplierName)} Tell the supplier if the order has gone to them.
           </DialogDescription>
         </DialogHeader>
         <ErrorNote message={error} />

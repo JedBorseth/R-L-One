@@ -300,7 +300,12 @@ function SendForm({ staff }: { readonly staff: ReadonlyArray<Staff> }) {
         >
           <div className="flex items-center gap-2">
             <RadioGroupItem id="alert-to-everyone" value="everyone" />
-            <Label htmlFor="alert-to-everyone">Everyone</Label>
+            <Label htmlFor="alert-to-everyone">
+              Everyone{" "}
+              <span className="text-muted-foreground font-normal">
+                ({people(staffAlertRecipients(staff, undefined).length)})
+              </span>
+            </Label>
           </div>
           <div className="flex items-center gap-2">
             <RadioGroupItem id="alert-to-some" value="some" />
@@ -372,6 +377,8 @@ function SendForm({ staff }: { readonly staff: ReadonlyArray<Staff> }) {
             <p className="text-muted-foreground mt-1 text-sm">
               Everyone with a role whose account isn't disabled. Someone outside the company gets it
               only when you pick them or their role.
+              {user.staging &&
+                " On staging that counts the test logins too. The real RL One has none."}
             </p>
           )}
         </div>
@@ -425,7 +432,7 @@ const audience = (alert: StaffAlert) => {
 function SentTable({ alerts }: { readonly alerts: ReadonlyArray<StaffAlert> }) {
   const [shown, setShown] = useState<StaffAlert | null>(null);
   const columns: ReadonlyArray<Column<StaffAlert>> = [
-    { header: "Sent", cell: (a) => dateTime(a.sentAt), sort: (a) => a.sentAt.getTime() },
+    { header: "Sent", cell: (a) => dateTime(a.sentAt), sort: (a) => a.sentAt },
     {
       header: "Message",
       cell: (a) => (

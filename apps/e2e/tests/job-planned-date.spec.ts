@@ -147,6 +147,12 @@ test.describe("on a laptop screen", () => {
       .click();
     const picker = page.getByRole("dialog");
     await picker.getByPlaceholder("MM/DD/YY").fill(shownDate(addDays(job.secondOn, 7)));
+    // A notice that loads above pushes the step off the screen: the calendar stays on it.
+    await page.getByRole("table", { name: "Job status" }).evaluate((table) => {
+      const notice = document.createElement("div");
+      notice.style.height = "400px";
+      table.before(notice);
+    });
     await picker.getByRole("button", { name: "Save", exact: true }).click();
     await expect(picker.getByRole("alertdialog", { name: "Move later steps?" })).toBeVisible();
   });

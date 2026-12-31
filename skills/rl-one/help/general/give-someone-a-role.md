@@ -23,7 +23,7 @@ Setup → Company and access → **Users and roles** → Users tab. Admins only.
 
 ### Before they first sign in
 
-1. Under **Not signed in yet**, click **Add someone**.
+1. At the top of the Users tab, click **Add someone**.
 2. Enter their **Email**: the address they sign in to Microsoft 365 with.
 3. Tick their roles and click **Save roles**. They go straight in when they first sign in.
 
@@ -35,7 +35,7 @@ no @rlpackaging.ca address:
 1. Have them invited as a **guest** of the company's Microsoft 365 first (whoever looks after
    Microsoft 365 does this, in Entra → Users → Invite external user). Without it Microsoft won't
    sign them in.
-2. Under **Not signed in yet**, click **Add someone** and enter their own **Email**, the one
+2. At the top of the Users tab, click **Add someone** and enter their own **Email**, the one
    the invitation went to.
 3. Only **Outside designer** is offered: "This is not an @rlpackaging.ca address, so it can only
    be given a role meant for someone outside the company." Tick it and click **Save roles**.

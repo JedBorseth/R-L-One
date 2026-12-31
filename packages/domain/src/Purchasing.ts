@@ -364,6 +364,11 @@ const purchaseOrderLineFields = {
   description: Schema.String,
   quantity: Schema.Number,
   unitCode: Schema.String,
+  /**
+   * Subcontract lines for a step before the job is cut (`RaiseOutworkOrderInput.inSheets`): the
+   * quantity counts sheets, whatever unit the work is priced in.
+   */
+  inSheets: Schema.optionalKey(Schema.Boolean),
   /** A supplier price: `null` for staff without `costs.view`. */
   price: Schema.NullOr(Schema.Number),
   priceBasis: PurchasePriceBasis,

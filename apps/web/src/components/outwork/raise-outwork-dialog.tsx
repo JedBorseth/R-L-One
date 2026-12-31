@@ -95,6 +95,19 @@ const units = [
   { value: "LOT", label: "Whole lot" },
 ];
 
+/** What the order still needs, in the form's order: "Still needed: the price and the due-back date." */
+const stillNeeded = (value: RaiseValues): string | null => {
+  const needs = [
+    value.supplierCode === "" ? "the supplier" : null,
+    value.quantity === undefined || !(value.quantity > 0) ? "the quantity" : null,
+    value.price === undefined || !(value.price >= 0) ? "the price" : null,
+    value.dueOn === "" ? "the day it is due back" : null,
+  ].filter((n): n is string => n !== null);
+  if (needs.length === 0) return null;
+  const last = needs.at(-1);
+  return `Still needed: ${needs.length === 1 ? last : `${needs.slice(0, -1).join(", ")} and ${last}`}.`;
+};
+
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
 /** Raises the subcontract purchase order for a job step, or for a whole order line. */
@@ -519,7 +532,16 @@ function RaiseOutworkForm({
         </div>
       )}
 
-      <DialogFooter>
+      <DialogFooter className="sm:items-center">
+        <form.Subscribe selector={(s) => stillNeeded(s.values)}>
+          {(text) =>
+            text !== null && (
+              <p role="status" className="text-muted-foreground text-sm sm:mr-auto">
+                {text}
+              </p>
+            )
+          }
+        </form.Subscribe>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>

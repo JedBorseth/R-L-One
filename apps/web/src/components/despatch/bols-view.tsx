@@ -29,6 +29,7 @@ import { StatusBadge, statusText } from "@/components/status-badge";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { cents } from "@/lib/csv";
 import {
   date,
   dateTime,
@@ -126,6 +127,7 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
     header: "Invoice total",
     priority: 2,
     sort: (d) => d.invoiceTotal,
+    csv: (d) => cents(d.invoiceTotal),
     cell: (d) => formatMoneyIn(d.invoiceTotal, invoiceIn(d)),
     numeric: true,
   },
@@ -138,7 +140,7 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
   {
     header: "Proof of delivery",
     priority: 1,
-    sort: (d) => d.proofUploadedAt?.getTime(),
+    sort: (d) => d.proofUploadedAt,
     csv: (d) =>
       d.status !== "confirmed"
         ? null
@@ -200,7 +202,7 @@ const waitingText = (since: Date) => {
 /** How long a pickup has been ready, in the list of those not collected. */
 const waitingColumn: Column<DespatchSummary> = {
   header: "Waiting",
-  sort: (d) => d.readyForPickupAt?.getTime(),
+  sort: (d) => d.readyForPickupAt,
   csv: [
     {
       header: "Ready since",

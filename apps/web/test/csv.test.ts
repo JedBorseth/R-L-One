@@ -2,7 +2,9 @@ import type { SalesOrderSummary } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
 import { csvColumnsOf } from "../src/components/data-table/export-context.ts";
 import { salesOrderCsvColumns } from "../src/components/exports/list-columns.ts";
-import { csvOf, toCsv } from "../src/lib/csv.ts";
+import { type ReportColumn, reportCsv } from "../src/components/report/report.tsx";
+import { cents, csvOf, toCsv } from "../src/lib/csv.ts";
+import { formatMoney, price } from "../src/lib/format.ts";
 
 describe("CSV export", () => {
   it("quotes what needs quoting and leaves numbers bare", () => {
@@ -31,6 +33,19 @@ describe("CSV export", () => {
     ).toBe('Code,Barcode,Qty,Name\r\n"=""007""","=""0123456789012345""",7,Société\r\n');
     // A plain number stays a number; a lone zero needs no help.
     expect(toCsv(["A"], [["0"], ["123"]])).toBe("A\r\n0\r\n123\r\n");
+  });
+
+  it("writes money to the cent, and a unit price as it is set", () => {
+    expect(cents(12.34567891)).toBe(12.35);
+    expect(cents(null)).toBeNull();
+    const columns: ReadonlyArray<ReportColumn<number>> = [
+      { header: "Value", value: (n) => n, format: formatMoney },
+      { header: "Price", value: (n) => n, format: price },
+      { header: "Qty", value: (n) => n },
+    ];
+    expect(reportCsv(columns, [12.34567891])).toBe(
+      "Value,Price,Qty\r\n12.35,12.34567891,12.34567891\r\n",
+    );
   });
 
   it("dates what was entered in the evening on that day, by the plant's clock", () => {
@@ -66,7 +81,7 @@ describe("a plain table's columns in a file", () => {
         ],
       },
       { header: "Status", sort: (r) => r.status, csv: () => "In progress" },
-      { header: "Sent", sort: (r) => r.at?.toISOString() },
+      { header: "Sent", sort: (r) => r.at },
       // Row buttons and a tick box are not data.
       { header: "" },
       { header: { a: "heading drawn as a control" }, sort: (r) => r.code },

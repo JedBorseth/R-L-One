@@ -30,11 +30,14 @@ receiving needs `goods.receive` (Purchasing, Warehouse / Shipping, Manager, Admi
    another currency.
 3. Check **Quantity**, **Price**, **Priced** (Each, Per 1,000, Whole lot) and **Due back**. For a
    step before the job is cut, such as laminating, the box is **Quantity (sheets)** and starts at the
-   job's sheets, not its boxes; the PO gives the sheet's size, board and number up. Priced for each piece on the quote, it stays
-   **Quantity (pieces)** and the PO says how many sheets go out. **Shipping** goes on the PO as a
-   charge of its own. A printer's PO names the item's ink colours.
-4. **Raise purchase order**. RL One says "PO … raised" (or "Called off on PO …" against a
-   supplier's open order).
+   job's sheets, not its boxes; the PO orders them in sheets and gives the sheet's size, board and
+   number up. Cutting on the guillotine counts, unless the sheets still go to the die cutter after it.
+   Priced for each piece on the quote, it stays **Quantity (pieces)** and the PO says how many
+   sheets go out. **Shipping** goes on the PO as a charge of its own. A printer's PO names the
+   item's ink colours.
+4. **Raise purchase order**. While something is missing, the bottom of the dialog says what is
+   **Still needed**. RL One says "PO … raised" (or "Called off on PO …" against a supplier's open
+   order).
 
 ## Steps: track it
 

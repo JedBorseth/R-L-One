@@ -13,7 +13,7 @@ import { gradeLabel } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { TriangleAlertIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
-import { cellWithNote, condensedTable } from "@/components/data-table/condensed";
+import { condensedTable } from "@/components/data-table/condensed";
 import { CheckboxFilter, SelectFilter } from "@/components/filters";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -264,11 +264,11 @@ function PickerLoaded({
                       )}
                     </td>
                     <td className="px-2 py-1.5">
-                      <div className={cellWithNote}>
+                      <div className="flex flex-col leading-tight">
                         <span className="whitespace-nowrap">{s.grade}</span>
                         {u.differences.length > 0 && (
                           <span
-                            className="text-warning-ink inline-flex max-w-52 min-w-0 items-center gap-1 text-xs"
+                            className="text-warning-ink inline-flex max-w-48 min-w-0 items-center gap-1 text-xs"
                             title={`Not the item's board: ${u.differences.join("; ")}`}
                           >
                             <TriangleAlertIcon className="size-3 shrink-0" />
@@ -292,7 +292,7 @@ function PickerLoaded({
                         {s.promised > 0 ? qty(s.promised) : "—"}
                       </td>
                     )}
-                    <td className="px-2 py-1.5 text-right tabular">
+                    <td className="px-2 py-1.5 text-right whitespace-nowrap tabular">
                       {u.up > 0 ? `${u.up} up` : "Doesn't fit"}
                       {u.turned && (
                         <span

@@ -38,6 +38,7 @@ import {
   unpricedText,
 } from "@/components/purchasing/po-wording";
 import { formatDate, formatNumber } from "@/lib/format";
+import { purchaseUnit } from "@/lib/units";
 import type { PoPdfInput } from "./po-pdf-data";
 
 /**
@@ -256,7 +257,8 @@ function OrderPage({
     line: l,
     no: String(l.lineNo),
     due: l.dueOn ? formatDate(l.dueOn) : "—",
-    qty: quantityText(l),
+    // Outside work before the job is cut: the supplier counts sheets.
+    qty: l.inSheets ? `${formatNumber(l.quantity)} ${purchaseUnit(l)}` : quantityText(l),
     msf: msfs[i] == null ? "—" : formatNumber(msfs[i] ?? 0),
     price: linePriceText(l, order.currencyCode),
     value: isUnpriced(l) ? "—" : formatAmount(l.value, order.currencyCode),

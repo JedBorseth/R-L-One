@@ -33,7 +33,7 @@ import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { date, formatNumber, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
-import { countWord, describePartNo } from "@/lib/units";
+import { describePartNo, purchaseUnit } from "@/lib/units";
 import { outworkKeys } from "@/rpc/outwork";
 import { purchasingKey } from "@/rpc/purchasing";
 import { RlOneClient } from "@/rpc-client";
@@ -60,6 +60,7 @@ function ReceiveBySupplierPage() {
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
   const supplier = search.supplier ?? "";
+  const canReceive = useAccess().can("goods.receive");
 
   return (
     <Page
@@ -68,6 +69,7 @@ function ReceiveBySupplierPage() {
     >
       <Section title="Lines due">
         <div className="space-y-4">
+          {!canReceive && <NeedsRole what="Receiving goods" permission="goods.receive" />}
           <FilterBar frozen={false}>
             <SupplierFilter
               noneLabel="Choose a supplier"
@@ -231,7 +233,7 @@ function DeliveryForm({
       const isOver = isOverReceived(row.quantity, total);
       if (isOver) {
         over.push(
-          `PO ${row.poNo}/${row.lineNo}: ${formatNumber(total - row.quantity)} ${countWord(row.unitCode)} over the order` +
+          `PO ${row.poNo}/${row.lineNo}: ${formatNumber(total - row.quantity)} ${purchaseUnit(row)} over the order` +
             (isBeyondOverReceiptTolerance(row.quantity, total) ? ", beyond the usual 10%" : ""),
         );
       }
@@ -381,7 +383,7 @@ function DeliveryForm({
       header: "Ordered",
       cell: (row) => (
         <>
-          {formatNumber(row.quantity)} <span className="text-xs">{countWord(row.unitCode)}</span>
+          {formatNumber(row.quantity)} <span className="text-xs">{purchaseUnit(row)}</span>
         </>
       ),
       numeric: true,
@@ -462,7 +464,6 @@ function DeliveryForm({
         void book(false);
       }}
     >
-      {!canReceive && <NeedsRole what="Receiving goods" permission="goods.receive" />}
       {canReceive && (
         <div className="grid max-w-xl gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5">

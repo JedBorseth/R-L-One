@@ -43,6 +43,13 @@ export function OneLine({
   );
 }
 
+/**
+ * The class of a reference that can be any length and is read whole (a customer's PO): one line
+ * up to 11rem, then onto more lines, so it neither widens its table nor is cut short.
+ */
+export const wrapsWithin =
+  "block w-max max-w-44 whitespace-normal wrap-break-word print:w-auto print:max-w-none";
+
 /** Cut short on screen, written out on paper. */
 export const cutShort =
   "truncate print:max-w-none print:overflow-visible print:whitespace-normal! print:[contain:none]";

@@ -2,6 +2,7 @@ import { Text, View } from "@react-pdf/renderer";
 import { type CollectionTrip, TRIP_STATUS_LABELS, tripLabel } from "@rl-one/domain";
 import { TNUM } from "@/components/pdf/kit/text";
 import { formatDate, qty } from "@/lib/format";
+import { endOn } from "@/lib/sentence";
 import { countWord } from "@/lib/units";
 import { sheetCalls, sheetSupplierName } from "./trip-pdf-doc";
 import {
@@ -52,7 +53,9 @@ export function CollectionSheet({
       <Letterhead
         s={s}
         title="Collection sheet"
-        subtitle={supplierName ? `To collect from ${supplierName}.` : "Collect in this order."}
+        subtitle={
+          supplierName ? `To collect from ${endOn(supplierName)}` : "Collect in this order."
+        }
       >
         <FactList
           s={s}

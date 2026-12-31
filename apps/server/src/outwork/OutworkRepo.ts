@@ -406,6 +406,7 @@ export class OutworkRepo extends Context.Service<
             jobOperation: {
               id: step.id,
               qtyEach: covers > 0 ? covers / input.quantity : 1,
+              inSheets: input.inSheets ?? false,
             },
           };
           const withShipping = Effect.fnUntraced(function* (order: PurchaseOrder) {

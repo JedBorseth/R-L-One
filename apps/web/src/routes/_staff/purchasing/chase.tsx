@@ -165,7 +165,7 @@ function columns(
       header: "Acknowledged",
       priority: 1,
       cell: (l) => (l.acknowledgedAt ? formatDate(l.acknowledgedAt) : "No"),
-      sort: (l) => l.acknowledgedAt?.toISOString(),
+      sort: (l) => l.acknowledgedAt,
     },
     ...(onNewDate === null
       ? []

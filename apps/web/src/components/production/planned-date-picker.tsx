@@ -13,7 +13,8 @@ import { Calendar } from "@/components/ui/calendar";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useOnScreenAnchor } from "@/hooks/use-on-screen-anchor";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatDate, formatNumber, todayIso } from "@/lib/format";
@@ -145,6 +146,7 @@ export function PlannedDateCell({
   readonly canPlan: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const { trigger, virtualRef } = useOnScreenAnchor<HTMLButtonElement>();
   const label = op.plannedOn ? formatDate(op.plannedOn) : "No date yet";
   const lock = op.dateLocked && <LockIcon className="size-3" aria-label="Date locked" />;
   if (!canPlan) {
@@ -168,8 +170,10 @@ export function PlannedDateCell({
   }
   return (
     <Popover open={open} onOpenChange={setOpen}>
+      <PopoverAnchor virtualRef={virtualRef} />
       <PopoverTrigger asChild>
         <button
+          ref={trigger}
           type="button"
           aria-label={`Planned date for step ${op.seq} (${op.machineCode}): ${label}`}
           className={cn(
@@ -183,7 +187,8 @@ export function PlannedDateCell({
         </button>
       </PopoverTrigger>
       {/* Taller than the room above or below the cell on a short screen, or with the cell
-          mid-screen: it scrolls in that room, so Save is never off the screen. */}
+          mid-screen: it scrolls in that room, so Save is never off the screen, nor when a notice loads and pushes the cell off it
+          (`useOnScreenAnchor`). */}
       <PopoverContent
         align="start"
         className="max-h-(--radix-popover-content-available-height) w-auto overflow-x-hidden overflow-y-auto p-0"

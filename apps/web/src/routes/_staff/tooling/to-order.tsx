@@ -208,7 +208,7 @@ function ToolingToOrderPage() {
     {
       header: "Won",
       cell: (n) => formatDate(n.createdAt),
-      sort: (n) => n.createdAt.toISOString(),
+      sort: (n) => n.createdAt,
       priority: 3,
     },
     {
@@ -228,7 +228,7 @@ function ToolingToOrderPage() {
           {
             header: "Sent",
             cell: (n) => sentText(n),
-            sort: (n) => n.poSentAt?.toISOString(),
+            sort: (n) => n.poSentAt,
           } satisfies Column<ToolingNeed>,
           {
             header: "Due",
@@ -242,7 +242,7 @@ function ToolingToOrderPage() {
           {
             header: "Dismissed",
             cell: (n) => (n.dismissedAt ? formatDate(n.dismissedAt) : "—"),
-            sort: (n) => n.dismissedAt?.toISOString(),
+            sort: (n) => n.dismissedAt,
           } satisfies Column<ToolingNeed>,
           {
             header: "By",
@@ -862,7 +862,7 @@ function RepairsPanel() {
     {
       header: "PO sent",
       cell: (n) => (n.poNo === null ? "—" : sentText(n)),
-      sort: (n) => n.poSentAt?.toISOString(),
+      sort: (n) => n.poSentAt,
       priority: 1,
     },
     {
