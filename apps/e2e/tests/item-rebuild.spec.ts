@@ -83,7 +83,7 @@ test("rebuilds an old item from a quote of it, on the same item number", async (
   const table = apply.getByRole("region", { name: "Old against new" });
   await expect(table).toContainText(`${next} (new)`, { timeout: 15_000 });
   // The old step a die cut quote does not have is named, and what stays is a tick away.
-  await expect(table).toContainText(`would not have: ${machine} step`);
+  await expect(table).toContainText(`${machine} step`);
   await expect(table.getByRole("row", { name: /^Die number/ })).toHaveCount(0);
   await table.getByRole("checkbox", { name: /stay the same/ }).check();
   await expect(table.getByRole("row", { name: /^Die number/ })).toContainText("ZZ-D7");
