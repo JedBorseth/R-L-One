@@ -33,6 +33,11 @@ import { AdjustStockNotAllowed } from "@/components/stock/adjust-stock-action";
 import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog";
 import { LoadTagLink } from "@/components/stock/load-tag-link";
 import { categoryLabels } from "@/components/stock/model";
+import {
+  MovePalletDialog,
+  type MovePalletTarget,
+  movePalletColumn,
+} from "@/components/stock/move-pallet-dialog";
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
 import { boardSize } from "@/components/stock/part-no";
 import { PartStocktakes } from "@/components/stock/part-stocktakes";
@@ -264,6 +269,7 @@ function PartDetail({ id }: { id: number }) {
   const { can, canCall } = useAccess();
   const showCosts = can("costs.view");
   const [splitting, setSplitting] = useState<SplitPalletTarget | null>(null);
+  const [moving, setMoving] = useState<MovePalletTarget | null>(null);
 
   return (
     <QueryView
@@ -407,12 +413,17 @@ function PartDetail({ id }: { id: number }) {
                       ? palletColumns(roll)
                       : palletColumns(roll).filter((c) => c.header !== "Unit cost")),
                     loadTagColumn,
+                    ...(canCall("movePallets") ? [movePalletColumn(setMoving)] : []),
                     ...(part.kind === "finished" && canCall("splitPallet")
                       ? [splitColumn(setSplitting)]
                       : []),
                   ]}
                   rowKey={(p) => p.id}
                   empty="No stock on pallets."
+                />
+                <MovePalletDialog
+                  pallet={moving}
+                  onOpenChange={(open) => !open && setMoving(null)}
                 />
                 <SplitPalletDialog
                   pallet={splitting}

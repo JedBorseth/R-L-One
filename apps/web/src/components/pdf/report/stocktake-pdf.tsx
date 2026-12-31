@@ -12,6 +12,7 @@ import {
 } from "@/components/pdf/kit/report-table";
 import { timesSigns } from "@/components/pdf/kit/text";
 import { COLORS, px, textSize } from "@/components/pdf/kit/theme";
+import { boardSize } from "@/components/stock/part-no";
 import {
   countSheets,
   type SheetValue,
@@ -40,6 +41,7 @@ const varianceInk = (value: number | null) =>
       : undefined;
 
 const lineColumns = (
+  counting: boolean,
   posted: boolean,
   showCosts: boolean,
   showRefs: boolean,
@@ -47,12 +49,19 @@ const lineColumns = (
   { header: "Location", cell: (l) => l.locationCode },
   {
     header: "Part",
-    cell: (l) => [
-      [
-        { text: l.partNo, mono: true },
-        ...(l.addedDuringCount ? [{ text: "  found", muted: true, size: 10 } satisfies Run] : []),
-      ],
-    ],
+    // Board by its sheet size, as the screen has it: the code alone doesn't say what to count.
+    cell: (l) => {
+      const found = l.addedDuringCount
+        ? [{ text: "  found", muted: true, size: 10 } satisfies Run]
+        : [];
+      const size = boardSize(l.partNo, l.width16ths, l.length16ths);
+      return size === null
+        ? [[{ text: l.partNo, mono: true }, ...found]]
+        : [
+            [{ text: size, weight: 600 }, ...found],
+            [{ text: l.partNo, mono: true, muted: true, size: 10 }],
+          ];
+    },
   },
   {
     header: "Description",
@@ -78,7 +87,11 @@ const lineColumns = (
   {
     header: "Counted",
     align: "right",
-    cell: (l) => (l.countedQty === null ? [{ text: "—", muted: true }] : qty(l.countedQty)),
+    // A line to write the count on.
+    cell: (l) =>
+      l.countedQty === null
+        ? [{ text: counting ? "________" : "—", muted: true }]
+        : qty(l.countedQty),
   },
   {
     header: "Variance",
@@ -170,7 +183,7 @@ export function StocktakePdf({
   const posted = stocktake.status === "posted";
   const counting = stocktake.status === "counting";
   const showRefs = stocktake.lines.some((l) => l.customerRef !== null);
-  const columns = lineColumns(posted, showCosts, showRefs);
+  const columns = lineColumns(counting, posted, showCosts, showRefs);
   const sheets = countSheets(lines);
   const values = sheetValues(stocktake.lines);
   const moved = stocktake.lines.filter((l) => l.currentQty !== l.bookQty).length;

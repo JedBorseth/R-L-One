@@ -154,6 +154,11 @@ price choice to make. It shows:
   first time a customer orders one it is priced from the item's quoted breaks; other customers'
   prices are not used. Free stock
   of it shows on the line ("… in stock"); use **Sell from stock** to sell that stock.
+- **Already in stock**: when some of the item is in stock and held for no job, the line says how many
+  ("750 in stock, held for no job"). If that covers the quantity, **Sell from stock** sells it and
+  raises no job; **Make them instead** goes back to making them. If it doesn't, the line makes them
+  all: enter fewer to make, and sell the stock on a line of its own. The number doesn't take off
+  what other orders are due to sell from stock.
 - Only approved and live items can be ordered. "This customer has no approved or live item"
   means an item must be approved first ([Approve an item](../estimating/approve-an-item.md)).
 - A line shows its item's minimum order, lead time and how often it is ordered, when the

@@ -1,4 +1,4 @@
-import { sizePattern, sizeSpellings, typedSize } from "@rl-one/domain";
+import { sizePattern, sizeSearch, sizeSpellings, typedSize } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
@@ -43,6 +43,32 @@ export const isSizeTyped = (sql: SqlClient.SqlClient, table: string, text: strin
   return sql`(${t}.length_16ths = ${size.length} AND ${t}.width_16ths = ${size.width}
               AND ${size.depth === null ? sql`true` : sql`${t}.depth_16ths = ${size.depth}`})`;
 };
+
+/**
+ * Whether part `p` (a row of `parts`) is what `text` looks for: in its number, its description or
+ * `columns` (names, never input), or, for board, by its sheet size with any grade typed beside it.
+ * Older part numbers hold the size in sixteenths, so the text alone would miss it.
+ */
+export const partFound = (
+  sql: SqlClient.SqlClient,
+  text: string,
+  columns: ReadonlyArray<string> = [],
+) => {
+  const size = sizeSearch(text);
+  return sql.or([
+    ...["p.part_no", "p.description", ...columns].map((c) => containsSized(sql, c, text)),
+    ...(size !== null && size.width16ths <= MAX_16THS
+      ? [
+          sql`(p.deckle_16ths = ${size.width16ths}
+               AND trim_scale(p.chop_16ths / 16.0)::text LIKE ${startsPattern(size.length)}
+               AND p.part_no ILIKE ${containsPattern(size.rest)})`,
+        ]
+      : []),
+  ]);
+};
+
+/** Wider than any sheet, and well inside an integer: a longer number typed is no size. */
+const MAX_16THS = 100_000;
 
 /**
  * Whether `column` (a name, never input) holds the code of a customer whose code or name matches

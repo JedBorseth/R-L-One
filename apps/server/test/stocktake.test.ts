@@ -117,7 +117,11 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
       const overlap = yield* client
         .createStocktake({ scope: "all", locationCode: where })
         .pipe(Effect.flip);
-      expect(overlap._tag).toBe("InvalidState");
+      expect(overlap).toMatchObject({
+        _tag: "StocktakeOverlap",
+        lineCount: 2,
+        open: [{ id: take.id, description: "Material stocktake", lines: 2 }],
+      });
 
       // Part number (any case), pallet number, and a line picked from the list.
       const first = yield* client.recordStocktakeCount({
@@ -330,6 +334,58 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
       // 60 counted is 60 in stock, not another 40 off.
       expect((yield* stock.getPart({ id: part.id })).physical).toBe(60);
       expect((yield* stock.getPart({ id: still.id })).physical).toBe(98);
+    }),
+  );
+
+  it.effect("counts the rest around an open stocktake, sizes board, and says what was missed", () =>
+    Effect.gen(function* () {
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const client = yield* RpcTest.makeClient(StocktakeRpcs);
+      const where = yield* location();
+      const board = yield* fixtures.boardPart();
+      const stocked = (partId: number, quantityDelta: number) =>
+        stock.adjustStock({
+          confirmSharedStock: true,
+          partId,
+          quantityDelta,
+          reasonText: "opening",
+          locationCode: where,
+        });
+      const pallets = [yield* stocked(board.partId, 100), yield* stocked(board.partId, 60)];
+      const first = yield* client.createStocktake({ scope: "material", locationCode: where });
+      const { deckle16ths, chop16ths } = yield* stock.getPart({ id: board.partId });
+      expect(deckle16ths).toBeGreaterThan(0);
+      expect(first.lines).toMatchObject([
+        { width16ths: deckle16ths, length16ths: chop16ths, missedPallets: 0 },
+      ]);
+
+      // More stock arrives after the first list is frozen: the second says which count has what.
+      const other = yield* stock.createPart({ kind: "other", partNo: zz("O") });
+      yield* stocked(other.id, 5);
+      const all = { scope: "material", locationCode: where } as const;
+      const refused = yield* client.createStocktake(all).pipe(Effect.flip);
+      expect(refused).toMatchObject({
+        _tag: "StocktakeOverlap",
+        lineCount: 2,
+        open: [{ id: first.id, lines: 1 }],
+      });
+      const rest = yield* client.createStocktake({ ...all, leaveOutCounting: true });
+      expect(rest.lines).toMatchObject([{ partId: other.id, sheetNo: 1, width16ths: null }]);
+      // With every line counted elsewhere there is nothing to freeze.
+      const none = yield* client
+        .createStocktake({ ...all, leaveOutCounting: true })
+        .pipe(Effect.flip);
+      expect(none._tag).toBe("StocktakeOverlap");
+
+      // One of the two pallets counted by its number: posting would empty the other.
+      const count = (code: string, quantity: number) =>
+        client.recordStocktakeCount({ stocktakeId: first.id, code, quantity });
+      const one = yield* count(`P${pallets[0]!.id}`, 100);
+      expect(one.line).toMatchObject({ missedPallets: 1, variance: -60 });
+      const both = yield* count(`P${pallets[1]!.id}`, 60);
+      expect(both.line).toMatchObject({ missedPallets: 0, variance: 0 });
+      yield* client.cancelStocktake({ id: rest.id });
+      yield* client.cancelStocktake({ id: first.id });
     }),
   );
 
