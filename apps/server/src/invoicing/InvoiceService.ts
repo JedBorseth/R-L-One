@@ -17,6 +17,7 @@ import {
   ChargeTypeAttributes,
   InsufficientStock,
   InvalidState,
+  isWholeEnough,
   NotFound,
   OverInvoiced,
   roundLinePrice,
@@ -139,6 +140,7 @@ const LinkedOrderLine = Schema.Struct({
   partId: Schema.Int,
   partNo: Schema.String,
   description: Schema.String,
+  quantity: Schema.Number,
   price: Schema.Number,
   priceUnitCode: Schema.String,
   costPrice: Schema.Number,
@@ -696,6 +698,7 @@ export class InvoiceService extends Context.Service<
                   SELECT l.id, l.order_no AS "orderNo", l.line_no AS "lineNo",
                          l.part_id AS "partId", p.part_no AS "partNo",
                          coalesce(nullif(l.description, ''), p.description) AS description,
+                         l.quantity::float8 AS quantity,
                          l.price::float8 AS price, l.price_unit_code AS "priceUnitCode",
                          l.cost_price::float8 AS "costPrice", l.order_type AS "orderType",
                          l.status,
@@ -879,6 +882,11 @@ export class InvoiceService extends Context.Service<
                   message: `Line ${n}: order line ${ref} is for another part`,
                 });
               }
+              if (!isWholeEnough(line.quantity, orderLine.quantity)) {
+                return yield* new ValidationFailed({
+                  message: `Line ${n}: enter a whole number for order line ${ref}, not ${line.quantity}`,
+                });
+              }
               const taxCode = lineTaxCode ?? defaultTaxCode;
               // Without a price of its own the line takes the order's, with the order's unit.
               const own = yield* typed(
@@ -915,6 +923,11 @@ export class InvoiceService extends Context.Service<
             }
             if (line.partId !== undefined) {
               const part = yield* findPart(line.partId, customer.code);
+              if (part.specVersionId !== null && !Number.isInteger(line.quantity)) {
+                return yield* new ValidationFailed({
+                  message: `Line ${n}: enter a whole number of ${part.partNo}, not ${line.quantity}`,
+                });
+              }
               if (!invoiceOnly) {
                 stock.push({
                   index,

@@ -363,6 +363,7 @@ function ScoreRow({
         {n}
       </span>
       <Input
+        reads="size"
         id={`${id}-${index}`}
         value={value}
         inputMode="decimal"

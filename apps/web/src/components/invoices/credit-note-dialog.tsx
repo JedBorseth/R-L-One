@@ -509,6 +509,11 @@ function CreditNoteBody({
                           return (
                             <Input
                               type="number"
+                              reads={
+                                !line.isCharge && line.partNo && Number.isInteger(left)
+                                  ? "whole"
+                                  : "number"
+                              }
                               inputMode="decimal"
                               aria-label={`Quantity to credit on line ${line.lineNo}`}
                               className="h-8 w-24 text-right tabular"

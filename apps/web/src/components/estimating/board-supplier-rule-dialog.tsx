@@ -238,6 +238,7 @@ function RuleForm({
           <div key={key} className="grid gap-2">
             <Label htmlFor={`${ids}-${key}`}>{label}</Label>
             <Input
+              reads="size"
               id={`${ids}-${key}`}
               inputMode="decimal"
               autoComplete="off"

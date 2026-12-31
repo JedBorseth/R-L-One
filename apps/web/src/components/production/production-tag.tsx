@@ -32,9 +32,6 @@ const whole = (text: string, max: number) => {
   return Number.isInteger(n) && n > 0 && n <= max ? n : null;
 };
 
-/** Left blank on purpose, not something the browser can't read as a number. */
-const isEmptyBox = (box: HTMLInputElement) => box.value === "" && !box.validity.badInput;
-
 /** The print page: how many pallets and how many on each, then the tags, one to a page. */
 export function ProductionTagsPrint({
   woNo,
@@ -128,7 +125,7 @@ export function ProductionTagsPrint({
               defaultValue={run.each ?? ""}
               onChange={(e) => {
                 const each = whole(e.target.value, 10_000_000);
-                mark("each", each === null && !isEmptyBox(e.target));
+                mark("each", each === null && e.target.value !== "");
                 onRunChange({ ...run, each });
               }}
             />
@@ -146,7 +143,7 @@ export function ProductionTagsPrint({
               defaultValue={run.last ?? ""}
               onChange={(e) => {
                 const last = whole(e.target.value, 10_000_000);
-                mark("last", last === null && !isEmptyBox(e.target));
+                mark("last", last === null && e.target.value !== "");
                 onRunChange({ ...run, last });
               }}
             />

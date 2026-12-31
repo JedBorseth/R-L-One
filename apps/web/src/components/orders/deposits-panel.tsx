@@ -348,6 +348,7 @@ function MoveDeposit({
       <div className="grid gap-2">
         <Label htmlFor={id}>Order number</Label>
         <Input
+          reads="text"
           id={id}
           inputMode="numeric"
           autoComplete="off"

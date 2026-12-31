@@ -10,7 +10,7 @@ import type {
 } from "@rl-one/domain";
 import { roundLinePrice, specChargeAt } from "@rl-one/domain";
 import { type CallOffRow, callOffInput, callOffProblem } from "@/components/orders/call-off-rows";
-import { formatInteger } from "@/lib/format";
+import { formatInteger, readNumber } from "@/lib/format";
 import { readPalletPrice } from "@/lib/pallet-charge";
 import { parseWholeQuantity, WHOLE_QUANTITY } from "@/lib/quantity";
 
@@ -129,10 +129,7 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const isDate = (value: string) => ISO_DATE.test(value);
 
 /** The number typed, or null when there is none. */
-export const parseNumber = (text: string): number | null => {
-  const value = Number(text.replace(/,/g, ""));
-  return text.trim() === "" || !Number.isFinite(value) ? null : value;
-};
+export const parseNumber = readNumber;
 export const parseQuantity = parseWholeQuantity;
 /** A price as it is kept, to 3 decimals, so the total shown is the total saved. */
 export const parsePrice = (text: string) => {

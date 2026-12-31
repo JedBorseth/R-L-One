@@ -1,6 +1,7 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import { Slot } from "radix-ui";
 import type * as React from "react";
+import { stopForUnread } from "@/lib/unread-number";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
@@ -40,6 +41,7 @@ function Button({
   variant = "default",
   size = "default",
   asChild = false,
+  onClick,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
@@ -53,6 +55,15 @@ function Button({
       data-variant={variant}
       data-size={size}
       className={cn(buttonVariants({ variant, size, className }))}
+      onClick={
+        // The main button is the one that saves: not past a number box that can't be read.
+        variant === "default" && !asChild
+          ? (event: React.MouseEvent<HTMLButtonElement>) => {
+              if (stopForUnread(event.currentTarget)) event.preventDefault();
+              else onClick?.(event);
+            }
+          : onClick
+      }
       {...props}
     />
   );

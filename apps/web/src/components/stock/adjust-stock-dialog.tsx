@@ -297,6 +297,7 @@ function AdjustStockFormBody({
                   <form.AppField name="job">
                     {(f) => (
                       <f.TextField
+                        reads="text"
                         label="Allocate to job"
                         placeholder="Free stock"
                         inputMode="numeric"
