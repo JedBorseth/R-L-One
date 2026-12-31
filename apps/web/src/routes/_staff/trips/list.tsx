@@ -7,6 +7,7 @@ import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge, statusText } from "@/components/status-badge";
+import { unweighedText } from "@/components/trips/trip-rows";
 import { TripsNav } from "@/components/trips/trips-nav";
 import { addDays, formatDate, qty, todayIso } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
@@ -77,6 +78,11 @@ const columns: ReadonlyArray<Column<Trip>> = [
       <span className={cn(t.weightLb > t.maxWeightLb && "text-destructive font-medium")}>
         {qty(t.weightLb)}
         {t.weightEstimated && <span className="text-muted-foreground"> est.</span>}
+        {unweighedText(t) !== null && (
+          <span className="text-warning-ink block text-xs font-normal">
+            + unknown for {unweighedText(t)}
+          </span>
+        )}
       </span>
     ),
   },

@@ -11,11 +11,18 @@ import {
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ArrowLeftIcon, CalendarClockIcon, Volume2Icon, VolumeOffIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  CalendarClockIcon,
+  ForkliftIcon,
+  Volume2Icon,
+  VolumeOffIcon,
+} from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { StatusBadge } from "@/components/app/page";
 import { ItemFlags } from "@/components/item-flags";
 import { describeFailure } from "@/components/production/status";
+import { MovePalletDialog } from "@/components/stock/move-pallet-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
@@ -27,7 +34,17 @@ import {
   sheetRequestKeys,
   takeSheetRequestAtom,
 } from "@/rpc/sheet-requests";
-import { agoText, byUrgency, STATUS_TONES, sheetText, timeText, useNow, whatText } from "./model";
+import {
+  agoText,
+  byUrgency,
+  STATUS_TONES,
+  sheetsText,
+  sheetText,
+  sinceText,
+  timeText,
+  useNow,
+  whatText,
+} from "./model";
 
 /**
  * The Forklift screen (Trello card 1mJYpwWj): a tablet on the forklift, used while it is
@@ -42,7 +59,8 @@ export function ForkliftScreen() {
     : AsyncResult.isFailure(result) && result.previousSuccess._tag === "Some"
       ? result.previousSuccess.value.value
       : null;
-  const { can } = useAccess();
+  const { can, canCall } = useAccess();
+  const [moving, setMoving] = useState(false);
   const [sound, setSound] = useSound();
   useChime(board, sound);
 
@@ -65,6 +83,17 @@ export function ForkliftScreen() {
               </Link>
             </Button>
           )}
+          {canCall("movePallet") && (
+            <Button
+              variant="outline"
+              size="lg"
+              className="h-14 text-lg"
+              onClick={() => setMoving(true)}
+            >
+              <ForkliftIcon />
+              Move a pallet
+            </Button>
+          )}
           <Button
             variant={sound ? "outline" : "default"}
             size="lg"
@@ -77,6 +106,7 @@ export function ForkliftScreen() {
           </Button>
         </div>
       </header>
+      <MovePalletDialog open={moving} onOpenChange={setMoving} touch />
       {board === null ? (
         AsyncResult.isFailure(result) ? (
           <p className="text-critical-ink">The Forklift screen could not be loaded. Try again.</p>
@@ -231,8 +261,8 @@ function RequestCard({
           )}
           {r.status === "on_the_way" && (
             <>
-              {r.takenByName ?? "A driver"} took it {r.takenAt && agoText(r.takenAt, now)} ago ·
-              asked {agoText(r.requestedAt, now)} ago
+              {r.takenByName ?? "A driver"} took it {r.takenAt && sinceText(r.takenAt, now)} · asked{" "}
+              {sinceText(r.requestedAt, now)}
             </>
           )}
           {r.status === "delivered" && r.deliveredAt && (
@@ -286,7 +316,7 @@ const loadText = (job: ForkliftJob) =>
   job.fromMachineCode !== null
     ? `${formatInteger(job.remainingQty)} from ${job.fromMachineCode}`
     : [
-        job.sheetsNeeded !== null ? `${formatInteger(job.sheetsNeeded)} sheets` : null,
+        job.sheetsNeeded !== null ? sheetsText(job.sheetsNeeded) : null,
         sheetText(job.sheetWidth16ths, job.sheetLength16ths),
         job.board ? boardName(job.board.grade, job.board.fluteCode) : null,
       ]
@@ -346,7 +376,7 @@ function MachineCard({ machine: m }: { readonly machine: ForkliftMachine }) {
               <span className="text-muted-foreground text-base font-normal">
                 {" "}
                 of {formatInteger(r.job.plannedQty)}
-                {r.job.sheetsNeeded !== null && <>, ~{formatInteger(r.job.sheetsNeeded)} sheets</>}
+                {r.job.sheetsNeeded !== null && <>, ~{sheetsText(r.job.sheetsNeeded)}</>}
               </span>
             </p>
           </div>

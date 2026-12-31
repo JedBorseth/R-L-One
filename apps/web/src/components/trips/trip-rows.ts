@@ -15,6 +15,34 @@ export type TripRow =
 export const weightText = (weightLb: number, estimated: boolean) =>
   `${qty(weightLb)} lb${estimated ? " (estimated)" : ""}`;
 
+type Weighed = Pick<
+  Trip,
+  "weightLb" | "weightEstimated" | "stopsWithoutWeight" | "linesWithoutWeight"
+>;
+
+/**
+ * "2 stops and 1 line" of a trip whose weight nobody knows, or null when it is all known. The
+ * trip's weight leaves them out, so it is only the least the load can weigh.
+ */
+export const unweighedText = (
+  trip: Pick<Weighed, "stopsWithoutWeight" | "linesWithoutWeight">,
+): string | null => {
+  const count = (n: number, noun: string) => (n === 0 ? [] : [`${n} ${noun}${n === 1 ? "" : "s"}`]);
+  const parts = [
+    ...count(trip.stopsWithoutWeight, "stop"),
+    ...count(trip.linesWithoutWeight, "line"),
+  ];
+  return parts.length === 0 ? null : parts.join(" and ");
+};
+
+/** `weightText` of a whole trip: "at least 1,840 lb, weight unknown for 2 stops". */
+export const tripWeightText = (trip: Weighed) => {
+  const unknown = unweighedText(trip);
+  return unknown === null
+    ? weightText(trip.weightLb, trip.weightEstimated)
+    : `at least ${weightText(trip.weightLb, trip.weightEstimated)}, weight unknown for ${unknown}`;
+};
+
 /** The trip's delivery and collection stops in driving order. */
 export const tripRows = (trip: Trip): ReadonlyArray<TripRow> => {
   const rows: Array<TripRow> = [];

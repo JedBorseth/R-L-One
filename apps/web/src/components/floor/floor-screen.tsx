@@ -9,7 +9,7 @@ import {
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CalendarDaysIcon, SearchIcon, UserIcon, WifiOffIcon } from "lucide-react";
+import { CalendarDaysIcon, SearchIcon, UserIcon, UserPenIcon, WifiOffIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage } from "@/components/app/page";
@@ -44,7 +44,7 @@ import { lastKnown, useCatchUp, useScanner, useScreenAwake } from "./live";
 import { MachinePicker } from "./machine-picker";
 import { NoticeAlert } from "./notice-alert";
 import { OperatorDialog } from "./operator-dialog";
-import { RunningRail } from "./running-rail";
+import { type RailRequest, RunningRail } from "./running-rail";
 import { DowntimeDialog } from "./timer-dialogs";
 import { ComingUpCard, TodayCard } from "./today-card";
 import { Alert, bigButton } from "./touch";
@@ -109,6 +109,13 @@ function MachineScreen({
   const { canCall } = useAccess();
   const [searching, setSearching] = useState(false);
   const [calendar, setCalendar] = useState(false);
+  const [railRequest, setRailRequest] = useState<RailRequest | null>(null);
+  const timers = line?.timers ?? [];
+  // Shift change: nobody hands over to themselves.
+  const canHandOver =
+    canCall("stopTimer") &&
+    operator.ready &&
+    timers.some((t) => !operator.linked || t.operatorCode !== operator.code);
   // Ctrl+K (⌘K) searches as on the office screens, for what the floor looks up.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -166,7 +173,18 @@ function MachineScreen({
             <SearchIcon />
             <span className="max-lg:hidden">Search</span>
           </Button>
-          {/* A running timer says whose it is, and picking somebody else would not change it. */}
+          {/* While a timer runs, another operator takes it over: picking a name alone would not
+              change whose it is. */}
+          {canHandOver && (
+            <Button
+              variant="outline"
+              className={cn(bigButton, "bg-card h-14 px-5")}
+              onClick={() => setRailRequest("handover")}
+            >
+              <UserPenIcon />
+              {operator.linked ? "Take over" : "Hand over"}
+            </Button>
+          )}
           {operator.linked ? (
             <span className="flex h-14 items-center gap-2 px-3 text-lg font-medium">
               <UserIcon className="size-6" />
@@ -204,6 +222,8 @@ function MachineScreen({
           operator={operator}
           searching={searching}
           onSearched={() => setSearching(false)}
+          railRequest={railRequest}
+          onRailRequest={setRailRequest}
         />
       ) : AsyncResult.isFailure(result) ? (
         <EmptyMessage
@@ -318,6 +338,10 @@ const useOperator = (account: string) => {
     name: linked ? link.operatorName : choice ? choice.description || choice.code : null,
     /** Null when nobody has said yet. */
     code: linked ? link.operatorCode : (choice?.code ?? null),
+    /** Who a running timer can be handed to: an account of somebody's own takes over itself. */
+    takers: linked ? operators.filter((o) => o.code === link.operatorCode) : operators,
+    /** Everybody who can be put on a run beside its operator. */
+    everyone: operators,
     asking: asking !== null,
     asked,
     ask: (then: ((code: string) => void) | null) => {
@@ -339,6 +363,8 @@ interface NothingToRun {
   readonly nothingToRun: number;
   /** The server's reason it can't run here; null when it was just finished. */
   readonly reason: string | null;
+  /** The good quantity just booked, for its tags. */
+  readonly booked?: number;
 }
 
 const isTagged = (failure: unknown, tag: string) =>
@@ -350,6 +376,8 @@ function MachineBody({
   operator,
   searching,
   onSearched,
+  railRequest,
+  onRailRequest,
 }: {
   readonly machine: FloorMachine;
   readonly fetchedAt: number;
@@ -357,6 +385,9 @@ function MachineBody({
   /** The search is open over the screen. */
   readonly searching: boolean;
   readonly onSearched: () => void;
+  /** A dialog the clock's controls are asked to open. */
+  readonly railRequest: RailRequest | null;
+  readonly onRailRequest: (request: RailRequest | null) => void;
 }) {
   const find = useAtomSet(findFloorJobAtom, { mode: "promiseExit" });
   const start = useAtomSet(startTimerAtom, { mode: "promiseExit" });
@@ -476,12 +507,12 @@ function MachineBody({
   });
 
   /** After the last of a job was booked here: its next step on this machine, or its stock. */
-  const afterFinishing = async (woNo: number) => {
+  const afterFinishing = async (woNo: number, booked: number) => {
     setPane("queue");
     const exit = await find({ payload: { machineCode: machine.machineCode, woNo } });
     if (Exit.isSuccess(exit)) setPane(exit.value);
     else if (isTagged(Cause.squash(exit.cause), "InvalidState")) {
-      setPane({ nothingToRun: woNo, reason: null });
+      setPane({ nothingToRun: woNo, reason: null, booked });
     }
   };
 
@@ -563,6 +594,17 @@ function MachineBody({
     return at >= 0 ? ahead.slice(at + 1, at + 4) : ahead.slice(0, 3);
   };
 
+  /**
+   * A problem was reported with the machine stopped: while the job's setup or run is on the
+   * clock, asks why it is down, so the breakdown is not booked as run time.
+   */
+  const onStopped = (target: FloorJob) => {
+    const running = timers.find((t) => t.operationId === target.operationId);
+    if (!running || running.kind === "down" || running.pausedAt !== null) return;
+    setFocusId(running.id);
+    onRailRequest("stopped");
+  };
+
   const onStart = (target: FloorJob, kind: TimerKind, code = operator.code) => {
     setError(null);
     if (code === null) operator.ask((picked) => onStart(target, kind, picked));
@@ -606,6 +648,7 @@ function MachineBody({
               onBack={() => setPane("queue")}
               onShowRunning={() => setPane("running")}
               onOpen={openJob}
+              onStopped={() => onStopped(job)}
               onSkip={
                 todays.length > 1 && todays.some((j) => j.operationId === job.operationId)
                   ? skip(job)
@@ -617,13 +660,15 @@ function MachineBody({
               key={done.nothingToRun}
               woNo={done.nothingToRun}
               reason={done.reason}
+              machines={machine.machines.map((m) => m.code)}
+              booked={done.booked}
               onBack={() => setPane("queue")}
             />
           ) : (
             <JobQueue machine={machine} onOpen={openJob} onSaveOrder={saveOrder} />
           )}
         </div>
-        {railTimer && (asking !== null || !startsBeside) ? (
+        {railTimer && (asking !== null || !startsBeside || railRequest !== null) ? (
           <RunningRail
             key={railTimer.id}
             timer={railTimer}
@@ -636,13 +681,20 @@ function MachineBody({
             onAsking={(open) => setAsking(open ? { timer: railTimer, job: railJob } : null)}
             fetchedAt={fetchedAt}
             locked={locked}
-            onChanged={(left) => {
+            request={railRequest}
+            onRequestTaken={() => onRailRequest(null)}
+            takers={operator.takers}
+            everyone={operator.everyone}
+            onHandedOver={(next) => {
+              if (!operator.linked) operator.picked(next);
+            }}
+            onChanged={(left, booked) => {
               setChangedAt(Date.now());
               setStarting(null);
               setError(null);
               setFocusId(null);
               // Stay on the job while there is more of it to do here.
-              if (left) void afterFinishing(railTimer.woNo);
+              if (left) void afterFinishing(railTimer.woNo, booked);
               else setPane(railJob ?? "queue");
             }}
             onPaused={() => {

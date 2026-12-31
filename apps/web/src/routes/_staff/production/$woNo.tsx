@@ -1204,6 +1204,21 @@ function BoardCostingFacts({
   return (
     <div className="mt-4 border-t pt-4" data-testid="job-board-costing">
       <h3 className="mb-2 text-sm font-medium">Board: planned and issued</h3>
+      {board.uncostedSheets > 0 && (
+        <p
+          className="bg-warning-soft text-warning-ink mb-3 rounded-lg px-3 py-2 text-sm"
+          data-testid="board-no-cost"
+        >
+          <span className="font-medium">
+            {formatInteger(board.uncostedSheets)} of the sheets issued came from stock with no cost.
+          </span>{" "}
+          They count as $0.00, so the job's cost
+          {toStock ? " and what its finished stock goes in at are" : " is"} too low.{" "}
+          <Link to="/stock/valuation" search={{ noCost: true }} className="underline">
+            Stock with no cost
+          </Link>
+        </p>
+      )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
         <dt className="text-muted-foreground">Planned</dt>
         <dd className="text-right tabular" data-testid="board-planned">

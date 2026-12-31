@@ -168,7 +168,12 @@ export class FloorRepo extends Context.Service<
                  ${sql.literal(netSecondsOf("t"))} AS "elapsedSeconds",
                  ${sql.literal(pausedSecondsOf("t"))} AS "pausedSeconds",
                  pause.started_at AS "pausedAt", pause.reason AS "pauseReason", t.held,
-                 t.booking_id AS "bookingId", t.discarded, t.multi_op AS "multiOp"
+                 t.booking_id AS "bookingId", t.discarded, t.multi_op AS "multiOp",
+                 (SELECT coalesce(json_agg(json_build_object('code', h.code,
+                           'name', coalesce(nullif(h.description, ''), h.code))
+                           ORDER BY array_position(t.helper_codes, h.code)), '[]')
+                  FROM reference_codes h
+                  WHERE h.kind = 'operator' AND h.code = ANY (t.helper_codes)) AS helpers
           FROM production_timers t
           LEFT JOIN production_timer_pauses pause
             ON pause.timer_id = t.id AND pause.ended_at IS NULL

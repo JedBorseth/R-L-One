@@ -290,6 +290,14 @@ export class StockRepo extends Context.Service<
       NotFound | InvalidState | ValidationFailed | InsufficientStock,
       CurrentUser
     >;
+    readonly movePallet: (
+      palletId: number,
+      locationCode: string,
+    ) => Effect.Effect<
+      StockPallet,
+      NotFound | InvalidState | ValidationFailed | UnknownReference,
+      CurrentUser
+    >;
     readonly allocatePallet: (
       palletId: number,
       worksOrderNo: number | null,
@@ -930,6 +938,23 @@ export class StockRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /** A customer location holds only that customer's finished stock. */
+      const holdsPart = Effect.fn("StockRepo.holdsPart")(function* (
+        locationCode: string,
+        part: { readonly kind: string; readonly customerCode: string | null },
+      ) {
+        const [owner] = yield* sql<{ customerCode: string | null }>`
+          SELECT attributes ->> 'customerCode' AS "customerCode" FROM reference_codes
+          WHERE kind = 'location' AND code = ${locationCode}
+        `.pipe(Effect.orDie);
+        const customer = owner?.customerCode ?? null;
+        if (customer !== null && (part.kind !== "finished" || part.customerCode !== customer)) {
+          return yield* new ValidationFailed({
+            message: `${locationCode} is a location of customer ${customer}: it holds only that customer's finished stock`,
+          });
+        }
+      });
+
       const transferStock = Effect.fn("StockRepo.transferStock")(
         function* (input: TransferStockInput) {
           yield* references.checkAll([
@@ -955,21 +980,7 @@ export class StockRepo extends Context.Service<
               message: `Cannot transfer ${from.kind} stock to a ${to.kind} part`,
             });
           }
-          // A customer location holds only that customer's finished stock.
-          const toLocation = input.locationCode ?? pallet.locationCode;
-          const [owner] = yield* sql<{ customerCode: string | null }>`
-            SELECT attributes ->> 'customerCode' AS "customerCode" FROM reference_codes
-            WHERE kind = 'location' AND code = ${toLocation}
-          `.pipe(Effect.orDie);
-          const locationCustomer = owner?.customerCode ?? null;
-          if (
-            locationCustomer !== null &&
-            (to.kind !== "finished" || to.customerCode !== locationCustomer)
-          ) {
-            return yield* new ValidationFailed({
-              message: `${toLocation} is a location of customer ${locationCustomer}: it holds only that customer's finished stock`,
-            });
-          }
+          yield* holdsPart(input.locationCode ?? pallet.locationCode, to);
           yield* ledger.take({
             type: "transfer_out",
             palletId: pallet.id,
@@ -992,6 +1003,28 @@ export class StockRepo extends Context.Service<
             from: yield* findPallet(pallet.id),
             to: yield* findPallet(newPalletId),
           });
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      const movePallet = Effect.fn("StockRepo.movePallet")(
+        function* (palletId: number, locationCode: string) {
+          yield* references.check("locationCode", "location", locationCode);
+          yield* ledger.lockPallet(palletId);
+          const pallet = yield* findPallet(palletId);
+          const refuse = (message: string) =>
+            new InvalidState({ entity: "Pallet", key: String(pallet.id), message });
+          if (pallet.partKind === "board")
+            return yield* refuse("Board is kept by the sheet, with no location");
+          if (pallet.quantity <= 0) return yield* refuse("The pallet is empty");
+          if (pallet.locationCode === locationCode) return pallet;
+          yield* holdsPart(locationCode, yield* findPart(pallet.partId).pipe(Effect.orDie));
+          yield* ledger.relocate(pallet.id, locationCode, {
+            reference: `TO ${locationCode}`,
+            toReference: `FROM ${pallet.locationCode}`,
+          });
+          return yield* findPallet(pallet.id);
         },
         sql.withTransaction,
         Effect.catchTag("SqlError", Effect.die),
@@ -1299,6 +1332,7 @@ export class StockRepo extends Context.Service<
         recordWarehouseUse,
         transferStock,
         splitPallet,
+        movePallet,
         allocatePallet,
         listMovements,
         valuation,

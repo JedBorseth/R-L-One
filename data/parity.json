@@ -1681,6 +1681,7 @@
         "stopTimer",
         "updateTimer",
         "discardTimer",
+        "setTimerHelpers",
         "pauseTimer",
         "resumeTimer",
         "holdTimer",
@@ -3739,6 +3740,7 @@
         "createTrip",
         "updateTrip",
         "setTripStops",
+        "addTripStops",
         "setTripStatus",
         "setStopCalled",
         "deleteTrip",
@@ -4066,16 +4068,20 @@
       "plan": "phase-1",
       "rpcs": [
         "transferStock",
-        "splitPallet"
+        "splitPallet",
+        "movePallet"
       ],
       "screens": [
         "apps/web/src/routes/_staff/stock/index.tsx",
-        "apps/web/src/routes/_staff/stock/$partId.tsx"
+        "apps/web/src/routes/_staff/stock/$partId.tsx",
+        "apps/web/src/routes/_staff/stock/pallets.tsx",
+        "apps/web/src/routes/_staff/forklift.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/stock-actions.spec.ts",
         "apps/e2e/tests/stock-parity.spec.ts",
-        "apps/e2e/tests/board-trim.spec.ts"
+        "apps/e2e/tests/board-trim.spec.ts",
+        "apps/e2e/tests/finished-stock.spec.ts"
       ],
       "gaps": []
     },

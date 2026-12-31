@@ -1,7 +1,7 @@
 import type { FloorMachine } from "@rl-one/domain";
 import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { byDay, dayHeading, workLeft } from "./job-queue";
+import { byDay, dayHeading, workLeft, workTimeText } from "./job-queue";
 import { minutesText } from "./pace";
 import { card } from "./touch";
 
@@ -91,9 +91,7 @@ export function ComingUpCard({ machine }: { readonly machine: FloorMachine }) {
               <span className="font-medium">{dayHeading(day, machine.today)}</span>
               <span className="text-muted-foreground tabular">
                 {jobs.length} {jobs.length === 1 ? "job" : "jobs"} ·{" "}
-                {left.minutes > 0
-                  ? `about ${minutesText(left.minutes)}`
-                  : `${formatInteger(left.qty)} to run`}
+                {left.minutes > 0 ? workTimeText(left) : `${formatInteger(left.qty)} to run`}
               </span>
             </li>
           );

@@ -24,6 +24,7 @@ import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { FloorAlertsNotice } from "@/components/setup/floor-alerts-notice";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -81,6 +82,7 @@ function AlertsPage() {
       title="Staff alerts"
       description="Tell everybody who uses RL One something, or only the roles and people you pick. It shows on their bell until they read it, and on the phones and computers where they turned notifications on."
     >
+      <FloorAlertsNotice />
       <Section title="New alert">
         <QueryView atom={staffMembersAtom}>
           {(members) => (

@@ -73,7 +73,29 @@ export function ControlButton({
 
 /** A status pill big enough to read standing up. */
 export const Flag = ({ className, ...props }: ComponentProps<typeof StatusBadge>) => (
-  <StatusBadge {...props} className={cn("h-8 px-3 text-[0.95rem]", className)} />
+  <StatusBadge
+    {...props}
+    // A long one wraps: its end is often the part that says what to do.
+    className={cn(
+      "h-auto min-h-8 max-w-full rounded-2xl px-3 py-1 text-left text-[0.95rem] leading-snug whitespace-normal [&>[aria-hidden]]:shrink-0",
+      className,
+    )}
+  />
+);
+
+/**
+ * One of the office's dialogs opened on the tablet: its fields, buttons and words at the
+ * tablet's sizes, and its Save and Cancel kept in sight while the rest scrolls.
+ */
+export const touchDialog = cn(
+  "touch-manipulation text-base sm:max-w-3xl",
+  "[&_.text-xs]:text-base [&_.text-sm]:text-base [&_[data-slot=dialog-title]]:text-2xl",
+  "[&_label]:text-base",
+  "[&_input]:h-14 [&_input]:text-xl [&_textarea]:text-lg",
+  "[&_button:not([role=checkbox])]:min-h-14 [&_button:not([role=checkbox])]:text-lg",
+  "[&_[role=checkbox]]:size-8 [&_[role=checkbox]_svg]:size-6",
+  "[&_[data-slot=dialog-close]]:flex [&_[data-slot=dialog-close]]:size-14 [&_[data-slot=dialog-close]]:items-center [&_[data-slot=dialog-close]]:justify-center [&_[data-slot=dialog-close]_svg]:size-6",
+  "[&_[data-slot=dialog-footer]]:bg-background [&_[data-slot=dialog-footer]]:sticky [&_[data-slot=dialog-footer]]:-bottom-(--dialog-p) [&_[data-slot=dialog-footer]]:z-10 [&_[data-slot=dialog-footer]]:-mx-(--dialog-p) [&_[data-slot=dialog-footer]]:-mb-(--dialog-p) [&_[data-slot=dialog-footer]]:border-t [&_[data-slot=dialog-footer]]:p-4 [&_[data-slot=dialog-footer]>*]:flex-1",
 );
 
 /** A dialog with a close button a glove can hit. */

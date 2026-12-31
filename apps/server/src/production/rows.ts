@@ -126,6 +126,11 @@ export const BOOKING_COLUMNS = `
   b.down_hours::float8 AS "downHours", b.reason_code AS "reasonCode",
   b.downtime_reason_code AS "downtimeReasonCode", b.waste_reason_code AS "wasteReasonCode",
   b.operator_code AS "operatorCode", b.booked_at AS "bookedAt", b.notes,
+  ARRAY(SELECT coalesce(nullif(h.description, ''), h.code)
+        FROM reference_codes h
+        WHERE h.kind = 'operator' AND h.code IN (
+          SELECT unnest(ht.helper_codes) FROM production_timers ht WHERE ht.booking_id = b.id)
+        ORDER BY 1, h.code) AS "helperNames",
   b.crew_size AS "crewSize",
   (CASE WHEN b.crew_size IS NOT NULL THEN round(${CREW_HOURS}, 4) END)::float8
     AS "stdLabourHours",

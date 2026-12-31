@@ -160,10 +160,12 @@ export function IssueMaterialDialog({
   job,
   open,
   onOpenChange,
+  className,
 }: {
   readonly job: WorksOrder;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  readonly className?: string;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -171,6 +173,7 @@ export function IssueMaterialDialog({
         className={cn(
           "max-h-[90vh] overflow-y-auto",
           job.sample === null ? "sm:max-w-[640px]" : "sm:max-w-3xl",
+          className,
         )}
       >
         {open && <IssueMaterialForm job={job} onDone={() => onOpenChange(false)} />}

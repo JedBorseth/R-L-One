@@ -321,6 +321,13 @@ export const priceEach = (value: number | null | undefined, per: number) =>
 export const qty = (value: number | null | undefined) =>
   value == null ? dash : qtyFormat.format(value);
 
+/** A purchasing unit in words the floor uses: "85 pcs", "1 pc", "1,200 lb", else the code. */
+export const unitWord = (code: string, n: number) =>
+  code === "EAC" ? (n === 1 ? "pc" : "pcs") : code === "LB" ? "lb" : code;
+
+/** A pallet's or stock movement's reference; the server keeps a job as "WO 10079". */
+export const stockReference = (reference: string) => reference.replace(/^WO (?=\d)/, "Job ");
+
 /** A calendar date ("2026-12-11" → "12/11/26"). */
 export const date = (value: string | null | undefined) => (value ? dateText(value) : dash);
 

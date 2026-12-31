@@ -1,4 +1,5 @@
 import {
+  type AddTripStopsPayload,
   BUSINESS_TIME_ZONE,
   type CreateTripPayload,
   type CurrentUser,
@@ -495,6 +496,9 @@ export class TripService extends Context.Service<
     readonly setStops: (
       input: SetTripStopsPayload,
     ) => Effect.Effect<Trip, NotFound | InvalidState | ValidationFailed>;
+    readonly addStops: (
+      input: AddTripStopsPayload,
+    ) => Effect.Effect<Trip, NotFound | InvalidState | ValidationFailed>;
     readonly setStatus: (
       tripNo: number,
       status: TripStatus,
@@ -805,6 +809,33 @@ export class TripService extends Context.Service<
                   );
               }
               yield* writeStops(input.tripNo, input.stops, input.pickups);
+              yield* touch(input.tripNo);
+            }),
+          )
+          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+        return yield* get(input.tripNo).pipe(Effect.orDie);
+      });
+
+      const addStops = Effect.fn("TripService.addStops")(function* (input: AddTripStopsPayload) {
+        yield* sql
+          .withTransaction(
+            Effect.gen(function* () {
+              const row = yield* lockTrip(input.tripNo);
+              if (row.status !== "planned")
+                return yield* tripState(
+                  row.tripNo,
+                  "The trip has left: put it back to planned to change its stops",
+                );
+              // Read with the trip locked, so two people adding at once both get theirs on.
+              const on = (yield* readOrder(sql, input.tripNo)).flatMap((o) =>
+                o.kind === "stop" ? [o.despatchNo] : [],
+              );
+              const added = [...new Set(input.despatchNos)].filter((no) => !on.includes(no));
+              if (added.length === 0) return;
+              yield* writeStops(
+                input.tripNo,
+                [...on, ...added].map((despatchNo) => ({ despatchNo })),
+              );
               yield* touch(input.tripNo);
             }),
           )
@@ -1280,6 +1311,7 @@ export class TripService extends Context.Service<
         create,
         update,
         setStops,
+        addStops,
         setStatus,
         setCalled,
         remove,

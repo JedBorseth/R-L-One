@@ -28,6 +28,7 @@ export const tripAtom = (tripNo: number) =>
 export const createTripMutation = RlOneClient.mutation("createTrip");
 export const updateTripMutation = RlOneClient.mutation("updateTrip");
 export const setTripStopsMutation = RlOneClient.mutation("setTripStops");
+export const addTripStopsMutation = RlOneClient.mutation("addTripStops");
 export const setTripStatusMutation = RlOneClient.mutation("setTripStatus");
 export const setStopCalledMutation = RlOneClient.mutation("setStopCalled");
 export const deleteTripMutation = RlOneClient.mutation("deleteTrip");

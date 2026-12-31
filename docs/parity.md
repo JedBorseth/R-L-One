@@ -90,7 +90,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKe012` | Works Order Plan | `phase-1` | `done` | 1 |  |
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
 | `PCKt024` | Job Status | `phase-1` | `e2e` | 37 | The job sheet prints from the browser; no PDF is stored with the job. |
-| `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 40 |  |
+| `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 41 |  |
 | `PCKt011` | Issue Material | `phase-1` | `done` | 11 |  |
 | `PCKt003` | Production Bookings | `phase-1` | `done` | 12 |  |
 | `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `done` | 6 |  |
@@ -141,7 +141,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKp030` | Material Stocktake Valuation | `phase-1` | `done` | 2 |  |
 | `PCKp021` | Material Stocktake | `phase-1` | `done` | 3 |  |
 | `PCKt010` | Adjust Pallet Stock | `phase-1` | `done` | 19 |  |
-| `PCKt012` | Transfer Spec Stock | `phase-1` | `done` | 2 |  |
+| `PCKt012` | Transfer Spec Stock | `phase-1` | `done` | 3 |  |
 | `PCKs007` | Enter Stock Take | `phase-1` | `done` | 6 |  |
 | `PCKs028` | Import Stock Take | `phase-1` | `done` | 1 |  |
 | `PCKt019` | Transfer Customer Location Stock | `phase-1` | `e2e` | 2 | Stock moved to a customer location is not invoiced on transfer or on use: which of the two RL does is waiting on the owner, so it is invoiced only when a despatch picks its pallets by hand. |
@@ -170,7 +170,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKm027` | Maintain Zones | `phase-1` | `done` | 7 |  |
 | `PCKe014` | Delivery Schedule | `phase-1` | `done` | 23 |  |
 | `PCKe016` | Delivery Schedule By Day | `phase-1` | `done` | 2 |  |
-| `PCKm028` | Delivery Trips | `phase-1` | `done` | 27 |  |
+| `PCKm028` | Delivery Trips | `phase-1` | `done` | 28 |  |
 | `PCKm031` | Collection Trips | `phase-1` | `done` | 13 |  |
 
 ## finance

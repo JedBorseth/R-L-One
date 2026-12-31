@@ -5,6 +5,7 @@ import { isSave, RlOneRpcs, RPC_PERMISSIONS, type RpcName, SAVES_ONCE } from "..
 const SAFE_TO_REPEAT: ReadonlyArray<string> = [
   "acceptPlanSuggestions",
   "addMissingRouteSteps",
+  "addTripStops",
   "copyAttachments",
   "copyMachineCalendar",
   "copyWeekCrew",
@@ -13,6 +14,7 @@ const SAFE_TO_REPEAT: ReadonlyArray<string> = [
   "moveDeliveryNote",
   "moveDesignRequest",
   "moveOperation",
+  "movePallet",
   "moveSpec",
   "recordCustomerTold",
   "recordOnboardingCheck",

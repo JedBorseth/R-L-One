@@ -30,6 +30,7 @@ import {
   operationBookingsQuery,
   operatorsAtom,
 } from "@/rpc/production";
+import { shortArrival } from "./arrived";
 import { FloorJobActions } from "./job-actions";
 import { JobFiles } from "./job-files";
 import { JobFlags } from "./job-flags";
@@ -65,6 +66,7 @@ export function JobView({
   onShowRunning,
   onOpen,
   onSkip,
+  onStopped,
 }: {
   readonly job: FloorJob;
   readonly today: string;
@@ -83,10 +85,13 @@ export function JobView({
   readonly onOpen?: (job: FloorJob) => void;
   /** Moves the job to the end of today's list; absent when it is not on it. */
   readonly onSkip?: (() => void) | undefined;
+  /** A problem was reported with the machine stopped. */
+  readonly onStopped?: (() => void) | undefined;
 }) {
   const result = useAtomValue(jobSheetQuery(job.woNo));
   const sheet = lastKnown(result)?.value ?? null;
   const tone = dueTone(job.jobDueOn, job.jobStatus, today);
+  const came = shortArrival(job, sheet);
   const notes = [
     job.specialRequirements,
     job.jobNotes,
@@ -131,9 +136,7 @@ export function JobView({
                 </span>
               )}
             </h2>
-            {job.description && (
-              <p className="text-muted-foreground truncate text-lg">{job.description}</p>
-            )}
+            {job.description && <p className="text-muted-foreground text-lg">{job.description}</p>}
             <ItemFlags ids={job.flagIds ?? sheet?.flagIds} variant="touch" />
           </div>
         </div>
@@ -183,6 +186,12 @@ export function JobView({
               {formatInteger(job.bookedQty)} of {formatInteger(job.plannedQty)} booked
               {job.scrappedQty > 0 && <> · {formatInteger(job.scrappedQty)} scrap</>}
             </p>
+            {came && (
+              <p className="text-warning-ink text-lg font-medium tabular">
+                Only {formatInteger(came.qty)} came from {came.from}
+                {came.left !== came.qty && <>, {formatInteger(came.left)} still to run</>}
+              </p>
+            )}
             <Meter
               value={job.plannedQty > 0 ? job.bookedQty / job.plannedQty : 0}
               tone="success"
@@ -230,7 +239,7 @@ export function JobView({
       {sheet && <ToolingCard sheet={sheet} />}
 
       <RequestSheetsButton job={job} />
-      <ProblemButton job={job} operatorCode={operatorCode} />
+      <ProblemButton job={job} operatorCode={operatorCode} onStopped={onStopped} />
       <FloorJobActions woNo={job.woNo} kitJob={job.kitJob} />
       {/* Ink only for a job that prints (Trello card 102). */}
       {(job.printRef !== "" || job.colours.length > 0) && (
@@ -309,7 +318,7 @@ function Detail({
   return (
     <div className={cn("min-w-0", wide && "col-span-2 sm:col-span-1")}>
       <dt className="text-muted-foreground text-base">{label}</dt>
-      <dd className="truncate text-2xl leading-tight font-semibold">{children}</dd>
+      <dd className="text-2xl leading-tight font-semibold wrap-anywhere">{children}</dd>
     </div>
   );
 }
@@ -354,7 +363,8 @@ function RouteStrip({ job, sheet }: { readonly job: FloorJob; readonly sheet: Jo
       <Place
         label="Came from"
         place={from || null}
-        empty="First step: the board"
+        // Until the route has loaded only a first step is known to be one.
+        empty={sheet === null && job.step?.no !== 1 ? "…" : "First step: the board"}
         detail={
           before
             ? before.completedAt !== null
@@ -544,6 +554,13 @@ function Fact({
 }
 
 /**
+ * The drawings' sizes on the tablet: bigger, to read at arm's length, and in inches only (the
+ * millimetres are in the numbers under the drawing).
+ */
+const floorDrawing =
+  "[&_[data-mm]]:hidden [&_[data-dim=size]]:text-[20px] [&_[data-dim=small]]:text-[17px]";
+
+/**
  * The drawing and the numbers the machine is set to. The drawing zooms where it is and over
  * the whole screen (Trello card 102).
  */
@@ -559,7 +576,10 @@ function MakeCard({ sheet }: { readonly sheet: JobSheet }) {
       <ZoomPane
         label="drawing"
         onFullScreen={() => setEnlarged(true)}
-        className="shadow-card max-h-[28rem] overflow-hidden rounded-xl [&_figcaption]:text-[13px] [&_figure>svg]:max-h-72"
+        className={cn(
+          "shadow-card max-h-[28rem] overflow-hidden rounded-xl [&_figcaption]:text-base [&_figure>svg]:max-h-72!",
+          floorDrawing,
+        )}
       >
         <div className="p-3 pr-18">{drawings}</div>
       </ZoomPane>
@@ -579,7 +599,12 @@ function MakeCard({ sheet }: { readonly sheet: JobSheet }) {
         >
           {/* Upright, the drawings stand one above the other so each gets the full width. */}
           <ZoomPane label="drawing" className="h-full min-h-0">
-            <div className="flex min-h-full items-center justify-center p-4 pr-18 [&>div]:w-full [&_figcaption]:text-lg [&_figure>svg]:max-h-[calc(100dvh-14rem)] portrait:[&>div]:flex-col portrait:[&>div]:items-stretch portrait:[&_figure]:flex-none! portrait:[&_figure>svg]:max-h-[22dvh]">
+            <div
+              className={cn(
+                "flex min-h-full items-center justify-center p-4 pr-18 [&>div]:w-full [&_figcaption]:text-lg [&_figure>svg]:max-h-[calc(100dvh-14rem)]! portrait:[&>div]:flex-col portrait:[&>div]:items-stretch portrait:[&_figure]:flex-none! portrait:[&_figure>svg]:max-h-[22dvh]!",
+                floorDrawing,
+              )}
+            >
               {drawings}
             </div>
           </ZoomPane>
@@ -783,7 +808,8 @@ function Booked({ operationId }: { readonly operationId: number }) {
                 )}
               </span>
               <span className="text-muted-foreground shrink-0 text-base">
-                {operator?.description || b.operatorCode} · {dateTime(b.bookedAt)}
+                {[operator?.description || b.operatorCode, ...b.helperNames].join(" + ")} ·{" "}
+                {dateTime(b.bookedAt)}
               </span>
             </li>
           );

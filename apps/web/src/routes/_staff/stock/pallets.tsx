@@ -11,11 +11,16 @@ import { PagedView } from "@/components/paged-view";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { FinishedStockTabs } from "@/components/stock/finished-stock-tabs";
 import { LoadTagLink } from "@/components/stock/load-tag-link";
+import {
+  MovePalletDialog,
+  type MovePalletTarget,
+  palletMoveColumn,
+} from "@/components/stock/move-pallet-dialog";
 import { PartFilter } from "@/components/stock/part-filter";
 import { SplitPalletDialog, type SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { dateTime, label, money, price, qty, text } from "@/lib/format";
+import { dateTime, label, money, price, qty, stockReference, text } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
 import { boolean, literal, number, searchParams, string } from "@/lib/search-params";
 
@@ -80,7 +85,7 @@ const columns: ReadonlyArray<Column<StockPallet>> = [
   },
   {
     header: "Reference",
-    cell: (p) => <OneLine>{p.reference}</OneLine>,
+    cell: (p) => <OneLine>{stockReference(p.reference)}</OneLine>,
     sort: (p) => p.reference,
     priority: 2,
   },
@@ -185,6 +190,7 @@ function FinishedStockPage() {
   const { can, canCall } = useAccess();
   const showCosts = can("costs.view");
   const [splitting, setSplitting] = useState<SplitPalletTarget | null>(null);
+  const [moving, setMoving] = useState<MovePalletTarget | null>(null);
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const setSearch = (patch: Partial<typeof search>) =>
@@ -280,6 +286,7 @@ function FinishedStockPage() {
                   ),
                   ...(search.closed ? [closedColumn] : []),
                   loadTagColumn,
+                  ...(canCall("movePallet") ? [palletMoveColumn(setMoving)] : []),
                   ...(canCall("splitPallet") ? [splitColumn(setSplitting)] : []),
                 ]}
                 rowKey={(p) => p.id}
@@ -287,6 +294,11 @@ function FinishedStockPage() {
               />
             )}
           </PagedView>
+          <MovePalletDialog
+            open={moving !== null}
+            onOpenChange={(open) => !open && setMoving(null)}
+            pallet={moving}
+          />
           <SplitPalletDialog
             pallet={splitting}
             onOpenChange={(open) => !open && setSplitting(null)}

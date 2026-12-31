@@ -160,6 +160,8 @@ export class ProductionBooking extends Schema.Class<ProductionBooking>("Producti
    * reconciling a job books, and on bookings made before every booking named one.
    */
   operatorCode: Schema.NullOr(Schema.String),
+  /** Who worked it with the operator, as said on the tablet: a record, not in the hours or cost. */
+  helperNames: Schema.Array(Schema.String),
   /** People on the crew, for hand work booked by crew rather than by hours. */
   crewSize: Schema.NullOr(PositiveInt),
   /**
@@ -367,6 +369,8 @@ export class JobBoardCosting extends Schema.Class<JobBoardCosting>("JobBoardCost
   issuedSheets: Schema.Number,
   /** What that board cost, at its pallets' cost. */
   issuedCost: Schema.Number,
+  /** Of `issuedSheets`, those from stock with no cost (not trim, which is at $0 on purpose). */
+  uncostedSheets: Schema.Number,
   /** The order line's cost price (a component or stock job's own unit cost). */
   baseUnitCost: Schema.Number,
   /** Added to each unit for board issued at a cost other than planned (negative: less). */

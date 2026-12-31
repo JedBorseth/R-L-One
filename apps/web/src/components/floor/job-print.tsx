@@ -65,15 +65,18 @@ export function PrintJobSheetButton({
   );
 }
 
+/** The step the tags are for. */
+export type TagStep = Pick<FloorJob, "woNo" | "seq" | "remainingQty" | "nextMachineCode">;
+
 /** Tags for the pallets of this step: how many, how many on each, then print. */
 export function PrintTagButton({
   job,
   quantity,
   className,
 }: {
-  readonly job: FloorJob;
+  readonly job: TagStep;
   /** The quantity just booked, to put on the tags. */
-  readonly quantity?: number;
+  readonly quantity?: number | undefined;
   readonly className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -105,7 +108,7 @@ export function TagDialog({
   quantity,
   onClose,
 }: {
-  readonly job: Pick<FloorJob, "woNo" | "seq" | "remainingQty" | "nextMachineCode">;
+  readonly job: TagStep;
   readonly quantity?: number | undefined;
   readonly onClose: () => void;
 }) {

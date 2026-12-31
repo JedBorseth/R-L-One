@@ -49,6 +49,19 @@ in, not issued** queue.
 **Reference**, **PO** (board only), **Quantity**, **Job** (or Free), **Created**, **Closed**. With
 costs: **Unit cost** and **Value**.
 
+## Move a pallet
+
+Puts a whole pallet somewhere else. Its item, job and count stay the same, and the
+[stock audit](stock-audit.md) shows the move. Needs `production.book` or `stock.edit` (Shop floor,
+Production / Planning, Purchasing, Warehouse / Shipping, Manager, Admin).
+
+1. Press **Move** on the pallet (here or on the part's page).
+2. Press the location it goes to. Type part of its code or name to shorten the list.
+
+The forklift driver does the same with **Move a pallet** on the
+[Forklift screen](../production/forklift.md). Board has no location, so it can't be moved. A customer's
+location takes only that customer's finished stock.
+
 ## Split a pallet
 
 A finished-goods pallet can be split in two, for example to ship part of it or to fit a truck.

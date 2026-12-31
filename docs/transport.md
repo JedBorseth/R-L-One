@@ -171,7 +171,10 @@ of at most nine waypoints.
 Delivery and invoicing > Trips (`/trips`) shows one day at a time: the day's trips, and the
 despatches of that date going on our own truck that are on none ("Waiting for a trip"), with any
 that came back undelivered by then.
-Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
+Anyone with `despatch.view` sees it; `despatch.edit` builds trips. **Add to trip** puts a waiting
+BOL (or several ticked) after the stops the trip has at that moment (`addTripStops`), so quick
+presses, and two people adding to one trip, all land. Reordering still sends the whole list
+(`setTripStops` with `seen`) and is refused when someone else has changed the trip.
 
 - **A trip** is numbered RT-101 on and has a truck, a driver (the truck's usual one unless
   changed), when it leaves (the trip settings' first departure unless set) and notes. Its
@@ -182,7 +185,8 @@ Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
   where the truck is fullest, against the truck's, and shows the trip red when it is over. A stop takes one floor spot per pallet on the
   despatch (at least one): the pallet count recorded on the BOL (Create BOL's Pallets, its
   pallet breakdown or its lines' pallets), else the stock pallets the goods were taken from.
-  The spots can be set by hand on the trip, for a 48×96 sheet pallet that takes two. What has no weight counts as none, and the trip says how many stops and lines that is
+  The spots can be set by hand on the trip, for a 48×96 sheet pallet that takes two. What has no weight can't be counted, so the trip shows "at least" what it knows and says
+  the weight is unknown for how many stops and lines
   (see [Estimated weights](#estimated-weights)).
 - **Estimates.** With the plant on the map, each stop gets an estimated arrival from the trip
   settings, the trip its return time and kilometres, and a stop that will miss its delivery

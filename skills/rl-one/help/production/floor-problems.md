@@ -49,6 +49,8 @@ maintenance or Mike; Quality → the supervisor or Mike; Job sheet → Planning.
    isn't right.
 6. If it helps, type a note. It is optional.
 7. Press **Send to the office**.
+8. If you pressed **Stopped** and the job's clock is running, it then asks "Why is the machine
+   down?" Press the reason to start the [downtime](floor-downtime.md) clock.
 
 No need to type the job number: RL One fills in the job, machine, item and who is running the
 machine, and for board the supplier and PO, for a die or plate its number. The buttons are big
@@ -58,7 +60,7 @@ Under the button each problem on the job shows **Sent** (and who was alerted), t
 who and when, then **Fixed**, with the office's reply, such as "OK to run".
 
 Needs `production.book` (Shop floor, Production / Planning). Adding the photo puts it in the
-job's Documents.
+job's Documents. It is not listed with the job's CAD and drawings on the tablet.
 
 ## Answer a problem (office)
 

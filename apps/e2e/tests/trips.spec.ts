@@ -236,3 +236,56 @@ test("keeps every press of a stop's arrow, and never undoes a colleague's change
     await rpc(request, "setTruckActive", { code: truckCode, active: false });
   }
 });
+
+test("loads go on a trip as fast as they are pressed, and several at once", async ({
+  page,
+  request,
+}) => {
+  const date = testDate();
+  const truckCode = testCode().slice(0, 8);
+  await rpc(request, "saveTruck", {
+    code: truckCode,
+    name: `ZZ Truck ${truckCode}`,
+    floorSpots: 10,
+    maxWeightLb: 20000,
+  });
+  try {
+    const loads: Array<number> = [];
+    for (let i = 0; i < 4; i++) {
+      loads.push((await delivery(request, date, { lat: 49.1 + i / 10, lng: -122.3 })).despatchNo);
+    }
+    const [a, b, c, d] = loads as [number, number, number, number];
+    const { tripNo } = await rpc<{ tripNo: number }>(request, "createTrip", {
+      tripDate: date,
+      truckCode,
+    });
+    const on = async () =>
+      (
+        await rpc<{ stops: ReadonlyArray<{ despatchNo: number }> }>(request, "getTrip", { tripNo })
+      ).stops.map((s) => s.despatchNo);
+
+    await page.goto(`/trips?date=${date}`);
+    await expect(page.getByRole("heading", { name: "Waiting for a trip (4)" })).toBeVisible({
+      timeout: 30_000,
+    });
+    // One right after another, before the board has shown the first.
+    for (const no of [a, b]) {
+      await page.getByRole("button", { name: `Add BOL ${no} to a trip` }).click();
+      await page.getByRole("menuitem", { name: `RT-${tripNo}` }).click();
+    }
+    await expect.poll(async () => new Set(await on())).toEqual(new Set([a, b]));
+
+    // The rest ticked and added in one go.
+    await expect(page.getByRole("heading", { name: "Waiting for a trip (2)" })).toBeVisible({
+      timeout: 30_000,
+    });
+    await page.getByRole("checkbox", { name: `Pick BOL ${c}` }).click();
+    await page.getByRole("checkbox", { name: `Pick BOL ${d}` }).click();
+    await page.getByRole("button", { name: "Add 2 to trip" }).click();
+    await page.getByRole("menuitem", { name: `RT-${tripNo}` }).click();
+    await expect.poll(async () => (await on()).slice(2)).toEqual([c, d]);
+    await expect(page.getByRole("heading", { name: /Waiting for a trip/ })).toBeHidden();
+  } finally {
+    await rpc(request, "setTruckActive", { code: truckCode, active: false });
+  }
+});

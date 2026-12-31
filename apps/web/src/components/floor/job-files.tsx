@@ -99,7 +99,11 @@ export function JobFiles({
       specFiles.filter((f) => !f.originalQuote),
       "item",
     ),
-    ...tagged(jobFiles, "job"),
+    // A photo of a problem shows under the problem: it is nothing to run the job from.
+    ...tagged(
+      jobFiles.filter((f) => !f.problemPhoto),
+      "job",
+    ),
     ...tagged(dieFiles, "die"),
     ...tagged(plateFiles, "plate"),
   ].sort((a, b) => rank(b.file) - rank(a.file));

@@ -49,6 +49,13 @@ export type TimerKind = typeof TimerKind.Type;
 export const PauseReason = Schema.Literals(["break", "lunch", "other_job", "waiting", "other"]);
 export type PauseReason = typeof PauseReason.Type;
 
+/** Somebody working a run beside its operator. */
+export const TimerHelper = Schema.Struct({ code: Schema.String, name: Schema.String });
+export type TimerHelper = typeof TimerHelper.Type;
+
+/** The most people who can be put on a run beside its operator. */
+export const MAX_TIMER_HELPERS = 6;
+
 /** A timer on a machine: on it while `stoppedAt` is null, and paused while `pausedAt` is set. */
 export class ProductionTimer extends Schema.Class<ProductionTimer>("ProductionTimer")({
   id: RowId,
@@ -87,6 +94,8 @@ export class ProductionTimer extends Schema.Class<ProductionTimer>("ProductionTi
   discarded: Schema.Boolean,
   /** Its operation is multi-op (WIPm003): other multi-op timers can run beside it. */
   multiOp: Schema.Boolean,
+  /** Who works it with the operator: a record, with no hours or cost of their own. */
+  helpers: Schema.Array(TimerHelper),
 }) {}
 
 /** A job operation as the machine's tablet shows it. */
@@ -342,6 +351,13 @@ export const StartTimerInput = Schema.Struct({
 });
 export type StartTimerInput = typeof StartTimerInput.Type;
 
+/** Everybody working the timer beside its operator; an empty list takes them all off. */
+export const SetTimerHelpersInput = Schema.Struct({
+  timerId: RowId,
+  operatorCodes: Schema.Array(Code).check(Schema.isMaxLength(MAX_TIMER_HELPERS)),
+});
+export type SetTimerHelpersInput = typeof SetTimerHelpersInput.Type;
+
 export const StopTimerInput = Schema.Struct({
   timerId: RowId,
   /** Required to stop a run (0 when none); refused on setup and downtime. */
@@ -355,12 +371,14 @@ export const StopTimerInput = Schema.Struct({
   stoppedAt: Schema.optionalKey(Schema.Date),
   notes: Schema.optionalKey(Schema.String),
   /**
-   * Start another timer on the same operation, for the same operator, the moment this one
-   * stops: setup to run, run to downtime and back. Keeps the operation open.
+   * Start another timer on the same operation the moment this one stops: setup to run, run to
+   * downtime and back. Keeps the operation open. For the same operator, unless `operatorCode`
+   * names who takes over (a shift change): an account linked to an operator can name only itself.
    */
   next: Schema.optionalKey(
     Schema.Struct({
       kind: TimerKind,
+      operatorCode: Schema.optionalKey(Code),
       downtimeReasonCode: Schema.optionalKey(Code),
     }),
   ),
@@ -444,6 +462,12 @@ export class FloorRpcs extends RpcGroup.make(
   }),
   Rpc.make("updateTimer", {
     payload: UpdateTimerInput,
+    success: ProductionTimer,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+  }),
+  /** Say who else works a running timer. They stay on when a count or downtime starts its next. */
+  Rpc.make("setTimerHelpers", {
+    payload: SetTimerHelpersInput,
     success: ProductionTimer,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
   }),

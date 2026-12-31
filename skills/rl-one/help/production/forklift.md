@@ -63,6 +63,8 @@ it only when the forklift is stopped.
   not, and the PO), or **Not ordered**.
 - Each job shows its item's flags.
 - **Turn sound on** to chime when a new request comes in. The tablet remembers it.
+- **Move a pallet**: scan its load tag (or type the pallet number and press **Find**), check what
+  it is, then press the location it goes to.
 - **Deliveries coming in** opens the forklift view of Expected deliveries (with `stock.view`).
 
 Pressing **Got it** or **Delivered** needs `production.book` or `stock.edit` (Production / Planning,
