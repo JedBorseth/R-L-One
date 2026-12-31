@@ -1,9 +1,10 @@
 import { breaksByQuantity, type QuoteSummary } from "@rl-one/domain";
-import { unitPriceText } from "@rl-one/domain/quoting";
+import { hasNoCost, unitPriceText } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { FlagIcon } from "lucide-react";
 import { formatInteger, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { marginText } from "./price-cautions";
 import { marginTone } from "./price-table";
 import { useQuotingSetup } from "./use-quoting";
 
@@ -29,8 +30,13 @@ export const priceCells = {
   /** Coloured against the approval minimum, as on the quote. A price not worked out has none. */
   margin: (b: Break | undefined, minMarginPct: number) =>
     b?.marginPct != null && b.unitPrice !== null && b.unitPrice > 0 ? (
-      <span className={cn("tabular font-medium", marginTone(b.marginPct, minMarginPct))}>
-        {b.marginPct.toFixed(1)}%
+      <span
+        className={cn(
+          "tabular font-medium",
+          hasNoCost(b) ? "text-warning-ink" : marginTone(b.marginPct, minMarginPct),
+        )}
+      >
+        {marginText(b)}
       </span>
     ) : (
       dash

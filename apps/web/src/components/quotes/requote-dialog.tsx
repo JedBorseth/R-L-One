@@ -107,7 +107,10 @@ function RequoteForm({
   const [reason, setReason] = useState<RequoteReason>(() =>
     withIncrease ? "price_increase" : defaultRequoteReason(quote),
   );
-  const [prices, setPrices] = useState<RequotePrices>(withIncrease ? "with_increase" : "as_sent");
+  // A changed design is priced afresh unless the prices were picked: the ones sent are for the old one.
+  const [picked, setPrices] = useState<RequotePrices | null>(null);
+  const prices: RequotePrices =
+    picked ?? (withIncrease ? "with_increase" : reason === "spec_changed" ? "today" : "as_sent");
   const [detail, setDetail] = useState("");
   const [keepRates, setKeepRates] = useState(false);
   const [pending, setPending] = useState(false);
@@ -166,7 +169,11 @@ function RequoteForm({
           checked={prices === "as_sent"}
           onSelect={() => setPrices("as_sent")}
           title="The prices sent"
-          hint="Keeps the prices the customer has, as typed prices, to adjust from."
+          hint={
+            reason === "spec_changed"
+              ? "Keeps the prices the customer has. They are for the old design and do not follow a new size, board or quantity."
+              : "Keeps the prices the customer has, as typed prices, to adjust from."
+          }
         />
         {increase !== null && (
           <PriceChoice

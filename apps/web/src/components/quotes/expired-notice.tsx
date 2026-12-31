@@ -1,6 +1,6 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { IsoDate, Quote, RequotePrices } from "@rl-one/domain";
-import { roundUnitPrice } from "@rl-one/domain/quoting";
+import { carriedPrices, roundUnitPrice } from "@rl-one/domain/quoting";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { CalendarClockIcon } from "lucide-react";
@@ -16,12 +16,15 @@ import { increasePctText } from "./requote-dialog";
 
 /** Each break's price raised by the customer's increases, as typed prices (as a requote does). */
 const raisedPrices = (quote: Quote, factor: number) =>
-  Object.fromEntries(
-    quote.breaks.flatMap((b) =>
-      b.quantity > 0 && b.unitPrice !== null
-        ? [[String(Math.round(b.quantity * 100) / 100), roundUnitPrice(b.unitPrice * factor)]]
-        : [],
+  carriedPrices(
+    Object.fromEntries(
+      quote.breaks.flatMap((b) =>
+        b.quantity > 0 && b.unitPrice !== null
+          ? [[String(Math.round(b.quantity * 100) / 100), roundUnitPrice(b.unitPrice * factor)]]
+          : [],
+      ),
     ),
+    quote.breaks,
   );
 
 /**

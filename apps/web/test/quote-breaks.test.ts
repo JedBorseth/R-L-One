@@ -45,7 +45,11 @@ describe("quote breaks", () => {
 
   it("a quantity keeps its margin and Send tick while it is typed over", () => {
     // 500 → 1 → 10 → 1000 (already a row) → 10000, as the keys are pressed.
-    const start = { inputs: inputs([500, 1000], { q500: 35, q1000: 20 }), unsent: ["q500"] };
+    const start = {
+      inputs: inputs([500, 1000], { q500: 35, q1000: 20 }),
+      unsent: ["q500"],
+      overrides: {},
+    };
     const own = { gpPct: 35, sent: false };
     let b = start;
     for (const v of [1, 10, 100]) {
@@ -63,18 +67,49 @@ describe("quote breaks", () => {
     expect(b.unsent).toEqual(["q10000"]);
   });
 
-  it("a quantity with no margin of its own adds none to the inputs", () => {
-    const b = withBreakValue({ inputs: inputs([500]), unsent: [] }, inputs([500]).columns, 0, 600, {
+  it("a typed price goes with its quantity as it is typed over, and leaves another row's alone", () => {
+    const start = { inputs: inputs([500, 1000]), unsent: [], overrides: { "500": 3, "1000": 2 } };
+    const own = {
       gpPct: undefined,
       sent: true,
-    });
+      price: { quantity: 500, marks: { "500": 3 } },
+    };
+    let b = withBreakValue(start, start.inputs.columns, 0, 100, own);
+    expect(b.overrides).toEqual({ "100": 3, "for:100": 500, "1000": 2 });
+    b = withBreakValue(b, b.inputs.columns, 0, 1000, own);
+    expect(b.overrides).toEqual({ "1000": 2 });
+    b = withBreakValue(b, b.inputs.columns, 0, 10000, own);
+    expect(b.overrides).toEqual({ "10000": 3, "for:10000": 500, "1000": 2 });
+    b = withBreakValue(b, b.inputs.columns, 0, 500, own);
+    expect(b.overrides).toEqual(start.overrides);
+  });
+
+  it("a quantity with no margin of its own adds none to the inputs", () => {
+    const b = withBreakValue(
+      { inputs: inputs([500]), unsent: [], overrides: {} },
+      inputs([500]).columns,
+      0,
+      600,
+      {
+        gpPct: undefined,
+        sent: true,
+      },
+    );
     expect(b.inputs).toEqual(inputs([600]));
   });
 
   it("a removed break's margin and tick go with it", () => {
     const i = inputs([500, 1000], { q500: 35, q1000: 20 });
-    const b = withoutBreak({ inputs: i, unsent: ["q500"] }, i.columns, 0);
-    expect(b).toEqual({ inputs: inputs([1000], { q1000: 20 }), unsent: [] });
+    const b = withoutBreak(
+      { inputs: i, unsent: ["q500"], overrides: { "500": 3, "1000": 2 } },
+      i.columns,
+      0,
+    );
+    expect(b).toEqual({
+      inputs: inputs([1000], { q1000: 20 }),
+      unsent: [],
+      overrides: { "1000": 2 },
+    });
     expect(withBreakGp(b.inputs, b.inputs.columns, "q1000", 40).gpByCol).toEqual({ q1000: 40 });
   });
 

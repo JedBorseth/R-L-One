@@ -1284,8 +1284,9 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   results: Json,
   /**
    * Manual unit prices keyed by quantity ("1000"); on a requote at the prices sent, also the
-   * totals of breaks sent at a minimum ("total:1000", `sentPriceOverrides`). Empty for staff
-   * without `prices.view`.
+   * totals of breaks sent at a minimum ("total:1000", `sentPriceOverrides`). Beside each, what it
+   * was typed against ("worked:1000", `quoting/typed-prices.ts`). Empty for staff without
+   * `prices.view`.
    */
   priceOverrides: Schema.Record(Schema.String, NonNegative),
   /**
