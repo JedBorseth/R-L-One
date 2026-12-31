@@ -5,7 +5,7 @@ import {
   type DeliveryOutcome,
   DRIVER_CHANGE_MINUTES,
   type DriverDay,
-  deliveryWindowLabel,
+  deliveryTimeText,
   type GeoPoint,
   type IsoDate,
   type MapStop,
@@ -549,6 +549,7 @@ function TripStops({
           const done = isDone(stop);
           const waiting = queued(stop.despatchNo);
           const place = mapStop(stop);
+          const time = deliveryTimeText(stop);
           const address = [...stop.deliverTo.lines, ...formatPlace(stop.deliverTo)];
           return (
             <li
@@ -577,11 +578,18 @@ function TripStops({
                     <span>
                       {stop.pallets} pallet{stop.pallets === 1 ? "" : "s"}
                     </span>
-                    {stop.deliveryWindow !== "any" && (
-                      <span>{deliveryWindowLabel(stop.deliveryWindow)}</span>
-                    )}
                     {stop.arriveAt && <span>ETA {stop.arriveAt}</span>}
                   </p>
+                  {(time !== null || (stop.tags?.length ?? 0) > 0) && (
+                    <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold">
+                      {time}
+                      {stop.tags?.map((tag) => (
+                        <span key={tag} className="bg-muted rounded px-2 py-0.5 text-xs">
+                          {tag}
+                        </span>
+                      ))}
+                    </p>
+                  )}
                 </div>
               </div>
               {stop.cameBack && !done && (

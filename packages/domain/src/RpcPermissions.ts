@@ -845,6 +845,7 @@ export const RPC_PERMISSIONS = {
   createTrip: "despatch.edit",
   updateTrip: "despatch.edit",
   setTripStops: "despatch.edit",
+  moveTripStop: "despatch.edit",
   setTripStatus: "despatch.edit",
   setStopCalled: "despatch.edit",
   deleteTrip: "despatch.edit",

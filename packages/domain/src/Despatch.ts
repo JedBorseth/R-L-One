@@ -30,6 +30,7 @@ import {
   DeliveryProblem,
   DeliveryTerms,
   DeliveryTermsInput,
+  DeliveryWindow,
   DriverNoteInput,
   OrderInstructions,
   PastDelivery,
@@ -37,6 +38,7 @@ import {
   ShippingAnswers,
   StopDelivery,
 } from "./Delivery.ts";
+import { BoardMarks, DeliveryAppointment } from "./DeliveryPlan.ts";
 import { FreightLine, FreightLineInput } from "./Freight.ts";
 import { InvoiceStatus } from "./Invoice.ts";
 import { ItemNo } from "./ItemNumber.ts";
@@ -165,6 +167,8 @@ export const DespatchableLine = Schema.Struct({
   notifyBeforeShipping: Schema.Boolean,
   /** They need the invoice before it ships. */
   invoiceBeforeShipping: Schema.Boolean,
+  /** What the delivery board says of it: its BOL starts from this (`deliveryPlanOf`). */
+  marks: BoardMarks,
 });
 export type DespatchableLine = typeof DespatchableLine.Type;
 
@@ -275,7 +279,8 @@ export const CreateDespatchPayload = Schema.Struct({
   ...CarrierDetailsInput,
   /**
    * Print the despatch note blind: without RL Packaging's name, logo or address, for goods
-   * shipped on the customer's behalf. Defaults to the delivery address's "Always ship blind";
+   * shipped on the customer's behalf. Defaults to blind when a delivery on it is tagged blind on
+   * the delivery board or the address always ships blind (`startsBlind`);
    * `setDespatchBlind` changes it later.
    * Needs a delivery address with a name: a blind note never names the customer.
    */
@@ -582,6 +587,9 @@ export const DespatchDetail = Schema.Struct({
   proofEmailing: ProofEmailing,
   /** For the driver alone: on the trip sheet and in driver mode, never on the BOL or invoice. */
   driverNote: Schema.String,
+  /** Its appointment and tags on the delivery board when it was made (`deliveryPlanOf`). */
+  appointment: Schema.NullOr(DeliveryAppointment),
+  boardTags: Schema.Array(Schema.String),
   /** Whoever shipped it said the customer had been told, and had been sent the invoice. */
   customerNotified: Schema.Boolean,
   invoiceSentFirst: Schema.Boolean,
@@ -844,7 +852,7 @@ export const CreateDraftDespatchPayload = Schema.Struct({
   haulier: Schema.optionalKey(Schema.String),
   ...DeliveryTermsInput,
   ...CarrierDetailsInput,
-  /** Defaults to the delivery address's "Always ship blind", as on `createDespatch`. */
+  /** Defaults as on `createDespatch`: the board's blind tag, or "Always ship blind". */
   blind: Schema.optionalKey(Schema.Boolean),
   grossWeight: Schema.optionalKey(ShipmentMeasure),
   netWeight: Schema.optionalKey(ShipmentMeasure),
@@ -935,6 +943,9 @@ export const DraftDespatch = Schema.Struct({
   volume: Schema.NullOr(Schema.Number),
   palletGroups: Schema.Array(PalletGroup),
   driverNote: Schema.String,
+  /** When it is to arrive: the window keyed on the draft, else the board's, else the customer's. */
+  deliveryWindow: DeliveryWindow,
+  appointment: Schema.NullOr(DeliveryAppointment),
   /** What confirming it asks for: the customer told, the invoice sent (`shippingRulesFor`). */
   notifyBeforeShipping: Schema.Boolean,
   invoiceBeforeShipping: Schema.Boolean,

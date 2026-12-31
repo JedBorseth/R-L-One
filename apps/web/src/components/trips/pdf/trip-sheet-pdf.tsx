@@ -1,6 +1,6 @@
 import { Text, View } from "@react-pdf/renderer";
 import {
-  deliveryWindowLabel,
+  deliveryTimeText,
   TRIP_STATUS_LABELS,
   type TripPickup,
   type TripSheet,
@@ -61,6 +61,25 @@ function PickupLines({
           {c.description} · {qty(c.tripQty)} {c.unitCode} · {plural(c.pallets, "pallet")}
         </Text>
       ))}
+    </>
+  );
+}
+
+/** When it is to arrive, and its tags from the delivery board. */
+function WhenText({
+  s,
+  of,
+}: {
+  readonly s: SheetStyles;
+  readonly of: Parameters<typeof deliveryTimeText>[0] & {
+    readonly tags?: ReadonlyArray<string> | undefined;
+  };
+}) {
+  const time = deliveryTimeText(of);
+  return (
+    <>
+      {time !== null && <Text style={s.semibold}>{time}</Text>}
+      {(of.tags?.length ?? 0) > 0 && <Text style={s.medium}>{of.tags?.join(", ")}</Text>}
     </>
   );
 }
@@ -256,7 +275,8 @@ export function PickList({ s, sheet }: { readonly s: SheetStyles; readonly sheet
                 <Row s={s} key={item.salesOrderLineId}>
                   <Cell s={s} width={w.order}>{`${item.orderNo}/${item.lineNo}`}</Cell>
                   <Cell s={s} width={w.customer}>
-                    {line?.deliverTo.name ?? ""}
+                    <Text>{line?.deliverTo.name ?? ""}</Text>
+                    {line && <WhenText s={s} of={line} />}
                   </Cell>
                   <Cell s={s} width={w.item}>
                     <ItemText s={s} item={item} />
@@ -392,9 +412,7 @@ export function DropList({ s, sheet }: { readonly s: SheetStyles; readonly sheet
                 <AddressBlock s={s} address={stop.deliverTo} />
               </Cell>
               <Cell s={s} width={w.notes}>
-                {stop.deliveryWindow !== "any" && (
-                  <Text>{deliveryWindowLabel(stop.deliveryWindow)}</Text>
-                )}
+                <WhenText s={s} of={stop} />
                 {stop.callAhead && (
                   <Text>Call ahead{stop.callAheadNote ? `: ${stop.callAheadNote}` : ""}</Text>
                 )}
@@ -431,11 +449,38 @@ export function DropList({ s, sheet }: { readonly s: SheetStyles; readonly sheet
       {trip.lines.length > 0 && (
         <>
           <SectionHeading s={s}>Planned order lines, not on a BOL yet</SectionHeading>
-          {trip.lines.map((l) => (
-            <Text key={l.salesOrderLineId} style={s.xs}>
-              {l.deliverTo.name} · order {l.orderNo}/{l.lineNo} · {l.partNo} · {qty(l.quantity)}
-            </Text>
-          ))}
+          <View style={s.xs}>
+            {trip.lines.map((l) => (
+              <Row s={s} key={l.salesOrderLineId}>
+                <Cell s={s} width={w.deliverTo}>
+                  <AddressBlock s={s} address={l.deliverTo} />
+                </Cell>
+                <Cell s={s} width={w.notes}>
+                  <WhenText s={s} of={l} />
+                  {l.restrictions.length > 0 && (
+                    <Text>{l.restrictions.map((r) => restrictionLabels[r]).join(", ")}</Text>
+                  )}
+                  {l.specialInstructions && <Text style={s.medium}>{l.specialInstructions}</Text>}
+                </Cell>
+                <Cell s={s} width={w.bol}>
+                  {l.customerPo && <Text>PO {l.customerPo}</Text>}
+                  <Text>
+                    Order {l.orderNo}/{l.lineNo}
+                  </Text>
+                  <Text>
+                    {l.partNo} · {qty(l.quantity)}
+                  </Text>
+                </Cell>
+                <Cell s={s} width={w.pallets} right style={TNUM}>
+                  {String(l.pallets)}
+                </Cell>
+                <Cell s={s} width={w.lb} right style={TNUM}>
+                  {l.weightLb === null ? "—" : qty(l.weightLb)}
+                </Cell>
+                <Cell s={s} width={w.received} />
+              </Row>
+            ))}
+          </View>
         </>
       )}
       <Text style={[s.xs, s.gap]}>

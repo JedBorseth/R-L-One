@@ -24,7 +24,8 @@ Manager and Admin but not Warehouse / Shipping, Production / Planning or Order d
 - Each delivery trip (RT-…) with "… of … to go" and **Navigate the trip** (Google Maps, in legs
   of up to nine stops).
 - Each **stop**, in order: customer, address, who to ask for there (when the
-  [delivery address](../sales/delivery-addresses.md) has a contact), PO, BOL, delivery window, ETA, pallets, the
+  [delivery address](../sales/delivery-addresses.md) has a contact), PO, BOL, ETA, pallets, the appointment
+  or delivery window and the tags from the [delivery board](delivery-board.md) in bold, the
   customer's standing (delivery) instructions, the order's own special instructions, a note **For you only** (never on the BOL, so don't read it out to the receiver) and, when the customer wants a call, **Call ahead** with
   the note and a tick for "called".
 - On each stop: **Navigate** (Google Maps to the stop), **Call** (rings its phone),

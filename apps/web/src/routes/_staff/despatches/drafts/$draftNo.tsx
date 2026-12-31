@@ -1,5 +1,10 @@
 import { useAtomSet } from "@effect/atom-react";
-import { type DraftDespatch, type DraftDespatchLine, tripLabel } from "@rl-one/domain";
+import {
+  type DraftDespatch,
+  type DraftDespatchLine,
+  deliveryTimeText,
+  tripLabel,
+} from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { CircleSlashIcon, PackageCheckIcon, PrinterIcon } from "lucide-react";
@@ -211,6 +216,7 @@ function DraftView({ draftNo }: { readonly draftNo: number }) {
                 ],
                 ["To go", date(d.despatchDate)],
                 ["Deliver to", d.deliverTo || "Account address"],
+                ["Delivery window", deliveryTimeText(d) ?? "Any time"],
                 ["Carrier", text(d.haulier)],
                 ["Trip", d.tripNo === null ? "—" : tripLabel(d.tripNo)],
                 ["Pallets", d.palletCount ?? "—"],

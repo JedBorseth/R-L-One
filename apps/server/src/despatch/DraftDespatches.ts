@@ -6,6 +6,7 @@ import {
   type CurrentUser,
   carrierDefaultsFor,
   DeliveryMethod,
+  DeliveryWindow,
   DespatchAddress,
   type DespatchDetail,
   DraftDespatch,
@@ -28,7 +29,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { nextDueOn, shipmentDueOn } from "../sales/deliveries.ts";
+import { nextDueOn, outstandingDeliveries, shipmentDueOn } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
 import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
@@ -38,13 +39,8 @@ import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { orderInstructionsSql } from "../shared/orderInstructions.ts";
 
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
-import {
-  BLIND_NEEDS_ADDRESS,
-  cents,
-  DespatchService,
-  DROP_SHIP_PO,
-  maxQuantityFor,
-} from "./DespatchService.ts";
+import { appointmentFor, blindOf, boardPlan } from "../transport/boardMarks.ts";
+import { cents, DespatchService, DROP_SHIP_PO, maxQuantityFor } from "./DespatchService.ts";
 import { fillCustomerPo } from "./fillCustomerPo.ts";
 import { notOpenMessage } from "./notOpenMessage.ts";
 import { groupedPallets, linePalletsProblem } from "./palletGroups.ts";
@@ -86,6 +82,7 @@ const decodeHeads = Schema.decodeUnknownEffect(
       volume: Schema.NullOr(Schema.Number),
       palletGroups: Schema.Array(PalletGroup),
       driverNote: Schema.String,
+      usualWindow: DeliveryWindow,
       notifyBeforeShipping: Schema.Boolean,
       invoiceBeforeShipping: Schema.Boolean,
       cancelReason: Schema.String,
@@ -227,6 +224,35 @@ export class DraftDespatches extends Context.Service<
         Effect.orDie,
       );
 
+      /** The board's plan for a draft's lines: with no instalment named, the earliest still owed. */
+      const draftPlan = (
+        usual: DeliveryWindow,
+        lines: ReadonlyArray<{
+          readonly salesOrderLineId: number;
+          readonly callOffId: number | null;
+          readonly named: boolean;
+        }>,
+      ) =>
+        Effect.gen(function* () {
+          const seqs = yield* sql<{ id: number; seq: number }>`
+            SELECT sol.id,
+                   coalesce(CASE WHEN l.named
+                                 THEN (SELECT co.seq FROM sales_order_call_offs co
+                                       WHERE co.id = l."callOffId")
+                                 ELSE (SELECT od.seq
+                                       FROM (${sql.literal(outstandingDeliveries("sol"))}) od
+                                       ORDER BY od.due_on, od.seq LIMIT 1) END, 0)::int AS seq
+            FROM jsonb_to_recordset(${JSON.stringify(lines)}::jsonb)
+              AS l ("salesOrderLineId" integer, "callOffId" integer, named boolean)
+            JOIN sales_order_lines sol ON sol.id = l."salesOrderLineId"
+          `.pipe(Effect.orDie);
+          return yield* boardPlan(
+            sql,
+            usual,
+            seqs.map((s) => ({ salesOrderLineId: Number(s.id), seq: Number(s.seq) })),
+          );
+        });
+
       const list = (input: ListDraftDespatchesPayload) =>
         sql`
           SELECT ${sql.literal(SUMMARY_COLUMNS)} FROM ${sql.literal(SUMMARY_FROM)}
@@ -248,7 +274,7 @@ export class DraftDespatches extends Context.Service<
                  dd.carrier_details AS "carrierDetails",
                  dd.gross_weight::float8 AS "grossWeight", dd.net_weight::float8 AS "netWeight",
                  dd.volume::float8 AS volume, dd.pallet_groups AS "palletGroups",
-                 dd.driver_note AS "driverNote",
+                 dd.driver_note AS "driverNote", c.delivery_window AS "usualWindow",
                  (c.notify_before_shipping OR coalesce(da.notify_before_shipping, false))
                    AS "notifyBeforeShipping",
                  (c.invoice_before_shipping OR coalesce(da.invoice_before_shipping, false))
@@ -313,7 +339,23 @@ export class DraftDespatches extends Context.Service<
           WHERE ddl.draft_no = ${draftNo}
           ORDER BY ddl.seq
         `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
-        return { ...head, lines } satisfies DraftDespatch;
+        // As confirming it would give it: what was keyed on it, else what the board says now.
+        const { usualWindow, ...draft } = head;
+        const plan = yield* draftPlan(
+          usualWindow,
+          lines.map((l) => ({
+            salesOrderLineId: l.salesOrderLineId,
+            callOffId: l.callOffId,
+            named: l.callOffId !== null || l.unscheduled,
+          })),
+        );
+        const keyed = draft.deliveryTerms.deliveryWindow;
+        return {
+          ...draft,
+          lines,
+          deliveryWindow: keyed ?? plan.deliveryWindow,
+          appointment: appointmentFor(plan, keyed),
+        } satisfies DraftDespatch;
       });
 
       const create = Effect.fn("DraftDespatches.create")(
@@ -425,7 +467,7 @@ export class DraftDespatches extends Context.Service<
               }
               const deliveryAddressId = input.deliveryAddressId ?? lineAddress;
               let addressName = "";
-              let blind = input.blind ?? false;
+              let alwaysBlind = false;
               let shipTo: (CarrierDefaults & ShippingRules) | null = null;
               if (deliveryAddressId !== null) {
                 const [address] = yield* sql`
@@ -445,10 +487,7 @@ export class DraftDespatches extends Context.Service<
                 }
                 addressName = address.name.trim();
                 shipTo = address;
-                blind = input.blind ?? (address.alwaysBlind && addressName !== "");
-              }
-              if (blind && addressName === "") {
-                return yield* new ValidationFailed({ message: BLIND_NEEDS_ADDRESS });
+                alwaysBlind = address.alwaysBlind;
               }
 
               // A call-off named must be the line's own.
@@ -470,6 +509,16 @@ export class DraftDespatches extends Context.Service<
                   }
                 }
               }
+
+              const plan = yield* draftPlan(
+                "any",
+                input.lines.map((l) => ({
+                  salesOrderLineId: l.salesOrderLineId,
+                  callOffId: l.callOffId ?? null,
+                  named: l.callOffId !== undefined,
+                })),
+              );
+              const blind = yield* blindOf(input.blind, plan, alwaysBlind, addressName);
 
               // What is already on an open draft is not drafted twice: the same line, unless
               // both name different call-off instalments.
