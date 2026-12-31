@@ -5080,7 +5080,8 @@ item kept 300 to a pallet goes in as 3 pallets of 300 and 1 of 100. The receiver
 breakdown or make it one pallet. An item with no pallet quantity goes in as one pallet, and so does
 a line that would make more than 200. Receive by supplier fills them in and lets the receiver change
 them the same way. **Load tags** on the receipt prints a tag for each pallet received, on the job
-load tag's layout, with **Received** in place of **Made**.
+load tag's layout, with **Received** in place of **Made**. Board prints one for each stack, from the
+sheets in a stack typed on the print page; nothing about stacks is kept.
 
 Decided 2026-12-30 (owner delegated the choice): filled in by default, and nothing else required. No
 location, pallet type or tag has to be given to book goods in. Board stays one total of sheets
@@ -5785,7 +5786,8 @@ customer document follows one page rule:
 The order acknowledgement (`/orders/$orderNo/acknowledgement`, the batch print
 `/orders/acknowledgements`) and the invoice and credit note (`/invoices/$invoiceNo/print`, and
 `/invoices/print` for picked documents, a range, a customer's or a reprint marked "Copy") follow
-the same rule. Their layout is the HTML one they replace, set at the line height of the table
+the same rule, and one that still needs several pages closes up its spacing, with the type at full
+size, when that saves a page. Their layout is the HTML one they replace, set at the line height of the table
 designs (1.5); a short one is ten lines or fewer. One that runs over:
 
 - repeats the table's column headings at the top of each page;

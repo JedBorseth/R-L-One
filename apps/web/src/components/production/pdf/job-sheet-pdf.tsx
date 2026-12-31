@@ -16,6 +16,7 @@ import type { ReactNode } from "react";
 import type { OnLayout } from "@/components/pdf/kit/layout";
 import { PdfDocument } from "@/components/pdf/kit/page";
 import type { PdfStyle as Style } from "@/components/pdf/kit/theme";
+import { WRAP_ANYWHERE } from "@/components/pdf/kit/wrap";
 import { dieSheetFacts, dieText } from "@/components/production/die-on-sheet";
 import {
   boardLiner,
@@ -26,9 +27,9 @@ import {
   isKit,
   isSolidBoard,
   NO_KIT_PARTS_TEXT,
-  NO_STEPS_TEXT,
   NOT_KNOWN_SHEETS_TEXT,
   noBoardText,
+  noStepsText,
   operationTexts,
   orderNote,
   ourOrderText,
@@ -340,7 +341,12 @@ function DocketPage({
       )}
 
       <Box s={s} title={docket === "labour" ? "Steps" : inner ? "Outer route" : "Machine route"}>
-        <RouteTable s={s} operations={outerOperations(sheet)} does={operationTexts(sheet)} />
+        <RouteTable
+          s={s}
+          operations={outerOperations(sheet)}
+          does={operationTexts(sheet)}
+          none={noStepsText(sheet)}
+        />
       </Box>
 
       <View style={{ flexGrow: 1, flexDirection: "row", gap: s(10) }}>
@@ -475,7 +481,12 @@ function InnerSleevePage({
       <Notes s={s} sheet={sheet} />
 
       <Box s={s} title="Inner route">
-        <RouteTable s={s} operations={inner.operations} does={operationTexts(sheet)} />
+        <RouteTable
+          s={s}
+          operations={inner.operations}
+          does={operationTexts(sheet)}
+          none={noStepsText(sheet)}
+        />
       </Box>
 
       <View style={{ flexGrow: 1, flexDirection: "row", gap: s(10) }}>
@@ -635,7 +646,7 @@ function DocketHeader({
               )}
             </Text>
           </Fact>
-          <Fact s={s} label="Customer PO" size="xl" lines={2} maxWidth="45%">
+          <Fact s={s} label="Customer PO" size="xl" lines={2} maxWidth="45%" anywhere>
             <Text>{sheet.customerPo || "—"}</Text>
           </Fact>
         </View>
@@ -885,6 +896,7 @@ function Fact({
   grow,
   lines = 1,
   maxWidth,
+  anywhere,
   children,
 }: {
   readonly s: Scale;
@@ -896,6 +908,8 @@ function Fact({
   readonly lines?: number;
   /** As much of the row as it may take, so a long one leaves the rest room. */
   readonly maxWidth?: string;
+  /** Breaks a long run with no space in it (a pasted PO), which would run off the page. */
+  readonly anywhere?: boolean;
   readonly children: ReactNode;
 }) {
   const value: Style =
@@ -914,6 +928,7 @@ function Fact({
       <Text style={{ fontSize: s(10.5) }}>{label}</Text>
       {/* Cut short with an ellipsis past its lines. */}
       <Text
+        {...(anywhere ? WRAP_ANYWHERE : {})}
         style={{
           ...value,
           ...(mono ? { fontFamily: MONO } : {}),
@@ -1558,13 +1573,16 @@ function RouteTable({
   s,
   operations,
   does,
+  none,
 }: {
   readonly s: Scale;
   readonly operations: JobSheet["operations"];
   /** `operationTexts` of the sheet. */
   readonly does: ReadonlyMap<number, string>;
+  /** What it says with no steps. */
+  readonly none: string;
 }) {
-  if (operations.length === 0) return <Text style={{ fontWeight: 600 }}>{NO_STEPS_TEXT}</Text>;
+  if (operations.length === 0) return <Text style={{ fontWeight: 600 }}>{none}</Text>;
   const cell = (style: Style, children: ReactNode, key?: string) => (
     <View key={key} style={{ justifyContent: "center", ...style }}>
       {typeof children === "string" ? <Text>{children}</Text> : children}

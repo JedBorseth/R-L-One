@@ -440,7 +440,7 @@ layer(
       const customer = yield* buyer();
       const { order: made, line } = yield* order(customer);
       const { orderNo } = made;
-      yield* orders.updateOrderLine({ lineId: line.id, deliveryRef: "ZZ-REL 9" });
+      yield* orders.updateOrderLine({ lineId: line.id, deliveryRef: "ZZ-REL 9", rush: true });
       yield* orders.markOrderAcknowledgementSent({ orderNo });
       expect((yield* orders.getSalesOrder({ orderNo })).ackChangedSinceSent).toBe(false);
 
@@ -456,6 +456,7 @@ layer(
       const ack = yield* orders.getOrderAcknowledgement({ orderNo });
       expect(ack.lines[0]).toMatchObject({
         deliveryRef: "ZZ-REL 9",
+        rush: true,
         callOffs: [
           { seq: 1, dueOn: DUE, quantity: 400, reference: "ZZ-A" },
           { seq: 2, dueOn: "2033-04-01", quantity: 600, reference: "ZZ-B" },

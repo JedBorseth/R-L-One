@@ -180,12 +180,7 @@ const columns = columnHelper.columns([
   columnHelper.accessor((q) => approvalKey(q) ?? "", {
     id: "approval",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Approval" />,
-    cell: (info) => (
-      <ApprovalBadge
-        approvalStatus={info.row.original.approvalStatus}
-        needsApproval={info.row.original.needsApproval}
-      />
-    ),
+    cell: (info) => <ApprovalBadge quote={info.row.original} />,
     meta: { label: "Approval", priority: 1 },
   }),
   columnHelper.accessor("quoteDate", {

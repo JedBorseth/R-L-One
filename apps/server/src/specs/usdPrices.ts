@@ -57,7 +57,9 @@ export const usdPricesOf = Effect.fn("usdPricesOf")(function* (
             seq,
             priceEach: priced === null ? null : priced.row.price,
             from: priced?.source === "band" ? ("priceList" as const) : ("break" as const),
-            beforeIncrease: priced !== null && priced.row.price !== priced.row.current,
+            toCome: priced?.toCome
+              ? { priceEach: priced.row.current, from: priced.toCome.from }
+              : null,
           })),
         ),
     { concurrency: 4 },

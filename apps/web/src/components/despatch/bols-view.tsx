@@ -20,6 +20,7 @@ import { ListRows } from "@/components/data-table/export-context";
 import { MoreRowsToCome } from "@/components/data-table/growing";
 import { DataTableLoadMore } from "@/components/data-table/infinite";
 import { deliveryMethodText } from "@/components/delivery/delivery-terms";
+import { PickAllBox, PickBox, usePicked } from "@/components/email/picked";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, DespatchLink, InvoiceLink, TripLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
@@ -27,7 +28,6 @@ import { LoadingRows } from "@/components/query-view";
 import { StatusBadge, statusText } from "@/components/status-badge";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { useAccess } from "@/lib/access";
 import { cents } from "@/lib/csv";
 import {
@@ -42,6 +42,7 @@ import {
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { despatchHistoryPaging, despatchKey, setProofOnFileAtom } from "@/rpc/despatch";
 import { type BolsViewProps, CustomerFilter, positive } from "./bols-search";
+import { PrintBolsButton } from "./despatch-notes-print";
 import { invoiceIn } from "./model";
 import { ProofsDialog } from "./proofs-dialog";
 
@@ -277,12 +278,40 @@ export function BolsView({ search, setSearch }: BolsViewProps) {
   );
 }
 
+/** The BOLs that print: a cancelled one shipped nothing. */
+const printable = (rows: ReadonlyArray<DespatchSummary>) =>
+  rows.filter((d) => d.status !== "cancelled").map((d) => d.despatchNo);
+
+/** A tick on each BOL, to print those together or mark their signed copies on file. */
+const pickColumn = (
+  rows: ReadonlyArray<DespatchSummary>,
+  picked: ReadonlySet<number>,
+  pick: ReturnType<typeof usePicked>["pick"],
+): Column<DespatchSummary> => ({
+  header: (
+    <PickAllBox label="Tick all BOLs listed" nos={printable(rows)} picked={picked} pick={pick} />
+  ),
+  className: "w-8",
+  keep: true,
+  cell: (d) => (
+    <PickBox
+      label={`Tick BOL ${d.despatchNo}`}
+      no={d.despatchNo}
+      disabled={d.status === "cancelled"}
+      picked={picked}
+      pick={pick}
+    />
+  ),
+});
+
 function Bols({ search }: Pick<BolsViewProps, "search">) {
   const { can, canCall } = useAccess();
   const prices = can("prices.view");
   const clearing = search.proof === "missing" && canCall("setProofOnFile");
-  const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set());
+  const { picked, pick, clear } = usePicked();
   const { q, customer, status, order, from, to, proof, problem, pickup } = search;
+  // The whole list is every BOL there is: only a part of it can print in one go.
+  const narrowed = [q, customer, order, from, to, proof, problem, pickup].some(Boolean);
   const payload = useMemo(
     (): PagedPayload<"pageDespatches"> => ({
       ...(q ? { search: q } : {}),
@@ -313,27 +342,49 @@ function Bols({ search }: Pick<BolsViewProps, "search">) {
     ))
     .onSuccess(({ rows }) => (
       <>
-        {clearing && (
-          <ClearProofs
-            // Only what is on screen: a BOL that has left the list is no longer ticked.
-            ticked={rows.filter((d) => ticked.has(d.despatchNo)).map((d) => d.despatchNo)}
-            onDone={() => setTicked(new Set())}
-          />
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {clearing && (
+            <ClearProofs
+              // Only what is on screen: a BOL that has left the list is no longer counted.
+              ticked={rows.filter((d) => picked.has(d.despatchNo)).map((d) => d.despatchNo)}
+              onDone={clear}
+            />
+          )}
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {picked.size > 0 ? (
+              <>
+                <Button variant="ghost" onClick={clear}>
+                  Clear {picked.size} ticked
+                </Button>
+                <PrintBolsButton despatchNos={[...picked]} />
+              </>
+            ) : narrowed || !list.hasMore ? (
+              <PrintBolsButton
+                despatchNos={printable(rows)}
+                {...(list.hasMore
+                  ? { fetchAll: async (onProgress) => printable(await list.fetchAll(onProgress)) }
+                  : {})}
+              />
+            ) : (
+              <p className="text-muted-foreground text-sm">
+                To print several, tick them or narrow the list down.
+              </p>
+            )}
+          </div>
+        </div>
         <ListRows value={list}>
           <MoreRowsToCome value={list.hasMore}>
             <DataTable
               rows={rows}
               exportAs="bols"
-              columns={
-                clearing
-                  ? [tickColumn(rows, ticked, setTicked), ...seen]
-                  : problem === "open"
-                    ? withProblem(seen)
-                    : pickup === "waiting"
-                      ? withWaiting(seen)
-                      : seen
-              }
+              columns={[
+                pickColumn(rows, picked, pick),
+                ...(problem === "open"
+                  ? withProblem(seen)
+                  : pickup === "waiting"
+                    ? withWaiting(seen)
+                    : seen),
+              ]}
               rowKey={(d) => d.despatchNo}
               linkRows
               empty="No BOLs match."
@@ -345,36 +396,6 @@ function Bols({ search }: Pick<BolsViewProps, "search">) {
     ))
     .render();
 }
-
-/** Ticks the BOLs whose signed copies are on file, in the list of those missing one. */
-const tickColumn = (
-  rows: ReadonlyArray<DespatchSummary>,
-  ticked: ReadonlySet<number>,
-  setTicked: (next: ReadonlySet<number>) => void,
-): Column<DespatchSummary> => ({
-  header: (
-    <Checkbox
-      aria-label="Tick all"
-      checked={rows.length > 0 && rows.every((d) => ticked.has(d.despatchNo))}
-      onCheckedChange={(c) =>
-        setTicked(c === true ? new Set(rows.map((d) => d.despatchNo)) : new Set())
-      }
-    />
-  ),
-  cell: (d) => (
-    <Checkbox
-      aria-label={`Tick BOL ${d.despatchNo}`}
-      checked={ticked.has(d.despatchNo)}
-      onCheckedChange={(c) => {
-        const next = new Set(ticked);
-        if (c === true) next.add(d.despatchNo);
-        else next.delete(d.despatchNo);
-        setTicked(next);
-      }}
-    />
-  ),
-  keep: true,
-});
 
 /** Clears many missing proofs at once: scans dropped together, or copies already filed on paper. */
 function ClearProofs({

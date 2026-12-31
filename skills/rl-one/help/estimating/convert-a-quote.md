@@ -66,7 +66,7 @@ checking.
      board of each piece of a kit.
      The board starts as the one from the supplier the quote was priced on, the one **Auto** took
      included. When the board list doesn't have the grade from that supplier, a note under **From
-     the quote** names both: the other supplier may charge more.
+     the quote** names both: if they are two companies, check the other's price before you order.
    - **Pallet type**, when none on Setup › Code tables matches the quote's pallet size: without it
      the item's jobs are left out of [Pallets to order](../purchasing-stock/empty-pallets.md).
    - **Supply**, when the quote has no board and no steps: say whether it is made here or bought in.

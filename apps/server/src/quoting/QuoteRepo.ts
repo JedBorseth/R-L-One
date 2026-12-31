@@ -209,6 +209,7 @@ const QuoteSummaryRowFields = {
   lostReasonCode: Schema.NullOr(Schema.String),
   lostReason: Schema.NullOr(Schema.String),
   aiUnreviewed: Schema.Boolean,
+  rebuildsItem: Schema.Boolean,
 };
 const QuoteSummaryRowSchema = Schema.Struct(QuoteSummaryRowFields);
 type QuoteSummaryRow = typeof QuoteSummaryRowSchema.Type;
@@ -513,6 +514,7 @@ const QUOTE_SUMMARY_SELECT = `
   q.win_rating_pct AS "winRatingPct", q.lost_reason_code AS "lostReasonCode",
   coalesce(nullif(lr.description, ''), q.lost_reason_code) AS "lostReason",
   ${aiUnreviewedSql("q")} AS "aiUnreviewed",
+  q.rebuild_spec_version_id IS NOT NULL AS "rebuildsItem",
   item_flag_ids(q.spec_id, q.quote_type) AS "flagIds"`;
 
 const QUOTE_SELECT = `
@@ -1207,6 +1209,7 @@ export class QuoteRepo extends Context.Service<
           status: row.status,
           approvalStatus: row.approvalStatus,
           needsApproval: needsApproval(rules, { ...row, ...worthOf(breaks) }),
+          rebuildsItem: row.rebuildsItem,
           breaks: breaks.map(({ quoteId, ...b }) => b),
           topTotal,
           minMarginPct: breaks.length === 0 ? null : Math.min(...breaks.map((b) => b.marginPct)),
@@ -1557,7 +1560,11 @@ export class QuoteRepo extends Context.Service<
           return { rows: [], next: null };
         }
         const { where, number, exact } = filterWhere(input, user, rules);
-        const needs = rules ? needsApprovalSql(rules) : sql`false`;
+        // One that rebuilds an item may keep the item's prices, so it is held for nobody until
+        // it is submitted (`quoteStanding` on the web).
+        const needs = rules
+          ? sql`(${needsApprovalSql(rules)} AND q.rebuild_spec_version_id IS NULL)`
+          : sql`false`;
         const keys = sort ? quoteSortKeys[sort.by] : number ? exactFirst : newestFirst;
         const paging = keysetPage(sql, keys, {
           after: input.after,

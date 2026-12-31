@@ -125,6 +125,15 @@ test("edits prices from the customer's record", async ({ page, request }) => {
   await expect(changes(page, "ZZ single price")).toHaveCount(1);
 });
 
+test("on a phone a price list's buttons fit on the screen", async ({ page, request }) => {
+  const { code, partNo } = await newPriceList(request);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/customers/${code}?tab=prices`);
+  const edit = page.getByRole("button", { name: `Edit prices for ${partNo}` });
+  await edit.scrollIntoViewIfNeeded({ timeout: 30_000 });
+  await expect(edit).toBeInViewport({ ratio: 1 });
+});
+
 test("shows a lot's price per piece to 5 decimals and keeps it exact when another band changes", async ({
   page,
   request,

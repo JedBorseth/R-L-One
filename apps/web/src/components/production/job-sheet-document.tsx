@@ -24,9 +24,9 @@ import {
   isKit,
   isSolidBoard,
   NO_KIT_PARTS_TEXT,
-  NO_STEPS_TEXT,
   NOT_KNOWN_SHEETS_TEXT,
   noBoardText,
+  noStepsText,
   operationTexts,
   orderNote,
   ourOrderText,
@@ -228,7 +228,11 @@ function DocketPage({
       )}
 
       <Box title={docket === "labour" ? "Steps" : inner ? "Outer route" : "Machine route"}>
-        <RouteTable operations={outerOperations(sheet)} does={operationTexts(sheet)} />
+        <RouteTable
+          operations={outerOperations(sheet)}
+          does={operationTexts(sheet)}
+          none={noStepsText(sheet)}
+        />
       </Box>
 
       <div className="grid flex-1 grid-cols-2 gap-2.5">
@@ -339,7 +343,11 @@ function InnerSleevePage({
       <Notes sheet={sheet} />
 
       <Box title="Inner route">
-        <RouteTable operations={inner.operations} does={operationTexts(sheet)} />
+        <RouteTable
+          operations={inner.operations}
+          does={operationTexts(sheet)}
+          none={noStepsText(sheet)}
+        />
       </Box>
 
       <div className="grid flex-1 grid-cols-2 gap-2.5">
@@ -1065,13 +1073,16 @@ function KitComponents({
 function RouteTable({
   operations,
   does,
+  none,
 }: {
   readonly operations: JobSheet["operations"];
   /** `operationTexts` of the sheet. */
   readonly does: ReadonlyMap<number, string>;
+  /** What it says with no steps. */
+  readonly none: string;
 }) {
   if (operations.length === 0) {
-    return <p className="font-semibold">{NO_STEPS_TEXT}</p>;
+    return <p className="font-semibold">{none}</p>;
   }
   return (
     <table className="w-full text-[11.5px]">

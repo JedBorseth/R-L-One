@@ -44,6 +44,7 @@ import {
   unlockPurchaseOrderAtom,
 } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
+import { isUnpriced } from "./po-wording";
 import { filesToSend, linesWithoutDrawing } from "./tooling-po";
 
 /**
@@ -243,8 +244,8 @@ function LoadedSendCheck({ poNo }: { readonly poNo: number }) {
 }
 
 /**
- * Lines about to go to a supplier at $0.00, which is what a PO prints for a line nobody priced:
- * the supplier may take it as the price. Nothing for staff who can't see prices. `exceptBoard`
+ * Lines about to go to a supplier with no price: the PO prints "Price to be confirmed" for them
+ * and leaves them out of its total. Nothing for staff who can't see prices. `exceptBoard`
  * leaves board to `NoPriceNotice`, which also says where its price should come from.
  */
 export function UnpricedLines({
@@ -256,8 +257,7 @@ export function UnpricedLines({
 }) {
   const unpriced = orders.flatMap((order) => {
     const lines = order.lines.filter(
-      (l) =>
-        l.status !== "cancelled" && l.price === 0 && !(exceptBoard && l.priceBasis === "per_msf"),
+      (l) => isUnpriced(l) && !(exceptBoard && l.priceBasis === "per_msf"),
     );
     return lines.length === 0 ? [] : [{ order, lines }];
   });
@@ -273,7 +273,8 @@ export function UnpricedLines({
           <span key={order.poNo}>
             PO {order.poNo}: {lines.length === 1 ? "line" : "lines"}{" "}
             {lines.map((l) => l.lineNo).join(", ")} {lines.length === 1 ? "has" : "have"} no price
-            and will print $0.00. Set the price first, unless the supplier isn't charging for it.
+            and will print "Price to be confirmed", left out of the total. Set the price first, or
+            say in the notes if the supplier isn't charging for it.
           </span>
         ))}
       </div>

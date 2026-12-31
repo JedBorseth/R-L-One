@@ -1280,6 +1280,14 @@ applies the quote to the same item (`ItemRebuildRpcs`, `ItemRebuilds`, general m
   its route leaves out. An old partition usually holds one cell's size: the whole partition is worked
   out from it and the cell count in its description. What the item does not say is not made up:
   it is listed on the quote (`quotes.rebuild_notes`), and a partition with no cells can't be applied.
+- **Its board** (`boardOfItem`, which **Cost it** uses too) has the flute of the item's own board; the
+  style's flute stands in only when the board names none, and a style that disagrees is said. A sheet
+  size after the grade ("ECT 32 C-48 x 80") is left out of it. A grade that still can't be read is
+  named on the quote, which says the board filled in is not the item's.
+- **A later version nobody approved** (`ItemRebuildStart.newer`) is shown before starting: the person
+  picks which one to rebuild from, or discards it (`discardNewer` marks it dead). Left alone, it is
+  named on the quote. Rebuilt from a pending version, the stock asked about is that of the version
+  orders use.
 - **The quote** knows its item (`quotes.rebuild_spec_version_id`). It keeps the item's customer, can't
   be converted into another item, and is not counted as won business. A requote carries it on.
 - **Applying** runs the conversion (`ConvertQuote.convertOnto`) onto the item's next version, so it
@@ -1291,7 +1299,8 @@ applies the quote to the same item (`ItemRebuildRpcs`, `ItemRebuilds`, general m
   compares the two versions, so the table is what applying gives. What would be lost, each
   dropped machine step included, is named above it.
 - **Prices.** The item keeps its prices, charges and pallet price unless the quote's are picked, and
-  then the quote needs its approval like any other. The increases applied since the item was
+  then the quote needs its approval like any other. Until somebody submits it for that, or to send
+  it, the quote does not say it needs approval (`QuoteSummary.rebuildsItem`). The increases applied since the item was
   priced go with kept prices.
 - **Stock** is asked about when the version is approved at once (`quotes.approve`) by somebody who may
   move it (`stock.edit`). Left alone, it stays on the old version.
