@@ -23,6 +23,7 @@ import {
   QuoteFilterOptions,
   QuoteFollowUpDue,
   QuoteFollowUps,
+  type QuoteIntake,
   QuoteListSummary,
   type QuoteMoveType,
   type QuoteNoteBlock,
