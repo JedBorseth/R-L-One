@@ -41,6 +41,7 @@ import {
   dueBucketLabels,
   isStopped,
   type ReadyRow,
+  sharedStock,
   startOfWeek,
 } from "@/components/despatch/model";
 import { ShippingStopBadges } from "@/components/despatch/shipping-stops";
@@ -351,11 +352,12 @@ const readyColumns = readyHelper.columns([
   readyHelper.accessor("description", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Description" />,
     cell: (info) => (
-      <OneLine fill className="text-muted-foreground">
+      <OneLine fill className="text-muted-foreground min-w-24">
         {info.getValue()}
       </OneLine>
     ),
-    meta: { label: "Description", priority: 3, cellClassName: "w-1/5" },
+    // Shipping picks boxes by what they are: Deliver to, mostly "Account address", goes first.
+    meta: { label: "Description", priority: 1, cellClassName: "w-1/5" },
   }),
   readyHelper.accessor("deliverTo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Deliver to" />,
@@ -921,8 +923,9 @@ function DespatchStats({
   /** The despatches confirmed this week. */
   const thisWeek = AsyncResult.isSuccess(weekResult) ? weekResult.value : undefined;
   const ready = readyRows?.filter((r) => r.shipQty > 0);
-  const readyValue = ready?.reduce((s, r) => s + (r.valueReadyCad ?? 0), 0);
-  const readyQty = ready?.reduce((s, r) => s + r.shipQty, 0);
+  const shared = ready && sharedStock(ready);
+  const readyValue = shared?.valueCad;
+  const readyQty = shared?.quantity;
   const customers = ready ? new Set(ready.map((r) => r.customerCode)).size : undefined;
   const late = readyRows?.filter((r) => r.dueBucket === "late");
   const thisWeekValue = thisWeek?.reduce(

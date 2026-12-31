@@ -227,7 +227,7 @@ function AdjustPalletsBody({
         </DialogDescription>
       </DialogHeader>
 
-      <div className="grid max-h-[70vh] gap-5 overflow-y-auto px-6 py-5">
+      <div className="relative grid max-h-[70vh] gap-5 overflow-y-auto px-6 py-5">
         {part.pallets.length > 0 ? (
           <Table>
             <TableHeader>

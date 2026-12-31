@@ -106,7 +106,7 @@ export function buildReadyRows(
   // A lot price counts once, on the line's first row, however many call-offs it has.
   const lotCounted = new Set<number>();
   return lines.map((line) => {
-    const available = Math.max(0, line.allocatedStock) + Math.max(0, line.freeStock);
+    const available = inStock(line);
     const dropShip = line.dropShipPoNo !== null && available <= 0;
     const shipQty = dropShip
       ? Math.max(0, line.outstanding)
@@ -162,6 +162,39 @@ export function buildReadyRows(
 }
 
 /**
+ * What all of `rows` could ship together. Each row says what it could ship if it went first, so
+ * two orders for one item both count its free stock (and two call-offs their job's): here every
+ * pallet counts once, for the row due first.
+ */
+export const sharedStock = (
+  rows: ReadonlyArray<ReadyRow>,
+): { readonly quantity: number; readonly valueCad: number } => {
+  const freeLeft = new Map<number, number>();
+  const jobLeft = new Map<number, number>();
+  let quantity = 0;
+  let valueCad = 0;
+  for (const r of [...rows].sort((a, b) => a.dueOn.localeCompare(b.dueOn))) {
+    const { partId, salesOrderLineId, allocatedStock, freeStock } = r.line;
+    let ships = r.shipQty;
+    if (!r.dropShip) {
+      const job = jobLeft.get(salesOrderLineId) ?? Math.max(0, allocatedStock);
+      const free = freeLeft.get(partId) ?? Math.max(0, freeStock);
+      const fromJob = Math.min(job, r.shipQty);
+      const fromFree = Math.min(free, r.shipQty - fromJob);
+      jobLeft.set(salesOrderLineId, job - fromJob);
+      freeLeft.set(partId, free - fromFree);
+      ships = fromJob + fromFree;
+    }
+    quantity += ships;
+    // A lot price is one sum, whatever ships; any other goes by the piece.
+    if (ships > 0)
+      valueCad +=
+        r.lotValue === null ? ((r.valueReadyCad ?? 0) * ships) / r.shipQty : (r.valueReadyCad ?? 0);
+  }
+  return { quantity, valueCad };
+};
+
+/**
  * Where a line's goods go as one short label: "ZZ Yard · Othertown", "Address 2", "Account
  * address · Testville".
  */
@@ -199,6 +232,42 @@ export const invoiceStatusLabels: Record<InvoiceStatus, string> = {
   issued: "Issued",
   posted: "Posted",
   void: "Void",
+};
+
+/** What could ship against a line now: its job's pallets and the item's free ones. */
+export const inStock = (line: Pick<DespatchableLine, "allocatedStock" | "freeStock">) =>
+  Math.max(0, line.allocatedStock) + Math.max(0, line.freeStock);
+
+/**
+ * What each line of a balance list starts with: what it still owes, as far as the stock goes.
+ * Lines of one item share its free stock and call-offs of one line its job's pallets too, and the
+ * lines `picked` have first call on both. All of it for a line the supplier ships direct with
+ * nothing in stock.
+ */
+export const balanceQuantities = (
+  lines: ReadonlyArray<DespatchableLine>,
+  picked: (line: DespatchableLine) => boolean,
+): ReadonlyArray<number> => {
+  const free = new Map(lines.map((l) => [l.partId, Math.max(0, l.freeStock)]));
+  const own = new Map(lines.map((l) => [l.salesOrderLineId, Math.max(0, l.allocatedStock)]));
+  const out = lines.map(() => 0);
+  const serve = (which: boolean) => {
+    for (const [i, l] of lines.entries()) {
+      if (picked(l) !== which) continue;
+      if (l.dropShipPoNo !== null && inStock(l) <= 0) {
+        out[i] = Math.max(0, l.outstanding);
+        continue;
+      }
+      const fromJob = Math.min(Math.max(0, l.outstanding), own.get(l.salesOrderLineId) ?? 0);
+      const fromFree = Math.min(Math.max(0, l.outstanding) - fromJob, free.get(l.partId) ?? 0);
+      own.set(l.salesOrderLineId, (own.get(l.salesOrderLineId) ?? 0) - fromJob);
+      free.set(l.partId, (free.get(l.partId) ?? 0) - fromFree);
+      out[i] = Math.round((fromJob + fromFree) * 100) / 100;
+    }
+  };
+  serve(true);
+  serve(false);
+  return out;
 };
 
 /** Monday of the week `iso` falls in. */

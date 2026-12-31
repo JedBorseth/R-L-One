@@ -148,6 +148,15 @@ export const DespatchableLine = Schema.Struct({
   palletTypeCode: Schema.NullOr(Schema.String),
   /** What one weighs in lb, from its blank and board; null when its board has no weight. */
   unitWeightLb: Schema.NullOr(Schema.Number),
+  /**
+   * Why it has none, to tell the shipper: its board grade has no weight (Setup > Board grades),
+   * it is laminated, or its item says no board or blank size. Null when it has one.
+   */
+  noWeight: Schema.optionalKey(
+    Schema.NullOr(Schema.Literals(["board_weight", "laminated", "no_board", "no_size"])),
+  ),
+  /** The item's board as Setup > Board grades names it; null when it says none. */
+  board: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** The item's quantity per pallet; null when it has none. */
   piecesPerPallet: Schema.NullOr(Schema.Int),
   /**
@@ -873,6 +882,14 @@ export const CreateDraftDespatchPayload = Schema.Struct({
 });
 export type CreateDraftDespatchPayload = typeof CreateDraftDespatchPayload.Type;
 
+/** A pallet to pick a draft line from: how many off it, and where it stands ("" when not said). */
+export const DraftPick = Schema.Struct({
+  palletId: RowId,
+  quantity: Schema.Number,
+  locationCode: Schema.String,
+});
+export type DraftPick = typeof DraftPick.Type;
+
 export const DraftDespatchLine = Schema.Struct({
   salesOrderLineId: RowId,
   orderNo: RowId,
@@ -905,6 +922,11 @@ export const DraftDespatchLine = Schema.Struct({
   outstanding: Schema.Number,
   /** Stock on the line's job pallets and free pallets of the part now. */
   inStock: Schema.Number,
+  /**
+   * The pallets confirming it now would take the goods from, in that order, for the picker; none
+   * once the draft is closed, or for goods the supplier ships direct.
+   */
+  picks: Schema.Array(DraftPick),
   /** The order line is no longer open (shipped, closed or cancelled since). */
   closed: Schema.Boolean,
 });

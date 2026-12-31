@@ -7,7 +7,7 @@ import { ArrowLeftIcon } from "lucide-react";
 import { type ReactNode, useId, useMemo, useState } from "react";
 import { condensedTable } from "@/components/data-table/condensed";
 import { ListHead, TableFrame } from "@/components/data-table/frozen";
-import { deliverToLabel } from "@/components/despatch/model";
+import { balanceQuantities, deliverToLabel, inStock } from "@/components/despatch/model";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { OrderLink } from "@/components/links";
@@ -36,7 +36,8 @@ import { despatchAddressesAtom, despatchKey } from "@/rpc/despatch";
 /**
  * Balance list (OrderlineBOX PCKt031): a customer's open order lines due by a date, for one
  * delivery address, with the quantity to despatch against each; the lines ticked print as a
- * PDF list of what goes and what is still owed after it. Print-only: nothing is saved.
+ * PDF list of what goes and what is still owed after it. A line starts at what is in stock for it.
+ * Print-only: nothing is saved.
  */
 const balanceSearch = searchParams({
   customer: string,
@@ -190,7 +191,9 @@ function BalanceLines({
     [customerCode, address, dueBy],
   );
   const result = useAtomValue(atom);
-  const [picked, setPicked] = useState<ReadonlyMap<string, number | undefined>>(new Map());
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  /** The quantities typed over; undefined for a box cleared. */
+  const [typed, setTyped] = useState<ReadonlyMap<string, number | undefined>>(new Map());
   if (AsyncResult.isFailure(result)) {
     return <PrintNotice title="Couldn't load the lines" reasons={["Reload the page to retry."]} />;
   }
@@ -207,7 +210,10 @@ function BalanceLines({
   }
   const selected = lines.filter((l) => picked.has(rowKey(l)));
   const calledOff = lines.some((l) => l.callOffSeq !== null);
-  const toDespatch = (l: DespatchableLine) => picked.get(rowKey(l)) ?? l.outstanding;
+  const starts = balanceQuantities(lines, (l) => picked.has(rowKey(l)));
+  /** What goes against each line: as typed, else what is in stock for it. */
+  const going = new Map(lines.map((l, i) => [rowKey(l), starts[i]!]));
+  const toDespatch = (l: DespatchableLine) => typed.get(rowKey(l)) ?? going.get(rowKey(l)) ?? 0;
   return (
     <>
       <TableFrame className="bg-card rounded-xl border print:hidden">
@@ -219,16 +225,7 @@ function BalanceLines({
                   checked={selected.length === lines.length}
                   disabled={loadingMore}
                   onCheckedChange={(v) =>
-                    setPicked(
-                      v === true
-                        ? new Map(
-                            lines.map((l) => [
-                              rowKey(l),
-                              picked.has(rowKey(l)) ? picked.get(rowKey(l)) : l.outstanding,
-                            ]),
-                          )
-                        : new Map(),
-                    )
+                    setPicked(v === true ? new Set(lines.map(rowKey)) : new Set())
                   }
                   aria-label="Select every line"
                 />
@@ -242,6 +239,7 @@ function BalanceLines({
               <th className="text-left">Customer ref</th>
               <th className="w-1/5 text-left">Description</th>
               <th className="text-right">Required</th>
+              <th className="text-right">In stock</th>
               <th className="w-28 text-right">Ship qty</th>
             </tr>
           </thead>
@@ -256,8 +254,8 @@ function BalanceLines({
                       checked={picked.has(key)}
                       onCheckedChange={(v) =>
                         setPicked((prev) => {
-                          const next = new Map(prev);
-                          if (v === true) next.set(key, l.outstanding);
+                          const next = new Set(prev);
+                          if (v === true) next.add(key);
                           else next.delete(key);
                           return next;
                         })
@@ -297,6 +295,16 @@ function BalanceLines({
                     </OneLine>
                   </td>
                   <td className="text-right tabular">{qty(l.outstanding)}</td>
+                  <td
+                    className={cn(
+                      "text-right tabular",
+                      l.dropShipPoNo === null &&
+                        inStock(l) < l.outstanding &&
+                        "text-warning-ink font-medium",
+                    )}
+                  >
+                    {l.dropShipPoNo !== null && inStock(l) <= 0 ? "Direct" : qty(inStock(l))}
+                  </td>
                   <td className="text-right">
                     <Input
                       type="number"
@@ -306,15 +314,12 @@ function BalanceLines({
                       aria-label={`Ship quantity for line ${ref}`}
                       min={0}
                       step="any"
-                      value={picked.has(key) ? (picked.get(key) ?? "") : l.outstanding}
-                      onChange={(e) =>
-                        setPicked((prev) =>
-                          new Map(prev).set(
-                            key,
-                            e.target.value === "" ? undefined : e.target.valueAsNumber,
-                          ),
-                        )
-                      }
+                      value={typed.has(key) ? (typed.get(key) ?? "") : going.get(key)}
+                      onChange={(e) => {
+                        const next = e.target.value === "" ? undefined : e.target.valueAsNumber;
+                        setTyped((prev) => new Map(prev).set(key, next));
+                        setPicked((prev) => new Set(prev).add(key));
+                      }}
                     />
                   </td>
                 </tr>
