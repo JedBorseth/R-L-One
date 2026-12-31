@@ -443,8 +443,10 @@ drop-offs, PO pickups) are cards too: see "Board stops" below.
 **Tags** (Trello card 78): staff keep the list (`delivery_board_tags`: name, colour, and
 whether it means a blind shipment or a part of the day; `listDeliveryTags`, `saveDeliveryTag`, `deleteDeliveryTag`)
 from **Tags** above the board or a card's tag menu. Rush, Morning and Blind ship to start;
-removing a tag takes it off every card. `setDeliveryCardTags` sets a card's
-(`delivery_board_card_tags`, per line and instalment). Cards labelled Rush before tags kept
+removing a tag takes it off every card. `setDeliveryCardTags` ticks and unticks a
+card's (`delivery_board_card_tags`, per line and instalment). It is sent only what changed, never
+the whole set, and the menu sends its ticks in turn (`useSaveInTurn`), so no tick is lost to
+another made at the same moment, by the same person or someone else. Cards labelled Rush before tags kept
 it as the Rush tag.
 
 **Appointments** (card 78) replace the Appointment label: `setDeliveryCardAppointment` keeps a
