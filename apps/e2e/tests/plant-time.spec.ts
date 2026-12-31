@@ -64,6 +64,8 @@ test("a device in another time zone shows and takes the plant's times", async ({
   await clock.getByRole("button", { name: "Stop" }).click();
   await dialog.getByLabel("Good").fill("40");
   await dialog.getByLabel("Stopped at").fill(plant(stopped).slice(0, 16));
+  // A part of the run, so the step is left open: a run stopped here completes it otherwise.
+  await dialog.getByRole("checkbox", { name: "Operation complete" }).click();
   await dialog.getByRole("button", { name: "Stop and book" }).click();
   await expect(dialog).toBeHidden();
   const [booking] = (await job()).bookings;
