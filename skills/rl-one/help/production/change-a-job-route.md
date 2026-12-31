@@ -77,6 +77,10 @@ refuse such a move, and send you here.
 The step stays on its planned day. Its hours on the job, the planning board and the suggested
 days follow the new figures. Time booked on the step afterwards is costed with its new crew.
 
+If somebody moves the step to another machine while you have it open, RL One stops you, as the
+figures you typed were for the first one: **Start again from** the new machine's figures, or **Use
+what I typed on** it. If they changed a figure you changed too, you choose which to keep.
+
 ## Remove a step
 
 Step menu → **Remove step** → **Remove step**.

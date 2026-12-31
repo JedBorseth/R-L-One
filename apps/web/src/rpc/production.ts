@@ -49,11 +49,14 @@ export const reverseJobReceiptAtom = RlOneClient.mutation("reverseJobReceipt");
 export const worksOrderQuery = (woNo: number) =>
   RlOneClient.query("getWorksOrder", { woNo }, { reactivityKeys: [productionKey] });
 
-/** Planned operations and machine-day loads between two dates (at most 92 days). */
-export const machineScheduleQuery = (from: IsoDate, to: IsoDate) =>
+/**
+ * Planned operations and machine-day loads between two dates (at most 92 days); with `doneFrom`,
+ * the steps finished that were planned from that day on too.
+ */
+export const machineScheduleQuery = (from: IsoDate, to: IsoDate, doneFrom?: IsoDate) =>
   RlOneClient.query(
     "machineSchedule",
-    { from, to },
+    { from, to, ...(doneFrom === undefined ? {} : { doneFrom }) },
     { reactivityKeys: [productionKey, calendarKey, machinesKey] },
   );
 
@@ -173,6 +176,7 @@ export const amendJobReceiptAtom = RlOneClient.mutation("amendJobReceipt");
 export const planWhatIfQuery = (payload: {
   readonly from: IsoDate;
   readonly to: IsoDate;
+  readonly doneFrom?: IsoDate;
   readonly moves: ReadonlyArray<PlanMove>;
 }) => RlOneClient.query("planWhatIf", payload, { reactivityKeys: [productionKey] });
 /** The steps whose day some moves would change, later steps that follow included. */
@@ -184,6 +188,15 @@ export const lookupPlanMovesAtom = RlOneClient.lookup("previewPlanMoves");
 export const replanPreviewQuery = (payload: ReplanWorksOrderInput) =>
   RlOneClient.query("previewReplan", payload, { reactivityKeys: [productionKey] });
 export const applyPlanMovesAtom = RlOneClient.mutation("applyPlanMoves");
+/** Puts a bulk move back: each step on the day, place and machine it had. */
+export const undoPlanMovesAtom = RlOneClient.mutation("undoPlanMoves");
+/** Hours planned against hours booked, by planning line and day. */
+export const planHoursQuery = (from: IsoDate, to: IsoDate) =>
+  RlOneClient.query(
+    "planHours",
+    { from, to },
+    { reactivityKeys: [productionKey, calendarKey, machinesKey] },
+  );
 /** Operations still to do planned before `before` (PCKt020c). */
 export const planArrearsQuery = (before: IsoDate) =>
   RlOneClient.query("planArrears", { before }, { reactivityKeys: [productionKey] });

@@ -1,5 +1,6 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { IsoDate, MaterialIssue, ProductionBooking, WorksOrder } from "@rl-one/domain";
+import { useStore } from "@tanstack/react-form";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { AlertCircleIcon, Loader2Icon } from "lucide-react";
@@ -8,6 +9,7 @@ import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { issuedQty, issueUnit } from "@/components/production/issue-units";
+import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,7 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { formatInteger } from "@/lib/format";
+import { formatDate, formatInteger } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
 import { describePartNo } from "@/lib/units";
 import {
@@ -169,6 +171,13 @@ interface EditJobValues {
   specialRequirements: string;
 }
 
+const jobValues = (job: WorksOrder): EditJobValues => ({
+  quantity: job.quantity,
+  dueOn: job.dueOn,
+  jobNotes: job.jobNotes,
+  specialRequirements: job.specialRequirements,
+});
+
 /** "Edit job": its quantity, due date, notes and special requirements. */
 export function EditJobDialog({
   job,
@@ -192,42 +201,51 @@ function EditJobForm({ job, onDone }: { readonly job: WorksOrder; readonly onDon
   const update = useAtomSet(updateWorksOrderAtom, { mode: "promiseExit" });
   const [serverError, setServerError] = useState<string | null>(null);
   const [schema] = useState(() => Schema.toStandardSchemaV1(editJobSchema(job)));
-  const defaultValues: EditJobValues = {
-    quantity: job.quantity,
-    dueOn: job.dueOn,
-    jobNotes: job.jobNotes,
-    specialRequirements: job.specialRequirements,
-  };
   const form = useAppForm({
-    defaultValues,
+    defaultValues: jobValues(job),
     validators: { onChange: schema },
-    onSubmit: async ({ value }) => {
+    onSubmit: async () => {
       setServerError(null);
-      const quantity = value.quantity ?? job.quantity;
-      const payload = {
-        woNo: job.woNo,
-        ...(quantity !== job.quantity ? { quantity } : {}),
-        ...(value.dueOn !== job.dueOn ? { dueOn: value.dueOn as IsoDate } : {}),
-        ...(value.jobNotes !== job.jobNotes ? { jobNotes: value.jobNotes } : {}),
-        ...(value.specialRequirements !== job.specialRequirements
-          ? { specialRequirements: value.specialRequirements }
-          : {}),
-      };
-      if (Object.keys(payload).length === 1) {
+      const { opened, ...changes } = shared.changes((v: EditJobValues) => ({
+        quantity: v.quantity ?? job.quantity,
+        dueOn: v.dueOn as IsoDate,
+        jobNotes: v.jobNotes,
+        specialRequirements: v.specialRequirements,
+      }));
+      if (Object.keys(changes).length === 0) {
         onDone();
         return;
       }
+      const payload = { woNo: job.woNo, ...changes, opened };
       const exit = await update({ payload, reactivityKeys: [productionKey] });
       if (Exit.isSuccess(exit)) {
         toast.success(`Job ${job.woNo} saved`);
         onDone();
       } else {
         setServerError(describeFailure(exit));
+        shared.refused();
       }
     },
   });
+  const values = useStore(form.store, (state) => state.values);
+  const shared = useSharedEdit({
+    record: job,
+    valuesOf: jobValues,
+    values,
+    onValues: (changed) => {
+      for (const [name, value] of Object.entries(changed)) {
+        form.setFieldValue(name as keyof EditJobValues, value as never);
+      }
+    },
+    fields: {
+      quantity: { name: "Quantity", show: (n) => (n === undefined ? "" : formatInteger(n)) },
+      dueOn: { name: "Due", show: formatDate },
+      jobNotes: { name: "Job notes", show: (text) => text },
+      specialRequirements: { name: "Special requirements", show: (text) => text },
+    },
+  });
 
-  useDirtyDialog(useFormDirty(form));
+  useDirtyDialog(shared.dirty);
   return (
     <form
       onSubmit={(e) => {
@@ -265,6 +283,7 @@ function EditJobForm({ job, onDone }: { readonly job: WorksOrder; readonly onDon
           {(f) => <f.TextareaField label="Job notes" rows={3} />}
         </form.AppField>
       </div>
+      {shared.notice}
       <ServerError message={serverError} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>

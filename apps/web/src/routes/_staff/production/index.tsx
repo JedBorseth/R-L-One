@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Page, PageHeader } from "@/components/app/page";
 import { type JobListView, JobsSkeleton, JobsView } from "@/components/production/jobs-view";
 import { NewStockJobDialog } from "@/components/production/new-stock-job-dialog";
+import { ShippedJobsNotice } from "@/components/production/shipped-jobs";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { boolean, code, followSearch, literal, searchParams, string } from "@/lib/search-params";
@@ -85,6 +86,7 @@ function ProductionPage() {
         }
       />
       <ClientOnly fallback={<JobsSkeleton />}>
+        <ShippedJobsNotice />
         <JobsView
           state={state}
           onChange={(next) => {

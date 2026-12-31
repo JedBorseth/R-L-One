@@ -26,6 +26,19 @@ full), **Close out** or **Reopen job**. Needs `production.edit`
    stock** (free for any order of this part).
 4. Press **Complete job**. Every step is ticked complete.
 
+## Complete the jobs already shipped
+
+When orders shipped in full while their jobs are still open, a note on Planning and on Production
+says how many. They are off the plan already; completing them takes them off Production and the
+tablets.
+
+1. Press the button in the note. **Complete shipped jobs** lists them, ticked.
+2. Untick any that still have something to book.
+3. **Stock left on their pallets**: **Put to stock** or **Write off to waste**.
+4. Say why, for a job with nothing booked or no board issued ("The order shipped in full" is
+   filled in).
+5. Press **Complete 6 jobs**. One that can't be completed is named, and the others still are.
+
 ## Close out a complete job
 
 When the page says "The order has everything it needs, with … still on the job's pallets",
@@ -45,8 +58,8 @@ an order line already closed, stay as they are.
 - Completing does not close the order line or touch its stock. The line closes once nothing is
   left to ship. Stock a line is still owed (call-offs) is not leftover.
 - Completing or closing out puts board still held for the job back to free stock.
-- If the order shipped in full but the job is open, the page says so: complete it so it leaves
-  Production and Planning.
+- If the order shipped in full but the job is open, the page says so. It is off the plan already:
+  complete it so it leaves Production and the tablets.
 - A stock job keeps its stock.
 
 ## Coming from the old system

@@ -287,7 +287,7 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, EstimatingHandlers, SpecHandl
             { operationId: second!.id, plannedOn: null },
           ],
         });
-        expect(applied).toBe(2);
+        expect(applied.moved).toBe(2);
         const saved = yield* client.getWorksOrder({ woNo: job.woNo });
         expect(saved.operations[0]!.plannedOn! >= target).toBe(true);
         expect(saved.operations[1]!.plannedOn).toBeNull();
@@ -314,7 +314,7 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, EstimatingHandlers, SpecHandl
         expect(early._tag).toBe("ValidationFailed");
 
         const day = daysFrom(today, 3);
-        const moved = yield* client.rescheduleArrears({
+        const { moved, undo } = yield* client.rescheduleArrears({
           before: today,
           to: day,
           operationIds: [first!.id, second!.id],
@@ -323,6 +323,14 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, EstimatingHandlers, SpecHandl
         for (const o of moved) expect(o.plannedOn >= day).toBe(true);
         const after = yield* client.planArrears({ before: today });
         expect(after.some((o) => o.woNo === job.woNo)).toBe(false);
+
+        // Undo: both are behind again, on the days they were.
+        yield* client.undoPlanMoves({ steps: [undo[0]!, ...undo.slice(1)] });
+        const back = yield* client.planArrears({ before: today });
+        expect(back.filter((o) => o.woNo === job.woNo).map((o) => o.plannedOn)).toEqual([
+          daysFrom(today, -6),
+          daysFrom(today, -5),
+        ]);
       }),
     );
 

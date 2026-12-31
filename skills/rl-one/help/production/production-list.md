@@ -56,7 +56,8 @@ Press a row to open the job.
 - A job stays on the list until it is complete or cancelled. A job whose order has shipped in
   full but is still open, because the order shipped from boxes already in stock for example, says
   **Order shipped** after its status, here and on its item's **Jobs**, and its job sheet is not
-  marked to print. There is nothing to make: complete it so it leaves Production and Planning.
+  marked to print. There is nothing to make and it is off the plan already: complete it so it leaves Production. A note
+  above the list completes [several at once](complete-a-job.md#complete-the-jobs-already-shipped).
 
 - **Current machine** is where the job is now: the machine of its first step not done. A job not
   started yet shows its first machine; a supplier's step shows **Outwork**; a job with every step

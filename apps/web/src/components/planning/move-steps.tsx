@@ -4,7 +4,6 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon, ListChecksIcon, LockIcon } from "lucide-react";
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
 import { condensedTable } from "@/components/data-table/condensed";
 import { JobLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
@@ -39,7 +38,7 @@ import {
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { addDays, date, formatInteger } from "@/lib/format";
+import { addDays, date, formatDate, formatInteger } from "@/lib/format";
 import { queryIf } from "@/rpc/allowed";
 import {
   applyPlanMovesAtom,
@@ -51,11 +50,14 @@ import {
   type BulkDay,
   bulkMoves,
   checkDrop,
+  mondayOf,
   type PlanItem,
   planningLines,
   stepsOnLine,
 } from "./model";
-import { afterDue, ShiftList } from "./plan-shifts";
+import { afterDue, ShiftList, useBulkPlanSaved } from "./plan-shifts";
+import { useSeenSteps } from "./seen-steps";
+import { SeenTag } from "./seen-tag";
 
 /** The most days one schedule covers, from the first day asked for. */
 const DAYS_AHEAD = 91;
@@ -64,22 +66,32 @@ const STAY = "stay";
 
 const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
 
+/** Where Move steps starts: a machine's day picked on the board, or nothing picked yet. */
+export interface MoveStart {
+  readonly line: string;
+  readonly day: string;
+}
+
 /**
- * Move many steps at once, as when a machine breaks down: every step on a planning line from a
- * day on, less the ones unticked, to another line, another day, or both. Saved in one go
- * (`applyPlanMoves`), so either all of them move or none do.
+ * Move many steps at once, as when a machine is down for a day: the steps on a planning line on
+ * the days picked, less the ones unticked, to another line, another day, or both. Saved in one
+ * go (`applyPlanMoves`), so either all of them move or none do, and put back in one with Undo.
  */
 export function MoveStepsButton({
   today,
   machines,
   disabled,
+  start,
+  onStart,
 }: {
   readonly today: string;
   readonly machines: ReadonlyArray<Machine>;
   /** While a what-if is open: its moves come first. */
   readonly disabled: boolean;
+  /** Open, on this machine and day; null when shut. */
+  readonly start: MoveStart | null;
+  readonly onStart: (start: MoveStart | null) => void;
 }) {
-  const [open, setOpen] = useState(false);
   if (!useAccess().canCall("applyPlanMoves")) return null;
   return (
     <>
@@ -89,15 +101,20 @@ export function MoveStepsButton({
         className="h-8"
         disabled={disabled}
         title={disabled ? "Save or discard the what-if first" : undefined}
-        onClick={() => setOpen(true)}
+        onClick={() => onStart({ line: "", day: today })}
       >
         <ListChecksIcon />
         Move steps
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={start !== null} onOpenChange={(open) => !open && onStart(null)}>
         <DialogContent className="sm:max-w-4xl">
-          {open && (
-            <MoveStepsForm today={today} machines={machines} onDone={() => setOpen(false)} />
+          {start && (
+            <MoveStepsForm
+              start={start}
+              today={today}
+              machines={machines}
+              onDone={() => onStart(null)}
+            />
           )}
         </DialogContent>
       </Dialog>
@@ -105,11 +122,20 @@ export function MoveStepsButton({
   );
 }
 
+/** Which of a machine's days: the one from, its week, or as far ahead as the plan is read. */
+const spanEnds = (from: string) => ({
+  "That day only": from,
+  "To the end of its week": addDays(mondayOf(from), 6),
+  "Everything from then on": addDays(from, DAYS_AHEAD),
+});
+
 function MoveStepsForm({
+  start,
   today,
   machines,
   onDone,
 }: {
+  readonly start: MoveStart;
   readonly today: string;
   readonly machines: ReadonlyArray<Machine>;
   readonly onDone: () => void;
@@ -118,14 +144,13 @@ function MoveStepsForm({
   const { canCall } = useAccess();
   const lines = useMemo(() => planningLines(machines), [machines]);
   const byCode = useMemo(() => new Map(machines.map((m) => [m.code, m])), [machines]);
-  const [from, setFrom] = useState(today);
-  const [line, setLine] = useState("");
+  const [from, setFrom] = useState(start.day);
+  const [until, setUntil] = useState(start.day);
+  const [line, setLine] = useState(start.line);
   const [to, setTo] = useState(STAY);
   const [dayKind, setDayKind] = useState<BulkDay["kind"]>("keep");
-  const [day, setDay] = useState(today);
+  const [day, setDay] = useState(start.day < today ? today : start.day);
   const [later, setLater] = useState("1");
-  /** Ticks changed by hand; a step nobody touched is ticked unless its date is locked. */
-  const [touched, setTouched] = useState<ReadonlyMap<number, boolean>>(new Map());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -134,18 +159,26 @@ function MoveStepsForm({
   );
   const schedule = AsyncResult.isSuccess(result) ? result.value : undefined;
   const items = useMemo(
-    () => (schedule && line !== "" ? stepsOnLine(schedule, line, from, machines) : []),
-    [schedule, line, from, machines],
+    () => (schedule && line !== "" ? stepsOnLine(schedule, line, from, until, machines) : []),
+    [schedule, line, from, until, machines],
+  );
+  // Read over every machine and day fetched, so picking another machine or more days never
+  // passes off a step that came in meanwhile as one that was there.
+  const seen = useSeenSteps(
+    { from, to: addDays(from, DAYS_AHEAD) },
+    schedule?.operations.filter((o) => o.completedAt === null),
   );
   const target = to === STAY ? null : (lines.find((l) => l.code === to) ?? null);
   const checkOf = (item: PlanItem) =>
     target === null
       ? ({ ok: true, machineCode: item.machineCode } as const)
       : checkDrop(item, target, byCode);
-  const ticked = (item: PlanItem) =>
-    checkOf(item).ok && (touched.get(item.operationId) ?? !item.dateLocked);
+  // A step nobody touched is ticked unless its date is locked, or it came in since.
+  const ticked = (item: PlanItem) => checkOf(item).ok && seen.ticked(item, !item.dateLocked);
   const picked = items.filter(ticked);
   const pickable = items.filter((i) => checkOf(i).ok);
+  const arrived = items.filter((i) => seen.seenAs(i) !== "seen").length;
+  const ends = spanEnds(from);
 
   const workingDays = Number(later);
   const bulkDay: BulkDay | null =
@@ -175,8 +208,7 @@ function MoveStepsForm({
   const followed = moves.length > 0 ? shifts.filter((s) => !moved.has(s.operationId)) : [];
   const pastDue = moves.length > 0 ? shifts.filter(afterDue) : [];
 
-  const tick = (changed: ReadonlyArray<PlanItem>, on: boolean) =>
-    setTouched((prev) => new Map([...prev, ...changed.map((i) => [i.operationId, on] as const)]));
+  const saved = useBulkPlanSaved();
 
   const submit = async () => {
     const [first, ...rest] = moves;
@@ -192,8 +224,9 @@ function MoveStepsForm({
       setError(describeExit(exit));
       return;
     }
-    toast.success(
+    saved(
       `Moved ${formatInteger(moves.length)} step${moves.length === 1 ? "" : "s"}${target ? ` to ${target.code}` : ""}`,
+      exit.value.undo,
     );
     onDone();
   };
@@ -214,9 +247,9 @@ function MoveStepsForm({
       <DialogHeader>
         <DialogTitle>Move steps</DialogTitle>
         <DialogDescription>
-          Every step on one machine from a day on: for a breakdown, or to make room. Untick the ones
-          that stay. They keep their order and go after what is already planned on the new day; each
-          job's later steps follow if they have to.
+          One machine's steps on the days you pick: for a breakdown, or to make room. Untick the
+          ones that stay. They keep their order and go after what is already planned on the new day;
+          each job's later steps follow if they have to.
         </DialogDescription>
       </DialogHeader>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -235,15 +268,55 @@ function MoveStepsForm({
             </SelectContent>
           </Select>
         </Field>
-        <Field>
-          <FieldLabel htmlFor="move-from">Planned from</FieldLabel>
-          <Input
-            id="move-from"
-            type="date"
-            value={from}
-            onChange={(e) => setFrom(isDay(e.target.value) ? e.target.value : today)}
-          />
-        </Field>
+        <div className="grid gap-1.5">
+          <div className="flex gap-2">
+            <Field>
+              <FieldLabel htmlFor="move-from">Planned from</FieldLabel>
+              <Input
+                id="move-from"
+                type="date"
+                value={from}
+                onChange={(e) => {
+                  const next = isDay(e.target.value) ? e.target.value : today;
+                  setFrom(next);
+                  // One day stays one day; a longer stretch keeps its end while it can.
+                  setUntil((to) =>
+                    to === from || to < next || to > addDays(next, DAYS_AHEAD) ? next : to,
+                  );
+                }}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="move-until">to</FieldLabel>
+              <Input
+                id="move-until"
+                type="date"
+                min={from}
+                max={addDays(from, DAYS_AHEAD)}
+                value={until}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setUntil(isDay(next) && next >= from ? next : from);
+                }}
+              />
+            </Field>
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {Object.entries(ends).map(([name, end]) => (
+              <Button
+                key={name}
+                type="button"
+                size="sm"
+                variant={until === end ? "secondary" : "ghost"}
+                aria-pressed={until === end}
+                className="h-6 px-2 text-xs"
+                onClick={() => setUntil(end)}
+              >
+                {name}
+              </Button>
+            ))}
+          </div>
+        </div>
         <Field>
           <FieldLabel htmlFor="move-to">Move to machine</FieldLabel>
           <Select value={to} onValueChange={setTo}>
@@ -309,7 +382,8 @@ function MoveStepsForm({
             <Skeleton role="status" aria-busy="true" aria-label="Loading" className="h-40 w-full" />
           ) : items.length === 0 ? (
             <p className="text-muted-foreground py-6 text-center text-sm">
-              Nothing is planned on {line} from {date(from)}.
+              Nothing is planned on {line}{" "}
+              {from === until ? `on ${date(from)}` : `from ${date(from)} to ${date(until)}`}.
             </p>
           ) : (
             <Table aria-label="Steps to move" className={condensedTable}>
@@ -326,7 +400,7 @@ function MoveStepsForm({
                             ? true
                             : "indeterminate"
                       }
-                      onCheckedChange={(v) => tick(pickable, v === true)}
+                      onCheckedChange={(v) => seen.tick(pickable, v === true)}
                     />
                   </TableHead>
                   <TableHead>Planned</TableHead>
@@ -347,7 +421,7 @@ function MoveStepsForm({
                         aria-label={`Tick job ${item.woNo} step ${item.seq}`}
                         disabled={!checkOf(item).ok}
                         checked={ticked(item)}
-                        onCheckedChange={(v) => tick([item], v === true)}
+                        onCheckedChange={(v) => seen.tick([item], v === true)}
                       />
                     </TableCell>
                     <TableCell>
@@ -362,7 +436,10 @@ function MoveStepsForm({
                       </span>
                     </TableCell>
                     <TableCell>
-                      <JobLink woNo={item.woNo} />
+                      <span className="inline-flex items-center gap-1.5">
+                        <JobLink woNo={item.woNo} />
+                        <SeenTag as={seen.seenAs(item)} />
+                      </span>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{item.seq}</TableCell>
                     <TableCell>{item.machineCode}</TableCell>
@@ -380,6 +457,13 @@ function MoveStepsForm({
             </Table>
           )}
         </div>
+      )}
+      {arrived > 0 && (
+        <p role="status" className="text-info-ink text-sm">
+          {arrived === 1 ? "A step has" : `${formatInteger(arrived)} steps have`} been planned here
+          since you opened this. Tick {arrived === 1 ? "it" : "the ones"} to move{" "}
+          {arrived === 1 ? "it" : ""} too.
+        </p>
       )}
       {(followed.length > 0 || pastDue.length > 0) && (
         <div
@@ -407,7 +491,7 @@ function MoveStepsForm({
       )}
       {tooMany && (
         <p role="alert" className="text-critical-ink text-sm">
-          At most {MAX_PLAN_MOVES} steps move at once. Untick some, or start from a later day.
+          At most {MAX_PLAN_MOVES} steps move at once. Untick some, or pick fewer days.
         </p>
       )}
       {error && (
@@ -425,6 +509,8 @@ function MoveStepsForm({
         </Button>
         <Button disabled={busy || moves.length === 0 || tooMany} onClick={() => void submit()}>
           Move {formatInteger(moves.length)} step{moves.length === 1 ? "" : "s"}
+          {target && ` to ${target.code}`}
+          {bulkDay?.kind === "on" && ` on ${formatDate(bulkDay.day)}`}
         </Button>
       </DialogFooter>
     </div>

@@ -4,7 +4,6 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon, HistoryIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { condensedTable } from "@/components/data-table/condensed";
 import { JobLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
@@ -34,6 +33,12 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, formatInteger } from "@/lib/format";
 import { planArrearsQuery, productionKey, rescheduleArrearsAtom } from "@/rpc/production";
+import { useBulkPlanSaved } from "./plan-shifts";
+import { useSeenSteps } from "./seen-steps";
+import { SeenTag } from "./seen-tag";
+
+/** Every day there is, for a list that is not of some days: what it opened with is what was seen. */
+const ANY_DAY = { from: "0000-01-01", to: "9999-12-31" };
 
 /**
  * Overdue steps (OrderlineBOX's Reschedule Works Order Arrears, PCKt020c): operations still to do
@@ -80,17 +85,16 @@ function ArrearsForm({
 }) {
   const reschedule = useAtomSet(rescheduleArrearsAtom, { mode: "promiseExit" });
   const { canCall } = useAccess();
-  const [picked, setPicked] = useState<ReadonlySet<number>>(
-    () => new Set(rows.map((r) => r.operationId)),
-  );
+  const seen = useSeenSteps(ANY_DAY, rows);
+  const picked = rows.filter((r) => seen.ticked(r));
+  const saved = useBulkPlanSaved();
   const [day, setDay] = useState(today);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const all = picked.size === rows.length;
 
   const submit = async () => {
-    const ids = rows.map((r) => r.operationId).filter((id) => picked.has(id));
-    const [first, ...rest] = ids;
+    // Always the ones ticked by name: a step that falls behind meanwhile is not one of them.
+    const [first, ...rest] = picked.map((r) => r.operationId);
     if (first === undefined) return;
     if (day < today) {
       setError("Move them to today or later.");
@@ -102,7 +106,7 @@ function ArrearsForm({
       payload: {
         before: today as IsoDate,
         to: day as IsoDate,
-        ...(all ? {} : { operationIds: [first, ...rest] }),
+        operationIds: [first, ...rest],
       },
       reactivityKeys: [productionKey],
     });
@@ -111,8 +115,11 @@ function ArrearsForm({
       setError(describeExit(exit));
       return;
     }
-    const n = exit.value.length;
-    toast.success(`Moved ${formatInteger(n)} operation${n === 1 ? "" : "s"} to ${date(day)}`);
+    const n = exit.value.moved.length;
+    saved(
+      `Moved ${formatInteger(n)} operation${n === 1 ? "" : "s"} to ${date(day)}`,
+      exit.value.undo,
+    );
     onDone();
   };
 
@@ -132,10 +139,10 @@ function ArrearsForm({
               <TableHead>
                 <Checkbox
                   aria-label="Tick every operation"
-                  checked={all}
-                  onCheckedChange={(v) =>
-                    setPicked(v === true ? new Set(rows.map((r) => r.operationId)) : new Set())
+                  checked={
+                    picked.length === 0 ? false : picked.length === rows.length || "indeterminate"
                   }
+                  onCheckedChange={(v) => seen.tick(rows, v === true)}
                 />
               </TableHead>
               <TableHead>Planned</TableHead>
@@ -154,18 +161,16 @@ function ArrearsForm({
                 <TableCell>
                   <Checkbox
                     aria-label={`Tick job ${r.woNo} step ${r.seq}`}
-                    checked={picked.has(r.operationId)}
-                    onCheckedChange={(v) => {
-                      const next = new Set(picked);
-                      if (v === true) next.add(r.operationId);
-                      else next.delete(r.operationId);
-                      setPicked(next);
-                    }}
+                    checked={seen.ticked(r)}
+                    onCheckedChange={(v) => seen.tick([r], v === true)}
                   />
                 </TableCell>
                 <TableCell className="text-critical-ink">{date(r.plannedOn)}</TableCell>
                 <TableCell>
-                  <JobLink woNo={r.woNo} />
+                  <span className="inline-flex items-center gap-1.5">
+                    <JobLink woNo={r.woNo} />
+                    <SeenTag as={seen.seenAs(r)} />
+                  </span>
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{r.seq}</TableCell>
                 <TableCell>{r.machineCode}</TableCell>
@@ -210,10 +215,10 @@ function ArrearsForm({
           Cancel
         </Button>
         <Button
-          disabled={busy || picked.size === 0 || !canCall("rescheduleArrears")}
+          disabled={busy || picked.length === 0 || !canCall("rescheduleArrears")}
           onClick={() => void submit()}
         >
-          Move {picked.size} to {date(day)}
+          Move {picked.length} to {date(day)}
         </Button>
       </DialogFooter>
     </div>

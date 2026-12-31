@@ -24,6 +24,10 @@ On the job → **More** → **Edit job**, **Re-plan dates** or **Cancel job**. N
 
 Special requirements show in a yellow box on the job and on the tablet.
 
+If somebody else changes the job while you have it open, what they changed comes into the form.
+Where you both changed the same thing, such as the notes, RL One shows theirs beside yours: **Keep
+what I typed** or **Use theirs**.
+
 ## Re-plan dates
 
 1. Press **Re-plan dates**.

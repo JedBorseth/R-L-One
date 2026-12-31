@@ -274,6 +274,16 @@ off. One call sends one, however many jobs it changed. The services note the job
 (`noteJobChange`, `apps/server/src/production/jobChanges.ts`), and `changedJobNotices`
 (`apps/server/src/watching/newJobs.ts`) sends the notice at the end of the call.
 
+### Goods due after the job runs
+
+Purchasing moving the day a PO line is expected sends the same notice when it leaves a job planned
+to run before its goods are in: "Its board (PO 123) is now due 01/14/27, after it is planned on
+Guillotine on 01/12/27", or the same for work due back from a supplier after the next step starts.
+Only what the change made late, or later, is said; a job with the sheets it needs in stock is not
+waiting (`tellingLateArrivals`, `apps/server/src/production/lateArrivals.ts`). The rule is
+`arrivesAfterRun` in `packages/domain`: goods due on the day of the run are in time. The planning
+card is red and the job is in **At risk** for as long as it stays so.
+
 ## Quote approvals
 
 Approving a quote ([quoting.md](quoting.md), "Approval") passes between people who don't watch it,

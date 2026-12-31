@@ -274,7 +274,8 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
       "after the steps already in order there. Each job's later steps are pushed after it " +
       "unless locked; a late step itself moves even if its date is locked. Run planArrears " +
       "first and pass operationIds for the ones agreed: left out, it moves every one of them. " +
-      "It does not check capacity." +
+      "It does not check capacity. Answers moved, the steps as they are now, and undo, what they " +
+      "were." +
       CONFIRM,
     defaults: ({ today }) => ({ before: today }),
     destructive: true,

@@ -34,10 +34,12 @@ Admin).
    the card's menu → **Unschedule**.
 6. To change a step's day without dragging, card menu → **Change day…**. When you move a step to
    an earlier day, tick **Bring the job's later steps forward to follow it** to have them follow
-   straight on; left unticked they stay where they are.
+   straight on; left unticked they stay where they are. RL One remembers which you chose.
 7. To move many steps at once, such as off a machine that is down, press
    [**Move steps**](move-steps.md).
-8. To stop a planned day moving, card menu → **Lock date**.
+8. To put a rush job at the top of its machine's day, card menu → **Run first**. The tablet shows the
+   same order.
+9. To stop a planned day moving, card menu → **Lock date**.
 
 ## Suggested days
 

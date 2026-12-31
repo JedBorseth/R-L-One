@@ -1497,7 +1497,7 @@ const worksOrderFilters = {
   toBookToStock: Schema.optionalKey(Schema.Boolean),
   /**
    * `true`: open jobs whose order line has all shipped, so nothing is left to make. They are off
-   * the plan and the tablets' lists; completing them is all that is left. Not a job that makes
+   * the plan and last on the tablets; completing them is all that is left. Not a job that makes
    * goods again for a return or a complaint.
    */
   shippedInFull: Schema.optionalKey(Schema.Boolean),

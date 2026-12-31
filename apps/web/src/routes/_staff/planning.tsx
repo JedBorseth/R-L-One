@@ -16,6 +16,7 @@ import {
   CalendarDaysIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  ClockIcon,
   DownloadIcon,
   FlaskConicalIcon,
   KanbanIcon,
@@ -42,8 +43,9 @@ import {
   noSpeedWork,
   readyToRun,
 } from "@/components/planning/model";
-import { MoveStepsButton } from "@/components/planning/move-steps";
+import { type MoveStart, MoveStepsButton } from "@/components/planning/move-steps";
 import { OnOrderCount, OnOrderView } from "@/components/planning/on-order";
+import { useBulkPlanSaved } from "@/components/planning/plan-shifts";
 import {
   type HiddenWork,
   type PlanningLayout,
@@ -53,6 +55,7 @@ import { AtRiskPanel } from "@/components/production/at-risk";
 import { BoardStatusProvider, useBoardStatuses } from "@/components/production/board-status";
 import { NoSpeedNotice } from "@/components/production/no-speed";
 import { RunningTimers } from "@/components/production/running-timers";
+import { ShippedJobsNotice } from "@/components/production/shipped-jobs";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -92,8 +95,8 @@ const planningSearch = searchParams({
   hideWaiting: boolean,
   /** Only jobs ready to run: not held, board in stock, die, plates and ink in. */
   ready: boolean,
-  /** `calendar`: machines by days, a week at a time; omitted = the lanes (a column per machine). */
-  layout: literal(["calendar"]),
+  /** `calendar`: machines by days, a week at a time; `hours`: that week planned against booked; omitted = the lanes (a column per machine). */
+  layout: literal(["calendar", "hours"]),
   /** A job to pick out on the board and in the drawer (Open in Planning on the job page). */
   job: number,
   /** With `day`: the machine and day of the step opened from the job page, scrolled to. */
@@ -226,7 +229,9 @@ function PlanningView() {
     lanes || weekOf <= today ? addDays(lanes ? today : weekOf, -LOOKBACK_DAYS) : weekOf
   ) as IsoDate;
   const to = (lanes ? addDays(today, LANES_AHEAD_DAYS) : addDays(weekOf, 7 * weeks - 1)) as IsoDate;
-  const scheduleResult = useAtomValue(machineScheduleQuery(from, to));
+  // What is finished stays on the week it was planned in; on the lanes, today's does.
+  const doneFrom = (lanes ? today : weekOf) as IsoDate;
+  const scheduleResult = useAtomValue(machineScheduleQuery(from, to, doneFrom));
   const machinesResult = useAtomValue(machinesAtom);
   const unplannedResult = useAtomValue(unplannedOperationsAtom);
   const crewResult = useAtomValue(weekCrewQuery(weekOf as IsoDate));
@@ -263,11 +268,14 @@ function PlanningView() {
   // would make, worked out by the server without saving, until they are saved or thrown away.
   const [whatIf, setWhatIf] = useState<ReadonlyArray<PlanMove> | null>(null);
   const [saving, setSaving] = useState(false);
+  const bulkSaved = useBulkPlanSaved();
+  /** Move steps, open on a machine and day. */
+  const [moveStart, setMoveStart] = useState<MoveStart | null>(null);
   /** Refused because somebody else moved a job meanwhile: the reason, and the next Save insists. */
   const [movedMeanwhile, setMovedMeanwhile] = useState<string | null>(null);
   const [askDiscard, setAskDiscard] = useState(false);
   const whatIfResult = useAtomValue(
-    whatIf === null ? noWhatIf : planWhatIfQuery({ from, to, moves: whatIf }),
+    whatIf === null ? noWhatIf : planWhatIfQuery({ from, to, doneFrom, moves: whatIf }),
   );
   // The last plan worked out stays on the board while the next is fetched.
   const lastWhatIf = useRef<PlanWhatIf | null>(null);
@@ -304,7 +312,8 @@ function PlanningView() {
     });
     setSaving(false);
     if (Exit.isSuccess(exit)) {
-      toast.success(`Saved ${exit.value} move${exit.value === 1 ? "" : "s"} to the plan`);
+      const { moved, undo } = exit.value;
+      bulkSaved(`Saved ${moved} move${moved === 1 ? "" : "s"} to the plan`, undo);
       setMovedMeanwhile(null);
       setWhatIf(null);
     } else if (movedMeanwhile === null && isInvalidState(exit)) {
@@ -363,7 +372,10 @@ function PlanningView() {
         onValueChange={(next) =>
           next &&
           void navigate({
-            search: (prev) => ({ ...prev, layout: next === "calendar" ? "calendar" : undefined }),
+            search: (prev) => ({
+              ...prev,
+              layout: next === "calendar" || next === "hours" ? next : undefined,
+            }),
             replace: true,
           })
         }
@@ -375,6 +387,10 @@ function PlanningView() {
         <ToggleGroupItem value="calendar" className="h-8 px-2.5 text-xs">
           <CalendarDaysIcon />
           Calendar
+        </ToggleGroupItem>
+        <ToggleGroupItem value="hours" className="h-8 px-2.5 text-xs">
+          <ClockIcon />
+          Hours
         </ToggleGroupItem>
       </ToggleGroup>
       <label
@@ -450,7 +466,13 @@ function PlanningView() {
         }
       />
       {AsyncResult.isSuccess(machinesResult) && (
-        <MoveStepsButton today={today} machines={machinesResult.value} disabled={whatIf !== null} />
+        <MoveStepsButton
+          today={today}
+          machines={machinesResult.value}
+          disabled={whatIf !== null}
+          start={moveStart}
+          onStart={setMoveStart}
+        />
       )}
       <Button
         variant={whatIf === null ? "outline" : "secondary"}
@@ -573,6 +595,7 @@ function PlanningView() {
         onConfirm={discardWhatIf}
       />
       <NoSpeedNotice work={noSpeed} />
+      <ShippedJobsNotice />
       {focus !== null && (
         <div
           role="status"
@@ -682,6 +705,11 @@ function PlanningView() {
               : "not ready to run"
         }
         focus={focus}
+        onMoveDay={
+          whatIf === null && canCall("applyPlanMoves")
+            ? (line, day) => setMoveStart({ line, day })
+            : null
+        }
         notice={
           readyOnly
             ? (hidden) => (

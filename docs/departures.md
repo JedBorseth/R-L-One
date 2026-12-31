@@ -1388,6 +1388,29 @@ are, and every order line later than promised (`jobsAtRisk`, the operations brie
 Both late lists include the order lines no job is making: bought in, from stock, or made and not
 shipped. One will be late when its PO is expected after the line is due.
 
+A bulk move (Move steps, Overdue steps, What if) can be undone (`undoPlanMoves`), as long as nobody
+has touched its steps since. The old system has no undo.
+
+**Goods due after the run.** A step planned before its board is due in, or before work is back from
+a supplier, is red on the board and listed in At risk, and Production is told when a PO's new date
+causes it ([notifications.md](notifications.md)). Nothing is moved: the planner decides whether to
+wait, chase the supplier or run from other stock.
+
+**Finished steps and hours.** A step done this week stays on the board, marked done, after the ones
+still to do. **Hours** sets the crew-hours planned for each machine and day beside those booked.
+Planned is the plan as it stands now, not as it stood that morning: a step moved to Thursday counts
+on Thursday. The old system shows neither.
+
+### A job whose order has shipped is off the plan
+
+An order can ship in full from stock while its job is still open. The old system keeps such a job on
+the plan until somebody completes it. RL One takes it off the planning board, its totals and its
+overdue steps by itself, as there is nothing left to make, and lists the jobs on Planning and
+Production so several can be completed at once. It does not complete them: the count, the board held
+and any leftovers are somebody's to confirm. The tablets still list it, last and marked as shipped,
+because an operator may have to finish or close it. A job that makes goods again for a return or a
+complaint stays on the plan, as does one with a timer running (`shippedOut.ts`).
+
 ## A job can be put on hold
 
 **The old system** has no hold on a job.

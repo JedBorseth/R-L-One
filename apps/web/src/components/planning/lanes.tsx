@@ -29,6 +29,7 @@ import {
   hiddenTitle,
   hours,
   LoadBar,
+  MoveDayButton,
   useBoard,
   useDraggedItem,
   weekdayOf,
@@ -47,7 +48,7 @@ import {
   type PlanItem,
   sheetText,
 } from "./model";
-import { CardDetails, NoSpeedLine } from "./op-card";
+import { CardDetails, DoneCard, NoSpeedLine } from "./op-card";
 import { grabCard } from "./sensors";
 
 /**
@@ -160,11 +161,11 @@ function LaneView({ lane }: { readonly lane: Lane }) {
           week={board.crew}
           operators={board.operators}
           busy={board.crewBusy}
-          onChange={onCrewChange && ((codes) => onCrewChange(lane.code, codes))}
+          onChange={onCrewChange && ((codes, was) => onCrewChange(lane.code, codes, was))}
         />
       </header>
       <div className="flex min-h-16 flex-1 flex-col gap-2 px-2 pb-2">
-        {shown.length === 0 && hidden.length === 0 && (
+        {shown.length === 0 && hidden.length === 0 && lane.done.length === 0 && (
           <span className="text-muted-foreground rounded-lg border border-dashed px-3 py-4 text-center text-xs">
             Nothing planned. Drop a job here.
           </span>
@@ -174,7 +175,14 @@ function LaneView({ lane }: { readonly lane: Lane }) {
           const newDay = i === 0 || shown[i - 1]?.plannedOn !== item.plannedOn;
           return (
             <Fragment key={item.operationId}>
-              {newDay && <DayDivider day={day} today={board.today} load={lane.days.get(day)} />}
+              {newDay && (
+                <DayDivider
+                  line={lane.code}
+                  day={day}
+                  today={board.today}
+                  load={lane.days.get(day)}
+                />
+              )}
               <LaneCard item={item} lane={lane} />
             </Fragment>
           );
@@ -188,6 +196,14 @@ function LaneView({ lane }: { readonly lane: Lane }) {
             {hidden.length} hidden · {hours(hidden.reduce((sum, i) => sum + i.estimatedHours, 0))}h
           </span>
         )}
+        {lane.done.length > 0 && (
+          <div className="flex flex-col gap-1 pt-1" data-lane-done={lane.done.length}>
+            <span className="text-muted-foreground px-1 text-[11px] font-semibold">Done</span>
+            {lane.done.map((item) => (
+              <DoneCard key={item.operationId} item={item} />
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );
@@ -195,14 +211,17 @@ function LaneView({ lane }: { readonly lane: Lane }) {
 
 /** Where a new day starts in a lane: the day and its load on the line. */
 function DayDivider({
+  line,
   day,
   today,
   load,
 }: {
+  readonly line: string;
   readonly day: string;
   readonly today: string;
   readonly load: LaneDay | undefined;
 }) {
+  const { onMoveDay } = useBoard();
   const past = day < today;
   const capacity = load?.capacityHours;
   const ratio = capacity !== undefined && capacity > 0 ? (load?.plannedHours ?? 0) / capacity : 0;
@@ -218,6 +237,11 @@ function DayDivider({
           {weekdayOf(day)} {formatDate(day)}
           {day === today ? " · Today" : past ? " · Behind" : ""}
         </span>
+        {onMoveDay && (
+          <span className="ml-auto self-center">
+            <MoveDayButton line={line} day={day} onMoveDay={onMoveDay} />
+          </span>
+        )}
         {capacity !== undefined && (
           <span
             className={cn(
@@ -378,10 +402,9 @@ export function LaneCardBody({
               "inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium",
               lateDay ? "bg-critical-soft text-critical-ink" : "bg-muted text-foreground/80",
             )}
-            title={`Planned ${formatDate(item.plannedOn)}, due ${formatDate(item.jobDueOn)}`}
           >
             <CalendarIcon className="size-3" />
-            {formatDate(item.plannedOn)} – {formatDate(item.jobDueOn)}
+            Runs {formatDate(item.plannedOn)}, due {formatDate(item.jobDueOn)}
           </span>
         )}
         <span
