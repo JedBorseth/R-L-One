@@ -175,7 +175,7 @@ test("a pallet price goes from the quote to the copy, the item, the order and th
     lines: [{ salesOrderLineId: line.id, quantity: 600, palletCount: 2 }],
   });
   await page.goto(`/invoices/${invoiceNo}`);
-  const billed = page.getByRole("row").filter({ hasText: "Pallets" });
+  const billed = page.getByRole("row").filter({ hasText: "Pallets (charge)" });
   await expect(billed).toContainText("$60.00", { timeout: 30_000 });
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   const edit = page.getByRole("dialog", { name: `Edit invoice ${invoiceNo}` });
