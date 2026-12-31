@@ -28,6 +28,8 @@ Manager and Admin but not Warehouse / Shipping, Production / Planning or Order d
   or delivery window and the tags from the [delivery board](delivery-board.md) in bold, the
   customer's standing (delivery) instructions, the order's own special instructions, a note **For you only** (never on the BOL, so don't read it out to the receiver) and, when the customer wants a call, **Call ahead** with
   the note and a tick for "called".
+- **On this load**: how many of which item, on the stop and on its delivery form.
+- Trips still to do come first; a trip that is done moves below them.
 - On each stop: **Navigate** (Google Maps to the stop), **Call** (rings its phone),
   **Deliver** and **Not delivered** ([a load that comes back](not-delivered.md)).
 - "Came back" on a stop: this load was out before and is going again, with why.
@@ -65,7 +67,7 @@ Manager and Admin but not Warehouse / Shipping, Production / Planning or Order d
 - Customers switched on to **Email proof of delivery** are emailed the signed copy (no photo)
   when you confirm an all-good delivery. You don't need to do anything
   ([Email proof of delivery](email-proof-of-delivery.md)).
-- The day's stops are kept on the phone, so the list opens without signal
+- The day's stops are kept on the phone, so driver mode opens without signal
   ([no signal](driver-mode-offline.md)).
 
 ## Coming from the old system

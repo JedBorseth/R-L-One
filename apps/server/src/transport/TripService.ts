@@ -72,6 +72,7 @@ import {
   offTripSql,
   STOP_DELIVERY_JOIN,
   STOP_DONE,
+  WENT_AGAIN,
 } from "./stopDeliveries.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 import { arrange, notingTripOrder, readOrder, writeOrder } from "./tripOrder.ts";
@@ -215,6 +216,7 @@ const stopSelect = (stops: "every" | "open") => `
           JOIN trips ptr ON ptr.trip_no = tol.trip_no AND ptr.status = 'planned'
           WHERE pdl.despatch_no = d.despatch_no) AS "plannedTripNo",
          ${CAME_BACK_JSON} AS "cameBack",
+         ${WENT_AGAIN} AS "wentAgain",
          ${jsonRows(STOP_LINES, 'x."despatchLineId"')} AS lines,
          ${DELIVERY_COLUMNS}
   FROM despatch_notes d
@@ -255,6 +257,7 @@ const toStop = (row: StopRow): TripStop => ({
   calledAt: row.calledAt,
   delivery: deliveryOf(row),
   cameBack: row.cameBack,
+  wentAgain: row.wentAgain ?? null,
   restrictions: row.restrictions,
   plannedTripNo: row.plannedTripNo,
   ...(row.lines === undefined ? {} : { lines: row.lines }),

@@ -118,6 +118,18 @@ export const CAME_BACK_JSON = `
     'recordedBy', (SELECT cbu.name FROM auth_user cbu WHERE cbu.id = cb.recorded_by),
     'recordedById', cb.recorded_by) END`;
 
+/** `TripStop.wentAgain` of BOL `d` on trip stop `ts`. */
+export const WENT_AGAIN = `
+  CASE WHEN ts.not_delivered_id IS NOT NULL THEN coalesce(
+    (SELECT json_build_object(
+       'tripNo', o.trip_no,
+       'delivered', EXISTS (SELECT 1 FROM stop_deliveries s WHERE s.despatch_no = o.despatch_no))
+     FROM trip_stops o
+     WHERE o.despatch_no = d.despatch_no AND o.not_delivered_id IS NULL
+     LIMIT 1),
+    (SELECT json_build_object('tripNo', s.trip_no, 'delivered', true)
+     FROM stop_deliveries s WHERE s.despatch_no = d.despatch_no)) END`;
+
 const PAST = `
   SELECT h.id, h.trip_no AS "tripNo", h.outcome, h.receiver_name AS "receiverName", h.note,
          CASE WHEN h.latitude IS NOT NULL

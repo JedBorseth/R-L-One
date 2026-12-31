@@ -53,6 +53,7 @@ import {
   NotDeliveredDialog,
 } from "@/components/delivery/delivery-record-dialogs";
 import { OrderInstructionsText } from "@/components/delivery/order-instructions";
+import { lastKnown, useCatchUp } from "@/components/floor/live";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { mapPickup, PickupBadge, tripRows } from "@/components/trips/collection-stop";
 import { mapStop } from "@/components/trips/trip-card";
@@ -70,6 +71,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { keepDriverPage } from "@/lib/driver-page";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatNumber, formatPlace, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -97,6 +99,30 @@ const markQuickStopDoneMutation = RlOneClient.mutation("markQuickStopDone");
 /** A stop that is not a drop is done: a quick stop ticked, a collection stop collected. */
 const pickupDone = (p: TripPickup) =>
   p.kind === "collect" ? p.collections.every((c) => c.collectedQty !== null) : p.doneAt !== null;
+
+/** How many of a trip's stops are still to do. */
+const stopsLeft = (trip: Trip, isDone: (trip: Trip, stop: TripStopOnTrip) => boolean) =>
+  trip.stops.filter((s) => !isDone(trip, s)).length +
+  trip.pickups.filter((p) => !pickupDone(p)).length;
+
+/** Where a load that came back is now, for the trip it came back from. */
+const wentAgainText = ({ tripNo, delivered }: NonNullable<TripStopOnTrip["wentAgain"]>) =>
+  delivered
+    ? `It has been delivered since${tripNo === null ? "" : `, on ${tripLabel(tripNo)}`}.`
+    : `It is on ${tripLabel(tripNo ?? 0)} now: deliver it there.`;
+
+/** Weak signal can leave the stops loading: after this long, the phone shows what it kept. */
+const SHOW_KEPT_MS = 5_000;
+
+function useSlow(loading: boolean) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!loading) return setSlow(false);
+    const id = setTimeout(() => setSlow(true), SHOW_KEPT_MS);
+    return () => clearTimeout(id);
+  }, [loading]);
+  return slow;
+}
 
 /** Errors the server gives for a delivery it will never take: don't send it again. */
 const REFUSALS = new Set(["NotFound", "InvalidState", "ValidationFailed", "Forbidden"]);
@@ -145,6 +171,7 @@ export function DriverScreen({
   account,
   userId,
   canCover,
+  isHome,
   driverParam,
   dateParam,
   stopParam,
@@ -155,6 +182,8 @@ export function DriverScreen({
   readonly account: string;
   readonly userId: string;
   readonly canCover: boolean;
+  /** Driver mode is where RL One opens for them, so it must also open there without signal. */
+  readonly isHome: boolean;
   readonly driverParam: string | undefined;
   readonly dateParam: string | undefined;
   /** The BOL whose delivery form is open, in the address so the phone's Back closes the form. */
@@ -177,8 +206,21 @@ export function DriverScreen({
   useEffect(() => {
     if (live) cacheDay(account, cacheKey, live);
   }, [live, account, cacheKey]);
-  const offline = AsyncResult.isFailure(result);
-  const day: DriverDay | null = live ?? (offline ? cachedDay(account, cacheKey) : null);
+  useCatchUp(atom, { tellOffline: true });
+  const slow = useSlow(AsyncResult.isInitial(result));
+  const offline = AsyncResult.isFailure(result) || slow;
+  const kept = useMemo(
+    () => (offline ? cachedDay(account, cacheKey) : null),
+    [offline, account, cacheKey],
+  );
+  const day: DriverDay | null = live ?? lastKnown(result)?.value ?? kept?.day ?? null;
+  // Once there is a signal to do it with, keep the page itself for when there is none.
+  const loaded = live !== null;
+  useEffect(() => {
+    if (!loaded) return;
+    const id = setTimeout(() => void keepDriverPage(isHome).catch(() => {}), 2_000);
+    return () => clearTimeout(id);
+  }, [loaded, isHome]);
   const settings = AsyncResult.getOrElse(useAtomValue(transportSettingsAtom), () => null);
 
   const [screen, setScreen] = useState<Screen>({ kind: "list" });
@@ -188,8 +230,15 @@ export function DriverScreen({
     () => (day?.trips ?? []).flatMap((t) => t.stops.map((s) => ({ trip: t, stop: s }))),
     [day],
   );
-  const isDone = (s: TripStopOnTrip) =>
-    s.delivery !== null || queue.items.some((q) => q.despatchNo === s.despatchNo);
+  // A load that went out twice is a stop of both trips: each has its own record. One the office
+  // did not take is still to do.
+  const queuedFor = (trip: Trip, s: TripStopOnTrip) =>
+    queue.items.find((q) => q.tripNo === trip.tripNo && q.despatchNo === s.despatchNo);
+  const isDone = (trip: Trip, s: TripStopOnTrip) => {
+    if (s.delivery !== null) return true;
+    const waiting = queuedFor(trip, s);
+    return waiting !== undefined && !waiting.refused;
+  };
   const openStop = (trip: Trip, stop: TripStopOnTrip) => {
     setScreen({ kind: "deliver", trip, stop });
     onStopChange(stop.despatchNo);
@@ -235,9 +284,17 @@ export function DriverScreen({
   }, []);
   // After a delivery, the next stop is the next one on the same trip, then any other.
   const doneTrip = screen.kind === "done" ? screen.trip.tripNo : null;
-  const next =
-    stops.find((x) => x.trip.tripNo === doneTrip && !isDone(x.stop)) ??
-    stops.find((x) => !isDone(x.stop));
+  const toDo = stops.filter(
+    (x) =>
+      !isDone(x.trip, x.stop) &&
+      // The one the office just refused is not the next.
+      !(
+        screen.kind === "done" &&
+        x.trip.tripNo === doneTrip &&
+        x.stop.despatchNo === screen.stop.despatchNo
+      ),
+  );
+  const next = toDo.find((x) => x.trip.tripNo === doneTrip) ?? toDo[0];
   // A collection stop that comes before that next drop on the trip just delivered.
   const nextPickup = (() => {
     if (screen.kind !== "done") return undefined;
@@ -246,11 +303,20 @@ export function DriverScreen({
       (r) => r.kind === "stop" && r.stop.despatchNo === screen.stop.despatchNo,
     );
     for (const r of rows.slice(from + 1)) {
-      if (r.kind === "stop" && !isDone(r.stop)) return undefined;
+      if (r.kind === "stop" && !isDone(screen.trip, r.stop)) return undefined;
       if (r.kind === "pickup" && !pickupDone(r.pickup)) return r.pickup;
     }
     return undefined;
   })();
+
+  // The stop whose form is open, as the office has it now: it may have moved since.
+  const open =
+    screen.kind === "deliver"
+      ? stops.find(
+          (x) =>
+            x.trip.tripNo === screen.trip.tripNo && x.stop.despatchNo === screen.stop.despatchNo,
+        )
+      : undefined;
 
   return (
     <div className="bg-muted/40 min-h-dvh">
@@ -286,7 +352,12 @@ export function DriverScreen({
             className="bg-warning/15 text-warning-foreground flex items-center gap-2 rounded-lg p-3 text-sm"
           >
             <CloudOffIcon className="size-4 shrink-0" />
-            No connection. {day ? "These are the stops this phone last loaded." : ""}
+            <span>
+              No connection.{" "}
+              {day &&
+                `These are the stops this phone last loaded${kept?.loadedAt ? ` (${dateTime(kept.loadedAt)})` : ""}. `}
+              Deliveries you record are kept on this phone and sent when there is signal.
+            </span>
           </div>
         )}
         <QueueBanner queue={queue} />
@@ -301,6 +372,8 @@ export function DriverScreen({
           <DeliveryForm
             trip={screen.trip}
             stop={screen.stop}
+            wentAgain={open?.stop.wentAgain ?? null}
+            offTrip={live !== null && open === undefined}
             driverName={day?.driver?.name ?? ""}
             palletSizes={day?.palletSizes ?? []}
             onInk={(inked) => {
@@ -365,7 +438,9 @@ export function DriverScreen({
                   Next stop: {next.stop.customerName}
                 </Button>
               ) : (
-                <p className="font-medium">All of today's stops are done.</p>
+                screen.sent.kind !== "refused" && (
+                  <p className="font-medium">All of today's stops are done.</p>
+                )
               )}
               <Button
                 variant="outline"
@@ -382,7 +457,9 @@ export function DriverScreen({
         {screen.kind === "list" &&
           (day === null ? (
             <p className="text-muted-foreground p-6 text-center text-sm">
-              {AsyncResult.isInitial(result) ? "Loading today's stops…" : "Nothing loaded yet."}
+              {offline
+                ? "This phone has no stops kept for this day. They load once there is signal."
+                : "Loading today's stops…"}
             </p>
           ) : day.driver === null ? (
             <p className="bg-card rounded-xl p-6 text-sm">
@@ -392,25 +469,32 @@ export function DriverScreen({
           ) : day.trips.length === 0 && day.collectionTrips.length === 0 ? (
             <p className="bg-card rounded-xl p-6 text-center text-sm">No trips for you today.</p>
           ) : (
+            // What is still to do comes first; trips that are done go below it.
             [
-              ...day.trips.map((trip) => (
-                <TripStops
-                  key={trip.tripNo}
-                  trip={trip}
-                  offline={offline}
-                  plant={settings?.plantLocation ?? null}
-                  isDone={isDone}
-                  queued={(no) => queue.items.find((q) => q.despatchNo === no)}
-                  onDeliver={(stop) => openStop(trip, stop)}
-                  onNotDelivered={(stop, reason) => notDelivered(trip, stop, reason)}
-                  mayChange={mayChange}
-                  palletSizes={day.palletSizes ?? []}
-                />
-              )),
-              ...day.collectionTrips.map((trip) => (
-                <CollectionStops key={trip.tripNo} trip={trip} offline={offline} />
-              )),
+              ...day.trips.map((trip) => ({
+                done: stopsLeft(trip, isDone) === 0,
+                section: (
+                  <TripStops
+                    key={trip.tripNo}
+                    trip={trip}
+                    offline={offline}
+                    plant={settings?.plantLocation ?? null}
+                    isDone={(stop) => isDone(trip, stop)}
+                    queued={(stop) => queuedFor(trip, stop)}
+                    onDeliver={(stop) => openStop(trip, stop)}
+                    onNotDelivered={(stop, reason) => notDelivered(trip, stop, reason)}
+                    mayChange={mayChange}
+                    palletSizes={day.palletSizes ?? []}
+                  />
+                ),
+              })),
+              ...day.collectionTrips.map((trip) => ({
+                done: trip.collections.every((c) => c.collectedQty !== null),
+                section: <CollectionStops key={trip.tripNo} trip={trip} offline={offline} />,
+              })),
             ]
+              .sort((x, y) => Number(x.done) - Number(y.done))
+              .map((x) => x.section)
           ))}
       </div>
     </div>
@@ -458,7 +542,7 @@ function TripStops({
   readonly offline: boolean;
   readonly plant: GeoPoint | null;
   readonly isDone: (stop: TripStopOnTrip) => boolean;
-  readonly queued: (despatchNo: number) => QueuedDelivery | undefined;
+  readonly queued: (stop: TripStopOnTrip) => QueuedDelivery | undefined;
   readonly onDeliver: (stop: TripStopOnTrip) => void;
   readonly onNotDelivered: (stop: TripStopOnTrip, reason: string) => Promise<void>;
   /** Whether this user may still change what was recorded for the stop. */
@@ -477,7 +561,6 @@ function TripStops({
   const [changing, setChanging] = useState<TripStopOnTrip | null>(null);
   // Collection stops come in their place among the drops (docs/transport.md, "Collection stops").
   const rows = tripRows(trip);
-  const collected = pickupDone;
   const route = plant
     ? mapsRouteUrls([
         plant,
@@ -487,7 +570,7 @@ function TripStops({
               ? isDone(r.stop)
                 ? null
                 : mapStop(r.stop)
-              : collected(r.pickup)
+              : pickupDone(r.pickup)
                 ? null
                 : mapPickup(r.pickup),
           )
@@ -495,11 +578,14 @@ function TripStops({
         plant,
       ])
     : [];
-  const failed = trip.stops.some(
-    (s) => (queued(s.despatchNo)?.outcome ?? s.delivery?.outcome) === "not_delivered",
-  );
-  const left =
-    trip.stops.filter((s) => !isDone(s)).length + trip.pickups.filter((p) => !collected(p)).length;
+  // Every load on the trip was left with its customer.
+  const delivered =
+    trip.pickups.length === 0 &&
+    trip.stops.every((s) => {
+      const outcome = queued(s)?.outcome ?? s.delivery?.outcome;
+      return outcome !== "not_delivered" && outcome !== "refused";
+    });
+  const left = stopsLeft(trip, (_, stop) => isDone(stop));
   const total = trip.stops.length + trip.pickups.length;
   return (
     <section aria-label={tripLabel(trip.tripNo)} className="grid gap-3">
@@ -508,11 +594,13 @@ function TripStops({
           <span className="font-mono">{tripLabel(trip.tripNo)}</span> · {trip.truckName}
         </h2>
         <span className="text-muted-foreground text-sm">
-          {left === 0
-            ? trip.pickups.length > 0 || failed
-              ? "All done"
-              : "All delivered"
-            : `${left} of ${total} to go`}
+          {total === 0
+            ? "No stops yet"
+            : left > 0
+              ? `${left} of ${total} to go`
+              : delivered
+                ? "All delivered"
+                : "All done"}
           {trip.estimate && ` · leaves ${trip.estimate.leavesAt}`}
         </span>
       </div>
@@ -547,7 +635,7 @@ function TripStops({
             );
           const stop = row.stop;
           const done = isDone(stop);
-          const waiting = queued(stop.despatchNo);
+          const waiting = queued(stop);
           const place = mapStop(stop);
           const time = deliveryTimeText(stop);
           const address = [...stop.deliverTo.lines, ...formatPlace(stop.deliverTo)];
@@ -592,6 +680,13 @@ function TripStops({
                   )}
                 </div>
               </div>
+              <StopLines lines={stop.lines} />
+              {waiting?.refused && !done && (
+                <p className="bg-destructive/10 text-destructive flex items-start gap-2 rounded-md p-2 text-sm">
+                  <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+                  Not taken by the office: {waiting.refused}
+                </p>
+              )}
               {stop.cameBack && !done && (
                 <p className="bg-warning-soft text-warning-ink rounded-md p-2 text-sm">
                   Came back
@@ -652,7 +747,9 @@ function TripStops({
               {done ? (
                 <div className="grid gap-2">
                   <StopOutcome delivery={stop.delivery} waiting={waiting} />
-                  {!waiting && (
+                  {stop.wentAgain ? (
+                    <p className="text-sm font-medium">{wentAgainText(stop.wentAgain)}</p>
+                  ) : waiting && !waiting.refused ? null : (
                     <div className="flex flex-wrap gap-2">
                       {stop.delivery?.outcome === "not_delivered" && (
                         <Button
@@ -747,6 +844,21 @@ function TripStops({
   );
 }
 
+/** What is on the load, so the driver takes the right pallets off. */
+function StopLines({ lines = [] }: { readonly lines?: TripStopOnTrip["lines"] }) {
+  if (lines.length === 0) return null;
+  return (
+    <ul aria-label="On this load" className="grid gap-0.5 text-sm">
+      {lines.map((line) => (
+        <li key={line.despatchLineId}>
+          <span className="tabular font-semibold">{formatNumber(line.quantity)}</span> ×{" "}
+          <span className="font-mono">{line.partNo}</span> {line.description}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** What became of a stop: as the office has it, or as this phone will send it. */
 function StopOutcome({
   delivery,
@@ -759,7 +871,7 @@ function StopOutcome({
   const failed = outcome === "not_delivered";
   return (
     <p className="flex flex-wrap items-center gap-2 text-sm">
-      {failed ? (
+      {failed || outcome === "refused" || waiting?.refused ? (
         <TriangleAlertIcon className="text-destructive size-4" />
       ) : (
         <CheckCircle2Icon className="text-success size-4" />
@@ -1217,6 +1329,8 @@ function useLocation(): GeoPoint | null {
 function DeliveryForm({
   trip,
   stop,
+  wentAgain,
+  offTrip,
   driverName,
   palletSizes,
   onInk,
@@ -1225,6 +1339,10 @@ function DeliveryForm({
 }: {
   readonly trip: Trip;
   readonly stop: TripStopOnTrip;
+  /** The load has gone on another trip since: it can't be signed for on this one. */
+  readonly wentAgain: TripStopOnTrip["wentAgain"];
+  /** The office has taken the stop off the trip since the form opened. */
+  readonly offTrip: boolean;
   readonly driverName: string;
   readonly palletSizes: ReadonlyArray<PalletSizeChoice>;
   /** Whether it holds a signature, which leaving would lose. */
@@ -1316,6 +1434,17 @@ function DeliveryForm({
           All stops
         </Button>
       </div>
+      {(wentAgain || offTrip) && (
+        <p
+          role="alert"
+          className="bg-destructive/10 text-destructive flex items-start gap-2 rounded-lg p-3 text-sm"
+        >
+          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+          {wentAgain
+            ? wentAgainText(wentAgain)
+            : `BOL ${stop.despatchNo} is no longer on ${tripLabel(trip.tripNo)}. Call the office before you leave the goods.`}
+        </p>
+      )}
       <div className="bg-card shadow-card grid gap-1 rounded-xl p-4">
         <h2 className="text-lg font-semibold">{stop.customerName}</h2>
         <p className="text-muted-foreground text-sm">
@@ -1324,6 +1453,7 @@ function DeliveryForm({
           {stop.weightLb !== null &&
             ` · ${weightText(Math.round(stop.weightLb), stop.weightEstimated)}`}
         </p>
+        <StopLines lines={stop.lines} />
       </div>
       <div className="bg-card shadow-card grid gap-4 rounded-xl p-4">
         <div className="grid gap-2">
@@ -1437,7 +1567,7 @@ function DeliveryForm({
         <Button
           size="lg"
           className="h-14 text-base"
-          disabled={saving}
+          disabled={saving || Boolean(wentAgain)}
           data-inked={inked}
           onClick={() => void confirm()}
         >
