@@ -63,3 +63,19 @@ export function CustomerCell({
   if (code === null) return <span className="text-muted-foreground/60">—</span>;
   return <CodeAndName link={CustomerLink} code={code} name={name} />;
 }
+
+/** A name in a column of its own, with the same room: in a link, or with a town after it. */
+export function NameCell({
+  text,
+  children = text,
+}: {
+  readonly text: string;
+  readonly children?: ReactNode;
+}) {
+  if (text.trim() === "") return <span className="text-muted-foreground/60">—</span>;
+  return (
+    <span data-name="" title={text} className={nameRoom}>
+      {children}
+    </span>
+  );
+}

@@ -23,14 +23,27 @@ export const orderStatusOptions: ReadonlyArray<FacetOption> = [
   { value: "cancelled", label: "Cancelled", icon: CircleSlashIcon },
 ];
 
+/** What an order says in place of Complete while a load of it was short, refused or came back. */
+const NOT_ALL_DELIVERED = "Shipped, not all delivered";
+
 export function OrderStatusBadge({
   status,
   late,
+  undelivered = false,
 }: {
   readonly status: SalesOrderStatus;
   /** An open order or line past its due date shows as late. */
   readonly late?: boolean;
+  /** Not all that shipped arrived (`SalesOrder.undelivered`). */
+  readonly undelivered?: boolean;
 }) {
+  if (status === "complete" && undelivered) {
+    return (
+      <StatusBadge tone="warning" wrap className="min-w-32">
+        {NOT_ALL_DELIVERED}
+      </StatusBadge>
+    );
+  }
   if (status === "open" && late) return <StatusBadge tone="warning">Late</StatusBadge>;
   return <StatusBadge tone={statusTone[status]}>{orderStatusLabel[status]}</StatusBadge>;
 }
@@ -41,6 +54,15 @@ export const isLateLine = (line: {
   readonly nextDueOn: string | null;
 }) =>
   line.status === "open" && line.nextDueOn !== null && daysBetween(todayIso(), line.nextDueOn) < 0;
+
+/** What it says of an order, in the CSV. */
+export const orderStatusText = (order: {
+  readonly status: SalesOrderStatus;
+  readonly undelivered: boolean;
+}) =>
+  order.status === "complete" && order.undelivered
+    ? NOT_ALL_DELIVERED
+    : orderStatusLabel[order.status];
 
 /** What `OrderStatusBadge` says of a line, for sorting and the CSV. */
 export const orderLineStatusText = (line: Parameters<typeof isLateLine>[0]) =>

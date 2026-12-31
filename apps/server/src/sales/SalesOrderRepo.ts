@@ -79,7 +79,7 @@ import { References } from "../shared/References.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { ORDER_STAGE } from "../summaries/orderStageSql.ts";
-import { ORDER_UNDELIVERED } from "../transport/deliveryProblems.ts";
+import { orderUndelivered } from "../transport/deliveryProblems.ts";
 import { ACK_CHANGED } from "./ackChanged.ts";
 import { closeLineJob } from "./closeLineJob.ts";
 import {
@@ -779,7 +779,7 @@ export class SalesOrderRepo extends Context.Service<
                  ${sql.literal(PRICE_CHANGES)} AS "priceChanges",
                  ${sql.literal(PENDING_INVOICES)} AS "pendingInvoiceNos",
                  ${sql.literal(
-                   jsonRows(ORDER_UNDELIVERED, 'x."despatchNo", x."salesOrderLineId"'),
+                   jsonRows(orderUndelivered("h.order_no"), 'x."despatchNo", x."salesOrderLineId"'),
                  )} AS undelivered,
                  h.price_hold_reason AS "holdReason", h.price_hold_at AS "heldAt",
                  (SELECT coalesce(nullif(hu.name, ''), hu.email) FROM auth_user hu
@@ -847,6 +847,8 @@ export class SalesOrderRepo extends Context.Service<
                  t.typed_price_lines AS "typedPriceLines",
                  so.price_hold_at IS NOT NULL AS "priceHeld",
                  ${sql.literal(PREPAYMENT_DUE("so"))} AS "prepaymentDue", t.cross_border AS "crossBorder",
+                 so.status = 'complete'
+                   AND EXISTS (${sql.literal(orderUndelivered("so.order_no"))}) AS undelivered,
                  CASE WHEN so.status = 'open' THEN ${sql.literal(ORDER_STAGE("so.order_no"))} END
                    AS stage
           FROM (

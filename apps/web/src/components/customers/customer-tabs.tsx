@@ -8,7 +8,6 @@ import type {
   InvoiceStatus,
   InvoiceSummary,
   InvoiceType,
-  SalesOrderStatus,
   SalesOrderSummary,
 } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -47,6 +46,7 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { OrderLink } from "@/components/links";
 import { MapLink } from "@/components/map-link";
 import { fillColumn, OneLine, wrapsWithin } from "@/components/one-line";
+import { OrderStatusBadge } from "@/components/orders/order-status";
 import { AddressPricesButton } from "@/components/prices/address-prices-dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useAccess } from "@/lib/access";
@@ -110,12 +110,6 @@ const Dash = () => <span className="text-muted-foreground/60">—</span>;
 /* Orders                                                                                       */
 /* -------------------------------------------------------------------------------------------- */
 
-const orderStatusMeta: Record<SalesOrderStatus, { label: string; tone: Tone }> = {
-  open: { label: "Open", tone: "info" },
-  complete: { label: "Complete", tone: "success" },
-  cancelled: { label: "Cancelled", tone: "neutral" },
-};
-
 const CustomerPo = ({ po }: { readonly po: string }) =>
   po ? <span className={wrapsWithin}>{po}</span> : <Dash />;
 
@@ -138,10 +132,9 @@ const orderColumns = orderColumnHelper.columns([
   }),
   orderColumnHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
-    cell: (info) => {
-      const meta = orderStatusMeta[info.getValue()];
-      return <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>;
-    },
+    cell: (info) => (
+      <OrderStatusBadge status={info.getValue()} undelivered={info.row.original.undelivered} />
+    ),
   }),
   orderColumnHelper.accessor("lineCount", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Lines" />,

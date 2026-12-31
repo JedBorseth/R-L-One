@@ -7,6 +7,7 @@ import { RowCommentsButton } from "@/components/comments/comments-button";
 import { ShipButton } from "@/components/despatch/ship-line-dialog";
 import { CustomerLink, ItemLink, JobLink, OrderLink, TripLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
+import { NameCell } from "@/components/purchasing/cells";
 import type { ReportColumn } from "@/components/report/report";
 import {
   Select,
@@ -191,9 +192,6 @@ function ShipCell({ row }: { readonly row: ScheduleRow }) {
   );
 }
 
-/** Customer and Deliver to are cut short to the room the rest leaves, before a column is left out. */
-const SHARES_ROOM = "w-1/2";
-
 /** Its day has passed and it hasn't shipped. */
 export const isOverdue = (r: ScheduleRow) => r.dueOn < todayIso();
 
@@ -241,25 +239,19 @@ export const scheduleColumns = (
   },
   {
     header: "Customer",
-    className: SHARES_ROOM,
     value: (r) => r.customerName,
     cell: (r) => (
-      <OneLine fill className="min-w-20" text={r.customerName}>
+      <NameCell text={r.customerName}>
         <CustomerLink code={r.customerCode}>
           <span className="font-sans">{r.customerName}</span>
         </CustomerLink>
-      </OneLine>
+      </NameCell>
     ),
   },
   {
     header: "Deliver to",
-    className: SHARES_ROOM,
     value: deliverToText,
-    cell: (r) => (
-      <OneLine fill className="min-w-20">
-        {deliverToText(r)}
-      </OneLine>
-    ),
+    cell: (r) => <NameCell text={deliverToText(r)} />,
   },
   { header: "Post code", priority: 3, value: (r) => r.postcode },
   { header: "Zone", priority: 2, value: (r) => r.zoneCode ?? "" },

@@ -407,6 +407,8 @@ export class SalesOrderSummary extends Schema.Class<SalesOrderSummary>("SalesOrd
   prepaymentDue: Schema.Boolean,
   /** A line not cancelled ships outside Canada (`isCrossBorder`). */
   crossBorder: Schema.Boolean,
+  /** Complete, all of it shipped, and a load did not all arrive (`SalesOrder.undelivered`). */
+  undelivered: Schema.Boolean,
 }) {}
 
 /**
