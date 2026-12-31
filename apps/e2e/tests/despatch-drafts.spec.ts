@@ -226,7 +226,19 @@ test("ships a back-to-back line straight from the supplier with no stock", async
   const ref = `${order.salesOrderNo}/1`;
   const poNo = order.purchaseOrder.poNo;
 
-  // Listed although nothing is in stock, with the PO that delivers it.
+  // Some of the item on our own shelf changes nothing: the supplier still ships this line.
+  const [part] = await rpc<Array<{ id: number }>>(request, "listParts", {
+    search: spec.specNo,
+    kind: "finished",
+  });
+  await rpc(request, "adjustStock", {
+    confirmSharedStock: true,
+    partId: part!.id,
+    quantityDelta: 40,
+    reasonText: "ZZ e2e drop-ship",
+  });
+
+  // Listed with the PO that delivers it.
   // A wide window, so the list has room for its Back-to-back PO column whatever else it holds.
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/despatch");

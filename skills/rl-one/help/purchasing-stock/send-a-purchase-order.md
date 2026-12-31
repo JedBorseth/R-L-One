@@ -76,7 +76,12 @@ they show under **Sent to the supplier**. See
 - Printing alone records nothing. Until a sundry or tooling PO is marked sent, it counts on
   the Purchasing dashboard's **Sundry POs not sent** or **Tooling POs not sent**
   ([Waiting on you](../general/waiting-on-you.md)).
-- A PO can be sent again after a change (**Mark as sent again**); each send is kept.
+- A PO changed after it was sent says **Changed since sent**, here and on the
+  [PO list](purchase-orders.md), until you send it again (**Mark as sent again**). Each send is kept.
+- The PO prints units in words ("12 cases", "500 pcs"), a price with all its decimals ($61.255), and
+  "Prices are before tax" under the total.
+- **Notes** print on it. So does the customer's PO ("Their PO"), only when the supplier delivers to
+  the customer: their dock takes the goods in by it.
 - A cancelled PO can't be printed.
 - A PO fits one page when it can stay readable: full size, then with its spacing closed up,
   then shrunk a little. A PO of ten lines or fewer is always one page. A longer one, board

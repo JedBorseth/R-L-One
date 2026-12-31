@@ -13,10 +13,15 @@ The PO's page. Needs `purchasing.edit` (Order desk, Purchasing, Manager, Admin).
 
 ## Change the header
 
-Click **Edit** to change the **Order address**, **Deliver to** (Our works, or No address:
-arranged with the supplier), the exchange rate (foreign POs) and **Notes**.
+Click **Edit** to change the **Supplier**, the **Order address**, **Deliver to** (Our works, or No
+address: arranged with the supplier), the exchange rate (foreign POs) and **Notes** (they print on
+the supplier's copy).
 Click **Save**. On a US$ PO with no exchange rate, the Bank of Canada's latest rate is shown
 under the field: click **Use it** to fill it in.
+
+The **Supplier** can change until the PO is first sent. The lines keep their prices and part
+numbers, so check them. A PO with board lines, or priced in another currency than the new supplier's,
+must have its lines taken off first. Once sent, cancel the PO and raise a new one.
 
 **Add standard note** beside **Notes** adds a note kept on Setup →
 [Code tables](../general/code-tables.md) → Standard PO notes, after what is already there. The
