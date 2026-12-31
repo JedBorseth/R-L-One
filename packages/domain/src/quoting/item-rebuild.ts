@@ -2,7 +2,7 @@ import type { SpecPartition } from "../PartitionPieces.ts";
 import type { QuoteTypeId } from "../Quote.ts";
 import { num, round16 } from "./common.ts";
 import {
-  boardOfGrade,
+  boardOfItem,
   quoteTypeOfLayout,
   type SpecCostingFacts,
   seedSpecCosting,
@@ -156,16 +156,11 @@ const seedPartition = (facts: ItemRebuildFacts, engines: Engines, ctx: QuotingCo
   // What it is made of.
   const stock = facts.sheetFromStock === true && facts.sheetWidthIn > 0 && facts.sheetLengthIn > 0;
   const chip = facts.grade !== null && isChip(facts.grade);
-  const { board, read } = boardOfGrade(
-    facts.grade,
-    facts.gradeFlute,
-    facts.fluteCode,
-    facts.bookCode,
-  );
+  const { board, notes: boardNotes } = boardOfItem(facts);
   if (facts.grade === null) {
     notes.push("The item has no board yet: pick the chipboard or the board.");
-  } else if (!chip && !read) {
-    notes.push(`The board "${facts.grade}" does not read as a price-book grade: pick the board.`);
+  } else if (!chip) {
+    notes.push(...boardNotes);
   }
   const corrugated = facts.grade !== null && !chip;
   const method = corrugated && !facts.dieCut ? "slotted" : "diecut";
@@ -238,10 +233,12 @@ const seedPartition = (facts: ItemRebuildFacts, engines: Engines, ctx: QuotingCo
 const seedLamination = (facts: ItemRebuildFacts, engines: Engines, ctx: QuotingContext) => {
   const d = engines.lamination.defaults(ctx) as unknown as LaminationInputs;
   const notes: Array<string> = [];
-  const outer = boardOfGrade(facts.grade, facts.gradeFlute, facts.fluteCode, facts.bookCode);
-  const inner = boardOfGrade(facts.innerGrade, facts.innerFlute, facts.innerFlute, null);
-  if (!outer.read) notes.push("The outer's board could not be read off the item: pick it.");
-  if (!inner.read) notes.push("The inner's board could not be read off the item: pick it.");
+  const outer = boardOfItem(facts, "outer board");
+  const inner = boardOfItem(
+    { grade: facts.innerGrade, gradeFlute: facts.innerFlute, fluteCode: null, bookCode: null },
+    "inner board",
+  );
+  notes.push(...outer.notes, ...inner.notes);
   const boxed = facts.lengthIn > 0 && facts.widthIn > 0 && facts.depthIn > 0;
   const { type, flaps } = quoteTypeOfLayout(facts.blankLayout, facts.dimsMode);
   return {
@@ -257,7 +254,7 @@ const seedLamination = (facts: ItemRebuildFacts, engines: Engines, ctx: QuotingC
         outer: {
           ...d.outer,
           ...(type === "slotted" ? { flaps } : {}),
-          ...(outer.read ? { board: outer.board } : {}),
+          ...(facts.grade ? { board: outer.board } : {}),
           ...(facts.glueFlapIn > 0 ? { glueTab: facts.glueFlapIn } : {}),
           ...(facts.printed
             ? {
@@ -270,7 +267,7 @@ const seedLamination = (facts: ItemRebuildFacts, engines: Engines, ctx: QuotingC
               }
             : {}),
         },
-        inner: { ...d.inner, ...(inner.read ? { board: inner.board } : {}) },
+        inner: { ...d.inner, ...(facts.innerGrade ? { board: inner.board } : {}) },
       },
       ctx,
     ),
@@ -286,12 +283,7 @@ const seedOther = (
   ctx: QuotingContext,
 ) => {
   const d = engines[type].defaults(ctx);
-  const { board, read } = boardOfGrade(
-    facts.grade,
-    facts.gradeFlute,
-    facts.fluteCode,
-    facts.bookCode,
-  );
+  const { board, notes: boardNotes } = boardOfItem(facts);
   const [w, l] = [facts.blankWidthIn, facts.blankLengthIn];
   const own = (): Readonly<Record<string, unknown>> => {
     switch (type) {
@@ -302,7 +294,7 @@ const seedOther = (
         return {
           blankW: w,
           blankL: l,
-          layers: layers.map((layer, i) => (i === 0 && read ? { ...layer, board } : layer)),
+          layers: layers.map((layer, i) => (i === 0 && facts.grade ? { ...layer, board } : layer)),
         };
       }
       case "custom": {
@@ -319,7 +311,7 @@ const seedOther = (
                   sheetW: facts.sheetWidthIn || w,
                   sheetL: facts.sheetLengthIn || l,
                   outs: Math.max(1, facts.numberUp),
-                  ...(read ? { board } : {}),
+                  ...(facts.grade ? { board } : {}),
                 }
               : line,
           ),
@@ -335,6 +327,7 @@ const seedOther = (
       type === "kitting"
         ? "Enter the labour and costs of a kit."
         : "Only the item's sizes and board are filled in: enter what it is made of and the work on it.",
+      ...(type === "custom" || type === "custom_lamination" ? boardNotes : []),
     ],
   };
 };

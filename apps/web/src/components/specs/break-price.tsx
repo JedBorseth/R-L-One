@@ -133,9 +133,10 @@ export function ForeignQtyBreaks({ spec }: { readonly spec: SpecDetail }) {
                       Price list
                     </span>
                   )}
-                  {price?.beforeIncrease && (
-                    <span className="text-muted-foreground block text-xs font-normal">
-                      Before increase
+                  {price?.toCome && (
+                    <span className="text-muted-foreground block text-xs font-normal whitespace-nowrap">
+                      {breakPriceText(price.toCome.priceEach, priceUnitCode)} from{" "}
+                      {formatDate(price.toCome.from)}
                     </span>
                   )}
                 </span>
@@ -167,8 +168,6 @@ export function ForeignQtyBreaks({ spec }: { readonly spec: SpecDetail }) {
           divisor, {formatExchangeRate("USD", usdPrices.rate)}.
           {notes.some((b) => b.from === "priceList") &&
             " Price list: from the customer's price list, which orders use before the break."}
-          {notes.some((b) => b.beforeIncrease) &&
-            " Before increase: a price increase on file is not in effect yet."}
         </p>
       )}
     </div>

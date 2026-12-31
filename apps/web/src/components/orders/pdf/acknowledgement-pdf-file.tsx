@@ -1,4 +1,4 @@
-import type { OrderAcknowledgement } from "@rl-one/domain";
+import type { CompanySettings, OrderAcknowledgement } from "@rl-one/domain";
 import { fitEach } from "@/components/pdf/kit/batch";
 import { shrinkFloor } from "@/components/pdf/kit/fit";
 import { fitTable, fullTable, type TableFit } from "@/components/pdf/kit/fit-table";
@@ -27,19 +27,21 @@ const CARRIES = [3, 2, 1, 4, 5];
 
 const render = (
   pages: ReadonlyArray<{ ack: OrderAcknowledgement; fit: TableFit }>,
+  company: CompanySettings | null,
   title?: string,
 ) =>
   renderPdf((onLayout) => (
     <AcknowledgementPdf
       pages={pages}
+      company={company}
       onLayout={onLayout}
       {...(title === undefined ? {} : { title })}
     />
   ));
 
 /** How one acknowledgement is set. */
-export const fitAcknowledgement = (ack: OrderAcknowledgement) =>
-  fitTable(async (fit) => (await render([{ ack, fit }])).pages, {
+export const fitAcknowledgement = (ack: OrderAcknowledgement, company: CompanySettings | null) =>
+  fitTable(async (fit) => (await render([{ ack, fit }], company)).pages, {
     floor: MIN_SCALE,
     short: ack.lines.length <= SHORT_LINES,
     carries: CARRIES,
@@ -47,6 +49,8 @@ export const fitAcknowledgement = (ack: OrderAcknowledgement) =>
 
 export const acknowledgementPdfFile = async (
   acks: ReadonlyArray<OrderAcknowledgement>,
+  /** Our address, phone and email under the logo; null prints the logo alone. */
+  company: CompanySettings | null,
   /** The PDF's title; "Order acknowledgement 1234" for one when left out. */
   title?: string,
 ): Promise<{
@@ -61,9 +65,10 @@ export const acknowledgementPdfFile = async (
     (fits) =>
       render(
         acks.map((ack, i) => ({ ack, fit: fits[i] ?? fullTable(0) })),
+        company,
         title,
       ),
-    fitAcknowledgement,
+    (ack) => fitAcknowledgement(ack, company),
   );
   return { blob: rendered.blob, pageCount: rendered.pages.length, fits: settings };
 };

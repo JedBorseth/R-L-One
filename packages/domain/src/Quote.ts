@@ -1169,6 +1169,11 @@ const QuoteSummaryFields = {
    * (`submitQuote`), and not yet given.
    */
   needsApproval: Schema.Boolean,
+  /**
+   * It rebuilds an item (`Quote.rebuild`), which needs its approval only to take its prices or
+   * to send it to the customer.
+   */
+  rebuildsItem: Schema.Boolean,
   breaks: Schema.Array(QuoteBreak),
   /** Largest break total. Null for staff without `prices.view`. */
   topTotal: Schema.NullOr(Schema.Number),

@@ -32,7 +32,7 @@ test("shows lines ready to ship, and goes to past BOLs", async ({ page }) => {
   const empty = page.getByText("No BOLs match.");
   await expect(row.or(empty)).toBeVisible();
   if (await empty.isVisible()) return;
-  const despatchNo = ((await row.getByRole("cell").first().textContent()) ?? "").trim();
+  const despatchNo = ((await row.getByRole("link").first().textContent()) ?? "").trim();
 
   // Found by its number.
   await page.getByLabel("Search", { exact: true }).fill(despatchNo);
