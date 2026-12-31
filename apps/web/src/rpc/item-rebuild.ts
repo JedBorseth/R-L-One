@@ -1,4 +1,5 @@
-import type { ApplyItemRebuildInput } from "@rl-one/domain";
+import type { ApplyItemRebuildInput, RebuildKeep } from "@rl-one/domain";
+import * as Atom from "effect/reactivity/Atom";
 import { estimatingKey } from "@/rpc/estimating";
 import { salesOrdersKey } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
@@ -21,6 +22,16 @@ export const itemRebuildQuery = (specNo: string, versionNo?: number) =>
   );
 
 export const startItemRebuildAtom = RlOneClient.mutation("startItemRebuild");
+
+/** What a rebuild quote leaves as it is on its item, ticked on the quote or when applying it. */
+export interface RebuildKept {
+  readonly keep: ReadonlyArray<RebuildKeep>;
+  /** Machine codes of the item's own steps. */
+  readonly keepSteps: ReadonlyArray<string>;
+}
+export const rebuildKeptAtom = Atom.family((_quoteNo: number) =>
+  Atom.keepAlive(Atom.make<RebuildKept>({ keep: [], keepSteps: [] })),
+);
 
 /** Old against new, for the choices made so far. */
 export const itemRebuildPreviewQuery = (payload: ApplyItemRebuildInput) =>

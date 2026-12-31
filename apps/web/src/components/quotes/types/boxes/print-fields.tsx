@@ -202,8 +202,9 @@ export function InkFields({
               label="Ink coverage"
               suffix="%"
               min={0}
+              max={100}
               value={print.coverage}
-              onChange={(v) => onChange({ ...print, coverage: Math.min(100, v ?? 0) })}
+              onChange={(v) => onChange({ ...print, coverage: v ?? 0 })}
             />
             <NumberInput
               toCustomer

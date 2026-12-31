@@ -18,6 +18,7 @@ import {
 import {
   atTodaysRates,
   type BaseInputs,
+  costingAsItemIs,
   costingSetsBlank,
   type ItemRebuildFacts,
   type QuotingContext,
@@ -425,15 +426,21 @@ export class SpecCostingRepo extends Context.Service<
               // Its own costing says more than its sizes do, unless the item changed since: a
               // box is then filled in from the item as it is, and the rest say what to check.
               if (type === costedAs && (outdated.length === 0 || !costingSetsBlank(type))) {
+                // Hand changes made since are the item's: they are taken from it, and said.
+                const now = costingAsItemIs(
+                  type,
+                  registry[type].normalize(atTodaysRates(registry[type], saved!.inputs, ctx), ctx),
+                  known,
+                  registry,
+                  ctx,
+                );
                 return {
-                  inputs: registry[type].normalize(
-                    atTodaysRates(registry[type], saved!.inputs, ctx),
-                    ctx,
-                  ),
+                  inputs: now.inputs,
                   notes:
                     outdated.length === 0
-                      ? []
+                      ? now.notes
                       : [
+                          ...now.notes,
                           `Filled in from the item's costing, but the item changed since (${outdated.join(", ")}): check those.`,
                         ],
                   fresh: false,

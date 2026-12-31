@@ -370,6 +370,136 @@ export const itemRebuildSuite = () =>
     );
 
     it.effect(
+      "an old slotted box or pad whose style is keyed by hand opens as one, and keeps its style",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const { rebuilds, specs } = yield* clients;
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          yield* priceBook(grade, mill);
+          const board = yield* material(`${grade} C`, [mill]);
+          const customerCode = yield* fixtures.customer();
+          for (const [styleNo, quoteType, depth] of [
+            ["0201", "slotted", 160],
+            ["0901", "pad", 0],
+          ] as const) {
+            // As Setup has them: no layout, sizes entered by hand. Not live, so no other test
+            // picks it.
+            const styleId = yield* firstId(sql`
+              INSERT INTO styles (style_no, flute_code, description, dims_mode, manual_dimensions, live)
+              VALUES (${styleNo}, 'C', 'ZZ keyed', 'manual', true, false)
+              ON CONFLICT (style_no, flute_code) DO UPDATE SET description = styles.description
+              RETURNING id
+            `);
+            const { specNo: made, specVersionId } = yield* fixtures.spec(customerCode);
+            const specNo = made as never;
+            yield* sql`
+              UPDATE spec_versions SET
+                description = 'ZZ old item', style_id = ${styleId}, joint = 'internal',
+                length_16ths = 320, width_16ths = 240, depth_16ths = ${depth},
+                blank_width_16ths = 400, blank_length_16ths = 1146,
+                supplier_material_id = ${board.supplierMaterialIds[0]!}
+              WHERE id = ${specVersionId}
+            `;
+            expect((yield* rebuilds.getItemRebuild({ specNo })).quoteType).toBe(quoteType);
+            const quote = yield* rebuilds.startItemRebuild({ specNo, versionNo: 1, quoteType });
+            expect(quote.inputs).toMatchObject({ L: 20, W: 15 });
+            const { versionNo } = yield* rebuilds.applyItemRebuild({
+              quoteNo: quote.quoteNo,
+              prices: "item",
+              approve: true,
+              moveStock: false,
+            });
+            expect((yield* specs.getSpec({ specNo, versionNo })).styleId).toBe(styleId);
+          }
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "what somebody corrected by hand is filled in, and can be kept over the quote's",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const { rebuilds, quotes, specs } = yield* clients;
+          const item = yield* oldDieCut;
+          const { specNo, guillotine } = item;
+          const about = { prices: "item", approve: true, moveStock: false } as const;
+          const first = yield* rebuilds.startItemRebuild({
+            specNo,
+            versionNo: 1,
+            quoteType: "diecut",
+          });
+          yield* rebuilds.applyItemRebuild({ ...about, quoteNo: first.quoteNo });
+          const costed = yield* specs.getSpec({ specNo });
+          // Bigger sheet and trim, and a step put first, from before an item said its costing was
+          // out of date.
+          const versionId = yield* firstId(sql`
+            UPDATE spec_versions v SET
+              sheet_deckle_16ths = sheet_deckle_16ths + 16, sheet_chop_16ths = sheet_chop_16ths + 16,
+              trim_deckle_16ths = trim_deckle_16ths + 16, trim_chop_16ths = trim_chop_16ths + 16
+            FROM specs s WHERE s.id = v.spec_id AND s.item_no = ${specNo} AND v.version_no = 2
+            RETURNING v.id
+          `);
+          yield* sql`
+            INSERT INTO spec_route_ops (spec_version_id, seq, machine_code, setup_minutes, run_speed, operators)
+            VALUES (${versionId}, 5, ${guillotine}, 7, 900, 1)
+          `;
+          const old = yield* specs.getSpec({ specNo });
+
+          const quote = yield* rebuilds.startItemRebuild({
+            specNo,
+            versionNo: 2,
+            quoteType: "diecut",
+          });
+          expect(quote.rebuild!.notes.join(" ")).toMatch(
+            /changed after it was costed.*sheet .* → /,
+          );
+          const inputs = quote.inputs as {
+            readonly dieSheet: { readonly trimW: number; readonly trimL: number };
+          };
+          const { quoteNo } = quote;
+          const asFilled = yield* rebuilds.previewItemRebuild({ ...about, quoteNo });
+          const row = (label: string) => asFilled.rows.find((r) => r.label === label);
+          expect(row("Sheet")).toMatchObject({ state: "same", keep: null });
+          expect(row("Trim")).toMatchObject({ state: "same" });
+          // The step the quote has no place for is named, with what to ask for to keep it.
+          expect(row("ZZ Guillotine step")).toMatchObject({ state: "lost", keepStep: guillotine });
+
+          // Somebody takes the trim off the quote: the item can keep its own.
+          yield* quotes.saveQuote({
+            quoteNo,
+            inputs: { ...inputs, dieSheet: { ...inputs.dieSheet, trimW: 0, trimL: 0 } },
+          });
+          const trimmed = yield* rebuilds.previewItemRebuild({ ...about, quoteNo });
+          expect(trimmed.rows.find((r) => r.label === "Sheet")).toMatchObject({
+            state: "changed",
+            keep: "sheet",
+          });
+          expect(trimmed.rows.find((r) => r.label === "Trim")?.keep).toBe("sheet");
+          const { versionNo } = yield* rebuilds.applyItemRebuild({
+            ...about,
+            quoteNo,
+            keep: ["sheet"],
+            keepSteps: [guillotine],
+          });
+          const now = yield* specs.getSpec({ specNo, versionNo });
+          expect(now).toMatchObject({
+            sheetDeckle16ths: costed.sheetDeckle16ths + 16,
+            trimDeckle16ths: old.trimDeckle16ths,
+            trimChop16ths: old.trimChop16ths,
+            numberOutDeckle: old.numberOutDeckle,
+          });
+          expect(now.route.map((op) => op.machineCode)).toEqual(
+            old.route.map((op) => op.machineCode),
+          );
+          expect(now.route[0]).toMatchObject({ setupMinutes: 7, runSpeed: 900 });
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
       "an item that is archived or bought in is not rebuilt, and one is not moved to another customer",
       () =>
         Effect.gen(function* () {

@@ -115,3 +115,46 @@ test("saves a quote with no cost, and says which box stops a save", async ({ pag
   await save.click();
   await expect(saved).toBeDisabled();
 });
+
+test("refuses a number a box can't have, and leaves the prices as they were", async ({
+  page,
+  request,
+}) => {
+  const customer = await newCustomer(request);
+  const quote = await newQuote(request, { quoteType: "partition", customerCode: customer.code });
+  await openQuote(page, quote);
+  const save = page.getByRole("button", { name: /^Save\b/ });
+  const quantity = pricePanel(page).getByRole("textbox", { name: "Quantity 1", exact: true });
+  await expect(priceOf(page, "1,000")).toHaveValue(/^\$\d/);
+  const was = await quantity.inputValue();
+
+  // Key by key, as it is typed: the "2" on the way to 2.5 is not left as the quantity.
+  await quantity.click();
+  await quantity.press("ControlOrMeta+a");
+  await quantity.pressSequentially("2.5");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Enter a whole number, without parts." }),
+  ).toBeVisible();
+  await expect(priceOf(page, was)).toHaveValue(/^\$\d/);
+  await expect(priceOf(page, "2")).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Title: what is it?" }).fill("ZZ half a box");
+  await expect(quantity).toHaveValue("2.5");
+  await save.click();
+  await expect(page.getByText("Check Quantity 1 first")).toBeVisible();
+  await quantity.fill(was);
+
+  // A margin past what one can be stays as typed and says so; the price does not move.
+  const price = priceOf(page, "1,000");
+  const priced = await price.inputValue();
+  const margin = marginOf(page, "1,000");
+  await margin.click();
+  await margin.press("ControlOrMeta+a");
+  await margin.pressSequentially("1000");
+  await expect(page.getByRole("alert").filter({ hasText: "from 0 to 95%" })).toBeVisible();
+  await expect(price).toHaveValue(priced);
+  await expect(margin).toHaveValue("1000");
+  await margin.fill("30");
+  await expect(margin).toHaveAttribute("aria-invalid", "false");
+  await save.click();
+  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
+});

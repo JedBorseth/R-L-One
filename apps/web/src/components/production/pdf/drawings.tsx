@@ -38,6 +38,7 @@ import {
   slottedOutline,
   usableParts,
 } from "@/components/production/slotted-geometry";
+import { trayFolds } from "@/components/production/tray-folds";
 import { inchText, toMm } from "@/lib/units";
 import { measure, type Weight } from "./metrics";
 import { INK, PAPER, SANS, type Scale } from "./theme";
@@ -783,8 +784,7 @@ const sleeveBlank = (sleeve: InnerSleeveGeometry, tint: BoardTint): FigureSpec |
 const trayBlank = (sheet: JobSheet, tint: BoardTint): FigureSpec | null => {
   const bl = sheet.blankLength16ths;
   const bw = sheet.blankWidth16ths;
-  const dx = (bl - sheet.length16ths) / 2;
-  const dy = (bw - sheet.width16ths) / 2;
+  const { along: dx, across: dy } = trayFolds(sheet);
   if (sheet.length16ths <= 0 || sheet.width16ths <= 0 || dx <= 0 || dy <= 0) {
     return dieCutBlank(sheet, tint);
   }
@@ -833,7 +833,7 @@ const trayBlank = (sheet: JobSheet, tint: BoardTint): FigureSpec | null => {
           Floor
         </Label>
         <Label x={X(bl / 2)} y={Y(bw / 2) + 9 - DIM_TEXT * 0.35} size={DIM_TEXT} weight={600} halo>
-          {`${inchText(sheet.length16ths)} × ${inchText(sheet.width16ths)}`}
+          {`${inchText(bl - 2 * dx)} × ${inchText(bw - 2 * dy)}`}
         </Label>
         <Dim x={X(bl / 2)} y={Y(dy / 2)} size={Math.round(dy)} small />
         <OverallDims p={p} w={bl} h={bw} />

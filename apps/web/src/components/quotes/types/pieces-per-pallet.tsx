@@ -26,6 +26,7 @@ export function PiecesPerPallet({ inputs, onChange, readOnly }: QuoteFormProps<B
             min={0}
             placeholder="Not set"
             value={inputs.piecesPerPallet ?? null}
+            whole
             onChange={(v) => {
               const { piecesPerPallet: _, ...rest } = inputs;
               const typed = Math.round(v ?? 0);

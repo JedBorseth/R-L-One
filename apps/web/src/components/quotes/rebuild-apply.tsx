@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   type ApplyItemRebuildInput,
   type ConversionBoard,
@@ -46,6 +46,8 @@ import {
   applyItemRebuildAtom,
   applyItemRebuildKeys,
   itemRebuildPreviewQuery,
+  type RebuildKept,
+  rebuildKeptAtom,
 } from "@/rpc/item-rebuild";
 import { conversionPreviewQuery } from "@/rpc/quote-workflow";
 import {
@@ -157,6 +159,7 @@ function ApplyForm({
   const [machines, setMachines] = useState<Readonly<Record<string, string | null>>>({});
   const [pending, setPending] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [kept, setKept] = useAtom(rebuildKeptAtom(quote.quoteNo));
   const id = useId();
 
   const find = (key: string | null): ConversionBoard | null =>
@@ -189,6 +192,7 @@ function ApplyForm({
     ...(stylePicked === undefined ? {} : { styleId: stylePicked }),
     ...(diePicked === undefined ? {} : { dieRef: diePicked.trim() }),
     ...(pickedMachines.length > 0 ? { machines: pickedMachines } : {}),
+    ...kept,
   };
   const settled = useSettled(input);
   const previewResult = useAtomValue(itemRebuildPreviewQuery(settled));
@@ -397,7 +401,7 @@ function ApplyForm({
       )}
 
       {preview !== null && preview.refusal === null && (
-        <OldAgainstNew preview={preview} from={from} />
+        <OldAgainstNew preview={preview} from={from} kept={kept} onKept={setKept} />
       )}
 
       {(refusal ?? problem) !== null && (
@@ -444,13 +448,100 @@ function Choice({
   );
 }
 
+/** The words for what stays the item's, in the order the item page has them. */
+const KEEP_WORDS = {
+  blank: "blank and scores",
+  sheet: "sheet, trim, die size and number out",
+} as const;
+
+const alsoKept = (kept: RebuildKept, row: ItemRebuildRow): RebuildKept =>
+  row.keepStep !== null
+    ? { ...kept, keepSteps: [...kept.keepSteps, row.keepStep] }
+    : row.keep !== null
+      ? { ...kept, keep: [...kept.keep, row.keep] }
+      : kept;
+
+/** Leaves a row's figure as the item has it. */
+function KeepButton({
+  row,
+  from,
+  kept,
+  onKept,
+}: {
+  readonly row: ItemRebuildRow;
+  readonly from: string;
+  readonly kept: RebuildKept;
+  readonly onKept: (kept: RebuildKept) => void;
+}) {
+  if (row.keep === null && row.keepStep === null) return null;
+  return (
+    <Button
+      type="button"
+      size="xs"
+      variant="outline"
+      aria-label={`Keep ${from}'s ${row.keep === null ? row.label : KEEP_WORDS[row.keep]}`}
+      title={
+        row.keep === null
+          ? "The step stays on the route, as it is on the item"
+          : `The item keeps its ${KEEP_WORDS[row.keep]}`
+      }
+      onClick={() => onKept(alsoKept(kept, row))}
+    >
+      Keep {from}'s
+    </Button>
+  );
+}
+
+/** What was asked to stay as it is, each with a way back to the quote's. */
+function KeptList({
+  from,
+  kept,
+  onKept,
+}: {
+  readonly from: string;
+  readonly kept: RebuildKept;
+  readonly onKept: (kept: RebuildKept) => void;
+}) {
+  if (kept.keep.length === 0 && kept.keepSteps.length === 0) return null;
+  const undo = (what: string, next: RebuildKept) => (
+    <li key={what} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <span>
+        Kept as on {from}: {what}
+      </span>
+      <Button
+        type="button"
+        size="xs"
+        variant="ghost"
+        aria-label={`Use the quote's instead of the ${what}`}
+        onClick={() => onKept(next)}
+      >
+        Undo
+      </Button>
+    </li>
+  );
+  return (
+    <ul className="grid gap-1 text-sm">
+      {kept.keep.map((k) =>
+        undo(KEEP_WORDS[k], { ...kept, keep: kept.keep.filter((x) => x !== k) }),
+      )}
+      {kept.keepSteps.map((code) =>
+        undo(`${code} step`, { ...kept, keepSteps: kept.keepSteps.filter((x) => x !== code) }),
+      )}
+    </ul>
+  );
+}
+
 /** The item now beside the version it would get: what differs, and all of it on request. */
 function OldAgainstNew({
   preview,
   from,
+  kept,
+  onKept,
 }: {
   readonly preview: ItemRebuildPreview;
   readonly from: string;
+  readonly kept: RebuildKept;
+  readonly onKept: (kept: RebuildKept) => void;
 }) {
   const [all, setAll] = useState(false);
   const id = useId();
@@ -477,9 +568,11 @@ function OldAgainstNew({
       {lost.length > 0 && (
         <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
           The new version would not have: {lost.map((r) => r.label).join(", ")}. If one is still
-          needed, close this and add it to the quote, or add it on the item afterwards.
+          needed, keep it below, close this and add it to the quote, or add it on the item
+          afterwards.
         </p>
       )}
+      <KeptList from={from} kept={kept} onKept={onKept} />
       {preview.stepsOff !== "" && (
         <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
           Not on the route, for want of a machine: {preview.stepsOff}.
@@ -520,7 +613,10 @@ function OldAgainstNew({
                       (row.state === "changed" || row.state === "added") && "font-medium",
                     )}
                   >
-                    {row.after || "None"}
+                    <span className="flex flex-wrap items-start justify-between gap-2">
+                      {row.after || "None"}
+                      <KeepButton row={row} from={from} kept={kept} onKept={onKept} />
+                    </span>
                   </TableCell>
                 </TableRow>
               ))}
@@ -535,8 +631,86 @@ function OldAgainstNew({
   );
 }
 
-/** On the quote: whose item it rebuilds, and what the item could not say. */
-export function RebuildNotice({ rebuild }: { readonly rebuild: Rebuild }) {
+/** What the quote is about: its papers, prices and references are asked about when applying. */
+const ON_THE_QUOTE: ReadonlyArray<string> = [
+  "Box",
+  "Board and sheet",
+  "Tools and print",
+  "Machine steps",
+  "Packing",
+];
+/** Said by another row already: the steps one by one, the sheets by the number out. */
+const SAID_TWICE: ReadonlyArray<string> = ["Steps, set-up and speed", "Sheets for 1,000"];
+
+/**
+ * On the quote, before anyone goes to apply it: each thing of the item's that the quote as last
+ * saved would change or drop, old → new, and a way to leave it as the item has it.
+ */
+function WouldChange({ quoteNo, from }: { readonly quoteNo: number; readonly from: string }) {
+  const [kept, setKept] = useAtom(rebuildKeptAtom(quoteNo));
+  const result = useAtomValue(
+    itemRebuildPreviewQuery({
+      quoteNo,
+      prices: "item",
+      approve: false,
+      moveStock: false,
+      ...kept,
+    }),
+  );
+  if (!AsyncResult.isSuccess(result)) {
+    return AsyncResult.isFailure(result) ? null : (
+      <p className="opacity-80">Comparing the quote with the item…</p>
+    );
+  }
+  const { refusal, rows } = result.value;
+  if (refusal !== null) {
+    return <p>What would change on the item can't be shown until this is put right: {refusal}.</p>;
+  }
+  const changes = rows.filter(
+    (r) =>
+      (r.state === "changed" || r.state === "lost") &&
+      ON_THE_QUOTE.includes(r.group) &&
+      !SAID_TWICE.includes(r.label),
+  );
+  return (
+    <section
+      aria-label="Would change on the item"
+      className="grid gap-1.5"
+      aria-busy={result.waiting}
+    >
+      <h3 className="font-medium">
+        {changes.length === 0
+          ? "Applying the quote as saved changes none of the item's sizes, board or steps."
+          : "Applying the quote as saved would change on the item:"}
+      </h3>
+      {changes.length > 0 && (
+        <ul className="grid gap-1">
+          {changes.map((row) => (
+            <li key={row.label} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="min-w-0 break-words">
+                <span className="font-medium">{row.label}</span>:{" "}
+                {row.before.replaceAll("\n", ", ")} →{" "}
+                {row.after === "" ? "none" : row.after.replaceAll("\n", ", ")}
+              </span>
+              <KeepButton row={row} from={from} kept={kept} onKept={setKept} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <KeptList from={from} kept={kept} onKept={setKept} />
+    </section>
+  );
+}
+
+/** On the quote: whose item it rebuilds, what the item could not say, and what would change. */
+export function RebuildNotice({
+  quoteNo,
+  rebuild,
+}: {
+  readonly quoteNo: number;
+  readonly rebuild: Rebuild;
+}) {
+  const mayApply = useAccess().canCall("previewItemRebuild");
   return (
     <section
       aria-label="Rebuilds an item"
@@ -560,6 +734,9 @@ export function RebuildNotice({ rebuild }: { readonly rebuild: Rebuild }) {
             <li key={note}>{note}</li>
           ))}
         </ul>
+      )}
+      {mayApply && (
+        <WouldChange quoteNo={quoteNo} from={itemNumber(rebuild.specNo, rebuild.versionNo)} />
       )}
     </section>
   );

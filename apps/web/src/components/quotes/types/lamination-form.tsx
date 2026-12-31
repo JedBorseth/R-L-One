@@ -323,6 +323,8 @@ function PieceSection({
           onChange={(board) => setPiece({ board })}
           ctx={ctx}
           msf={typeof msf === "number" ? msf : undefined}
+          sheet={first?.orderSheets.find((s) => s.key.startsWith(`${which}-`))}
+          supplied={p.boardSupplied === true}
           compact
           readOnly={readOnly}
         />

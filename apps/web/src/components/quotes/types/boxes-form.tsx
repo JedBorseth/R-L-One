@@ -475,6 +475,7 @@ function SheetByHand({ inputs, set }: { readonly inputs: BoxesInputs; readonly s
         className={span(3)}
         min={1}
         value={line.up}
+        whole
         onChange={(v) => setLine({ up: Math.max(1, Math.round(v ?? 1)) })}
       />
     </FieldRow>
@@ -548,6 +549,7 @@ function SheetLayoutFields({
               className={span(2)}
               min={1}
               value={line.up}
+              whole
               onChange={(v) => setLine({ up: Math.max(1, Math.round(v ?? 1)) })}
             />
           </>
@@ -765,6 +767,7 @@ function PadRollForm(props: BoxFormProps & { readonly stock: PadRollStock }) {
                 min={1}
                 value={stock.numberOut}
                 placeholder={stock.numberOut === null && lay ? `most: ${lay.out}` : "most"}
+                whole
                 onChange={(v) => setStock({ numberOut: v && v > 0 ? Math.round(v) : null })}
               />
               <NumberInput

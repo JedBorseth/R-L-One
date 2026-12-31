@@ -992,7 +992,8 @@ export class SpecRepo extends Context.Service<
             ? sql`true`
             : sql`(item_number(s.item_no, v.version_no) ILIKE ${containsPattern(search)}
                    OR s.spec_no::text LIKE ${startsPattern(search)} OR v.customer_ref ILIKE ${containsPattern(search)}
-                   OR v.alt_ref ILIKE ${containsPattern(search)} OR ${containsSized(sql, "v.description", search)}
+                   OR v.alt_ref ILIKE ${containsPattern(search)} OR v.die_ref ILIKE ${containsPattern(search)}
+                   OR ${containsSized(sql, "v.description", search)}
                    OR ${isSizeTyped(sql, "v", search)})`,
         ]);
         return yield* decodeSummaries(sql`
@@ -1028,7 +1029,8 @@ export class SpecRepo extends Context.Service<
             ? sql`true`
             : sql`(item_number(s.item_no, v.version_no) ILIKE ${containsPattern(search)}
                    OR s.spec_no::text LIKE ${startsPattern(search)} OR v.customer_ref ILIKE ${containsPattern(search)}
-                   OR v.alt_ref ILIKE ${containsPattern(search)} OR ${containsSized(sql, "v.description", search)}
+                   OR v.alt_ref ILIKE ${containsPattern(search)} OR v.die_ref ILIKE ${containsPattern(search)}
+                   OR ${containsSized(sql, "v.description", search)}
                    OR ${isSizeTyped(sql, "v", search)}
                    OR ${customerMatches(sql, "s.customer_code", containsPattern(search))})`,
           paging.where ?? sql`true`,

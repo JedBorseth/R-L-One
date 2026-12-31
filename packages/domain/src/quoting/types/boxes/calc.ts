@@ -766,7 +766,13 @@ export const calcBoxes = (
             ? STOCK_COST_TEXT
             : CUSTOM_BOARD_TEXT
           : [bp.res?.supplier, bp.res?.tier?.label].filter((x) => x).join(" ");
+    // Supplier's charge for a small sheet, already in `perMSF`: said beside it.
+    const smallSheet = bp.manual
+      ? 0
+      : (bp.res?.adders ?? []).reduce((sum, a) => sum + (a.size ? num(a.perMSF) : 0), 0) *
+        (bp.res && num(bp.res.perMSF) > 0 ? perMSF / num(bp.res.perMSF) : 1);
     Object.assign(values, {
+      ...(smallSheet > 0 ? { smallSheet } : {}),
       sqft: c.bracket ?? qty * sqftPc,
       qty,
       os_blank: c.small && smallLine ? null : os.sheets,

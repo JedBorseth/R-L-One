@@ -1008,6 +1008,8 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
         customerCode,
         description: `${mark} 100% recycled`,
         customerRef: "ZZ_1",
+        dieCut: true,
+        dieRef: `ZZD-${mark}`,
       });
       const found = (search: string) =>
         rpc
@@ -1015,6 +1017,8 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
           .pipe(Effect.map((page) => page.rows.map((r) => r.specNo)));
       expect(yield* found("%")).toEqual([marked.specNo]);
       expect(yield* found("Z_1")).toEqual([marked.specNo]);
+      // An item is asked for by its die number too.
+      expect(yield* found(`zzd-${mark}`)).toEqual([marked.specNo]);
       expect(yield* found(mark)).toEqual(
         expect.arrayContaining([plain.specNo, marked.specNo] as Array<string>),
       );

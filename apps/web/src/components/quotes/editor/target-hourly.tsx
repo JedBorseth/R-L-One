@@ -32,18 +32,11 @@ export function TargetHourlyField({
         prefix="$"
         allowBlank
         min={0}
+        max={MAX_TARGET_HOURLY}
         className="w-20"
         placeholder="none"
         value={target}
-        onChange={(v) =>
-          onChange(
-            withOptional(
-              inputs,
-              "targetHourly",
-              v && v > 0 ? Math.min(MAX_TARGET_HOURLY, v) : undefined,
-            ),
-          )
-        }
+        onChange={(v) => onChange(withOptional(inputs, "targetHourly", v && v > 0 ? v : undefined))}
       />
       {target !== null && <span className="text-muted-foreground">margins follow from it</span>}
     </div>

@@ -84,6 +84,7 @@ export function PartitionShipping({
             allowBlank
             min={0}
             placeholder={worked > 0 ? `auto ${intText(worked)}` : "auto"}
+            whole
             onChange={(v) => setPallet({ perPallet: v && v > 0 ? Math.round(v) : 0 })}
             hint={
               typed ? (
