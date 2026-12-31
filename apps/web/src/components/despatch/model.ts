@@ -51,8 +51,13 @@ export interface ReadyRow {
   /** Stock on the line's job pallets plus free stock of the part. */
   readonly available: number;
   /**
-   * What would ship now: the outstanding quantity, capped at the stock available, or all of it
-   * when the supplier ships it direct.
+   * What is ready of it: its stock once the deliveries due first have theirs, or all of it when the
+   * supplier ships it direct. Rows add up: no pallet counts twice.
+   */
+  readonly readyQty: number;
+  /**
+   * The most that could ship now if it went before the others that want the same stock: more than
+   * `readyQty` when some of it is promised to a delivery due first.
    */
   readonly shipQty: number;
   /**
@@ -74,6 +79,7 @@ export interface ReadyRow {
    * despatch, then nothing. Null for any other price.
    */
   readonly lotValue: number | null;
+  /** What `readyQty` is worth. */
   readonly valueReady: number | null;
   /** `valueReady` in Canadian dollars at the order's rate, for figures that add orders up. */
   readonly valueReadyCad: number | null;
@@ -111,17 +117,18 @@ export function buildReadyRows(
     const shipQty = dropShip
       ? Math.max(0, line.outstanding)
       : Math.max(0, Math.min(line.outstanding, available));
+    const readyQty = dropShip ? shipQty : line.readyQty;
     const priced = prices.get(line.salesOrderLineId);
     const unitPrice = priced?.unit ?? null;
     const lotValue = priced?.lot ?? null;
     const repeat = lotCounted.has(line.salesOrderLineId);
-    if (lotValue !== null && shipQty > 0) lotCounted.add(line.salesOrderLineId);
+    if (lotValue !== null && readyQty > 0) lotCounted.add(line.salesOrderLineId);
     const valueReady =
       unitPrice === null
         ? null
         : lotValue === null
-          ? unitPrice * shipQty
-          : repeat || shipQty <= 0
+          ? unitPrice * readyQty
+          : repeat || readyQty <= 0
             ? 0
             : lotValue;
     const days = daysBetween(today, line.dueOn);
@@ -149,6 +156,7 @@ export function buildReadyRows(
       dueBucket: days < 0 ? "late" : days <= 7 ? "week" : "later",
       outstanding: line.outstanding,
       available,
+      readyQty,
       shipQty,
       dropShip,
       unitPrice,
@@ -161,37 +169,74 @@ export function buildReadyRows(
   });
 }
 
-/**
- * What all of `rows` could ship together. Each row says what it could ship if it went first, so
- * two orders for one item both count its free stock (and two call-offs their job's): here every
- * pallet counts once, for the row due first.
- */
-export const sharedStock = (
+/** What `rows` have ready between them. */
+export const readyTotals = (
   rows: ReadonlyArray<ReadyRow>,
-): { readonly quantity: number; readonly valueCad: number } => {
-  const freeLeft = new Map<number, number>();
-  const jobLeft = new Map<number, number>();
-  let quantity = 0;
-  let valueCad = 0;
-  for (const r of [...rows].sort((a, b) => a.dueOn.localeCompare(b.dueOn))) {
-    const { partId, salesOrderLineId, allocatedStock, freeStock } = r.line;
-    let ships = r.shipQty;
-    if (!r.dropShip) {
-      const job = jobLeft.get(salesOrderLineId) ?? Math.max(0, allocatedStock);
-      const free = freeLeft.get(partId) ?? Math.max(0, freeStock);
-      const fromJob = Math.min(job, r.shipQty);
-      const fromFree = Math.min(free, r.shipQty - fromJob);
-      jobLeft.set(salesOrderLineId, job - fromJob);
-      freeLeft.set(partId, free - fromFree);
-      ships = fromJob + fromFree;
-    }
-    quantity += ships;
-    // A lot price is one sum, whatever ships; any other goes by the piece.
-    if (ships > 0)
-      valueCad +=
-        r.lotValue === null ? ((r.valueReadyCad ?? 0) * ships) / r.shipQty : (r.valueReadyCad ?? 0);
+): { readonly quantity: number; readonly valueCad: number } => ({
+  quantity: rows.reduce((sum, r) => sum + r.readyQty, 0),
+  valueCad: rows.reduce((sum, r) => sum + (r.valueReadyCad ?? 0), 0),
+});
+
+/**
+ * What each of `rows` ships when they go on one BOL in this order: lines of one item share its
+ * stock, so each gets what the lines above it leave.
+ */
+export const shipTogether = (rows: ReadonlyArray<ReadyRow>): ReadonlyArray<number> =>
+  balanceQuantities(
+    rows.map((r) => r.line),
+    () => true,
+  );
+
+/** What `rows` are worth on one BOL, in its currency (`shipTogether`). */
+export const valueTogether = (rows: ReadonlyArray<ReadyRow>): number =>
+  shipTogether(rows).reduce(
+    (sum, quantity, i) =>
+      sum + (quantity > 0 ? (rows[i]!.lotValue ?? (rows[i]!.unitPrice ?? 0) * quantity) : 0),
+    0,
+  );
+
+/** Of `rows`, those with stock left once the ones before them have theirs. */
+export const withStockLeft = (rows: ReadonlyArray<ReadyRow>): ReadonlyArray<ReadyRow> => {
+  const ships = shipTogether(rows);
+  return rows.filter((_, i) => ships[i]! > 0);
+};
+
+/** An item that lines of one BOL want more of between them than there is. */
+export interface StockShort {
+  readonly partNo: string;
+  readonly orderRefs: ReadonlyArray<string>;
+  readonly wanted: number;
+  readonly inStock: number;
+}
+
+/**
+ * The first item `rows`, shipping `quantities` from stock, want too much of between them; null
+ * when there is enough. Each line has its own job's pallets, and they share the free ones.
+ */
+export const stockShort = (
+  rows: ReadonlyArray<ReadyRow>,
+  quantities: ReadonlyArray<number>,
+): StockShort | null => {
+  for (const partId of new Set(rows.map((r) => r.line.partId))) {
+    const lines = rows.flatMap((row, i) =>
+      row.line.partId === partId && quantities[i]! > 0 ? [{ row, quantity: quantities[i]! }] : [],
+    );
+    if (lines.length === 0) continue;
+    const wanted = lines.reduce((sum, l) => sum + l.quantity, 0);
+    const own = lines.reduce(
+      (sum, l) => sum + Math.min(Math.max(0, l.row.line.allocatedStock), l.quantity),
+      0,
+    );
+    const inStock = own + Math.max(0, lines[0]!.row.line.freeStock);
+    if (wanted - inStock >= 0.005)
+      return {
+        partNo: lines[0]!.row.partNo,
+        orderRefs: lines.map((l) => l.row.orderRef),
+        wanted,
+        inStock,
+      };
   }
-  return { quantity, valueCad };
+  return null;
 };
 
 /**

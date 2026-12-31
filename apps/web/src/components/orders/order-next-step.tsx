@@ -82,7 +82,7 @@ function UsualNextStep({ order }: { readonly order: SalesOrder }) {
   const canIssue = canCall("issueInvoices") && canCall("listInvoices");
   const invoicesResult = useAtomValue(queryIf(canIssue, () => orderInvoicesQuery(order.orderNo)));
 
-  if (ready) return <ReadyToShipStep ready={ready} />;
+  if (ready && ready.quantity > 0) return <ReadyToShipStep ready={ready} />;
 
   if (isNew && order.ackSentAt === null && canCall("markOrderAcknowledgementSent")) {
     return (
@@ -143,5 +143,5 @@ function UsualNextStep({ order }: { readonly order: SalesOrder }) {
       </NextStep>
     );
   }
-  return null;
+  return ready && <ReadyToShipStep ready={ready} />;
 }
