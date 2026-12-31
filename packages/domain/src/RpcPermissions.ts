@@ -998,6 +998,7 @@ export const RPC_PERMISSIONS = {
   updateAccountingYear: "periods.close",
   createNextAccountingYear: "periods.close",
   closeAccountingPeriod: "periods.close",
+  reopenAccountingPeriod: "periods.reopen",
   // The accounting feed: prices and costs are blanked as everywhere else.
   exportInvoiceLines: "invoicing.view",
   // Selling values through and through (the tax paid to suppliers also needs `costs.view`).

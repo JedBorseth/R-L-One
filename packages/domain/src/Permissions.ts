@@ -41,6 +41,7 @@ export const PERMISSIONS = [
   "invoices.credit",
   "invoices.amend",
   "periods.close",
+  "periods.reopen",
   "credit.override",
   "credit.edit",
   "setup.view",
@@ -94,6 +95,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "invoices.amend":
     "Amend issued invoices (quantity, price, PO, tax, cost, date, notes), with a reason",
   "periods.close": "Maintain the accounting calendar and close periods",
+  "periods.reopen": "Open the last closed accounting period again, with a reason",
   "credit.override":
     "Record payments made before shipping, and let one order or shipment through for an account on stop",
   "credit.edit":
@@ -162,8 +164,9 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
   },
   manager: {
     label: "Manager",
-    description: "Everything except managing users and the company's own details.",
-    permissions: all("users.manage", "company.tax"),
+    description:
+      "Everything except managing users, the company's own details and opening a closed accounting period.",
+    permissions: all("users.manage", "company.tax", "periods.reopen"),
   },
   sales: {
     label: "Sales / CSR",

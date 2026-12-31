@@ -2472,6 +2472,11 @@ unticks every operation. Board bought for the job stays allocated to it after it
 - A job still completes itself when its last step's good quantity reaches the planned quantity
   (P8). A booking correction that takes that step back below the planned quantity reopens such a
   job; a job completed or closed out by hand stays complete.
+- A job whose order line has shipped in full asks no reason: that is the reason recorded. When the
+  line shipped from stock and nobody started its job, the job stays open until somebody cancels it,
+  as the goods may still be wanted for stock. Shipping says so first, the BOL and the order offer
+  **Cancel job**, and Board to order and the planning board mark the job (its board is left out of
+  **Tick all**). `job-left-open.tsx`, `ORDER_SHIPPED` in `production/rows.ts`.
 - Completing a job by hand, or closing it out, puts board still held for it (on pallets
   allocated to the job) back to free stock, so another job can use it.
 - Cancelling a job, on its own, with its order line, or as a kit's component job nobody
@@ -6025,6 +6030,11 @@ and they are newer than the terms that say one.
 Why: staff said new customers pay for their first orders before they ship, and nothing held them.
 Customers already on Pro forma when this was built pay for every order until a number is set.
 
+Decided 2026-12-31 (the cautious reading; the owner may say otherwise): the order ships once its
+payments come to what was asked, which is its deposits when any are billed, else the whole order with
+tax. Less than that leaves it held, unless somebody with `credit.override` lets it ship anyway with a
+reason. Before, any payment released it. Payments recorded before this still release their orders.
+
 ## A moved date keeps the first promise
 
 **The old system** has one due date on an order line. Moving it overwrites it, so a delivery we
@@ -6318,3 +6328,27 @@ history and files stay. Asked for by the general manager, 2026-12-30. Decided wi
 - it is done one item at a time, because old items leave out things only a person can fill in.
 
 [quoting.md](quoting.md), "Rebuild an item from a quote"; `ItemRebuilds.ts`.
+
+## A closed month's figures never change
+
+**The old system** closes a period for good (`SOPs010`). It keeps a period on each document, and its
+reports go by period or by date.
+
+**RL One** reports sales, tax and stock by date, so a closed period takes nothing more: nothing can be
+dated in it, moved out of it, amended or voided there ([finance.md](finance.md), "A closed period stays
+as it closed"). Decided 2026-12-31 (the cautious reading; the owner may say otherwise):
+
+- a sales invoice still to issue when its month closes is issued dated today, and its due date follows;
+- a supplier's bill or credit keeps the supplier's own date and counts from the first open day;
+- making the first calendar closes nothing unless the person picks a later first open period and types
+  CLOSE under the list of months;
+- an Admin, and nobody else, can open the last closed period again with a reason, and earlier ones by
+  repeating it. The old system has no way back, and closing a month early by mistake would otherwise
+  leave its sales nowhere to go.
+
+## End-of-month terms count from the end of the month
+
+**The old system** works a due date out from a terms code. **RL One** has no terms codes: terms are free
+text on the customer or supplier, and the due date is read from the words. "Net 30 EOM", "Net 10th prox"
+and the like count the days from the end of the invoice's month. The form says how it read them, or that
+they give no due date. `PaymentTerms.ts`.

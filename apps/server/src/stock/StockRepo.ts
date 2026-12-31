@@ -36,6 +36,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { partFound } from "../customers/sqlHelpers.ts";
+import { requireOpenDay } from "../finance/periods.ts";
 import { BOARD_TO_ISSUE } from "../queues/boardSql.ts";
 import { isHouseAccount } from "../shared/houseAccount.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
@@ -704,10 +705,13 @@ export class StockRepo extends Context.Service<
       });
 
       /** Stock already gone or found is dated today or earlier. */
-      const checkMovedOn = (day: IsoDate | undefined) =>
+      const checkMovedOn = (day: IsoDate | undefined, partId: number) =>
         day !== undefined && day > businessDate()
           ? Effect.fail(new ValidationFailed({ message: "The date can't be in the future" }))
-          : Effect.void;
+          : requireOpenDay(sql, day, "The movement", {
+              entity: "Part",
+              key: String(partId),
+            });
 
       const adjustStock = Effect.fn("StockRepo.adjustStock")(
         function* (input: AdjustStockInput) {
@@ -723,7 +727,7 @@ export class StockRepo extends Context.Service<
             ["locationCode", "location", input.locationCode],
             ["palletTypeCode", "pallet_type", input.palletTypeCode],
           ]);
-          yield* checkMovedOn(input.movedOn);
+          yield* checkMovedOn(input.movedOn, input.partId);
           const part = yield* findPart(input.partId);
           yield* checkShared(part, input.confirmSharedStock);
           if (
@@ -804,7 +808,7 @@ export class StockRepo extends Context.Service<
             ["locationCode", "location", add?.locationCode],
             ["palletTypeCode", "pallet_type", add?.palletTypeCode],
           ]);
-          yield* checkMovedOn(input.movedOn);
+          yield* checkMovedOn(input.movedOn, input.partId);
           const part = yield* findPart(input.partId);
           yield* checkShared(part, input.confirmSharedStock);
           const note = {
@@ -887,7 +891,7 @@ export class StockRepo extends Context.Service<
             return yield* new ValidationFailed({ message: "Enter a quantity of more than 0" });
           }
           const part = yield* findPart(input.partId);
-          yield* checkMovedOn(input.movedOn);
+          yield* checkMovedOn(input.movedOn, input.partId);
           const note = {
             reference: "Warehouse use",
             reasonText: input.note?.trim() ?? "",
@@ -1142,14 +1146,19 @@ export class StockRepo extends Context.Service<
         `.pipe(Effect.flatMap(decodeMovements), Effect.orDie);
       });
 
-      /** Stock on hand at the end of `asAt` (default today), from the ledger, in one statement. */
+      /**
+       * Stock on hand at the end of `asAt`, from the ledger, in one statement. With no day it is
+       * what is on hand now, as the stock list counts it: a BOL dated ahead has taken its boxes,
+       * so their value goes with them.
+       */
       const valuation = Effect.fn("StockRepo.valuation")(function* (input: ValuationInput) {
         const where = [
           ...(input.kind ? [sql`p.kind = ${input.kind}`] : []),
           ...(input.partId ? [sql`p.id = ${input.partId}`] : []),
         ];
         const [row] = yield* sql`
-          WITH d AS (SELECT coalesce(${input.asAt ?? null}::date, current_date) AS as_at),
+          WITH d AS (SELECT coalesce(${input.asAt ?? null}::date, current_date) AS as_at,
+                            coalesce(${input.asAt ?? null}::date, 'infinity') AS moved_by),
           l AS MATERIALIZED (
             SELECT p.id AS "partId", p.part_no AS "partNo", p.kind, p.description,
                    sum(pa.qty)::float8 AS quantity, round(sum(pa.val), 2)::float8 AS value,
@@ -1157,7 +1166,7 @@ export class StockRepo extends Context.Service<
                    sum(pa.no_cost_qty)::float8 AS "noCostQty",
                    (SELECT coalesce(nullif(a.own_asset, ''), a.rule_asset)
                     FROM part_accounts a WHERE a.part_id = p.id) AS "assetAccount"
-            FROM (${palletsAsAt(sql, sql`(SELECT as_at FROM d)`)}) pa
+            FROM (${palletsAsAt(sql, sql`(SELECT moved_by FROM d)`)}) pa
             JOIN parts p ON p.id = pa.part_id
             ${where.length > 0 ? sql`WHERE ${sql.and(where)}` : sql``}
             GROUP BY p.id

@@ -4,8 +4,12 @@ import {
   type JobProfitLine,
   JobReceipt,
   JobSheet,
+  MachineSchedule,
   MaterialIssue,
+  PlanWhatIf,
+  ScheduledOperation,
   type StaffUser,
+  UnplannedOperation,
   WorksOrder,
 } from "@rl-one/domain";
 import { nameOnly, seesContacts, withoutContacts } from "../shared/Contacts.ts";
@@ -21,11 +25,37 @@ export const redactIssue = (user: StaffUser, issue: MaterialIssue): MaterialIssu
 export const redactReceipt = (user: StaffUser, receipt: JobReceipt): JobReceipt =>
   user.can("costs.view") ? receipt : new JobReceipt({ ...receipt, unitCost: null });
 
+/** Whether a customer is on stop is shown only to staff who see customers' details. */
+const onStopFor = (user: StaffUser, shown: { readonly customerOnStop?: boolean | undefined }) =>
+  seesContacts(user) || shown.customerOnStop === undefined ? {} : { customerOnStop: false };
+
+export const redactScheduled = (
+  user: StaffUser,
+  rows: ReadonlyArray<ScheduledOperation>,
+): ReadonlyArray<ScheduledOperation> =>
+  rows.map((row) => new ScheduledOperation({ ...row, ...onStopFor(user, row) }));
+
+export const redactUnplanned = (
+  user: StaffUser,
+  rows: ReadonlyArray<UnplannedOperation>,
+): ReadonlyArray<UnplannedOperation> =>
+  rows.map((row) => new UnplannedOperation({ ...row, ...onStopFor(user, row) }));
+
+export const redactSchedule = (user: StaffUser, shown: MachineSchedule): MachineSchedule =>
+  new MachineSchedule({ ...shown, operations: redactScheduled(user, shown.operations) });
+
+export const redactWhatIf = (user: StaffUser, shown: PlanWhatIf): PlanWhatIf =>
+  new PlanWhatIf({
+    schedule: redactSchedule(user, shown.schedule),
+    unplanned: redactUnplanned(user, shown.unplanned),
+  });
+
 export const redactWorksOrder = (user: StaffUser, shown: WorksOrder): WorksOrder => {
   // A sample request's notes are masked here as they are on the Samples list.
   const job = new WorksOrder({
     ...shown,
     sampleNotes: seesContacts(user) ? shown.sampleNotes : withoutContacts(shown.sampleNotes),
+    ...onStopFor(user, shown),
     margin: user.can("costs.view") && user.can("prices.view") ? (shown.margin ?? null) : null,
   });
   return user.can("costs.view")

@@ -2053,6 +2053,7 @@
         "Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14)."
       ],
       "e2e": [
+        "apps/e2e/tests/shipped-from-stock.spec.ts",
         "apps/e2e/tests/next-steps.spec.ts",
         "apps/e2e/tests/despatch.spec.ts",
         "apps/e2e/tests/despatch-note.spec.ts",
@@ -4297,7 +4298,7 @@
       "plan": "phase-1",
       "rpcs": [
         "getAccountingCalendar",
-        "closeAccountingPeriod"
+        "closeAccountingPeriod", "reopenAccountingPeriod"
       ],
       "screens": [
         "apps/web/src/routes/_staff/finance/calendar.tsx"
@@ -4308,7 +4309,7 @@
       "gaps": [
         "Period end's 'Re-number Retained Items' and 'Clearing Periods' options are not built: what they do is undocumented and RL One has no retained-items ledger."
       ],
-      "notes": "Before closing, the screen lists what is left (pending, issued not posted and supplier invoices, goods received not invoiced), and the confirmation warns of pending invoices, which would go into the next period. A supplier invoice or credit note cannot be dated in a closed period."
+      "notes": "Before closing, the screen lists what is left (pending, issued not posted and supplier invoices, goods received not invoiced), and the confirmation warns of pending invoices, which would go into the next period. Nothing can be dated or changed in a closed period; a supplier invoice or credit note dated there counts in the open one. An Admin can reopen the last one closed, with a reason (docs/departures.md)."
     },
     "UTLm009": {
       "area": "finance",

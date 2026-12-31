@@ -492,6 +492,8 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
    * stock sheets or takes it off them, and its due date until it starts.
    */
   jobSheetVoidNote: Schema.String,
+  /** The job is open and its customer is on stop. Absent for staff without `contacts.view`. */
+  customerOnStop: Schema.optionalKey(Schema.Boolean),
   /**
    * The order line a new due date for the job would move (`rescheduleDeliveries`); null for a
    * job with none, or whose line has call-offs, each with a date of its own.
@@ -499,6 +501,11 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   movableLineId: Schema.optionalKey(Schema.NullOr(RowId)),
   /** Set when a delivery of its order line is due later than we first promised. */
   dateMove: Schema.optionalKey(Schema.NullOr(OrderDateMove)),
+  /**
+   * What the order line takes now, when that was changed and this job still makes what the line
+   * took before (a started job is not resized with its line); null when the two agree.
+   */
+  orderLineQtyNow: Schema.optionalKey(Schema.NullOr(Schema.Number)),
   /** The job this one was split off (`splitWorksOrder`); null for any other. */
   splitFrom: Schema.NullOr(Schema.Int),
   /** What the job makes again; null (or absent) for a job that is no redo. */
@@ -1053,6 +1060,8 @@ export class OrderLineJob extends Schema.Class<OrderLineJob>("OrderLineJob")({
    * null otherwise.
    */
   boardAfterLineDue: Schema.NullOr(IsoDate),
+  /** The order line has shipped in full, whatever became of the job. */
+  orderShipped: Schema.optionalKey(Schema.Boolean),
 }) {}
 
 export const OrderJobSheetInput = Schema.Struct({ orderNo: PositiveInt, woNo: PositiveInt });
@@ -1078,6 +1087,8 @@ const PreviousOperationFields = {
   rush: Schema.optionalKey(Schema.Boolean),
   /** The job makes goods again: raised from a return, or linked to a complaint as its redo. */
   redo: Schema.optionalKey(Schema.Boolean),
+  /** The order line the job is for has shipped in full, so there may be nothing left to make. */
+  orderShipped: Schema.optionalKey(Schema.Boolean),
 };
 
 /**
@@ -1116,6 +1127,8 @@ export class ScheduledOperation extends Schema.Class<ScheduledOperation>("Schedu
   lineNo: Schema.NullOr(Schema.Int),
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),
+  /** The job is open and its customer is on stop. Absent for staff without `contacts.view`. */
+  customerOnStop: Schema.optionalKey(Schema.Boolean),
   partNo: Schema.String,
   description: Schema.String,
   ...PreviousOperationFields,
@@ -1158,6 +1171,8 @@ export class UnplannedOperation extends Schema.Class<UnplannedOperation>("Unplan
   lineNo: Schema.NullOr(Schema.Int),
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),
+  /** The job is open and its customer is on stop. Absent for staff without `contacts.view`. */
+  customerOnStop: Schema.optionalKey(Schema.Boolean),
   partNo: Schema.String,
   description: Schema.String,
   ...PreviousOperationFields,

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { HELP_DIR, readHelpPages } from "../../../tools/skill.ts";
 import {
   anchorOf,
+  answersInTitle,
   HELP_AREAS,
   linkedPage,
   pagesForScreen,
@@ -42,6 +43,42 @@ describe("searching help", () => {
     expect(titles("how do I return goods to a supplier")[0]).toBe("Return goods to a supplier");
     expect(titles("raise a purchase order")).toContain("Raise a purchase order");
     expect(titles("cancel po")).toContain("Change or cancel a purchase order");
+  });
+
+  it("finds a task by the words a new hire uses for it", () => {
+    const first = (typed: string) => searchHelp(pages, typed, 1)[0]?.path;
+    const answers: Readonly<Record<string, string>> = {
+      "enter an order": "sales/enter-a-sales-order.md",
+      "new order": "sales/enter-a-sales-order.md",
+      reorder: "sales/enter-a-sales-order.md",
+      "how do I repeat an order": "sales/enter-a-sales-order.md",
+      "change an order": "sales/amend-an-order-line.md",
+      quote: "estimating/quote-a-new-box.md",
+      convert: "estimating/convert-a-quote.md",
+      "order board": "purchasing-stock/board-to-order.md",
+      "receive board": "purchasing-stock/receive-goods.md",
+      "plan a job": "production/plan-the-week.md",
+      "run a job": "production/floor-start-a-job.md",
+      ship: "despatch-finance/despatch-order-lines.md",
+      BOL: "despatch-finance/print-a-bol.md",
+      invoice: "despatch-finance/issue-and-post-invoices.md",
+      "credit note": "despatch-finance/raise-a-credit-note.md",
+      "stock count": "purchasing-stock/run-a-stocktake.md",
+      stocktake: "purchasing-stock/run-a-stocktake.md",
+      "where is my order": "sales/follow-orders.md",
+      "find an order": "sales/sales-orders.md",
+      "order desk": "general/day-one-order-desk.md",
+    };
+    expect(Object.fromEntries(Object.keys(answers).map((typed) => [typed, first(typed)]))).toEqual(
+      answers,
+    );
+  });
+
+  it("knows a task named in full from a record that shares a word with it", () => {
+    const [bol] = searchHelp(pages, "print a bol", 1);
+    expect(answersInTitle(bol!, "print a bol")).toBe(true);
+    expect(answersInTitle(bol!, "print zzacme")).toBe(false);
+    expect(answersInTitle(bol!, "print")).toBe(false);
   });
 
   it("finds nothing for a word that is in no page, or for filler alone", () => {

@@ -15,7 +15,16 @@ import { JobSheetRepo } from "./JobSheetRepo.ts";
 import { JobSplits } from "./JobSplits.ts";
 import { OrderLineJobs } from "./OrderLineJobs.ts";
 import { PlanSuggestions } from "./PlanSuggestions.ts";
-import { redactIssue, redactJobSheet, redactReceipt, redactWorksOrder } from "./redact.ts";
+import {
+  redactIssue,
+  redactJobSheet,
+  redactReceipt,
+  redactSchedule,
+  redactScheduled,
+  redactUnplanned,
+  redactWhatIf,
+  redactWorksOrder,
+} from "./redact.ts";
 import { StockReceipts } from "./StockReceipts.ts";
 import { WorksOrderRepo } from "./WorksOrderRepo.ts";
 
@@ -83,17 +92,17 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
       reorderJobOperations: (input) => jobs.reorder(input),
       planOperation: (input) => jobs.plan(input),
       replanWorksOrder: (input) => jobs.replan(input),
-      machineSchedule: (input) => jobs.schedule(input),
+      machineSchedule: (input) => jobs.schedule(input).pipe(visible(redactSchedule)),
       machineJobs: (input) => jobs.machineJobs(input),
       moveOperation: (input) => jobs.move(input),
       unplanOperation: ({ operationId }) => jobs.unplan(operationId),
-      unplannedOperations: () => jobs.unplanned(),
-      planWhatIf: (input) => jobs.whatIf(input),
+      unplannedOperations: () => jobs.unplanned().pipe(visible(redactUnplanned)),
+      planWhatIf: (input) => jobs.whatIf(input).pipe(visible(redactWhatIf)),
       previewPlanMoves: (input) => jobs.previewMoves(input),
       previewReplan: (input) => jobs.previewReplan(input),
       applyPlanMoves: (input) => jobs.applyMoves(input),
-      planArrears: (input) => jobs.arrears(input),
-      rescheduleArrears: (input) => jobs.rescheduleArrears(input),
+      planArrears: (input) => jobs.arrears(input).pipe(visible(redactScheduled)),
+      rescheduleArrears: (input) => jobs.rescheduleArrears(input).pipe(visible(redactScheduled)),
       planSuggestions: (input) => suggestions.suggest(input),
       acceptPlanSuggestions: (input) => suggestions.accept(input),
       workingWeek: ({ machineCode }) => calendar.workingWeek(machineCode),

@@ -77,7 +77,10 @@ export const isHandWork = (capabilities: ReadonlyArray<string>) =>
 
 /** How far an order line has got, as the customer status page says it. */
 export const orderProgresses = [
+  "received",
   "on_order",
+  "waiting_materials",
+  "scheduled",
   "in_production",
   "ready",
   "part_shipped",

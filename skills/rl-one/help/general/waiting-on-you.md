@@ -37,7 +37,7 @@ dashboard and Warehouse / Shipping (Warehouse below) on the Purchasing dashboard
 | Board decisions | stock sheets or order: yours to decide | Board decisions, decide | Overview, Production, Purchasing | Purchasing |
 | Board decisions sent back | the decider has a question | Board decisions, returned | Overview, Sales | Sales, Order desk |
 | Board decisions to process | decided: raise the PO or print | Board decisions, process | Overview, Purchasing | Order desk, Purchasing |
-| Jobs needing board | no board ordered yet | Board to order | Overview, Production, Purchasing | Order desk, Purchasing |
+| Jobs needing board | to order, or short of it | Board to order | Overview, Production, Purchasing | Order desk, Purchasing |
 | Stock board below min | sheet sizes to re-order | Board inventory, to re-order | Purchasing | Order desk, Purchasing |
 | Roll stock to order | widths below min or short for jobs | Roll stock to order | Purchasing | Order desk, Purchasing |
 | Ink to order | inks short for open jobs | Ink to order | Purchasing | Order desk, Purchasing |

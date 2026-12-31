@@ -884,6 +884,40 @@ layer(
       }),
   );
 
+  it.effect(
+    "says when a load that came back was cancelled, so nobody counts its BOL to print",
+    () =>
+      Effect.gen(function* () {
+        const rpc = yield* RpcTest.makeClient(TripRpcs);
+        const drive = yield* RpcTest.makeClient(DriverRpcs);
+        const despatches = yield* RpcTest.makeClient(DespatchRpcs);
+        const date = cameBackDate();
+        const lorry = yield* truck(10, 5000);
+        const c = yield* customer(null);
+        const back = yield* despatch(c, date);
+        const good = yield* despatch(c, date);
+        const { tripNo } = yield* rpc.createTrip({
+          tripDate: date,
+          truckCode: lorry.code,
+          despatchNos: [back, good],
+        });
+        yield* drive.recordNotDelivered({
+          tripNo,
+          despatchNo: back,
+          reason: "ZZ customer closed",
+          location: null,
+          capturedAt: new Date(`${date}T20:00:00Z`),
+          idempotencyKey: `${zz("K")}-back`,
+        });
+        yield* despatches.cancelDespatch({ despatchNo: back, reason: "ZZ test" });
+        const { stops } = yield* rpc.getTrip({ tripNo });
+        expect(stops.map((s) => [s.despatchNo, s.cancelled])).toEqual([
+          [back, true],
+          [good, false],
+        ]);
+      }),
+  );
+
   it.effect("changes a delivery, keeping the record as it was", () =>
     Effect.gen(function* () {
       const rpc = yield* RpcTest.makeClient(TripRpcs);

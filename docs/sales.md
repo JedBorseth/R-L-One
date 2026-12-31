@@ -394,12 +394,20 @@ one that had a number keeps it. Changing the setting leaves customers as they ar
 
 - **Order entry** says the next order can't ship until it is paid for. The order is still taken, and
   its jobs and board go ahead.
-- **Shipping.** `createDespatch`, whichever screen calls it, refuses an order waiting for payment. A
-  draft BOL can still be saved.
+- **What is asked** (`order_payment_asked`): the deposits and invoices billed ahead on the order, less
+  their credits, or the whole order with its charges and tax when none is billed. So a 50% deposit
+  invoice is all that has to be paid before a deposit order ships.
+- **Shipping.** `createDespatch`, whichever screen calls it, refuses an order until its payments come to
+  what is asked (within 5 cents). Part of it leaves the order held as **Part paid**, and the order says
+  what is short. A draft BOL can still be saved.
 - **Recording the payment** (`recordOrderPayment`, `credit.override`): the day, amount and reference
-  on the order. Any amount releases the order, since a deposit may be what was agreed; 0 with a note
-  releases it unpaid. A payment is removed with a reason, and the order's History keeps it. It is a
-  shipping release, not accounting: QuickBooks holds the money.
+  on the order. **Let it ship anyway** (`shipAnyway`, a note required) releases an order that is not all
+  paid, and the payment keeps who let it go and why; so does 0 with a note. A payment is removed with a
+  reason, and the order's History keeps it. It is a shipping release, not accounting: QuickBooks holds
+  the money.
+- **Cancelling** an order with a payment or an issued deposit says what is owed back, and to credit the
+  deposit.
+- A deposit's invoice, and any invoice of an order still to be paid for, is **Due on receipt**.
 - **Orders waiting for payment** is counted under Waiting on you for those who can record it, and is
   a **Price check** filter in the order book.
 

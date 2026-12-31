@@ -20,7 +20,8 @@ full), **Close out** or **Reopen job**. Needs `production.edit`
 
 1. Press **More** → **Complete job**.
 2. If the board was never issued or nothing was booked, say **Why is it complete?** (e.g.
-   "Customer cancelled, made on another job").
+   "Customer cancelled, made on another job"). A job whose order has shipped in full asks nothing:
+   that is recorded as the reason.
 3. If the order needs nothing more but stock is left on the job's pallets, choose for **The
    leftover stock**: **Write off to waste** (its cost is charged to the order) or **Put to
    stock** (free for any order of this part).
@@ -45,8 +46,10 @@ an order line already closed, stay as they are.
 - Completing does not close the order line or touch its stock. The line closes once nothing is
   left to ship. Stock a line is still owed (call-offs) is not leftover.
 - Completing or closing out puts board still held for the job back to free stock.
-- If the order shipped in full but the job is open, the page says so: complete it so it leaves
-  Production and Planning.
+- If the order shipped in full but the job is open, the page says so. A job nobody started:
+  **Cancel job**, which also frees its board or asks what to do with board on order. A started one:
+  complete it. Either way it leaves Production and Planning. Leave it open only when the goods are
+  still wanted for stock.
 - A stock job keeps its stock.
 
 ## Coming from the old system

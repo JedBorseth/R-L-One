@@ -127,8 +127,11 @@ QuickBooks, then click **Corrected in QuickBooks** on its page. Exporting it aga
 
 ## Good to know
 
-- An invoice or credit note can't be dated in a [closed accounting
-  period](../despatch-finance/close-a-period.md): RL One says the first date it can have.
+- An invoice or credit note dated in a [closed
+  month](../despatch-finance/close-a-period.md#after-it-is-closed) can still be entered. It keeps the
+  supplier's own date, which its due date goes by, and counts from the first day of the current period:
+  the form says so, and its page shows **Counted on**. One already counted in a closed month keeps its
+  lines and tax: enter the difference as a supplier credit or another invoice.
 - Allocating more lines to an entered invoice with the same number adds them to it. Case and
   spaces in the number don't matter ("inv-77" is INV-77). Once you stop typing in the **Supplier
   invoice no.** box, the page says if that invoice is already entered, so a re-keyed invoice is caught.

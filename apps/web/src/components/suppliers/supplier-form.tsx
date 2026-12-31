@@ -39,6 +39,7 @@ import {
 import { useCadRates } from "@/lib/cad-rates";
 import { describeCause } from "@/lib/errors";
 import { cadTwin } from "@/lib/price-twin";
+import { termsHint } from "@/lib/terms-hint";
 import {
   buyersAtom,
   createSupplierAtom,
@@ -439,7 +440,12 @@ const SupplierFields = withForm({
               </AppField>
               <AppField name="paymentTerms">
                 {(f) => (
-                  <f.TextField label="Payment terms" autoComplete="off" placeholder="e.g. Net 30" />
+                  <f.TextField
+                    label="Payment terms"
+                    autoComplete="off"
+                    placeholder="e.g. Net 30"
+                    description={termsHint(f.state.value)}
+                  />
                 )}
               </AppField>
             </div>

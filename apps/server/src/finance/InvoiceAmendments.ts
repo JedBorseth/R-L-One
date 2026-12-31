@@ -1,6 +1,7 @@
 import {
   type AmendIssuedInvoicePayload,
   type CurrentUser,
+  dateText,
   InvalidState,
   InvoiceAmendment,
   type InvoiceAmendmentField,
@@ -30,7 +31,7 @@ import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { typedLinePrice } from "../sales/priceUnits.ts";
 import { actorId } from "../shared/Actor.ts";
 import { type ReferenceCheck, References } from "../shared/References.ts";
-import { assignPeriods } from "./periods.ts";
+import { assignPeriods, closedDay, closedMessage, openPeriodStart } from "./periods.ts";
 
 const HeaderRow = Schema.Struct({
   customerPo: Schema.String,
@@ -314,6 +315,34 @@ export class InvoiceAmendments extends Context.Service<
                 for (const field of ACCOUNT_FIELDS) headerChange(field, kept[field], now[field]);
               }
 
+              // A closed period's sales and tax stay as they were when it closed.
+              const closedOn = yield* closedDay(sql, invoice.id);
+              const refuseClosed = (day: string) =>
+                new InvalidState({
+                  entity: "Invoice",
+                  key,
+                  message: closedMessage(
+                    `${document} ${key}`,
+                    day,
+                    `its date, quantities, prices and tax stay as they are. ${
+                      credits || invoice.type === "credit_note"
+                        ? "Bill the difference on a manual invoice, or raise another credit"
+                        : "Credit it and bill it again, dated in the open period"
+                    }`,
+                  ),
+                });
+              if (changes.some((c) => c.field === "invoiceDate")) {
+                if (closedOn !== null) return yield* refuseClosed(closedOn);
+                const start = yield* openPeriodStart(sql);
+                if (start !== null && input.invoiceDate! < start) {
+                  return yield* new InvalidState({
+                    entity: "Invoice",
+                    key,
+                    message: `${dateText(input.invoiceDate!)} is in a closed accounting period: use ${dateText(start)} or later`,
+                  });
+                }
+              }
+
               const seen = new Set<number>();
               /** The changes as saved: prices to 3 decimals, per a number of pieces. */
               const saved: Array<IssuedInvoiceLineChange> = [];
@@ -362,6 +391,9 @@ export class InvoiceAmendments extends Context.Service<
                         ? `Line ${line.lineNo} takes off a deposit, so its amount and tax stay as they are`
                         : `Invoice ${depositOn!.invoiceNo} takes this deposit off, so its amount and tax stay as they are`,
                     });
+                  }
+                  if (MONEY_FIELDS.has(field) && closedOn !== null) {
+                    return yield* refuseClosed(closedOn);
                   }
                   if (line.isCharge && field === "priceUnit") {
                     return yield* new ValidationFailed({

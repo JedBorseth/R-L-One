@@ -53,11 +53,12 @@ import {
 /**
  * Every queue count but quotes to approve, which follow `QuoteRepo`'s approval rules,
  * customer requests, which `PortalRequestRepo` counts, and roll stock to order, which
- * `RollStockRepo` works out from each job's best roll width.
+ * `RollStockRepo` works out from each job's best roll width, and the jobs `BoardPurchasing`
+ * proposes board for.
  */
 export type QueueCounts = Omit<
   WorkQueues,
-  "quotesToApprove" | "customerRequests" | "rollStockToOrder"
+  "quotesToApprove" | "customerRequests" | "rollStockToOrder" | "jobsNeedingBoard"
 >;
 
 const decodeCounts = Schema.decodeUnknownEffect(
@@ -68,7 +69,6 @@ const decodeCounts = Schema.decodeUnknownEffect(
       quoteRequestsToPrice: Schema.Int,
       quoteRequestsLate: Schema.Int,
       ordersToAcknowledge: Schema.Int,
-      jobsNeedingBoard: Schema.Int,
       boardDecisionsAwaiting: Schema.Int,
       boardDecisionsToProcess: Schema.Int,
       boardDecisionsReturned: Schema.Int,
@@ -178,14 +178,6 @@ const STOCK_BOARD_TO_REORDER = `
 /** The "Stock board below min" queue, and the "To order" page's Stock sheets tab. */
 export const STOCK_BOARD_TO_REORDER_COUNT = `(SELECT count(*)::int FROM ${STOCK_BOARD_TO_REORDER})`;
 
-/**
- * Outstanding jobs whose board is still to order: "Jobs needing board", and the Board tab. One
- * made from a roll, or bought whole, is not on Board to order (`BoardPurchasing`).
- */
-export const JOBS_NEEDING_BOARD_COUNT = `(SELECT count(*)::int FROM ${BOARD_JOBS_FROM}
-  WHERE w.status IN ('open', 'in_progress') AND ${boardState("CURRENT_DATE")} = 'to_order'
-    AND NOT ${ROLL_FOR_JOB} AND NOT ${BOUGHT_WHOLE})`;
-
 /** New dies and plates won quotes need, with no tooling PO yet ("Tooling to order"). */
 export const TOOLING_TO_ORDER_COUNT = `(SELECT count(*)::int FROM tooling_needs n
   WHERE ${NEEDS_TO_ORDER_WHERE})`;
@@ -236,7 +228,6 @@ export class QueueRepo extends Context.Service<
              WHERE so.status = 'open'
                AND (so.ack_sent_at IS NULL OR ${sql.literal(ACK_CHANGED("so"))}))
               AS "ordersToAcknowledge",
-            ${sql.literal(JOBS_NEEDING_BOARD_COUNT)} AS "jobsNeedingBoard",
             (SELECT count(*)::int FROM board_decisions d WHERE d.status = 'awaiting_decision')
               AS "boardDecisionsAwaiting",
             (SELECT count(*)::int FROM board_decisions d WHERE d.status = 'decided')

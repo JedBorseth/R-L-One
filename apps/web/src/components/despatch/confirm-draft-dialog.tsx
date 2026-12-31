@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
 import { CarrierGapsWarning } from "@/components/delivery/carrier-gaps";
+import { ClosedDateNote } from "@/components/finance/closed-date";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { ShippingWithoutPoWarning } from "@/components/orders/po-warnings";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
@@ -27,6 +28,7 @@ import { useAccess } from "@/lib/access";
 import { date, qty, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { confirmDraftDespatchAtom, despatchKey } from "@/rpc/despatch";
+import { productionKey } from "@/rpc/production";
 import { stockKey } from "@/rpc/stock";
 import { tripsKey } from "@/rpc/trips";
 import { BilledAheadShort } from "./billed-ahead-short";
@@ -206,7 +208,7 @@ export function ConfirmDraftBody({
             }
           : {}),
       },
-      reactivityKeys: [despatchKey, stockKey, tripsKey],
+      reactivityKeys: [despatchKey, stockKey, tripsKey, productionKey],
     });
     setBusy(false);
     if (Exit.isSuccess(exit)) {
@@ -371,6 +373,7 @@ export function ConfirmDraftBody({
             setDateConfirmed(false);
           }}
         />
+        <ClosedDateNote date={despatchDate} />
       </div>
       {despatchDate !== today && despatchDate !== "" && (
         <Label className="bg-warning-soft text-warning-ink rounded-lg px-3.5 py-3 text-sm font-normal">

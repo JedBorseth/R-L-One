@@ -50,7 +50,7 @@ export const WorkQueues = Schema.Struct({
   specsToApprove: Schema.NullOr(Schema.Int),
   /** Open orders never acknowledged, or changed since (`orders.edit`). */
   ordersToAcknowledge: Schema.NullOr(Schema.Int),
-  /** Outstanding jobs whose board is still to order (`purchasing.edit`). */
+  /** Jobs Board to order lists: board to order, or short of it (`purchasing.edit`). */
   jobsNeedingBoard: Schema.NullOr(Schema.Int),
   /** Jobs sent for a board decision, waiting for it (`purchasing.decide`). */
   boardDecisionsAwaiting: Schema.NullOr(Schema.Int),

@@ -103,6 +103,15 @@ export function MoveReasonFields({
   );
 }
 
+/** What a greyed Save waits for, above the buttons. */
+export function WhyNotSaved({ missing }: { readonly missing: string | null }) {
+  return (
+    <p role="status" className="text-muted-foreground text-right text-sm empty:hidden">
+      {missing}
+    </p>
+  );
+}
+
 /** The order line a new date is for, as the dialog names it. */
 export interface DatedLine {
   readonly lineId: number;
@@ -136,10 +145,16 @@ function NewDateForm({ line, onDone }: { readonly line: DatedLine; readonly onDo
   const [note, setNote] = useState("");
   const [pending, setPending] = useState(false);
   const { reason } = answer;
-  const ready = ISO_DATE.test(dueOn) && dueOn !== line.dueOn && reason !== null;
+  const missing =
+    !ISO_DATE.test(dueOn) || dueOn === line.dueOn
+      ? "Pick the new date."
+      : reason === null
+        ? "Pick “Why it moves” to save."
+        : null;
+  const ready = missing === null;
 
   const save = async () => {
-    if (!ready) return;
+    if (!ready || reason === null) return;
     setPending(true);
     const exit = await reschedule({
       payload: {
@@ -199,6 +214,7 @@ function NewDateForm({ line, onDone }: { readonly line: DatedLine; readonly onDo
           onChange={(e) => setNote(e.target.value)}
         />
       </div>
+      <WhyNotSaved missing={missing} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
           Cancel

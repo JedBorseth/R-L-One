@@ -1209,6 +1209,8 @@ export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")(
   partNo: Schema.String,
   description: Schema.String,
   jobQuantity: Schema.Number,
+  /** The order line the job is for has shipped in full: cancel the job rather than buy for it. */
+  orderShipped: Schema.optionalKey(Schema.Boolean),
   jobDueOn: IsoDate,
   /** The customer's due date: the order line's, else the job's for a job with no order. */
   customerDueOn: IsoDate,
@@ -1321,6 +1323,8 @@ export class JobWithoutBoard extends Schema.Class<JobWithoutBoard>("JobWithoutBo
   description: Schema.String,
   jobQuantity: Schema.Number,
   jobDueOn: IsoDate,
+  /** The order line the job is for has shipped in full: cancel the job rather than buy for it. */
+  orderShipped: Schema.optionalKey(Schema.Boolean),
 }) {}
 
 /** One line of a back-to-back order: the item sold, and what the supplier is paid for it. */

@@ -51,7 +51,7 @@ ALTER TABLE purchase_follow_ups ADD CONSTRAINT purchase_follow_ups_reason_check
 CREATE FUNCTION purchase_follow_up_settled_on(f purchase_follow_ups) RETURNS date
 LANGUAGE sql STABLE AS $$
   SELECT coalesce(
-    (SELECT min(pi.invoice_date) FROM purchase_invoice_lines il
+    (SELECT min(pi.accounting_date) FROM purchase_invoice_lines il
      JOIN purchase_invoices pi ON pi.id = il.invoice_id WHERE il.follow_up_id = f.id),
     (f.cleared_at AT TIME ZONE 'America/Vancouver')::date)
 $$;
@@ -90,7 +90,7 @@ LANGUAGE sql STABLE AS $$
           AND (as_of IS NULL OR sr.returned_on <= as_of)
       ) r
       CROSS JOIN LATERAL (
-        SELECT coalesce(sum(il.quantity) FILTER (WHERE as_of IS NULL OR pi.invoice_date <= as_of),
+        SELECT coalesce(sum(il.quantity) FILTER (WHERE as_of IS NULL OR pi.accounting_date <= as_of),
                         0) AS billed,
                coalesce(sum(il.quantity), 0) AS billed_ever
         FROM purchase_invoice_lines il
@@ -106,7 +106,7 @@ LANGUAGE sql STABLE AS $$
                coalesce((SELECT sum(il.quantity) FROM purchase_invoice_lines il
                          JOIN purchase_invoices pi ON pi.id = il.invoice_id
                          WHERE il.po_line_id = o.po_line_id
-                           AND (as_of IS NULL OR pi.invoice_date <= as_of)), 0)
+                           AND (as_of IS NULL OR pi.accounting_date <= as_of)), 0)
                - coalesce((SELECT sum(fu.quantity) FROM purchase_follow_ups fu
                            WHERE fu.po_line_id = o.po_line_id
                              AND fu.reason = 'billed_not_received' AND fu.cleared_at IS NOT NULL
@@ -126,7 +126,7 @@ LANGUAGE sql STABLE AS $$
     SELECT il.po_line_id, sum(il.quantity) AS quantity, sum(il.value) AS value
     FROM purchase_invoice_lines il
     JOIN purchase_invoices pi ON pi.id = il.invoice_id
-    WHERE il.po_line_id IS NOT NULL AND (as_of IS NULL OR pi.invoice_date <= as_of)
+    WHERE il.po_line_id IS NOT NULL AND (as_of IS NULL OR pi.accounting_date <= as_of)
     GROUP BY il.po_line_id
   ) b
   CROSS JOIN LATERAL (

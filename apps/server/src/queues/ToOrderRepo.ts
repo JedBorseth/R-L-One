@@ -8,11 +8,7 @@ import { BOARD_ORDER_IS_JOB } from "../purchasing/boardOrderKind.ts";
 import { PO_SEND_STATE } from "../purchasing/sendState.ts";
 import { INK_BELOW_MIN, INK_SHORT_FOR_JOBS, INKS_FROM } from "../stock/inkSql.ts";
 import { TOOLS_TO_REPAIR_COUNT } from "../tooling/toolingSql.ts";
-import {
-  JOBS_NEEDING_BOARD_COUNT,
-  STOCK_BOARD_TO_REORDER_COUNT,
-  TOOLING_TO_ORDER_COUNT,
-} from "./QueueRepo.ts";
+import { STOCK_BOARD_TO_REORDER_COUNT, TOOLING_TO_ORDER_COUNT } from "./QueueRepo.ts";
 
 /**
  * The "To order" page (Trello card 117): its tab counts, each worked out with the SQL the
@@ -45,7 +41,6 @@ const INK_TAB_COUNT = `(SELECT count(*)::int FROM ${INKS_FROM}
 const decodeCounts = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
-      board: Schema.Int,
       stockSheets: Schema.Int,
       ink: Schema.Int,
       tooling: Schema.Int,
@@ -56,11 +51,10 @@ const decodeCounts = Schema.decodeUnknownEffect(
 const decodeNotSent = Schema.decodeUnknownEffect(Schema.Array(PurchaseOrderNotSent));
 
 /**
- * Every tab's count but Rolls and Empty pallets, which `RollStockRepo.countToOrder` and
- * `EmptyPalletRepo.countToOrder` work out the way their screens do.
+ * Every tab's count but Board, Rolls and Empty pallets, which `BoardPurchasing.countToOrder`,
+ * `RollStockRepo.countToOrder` and `EmptyPalletRepo.countToOrder` work out the way their screens do.
  */
 export interface ToOrderSqlCounts {
-  readonly board: number;
   readonly stockSheets: number;
   readonly ink: number;
   readonly tooling: number;
@@ -81,8 +75,7 @@ export class ToOrderRepo extends Context.Service<
 
       const counts = Effect.fn("ToOrderRepo.counts")(function* () {
         const [row] = yield* sql`
-          SELECT ${sql.literal(JOBS_NEEDING_BOARD_COUNT)} AS board,
-                 ${sql.literal(STOCK_BOARD_TO_REORDER_COUNT)} AS "stockSheets",
+          SELECT ${sql.literal(STOCK_BOARD_TO_REORDER_COUNT)} AS "stockSheets",
                  ${sql.literal(INK_TAB_COUNT)} AS ink,
                  (${sql.literal(TOOLING_TO_ORDER_COUNT)} + ${sql.literal(TOOLS_TO_REPAIR_COUNT)})
                    AS tooling,

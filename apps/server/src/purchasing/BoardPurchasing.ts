@@ -53,6 +53,7 @@ import {
   DECIDED_REST_SHEETS,
   DECIDED_STOCK_SHEETS,
   DECIDED_STOCK_UP,
+  ORDER_SHIPPED,
   RACK_TRIM,
 } from "../production/rows.ts";
 import {
@@ -121,6 +122,7 @@ const JobRow = Schema.Struct({
   description: Schema.String,
   jobQuantity: Schema.Number,
   jobDueOn: Schema.String,
+  orderShipped: Schema.Boolean,
   requiredBy: Schema.String,
   requiredByEstimated: Schema.Boolean,
   customerDueOn: Schema.String,
@@ -220,6 +222,7 @@ const NoBoardRow = Schema.Struct({
   description: Schema.String,
   jobQuantity: Schema.Number,
   jobDueOn: Schema.String,
+  orderShipped: Schema.Boolean,
 });
 const SupplierRow = Schema.Struct({
   materialId: Schema.Int,
@@ -588,6 +591,8 @@ export class BoardPurchasing extends Context.Service<
   BoardPurchasing,
   {
     readonly proposals: (range?: DueRange) => Effect.Effect<ReadonlyArray<BoardProposal>>;
+    /** How many jobs `proposals` lists: the dashboard's "Jobs needing board" and the Board tab. */
+    readonly countToOrder: () => Effect.Effect<number>;
     /** The proposals for the given jobs: none for a job that is not short of mill board. */
     readonly forJobs: (woNos: ReadonlyArray<number>) => Effect.Effect<ReadonlyArray<BoardProposal>>;
     /**
@@ -778,6 +783,7 @@ export class BoardPurchasing extends Context.Service<
                  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description)
                    AS description,
                  w.quantity::float8 AS "jobQuantity", w.due_on::text AS "jobDueOn",
+                 ${sql.literal(ORDER_SHIPPED)} AS "orderShipped",
                  ${sql.literal(BOARD_NEEDED_BY)}::text AS "requiredBy",
                  ${sql.literal(BOARD_NEEDED_ESTIMATED)} AS "requiredByEstimated",
                  ${sql.literal(CUSTOMER_DUE_ON)}::text AS "customerDueOn",
@@ -1149,6 +1155,7 @@ export class BoardPurchasing extends Context.Service<
               description: job.description,
               jobQuantity: job.jobQuantity,
               jobDueOn: job.jobDueOn as IsoDate,
+              orderShipped: job.orderShipped,
               requiredBy: job.requiredBy as IsoDate,
               requiredByEstimated: job.requiredByEstimated,
               customerDueOn: job.customerDueOn as IsoDate,
@@ -1214,6 +1221,10 @@ export class BoardPurchasing extends Context.Service<
         return yield* build(undefined, range);
       });
 
+      const countToOrder = Effect.fn("BoardPurchasing.countToOrder")(function* () {
+        return new Set((yield* build()).map((p) => p.worksOrderNo)).size;
+      });
+
       const withoutBoard = Effect.fn("BoardPurchasing.withoutBoard")(function* (range?: DueRange) {
         const rows = yield* sql`
           SELECT w.wo_no AS "worksOrderNo", l.order_no AS "salesOrderNo", l.line_no AS "lineNo",
@@ -1222,7 +1233,8 @@ export class BoardPurchasing extends Context.Service<
                  s.item_no AS "specNo", v.version_no AS "versionNo", p.part_no AS "partNo",
                  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description)
                    AS description,
-                 w.quantity::float8 AS "jobQuantity", w.due_on::text AS "jobDueOn"
+                 w.quantity::float8 AS "jobQuantity", w.due_on::text AS "jobDueOn",
+                 ${sql.literal(ORDER_SHIPPED)} AS "orderShipped"
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
           JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
@@ -1511,6 +1523,7 @@ export class BoardPurchasing extends Context.Service<
 
       return BoardPurchasing.of({
         proposals,
+        countToOrder,
         forJobs,
         forDecision,
         othersFor,

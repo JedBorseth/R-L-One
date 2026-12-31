@@ -30,6 +30,9 @@ Admin).
 | Bands | Each band's starting quantity and price each, a US dollar one with its CAD figure. A list with one price from the first piece says "at any quantity". |
 | Live | Live lists price orders; inactive ones don't. |
 
+On a phone each list is two columns: the item with its customer, and its bands with the buttons
+under them. **Export CSV** still saves every column.
+
 Filters: **Search** (the customer, the part, the customer's part or the description; a size works
 with or without spaces), **Customer** (by name), and **Include inactive** to show lists that are not live.
 

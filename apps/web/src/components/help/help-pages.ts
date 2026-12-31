@@ -12,6 +12,10 @@ export interface HelpEntry {
   readonly summary: string;
   /** The addresses it is about: "/orders", "/orders/$orderNo". */
   readonly screens: ReadonlyArray<string>;
+  /** What staff call the task when it isn't in the title: "reorder", "where is my order". */
+  readonly words: ReadonlyArray<string>;
+  /** The page's own section headings, those every page has left out. */
+  readonly headings: ReadonlyArray<string>;
 }
 
 /** The address a route file makes, as the pages name it: "/_staff/orders/$orderNo_/x" is "/orders/$orderNo/x". */
@@ -59,9 +63,19 @@ const wordsOf = (text: string): ReadonlyArray<string> =>
 const meets = (word: string, typed: string) =>
   word.startsWith(typed) || (word.length >= 4 && typed.startsWith(word));
 
+/** Words a question can lose without asking something else: "how do I reorder" is "reorder". */
+const ASKING = new Set("a an the how do does can i we to please my".split(" "));
+
+/** A question as the pages' own `words` are compared with it. */
+const questionOf = (text: string) =>
+  wordsOf(text)
+    .filter((w) => !ASKING.has(w))
+    .join(" ");
+
 /**
- * The pages that answer `typed`, best first: every word that means something is in the title or
- * summary, or, for a longer question, most of them. Words in the title count most.
+ * The pages that answer `typed`, best first: every word that means something is in the title, the
+ * page's other `words`, its headings or its summary, or, for a longer question, most of them. A
+ * page that names the whole question, in its title or its `words`, comes before any other.
  */
 export const searchHelp = (
   pages: ReadonlyArray<HelpEntry>,
@@ -70,18 +84,36 @@ export const searchHelp = (
 ): ReadonlyArray<HelpEntry> => {
   const asked = [...new Set(wordsOf(typed).filter((w) => !FILLER.has(w)))];
   if (asked.length === 0) return [];
+  const question = questionOf(typed);
   const needed = asked.length <= 2 ? asked.length : Math.ceil(asked.length * 0.6);
   return pages
     .flatMap((page) => {
       const title = wordsOf(page.title);
+      const words = page.words.flatMap(wordsOf);
+      const headings = page.headings.flatMap(wordsOf);
       const summary = wordsOf(page.summary);
-      let score = 0;
+      let score = [page.title, ...page.words].some((text) => questionOf(text) === question)
+        ? 100
+        : 0;
       let found = 0;
       for (const word of asked) {
-        const inTitle = title.some((w) => meets(w, word));
-        if (!inTitle && !summary.some((w) => meets(w, word))) continue;
+        const isIn = (text: ReadonlyArray<string>) => text.some((w) => meets(w, word));
+        // "Stocktake" is "Run a stocktake" before anything about stock.
+        const named = title.some((w) => w.startsWith(word));
+        const worth = named
+          ? 5.5
+          : isIn(title)
+            ? 5
+            : isIn(words)
+              ? 4
+              : isIn(headings)
+                ? 2
+                : isIn(summary)
+                  ? 1
+                  : 0;
+        if (worth === 0) continue;
         found += 1;
-        score += inTitle ? 5 : 1;
+        score += worth;
       }
       if (found < needed) return [];
       // Of titles with the same words, the one that says little else.
@@ -90,6 +122,21 @@ export const searchHelp = (
     .sort((a, b) => b.score - a.score || a.page.title.localeCompare(b.page.title))
     .slice(0, limit)
     .map(({ page }) => page);
+};
+
+/**
+ * Whether `page` is about all of what was typed, by its title or its other `words`: "print a bol"
+ * is "Print a BOL", not the companies with "print" in their names. One word alone never says so.
+ */
+export const answersInTitle = (page: HelpEntry, typed: string): boolean => {
+  const asked = [...new Set(wordsOf(typed).filter((w) => !FILLER.has(w)))];
+  return (
+    asked.length > 1 &&
+    [page.title, ...page.words].some((text) => {
+      const words = wordsOf(text);
+      return asked.every((typedWord) => words.some((w) => meets(w, typedWord)));
+    })
+  );
 };
 
 /** The page a link on page `from` leads to, or null when it leaves the guide. */

@@ -51,6 +51,7 @@ import {
   termsOf,
 } from "@/components/delivery/delivery-terms";
 import { instructionsOf, OrderInstructionsText } from "@/components/delivery/order-instructions";
+import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
 import { useAppForm, useFormDirty } from "@/components/form";
 import {
@@ -61,6 +62,7 @@ import {
 } from "@/components/freight/despatch-freight";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { ShippingWithoutPoWarning } from "@/components/orders/po-warnings";
+import { ShippingLeavesJobsOpen } from "@/components/production/job-left-open";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -94,6 +96,7 @@ import {
   despatchInvoicePreviewAtom,
   despatchKey,
 } from "@/rpc/despatch";
+import { productionKey } from "@/rpc/production";
 import { stockKey } from "@/rpc/stock";
 import { tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
@@ -252,6 +255,7 @@ export function CreateDespatchBody({
       rows.filter((r) => !gone.has(r.id) && r.line.prepaymentDue).map((r) => r.line.orderNo),
     ),
   ];
+  const partPaid = rows.some((r) => !gone.has(r.id) && r.line.partPaid);
   // Freight: what the freight settings propose unless the shipper changes or removes it.
   const [freight, setFreight] = useState<FreightChoice>({ kind: "proposed" });
   const { can: canDo, canCall } = useAccess();
@@ -430,7 +434,7 @@ export function CreateDespatchBody({
           ...(value.despatchNo !== undefined ? { despatchNo: value.despatchNo } : {}),
         },
         // Planning views (trips, the delivery board) show what is still to ship.
-        reactivityKeys: [despatchKey, stockKey, tripsKey],
+        reactivityKeys: [despatchKey, stockKey, tripsKey, productionKey],
       });
       setBusy(false);
       if (Exit.isSuccess(exit)) {
@@ -482,6 +486,27 @@ export function CreateDespatchBody({
   useEffect(() => {
     if (goneCount > 0) void form.validate("change");
   }, [goneCount, form]);
+
+  /** The lines these quantities ship the last of, by order; goods the supplier sends aside. */
+  const shippedInFullBy = (quantities: ReadonlyArray<number | undefined>) => {
+    const shipping = new Map<number, { row: ReadyRow; quantity: number; closes: boolean }>();
+    for (const [i, row] of rows.entries()) {
+      if (gone.has(row.id) || dropShips[i]) continue;
+      const id = row.line.salesOrderLineId;
+      const sum = shipping.get(id) ?? { row, quantity: 0, closes: false };
+      shipping.set(id, {
+        row,
+        quantity: sum.quantity + (quantities[i] ?? 0),
+        closes: sum.closes || (closeShort[row.id] === true && shipsShort(row, quantities[i])),
+      });
+    }
+    const byOrder = new Map<number, ReadonlyArray<number>>();
+    for (const [id, { row, quantity, closes }] of shipping) {
+      if (!closes && quantity < row.line.quantity - row.line.despatchedQty) continue;
+      byOrder.set(row.line.orderNo, [...(byOrder.get(row.line.orderNo) ?? []), id]);
+    }
+    return byOrder;
+  };
 
   /** What stops these lines shipping as entered, checked before the server is asked. */
   const problemWith = (value: FormValues): string | null => {
@@ -740,7 +765,7 @@ export function CreateDespatchBody({
             <p>
               <span className="font-medium">Waiting for payment.</span> {first?.customerName} pays
               for {unpaid.length === 1 ? "order" : "orders"} {unpaid.join(", ")} before shipping:
-              record the payment on the order first.
+              record {partPaid ? "the rest of the payment" : "the payment"} on the order first.
             </p>
           </div>
         )}
@@ -962,9 +987,24 @@ export function CreateDespatchBody({
             .map((r) => r.orderRef)}
         />
 
+        <form.Subscribe selector={(s) => s.values.quantities}>
+          {(quantities) =>
+            [...shippedInFullBy(quantities)].map(([orderNo, lineIds]) => (
+              <ShippingLeavesJobsOpen key={orderNo} orderNo={orderNo} lineIds={lineIds} />
+            ))
+          }
+        </form.Subscribe>
+
         <div className="grid gap-5 sm:grid-cols-3">
           <form.AppField name="despatchDate">
-            {(f) => <f.TextField label="Ship date" type="date" />}
+            {(f) => (
+              <div className="grid content-start gap-1.5">
+                <f.TextField label="Ship date" type="date" />
+                <form.Subscribe selector={(s) => s.values.despatchDate}>
+                  {(day) => <ClosedDateNote date={day} />}
+                </form.Subscribe>
+              </div>
+            )}
           </form.AppField>
           <form.Subscribe selector={(s) => s.values.delivery}>
             {(delivery) => (

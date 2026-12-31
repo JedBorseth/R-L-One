@@ -66,6 +66,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { drawingStatusSql, lineDrawingSql } from "../attachments/drawingSql.ts";
 import { containsPattern, partFound } from "../customers/sqlHelpers.ts";
+import { requireOpenDay } from "../finance/periods.ts";
 import { postCodeEntry } from "../freight/postCodeSql.ts";
 import {
   closedWholeItemJob,
@@ -2241,6 +2242,26 @@ export class PurchasingRepo extends Context.Service<
             }
             patch.exchange_rate = input.exchangeRate;
           }
+          // A supplier's invoice counts in Canadian dollars at its PO's rate.
+          if ("exchange_rate" in patch && patch.exchange_rate !== header.exchangeRate) {
+            const [counted] = yield* sql<{ invoiceNo: string }>`
+              SELECT pi.invoice_no AS "invoiceNo"
+              FROM purchase_invoices pi
+              JOIN purchase_invoice_lines il ON il.invoice_id = pi.id
+              LEFT JOIN goods_receipt_lines gl ON gl.id = il.grn_line_id
+              LEFT JOIN purchase_order_lines l ON l.id = gl.po_line_id
+              WHERE coalesce(l.po_no, il.charge_po_no) = ${input.poNo}
+                AND pi.accounting_date < open_period_start()
+              ORDER BY pi.id LIMIT 1
+            `.pipe(Effect.orDie);
+            if (counted) {
+              return yield* new InvalidState({
+                entity: "PurchaseOrder",
+                key: String(input.poNo),
+                message: `Supplier invoice ${counted.invoiceNo} counts at PO ${input.poNo}'s exchange rate in a closed accounting period, so the rate stays`,
+              });
+            }
+          }
           if (Object.keys(patch).length > 0) {
             yield* sql`
               UPDATE purchase_orders SET ${sql.update(patch)}, updated_at = now()
@@ -2765,6 +2786,10 @@ export class PurchasingRepo extends Context.Service<
             message: "Goods can't be received on a date still to come",
           });
         }
+        yield* requireOpenDay(sql, input.receivedOn, "The receipt", {
+          entity: "PurchaseOrder",
+          key: String(input.poNo),
+        });
         const receivedOn = input.receivedOn ?? businessDate();
         const locked = yield* lockLines(ids);
         const byId = new Map(locked.map((l) => [l.id, l]));

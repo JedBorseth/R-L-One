@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { useDirtyDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
+import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
@@ -927,7 +928,14 @@ function CreditNoteBody({
             )}
           </form.AppField>
           <form.AppField name="creditDate">
-            {(f) => <f.TextField label="Credit date" type="date" />}
+            {(f) => (
+              <div className="grid content-start gap-1.5">
+                <f.TextField label="Credit date" type="date" />
+                <form.Subscribe selector={(s) => s.values.creditDate}>
+                  {(day) => <ClosedDateNote date={day} />}
+                </form.Subscribe>
+              </div>
+            )}
           </form.AppField>
         </div>
 

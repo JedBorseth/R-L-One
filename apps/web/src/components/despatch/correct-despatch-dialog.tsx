@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useAppForm } from "@/components/form";
 import { useSharedEdit } from "@/components/shared-edit";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
@@ -180,18 +181,23 @@ function CorrectFields({
       <div className="grid gap-5 sm:grid-cols-2">
         <form.AppField name="despatchDate">
           {(f) => (
-            <f.TextField
-              label="Ship date"
-              type="date"
-              disabled={billed}
-              description={
-                billed
-                  ? `Invoice ${d.invoiceNo} is issued with this date, so it can't change.`
-                  : pending
-                    ? `Invoice ${d.invoiceNo} takes the same date.`
-                    : undefined
-              }
-            />
+            <div className="grid content-start gap-1.5">
+              <f.TextField
+                label="Ship date"
+                type="date"
+                disabled={billed}
+                description={
+                  billed
+                    ? `Invoice ${d.invoiceNo} is issued with this date, so it can't change.`
+                    : pending
+                      ? `Invoice ${d.invoiceNo} takes the same date.`
+                      : undefined
+                }
+              />
+              <form.Subscribe selector={(s) => s.values.despatchDate}>
+                {(day) => (day === d.despatchDate ? null : <ClosedDateNote date={day} />)}
+              </form.Subscribe>
+            </div>
           )}
         </form.AppField>
         <form.AppField name="palletCount">

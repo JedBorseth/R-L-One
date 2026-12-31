@@ -77,7 +77,8 @@ function CompleteJobForm({
   const complete = useAtomSet(completeWorksOrderAtom, { mode: "promiseExit" });
   const [leftover, setLeftover] = useState<LeftoverDisposition>("waste");
   const [reason, setReason] = useState("");
-  const problems = completionProblems(job);
+  // Shipped in full says it all: the goods came from stock, so there is no slip to ask about.
+  const problems = shippedInFull(job) ? [] : completionProblems(job);
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const hasLeftover = job.leftoverQty > 0;
@@ -145,8 +146,14 @@ function CompleteJobForm({
             />
           </div>
         )}
-        {!alreadyComplete && shippedInFull(job) && <p>The line on {line} has shipped in full.</p>}
-        {!alreadyComplete && <p>Every operation on the job is ticked complete.</p>}
+        {!alreadyComplete && shippedInFull(job) && (
+          <p>
+            The line on {line} has shipped in full.
+            {completionProblems(job).length > 0 &&
+              " The job is recorded as complete for that reason."}
+          </p>
+        )}
+        {!alreadyComplete && <p>Every operation on the job will be ticked complete.</p>}
         {job.heldBoardQty > 0 && (
           <p>
             {formatInteger(job.heldBoardQty)} sheets of board still held for the job go back to free

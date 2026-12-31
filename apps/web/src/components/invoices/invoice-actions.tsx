@@ -7,6 +7,7 @@ import {
   PencilIcon,
 } from "lucide-react";
 import { useState } from "react";
+import { NeedsRole } from "@/components/app/needs-role";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { AmendInvoiceDialog, canAmendInvoice } from "./amend-invoice-dialog";
@@ -132,4 +133,11 @@ export function InvoiceActions({
       )}
     </>
   );
+}
+
+/** For somebody who may not correct an issued invoice: who can, where the buttons would be. */
+export function WhoCorrectsInvoice({ invoice }: { readonly invoice: InvoiceDetail }) {
+  const { canCall } = useAccess();
+  if (!canCredit(invoice) || canCall("createCreditNote")) return null;
+  return <NeedsRole what="Crediting an issued invoice" permission="invoices.credit" />;
 }

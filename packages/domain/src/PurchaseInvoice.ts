@@ -105,6 +105,8 @@ export class ReceivedNotInvoiced extends Schema.Class<ReceivedNotInvoiced>("Rece
   homeTotal: Schema.Number,
   /** Lines on a PO in another currency with no exchange rate: `homeTotal` leaves them out. */
   noRateLines: Schema.Int,
+  /** Lines whose PO line has no price: they count as nothing in `homeTotal`. */
+  noPriceLines: Schema.Int,
 }) {}
 
 export const RECEIVED_NOT_INVOICED_LIMIT = 5000;
@@ -210,7 +212,13 @@ const invoiceFields = {
   /** The supplier's invoice number. */
   invoiceNo: Schema.String,
   internalRef: Schema.String,
+  /** The supplier's own date: the due date and the invoice's name in reports go by it. */
   invoiceDate: IsoDate,
+  /**
+   * The day the reports count it on: `invoiceDate`, or the first day of the open accounting period
+   * when it came in after its own month was closed.
+   */
+  accountingDate: IsoDate,
   dueDate: Schema.NullOr(IsoDate),
   currencyCode: Schema.String,
   /** Canadian dollars per one unit of `currencyCode`; null in Canadian dollars or with no rate. */
@@ -314,6 +322,8 @@ export const PurchaseInvoiceExportRow = Schema.Struct({
   supplierCode: Schema.String,
   supplierName: Schema.String,
   invoiceDate: IsoDate,
+  /** The day it counts on: later than `invoiceDate` when that is in a closed accounting period. */
+  accountingDate: IsoDate,
   dueDate: Schema.NullOr(IsoDate),
   postedOn: Schema.NullOr(IsoDate),
   postingRef: Schema.String,
@@ -603,8 +613,8 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
      */
     success: PurchaseInvoice,
     /**
-     * InvalidState: the invoice is posted or is a credit note, its date is in a closed period,
-     * a receipt or PO line is cancelled, a receipt has less unmatched than asked and
+     * InvalidState: the invoice is posted, is a credit note or counts in a closed period, a
+     * receipt or PO line is cancelled, a receipt has less unmatched than asked and
      * `acceptNotReceived` is not set, or a PO charge is billed already.
      * ValidationFailed: nothing to allocate, a receipt or PO charge of another supplier or
      * currency, a receipt twice, a charge naming a PO and a job, or a value variance not
@@ -630,7 +640,7 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
     },
     success: PurchaseInvoice,
     /**
-     * InvalidState: the date is in a closed period, or a follow-up is cleared already.
+     * InvalidState: a follow-up is cleared already.
      * ValidationFailed: a number the supplier has used, an invoice or follow-up of another
      * supplier, or a follow-up that asks for no credit.
      */
@@ -664,9 +674,9 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
     payload: UpdatePurchaseInvoicePayload,
     success: PurchaseInvoice,
     /**
-     * InvalidState: it is posted, or its new date is in a closed period. ValidationFailed: a
-     * blank number, one the supplier's other invoice has, a due date before the invoice date, or
-     * a line of another invoice.
+     * InvalidState: it is posted, or counts in a closed period and its tax would change.
+     * ValidationFailed: a blank number, one the supplier's other invoice has, a due date before
+     * the invoice date, or a line of another invoice.
      */
     error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
   }),

@@ -761,7 +761,10 @@ export class StockRpcs extends RpcGroup.make(
   }),
   Rpc.make("stockValuation", {
     payload: {
-      /** End of this day; defaults to today. */
+      /**
+       * End of this day. Left out, it is the stock on hand now (`PartStock`), shipments already
+       * made under a later date taken off.
+       */
       asAt: Schema.optionalKey(IsoDate),
       kind: Schema.optionalKey(StockPartKind),
       partId: Schema.optionalKey(RowId),

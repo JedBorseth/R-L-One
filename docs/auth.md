@@ -13,8 +13,11 @@ sessions in our own Postgres (`auth_*` tables).
    browser, subsequent client-side navigations reuse that cached user synchronously
    (`apps/web/src/lib/session-cache.ts`) so clicking links transitions immediately to the
    destination page and its skeleton loaders; if a session expires or is revoked, the next
-   staff RPC fails with `Unauthorized` and `apps/web/src/rpc-client.ts` clears the cache and
-   redirects to `/sign-in`.
+   staff RPC fails with `Unauthorized` and `apps/web/src/rpc-client.ts` clears the cache. When
+   the call was a save, or something is typed on the page (`lib/unsaved-work.ts`), **You were
+   signed out** opens over the page (`components/app/sign-in-again.tsx`): signing in there, in a
+   window of its own that ends on `/signed-in`, sends the refused call again, once. Only the same
+   person carries on. Otherwise the browser goes to `/sign-in`.
 2. **RPCs.** The website's `/rpc` proxy reads the session cookie and passes the user to the
    private backend in the `x-rl-one-user` header. It always drops the browser's own copy of
    that header first. The backend has no public URL, so only the proxy can set it, and it
@@ -91,8 +94,9 @@ X4): `/s/<token>` (`apps/web/src/routes/s/$token.tsx`), read through `OrderStatu
   page never says whether a link ever existed.
 - **What it shows.** Order number, the customer's PO, order date, and for each line not
   cancelled: description, the customer's own part number, quantity ordered and shipped, progress
-  (on order for goods we buy in, in production for those we make, then ready to ship, part
-  shipped, shipped), each shipment's BOL number, date and quantity, its call-offs (each with its
+  (on order for goods we buy in; for those we make order received, waiting for materials,
+  scheduled, and in production only once work has started; then ready to ship, part shipped,
+  shipped), each shipment's BOL number, date and quantity, its call-offs (each with its
   quantity, the customer's reference, progress and ETA), and an ETA. The **ETA** is the day the
   next delivery is due: the line's due date, or its next call-off's. While the goods are still to
   be made it is later if the plan says so: the day the job's last in-house operation finishes,
@@ -148,8 +152,8 @@ permissions they grant are fixed in `packages/domain/src/Permissions.ts`:
 
 | Role | Can |
 | --- | --- |
-| Admin | everything, including users and roles |
-| Manager | everything except managing users |
+| Admin | everything, including users and roles; alone in opening a closed accounting period again (`periods.reopen`) |
+| Manager | everything except managing users and opening a closed accounting period again |
 | Sales / CSR | edit customers, CRM, specs, quotes and orders; and an item's potential value; view the rest; see selling prices and profit margins, not costs (`margins.view`) |
 | Order desk | everything an order passes through: customers, quotes, specs, customer prices, orders, purchase orders, jobs and their paperwork, dies and plates, despatch, and creating and issuing invoices; view the rest; see prices and costs |
 | Quoting | edit specs, quotes and samples, customers and CRM, customer prices and price increases; keep what quotes are priced from (`rates.edit`); approve quotes and spec prices; see prices and costs |

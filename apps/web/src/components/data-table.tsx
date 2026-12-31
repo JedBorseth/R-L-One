@@ -178,6 +178,7 @@ export function DataTable<T>({
   drawAll = false,
   printAll = false,
   exportAs,
+  exportColumns = all,
 }: {
   rows: ReadonlyArray<T>;
   columns: ReadonlyArray<Column<T>>;
@@ -238,6 +239,8 @@ export function DataTable<T>({
    * `PagedView` the rows not loaded yet are fetched for the file.
    */
   exportAs?: string | undefined;
+  /** The file's columns, where the table shows its rows another way (one cell on a phone). */
+  exportColumns?: ReadonlyArray<Column<T>>;
 }) {
   const [sorting, setSorting] = useState<Sorting | undefined>(undefined);
   /** Rows somebody opened, or closed where they start open. */
@@ -314,7 +317,7 @@ export function DataTable<T>({
         <div className="flex justify-end print:hidden">
           <ExportRowsButton
             rows={rows}
-            columns={csvColumnsOf(all)}
+            columns={csvColumnsOf(exportColumns)}
             filename={exportAs}
             fetchAll={moreToCome ? list.fetchAll : undefined}
             loading={list.loading ?? false}

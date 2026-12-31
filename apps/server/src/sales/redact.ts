@@ -193,6 +193,8 @@ export const redactOrder = (user: StaffUser, order: SalesOrder): SalesOrder =>
         ? order.prepayment
         : {
             ...order.prepayment,
+            asked: null,
+            paid: null,
             payments: order.prepayment.payments.map((p) => ({ ...p, amount: null })),
           },
     lines: order.lines.map((l) => redactOrderLine(user, l)),

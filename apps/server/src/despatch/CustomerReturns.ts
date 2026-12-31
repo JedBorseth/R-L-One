@@ -21,6 +21,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { requireOpenDay } from "../finance/periods.ts";
 import { InvoiceService } from "../invoicing/InvoiceService.ts";
 import { excerptOf, NotificationRepo } from "../notifications/NotificationRepo.ts";
 import { activeWith, canOpen, staffWhere } from "../notifications/recipients.ts";
@@ -389,6 +390,7 @@ export class CustomerReturns extends Context.Service<
                 message: `BOL ${input.despatchNo} shipped on ${despatch.despatchDate}: the goods can't have come back before that`,
               });
             }
+            yield* requireOpenDay(sql, input.returnedOn, "The return", { entity: "Despatch", key });
             if (input.returnedOn > businessDate()) {
               return yield* new ValidationFailed({
                 message: "The return date can't be in the future",

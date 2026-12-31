@@ -42,6 +42,7 @@ import {
   WideFormHeader,
 } from "@/components/wide-form";
 import { useAccess } from "@/lib/access";
+import { termsHint } from "@/lib/terms-hint";
 import { staffDirectoryAtom } from "@/rpc/access";
 import { queryIf } from "@/rpc/allowed";
 import {
@@ -705,6 +706,7 @@ function EditCustomerFields({
                     label="Payment terms"
                     placeholder="30 days net"
                     disabled={!canSetCredit}
+                    description={termsHint(f.state.value)}
                   />
                 )}
               </form.AppField>

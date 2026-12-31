@@ -127,6 +127,7 @@ import { RepeatOrderButton } from "@/components/orders/repeat-order";
 import { RollBackDialog } from "@/components/orders/roll-back-dialog";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
+import { JobsLeftOpen } from "@/components/production/job-left-open";
 import { PoLineStatusBadge } from "@/components/purchasing/po-meta";
 import { StatusLinksPanel } from "@/components/status-links/status-links-panel";
 import { ToolingRepairNotices } from "@/components/tooling/tooling-repair";
@@ -422,6 +423,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
         <TaxProblemNote customerCode={order.customerCode} address={address ?? null} on="order" />
       )}
       <UndeliveredNotice order={order} />
+      <JobsLeftOpen orderNo={order.orderNo} customerName={order.customerName} />
       <OrderNextStep order={order} />
     </>
   );

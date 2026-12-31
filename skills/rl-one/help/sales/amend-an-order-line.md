@@ -3,6 +3,7 @@ title: Amend an order line
 summary: Change an open line's quantity, due date or price, and choose whether its job and price follow.
 screens: ["/orders/$orderNo"]
 roles: [sales, estimating, manager, admin]
+words: [change an order, change the quantity, change the due date, move a date]
 ---
 
 # Amend an order line
@@ -19,7 +20,8 @@ an **open** line. Needs `orders.edit` (Sales / CSR, Order desk, Manager, Admin),
 
 1. **Quantity**: the new quantity, a whole number. It can't go below what has already been shipped.
 2. **Due date**: the new date. When it is later, pick **Why it moves** and tick **Customer told** if
-   they know. **Customer asked** and **Date was entered wrong** make it the new promise; for any
+   they know. **Save amendment** stays grey until **Why it moves** is picked; the line above the
+   buttons says what it is waiting for. **Customer asked** and **Date was entered wrong** make it the new promise; for any
    other reason, on-time shipping still counts from the day first promised.
 3. **Job**: tick **Change the job quantity to …** and **Move the job's due date to …** for the
    job to follow. Leave unticked to change the line alone. If its job sheet is already printed, the

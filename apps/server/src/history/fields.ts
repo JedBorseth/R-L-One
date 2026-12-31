@@ -255,7 +255,8 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   },
   order_payments: {
     open: fields(`
-      id order_no received_on reference note created_by removed_at removed_by removed_reason
+      id order_no received_on releases reference note created_by removed_at removed_by
+      removed_reason
     `),
     price: fields("amount"),
   },
@@ -419,8 +420,8 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   },
   purchase_invoices: {
     open: fields(`
-      id type supplier_code invoice_no internal_ref invoice_date due_date currency_code notes
-      status posted_at posted_by posting_ref created_by credited_invoice_id unposted_at
+      id type supplier_code invoice_no internal_ref invoice_date accounting_date due_date
+      currency_code notes status posted_at posted_by posting_ref created_by credited_invoice_id unposted_at
       unposted_by unposted_reason exported_at
     `),
     never: fields("exported_fingerprint"),

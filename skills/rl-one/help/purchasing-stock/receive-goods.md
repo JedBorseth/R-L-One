@@ -3,6 +3,7 @@ title: Receive goods against a purchase order
 summary: Book what arrived on a PO, including part deliveries, closing a line short, over-deliveries, damage, splitting a line over pallets, and rolls.
 screens: ["/purchasing/$poNo"]
 roles: [purchasing, orderdesk, manager, admin]
+words: [receive board, receive goods, receiving, goods in, book board in]
 ---
 
 # Receive goods against a purchase order

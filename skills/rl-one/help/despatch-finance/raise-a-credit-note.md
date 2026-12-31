@@ -3,6 +3,7 @@ title: Raise a credit note
 summary: Credit some or all of an issued or posted invoice, by quantity, by percentage, as a price credit or tax only, never more than was invoiced.
 screens: ["/invoices/$invoiceNo", "/invoices"]
 roles: [accounts, manager, admin]
+words: [credit note, credit an invoice, refund]
 ---
 
 # Raise a credit note
@@ -27,7 +28,8 @@ invoice. Needs `invoices.credit` (Accounts, Manager, Admin).
    decimals and per the same unit as the invoice line.
 4. **Credit reference** (optional), **Customer PO** (starts as the invoice's), **Reason**
    (printed on the credit note, e.g. "200 cartons damaged in transit") and **Credit date**.
-   The credit can't be dated before the invoice: it would count in an earlier tax period than the sale.
+   The credit can't be dated before the invoice, as it would count in an earlier tax period than the
+   sale, or in a [closed month](close-a-period.md#after-it-is-closed).
    After a short delivery whose lines were counted, the quantity that didn't arrive and the reason are
    filled in already: check them.
 5. When you credit a quantity of an item, answer **Did the goods come back?** (see below).

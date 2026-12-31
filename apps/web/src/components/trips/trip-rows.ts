@@ -12,9 +12,15 @@ export type TripRow =
   | { readonly kind: "stop"; readonly stop: Trip["stops"][number] }
   | { readonly kind: "pickup"; readonly pickup: TripPickup };
 
-/** The BOLs of a trip's stops in driving order, to print together. */
+/**
+ * The BOLs of a trip's stops in driving order, to print together. A cancelled one, which came back
+ * from this trip, never prints (`printableBols`), so it is not counted either.
+ */
 export const stopBols = (stops: Trip["stops"]): ReadonlyArray<number> =>
-  [...stops].sort((a, b) => a.seq - b.seq).map((s) => s.despatchNo);
+  stops
+    .filter((s) => s.cancelled !== true)
+    .sort((a, b) => a.seq - b.seq)
+    .map((s) => s.despatchNo);
 
 /** "1,840 lb", or "1,840 lb (estimated)" when no scale or shipper gave it. */
 export const weightText = (weightLb: number, estimated: boolean) =>
