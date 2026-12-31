@@ -137,14 +137,14 @@ const columns = columnHelper.columns([
     id: "minQty",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Min qty" />,
     cell: (info) => priceCells.quantity(minBreak(info.row.original)),
-    meta: { label: "Min qty", align: "right" },
+    meta: { label: "Min qty", align: "right", priority: 0 },
     sortFn: "basic",
   }),
   columnHelper.accessor((q) => minBreak(q)?.unitPrice ?? 0, {
     id: "unitPrice",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Unit price" />,
     cell: (info) => priceCells.unitPrice(minBreak(info.row.original)),
-    meta: { label: "Unit price", align: "right" },
+    meta: { label: "Unit price", align: "right", priority: 0 },
     sortFn: "basic",
   }),
   columnHelper.accessor((q) => minBreak(q)?.marginPct ?? 0, {
@@ -158,7 +158,7 @@ const columns = columnHelper.columns([
     id: "total",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Total" />,
     cell: (info) => priceCells.total(minBreak(info.row.original)),
-    meta: { label: "Total", align: "right" },
+    meta: { label: "Total", align: "right", priority: 0 },
     sortFn: "basic",
   }),
   columnHelper.accessor("status", {
