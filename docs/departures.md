@@ -3377,6 +3377,9 @@ rates all needed Manager, which gave them everything. So:
 - **Receiving is split from buying** (`goods.receive`): the warehouse books goods in and
   returns them without being able to raise or change a purchase order. Purchasing no longer
   ships.
+- **The company's tax registration numbers are accounting's and an admin's** (`company.tax`): the GST
+  number prints on every invoice, and accounting is who has it. The rest of Setup > Company stays with
+  an admin, how to pay above all: a changed bank account there sends customers' money elsewhere.
 - **Credit status, credit limit and payment terms are accounting's** (`credit.edit`), and so is
   how many orders a pro forma customer prepays. Sales keep the rest of the account and see
   those greyed out. The old system keeps them on

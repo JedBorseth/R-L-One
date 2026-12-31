@@ -13,6 +13,7 @@ import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerReturnList } from "@/components/despatch/customer-returns";
 import { DetailList } from "@/components/detail-list";
+import { SetupGaps } from "@/components/finance/setup-gaps";
 import { ChangedSinceExportNote } from "@/components/invoices/changed-since-export";
 import { EmailInvoiceButton, InvoiceEmails } from "@/components/invoices/email-invoice";
 import { IncomeAccount } from "@/components/invoices/income-account";
@@ -300,6 +301,13 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
           }
         >
           <ChangedSinceExportNote invoice={inv} />
+          <SetupGaps
+            show={[
+              ...(inv.taxes.some((t) => t.ratePct > 0) ? (["gst"] as const) : []),
+              ...(inv.type === "credit_note" ? [] : (["howToPay"] as const)),
+            ]}
+            gstPrinted={inv.taxes.some((t) => t.registrationNo !== "")}
+          />
           <InvoiceChecks invoice={inv} />
           <SignedBolNote invoice={inv} />
           <InvoiceTaxWarning invoice={inv} />
