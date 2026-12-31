@@ -261,6 +261,7 @@ const toStop = (row: StopRow): TripStop => ({
   cameBack: row.cameBack,
   wentAgain: row.wentAgain ?? null,
   blind: row.blind ?? false,
+  cancelled: row.status === "cancelled",
   restrictions: row.restrictions,
   plannedTripNo: row.plannedTripNo,
   ...(row.lines === undefined ? {} : { lines: row.lines }),
