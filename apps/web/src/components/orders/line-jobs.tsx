@@ -8,7 +8,7 @@ import { Code, StatusBadge } from "@/components/app/page";
 import type { SubRow } from "@/components/data-table/data-table";
 import { JobLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
-import { boardStateTone, boardStatusText } from "@/components/production/board-status";
+import { boardStateText, boardStateTone } from "@/components/production/board-status";
 import { JobSheetDocument } from "@/components/production/job-sheet-document";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -139,7 +139,7 @@ export const jobCells = {
       </StatusBadge>
     ) : job && showsBoard(job) ? (
       <StatusBadge tone={boardStateTone[job.boardState]}>
-        {boardStatusText({ state: job.boardState, dueOn: job.boardDueOn })}
+        {boardStateText({ state: job.boardState, dueOn: job.boardDueOn })}
       </StatusBadge>
     ) : (
       dash

@@ -1,8 +1,8 @@
 import type { FloorJob } from "@rl-one/domain";
 import { TriangleAlertIcon } from "lucide-react";
 import {
-  boardStateTone,
   boardStatusText,
+  boardStatusTone,
   inkStateTone,
   inkStatusText,
   toolingStateTone,
@@ -65,7 +65,7 @@ export function JobFlags({ job, today }: { readonly job: FloorJob; readonly toda
         <Flag tone="warning">{bookingWarningShort(warning, job.previousMachineCode)}</Flag>
       )}
       {board && board.state !== "issued" && board.state !== "not_needed" && (
-        <Flag tone={boardStateTone[board.state]}>{boardStatusText(board)}</Flag>
+        <Flag tone={boardStatusTone(board)}>{boardStatusText(board)}</Flag>
       )}
       {board?.tooling.map((t, i) => (
         <Flag key={`${t.kind}-${t.poNo ?? "new"}-${i}`} tone={toolingStateTone[t.state]}>

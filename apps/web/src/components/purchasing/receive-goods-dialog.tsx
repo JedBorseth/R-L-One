@@ -400,6 +400,8 @@ function ReceiveGoodsBody({
       }
       const lines = [];
       const overs: Array<string> = [];
+      // Every die and plate line's missing checks, said together.
+      const toolProblems: Array<string> = [];
       let refused = false;
       for (const [index, l] of value.lines.entries()) {
         const { line: poLine, shown, cancelled } = formLines[index]!;
@@ -460,10 +462,7 @@ function ReceiveGoodsBody({
           const damaged = damagedQty >= receipt.quantity;
           if (poLine.tooling !== null && toolCheck && !damaged) {
             const problem = toolCheckProblem(poLine, toolCheck);
-            if (problem) {
-              setServerError(problem);
-              return;
-            }
+            if (problem) toolProblems.push(problem);
           }
           const check = checkLine(poLine, receipt.quantity, l.markComplete, tolerancePct);
           if (check.kind === "refused") refused = true;
@@ -492,6 +491,10 @@ function ReceiveGoodsBody({
               : {}),
           });
         }
+      }
+      if (toolProblems.length > 0) {
+        setServerError(toolProblems.join(" "));
+        return;
       }
       if (lines.length === 0) {
         setServerError("Enter the quantity received on at least one line.");

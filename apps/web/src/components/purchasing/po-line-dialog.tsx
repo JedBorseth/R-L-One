@@ -4,6 +4,7 @@ import {
   isShortBeyondTolerance,
   isSizeSearched,
   LB_PER_TON,
+  type MaterialStockLine,
   type PurchasablePart,
   type PurchaseOrder,
   type PurchaseOrderLine,
@@ -75,6 +76,7 @@ import { cadTwin } from "@/lib/price-twin";
 import { openedWith, sameValue } from "@/lib/shared-edit";
 import { boardSheetOf, describePart, purchaseUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
 import { productionKey } from "@/rpc/production";
 import {
   addPurchaseOrderLineAtom,
@@ -84,8 +86,9 @@ import {
   purchasingKey,
   updatePurchaseOrderLineAtom,
 } from "@/rpc/purchasing";
-import { partsOfKindAtom, unitCodesAtom } from "@/rpc/stock";
+import { partsOfKindAtom, stockKey, unitCodesAtom } from "@/rpc/stock";
 import { toolingListAtom } from "@/rpc/tooling";
+import { RlOneClient } from "@/rpc-client";
 import { withMillScoresLabel } from "./mill-scores";
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
@@ -1393,6 +1396,12 @@ function BoardPicker({
   const id = useId();
   const [search, setSearch] = useState("");
   const result = useAtomValue(partsOfKindAtom("board"));
+  // What open jobs need of each sheet, so the buyer orders for them and not only for the shelf.
+  const figures = AsyncResult.getOrElse(
+    useAtomValue(queryIf(useAccess().canCall("materialStockList"), () => boardFiguresAtom)),
+    () => null,
+  );
+  const figuresOf = new Map(figures?.map((f) => [f.partId, f]) ?? []);
   // A size typed as a fraction, or with any x, finds the size shown.
   const found = sizedFinder(search);
   const size = sizeSearch(search);
@@ -1460,6 +1469,7 @@ function BoardPicker({
                       <span className="min-w-0 flex-1 truncate font-medium tabular">
                         {describePart(p)}
                       </span>
+                      <BoardFigures figures={figuresOf.get(p.id)} />
                       {p.isStockBoard && (
                         <span className="text-muted-foreground text-xs">stock sheet</span>
                       )}
@@ -1472,6 +1482,30 @@ function BoardPicker({
           .render()}
       </div>
     </Field>
+  );
+}
+
+const boardFiguresAtom = RlOneClient.query(
+  "materialStockList",
+  { kind: "board" },
+  { reactivityKeys: [purchasingKey, stockKey] },
+);
+
+/** "72 in stock · 2,151 needed · 2,079 short" for a sheet, beside it in the picker. */
+function BoardFigures({ figures }: { readonly figures: MaterialStockLine | undefined }) {
+  if (!figures) return null;
+  const short = Math.ceil(-figures.available);
+  return (
+    <span className="text-muted-foreground shrink-0 text-xs tabular">
+      {[
+        `${formatNumber(figures.physical - figures.setAside)} in stock`,
+        ...(figures.onOrder > 0 ? [`${formatNumber(figures.onOrder)} on order`] : []),
+        ...(figures.required > 0 ? [`${formatNumber(figures.required)} needed`] : []),
+      ].join(" · ")}
+      {short > 0 && (
+        <span className="text-critical-ink font-medium"> · {formatNumber(short)} short</span>
+      )}
+    </span>
   );
 }
 

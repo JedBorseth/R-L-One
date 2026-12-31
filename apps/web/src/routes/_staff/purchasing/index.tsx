@@ -346,7 +346,7 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
       </PageFigures>
 
       <Panel contentClassName="space-y-4">
-        <DataTableToolbar table={table} searchPlaceholder="Search POs, suppliers…">
+        <DataTableToolbar table={table} searchPlaceholder="Search PO, supplier, job, grade, size…">
           <ExportCsvButton
             table={table}
             columns={purchaseOrderCsvColumns}
