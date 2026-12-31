@@ -188,10 +188,10 @@ test("issues board against what the job needs, on a chosen date, and books palle
   await expect(page).toHaveURL(new RegExp(`/production/${woNo}/labels\\?pallets=`));
   const labels = await downloadPdf(page);
   expect(labels.pages).toHaveLength(2);
-  // Each says its number, for Move a pallet; and the way back is to the machine, not the office.
+  // Each says its number, for Move a pallet.
   expect(labels.text).toMatch(/Pallet no\.\s+\d+/i);
-  await page.getByRole("link", { name: "Back to the machine" }).click();
-  await expect(page).toHaveURL(/\/floor/);
+  // Opened in the office, there is no machine to go back to.
+  await expect(page.getByRole("link", { name: "Back to the machine" })).toHaveCount(0);
   const pallets = await rpc<ReadonlyArray<{ locationCode: string; partNo: string }>>(
     request,
     "listPallets",

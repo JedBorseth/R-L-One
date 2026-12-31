@@ -286,6 +286,8 @@ test("changes a step's operation, setup, speed and crew on the job", async ({ pa
 
 test("puts a step added in the wrong place where it belongs", async ({ page, request }) => {
   test.slow();
+  // Wide enough for every column: at 1280 the table leaves out Turn, which says the current step.
+  await page.setViewportSize({ width: 1680, height: 900 });
   const { woNo, machineCode } = await newJob(request);
   const gluer = await createTestMachine(request, { description: "ZZ test gluer" });
   const cutter = await createTestMachine(request, { description: "ZZ test cutter" });
