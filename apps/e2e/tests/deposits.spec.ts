@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { chooseInvoiceCustomer } from "./invoice-helpers.ts";
+import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 
@@ -99,7 +99,7 @@ test("a new invoice shows the deposit it takes off, and says while that is still
   });
 
   await page.goto("/invoices");
-  await page.getByRole("button", { name: "New manual invoice" }).click();
+  await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, code);
   await dialog.getByRole("combobox", { name: "Our order no." }).click();

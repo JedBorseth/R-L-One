@@ -1,7 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { chooseInvoiceCustomer } from "./invoice-helpers.ts";
+import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { newTaxCode, rpc, testCode } from "./quotes-helpers.ts";
 
 /**
@@ -85,7 +85,7 @@ test("a manual invoice created again after a lost connection is one invoice", as
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   const fillAndCreate = async () => {
     await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
-    await page.getByRole("button", { name: "New manual invoice" }).click();
+    await openManualInvoice(page);
     await chooseInvoiceCustomer(page, dialog, code);
     await dialog.getByLabel("Description, line 1").fill("ZZ pallets");
     await dialog.getByLabel("Quantity, line 1").fill("1");

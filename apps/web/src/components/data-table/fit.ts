@@ -190,9 +190,10 @@ const WHOLE = "button,[data-slot=badge],[data-whole]";
  * CSS that wraps the cells `cell` selects, and the text in them that is kept on one line, but
  * nothing in `WHOLE`. With `splitWords` false a word longer than the column widens it instead of
  * breaking (`break-word` counts whole words in the column's least width, `anywhere` does not).
+ * A name beside its code (`CodeAndName`) stays on the line: it takes what room is left of 6rem.
  */
 export const wrapRule = (cell: string, splitWords = true) =>
-  `${cell}{white-space:normal;overflow-wrap:${splitWords ? "anywhere" : "break-word"};min-width:6rem}${cell} :is(.truncate,.whitespace-nowrap):not(:is(${WHOLE}),:is(${WHOLE}) *){white-space:normal}${cell} :is(${WHOLE}){white-space:nowrap;overflow-wrap:normal}`;
+  `${cell}{white-space:normal;overflow-wrap:${splitWords ? "anywhere" : "break-word"};min-width:6rem}${cell} :is(.truncate,.whitespace-nowrap):not(:is(${WHOLE}),:is(${WHOLE}) *){white-space:normal}${cell} :is(${WHOLE}){white-space:nowrap;overflow-wrap:normal}@media screen{${cell} [data-cut-name]{min-width:6rem}${cell} [data-cut-name]>:nth-child(2){flex:1;width:0}}`;
 
 /** "$1,234.50 USD ($1,703.61 CAD)": an amount, and what it is in the other currency. */
 const TWO_AMOUNTS = /^(.*\S)\s+(\(.*)$/;

@@ -1,7 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { canSeedSql, sql } from "./db.ts";
-import { chooseInvoiceCustomer } from "./invoice-helpers.ts";
+import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -169,7 +169,7 @@ test("creates a manual invoice from the register", async ({ page }) => {
   await page.goto("/invoices");
   await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
 
-  await page.getByRole("button", { name: "New manual invoice" }).click();
+  await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, code);
 
@@ -244,7 +244,7 @@ test("names each tax code on a manual invoice and warns about one with no rate",
 
   await page.goto("/invoices");
   await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("button", { name: "New manual invoice" }).click();
+  await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, code);
 

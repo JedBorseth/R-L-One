@@ -1,7 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { chooseInvoiceCustomer } from "./invoice-helpers.ts";
+import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { downloadPdf, textBeyond } from "./pdf-text.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
@@ -31,7 +31,7 @@ const newInvoice = (request: APIRequestContext, customerCode: string) =>
 async function newManualInvoice(page: Page, code: string) {
   await page.goto("/invoices");
   await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("button", { name: "New manual invoice" }).click();
+  await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, code);
   return dialog;

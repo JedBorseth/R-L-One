@@ -97,7 +97,7 @@ test("finds a price list by what the customer calls the part, with the customer'
   await page.getByLabel("Search", { exact: true }).fill(`cp-${code.toLowerCase()}`);
   const row = priceListRow(page, code);
   await expect(row).toContainText("from 1,000: $1.50", { timeout: 30_000 });
-  await expect(row.getByRole("link", { name: /^ZZ / })).toHaveAttribute(
+  await expect(row.getByRole("link", { name: new RegExp(`^${code} ZZ `) })).toHaveAttribute(
     "href",
     `/customers/${code}`,
   );

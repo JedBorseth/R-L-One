@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { chooseInvoiceCustomer } from "./invoice-helpers.ts";
+import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { newTaxCode, rpc, testCode } from "./quotes-helpers.ts";
 
 /**
@@ -77,7 +77,7 @@ test("a US$ customer's order is priced, shown and invoiced in US dollars", async
   // Invoiced ahead from the manual invoice dialog: the order is listed in US dollars.
   await page.goto("/invoices");
   await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("button", { name: "New manual invoice" }).click();
+  await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, code);
   await dialog.getByRole("combobox", { name: "Our order no." }).click();

@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { type APIRequestContext, test as base, expect, type Page } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
+import { openManualInvoice } from "./invoice-helpers.ts";
 import { createTestMachine, rpc, testCode } from "./print-helpers.ts";
 
 /**
@@ -516,7 +517,7 @@ export const overlays = (
     name: "new manual invoice",
     path: "/invoices",
     show: async (page) => {
-      await page.getByRole("button", { name: "New manual invoice" }).click();
+      await openManualInvoice(page);
       await expect(page.getByRole("dialog")).toBeVisible();
     },
   },

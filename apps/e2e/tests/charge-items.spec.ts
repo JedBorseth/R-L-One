@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { chooseInvoiceCustomer, pickInvoiceLineItem } from "./invoice-helpers.ts";
+import {
+  chooseInvoiceCustomer,
+  openManualInvoice,
+  pickInvoiceLineItem,
+} from "./invoice-helpers.ts";
 import { rpc } from "./print-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -79,7 +83,7 @@ test("bills a charge item on a manual invoice, charged to its income account", a
   });
   await page.goto("/invoices");
   await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("button", { name: "New manual invoice" }).click();
+  await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, customer);
 
