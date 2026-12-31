@@ -802,8 +802,10 @@ test("sets up a match that isn't approved yet, which then goes on the order", as
   const { code } = await newAccount(request);
   const description = `ZZ waiting carton ${code}`;
   const styleNo = testCode();
+  await rpc(request, "upsertFlute", { code: "C" });
   const style = await rpc<{ id: number }>(request, "createStyle", {
     styleNo,
+    fluteCode: "C",
     description: "ZZ regular slotted",
   });
   const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
