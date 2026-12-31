@@ -88,6 +88,7 @@ const line = (over: LineIn) => {
     lbPerMsf: null,
     discountPct: 0,
     dueOn: "2027-01-08",
+    expectedOn: "2027-01-08",
     worksOrderNo: null,
     salesOrderLineId: null,
     jobOperationId: null,
