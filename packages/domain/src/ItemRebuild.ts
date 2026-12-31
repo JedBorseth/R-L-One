@@ -389,12 +389,26 @@ const LINES: ReadonlyArray<Line> = [
   ],
 ];
 
+/** A row for each machine the item runs on now and would not, so a step isn't lost in a list. */
+const stepsLost = (before: RebuildSide, after: RebuildSide): ReadonlyArray<ItemRebuildRow> => {
+  const kept = new Set(after.spec.route.map((op) => op.machineCode));
+  const lost = new Set(before.spec.route.map((op) => op.machineCode).filter((c) => !kept.has(c)));
+  return [...lost].map((code) => ({
+    group: "Machine steps",
+    label: `${before.machines.get(code) || code} step`,
+    before: "On the route",
+    after: "",
+    state: "lost" as const,
+    sight: null,
+  }));
+};
+
 /** The item now against the version the quote would make it, line by line, in the page's order. */
 export const rebuildRows = (
   before: RebuildSide,
   after: RebuildSide,
-): ReadonlyArray<ItemRebuildRow> =>
-  LINES.flatMap(([group, label, says, sight]) => {
+): ReadonlyArray<ItemRebuildRow> => [
+  ...LINES.flatMap(([group, label, says, sight]) => {
     const [was, is] = [says(before).trim(), says(after).trim()];
     if (was === "" && is === "") return [];
     const state =
@@ -406,7 +420,9 @@ export const rebuildRows = (
             ? ("lost" as const)
             : ("changed" as const);
     return [{ group, label, before: was, after: is, state, sight: sight ?? null }];
-  });
+  }),
+  ...stepsLost(before, after),
+];
 
 /** The stock of one is not the size of the other. */
 export const rebuildChangesSize = (before: RebuiltSpec, after: RebuiltSpec): boolean =>

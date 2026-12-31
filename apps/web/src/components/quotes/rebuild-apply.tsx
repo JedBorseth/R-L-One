@@ -9,6 +9,7 @@ import {
   type Quote,
   type QuoteConversionPreview,
 } from "@rl-one/domain";
+import { storedOtherPrice } from "@rl-one/domain/quoting";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -20,6 +21,13 @@ import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -71,22 +79,46 @@ export function ApplyRebuildForm({
   readonly onClose: () => void;
   readonly onApplied: (result: Pick<ConvertQuoteResult, "quote">) => void;
 }) {
-  const result = useAtomValue(conversionPreviewQuery(quote.quoteNo, quote.copy.prices === "other"));
-  if (AsyncResult.isSuccess(result)) {
-    return (
-      <ApplyForm
-        quote={quote}
-        rebuild={rebuild}
-        about={result.value}
-        onClose={onClose}
-        onApplied={onApplied}
-      />
-    );
-  }
+  // A partition priced assembled and not: how the item is made follows the one picked.
+  const twoPrices = storedOtherPrice(quote.results);
+  const [otherPicked, setOther] = useState<boolean>();
+  const otherPrice = twoPrices !== null && (otherPicked ?? quote.copy.prices === "other");
+  const result = useAtomValue(conversionPreviewQuery(quote.quoteNo, otherPrice));
+  const id = useId();
   return (
-    <p className="text-muted-foreground text-sm">
-      {AsyncResult.isFailure(result) ? "Couldn't read the quote. Reload the page." : "Loading…"}
-    </p>
+    <div className="grid gap-5">
+      {twoPrices !== null && (
+        <div className="grid gap-1.5">
+          <Label htmlFor={id}>Which way the item is made</Label>
+          <Select
+            value={otherPrice ? "other" : "own"}
+            onValueChange={(v) => setOther(v === "other")}
+          >
+            <SelectTrigger id={id} className="w-full sm:w-72">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="own">{twoPrices.ownLabel}</SelectItem>
+              <SelectItem value="other">{twoPrices.label}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+      {AsyncResult.isSuccess(result) ? (
+        <ApplyForm
+          quote={quote}
+          rebuild={rebuild}
+          about={result.value}
+          otherPrice={twoPrices === null ? undefined : otherPrice}
+          onClose={onClose}
+          onApplied={onApplied}
+        />
+      ) : (
+        <p className="text-muted-foreground text-sm">
+          {AsyncResult.isFailure(result) ? "Couldn't read the quote. Reload the page." : "Loading…"}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -97,12 +129,15 @@ function ApplyForm({
   quote,
   rebuild,
   about,
+  otherPrice,
   onClose,
   onApplied,
 }: {
   readonly quote: Quote;
   readonly rebuild: Rebuild;
   readonly about: QuoteConversionPreview;
+  /** Made at the quote's second price; undefined when it has one. */
+  readonly otherPrice: boolean | undefined;
   readonly onClose: () => void;
   readonly onApplied: (result: Pick<ConvertQuoteResult, "quote">) => void;
 }) {
@@ -147,6 +182,7 @@ function ApplyForm({
     prices,
     approve,
     moveStock: approve && stock === "yes",
+    ...(otherPrice === undefined ? {} : { otherPrice }),
     ...(made && board !== null ? choiceOf(board) : {}),
     ...(made ? {} : { pieceBoards: pieces.map((p) => choiceOf(p.board)) }),
     ...(inner === null ? {} : { innerBoard: choiceOf(inner)! }),
@@ -347,6 +383,15 @@ function ApplyForm({
         </fieldset>
       )}
 
+      {!asksStock && preview !== null && preview.refusal === null && preview.freeStock > 0 && (
+        <p className="text-muted-foreground text-sm">
+          The {formatInteger(preview.freeStock)} in stock stay on {from}.{" "}
+          {approve
+            ? "Someone who may change stock can move them on the item page."
+            : "They can be moved on the item page once the new version is approved."}
+        </p>
+      )}
+
       {preview !== null && preview.refusal === null && (
         <OldAgainstNew preview={preview} from={from} />
       )}
@@ -427,8 +472,8 @@ function OldAgainstNew({
       </div>
       {lost.length > 0 && (
         <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
-          The new version would not have: {lost.map((r) => r.label.toLowerCase()).join(", ")}. If
-          one is still needed, close this and add it to the quote, or add it on the item afterwards.
+          The new version would not have: {lost.map((r) => r.label).join(", ")}. If one is still
+          needed, close this and add it to the quote, or add it on the item afterwards.
         </p>
       )}
       {preview.stepsOff !== "" && (

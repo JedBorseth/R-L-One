@@ -179,6 +179,7 @@ the quote stays as the record of how it was priced, and the item is made from it
 
 ## Related
 
+- [Rebuild an old item from a quote](rebuild-an-item.md)
 - [Change a quote's status](change-a-quotes-status.md)
 - [Item page](item-page.md)
 - [Approve an item](approve-an-item.md)

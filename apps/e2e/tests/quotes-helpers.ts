@@ -106,7 +106,7 @@ export async function boardOnFile(request: APIRequestContext) {
     grade: `${grade} C`,
     description: "ZZ e2e board",
   });
-  await rpc(request, "upsertSupplierMaterial", {
+  const price = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
     materialId: material.id,
     supplierCode: mill,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 120 }],
@@ -139,7 +139,7 @@ export async function boardOnFile(request: APIRequestContext) {
       setup: [],
     },
   });
-  return { grade, book, mill };
+  return { grade, book, mill, supplierMaterialId: price.id };
 }
 
 export interface QuoteRef {

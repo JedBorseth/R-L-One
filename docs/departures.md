@@ -6085,3 +6085,19 @@ method, so it is not billed twice. [transport.md](transport.md), "The zone rate 
 converting asks which price the customer took. Decided 2026-12-30 (owner delegated the choice): it
 starts on the price the copy gave, and on the quote's own when the copy gave both.
 [quoting.md](quoting.md), "A partition's options"; `otherWayRun`.
+
+## An old item is rebuilt from a quote of it
+
+**The old system** kept the quotation on the spec, so an item was corrected field by field.
+
+**RL One** can quote an old item again from what it has and apply that quote to the same item
+(**Rebuild from quote**), so its docket is as full as a newly quoted item's. The number, orders,
+history and files stay. Asked for by the general manager, 2026-12-30. Decided with it:
+
+- it is always a new version, even when the old one was never ordered;
+- the item's prices stay unless the quote's are picked, so kept prices need no approval;
+- nothing is moved by itself: the person says whether stock goes to the new version, and jobs are
+  switched one by one;
+- it is done one item at a time, because old items leave out things only a person can fill in.
+
+[quoting.md](quoting.md), "Rebuild an item from a quote"; `ItemRebuilds.ts`.
