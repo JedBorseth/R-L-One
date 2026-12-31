@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import { Loader2Icon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
+import { ChosenFiles, useChosenFiles } from "@/components/design-requests/request-files";
 import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Button } from "@/components/ui/button";
@@ -59,7 +60,7 @@ const BOX_FIELDS = [
   ["print", "Print", "e.g. 2 colours, flexo", 200],
 ] as const satisfies ReadonlyArray<readonly [keyof Draft, string, string, number]>;
 
-/** Send the designer a request, or change one. A new one opens its page, where files are added. */
+/** Send the designer a request, or change one. A new one takes its pictures along. */
 export function DesignRequestDialog({
   request,
   open,
@@ -78,6 +79,8 @@ export function DesignRequestDialog({
   const [draft, setDraft] = useState(opened);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const files = useChosenFiles();
+  const [sending, setSending] = useState<number | null>(null);
   const set = (patch: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...patch }));
   const changed = (Object.keys(opened) as Array<keyof Draft>).filter((k) => draft[k] !== opened[k]);
 
@@ -86,6 +89,7 @@ export function DesignRequestDialog({
     const fresh = draftOf(request);
     setOpened(fresh);
     setDraft(fresh);
+    files.clear();
   }, [open]);
 
   const run = async () => {
@@ -106,14 +110,27 @@ export function DesignRequestDialog({
           reactivityKeys: designRequestChanged,
         })
       : await create({ payload: all, reactivityKeys: designRequestChanged });
+    if (Exit.isFailure(exit)) {
+      setBusy(false);
+      return setError(describeExit(exit));
+    }
+    // The request is sent by now, so a picture that fails is said on its page, not here: pressing
+    // Send again would make a second request.
+    const failed = request ? [] : await files.upload(exit.value.requestNo, setSending);
+    setSending(null);
     setBusy(false);
-    if (Exit.isFailure(exit)) return setError(describeExit(exit));
     onOpenChange(false);
     if (request) {
       toast.success(`Design request ${request.requestNo} saved`);
       return;
     }
     toast.success(`Design request ${exit.value.requestNo} sent to the designer`);
+    if (failed.length > 0) {
+      toast.error("Not everything was added. Try again on the Documents tab.", {
+        description: failed.join(" "),
+        duration: 30_000,
+      });
+    }
     void navigate({
       to: "/design-requests/$requestNo",
       params: { requestNo: String(exit.value.requestNo) },
@@ -131,7 +148,8 @@ export function DesignRequestDialog({
     >
       <DialogContent
         className="max-h-[92vh] overflow-y-auto sm:max-w-2xl"
-        dirty={changed.length > 0}
+        dirty={changed.length > 0 || files.chosen.length > 0}
+        {...(request ? {} : files.formProps)}
       >
         <DialogHeader>
           <DialogTitle>
@@ -139,7 +157,7 @@ export function DesignRequestDialog({
           </DialogTitle>
           <DialogDescription>
             The designer is outside the company and reads all of this: leave out prices and costs.
-            {!request && " Add drawings and photos on its page once it is sent."}
+            {request && " Its pictures and files are on the Documents tab."}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
@@ -153,6 +171,7 @@ export function DesignRequestDialog({
               onChange={(e) => set({ title: e.target.value })}
             />
           </Field>
+          {!request && <ChosenFiles files={files} disabled={busy} />}
           <div className="grid gap-3 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor={`${id}-customer`}>Customer or prospect</FieldLabel>
@@ -256,7 +275,11 @@ export function DesignRequestDialog({
           </Button>
           <Button type="button" disabled={busy} onClick={run}>
             {busy && <Loader2Icon className="animate-spin" />}
-            {request ? "Save" : "Send request"}
+            {request
+              ? "Save"
+              : sending === null
+                ? "Send request"
+                : `Adding ${sending + 1} of ${files.chosen.length}`}
           </Button>
         </DialogFooter>
       </DialogContent>
