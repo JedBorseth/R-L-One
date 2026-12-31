@@ -48,9 +48,16 @@ const decimal4 = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 4 });
 const decimal3 = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 3 });
 const percent = new Intl.NumberFormat("en-CA", { style: "percent", maximumFractionDigits: 1 });
 
-/** $1,234.50, or a dash when the value is unknown or hidden (no `prices.view` / `costs.view`). */
+/** No figure to show: none given, or a sum with a box in it that isn't a number yet. */
+const unknown = (value: number | null | undefined): value is null | undefined =>
+  value == null || Number.isNaN(value);
+
+/**
+ * $1,234.50, or a dash when the value is unknown or hidden (no `prices.view` / `costs.view`), or
+ * comes from a number box holding something that can't be read ("1 1/2" gives no "$NaN").
+ */
 export const formatMoney = (value: number | null | undefined) =>
-  value == null ? dash : currency.format(value);
+  unknown(value) ? dash : currency.format(value);
 /**
  * The Canadian figure beside one in another currency, " ($1,703.61 CAD)"; "" for a figure that
  * is in Canadian dollars already, or with no rate to convert at.
@@ -60,7 +67,7 @@ export const besideInCad = (
   { currencyCode, exchangeRate }: PriceCurrency,
   show: (value: number) => string = formatMoney,
 ) =>
-  value == null || currencyCode === HOME_CURRENCY || !exchangeRate
+  unknown(value) || currencyCode === HOME_CURRENCY || !exchangeRate
     ? ""
     : ` (${show(value * exchangeRate)} ${HOME_CURRENCY})`;
 /**
@@ -74,7 +81,7 @@ export const formatMoneyIn = (
   inCurrency: PriceCurrency,
   show: (value: number) => string = formatMoney,
 ) =>
-  value == null
+  unknown(value)
     ? dash
     : inCurrency.currencyCode === HOME_CURRENCY
       ? show(value)
@@ -88,7 +95,7 @@ export const formatCadIn = (
   { currencyCode, exchangeRate }: PriceCurrency,
   show: (value: number) => string = formatMoney,
 ) =>
-  value == null
+  unknown(value)
     ? dash
     : currencyCode === HOME_CURRENCY || !exchangeRate
       ? show(value)
@@ -294,7 +301,7 @@ export const amount = (value: number | null | undefined) =>
 
 /** A unit price, up to four decimals ("0.4125"). */
 export const price = (value: number | null | undefined) =>
-  value == null ? dash : priceFormat.format(value);
+  unknown(value) ? dash : priceFormat.format(value);
 
 const decimals = (min: number, max: number) =>
   new Intl.NumberFormat("en-CA", { minimumFractionDigits: min, maximumFractionDigits: max });
@@ -316,11 +323,11 @@ export const linePrice = (value: number | null | undefined, per: number) =>
 
 /** A price list's price per piece, as `shownPriceEach` rounds it ("1.500", or "0.08765" per 1,000). */
 export const priceEach = (value: number | null | undefined, per: number) =>
-  value == null ? dash : (per === 1 ? eachFormat : piecePriceFormat).format(value);
+  unknown(value) ? dash : (per === 1 ? eachFormat : piecePriceFormat).format(value);
 
 /** A quantity with thousands separators. */
 export const qty = (value: number | null | undefined) =>
-  value == null ? dash : qtyFormat.format(value);
+  unknown(value) ? dash : qtyFormat.format(value);
 
 /** A pallet's or stock movement's reference; the server keeps a job as "WO 10079". */
 export const stockReference = (reference: string) => reference.replace(/^WO (?=\d)/, "Job ");

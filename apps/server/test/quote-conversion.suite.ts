@@ -1573,6 +1573,8 @@ export const quoteConversionSuite = () =>
           // Chipboard with no roll grade set up, but on the board list under its own name.
           const name = zz("G");
           const listed = yield* material(`${name} 40PT CHIP`, [yield* fixtures.supplier()]);
+          // The old system files a solid board under some flute; it still prints with none.
+          yield* sql`UPDATE materials SET flute_code = 'C' WHERE id = ${listed.materialId}`;
           const { quote: pad, customerCode } = yield* quoteFor("partition", (d) => ({
             ...(d as object),
             material: "chip",
@@ -1612,6 +1614,7 @@ export const quoteConversionSuite = () =>
           expect(order.lines[0]!.dueOn).toBe(due!.day);
           const sheet = yield* sheetOf(divided.salesOrderNo);
           expect(sheet.fluteCode).toBeNull();
+          expect(sheet.board).toMatchObject({ grade: `${name} 40PT CHIP`, fluteCode: null });
           expect(sheet.specialRequirements).toContain("ZZ deliver before noon");
           expect(sheet.jobNotes).toContain("ZZ insert at 500/h");
           expect(sheet.jobNotes).not.toContain("$");

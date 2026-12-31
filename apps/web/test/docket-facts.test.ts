@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   boardLiner,
   isSolidBoard,
+  noStepsText,
   operationTexts,
   sheetFluteMismatch,
   toIssueOf,
@@ -27,6 +28,13 @@ describe("the liner a docket names", () => {
     // A combination that doesn't say leaves the grade's word.
     expect(boardLiner({ grade: "ECT 32 B White", boardCombination: withOutside(null) })).toBe(
       "white",
+    );
+  });
+
+  it("sends nobody to the office over a layer that arrives cut to size", () => {
+    expect(noStepsText({ jobNotes: "" })).toContain("Ask the office");
+    expect(noStepsText({ jobNotes: "ZZ\nBought cut to size: no machine step" })).toBe(
+      "Nothing to run: it arrives cut to size.",
     );
   });
 
