@@ -73,6 +73,7 @@ import { HOUSE_SPEC, isHouseAccount } from "../shared/houseAccount.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { OUTSTANDING_VALUE } from "../shared/LineValue.ts";
 import { ADDRESS_COUNTRY, LINE_SHIP_TO } from "../shared/lineShipTo.ts";
+import { refuseChanged } from "../shared/openedWith.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
@@ -1887,6 +1888,13 @@ export class SalesOrderRepo extends Context.Service<
             ? lockOrder(input.orderNo)
             : lockWithLines(input.orderNo);
           if (order.status === "cancelled") yield* requireOpenOrder(order);
+          if (input.opened !== undefined) {
+            yield* refuseChanged(
+              { entity: "SalesOrder", key: String(order.orderNo) },
+              input,
+              yield* Effect.orDie(get(order.orderNo)),
+            );
+          }
           const patch: Record<string, unknown> = {};
           if (input.customerPo !== undefined) patch.customer_po = input.customerPo;
           if (input.specialInstructions !== undefined) {
@@ -2012,6 +2020,13 @@ export class SalesOrderRepo extends Context.Service<
           const current = yield* lockLine(input.lineId);
           if (current.status !== "open") {
             return yield* lineState(current.id, `line is ${current.status}`);
+          }
+          if (input.opened !== undefined) {
+            yield* refuseChanged(
+              { entity: "SalesOrderLine", key: String(current.id) },
+              input,
+              yield* line(current.id),
+            );
           }
           if (input.quantity !== undefined && input.quantity < current.despatchedQty) {
             return yield* new ValidationFailed({

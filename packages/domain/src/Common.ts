@@ -247,6 +247,16 @@ export class InvalidState extends Schema.TaggedError<InvalidState>()("InvalidSta
   message: Schema.String,
 }) {}
 
+/**
+ * What a form showed when it was opened of the fields it now saves, by the record's own field
+ * names. The save is refused (`InvalidState`) when any of them has changed since, so the last of
+ * two people editing one record never wipes what the other saved. A field already holding what is
+ * being saved is not a clash. Left out, the save goes through as before.
+ */
+export const Opened = {
+  opened: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+};
+
 /** The request breaks a business rule that a schema cannot express. */
 export class ValidationFailed extends Schema.TaggedError<ValidationFailed>()("ValidationFailed", {
   message: Schema.String,

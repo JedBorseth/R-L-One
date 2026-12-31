@@ -1,0 +1,110 @@
+import { InvalidState } from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import { canonical } from "./canonical.ts";
+
+/** The fields of the records edited this way, as staff call them. */
+const NAMES: Readonly<Record<string, string>> = {
+  callAhead: "call ahead",
+  callAheadNote: "call-ahead note",
+  charges: "charges",
+  contactId: "contact",
+  customerDeliveryAddressId: "delivery address",
+  customerPo: "customer PO",
+  declaredValue: "declared value",
+  deliverTo: "delivery address",
+  deliveryAddressId: "delivery address",
+  deliveryMethod: "delivery method",
+  deliveryRef: "delivery reference",
+  deliveryWindow: "delivery window",
+  description: "description",
+  despatchDate: "ship date",
+  discountPct: "discount",
+  disposablePallets: "disposable pallets",
+  driverNote: "note for the driver",
+  dueOn: "due date",
+  exactQty: "exact quantity",
+  exchangeRate: "exchange rate",
+  expenseCostCentre: "cost centre",
+  expenseDepartment: "department",
+  expenseNominal: "nominal code",
+  freight: "freight",
+  freightBillTo: "bill freight to",
+  freightClass: "freight class",
+  freightTerms: "freight terms",
+  grossWeight: "gross weight",
+  haulier: "carrier",
+  linePallets: "pallets",
+  narrative: "notes",
+  netWeight: "net weight",
+  notes: "notes",
+  orderDate: "order date",
+  packSize: "pack size",
+  palletCount: "pallets",
+  palletPrice: "price per pallet",
+  price: "price",
+  proNumber: "PRO number",
+  quantity: "quantity",
+  rush: "rush",
+  salesOrderNo: "sales order",
+  shipTo: "ship-to address",
+  specialInstructions: "special instructions",
+  supplierAddressId: "supplier address",
+  supplierRef: "supplier reference",
+  tooling: "die or plates",
+  unitCode: "unit",
+  vOnFlats: "V on flats",
+  volume: "volume",
+  withMillScores: "mill scores",
+  worksOrderNo: "job",
+};
+
+/** Whether `now` still holds everything `opened` says; a field `opened` leaves out is not asked. */
+const holds = (opened: unknown, now: unknown): boolean => {
+  if (Array.isArray(opened)) {
+    return (
+      Array.isArray(now) &&
+      now.length === opened.length &&
+      opened.every((value, i) => holds(value, now[i]))
+    );
+  }
+  if (opened !== null && typeof opened === "object") {
+    return (
+      now !== null &&
+      typeof now === "object" &&
+      Object.entries(opened).every(([key, value]) =>
+        holds(value, (now as Record<string, unknown>)[key]),
+      )
+    );
+  }
+  return canonical(opened) === canonical(now ?? null);
+};
+
+/**
+ * Refuses a save made from a form whose fields someone else has changed since it was opened
+ * (`Opened`). `record` is the record as it stands, locked; `saving` is what the save asks for: a
+ * field already holding that is no clash.
+ */
+export const refuseChanged = (
+  about: { readonly entity: string; readonly key: string },
+  saving: { readonly opened?: Readonly<Record<string, unknown>> | undefined },
+  record: object,
+): Effect.Effect<void, InvalidState> => {
+  const now = record as Readonly<Record<string, unknown>>;
+  const wanted = saving as Readonly<Record<string, unknown>>;
+  const clashes = Object.entries(saving.opened ?? {}).flatMap(([field, value]) =>
+    holds(value, now[field]) ||
+    (wanted[field] !== undefined && canonical(wanted[field]) === canonical(now[field]))
+      ? []
+      : [NAMES[field] ?? field],
+  );
+  if (clashes.length === 0) return Effect.void;
+  const names = [...new Set(clashes)];
+  const list =
+    names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return Effect.fail(
+    new InvalidState({
+      ...about,
+      message: `Someone else changed the ${list} while you had this open, so nothing was saved`,
+    }),
+  );
+};

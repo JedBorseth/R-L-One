@@ -31,6 +31,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { PriceInput } from "@/components/price-input";
+import { useSharedEdit } from "@/components/shared-edit";
 import { PartNo } from "@/components/stock/part-no";
 import { MsfInput, StockSheetLineReview } from "@/components/stock/stock-board-review";
 import { useDieTypeOptions } from "@/components/tooling/die-types";
@@ -62,7 +63,10 @@ import {
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
+import { formatDate } from "@/lib/format";
+import { noteLiveChange } from "@/lib/live-queries";
 import { cadTwin } from "@/lib/price-twin";
+import { openedWith, sameValue } from "@/lib/shared-edit";
 import { boardSheetOf, describePart, isSizeSearched, sizeSearch } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { productionKey } from "@/rpc/production";
@@ -209,6 +213,70 @@ const draftOf = (line?: PurchaseOrderLine): Draft => ({
   job: line === undefined || line.worksOrderNo === null ? "" : String(line.worksOrderNo),
 });
 
+/** What a line still being added has none of. */
+const NO_LINE: Partial<PurchaseOrderLine> = {};
+
+/** The form's fields each saved field is worked out from. */
+const FROM_DRAFT = {
+  description: ["description"],
+  quantity: ["quantity"],
+  unitCode: ["unitCode"],
+  price: ["price"],
+  discountPct: ["discountPct"],
+  dueOn: ["dueOn"],
+  expenseDepartment: ["expenseDepartment"],
+  expenseCostCentre: ["expenseCostCentre"],
+  expenseNominal: ["expenseNominal"],
+  packSize: ["packSize"],
+  supplierRef: ["supplierRef"],
+  worksOrderNo: ["job"],
+  withMillScores: ["withMillScores"],
+  tooling: [
+    "toolChoice",
+    "toolingId",
+    "toolNumber",
+    "dieType",
+    "colours",
+    "specNos",
+    "numberUp",
+    "width",
+    "length",
+    "sheetWidth",
+    "sheetLength",
+    "board",
+  ],
+} as const satisfies Record<string, ReadonlyArray<keyof Draft | "withMillScores">>;
+
+const asTyped = (name: string) => ({ name, show: (text: string) => text });
+/** The form's fields as the notice about a colleague's change names them. */
+const DRAFT_FIELDS = {
+  description: asTyped("Description"),
+  quantity: asTyped("Quantity"),
+  unitCode: asTyped("Unit"),
+  price: asTyped("Price"),
+  discountPct: asTyped("Discount"),
+  dueOn: { name: "Due date", show: (day: string) => (day === "" ? "" : formatDate(day)) },
+  expenseDepartment: asTyped("Department"),
+  expenseCostCentre: asTyped("Cost centre"),
+  expenseNominal: asTyped("Nominal code"),
+  packSize: asTyped("Pack size"),
+  supplierRef: asTyped("Supplier ref"),
+  toolChoice: { name: "What it buys" },
+  toolingId: { name: "The die or plates it is for" },
+  toolNumber: asTyped("Die or plate number"),
+  dieType: asTyped("Die type"),
+  colours: asTyped("Colours"),
+  specNos: asTyped("Items"),
+  numberUp: asTyped("Number up"),
+  width: asTyped("Width"),
+  length: asTyped("Length"),
+  sheetWidth: asTyped("Sheet width"),
+  sheetLength: asTyped("Sheet length"),
+  board: asTyped("Board"),
+  job: asTyped("Job"),
+  withMillScores: { name: "Mill scores" },
+};
+
 /** A tagged error's fields from a failed exit. */
 const failureOf = (exit: Exit.Exit<unknown, unknown>) =>
   Exit.isFailure(exit)
@@ -353,11 +421,14 @@ function JobOfLine({
 }) {
   const id = useId();
   const update = useAtomSet(updatePurchaseOrderLineAtom, { mode: "promiseExit" });
-  const opened = line.worksOrderNo === null ? "" : String(line.worksOrderNo);
-  const [job, setJob] = useState(opened);
+  /** The job the form opened with; undefined once a save was refused: then the line's as it is. */
+  const [opened, setOpened] = useState<number | null | undefined>(line.worksOrderNo);
+  const was = opened === undefined ? line.worksOrderNo : opened;
+  const [job, setJob] = useState(was === null ? "" : String(was));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useDirtyDialog(job !== opened);
+  const changed = job.trim() !== (was === null ? "" : String(was));
+  useDirtyDialog(changed);
   return (
     <form
       noValidate
@@ -370,12 +441,21 @@ function JobOfLine({
         }
         setBusy(true);
         const exit = await update({
-          payload: { id: line.id, worksOrderNo: typed === "" ? null : Number(typed) },
+          payload: {
+            id: line.id,
+            worksOrderNo: typed === "" ? null : Number(typed),
+            opened: { worksOrderNo: was },
+          },
           reactivityKeys: [purchasingKey, productionKey],
         });
         setBusy(false);
         const message = describeExit(exit);
-        if (message) return setError(message);
+        if (message) {
+          // Fetched again, so saving a second time is a choice made knowing what it says now.
+          noteLiveChange();
+          setOpened(undefined);
+          return setError(message);
+        }
         toast.success(`Line ${line.lineNo} saved`);
         onDone();
       }}
@@ -410,7 +490,7 @@ function JobOfLine({
         <Button type="button" variant="outline" onClick={onDone}>
           Back
         </Button>
-        <Button type="submit" disabled={busy || job.trim() === opened}>
+        <Button type="submit" disabled={busy || !changed}>
           {busy && <Loader2Icon className="animate-spin" />}
           Save
         </Button>
@@ -541,12 +621,8 @@ function LineForm({
   /** Board sheets, and a sundry that isn't stocked, can name the job they are for. */
   const forJob = kind === "board" || (sundry && (line === undefined || line.partId === null));
   const [draft, setDraft] = useState<Draft>(() => draftOf(line));
-  const [opened] = useState(draft);
   const [part, setPart] = useState<PurchasablePart | null>(null);
   const [board, setBoard] = useState<StockPart | null>(null);
-  useDirtyDialog(
-    part !== null || board !== null || JSON.stringify(draft) !== JSON.stringify(opened),
-  );
   /** The price a stock sheet line takes when the supplier's breaks count the whole order. */
   const [orderPrice, setOrderPrice] = useState<number | null>(null);
   const currency = useCadRates().buying(order);
@@ -555,6 +631,21 @@ function LineForm({
   /** A board line for a job whose item has mill scores: order with them, or plain. */
   const millScores = line?.millScores16ths ?? [];
   const [withMillScores, setWithMillScores] = useState(line?.withMillScores ?? true);
+  const values = { ...draft, withMillScores };
+  const edit = useSharedEdit<Partial<PurchaseOrderLine>, typeof values>({
+    record: line ?? NO_LINE,
+    valuesOf: (l) => ({
+      ...draftOf(l === NO_LINE ? undefined : (l as PurchaseOrderLine)),
+      withMillScores: l.withMillScores ?? true,
+    }),
+    values,
+    onValues: ({ withMillScores: scores, ...theirs }) => {
+      if (scores !== undefined) setWithMillScores(scores);
+      setDraft((d) => ({ ...d, ...theirs }));
+    },
+    fields: DRAFT_FIELDS,
+  });
+  useDirtyDialog(part !== null || board !== null || edit.dirty);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -685,21 +776,27 @@ function LineForm({
           }
         : {};
     setBusy(true);
+    // Only what was changed, so a colleague's change made meanwhile stays.
+    const all = {
+      ...common,
+      ...coding,
+      ...(line?.dueOn && !draft.dueOn ? { dueOn: null } : {}),
+      ...(product && !draft.packSize.trim() && line?.packSize !== null ? { packSize: null } : {}),
+      ...(millScores.length > 0 ? { withMillScores } : {}),
+      ...(forJob ? { worksOrderNo } : {}),
+    };
+    const saved = (Object.keys(all) as Array<keyof typeof FROM_DRAFT>).filter((key) =>
+      FROM_DRAFT[key].some((field) => !sameValue(values[field], edit.base[field])),
+    );
     const exit = line
       ? await update({
           payload: {
             id: line.id,
-            ...common,
-            ...coding,
-            ...(line.dueOn && !draft.dueOn ? { dueOn: null } : {}),
+            ...Object.fromEntries(
+              Object.entries(all).filter(([key]) => (saved as ReadonlyArray<string>).includes(key)),
+            ),
             ...(line.status === "complete" && quantity !== line.quantity ? { reopen: true } : {}),
-            ...(product && !draft.packSize.trim() && line.packSize !== null
-              ? { packSize: null }
-              : {}),
-            ...(millScores.length > 0 && withMillScores !== line.withMillScores
-              ? { withMillScores }
-              : {}),
-            ...(forJob && worksOrderNo !== line.worksOrderNo ? { worksOrderNo } : {}),
+            opened: openedWith(edit.opened, saved),
           },
           reactivityKeys: [purchasingKey],
         })
@@ -724,6 +821,7 @@ function LineForm({
       onDone();
       return;
     }
+    if (line) edit.refused();
     const failure = failureOf(exit);
     setError(
       failure?._tag === "NotLatestSpecVersion"
@@ -994,6 +1092,7 @@ function LineForm({
           onOrderPrice={onOrderPrice}
         />
       )}
+      {edit.notice}
       {error && (
         <div
           role="alert"

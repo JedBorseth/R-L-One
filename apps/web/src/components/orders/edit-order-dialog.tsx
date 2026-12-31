@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { CustomerContactSelect } from "@/components/customers/contact-select";
 import { DeliveryAddressSelect } from "@/components/orders/delivery-address-select";
 import { FutureOrderDateWarning } from "@/components/orders/po-warnings";
+import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -64,8 +65,30 @@ function OrderForm({ order, onDone }: { readonly order: SalesOrder; readonly onD
   const [reprice, setReprice] = useState(false);
   const [pending, setPending] = useState(false);
   const shipped = order.lines.some((l) => l.despatchedQty > 0);
+  const edit = useSharedEdit({
+    record: order,
+    valuesOf: (o) => ({
+      orderDate: o.orderDate as string,
+      addressId: o.deliveryAddressId,
+      contactId: o.contactId,
+      instructions: o.specialInstructions,
+    }),
+    values: { orderDate, addressId, contactId, instructions },
+    onValues: (theirs) => {
+      if (theirs.orderDate !== undefined) setOrderDate(theirs.orderDate);
+      if (theirs.addressId !== undefined) setAddressId(theirs.addressId);
+      if (theirs.contactId !== undefined) setContactId(theirs.contactId);
+      if (theirs.instructions !== undefined) setInstructions(theirs.instructions);
+    },
+    fields: {
+      orderDate: { name: "Order date", show: formatDate },
+      addressId: { name: "Deliver to" },
+      contactId: { name: "Ordered by" },
+      instructions: { name: "Special instructions", show: (text) => text },
+    },
+  });
   const dateValid = /^\d{4}-\d{2}-\d{2}$/.test(orderDate);
-  const dateChanged = dateValid && orderDate !== order.orderDate;
+  const dateChanged = dateValid && orderDate !== edit.base.orderDate;
   const seesContacts = useAccess().canCall("listContacts");
 
   const save = async () => {
@@ -73,12 +96,14 @@ function OrderForm({ order, onDone }: { readonly order: SalesOrder; readonly onD
     const exit = await update({
       payload: {
         orderNo: order.orderNo,
-        deliveryAddressId: addressId,
-        specialInstructions: instructions.trim(),
-        ...(contactId === order.contactId ? {} : { contactId }),
-        ...(dateChanged
-          ? { orderDate: orderDate as IsoDate, ...(reprice ? { repriceLines: true } : {}) }
-          : {}),
+        // Only what was changed, so a colleague's change made meanwhile stays.
+        ...edit.changes((v) => ({
+          orderDate: v.orderDate as IsoDate,
+          deliveryAddressId: v.addressId,
+          contactId: v.contactId,
+          specialInstructions: v.instructions.trim(),
+        })),
+        ...(dateChanged && reprice ? { repriceLines: true } : {}),
       },
       reactivityKeys: [salesOrdersKey, despatchKey],
     });
@@ -95,6 +120,7 @@ function OrderForm({ order, onDone }: { readonly order: SalesOrder; readonly onD
       });
       onDone();
     } else {
+      edit.refused();
       toast.error("Couldn't save the order", { description: describeExit(exit) });
     }
   };
@@ -175,6 +201,7 @@ function OrderForm({ order, onDone }: { readonly order: SalesOrder; readonly onD
           onChange={(e) => setInstructions(e.target.value)}
         />
       </div>
+      {edit.notice}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
           Cancel

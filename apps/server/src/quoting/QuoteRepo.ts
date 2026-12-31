@@ -2491,6 +2491,17 @@ export class QuoteRepo extends Context.Service<
             const user = yield* CurrentUser;
             const locked = yield* claim(yield* lock(input.quoteNo));
             const { row } = locked;
+            if (
+              input.seenUpdatedAt !== undefined &&
+              input.seenUpdatedAt.getTime() !== row.updatedAt.getTime()
+            ) {
+              return yield* new InvalidState({
+                entity: "Quote",
+                key: quoteKey(row),
+                message:
+                  "Someone else saved this quote while you had it open, so nothing was saved. Your changes are still here: load theirs, then save again",
+              });
+            }
             // A quote that went out is kept as sent (rl-erp round 26): only the internal notes
             // and the requirements page change; anything else is a requote.
             if (row.status !== "draft") {

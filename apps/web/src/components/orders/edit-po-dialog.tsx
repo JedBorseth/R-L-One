@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DuplicatePoWarning } from "@/components/orders/po-warnings";
+import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -57,6 +58,13 @@ function PoForm({ order, onDone }: { readonly order: SalesOrder; readonly onDone
   const [onInvoices, setOnInvoices] = useState(true);
   const [pending, setPending] = useState(false);
   const invoices = order.pendingInvoiceNos;
+  const edit = useSharedEdit({
+    record: order,
+    valuesOf: (o) => ({ customerPo: o.customerPo }),
+    values: { customerPo: value },
+    onValues: (theirs) => theirs.customerPo !== undefined && setValue(theirs.customerPo),
+    fields: { customerPo: { name: "Customer PO", show: (po) => po } },
+  });
 
   const save = async () => {
     const customerPo = value.trim();
@@ -71,6 +79,7 @@ function PoForm({ order, onDone }: { readonly order: SalesOrder; readonly onDone
         orderNo: order.orderNo,
         customerPo,
         ...(updatePendingInvoices ? { updatePendingInvoices } : {}),
+        opened: edit.changes((v) => ({ customerPo: v.customerPo.trim() })).opened,
       },
       reactivityKeys: [salesOrdersKey, invoicesKey],
     });
@@ -80,6 +89,7 @@ function PoForm({ order, onDone }: { readonly order: SalesOrder; readonly onDone
       onDone();
       return;
     }
+    edit.refused();
     const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
     toast.error("Couldn't save the PO", {
       description:
@@ -136,6 +146,7 @@ function PoForm({ order, onDone }: { readonly order: SalesOrder; readonly onDone
           </p>
         </div>
       )}
+      {edit.notice}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
           Cancel

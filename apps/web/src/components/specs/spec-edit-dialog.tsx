@@ -38,6 +38,7 @@ import { useDirtyDialog } from "@/components/confirm";
 import { NONE } from "@/components/estimating/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { useQuotingContextFor, useQuotingSetup } from "@/components/quotes/use-quoting";
+import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import {
@@ -451,6 +452,127 @@ const HELP = {
   ],
 } as const satisfies Record<string, FormHelp>;
 
+/** An item's design as the form holds it. */
+const valuesOf = (spec: SpecDetail) => ({
+  description: spec.description,
+  customerRef: spec.customerRef,
+  altRef: spec.altRef,
+  deliveryAddressId: spec.deliveryAddressId === null ? NONE : String(spec.deliveryAddressId),
+  contactId: spec.contactId === null ? NONE : String(spec.contactId),
+  classificationCode: spec.classificationCode ?? NONE,
+  priceUnitCode: spec.priceUnitCode as string,
+  styleId: spec.styleId === null ? NONE : String(spec.styleId),
+  length: sixteenthsText(spec.length16ths),
+  width: sixteenthsText(spec.width16ths),
+  depth: sixteenthsText(spec.depth16ths),
+  joint: spec.joint as string,
+  closure: spec.closure as string,
+  glueFlap: sixteenthsText(spec.glueFlap16ths),
+  blankWidth: sixteenthsText(spec.blankWidth16ths),
+  blankLength: sixteenthsText(spec.blankLength16ths),
+  numberOutDeckle: spec.numberOutDeckle as number | undefined,
+  numberOutChop: spec.numberOutChop as number | undefined,
+  trimDeckle: spec.dieCut ? trimText(spec.trimDeckle16ths) : sixteenthsText(spec.trimDeckle16ths),
+  trimChop: spec.dieCut ? trimText(spec.trimChop16ths) : sixteenthsText(spec.trimChop16ths),
+  dieWidth: sixteenthsText(spec.dieWidth16ths),
+  dieLength: sixteenthsText(spec.dieLength16ths),
+  sheetDeckle: sixteenthsText(spec.sheetDeckle16ths),
+  sheetChop: sixteenthsText(spec.sheetChop16ths),
+  sheetCustom: spec.sheetCustom,
+  orderAcross: spec.orderAcross as number | undefined,
+  orderAlong: spec.orderAlong as number | undefined,
+  orderTrimWidth: sixteenthsText(spec.orderTrimWidth16ths),
+  orderTrimLength: sixteenthsText(spec.orderTrimLength16ths),
+  blankManual: spec.blankManual,
+  scoresManual: spec.scoresManual,
+  sheetManual: spec.sheetManual,
+  millScores: scoreRows(spec.millScores16ths),
+  crossScores: scoreRows(spec.crossScores16ths),
+  crossReverseScores: spec.crossReverseScores as ReadonlyArray<number>,
+  blank2Width: sixteenthsText(spec.blank2Width16ths),
+  blank2Length: sixteenthsText(spec.blank2Length16ths),
+  numberOutDeckle2: spec.numberOutDeckle2 as number | undefined,
+  numberOutChop2: spec.numberOutChop2 as number | undefined,
+  component2MillScores: scoreRows(spec.component2MillScores16ths),
+  component2CrossScores: scoreRows(spec.component2CrossScores16ths),
+  component3MillScores: scoreRows(spec.component3MillScores16ths),
+  component3CrossScores: scoreRows(spec.component3CrossScores16ths),
+  boardSource: (spec.stockBoardPartId !== null
+    ? "stock"
+    : spec.supplierMaterialId !== null
+      ? "mill"
+      : "none") as string,
+  supplierMaterialId: spec.supplierMaterialId,
+  stockBoardPartId: spec.stockBoardPartId,
+  printed: spec.printed,
+  printMethod: spec.printMethod ?? NONE,
+  printRef: spec.printRef,
+  colours: spec.colours.join(", "),
+  // A die-cut item saved before Trello card 101 counts as a full die cut.
+  dieCutType: (spec.dieCut ? (spec.dieCutType ?? "full") : NOT_DIE_CUT) as string,
+  dieRef: spec.dieRef,
+  handHoles: spec.handHoles as string,
+  palletTypeCode: spec.palletTypeCode ?? NONE,
+  palletQty: spec.palletQty as number | undefined,
+  palletQtyFixed: spec.palletQtyFixed,
+  bundled: spec.bundled,
+  bundleQty: spec.bundleQty as number | undefined,
+  labelsPerPallet: spec.labelsPerPallet as number | undefined,
+  straps: spec.straps as number | undefined,
+  maxPalletHeight: sixteenthsText(spec.maxPalletHeight16ths),
+  overhang: spec.overhang,
+  shrinkWrap: spec.shrinkWrap,
+  shroud: spec.shroud as string,
+  boughtIn: spec.boughtIn,
+  boughtInType: (spec.boughtInType ?? "receive_to_stock") as string,
+  jobNotes: spec.jobNotes,
+  specialRequirements: spec.specialRequirements,
+  internalNotes: spec.internalNotes,
+  externalNotes: spec.externalNotes,
+});
+
+const combinationOf = (spec: SpecDetail): SpecCombinationValue => ({
+  own: spec.boardCombination !== null,
+  combination: spec.boardCombination,
+});
+
+/** "blankWidth" as the notice about a colleague's change writes it: "Blank width". */
+const fieldName = (key: string) => {
+  const words = key
+    .replace(/Manual$/, "")
+    .replace(/([a-z])([A-Z0-9])/g, "$1 $2")
+    .toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+/** Fields whose value is what is typed, so it can be read out; the rest are picks and ids. */
+const READS_AS_TYPED: ReadonlySet<string> = new Set([
+  "description",
+  "customerRef",
+  "altRef",
+  "length",
+  "width",
+  "depth",
+  "glueFlap",
+  "blankWidth",
+  "blankLength",
+  "numberOutDeckle",
+  "numberOutChop",
+  "dieWidth",
+  "dieLength",
+  "printRef",
+  "colours",
+  "dieRef",
+  "palletQty",
+  "bundleQty",
+  "labelsPerPallet",
+  "straps",
+  "maxPalletHeight",
+  "jobNotes",
+  "specialRequirements",
+  "internalNotes",
+  "externalNotes",
+]);
+
 function SpecDesignFields({
   spec,
   onDone,
@@ -506,93 +628,12 @@ function SpecDesignFields({
   // The blank's width and length stay locked until Change sheet size (Trello card 52).
   const [sizeLocked, setSizeLocked] = useState(true);
   const [chosenCombination, setCombination] = useState<SpecCombinationValue | null>(null);
-  const combination = chosenCombination ?? {
-    own: spec.boardCombination !== null,
-    combination: spec.boardCombination,
-  };
+  const combination = chosenCombination ?? combinationOf(spec);
   /** Components of the chosen style, as `StyleComponentFields` last loaded them. */
   const componentCount = useRef<number | null>(null);
 
   const form = useAppForm({
-    defaultValues: {
-      description: spec.description,
-      customerRef: spec.customerRef,
-      altRef: spec.altRef,
-      deliveryAddressId: spec.deliveryAddressId === null ? NONE : String(spec.deliveryAddressId),
-      contactId: spec.contactId === null ? NONE : String(spec.contactId),
-      classificationCode: spec.classificationCode ?? NONE,
-      priceUnitCode: spec.priceUnitCode as string,
-      styleId: spec.styleId === null ? NONE : String(spec.styleId),
-      length: sixteenthsText(spec.length16ths),
-      width: sixteenthsText(spec.width16ths),
-      depth: sixteenthsText(spec.depth16ths),
-      joint: spec.joint as string,
-      closure: spec.closure as string,
-      glueFlap: sixteenthsText(spec.glueFlap16ths),
-      blankWidth: sixteenthsText(spec.blankWidth16ths),
-      blankLength: sixteenthsText(spec.blankLength16ths),
-      numberOutDeckle: spec.numberOutDeckle as number | undefined,
-      numberOutChop: spec.numberOutChop as number | undefined,
-      trimDeckle: spec.dieCut
-        ? trimText(spec.trimDeckle16ths)
-        : sixteenthsText(spec.trimDeckle16ths),
-      trimChop: spec.dieCut ? trimText(spec.trimChop16ths) : sixteenthsText(spec.trimChop16ths),
-      dieWidth: sixteenthsText(spec.dieWidth16ths),
-      dieLength: sixteenthsText(spec.dieLength16ths),
-      sheetDeckle: sixteenthsText(spec.sheetDeckle16ths),
-      sheetChop: sixteenthsText(spec.sheetChop16ths),
-      sheetCustom: spec.sheetCustom,
-      orderAcross: spec.orderAcross as number | undefined,
-      orderAlong: spec.orderAlong as number | undefined,
-      orderTrimWidth: sixteenthsText(spec.orderTrimWidth16ths),
-      orderTrimLength: sixteenthsText(spec.orderTrimLength16ths),
-      blankManual: spec.blankManual,
-      scoresManual: spec.scoresManual,
-      sheetManual: spec.sheetManual,
-      millScores: scoreRows(spec.millScores16ths),
-      crossScores: scoreRows(spec.crossScores16ths),
-      crossReverseScores: spec.crossReverseScores as ReadonlyArray<number>,
-      blank2Width: sixteenthsText(spec.blank2Width16ths),
-      blank2Length: sixteenthsText(spec.blank2Length16ths),
-      numberOutDeckle2: spec.numberOutDeckle2 as number | undefined,
-      numberOutChop2: spec.numberOutChop2 as number | undefined,
-      component2MillScores: scoreRows(spec.component2MillScores16ths),
-      component2CrossScores: scoreRows(spec.component2CrossScores16ths),
-      component3MillScores: scoreRows(spec.component3MillScores16ths),
-      component3CrossScores: scoreRows(spec.component3CrossScores16ths),
-      boardSource: (spec.stockBoardPartId !== null
-        ? "stock"
-        : spec.supplierMaterialId !== null
-          ? "mill"
-          : "none") as string,
-      supplierMaterialId: spec.supplierMaterialId,
-      stockBoardPartId: spec.stockBoardPartId,
-      printed: spec.printed,
-      printMethod: spec.printMethod ?? NONE,
-      printRef: spec.printRef,
-      colours: spec.colours.join(", "),
-      // A die-cut item saved before Trello card 101 counts as a full die cut.
-      dieCutType: (spec.dieCut ? (spec.dieCutType ?? "full") : NOT_DIE_CUT) as string,
-      dieRef: spec.dieRef,
-      handHoles: spec.handHoles as string,
-      palletTypeCode: spec.palletTypeCode ?? NONE,
-      palletQty: spec.palletQty as number | undefined,
-      palletQtyFixed: spec.palletQtyFixed,
-      bundled: spec.bundled,
-      bundleQty: spec.bundleQty as number | undefined,
-      labelsPerPallet: spec.labelsPerPallet as number | undefined,
-      straps: spec.straps as number | undefined,
-      maxPalletHeight: sixteenthsText(spec.maxPalletHeight16ths),
-      overhang: spec.overhang,
-      shrinkWrap: spec.shrinkWrap,
-      shroud: spec.shroud as string,
-      boughtIn: spec.boughtIn,
-      boughtInType: (spec.boughtInType ?? "receive_to_stock") as string,
-      jobNotes: spec.jobNotes,
-      specialRequirements: spec.specialRequirements,
-      internalNotes: spec.internalNotes,
-      externalNotes: spec.externalNotes,
-    },
+    defaultValues: valuesOf(spec),
     validators: { onChange: Schema.toStandardSchemaV1(SpecDesignForm) },
     onSubmit: async ({ value }) => {
       setFormError(null);
@@ -704,10 +745,11 @@ function SpecDesignFields({
       const following = changes.sheet.length > 0 ? spec.inUse.jobsToStart : [];
       if (asNewVersion.current) {
         const raised = await raise({
-          payload: { specNo: spec.specNo, versionReason: why, seen: seen.current, design },
+          payload: { specNo: spec.specNo, versionReason: why, seen, design },
           reactivityKeys: [specsKey],
         });
         if (Exit.isFailure(raised)) {
+          edit.refused();
           setFormError(describeExit(raised));
           return;
         }
@@ -722,7 +764,7 @@ function SpecDesignFields({
         payload: {
           specNo: spec.specNo,
           versionNo: spec.versionNo,
-          seen: seen.current,
+          seen,
           ...(asks ? { reason: why } : {}),
           ...design,
         },
@@ -740,14 +782,32 @@ function SpecDesignFields({
         onDone();
         return;
       }
+      edit.refused();
       setFormError(describeExit(exit));
     },
   });
 
-  // The design the form shows. Like its fields, it follows the item until something is typed;
-  // from then on the server refuses to save over a colleague's newer design.
-  const seen = useRef(spec.revisions.design);
-  if (!form.state.isTouched && chosenCombination === null) seen.current = spec.revisions.design;
+  // Someone else's design comes into the form field by field where nothing was typed, and the
+  // server refuses to save over one that hasn't.
+  const edit = useSharedEdit({
+    record: spec,
+    valuesOf: (item) => ({ ...valuesOf(item), combination: combinationOf(item) }),
+    values: { ...useStore(form.store, (s) => s.values), combination },
+    onValues: ({ combination: theirs, ...changed }) => {
+      if (theirs !== undefined) setCombination(null);
+      for (const [name, value] of Object.entries(changed)) {
+        // Quietly: a new size must not work out again the blank they saved with it.
+        form.setFieldValue(name as keyof typeof changed, value as never, {
+          dontRunListeners: true,
+        });
+      }
+    },
+    fields: (key) => ({
+      name: key === "combination" ? "Board" : fieldName(key),
+      ...(READS_AS_TYPED.has(key) ? { show: (value: unknown) => String(value ?? "") } : {}),
+    }),
+  });
+  const seen = edit.opened.revisions.design;
   const changed = useStore(form.store, (s) =>
     Object.entries(s.values).some(
       ([name, value]) =>
@@ -1775,10 +1835,15 @@ function SpecDesignFields({
       )}
       <WideFormFooter
         error={
-          formError && (
-            <p role="alert" className="text-destructive">
-              {formError}
-            </p>
+          (edit.notice || formError) && (
+            <div className="grid gap-2">
+              {edit.notice}
+              {formError && (
+                <p role="alert" className="text-destructive">
+                  {formError}
+                </p>
+              )}
+            </div>
           )
         }
       >
