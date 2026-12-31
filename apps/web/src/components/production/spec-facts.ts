@@ -68,6 +68,9 @@ export const specFacts = (
       : [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
   const blank = [sheet.blankWidth16ths, sheet.blankLength16ths];
   const numberUp = sheet.numberOutDeckle * sheet.numberOutChop;
+  // A stock sheet chosen for the job can take more than the item's own number out, as when the
+  // blanks are turned on it. What the sheets needed are counted from is what gets cut.
+  const sheetUp = sheet.board?.numberUp ?? numberUp;
   const facts: Array<SpecFact> = [
     {
       key: "size",
@@ -145,12 +148,16 @@ export const specFacts = (
   if (tooling && sheet.dieCut) {
     facts.push({ key: "die", label: "Die", value: sheet.dieRef || "Die ref not on the item" });
   }
-  if (numberUp > 1 && !labour) {
-    facts.push({
-      key: "up",
-      label: "Number out (W × L)",
-      value: `${sheet.numberOutDeckle} × ${sheet.numberOutChop} = ${numberUp}`,
-    });
+  if (Math.max(numberUp, sheetUp) > 1 && !labour) {
+    facts.push(
+      sheetUp === numberUp
+        ? {
+            key: "up",
+            label: "Number out (W × L)",
+            value: `${sheet.numberOutDeckle} × ${sheet.numberOutChop} = ${numberUp}`,
+          }
+        : { key: "up", label: "Number out", value: `${sheetUp} from the stock sheet` },
+    );
   }
   if (docket === "laminated" && !hasInner) {
     facts.push({ key: "inner", label: "Inner", value: "Not on the item" });

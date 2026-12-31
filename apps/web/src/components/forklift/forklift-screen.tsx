@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  boardName,
   type ForkliftBoard,
   type ForkliftJob,
   type ForkliftMachine,
@@ -287,7 +288,7 @@ const loadText = (job: ForkliftJob) =>
     : [
         job.sheetsNeeded !== null ? `${formatInteger(job.sheetsNeeded)} sheets` : null,
         sheetText(job.sheetWidth16ths, job.sheetLength16ths),
-        job.board ? [job.board.grade, job.board.fluteCode].filter(Boolean).join(" ") : null,
+        job.board ? boardName(job.board.grade, job.board.fluteCode) : null,
       ]
         .filter(Boolean)
         .join(" · ");
