@@ -576,7 +576,8 @@ layer(
       const { orders, quotes } = yield* clients;
       const a = yield* setup;
       const b = yield* setup;
-      // Customer A has ordered: their price list stands in for the breaks.
+      // Customer A has ordered: their price list has that one break's price for every quantity,
+      // while an order for 500 still takes the 500 break, so the letter tells them both.
       yield* orders.createOrderFromSpec({ specNo: a.specNo, quantity: 1000, dueOn: DUE });
       const increase = yield* quotes.savePriceIncrease({
         kind: "customer",
@@ -593,7 +594,10 @@ layer(
         draftLetters
           .find((l) => l.customerCode === code)!
           .items.map((i) => [i.basis, i.quantity, i.oldPrice, i.newPrice]);
-      expect(items(a.customerCode)).toEqual([["band", 0, 1.5, 1.65]]);
+      expect(items(a.customerCode)).toEqual([
+        ["break", 500, 2, 2.2],
+        ["break", 1000, 1.5, 1.65],
+      ]);
       expect(items(b.customerCode)).toEqual([
         ["break", 500, 2, 2.1],
         ["break", 1000, 1.5, 1.575],
@@ -616,6 +620,71 @@ layer(
         [b.specNo, 1.5, 1.575],
       ]);
     }),
+  );
+
+  it.effect("tells a customer their breaks, and their price list where it says more", () =>
+    Effect.gen(function* () {
+      const { quotes, specs } = yield* clients;
+      const { customerCode, specNo, specVersionId } = yield* setup;
+      yield* specs.setCustomerPriceBands({
+        customerCode,
+        partId: yield* fixtures.finishedPart(specVersionId, customerCode),
+        bands: [
+          { fromQty: 0, priceEach: 1.5 },
+          { fromQty: 5000, priceEach: 1.2 },
+        ],
+        reason: "ZZ agreed",
+      });
+      const increase = yield* draftIncrease(customerCode, 10);
+      const told = quotes
+        .priceIncreaseLetters({ id: increase.id })
+        .pipe(
+          Effect.map(([letter]) =>
+            letter!.items.map((i) => [i.partNo, i.basis, i.quantity, i.oldPrice, i.newPrice]),
+          ),
+        );
+      const expected = [
+        [specNo, "break", 500, 2, 2.2],
+        [specNo, "break", 1000, 1.5, 1.65],
+        [specNo, "band", 5000, 1.2, 1.32],
+      ];
+      expect(yield* told).toEqual(expected);
+      yield* quotes.applyPriceIncrease({ id: increase.id });
+      expect(yield* told).toEqual(expected);
+    }),
+  );
+
+  it.effect("shows today's price until an approved increase starts, and the one to come", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const { entry, orders, quotes, specs } = yield* clients;
+        const { customerCode, specNo } = yield* setup;
+        yield* orders.createOrderFromSpec({ specNo, quantity: 1000, dueOn: DUE });
+        const from = day("2034-06-01");
+        const increase = yield* draftIncrease(customerCode, 10, from);
+        yield* quotes.applyPriceIncrease({ id: increase.id });
+
+        const { qtyBreaks } = yield* specs.getSpec({ specNo });
+        expect(qtyBreaks.map((b) => [b.quantity, b.priceEach, b.beforeIncrease])).toEqual([
+          [500, 2.2, { priceEach: 2, until: from }],
+          [1000, 1.65, { priceEach: 1.5, until: from }],
+        ]);
+        const [list] = yield* specs.listCustomerPrices({ customerCode });
+        expect(list!.bands).toMatchObject([
+          { priceEach: 1.65, beforeIncrease: { priceEach: 1.5, until: from } },
+        ]);
+
+        const proposed = (orderDate: IsoDate) =>
+          entry
+            .previewOrderLine({ specNo, versionNo: 1, quantity: 500, orderDate })
+            .pipe(Effect.map((p) => [p.proposed!.price, p.proposed!.toCome]));
+        expect(yield* proposed(BEFORE)).toEqual([2, { price: 2.2, from }]);
+        expect(yield* proposed(from)).toEqual([2.2, null]);
+
+        const hidden = yield* specs.getSpec({ specNo }).pipe(asRoles(["production"]));
+        expect(hidden.qtyBreaks.map((b) => b.beforeIncrease)).toEqual([null, null]);
+      }),
+    ),
   );
 
   it.effect("writes a US dollar customer's letter at the US dollar prices they are charged", () =>

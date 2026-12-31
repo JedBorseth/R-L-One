@@ -14,6 +14,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
 import { PriceInput } from "@/components/price-input";
+import { RaisedPricesNote } from "@/components/specs/break-price";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -316,6 +317,7 @@ export function EditPricesFormBody({
           {(bandsField) => (
             <fieldset className="grid gap-2">
               <legend className="mb-1 text-sm font-medium">Price bands</legend>
+              <RaisedPricesNote prices={price.bands} />
               <div className="text-muted-foreground grid grid-cols-[1fr_1fr_2.25rem] gap-2 text-xs">
                 <span>From quantity</span>
                 <span>Price each</span>

@@ -1,6 +1,7 @@
 import {
   BelowMinimumOrderValue,
   type CurrentUser,
+  type IsoDate,
   type PriceSource,
   roundLinePrice,
 } from "@rl-one/domain";
@@ -10,6 +11,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { raisedFromSql } from "../shared/PriceToCome.ts";
 import { amountIn, isForeign, piecePriceIn, type SaleCurrency } from "./currency.ts";
 
 /** A price as it stood on a date (`price_on`), and the price row it came from. */
@@ -18,8 +20,10 @@ const PricedRow = Schema.Struct({
   increaseId: Schema.NullOr(Schema.Int),
   increaseName: Schema.NullOr(Schema.String),
   beforePrice: Schema.NullOr(Schema.Number),
-  /** The break's or band's price today. */
+  /** The price on file: ahead of `price` while an approved increase waits for its date. */
   current: Schema.Number,
+  /** The date `current` starts, when that is after the date asked about. */
+  currentFrom: Schema.NullOr(Schema.String),
   /** Break: spec version id and seq. Band: customer price id and from qty. */
   key: Schema.Int,
   sub: Schema.Int,
@@ -58,6 +62,8 @@ export interface LinePricing {
   readonly source: PriceSource;
   readonly increaseId: number | null;
   readonly beforePrice: number | null;
+  /** The price from the date of an approved increase not in effect yet, per the line's unit. */
+  readonly toCome: { readonly price: number; readonly from: IsoDate } | null;
   /** The break or band it came from; null for a price given (`OrderPricing.given`). */
   readonly row: PricedRow | null;
 }
@@ -76,6 +82,7 @@ export const manualPrice = (price: number): LinePricing => ({
   source: "manual",
   increaseId: null,
   beforePrice: null,
+  toCome: null,
   row: null,
 });
 
@@ -132,6 +139,10 @@ const pricedFrom = (
     row.increaseId === null || row.beforePrice === null
       ? null
       : toUnitPrice(row.beforePrice, per, quantity),
+  toCome:
+    row.currentFrom === null || row.current === row.price
+      ? null
+      : { price: toUnitPrice(row.current, per, quantity), from: row.currentFrom as IsoDate },
   row,
 });
 
@@ -294,12 +305,15 @@ export class OrderPricing extends Context.Service<
           SELECT p.price::float8 AS price, p.increase_id AS "increaseId",
                  (SELECT name FROM price_increases WHERE id = p.increase_id) AS "increaseName",
                  p.before_price::float8 AS "beforePrice", b.price_each::float8 AS current,
+                 ${sql.literal(raisedFromSql("spec_break", "b.spec_version_id", "b.seq", "d.on_date"))}
+                   AS "currentFrom",
                  b.spec_version_id AS key, b.seq AS sub, b.quantity::float8 AS "fromQuantity",
                  NULL::int AS "addressId", NULL::int AS "addressNumber", NULL AS "addressName",
                  'CAD' AS "currencyCode", false AS "startedByOrder"
           FROM spec_qty_breaks b
+          CROSS JOIN (SELECT coalesce(${asOf}::date, current_date) AS on_date) d
           CROSS JOIN LATERAL price_on('spec_break', b.spec_version_id, b.seq, b.price_each,
-                                      coalesce(${asOf}::date, current_date)) p
+                                      d.on_date) p
           WHERE b.spec_version_id = ${specVersionId} AND b.price_each IS NOT NULL
             AND p.price > 0
             AND ${
@@ -330,14 +344,17 @@ export class OrderPricing extends Context.Service<
           SELECT p.price::float8 AS price, p.increase_id AS "increaseId",
                  (SELECT name FROM price_increases WHERE id = p.increase_id) AS "increaseName",
                  p.before_price::float8 AS "beforePrice", b.price_each::float8 AS current,
+                 ${sql.literal(raisedFromSql("customer_band", "cp.id", "b.from_qty", "d.on_date"))}
+                   AS "currentFrom",
                  cp.id AS key, b.from_qty AS sub, b.from_qty::float8 AS "fromQuantity",
                  da.id AS "addressId", da.number AS "addressNumber", da.name AS "addressName",
                  cp.currency_code AS "currencyCode", cp.started_by_order AS "startedByOrder"
           FROM customer_prices cp
           JOIN customer_price_bands b ON b.customer_price_id = cp.id
           LEFT JOIN delivery_addresses da ON da.id = cp.delivery_address_id
+          CROSS JOIN (SELECT coalesce(${query.asOf}::date, current_date) AS on_date) d
           CROSS JOIN LATERAL price_on('customer_band', cp.id, b.from_qty, b.price_each,
-                                      coalesce(${query.asOf}::date, current_date)) p
+                                      d.on_date) p
           WHERE cp.customer_code = ${query.customerCode} AND cp.part_id = ${query.partId}
             AND cp.live AND cp.started_by_order = ${which === "started"}
             AND (cp.delivery_address_id IS NULL
@@ -477,8 +494,8 @@ export class OrderPricing extends Context.Service<
         const { proposed, options: onFile } = yield* options(query);
         const same = [proposed, ...onFile].find((o) => o !== null && samePrice(o.price, price));
         if (!same) return manualPrice(price);
-        const { source, increaseId, beforePrice } = same;
-        return { price, source, increaseId, beforePrice, row: null } satisfies LinePricing;
+        const { source, increaseId, beforePrice, toCome } = same;
+        return { price, source, increaseId, beforePrice, toCome, row: null } satisfies LinePricing;
       });
 
       const minimum = (specVersionId: number, quantity: number, currency: SaleCurrency) =>

@@ -40,7 +40,8 @@ does clearing the price box.
 
 - **Dates**: breaks and bands are read as they stood on the **order date**, so an order
   dated before a price increase starts at the old price. What is still to ship on its effective date
-  then goes up to the new one ([Open orders](run-a-customer-price-increase.md#open-orders)).
+  then goes up to the new one ([Open orders](run-a-customer-price-increase.md#open-orders)). When a
+  line's due date is on or after that day, the line says so: "Bills $… if it ships on or after …".
 - **Releases**: the price is the one for the whole quantity. Call-offs and part shipments don't
   change it.
 - **Split deliveries**: lines for the same item on one order share a price break, so 600 to one depot
