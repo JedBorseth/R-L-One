@@ -575,7 +575,7 @@ function DailyTasksEditor({
       >
         <fieldset
           disabled={!canEdit}
-          className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_16rem] print:block [&_input:disabled]:opacity-100 [&_textarea:disabled]:opacity-100"
+          className="grid min-w-0 items-start gap-4 min-[1440px]:grid-cols-[minmax(0,1fr)_15rem] print:block [&_input:disabled]:opacity-100 [&_textarea:disabled]:opacity-100"
         >
           <article
             aria-label="Daily tasks"
@@ -607,10 +607,8 @@ function DailyTasksEditor({
               >
                 <thead className="max-md:not-print:hidden">
                   <tr className="bg-muted/70 text-muted-foreground text-left text-xs font-semibold print:text-[10px]">
-                    <th className="w-[11.5rem] rounded-l-md px-2 py-1.5 print:w-[7rem]">
-                      Employee
-                    </th>
-                    <th className="w-[7.5rem] px-2 py-1.5 print:w-[6rem]">Machine</th>
+                    <th className="w-[13rem] rounded-l-md px-2 py-1.5 print:w-[7rem]">Employee</th>
+                    <th className="w-[6.5rem] px-2 py-1.5 print:w-[6rem]">Machine</th>
                     <th className="py-1.5 pr-1">
                       <span className={cn(jobGrid, "px-1")}>
                         <span>Job</span>
@@ -889,7 +887,8 @@ function PersonRows({
                 className="px-0.5 py-0.5 text-left font-semibold max-md:not-print:col-span-2"
               >
                 <div className="flex items-center gap-0.5">
-                  <div className="min-w-0 flex-1" title={who || undefined}>
+                  {/* Room for a full name, whatever the notes and machines beside it take. */}
+                  <div className="min-w-40 flex-1 print:min-w-0" title={who || undefined}>
                     <SheetField
                       label="Employee"
                       value={person.operator}
@@ -1238,7 +1237,7 @@ function DueSoon({
   return (
     <aside
       aria-labelledby="due-soon"
-      className="bg-card shadow-card flex flex-col gap-2 rounded-xl p-3 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] print:hidden"
+      className="bg-card shadow-card flex flex-col gap-2 rounded-xl p-3 max-h-96 min-[1440px]:sticky min-[1440px]:top-4 min-[1440px]:max-h-[calc(100vh-2rem)] print:hidden"
     >
       <div className="flex items-baseline justify-between gap-2">
         <h3 id="due-soon" className="text-[15px] font-semibold tracking-[-0.01em]">

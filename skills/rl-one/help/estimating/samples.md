@@ -24,7 +24,7 @@ Filters: **Status** (pending, approved, rejected), **Making** (to make, being ma
 | --- | --- |
 | Item | The item and the version the sample is of, or the quote when it has no item yet. |
 | Sample | The sample's number on that item. |
-| Customer | Whose item, by name; hold the pointer over it for the account code. |
+| Customer | Whose item: the account code and name. |
 | Status | The customer's answer: Pending, Approved or Rejected. |
 | Making | Whether it is made: **To make** (pending with no job yet), **Being made** (its job is open) **Made** (its job is complete) or **Sent** (it has gone to the customer). A dash for a sample answered without a job. |
 | Job | The job making it; click to open it. |
@@ -39,9 +39,10 @@ Filters: **Status** (pending, approved, rejected), **Making** (to make, being ma
 | Replied, Replied by, Reply | Once any sample listed has an answer: when, who, and their notes. |
 
 At the end of a pending sample's row, for staff who may use them: **Make sample** (until it has a
-job), **Mark sent** (unless its job is still making it) and **Record reply**. Once sent, a row has
-**Packing slip** instead of **Mark sent**. The **⋯** menu after them has **Change** (while pending)
-and **Correct sending** (once sent).
+job), **Mark sent** (once it has one, unless the job is still making it) and **Record reply**. Once
+sent, a row has **Packing slip** instead of **Mark sent**. The **⋯** menu after them has **Mark
+sent** for a sample made without a job, **Change** (while pending) and **Correct sending** (once
+sent).
 
 Click a heading to sort, once every sample is loaded. On a narrow screen the table leaves out some
 columns; the note under it shows them again. Hold the pointer over text that is cut short to read

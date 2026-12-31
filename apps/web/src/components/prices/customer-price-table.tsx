@@ -226,7 +226,7 @@ const historyColumns: ReadonlyArray<Column<CustomerPriceChange>> = [
   {
     header: "Changed",
     cell: (c) => dateTime(c.changedAt),
-    sort: (c) => c.changedAt.toISOString(),
+    sort: (c) => c.changedAt,
   },
   customerColumn,
   {

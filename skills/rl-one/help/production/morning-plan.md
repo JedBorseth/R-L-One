@@ -36,7 +36,7 @@ Production → **Daily tasks**, or the **Daily tasks** button on Planning. Looki
      (the jobs become text you can change). The ↺ beside typed text goes back to the run order.
    - **Note** prints small, e.g. "+1 temp" or "start after lunch".
    - Remove a line with ×; removing someone's last line takes them off the sheet.
-4. Put jobs due soon on the plan from **Due soon**, beside the sheet:
+4. Put jobs due soon on the plan from **Due soon**, beside the sheet (under it on a smaller screen):
    - It lists open jobs not on the day yet, soonest due first, overdue ones first and in red:
      job number, item, due date, routing and qty.
    - **7 days**, **14 days** or **30 days** sets how far past the sheet's day it looks. Type in

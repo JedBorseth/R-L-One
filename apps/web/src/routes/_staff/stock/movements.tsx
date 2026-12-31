@@ -32,7 +32,7 @@ const columns: ReadonlyArray<Column<StockMovement>> = [
     header: "Keyed",
     priority: 2,
     cell: (m) => dateTime(m.occurredAt),
-    sort: (m) => m.occurredAt.toISOString(),
+    sort: (m) => m.occurredAt,
   },
   {
     header: "Part",

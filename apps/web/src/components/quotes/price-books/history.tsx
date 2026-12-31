@@ -39,7 +39,7 @@ export function HistoryPanel({
     {
       header: "Replaced",
       cell: (v) => dateTime(v.createdAt),
-      sort: (v) => v.createdAt.getTime(),
+      sort: (v) => v.createdAt,
     },
     {
       header: "Reason",

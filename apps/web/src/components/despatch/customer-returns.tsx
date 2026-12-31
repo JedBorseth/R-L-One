@@ -58,6 +58,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
+import { cents } from "@/lib/csv";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime, money, qty, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -984,6 +985,7 @@ export function CustomerReturnList({
             header: "Scrapped value",
             priority: 2,
             sort: (r) => r.scrappedValue,
+            csv: (r) => cents(r.scrappedValue),
             cell: (r) => (r.scrappedValue ? money(r.scrappedValue) : "—"),
             numeric: true,
           },

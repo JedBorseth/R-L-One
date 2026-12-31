@@ -28,7 +28,7 @@ const columns: ReadonlyArray<Column<AccountingExport>> = [
   {
     header: "Given",
     cell: (e) => dateTime(e.madeAt),
-    sort: (e) => e.madeAt.getTime(),
+    sort: (e) => e.madeAt,
     csv: (e) => dateTimeForCsv(e.madeAt),
     keep: true,
   },

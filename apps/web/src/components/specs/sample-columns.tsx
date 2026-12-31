@@ -54,18 +54,18 @@ export const sampleStatusColumn: SampleColumn = {
   sort: (s) => statusLabel[s.status],
 };
 
-export const sampleMakingColumns = (priority?: 1 | 2 | 3): ReadonlyArray<SampleColumn> => {
-  const spare = priority === undefined ? {} : { priority };
+/** Where its making is: `priority` is how readily that is left out, before its job and progress. */
+export const sampleMakingColumns = (priority: 0 | 1): ReadonlyArray<SampleColumn> => {
   return [
     {
       header: "Making",
-      ...spare,
+      priority,
       cell: (s) => (s.making === null ? "—" : <SampleMakingBadge making={s.making} />),
       sort: (s) => (s.making === null ? null : sampleMakingLabel[s.making]),
     },
     {
       header: "Job",
-      ...spare,
+      priority: 1,
       cell: (s) => (s.job === null ? "—" : <JobLink woNo={s.job.woNo} />),
       sort: (s) => s.job?.woNo,
     },
@@ -173,9 +173,10 @@ const canBeSent = (s: SpecSample) =>
   s.sentOn === null && s.making !== "being_made" && s.status === "pending";
 
 /**
- * What there is to do with it next, side by side: make it, send it, record the reply. The less
- * used Change and Correct sending are in the menu after them, so the row keeps to one line on a
- * laptop; on a phone the buttons stack, so none is off the edge. Each shows only when the user may.
+ * What there is to do with it next, side by side: make it or send it, and record the reply. The
+ * less used are in the menu after them (Mark sent while it is still to make, Change, Correct
+ * sending), so that its quantity and due date fit beside them on a laptop; on a phone the buttons
+ * stack, so none is off the edge. Each shows only when the user may.
  */
 function SampleActions({
   sample,
@@ -188,12 +189,12 @@ function SampleActions({
   const pending = sample.status === "pending";
   const mayChange = pending && onEdit !== undefined;
   const mayCorrect = sample.sentOn !== null && onSend !== undefined;
+  const mayMake = sample.making === "to_make" && sample.specNo !== null && canMake;
+  const maySend = onSend !== undefined && canBeSent(sample);
   return (
     <div className="flex items-center justify-end gap-1 max-md:flex-col max-md:items-end">
-      {sample.making === "to_make" && sample.specNo !== null && canMake && (
-        <MakeSampleButton sample={sample} />
-      )}
-      {onSend && canBeSent(sample) && (
+      {mayMake && <MakeSampleButton sample={sample} />}
+      {maySend && !mayMake && (
         <Button
           type="button"
           variant="outline"
@@ -217,7 +218,7 @@ function SampleActions({
         </Button>
       )}
       {pending && onReply && <RecordReplyButton sample={sample} onClick={onReply} />}
-      {(mayChange || mayCorrect) && (
+      {(mayChange || mayCorrect || (maySend && mayMake)) && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -230,6 +231,9 @@ function SampleActions({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            {maySend && mayMake && (
+              <DropdownMenuItem onSelect={() => onSend(sample)}>Mark sent</DropdownMenuItem>
+            )}
             {mayChange && (
               <DropdownMenuItem onSelect={() => onEdit(sample)}>Change</DropdownMenuItem>
             )}

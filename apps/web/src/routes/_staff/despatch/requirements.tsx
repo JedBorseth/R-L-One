@@ -47,7 +47,7 @@ import {
 } from "@/components/watching/follow-filters";
 import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
-import { type CsvColumn, csvOf, downloadCsv } from "@/lib/csv";
+import { type CsvColumn, cents, csvOf, downloadCsv } from "@/lib/csv";
 import { date, dateTime, formatDate, money, qty, todayIso } from "@/lib/format";
 import { everyRow, wholeListAtom } from "@/lib/paged-list";
 import { boolean, followSearch, literal, searchParams, string } from "@/lib/search-params";
@@ -173,7 +173,7 @@ const csvColumns = (prices: boolean): ReadonlyArray<CsvColumn<DespatchableLine>>
   { header: "Pallets", value: (l) => l.palletsRequired },
   { header: "Order notes", value: (l) => l.orderNoteCount },
   ...(prices
-    ? [{ header: "Value", value: (l: DespatchableLine) => l.outstandingValue } as const]
+    ? [{ header: "Value", value: (l: DespatchableLine) => cents(l.outstandingValue) } as const]
     : []),
 ];
 

@@ -55,7 +55,7 @@ test("a new sample on a customer's page offers only their items, and on a phone 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/customers/${code}?tab=samples`);
   const reply = page.getByRole("button", { name: /Record reply/ });
-  for (const button of [page.getByRole("button", { name: /^Mark sample/ }), reply]) {
+  for (const button of [page.getByRole("button", { name: /^Make sample/ }), reply]) {
     await expect(button).toBeInViewport({ ratio: 1, timeout: 30_000 });
   }
 

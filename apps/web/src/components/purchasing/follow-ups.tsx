@@ -152,7 +152,7 @@ export function FollowUpList({
       header: "Raised",
       priority: 2,
       cell: (f) => formatDate(f.raisedAt),
-      sort: (f) => f.raisedAt.getTime(),
+      sort: (f) => f.raisedAt,
     },
     ...(followUps.some((f) => f.note)
       ? [

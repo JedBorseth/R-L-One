@@ -196,7 +196,7 @@ function UsersTable({
           {m.lastSeenAt === null ? "Never" : dateTime(m.lastSeenAt)}
         </span>
       ),
-      sort: (m) => m.lastSeenAt?.getTime(),
+      sort: (m) => m.lastSeenAt,
       priority: 3,
     },
     {
@@ -683,7 +683,7 @@ const describeChange = (e: AccessAuditEntry) => {
 
 function AuditTable({ entries }: { readonly entries: ReadonlyArray<AccessAuditEntry> }) {
   const columns: ReadonlyArray<Column<AccessAuditEntry>> = [
-    { header: "When", cell: (e) => dateTime(e.at), sort: (e) => e.at.getTime() },
+    { header: "When", cell: (e) => dateTime(e.at), sort: (e) => e.at },
     {
       header: "User",
       cell: (e) => <span className="font-medium">{e.userName || "—"}</span>,

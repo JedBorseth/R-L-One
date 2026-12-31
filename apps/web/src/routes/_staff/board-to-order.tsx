@@ -45,7 +45,7 @@ import {
 } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, DateFilter, FilterBar } from "@/components/filters";
-import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
+import { JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
 import {
@@ -55,6 +55,7 @@ import {
 } from "@/components/purchasing/board-decisions";
 import { BoardPricesButton } from "@/components/purchasing/board-prices-button";
 import { BoughtInLinesToOrder } from "@/components/purchasing/bought-in-to-order";
+import { CustomerCell } from "@/components/purchasing/cells";
 import { KitPartsToOrder } from "@/components/purchasing/kit-parts-to-order";
 import { withMillScoresLabel } from "@/components/purchasing/mill-scores";
 import {
@@ -395,13 +396,7 @@ const itemColumns = <T extends JobOf>(): ReadonlyArray<Column<T>> => [
   {
     header: "Customer",
     priority: 0,
-    cell: (j) => (
-      <OneLine text={j.customerName ?? j.customerCode} className="max-w-36">
-        {j.customerCode && (
-          <CustomerLink code={j.customerCode}>{j.customerName ?? j.customerCode}</CustomerLink>
-        )}
-      </OneLine>
-    ),
+    cell: (j) => <CustomerCell code={j.customerCode} name={j.customerName} />,
     sort: (j) => j.customerName ?? j.customerCode,
   },
   {

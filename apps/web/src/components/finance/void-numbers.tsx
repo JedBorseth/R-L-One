@@ -7,6 +7,7 @@ import { Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { cents } from "@/lib/csv";
 import { dateTime, dateTimeForCsv, formatDate, formatMoneyIn, todayIso } from "@/lib/format";
 import { voidInvoicesAtom } from "@/rpc/finance";
 
@@ -45,7 +46,7 @@ const columns: ReadonlyArray<Column<VoidInvoice>> = [
     numeric: true,
     cell: (row) => formatMoneyIn(row.total, row),
     csv: [
-      { header: "Amount", value: (row) => row.total },
+      { header: "Amount", value: (row) => cents(row.total) },
       { header: "Currency", value: (row) => row.currencyCode },
     ],
     priority: 2,

@@ -49,6 +49,10 @@ export const reportCellText = <T,>(column: ReportColumn<T>, row: T): string => {
  * (an order, a customer, a job), and links print in the monospaced face (`links.tsx`).
  */
 const reportCell = <T,>(column: ReportColumn<T>, row: T): Cell => {
+  if (column.lines) {
+    const [first = "—", ...rest] = column.lines(row).filter((line) => line !== "");
+    return [timesSigns(first), ...rest.map((line) => ({ text: timesSigns(line), muted: true }))];
+  }
   const text = reportCellText(column, row);
   const drawn = column.cell?.(row);
   return isValidElement(drawn) && isLink(drawn) ? [{ text, mono: true }] : text;

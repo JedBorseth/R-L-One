@@ -14,6 +14,7 @@ import {
 } from "@/components/production/current-machine";
 import { BoardStockFlag, boardGradeText, boardWhereText } from "@/components/production/job-board";
 import { sampleText } from "@/components/production/job-sample";
+import { orderText, productionPlanPrint } from "@/components/production/plan-print";
 import { QueryView } from "@/components/query-view";
 import { codeOf } from "@/components/report/order-report";
 import { ReportActions, type ReportColumn, ReportTable } from "@/components/report/report";
@@ -58,13 +59,6 @@ export const Route = createFileRoute("/_staff/production/plan")({
 });
 
 type Row = ProductionPlanRow;
-
-const orderText = (r: Row) =>
-  r.orderNo === null
-    ? (sampleText(r.sample) ?? "Stock")
-    : [r.customerPo && `PO ${r.customerPo}`, `${r.orderNo}/${r.lineNo ?? 1}`]
-        .filter(Boolean)
-        .join(" ");
 
 const columns: ReadonlyArray<ReportColumn<Row>> = [
   { header: "Planned", value: (r) => r.plannedOn, cell: (r) => date(r.plannedOn) },
@@ -341,7 +335,14 @@ function Actions({
           title: "Production plan",
           eyebrow: "Planning",
           parameters: [...facts, ["Rep", repName]],
-          tables: [printTable({ columns, rows, rowKey: (r) => String(r.woNo), empty })],
+          tables: [
+            printTable({
+              columns: productionPlanPrint,
+              rows,
+              rowKey: (r) => String(r.woNo),
+              empty,
+            }),
+          ],
         }
       }
     />
