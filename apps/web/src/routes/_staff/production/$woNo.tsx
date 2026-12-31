@@ -110,6 +110,7 @@ import { JobStepsDialog, StepsToItem } from "@/components/production/job-steps-d
 import { JobTrimPanel } from "@/components/production/job-trim-panel";
 import { nextJobStep } from "@/components/production/next-job-step";
 import { NoSpeedNotice } from "@/components/production/no-speed";
+import { OrderQuantityNotice } from "@/components/production/order-quantity-notice";
 import { ReconcileJobDialog, ReconciliationsPanel } from "@/components/production/reconcile-job";
 import { RedoBadge, RedoNotice } from "@/components/production/redo";
 import {
@@ -693,6 +694,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
       )}
       <RedoNotice redo={job.redoFor} />
       <JobSplitNotice job={job} />
+      <OrderQuantityNotice job={job} onEdit={canEditJob ? () => setEditOpen(true) : undefined} />
 
       {job.jobSheetVoidNote !== "" && job.jobSheetPrintedAt === null && outstanding && (
         <div

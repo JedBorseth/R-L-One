@@ -88,13 +88,30 @@ export const withMachines = (
 export const isRouted = (r: SpecRouteDraft, known: ReadonlySet<string>) =>
   r.machineCode !== null && known.has(r.machineCode);
 
+/**
+ * The shop's operation for stripping, when Codes has one. A quote strips waste by hand as a step of
+ * its own, often on the machine that cut it: under that machine's usual operation the job would have
+ * the same step twice, on paper and on the tablet.
+ */
+export const strippingOperation = (sql: SqlClient.SqlClient) =>
+  sql<{ code: string }>`
+    SELECT code FROM reference_codes
+    WHERE kind = 'operation' AND active AND description ~* '\\mstrip'
+    ORDER BY sort_order, code LIMIT 1
+  `.pipe(
+    Effect.map((rows) => rows[0]?.code),
+    Effect.orDie,
+  );
+
 /** A step as the item's route keeps it, but for its number. */
 export const routeOpOf = (
   r: SpecRouteDraft & { readonly machineCode: string },
   numberUp: number,
   processes: ReadonlySet<string>,
+  stripping?: string | undefined,
 ): Omit<SpecRouteOpInput, "seq"> => ({
   machineCode: r.machineCode,
+  ...(stripping !== undefined && /^hand strip/i.test(r.label) ? { operationCode: stripping } : {}),
   ...(r.piece ? { piece: r.piece } : {}),
   // A supplier does it: the step is outwork, not time on our machine.
   ...(r.outsideProcessCode && processes.has(r.outsideProcessCode)
