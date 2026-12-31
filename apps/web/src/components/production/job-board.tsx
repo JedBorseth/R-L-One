@@ -1,4 +1,4 @@
-import type { JobBoard } from "@rl-one/domain";
+import { boardName, type JobBoard } from "@rl-one/domain";
 import { CheckIcon, XIcon } from "lucide-react";
 import { formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 
 /** "ECT 32 C" or the stock sheet's part number. */
 export const boardGradeText = (board: JobBoard): string =>
-  [board.grade, board.fluteCode].filter(Boolean).join(" ") || board.partNo || "Board";
+  boardName(board.grade, board.fluteCode) || board.partNo || "Board";
 
 /**
  * "In: WHSE, BAY2" / "550 in stock: WHSE" / "550 in stock, promised to other jobs" /

@@ -20,7 +20,7 @@ planning lines onto trips needs `despatch.edit`.
 
 **Orders due for delivery**: a row per delivery still owed (a call-off line has one per
 instalment). Columns: Order, Customer, Deliver to (name and town), Post code, Zone, Customer
-PO, Customer ref (what the customer calls the item), Item, Quantity, Pallets, Stock (the job's and free stock; red when they don't cover it),
+PO, Customer ref (what the customer calls the item), Item, Quantity, Pallets, Stock (the job's and the free stock earlier orders leave it; red when they don't cover it),
 Where (the job's last machine with goods booked, "Not started", "Done", "Stock" or "No job"),
 Flags (Late, Board to order, Board on order, Board late), Trip and **Ship**. The order, customer, item
 and the job under Where are links; the arrow beside a trip (its **RT-…** once it has left) opens that day's trip board on the trip.
@@ -44,6 +44,8 @@ and trip ([Delivery board](delivery-board.md)); **Table** comes back here.
 
 - A line is **Late** when its day has passed, or when stock doesn't cover it and its job's
   last step is planned after the due date.
+- Free stock is given to orders in due order, so the same boxes never cover two of them. The
+  second order of an item shows only what the first leaves.
 - Zone is the delivery address's, else the zone its post code maps to, else the account's.
 - A post code with a colour in [Freight setup](freight-setup.md) tints its rows.
 - Every line due in the range is listed. **Download CSV** and **Print** wait until all have loaded.
