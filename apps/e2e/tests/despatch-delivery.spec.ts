@@ -118,6 +118,42 @@ test("stores a signed proof of delivery and lists shipments still without one", 
   );
 });
 
+test("clears many missing proofs at once: scans matched by name, and copies kept on paper", async ({
+  page,
+}) => {
+  const { code, line } = await readyLine(page, 300);
+  const ship = () =>
+    rpc<{ despatchNo: number }>(page.request, "createDespatch", {
+      customerCode: code,
+      lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 100 }],
+    });
+  const named = (await ship()).despatchNo;
+  const typed = (await ship()).despatchNo;
+  const onPaper = (await ship()).despatchNo;
+  const scan = (name: string) => ({ name, mimeType: "image/png", buffer: PIXEL_PNG });
+
+  await page.goto(`/despatches?customer=${code}&proof=missing`);
+  await page.getByRole("button", { name: "Upload signed BOLs…" }).click({ timeout: 30_000 });
+  const dialog = page.getByRole("dialog", { name: "Upload signed BOLs" });
+  await dialog
+    .getByLabel("Signed BOL files")
+    .setInputFiles([scan(`BOL ${named} signed 2026-12-30.png`), scan("zz-scan.png")]);
+  await expect(dialog.getByLabel(/^BOL number for BOL/)).toHaveValue(String(named));
+  await expect(dialog).toContainText("No BOL number in its name. Enter it.");
+  await dialog.getByLabel("BOL number for zz-scan.png").fill(String(typed));
+  await dialog.getByRole("button", { name: "Save 2 files" }).click();
+  await expect(dialog).toBeHidden({ timeout: 20_000 });
+
+  const row = (no: number) => page.getByRole("row").filter({ hasText: String(no) });
+  await expect(row(named)).toHaveCount(0);
+  await expect(row(typed)).toHaveCount(0);
+  await page.getByRole("checkbox", { name: `Tick BOL ${onPaper}` }).check();
+  await page.getByRole("button", { name: "Signed copy on file (1)" }).click();
+  await expect(page.getByText("No BOLs match.")).toBeVisible();
+  await page.goto(`/despatches?customer=${code}`);
+  await expect(row(onPaper)).toContainText("On paper", { timeout: 30_000 });
+});
+
 test("picks lines for one delivery address per shipment, and blind only to a named one", async ({
   page,
 }) => {

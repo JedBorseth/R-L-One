@@ -1,6 +1,6 @@
 import { useAtomSet } from "@effect/atom-react";
 import {
-  deliveryWindowLabel,
+  deliveryTimeText,
   type GeoPoint,
   type MapStop,
   routeLinks,
@@ -47,8 +47,9 @@ import {
   type TripRow,
   tripRows,
 } from "@/components/trips/collection-stop";
+import { MoveStopMenu } from "@/components/trips/move-stop-menu";
 import { leaveProblems, TripLeaveCheck } from "@/components/trips/trip-leave-check";
-import { weightText } from "@/components/trips/trip-rows";
+import { unweighedText, weightText } from "@/components/trips/trip-rows";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -74,6 +75,25 @@ export const mapStop = (stop: TripStop): MapStop | null =>
 /** The town a stop is in, for a one-line summary. */
 export const stopPlace = (stop: TripStop) => formatPlace(stop.deliverTo)[0] ?? "";
 
+/** When it is to arrive, and its tags, as the delivery board says ("From the board to the driver"). */
+export function DeliveryTime({
+  of,
+}: {
+  readonly of: Pick<TripStop, "deliveryWindow" | "appointment" | "tags">;
+}) {
+  const time = deliveryTimeText(of);
+  return (
+    <>
+      {time !== null && <span className="text-foreground font-medium">{time}</span>}
+      {of.tags?.map((tag) => (
+        <span key={tag} className="bg-muted text-foreground rounded px-1.5 font-medium">
+          {tag}
+        </span>
+      ))}
+    </>
+  );
+}
+
 /** What a stop is: who, where, when, how big. */
 export function StopSummary({
   stop,
@@ -97,12 +117,14 @@ export function StopSummary({
         {stop.customerPos.length > 0 && <span>PO {stop.customerPos.join(", ")}</span>}
         <DespatchLink despatchNo={stop.despatchNo}>BOL {stop.despatchNo}</DespatchLink>
         {stopPlace(stop) && <span>{stopPlace(stop)}</span>}
-        {stop.deliveryWindow !== "any" && <span>{deliveryWindowLabel(stop.deliveryWindow)}</span>}
+        <DeliveryTime of={stop} />
         <span className="tabular">
           {stop.spots} spot{stop.spots === 1 ? "" : "s"}
         </span>
         <span className="tabular">
-          {stop.weightLb === null ? "no weight" : weightText(stop.weightLb, stop.weightEstimated)}
+          {stop.weightLb === null
+            ? "weight unknown"
+            : weightText(stop.weightLb, stop.weightEstimated)}
         </span>
         {!stop.location && can("contacts.view") && (
           <span className="text-warning-foreground inline-flex items-center gap-1">
@@ -114,6 +136,11 @@ export function StopSummary({
           <span key={r}>{restrictionLabels[r]}</span>
         ))}
         {extra}
+        {stop.offTripNo != null && (
+          <span className="text-warning-ink font-medium">
+            Shipped, not on a trip: taken off {tripLabel(stop.offTripNo)}
+          </span>
+        )}
         {stop.cameBack && (
           <span className="text-warning-ink">
             Came back
@@ -134,17 +161,19 @@ export function StopSummary({
   );
 }
 
-/** Used against what the truck takes; red when over. */
+/** Used against what the truck takes; red when over. `atLeast`: some of the load isn't counted. */
 function LoadMeter({
   label,
   used,
   of,
   unit,
+  atLeast = false,
 }: {
   readonly label: string;
   readonly used: number;
   readonly of: number;
   readonly unit: string;
+  readonly atLeast?: boolean;
 }) {
   const over = used > of;
   const pct = Math.min(100, of > 0 ? (used / of) * 100 : 0);
@@ -153,6 +182,7 @@ function LoadMeter({
       <div className="flex justify-between gap-2 text-xs">
         <span className="text-muted-foreground">{label}</span>
         <span className={cn("tabular", over && "text-destructive font-medium")}>
+          {atLeast && "at least "}
           {qty(used)} / {qty(of)} {unit}
           {over && " · over"}
         </span>
@@ -222,6 +252,7 @@ export function TripCard({
   const remove = useAtomSet(deleteTripMutation, { mode: "promiseExit" });
   const planLines = useAtomSet(planOrderLinesMutation, { mode: "promiseExit" });
   const label = tripLabel(trip.tripNo);
+  const unweighed = unweighedText(trip);
   const editable = canEdit && trip.status === "planned";
   const cardRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -311,6 +342,8 @@ export function TripCard({
   // Its BOLs, stops and the order lines planned on it, from the plant and back (Trello card
   // 82: a trip planned on the delivery board has no BOLs yet, and the link showed the plant only).
   const route = routeLinks(plant, tripRoute(trip));
+  /** Stops RL One has no location for: they are in no time or distance (Plan the day asks). */
+  const unmapped = tripRoute(trip).filter((s) => s.location === null).length;
 
   return (
     <article
@@ -336,6 +369,15 @@ export function TripCard({
                 {" "}
                 · {trip.estimate.leavesAt}–{trip.estimate.backAt} · about{" "}
                 {qty(trip.estimate.totalKm)} km
+              </span>
+            )}
+            {plant && unmapped > 0 && (
+              <span className="text-warning-ink">
+                {" "}
+                ·{" "}
+                {trip.estimate
+                  ? `not counting ${unmapped} ${unmapped === 1 ? "stop" : "stops"} not on the map`
+                  : "no times or distance: its addresses aren't on the map"}
               </span>
             )}
           </p>
@@ -375,21 +417,17 @@ export function TripCard({
           used={trip.weightLb}
           of={trip.maxWeightLb}
           unit="lb"
+          atLeast={unweighed !== null}
         />
       </div>
-      {(trip.stopsWithoutWeight > 0 || trip.linesWithoutWeight > 0) && (
-        <p className="text-muted-foreground text-xs">
-          {[
-            ...(trip.stopsWithoutWeight > 0
-              ? [`${trip.stopsWithoutWeight} stop${trip.stopsWithoutWeight === 1 ? "" : "s"}`]
-              : []),
-            ...(trip.linesWithoutWeight > 0
-              ? [`${trip.linesWithoutWeight} line${trip.linesWithoutWeight === 1 ? "" : "s"}`]
-              : []),
-          ].join(" and ")}{" "}
-          {trip.stopsWithoutWeight + trip.linesWithoutWeight === 1 ? "has" : "have"} no weight and{" "}
-          {trip.stopsWithoutWeight + trip.linesWithoutWeight === 1 ? "counts" : "count"} as nothing.
-          A board grade's weight is set in Setup &gt; Board grades.
+      {unweighed !== null && (
+        <p className="bg-warning-soft text-warning-ink flex items-start gap-1.5 rounded-lg px-3 py-2 text-xs">
+          <TriangleAlertIcon className="mt-px size-3.5 shrink-0" />
+          <span>
+            <span className="font-medium">Weight unknown for {unweighed}.</span> The load weighs
+            more than this shows. Put the gross weight on the BOL, or the board grade's weight in
+            Setup &gt; Board grades.
+          </span>
         </p>
       )}
       {trip.restrictionProblems.length > 0 && (
@@ -534,6 +572,13 @@ export function TripCard({
                       >
                         <ArrowDownIcon />
                       </Button>
+                      {stop.delivery === null && (
+                        <MoveStopMenu
+                          despatchNo={stop.despatchNo}
+                          tripNo={trip.tripNo}
+                          from={trip.tripDate}
+                        />
+                      )}
                       <Button
                         variant="ghost"
                         size="icon"
@@ -725,12 +770,13 @@ export function PlannedLineSummary({ line }: { readonly line: TripLine }) {
         <span>{line.partNo}</span>
         {place && <span>{place}</span>}
         <span>Due {formatDate(line.dueOn)}</span>
+        <DeliveryTime of={line} />
         <span className="tabular">{qty(line.quantity)}</span>
         <span className="tabular">
           {line.pallets} pallet{line.pallets === 1 ? "" : "s"}
         </span>
         <span className="tabular">
-          {line.weightLb === null ? "no weight" : weightText(line.weightLb, true)}
+          {line.weightLb === null ? "weight unknown" : weightText(line.weightLb, true)}
         </span>
         {line.restrictions.map((r) => (
           <span key={r}>{restrictionLabels[r]}</span>

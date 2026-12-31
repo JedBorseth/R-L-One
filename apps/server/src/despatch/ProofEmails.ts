@@ -211,7 +211,8 @@ export const proofEmailMessage = (facts: {
   const text = [
     "Hello,",
     "",
-    `Your order was delivered on ${dateFormat.format(facts.capturedAt)} at ${timeOf(facts.capturedAt)}, and received by ${facts.receiverName}.`,
+    // Nobody has to be named for a load that was refused.
+    `Your order was ${facts.receiverName === "" ? "brought to you" : "delivered"} on ${dateFormat.format(facts.capturedAt)} at ${timeOf(facts.capturedAt)}${facts.receiverName === "" ? "" : `, and received by ${facts.receiverName}`}.`,
     "",
     `Bill of lading: ${facts.despatchNo}`,
     ...(pos.length > 0 ? [`Your PO: ${pos.join(", ")}`] : []),

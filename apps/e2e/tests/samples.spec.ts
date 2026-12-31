@@ -45,6 +45,29 @@ async function newSpec(request: APIRequestContext) {
   return { code, specNo: spec.specNo };
 }
 
+test("a new sample on a customer's page offers only their items, and on a phone its buttons fit", async ({
+  page,
+  request,
+}) => {
+  const { code, specNo } = await newSpec(request);
+  const other = await newSpec(request);
+  await rpc(request, "createSpecSample", { specNo, requestedOn: businessDaysFromToday(0) });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/customers/${code}?tab=samples`);
+  const reply = page.getByRole("button", { name: /Record reply/ });
+  for (const button of [page.getByRole("button", { name: /^Mark sample/ }), reply]) {
+    await expect(button).toBeInViewport({ ratio: 1, timeout: 30_000 });
+  }
+
+  await page.getByRole("button", { name: "New sample", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New sample request" });
+  await dialog.getByRole("combobox", { name: "Item" }).click();
+  await expect(page.getByRole("option").filter({ hasText: specNo })).toBeVisible();
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.getByPlaceholder("Item no., customer ref or description…").fill(`REF-${other.code}`);
+  await expect(page.getByText("None of this customer's unapproved items match.")).toBeVisible();
+});
+
 test("requests a sample from the samples list and records the customer's approval", async ({
   page,
   request,
@@ -279,6 +302,14 @@ test("makes a requested sample on a job of its own, and nothing goes into stock"
     quantity: 4,
     dueOn: businessDaysFromToday(7),
     notes: "ZZ two plain, two printed",
+  });
+
+  // A second address, not the account's default: the sample still goes to the account's own.
+  await rpc(request, "createDeliveryAddress", {
+    customerCode: customer,
+    name: "ZZ Other Warehouse",
+    addressLines: ["7 ZZ Way"],
+    city: "Othertown",
   });
 
   // The item is not approved, which is no bar; what it lacks is named.

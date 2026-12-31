@@ -6,6 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { LayersIcon, PlusIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { NeedsRole } from "@/components/app/needs-role";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { AreaHistoryButton } from "@/components/history/history-sheet";
 import {
@@ -47,11 +48,13 @@ function BoardPricesPage() {
         actions={
           <>
             <AreaHistoryButton area="boardPrices" title="Board prices" label="All changes" />
-            {canEdit && (
+            {canEdit ? (
               <Button type="button" onClick={() => setCreating(true)}>
                 <PlusIcon />
                 New book
               </Button>
+            ) : (
+              <NeedsRole what="Changing board prices" permission="rates.edit" />
             )}
           </>
         }

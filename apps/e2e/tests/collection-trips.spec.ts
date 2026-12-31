@@ -255,7 +255,7 @@ test("collects part of a line with its pallets by type, and plans the rest on a 
   // Out and back: it collected 5 of the 20.
   await page.getByRole("button", { name: "Truck has left" }).click();
   await page.getByRole("button", { name: "Back with the goods" }).click();
-  await expect(collections).toContainText("5 of 20 EAC collected");
+  await expect(collections).toContainText("5 of 20 pcs collected");
 
   // The schedule offers the rest for another trip.
   await page.goto(`/collection-schedule?supplier=${supplierCode}`);

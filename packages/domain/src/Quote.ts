@@ -687,6 +687,11 @@ export class QuotingMachine extends Schema.Class<QuotingMachine>("QuotingMachine
   /** $ an hour for the machine. */
   variableRate: Schema.Number,
   fixedRate: Schema.Number,
+  /** The sheets it takes, sixteenths of an inch; null or left out where Setup has no limit. */
+  minSheetWidth16ths: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+  maxSheetWidth16ths: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+  minSheetLength16ths: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+  maxSheetLength16ths: Schema.optionalKey(Schema.NullOr(Schema.Int)),
 }) {}
 
 /**
@@ -1279,8 +1284,9 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   results: Json,
   /**
    * Manual unit prices keyed by quantity ("1000"); on a requote at the prices sent, also the
-   * totals of breaks sent at a minimum ("total:1000", `sentPriceOverrides`). Empty for staff
-   * without `prices.view`.
+   * totals of breaks sent at a minimum ("total:1000", `sentPriceOverrides`). Beside each, what it
+   * was typed against ("worked:1000", `quoting/typed-prices.ts`). Empty for staff without
+   * `prices.view`.
    */
   priceOverrides: Schema.Record(Schema.String, NonNegative),
   /**
@@ -1312,6 +1318,18 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   /** The multi-part quote it is a part of; null on its own. */
   set: Schema.NullOr(QuoteSet),
   events: Schema.Array(QuoteEvent),
+  /**
+   * The item version it rebuilds ("Rebuild from quote", `startItemRebuild`): the quote is
+   * applied to that item (`applyItemRebuild`), not converted to a new one. `notes` say what the
+   * item could not tell the quote. Null for any other quote.
+   */
+  rebuild: Schema.NullOr(
+    Schema.Struct({
+      specNo: ItemNo,
+      versionNo: PositiveInt,
+      notes: Schema.Array(Schema.String),
+    }),
+  ),
   /** The quote this one requotes, and every version of the family (this one included). */
   requoteOf: Schema.NullOr(Schema.String),
   versions: Schema.Array(QuoteVersion),
@@ -1584,6 +1602,11 @@ export type CreateQuoteInput = typeof CreateQuoteInput.Type;
 
 export const SaveQuoteInput = Schema.Struct({
   quoteNo: QuoteNo,
+  /**
+   * `updatedAt` of the quote as the editor loaded it. Given, the save is refused (`InvalidState`)
+   * when someone has saved the quote since: its price goes by every input together.
+   */
+  seenUpdatedAt: Schema.optionalKey(Schema.Date),
   customerCode: Schema.optionalKey(Schema.NullOr(AccountCode)),
   contactId: Schema.optionalKey(Schema.NullOr(RowId)),
   title: Schema.optionalKey(Schema.String),
@@ -1679,7 +1702,8 @@ export const ConvertQuoteInput = Schema.Struct({
   ),
   /**
    * The spec's (and the order's) delivery address; omit for the quote's Ship to, else the
-   * customer's default. null for none.
+   * customer's default, else their only one. null for none: it ships to the customer's own
+   * address. An order for a customer with several and no default is refused until one is picked.
    */
   deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
   /**
@@ -1714,6 +1738,13 @@ export const ConvertQuoteInput = Schema.Struct({
    * refused when there is no increase.
    */
   withIncrease: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Convert at the prices typed on the quote though the material behind them has no price
+   * (`QuoteConversionPreview.unpriced`): the item's cost then leaves its board out. Without it
+   * such a quote is refused, unless it is bought in (nothing is made from that board). A price
+   * nobody typed is always refused.
+   */
+  acceptNoCost: Schema.optionalKey(Schema.Boolean),
   /** Also order one break: on a new sales order, or as a line of an open one. */
   order: Schema.optionalKey(
     Schema.Struct({
@@ -1732,7 +1763,7 @@ export const ConvertQuoteInput = Schema.Struct({
        * between breaks is refused.
        */
       priceBreakSeq: Schema.optionalKey(PositiveInt),
-      /** Omit for today plus the sales lead time (System parameters), as order entry fills in. */
+      /** Omit for today plus the quote's lead time, else the sales lead time (System parameters). */
       requiredDate: Schema.optionalKey(IsoDate),
       /** The customer's PO; omit when adding to an order for that order's own. */
       customerOrderRef: Schema.optionalKey(Schema.String),
@@ -1741,6 +1772,12 @@ export const ConvertQuoteInput = Schema.Struct({
        * decisions), as order entry's tick does. Omit to leave them on Board to order.
        */
       sendForBoardDecision: Schema.optionalKey(Schema.Boolean),
+      /**
+       * Bill the truck freight the quote works out beside its price
+       * (`QuoteConversionPreview.freight`) as a charge on the order. Omit for what the customer's
+       * copy says: charged when it shows the price delivered.
+       */
+      chargeFreight: Schema.optionalKey(Schema.Boolean),
     }),
   ),
 });
@@ -1938,6 +1975,8 @@ export class QuoteConversionPreview extends Schema.Class<QuoteConversionPreview>
   suggestedBoard: Schema.NullOr(
     Schema.Struct({ kind: Schema.Literals(["supplier", "stock"]), id: RowId }),
   ),
+  /** The supplier whose price the quote used, when `suggestedBoard` is another's; else null. */
+  quotedSupplier: Schema.NullOr(Schema.String),
   /** The quote's style in words ("RSC", "Pad"), and the RL One style it means. */
   style: Schema.String,
   suggestedStyle: Schema.NullOr(ConversionStyle),
@@ -1962,6 +2001,17 @@ export class QuoteConversionPreview extends Schema.Class<QuoteConversionPreview>
   pieces: Schema.Array(ConversionPiece),
   /** A laminated box's inner sleeve board; null otherwise. */
   innerBoard: Schema.NullOr(ConversionInnerBoard),
+  /**
+   * The breaks whose material has no price, and why: their cost leaves it out. One whose price
+   * somebody typed can still be converted (`acceptNoCost`); the others need the quote put right.
+   */
+  unpriced: Schema.Array(
+    Schema.Struct({ seq: PositiveInt, why: Schema.String, typed: Schema.Boolean }),
+  ),
+  /** What the quote's size is missing ("The box has no depth"): it can't be converted until then. */
+  missingSize: Schema.NullOr(Schema.String),
+  /** Truck freight the quote works out beside its price, per piece in C$, by break. */
+  freight: Schema.Array(Schema.Struct({ seq: PositiveInt, each: NonNegative })),
 }) {}
 
 // ---------------------------------------------------------------------------------------

@@ -7,6 +7,7 @@ import {
   type EmailedDocument,
   type EmailRecipientSource,
   goesAsLink,
+  STAFF_EMAIL_DOMAIN,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -125,6 +126,10 @@ const SOURCE: { readonly [S in EmailRecipientSource]: string } = {
   item: "the contact on the item",
   account: "the account's own email",
 };
+
+/** A staff address, on file by mistake as where a customer's or supplier's papers go. */
+const isOwnAddress = (email: string) =>
+  email.trim().toLowerCase().endsWith(`@${STAFF_EMAIL_DOMAIN}`);
 
 /** Who the address offered is, and where it came from. */
 const offeredText = ({ recipients }: DocumentEmailing): string => {
@@ -256,6 +261,12 @@ function EmailForm({
               placeholder="buyer@example.com, another@example.com"
               autoComplete="off"
             />
+            {typedTo === null && emailing?.recipients.some((r) => isOwnAddress(r.email)) && (
+              <p role="note" className="text-warning-ink text-xs font-medium">
+                The address on file is one of RL Packaging's own, so this won't reach them. Type
+                theirs here, and put it on their record.
+              </p>
+            )}
             {emailing && (
               <p className="text-muted-foreground text-xs">
                 {offeredText(emailing)} It goes from {ORDERS_MAILBOX}.{" "}

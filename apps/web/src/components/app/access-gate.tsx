@@ -1,4 +1,4 @@
-import { ROLE_DEFINITIONS, type Role } from "@rl-one/domain";
+import { type Permission, ROLE_DEFINITIONS, type Role } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import {
   ClockIcon,
@@ -19,6 +19,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { setPreviewRole } from "@/lib/access";
+import { whoCan } from "@/lib/who-can";
 import type { SessionUser } from "@/server/session";
 import { BrandMark } from "./brand";
 
@@ -85,7 +86,7 @@ export function NoAccessYet({
 }
 
 /** In place of a screen the user's roles don't cover. */
-export function NoAccess() {
+export function NoAccess({ needs }: { readonly needs?: Permission | undefined }) {
   return (
     <Empty className="min-h-[60vh]" data-testid="no-access">
       <EmptyHeader>
@@ -94,7 +95,9 @@ export function NoAccess() {
         </EmptyMedia>
         <EmptyTitle>You don't have access to this screen</EmptyTitle>
         <EmptyDescription>
-          Your roles don't include it. Ask an admin if you need it for your work.
+          Your roles don't include it.
+          {needs !== undefined && ` It is for ${whoCan(needs)}.`} Ask an admin if you need it for
+          your work.
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>

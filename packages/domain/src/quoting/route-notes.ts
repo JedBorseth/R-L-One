@@ -2,9 +2,59 @@
  * The note an item, and each job made from it, carries for a quoted step that names no RL One
  * machine: the route cannot show it, so the job sheet says it in words until it is added.
  */
-const UNROUTED = "Not on the route (no RL One machine):";
+export const UNROUTED = "Not on the route (no RL One machine):";
 /** The same steps with their times, in the item's internal notes. */
 const UNROUTED_TIMES = "Steps with no RL One machine:";
+
+/** The job note for a job counted into bands before it is packed. */
+export const COUNT_AND_BAND = "Count and band";
+
+/**
+ * The job note for a piece that arrives cut to size and goes straight to the next job, so it has
+ * no machine step on purpose: it is not a job still waiting for its route.
+ */
+export const BOUGHT_TO_SIZE = "Bought cut to size: no machine step";
+
+/**
+ * What each of a machine's runs is, for a job that goes over the same one more than once: a route
+ * line names only its machine, so two of them read the same on the job sheet ("Slotter: long
+ * pieces, then short pieces").
+ */
+export const repeatedMachines = (
+  steps: ReadonlyArray<{ readonly machineCode: string; readonly label: string }>,
+): ReadonlyArray<string> =>
+  [...new Set(steps.map((s) => s.machineCode))].flatMap((code) => {
+    const labels = steps.filter((s) => s.machineCode === code).map((s) => s.label);
+    return labels.length > 1 && new Set(labels).size > 1
+      ? [`${code} runs ${labels.length} times: ${labels.join(", then ")}`]
+      : [];
+  });
+
+/** What starts a job note about work the route can't show, in somebody's own words. */
+const WORK_NOTES = ["Outside work:", "Bought-in parts:", "Extras:"] as const;
+
+/**
+ * Somebody's own words for a cost without the money in them: "64 trays at 500/h, $156/h" is
+ * "64 trays at 500/h" on the floor. Our rates and costs never print on shop paper.
+ */
+export const withoutMoney = (text: string): string =>
+  text
+    .replace(
+      /[\s,;:·@(-]*(?:\bat\s+)?(?:US|CA|C)?\$\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:US|CA)D?\b)?(?:\s?(?:\/|per\s|an\s|a\s|each\b)\s?[a-z]*\.?)?\)?/gi,
+      "",
+    )
+    .replace(/\s{2,}/g, " ")
+    .trim();
+
+/**
+ * Job notes as the floor reads them, on the job sheet and the tablet: an outside work, bought-in
+ * or extras line loses any money typed in it. Other lines are left as somebody wrote them.
+ */
+export const shopFloorNotes = (notes: string): string =>
+  notes
+    .split("\n")
+    .map((line) => (WORK_NOTES.some((start) => line.startsWith(start)) ? withoutMoney(line) : line))
+    .join("\n");
 
 const lines = (notes: string) => notes.split("\n");
 const isNote = (line: string) => line.trimStart().startsWith(UNROUTED);
@@ -52,6 +102,43 @@ export const withUnrouted = (notes: string, left: ReadonlyArray<string>): string
   if (unroutedText(notes) === null) return notes;
   const kept = lines(notes).filter((l) => !isNote(l));
   return [...kept, ...(left.length > 0 ? [unroutedNote(left)] : [])].join("\n");
+};
+
+/** Work a quoted step's label names that a machine on the route can be seen to do. */
+const WORK = [
+  { label: /^[\w .-]*\bdie[ -]?cut(ter)?$/i, capability: "die_cutter", machine: /die[ -]?cut/i },
+  { label: /^hand strip waste( \(.*\))?$/i, capability: "stripper", machine: /strip/i },
+];
+
+/**
+ * The notes for the floor: without the unrouted steps whose work the route has after all, on
+ * a machine put there by hand ("Flatbed die cut" beside a hand die cutter step), as the sheet
+ * would tell the crew both that it is and that it isn't. The item keeps its note for the office.
+ */
+export const floorNotes = (
+  notes: string,
+  route: ReadonlyArray<{
+    readonly machineDescription: string;
+    readonly capabilities: ReadonlyArray<string>;
+  }>,
+): string => {
+  const text = unroutedText(notes);
+  if (text === null) return notes;
+  // A label can hold commas itself ("Slotter, 2/partition"): what follows one is then not a
+  // label, and it is left whole.
+  const parts = text.split(", ");
+  const left = parts.filter((part, i) => {
+    if (/^[\da-z]/.test(parts[i + 1] ?? "")) return true;
+    const work = WORK.find((w) => w.label.test(part));
+    return !(
+      work &&
+      route.some(
+        (op) =>
+          op.capabilities.includes(work.capability) || work.machine.test(op.machineDescription),
+      )
+    );
+  });
+  return left.length === parts.length ? notes : withUnrouted(notes, left);
 };
 
 /** The internal notes without the times of the steps now on the route. */

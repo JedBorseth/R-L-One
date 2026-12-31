@@ -37,6 +37,10 @@ export interface SuggestJob {
   readonly woNo: number;
   readonly dueOn: string;
   readonly operations: ReadonlyArray<SuggestOperation>;
+  /** A kit's part: the day the kit's first step is planned, which the part is made before. */
+  readonly neededBefore?: string | null;
+  /** A kit: the last day any of its parts is planned to be made; it is put together after. */
+  readonly partsUntil?: string | null;
 }
 
 /** Longest run, in working days, one operation may span. */
@@ -90,6 +94,9 @@ const later = (a: IsoDate, b: IsoDate): IsoDate => (a > b ? a : b);
  * ahead of it ends, so a job that is already behind is suggested as soon as it can run and
  * flagged `late`.
  *
+ * A kit's parts are made before the kit's first step, and the kit is put together after the last
+ * of them.
+ *
  * A step done outside is not suggested. Once it is on order, the steps before it must be done
  * by the day it is due back, and the ones after it start later than that day.
  */
@@ -107,6 +114,10 @@ export function suggestJob(
   let finishBy = previousNormalDay(view, last.machineCode, job.dueOn);
   for (let i = 0; i < bufferDays; i++) {
     finishBy = previousNormalDay(view, last.machineCode, finishBy, true);
+  }
+  if (job.neededBefore) {
+    const ready = previousNormalDay(view, last.machineCode, job.neededBefore as IsoDate, true);
+    if (ready < finishBy) finishBy = ready;
   }
   const latest = new Map<number, { start: IsoDate; days: number }>();
   let boundary: IsoDate = finishBy;
@@ -133,8 +144,9 @@ export function suggestJob(
 
   // Forwards: no earlier than today or the end of the operation ahead.
   const suggestions: Array<Omit<PlanSuggestion, "finishesAfterDue">> = [];
-  let earliest: IsoDate = today;
-  let after = false;
+  const parts = (job.partsUntil ?? null) as IsoDate | null;
+  let earliest: IsoDate = parts === null ? today : later(today, parts);
+  let after = parts !== null && parts >= today;
   let finish: IsoDate = today;
   for (const op of ops) {
     if (op.outside) {
@@ -190,6 +202,14 @@ const OperationRow = Schema.Struct({
   outside: Schema.Boolean,
   dueBackOn: Schema.NullOr(Schema.String),
 });
+/** A kit's part's last step still to do, or a kit's first, and the day it is planned on. */
+const KitStepRow = Schema.Struct({
+  woNo: Schema.Int,
+  machineCode: Schema.String,
+  plannedOn: Schema.String,
+  machineHours: Schema.Number,
+});
+const decodeKitSteps = Schema.decodeUnknownEffect(Schema.Array(KitStepRow));
 const decodeOperationRows = Schema.decodeUnknownEffect(Schema.Array(OperationRow));
 
 /** Machine hours still to do on an operation `o`: setup plus remaining at the run speed. */
@@ -223,6 +243,17 @@ export class PlanSuggestions extends Context.Service<
       woNo: number,
       operationIds?: ReadonlyArray<number>,
     ) => Effect.Effect<ReadonlyArray<PlanSuggestion>>;
+    /**
+     * Plans a new kit's steps again once its parts' jobs are planned, when they leave it no time:
+     * it is put together after the last of them. Joins the caller's transaction.
+     */
+    readonly planAfterParts: (kitWoNo: number) => Effect.Effect<void>;
+    /**
+     * The days a job's machine steps still to do would go on worked back from its due date
+     * afresh, whatever days they have now (`replanWorksOrder` with no start day). Only locked
+     * dates stay, and bound the steps around them. Saves nothing.
+     */
+    readonly afresh: (woNo: number) => Effect.Effect<ReadonlyArray<PlanSuggestion>>;
   }
 >()("rl-one/production/PlanSuggestions") {
   static readonly layer = Layer.effect(
@@ -232,17 +263,27 @@ export class PlanSuggestions extends Context.Service<
       const calendar = yield* ProductionCalendar;
 
       const compute = Effect.fn("PlanSuggestions.compute")(function* (
-        filter: { readonly woNo?: number; readonly operationIds?: ReadonlyArray<number> },
+        filter: {
+          readonly woNo?: number;
+          readonly operationIds?: ReadonlyArray<number>;
+          /** Every step not locked counts as unplanned. */
+          readonly afresh?: boolean;
+        },
         lock: boolean,
       ) {
+        const plannedOn = sql.literal(
+          filter.afresh ? "(CASE WHEN o.date_locked THEN o.planned_on END)" : "o.planned_on",
+        );
         const where = [
           sql`w.status IN ('open', 'in_progress')`,
           sql`o.completed_at IS NULL`,
-          sql`EXISTS (SELECT 1 FROM job_operations u
-                      WHERE u.wo_no = w.wo_no AND u.planned_on IS NULL AND u.completed_at IS NULL
-                        AND u.outside_process_code IS NULL)`,
           sql.literal(`${WHOLE_ITEM_PO} IS NULL`),
         ];
+        if (!filter.afresh) {
+          where.push(sql`EXISTS (SELECT 1 FROM job_operations u
+                      WHERE u.wo_no = w.wo_no AND u.planned_on IS NULL AND u.completed_at IS NULL
+                        AND u.outside_process_code IS NULL)`);
+        }
         if (filter.woNo !== undefined) where.push(sql`w.wo_no = ${filter.woNo}`);
         if (filter.operationIds !== undefined) {
           where.push(sql`w.wo_no IN (SELECT wo_no FROM job_operations
@@ -250,7 +291,7 @@ export class PlanSuggestions extends Context.Service<
         }
         const rows = yield* sql`
           SELECT w.wo_no AS "woNo", w.due_on::text AS "dueOn", o.id, o.seq,
-                 o.machine_code AS "machineCode", o.planned_on::text AS "plannedOn",
+                 o.machine_code AS "machineCode", ${plannedOn}::text AS "plannedOn",
                  ${sql.literal(MACHINE_HOURS)} AS "machineHours",
                  o.outside_process_code IS NOT NULL AS outside,
                  ${sql.literal(dueBack("o"))}::text AS "dueBackOn"
@@ -270,14 +311,38 @@ export class PlanSuggestions extends Context.Service<
           job.operations.push(row);
           jobs.set(row.woNo, job);
         }
+        const [neededBefore, partSteps] = yield* Effect.all([
+          sql`
+            SELECT w.wo_no AS "woNo", o.machine_code AS "machineCode",
+                   o.planned_on::text AS "plannedOn", 0::float8 AS "machineHours"
+            FROM works_orders w
+            CROSS JOIN LATERAL (
+              SELECT f.machine_code, f.planned_on FROM job_operations f
+              WHERE f.wo_no = w.kit_wo_no AND f.completed_at IS NULL AND f.planned_on IS NOT NULL
+              ORDER BY f.seq LIMIT 1) o
+            WHERE w.wo_no IN ${sql.in([...jobs.keys()])}
+          `.pipe(Effect.flatMap(decodeKitSteps)),
+          sql`
+            SELECT w.kit_wo_no AS "woNo", o.machine_code AS "machineCode",
+                   o.planned_on::text AS "plannedOn", o.hours AS "machineHours"
+            FROM works_orders w
+            CROSS JOIN LATERAL (
+              SELECT o.machine_code, o.planned_on, ${sql.literal(MACHINE_HOURS)} AS hours
+              FROM job_operations o
+              WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL AND o.planned_on IS NOT NULL
+              ORDER BY o.seq DESC LIMIT 1) o
+            WHERE w.kit_wo_no IN ${sql.in([...jobs.keys()])} AND w.status IN ('open', 'in_progress')
+          `.pipe(Effect.flatMap(decodeKitSteps)),
+        ]).pipe(Effect.orDie);
         const today = businessDate();
-        const dates = rows.flatMap((r) =>
-          r.plannedOn === null ? [r.dueOn] : [r.dueOn, r.plannedOn],
-        );
+        const dates = [
+          ...rows.flatMap((r) => (r.plannedOn === null ? [r.dueOn] : [r.dueOn, r.plannedOn])),
+          ...[...neededBefore, ...partSteps].map((r) => r.plannedOn),
+        ];
         const span = [...dates, today].sort();
         const earliest = span[0] ?? today;
         const latest = span[span.length - 1] ?? today;
-        const machines = [...new Set(rows.map((r) => r.machineCode))];
+        const machines = [...new Set([...rows, ...partSteps].map((r) => r.machineCode))];
         const [view, settings] = yield* Effect.all(
           [
             calendar.view(machines, addDays(earliest, -LOOK_BACK), addDays(latest, LOOK_AHEAD)),
@@ -285,8 +350,23 @@ export class PlanSuggestions extends Context.Service<
           ],
           { concurrency: "unbounded" },
         );
+        const before = new Map(neededBefore.map((r) => [r.woNo, r.plannedOn]));
+        const until = new Map<number, IsoDate>();
+        for (const p of partSteps) {
+          const { end } = spanForward(view, p.machineCode, p.plannedOn as IsoDate, p.machineHours);
+          until.set(p.woNo, later(until.get(p.woNo) ?? end, end));
+        }
         return [...jobs.values()].flatMap((job) =>
-          suggestJob(job, view, today, settings.bufferDays),
+          suggestJob(
+            {
+              ...job,
+              neededBefore: before.get(job.woNo) ?? null,
+              partsUntil: until.get(job.woNo) ?? null,
+            },
+            view,
+            today,
+            settings.bufferDays,
+          ),
         );
       });
 
@@ -330,7 +410,23 @@ export class PlanSuggestions extends Context.Service<
         return applied;
       });
 
-      return PlanSuggestions.of({ suggest, accept, plan });
+      const planAfterParts = Effect.fn("PlanSuggestions.planAfterParts")(function* (
+        kitWoNo: number,
+      ) {
+        const planned = yield* sql<{ id: number }>`
+          UPDATE job_operations SET planned_on = NULL, sequence_on_day = NULL
+          WHERE wo_no = ${kitWoNo} AND completed_at IS NULL AND outside_process_code IS NULL
+            AND planned_on IS NOT NULL
+          RETURNING id
+        `.pipe(Effect.orDie);
+        if (planned.length > 0) yield* plan(kitWoNo);
+      });
+
+      const afresh = Effect.fn("PlanSuggestions.afresh")(function* (woNo: number) {
+        return yield* compute({ woNo, afresh: true }, false);
+      });
+
+      return PlanSuggestions.of({ suggest, accept, plan, planAfterParts, afresh });
     }),
   );
 }

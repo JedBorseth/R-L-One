@@ -8,13 +8,14 @@ import {
 } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo } from "react";
+import { CustomerFilter } from "@/components/account-filter";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { ColumnChart } from "@/components/charts/charts";
 import { ListHead } from "@/components/data-table/frozen";
 import { FilterBar } from "@/components/filters";
 import { CustomerLink, JobLink, OrderLink, PartLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
-import { CodeFilter, codeOf } from "@/components/report/order-report";
+import { codeOf } from "@/components/report/order-report";
 import { ReportActions, type ReportColumn, ReportTable } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
 import { Button } from "@/components/ui/button";
@@ -128,8 +129,7 @@ function OrdersDuePage() {
                   }
                 />
               )}
-              <CodeFilter
-                label="Customer"
+              <CustomerFilter
                 value={search.customer}
                 onChange={(customer) => setSearch({ customer, key: undefined })}
               />

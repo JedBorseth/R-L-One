@@ -1,14 +1,13 @@
-import { useAtomSet } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { BoardOnOrder, CancelLineBoardPo, IsoDate, WorksOrder } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon, Loader2Icon } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
-import { useDirtyDialog } from "@/components/confirm";
-import { useAppForm, useFormDirty } from "@/components/form";
+import { ShiftList, shiftsOf, usePlanSaved } from "@/components/planning/plan-shifts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,9 +17,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, todayIso } from "@/lib/format";
-import { cancelWorksOrderAtom, productionKey, replanWorksOrderAtom } from "@/rpc/production";
+import { queryIf } from "@/rpc/allowed";
+import {
+  cancelWorksOrderAtom,
+  productionKey,
+  replanPreviewQuery,
+  replanWorksOrderAtom,
+} from "@/rpc/production";
 import { purchasingKey } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
 import { describeFailure } from "./status";
@@ -58,13 +67,10 @@ export const canCancel = (job: WorksOrder) =>
   job.materialIssues.length === 0 &&
   job.receipts.length === 0;
 
-const ReplanSchema = Schema.Struct({
-  startOn: Schema.String.check(
-    Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: "Choose a start day" }),
-  ),
-});
-
-/** "Re-plan dates": every step still to do, in order, from a start day. */
+/**
+ * "Re-plan dates": every step still to do, in order, back from the due date or from a start day.
+ * It says which steps go where before it is saved, and Undo puts them back.
+ */
 export function ReplanJobDialog({
   job,
   open,
@@ -76,7 +82,7 @@ export function ReplanJobDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent className="sm:max-w-[520px]">
         {open && <ReplanForm job={job} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -84,43 +90,55 @@ export function ReplanJobDialog({
 }
 
 function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone: () => void }) {
+  const id = useId();
   const replan = useAtomSet(replanWorksOrderAtom, { mode: "promiseExit" });
+  const saved = usePlanSaved();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const today = todayIso();
   const steps = stepsToPlan(job);
   const planned = steps.map((o) => o.plannedOn).filter((d) => d !== null);
   const first = [...planned].sort()[0] ?? null;
   const locked = steps.filter((o) => o.dateLocked && o.plannedOn !== null).length;
+  const [from, setFrom] = useState<"due" | "start">("due");
+  const [startOn, setStartOn] = useState<string>(first !== null && first > today ? first : today);
 
-  const form = useAppForm({
-    defaultValues: { startOn: first ?? todayIso() },
-    validators: { onChange: Schema.toStandardSchemaV1(ReplanSchema) },
-    onSubmit: async ({ value }) => {
-      setServerError(null);
-      const exit = await replan({
-        payload: { woNo: job.woNo, startOn: value.startOn as IsoDate },
-        reactivityKeys: [productionKey],
-      });
-      if (Exit.isSuccess(exit)) {
-        const days = exit.value
-          .filter((o) => o.completedAt === null && o.plannedOn !== null)
-          .map((o) => o.plannedOn as string);
-        const last = days.sort().at(-1) ?? null;
-        toast.success(`Job ${job.woNo} re-planned`, {
-          description: last ? `Its last step is on ${formatDate(last)}` : undefined,
-        });
-        onDone();
-      } else {
-        setServerError(describeFailure(exit));
-      }
-    },
-  });
+  const startValid = /^\d{4}-\d{2}-\d{2}$/.test(startOn);
+  const valid = from === "due" || startValid;
+  const payload =
+    from === "due" ? { woNo: job.woNo } : { woNo: job.woNo, startOn: startOn as IsoDate };
+  const settled = useSettled(valid ? payload : null, 200);
+  const result = useAtomValue(queryIf(settled !== null, () => replanPreviewQuery(settled!)));
+  const current = JSON.stringify(settled) === JSON.stringify(valid ? payload : null);
+  const shifts = current && AsyncResult.isSuccess(result) ? (result.value ?? undefined) : undefined;
+  const failed = current && AsyncResult.isFailure(result);
+  /** The job's days as the re-plan leaves them. */
+  const days = shifts
+    ? steps
+        .map((o) => shifts.find((s) => s.operationId === o.id)?.to ?? o.plannedOn)
+        .filter((d) => d !== null)
+    : [];
+  const last = [...days].sort().at(-1) ?? null;
 
-  useDirtyDialog(useFormDirty(form));
+  const submit = async () => {
+    setServerError(null);
+    setBusy(true);
+    const exit = await replan({ payload, reactivityKeys: [productionKey] });
+    setBusy(false);
+    if (Exit.isFailure(exit)) {
+      setServerError(describeFailure(exit));
+      return;
+    }
+    const moved = shiftsOf(job.operations, exit.value, job.dueOn);
+    saved(`Job ${job.woNo} re-planned`, { followed: moved, undo: moved });
+    onDone();
+  };
+
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        form.handleSubmit();
+        if (valid && shifts !== undefined && shifts.length > 0 && !busy) void submit();
       }}
       className="grid gap-5"
     >
@@ -131,30 +149,83 @@ function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone
         </DialogDescription>
       </DialogHeader>
       <div className="grid gap-3 text-sm">
-        <p>
-          The first of the {steps.length} step{steps.length === 1 ? "" : "s"} still to do starts on
-          this day, or its machine's next working day; each later step goes on its machine's next
-          working day after the one before.
-        </p>
+        <RadioGroup value={from} onValueChange={(v) => setFrom(v as "due" | "start")}>
+          <div className="flex items-start gap-2.5">
+            <RadioGroupItem value="due" id={`${id}-due`} className="mt-0.5" />
+            <Label htmlFor={`${id}-due`} className="grid gap-0.5 font-normal">
+              <span className="font-medium">Back from the due date, {formatDate(job.dueOn)}</span>
+              <span className="text-muted-foreground text-xs">
+                As a new job is planned: the last step ends the planning buffer before it, and never
+                before today.
+              </span>
+            </Label>
+          </div>
+          <div className="flex items-start gap-2.5">
+            <RadioGroupItem value="start" id={`${id}-start`} className="mt-0.5" />
+            <Label htmlFor={`${id}-start`} className="grid gap-0.5 font-normal">
+              <span className="font-medium">Forward from a start day</span>
+              <span className="text-muted-foreground text-xs">
+                The first step on that day, or its machine's next working day; each later one on its
+                machine's next working day after the one before.
+              </span>
+            </Label>
+          </div>
+        </RadioGroup>
+        {from === "start" && (
+          <div className="grid gap-1.5 pl-6">
+            <Label htmlFor={`${id}-on`}>Start on</Label>
+            <Input
+              id={`${id}-on`}
+              type="date"
+              value={startOn}
+              aria-invalid={!startValid || undefined}
+              onChange={(e) => setStartOn(e.target.value)}
+              className="w-44"
+            />
+            {startValid && startOn < today && (
+              <p className="text-warning-ink text-xs font-medium">That day has passed.</p>
+            )}
+          </div>
+        )}
         {locked > 0 && (
           <p className="text-muted-foreground">
             {locked} step{locked === 1 ? " has a" : "s have"} locked date{locked === 1 ? "" : "s"}{" "}
-            and stay{locked === 1 ? "s" : ""} where {locked === 1 ? "it is" : "they are"}; the steps
-            after follow on.
+            and stay{locked === 1 ? "s" : ""} where {locked === 1 ? "it is" : "they are"}.
           </p>
         )}
-        <form.AppField name="startOn">
-          {(f) => <f.TextField label="Start on" type="date" />}
-        </form.AppField>
+        <div
+          role="status"
+          aria-label="What moves"
+          className="bg-muted/40 min-h-12 rounded-lg border px-3 py-2"
+        >
+          {!valid ? (
+            <span className="text-muted-foreground">Choose a start day.</span>
+          ) : failed ? (
+            <span className="text-critical-ink">Couldn't work out the new days. Try again.</span>
+          ) : shifts === undefined ? (
+            <span className="text-muted-foreground">Working out the new days…</span>
+          ) : shifts.length === 0 ? (
+            `Nothing moves: the steps are already on ${steps.length === 1 ? "that day" : "those days"}.`
+          ) : (
+            <ShiftList shifts={shifts} />
+          )}
+          {last !== null && last > job.dueOn && (
+            <p className="text-critical-ink mt-1 font-medium">
+              Its last step would be on {formatDate(last)}, after the job is due (
+              {formatDate(job.dueOn)}).
+            </p>
+          )}
+        </div>
       </div>
       <ServerError message={serverError} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>
-        <form.AppForm>
-          <form.SubmitButton>Re-plan</form.SubmitButton>
-        </form.AppForm>
+        <Button type="submit" disabled={!shifts || shifts.length === 0 || busy}>
+          {busy && <Loader2Icon className="animate-spin" />}
+          Re-plan
+        </Button>
       </DialogFooter>
     </form>
   );

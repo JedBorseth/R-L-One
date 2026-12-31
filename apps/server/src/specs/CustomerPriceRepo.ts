@@ -14,16 +14,19 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { containsPattern, containsSized } from "../customers/sqlHelpers.ts";
 import { decodeRows, pageOf, toColumns } from "../estimating/sqlSupport.ts";
 import { accountCurrency, isForeign } from "../sales/currency.ts";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/index.ts";
+import { beforeIncreaseSql } from "../shared/PriceToCome.ts";
 
 export interface CustomerPriceQuery {
   readonly customerCode?: string;
   readonly partId?: number;
   readonly deliveryAddressId?: number;
   readonly includeInactive?: boolean;
+  readonly search?: string;
   readonly limit?: number;
   readonly offset?: number;
 }
@@ -32,6 +35,7 @@ export interface CustomerPriceHistoryQuery {
   readonly customerPriceId?: number;
   readonly customerCode?: string;
   readonly partId?: number;
+  readonly search?: string;
   readonly limit?: number;
   readonly offset?: number;
 }
@@ -126,22 +130,48 @@ export class CustomerPriceRepo extends Context.Service<
       const decodeIds = decodeRows(Schema.Struct({ id: Schema.Int }));
 
       const priceSelect = sql`
-        SELECT cp.id, cp.customer_code AS "customerCode", cp.part_id AS "partId",
+        SELECT cp.id, cp.customer_code AS "customerCode", c.name AS "customerName",
+               cp.part_id AS "partId",
                p.part_no AS "partNo", cp.customer_part_no AS "customerPartNo",
                cp.delivery_address_id AS "deliveryAddressId",
                da.number AS "deliveryAddressNumber", da.name AS "deliveryAddressName",
                cp.description,
                cp.currency_code AS "currencyCode", cp.live,
+               cp.started_by_order AS "startedByOrder",
                ${sql.literal(PRICE_UNIT_PER)} AS "priceUnitPer",
                coalesce((
                  SELECT json_agg(json_build_object('fromQty', b.from_qty,
-                                                   'priceEach', b.price_each::float8)
+                                                   'priceEach', b.price_each::float8,
+                                                   'beforeIncrease', ${sql.literal(
+                                                     beforeIncreaseSql(
+                                                       "customer_band",
+                                                       "cp.id",
+                                                       "b.from_qty",
+                                                       "b.price_each",
+                                                     ),
+                                                   )})
                                  ORDER BY b.from_qty)
                  FROM customer_price_bands b WHERE b.customer_price_id = cp.id
                ), '[]'::json) AS bands
         FROM customer_prices cp JOIN parts p ON p.id = cp.part_id
+        JOIN customers c ON c.code = cp.customer_code
         LEFT JOIN delivery_addresses da ON da.id = cp.delivery_address_id
       `;
+
+      /** Whether a list (`cp`, its part `p`, its customer `c`) is what was typed. */
+      const found = (search: string | undefined) => {
+        const text = search?.trim() ?? "";
+        if (text === "") return sql`true`;
+        const pattern = containsPattern(text);
+        return sql.or([
+          sql`cp.customer_code ILIKE ${pattern}`,
+          sql`c.name ILIKE ${pattern}`,
+          sql`p.part_no ILIKE ${pattern}`,
+          sql`cp.customer_part_no ILIKE ${pattern}`,
+          containsSized(sql, "cp.description", text),
+          containsSized(sql, "p.description", text),
+        ]);
+      };
 
       const list = Effect.fn("CustomerPriceRepo.list")(function* (query: CustomerPriceQuery) {
         const page = pageOf(query);
@@ -154,6 +184,7 @@ export class CustomerPriceRepo extends Context.Service<
             ? sql`true`
             : sql`cp.delivery_address_id = ${query.deliveryAddressId}`,
           query.includeInactive ? sql`true` : sql`cp.live`,
+          found(query.search),
         ]);
         return yield* decodePrices(sql`
           ${priceSelect} WHERE ${where}
@@ -209,11 +240,15 @@ export class CustomerPriceRepo extends Context.Service<
               }
 
               const customerPartNo = input.customerPartNo ?? "";
-              const patch = toColumns(input, {
-                description: "description",
-                currencyCode: "currency_code",
-                live: "live",
-              });
+              const patch = {
+                ...toColumns(input, {
+                  description: "description",
+                  currencyCode: "currency_code",
+                  live: "live",
+                }),
+                // Set by staff, so agreed: no longer only what the first order paid.
+                started_by_order: false,
+              };
               const [existing] = yield* decodeIds(sql`
                 SELECT id FROM customer_prices
                 WHERE customer_code = ${input.customerCode} AND part_id = ${input.partId}
@@ -224,11 +259,9 @@ export class CustomerPriceRepo extends Context.Service<
               let id: number;
               if (existing) {
                 id = existing.id;
-                if (Object.keys(patch).length > 0) {
-                  yield* sql`UPDATE customer_prices SET ${sql.update(patch)} WHERE id = ${id}`.pipe(
-                    Effect.orDie,
-                  );
-                }
+                yield* sql`UPDATE customer_prices SET ${sql.update(patch)} WHERE id = ${id}`.pipe(
+                  Effect.orDie,
+                );
               } else {
                 const [row] = yield* decodeIds(sql`
                   INSERT INTO customer_prices ${sql.insert({
@@ -425,15 +458,18 @@ export class CustomerPriceRepo extends Context.Service<
             ? sql`true`
             : sql`cp.customer_code = ${query.customerCode}`,
           query.partId === undefined ? sql`true` : sql`cp.part_id = ${query.partId}`,
+          found(query.search),
         ]);
         return yield* decodeChanges(sql`
           SELECT h.id, h.customer_price_id AS "customerPriceId", cp.customer_code AS "customerCode",
+                 c.name AS "customerName",
                  p.part_no AS "partNo", cp.customer_part_no AS "customerPartNo",
                  da.number AS "deliveryAddressNumber", h.changed_at AS "changedAt", h.from_qty AS "fromQty",
                  cp.currency_code AS "currencyCode", h.old_price::float8 AS "oldPrice", h.new_price::float8 AS "newPrice",
                  ${sql.literal(PRICE_UNIT_PER)} AS "priceUnitPer", h.reason
           FROM customer_price_history h
           JOIN customer_prices cp ON cp.id = h.customer_price_id
+          JOIN customers c ON c.code = cp.customer_code
           JOIN parts p ON p.id = cp.part_id
           LEFT JOIN delivery_addresses da ON da.id = cp.delivery_address_id
           WHERE ${where}

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { BoardSpec, IsoDate, PriceBook, PriceBookBody } from "../../src/index.ts";
 import { combinationText } from "../../src/index.ts";
 import {
+  boardMakeText,
   boardUpgradeChips,
   boardUpgradeTable,
   combinationOfMake,
@@ -122,6 +123,16 @@ const madeOf = (x: Partial<BoardSpec>) => {
 };
 const chip = (x: Partial<BoardSpec>, id = "k42") =>
   boardUpgradeChips(pricer, board(x), resolve(x)).find((c) => c.key === `ex:${id}`)!;
+
+it("says the make-up of a white liner or a heavier medium with no liner upgrade", () => {
+  const says = (x: Partial<BoardSpec>) => {
+    const { make } = resolve({ extras: [], ...x });
+    return make && boardMakeText(make);
+  };
+  expect(says({})).toBeUndefined();
+  expect(says({ liner: "white" })).toBe("35W-23M-35K");
+  expect(says({ upgrades: { medium33: true } })).toBe("35K-33M-35K");
+});
 
 describe("an upgrade priced per liner", () => {
   it("on a quote saved before it was asked is one liner, at the price and in the words it had", () => {

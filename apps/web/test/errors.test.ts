@@ -110,6 +110,9 @@ describe("describeError", () => {
     expect(describeError(new Forbidden({ permission: "x" }), overrides)).toBe(
       "Your roles don't allow this. Ask an admin if you need it.",
     );
+    expect(describeError(new Forbidden({ permission: "goods.receive" }))).toBe(
+      "Your roles don't allow this. It needs Purchasing, Warehouse / Shipping, Manager or Admin.",
+    );
     expect(describeError(new Error("boom"), overrides)).toBe("Couldn't save the customer.");
   });
 

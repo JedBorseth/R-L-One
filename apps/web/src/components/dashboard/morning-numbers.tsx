@@ -240,6 +240,7 @@ function RevenueTile({
         {target === null ? "No target set" : `Target ${formatMoney(target)}`} ·{" "}
         {formatMoneyCompact(rph.revenue)} ÷ {formatHours(rph.labourHours)}
       </p>
+      <p>Invoices issued so far. Sales this month also counts those not issued yet.</p>
     </Tile>
   );
 }

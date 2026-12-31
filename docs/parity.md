@@ -56,11 +56,11 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 63 |  |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 2 |  |
 | `PCKe027` | Search Specifications By Size | `phase-1` | `done` | 4 |  |
-| `PCKe021` | Forme List | `phase-1` | `done` | 24 |  |
-| `PCKe022` | Stereo List | `phase-1` | `done` | 16 |  |
+| `PCKe021` | Forme List | `phase-1` | `done` | 25 |  |
+| `PCKe022` | Stereo List | `phase-1` | `done` | 17 |  |
 | `PCKe023` | Samples List | `phase-1` | `done` | 8 |  |
-| `PCKt015` | Approve Prices | `phase-1` | `done` | 4 |  |
-| `PCKp004` | Quotations | `phase-1` | `e2e` | 44 | A quotation can be printed only from a quote: an item with approved prices but no quote of its own (brought over from the old system, entered on the Items screen, or a house stock item) cannot be printed as a quotation, as PCKp004 does for any of a customer's specs; staff key it again as a new quote. |
+| `PCKt015` | Approve Prices | `phase-1` | `done` | 6 |  |
+| `PCKp004` | Quotations | `phase-1` | `e2e` | 48 | A quotation can be printed only from a quote: an item with approved prices but no quote of its own (brought over from the old system, entered on the Items screen, or a house stock item) cannot be printed as a quotation, as PCKp004 does for any of a customer's specs; staff key it again as a new quote. |
 | `PCKp031` | Approved Quotations (Batch) | `phase-1` | `e2e` | 4 | Batch-printed quotations cannot be emailed from RL One.; Approved quotations cannot be printed for several customers in one run, as the old batch prints them for all approved specs: a print holds one customer's quotes, at most 20, so each customer's are ticked and printed separately. |
 | `PCKs005` | Material Prices - Global Change | `phase-1` | `done` | 7 |  |
 | `PCKs021` | Costing Material Prices - Global Change | `wont-build` | `none` | 0 | RL One has no costing price apart from the suppliers': quotes and specs cost from the chosen supplier's price book or the cheapest (Auto), so there is no dearest-supplier costing price to recalculate; whole books are raised by a supplier increase (PCKs005). docs/departures.md, "Bulk price changes and recosts". |
@@ -89,14 +89,14 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKe026` | Production Plan / Production Planning | `phase-1` | `e2e` | 5 | The Production plan has no option to include completed jobs. The old screen has a `comporders` box, read as completed orders when the tracker was checked against the code; the screen dump does not say what it does, so the owner should confirm. The RPC takes `includeComplete`, but the screen does not send it (the Production list shows completed jobs, without the plan's due range, supplier and board PO columns). |
 | `PCKe012` | Works Order Plan | `phase-1` | `done` | 1 |  |
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
-| `PCKt024` | Job Status | `phase-1` | `e2e` | 37 | The job sheet prints from the browser; no PDF is stored with the job. |
-| `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 40 |  |
+| `PCKt024` | Job Status | `phase-1` | `e2e` | 38 | The job sheet prints from the browser; no PDF is stored with the job. |
+| `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 41 |  |
 | `PCKt011` | Issue Material | `phase-1` | `done` | 11 |  |
 | `PCKt003` | Production Bookings | `phase-1` | `done` | 12 |  |
 | `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `done` | 6 |  |
 | `PCKt033` | Batch Production Bookings | `phase-1` | `done` | 3 |  |
 | `PCKt035` | Quality Reporting | `wont-build` | `none` | 0 | RL Packaging does no formal quality checks (go-live questionnaire P6, 2026-12-14). |
-| `PCKt020` | Works Order Plan | `phase-1` | `e2e` | 27 | A job's start time within the day (`PCKt020za`, start hours and minutes) cannot be set; RL One plans a step by day and run order only. |
+| `PCKt020` | Works Order Plan | `phase-1` | `e2e` | 28 | A job's start time within the day (`PCKt020za`, start hours and minutes) cannot be set; RL One plans a step by day and run order only. |
 | `PCKp007` | Pallet Labels | `phase-1` | `done` | 2 |  |
 
 ## purchasing
@@ -108,11 +108,11 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKe007` | P/Orders by Supplier | `phase-1` | `done` | 6 |  |
 | `PCKe009` | Board Shortages | `phase-1` | `done` | 19 |  |
 | `PCKe011` | PO Progress Chase List | `phase-1` | `done` | 3 |  |
-| `PCKt018` | Back to Back Order | `phase-1` | `done` | 21 |  |
+| `PCKt018` | Back to Back Order | `phase-1` | `done` | 23 |  |
 | `PCKt005` | Board Stock Orders | `phase-1` | `e2e` | 21 | Extra board for a job that already has its sheets (a remake) cannot be ordered for the job, as the old system's Job Board lines are: a board PO line entered by hand names no job, and Board to order and board decisions refuse a job that is not short, counting issued sheets, so the extra sheets come in as free stock and are allocated to the job on receipt.; A job's board PO cannot be delivered to the customer's delivery address or to an outwork supplier's address: Create Order's board section (PCKt001eb) offers both (docs/screens/PCKt001-subscreens.md). The stock board order header (PCKt005) is recorded as company or blank, with one unlabelled option in its dump (docs/screens/PCKt005.md). Whether RL has board delivered anywhere but its own works is a question for the owner. |
 | `PCKt016` | Stocked Products Purchase Orders | `phase-1` | `done` | 15 |  |
 | `POPt001` | Sundry Purchase Orders | `phase-1` | `e2e` | 19 | A sundry PO line entered by hand is free text only, where the old system's order type also offers Stocked Parts: a stocked item other than ink, a kit part or a bought-in product (tape, pallets) cannot be picked, so receiving it adds no stock.; A sundry PO raised by hand names a sales order but not a job: the old Manual Order box is unchecked and is read as either, and RL One numbers jobs apart from orders; whether a sundry PO should name a job is a question for the owner. |
-| `PCKt029` | Receive Orders By Supplier | `phase-1` | `done` | 12 |  |
+| `PCKt029` | Receive Orders By Supplier | `phase-1` | `done` | 13 |  |
 | `PCKt006` | Receive Orders | `phase-1` | `done` | 16 |  |
 | `PCKt025` | Receive Orders By Supplier | `phase-1` | `done` | 11 |  |
 | `PCKt008` | PO Order Book | `phase-1` | `done` | 6 |  |
@@ -141,7 +141,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKp030` | Material Stocktake Valuation | `phase-1` | `done` | 2 |  |
 | `PCKp021` | Material Stocktake | `phase-1` | `done` | 3 |  |
 | `PCKt010` | Adjust Pallet Stock | `phase-1` | `done` | 19 |  |
-| `PCKt012` | Transfer Spec Stock | `phase-1` | `done` | 2 |  |
+| `PCKt012` | Transfer Spec Stock | `phase-1` | `done` | 3 |  |
 | `PCKs007` | Enter Stock Take | `phase-1` | `done` | 6 |  |
 | `PCKs028` | Import Stock Take | `phase-1` | `done` | 1 |  |
 | `PCKt019` | Transfer Customer Location Stock | `phase-1` | `e2e` | 2 | Stock moved to a customer location is not invoiced on transfer or on use: which of the two RL does is waiting on the owner, so it is invoiced only when a despatch picks its pallets by hand. |
@@ -154,7 +154,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKm019` | Default Delivery Costs | `phase-1` | `e2e` | 4 | The default delivery costs do not feed spec costing (transport per pallet), as the old system's do. |
 | `SOPe018` | Despatch History | `phase-1` | `e2e` | 6 | The Collect action is not built: what it does is undocumented (probably the collected flag on customer-collected notes). |
 | `SOPe017` | Delivery Requirements | `phase-1` | `done` | 8 |  |
-| `PCKt004` | Despatch Order | `phase-1` | `e2e` | 15 | Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14). |
+| `PCKt004` | Despatch Order | `phase-1` | `e2e` | 16 | Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14). |
 | `PCKt009` | Despatch By Customer | `phase-1` | `e2e` | 9 | Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14). |
 | `PCKt027` | Draft Despatch | `phase-1` | `done` | 8 |  |
 | `PCKt028` | Confirm Draft Despatch | `phase-1` | `done` | 4 |  |
@@ -170,7 +170,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKm027` | Maintain Zones | `phase-1` | `done` | 7 |  |
 | `PCKe014` | Delivery Schedule | `phase-1` | `done` | 23 |  |
 | `PCKe016` | Delivery Schedule By Day | `phase-1` | `done` | 2 |  |
-| `PCKm028` | Delivery Trips | `phase-1` | `done` | 27 |  |
+| `PCKm028` | Delivery Trips | `phase-1` | `done` | 29 |  |
 | `PCKm031` | Collection Trips | `phase-1` | `done` | 13 |  |
 
 ## finance
@@ -257,6 +257,6 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | --- | --- | --- | --- | ---: | --- |
 | `PCKs014` | Lead Times | `phase-1` | `done` | 5 |  |
 | `PCKs001` | Maintain Parameters | `phase-1` | `done` | 16 |  |
-| `UTLm001` | Users | `phase-1` | `e2e` | 24 | Language and default printer are not kept: RL One is in English only, and the browser's print dialog picks the printer. |
+| `UTLm001` | Users | `phase-1` | `e2e` | 28 | Language and default printer are not kept: RL One is in English only, and the browser's print dialog picks the printer. |
 | `UTLm002` | Programs | `phase-1` | `done` | 2 |  |
 | `PCKs026` | Spec Pricing Access | `phase-1` | `done` | 5 |  |

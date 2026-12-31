@@ -1,8 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
-  type BoardSpec,
-  type ConversionBoard,
-  type ConversionBoardChoice,
   type ConvertQuoteInput,
   type ConvertQuoteResult,
   type Customer,
@@ -10,19 +7,20 @@ import {
   type DeliveryAddress,
   type IsoDate,
   type Quote,
-  type QuoteConversionPreview,
   type SalesOrderSummary,
-  type Style,
   sameQuantity,
 } from "@rl-one/domain";
 import {
-  boardMoneyIn,
+  type BaseInputs,
+  CHIPBOARD_DOUBT,
   coloursText,
-  ectOfGradeKey,
   inchesText,
+  isNamelessStep,
   otherWayBreak,
   quotedPriceFor,
+  readWonNote,
   roundUnitPrice,
+  saysChipboardButCorrugated,
   storedOtherPrice,
   unitPriceText,
 } from "@rl-one/domain/quoting";
@@ -38,11 +36,11 @@ import { ConvertProspectDialog } from "@/components/customers/onboarding";
 import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
 import { DuplicatePoWarning, RequiredPoWarning } from "@/components/orders/po-warnings";
 import { PriceInput } from "@/components/price-input";
+import { formatBreakTotalIn } from "@/components/quotes/break-total";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Command,
-  CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
@@ -77,31 +75,43 @@ import { foreignTwin } from "@/lib/price-twin";
 import { useProposedDueDate } from "@/lib/proposed-due-date";
 import { parseWholeQuantity, WHOLE_QUANTITY } from "@/lib/quantity";
 import { cn } from "@/lib/utils";
+import { whoCan } from "@/lib/who-can";
 import { customerAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { stylesAtom } from "@/rpc/estimating";
 import { orderBookFirstPage } from "@/rpc/orders";
 import { conversionPreviewQuery, convertQuoteAtom, convertQuoteKeys } from "@/rpc/quote-workflow";
 import { palletTypesAtom } from "@/rpc/specs";
-import { AddBoardDialog } from "./add-board-dialog";
 import {
   type ComponentRow,
   componentsOf,
   KitComponentsField,
   kitRowsOf,
+  PiecesNotMade,
 } from "./convert-kit-components";
+import {
+  BoardPicker,
+  boardKey,
+  boardText,
+  choiceOf,
+  MissingBoard,
+  matchOf,
+  RollGradeNote,
+  StylePicker,
+} from "./convert-pickers";
 import { convertedItem } from "./converted-spec";
 import { ExpiredNotice } from "./expired-notice";
+import { QuotePriceCautions } from "./price-cautions";
 import { shipToAddress } from "./quote-copy";
+import { ApplyRebuildForm } from "./rebuild-apply";
 import { increasePctText } from "./requote-dialog";
 import { StepMachines, stepsWithoutMachine } from "./step-machines";
-import { useQuotingContext } from "./use-quoting";
 
 /** Turn a quote into a spec (and optionally an order). OWNER: quote workflow web agent. */
 export interface ConvertQuoteDialogProps {
   readonly quote: Quote;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
-  readonly onConverted: (result: ConvertQuoteResult) => void;
+  readonly onConverted: (result: Pick<ConvertQuoteResult, "quote">) => void;
   /** An expired draft was dated today; the dialog stays open. */
   readonly onChanged: (quote: Quote) => void;
   /** An expired sent quote was requoted instead. */
@@ -123,33 +133,6 @@ const supplyLabels: Record<Supply, string> = {
   supplier_despatch: "Buy it in, the supplier ships it",
 };
 
-/** A board choice as one string, for the picker: "supplier:12" or "stock:7". */
-const boardKey = (b: { readonly kind: string; readonly id: number }) => `${b.kind}:${b.id}`;
-
-/** A picked board as the server takes it. */
-const choiceOf = (b: ConversionBoard | null): ConversionBoardChoice | null =>
-  b === null
-    ? null
-    : b.kind === "supplier"
-      ? { supplierMaterialId: b.id }
-      : { stockBoardPartId: b.id };
-
-const boardText = (b: ConversionBoard) =>
-  b.kind === "stock"
-    ? `${b.grade} · stock ${
-        b.sheetW !== null && b.sheetL !== null
-          ? `sheet ${inchesText(b.sheetW)} × ${inchesText(b.sheetL)} in`
-          : (b.partNo ?? "sheet")
-      }`
-    : `${b.grade} · ${b.supplierName ?? b.supplierCode ?? ""}`;
-
-/** A stock sheet's size as staff type it: "48 x 96" or "48x96". */
-const sizeKeywords = (b: ConversionBoard): string[] => {
-  if (b.sheetW === null || b.sheetL === null) return [];
-  const [width, length] = [inchesText(b.sheetW), inchesText(b.sheetL)];
-  return [`${width} x ${length}`, `${width}x${length}`];
-};
-
 /** The print colours the item gets, and whether any is still to be named there. */
 const printNote = (colours: number, names: ReadonlyArray<string>) => {
   const named = names.filter((n) => n !== "").length;
@@ -163,6 +146,9 @@ const printNote = (colours: number, names: ReadonlyArray<string>) => {
 
 const addressText = (a: DeliveryAddress) =>
   [a.name, a.addressLines.find((l) => l.trim() !== "")].filter(Boolean).join(", ");
+
+/** With no delivery address the delivery note names the customer's own. */
+const OWN_ADDRESS = "Ships to the customer's own address";
 
 /** A spec holds at most this many quantity breaks. */
 const MAX_SPEC_BREAKS = 10;
@@ -179,6 +165,31 @@ export function ConvertQuoteDialog({
   onRequoted,
 }: ConvertQuoteDialogProps) {
   const canOrder = useAccess().can("orders.edit");
+  if (quote.rebuild !== null) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-4xl">
+          <DialogHeader>
+            <DialogTitle>
+              Apply quote {quote.reference} to item {quote.rebuild.specNo}
+            </DialogTitle>
+            <DialogDescription>
+              The item gets a new version from the quote and keeps its number, orders, history and
+              files.
+            </DialogDescription>
+          </DialogHeader>
+          {open && (
+            <ApplyRebuildForm
+              quote={quote}
+              rebuild={quote.rebuild}
+              onClose={() => onOpenChange(false)}
+              onApplied={onConverted}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+    );
+  }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
@@ -193,6 +204,7 @@ export function ConvertQuoteDialog({
           </DialogDescription>
         </DialogHeader>
         {open && <ExpiredNotice quote={quote} onRedated={onChanged} onRequoted={onRequoted} />}
+        {open && <QuotePriceCautions quote={quote} />}
         {open && (
           <ConvertForm
             quote={quote}
@@ -219,7 +231,9 @@ function ConvertForm({
   const access = useAccess();
   const canOrder = access.can("orders.edit");
   const canConvert = access.canCall("convertProspect");
-  const proposedDue = useProposedDueDate(todayIso());
+  // The lead time the quote gave the customer, else the sales lead time in Setup.
+  const leadDays = quote.ordering.leadTimeDays;
+  const proposedDue = useProposedDueDate(todayIso(), undefined, leadDays ?? undefined);
   // A price the approver refused can't go on the item.
   const twoPrices = storedOtherPrice(quote.results);
   // Which of its two prices the customer took: the one their copy gave, until another is picked.
@@ -242,15 +256,24 @@ function ConvertForm({
   const [chosen, setChosen] = useState<ReadonlySet<number>>(
     () => new Set(breaks.slice(0, MAX_SPEC_BREAKS).map((b) => b.seq)),
   );
+  // What the customer said yes to, noted when the quote was marked won.
+  const said = readWonNote(quote.events.findLast((e) => e.action === "won")?.note ?? "");
+  const saidBreak =
+    said.quantity === null
+      ? undefined
+      : (({ exact, below }) => exact ?? below)(quotedPriceFor(breaks, said.quantity));
   // Whoever may enter orders raises it with the spec unless they untick it (1.3).
   const [withOrderPicked, setWithOrder] = useState(canOrder);
-  const [orderSeq, setOrderSeq] = useState<number | null>(breaks[0]?.seq ?? null);
-  const [orderQty, setOrderQty] = useState(String(breaks[0]?.quantity ?? ""));
+  const [orderSeq, setOrderSeq] = useState<number | null>((saidBreak ?? breaks[0])?.seq ?? null);
+  const [orderQty, setOrderQty] = useState(String(said.quantity ?? breaks[0]?.quantity ?? ""));
   // The quantity between two breaks that takes the price of the break below it, when chosen.
   const [belowFor, setBelowFor] = useState<number | null>(null);
-  // Follows the sales lead time, as order entry proposes it, until a date is typed.
+  // The date they asked for while it can still be met, else the lead time, until one is typed.
   const [datePicked, setDate] = useState<string | undefined>(undefined);
-  const requiredDate = datePicked ?? proposedDue ?? "";
+  const requiredDate =
+    datePicked ??
+    (said.wantedBy !== null && said.wantedBy >= todayIso() ? said.wantedBy : proposedDue) ??
+    "";
   // The customer's price increases since the quote date: only when asked for.
   const increase = quote.priceIncreaseSince;
   const [increasePicked, setWithIncrease] = useState(false);
@@ -262,7 +285,7 @@ function ConvertForm({
   // An open order of the customer's the item goes on; null raises a new one.
   const [addToPicked, setAddTo] = useState<SalesOrderSummary | null>(null);
   const [pending, setPending] = useState(false);
-  const [supply, setSupply] = useState<Supply>("make");
+  const [supplyPicked, setSupply] = useState<Supply | undefined>(undefined);
   // Each of these follows the preview's suggestion until the user changes it.
   const [boardPicked, setBoard] = useState<string | null | undefined>(undefined);
   const [stylePicked, setStyle] = useState<number | null | undefined>(undefined);
@@ -282,6 +305,9 @@ function ConvertForm({
     kitRowsOf(quote),
   );
   const [piecePicked, setPiece] = useState<Readonly<Record<string, string | null>>>({});
+  // Converts at typed prices with no cost behind them; charges the freight beside the price.
+  const [acceptNoCost, setAcceptNoCost] = useState(false);
+  const [freightPicked, setFreight] = useState<boolean | undefined>(undefined);
   const [innerPicked, setInner] = useState<string | null | undefined>(undefined);
   const [machinePicked, setMachine] = useState<Readonly<Record<string, string | null>>>({});
   // What the server said the last time, until something on the form changes.
@@ -305,7 +331,8 @@ function ConvertForm({
   const addresses = AsyncResult.isSuccess(addressesResult)
     ? addressesResult.value.filter((a) => a.active)
     : [];
-  // The quote's Ship to, else the customer's default, as the server picks when none is chosen.
+  // The quote's Ship to, else the customer's default, else their only one, as the server picks
+  // when none is chosen.
   const shipTo = shipToAddress(addresses, quote.copy.shipToAddressId);
   const addressId = addressPicked !== undefined ? addressPicked : (shipTo?.id ?? null);
 
@@ -315,7 +342,7 @@ function ConvertForm({
   const onStop = stopped && override === null;
   const withOrder = canOrder && withOrderPicked && !onStop;
   const addTo = withOrder ? addToPicked : null;
-  const poRef = poPicked ?? addTo?.customerPo ?? "";
+  const poRef = poPicked ?? (said.customerPo || (addTo?.customerPo ?? ""));
   /** What the order is billed in: an existing one keeps the currency it was entered in. */
   const orderCurrency = addTo?.currencyCode ?? customer?.currencyCode ?? "CAD";
   /** Billed in another currency: the order takes the quote's C$ prices converted. */
@@ -349,9 +376,31 @@ function ConvertForm({
     charge: useId(),
     problem: useId(),
     way: useId(),
+    noCost: useId(),
+    freight: useId(),
   };
 
+  // A custom quote of plain costs: nothing on it says whether it is made or bought.
+  const askSupply =
+    quote.quoteType === "custom" &&
+    preview !== null &&
+    preview.steps.length === 0 &&
+    preview.boardLabel === null &&
+    !preview.boardRequired &&
+    preview.pieces.length === 0 &&
+    !preview.kit &&
+    preview.rollGrade === null;
+  const supply = supplyPicked ?? "make";
   const making = supply === "make";
+  /** The item an earlier version of this quote became: this one adds a version to it. */
+  const earlierItem =
+    quote.versions
+      .flatMap((v) =>
+        v.quoteNo !== quote.quoteNo && v.specNo !== null
+          ? [{ specNo: String(v.specNo), reference: v.reference }]
+          : [],
+      )
+      .at(-1) ?? null;
   const seesCosts = access.can("costs.view");
   const pieces = making ? (preview?.pieces ?? []) : [];
   const kitted = making && preview?.kit === true;
@@ -385,6 +434,11 @@ function ConvertForm({
         ? boardKey(preview.suggestedBoard)
         : null;
   const board = preview?.boards.find((b) => boardKey(b) === boardChoice) ?? null;
+  // The board list has no such grade from the supplier the quote priced it at.
+  const otherSupplier =
+    board !== null && boardPicked === undefined && preview?.quotedSupplier != null
+      ? `The quote was priced on ${preview.quotedSupplier}'s board, which the board list doesn't have in this grade. ${board.supplierName ?? "Another supplier"} may charge more: check before you order.`
+      : null;
   // A job cut from a roll takes the roll grade the quote's roll stock matches.
   const roll = preview?.rollGrade ?? null;
   const boardRequired =
@@ -439,6 +493,18 @@ function ConvertForm({
   const boardDecision = boardDecisionPicked ?? boardDecisionDefault;
   // Steps whose rate names no machine: whoever converts picks one, once for each rate.
   const unrouted = making ? stepsWithoutMachine(preview?.steps ?? []) : [];
+  const nameless = unrouted.flatMap((s) => s.labels).filter(isNamelessStep).length;
+  /** What on the quote looks wrong, though it converts. */
+  const doubts = [
+    ...(saysChipboardButCorrugated(quote.title, quote.quoteType, quote.inputs as BaseInputs)
+      ? [CHIPBOARD_DOUBT]
+      : []),
+    ...(nameless === 0
+      ? []
+      : [
+          `${nameless === 1 ? "A step on the quote has" : `${nameless} steps on the quote have`} no name, so nobody can tell which machine it is for. Name it on the quote first, or the job sheet says only "Step 1".`,
+        ]),
+  ];
   const pickedMachines = unrouted.flatMap(({ step }) => {
     const machineCode = machinePicked[step];
     return machineCode ? [{ step, machineCode }] : [];
@@ -483,6 +549,27 @@ function ConvertForm({
     </Button>
   );
 
+  // Breaks with no material price: ones nobody typed a price for wait for the quote to be put
+  // right; ones with a typed price wait for a yes, unless nothing is made from that material.
+  const unpriced = (preview?.unpriced ?? []).filter(
+    (u) => chosen.has(u.seq) || u.seq === priceBreak?.seq,
+  );
+  const unpricedWhy = [...new Set(unpriced.map((u) => u.why))].join("; ");
+  const cannotPrice = unpriced.some((u) => !u.typed);
+  const askNoCost = making && unpriced.length > 0 && !cannotPrice;
+  const missingSize = preview?.missingSize ?? null;
+  /** What has to be put right on the quote itself before it converts at all. */
+  const quoteProblem = [
+    ...(missingSize === null ? [] : [missingSize]),
+    ...(cannotPrice ? [`The material has no price (${unpricedWhy})`] : []),
+  ];
+  /** Several addresses and none the usual one: nobody guesses where an order ships. */
+  const askAddress = withOrder && addTo === null && addresses.length > 1 && shipTo === null;
+  /** Truck freight the quote works out beside its price, for the quantity ordered. */
+  const freightEach =
+    withOrder && qtyOk ? (preview?.freight.find((f) => f.seq === priceBreak?.seq)?.each ?? 0) : 0;
+  const chargeFreight = freightPicked ?? quote.copy.showDelivered;
+
   const amounts = Object.entries(confirmed).flatMap(([key, text]) => {
     const clean = text.replace(/[$,\s]/g, "");
     return clean === "" ? [] : [[key, Number(clean)] as const];
@@ -492,29 +579,37 @@ function ConvertForm({
   const problem =
     chosen.size === 0
       ? "Tick at least one price break for the item."
-      : prospect !== null
-        ? `${prospect.name} is a prospect: convert it to a customer first, or untick the order.`
-        : boardMissing || pieceMissing
-          ? "Pick the board the job is cut from."
-          : innerMissing
-            ? "Pick the inner sleeve's board."
-            : componentError !== null
-              ? componentError
-              : withOrder && componentsMissing
-                ? "List the kit's components to raise its order, or untick the order."
-                : making && !palletOk
-                  ? `Pallet quantity: ${WHOLE_QUANTITY.toLowerCase()}.`
-                  : amounts.some(([, amount]) => !(Number.isFinite(amount) && amount >= 0))
-                    ? "Type the charges to be confirmed as amounts, or leave them blank."
-                    : !withOrder
-                      ? null
-                      : !qtyOk
-                        ? "Type the order's quantity as a whole number."
-                        : priceBreak
-                          ? null
-                          : below
-                            ? `The quote has no price for ${formatInteger(qty)}, so the order can't be raised. Use the price for ${formatInteger(below.quantity)}, or requote for this quantity.`
-                            : `The quote has no price for ${formatInteger(qty)}, so the order can't be raised. Order at least ${formatInteger(smallest)}, its smallest break, or requote for this quantity.`;
+      : quoteProblem.length > 0
+        ? "Put the quote right first: what it is missing is at the top."
+        : askNoCost && !acceptNoCost
+          ? "The quote's material has no price: tick to convert at the typed prices, or put the quote right."
+          : prospect !== null
+            ? `${prospect.name} is a prospect: convert it to a customer first, or untick the order.`
+            : boardMissing || pieceMissing
+              ? "Pick the board the job is cut from."
+              : askSupply && supplyPicked === undefined
+                ? "Say whether it is made here or bought in: the quote has no board and no steps."
+                : askAddress && addressPicked === undefined
+                  ? "Pick where the order ships."
+                  : innerMissing
+                    ? "Pick the inner sleeve's board."
+                    : componentError !== null
+                      ? componentError
+                      : withOrder && componentsMissing
+                        ? "List the kit's components to raise its order, or untick the order."
+                        : making && !palletOk
+                          ? `Pallet quantity: ${WHOLE_QUANTITY.toLowerCase()}.`
+                          : amounts.some(([, amount]) => !(Number.isFinite(amount) && amount >= 0))
+                            ? "Type the charges to be confirmed as amounts, or leave them blank."
+                            : !withOrder
+                              ? null
+                              : !qtyOk
+                                ? "Type the order's quantity as a whole number."
+                                : priceBreak
+                                  ? null
+                                  : below
+                                    ? `The quote has no price for ${formatInteger(qty)}, so the order can't be raised. Use the price for ${formatInteger(below.quantity)}, or requote for this quantity.`
+                                    : `The quote has no price for ${formatInteger(qty)}, so the order can't be raised. Order at least ${formatInteger(smallest)}, its smallest break, or requote for this quantity.`;
 
   const go = async () => {
     // The reason is beside the button; Enter in a field gets here with it showing.
@@ -550,6 +645,7 @@ function ConvertForm({
       // Only one that was picked: the server knows the quote's Ship to even when we don't.
       ...(addressPicked === undefined ? {} : { deliveryAddressId: addressPicked }),
       ...(withIncrease ? { withIncrease: true } : {}),
+      ...(askNoCost && acceptNoCost ? { acceptNoCost: true } : {}),
       ...(making ? {} : { boughtIn: supply }),
       ...(amounts.length > 0 ? { confirmedCharges: Object.fromEntries(amounts) } : {}),
       ...(withOrder && orderBreak
@@ -561,6 +657,7 @@ function ConvertForm({
               ...(requiredDate === "" ? {} : { requiredDate: requiredDate as IsoDate }),
               ...(poRef.trim() === "" ? {} : { customerOrderRef: poRef.trim() }),
               ...(making && boardDecision ? { sendForBoardDecision: true } : {}),
+              ...(freightEach > 0 ? { chargeFreight } : {}),
               ...(addTo === null ? {} : { addToOrderNo: addTo.orderNo }),
             },
           }
@@ -596,7 +693,11 @@ function ConvertForm({
                 {addTo === null ? "Order" : "Added to order"} {r.salesOrderNo}
               </Link>
             ) : (
-              <span>waits for approval before it can be ordered</span>
+              <span>
+                {access.can("quotes.approve")
+                  ? "is pending: open it and press Approve, then it can be ordered"
+                  : `waits for ${whoCan("quotes.approve")} to approve it before it can be ordered`}
+              </span>
             )}
           </span>
         ),
@@ -647,7 +748,9 @@ function ConvertForm({
       ? `ships to order ${addTo.orderNo}'s address`
       : address
         ? `ships to ${addressText(address)}`
-        : "no delivery address",
+        : askAddress && addressPicked === undefined
+          ? ""
+          : OWN_ADDRESS.toLowerCase(),
   ]
     .filter((part) => part !== "")
     .join(" · ");
@@ -679,7 +782,7 @@ function ConvertForm({
           : board?.kind === "stock"
             ? "Cut from stock sheets."
             : board !== null
-              ? board.matches && roll
+              ? board.matches && roll && roll.code !== null
                 ? "Cut from a roll: the job counts in roll demand, and takes a roll on its Roll panel."
                 : "Bought for the job on Board to order."
               : ""}
@@ -738,6 +841,76 @@ function ConvertForm({
             ? `No pallet type matches the quote's ${preview.palletSize}. `
             : ""}
           Without a type its jobs are left out of Pallets to order.
+        </p>
+      )}
+    </div>
+  );
+  const supplyField = (
+    <div className="grid gap-1.5 sm:col-span-2">
+      <Label htmlFor={ids.supply}>Supply</Label>
+      <Select
+        value={askSupply ? (supplyPicked ?? "") : supply}
+        onValueChange={(v) => {
+          if (v !== "") setSupply(v as Supply);
+        }}
+      >
+        <SelectTrigger id={ids.supply} className="w-full">
+          <SelectValue placeholder="Made here, or bought in?" />
+        </SelectTrigger>
+        <SelectContent>
+          {(Object.keys(supplyLabels) as Array<Supply>).map((k) => (
+            <SelectItem key={k} value={k}>
+              {supplyLabels[k]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {making ? (
+        askSupply && (
+          <p className="text-muted-foreground text-xs">
+            The quote has no board and no steps. Made here, its job waits for a route on Planning.
+          </p>
+        )
+      ) : (
+        <p className="text-muted-foreground text-xs">
+          A bought-in item raises no job: its order line goes to purchasing, with the cost it was
+          quoted on. It gets no board or route.
+        </p>
+      )}
+    </div>
+  );
+  const addressField = AsyncResult.isSuccess(addressesResult) && (
+    <div className="grid gap-1.5">
+      <Label htmlFor={ids.address}>Delivery address</Label>
+      <Select
+        value={
+          askAddress && addressPicked === undefined
+            ? ""
+            : addressId === null
+              ? "none"
+              : String(addressId)
+        }
+        onValueChange={(v) => {
+          // Radix clears a value that leaves the list; that is nobody's choice.
+          if (v !== "") setAddress(v === "none" ? null : Number(v));
+        }}
+      >
+        <SelectTrigger id={ids.address} className="w-full">
+          <SelectValue placeholder="Pick where it ships" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="none">The customer's own address</SelectItem>
+          {addresses.map((a) => (
+            <SelectItem key={a.id} value={String(a.id)}>
+              {a.number} · {addressText(a)}
+              {a.isDefault ? " (default)" : ""}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {askAddress && (
+        <p className="text-muted-foreground text-xs">
+          The customer has {addresses.length} delivery addresses and none is marked as the default.
         </p>
       )}
     </div>
@@ -810,6 +983,97 @@ function ConvertForm({
           </Link>
           . Converting again makes another item.
         </p>
+      )}
+
+      {quote.specNo === null && earlierItem !== null && (
+        <p className="bg-info-soft text-info-ink rounded-md px-3 py-2 text-sm">
+          This makes a new version of{" "}
+          <Link
+            to="/specs/$specNo"
+            params={{ specNo: earlierItem.specNo }}
+            className="font-medium underline underline-offset-4"
+          >
+            item {earlierItem.specNo}
+          </Link>
+          , already made from quote {earlierItem.reference}. The version before it stays as it is.
+        </p>
+      )}
+      {said.note !== "" && (
+        <p
+          role="note"
+          aria-label="What they said yes to"
+          className="bg-info-soft text-info-ink rounded-md px-3 py-2 text-sm whitespace-pre-wrap"
+        >
+          <span className="font-medium">They said yes to:</span> {said.note}
+        </p>
+      )}
+
+      {doubts.length > 0 && (
+        <div
+          role="note"
+          aria-label="Check before converting"
+          className="bg-warning-soft text-warning-ink grid gap-1 rounded-md px-3 py-2 text-sm"
+        >
+          {doubts.map((text) => (
+            <p key={text}>{text}</p>
+          ))}
+        </div>
+      )}
+      {quoteProblem.length > 0 && (
+        <div
+          role="note"
+          aria-label="What the quote is missing"
+          className="bg-critical-soft text-critical-ink grid gap-1 rounded-md px-3 py-2 text-sm"
+        >
+          <p className="font-medium">This quote can't be converted yet.</p>
+          {quoteProblem.map((text) => (
+            <p key={text}>{text}.</p>
+          ))}
+          <p>
+            <Link
+              to="/quotes/$quoteNo"
+              params={{ quoteNo: String(quote.quoteNo) }}
+              onClick={onClose}
+              className="font-medium underline underline-offset-4"
+            >
+              Put it right on the quote
+            </Link>
+            {cannotPrice
+              ? ": type the material's price, or pick a board a price book sells, and save."
+              : ", and save it."}
+          </p>
+        </div>
+      )}
+      {quoteProblem.length === 0 && askNoCost && (
+        <div
+          role="note"
+          aria-label="Prices with no cost behind them"
+          className="bg-warning-soft text-warning-ink grid gap-2 rounded-md px-3 py-2 text-sm"
+        >
+          <p>
+            The quote's material has no price ({unpricedWhy}), so the item's cost leaves it out. Its
+            selling prices were typed.{" "}
+            <Link
+              to="/quotes/$quoteNo"
+              params={{ quoteNo: String(quote.quoteNo) }}
+              onClick={onClose}
+              className="font-medium underline underline-offset-4"
+            >
+              Put the material right on the quote
+            </Link>
+            , or convert it as it is.
+          </p>
+          <div className="flex items-center gap-3">
+            <Checkbox
+              id={ids.noCost}
+              checked={acceptNoCost}
+              onCheckedChange={(v) => setAcceptNoCost(v === true)}
+            />
+            <Label htmlFor={ids.noCost} className="cursor-pointer">
+              Convert at the typed prices
+            </Label>
+          </div>
+        </div>
       )}
 
       {increase !== null && (
@@ -894,6 +1158,7 @@ function ConvertForm({
             <Label htmlFor={ids.qty}>Quantity</Label>
             <Input
               id={ids.qty}
+              reads="quantity"
               inputMode="numeric"
               value={orderQty}
               aria-invalid={!qtyOk || !priceBreak || undefined}
@@ -938,6 +1203,11 @@ function ConvertForm({
               value={requiredDate}
               onChange={(e) => setDate(e.target.value)}
             />
+            {datePicked === undefined && leadDays === null && proposedDue === todayIso() && (
+              <p className="text-warning-ink text-xs">
+                Neither the quote nor Setup has a lead time, so this is today: type the date.
+              </p>
+            )}
           </div>
           {quote.customerCode !== null && (
             <OrderPicker
@@ -946,6 +1216,20 @@ function ConvertForm({
               value={addTo}
               onChange={setAddTo}
             />
+          )}
+          {askAddress && <div className="sm:col-span-2">{addressField}</div>}
+          {freightEach > 0 && (
+            <div className="flex items-center gap-3 sm:col-span-2">
+              <Checkbox
+                id={ids.freight}
+                checked={chargeFreight}
+                onCheckedChange={(v) => setFreight(v === true)}
+              />
+              <Label htmlFor={ids.freight} className="cursor-pointer font-normal">
+                Charge the quote's truck freight: {formatCadIn(qty * freightEach, currency)} (
+                {shownPrice(freightEach)} each, not in the price)
+              </Label>
+            </div>
           )}
           <RequiredPoWarning customer={customer} customerPo={poRef} className="sm:col-span-2" />
           <DuplicatePoWarning
@@ -956,8 +1240,12 @@ function ConvertForm({
           />
           {priceBreak && orderPrice !== null && (
             <p className="text-muted-foreground text-xs sm:col-span-2">
-              Order value about {formatCadIn(qty * orderPrice, currency)} at{" "}
-              {shownPrice(orderPrice)} each
+              Order value about{" "}
+              {formatBreakTotalIn(
+                { quantity: qty, unitPrice: orderPrice, total: qty * orderPrice },
+                currency,
+              )}{" "}
+              at {shownPrice(orderPrice)} each
               {quoted?.exact === undefined &&
                 ` (the ${formatInteger(priceBreak.quantity)} break's price)`}
               .
@@ -987,6 +1275,7 @@ function ConvertForm({
           Couldn't read what the quote holds. Converting picks the board and style that match it.
         </p>
       )}
+      {askSupply && supplyField}
       {asked.board && boardField}
       {asked.inner && innerField}
       {asked.pieces && piecesField}
@@ -1000,8 +1289,10 @@ function ConvertForm({
             bought-in parts to the buyer. Set a part's supplier and buying terms on the item
             afterwards.
           </p>
+          <PiecesNotMade quote={quote} onLeave={onClose} />
           <KitComponentsField
             rows={componentRows}
+            customerCode={quote.customerCode}
             onChange={setComponentRows}
             seesCosts={seesCosts}
           />
@@ -1057,9 +1348,14 @@ function ConvertForm({
 
       <div className="grid gap-4 border-t pt-4">
         <div className="flex items-start justify-between gap-4">
-          <p className="text-muted-foreground min-w-0 text-sm">
-            <span className="text-foreground font-medium">From the quote:</span> {fromQuote}.
-          </p>
+          <div className="grid min-w-0 gap-1 text-sm">
+            <p className="text-muted-foreground">
+              <span className="text-foreground font-medium">From the quote:</span> {fromQuote}.
+            </p>
+            {making && otherSupplier !== null && (
+              <p className="text-warning-ink">{otherSupplier}</p>
+            )}
+          </div>
           <Button
             type="button"
             size="sm"
@@ -1116,27 +1412,7 @@ function ConvertForm({
               </div>
             </fieldset>
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="grid gap-1.5 sm:col-span-2">
-                <Label htmlFor={ids.supply}>Supply</Label>
-                <Select value={supply} onValueChange={(v) => setSupply(v as Supply)}>
-                  <SelectTrigger id={ids.supply} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(Object.keys(supplyLabels) as Array<Supply>).map((k) => (
-                      <SelectItem key={k} value={k}>
-                        {supplyLabels[k]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {!making && (
-                  <p className="text-muted-foreground text-xs">
-                    A bought-in item raises no job: its order line goes to purchasing. It gets no
-                    board or route.
-                  </p>
-                )}
-              </div>
+              {!askSupply && supplyField}
               {!asked.board && boardField}
               {!asked.inner && innerField}
               {preview !== null && (
@@ -1163,6 +1439,7 @@ function ConvertForm({
                   <Label htmlFor={ids.pallet}>Pallet quantity</Label>
                   <Input
                     id={ids.pallet}
+                    reads="quantity"
                     inputMode="numeric"
                     placeholder="Per pallet"
                     value={pallet}
@@ -1224,30 +1501,7 @@ function ConvertForm({
               )}
             </div>
             {!asked.pieces && piecesField}
-            {AsyncResult.isSuccess(addressesResult) && (
-              <div className="grid gap-1.5">
-                <Label htmlFor={ids.address}>Delivery address</Label>
-                <Select
-                  value={addressId === null ? "none" : String(addressId)}
-                  onValueChange={(v) => setAddress(v === "none" ? null : Number(v))}
-                >
-                  <SelectTrigger id={ids.address} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">
-                      {addresses.length === 0 ? "No delivery addresses on file" : "None"}
-                    </SelectItem>
-                    {addresses.map((a) => (
-                      <SelectItem key={a.id} value={String(a.id)}>
-                        {a.number} · {addressText(a)}
-                        {a.isDefault ? " (default)" : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
+            {!askAddress && addressField}
             {canOrder && (
               <div className="flex items-center gap-3">
                 <Checkbox
@@ -1442,276 +1696,19 @@ function OpenOrders({
   );
 }
 
-/** Why a job cut from a roll has no roll grade to pick yet, and what that costs it. */
-function RollGradeNote({
-  roll,
-}: {
-  readonly roll: NonNullable<QuoteConversionPreview["rollGrade"]>;
-}) {
-  if (roll.adds) {
-    return (
-      <p className="text-muted-foreground text-xs">
-        Roll grade {roll.code} is not on the board list yet: converting adds it there, bought from{" "}
-        {roll.supplierCode}, so the job counts in roll demand.
-      </p>
-    );
-  }
-  return (
-    <p role="alert" className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
-      {roll.code === null
-        ? `No roll grade matches ${roll.quoted}`
-        : `Roll grade ${roll.code} has no active supplier`}
-      , so the job won't count in roll demand and can't have a roll planned. Set it up on{" "}
-      <Link to="/setup/roll-grades" className="font-medium underline underline-offset-4">
-        Setup › Roll grades
-      </Link>{" "}
-      and convert again, or pick a board.
-    </p>
-  );
-}
-
 /** Converting without an order leaves a pending spec: say who picks it up (1.3). */
 function WaitsForApproval({ pieces }: { readonly pieces: number }) {
+  const { can } = useAccess();
   return (
     <p className="text-muted-foreground text-sm">
-      The item starts pending. It waits for Quoting or a manager to approve it on the item page;
-      then the order can be entered from the item.
+      The item starts pending.{" "}
+      {can("quotes.approve")
+        ? "You can approve it: open it when it is made and press Approve."
+        : `${whoCan("quotes.approve")} approves it on the item page.`}{" "}
+      {can("orders.edit")
+        ? "Then the order can be entered from the item."
+        : `Then ${whoCan("orders.edit")} enters the order.`}
       {pieces > 0 ? " Approve its piece items too: a kit orders only approved components." : ""}
     </p>
-  );
-}
-
-/** A test for boards in a list of matches (a piece's or the inner sleeve's). */
-const matchOf =
-  (refs: QuoteConversionPreview["pieces"][number]["matchingBoards"]) => (b: ConversionBoard) =>
-    refs.some((r) => r.kind === b.kind && r.id === b.id);
-
-/** Every active board, those matching the quoted board first, searchable. */
-/**
- * The quote's board has no grade on the board list, so the job has nothing to buy: a board
- * typed on the quote, or a price-book board nobody has entered. Staff who may change the list
- * add it from here, filled in from the quote; anyone can pick a board that is on it.
- */
-function MissingBoard({
-  board,
-  onAdded,
-}: {
-  readonly board: BoardSpec;
-  readonly onAdded: (key: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const canAdd = useAccess().canCall("addBoard");
-  const ctx = useQuotingContext();
-  const custom = board.custom;
-  // The list is entered by ECT here; other grades are added under Setup › Board grades.
-  const byEct = ectOfGradeKey(board.grade) !== null;
-  return (
-    <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
-      {custom && (
-        <span>
-          {custom.stockPartNo
-            ? `The quote took it from stock sheet ${custom.stockPartNo}`
-            : `It was typed on the quote: ${custom.supplierName || "no supplier"}`}{" "}
-          at {boardMoneyIn(custom.perMSF, custom.currency, ctx.settings.fxUSDCAD)}/MSF.
-        </span>
-      )}
-      {canAdd && byEct ? (
-        <>
-          <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
-            Add it to the board list
-          </Button>
-          <AddBoardDialog
-            open={open}
-            onOpenChange={setOpen}
-            board={board}
-            ctx={ctx}
-            listOnly={(added) =>
-              onAdded(boardKey({ kind: "supplier", id: added.supplierMaterialId }))
-            }
-          />
-        </>
-      ) : (
-        <span>
-          {canAdd
-            ? "Or add it under Setup › Board grades first."
-            : "Or ask a manager to add it to the board list first."}
-        </span>
-      )}
-    </div>
-  );
-}
-
-function BoardPicker({
-  id,
-  boards,
-  isMatch,
-  required,
-  value,
-  invalid,
-  empty,
-  onChange,
-}: {
-  readonly id: string;
-  readonly boards: ReadonlyArray<ConversionBoard>;
-  readonly isMatch: (b: ConversionBoard) => boolean;
-  readonly required: boolean;
-  readonly value: string | null;
-  readonly invalid: boolean;
-  /** What to show when nothing is picked; "No board" (or "Pick the board") otherwise. */
-  readonly empty?: string;
-  readonly onChange: (value: string | null) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const selected = boards.find((b) => boardKey(b) === value) ?? null;
-  const matching = boards.filter(isMatch);
-  const others = boards.filter((b) => !isMatch(b));
-  const item = (b: ConversionBoard) => (
-    <CommandItem
-      key={boardKey(b)}
-      value={`${boardKey(b)} ${boardText(b)} ${b.partNo ?? ""}`}
-      keywords={sizeKeywords(b)}
-      onSelect={() => {
-        onChange(boardKey(b));
-        setOpen(false);
-      }}
-    >
-      <CheckIcon className={cn("size-4", boardKey(b) === value ? "opacity-100" : "opacity-0")} />
-      <span className="truncate">{boardText(b)}</span>
-    </CommandItem>
-  );
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          id={id}
-          type="button"
-          variant="outline"
-          role="combobox"
-          aria-expanded={open}
-          aria-invalid={invalid || undefined}
-          className="h-9 w-full justify-between px-3 font-normal"
-        >
-          {selected ? (
-            <span className="truncate">{boardText(selected)}</span>
-          ) : (
-            <span className="text-muted-foreground">
-              {empty ?? (required ? "Pick the board" : "No board")}
-            </span>
-          )}
-          <ChevronsUpDownIcon className="text-muted-foreground size-4 shrink-0" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-(--radix-popover-trigger-width) min-w-72 p-0" align="start">
-        <Command>
-          <CommandInput placeholder="Search grade, supplier or part…" />
-          <CommandList>
-            <CommandEmpty>No boards match.</CommandEmpty>
-            {!required && (
-              <CommandGroup>
-                <CommandItem
-                  value="__none no board"
-                  onSelect={() => {
-                    onChange(null);
-                    setOpen(false);
-                  }}
-                >
-                  <CheckIcon
-                    className={cn("size-4", value === null ? "opacity-100" : "opacity-0")}
-                  />
-                  <span className="text-muted-foreground">No board</span>
-                </CommandItem>
-              </CommandGroup>
-            )}
-            {matching.length > 0 && (
-              <CommandGroup heading="Matches the quote">{matching.map(item)}</CommandGroup>
-            )}
-            {others.length > 0 && (
-              <CommandGroup heading="Other boards">{others.map(item)}</CommandGroup>
-            )}
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-/** The RL One style, searchable; the quote's own style words as a hint. */
-function StylePicker({
-  id,
-  styles,
-  value,
-  quoted,
-  quoteStyle,
-  onChange,
-}: {
-  readonly id: string;
-  readonly styles: ReadonlyArray<Style>;
-  readonly value: number | null;
-  /** The quote's own style, while nobody has picked another. */
-  readonly quoted: QuoteConversionPreview["suggestedStyle"];
-  readonly quoteStyle: string;
-  readonly onChange: (value: number | null) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const selected = styles.find((st) => st.id === value) ?? quoted;
-  const text = (st: Pick<Style, "styleNo" | "fluteCode" | "description">) =>
-    `${st.styleNo} · ${st.fluteCode} · ${st.description}`;
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          id={id}
-          type="button"
-          variant="outline"
-          role="combobox"
-          aria-expanded={open}
-          className="h-9 w-full justify-between px-3 font-normal"
-        >
-          {selected ? (
-            <span className="truncate">{text(selected)}</span>
-          ) : (
-            <span className="text-muted-foreground truncate">
-              {quoteStyle ? `None (quoted as ${quoteStyle})` : "None"}
-            </span>
-          )}
-          <ChevronsUpDownIcon className="text-muted-foreground size-4 shrink-0" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-(--radix-popover-trigger-width) min-w-72 p-0" align="start">
-        <Command>
-          <CommandInput placeholder="Search style number or name…" />
-          <CommandList>
-            <CommandEmpty>No styles match.</CommandEmpty>
-            <CommandGroup>
-              <CommandItem
-                value="__none no style"
-                onSelect={() => {
-                  onChange(null);
-                  setOpen(false);
-                }}
-              >
-                <CheckIcon className={cn("size-4", value === null ? "opacity-100" : "opacity-0")} />
-                <span className="text-muted-foreground">None</span>
-              </CommandItem>
-              {styles.map((st) => (
-                <CommandItem
-                  key={st.id}
-                  value={`${st.id} ${text(st)}`}
-                  onSelect={() => {
-                    onChange(st.id);
-                    setOpen(false);
-                  }}
-                >
-                  <CheckIcon
-                    className={cn("size-4", st.id === value ? "opacity-100" : "opacity-0")}
-                  />
-                  <span className="truncate">{text(st)}</span>
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
   );
 }

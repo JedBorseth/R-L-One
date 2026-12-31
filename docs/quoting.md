@@ -48,7 +48,7 @@ never copy their numbers into this repo.
 
 - **No live business data in the repo** (AGENTS.md). Supplier prices, machine rates, wages,
   margins and customer names from rl-erp stay out of code, tests, docs and commits. Default
-  rate tables use made-up round numbers and say in the UI that they are placeholders to be
+  rate tables use made-up round numbers and say in the UI that they are starting figures to be
   replaced; tests use made-up books and inputs (codes starting `ZZ`). Real price books and
   rates are loaded into the database by `pnpm import:rl-erp` (reads a local rl-erp clone).
   Formulas, allowance tables by flute, layouts and the shape of a rate table are not business
@@ -112,8 +112,8 @@ tabs, so moving between them keeps unsaved changes and the leave guard lets it t
   over the calculated one, which shows under it with a reset. The margin shown is always the real
   one. Where the engine adds something after the gross profit (the printing add-on, banding, a
   discount, a minimum) or rounding moves it, the gross profit it was set at shows under it. A
-  quantity that is typed over keeps its own margin and Send tick (`editor/breaks.ts`); manual
-  prices still follow the quantity.
+  quantity that is typed over keeps its own margin, Send tick and typed price (`editor/breaks.ts`);
+  the price then says which quantity it was typed for ("Typed prices that went stale").
 - **Send ticks.** A quote goes out at the quantities ticked: they are `copy.hiddenQuantities`, the
   ones *not* sent, keyed by quantity like manual prices and empty (all sent) on a new quote. The
   customer's copy, the send dialog, "Copy quote text", the sent log (`quote_sends.prices`) and each
@@ -205,7 +205,9 @@ same rounding applies to:
   increase;
 - the US$ price on the customer's copy: CAD unit ÷ the quote's own US$ selling divisor, printed
   at 3 decimals. For a customer on US
-  dollars this is the price their order is entered at ([sales.md](sales.md#orders-in-us-dollars)).
+  dollars this is the price their order is entered at ([sales.md](sales.md#orders-in-us-dollars)),
+  so a US$ total is always that price × the quantity (`foreignBreakTotal`), never the Canadian
+  total ÷ the divisor.
 
 A converted spec's break price and the order line price take the quote's already-rounded unit
 price (`ConvertQuote.ts` stores it to 4 decimals, which keeps it unchanged). Staff screens show
@@ -259,7 +261,9 @@ per-1000-lineal-ft one), and the importer reads a $0 grade cell as
 blank. A column whose board still has no price (no book, no typed $/MSF or $/sheet, a custom
 line with no sheet size) carries `CalcColumn.unpriced`; the editor heads it **No board price**,
 and the server refuses to send it, mark it won, convert it, cost an item at it, or recost an item
-to it (`unpricedBoardMessage`). A typed price must be more than $0.
+to it (`unpricedBoardMessage`). A typed price must be more than $0. One exception: a break whose
+price somebody typed (an old quote read from its letter) converts when whoever converts ticks
+**Convert at the typed prices** (`acceptNoCost`), or buys it in; its item's cost leaves the board out.
 
 **Common upgrades** (Trello card 43: "the most common upgrades are WRA, 33# medium, 35# white
 and 56# white"). The picker's "Add an upgrade" list starts with them, in bold, under **Common
@@ -287,7 +291,8 @@ kraft 35K → 42K, both liners (2 × 2.50)"). The rules are in `quoting/liner-up
 - **When the board changes** (`fitLinerUpgrades`), an upgrade that no longer fits is lowered to the
   liners left or taken off, and the picker says so. The pricer checks too, and warns, for a book
   that changed under a saved quote.
-- **What is bought.** The price line shows the upgraded combination (42K-23M-42K), and the board's
+- **What is bought.** The price line shows the upgraded combination (42K-23M-42K), also when only the
+  outside liner or the medium changed, and the board's
   label names the liners, on the copy and in the job notes. Converting gives the item that combination as
   its own (`combinationOfMake`; the grade's fills in what the book leaves out), so the board PO,
   the job sheet and the item page all say it. Not when another board, or a stock sheet, was
@@ -766,7 +771,9 @@ editor leave them out for them (docs/auth.md).
 
 Where RL One differs from rl-erp's form, on purpose: these choices live on the quote rather
 than in a separate saved PDF record (so a reprint matches what was sent); the US$ column is a
-tick on the print page, as before; each break also prints its total; the signer is per quote
+tick on the print page, as before; each break also prints its total,
+in US dollars for an account billed in them (`usdPricesOf`), whose copy says "Prices are in US
+dollars" where Setup's terms say Canadian (`termsInUsd`); the signer is per quote
 rather than one letterhead setting; and the terms come from the quoting settings.
 
 **CRM** (go-live questionnaire S4; docs/departures.md, "Quote follow-ups, win
@@ -876,14 +883,19 @@ Converting copies them to the item, and order entry shows them and warns under t
 not refuse, since staff agree short runs.
 
 **Quote request intake.** A request can hold what the call gave (`quote_requests.intake`, domain
-`QuoteIntake`), every field optional. A quote started from it takes the size, the quantities where
-its type's form has them, and the print on the customer's copy; all of it goes in its internal notes.
+`QuoteIntake`), every field optional. A quote started from it takes the size (the depth is a
+partition's height), the quantities where its type's form has them, and the print on the customer's copy; all of it goes in its internal notes.
 
 **Minimum order value.** `minBreakValue` in the quoting settings ("Minimum order value", 0 for
 none) is the least any quantity break is billed: a break whose total, at its rounded unit price,
 is under it is priced at the minimum (`applyMinimumPerBreak`, applied after every engine; an item
 costed on the engine gets the same price), with a "Minimum order value"
 row and a warning naming the breaks it raised. A typed price still wins.
+
+**Minimum order charge.** A Custom quote's own minimum (`minOrderCharge` on its rate card) is a floor
+on the finished price: `withOrderMinimum` (`quoting/order-minimum.ts`) runs after the extras, so a
+bought-in part counts towards it and is never added on top of it. rl-erp raised the job before its
+extras went on. A price from a target $ an hour is left as asked.
 
 **The quote's style on its item** (`conversionStyle.ts`). A style is kept per flute, and an item
 takes its flute from its style. The words a quote uses (RSC, HSC, FOL, mailer, Tray, Pad, Partition,
@@ -916,8 +928,9 @@ removes only the note. Doing either twice changes nothing more.
 
 **Convert.** A quote that is not lost (and needs no approval) becomes a spec, and converting it
 marks it won: as in rl-erp, the editor has no separate "Won" button (`setQuoteStatus` still
-accepts `won` for the API). The spec takes its description and style from
-`describe()`/`toSpec()`, box and blank sizes, die cut and print flags, the chosen breaks as the
+accepts `won` for the API). The spec is called what the quote is titled, with its size when the
+title leaves it out (`convertedDescription`), else the engine's words; it takes its style from
+`toSpec()`, box and blank sizes, die cut and print flags, the chosen breaks as the
 spec's quantity breaks (cost per 1000 and price each, price pinned), one-time charges as spec
 charges, the route from `toSpec().route` where a rate row names a machine, and the sheets to
 order, layout and scores as internal notes (for the office, never printed). Optionally it raises a sales order for one break with
@@ -927,7 +940,10 @@ quote priced takes that break's price (`quotedPriceFor`); one between breaks has
 refused unless whoever converts chose the break below it (`order.priceBreakSeq`, the dialog's
 **Use quoted break of 2,500**), never the larger break's; one under the smallest break is
 refused. Whatever stops the conversion is said beside the dialog's button, which stays off until it
-is put right, and so is an answer from the server that refuses it. With no required date it is due today plus the sales lead time.
+is put right, and so is an answer from the server that refuses it. What the quote itself is missing
+(a size, a material's price) is said as the dialog opens, with a link to put it right
+(`QuoteConversionPreview.missingSize`, `unpriced`). With no required date it is due today plus the
+quote's own lead time in working days (`proposedDueDate`'s `workingDays`), else the sales lead time; the dialog warns when there is neither.
 The quote keeps the spec and order numbers.
 
 So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to 1.6,
@@ -935,7 +951,8 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
 
 - **The board.** A supplier's grade (`supplier_materials`) whose grade text reads as the quote's
   board (`parseStockGrade` / `stockBoardMatches`, as the Stock sheets card), from the price
-  book's supplier when it sells it; or a stock board part of that grade when the quote cuts the
+  book's supplier when it sells it (the book Auto priced from, for a board on Auto; when it doesn't
+  sell it, the dialog names the supplier the quote was priced on, `quotedSupplier`); or a stock board part of that grade when the quote cuts the
   job from a stock sheet of that size (pads, partitions). The dialog lists the matches first and
   every other active board after; a quote that priced a board with no match on file cannot be
   converted until one is picked. Where nothing matches (a board typed on the quote, or a book's
@@ -949,8 +966,11 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
   case, spacing and chip or chipboard), and the item takes a supplier's board grade of that name,
   the roll grade's own supplier first. That is how its jobs count in roll demand, take a roll on
   the job and reach Board to order and board decisions. Where no board grade has the name yet,
-  converting adds one from the roll grade's code, weight and supplier. The dialog says so, and
-  warns when no roll grade matches; the quote still converts.
+  converting adds one from the roll grade's code, weight and supplier. The dialog says so. With no
+  such roll grade the item takes the board list's own entry of that name, a supplier's first
+  (`isRollStock`). With neither, the dialog warns, the quote still converts, and the job notes name
+  the quoted stock ("Board: 40pt chipboard (not on the board list)"). Such an item never takes a
+  style of some flute, and its docket prints none.
 - **Style, packing, die and print.** The quote's style ("The quote's style on its item" below);
   the joint and closure
   where the quote says (flat work has no joint; glued or stapled boxes are closed that way);
@@ -960,17 +980,22 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
 - **Steps with no machine.** The dialog asks for the machine of each route step whose rate row
   names none ("Machines for quoted steps" below). One left blank stays off the route: the job
   notes name it ("Not on the route (no RL One machine): …"), so the job sheet tells the floor,
-  and the internal notes keep its rates.
-- **Notes.** The requirements page becomes the spec's special requirements, which print on the
-  job sheet. Everything else the quote worked out goes in the spec's internal notes, never
+  and the internal notes keep its rates. The sheet leaves out die cutting and stripping once a
+  machine on the route does them, though the note is still on the item (`floorNotes`).
+- **Notes.** The requirements page and the customer's copy's **Special instructions** become the
+  spec's special requirements, which print on the job sheet; the instructions go on the order too,
+  for its acknowledgement and BOL. **Count & band** is a job note.
+  Money typed in the words of an extra, outside work or a bought-in part is left out of the job
+  notes, and again wherever the floor reads them (`shopFloorNotes`): our rates never print there. Everything else the quote worked out goes in the spec's internal notes, never
   printed: where it came from, style, board, print and which inks are custom, the engine's job
   ticket lines, sheets to order, charges still to confirm, and the quote's internal notes. The
   spec holds style, board, print, sheet and scores itself, so the job sheet prints them without
   notes; before, every converted job's docket carried a block of notes repeating them (old
   system: job notes are 4 lines of 30 characters). The spec page links back to the quote
   (`listQuotes` by `specNo`).
-- **Delivery.** The address picked in the dialog, else the quote's Ship to, else the customer's default address; the
-  order raised with it ships there. The dialog shows the customer's credit status and raises
+- **Delivery.** The address picked in the dialog, else the quote's Ship to, else the customer's
+  default address, else their only one; the order raised with it ships there. With several and no
+  default the dialog asks, and the server refuses to guess. The dialog shows the customer's credit status and raises
   no order for an account on stop.
 - **Bought in.** "Buy it in" makes a bought-in spec (receive to stock, or the supplier ships)
   with no board or route, so its order line raises no job.
@@ -1057,10 +1082,33 @@ its own). So:
   quote priced it on (`innerBoard`, matched like the outer's; the dialog asks when nothing
   matches). The job sheet prints it and Board to order proposes its sheets, one a box. An inner
   of its own size gives the sleeve its own blank and panels (`innerSize`); otherwise the sleeve
-  is cut to the outer's. Quoted by its blank size, the item takes the outer's blank and no
+  is cut to the outer's, which is a little bigger than the blank it is priced on, and the quote
+  form says so. Quoted by its blank size, the item takes the outer's blank and no
   scores, and the sleeve keeps the inner's blank.
-- **A custom laminated quote** becomes a kit of an item per layer, each with the blank, its
-  board and any machine step; the laminator passes are the kit's own steps.
+- **A custom laminated quote** becomes a kit of an item per kind of layer, each with the blank,
+  its board and any machine step; the laminator passes are the kit's own steps. Layers bought and
+  cut the same way are one item, several to a unit ("Layers 2 and 3"), so they are one job. The
+  finished item is as big as its blank. A layer with no machine arrives cut to size: its job note
+  says so (`BOUGHT_TO_SIZE`), so it is not counted as a job with no route.
+- **A piece's own notes** (`SpecPieceDraft.floorNotes`, plus what conversion adds) go on its job:
+  a step left with no machine is said on the job of the piece it cuts, not on the kit's.
+
+**Job notes a conversion writes** (`route-notes.ts`), all without money: count and band, a step with
+no machine, outside work, the board in somebody's own words when none was picked, and what each run
+is when a job goes over one machine more than once (`repeatedMachines`: a route line names only its
+machine).
+
+**Two piece and FOL top RSC bottom** are sized by formula (`FormulaParts`). Their scores and slots
+are worked out from that blank: width panels and flaps carry the flute's allowance as a slotted
+box's do, and the depth and closing length panel take what is left, so the parts always add up to
+the blank quoted. A two piece box quoted on one sheet has both pieces on its blank, so the item says
+one blank a box (`pieces_per_unit`) whatever its style's component count.
+
+**What the customer said yes to.** Marking a quote won keeps their quantity, PO and date as the first
+lines of the won event's note (`won-note.ts`); the convert dialog reads them back.
+
+**Doubts** (`quote-doubts.ts`) are said on the quote and in the convert dialog, and stop nothing: the
+title says chipboard while every board is corrugated, or a step has no name.
 
 This follows the old system, where a spec has one board and Create Order offers component orders
 for a multi-component product; the departure is that RL One makes each piece an item of its own
@@ -1100,6 +1148,41 @@ The hand-off to the order follows rl-erp's CONTRACT-10 round 22:
   with its price and amount, the charges, the total with taxes extra, and the quoting settings'
   over/under % (`overUnderPct`). Copy text pastes it into an email; Mark sent records when and by
   whom (`markOrderAcknowledgementSent`).
+
+### Typed prices that went stale
+
+A typed price, or one a requote carried over, never changes by itself. So the quote keeps what each
+was typed against and says when that has moved (`quoting/typed-prices.ts`). The marks sit in
+`price_overrides` beside the price, by the same quantity:
+
+| Key | What it is |
+| --- | --- |
+| `1000` | the typed price each |
+| `worked:1000` | the price the quote worked out when it was typed |
+| `for:1000` | the quantity it was typed for, once its row's quantity was typed over |
+| `sent:1000` | 1 when a requote carried it over from the prices sent |
+| `held:s20000:…` | a sq ft bracket's marks while a size being typed leaves it no quantity |
+
+A price is stale when the worked-out price has moved from `worked:`, whatever moved it (a size, the
+board, a rate, a price book), or when it has a `for:`. The editor marks the row and offers
+**Recalculate** (the calculated price) and **Keep the price** (good for the quote as it is now).
+Nothing recalculates without being asked. The server fills in a missing `worked:` when a quote is
+saved, from the last save for a price it already had, so an older quote is covered from its next
+save. The marks are not prices: they never clear an approval (`priceSignature`). **Duplicate**
+drops typed prices, as rl-erp did, and History names the ones that stayed on the original.
+
+`priceCautions` is the one list of what is odd about the prices: stale ones, a bigger quantity that
+costs more each than a smaller one, and a price with no cost behind it, whose margin reads "no
+cost" and never 100%. The editor, the send, approval, won and convert dialogs all show it. It warns
+and never refuses; what a quote can't be sent without is still the server's to say.
+
+### Prices as saved, and at today's costs
+
+A price book, a rate or a margin can move after a quote is saved, and a customer may already have
+its prices. So opening a quote shows the prices **as saved** (`resultAsSaved`), and when today's
+costs would give others (`movedPrices`, `quoting/saved-prices.ts`) the editor says so and offers
+**Price at today's costs**. Changing anything that prices the quote recalculates it as always; a
+save that changes only its notes or header leaves the prices alone.
 
 ### Changing a quote's type
 
@@ -1182,6 +1265,37 @@ The old system costs every spec from its style formula, board price bands and ro
   route rows whose conditions its design meets: join, print colours, component, stock board, die
   cut and hand holes (any kind). Specs record nothing a case-maker condition can test, so a row
   that needs a case maker is left out.
+
+### Rebuild an item from a quote
+
+Items brought over from the old system often have no sheet, a short route or no piece list, so
+their dockets come out thin. **Rebuild from quote** on the item page quotes such an item again and
+applies the quote to the same item (`ItemRebuildRpcs`, `ItemRebuilds`, general manager's request,
+2026-12-30). One item at a time.
+
+- **Starting.** A draft quote is filled in from the version orders use, or the one open on the page
+  (`seedItemRebuild`, `quoting/item-rebuild.ts`): customer, contact, title, references, sizes,
+  board, print, die, pallet and quantities. The type is what the item was quoted as, else read from
+  its style and description. Box types take the item's own machines and a new quote's for the work
+  its route leaves out. An old partition usually holds one cell's size: the whole partition is worked
+  out from it and the cell count in its description. What the item does not say is not made up:
+  it is listed on the quote (`quotes.rebuild_notes`), and a partition with no cells can't be applied.
+- **The quote** knows its item (`quotes.rebuild_spec_version_id`). It keeps the item's customer, can't
+  be converted into another item, and is not counted as won business. A requote carries it on.
+- **Applying** runs the conversion (`ConvertQuote.convertOnto`) onto the item's next version, so it
+  gets the blank, scores, sheet, board, timed steps, packing and pieces a converted quote gives. The
+  old version is never changed. The quote's figures replace the item's even where they are blank;
+  what a quote never says (references, notes, packing, plate, classification, deliver to) stays
+  the item's (`rebuiltDesign`). Files, orders and history are the item's already.
+- **Old against new.** `previewItemRebuild` applies it in a transaction that is always rolled back and
+  compares the two versions, so the table is what applying gives. What would be lost, each
+  dropped machine step included, is named above it.
+- **Prices.** The item keeps its prices, charges and pallet price unless the quote's are picked, and
+  then the quote needs its approval like any other. The increases applied since the item was
+  priced go with kept prices.
+- **Stock** is asked about when the version is approved at once (`quotes.approve`) by somebody who may
+  move it (`stock.edit`). Left alone, it stays on the old version.
+- **Jobs** nobody has started stay on the old version until somebody uses **Switch** on the item page.
 
 ### Partition sheet layout
 
@@ -1556,7 +1670,9 @@ Every quote type can take its delivery freight from the zone rate card
 The unit price never changes; the copy prints the delivered price when **Show delivered price** is
 ticked. The quote offers the zone its ship-to is in. It keeps the rates it was given, and offers
 today's when they differ. Freight typed on the quote (a box quote's truck, a custom quote's freight)
-is used instead, with a warning. Converting bills no freight by itself: work it out on the order.
+is used instead, with a warning. Converting offers this freight, or a box quote's truck, as a charge on the order
+for the quantity ordered (`order.chargeFreight`), ticked when the customer's copy shows the price
+delivered. A repeat order's is worked out on the order.
 
 ### The pallet charge
 
@@ -1707,8 +1823,8 @@ others in the internal notes.
 A coating another company puts on, or a handle bought in, is a cost in the unit price. Every type
 takes a list (`BaseInputs.priceExtras`, under **Extras**): `QUOTE_ENGINES` wraps each engine
 in `withPriceExtras` (`quoting/price-extras.ts`). An older Custom quote can have extras in a list of
-its own and a Kitted one other costs as well. On a Custom quote these lines go on top of its minimum
-order charge. Each is a cost per piece or per order, with a supplier, a currency, its
+its own and a Kitted one other costs as well. On a Custom quote the minimum order
+charge is on the price with these lines in it ("Minimum order charge"). Each is a cost per piece or per order, with a supplier, a currency, its
 shipping (S, per order) and a gross profit of its own when they are typed. For a break of Q pieces,
 with g the line's gross profit, or the break's:
 
@@ -1717,7 +1833,13 @@ with g the line's gross profit, or the break's:
 
 A US$ line is converted at the quote's buying rate (`settings.fxUSDCAD`) first.
 
-The rows show in the cost breakdown, never on the customer's copy. Converting names them in the
+A supplier's prices by quantity stay by quantity (`PriceExtra.costs`, smallest first): a break takes
+the price of the largest quantity it reaches. The quote warns when a break is under the smallest one
+priced, or when a price for the lot is used at another quantity.
+
+The rows show in the cost breakdown. The customer's copy names a line only when it is ticked
+(`printed`: "Includes: …"), never its cost; a Custom quote with no board, only a bought-in part, is
+called by that part's name. Converting names them in the
 item's job notes, with their costs in the internal notes; a Custom quote's extras and a Kitted
 one's other costs are named there too ("Extras: …"). Nothing is bought for them. Left out when
 empty, so an older quote reads back as it was saved.
@@ -1819,6 +1941,18 @@ pieces, f = pieces made ÷ Q:
     set-up ÷ Q + $/hr ÷ pieces/hr × difficulty (1 to 4) × joints × f, ÷ (1 − margin)
 
 Converting adds the gluing step last and gives the item a glued joint.
+
+A new Laminated quote starts with its joint glued, as a slotted box does. One with a glue tab and no
+gluing warns that gluing is not in the price; that covers quotes saved before, whose price does not
+move. Quoted by the blank or die cut, the shape has no tab the box formulas know of, so nothing is
+said.
+
+### Die cut sheets and the machine
+
+A die cut box, partition or laminated quote checks its sheets against the sheet limits on Setup ›
+Machines of the machine its cutter's rate row names (`quoting/types/cutter-fit.ts`, the same
+`sheetMisfits` the job page uses). A sheet outside them is a warning, never a refusal. A machine with
+no limits typed is said to have none, under "Fits the machine".
 
 ### Chipboard rolls
 

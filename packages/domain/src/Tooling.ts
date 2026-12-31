@@ -335,7 +335,10 @@ const ToolingMonths = Schema.Int.check(
 
 export const ListToolingQuery = Schema.Struct({
   kind: Schema.optionalKey(ToolingKind),
-  /** Number, description, location, maker or note contains. */
+  /**
+   * Number, description, location, maker or note contains; or the number or customer of an item
+   * made with it.
+   */
   search: Schema.optionalKey(Schema.String),
   condition: Schema.optionalKey(ToolingCondition),
   /** Include retired tools (always included when `condition` is retired). */
@@ -366,6 +369,14 @@ export type ListToolingQuery = typeof ListToolingQuery.Type;
  */
 export class ToolingSettings extends Schema.Class<ToolingSettings>("ToolingSettings")({
   keepMonths: ToolingMonths,
+}) {}
+
+/** A die or plate number items name that the register doesn't have. */
+export class ToolingGap extends Schema.Class<ToolingGap>("ToolingGap")({
+  /** As the items write it. */
+  number: Schema.String,
+  /** The items whose current version names it, by number. */
+  specNos: Schema.Array(ItemNo),
 }) {}
 
 export class ToolingRpcs extends RpcGroup.make(
@@ -433,6 +444,11 @@ export class ToolingRpcs extends RpcGroup.make(
   Rpc.make("listToolingRepairs", {
     payload: ListToolingRepairsQuery,
     success: Schema.Array(ToolingRepairNeed),
+  }),
+  /** Numbers that items not archived name as their die or plates and the register lacks. */
+  Rpc.make("listToolingGaps", {
+    payload: { kind: ToolingKind },
+    success: Schema.Array(ToolingGap),
   }),
   Rpc.make("getToolingSettings", {
     success: ToolingSettings,

@@ -16,13 +16,20 @@ Click a PO anywhere (the PO list, a supplier, a job, a GRN), or go to `/purchasi
 ## What it shows
 
 - **Header**: the PO number, its status (Open, Part received, Complete, Cancelled), a send badge
-  (**Sent** with the date, **Printed** with the date, or **Not sent**), a follow-up flag, then
+  (**Sent** with the date, **Changed since sent**, **Printed** with the date, or **Not sent**), a
+  follow-up flag, then
   the supplier (linked), the type and the order date.
+- **Changed since sent** banner: something the supplier was sent (a quantity, price, date, address,
+  note or charge) is different now. Send the PO again and mark it as sent. It stays until you do, or
+  until the PO asks for exactly what was sent again.
 - **Locked** banner: once printed or sent, "Printed … so it is locked: unlock it to change the
   order or its lines. Goods can still be received."
 - **Line … has no item**: a board PO for a customer order with a sheet line RL One can't find
   the item for, so the supplier would get the plain PO number for it. Edit the line and give it
   its **Job** ([Item codes on board POs](board-po-item-codes.md)).
+- **Line … has no price per MSF** (costs only): a board line at $0. It says whether the supplier has
+  a [price book](../estimating/board-price-books.md) linked; **Board prices** goes to where it is
+  set. Edit the line to type a price.
 - Board lines for a customer's item show **Supplier's PO**, for example 70158-Z1014A: the PO
   number with the item code the supplier puts on the load tag.
 - **Goods received on this PO aren't matched to the supplier's invoice yet**: **Match supplier
@@ -36,8 +43,10 @@ On **Details**:
 
 - **Supplier follow-ups**: what to take up with the supplier. See [Supplier
   follow-ups](supplier-follow-ups.md).
-- **Lines**, one row each: **Part**, **Description**, **Due** and **When** (how late or how
-  soon), **Received** against ordered, **Price** (per MSF for board, per ton for rolls, per unit
+- **Lines**, one row each: **Part** (board by its sheet size in inches; the part number shows on
+  hover), **Description**, **Due**, **Expected** (the ETA from [Expected
+  deliveries](expected-deliveries.md), when it is not the due date) and **When** (how late or how
+  soon it is expected), **Received** against ordered, **Price** (per MSF for board, per ton for rolls, per unit
   otherwise), **Value** and **Status**. The rest have a column only when a line on the PO uses
   them: **Job** (and its step, for outwork), **For order**, **Customer** and **Item** (what the
   goods are for, all links), **Supplier's PO**, **Mill scores**, **Supplier ref**, **Pack**,
@@ -77,7 +86,7 @@ On **Details**:
 | **Email supplier** | [Emails the PO](send-a-purchase-order.md) and records the send | Not cancelled; `purchasing.edit`, `costs.view`, `contacts.view` |
 | **Mark as sent** | Records how it went to the supplier | `purchasing.edit` |
 | **Cancel PO** | Cancels every line | Nothing received yet |
-| **Edit** | Order address, deliver to, exchange rate, notes (with **Add standard note**, when there is a standard note), and a sundry PO's sales order | Not locked |
+| **Edit** | Supplier (until it is first sent), order address, deliver to, exchange rate, notes (with **Add standard note**, when there is a standard note), and a sundry PO's sales order | Not locked |
 | **Edit charges** (or **Add charges**) | The supplier's charges beside the lines | `purchasing.edit` and `costs.view`, not locked |
 | **Add line** | Adds a sundry, product or board line | Sundry, stocked-product or board PO, not locked |
 | **Receive goods** | Books a receipt | A line still to come, or complete |

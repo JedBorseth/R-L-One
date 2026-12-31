@@ -22,6 +22,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useCadRates } from "@/lib/cad-rates";
 import { formatInteger } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
@@ -32,7 +33,9 @@ import {
   raiseLineOrderAtom,
   raiseOutworkOrderAtom,
 } from "@/rpc/outwork";
+import { machinesAtom, worksOrderQuery } from "@/rpc/production";
 import { suppliersAtom } from "@/rpc/suppliers";
+import { type StepSheets, stepSheets } from "./step-sheets";
 
 /** What the purchase order is for: one step of a job, or an order line's whole item. */
 export type OutworkTarget =
@@ -97,10 +100,47 @@ export function RaiseOutworkDialog({
   return (
     <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-[560px]">
-        {target && <RaiseOutworkForm target={target} onDone={onClose} />}
+        {target?.kind === "step" && <RaiseStepForm target={target} onDone={onClose} />}
+        {target?.kind === "line" && (
+          <RaiseOutworkForm target={target} sheets={null} onDone={onClose} />
+        )}
       </DialogContent>
     </Dialog>
   );
+}
+
+/** A step's order, once the job says whether the supplier gets sheets or cut boxes. */
+function RaiseStepForm({
+  target,
+  onDone,
+}: {
+  readonly target: Extract<OutworkTarget, { kind: "step" }>;
+  readonly onDone: () => void;
+}) {
+  const job = useAtomValue(worksOrderQuery(target.woNo));
+  const machines = useAtomValue(machinesAtom);
+  // Worked out once: a colleague's booking must not change the form under somebody typing.
+  const [sheets, setSheets] = useState<StepSheets | null | undefined>(undefined);
+  useEffect(() => {
+    if (sheets !== undefined || AsyncResult.isInitial(job) || AsyncResult.isInitial(machines)) {
+      return;
+    }
+    setSheets(
+      AsyncResult.isSuccess(job) && AsyncResult.isSuccess(machines)
+        ? stepSheets(job.value, target.operationId, machines.value)
+        : null,
+    );
+  }, [sheets, job, machines, target.operationId]);
+  if (sheets === undefined) {
+    return (
+      <div role="status" aria-busy="true" aria-label="Loading">
+        <DialogTitle className="sr-only">Purchase order for outwork</DialogTitle>
+        <DialogDescription className="sr-only">Loading the job…</DialogDescription>
+        <Skeleton className="h-80 rounded-lg" />
+      </div>
+    );
+  }
+  return <RaiseOutworkForm target={target} sheets={sheets} onDone={onDone} />;
 }
 
 interface RaiseValues {
@@ -117,9 +157,12 @@ interface RaiseValues {
 
 function RaiseOutworkForm({
   target,
+  sheets,
   onDone,
 }: {
   readonly target: OutworkTarget;
+  /** The sheets the supplier works on, for a step before the job is cut; else null. */
+  readonly sheets: StepSheets | null;
   readonly onDone: () => void;
 }) {
   const navigate = useNavigate();
@@ -152,7 +195,7 @@ function RaiseOutworkForm({
     supplierCode: "",
     description: "",
     supplierRef: "",
-    quantity: target.quantity > 0 ? target.quantity : undefined,
+    quantity: sheets?.sheets ?? (target.quantity > 0 ? target.quantity : undefined),
     unitCode: "EAC",
     price: undefined,
     dueOn: "",
@@ -180,6 +223,8 @@ function RaiseOutworkForm({
                 operationId: target.operationId,
                 ...(value.processCode ? { outsideProcessCode: value.processCode } : {}),
                 ...(blanketPoNo === null ? {} : { blanketPoNo }),
+                // One lot is not a count of sheets, but the work is still on sheets.
+                ...(sheets !== null ? { inSheets: true } : {}),
                 ...order,
               },
               reactivityKeys: outworkKeys,
@@ -343,7 +388,13 @@ function RaiseOutworkForm({
         )}
         <div className="grid grid-cols-3 gap-4">
           <form.AppField name="quantity">
-            {(f) => <f.NumberField label="Quantity" min={0} step="any" />}
+            {(f) => (
+              <f.NumberField
+                label={sheets === null ? "Quantity" : "Quantity (sheets)"}
+                min={0}
+                step="any"
+              />
+            )}
           </form.AppField>
           <form.Subscribe selector={(s) => s.values.supplierCode}>
             {(supplierCode) => (
@@ -366,6 +417,13 @@ function RaiseOutworkForm({
         </div>
         {step && (
           <p className="text-muted-foreground -mt-2 text-xs">
+            {sheets !== null && (
+              <>
+                This step comes before the job is cut, so the supplier gets{" "}
+                {formatInteger(sheets.sheets)} sheets, {formatInteger(sheets.numberUp)} up, which
+                make {formatInteger(sheets.makes)}. The PO says the sheet's size and board.{" "}
+              </>
+            )}
             However the supplier counts it (sheets, boxes, or 1 lot), the order covers all{" "}
             {formatInteger(target.quantity)} still to do.
           </p>
@@ -383,7 +441,14 @@ function RaiseOutworkForm({
           }
         </form.Subscribe>
         <form.AppField name="notes">
-          {(f) => <f.TextareaField label="Notes" rows={2} placeholder="Optional" />}
+          {(f) => (
+            <f.TextareaField
+              label="Notes"
+              rows={2}
+              placeholder="Optional"
+              description="Printed on the supplier's copy of the PO."
+            />
+          )}
         </form.AppField>
       </div>
 

@@ -58,7 +58,7 @@ test("hovering a record link loads the record before the click", async ({ page, 
 
   await page.goto(`/crm?assignedTo=${encodeURIComponent(TEST_EMAIL)}`);
   const row = page.getByRole("row").filter({ hasText: `ZZ prefetch ${customer.code}` });
-  const link = row.getByRole("link", { name: customer.code, exact: true });
+  const link = row.locator(`a[href="/customers/${customer.code}"]`);
   await expect(link).toBeVisible({ timeout: 15_000 });
 
   const getCustomer = countCalls(page, "getCustomer");

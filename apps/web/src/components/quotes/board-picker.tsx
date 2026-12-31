@@ -39,7 +39,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { AddBoardDialog } from "./add-board-dialog";
 import { HexBoard, HexButton, type HexOffer } from "./hex-board";
@@ -194,7 +194,7 @@ export function BoardPicker({
       <div className="space-y-2">
         {label && <h4 className="text-muted-foreground text-xs font-medium">{label}</h4>}
         <p className="text-sm font-medium">{board.label(s)}</p>
-        <PriceLine r={r} />
+        <PriceLine r={r} msf={msf} />
         {s.combination && <QuotedCombination combination={s.combination} />}
         {s.custom?.goodUntil && r.warnings.length === 0 && <GoodUntil date={s.custom.goodUntil} />}
       </div>
@@ -222,7 +222,7 @@ export function BoardPicker({
         board={clean(s)}
         offer={hex}
         label={label}
-        price={<PriceLine r={r} />}
+        price={<PriceLine r={r} msf={msf} />}
         onChange={onChange}
         onCorrugated={back}
       />
@@ -259,7 +259,7 @@ export function BoardPicker({
             </button>
           </div>
         </div>
-        <PriceLine r={r} />
+        <PriceLine r={r} msf={msf} />
         {s.combination && (
           <QuotedCombination
             combination={s.combination}
@@ -563,7 +563,7 @@ export function BoardPicker({
           {lowered.join(" ")}
         </p>
       )}
-      <PriceLine r={r} />
+      <PriceLine r={r} msf={msf} />
       {s.combination && (
         <QuotedCombination
           combination={s.combination}
@@ -800,7 +800,14 @@ function PreferredNote({ r }: { readonly r: BoardResolution }) {
 }
 
 /** The live price line: supplier, tier, base + adders (+ %) = $/MSF, CAD, set-up, warnings. */
-export function PriceLine({ r }: { readonly r: BoardResolution }) {
+export function PriceLine({
+  r,
+  msf,
+}: {
+  readonly r: BoardResolution;
+  /** How much board it is the price for, which its tier goes by. */
+  readonly msf?: number | undefined;
+}) {
   if (!r.ok)
     return (
       <div
@@ -886,6 +893,9 @@ export function PriceLine({ r }: { readonly r: BoardResolution }) {
           · insert charge {n2(r.insertCharge.pct)}%, at least{" "}
           {boardMoney(r.insertCharge.minSupplier, cur)}, per order
         </span>
+      )}
+      {msf !== undefined && msf > 0 && (
+        <span className="text-muted-foreground"> · for {formatNumber(msf)} MSF</span>
       )}
       {r.grade && (r.grade.code || r.grade.combo || r.make) && (
         <div className="text-muted-foreground text-xs" data-testid="board-made-of">

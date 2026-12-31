@@ -35,6 +35,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
+import { AskStaff } from "@/components/asks/ask-staff";
 import { type Column, DataTable } from "@/components/data-table";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { CustomerLink, JobLink, OrderLink, SpecLink } from "@/components/links";
@@ -45,12 +46,14 @@ import { EmailPosButton } from "@/components/purchasing/email-po";
 import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
 import { MatchInvoiceStep } from "@/components/purchasing/match-invoice";
 import { millScoresText } from "@/components/purchasing/mill-scores";
+import { NoPriceNotice } from "@/components/purchasing/no-price-notice";
 import {
   CancelPoDialog,
   CancelReceiptDialog,
   MarkSentDialog,
   sendMethodLabels,
   UnlockPoDialog,
+  UnpricedLines,
   useCanCancelReceipt,
 } from "@/components/purchasing/po-actions";
 import { PoChargesPanel } from "@/components/purchasing/po-charges";
@@ -103,7 +106,9 @@ import {
   formatPercent,
 } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
+import { perWord, purchaseLineGrade, purchaseLineText, purchaseUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
+import { whoCan } from "@/lib/who-can";
 import {
   goodsReceiptAtom,
   goodsReceiptsAtom,
@@ -224,6 +229,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
   const canCancel = notCancelled && !anyReceived && canCall("cancelPurchaseOrder");
   const openFollowUps = order.followUps.filter((f) => f.clearedAt === null);
   const lastSend = order.sends.at(-1);
+  const changedSinceSent = order.sendState === "changed";
   // Board for a customer order with no item to put a code after the PO number (Trello card 120).
   const needingItem = notCancelled ? linesNeedingItem(order) : [];
 
@@ -240,13 +246,13 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
               <span
                 className={cn(
                   "rounded-md px-2 py-0.5 text-xs font-medium tracking-normal",
-                  lastSend
+                  lastSend && !changedSinceSent
                     ? "bg-success-soft text-success-ink"
                     : "bg-warning-soft text-warning-ink",
                 )}
               >
                 {lastSend
-                  ? `Sent ${formatDate(lastSend.sentAt)}`
+                  ? `${changedSinceSent ? "Changed since sent" : "Sent"} ${formatDate(lastSend.sentAt)}`
                   : order.printedAt
                     ? `Printed ${formatDate(order.printedAt)}`
                     : "Not sent"}
@@ -326,7 +332,10 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
         }
       />
 
+      {notCancelled && !anyReceived && <UnpricedLines orders={[order]} exceptBoard />}
       {anyReceived && <MatchInvoiceStep supplierCode={order.supplierCode} poNo={order.poNo} />}
+
+      {order.totalValue !== null && <NoPriceNotice order={order} />}
 
       {needingItem.length > 0 && (
         <div
@@ -340,9 +349,32 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
               ? `Line ${needingItem[0]!.lineNo} has no item`
               : `Lines ${needingItem.map((l) => l.lineNo).join(", ")} have no item`}
             , so the supplier gets the plain PO number for{" "}
-            {needingItem.length === 1 ? "it" : "them"}. {locked ? "Unlock the PO, edit" : "Edit"}{" "}
+            {needingItem.length === 1 ? "it" : "them"}.
+            {!locked
+              ? "Edit"
+              : canUnlock
+                ? "Unlock the PO, edit"
+                : `${whoCan("purchasing.edit")} can unlock the PO: then edit`}{" "}
             the line and give it the job its board is for: the PO then prints the item code after
             the PO number, for the load tag.
+          </span>
+        </div>
+      )}
+
+      {!canReceive && notCancelled && outstanding.length > 0 && (
+        <AskStaff kind="receiveGoods" recordKey={String(order.poNo)} says="Receiving goods" />
+      )}
+
+      {changedSinceSent && lastSend && (
+        <div
+          role="status"
+          aria-label="Changed since sent"
+          className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-xl px-4 py-3 text-sm"
+        >
+          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+          <span className="min-w-0 flex-1">
+            This PO was changed after it was sent on {formatDate(lastSend.sentAt)}, so{" "}
+            {order.supplierName} still has the old one. Send it again and mark it as sent.
           </span>
         </div>
       )}
@@ -356,8 +388,11 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
           <LockIcon className="text-muted-foreground size-4 shrink-0" />
           <span className="min-w-0 flex-1">
             Printed {order.printedAt && dateTime(order.printedAt)}
-            {order.printedByName ? ` by ${order.printedByName}` : ""}, so it is locked: unlock it to
-            change the order or its lines. Goods can still be received.
+            {order.printedByName ? ` by ${order.printedByName}` : ""}, so it is locked:{" "}
+            {canUnlock
+              ? "unlock it to change the order or its lines."
+              : `${whoCan("purchasing.edit")} can unlock it to change the order or its lines.`}{" "}
+            Goods can still be received.
           </span>
           {canUnlock && (
             <Button variant="outline" size="sm" onClick={() => setUnlocking(true)}>
@@ -689,26 +724,21 @@ function useLinesFor(poNo: number): ReadonlyMap<number, PurchaseOrderBookLine> {
     : new Map<number, PurchaseOrderBookLine>();
 }
 
-/** A line's part: a sheet by its size, then its part number as far as it fits. */
+/** A line's part: a sheet by its size in inches (its part number on hover), else the number. */
 function LinePart({ line }: { readonly line: PurchaseOrderLine }) {
   if (!line.partNo) return "—";
   const size = boardSize(line.partNo);
-  const text = size === null ? line.partNo : `${size} · ${line.partNo}`;
-  const partNo = (
-    <span
-      className={cn("min-w-0 truncate", size !== null && "text-muted-foreground text-[11.5px]")}
-    >
-      <Code>{line.partNo}</Code>
-    </span>
-  );
   return (
     <span
       data-whole=""
-      title={text}
-      className="flex max-w-36 items-baseline gap-2 min-[1400px]:max-w-56"
+      title={line.partNo}
+      className="block max-w-36 truncate min-[1400px]:max-w-56"
     >
-      {size !== null && <span className="shrink-0 font-medium tabular">{size}</span>}
-      {partNo}
+      {size === null ? (
+        <Code>{line.partNo}</Code>
+      ) : (
+        <span className="font-medium tabular">{size}</span>
+      )}
     </span>
   );
 }
@@ -722,7 +752,7 @@ const perText = (line: PurchaseOrderLine) =>
     ? "/ MSF"
     : line.priceBasis === "per_ton"
       ? "/ t"
-      : `/ ${line.unitCode || "unit"}`;
+      : `/ ${perWord(line.unitCode) || "unit"}`;
 
 /** A roll line's price per ton as a price per MSF; null for any other line. */
 const rollPricePerMsf = (line: PurchaseOrderLine) =>
@@ -794,8 +824,8 @@ function LinesTable({
       header: "Description",
       priority: 1,
       className: fillColumn,
-      cell: (l) => <OneLine fill text={l.description} className="font-medium" />,
-      sort: (l) => l.description,
+      cell: (l) => <OneLine fill text={purchaseLineGrade(l)} className="font-medium" />,
+      sort: purchaseLineGrade,
     },
     ...when((l) => l.tooling !== null, { header: "Tool", cell: (l) => <ToolCell line={l} /> }),
     ...when((l) => (l.tooling?.specNos.length ?? 0) > 0, {
@@ -926,12 +956,29 @@ function LinesTable({
       sort: chargeToText,
     }),
     { header: "Due", cell: (l) => formatDate(l.dueOn), sort: (l) => l.dueOn },
-    ...when((l) => l.dueOn !== null && !isSettled(l), {
+    // The date the supplier last gave (Expected deliveries), when it is not the one ordered for.
+    ...when((l) => !isSettled(l) && l.expectedOn !== l.dueOn, {
+      header: "Expected",
+      cell: (l) =>
+        isSettled(l) || l.expectedOn === null ? (
+          ""
+        ) : (
+          <span
+            className={cn(
+              l.dueOn !== null && l.expectedOn > l.dueOn && "text-warning-ink font-medium",
+            )}
+          >
+            {formatDate(l.expectedOn)}
+          </span>
+        ),
+      sort: (l) => l.expectedOn,
+    }),
+    ...when((l) => l.expectedOn !== null && !isSettled(l), {
       header: "When",
       priority: 1,
       cell: (l) => {
-        if (l.dueOn === null || isSettled(l)) return "";
-        const due = dueState(l.dueOn);
+        if (l.expectedOn === null || isSettled(l)) return "";
+        const due = dueState(l.expectedOn);
         return (
           <span
             className={
@@ -942,7 +989,7 @@ function LinesTable({
                   : "text-muted-foreground"
             }
           >
-            {formatDue(l.dueOn)}
+            {formatDue(l.expectedOn)}
           </span>
         );
       },
@@ -968,7 +1015,7 @@ function LinesTable({
               /{" "}
               {isRoll(l)
                 ? formatTons(l.quantity / LB_PER_TON)
-                : `${formatNumber(l.quantity)} ${l.unitCode}`}
+                : `${formatNumber(l.quantity)} ${purchaseUnit(l)}`}
             </span>
           </span>
         </span>
@@ -1219,7 +1266,7 @@ function ReceiptLines({ grnNo, lines }: { readonly grnNo: number; readonly lines
               {
                 header: "Item received",
                 className: fillColumn,
-                cell: (l) => <OneLine fill text={l.description || l.partNo} />,
+                cell: (l) => <OneLine fill text={purchaseLineText(l)} />,
               },
               { header: "Closed", cell: (l) => (l.markComplete ? "Closed short" : "—") },
               {

@@ -2,6 +2,7 @@ import type { SalesOrderStatus, SalesOrderType } from "@rl-one/domain";
 import { CircleCheckIcon, CircleDashedIcon, CircleSlashIcon } from "lucide-react";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
+import { daysBetween, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export const statusTone: Record<SalesOrderStatus, Tone> = {
@@ -33,6 +34,17 @@ export function OrderStatusBadge({
   if (status === "open" && late) return <StatusBadge tone="warning">Late</StatusBadge>;
   return <StatusBadge tone={statusTone[status]}>{orderStatusLabel[status]}</StatusBadge>;
 }
+
+/** A line still to ship past its next due date. */
+export const isLateLine = (line: {
+  readonly status: SalesOrderStatus;
+  readonly nextDueOn: string | null;
+}) =>
+  line.status === "open" && line.nextDueOn !== null && daysBetween(todayIso(), line.nextDueOn) < 0;
+
+/** What `OrderStatusBadge` says of a line, for sorting and the CSV. */
+export const orderLineStatusText = (line: Parameters<typeof isLateLine>[0]) =>
+  isLateLine(line) ? "Late" : orderStatusLabel[line.status];
 
 export const orderTypeLabel: Record<SalesOrderType, string> = {
   sales_and_works: "Make & sell",

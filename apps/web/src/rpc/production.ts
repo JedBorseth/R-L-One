@@ -1,4 +1,10 @@
-import type { IsoDate, ListWorksOrdersInput, PlanMove, WorksOrderSummary } from "@rl-one/domain";
+import type {
+  IsoDate,
+  ListWorksOrdersInput,
+  PlanMove,
+  ReplanWorksOrderInput,
+  WorksOrderSummary,
+} from "@rl-one/domain";
 import { calendarKey, machinesKey, planningSettingsKey } from "@/rpc/setup";
 import { stockKey } from "@/rpc/stock";
 import { keys, RlOneClient } from "@/rpc-client";
@@ -169,6 +175,14 @@ export const planWhatIfQuery = (payload: {
   readonly to: IsoDate;
   readonly moves: ReadonlyArray<PlanMove>;
 }) => RlOneClient.query("planWhatIf", payload, { reactivityKeys: [productionKey] });
+/** The steps whose day some moves would change, later steps that follow included. */
+export const planMovesPreviewQuery = (moves: readonly [PlanMove, ...ReadonlyArray<PlanMove>]) =>
+  RlOneClient.query("previewPlanMoves", { moves }, { reactivityKeys: [productionKey] });
+/** The same, asked once as a card is dropped. */
+export const lookupPlanMovesAtom = RlOneClient.lookup("previewPlanMoves");
+/** The steps whose day a re-plan would change: from a start day, or back from the due date. */
+export const replanPreviewQuery = (payload: ReplanWorksOrderInput) =>
+  RlOneClient.query("previewReplan", payload, { reactivityKeys: [productionKey] });
 export const applyPlanMovesAtom = RlOneClient.mutation("applyPlanMoves");
 /** Operations still to do planned before `before` (PCKt020c). */
 export const planArrearsQuery = (before: IsoDate) =>

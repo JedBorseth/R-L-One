@@ -104,7 +104,7 @@ layer(TestLive, { timeout: "60 seconds" })("inventory import", (it) => {
         const sql = yield* SqlClient.SqlClient;
         const source = zz("SRC");
         const grade = zz("G");
-        const flute = zz("F").slice(0, 6);
+        const flute = zz().slice(0, 6);
         yield* sql`INSERT INTO flutes (code, description) VALUES (${flute}, 'Test')`;
         const report = yield* run(source, [
           item("ZZ1", board(grade, 40, 48, flute), 100, 1.5),

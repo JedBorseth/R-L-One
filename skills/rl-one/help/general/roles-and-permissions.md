@@ -57,8 +57,11 @@ Planning** and **Warehouse / Shipping**. Your [dashboard](dashboard.md) gets a t
 ## How it shows on screen
 
 - The sidebar and the command menu list only the screens you can open.
-- Buttons you can't use aren't shown (no **New order** for Read-only).
-- A link to a screen you can't open shows "You don't have access to this screen".
+- Buttons you can't use aren't shown (no **New order** for Read-only). Where the next step is
+  somebody else's, the page names the roles that can do it, often with a button to
+  [ask them](ask-a-colleague.md).
+- A link to a screen you can't open shows "You don't have access to this screen", and whose it is.
+- Acknowledgements, invoices and quotes print only for roles that see selling prices.
 - Prices, costs and contact details are blank where you can't see them
   ([details](prices-costs-and-contact-details.md)).
 - Changes to your roles apply on your next click.
@@ -104,5 +107,6 @@ no search: the [design requests](../sales/design-requests.md) sent to them
 ## Related
 
 - [Who sees prices, costs and contact details](prices-costs-and-contact-details.md)
+- [Ask a colleague for a step your role can't do](ask-a-colleague.md)
 - [Getting more access](getting-access.md)
 - [Users and roles](users-and-roles.md)

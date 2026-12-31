@@ -35,8 +35,9 @@ nothing.
 - A step that can't go on the new machine can't be ticked, and says why: the machine does other
   work and isn't a kept [alternate](machines.md), or the step has bookings already.
 - A step whose date is locked starts unticked. Tick it to move it anyway.
-- Moved steps keep their order and go after what is already planned that day. The job's later
-  steps are pushed back if they have to be.
+- Moved steps keep their order and go after what is already planned that day. The jobs' later
+  steps are pushed back if they have to be: the form lists them before you move anything, the ones
+  that would run after their job is due in red.
 - **Sheet doesn't fit** is a warning: the step still moves.
 - A step that changes machine takes the new machine's speed, setup and crew.
 - Steps from days already gone are in **Overdue steps**

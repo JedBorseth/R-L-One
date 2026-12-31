@@ -1,4 +1,6 @@
 import { inchesText } from "./Inches.ts";
+import type { SpecPartition } from "./PartitionPieces.ts";
+import { partitionsOnSheet } from "./PartitionSheets.ts";
 import { stockSheetFit } from "./quoting/stock-sheets.ts";
 
 /**
@@ -41,6 +43,8 @@ export interface BoardSupplierTerms {
   readonly smallOrderPremium: number | null;
   /** How far the supplier may ship over or under, %. */
   readonly tolerancePct: number;
+  /** The price book linked to the supplier, which prices a grade with no `bands`; null for none. */
+  readonly priceBookCode?: string | null;
 }
 
 /** A stock sheet of the job's grade with free stock. */
@@ -91,6 +95,8 @@ export interface BoardHintInput {
   readonly blankL: number;
   /** The blank may turn on a stock sheet (die cut). */
   readonly rotate: boolean;
+  /** A partition's pieces, which say how many of it a stock sheet gives; null for a box. */
+  readonly partition?: SpecPartition | null;
   /** The line's supplier; undefined when none is chosen. */
   readonly supplier: BoardSupplierTerms | undefined;
   /** Price per MSF on the line; defaults to the supplier's price for the quantity. */
@@ -224,7 +230,12 @@ export const boardOrderHints = (input: BoardHintInput): ReadonlyArray<BoardHint>
     hints.push(
       hint({
         kind: "no_price",
-        message: `${supplier.supplierName} has no price on file for this grade: enter the price per MSF.`,
+        message:
+          `${supplier.supplierName} has no price on file for this grade, and ` +
+          (supplier.priceBookCode
+            ? `its price book (${supplier.priceBookCode}) doesn't sell it`
+            : "no price book is linked to it") +
+          ": set it on Setup › Board prices, or enter the price per MSF.",
         supplierCode: supplier.supplierCode,
       }),
     );
@@ -349,13 +360,14 @@ export const boardOrderHints = (input: BoardHintInput): ReadonlyArray<BoardHint>
         [{ w: input.blankW, l: input.blankL }],
         input.rotate,
       );
-      const up = fit.up ?? 0;
+      const sets = partitionsOnSheet(input.partition, sheet.sheetW, sheet.sheetL);
+      const up = sets ? sets.up : (fit.up ?? 0);
       if (!(up > 0)) continue;
       const needed = Math.ceil(input.jobQuantity / up - EPS);
       if (needed > sheet.onHand + EPS) continue;
       const cost = round2(needed * sheet.unitCost);
       if (cost < valueCad - 0.005 && (best === null || cost < best.cost)) {
-        best = { sheet, up, trimPct: fit.trimPct, needed, cost };
+        best = { sheet, up, trimPct: sets ? 100 - sets.usedPct : fit.trimPct, needed, cost };
       }
     }
     if (best) {
@@ -364,7 +376,7 @@ export const boardOrderHints = (input: BoardHintInput): ReadonlyArray<BoardHint>
         hint({
           kind: "stock_sheet",
           message:
-            `Stock sheet ${s.partNo} (${inchesText(s.sheetW)} x ${inchesText(s.sheetL)}) gives ${best.up} up at ` +
+            `Stock sheet ${inchesText(s.sheetW)} x ${inchesText(s.sheetL)} gives ${best.up} up at ` +
             `${Math.round(best.trimPct)}% waste: ${count(best.needed)} of the ${count(s.onHand)} free sheets ` +
             `cost ${moneyText(best.cost)}, ${moneyText(valueCad - best.cost)} less than ordering.`,
           partId: s.partId,

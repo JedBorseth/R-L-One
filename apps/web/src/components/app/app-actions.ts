@@ -2,6 +2,7 @@ import { ROLE_DEFINITIONS, ROLES, type Role } from "@rl-one/domain";
 import {
   BellIcon,
   CandyIcon,
+  CircleHelpIcon,
   EyeIcon,
   EyeOffIcon,
   LinkIcon,
@@ -26,6 +27,8 @@ type AppActionRun =
   | { readonly do: "toggle-sidebar" }
   | { readonly do: "toggle-compact" }
   | { readonly do: "notification-settings" }
+  /** The user guide's pages about the screen on show. */
+  | { readonly do: "help" }
   | { readonly do: "copy-link" }
   | { readonly do: "celebrate"; readonly celebration: Celebration }
   /** The long way to save nothing (`save-marathon.tsx`). */
@@ -58,6 +61,13 @@ export const appActionsFor = (
         } as const,
       ]
     : []),
+  {
+    title: "Help with this screen",
+    icon: CircleHelpIcon,
+    run: { do: "help" },
+    keywords: ["guide", "manual", "how to", "docs", "instructions", "support"],
+    aliases: ["help", "user guide"],
+  },
   {
     title: "Copy link to this page",
     icon: LinkIcon,

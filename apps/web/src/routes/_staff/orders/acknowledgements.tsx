@@ -12,6 +12,7 @@ import {
   makeAcknowledgementPdf,
 } from "@/components/orders/pdf/make-acknowledgement-pdf";
 import { PdfView, usePdf } from "@/components/pdf/document-view";
+import { CustomerCopyOnly } from "@/components/print/customer-copy";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -84,21 +85,23 @@ function AcknowledgementsPage() {
     search.from !== undefined ||
     search.to !== undefined;
   return (
-    <ClientOnly
-      fallback={
-        <PrintShell title={TITLE} back={<BackToOrders />}>
-          <DocumentSkeleton />
-        </PrintShell>
-      }
-    >
-      {ranged ? (
-        <BatchPrint search={search} />
-      ) : (
-        <PrintShell title={TITLE} back={<BackToOrders />}>
-          <RangeForm search={search} />
-        </PrintShell>
-      )}
-    </ClientOnly>
+    <CustomerCopyOnly title={TITLE} back={<BackToOrders />}>
+      <ClientOnly
+        fallback={
+          <PrintShell title={TITLE} back={<BackToOrders />}>
+            <DocumentSkeleton />
+          </PrintShell>
+        }
+      >
+        {ranged ? (
+          <BatchPrint search={search} />
+        ) : (
+          <PrintShell title={TITLE} back={<BackToOrders />}>
+            <RangeForm search={search} />
+          </PrintShell>
+        )}
+      </ClientOnly>
+    </CustomerCopyOnly>
   );
 }
 
@@ -246,6 +249,7 @@ function RangeForm({ search }: { readonly search: AcknowledgementsSearch }) {
       <div className="grid gap-1.5">
         <Label htmlFor="ack-from-no">From order no.</Label>
         <Input
+          reads="text"
           id="ack-from-no"
           inputMode="numeric"
           value={fromNo}
@@ -255,6 +259,7 @@ function RangeForm({ search }: { readonly search: AcknowledgementsSearch }) {
       <div className="grid gap-1.5">
         <Label htmlFor="ack-to-no">To order no.</Label>
         <Input
+          reads="text"
           id="ack-to-no"
           inputMode="numeric"
           value={toNo}

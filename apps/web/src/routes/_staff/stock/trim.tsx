@@ -376,6 +376,7 @@ function TrimSettingsBody({
           <Field>
             <FieldLabel htmlFor="trim-min-width">Smallest width (in)</FieldLabel>
             <Input
+              reads="size"
               id="trim-min-width"
               inputMode="decimal"
               placeholder="No minimum"
@@ -386,6 +387,7 @@ function TrimSettingsBody({
           <Field>
             <FieldLabel htmlFor="trim-min-length">Smallest length (in)</FieldLabel>
             <Input
+              reads="size"
               id="trim-min-length"
               inputMode="decimal"
               placeholder="No minimum"

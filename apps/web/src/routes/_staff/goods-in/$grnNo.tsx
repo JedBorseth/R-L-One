@@ -12,7 +12,7 @@ import { useState } from "react";
 import { RecordTabs, useOpenRecordTab } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
-import { PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { FollowUpList } from "@/components/purchasing/follow-ups";
@@ -28,10 +28,12 @@ import {
   SupplierReturnList,
 } from "@/components/purchasing/supplier-returns";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
+import { SheetPartLink } from "@/components/stock/sheet-part-link";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, qty, text } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
+import { purchaseLineText } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
 import { goodsReceiptAtom, goodsReceiptTagsAtom, purchaseFollowUpsAtom } from "@/rpc/purchasing";
 import { supplierReturnsAtom } from "@/rpc/supplier-invoices";
@@ -45,18 +47,14 @@ const lineColumns: ReadonlyArray<Column<GoodsReceiptLine>> = [
   { header: "PO line", cell: (l) => l.lineNo, numeric: true, sort: (l) => l.lineNo },
   {
     header: "Part",
-    cell: (l) => (
-      <OneLine text={l.partNo ?? (l.partId === null ? null : String(l.partId))}>
-        {l.partId !== null && <PartLink partId={l.partId}>{l.partNo ?? l.partId}</PartLink>}
-      </OneLine>
-    ),
+    cell: (l) => <SheetPartLink part={l} />,
     sort: (l) => l.partNo,
   },
   {
     header: "Description",
     className: fillColumn,
-    cell: (l) => <OneLine fill text={l.description} />,
-    sort: (l) => l.description,
+    cell: (l) => <OneLine fill text={purchaseLineText(l)} />,
+    sort: purchaseLineText,
   },
   { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true, sort: (l) => l.quantity },
   {

@@ -245,13 +245,23 @@ export const pickColumn = (
   });
 const canPick = (row: PoRow) => row.status !== "cancelled";
 
-/** Sent and when, printed and when, or not sent (amber while the PO is still open). */
+/** Sent and when, printed and when, or, in amber, changed since or not sent yet. */
 function SentCell({ row }: { readonly row: PoRow }) {
   if (row.sendState === null) return <span className="text-muted-foreground">—</span>;
   if (row.sendState === "not_sent") {
     return (
       <span className={row.status === "cancelled" ? "text-muted-foreground" : "text-warning-ink"}>
         {poSendStateLabels.not_sent}
+      </span>
+    );
+  }
+  if (row.sendState === "changed") {
+    return (
+      <span
+        className="text-warning-ink"
+        title={row.lastSentAt ? `Last sent ${formatDate(row.lastSentAt)}` : undefined}
+      >
+        {poSendStateLabels.changed}
       </span>
     );
   }

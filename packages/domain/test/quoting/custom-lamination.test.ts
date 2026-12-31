@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { BoardSpec } from "../../src/Quote.ts";
 import type { BoardPricer, BoardResolution } from "../../src/quoting/board.ts";
 import { DEFAULT_SETTINGS } from "../../src/quoting/common.ts";
+import { BOUGHT_TO_SIZE } from "../../src/quoting/route-notes.ts";
 import {
   CUSTOM_LAMINATION_MAX_LAYERS,
   type CustomLaminationInputs,
@@ -177,7 +178,7 @@ describe("custom laminated", () => {
     );
   });
 
-  it("converts to a kit of one item per layer, laminated as the unit's own steps", () => {
+  it("converts to a kit of one item per kind of layer, laminated as the unit's own steps", () => {
     const I = quote({
       blankW: 40,
       blankL: 48,
@@ -203,13 +204,16 @@ describe("custom laminated", () => {
       48,
       "none",
     ]);
+    // The item is as big as its blank.
+    expect([s.lengthIn, s.widthIn, s.depthIn]).toEqual([48, 40, 0]);
+    // Two layers bought the same way are one item, two to a sheet, with no step on purpose.
     expect(
-      s.kit?.pieces.map((p) => [p.key, p.blankWidthIn, p.blankLengthIn, p.route.length]),
+      s.kit?.pieces.map((p) => [p.key, p.label, p.perUnit, p.blankWidthIn, p.route.length]),
     ).toEqual([
-      ["layer0", 40, 48, 1],
-      ["layer1", 40, 48, 0],
-      ["layer2", 40, 48, 0],
+      ["layer0", "Layer 1", 1, 40, 1],
+      ["layer1", "Layers 2 and 3", 2, 40, 0],
     ]);
+    expect(s.kit?.pieces.map((p) => p.floorNotes)).toEqual([undefined, [BOUGHT_TO_SIZE]]);
     expect(s.kit?.route.map((r) => [r.machineKey, r.label, r.machineCode])).toEqual([
       ["laminator", "Laminate layer 2 to layer 1 (2 people, glue at lamination)", "ZZLAM"],
       ["laminator", "Laminate layer 3 to layer 2 (2 people, glue at lamination)", "ZZLAM"],

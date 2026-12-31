@@ -59,7 +59,9 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, ProductionHandlers)))(
           jobSheetPrintedAt: null,
           nextMachineCode: m1,
           nextMachineName: "ZZ Jumbo",
+          nextStarted: false,
           hasRoute: true,
+          boughtToSize: false,
           madeQty: 0,
           bookedToStockQty: 0,
         });
@@ -77,7 +79,7 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, ProductionHandlers)))(
           orderNo: order.orderNo,
           asOf: day("2033-12-01"),
         });
-        expect(moved).toMatchObject({ nextMachineCode: m2, madeQty: 200 });
+        expect(moved).toMatchObject({ nextMachineCode: m2, nextStarted: true, madeQty: 200 });
         expect(moved!.jobSheetPrintedAt).not.toBeNull();
 
         // Another order's lines have none of these jobs.
@@ -121,6 +123,35 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, ProductionHandlers)))(
           .getOrderJobSheet({ orderNo: order.orderNo, woNo: other.woNo })
           .pipe(ordersOnly, Effect.flip);
         expect(notOurs._tag).toBe("NotFound");
+      }),
+    );
+
+    it.effect("says when a job's board is expected after its order line is due", () =>
+      Effect.gen(function* () {
+        const { sql, production, order, woNo } = yield* orderWithJob;
+        const supplierCode = yield* fixtures.supplier();
+        const { partId } = yield* fixtures.boardPart();
+        const [po] = yield* sql<{ poNo: number }>`
+          INSERT INTO purchase_orders (po_no, type, category, supplier_code)
+          VALUES (next_number('purchase'), 'board', 'raw_material', ${supplierCode})
+          RETURNING po_no AS "poNo"`;
+        const boardAfterLineDue = (dueOn: string) =>
+          Effect.gen(function* () {
+            yield* sql`DELETE FROM purchase_order_lines WHERE po_no = ${po!.poNo}`;
+            yield* sql`
+              INSERT INTO purchase_order_lines (po_no, line_no, part_id, description, quantity,
+                                                works_order_no, due_on)
+              VALUES (${po!.poNo}, 1, ${partId}, 'ZZ board', 100, ${woNo}, '2033-12-01'),
+                     (${po!.poNo}, 2, ${partId}, 'ZZ board', 50, ${woNo}, ${dueOn})`;
+            const [job] = yield* production.listOrderLineJobs({
+              orderNo: order.orderNo,
+              asOf: day("2033-11-01"),
+            });
+            return job!.boardAfterLineDue;
+          });
+        // The line is due 12/24/33: the last of the board counts, not the first.
+        expect(yield* boardAfterLineDue("2033-12-24")).toBeNull();
+        expect(yield* boardAfterLineDue("2033-12-28")).toBe("2033-12-28");
       }),
     );
 

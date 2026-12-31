@@ -1,5 +1,6 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { BackToInvoices, InvoicesPrint } from "@/components/invoices/invoice-print";
+import { CustomerCopyOnly } from "@/components/print/customer-copy";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 
 /** One invoice or credit note, ready to print, outside the invoice page's layout. */
@@ -40,20 +41,22 @@ function InvoicePrintPage() {
     );
   }
   return (
-    <ClientOnly
-      fallback={
-        <PrintShell title={`Invoice ${no}`} back={<BackToInvoices invoiceNo={no} />}>
-          <DocumentSkeleton />
-        </PrintShell>
-      }
-    >
-      <InvoicesPrint
-        invoiceNos={[no]}
-        copy={copy}
-        onCopyChange={(next) => show({ copy: next, signedBol })}
-        signedBol={signedBol}
-        onSignedBolChange={(next) => show({ copy, signedBol: next })}
-      />
-    </ClientOnly>
+    <CustomerCopyOnly title={`Invoice ${no}`} back={<BackToInvoices invoiceNo={no} />}>
+      <ClientOnly
+        fallback={
+          <PrintShell title={`Invoice ${no}`} back={<BackToInvoices invoiceNo={no} />}>
+            <DocumentSkeleton />
+          </PrintShell>
+        }
+      >
+        <InvoicesPrint
+          invoiceNos={[no]}
+          copy={copy}
+          onCopyChange={(next) => show({ copy: next, signedBol })}
+          signedBol={signedBol}
+          onSignedBolChange={(next) => show({ copy, signedBol: next })}
+        />
+      </ClientOnly>
+    </CustomerCopyOnly>
   );
 }

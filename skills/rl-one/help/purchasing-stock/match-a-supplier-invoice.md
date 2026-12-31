@@ -37,7 +37,9 @@ desk, Accounts, Manager, Admin).
    - **For PO** or **For job** says what a charge is for, and puts it in that job's cost, or shares it
      between the PO's jobs. When every receipt ticked is on one PO, a new charge starts on it.
 7. **Tax**: the supplier's tax code to start with, at its rate on the goods and charges. Type the
-   amount if the bill says otherwise, or **Add tax** for a second code.
+   amount if the bill says otherwise, or **Add tax** for a second code. When the supplier still has a code that
+   is no longer used or has no rate, nothing is filled in and a note says so: choose the tax on the bill, or
+   remove the line if there is none, and correct **Purchase tax code** on the supplier.
 8. Check **Allocate**: Receipts, Charges, **Before tax**, **Tax**, **Invoice total** and **Variance
    from PO prices**. If there is a variance, tick **Accept the difference from the PO prices**.
 9. Click **Allocate invoice**.
@@ -134,6 +136,7 @@ QuickBooks, then click **Corrected in QuickBooks** on its page. Exporting it aga
   before.
 - A **Quantity** left blank bills all of the receipt; one that is 0, negative or not a number is
   refused, never taken as all of it.
+- Leaving the page with something typed or ticked asks **Leave without saving?** first.
 - Two people matching the same receipt at the same moment can't both bill it: the second is
   told it is already on a supplier invoice.
 - The PO order book shows each line's invoices and "Inv comp" from this matching.

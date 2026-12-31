@@ -29,8 +29,10 @@ import {
   type PlanArrearsInput,
   type PlanMove,
   type PlanOperationInput,
+  PlanShift,
   PlanWhatIf,
   type PlanWhatIfInput,
+  type PreviewPlanMovesInput,
   ProductionBooking,
   type ReorderJobOperationsInput,
   type ReplanWorksOrderInput,
@@ -58,6 +60,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { containsSized, customerMatches } from "../customers/sqlHelpers.ts";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { DATE_MOVE_JSON, MOVABLE_LINE } from "../sales/dateMoves.ts";
+import { JOB_NEEDED_BY } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
@@ -76,7 +79,14 @@ import { JobFactory } from "./JobFactory.ts";
 import { settleJobBoard } from "./jobBoard.ts";
 import { JOB_BOARD_COSTING_JSON } from "./jobBoardCosting.ts";
 import { JOB_BOARD_JSON, ROUTE_TEXT } from "./jobBoardSql.ts";
-import { dueMove, noteJobChange, quantityMove, REPRINT, voidSheetFor } from "./jobChanges.ts";
+import {
+  dueMove,
+  noteJobChange,
+  plannedAfterDue,
+  quantityMove,
+  REPRINT,
+  voidSheetFor,
+} from "./jobChanges.ts";
 import { completeJob, reopenJob } from "./jobCompletion.ts";
 import { JOB_MARGIN_JSON, LANDED_COST, MATERIAL_COST } from "./jobProfitSql.ts";
 import { liveSplits } from "./jobSplitSql.ts";
@@ -109,6 +119,7 @@ import {
   JOB_SAMPLE_NOTES,
   LABOUR_COST,
   LEFTOVER_COLUMNS,
+  LINE_OUTSTANDING,
   LOADED_QTY,
   MADE_QTY,
   NEEDS_BOARD,
@@ -171,13 +182,6 @@ const NOTHING_BOOKED = `(w.created_by IS DISTINCT FROM '${IMPORT_USER.id}'
   AND NOT EXISTS (SELECT 1 FROM job_receipts r WHERE r.wo_no = w.wo_no)
   AND ${ON_HAND_QTY} <= 0)`;
 
-/**
- * What order line `l` still has to despatch, its unshipped call-offs included (a schedule is
- * never more than the line). Nothing once the line is closed.
- */
-const LINE_OUTSTANDING = `
-  (CASE WHEN l.status = 'open' THEN greatest(l.quantity - l.despatched_qty, 0) ELSE 0 END)`;
-
 /** A job's lists as JSON columns, for `works_orders w`. */
 const DETAIL_LISTS = `
   ${jsonRows(`SELECT ${OPERATION_COLUMNS} FROM job_operations o WHERE o.wo_no = w.wo_no`, "x.seq")}
@@ -213,6 +217,17 @@ const DETAIL_LISTS = `
     `x.id`,
   )} AS leftovers,
   ${JOB_SAMPLE_NOTES} AS "sampleNotes",
+  ${jsonRows(
+    `SELECT pl.source_grn_line_id AS "grnLineId", gl.grn_no AS "grnNo", ol.po_no AS "poNo",
+            ap.part_no AS "partNo", sum(pl.quantity)::float8 AS sheets,
+            min(pl.not_as_ordered) AS note
+     FROM pallets pl JOIN parts ap ON ap.id = pl.part_id
+     JOIN goods_receipt_lines gl ON gl.id = pl.source_grn_line_id
+     JOIN purchase_order_lines ol ON ol.id = gl.po_line_id
+     WHERE pl.works_order_no = w.wo_no AND pl.quantity > 0 AND pl.not_as_ordered IS NOT NULL
+     GROUP BY pl.source_grn_line_id, gl.grn_no, ol.po_no, ap.part_no`,
+    `x."grnLineId"`,
+  )} AS "setAsideBoard",
   ${NEEDS_BOARD} AS "needsBoard",
   ${JOB_BOARD_PART} AS "boardPartId",
   coalesce(v.pallet_qty, 0) AS "palletQty", v.pallet_type_code AS "palletTypeCode",
@@ -395,6 +410,7 @@ const PlanStepRow = Schema.Struct({
   sequenceOnDay: Schema.NullOr(Schema.Int),
   dateLocked: Schema.Boolean,
   complete: Schema.Boolean,
+  outside: Schema.Boolean,
 });
 const decodePlanSteps = Schema.decodeUnknownEffect(Schema.Array(PlanStepRow));
 const decodeArrearsSteps = Schema.decodeUnknownEffect(
@@ -406,7 +422,7 @@ const PLAN_STEP_COLUMNS = `
    WHERE m.code = o.machine_code) AS "resourceCode",
   o.operation_code AS "operationCode", o.planned_on::text AS "plannedOn",
   o.sequence_on_day AS "sequenceOnDay", o.date_locked AS "dateLocked",
-  o.completed_at IS NOT NULL AS complete`;
+  o.completed_at IS NOT NULL AS complete, o.outside_process_code IS NOT NULL AS outside`;
 
 /**
  * Locks steps `o`, read in id order, each after its job `j`, so two planners, or a planner and
@@ -489,6 +505,18 @@ const PlanRow = Schema.Struct({
   dateLocked: Schema.Boolean,
 });
 const decodePlanRows = Schema.decodeUnknownEffect(Schema.Array(PlanRow));
+const decodeReplanRows = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      ...PlanRow.fields,
+      seq: Schema.Int,
+      sequenceOnDay: Schema.NullOr(Schema.Int),
+    }),
+  ),
+);
+/** A step's place in its day's run order from 0, as moves give it; the plan counts from 1. */
+const placeOf = (step: { readonly sequenceOnDay: number | null }) =>
+  step.sequenceOnDay === null ? null : Math.max(0, step.sequenceOnDay - 1);
 
 const ScheduleOpRow = Schema.Struct({
   machineCode: Schema.String,
@@ -555,7 +583,7 @@ const BOOKED_TO_STOCK = `coalesce((SELECT sum(r.quantity) FROM job_receipts r
  * It starts from the open order lines and the jobs without a line, so what was made and booked
  * is never added up for the jobs of finished orders, however many years of them there are.
  */
-const TO_BOOK_TO_STOCK = `
+export const TO_BOOK_TO_STOCK = `
   SELECT w.wo_no FROM (
     SELECT lj.* FROM sales_order_lines l JOIN works_orders lj ON lj.sales_order_line_id = l.id
     WHERE l.status = 'open'
@@ -661,6 +689,14 @@ export class WorksOrderRepo extends Context.Service<
     readonly whatIf: (
       input: PlanWhatIfInput,
     ) => Effect.Effect<PlanWhatIf, NotFound | InvalidState | ValidationFailed>;
+    /** The steps whose day moves would change; none of them saved. */
+    readonly previewMoves: (
+      input: PreviewPlanMovesInput,
+    ) => Effect.Effect<ReadonlyArray<PlanShift>, NotFound | InvalidState | ValidationFailed>;
+    /** The steps whose day `replan` would change; nothing saved. */
+    readonly previewReplan: (
+      input: ReplanWorksOrderInput,
+    ) => Effect.Effect<ReadonlyArray<PlanShift>, NotFound | InvalidState>;
     /** Saves moves, all or none; how many. */
     readonly applyMoves: (
       input: ApplyPlanMovesInput,
@@ -670,7 +706,7 @@ export class WorksOrderRepo extends Context.Service<
     readonly rescheduleArrears: (
       input: RescheduleArrearsInput,
     ) => Effect.Effect<ReadonlyArray<ScheduledOperation>, ValidationFailed>;
-    /** Re-plans the job's dates from a start day (`replanWorksOrder`). */
+    /** Re-plans the job's dates (`replanWorksOrder`). */
     readonly replan: (
       input: ReplanWorksOrderInput,
     ) => Effect.Effect<ReadonlyArray<JobOperation>, NotFound | InvalidState>;
@@ -763,6 +799,9 @@ export class WorksOrderRepo extends Context.Service<
         }
         if (input.dueFrom !== undefined) where.push(sql`w.due_on >= ${input.dueFrom}::date`);
         if (input.dueTo !== undefined) where.push(sql`w.due_on <= ${input.dueTo}::date`);
+        if (input.lateOn !== undefined) {
+          where.push(sql`${sql.literal(JOB_NEEDED_BY)} < ${input.lateOn}::date`);
+        }
         if (input.specNo !== undefined) where.push(sql`s.item_no = ${input.specNo}`);
         if (input.jobSheetPrinted === true) where.push(sql`w.job_sheet_printed_at IS NOT NULL`);
         if (input.jobSheetPrinted === false) where.push(sql`w.job_sheet_printed_at IS NULL`);
@@ -799,7 +838,7 @@ export class WorksOrderRepo extends Context.Service<
                    count(*) FILTER (WHERE w.status = 'in_progress')::int AS "inProgress",
                    count(*) FILTER (WHERE w.due_on >= ${asOf}::date
                                       AND w.due_on <= ${asOf}::date + 7)::int AS "dueThisWeek",
-                   count(*) FILTER (WHERE w.due_on < ${asOf}::date)::int AS late,
+                   count(*) FILTER (WHERE ${sql.literal(JOB_NEEDED_BY)} < ${asOf}::date)::int AS late,
                    count(*) FILTER (WHERE w.job_sheet_printed_at IS NULL)::int AS "sheetsToPrint"
             FROM works_orders w
             WHERE w.status IN ('open', 'in_progress')
@@ -905,6 +944,39 @@ export class WorksOrderRepo extends Context.Service<
         return row;
       });
 
+      /**
+       * The machine a supplier's step stands on until somebody brings it in-house: ours that does
+       * the work, by its code, operation, name or capability; else the one of the step before it.
+       */
+      const machineForProcess = Effect.fn("WorksOrderRepo.machineForProcess")(function* (
+        woNo: number,
+        seq: number,
+        process: string,
+      ) {
+        const [found] = yield* sql<{ code: string; does: boolean }>`
+          WITH work AS (
+            SELECT code, lower(code || ' ' || coalesce(description, '')) AS words
+            FROM reference_codes WHERE kind = 'outside_process' AND code = ${process}
+          )
+          SELECT code, does FROM (
+            SELECT m.code,
+                   coalesce(m.code = w.code OR m.operation_code = w.code
+                     OR (w.words LIKE '%lamin%' AND m.description ILIKE '%lamin%')
+                     OR (w.words ~ 'die ?cut' AND 'die_cutter' = ANY (m.capabilities))
+                     OR (w.words LIKE '%glu%' AND 'gluer' = ANY (m.capabilities))
+                     OR (w.words LIKE '%print%' AND 'printer' = ANY (m.capabilities))
+                     OR (w.words LIKE '%assembl%' AND 'assembler' = ANY (m.capabilities)),
+                     false) AS does,
+                   (SELECT max(o.seq) FROM job_operations o
+                    WHERE o.wo_no = ${woNo} AND o.machine_code = m.code AND o.seq < ${seq}) AS before
+            FROM machines m LEFT JOIN work w ON true
+            WHERE m.active
+          ) x
+          ORDER BY does DESC, before DESC NULLS LAST, code LIMIT 1
+        `;
+        return found ?? null;
+      });
+
       const createStock = Effect.fn("WorksOrderRepo.createStock")(function* (
         input: CreateStockWorksOrderInput,
       ) {
@@ -964,6 +1036,8 @@ export class WorksOrderRepo extends Context.Service<
               ...(quantity === job.quantity ? [] : [quantityMove(job.quantity, quantity)]),
               ...(dueOn === job.dueOn ? [] : [dueMove(job.dueOn, dueOn)]),
             ];
+            const late = dueOn === job.dueOn ? null : yield* plannedAfterDue(sql, job.woNo, dueOn);
+            if (late !== null) said.push(late);
             if (said.length > 0) {
               yield* noteJobChange(sql, job.woNo, `${said.join(". ")}.${voided ? REPRINT : ""}`);
             }
@@ -1056,14 +1130,27 @@ export class WorksOrderRepo extends Context.Service<
         const id = yield* Effect.gen(function* () {
           const job = yield* lockJob(input.woNo);
           yield* requireOpen(job);
-          const machine = yield* machineDefaults(input.machineCode);
+          const stand =
+            input.machineCode === undefined && input.outsideProcessCode
+              ? yield* machineForProcess(job.woNo, input.seq, input.outsideProcessCode)
+              : null;
+          const machineCode = input.machineCode ?? stand?.code;
+          if (machineCode === undefined) {
+            return yield* new ValidationFailed({ message: "choose the machine the step runs on" });
+          }
+          const machine = yield* machineDefaults(machineCode);
           yield* references.check("operationCode", "operation_code", input.operationCode);
+          // A machine only standing in for a supplier's work does not say what the work is.
           const operationCode =
-            input.operationCode === undefined ? machine.operationCode : input.operationCode;
+            input.operationCode !== undefined
+              ? input.operationCode
+              : stand?.does === false
+                ? null
+                : machine.operationCode;
           // A supplier's operation (WIPm003 outside process) is always outwork.
           const outside = yield* outsideProcessOf(sql, {
             operationCode,
-            machineCode: input.machineCode,
+            machineCode,
             outsideProcessCode: input.outsideProcessCode,
           });
           yield* references.check("outsideProcessCode", "outside_process", outside);
@@ -1089,12 +1176,12 @@ export class WorksOrderRepo extends Context.Service<
           const plannedOn =
             input.plannedOn === undefined
               ? null
-              : yield* calendar.planDay(input.machineCode, input.plannedOn);
+              : yield* calendar.planDay(machineCode, input.plannedOn);
           const rows = yield* sql<{ id: number }>`
             INSERT INTO job_operations ${sql.insert({
               wo_no: job.woNo,
               seq: input.seq,
-              machine_code: input.machineCode,
+              machine_code: machineCode,
               operation_code: operationCode,
               setup_minutes: input.setupMinutes ?? machine.setupMinutes,
               run_speed: input.runSpeed ?? machine.runSpeed,
@@ -1438,47 +1525,65 @@ export class WorksOrderRepo extends Context.Service<
       });
 
       /**
-       * Re-plans the job's in-house steps still to do from `startOn`: the first on `startOn`
-       * (or its machine's next working day), each later one on its machine's next normal
-       * working day after the step before. A locked date stays and the next steps follow it.
+       * The days a re-plan puts the job's in-house steps still to do on, in order, with the day
+       * each is on now. From `startOn`: the first on it (or its machine's next working day), each
+       * later one on its machine's next normal working day after the step before. With no
+       * `startOn`: worked back from the due date, as a new job is planned. A locked date stays
+       * and the next steps follow it. Locks the job and its steps: joins the caller's transaction.
        */
-      const replan = Effect.fn("WorksOrderRepo.replan")(function* (input: ReplanWorksOrderInput) {
-        yield* Effect.gen(function* () {
-          const job = yield* lockJob(input.woNo);
-          yield* requireOpen(job);
-          const steps = yield* sql`
-            SELECT o.id, o.machine_code AS "machineCode", o.planned_on::text AS "plannedOn",
-                   o.date_locked AS "dateLocked"
-            FROM job_operations o
-            WHERE o.wo_no = ${job.woNo} AND o.completed_at IS NULL
-              AND o.outside_process_code IS NULL
-            ORDER BY o.seq
-            FOR UPDATE
-          `.pipe(Effect.flatMap(decodePlanRows));
-          if (steps.length === 0) {
-            return yield* new InvalidState({
-              entity: "WorksOrder",
-              key: String(job.woNo),
-              message: "the job has no steps left to plan",
-            });
-          }
-          let previous: IsoDate | null = null;
-          for (const step of steps) {
-            if (step.dateLocked && step.plannedOn !== null) {
-              previous = step.plannedOn as IsoDate;
-              continue;
-            }
-            const day: IsoDate =
-              previous === null
+      const replanDays = Effect.fn("WorksOrderRepo.replanDays")(function* (
+        input: ReplanWorksOrderInput,
+      ) {
+        const job = yield* lockJob(input.woNo);
+        yield* requireOpen(job);
+        const steps = yield* sql`
+          SELECT o.id, o.seq, o.machine_code AS "machineCode", o.planned_on::text AS "plannedOn",
+                 o.sequence_on_day AS "sequenceOnDay", o.date_locked AS "dateLocked"
+          FROM job_operations o
+          WHERE o.wo_no = ${job.woNo} AND o.completed_at IS NULL
+            AND o.outside_process_code IS NULL
+          ORDER BY o.seq
+          FOR UPDATE
+        `.pipe(Effect.flatMap(decodeReplanRows));
+        if (steps.length === 0) {
+          return yield* new InvalidState({
+            entity: "WorksOrder",
+            key: String(job.woNo),
+            message: "the job has no steps left to plan",
+          });
+        }
+        if (input.startOn === undefined) {
+          const days = new Map(
+            (yield* suggestions.afresh(job.woNo)).map((s) => [s.operationId, s.suggestedOn]),
+          );
+          return steps.map((step) => ({
+            step,
+            day: days.get(step.id) ?? (step.plannedOn as IsoDate | null),
+          }));
+        }
+        const planned: Array<{ step: (typeof steps)[number]; day: IsoDate | null }> = [];
+        let previous: IsoDate | null = null;
+        for (const step of steps) {
+          const day: IsoDate =
+            step.dateLocked && step.plannedOn !== null
+              ? (step.plannedOn as IsoDate)
+              : previous === null
                 ? yield* calendar.planDay(step.machineCode, input.startOn)
                 : yield* calendar.nextWorkingDay(step.machineCode, previous, { after: true });
-            if (day !== step.plannedOn) {
-              yield* sql`
-                UPDATE job_operations SET planned_on = ${day}, sequence_on_day = NULL
-                WHERE id = ${step.id}
-              `;
-            }
-            previous = day;
+          planned.push({ step, day });
+          previous = day;
+        }
+        return planned;
+      });
+
+      const replan = Effect.fn("WorksOrderRepo.replan")(function* (input: ReplanWorksOrderInput) {
+        yield* Effect.gen(function* () {
+          for (const { step, day } of yield* replanDays(input)) {
+            if (day === step.plannedOn) continue;
+            yield* sql`
+              UPDATE job_operations SET planned_on = ${day}, sequence_on_day = NULL
+              WHERE id = ${step.id}
+            `;
           }
         }).pipe(
           sql.withTransaction,
@@ -1486,6 +1591,43 @@ export class WorksOrderRepo extends Context.Service<
           Effect.catchTag("SchemaError", Effect.die),
         );
         return yield* operationsOf(input.woNo);
+      });
+
+      const dueOnOf = Effect.fnUntraced(function* (woNos: ReadonlyArray<number>) {
+        const rows = yield* sql<{ woNo: number; dueOn: IsoDate }>`
+          SELECT wo_no AS "woNo", due_on::text AS "dueOn" FROM works_orders
+          WHERE wo_no = ANY (${woNos}::int[])
+        `;
+        return new Map(rows.map((r) => [r.woNo, r.dueOn]));
+      });
+
+      const previewReplan = Effect.fn("WorksOrderRepo.previewReplan")(function* (
+        input: ReplanWorksOrderInput,
+      ) {
+        return yield* Effect.gen(function* () {
+          const planned = yield* replanDays(input);
+          const due = yield* dueOnOf([input.woNo]);
+          return planned
+            .filter(({ step, day }) => day !== step.plannedOn)
+            .map(
+              ({ step, day }) =>
+                new PlanShift({
+                  operationId: step.id,
+                  woNo: input.woNo,
+                  seq: step.seq,
+                  machineCode: step.machineCode,
+                  from: step.plannedOn as IsoDate | null,
+                  fromPosition: placeOf(step),
+                  to: day,
+                  jobDueOn: due.get(input.woNo)!,
+                  asked: true,
+                }),
+            );
+        }).pipe(
+          sql.withTransaction,
+          Effect.catchTag("SqlError", Effect.die),
+          Effect.catchTag("SchemaError", Effect.die),
+        );
       });
 
       /**
@@ -1685,6 +1827,7 @@ export class WorksOrderRepo extends Context.Service<
             day: plannableDay(view, machine?.machineCode ?? op.machineCode, m.plannedOn),
             ...(m.position !== undefined ? { position: m.position } : {}),
             ...(machine !== undefined ? { machine } : {}),
+            ...(m.bringLater ? { bringLater: true } : {}),
           });
         }
         return board;
@@ -1872,6 +2015,36 @@ export class WorksOrderRepo extends Context.Service<
           Effect.catchTag("SqlError", Effect.die),
           Effect.catchTag("SchemaError", Effect.die),
           Effect.catchTag("WhatIfDone", (done) => Effect.succeed(done.result)),
+        );
+      });
+
+      const previewMoves = Effect.fn("WorksOrderRepo.previewMoves")(function* (
+        input: PreviewPlanMovesInput,
+      ) {
+        return yield* Effect.gen(function* () {
+          const asked = new Set(input.moves.map((m) => m.operationId));
+          const shifted = (yield* makeMoves(input.moves)).shifted();
+          const due = yield* dueOnOf([...new Set(shifted.map(({ step }) => step.woNo))]);
+          return shifted
+            .map(
+              ({ step, was }) =>
+                new PlanShift({
+                  operationId: step.id,
+                  woNo: step.woNo,
+                  seq: step.seq,
+                  machineCode: step.machineCode,
+                  from: was.plannedOn as IsoDate | null,
+                  fromPosition: placeOf(was),
+                  to: step.plannedOn as IsoDate | null,
+                  jobDueOn: due.get(step.woNo)!,
+                  asked: asked.has(step.id),
+                }),
+            )
+            .sort((a, b) => a.woNo - b.woNo || a.seq - b.seq);
+        }).pipe(
+          sql.withTransaction,
+          Effect.catchTag("SqlError", Effect.die),
+          Effect.catchTag("SchemaError", Effect.die),
         );
       });
 
@@ -2328,6 +2501,8 @@ export class WorksOrderRepo extends Context.Service<
         cancel,
         replan,
         whatIf,
+        previewMoves,
+        previewReplan,
         applyMoves,
         arrears,
         rescheduleArrears,

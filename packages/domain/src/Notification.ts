@@ -18,7 +18,8 @@ import { areOutsideRoles, type Permission, Role } from "./Permissions.ts";
  * won, an order cancelled); somebody else gave them a CRM follow-up (`assigned`); or one of
  * their follow-ups is due (`due`, the morning reminder RL One sends itself); or a shop floor
  * tablet reported a problem of a kind they are set to hear about (`problem`, docs/floor-problems.md);
- * or a quote waits for their approval, or theirs was answered (`approval`); or somebody raised a
+ * or a quote waits for their approval, or theirs was answered, or a colleague asks for a step only
+ * their role may do (`approval`); or somebody raised a
  * job, for Production staff (`newJob`); or a customer sent a quote or order request from their
  * status page, or there is news of a quote request or a supplier's reply (`request`); or an admin
  * sent them an alert (`alert`).

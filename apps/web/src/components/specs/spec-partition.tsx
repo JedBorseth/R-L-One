@@ -1,11 +1,15 @@
 import {
   inchesText,
+  NO_PIECES_TEXT,
   partitionCutText,
   partitionSheetsFor,
+  partitionWorking,
   type SpecDetail,
   type SpecPartition,
 } from "@rl-one/domain";
+import { useState } from "react";
 import { Panel } from "@/components/app/page";
+import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -15,22 +19,52 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatInteger } from "@/lib/format";
+import { PartitionEntryDialog } from "./partition-entry-dialog";
 
 const size = (w: number, l: number) => `${inchesText(w)} × ${inchesText(l)}″`;
 
 /**
  * A partition's pieces and the sheets they are cut from (Trello card 121): the partition is one
  * item with one price, and its long and short pieces are tracked underneath. Shown on the item
- * page; the job sheet lists the same with the job's sheets. The pieces come from the quote;
- * requote the item to change how it is cut.
+ * page; the job sheet lists the same with the job's sheets. The pieces come from the quote, or are
+ * typed here for an item brought over without them. One cut from a single slotted sheet can be
+ * put right here; requote the item to change how it is cut otherwise.
  */
-export function SpecPartitionPieces({ spec }: { readonly spec: SpecDetail }) {
+export function SpecPartitionPieces({
+  spec,
+  canEdit,
+}: {
+  readonly spec: SpecDetail;
+  readonly canEdit: boolean;
+}) {
+  const [open, setOpen] = useState(false);
   const p = spec.partitionPieces;
-  if (!p) return null;
+  const missing = spec.gaps.includes("pieces");
+  if (!p && !missing) return null;
+  const editable =
+    canEdit && (p === null || (p.together && p.method === "slotted" && p.sheets.length === 1));
   const quantity = spec.qtyBreaks[0]?.quantity ?? 0;
   return (
-    <Panel title="Partition pieces" description={`${p.cells} · ${partitionCutText(p)}`}>
-      <PartitionPiecesTable partition={p} quantity={quantity} />
+    <Panel
+      title="Partition pieces"
+      {...(p ? { description: `${p.cells} · ${partitionCutText(p)}` } : {})}
+      action={
+        editable && (
+          <Button variant={p ? "outline" : "default"} size="sm" onClick={() => setOpen(true)}>
+            {p ? "Edit pieces" : "Put the pieces on file"}
+          </Button>
+        )
+      }
+    >
+      {p ? (
+        <PartitionPiecesTable partition={p} quantity={quantity} />
+      ) : (
+        <p className="text-warning-ink text-sm">
+          {NO_PIECES_TEXT}. Until it has them, its job sheet can't show what to cut and the sheets a
+          job needs can't be worked out.
+        </p>
+      )}
+      <PartitionEntryDialog spec={spec} open={open} onOpenChange={setOpen} />
     </Panel>
   );
 }
@@ -66,6 +100,7 @@ export function PartitionPiecesTable({
           ))}
         </TableBody>
       </Table>
+      {quantity > 0 && <PartitionWorking partition={p} quantity={quantity} />}
       {sheets.length > 0 && (
         <Table>
           <TableHeader>
@@ -112,5 +147,22 @@ export function PartitionPiecesTable({
         </Table>
       )}
     </div>
+  );
+}
+
+/** How the sheets are counted, for whoever cuts them to check: one line a sheet. */
+export function PartitionWorking({
+  partition,
+  quantity,
+}: {
+  readonly partition: SpecPartition;
+  readonly quantity: number;
+}) {
+  return (
+    <ul className="grid gap-0.5 text-sm tabular" data-testid="partition-working">
+      {partitionWorking(partition, quantity).map((line) => (
+        <li key={line}>{line}</li>
+      ))}
+    </ul>
   );
 }

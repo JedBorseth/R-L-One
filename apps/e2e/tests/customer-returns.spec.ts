@@ -181,7 +181,7 @@ test("scraps returned goods, and cancels the return recorded by mistake", async 
   await page.goto(`/despatches/${despatchNo}`);
   await expect(page.getByText("Return cancelled")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "Record return" }).click();
-  await expect(dialog.getByRole("spinbutton").first()).toHaveAttribute("max", "600");
+  await expect(dialog.getByRole("spinbutton").first()).toHaveAttribute("aria-valuemax", "600");
 });
 
 test("raises a job to make scrapped goods again, with the return or after", async ({
@@ -213,7 +213,9 @@ test("raises a job to make scrapped goods again, with the return or after", asyn
   await dialog.getByLabel("Job due").fill(dueOn);
   await record.click();
   await expect(page).toHaveURL(/\/returns\/\d+$/);
-  await expect(page.getByText(/^Job \d+ makes the scrapped goods again\.$/)).toBeVisible();
+  await expect(
+    page.getByText(/^Job \d+ makes 25 again, as many as the order still needs\.$/),
+  ).toBeVisible();
   await expect(again).toHaveCount(0);
   const { lines } = await rpc<{ lines: ReadonlyArray<{ replacementWoNo: number }> }>(
     request,
@@ -236,6 +238,61 @@ test("raises a job to make scrapped goods again, with the return or after", asyn
   await make.getByRole("button", { name: "Raise job" }).click();
   await expect(make).toBeHidden();
   await expect(page.getByText("No job yet")).toHaveCount(0);
+});
+
+test("a load that came back whole is credited with its charges", async ({ page, request }) => {
+  const job = await newJob(request);
+  const tax = await newTaxCode(request, 0);
+  await rpc(request, "updateCustomer", { code: job.code, taxCode: tax.code });
+  await rpc(request, "bookToStock", { woNo: job.woNo, quantity: 200 });
+  const [line] = await despatchable(request, job.code);
+  const bol = await rpc<{
+    despatchNo: number;
+    invoiceNo: number;
+    lines: ReadonlyArray<{ id: number }>;
+  }>(request, "createDespatch", {
+    customerCode: job.code,
+    deliveryMethod: "carrier",
+    lines: [{ salesOrderLineId: line!.salesOrderLineId, quantity: 200 }],
+  });
+  const { despatchNo, invoiceNo } = bol;
+  // 200 at 1.50, and two pallets at 10.00.
+  await rpc(request, "updatePendingInvoice", {
+    invoiceNo,
+    addLines: [{ description: "ZZ pallets", quantity: 2, price: 10 }],
+  });
+  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
+
+  // Refused at the door: nobody received it, so nobody has to be named.
+  await page.goto(`/despatches/${despatchNo}`);
+  await page.getByRole("button", { name: "Record delivery" }).click({ timeout: 30_000 });
+  const form = page.getByRole("dialog", { name: `Record the delivery of BOL ${despatchNo}` });
+  await form.getByRole("radio", { name: "Refused" }).click();
+  await expect(form.getByLabel("Refused by (optional)")).toBeVisible();
+  await form.getByLabel("What was wrong").fill("ZZ wrong size");
+  await form.getByRole("button", { name: "Save delivery" }).click();
+  await expect(form).toBeHidden();
+  const record = page.getByRole("region", { name: "Delivery", exact: true });
+  await expect(record).toContainText("recorded by");
+  await expect(record).not.toContainText("Signed");
+
+  const { returnNo } = await rpc<{ returnNo: number }>(request, "recordCustomerReturn", {
+    despatchNo,
+    reason: "wrong_item",
+    lines: [{ despatchLineId: bol.lines[0]!.id, quantity: 200, disposition: "restock" }],
+  });
+  await page.goto(`/returns/${returnNo}`);
+  await page.getByRole("button", { name: "Credit the return" }).click({ timeout: 30_000 });
+  const credit = page.getByRole("dialog", { name: `Credit return ${returnNo}` });
+  await expect(credit.getByLabel(/^ZZ pallets/)).toHaveValue("2");
+  await credit.getByRole("button", { name: "Raise credit note" }).click();
+  await expect(credit).toBeHidden();
+  const { creditNoteNo } = await rpc<{ creditNoteNo: number }>(request, "getCustomerReturn", {
+    returnNo,
+  });
+  expect(await rpc(request, "getInvoice", { invoiceNo: creditNoteNo })).toMatchObject({
+    goodsTotal: 320,
+  });
 });
 
 test("a credit for goods asks whether they came back, and records them scrapped", async ({

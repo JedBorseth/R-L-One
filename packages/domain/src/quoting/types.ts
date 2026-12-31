@@ -273,6 +273,11 @@ export interface SpecDraft {
   /** Which colours, when the quote says: the item's print colours. */
   readonly inks?: ReadonlyArray<PrintInk>;
   readonly board: BoardSpec | null;
+  /**
+   * The board the customer sends in (`board` is then null: there is none to buy). The job still
+   * runs in its flute.
+   */
+  readonly suppliedBoard?: BoardSpec;
   readonly boardLabel: string | null;
   readonly route: ReadonlyArray<SpecRouteDraft>;
   readonly sheets: ReadonlyArray<OrderSheet>;
@@ -283,6 +288,11 @@ export interface SpecDraft {
   readonly rolls?: ReadonlyArray<RollOrder>;
   /** Job ticket lines: blank to order and scores, slotter panels, layout, assembly notes. */
   readonly jobNotes: ReadonlyArray<string>;
+  /**
+   * What the floor does that neither the route nor the packing shows ("Count and band"): printed
+   * on the job sheet, where `jobNotes` are for the office.
+   */
+  readonly floorNotes?: ReadonlyArray<string>;
   /**
    * Scores for the spec, inches, each part in order: corrugator scores across the blank
    * width and slotter panels along its length. Only for blanks laid out from allowances.
@@ -436,6 +446,8 @@ export interface SpecPieceDraft {
   readonly boardLabel: string | null;
   readonly route: ReadonlyArray<SpecRouteDraft>;
   readonly jobNotes: ReadonlyArray<string>;
+  /** Notes for its job sheet, as `SpecDraft.floorNotes`. */
+  readonly floorNotes?: ReadonlyArray<string>;
 }
 
 /** Everything an engine reads besides its inputs. Built by `makeQuotingContext`. */
@@ -521,6 +533,11 @@ export interface PriceExtra {
   readonly label: string;
   /** In `currency`, per piece or per order. */
   readonly cost: number;
+  /**
+   * A supplier's price at each quantity, smallest first, in place of `cost` (the first of them): a
+   * break takes the price of the largest quantity it reaches. Left out for one cost at every break.
+   */
+  readonly costs?: ReadonlyArray<{ readonly quantity: number; readonly cost: number }>;
   readonly per: "piece" | "order";
   /** True: priced at a gross profit, `gpPct` or the break's; false: passed on at cost. */
   readonly markup: boolean;
@@ -532,6 +549,8 @@ export interface PriceExtra {
   readonly gpPct?: number;
   /** Shipping it in, per order, in `currency`. */
   readonly shipping?: number;
+  /** The customer's copy names it; left out, only staff see it. */
+  readonly printed?: true;
 }
 
 /** What a job with no print prices of its own is printed in (`job-print.ts`). */

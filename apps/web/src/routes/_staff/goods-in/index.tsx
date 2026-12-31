@@ -1,15 +1,20 @@
 import type { GoodsReceiptSummary, IsoDate } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PackageOpenIcon } from "lucide-react";
+import { SupplierFilter } from "@/components/account-filter";
+import { Anchor } from "@/components/app/anchor";
+import { NeedsRole } from "@/components/app/needs-role";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
-import { GoodsReceiptLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { GoodsReceiptLink, PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
+import { SupplierCell } from "@/components/purchasing/cells";
 import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { date, qty } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
 import { searchParams, string } from "@/lib/search-params";
@@ -52,8 +57,12 @@ const columns: ReadonlyArray<Column<GoodsReceiptSummary>> = [
   { header: "PO", cell: (r) => <PurchaseOrderLink poNo={r.poNo} />, sort: (r) => r.poNo },
   {
     header: "Supplier",
-    cell: (r) => <SupplierLink code={r.supplierCode} />,
-    sort: (r) => r.supplierCode,
+    cell: (r) => <SupplierCell code={r.supplierCode} name={r.supplierName} />,
+    sort: (r) => r.supplierName,
+    csv: [
+      { header: "Supplier code", value: (r) => r.supplierCode },
+      { header: "Supplier", value: (r) => r.supplierName },
+    ],
   },
   { header: "Received on", cell: (r) => date(r.receivedOn), sort: (r) => r.receivedOn },
   {
@@ -78,6 +87,7 @@ const columns: ReadonlyArray<Column<GoodsReceiptSummary>> = [
 
 function GoodsInPage() {
   const search = Route.useSearch();
+  const canReceive = useAccess().can("goods.receive");
   const navigate = Route.useNavigate();
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
@@ -99,38 +109,42 @@ function GoodsInPage() {
       title="Goods received"
       description="Goods received against purchase orders."
       actions={
-        <Button variant="outline" asChild>
-          <Link to="/goods-in/by-supplier">
-            <PackageOpenIcon />
-            Receive by supplier
-          </Link>
-        </Button>
+        canReceive ? (
+          <Button variant="outline" asChild>
+            <Link to="/goods-in/by-supplier">
+              <PackageOpenIcon />
+              Receive by supplier
+            </Link>
+          </Button>
+        ) : (
+          <NeedsRole what="Receiving goods" permission="goods.receive" />
+        )
       }
     >
-      <Section
-        title="Supplier follow-ups"
-        description="Damaged or over-received goods to ask credit for, and lines closed short to ask the supplier to send the rest."
-      >
-        <div>
-          <QueryView atom={purchaseFollowUpsAtom({ openOnly: true })}>
-            {(followUps) => (
-              <FollowUpList
-                followUps={followUps}
-                showOrder
-                empty="Nothing open: every follow-up has been cleared."
-              />
-            )}
-          </QueryView>
-        </div>
-      </Section>
+      <Anchor id="follow-ups">
+        <Section
+          title="Supplier follow-ups"
+          description="Damaged or over-received goods to ask credit for, and lines closed short to ask the supplier to send the rest."
+        >
+          <div>
+            <QueryView atom={purchaseFollowUpsAtom({ openOnly: true })}>
+              {(followUps) => (
+                <FollowUpList
+                  followUps={followUps}
+                  showOrder
+                  empty="Nothing open: every follow-up has been cleared."
+                />
+              )}
+            </QueryView>
+          </div>
+        </Section>
+      </Anchor>
       <Section title="Receipts">
         <div className="space-y-4">
           <FilterBar>
-            <SearchFilter
-              label="Supplier code"
-              className="grid w-36 gap-1.5"
-              value={search.supplier ?? ""}
-              onChange={(v) => setSearch({ supplier: v.trim().toUpperCase() || undefined })}
+            <SupplierFilter
+              value={search.supplier}
+              onChange={(supplier) => setSearch({ supplier })}
             />
             <SearchFilter
               label="PO no."

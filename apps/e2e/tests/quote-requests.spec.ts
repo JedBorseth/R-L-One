@@ -22,8 +22,8 @@ test("records a quote request and starts the quote from it", async ({ page }) =>
   await add.getByLabel("What is wanted").fill("ZZ gift mailer");
   await add.getByLabel("Company").fill(company);
   await add.getByLabel("Details").fill("ZZ 250 to start, printed inside");
-  await add.getByLabel("Length (in)").fill("12.5");
-  await add.getByLabel("Width (in)").fill("10");
+  await add.getByLabel("Length (in)").fill("12 1/2");
+  await add.getByLabel("Width (in)").fill('10"');
   await add.getByLabel("Depth (in)").fill("8");
   await add.getByLabel("First quantity").fill("250");
   await add.getByLabel("Budget").fill("ZZ under a dollar");
@@ -37,6 +37,7 @@ test("records a quote request and starts the quote from it", async ({ page }) =>
   await page.goto(`/quote-requests?late=true&search=${encodeURIComponent(company)}`);
   await expect(row).toContainText("(late)", { timeout: 30_000 });
   await row.getByRole("link", { name: requestNo, exact: true }).click();
+  await expect(page.getByText("01/06/20 (late)")).toBeVisible({ timeout: 30_000 });
 
   await page.getByRole("link", { name: "Start quote" }).click();
   await expect(page.getByLabel("Title: what is it?")).toHaveValue("ZZ gift mailer", {
@@ -65,6 +66,23 @@ test("records a quote request and starts the quote from it", async ({ page }) =>
   await close.getByRole("button", { name: "Close request" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Closed");
   await expect(page.getByRole("button", { name: "Open again" })).toBeVisible();
+});
+
+test("asks a supplier from a quote, filled in and with a search for the supplier", async ({
+  page,
+  request,
+}) => {
+  const mill = testCode(10);
+  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
+  const quote = await newQuote(request, { quoteType: "slotted" });
+  await page.goto(`/purchasing/supplier-requests?quote=${quote.quoteNo}&ask=true`);
+  const ask = page.getByRole("dialog", { name: "New quote request" });
+  await expect(ask).toBeVisible({ timeout: 30_000 });
+  await ask.getByRole("combobox", { name: "Supplier" }).click();
+  await page.getByPlaceholder("Search supplier name or code…").fill(mill.toLowerCase());
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.getByRole("option", { name: `ZZ Mill ${mill} (${mill})` }).click();
+  await expect(ask.getByRole("combobox", { name: "Supplier" })).toContainText(mill);
 });
 
 test("puts a supplier's reply on the quote it was asked for", async ({ page, request }) => {
@@ -171,4 +189,49 @@ test("puts a roll price per ton on a sheeter quote, by the stock's weight", asyn
     quoteNo: quote.quoteNo,
   });
   expect(inputs).toMatchObject({ costPerTon: 900, weightPerMSF: 110 });
+});
+
+test("puts each of a supplier's prices on its own quantity", async ({ page, request }) => {
+  const shop = testCode(10);
+  await rpc(request, "createSupplier", { code: shop, name: `ZZ Shop ${shop}` });
+  const quote = await newQuote(request, { quoteType: "partition" });
+  const { requestNo } = await rpc<{ requestNo: number }>(request, "createSupplierRequest", {
+    supplierCode: shop,
+    description: "ZZ plastic handle",
+    quoteNo: quote.quoteNo,
+    breaks: [
+      { quantity: 1000, unitCode: "EAC" },
+      { quantity: 5000, unitCode: "EAC" },
+    ],
+  });
+  await rpc(request, "recordSupplierRequestReply", {
+    requestNo,
+    prices: [
+      { seq: 1, price: 0.75 },
+      { seq: 2, price: 0.6 },
+    ],
+  });
+
+  await page.goto(`/purchasing/supplier-requests/${requestNo}`);
+  await page.getByRole("button", { name: "Use these prices" }).click({ timeout: 30_000 });
+  const use = page.getByRole("dialog", { name: "Use these prices" });
+  await expect(use).toContainText(/\$0\.750* at 1,000, \$0\.60* at 5,000, CAD a piece/);
+  await use.getByRole("button", { name: "Use on the quote" }).click();
+  await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
+  const cost = (quantity: string) =>
+    page.getByRole("textbox", { name: `ZZ plastic handle cost at ${quantity}`, exact: true });
+  await expect(cost("1,000")).toBeVisible({ timeout: 30_000 });
+  await expect(cost("5,000")).toBeVisible();
+  const { inputs } = await rpc<{ inputs: Record<string, unknown> }>(request, "getQuote", {
+    quoteNo: quote.quoteNo,
+  });
+  expect(inputs.priceExtras).toMatchObject([
+    {
+      cost: 0.75,
+      costs: [
+        { quantity: 1000, cost: 0.75 },
+        { quantity: 5000, cost: 0.6 },
+      ],
+    },
+  ]);
 });

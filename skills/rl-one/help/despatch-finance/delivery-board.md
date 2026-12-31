@@ -12,8 +12,7 @@ plan it by dragging it to a lane, the way deliveries were planned on the Deliver
 
 ## Where
 
-Delivery and invoicing → Trucks and drivers → **Trips**, then **Delivery schedule**
-at the top and **Board** at the top right (beside **Table** and **Trips**). Seeing it needs `despatch.view`; moving cards, adding
+Delivery and invoicing → **Delivery schedule**, then **Board** at the top right (beside **Table** and **Trips**). Seeing it needs `despatch.view`; moving cards, adding
 trips, tags, appointments, notes and stops and making BOLs needs `despatch.edit`. Picking a PO
 for pickup also needs `purchasing.view`.
 
@@ -22,8 +21,13 @@ for pickup also needs `purchasing.view`.
 Above the lanes, only when there are any, **Came back undelivered** lists the BOLs that came back
 and are on no other trip, with why. **Put on a trip** opens the [day board](trips-day-board.md),
 where they are under **Waiting for a trip** ([Not delivered](not-delivered.md)).
+**Shipped, not on a trip** lists the BOLs taken off a trip after they shipped: **Add to trip** puts
+one on any planned trip from today on, without changing its ship date or invoice.
 
-Lanes, left to right:
+**Unscheduled** stays at the left of the screen whichever day you scroll to (on a phone, above the
+other lanes). The other lanes slide sideways, and the board opens on today: days gone by are to
+the left. A long lane scrolls on its own, so the trips at the top of each day stay in view while
+you drag. Lanes, left to right:
 
 - **Unscheduled**: deliveries due by the last day shown (overdue ones too, up to three months
   back) that nobody has put anywhere yet.
@@ -51,6 +55,7 @@ and their phone. A PO pickup lists its PO lines (PO number/line, Sundry or Board
 **Done** marks one that's been made.
 
 A **card** shows the customer, the order/line (with `#n` for a call-off instalment), the item,
+the customer's PO,
 quantity and pallets, the due date (red once overdue), where it goes, and flags: Late, Stock
 short, Board to order / on order / late. When its order has other lines still to ship, it says
 which one it is ("Line 1 of 3 on the order"), and it shows the order's **special instructions**.
@@ -61,8 +66,8 @@ from the **Rush** tag below. Along the top: its **tags** (such as **Rush**,
 doesn't usually take our truck. A lock means it is on a trip that has left. A card planned for a
 day not shown says when.
 
-Under each card, two rows of buttons that always fit inside the card: **Tag** and **Appt**, with
-which BOL it is on once it has one ("BOL D7 printed 12/22/26", or "not printed"); then **Print
+Under each card, two rows of buttons that always fit inside the card: **Tag**, **Appt** and
+**Add to trip…** (**Change trip…** once it is on one), with which BOL it is on once it has one ("BOL D7 printed 12/22/26", or "not printed"); then **Print
 BOL** (or **Reprint BOL**) and **Ship** side by side across the bottom, each half the card wide.
 
 Cards sit in each lane in the order staff dragged them into, the same for everyone; cards
@@ -104,7 +109,9 @@ the order too (below).
 trucks (trucks with no trip that day come first; each shows its usual driver, who drives the new
 trip) or **Courier trip**. The new trip shows in the day straight away.
 
-**Put a card on a trip without dragging:** hover the card and open its **⋯** menu. Under
+**Put a card on a trip without dragging:** click **Add to trip…** under the card and pick a trip:
+every trip still to go out on the days shown is listed by day, with the pallet spaces used.
+**Another day, or a new trip…** opens the move dialog. Or hover the card and open its **⋯** menu. Under
 **Trip on** (the day it is planned for, or its due day if it isn't on a day yet), pick **Trip
 1**, **Courier 1** and so on, or **No trip yet**. Or choose **Move to…** to pick the lane, the
 day and the trip in a dialog. Keyboard: tab to a card, press space, move it with the arrow keys
@@ -120,13 +127,17 @@ courier trip** (its deliveries stay on the day, with no trip).
 **Tags** above the board (or **Add or remove tags…** in a card's tag menu): type a name, pick a
 colour and **Add tag**; change a tag's name or colour and **Save**; or **Remove** it, which takes
 it off every card. Rush, Morning and Blind ship are there to start. Tick **Blind ship** on a tag
-to make a BOL made from a card with that tag start blind.
+to make the delivery's BOL start blind, whether it is made with **Ship**, **Print BOL** or on
+Shipping. Choose **Morning** or **Afternoon** beside the colour for a tag that stands for a part of
+the day: that is then the delivery window. The driver sees a card's tags on the stop and the drop
+list; they are never on the BOL.
 
 **Appointment or delivery window:** click **Appt** under the card. Choose **At a time** (e.g.
 10:30) or **Delivery window** (from–to, e.g. 08:00 to 12:00), or **Appointment, time not set
 yet**, add a short note if you like ("dock 4") and **Save appointment**. **No appointment**
 clears it. When the customer has a usual delivery window (on the customer's delivery terms),
-the dialog says so and a new window starts from it.
+the dialog says so and a new window starts from it. The appointment is on the trip's card, the
+drop list, the driver's phone and the BOL.
 
 **Print BOL:**
 
@@ -135,7 +146,9 @@ the dialog says so and a new window starts from it.
    other deliveries to the same customer and address on the same trip (ours or a courier's), or
    on the same day with no trip, ticked.
    Untick any that aren't going. **Blind (no RL Packaging)** is ticked when a delivery has a
-   blind tag or its address is marked **Always ship blind**; it needs a named delivery address.
+   blind tag or its address is marked **Always ship blind**; it needs a named delivery address,
+   and a delivery tagged blind to one with no name can't be printed until the address is named or
+   the tag comes off.
    **Gross weight (lb)** starts as an estimate from the board when its grade has a weight; type
    over it if you know better. Click **Make BOL and print**.
 3. The BOL's print page opens. Click **Print** and print it. You come straight back to the
@@ -258,7 +271,8 @@ tab too, and its columns scroll sideways with the same pinned scroll bars as the
   invoice; once the line has shipped, its card leaves the board.
 - Cancelling the draft takes the card back to **Print BOL**.
 - **Blind ship** is a tag on the board; what makes the paperwork blind is the BOL's own blind
-  tick ([blind BOL](blind-bol.md)), which the tag sets when the BOL is made here. A card shows
+  tick ([blind BOL](blind-bol.md)), which the tag sets however the BOL is made, and on a draft
+  already made (print it again). A card shows
   "blind" after its BOL when the BOL is blind.
 - Shop floor staff see who each delivery and stop is for and when, but not its address, town,
   contact or phone, and have no **Send to Google Maps** button (`contacts.view`).

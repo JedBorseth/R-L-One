@@ -4,7 +4,9 @@ import { isSave, RlOneRpcs, RPC_PERMISSIONS, type RpcName, SAVES_ONCE } from "..
 /** Saves named like ones that add something, but that leave the same thing however often run. */
 const SAFE_TO_REPEAT: ReadonlyArray<string> = [
   "acceptPlanSuggestions",
+  "acceptReceivedBoard",
   "addMissingRouteSteps",
+  "addTripStops",
   "copyAttachments",
   "copyMachineCalendar",
   "copyWeekCrew",
@@ -13,7 +15,10 @@ const SAFE_TO_REPEAT: ReadonlyArray<string> = [
   "moveDeliveryNote",
   "moveDesignRequest",
   "moveOperation",
+  // A pallet already at the location is left as it is.
+  "movePallet",
   "moveSpec",
+  "moveTripStop",
   "recordCustomerTold",
   "recordOnboardingCheck",
   "returnBoardDecision",

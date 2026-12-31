@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import {
   HAS_SECOND_COMPONENT,
+  PARTITION_WITHOUT_PIECES,
   PIECES_PER_BOX,
   SECOND_COMPONENT_SHEETS,
   SECOND_SHEET_CHOP,
@@ -10,6 +11,7 @@ import {
 } from "./pieces.ts";
 import {
   BOARD_KINDS,
+  DECIDED_REST_SHEETS,
   DECIDED_STOCK_AT,
   DECIDED_STOCK_SHEETS,
   JOB_BOARD_PART,
@@ -33,7 +35,8 @@ const isSecondSheet = (alias: string) => `(${HAS_SECOND_COMPONENT}
 /** Stock of part `p` held for the jobs `jobs` selects, and on order for them. */
 export const coveredFor = (jobs: string) => `(
     coalesce((SELECT sum(hp.quantity) FROM pallets hp
-              WHERE hp.part_id = p.id AND hp.quantity > 0 AND hp.works_order_no IN (${jobs})), 0)
+              WHERE hp.part_id = p.id AND hp.quantity > 0 AND hp.not_as_ordered IS NULL
+                AND hp.works_order_no IN (${jobs})), 0)
     + coalesce((SELECT sum(greatest(hl.quantity - hl.received_qty, 0)) FROM purchase_order_lines hl
                 WHERE hl.part_id = p.id AND hl.status IN ('open', 'part_received')
                   AND hl.works_order_no IN (${jobs})), 0))`;
@@ -96,16 +99,19 @@ export const BOARD_NEEDS = `
   ) c
   CROSS JOIN LATERAL (
     SELECT coalesce(${DECIDED_STOCK_SHEETS},
-                    ceil(w.quantity * ${PIECES_PER_BOX}
-                         / (v.number_out_deckle * v.number_out_chop))) AS first,
+                    CASE WHEN ${PARTITION_WITHOUT_PIECES} THEN 0
+                         ELSE ceil(w.quantity * ${PIECES_PER_BOX}
+                                   / (v.number_out_deckle * v.number_out_chop)) END) AS first,
            ${SECOND_COMPONENT_SHEETS} AS second
   ) n
   CROSS JOIN LATERAL (
     SELECT coalesce(sum(mi.quantity) FILTER (WHERE mi.part_id = ${JOB_BOARD_PART}), 0) AS first,
            coalesce(sum(mi.quantity) FILTER (WHERE mi.part_id <> ${JOB_BOARD_PART}
                                                AND ${isSecondSheet("ip")}), 0) AS second,
-           coalesce(sum(mi.quantity) FILTER (WHERE mi.part_id <> ${JOB_BOARD_PART}
-                                               AND NOT ${isSecondSheet("ip")}), 0) AS other
+           -- Its own board, bought for what the decided stock sheets leave, takes none of them.
+           greatest(coalesce(sum(mi.quantity) FILTER (WHERE mi.part_id <> ${JOB_BOARD_PART}
+                                               AND NOT ${isSecondSheet("ip")}), 0)
+                    - ${DECIDED_REST_SHEETS}, 0) AS other
     FROM material_issues mi JOIN parts ip ON ip.id = mi.part_id
     WHERE mi.wo_no = w.wo_no AND ip.kind IN ${BOARD_KINDS}
   ) i

@@ -6,6 +6,7 @@ import {
 import { finishedCoverShows } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { CustomerFilter } from "@/components/account-filter";
 import { FilterBar, SelectFilter } from "@/components/filters";
 import { CustomerLink, PartLink } from "@/components/links";
 import {
@@ -15,7 +16,6 @@ import {
 import { QueryView } from "@/components/query-view";
 import {
   accountCode,
-  CustomerCodeFilter,
   PartRangeFilter,
   partRangeCriteria,
   partRangePayload,
@@ -125,7 +125,7 @@ function FinishedStockCoverPage() {
             allLabel="Outside its levels"
             onChange={(value) => setSearch({ show: value })}
           />
-          <CustomerCodeFilter
+          <CustomerFilter
             value={search.customer}
             onChange={(value) => setSearch({ customer: value })}
           />

@@ -18,13 +18,13 @@ replies need `estimating.edit` (Sales / CSR, Order desk, Quoting, Manager, Admin
 ## What it shows
 
 Filters: **Status** (pending, approved, rejected), **Making** (to make, being made, made, sent) and
-**Customer code**. With a **Making** filter the earliest due come first.
+**Customer** (by name). With a **Making** filter the earliest due come first.
 
 | Column | What it is |
 | --- | --- |
 | Item | The item and the version the sample is of, or the quote when it has no item yet. |
 | Sample | The sample's number on that item. |
-| Customer | Whose item. |
+| Customer | Whose item, by name; hold the pointer over it for the account code. |
 | Status | The customer's answer: Pending, Approved or Rejected. |
 | Making | Whether it is made: **To make** (pending with no job yet), **Being made** (its job is open) **Made** (its job is complete) or **Sent** (it has gone to the customer). A dash for a sample answered without a job. |
 | Job | The job making it; click to open it. |
@@ -58,7 +58,8 @@ all of it.
 - A pending request from before **Make sample** existed shows as **To make** until it is answered,
   even if it was made without a job.
 - Each item's page has the same list for that item on its **Samples** tab, and each customer's
-  page for all of their items on its own, both with **New sample**.
+  page for all of their items on its own, both with **New sample**. From a customer's page it offers
+  only that customer's items.
 - A reply is recorded once: approved or rejected, by whom, when, and notes.
 
 ## Coming from the old system

@@ -1,10 +1,12 @@
 import { useAtomSet } from "@effect/atom-react";
 import { type DespatchDetail, type IsoDate, MAX_SHIPMENT_MEASURE } from "@rl-one/domain";
+import { useStore } from "@tanstack/react-form";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
+import { useSharedEdit } from "@/components/shared-edit";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -18,7 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { formatNumber } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
 import { correctDespatchAtom, despatchKey } from "@/rpc/despatch";
 
@@ -78,6 +80,20 @@ export function CorrectDespatchDialog({
   );
 }
 
+const valuesOf = (d: DespatchDetail) => ({
+  despatchDate: d.despatchDate as string,
+  palletCount: d.palletCount ?? undefined,
+  linePallets: d.lines.map((l) => l.palletCount ?? undefined),
+  grossWeight: d.grossWeight ?? undefined,
+  netWeight: d.netWeight ?? undefined,
+  volume: d.volume ?? undefined,
+  narrative: d.narrative,
+  driverNote: d.driverNote,
+  updateInvoice: true,
+});
+
+const countText = (value: number | undefined) => (value === undefined ? "" : formatNumber(value));
+
 function CorrectFields({
   despatch: d,
   onDone,
@@ -96,47 +112,28 @@ function CorrectFields({
     ...(d.palletsBilled === null ? [] : ["pallets"]),
     ...(d.freight === null || d.freight.method === "manual" ? [] : ["freight"]),
   ];
-  const [opened] = useState(() => ({
-    despatchDate: d.despatchDate as string,
-    palletCount: d.palletCount ?? undefined,
-    linePallets: d.lines.map((l) => l.palletCount ?? undefined),
-    grossWeight: d.grossWeight ?? undefined,
-    netWeight: d.netWeight ?? undefined,
-    volume: d.volume ?? undefined,
-    narrative: d.narrative,
-    driverNote: d.driverNote,
-    updateInvoice: true,
-  }));
   const form = useAppForm({
-    defaultValues: opened,
+    defaultValues: valuesOf(d),
     validators: { onChange: Schema.toStandardSchemaV1(CorrectForm) },
     onSubmit: async ({ value }) => {
       setError(null);
-      const lines = d.lines.flatMap((l, i) =>
-        value.linePallets[i] === opened.linePallets[i]
-          ? []
-          : [{ despatchLineId: l.id, palletCount: value.linePallets[i] ?? null }],
-      );
-      // Only what changed, so a colleague's correction made meanwhile stays.
-      const changed = <K extends "palletCount" | "grossWeight" | "netWeight" | "volume">(key: K) =>
-        value[key] === opened[key] ? {} : { [key]: value[key] ?? null };
       const exit = await save({
         payload: {
           despatchNo: d.despatchNo,
-          ...(value.despatchDate === opened.despatchDate
-            ? {}
-            : { despatchDate: value.despatchDate as IsoDate }),
-          ...changed("palletCount"),
-          ...changed("grossWeight"),
-          ...changed("netWeight"),
-          ...changed("volume"),
-          ...(lines.length > 0 ? { linePallets: lines } : {}),
-          ...(value.narrative.trim() === opened.narrative.trim()
-            ? {}
-            : { narrative: value.narrative.trim() }),
-          ...(value.driverNote.trim() === opened.driverNote.trim()
-            ? {}
-            : { driverNote: value.driverNote.trim() }),
+          // Only what changed, so a colleague's correction made meanwhile stays.
+          ...edit.changes((v) => ({
+            despatchDate: v.despatchDate as IsoDate,
+            palletCount: v.palletCount ?? null,
+            grossWeight: v.grossWeight ?? null,
+            netWeight: v.netWeight ?? null,
+            volume: v.volume ?? null,
+            linePallets: d.lines.map((l, i) => ({
+              despatchLineId: l.id,
+              palletCount: v.linePallets[i] ?? null,
+            })),
+            narrative: v.narrative.trim(),
+            driverNote: v.driverNote.trim(),
+          })),
           ...(pending && follows.length > 0 && value.updateInvoice ? { updateInvoice: true } : {}),
         },
         reactivityKeys: [despatchKey, "invoices"],
@@ -145,8 +142,30 @@ function CorrectFields({
         toast.success(`BOL ${d.despatchNo} corrected`);
         onDone();
       } else {
+        edit.refused();
         setError(mutationErrorMessage(exit.cause));
       }
+    },
+  });
+  const edit = useSharedEdit({
+    record: d,
+    valuesOf,
+    values: useStore(form.store, (s) => s.values),
+    onValues: (theirs) => {
+      for (const [name, value] of Object.entries(theirs)) {
+        form.setFieldValue(name as keyof typeof theirs, value as never);
+      }
+    },
+    fields: {
+      despatchDate: { name: "Ship date", show: formatDate },
+      palletCount: { name: "Pallets", show: countText },
+      linePallets: { name: "Pallets on each line" },
+      grossWeight: { name: "Gross weight", show: countText },
+      netWeight: { name: "Net weight", show: countText },
+      volume: { name: "Volume", show: countText },
+      narrative: { name: "Notes on the BOL", show: (text) => text },
+      driverNote: { name: "Driver only", show: (text) => text },
+      updateInvoice: { name: "Update the invoice" },
     },
   });
   return (
@@ -264,6 +283,7 @@ function CorrectFields({
           the difference, or bill it on a manual invoice.
         </p>
       )}
+      {edit.notice}
       {error && (
         <p role="alert" className="text-destructive text-sm">
           {error}

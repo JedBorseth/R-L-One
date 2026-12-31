@@ -2,6 +2,7 @@ import { type APIRequestContext, expect, type Locator, type Page, test } from "@
 import { STAFF_STATE } from "./auth.ts";
 import { addDays, businessDaysFromToday } from "./dates.ts";
 import { drop } from "./drag.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -179,4 +180,71 @@ test("plans jobs in a machine's lane, asking for the day", async ({ page, reques
   await page.getByRole("radio", { name: "Calendar" }).click();
   await expect(page).toHaveURL(/layout=calendar/);
   await expect(page.getByRole("heading", { name: /^Week of / })).toBeVisible();
+});
+
+test("says which later steps a move takes with it, and undoes it", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const first = await createTestMachine(request, { description: "ZZ first press" });
+  const second = await createTestMachine(request, { description: "ZZ second press" });
+  const woNo = await newJob(request, first);
+  await rpc(request, "addJobOperation", { woNo, seq: 20, machineCode: second });
+  const { operations, dueOn } = await rpc<{
+    operations: ReadonlyArray<{ id: number }>;
+    dueOn: string;
+  }>(request, "getWorksOrder", { woNo });
+  const planned = async () =>
+    (
+      await rpc<{ operations: ReadonlyArray<{ plannedOn: string | null }> }>(
+        request,
+        "getWorksOrder",
+        { woNo },
+      )
+    ).operations.map((o) => o.plannedOn);
+  for (const [i, op] of operations.entries()) {
+    await rpc(request, "planOperation", {
+      operationId: op.id,
+      plannedOn: businessDaysFromToday(3 + i),
+      pushLater: false,
+    });
+  }
+  const before = await planned();
+
+  await page.goto("/planning");
+  const lane = page.locator(`section[data-lane="${first}"]`);
+  await lane.getByRole("button", { name: `Job ${woNo} on ${first}`, exact: false }).hover();
+  await lane.getByRole("button", { name: `Actions: job ${woNo}` }).click();
+  await page.getByRole("menuitem", { name: "Change day…" }).click();
+  const dialog = page.getByRole("dialog", { name: `Plan job ${woNo} on ${first}` });
+  // On the day it is due, its second step can only run after: said in the dialog.
+  await dialog.getByLabel("Day").fill(dueOn);
+  const also = dialog.getByRole("note", { name: "Later steps that move too" });
+  await expect(also).toContainText(second);
+  await expect(also).toContainText("after it is due");
+  await dialog.getByRole("button", { name: /^Plan on / }).click();
+  const said = page.getByText(`Job ${woNo} planned on ${first}`);
+  await expect(said).toBeVisible();
+  await expect.poll(planned).not.toEqual(before);
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("2 steps are back where they were")).toBeVisible();
+  expect(await planned()).toEqual(before);
+});
+
+test("prints overdue jobs first on today's work-to list", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const machineCode = await createTestMachine(request, { description: "ZZ overdue press" });
+  const late = await newJob(request, machineCode);
+  const { operations } = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(
+    request,
+    "getWorksOrder",
+    { woNo: late },
+  );
+  await rpc(request, "planOperation", {
+    operationId: operations[0]?.id,
+    plannedOn: addDays(businessDaysFromToday(0), -10),
+  });
+  await page.goto(`/planning/work-to?machine=${machineCode}`);
+  const { text } = await downloadPdf(page);
+  expect(text).toContain(String(late));
+  expect(text).toContain("Overdue: planned");
 });

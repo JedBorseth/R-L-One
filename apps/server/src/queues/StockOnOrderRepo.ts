@@ -13,6 +13,7 @@ import { PROMISED_AHEAD } from "../production/boardPromises.ts";
 import { HELD_QTY, USED_QTY } from "../production/kitRows.ts";
 import {
   INNER_SLEEVE_SHEETS,
+  PARTITION_WITHOUT_PIECES,
   PIECES_PER_BOX,
   SECOND_COMPONENT_SHEETS,
 } from "../production/pieces.ts";
@@ -44,11 +45,12 @@ const samePile = (alias: string) =>
 
 /**
  * Sheets of the first component: pieces over the number up and the press sheets on each order
- * sheet, plus a laminated box's sleeves.
+ * sheet, plus a laminated box's sleeves. Null for a partition with no pieces on file: nothing says.
  */
-const FIRST_SHEETS = `(ceil(w.quantity * ${PIECES_PER_BOX}
+const FIRST_SHEETS = `((CASE WHEN NOT ${PARTITION_WITHOUT_PIECES} THEN
+    ceil(w.quantity * ${PIECES_PER_BOX}
     / (greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1)
-       * ${PRESS_PER_ORDER_SHEET}))
+       * ${PRESS_PER_ORDER_SHEET})) END)
   + ${INNER_SLEEVE_SHEETS})`;
 
 /**
@@ -91,11 +93,12 @@ const NEED_JOINS = `
                + coalesce((SELECT sum(hp.quantity) FROM pallets hp
                            JOIN parts hpp ON hpp.id = hp.part_id
                            WHERE hp.works_order_no = w.wo_no AND hp.quantity > 0
+                             AND hp.not_as_ordered IS NULL
                              AND hpp.kind IN ${BOARD_KINDS} AND ${samePile("hpp")}), 0)
                + coalesce((SELECT greatest(sum(fp.quantity) - ${PROMISED_AHEAD("ss.part_id")}, 0)
                            FROM pallets fp
                            WHERE fp.part_id = ss.part_id AND fp.works_order_no IS NULL
-                             AND fp.quantity > 0), 0)
+                             AND fp.quantity > 0 AND fp.not_as_ordered IS NULL), 0)
            END AS have
   ) n ON w.wo_no IS NOT NULL`;
 

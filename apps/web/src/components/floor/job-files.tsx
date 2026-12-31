@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { type Attachment, attachmentPreview, attachmentUrl } from "@rl-one/domain";
+import { itemNumber } from "@rl-one/domain/literals";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   DownloadIcon,
@@ -99,12 +100,17 @@ export function JobFiles({
       specFiles.filter((f) => !f.originalQuote),
       "item",
     ),
-    ...tagged(jobFiles, "job"),
+    // A photo of a problem shows under the problem: it is nothing to run the job from.
+    ...tagged(
+      jobFiles.filter((f) => !f.problemPhoto),
+      "job",
+    ),
     ...tagged(dieFiles, "die"),
     ...tagged(plateFiles, "plate"),
   ].sort((a, b) => rank(b.file) - rank(a.file));
   if (files.length === 0) return null;
   const item = { versionNo, versionCreatedAt };
+  const itemNo = specNo === null ? null : itemNumber(specNo, versionNo);
   // An old revision is never the one to follow (Trello card 114): it is listed, marked old.
   const cads = files.filter((f) => isCad(f.file) && f.file.drawingStatus !== "old");
   // Only the item's CAD follows its versions; a die's or a plate's is the tool's own. One
@@ -153,14 +159,14 @@ export function JobFiles({
                 {SOURCE_LABEL[approved.source].toLowerCase()}
                 {approved.file.approvedBy ? `, approved by ${approved.file.approvedBy}` : ""}
                 {approved.file.approvedAt ? ` ${formatDate(approved.file.approvedAt)}` : ""})
-                {versionNo !== null && ` · Item version ${versionNo}`}
+                {itemNo !== null && ` · Item ${itemNo}`}
               </p>
             ) : (
               <p className="text-lg">
                 {cads.length === 1
                   ? `${SOURCE_LABEL[cads[0]!.source]}: ${cads[0]!.file.fileName}`
                   : `${cads.length} CAD files below.`}
-                {versionNo !== null && ` · Item version ${versionNo}`}
+                {itemNo !== null && ` · Item ${itemNo}`}
               </p>
             )}
           </div>

@@ -1,7 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  addressText,
+  type CustomerCode,
   type IsoDate,
+  mapsSearchUrl,
   NOT_PLANNED_LABELS,
+  parseLocation,
   type Trip,
   type TripPlanResult,
   type TripStop,
@@ -23,11 +27,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { qty } from "@/lib/format";
+import {
+  customersListKey,
+  updateCustomerMutation,
+  updateDeliveryAddressMutation,
+} from "@/rpc/customers";
 import { driversAtom, trucksAtom } from "@/rpc/transport";
 import { createTripMutation, planTripsMutation, tripsKey, updateTripMutation } from "@/rpc/trips";
-import { weightText } from "./trip-rows";
+import { tripWeightText } from "./trip-rows";
 
 /** A new trip on `date` (with these despatches), or a trip to change. */
 export type TripTarget =
@@ -193,6 +204,144 @@ function TripFields({
  * The planner's proposal for the day, with the planned trips it replaces and what goes with them,
  * then applying it. Trips already out stay, and so do planned ones with order lines or a pick-up.
  */
+/**
+ * The addresses a plan leaves out because RL One doesn't know where they are, each once: how many,
+ * a link that looks the address up on Google Maps, and the box to paste the place back into. It is
+ * kept on the address, so it is asked once. RL One calls no map service itself (docs/transport.md).
+ */
+function UnmappedAddresses({
+  stops,
+  all,
+  onSaved,
+}: {
+  readonly stops: ReadonlyArray<TripStop>;
+  /** Nothing at all could be planned. */
+  readonly all: boolean;
+  readonly onSaved: () => void;
+}) {
+  const places = [
+    ...new Map(
+      stops.map((s) => [`${s.customerCode}|${s.deliveryAddressId ?? "account"}`, s] as const),
+    ),
+  ];
+  if (places.length === 0) return null;
+  const bols = stops.length === 1 ? "1 BOL" : `${stops.length} BOLs`;
+  return (
+    <section
+      aria-label="Not on the map"
+      className="bg-warning-soft text-warning-ink rounded-lg px-3.5 py-3 text-sm"
+    >
+      <p className="font-medium">
+        {places.length === 1
+          ? "1 address has no place on the map"
+          : `${places.length} addresses have no place on the map`}
+        , so {all ? "nothing can be planned to them" : `${bols} can't be planned`}
+      </p>
+      <p className="mt-1 text-xs">
+        Look each up on Google Maps, copy the link from the address bar once the place is open, and
+        paste it here. It is kept on the address for next time.
+      </p>
+      <ul className="mt-2 space-y-2.5">
+        {places.map(([key, stop]) => (
+          <UnmappedAddress key={key} stop={stop} onSaved={onSaved} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function saveProblem<A, E>(exit: Exit.Exit<A, E>): string | null {
+  return Exit.isSuccess(exit) ? null : (describeExit(exit) ?? "Could not save the place");
+}
+
+function UnmappedAddress({
+  stop,
+  onSaved,
+}: {
+  readonly stop: TripStop;
+  readonly onSaved: () => void;
+}) {
+  const { canCall } = useAccess();
+  const saveAddress = useAtomSet(updateDeliveryAddressMutation, { mode: "promiseExit" });
+  const saveAccount = useAtomSet(updateCustomerMutation, { mode: "promiseExit" });
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const name = stop.deliverTo.name || stop.customerName;
+  const address = addressText(stop.deliverTo);
+  const save = async () => {
+    const location = parseLocation(text);
+    if (location === null) {
+      setError("No place in that. Open the place on Google Maps and copy the link again.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const reactivityKeys = [tripsKey, customersListKey];
+    const problem =
+      stop.deliveryAddressId == null
+        ? saveProblem(
+            await saveAccount({
+              payload: { code: stop.customerCode as CustomerCode, location },
+              reactivityKeys,
+            }),
+          )
+        : saveProblem(
+            await saveAddress({
+              payload: { id: stop.deliveryAddressId, location },
+              reactivityKeys,
+            }),
+          );
+    setBusy(false);
+    if (problem === null) onSaved();
+    else setError(problem);
+  };
+  return (
+    <li className="space-y-1">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <span className="font-medium">{name}</span>
+        <span className="text-xs">{address || "no address on file"}</span>
+        {address && (
+          <a
+            href={mapsSearchUrl(address)}
+            target="_blank"
+            rel="noreferrer"
+            className="text-xs underline underline-offset-2"
+            aria-label={`Look up ${name} on Google Maps`}
+          >
+            Look it up
+          </a>
+        )}
+      </div>
+      {canCall(stop.deliveryAddressId == null ? "updateCustomer" : "updateDeliveryAddress") && (
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          <Input
+            aria-label={`Place on the map for ${name}`}
+            placeholder="Paste the Google Maps link"
+            className="bg-background text-foreground h-8 text-sm"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <Button type="submit" size="sm" variant="outline" disabled={busy || text.trim() === ""}>
+            Save
+          </Button>
+        </form>
+      )}
+      {error && (
+        <p role="alert" className="text-critical-ink text-xs">
+          {error}
+        </p>
+      )}
+    </li>
+  );
+}
+
 export function PlanDialog({
   date,
   open,
@@ -285,6 +434,8 @@ export function PlanDialog({
     }
   };
 
+  const weightUnknown = (despatchNo: number) =>
+    stops.some((s) => s.despatchNo === despatchNo && s.weightLb === null);
   const nameOf = (despatchNo: number) =>
     stops.find((s) => s.despatchNo === despatchNo)?.customerName ?? `BOL ${despatchNo}`;
 
@@ -339,7 +490,9 @@ export function PlanDialog({
               <p className="text-muted-foreground text-sm">
                 {running.length === 0 && collecting.length > 0
                   ? "Every truck is out on a collection trip: tick one to plan deliveries on it."
-                  : "Nothing to plan for this day."}
+                  : result.notPlanned.length > 0
+                    ? "No trip could be planned: nothing waiting can go on one yet. See below."
+                    : "Nothing to plan for this day."}
               </p>
             )}
             {result.trips.map((t, i) => (
@@ -353,7 +506,12 @@ export function PlanDialog({
                 </p>
                 <p className="text-muted-foreground tabular text-xs">
                   {t.departAt}–{t.backAt} · about {qty(t.totalKm)} km · {t.spots} spots ·{" "}
-                  {weightText(t.weightLb, t.weightEstimated)} · {t.driverName ?? "no driver yet"}
+                  {tripWeightText({
+                    ...t,
+                    stopsWithoutWeight: t.despatchNos.filter(weightUnknown).length,
+                    linesWithoutWeight: 0,
+                  })}{" "}
+                  · {t.driverName ?? "no driver yet"}
                 </p>
                 <ol className="mt-2 list-decimal space-y-0.5 pl-5">
                   {t.despatchNos.map((no) => (
@@ -413,6 +571,15 @@ export function PlanDialog({
                 . A truck takes its next trip when it is back.
               </p>
             )}
+            <UnmappedAddresses
+              stops={result.notPlanned.flatMap((n) =>
+                n.reason === "no_location"
+                  ? stops.filter((s) => s.despatchNo === n.despatchNo)
+                  : [],
+              )}
+              all={result.trips.length === 0}
+              onSaved={() => setRound((n) => n + 1)}
+            />
             {result.notPlanned.length > 0 && (
               <section aria-label="Not planned" className="text-sm">
                 <p className="font-medium">Not planned</p>

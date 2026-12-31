@@ -79,11 +79,13 @@ One rule (`OrderPricing.price`) prices a line everywhere: order entry and its pr
 (go-live questionnaire Q2 and S6, 2026-12-14). A price typed on the line wins. Otherwise:
 
 1. The spec's quantity break quoted for **exactly** the quantity.
-2. Else the customer's price list: the live deliver-to list of the order's delivery address if it
+2. Else the customer's price list, once staff have set it: the live deliver-to list of the order's delivery address if it
    has a band at or below the quantity, else the default list's band.
 3. Else the nearest price on file: the highest break below the quantity, or below them all the first
    break's or band's, whichever starts nearer. The proposal's `fromQuantity` is then above
-   `orderQuantity`, and the line says "Below the first break of 240: check the price".
+   `orderQuantity`, and the line says "Below the first break of 240: check the price". An item with no
+   break takes the list its first order started (`customer_prices.started_by_order`), which prices
+   nothing else until staff save it.
 4. Else nothing: the item has no price on file, and the line needs a typed one.
 
 Step 3 is left out (`quotedOnly`) for manual invoice lines and for an order moved to another
@@ -280,7 +282,11 @@ leads to it.
   date that hasn't passed (`shared-due-date.ts`), else today plus the lead time, and takes the
   order's customer PO.
 - **New item.** "New item" in the lines makes a pending spec for the customer without leaving
-  the order; it is ordered once approved.
+  the order, and opens it in a panel to set up and approve (`entry/new-items.tsx`). The order waits
+  for it, or for a pending spec picked in the item box, and takes it as a line once it is approved,
+  there or by someone else.
+- **Free stock.** A line that would make an item with free stock says how many there are and offers
+  to sell that instead (order type Sell from stock: no job, no board).
 - **Lines.** Search covers the customer's approved and live specs that are not archived (Q5). A
   spec goes on an order once; several dates for one item are a call-off schedule on the line.
   Each line has its own due date, customer PO and works order (S1). A kit is ordered like any

@@ -31,6 +31,10 @@ export const missingQuoteSize = (type: QuoteTypeId, inputs: unknown): string | n
     case "partition": {
       const [length, width, height] = I.metric === true ? [I.mmL, I.mmW, I.mmH] : [I.L, I.W, I.H];
       const pad = typeof I.cellType === "string" && /^pad\b/i.test(I.cellType.trim());
+      const own = isRecord(I.custom) ? I.custom : {};
+      if (I.cellType === "custom" && !(num(own.long) > 0 || num(own.short) > 0)) {
+        return "The partition has no cells";
+      }
       return pad
         ? says("The pad", missingOf({ length, width }))
         : says("The partition", missingOf({ length, width, height }));

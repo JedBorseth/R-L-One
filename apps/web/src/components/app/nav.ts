@@ -738,6 +738,22 @@ export const navSections: ReadonlyArray<NavSection> = [
     label: "Delivery and invoicing",
     items: [
       {
+        // Also a tab of the Trips screens, but the section's first screen (Trello card 141).
+        title: "Delivery schedule",
+        to: "/trips/schedule",
+        requires: "despatch.view",
+        icon: CalendarRangeIcon,
+        keywords: [
+          "due",
+          "deliveries",
+          "delivery board",
+          "zone",
+          "by day",
+          "trip planning",
+          "pick list",
+        ],
+      },
+      {
         title: "Shipping",
         to: "/despatch",
         requires: "despatch.view",
@@ -792,15 +808,6 @@ export const navSections: ReadonlyArray<NavSection> = [
         requires: "despatch.view",
         icon: RouteIcon,
         keywords: ["delivery", "routes", "loads", "trucks", "drivers", "load planner"],
-      },
-      {
-        title: "Delivery schedule",
-        group: trucking,
-        to: "/trips/schedule",
-        tabOf: "/trips",
-        requires: "despatch.view",
-        icon: CalendarRangeIcon,
-        keywords: ["due", "deliveries", "zone", "by day", "trip planning", "pick list"],
       },
       {
         title: "Collection trips",

@@ -164,7 +164,7 @@ test("estimating converts without an order: the item is marked as waiting for ap
   const page = await pageAs(browser, ["estimating"]);
   try {
     await openQuote(page, quote);
-    await page.getByRole("button", { name: "Convert to order" }).click();
+    await page.getByRole("button", { name: "Convert to item" }).click();
     const dialog = page.getByRole("dialog", {
       name: `Convert quote ${quote.reference} to an item`,
     });
@@ -216,7 +216,14 @@ test("a kitted quote converts to a kit of the components the dialog names (1.4)"
   await expect(components).toBeVisible();
   // The order waits for the components.
   await expect(dialog.getByRole("button", { name: "Create order" })).toBeDisabled();
-  await components.getByRole("textbox", { name: "Component 1 item" }).fill(componentNo);
+  // Found by its description, for whoever doesn't know its number.
+  const item = components.getByRole("textbox", { name: "Component 1 item" });
+  await item.fill("ZZ kit insert");
+  await components
+    .getByRole("list", { name: "Component 1 item matches" })
+    .getByRole("button", { name: componentNo })
+    .click();
+  await expect(item).toHaveValue(componentNo);
   await components.getByRole("spinbutton", { name: "Component 1 per kit" }).fill("2");
   await dialog.getByRole("button", { name: "Create order" }).click();
   await expect(dialog).toHaveCount(0);
@@ -348,7 +355,7 @@ test("a new die that has its number is billed, on the item, and on Tooling to or
 
   await openQuote(page, quote);
   const number = testCode();
-  await page.getByRole("textbox", { name: "Die number", exact: true }).fill(number);
+  await page.getByRole("combobox", { name: "Die number", exact: true }).fill(number);
   await page.getByRole("textbox", { name: "New die (one-time)" }).fill("350");
   await page.getByRole("button", { name: /^Save/ }).click();
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
@@ -466,6 +473,68 @@ test("an old quote converts with the increase since, to its own Ship to, at the 
     [2000, Math.round((quoted * 1.1 + Number.EPSILON) * 1000) / 1000],
   ]);
   expect(order.deliveryAddressId).toBe(other.id);
+});
+
+test("says when it opens what a quote is missing, asks where it ships, and bills its truck freight", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const { grade, book } = await boardOnFile(request);
+  const customer = await newCustomer(request);
+  for (const name of ["ZZ North dock", "ZZ South dock"]) {
+    await rpc(request, "createDeliveryAddress", {
+      customerCode: customer.code,
+      name,
+      isDefault: false,
+    });
+  }
+  const quote = await slottedQuote(request, customer.code, book, grade);
+  const { inputs } = await rpc<{ inputs: { board: object } }>(request, "getQuote", {
+    quoteNo: quote.quoteNo,
+  });
+  // A grade no book sells, so its material has no price.
+  const unlisted = {
+    ...inputs,
+    board: { ...inputs.board, grade: testCode(8), supplier: "auto" },
+    freight: { truck: 400, perPallet: 250, orderQty: null },
+    machines: { gluing: true },
+  };
+  await rpc(request, "saveQuote", { quoteNo: quote.quoteNo, inputs: unlisted });
+
+  await openQuote(page, quote);
+  await page.getByRole("button", { name: "Convert to order" }).click();
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
+  const missing = dialog.getByRole("note", { name: "What the quote is missing" });
+  await expect(missing).toContainText("The material has no price");
+  await expect(dialog.getByRole("button", { name: "Create order" })).toBeDisabled();
+  await missing.getByRole("link", { name: "Put it right on the quote" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // Prices somebody typed can go ahead, once it is ticked.
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    priceOverrides: { "1000": 1.25, "2500": 1.1 },
+  });
+  await openQuote(page, quote);
+  await page.getByRole("button", { name: "Convert to order" }).click();
+  await dialog.getByRole("checkbox", { name: "Convert at the typed prices" }).click();
+  await dialog.getByRole("combobox", { name: "Board" }).click();
+  await page.getByPlaceholder("Search grade, supplier or part…").fill(grade);
+  await page.getByRole("option", { name: new RegExp(`${grade} C`) }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Pick where the order ships.");
+  await dialog.getByRole("combobox", { name: "Delivery address" }).click();
+  await page.getByRole("option", { name: /ZZ South dock/ }).click();
+  await dialog.getByRole("checkbox", { name: /^Charge the quote's truck freight/ }).click();
+  await dialog.getByRole("button", { name: "Create order" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const { salesOrderNo } = await rpc<{ salesOrderNo: number }>(request, "getQuote", {
+    quoteNo: quote.quoteNo,
+  });
+  await page.goto(`/orders/${salesOrderNo}`);
+  await expect(page.getByText(/ZZ South dock/).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/^Freight for /).first()).toBeVisible();
 });
 
 test("an expired draft is dated today before it is sent", async ({ page, request }) => {

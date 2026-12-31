@@ -19,7 +19,8 @@ kit). Needs `estimating.edit`, on the latest version while pending or unapproved
 ## Steps
 
 1. Click **Add components**.
-2. For each item in the kit, **Add component**: pick the item and set how many go in one kit
+2. For each item in the kit, **Add component**: type its number, or part of its name, description or
+   the customer's reference, and pick it from the list. Set how many go in one kit
    (**Per kit**), with optional **Notes**. A component must already be an item (convert its own
    quote first).
 3. For something you buy rather than make, **Add bought-in part**: pick the part, how many per

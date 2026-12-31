@@ -11,6 +11,7 @@ import {
   int,
   invoiceStatus,
   isoDate,
+  noteText,
   num,
   PSEUDO_MACHINES,
   parseBoardPartNo,
@@ -342,8 +343,8 @@ export const importJobs = Effect.fn("OrderlineImport.jobs")(function* (run: Run)
               : "open",
           job_sheet_printed_at: job.job_sheet_printed ? done : null,
           completed_at: job.completed ? done : null,
-          job_notes: text(job.job_notes),
-          special_requirements: text(job.special_requirements),
+          job_notes: noteText(job.job_notes),
+          special_requirements: noteText(job.special_requirements),
         };
         const [r] = yield* run.sql`
           INSERT INTO works_orders ${run.sql.insert({ wo_no: woNo, ...columns, created_by: IMPORT_USER.id })}

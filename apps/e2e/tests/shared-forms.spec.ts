@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { openManualInvoice } from "./invoice-helpers.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 
@@ -45,7 +46,7 @@ test("a date box takes a two-digit year, and list search ignores spaces around a
   await page.getByLabel("Search").fill(`  ${code} `);
   await expect(page.getByRole("row").filter({ hasText: String(invoice.invoiceNo) })).toBeVisible();
 
-  await page.getByRole("button", { name: "New manual invoice" }).click();
+  await openManualInvoice(page);
   const date = page.getByRole("dialog", { name: "New manual invoice" }).getByLabel("Invoice date");
   // As the browser leaves it when 26 is typed for the year.
   await date.fill("0026-11-30");

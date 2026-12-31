@@ -22,7 +22,15 @@ import { orderNumber } from "@/lib/order-ref";
 import { cn } from "@/lib/utils";
 import { JobWaitsFor, useAnyWaits } from "./board-status";
 import { SampleBadge } from "./job-sample";
-import { DueLabel, dueText, dueTone, isOutstanding, Meter, WorksOrderStatusBadge } from "./status";
+import {
+  DueLabel,
+  dueText,
+  dueTone,
+  isOutstanding,
+  Meter,
+  ShippedBadge,
+  WorksOrderStatusBadge,
+} from "./status";
 
 const columnHelper = createDataTableColumns<WorksOrderSummary>();
 
@@ -153,6 +161,7 @@ const columns = columnHelper.columns([
     cell: (info) => (
       <span className="inline-flex items-center gap-1.5">
         <WorksOrderStatusBadge status={info.getValue()} />
+        {info.row.original.shippedInFull && <ShippedBadge />}
         <RushBadge rush={info.row.original.rush} />
       </span>
     ),
@@ -224,7 +233,7 @@ const columns = columnHelper.columns([
           <CheckIcon className="text-success size-3.5" />
           Printed
         </span>
-      ) : isOutstanding(row.original.status) ? (
+      ) : isOutstanding(row.original.status) && !row.original.shippedInFull ? (
         <StatusBadge tone="warning">To print</StatusBadge>
       ) : (
         <span className="text-muted-foreground">—</span>

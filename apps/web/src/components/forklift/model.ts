@@ -39,6 +39,15 @@ export const agoText = (at: Date, now: number) => {
   return h === 0 ? `${m} min` : m === 0 ? `${h} h` : `${h} h ${m} min`;
 };
 
+/** "12 min ago", or "just now". */
+export const sinceText = (at: Date, now: number) => {
+  const ago = agoText(at, now);
+  return ago === "just now" ? ago : `${ago} ago`;
+};
+
+/** "1 sheet", "1,250 sheets". */
+export const sheetsText = (n: number) => `${formatInteger(n)} sheet${n === 1 ? "" : "s"}`;
+
 /** The time now, moving on every `ms`, so waits count up on a screen left open. */
 export function useNow(ms = 15_000) {
   const [now, setNow] = useState(() => Date.now());
@@ -58,7 +67,7 @@ export const whatText = (r: SheetRequest) => {
   switch (r.kind) {
     case "sheets":
       return [
-        r.quantity !== null ? `${formatInteger(r.quantity)} sheets` : "Sheets",
+        r.quantity !== null ? sheetsText(r.quantity) : "Sheets",
         sheetText(r.sheetWidth16ths, r.sheetLength16ths),
         boardName(r.grade ?? "", r.fluteCode),
       ]

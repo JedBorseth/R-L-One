@@ -19,6 +19,7 @@ import { DepositsNotIssued } from "@/components/invoices/deposit-not-issued";
 import { EmailInvoiceButton, InvoiceEmails } from "@/components/invoices/email-invoice";
 import { IncomeAccount } from "@/components/invoices/income-account";
 import { InvoiceActions } from "@/components/invoices/invoice-actions";
+import { HandOffButton } from "@/components/invoices/invoice-batch";
 import { InvoiceChecks } from "@/components/invoices/invoice-checks";
 import { InvoiceDeliveryWarning } from "@/components/invoices/invoice-delivery-warning";
 import {
@@ -261,7 +262,8 @@ function InvoicePage() {
 function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
   const atom = invoiceAtom(invoiceNo);
   const navigate = useNavigate();
-  const prices = useAccess().can("prices.view");
+  const { can } = useAccess();
+  const prices = can("prices.view");
   return (
     <QueryView
       atom={atom}
@@ -287,6 +289,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
           description={inv.customerName}
           actions={
             <div className="flex flex-wrap gap-2">
+              <HandOffButton invoice={inv} />
               <InvoiceActions
                 invoice={inv}
                 onCredited={(no) =>
@@ -294,12 +297,17 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                 }
               />
               <EmailInvoiceButton invoice={inv} />
-              <Button asChild>
-                <Link to="/invoices/$invoiceNo/print" params={{ invoiceNo: String(inv.invoiceNo) }}>
-                  <PrinterIcon />
-                  Print {label(inv.type).toLowerCase()}
-                </Link>
-              </Button>
+              {prices && (
+                <Button variant={inv.status === "pending" ? "outline" : "default"} asChild>
+                  <Link
+                    to="/invoices/$invoiceNo/print"
+                    params={{ invoiceNo: String(inv.invoiceNo) }}
+                  >
+                    <PrinterIcon />
+                    Print {label(inv.type).toLowerCase()}
+                  </Link>
+                </Button>
+              )}
             </div>
           }
         >

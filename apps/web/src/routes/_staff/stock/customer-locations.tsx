@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowRightLeftIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { CustomerFilter } from "@/components/account-filter";
 import { ConfirmDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { ListHead } from "@/components/data-table/frozen";
@@ -15,7 +16,7 @@ import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { ListReportBar } from "@/components/report/list-report-bar";
 import type { ReportColumn } from "@/components/report/report";
-import { accountCode, CustomerCodeFilter } from "@/components/report/stock-filters";
+import { accountCode } from "@/components/report/stock-filters";
 import { FinishedStockTabs } from "@/components/stock/finished-stock-tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -116,6 +117,9 @@ const reportColumns: ReadonlyArray<Column<CustomerLocationStockLine>> = [
   { header: "Free", cell: (l) => qty(l.free), numeric: true, sort: (l) => l.free },
 ];
 
+/** A quantity on paper: right-aligned, with commas. The CSV has the plain number. */
+const figure = { numeric: true, format: qty } as const;
+
 /** The report as a CSV: the columns on screen as plain values, and the customer's name. */
 const csvColumns: ReadonlyArray<ReportColumn<CustomerLocationStockLine>> = [
   { header: "Customer", value: (l) => l.customerCode },
@@ -126,10 +130,10 @@ const csvColumns: ReadonlyArray<ReportColumn<CustomerLocationStockLine>> = [
   { header: "Customer ref", value: (l) => l.customerRef },
   { header: "Location", value: (l) => l.locationCode },
   { header: "At customer", value: (l) => yesNo(l.locationCustomerCode !== null) },
-  { header: "Pallets", value: (l) => l.pallets },
-  { header: "Stock", value: (l) => l.physical },
-  { header: "Allocated", value: (l) => l.allocated },
-  { header: "Free", value: (l) => l.free },
+  { header: "Pallets", value: (l) => l.pallets, ...figure },
+  { header: "Stock", value: (l) => l.physical, ...figure },
+  { header: "Allocated", value: (l) => l.allocated, ...figure },
+  { header: "Free", value: (l) => l.free, ...figure },
 ];
 
 /** "A to B", "from A" or "up to B": a From/To pair as the line over the report says it. */
@@ -198,7 +202,7 @@ function CustomerLocationStockPage() {
           {/* The filters do not print: the line over the table says what was asked for. */}
           <ListHead className="print:hidden">
             <FilterBar>
-              <CustomerCodeFilter
+              <CustomerFilter
                 value={search.customer}
                 onChange={(customer) => setSearch({ customer })}
               />
@@ -258,7 +262,6 @@ function CustomerLocationStockPage() {
                   <ClientOnly
                     fallback={
                       <DataTable
-                        exportAs="customer-stock"
                         rows={lines}
                         columns={reportColumns}
                         rowKey={rowKey}
@@ -271,7 +274,6 @@ function CustomerLocationStockPage() {
                   </ClientOnly>
                 ) : (
                   <DataTable
-                    exportAs="customer-stock"
                     rows={lines}
                     columns={reportColumns}
                     rowKey={rowKey}

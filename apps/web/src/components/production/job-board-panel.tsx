@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { JobSheet } from "@rl-one/domain";
+import { boardMsf, type JobSheet, sheetFt2Of } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Panel } from "@/components/app/page";
 import { useAccess } from "@/lib/access";
@@ -52,6 +52,21 @@ export const jobBoardLines = (sheet: JobSheet): ReadonlyArray<BoardLine> => {
       sheets: board.sheetsRequired,
       msf: board.msf,
     },
+    ...(board.rest
+      ? [
+          {
+            label: "The rest, its own board",
+            grade: board.rest.grade,
+            what: `${board.rest.grade} · the stock sheets make too few`,
+            sheet: [board.rest.sheetDeckle16ths, board.rest.sheetChop16ths],
+            sheets: board.rest.sheets,
+            msf: boardMsf(
+              board.rest.sheets,
+              sheetFt2Of(board.rest.sheetDeckle16ths, board.rest.sheetChop16ths),
+            ),
+          },
+        ]
+      : []),
     ...(second
       ? [
           {
@@ -84,6 +99,8 @@ function LoadedJobBoardPanel({ woNo }: { readonly woNo: number }) {
   if (!AsyncResult.isSuccess(result)) return null;
   const lines = jobBoardLines(result.value);
   if (lines.length === 0) return null;
+  // A partition with no pieces on file: nothing says how many sheets, unless someone chose them.
+  if (result.value.gaps.includes("pieces") && lines.every((l) => l.sheets === 0)) return null;
   const total = lines.reduce((sum, l) => sum + l.msf, 0);
   return (
     <Panel

@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./literals": "./src/literals.ts",
+    "./permissions": "./src/Permissions.ts",
     "./quoting": "./src/quoting/index.ts"
   },
   "scripts": {

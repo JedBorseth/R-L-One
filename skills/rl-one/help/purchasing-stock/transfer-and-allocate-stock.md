@@ -40,7 +40,8 @@ To free a pallet again, choose an allocated pallet and click **Free pallet**.
 
 ## Good to know
 
-- Transfer always moves stock to a different part; it is refused for the same part. A
+- Transfer always moves stock to a different part; it is refused for the same part. To put a pallet
+  at another location, use [Move](finished-stock.md#move-a-pallet). A
   customer's finished stock is moved between locations on
   [Customer location inventory](customer-location-stock.md).
 - Board bought for a job is allocated to it at goods in.

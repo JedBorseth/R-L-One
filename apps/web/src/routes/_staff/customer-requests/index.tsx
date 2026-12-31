@@ -2,10 +2,11 @@ import type { CustomerRequest } from "@rl-one/domain";
 import { portalRequestKinds, portalRequestStatuses } from "@rl-one/domain/literals";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { InfoIcon } from "lucide-react";
+import { CustomerFilter } from "@/components/account-filter";
 import { CustomerCodeQuery, typedCustomerCode } from "@/components/customer-code-query";
 import { kindLabel, RequestStatusBadge } from "@/components/customer-requests/model";
 import { type Column, DataTable } from "@/components/data-table";
-import { FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
+import { FilterBar, SelectFilter } from "@/components/filters";
 import { CustomerLink, OrderLink, QuoteLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
@@ -191,11 +192,9 @@ function CustomerRequestsPage() {
               options={portalRequestKinds.map((k) => [k, kindLabel[k]] as const)}
               onChange={(kind) => setSearch({ kind })}
             />
-            <SearchFilter
-              label="Customer code"
-              className="grid w-full gap-1.5 sm:w-40"
-              value={search.customer ?? ""}
-              onChange={(customer) => setSearch({ customer: customer || undefined })}
+            <CustomerFilter
+              value={search.customer}
+              onChange={(customer) => setSearch({ customer })}
             />
           </FilterBar>
           <CustomerCodeQuery customer={search.customer}>

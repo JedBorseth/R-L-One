@@ -38,7 +38,8 @@ Delivery and invoicing → **Invoices**. Needs `invoicing.view`. Money shows onl
 Views: **All**, **To issue**, **Not sent** (issued, and neither emailed
 from RL One nor [marked sent](issue-and-post-invoices.md#mark-sent)), **Awaiting posting**, **Posted** and **Corrected since export** (changed
 after accounting was given them: [correct them in QuickBooks](invoice-export.md#corrected-since-export)). Search by number, customer or
-PO; filter by Type, Customer or Status. In To issue, sort **By customer** or **By BOL no.**
+PO; filter by Type, Customer or Status, or by **Terms: No payment terms** for those still to
+issue whose customer has none. In To issue, sort **By customer** or **By BOL no.**
 
 Columns: Number, Type (Invoice, Manual invoice, Credit note), Code, Customer, Date, Customer PO,
 Order, BOL, Credits (the invoice a credit note credits, or On account), Total and Status (**To issue**,

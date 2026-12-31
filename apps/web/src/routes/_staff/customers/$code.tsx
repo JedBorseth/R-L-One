@@ -47,6 +47,7 @@ import { MergeCustomerDialog, MergedNotice } from "@/components/customers/merge-
 import { ConvertProspectDialog } from "@/components/customers/onboarding";
 import { StandingInstructionsPanel } from "@/components/customers/standing-instructions";
 import { TaxProblemNote } from "@/components/customers/tax-warning";
+import { MapLink } from "@/components/map-link";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -616,9 +617,11 @@ function AddressLinesOrNone({
     <address
       className={cn("text-[13px] not-italic leading-relaxed", muted && "text-muted-foreground")}
     >
-      {lines.map((line) => (
-        <div key={line}>{line}</div>
-      ))}
+      <MapLink lines={lines}>
+        {lines.map((line) => (
+          <div key={line}>{line}</div>
+        ))}
+      </MapLink>
     </address>
   );
 }

@@ -4,6 +4,7 @@ import {
   PalletAlreadyCounted,
   type StocktakeDetail,
   type StocktakeLine,
+  sizedFinder,
 } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
@@ -14,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import { DetailPageSkeleton, QueryView } from "@/components/query-view";
 import { parseQuantity } from "@/components/stock/count-rows";
 import { FormAlert } from "@/components/stock/form-alert";
+import { boardSize, PartNo } from "@/components/stock/part-no";
 import { CountsTable, parseStocktakeId, StocktakeNotFound } from "@/components/stock/stocktake";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,6 +51,17 @@ function CountPage() {
 
 /** A pallet number as scanned or typed ("1234", "P1234"). */
 const isPalletCode = (code: string) => /^(?:P|PAL|PALLET)?\s*#?\s*\d{1,9}$/i.test(code);
+
+const sizeOf = (line: StocktakeLine) => boardSize(line.partNo, line.width16ths, line.length16ths);
+
+/** The lines with the typed text in their number, size, description or customer's number. */
+const linesLike = (lines: ReadonlyArray<StocktakeLine>, typed: string) => {
+  if (typed.trim().length < 2) return [];
+  const found = sizedFinder(typed);
+  return lines.filter((l) =>
+    [l.partNo, sizeOf(l), l.description, l.customerRef].some((text) => text != null && found(text)),
+  );
+};
 
 const isAlreadyCounted = Schema.is(PalletAlreadyCounted);
 
@@ -145,6 +158,15 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
   const uncountedHere = stocktake.lines.filter(
     (l) => (location === null || l.locationCode === location) && l.countedQty === null,
   );
+
+  /** What a size or the customer's number typed in place of a part number may mean. */
+  const alike =
+    picked || matches.length > 0
+      ? []
+      : linesLike(stocktake.lines, trimmed).filter(
+          (l) => location === null || l.locationCode === location,
+        );
+  const offered = alike.length > 0 ? alike : uncountedHere;
 
   const reset = () => {
     setCode("");
@@ -325,7 +347,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
           </div>
           <p className="text-muted-foreground min-h-5 text-sm" aria-live="polite">
             {match
-              ? `${match.description || match.partNo}${
+              ? `${[sizeOf(match), match.description || match.partNo].filter(Boolean).join(" · ")}${
                   match.customerRef === null ? "" : ` · ${match.customerRef}`
                 } · ${match.locationCode} · book ${qty(match.bookQty)} ${match.unitCode}${
                   match.countedQty === null ? "" : ` · counted so far ${qty(match.countedQty)}`
@@ -340,7 +362,9 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
                   ? ""
                   : isPallet
                     ? "Pallet number: sets that pallet to the count."
-                    : "Not on the list here: saving adds it as stock found."}
+                    : alike.length > 0
+                      ? "Not a part number on the list. If it's one of the lines below, tap it."
+                      : "Not on the list here: saving adds it as stock found."}
           </p>
         </div>
         <div className="grid gap-2">
@@ -399,13 +423,14 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
         </div>
       )}
 
-      {uncountedHere.length > 0 && (
+      {offered.length > 0 && (
         <section className="space-y-2">
           <h2 className="text-base font-semibold">
-            Still to count{location === null ? "" : ` at ${location}`} ({qty(uncountedHere.length)})
+            {alike.length > 0 ? `Lines like “${trimmed}”` : "Still to count"}
+            {location === null ? "" : ` at ${location}`} ({qty(offered.length)})
           </h2>
           <ul className="divide-y rounded-xl border">
-            {uncountedHere.slice(0, 50).map((line) => (
+            {offered.slice(0, 50).map((line) => (
               <li key={line.id}>
                 <button
                   type="button"
@@ -422,7 +447,13 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
                   }}
                 >
                   <span className="min-w-0">
-                    <span className="block font-mono font-medium">{line.partNo}</span>
+                    <span className="block font-medium">
+                      <PartNo
+                        partNo={line.partNo}
+                        width16ths={line.width16ths}
+                        length16ths={line.length16ths}
+                      />
+                    </span>
                     <span className="text-muted-foreground block truncate text-sm">
                       {line.description}
                       {line.customerRef !== null && ` · ${line.customerRef}`}
@@ -431,6 +462,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
                   </span>
                   <span className="text-muted-foreground shrink-0 text-sm tabular-nums">
                     book {qty(line.bookQty)} {line.unitCode}
+                    {line.countedQty !== null && ` · counted ${qty(line.countedQty)}`}
                   </span>
                 </button>
               </li>

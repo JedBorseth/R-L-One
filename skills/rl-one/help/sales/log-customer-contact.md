@@ -25,7 +25,7 @@ log.
 5. **Notes**: what was discussed.
 6. To book the next step, tick **Raise a follow-up task** and fill in **Follow-up type**,
    **Follow-up due** (five days ahead by default), **Follow-up assigned to** (an `@rlpackaging.ca` email; starts as yours) and
-   **Follow-up notes**.
+   **Follow-up notes**. Left blank, the task gets what you wrote in **Notes**.
 7. Press **Log activity**. "Activity logged" (or "Activity logged and follow-up raised")
    confirms it.
 

@@ -1,8 +1,7 @@
-import type { PriceCurrency } from "@rl-one/domain";
-import { Link } from "@tanstack/react-router";
-import { ExternalLinkIcon, PackagePlusIcon, PlusIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import { Code } from "@/components/app/page";
+import type { OrderItem, PriceCurrency } from "@rl-one/domain";
+import { PackagePlusIcon, PlusIcon } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { NewSpecDialog } from "@/components/specs/new-spec-dialog";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -10,9 +9,11 @@ import { formatMoneyIn } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { BlankLineRow } from "./blank-line";
 import { ChargesEditor } from "./charges-editor";
-import { CELL, LINE_COLUMNS, LineCard } from "./line-card";
+import { CELL, LineCard, lineColumns } from "./line-card";
 import { quantityOnOthers } from "./line-draft";
+import { type WaitingItem, WaitingItems } from "./new-items";
 import type { EntryLines } from "./use-entry-lines";
+import { WaitingLineRow } from "./waiting-line";
 
 /**
  * The lines, charges, totals and save button a new order and lines added to a saved one share.
@@ -66,12 +67,31 @@ export function LinesEditor({
 }) {
   const used = new Set([...taken, ...entry.lines.map((l) => l.item.partNo)]);
   const count = entry.lines.length;
-  /** Items made here this visit: pending, so they can't go on an order until approved. */
-  const [created, setCreated] = useState<ReadonlyArray<string>>([]);
+  /** Items made here, or picked before they were approved: each joins the order once it is. */
+  const [waiting, setWaiting] = useState<ReadonlyArray<WaitingItem>>([]);
+  const [settingUp, setSettingUp] = useState<string | null>(null);
+  const stopWaiting = (specNo: string) => {
+    setWaiting((prev) => prev.filter((w) => w.specNo !== specNo));
+    setSettingUp((prev) => (prev === specNo ? null : prev));
+  };
+  const waitFor = (item: WaitingItem) => {
+    setWaiting((prev) => [...prev.filter((w) => w.specNo !== item.specNo), item]);
+    setSettingUp(item.specNo);
+  };
   /** Presses of "Add line": each puts the cursor on the empty line. */
   const [presses, setPresses] = useState(focusBlank ? 1 : 0);
   /** The line whose item was picked last, whose quantity is typed next. */
   const [picked, setPicked] = useState<number | null>(null);
+  const columns = lineColumns(currency.currencyCode);
+  const fill = useRef(entry.fillBlank);
+  useEffect(() => {
+    fill.current = entry.fillBlank;
+  });
+  const onReady = useCallback((item: OrderItem) => {
+    setPicked(fill.current(item));
+    setWaiting((prev) => prev.filter((w) => w.specNo !== item.specNo));
+    setSettingUp((prev) => (prev === item.specNo ? null : prev));
+  }, []);
   return (
     <>
       <section aria-label={title} className="bg-card shadow-card min-w-0 rounded-xl">
@@ -81,7 +101,7 @@ export function LinesEditor({
         </div>
         <div
           aria-hidden
-          className={`text-muted-foreground bg-muted/60 hidden border-y text-xs font-medium lg:grid ${LINE_COLUMNS}`}
+          className={`text-muted-foreground bg-muted/60 hidden border-y text-xs font-medium lg:grid ${columns}`}
         >
           {["#", "Item", "Quantity", "Due date", "Price", "Value", "Last ordered", ""].map(
             (title, i) => (
@@ -91,7 +111,7 @@ export function LinesEditor({
             ),
           )}
         </div>
-        {count === 0 && entry.blank === null ? (
+        {count === 0 && entry.waiting.length === 0 && entry.blank === null ? (
           <p className="text-muted-foreground flex items-center gap-2 border-t px-(--panel-p) py-2 text-sm lg:border-t-0">
             <PackagePlusIcon className="size-4 shrink-0" aria-hidden />
             No lines yet: add the customer's approved or live items.
@@ -108,6 +128,7 @@ export function LinesEditor({
                 deliveryAddressId={deliveryAddressId}
                 orderDate={orderDate}
                 orderPo={orderPo}
+                columns={columns}
                 focus={line.key === picked}
                 otherQuantity={quantityOnOthers(line, entry.lines)}
                 problem={entry.problemOf(line)}
@@ -116,21 +137,39 @@ export function LinesEditor({
                 onPriced={entry.priced}
               />
             ))}
+            {entry.waiting.map((line, i) => (
+              <WaitingLineRow
+                key={line.key}
+                entry={entry}
+                line={line}
+                number={firstNumber + count + i}
+                customerCode={customerCode}
+                orderNo={orderNo}
+                columns={columns}
+                onReady={(item) => {
+                  entry.approved(line, item);
+                  toast.success(`Item ${line.number} is approved: its line is ready`);
+                }}
+              />
+            ))}
             <BlankLineRow
               entry={entry}
-              number={firstNumber + count}
+              number={firstNumber + count + entry.waiting.length}
               customerCode={customerCode}
               orderNo={orderNo}
               taken={used}
               focus={presses}
+              columns={columns}
+              onSetUp={waitFor}
               onPick={(item) => setPicked(entry.fillBlank(item))}
+              onWait={entry.wait}
             />
           </div>
         )}
         <div className="flex flex-wrap justify-end gap-2 border-t px-(--panel-p) py-1.5">
           <NewItemButton
             customerCode={customerCode}
-            onCreated={(specNo) => setCreated((prev) => [...prev, specNo])}
+            onCreated={(specNo) => waitFor({ specNo, versionNo: 1 })}
           />
           <Button
             type="button"
@@ -145,31 +184,15 @@ export function LinesEditor({
             Add line
           </Button>
         </div>
-        {created.length > 0 && (
-          <ul className="grid gap-1 border-t px-(--panel-p) py-2 text-xs" data-testid="new-items">
-            {created.map((specNo) => (
-              <li
-                key={specNo}
-                className="text-muted-foreground flex flex-wrap items-center gap-x-2"
-              >
-                <span>
-                  Item <Code>{specNo}</Code> created, pending: add its board, route and prices and
-                  approve it, then add it with Add line.
-                </span>
-                <Link
-                  to="/specs/$specNo"
-                  params={{ specNo }}
-                  search={{}}
-                  target="_blank"
-                  className="text-brand inline-flex items-center gap-1 underline-offset-4 hover:underline"
-                >
-                  Open item {specNo}
-                  <ExternalLinkIcon className="size-3" aria-hidden />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+        <WaitingItems
+          items={waiting}
+          customerCode={customerCode}
+          orderNo={orderNo}
+          open={settingUp}
+          onOpen={setSettingUp}
+          onReady={onReady}
+          onRemove={stopWaiting}
+        />
       </section>
 
       <ChargesEditor
@@ -182,6 +205,7 @@ export function LinesEditor({
       {notice}
 
       <div className="bg-card/95 shadow-card sticky bottom-3 z-10 grid gap-2 rounded-xl border px-(--panel-p) py-1.5 backdrop-blur">
+        {pending && <StillSaving />}
         {(entry.error ?? blocked) && (
           <p role="alert" className="text-destructive text-sm">
             {entry.error ?? blocked}
@@ -210,7 +234,10 @@ export function LinesEditor({
             </Button>
             <Button
               type="submit"
-              disabled={pending || entry.pricing || count === 0 || Boolean(blocked)}
+              // With only lines waiting for approval, pressing it says what they wait for.
+              disabled={
+                pending || entry.pricing || count + entry.waiting.length === 0 || Boolean(blocked)
+              }
             >
               {pending ? "Saving…" : saveLabel}
             </Button>
@@ -221,9 +248,29 @@ export function LinesEditor({
   );
 }
 
+/** After this long a save is not just slow: it is waiting for someone else's to finish. */
+const SLOW_SAVE_MS = 6_000;
+
+/** Says why "Saving…" is taking so long, so nobody leaves the page and enters it again. */
+function StillSaving() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_SAVE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!slow) return null;
+  return (
+    <p role="status" className="text-muted-foreground text-sm">
+      Still saving. It may be waiting for another save to finish. Keep this page open: closing it
+      doesn't tell you whether the order was saved.
+    </p>
+  );
+}
+
 /**
- * "New item": makes a pending item for the customer without leaving the order. It goes on an
- * order once it is approved (docs/departures.md, "Only approved and live specs are ordered").
+ * "New item": makes a pending item for the customer without leaving the order. It goes on the
+ * order once it is approved (`WaitingItems`; docs/departures.md, "Only approved and live specs
+ * are ordered").
  */
 function NewItemButton({
   customerCode,

@@ -127,7 +127,11 @@ const palletColumns: ReadonlyArray<StockReportColumn<Row>> = [
   { header: "Reference", value: (r) => r.reference },
 ];
 
-const valueColumns = (detailed: boolean): ReadonlyArray<StockReportColumn<Row>> => [
+/** `totalValue` covers every part, listed or not. */
+const valueColumns = (
+  detailed: boolean,
+  totalValue: number,
+): ReadonlyArray<StockReportColumn<Row>> => [
   { header: "Quantity", value: (r) => r.quantity, format: "qty" },
   { header: detailed ? "Unit cost" : "Average cost", value: (r) => r.unitCost, format: "price" },
   ...(detailed
@@ -137,6 +141,7 @@ const valueColumns = (detailed: boolean): ReadonlyArray<StockReportColumn<Row>> 
     header: "Value",
     value: (r) => r.value,
     format: "money",
+    total: totalValue > 0 && totalValue,
     cell: (r) => valueText(r.value, r.noCostQty ?? r.palletNoCostQty),
   },
 ];
@@ -167,8 +172,6 @@ function MaterialValuationPage() {
     },
     { reactivityKeys: [stockKey] },
   );
-  const columns = [...partColumns, ...(detailed ? palletColumns : []), ...valueColumns(detailed)];
-
   return (
     <StockReportPage
       title="Material stock valuation"
@@ -212,7 +215,11 @@ function MaterialValuationPage() {
           <StockReportResult
             name="material-stock-valuation"
             rows={rowsOf(valuation, detailed)}
-            columns={columns}
+            columns={[
+              ...partColumns,
+              ...(detailed ? palletColumns : []),
+              ...valueColumns(detailed, valuation.totalValue),
+            ]}
             rowKey={(r) => r.key}
             criteria={[
               `As at ${date(valuation.asAt)}`,

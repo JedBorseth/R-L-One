@@ -1,10 +1,11 @@
 import type { IsoDate, LandedCost } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
+import { SupplierFilter } from "@/components/account-filter";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
-import { CodeFilter, codeOf, OrderReportPage } from "@/components/report/order-report";
+import { codeOf, OrderReportPage } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
 import { ReportWarning } from "@/components/report/valuation-notes";
 import { addDays, date, formatMoney, formatNumber, todayIso } from "@/lib/format";
@@ -122,8 +123,7 @@ function LandedCostsPage() {
             onChange={(next) => setSearch({ from: next })}
           />
           <DateFilter label="Ordered to" value={to} onChange={(next) => setSearch({ to: next })} />
-          <CodeFilter
-            label="Supplier"
+          <SupplierFilter
             value={search.supplier}
             onChange={(supplier) => setSearch({ supplier })}
           />

@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { ApprovalStatus, Quote, QuoteBreak, QuoteEvent } from "@rl-one/domain";
-import { unitPriceText } from "@rl-one/domain/quoting";
+import { hasNoCost, unitPriceText } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertTriangleIcon, CheckIcon, SendIcon, Undo2Icon, XIcon } from "lucide-react";
@@ -8,6 +8,7 @@ import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { cellWithNote, condensedTable } from "@/components/data-table/condensed";
+import { formatBreakTotalIn } from "@/components/quotes/break-total";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -40,6 +41,8 @@ import {
   PriceApprovals,
   priceDecisions,
 } from "./price-answers";
+import { marginText, QuotePriceCautions } from "./price-cautions";
+import { marginTone } from "./price-table";
 
 /**
  * Approval state and actions on a quote: submit with a note (author), approve / send back /
@@ -162,7 +165,7 @@ export function ApprovalBar({
           {lastSubmit && <Note text={lastSubmit.note} strong />}
           {!quote.canApprove && (
             <p className="text-muted-foreground text-xs">
-              The quote is read-only until an approver decides
+              Only an approver can change the quote until it is decided
               {viewerMayWithdraw ? ". Withdraw it to change it." : "."}
             </p>
           )}
@@ -406,6 +409,12 @@ function SubmitForm({
   const [pending, setPending] = useState(false);
   const noteId = useId();
   const currency = useQuoteCurrency(quote);
+  const access = useAccess();
+  const seeMargins = access.can("margins.view") && access.can("prices.view");
+  const setup = useAtomValue(quotingSetupAtom);
+  const minMargin = AsyncResult.isSuccess(setup) ? setup.value.settings.approval.minMarginPct : 0;
+  const last = lastApprovalEvent(quote.events);
+  const answered = last?.action === "changes" || last?.action === "rejected" ? last : null;
   const noBreaks = quote.breaks.length === 0;
   const noCustomer = quote.customerCode === null;
 
@@ -443,6 +452,18 @@ function SubmitForm({
         void go();
       }}
     >
+      {answered !== null && (
+        <div
+          role="note"
+          className="bg-warning-soft text-warning-ink grid gap-1 rounded-md px-3 py-2 text-sm"
+        >
+          <p className="font-medium">
+            {answered.action === "rejected" ? "Rejected" : "Sent back"} by {who(answered)}. Check
+            that this is done before it goes again:
+          </p>
+          <Note text={answered.note} strong tone="warning" />
+        </div>
+      )}
       {noCustomer && (
         <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
           Pick a customer on the quote before submitting it for approval.
@@ -460,6 +481,7 @@ function SubmitForm({
                 <th className="px-3 py-2 text-right font-medium">Quantity</th>
                 <th className="px-3 py-2 text-right font-medium">Unit price</th>
                 <th className="px-3 py-2 text-right font-medium">Total</th>
+                {seeMargins && <th className="px-3 py-2 text-right font-medium">Margin</th>}
               </tr>
             </thead>
             <tbody className="tabular-nums">
@@ -469,13 +491,26 @@ function SubmitForm({
                   <td className="px-3 py-1.5 text-right">
                     {formatCadIn(b.unitPrice, currency, unitPriceText)}
                   </td>
-                  <td className="px-3 py-1.5 text-right">{formatCadIn(b.total, currency)}</td>
+                  <td className="px-3 py-1.5 text-right">{formatBreakTotalIn(b, currency)}</td>
+                  {seeMargins && (
+                    <td
+                      className={cn(
+                        "px-3 py-1.5 text-right font-medium",
+                        hasNoCost(b)
+                          ? "text-warning-ink"
+                          : b.marginPct !== null && marginTone(b.marginPct, minMargin),
+                      )}
+                    >
+                      {marginText(b)}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+      <QuotePriceCautions quote={quote} />
       {!notesFilled(quote.notesDoc) && (
         <p className="text-muted-foreground text-sm">
           The customer requirements page is empty; the approver will see that.
@@ -733,6 +768,7 @@ function ApproverPanel({
   return (
     <div className="mt-4 space-y-4 border-t pt-4">
       {seeMargins && <MarginTable quote={quote} />}
+      <QuotePriceCautions quote={quote} />
       {quote.breaks.length > 0 && (
         <details className="group rounded-md border px-3 py-2">
           <summary className="cursor-pointer text-sm font-medium">
@@ -862,8 +898,8 @@ function MarginTable({ quote, compact }: { readonly quote: Quote; readonly compa
                 <td className="px-3 py-1.5 text-right">
                   {formatMoney(b.unitCost === null ? null : b.unitCost * b.quantity)}
                 </td>
-                <td className="px-3 py-1.5 text-right">{formatCadIn(b.total, currency)}</td>
-                <td className="px-3 py-1.5 text-right font-semibold">{pct(b.marginPct)}</td>
+                <td className="px-3 py-1.5 text-right">{formatBreakTotalIn(b, currency)}</td>
+                <td className="px-3 py-1.5 text-right font-semibold">{marginText(b)}</td>
               </tr>
             ))}
           </tbody>
@@ -893,7 +929,8 @@ function MarginTable({ quote, compact }: { readonly quote: Quote; readonly compa
           </div>
         </div>
       ) : (
-        minMargin > 0 && (
+        minMargin > 0 &&
+        !breaks.some(hasNoCost) && (
           <p className="text-success-ink text-xs">
             Every break is at or above the {pct(minMargin)} minimum margin.
           </p>

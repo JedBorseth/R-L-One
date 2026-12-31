@@ -11,6 +11,7 @@ import {
   unitPriceText,
 } from "../../common.ts";
 import { refreshFigures } from "../../copied-rates.ts";
+import { COUNT_AND_BAND } from "../../route-notes.ts";
 import type {
   CalcColumn,
   CalcResult,
@@ -36,6 +37,7 @@ import {
 } from "./calc.ts";
 import { blankInUse, DIE_CUTTER_LABELS, missingBoxSize, strippedByHand } from "./geometry.ts";
 import { applyStyle, type BoxesInputs } from "./inputs.ts";
+import { materialPartRows, materialParts } from "./material-parts.ts";
 import { type BoxesRates, type MachineCost, machineCalc } from "./rates.ts";
 import { type PadRollLayout, type PadRollStock, padRollLayout } from "./roll-stock.ts";
 import { boxPallet, loadText, perPalletText, shipsText } from "./shipping.ts";
@@ -221,7 +223,8 @@ export const calcRollPad = (
   const columns = plan.map((c): CalcColumn => {
     const qty = c.qty;
     const gp = clamp(breakGp(inp.gpByCol, c.key, quoteGp), 0, 95);
-    const material = ((perMSF * sqftPc) / 1000) * (c.small ? R.wasteSmall : R.wasteNormal);
+    const materialNet = (perMSF * sqftPc) / 1000;
+    const material = materialNet * (c.small ? R.wasteSmall : R.wasteNormal);
     // Chipboard is a light board: the lighter of the two handling charges.
     const handling = c.small && qty > 0 ? R.smallRun.light / qty : 0;
     const values: Record<string, number | string | null> = {};
@@ -255,6 +258,12 @@ export const calcRollPad = (
       perMSF,
       tier: "roll stock",
       material,
+      ...materialParts({
+        board: materialNet,
+        waste: material - materialNet,
+        supplierSetup: 0,
+        customSetup: 0,
+      }),
       handling,
       setup,
       production,
@@ -301,6 +310,7 @@ export const calcRollPad = (
     { key: "lbs", label: "Roll weight (lb)", fmt: "int" },
     { key: "perMSF", label: "Roll stock $/MSF", fmt: "money", section: "Material" },
     { key: "material", label: "Material / pad (trim included)", fmt: "money4" },
+    ...materialPartRows(columns),
   ];
   if (plan.some((c) => c.small))
     rows.push({ key: "handling", label: "Small-run handling", fmt: "money4" });
@@ -480,11 +490,11 @@ export const rollPadToSpec = (
         : "",
       note ? `Scores / slots: ${note}` : "",
       dieCut ? dieNote(inp.die) : "",
-      inp.band ? "Count and band" : "",
       perPallet > 0
         ? `Pallet: ${perPalletText(pallet)} · ${shipsText(pallet)} · load ${loadText(pallet)}`
         : "",
     ].filter(Boolean),
+    ...(inp.band ? { floorNotes: [COUNT_AND_BAND] } : {}),
   };
 };
 

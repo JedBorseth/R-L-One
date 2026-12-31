@@ -13,7 +13,7 @@ import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { InfoIcon } from "lucide-react";
+import { InfoIcon, TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
@@ -21,6 +21,7 @@ import { MadeStockChoice } from "@/components/orders/cancel-line-dialog";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
 import { MoveReasonFields, NO_ANSWER } from "@/components/orders/new-date";
 import { OtherLines, repricedText } from "@/components/orders/other-lines";
+import { PastDueWarning } from "@/components/orders/po-warnings";
 import { useCancelPurchases, usePurchaseLineChanges } from "@/components/orders/purchase-lines";
 import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
@@ -314,6 +315,9 @@ function AmendForm({
           ? `${purchases.changes.length === 1 ? "A PO line was" : `${purchases.changes.length} PO lines were`} changed with it.`
           : null,
         closesJob ? `Job ${line.worksOrderNo} was closed with it.` : null,
+        !closesJob && dueChanged && current?.jobPlannedLate
+          ? `Job ${line.worksOrderNo} has steps planned after the new date: production has been told to re-plan it.`
+          : null,
         cameOff && trip ? `It was taken off ${tripLabel(trip.tripNo)}.` : null,
         otherLines.length > 0 && repriceOthers ? repricedText(otherLines) : null,
       ].filter((text) => text !== null);
@@ -355,6 +359,7 @@ function AmendForm({
         <div className="grid gap-2">
           <Label htmlFor={`${id}-qty`}>Quantity</Label>
           <Input
+            reads="quantity"
             id={`${id}-qty`}
             inputMode="numeric"
             value={quantityText}
@@ -378,6 +383,7 @@ function AmendForm({
             onChange={(e) => setDueOn(e.target.value)}
             aria-invalid={!dueValid}
           />
+          {dueChanged && <PastDueWarning dueOn={dueOn} />}
         </div>
       </div>
 
@@ -690,6 +696,15 @@ function JobOptions({
         resized={close !== true && quantity !== null && adjustJob && preview.jobQuantityCanFollow}
         moved={close !== true && dueOn !== null && moveJobDue && preview.jobDueCanFollow}
       />
+      {close !== true && preview.jobPlannedLate !== null && (
+        <p
+          role="note"
+          className="bg-warning-soft text-warning-ink flex gap-2 rounded-lg px-3 py-2.5 text-sm"
+        >
+          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>{preview.jobPlannedLate}</span>
+        </p>
+      )}
       {(close === true ? [] : preview.jobNotes).map((text) => (
         <p key={text} className="text-muted-foreground flex gap-1.5 text-xs">
           <InfoIcon className="mt-px size-3.5 shrink-0" />

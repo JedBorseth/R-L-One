@@ -17,6 +17,7 @@ second or two.
 - Two sets of figures that move slowly, the dashboard's morning numbers and supplier on-time (on the
   dashboard and a supplier's page), can take up to 30 seconds to show someone else's change. Your
   own changes show at once.
+- Going Back, or reloading, with something typed and not saved asks **Leave without saving?** first.
 - What you're typing is safe: a form you're filling in isn't replaced by someone else's change
   to the same record.
 - A refresh doesn't flash a loading screen; rows just change. If the network drops, what's on
@@ -34,7 +35,9 @@ second or two.
   the same thing. It shows on a record's page (an order, a quote, an item) and on setup, tooling
   and planning screens; someone only looking doesn't count, and nor does your own other tab.
   Someone who stops for 15 minutes with a change unsaved drops off until they carry on.
-- Two people changing the same record: the second save is checked against the rules as usual.
+- Two people changing the same order, item, quote, purchase order or BOL: neither loses anything.
+  What only they changed comes into your open form. Where you both changed the same thing, yours
+  stays and theirs shows beside it: choose **Keep what I typed** or **Use theirs**, then save.
   Look at the record's [History](record-history.md) to see who changed what.
 
 ## Coming from the old system

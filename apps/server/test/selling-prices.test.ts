@@ -111,48 +111,62 @@ const breakPrices = (specVersionId: number) =>
 layer(
   testLayer(Layer.mergeAll(SalesOrderHandlers, OrderEntryHandlers, SpecHandlers, IncreaseHandlers)),
 )("selling prices", (it) => {
-  it.effect("prices a first order from the break and repeats from the bands (Q2)", () =>
-    Effect.gen(function* () {
-      const { orders } = yield* clients;
-      const { customerCode, specNo, specVersionId } = yield* setup;
+  it.effect(
+    "prices first orders and repeats alike from the breaks, until staff agree a price list (Q2)",
+    () =>
+      Effect.gen(function* () {
+        const { orders, specs } = yield* clients;
+        const { customerCode, specNo, specVersionId } = yield* setup;
 
-      const first = yield* orders.createOrderFromSpec({
-        specNo,
-        quantity: 1000,
-        dueOn: DUE,
-        orderDate: BEFORE,
-      });
-      expect(first.line.price).toBe(1.5);
-      expect(first.line.priceSource).toBe("break");
-      // The price list starts at the first order's price.
-      expect(yield* bandPrices(customerCode)).toEqual([[0, 1.5]]);
+        const first = yield* orders.createOrderFromSpec({
+          specNo,
+          quantity: 1000,
+          dueOn: DUE,
+          orderDate: BEFORE,
+        });
+        expect(first.line.price).toBe(1.5);
+        expect(first.line.priceSource).toBe("break");
+        // The price list starts at the first order's price.
+        expect(yield* bandPrices(customerCode)).toEqual([[0, 1.5]]);
 
-      // A repeat at another quantity takes the band, not the 500 break's 2.00.
-      const repeat = yield* orders.createOrderFromSpec({
-        specNo,
-        quantity: 600,
-        dueOn: DUE,
-        orderDate: BEFORE,
-      });
-      expect(repeat.line.price).toBe(1.5);
-      expect(repeat.line.priceSource).toBe("band");
-      // A repeat line on another order of theirs: the band too.
-      const machine = yield* fixtures.machine();
-      const other = yield* fixtures.spec(customerCode, { machines: [machine] });
-      const second = yield* orders.createOrderFromSpec({
-        specNo: other.specNo,
-        quantity: 500,
-        dueOn: DUE,
-      });
-      const added = yield* orders.addOrderLine({
-        orderNo: second.order.orderNo,
-        partId: first.line.partId,
-        quantity: 400,
-        dueOn: DUE,
-      });
-      expect(added.line).toMatchObject({ price: 1.5, priceSource: "band" });
-      expect(yield* breakPrices(specVersionId)).toEqual([2, 1.5]);
-    }),
+        // What that order paid never prices another quantity: 600 takes the 500 break, and
+        // 2,000 the 1,000 break.
+        const repeat = yield* orders.createOrderFromSpec({
+          specNo,
+          quantity: 600,
+          dueOn: DUE,
+          orderDate: BEFORE,
+        });
+        expect(repeat.line.price).toBe(2);
+        expect(repeat.line.priceSource).toBe("break");
+        // A repeat line on another order of theirs: the break too.
+        const machine = yield* fixtures.machine();
+        const other = yield* fixtures.spec(customerCode, { machines: [machine] });
+        const second = yield* orders.createOrderFromSpec({
+          specNo: other.specNo,
+          quantity: 500,
+          dueOn: DUE,
+        });
+        const added = yield* orders.addOrderLine({
+          orderNo: second.order.orderNo,
+          partId: first.line.partId,
+          quantity: 400,
+          dueOn: DUE,
+        });
+        // 400 is below the first break: the first break's price, never the cheaper one paid once.
+        expect(added.line).toMatchObject({ price: 2, priceSource: "break" });
+
+        // Saved by staff, the same list is an agreed price and goes before the breaks.
+        yield* specs.setCustomerPriceBands({
+          customerCode,
+          partId: first.line.partId!,
+          bands: [{ fromQty: 0, priceEach: 1.5 }],
+          reason: "ZZ agreed for any quantity",
+        });
+        const agreed = yield* orders.createOrderFromSpec({ specNo, quantity: 600, dueOn: DUE });
+        expect(agreed.line).toMatchObject({ price: 1.5, priceSource: "band" });
+        expect(yield* breakPrices(specVersionId)).toEqual([2, 1.5]);
+      }),
   );
 
   it.effect("never writes a line's price back to the price list or breaks (Q3)", () =>
@@ -233,7 +247,7 @@ layer(
       expect(before.line.priceIncreaseId).toBeNull();
       expect(yield* bandPrices(customerCode)).toEqual([[0, 1.65]]);
 
-      // Repeats: before the date the old band, from the date the new one.
+      // Repeats: before the date the old price, from the date the new one.
       const repeatBefore = yield* orders.createOrderFromSpec({
         specNo,
         quantity: 2000,
@@ -249,7 +263,7 @@ layer(
       });
       expect(repeatAfter.line).toMatchObject({
         price: 1.65,
-        priceSource: "band",
+        priceSource: "break",
         priceIncreaseId: draft.id,
         priceIncreaseName: draft.name,
         preIncreasePrice: 1.5,
@@ -321,6 +335,8 @@ layer(
       const { orders, quotes, specs } = yield* clients;
       const { customerCode, specNo, specVersionId } = yield* setup;
       yield* sql`UPDATE spec_versions SET price_unit_code = 'THO' WHERE id = ${specVersionId}`;
+      // An item with no quantity break: what its first order paid prices the next ones.
+      yield* sql`DELETE FROM spec_qty_breaks WHERE spec_version_id = ${specVersionId}`;
       const order = { specNo, quantity: 750, dueOn: DUE };
       yield* orders.createOrderFromSpec({ ...order, price: 87.65 });
       expect(yield* bandPrices(customerCode)).toEqual([[0, 0.08765]]);
@@ -560,7 +576,8 @@ layer(
       const { orders, quotes } = yield* clients;
       const a = yield* setup;
       const b = yield* setup;
-      // Customer A has ordered: their price list stands in for the breaks.
+      // Customer A has ordered: their price list has that one break's price for every quantity,
+      // while an order for 500 still takes the 500 break, so the letter tells them both.
       yield* orders.createOrderFromSpec({ specNo: a.specNo, quantity: 1000, dueOn: DUE });
       const increase = yield* quotes.savePriceIncrease({
         kind: "customer",
@@ -577,7 +594,10 @@ layer(
         draftLetters
           .find((l) => l.customerCode === code)!
           .items.map((i) => [i.basis, i.quantity, i.oldPrice, i.newPrice]);
-      expect(items(a.customerCode)).toEqual([["band", 0, 1.5, 1.65]]);
+      expect(items(a.customerCode)).toEqual([
+        ["break", 500, 2, 2.2],
+        ["break", 1000, 1.5, 1.65],
+      ]);
       expect(items(b.customerCode)).toEqual([
         ["break", 500, 2, 2.1],
         ["break", 1000, 1.5, 1.575],
@@ -600,6 +620,71 @@ layer(
         [b.specNo, 1.5, 1.575],
       ]);
     }),
+  );
+
+  it.effect("tells a customer their breaks, and their price list where it says more", () =>
+    Effect.gen(function* () {
+      const { quotes, specs } = yield* clients;
+      const { customerCode, specNo, specVersionId } = yield* setup;
+      yield* specs.setCustomerPriceBands({
+        customerCode,
+        partId: yield* fixtures.finishedPart(specVersionId, customerCode),
+        bands: [
+          { fromQty: 0, priceEach: 1.5 },
+          { fromQty: 5000, priceEach: 1.2 },
+        ],
+        reason: "ZZ agreed",
+      });
+      const increase = yield* draftIncrease(customerCode, 10);
+      const told = quotes
+        .priceIncreaseLetters({ id: increase.id })
+        .pipe(
+          Effect.map(([letter]) =>
+            letter!.items.map((i) => [i.partNo, i.basis, i.quantity, i.oldPrice, i.newPrice]),
+          ),
+        );
+      const expected = [
+        [specNo, "break", 500, 2, 2.2],
+        [specNo, "break", 1000, 1.5, 1.65],
+        [specNo, "band", 5000, 1.2, 1.32],
+      ];
+      expect(yield* told).toEqual(expected);
+      yield* quotes.applyPriceIncrease({ id: increase.id });
+      expect(yield* told).toEqual(expected);
+    }),
+  );
+
+  it.effect("shows today's price until an approved increase starts, and the one to come", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const { entry, orders, quotes, specs } = yield* clients;
+        const { customerCode, specNo } = yield* setup;
+        yield* orders.createOrderFromSpec({ specNo, quantity: 1000, dueOn: DUE });
+        const from = day("2034-06-01");
+        const increase = yield* draftIncrease(customerCode, 10, from);
+        yield* quotes.applyPriceIncrease({ id: increase.id });
+
+        const { qtyBreaks } = yield* specs.getSpec({ specNo });
+        expect(qtyBreaks.map((b) => [b.quantity, b.priceEach, b.beforeIncrease])).toEqual([
+          [500, 2.2, { priceEach: 2, until: from }],
+          [1000, 1.65, { priceEach: 1.5, until: from }],
+        ]);
+        const [list] = yield* specs.listCustomerPrices({ customerCode });
+        expect(list!.bands).toMatchObject([
+          { priceEach: 1.65, beforeIncrease: { priceEach: 1.5, until: from } },
+        ]);
+
+        const proposed = (orderDate: IsoDate) =>
+          entry
+            .previewOrderLine({ specNo, versionNo: 1, quantity: 500, orderDate })
+            .pipe(Effect.map((p) => [p.proposed!.price, p.proposed!.toCome]));
+        expect(yield* proposed(BEFORE)).toEqual([2, { price: 2.2, from }]);
+        expect(yield* proposed(from)).toEqual([2.2, null]);
+
+        const hidden = yield* specs.getSpec({ specNo }).pipe(asRoles(["production"]));
+        expect(hidden.qtyBreaks.map((b) => b.beforeIncrease)).toEqual([null, null]);
+      }),
+    ),
   );
 
   it.effect("writes a US dollar customer's letter at the US dollar prices they are charged", () =>

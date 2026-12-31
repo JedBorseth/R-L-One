@@ -258,6 +258,46 @@ layer(
     }),
   );
 
+  it.effect("moves whole pallets: count and job stay, and a customer's bay takes only theirs", () =>
+    Effect.gen(function* () {
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const { customerCode, partId } = yield* customerWithPart();
+      const other = yield* customerWithPart();
+      const bay = yield* fixtures.referenceCode("location", zz("L"));
+      const site = yield* fixtures.referenceCode("location", zz("L"), { customerCode });
+      const pallet = yield* stock.adjustStock({ partId, quantityDelta: 10, reasonText: "found" });
+      const held = yield* stock.adjustStock({ partId, quantityDelta: 6, reasonText: "found" });
+      const theirs = yield* stock.adjustStock({
+        partId: other.partId,
+        quantityDelta: 5,
+        reasonText: "found",
+      });
+      const woNo = yield* worksOrder(partId);
+      yield* stock.allocatePallet({ palletId: held.id, worksOrderNo: woNo });
+
+      yield* stock.movePallet({ palletId: pallet.id, locationCode: bay });
+      expect(yield* stock.movePallet({ palletId: held.id, locationCode: bay })).toMatchObject({
+        id: held.id,
+        locationCode: bay,
+        quantity: 6,
+        jobNo: woNo,
+      });
+      expect(physicalAt(yield* stock.customerLocationStock({ customerCode }))).toEqual({
+        [bay]: 16,
+      });
+
+      yield* stock.movePallet({ palletId: pallet.id, locationCode: site });
+      const refused = yield* stock
+        .movePallet({ palletId: theirs.id, locationCode: site })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("ValidationFailed");
+      const unknown = yield* stock
+        .movePallet({ palletId: pallet.id, locationCode: "ZZNOWHERE" })
+        .pipe(Effect.flip);
+      expect(unknown._tag).toBe("UnknownReference");
+    }),
+  );
+
   it.effect("pages the location reports with no cap, every row once and in order", () =>
     Effect.gen(function* () {
       const stock = yield* RpcTest.makeClient(StockRpcs);

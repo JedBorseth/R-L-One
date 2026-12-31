@@ -12,7 +12,7 @@ import * as NodeFs from "node:fs";
 import * as NodeOs from "node:os";
 import * as NodePath from "node:path";
 import { NodeServices } from "@effect/platform-node";
-import { expect, layer } from "@effect/vitest";
+import { expect, it, layer } from "@effect/vitest";
 import {
   CustomerRpcs,
   DespatchRpcs,
@@ -34,6 +34,7 @@ import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { type ImportOptions, OrderlineImport } from "../src/orderline-import/Importer.ts";
 import { SPEC_SIZE_WARNING } from "../src/orderline-import/Run.ts";
+import { markupOf } from "../src/orderline-import/specs.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
@@ -88,7 +89,7 @@ const makeIds = Effect.gen(function* () {
     machine: zz("M").slice(0, 6),
     /** A supplier's process, routed through a work centre of the same code (RL's OP1). */
     outside: zz("O").slice(0, 6),
-    flute: zz("F").slice(0, 6),
+    flute: zz().slice(0, 6),
     style: zz("Y"),
     grade: zz("G"),
     specNo: 300_000_000 + Math.floor(Math.random() * 600_000_000),
@@ -526,6 +527,20 @@ const Handlers = Layer.mergeAll(
   InvoiceHandlers,
   OrderlineImport.layer,
 );
+
+it("works out an old item's markup that lost its thousands from its cost and price", () => {
+  const at = (cost: number, markup: number | null, price: number | null) =>
+    markupOf({ total_cost_per_1000: cost, markup_pct: markup, sell_price_each: price });
+  // 1,269% over a $1,000 cost, which the old system's three digits held as 269.
+  expect(at(1000, 269, 13.69)).toBe(1269);
+  expect(at(1000, 13, 11.128)).toBe(1012.8);
+  // As typed when it agrees with the price, give or take rounding, or there is no price to go by.
+  expect(at(1300, 50, 2)).toBe(50);
+  expect(at(1000, 269, null)).toBe(269);
+  expect(at(0, 269, 13.69)).toBe(269);
+  // Out by something other than whole thousands: not the lost digit, so left as it came.
+  expect(at(1000, 269, 16.2)).toBe(269);
+});
 
 layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
   it.effect("loads a snapshot that reads back through the RPCs, and loads again unchanged", () =>

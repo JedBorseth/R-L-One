@@ -16,6 +16,7 @@ import { deliveryProblemKeys, resolveDeliveryProblemAtom } from "@/rpc/despatch"
 const HANDLED = {
   return: "the goods came back, and the return is credited or needs no credit",
   credit: "a credit note is raised",
+  invoice: "the invoice was lowered to what arrived",
   no_action: "nothing more needed",
 } as const;
 
@@ -30,6 +31,7 @@ export function DeliveryProblemPanel({ despatch: d }: { readonly despatch: Despa
   const [busy, setBusy] = useState(false);
   const problem = d.deliveryProblem;
   if (problem === null) return null;
+  const pending = d.invoiceStatus === "pending";
   const mayResolve = canCall("resolveDeliveryProblem");
   const { resolution, returnsToCredit: toCredit } = problem;
 
@@ -102,11 +104,27 @@ export function DeliveryProblemPanel({ despatch: d }: { readonly despatch: Despa
               ))}
               , not credited yet. Open it to credit the customer, or to say why it needs no credit.
             </p>
+          ) : problem.stillBilled && d.invoiceNo !== null ? (
+            <p>
+              Nobody accepted the load, but invoice <InvoiceLink invoiceNo={d.invoiceNo} /> still
+              bills part of it, such as its pallets.{" "}
+              {pending ? "Lower the rest with Edit" : "Credit the rest"}, or say why it stays.
+            </p>
+          ) : d.invoiceNo === null ? (
+            <p>Record a return. If it doesn't need one, say why.</p>
           ) : (
             <p>
-              Record a return, or credit{" "}
-              {d.invoiceNo === null ? "the invoice" : <InvoiceLink invoiceNo={d.invoiceNo} />}. If
-              it needs neither, say why.
+              {pending ? (
+                <>
+                  Invoice <InvoiceLink invoiceNo={d.invoiceNo} /> isn't issued yet: open it and
+                  press Edit to bill only what arrived. If goods came back, record a return.
+                </>
+              ) : (
+                <>
+                  Record a return, or credit <InvoiceLink invoiceNo={d.invoiceNo} />.
+                </>
+              )}{" "}
+              If it needs neither, say why.
             </p>
           )}
         </div>

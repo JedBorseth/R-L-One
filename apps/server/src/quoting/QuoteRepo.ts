@@ -23,6 +23,7 @@ import {
   QuoteFilterOptions,
   QuoteFollowUpDue,
   QuoteFollowUps,
+  type QuoteIntake,
   QuoteListSummary,
   type QuoteMoveType,
   type QuoteNoteBlock,
@@ -51,9 +52,11 @@ import {
   withIntake,
 } from "@rl-one/domain";
 import {
+  type BaseInputs,
   blankOverrideChange,
   type CalcResult,
   type CustomInputs,
+  carriedPrices,
   clamp,
   customStylesOf,
   forCustomer,
@@ -73,9 +76,11 @@ import {
   setupRates,
   storedOtherPrice,
   suggestedMove,
+  typedPrices,
   unpricedBoardMessage,
   withQuoteRates,
   withStartingMargin,
+  withWorkedPrices,
 } from "@rl-one/domain/quoting";
 import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
@@ -84,7 +89,12 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { copyFilesSql } from "../attachments/drawingSql.ts";
-import { containsPattern, containsSized, customerMatches } from "../customers/sqlHelpers.ts";
+import {
+  containsPattern,
+  containsSized,
+  customerMatches,
+  isSizeTyped,
+} from "../customers/sqlHelpers.ts";
 import { pageOf } from "../estimating/sqlSupport.ts";
 import { checkedMessage, cleanRecipients, emailDocument, pdfFile } from "../mail/emailRecords.ts";
 import { TaskNotices } from "../notifications/TaskNotices.ts";
@@ -278,6 +288,11 @@ const QuoteRowSchema = Schema.Struct({
   minOrderQty: Schema.NullOr(Schema.Int),
   reorderFrequency: Schema.String,
   leadTimeDays: Schema.NullOr(Schema.Int),
+  /** The item version it rebuilds, by its number now; null for any other quote. */
+  rebuildVersionId: Schema.NullOr(Schema.Int),
+  rebuildSpecNo: Schema.NullOr(ItemNo),
+  rebuildVersionNo: Schema.NullOr(Schema.Int),
+  rebuildNotes: Schema.Array(Schema.String),
   ...AiRowFields,
 });
 /** A quote as stored, with its customer, spec number and author joined. */
@@ -521,6 +536,8 @@ const QUOTE_SELECT = `
   q.pallet_size AS "palletSize", c.classification_code AS "classificationCode",
   q.own_terms AS "ownTerms", q.sent_terms AS "sentTerms", q.min_order_qty AS "minOrderQty",
   q.reorder_frequency AS "reorderFrequency", q.lead_time_days AS "leadTimeDays",
+  q.rebuild_spec_version_id AS "rebuildVersionId", rs.item_no AS "rebuildSpecNo",
+  rv.version_no AS "rebuildVersionNo", q.rebuild_notes AS "rebuildNotes",
   ${aiSelect("q")}`;
 
 const QUOTE_FROM = `
@@ -533,7 +550,9 @@ const QUOTE_FROM = `
 /** With the rep the author is, for the customer's copy. */
 const QUOTE_ROW_FROM = `${QUOTE_FROM}
   LEFT JOIN staff_preferences ap ON ap.user_id = q.created_by
-  LEFT JOIN reference_codes ar ON ar.kind = 'rep' AND ar.code = ap.rep_code`;
+  LEFT JOIN reference_codes ar ON ar.kind = 'rep' AND ar.code = ap.rep_code
+  LEFT JOIN spec_versions rv ON rv.id = q.rebuild_spec_version_id
+  LEFT JOIN specs rs ON rs.id = rv.spec_id`;
 
 /**
  * Quote `q` is won and waits for somebody to make its item (domain `awaitsConversion`). One a
@@ -686,6 +705,12 @@ const orderingColumns = (o: ItemOrdering) => ({
   lead_time_days: o.leadTimeDays,
 });
 
+/** The item a quote rebuilds; null for any other quote. */
+export const rebuildOf = (row: QuoteRow): Quote["rebuild"] =>
+  row.rebuildSpecNo === null || row.rebuildVersionNo === null
+    ? null
+    : { specNo: row.rebuildSpecNo, versionNo: row.rebuildVersionNo, notes: row.rebuildNotes };
+
 /** The AI conversion a copy of `row` carries: its own while nobody has checked it, else none. */
 const uncheckedAiOf = (row: QuoteRow): Record<string, unknown> =>
   row.aiSourceFile === null || row.aiReviewedAt !== null
@@ -816,11 +841,17 @@ const priceSignature = (
 ) =>
   stable({
     inputs,
-    overrides,
+    overrides: typedPrices(overrides),
     prices: breaks.map((b) => [b.quantity, b.unitPrice]),
     // The selling divisor moves the customer's US$ price without moving a CA$ one.
     ...(rates === null ? {} : { rates }),
   });
+
+/** The size, print and quantities somebody asked to be quoted, filled in on the new quote. */
+export interface AskedFor {
+  readonly intake: QuoteIntake;
+  readonly quantities: ReadonlyArray<number>;
+}
 
 /** A quote's saved exchange rates, as stored (null on a quote from before quotes kept them). */
 export interface SavedRates {
@@ -880,6 +911,24 @@ export interface OldQuoteInput {
   /** When it was read; now when not given. */
   readonly convertedAt?: Date;
   readonly shape: OldQuoteShape;
+}
+
+/** A quote filled in from an item (`ItemRebuilds.start`), for `QuoteRepo.createRebuild`. */
+export interface ItemRebuildDraft {
+  readonly itemNo: string;
+  readonly versionId: number;
+  /** The item version as shown (CPP1001.1). */
+  readonly item: string;
+  readonly customerCode: string;
+  readonly contactId: number | null;
+  readonly title: string;
+  readonly copy: QuoteCopyPatch;
+  readonly ordering: ItemOrdering;
+  readonly quoteType: QuoteTypeId;
+  readonly inputs: BaseInputs;
+  /** The item was never quoted: it starts at the margin a new quote does. */
+  readonly newlyPriced: boolean;
+  readonly notes: ReadonlyArray<string>;
 }
 
 /** Why a quote left approval with no answer: the settings or its total changed. */
@@ -955,9 +1004,13 @@ export class QuoteRepo extends Context.Service<
       quoteNo: number,
       winRatingPct: number | null,
     ) => Effect.Effect<Quote, NotFound | InvalidState, CurrentUser>;
+    /** `asked` is what a customer's own request says, for a quote started from one. */
     readonly create: (
       input: CreateQuoteInput,
+      asked?: AskedFor,
     ) => Effect.Effect<Quote, NotFound | UnknownReference | ValidationFailed, CurrentUser>;
+    /** Starts a draft that rebuilds an item, at the item number's next version. */
+    readonly createRebuild: (input: ItemRebuildDraft) => Effect.Effect<Quote, never, CurrentUser>;
     /**
      * Adds a quote read from an old letter, under the letter's own number, unchecked. The
      * caller has made sure nothing has the number and gives the engine's `context`, read once
@@ -1270,6 +1323,7 @@ export class QuoteRepo extends Context.Service<
           ordering: orderingOf(row!),
           set: found.set ?? null,
           events,
+          rebuild: rebuildOf(row!),
           requoteOf: row!.requoteOf,
           versions: versions.map(
             ({ id, hiddenQuantities, copyPrices, results, breaks: priced, ...v }) => ({
@@ -1406,6 +1460,7 @@ export class QuoteRepo extends Context.Service<
                    OR q.reference ILIKE ${`${search.replace(/[\\%_]/g, "\\$&")}%`}
                    OR ${containsSized(sql, "q.title", search)}
                    OR ${containsSized(sql, "q.description", search)}
+                   OR ${isSizeTyped(sql, "q", search)}
                    OR q.your_ref ILIKE ${containsPattern(search)}
                    OR ${writtenOn(containsPattern(search), seesContacts(user))}
                    OR ${customerMatches(sql, "q.customer_code", containsPattern(search))})`,
@@ -1888,16 +1943,19 @@ export class QuoteRepo extends Context.Service<
         quoteId: number,
         quoteType: QuoteTypeId,
         rawInputs: unknown,
-        overrides: Record<string, number>,
+        typed: Record<string, number>,
         setupCtx: QuotingContext,
         /** The quote's own exchange rates; null follows Setup's (a quote from before). */
         rates: QuoteRates | null,
         /** Whose quote it is: board may come from a supplier preferred for them alone. */
         customerCode: string | null,
+        /** The quote as last saved: what its typed prices were typed against. */
+        last: Parameters<typeof withWorkedPrices>[2] = null,
       ) {
         const ctx = withQuoteRates(forCustomer(setupCtx, customerCode), rates);
         const run = engines.run(quoteType, rawInputs, ctx);
-        const breaks = priceBreaks(run.result, overrides);
+        const breaks = priceBreaks(run.result, typed);
+        const overrides = withWorkedPrices(typed, breaks, last);
         const description = [run.description.title, run.description.boardLabel]
           .filter((s): s is string => !!s)
           .join(" · ");
@@ -1989,6 +2047,9 @@ export class QuoteRepo extends Context.Service<
         /** Terms typed for this quote alone. */
         readonly ownTerms?: string | null;
         readonly ordering?: ItemOrdering;
+        /** The item version it rebuilds, whose number it takes the next version of. */
+        readonly rebuild?: { readonly itemNo: string; readonly versionId: number };
+        readonly rebuildNotes?: ReadonlyArray<string>;
       }) {
         const user = yield* CurrentUser;
         // The quote's key, past any number a quote from before item numbers holds.
@@ -2002,9 +2063,17 @@ export class QuoteRepo extends Context.Service<
         const [row] = yield* sql`
           INSERT INTO quotes ${sql.insert({
             quote_no: quoteNo,
-            ...(fields.itemNo === undefined
-              ? yield* numberFor(fields.customerCode, fields.requoteOf)
-              : { item_no: fields.itemNo, item_version: 1, quote_code: null }),
+            ...(fields.rebuild !== undefined
+              ? {
+                  item_no: fields.rebuild.itemNo,
+                  item_version: yield* itemNumbers.nextVersion(fields.rebuild.itemNo),
+                  quote_code: null,
+                  rebuild_spec_version_id: fields.rebuild.versionId,
+                  rebuild_notes: [...(fields.rebuildNotes ?? [])],
+                }
+              : fields.itemNo === undefined
+                ? yield* numberFor(fields.customerCode, fields.requoteOf)
+                : { item_no: fields.itemNo, item_version: 1, quote_code: null }),
             quote_type: fields.quoteType,
             customer_code: fields.customerCode,
             contact_id: fields.contactId,
@@ -2234,7 +2303,10 @@ export class QuoteRepo extends Context.Service<
 
       // -- Writing ----------------------------------------------------------------------
 
-      const create = Effect.fn("QuoteRepo.create")(function* (input: CreateQuoteInput) {
+      const create = Effect.fn("QuoteRepo.create")(function* (
+        input: CreateQuoteInput,
+        asked?: AskedFor,
+      ) {
         const quoteNo = yield* transaction(
           Effect.gen(function* () {
             const request =
@@ -2255,6 +2327,7 @@ export class QuoteRepo extends Context.Service<
                   : null
                 : input.contactId;
             yield* checkParty(customerCode, contactId);
+            const intake = request?.intake ?? asked?.intake;
             const { ctx } = yield* setup.context();
             const created = yield* insertQuote({
               quoteType: input.quoteType,
@@ -2271,7 +2344,7 @@ export class QuoteRepo extends Context.Service<
                   }),
               copy: {
                 ...(input.yourRef === undefined ? {} : { yourRef: input.yourRef }),
-                ...(request?.intake.print === undefined ? {} : { printed: request.intake.print }),
+                ...(intake?.print === undefined ? {} : { printed: intake.print }),
                 // A quote read from an old file keeps what was offered: no charge it never named.
                 ...(input.aiConversion === undefined
                   ? {
@@ -2289,7 +2362,9 @@ export class QuoteRepo extends Context.Service<
                     try {
                       const defaults = engines.engine(input.quoteType).defaults(ctx);
                       return withStartingMargin(
-                        request === null ? defaults : withIntake(defaults, request.intake),
+                        intake === undefined
+                          ? defaults
+                          : withIntake(defaults, intake, asked?.quantities),
                         startingMarginFor(
                           ctx.settings.startingMargins,
                           classification,
@@ -2322,6 +2397,48 @@ export class QuoteRepo extends Context.Service<
                 .pipe(Effect.orDie);
             }
             yield* event(created.id, "created");
+            return created.quoteNo;
+          }),
+        );
+        return yield* get(quoteNo).pipe(Effect.orDie);
+      });
+
+      const createRebuild = Effect.fn("QuoteRepo.createRebuild")(function* (
+        input: ItemRebuildDraft,
+      ) {
+        const quoteNo = yield* transaction(
+          Effect.gen(function* () {
+            const { ctx } = yield* setup.context();
+            const created = yield* insertQuote({
+              quoteType: input.quoteType,
+              customerCode: input.customerCode,
+              contactId: input.contactId,
+              title: input.title,
+              validDays: ctx.settings.defaultValidDays,
+              copy: input.copy,
+              ordering: input.ordering,
+              rebuild: { itemNo: input.itemNo, versionId: input.versionId },
+              rebuildNotes: input.notes,
+            });
+            yield* price(
+              created.id,
+              input.quoteType,
+              input.newlyPriced
+                ? withStartingMargin(
+                    input.inputs,
+                    startingMarginFor(
+                      ctx.settings.startingMargins,
+                      yield* classificationOf(input.customerCode),
+                      input.quoteType,
+                    ),
+                  )
+                : input.inputs,
+              {},
+              ctx,
+              setupRates(ctx.settings),
+              input.customerCode,
+            );
+            yield* event(created.id, "created", `To rebuild item ${input.item}`);
             return created.quoteNo;
           }),
         );
@@ -2491,6 +2608,17 @@ export class QuoteRepo extends Context.Service<
             const user = yield* CurrentUser;
             const locked = yield* claim(yield* lock(input.quoteNo));
             const { row } = locked;
+            if (
+              input.seenUpdatedAt !== undefined &&
+              input.seenUpdatedAt.getTime() !== row.updatedAt.getTime()
+            ) {
+              return yield* new InvalidState({
+                entity: "Quote",
+                key: quoteKey(row),
+                message:
+                  "Someone else saved this quote while you had it open, so nothing was saved. Your changes are still here: load theirs, then save again",
+              });
+            }
             // A quote that went out is kept as sent (rl-erp round 26): only the internal notes
             // and the requirements page change; anything else is a requote.
             if (row.status !== "draft") {
@@ -2542,6 +2670,11 @@ export class QuoteRepo extends Context.Service<
 
             const customerCode =
               input.customerCode === undefined ? row.customerCode : input.customerCode;
+            if (customerCode !== row.customerCode && row.rebuildSpecNo !== null) {
+              return yield* new ValidationFailed({
+                message: `The quote rebuilds item ${row.rebuildSpecNo}, so it stays with the item's customer. Copy it to quote another customer`,
+              });
+            }
             let contactId = input.contactId === undefined ? row.contactId : input.contactId;
             if (
               input.contactId === undefined &&
@@ -2582,15 +2715,30 @@ export class QuoteRepo extends Context.Service<
                     ...(input.usdSell === undefined ? {} : { usdSell: input.usdSell }),
                   };
             const move = to === undefined ? null : moveOf(row, to, ctx).move;
-            const priced = yield* price(
-              row.id,
-              to ?? (row.quoteType as QuoteTypeId),
-              move?.inputs ?? (input.inputs === undefined ? row.inputs : input.inputs),
-              overrides,
-              ctx,
-              rates,
-              customerCode,
-            );
+            // A save that touches nothing the price goes by leaves the prices as they are: costs
+            // may have moved since, and a note must not reprice the quote unsaid. A new quote date
+            // is today's prices, as the notice on an expired quote says.
+            const reprice =
+              to !== undefined ||
+              input.inputs !== undefined ||
+              input.priceOverrides !== undefined ||
+              input.fxUSDCAD !== undefined ||
+              input.usdSell !== undefined ||
+              (input.quoteDate !== undefined && input.quoteDate !== row.quoteDate) ||
+              customerCode !== row.customerCode ||
+              locked.breaks.length === 0;
+            const priced = !reprice
+              ? { inputs: row.inputs, breaks: locked.breaks }
+              : yield* price(
+                  row.id,
+                  to ?? (row.quoteType as QuoteTypeId),
+                  move?.inputs ?? (input.inputs === undefined ? row.inputs : input.inputs),
+                  overrides,
+                  ctx,
+                  rates,
+                  customerCode,
+                  { overrides: overridesOf(row.priceOverrides), breaks: locked.breaks },
+                );
             if (to !== undefined) {
               const moved = typedPricesMoved(locked.breaks, priced.breaks);
               if (moved.length > 0) {
@@ -2778,7 +2926,16 @@ export class QuoteRepo extends Context.Service<
             // Another customer's artwork and letters stay with them.
             if (customer === source.customerCode) yield* copyQuoteFiles(source.id, created.id);
             if (requestNo !== undefined) yield* requestNotices.started(requestNo);
-            yield* event(created.id, "duplicated", `Copied from quote ${source.reference}`);
+            const typed = (yield* breaksOf([source.id])).filter((b) => b.priceOverride);
+            yield* event(
+              created.id,
+              "duplicated",
+              `Copied from quote ${source.reference}${
+                typed.length === 0
+                  ? ""
+                  : `. Prices are worked out afresh: the one${typed.length === 1 ? "" : "s"} typed at ${typed.map((b) => intText(b.quantity)).join(", ")} stayed on ${source.reference}`
+              }`,
+            );
             return created.quoteNo;
           }),
         );
@@ -3099,6 +3256,15 @@ export class QuoteRepo extends Context.Service<
               copyOf: source,
               ownTerms: source.ownTerms,
               ordering: orderingOf(source),
+              // Requoted before it was applied, it is still the item's rebuild.
+              ...(source.specId === null &&
+              source.rebuildVersionId !== null &&
+              source.rebuildSpecNo !== null
+                ? {
+                    rebuild: { itemNo: source.rebuildSpecNo, versionId: source.rebuildVersionId },
+                    rebuildNotes: source.rebuildNotes,
+                  }
+                : {}),
             });
             // "As sent": the sent prices become manual prices, so today's calculated price
             // shows beneath each one. "With the increase": those prices raised by the
@@ -3119,14 +3285,17 @@ export class QuoteRepo extends Context.Service<
             const overrides: Record<string, number> =
               input.prices === "today"
                 ? {}
-                : factor === 1
-                  ? sentPriceOverrides(breaks)
-                  : Object.fromEntries(
-                      breaks.map((b) => [
-                        String(Math.round(b.quantity * 100) / 100),
-                        roundUnitPrice(b.unitPrice * factor),
-                      ]),
-                    );
+                : carriedPrices(
+                    factor === 1
+                      ? sentPriceOverrides(breaks)
+                      : Object.fromEntries(
+                          breaks.map((b) => [
+                            String(Math.round(b.quantity * 100) / 100),
+                            roundUnitPrice(b.unitPrice * factor),
+                          ]),
+                        ),
+                    breaks,
+                  );
             // Setup's exchange rates today, unless the quoter keeps the quote's.
             yield* price(
               created.id,
@@ -3697,6 +3866,7 @@ export class QuoteRepo extends Context.Service<
         get,
         rate,
         create,
+        createRebuild,
         importOld,
         save: (input) => save(input),
         previewTypeChange,

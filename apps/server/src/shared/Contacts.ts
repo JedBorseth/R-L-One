@@ -1,4 +1,5 @@
 import {
+  type DeliveryAppointment,
   type OrderInstructions,
   PrintedAddress,
   type StaffUser,
@@ -43,6 +44,12 @@ export const instructionsWithoutContacts = (
   instructions: ReadonlyArray<OrderInstructions>,
 ): ReadonlyArray<OrderInstructions> =>
   instructions.map((i) => ({ ...i, text: withoutContacts(i.text) }));
+
+/** An appointment with no phone number or email in its note. */
+export const appointmentWithoutContacts = (
+  appointment: DeliveryAppointment | null,
+): DeliveryAppointment | null =>
+  appointment && { ...appointment, note: withoutContacts(appointment.note) };
 
 /** A delivery record without who signed for it or where. */
 export const deliveryWithoutContacts = <D extends StopDelivery>(delivery: D): D => ({

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { AskStaff } from "@/components/asks/ask-staff";
 import { NONE, ServerError } from "@/components/estimating/dialog-parts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -97,6 +98,11 @@ export function SpecStatusActions({
     canSetStatus &&
     can("quotes.approve") &&
     (spec.status === "pending" || spec.status === "unapproved");
+  // Whoever enters orders or works on items meets one that waits for approval.
+  const waitsForOther =
+    !can("quotes.approve") &&
+    (canSetStatus || canCall("enterSalesOrder")) &&
+    (spec.status === "pending" || spec.status === "unapproved");
   const canRaise =
     canCall("raiseSpecVersion") && (spec.status === "approved" || spec.status === "live");
   const moves = canSetStatus ? menuMoves[spec.status] : [];
@@ -130,6 +136,7 @@ export function SpecStatusActions({
           Approve
         </Button>
       )}
+      {waitsForOther && <AskStaff kind="approveItem" recordKey={spec.specNo} says="Approving it" />}
       {canRaise && (
         <Button size="sm" variant="outline" onClick={() => setOpen("version")}>
           <GitBranchPlusIcon />
@@ -253,7 +260,7 @@ function ApproveForm({
             ? `${carryNo}, the version it replaces, has stock.`
             : blocked
               ? "It can't be approved until these are done:"
-              : "It can be approved, but its jobs will be missing these:"}
+              : "It can be approved, but check these first:"}
         </DialogDescription>
       </DialogHeader>
       <ul className="space-y-2">

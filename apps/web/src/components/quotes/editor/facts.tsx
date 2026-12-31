@@ -23,6 +23,42 @@ import { PalletChargeText } from "./pallet-price";
 const line = (result: CalcResult, label: RegExp) =>
   result.summary.find((s) => label.test(s.label))?.value ?? null;
 
+type Column = CalcResult["columns"][number];
+
+/** What each quantity has of something, those with the same said once: "250, 500: $90.00". */
+const byQuantity = (result: CalcResult, of: (c: Column) => string | null) => {
+  const said = new Map<string, Array<string>>();
+  for (const c of result.columns) {
+    const text = c.qty > 0 ? of(c) : null;
+    if (text !== null) said.set(text, [...(said.get(text) ?? []), intText(c.qty)]);
+  }
+  return [...said].map(([text, quantities]) => ({
+    text,
+    at: quantities.join(", "),
+  }));
+};
+
+/** The board's price at each quantity: a bigger run buys at a cheaper tier. */
+const boardPrices = (result: CalcResult) =>
+  byQuantity(result, ({ values: { perMSF, tier } }) =>
+    typeof perMSF === "number" && perMSF > 0
+      ? `${formatMoney(perMSF)} per MSF${tier ? `, ${tier}` : ""}`
+      : null,
+  );
+
+/** "$1.600 each at 250, $0.040 at 10,000"; null with no freight in the prices. */
+export const freightText = (result: CalcResult): string | null => {
+  const each = byQuantity(result, ({ values: { freightPc } }) =>
+    typeof freightPc === "number" && freightPc > 0 ? unitPriceText(freightPc) : null,
+  );
+  const [first] = each;
+  const last = each.at(-1);
+  if (first === undefined || last === undefined) return null;
+  return first === last
+    ? `${first.text} each`
+    : `${first.text} each at ${first.at}, ${last.text} at ${last.at}`;
+};
+
 /** "42 × 72.75 in, 18 up". */
 const sheet = (s: OrderSheet) =>
   `${inchesText(s.sheetW)} × ${inchesText(s.sheetL)} in, ${
@@ -76,11 +112,12 @@ export function QuoteFacts({
   const first = result.columns.find((c) => c.key !== "small") ?? result.columns[0];
   const sheets = first?.orderSheets ?? [];
   const board = showPrices && showCosts ? line(result, /MSF$/) : null;
+  const boards = board === null ? [] : boardPrices(result);
   const pallet = result.pallet;
   const typedPerPallet = pallet ? null : perPalletOfResult(result);
   // One-time charges are prices: staff without `prices.view` don't see them.
   const once = showPrices ? result.oneTime : [];
-  const freight = first?.values.freightPc;
+  const freight = showPrices ? freightText(result) : null;
   const other = result.otherPrice;
   return (
     <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-2.5 gap-y-1 text-[13px] leading-5 compact:gap-y-0.5">
@@ -101,7 +138,13 @@ export function QuoteFacts({
       )}
       {board && (
         <Fact label="Board price" action="Compare" onAction={onCompareBoard}>
-          {board.replace(" · ", " per MSF, ")}
+          {boards.length < 2
+            ? board.replace(" · ", " per MSF, ")
+            : boards.map((b) => (
+                <span key={b.text} className="block">
+                  {b.at}: {b.text}
+                </span>
+              ))}
         </Fact>
       )}
       {pallet && (
@@ -109,17 +152,13 @@ export function QuoteFacts({
           {pallet.perPallet > 0
             ? `${intText(pallet.perPallet)} per pallet, ${inchesText(pallet.load.pallet.w)} × ${inchesText(pallet.load.pallet.l)} in`
             : "—"}
-          {showPrices && typeof freight === "number" && freight > 0
-            ? `, freight ${formatMoney(freight)} each`
-            : ""}
+          {freight === null ? "" : `, freight ${freight}`}
         </Fact>
       )}
       {typedPerPallet !== null && (
         <Fact label="Pallet" action="Edit pieces per pallet" onAction={onEditShipping}>
           {intText(typedPerPallet)} per pallet
-          {showPrices && typeof freight === "number" && freight > 0
-            ? `, freight ${formatMoney(freight)} each`
-            : ""}
+          {freight === null ? "" : `, freight ${freight}`}
         </Fact>
       )}
       {showPrices && palletPrice !== null && (

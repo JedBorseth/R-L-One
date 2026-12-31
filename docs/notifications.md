@@ -174,7 +174,7 @@ Never whoever did it, never a disabled account, and never anyone who can't open 
 Each person sets what they are told about, for themselves: **Notification settings**, from the
 gear on the bell, their name at the bottom of the sidebar, or ⌘K. One row for each kind of
 notification (mentions, replies, comments on records you watch, changes to records you watch,
-follow-ups given, follow-ups due, problems, quote approvals, new jobs, customer requests, staff alerts), each with two switches: the **bell**, and **push** to their
+follow-ups given, follow-ups due, problems, approvals and requests for your role, new jobs, customer requests, staff alerts), each with two switches: the **bell**, and **push** to their
 devices, which needs the bell on. Everything starts on. Mentions and alerts always reach the bell and only
 their push turns off (`ALWAYS_ON_BELL`), so nobody misses being asked something directly or what
 everyone should see.
@@ -259,6 +259,10 @@ told to everyone with the **Production** role, except whoever made it:
 - the line was cancelled, or cut to what had shipped with its job closed: "Take its job sheet off
   the floor."
 
+When a due date moves and steps of the job are still planned after it, the notice names them: "A step
+is planned after 01/08/27: Guillotine on 01/14/27" (`plannedAfterDue`). The plan itself does not
+move, and whoever amends the line sees the same words before saving.
+
 "Reprint its job sheet: the printed copy is out of date." follows when the change voided a printed
 copy. `voidJobSheet` does that: the job then has `job_sheet_void_note` and no
 `job_sheet_printed_at`, which the job page, the plan and the tablets show as **Reprint needed**
@@ -285,7 +289,7 @@ so each is told when it is their turn:
   opening Quotes → Needs my approval), which replaces an unread one from the day before. A run
   repeated the same day sends nothing.
 
-Never whoever did it, never a disabled account. **Quote approvals** is its own row in the
+Never whoever did it, never a disabled account. **Approvals and requests for your role** is its row in the
 settings. Someone who also watches the quote hears each step once. When a quote's approval moves
 on, or it is deleted, the unread notices about the step before go (trigger
 `quote_approval_notices_follow`), so nobody opens one a colleague has answered.
@@ -307,6 +311,23 @@ Only people who may accept that kind of request are told (`estimating.edit` for 
 `orders.edit` for an order). While that is nobody, managers and admins are. Once someone accepts
 or declines it, the unread notices go. **Customer and quote requests** is their row in the settings.
 `apps/server/src/portal-requests/RequestNotices.ts`.
+
+## Asking for something only another role can do
+
+No role is widened so that a colleague's step can be skipped; the person who reaches one asks for it
+with a button (`askStaff`, the `AskStaff` component). `STAFF_ASKS` in `packages/domain/src/StaffAsk.ts`
+lists what can be asked for, the permission that does it and what the button says: approve an item,
+receive goods, issue board, credit a return, change a customer's terms.
+
+- **Told.** Everyone active who holds the permission and may open the record, on the bell (kind
+  `approval`), and on **Asked of you** at the top of their home page (`listStaffAsks`).
+- **Once.** One request waits on a record at a time. Whoever opens the record sees who was asked,
+  by whom and when.
+- **Closed by the work.** Triggers on the records close it whichever screen the work is done on
+  (`close_staff_asks`), and take back the unread notices. **Done** closes one that needs nothing.
+- **Answered.** Whoever asked for an item's approval is told when it is approved.
+
+`apps/server/src/asks/`, `apps/web/src/components/asks/`.
 
 ## Quote requests
 
@@ -468,9 +489,9 @@ The service worker keeps nothing but driver mode, which opens with no signal
 | Quote requests | `apps/server/src/quote-requests/QuoteRequestNotices.ts`, reminders on the same morning run |
 | Design requests | `apps/server/src/design-requests/DesignRequestNotices.ts` |
 | Supplier quote requests | `apps/server/src/purchasing/SupplierRequestNotices.ts`, reminders on the same morning run |
-| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270114600000_watching_and_notification_settings.sql`, `20270116400000_order_following.sql`, `20270210033243_quote_approval_notices.sql`, `20270211014032_customer_merge_and_notices.sql`, `20270211080012_staff_alerts.sql`, `20270211125306_alert_audience_and_pictures.sql`, `20270212113648_quote_flow_gaps.sql` |
+| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270114600000_watching_and_notification_settings.sql`, `20270116400000_order_following.sql`, `20270210033243_quote_approval_notices.sql`, `20270211014032_customer_merge_and_notices.sql`, `20270211080012_staff_alerts.sql`, `20270211125306_alert_audience_and_pictures.sql`, `20270212113648_quote_flow_gaps.sql`, `20270213035354_staff_asks.sql` |
 | Comment thread, mention box, buttons | `apps/web/src/components/comments/` |
 | Watch button, stars on lists, settings | `apps/web/src/components/watching/`, `components/app/notification-settings.tsx` |
 | Bell, PWA start-up | `apps/web/src/components/app/notification-bell.tsx`, `use-pwa.ts` |
 | Browser push | `apps/web/src/lib/push.ts`, `apps/web/public/sw.js` |
-| Tests | `apps/server/test/notifications.test.ts`, `follow-up-reminders.test.ts`, `watching.test.ts`, `order-following.test.ts`, `quote-approvals.test.ts`, `portal-requests.test.ts`, `staff-alerts.test.ts`, `quote-flow.test.ts`, `quote-decisions.test.ts`, `apps/e2e/tests/comments.spec.ts`, `watching.spec.ts`, `order-following.spec.ts`, `staff-alerts.spec.ts` |
+| Tests | `apps/server/test/notifications.test.ts`, `follow-up-reminders.test.ts`, `watching.test.ts`, `order-following.test.ts`, `quote-approvals.test.ts`, `portal-requests.test.ts`, `staff-alerts.test.ts`, `staff-asks.test.ts`, `quote-flow.test.ts`, `quote-decisions.test.ts`, `apps/e2e/tests/comments.spec.ts`, `watching.spec.ts`, `order-following.spec.ts`, `staff-alerts.spec.ts`, `role-hand-offs.spec.ts` |

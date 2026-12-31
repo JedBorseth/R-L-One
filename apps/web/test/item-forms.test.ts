@@ -63,16 +63,23 @@ describe("before approval", () => {
         route: [],
         aiConversion: null,
         boughtIn: false,
+        flutes: { style: null, board: null },
         ...over,
       } as unknown as SpecDetail,
       { seesPrices: true },
-    ).filter((c) => (c.key === "size" || c.key === "description") && !c.ok);
+    ).filter((c) => ["size", "description", "flute"].includes(c.key) && !c.ok);
 
   it("says when the description or the size was emptied, without blocking", () => {
     expect(item({ description: " ", width16ths: 0 }).map((c) => [c.key, c.blocks])).toEqual([
       ["description", false],
       ["size", false],
     ]);
+  });
+
+  it("says when the style and the board are of two flutes, unless the item is bought", () => {
+    const flutes = { style: "C", board: "B" };
+    expect(item({ flutes }).map((c) => [c.key, c.blocks])).toEqual([["flute", false]]);
+    expect(item({ flutes, boughtIn: true })).toEqual([]);
   });
 
   it("asks no depth of a flat piece, and no size of a bought-in item", () => {
@@ -87,6 +94,12 @@ describe("a wrapped table column", () => {
     expect(rule).toContain("td{white-space:normal;overflow-wrap:anywhere");
     expect(rule).toMatch(
       /td :is\(button,[^)]*\[data-whole\]\)\{white-space:nowrap;overflow-wrap:normal\}/,
+    );
+  });
+
+  it("cuts a name beside its code short on screen, and not on paper", () => {
+    expect(wrapRule("td")).toMatch(
+      /@media screen\{.*td \[data-cut-name\]>:nth-child\(2\)\{flex:1;width:0\}\}$/,
     );
   });
 });

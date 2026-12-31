@@ -131,7 +131,7 @@ test("edits a rate table, saves it, then resets it to the defaults", async ({ pa
   await rpc(request, "setQuotingRates", { ratesKey: "boxes", value: {} });
   await openRates(page);
   const boxes = ratesPanel(page, /Slotted boxes/);
-  await expect(boxes.getByText("Placeholder defaults")).toBeVisible();
+  await expect(boxes.getByText("Starting figures", { exact: true })).toBeVisible();
   const handling = boxes.getByRole("textbox", { name: "Handling $ (light)" });
   const placeholder = await handling.inputValue();
   const next = String(Number(placeholder) + 17);
@@ -141,7 +141,7 @@ test("edits a rate table, saves it, then resets it to the defaults", async ({ pa
   await boxes.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("rates saved").first()).toBeVisible();
   await expect(boxes.getByText("Unsaved changes")).toBeHidden();
-  await expect(boxes.getByText("Placeholder defaults")).toBeHidden();
+  await expect(boxes.getByText("Starting figures", { exact: true })).toBeHidden();
 
   await page.reload();
   const reloaded = ratesPanel(page, /Slotted boxes/);
@@ -153,7 +153,7 @@ test("edits a rate table, saves it, then resets it to the defaults", async ({ pa
     placeholder,
   );
   await reloaded.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(reloaded.getByText("Placeholder defaults")).toBeVisible();
+  await expect(reloaded.getByText("Starting figures", { exact: true })).toBeVisible();
   await expect(reloaded.getByRole("button", { name: "Reset to defaults" })).toBeDisabled();
   expect((await getSetup(request)).rates.boxes).toEqual({});
 });

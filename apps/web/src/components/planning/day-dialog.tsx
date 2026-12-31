@@ -1,5 +1,9 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { IsoDate, PlanShift } from "@rl-one/domain";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -10,10 +14,15 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useSettled } from "@/hooks/use-settled";
+import { useAccess } from "@/lib/access";
 import { addDays, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
+import { planMovesPreviewQuery } from "@/rpc/production";
 import { hours, weekdayOf } from "./board";
 import type { LaneDay, PlanItem } from "./model";
+import { hasLaterSteps, ShiftList } from "./plan-shifts";
 
 /** A job dropped somewhere a day can't be read from: which machine, and the day suggested. */
 export interface DayRequest {
@@ -28,6 +37,13 @@ export interface DayRequest {
   readonly days: ReadonlyMap<string, LaneDay>;
 }
 
+/** What goes with the day picked: the job's later steps that move too. */
+export interface DayChoice {
+  /** Have the later steps follow on from it, even where that is sooner than now. */
+  readonly bringLater: boolean;
+  readonly followed: ReadonlyArray<PlanShift>;
+}
+
 const QUICK_PICKS = 10;
 
 /**
@@ -37,13 +53,16 @@ const QUICK_PICKS = 10;
 export function DayDialog({
   request,
   today,
+  whatIf,
   onCancel,
   onConfirm,
 }: {
   readonly request: DayRequest | null;
   readonly today: string;
+  /** Trying moves without saving: the board itself shows what follows. */
+  readonly whatIf: boolean;
   readonly onCancel: () => void;
-  readonly onConfirm: (day: string) => void;
+  readonly onConfirm: (day: string, choice: DayChoice) => void;
 }) {
   return (
     <Dialog open={request !== null} onOpenChange={(open) => !open && onCancel()}>
@@ -54,6 +73,7 @@ export function DayDialog({
             key={`${request.item.operationId}|${request.lane}|${request.suggested}`}
             request={request}
             today={today}
+            whatIf={whatIf}
             onCancel={onCancel}
             onConfirm={onConfirm}
           />
@@ -63,20 +83,68 @@ export function DayDialog({
   );
 }
 
+/**
+ * The job's later steps the move would take with it (`pushed`), and, moving a step to an
+ * earlier day, the ones that could come forward behind it (`forward`).
+ */
+function useFollowers(request: DayRequest, day: string | null, off: boolean) {
+  const { item, machineCode } = request;
+  const { canCall } = useAccess();
+  const asked = useSettled(day, 200);
+  const wanted =
+    !off && asked !== null && hasLaterSteps(item) && asked !== item.plannedOn
+      ? {
+          operationId: item.operationId,
+          plannedOn: asked as IsoDate,
+          ...(machineCode === item.machineCode ? {} : { machineCode }),
+        }
+      : null;
+  const earlier = wanted !== null && item.plannedOn !== null && wanted.plannedOn < item.plannedOn;
+  const allowed = canCall("previewPlanMoves");
+  const pushed = useAtomValue(
+    queryIf(allowed && wanted !== null, () => planMovesPreviewQuery([wanted!])),
+  );
+  const forward = useAtomValue(
+    queryIf(allowed && earlier, () => planMovesPreviewQuery([{ ...wanted!, bringLater: true }])),
+  );
+  const followers = (result: typeof pushed) =>
+    AsyncResult.isSuccess(result) ? (result.value ?? []).filter((s) => !s.asked) : [];
+  return {
+    /** The day has changed since the steps were worked out, or they are being worked out. */
+    pending:
+      !off &&
+      allowed &&
+      hasLaterSteps(item) &&
+      day !== null &&
+      day !== item.plannedOn &&
+      (day !== asked ||
+        AsyncResult.isInitial(pushed) ||
+        (earlier && AsyncResult.isInitial(forward))),
+    pushed: followers(pushed),
+    forward: followers(forward),
+  };
+}
+
 function DayForm({
   request,
   today,
+  whatIf,
   onCancel,
   onConfirm,
 }: {
   readonly request: DayRequest;
   readonly today: string;
+  readonly whatIf: boolean;
   readonly onCancel: () => void;
-  readonly onConfirm: (day: string) => void;
+  readonly onConfirm: (day: string, choice: DayChoice) => void;
 }) {
   const { item, lane, machineCode, days } = request;
   const [day, setDay] = useState(request.suggested);
+  const [bring, setBring] = useState(false);
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(day);
+  const { pending, pushed, forward } = useFollowers(request, valid ? day : null, whatIf);
+  const bringLater = bring && forward.length > 0;
+  const followed = bringLater ? forward : pushed;
   const load = valid ? days.get(day) : undefined;
   const sameDay = item.plannedOn === day && item.machineCode === machineCode;
   const after = !valid
@@ -124,7 +192,7 @@ function DayForm({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid) onConfirm(day);
+        if (valid && !pending) onConfirm(day, { bringLater, followed });
       }}
       className="flex flex-col gap-4"
     >
@@ -201,11 +269,38 @@ function DayForm({
           ))}
         </ul>
       )}
+      {pushed.length > 0 && !bringLater && (
+        <div
+          role="note"
+          aria-label="Later steps that move too"
+          className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-xs"
+        >
+          <p className="font-medium">
+            The job's later step{pushed.length === 1 ? " moves" : "s move"} too:
+          </p>
+          <ShiftList shifts={pushed} />
+        </div>
+      )}
+      {forward.length > 0 && (
+        <div className="bg-muted/40 flex items-start gap-2 rounded-md px-3 py-2 text-xs">
+          <Checkbox
+            id="plan-bring-later"
+            checked={bring}
+            onCheckedChange={(v) => setBring(v === true)}
+          />
+          <div>
+            <Label htmlFor="plan-bring-later" className="text-xs">
+              Bring the job's later steps forward to follow it
+            </Label>
+            <ShiftList shifts={forward} className="mt-1" />
+          </div>
+        </div>
+      )}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={!valid}>
+        <Button type="submit" disabled={!valid || pending}>
           {valid ? `Plan on ${weekdayOf(day)} ${formatDate(day)}` : "Plan"}
         </Button>
       </DialogFooter>

@@ -22,6 +22,7 @@ import {
   ShoppingCartIcon,
 } from "lucide-react";
 import { Page, PageHeader } from "@/components/app/page";
+import { AskedOfYou } from "@/components/asks/asked-of-you";
 import { CustomizeDashboardButton } from "@/components/dashboard/customize-dashboard";
 import { useLastDashboard } from "@/components/dashboard/last-dashboard";
 import { DashboardGrid, panelsToShow, savedLayout } from "@/components/dashboard/layout";
@@ -155,7 +156,13 @@ function DashboardBody({
   const today = todayIso();
   const { loading, panels } = useLayout(dashboard);
   if (loading) return <DashboardSkeleton />;
-  return <DashboardGrid panels={panels} today={today} email={email} dashboard={dashboard} />;
+  return (
+    <>
+      {/* Whatever panels they chose: a colleague is waiting on each of these. */}
+      <AskedOfYou />
+      <DashboardGrid panels={panels} today={today} email={email} dashboard={dashboard} />
+    </>
+  );
 }
 
 /** "Customize" for the dashboard on screen, once the user's own layout has loaded. */

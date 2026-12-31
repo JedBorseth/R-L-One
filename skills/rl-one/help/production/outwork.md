@@ -25,7 +25,9 @@ receiving needs `goods.receive` (Purchasing, Warehouse / Shipping, Manager, Admi
 1. Step menu → **Send to a supplier**. The **Purchase order for outwork** dialog opens.
 2. **What they do**: the process. **Supplier**: who does it. The supplier's price fills in from
    their contract when there is one.
-3. Check **Quantity**, **Price**, **Priced** (Each, Per 1,000, Whole lot) and **Due back**.
+3. Check **Quantity**, **Price**, **Priced** (Each, Per 1,000, Whole lot) and **Due back**. For a
+   step before the job is cut, such as laminating, the box is **Quantity (sheets)** and starts at the
+   job's sheets, not its boxes; the PO gives the sheet's size, board and number up.
 4. **Raise purchase order**. RL One says "PO … raised" (or "Called off on PO …" against a
    supplier's open order).
 
@@ -44,6 +46,8 @@ rest is expected.
 
 - A step done outside is never planned, suggested, timed or booked on our machines.
 - Step menu → **Do it in-house on …** brings it back (before a PO is raised).
+- To add a supplier's step to a job, press **Add step** and pick the process under **Done by**. It
+  needs no machine of ours ([Change a job's route](change-a-job-route.md)).
 - Buying the whole item from a supplier is done from the sales order line (see the Sales help).
   The job then comes off the plan and completes when the goods are received.
 - Due back shows on the job, the order and Planning. Suggested dates for the following steps

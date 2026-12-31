@@ -10,6 +10,7 @@ import {
   NotFound,
   ProductionTimer,
 } from "@rl-one/domain";
+import { shopFloorNotes } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -168,7 +169,12 @@ export class FloorRepo extends Context.Service<
                  ${sql.literal(netSecondsOf("t"))} AS "elapsedSeconds",
                  ${sql.literal(pausedSecondsOf("t"))} AS "pausedSeconds",
                  pause.started_at AS "pausedAt", pause.reason AS "pauseReason", t.held,
-                 t.booking_id AS "bookingId", t.discarded, t.multi_op AS "multiOp"
+                 t.booking_id AS "bookingId", t.discarded, t.multi_op AS "multiOp",
+                 (SELECT coalesce(json_agg(json_build_object('code', h.code,
+                           'name', coalesce(nullif(h.description, ''), h.code))
+                           ORDER BY array_position(t.helper_codes, h.code)), '[]')
+                  FROM reference_codes h
+                  WHERE h.kind = 'operator' AND h.code = ANY (t.helper_codes)) AS helpers
           FROM production_timers t
           LEFT JOIN production_timer_pauses pause
             ON pause.timer_id = t.id AND pause.ended_at IS NULL
@@ -192,7 +198,13 @@ export class FloorRepo extends Context.Service<
           ${sql.literal(PREVIOUS_OPERATION_JOIN)}
           WHERE ${where}
           ORDER BY o.planned_on, o.sequence_on_day NULLS LAST, o.wo_no, o.seq
-        `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
+        `.pipe(
+          Effect.flatMap(decodeJobs),
+          Effect.map((found) =>
+            found.map((job) => new FloorJob({ ...job, jobNotes: shopFloorNotes(job.jobNotes) })),
+          ),
+          Effect.orDie,
+        );
 
       const line = Effect.fn("FloorRepo.line")(function* (code: string) {
         // One level, as the planning board draws it: a machine is on its resource's line.

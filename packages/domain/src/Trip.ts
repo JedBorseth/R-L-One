@@ -16,6 +16,7 @@ import {
 } from "./Common.ts";
 import { DeliveryRestriction } from "./Customer.ts";
 import { DeliveryWindow, OrderInstructions, StopDelivery } from "./Delivery.ts";
+import { DeliveryAppointment } from "./DeliveryPlan.ts";
 import { GeoPoint, type MapStop, mapsRouteUrls } from "./Geo.ts";
 import { TimeOfDay, TransportCode } from "./Transport.ts";
 
@@ -65,8 +66,19 @@ export const TripStop = Schema.Struct({
   customerPos: Schema.Array(Schema.String),
   /** Where the goods go: the delivery address, or the account's own. */
   deliverTo: PrintedAddress,
+  /**
+   * The customer's delivery address they go to; null for the account's own. Missing on a day a
+   * phone kept from an older version.
+   */
+  deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
   location: Schema.NullOr(GeoPoint),
   deliveryWindow: DeliveryWindow,
+  /**
+   * The appointment set on the delivery board, and the board's tags, as the BOL was made. Missing
+   * on a day a phone kept from an older version.
+   */
+  appointment: Schema.optionalKey(Schema.NullOr(DeliveryAppointment)),
+  tags: Schema.optionalKey(Schema.Array(Schema.String)),
   callAhead: Schema.Boolean,
   callAheadNote: Schema.String,
   deliveryInstructions: Schema.String,
@@ -99,6 +111,11 @@ export const TripStop = Schema.Struct({
    * On that trip itself it is null, and `delivery` says it was not delivered.
    */
   cameBack: Schema.NullOr(StopDelivery),
+  /**
+   * The trip it was taken off after it shipped, while it is on no other and not delivered; null
+   * otherwise.
+   */
+  offTripNo: Schema.optionalKey(Schema.NullOr(Schema.Int)),
   /**
    * On the trip it came back from: where the BOL has gone since, so it can't be delivered here
    * after all. The trip it is on now, or null for one that went out without a trip of ours, and
@@ -138,6 +155,10 @@ export const TripLine = Schema.Struct({
   description: Schema.String,
   /** When its next delivery is due. */
   dueOn: IsoDate,
+  /** When it is to arrive and its tags, from the delivery board (`deliveryPlanOf`). */
+  deliveryWindow: DeliveryWindow,
+  appointment: Schema.NullOr(DeliveryAppointment),
+  tags: Schema.Array(Schema.String),
   /** Still to ship. */
   quantity: Schema.Number,
   /** Pallets it should take: the quantity over the spec's pallet quantity, at least one. */
@@ -280,7 +301,7 @@ export const Trip = Schema.Struct({
   linesWithoutWeight: Schema.Int,
   /** Stops and planned lines whose site restrictions the truck does not meet. */
   restrictionProblems: Schema.Array(RestrictionProblem),
-  /** Estimates from the trip settings; null until the plant is on the map. */
+  /** Estimates from the trip settings; null until the plant and one of its stops are on the map. */
   estimate: Schema.NullOr(
     Schema.Struct({
       leavesAt: Schema.String,
@@ -299,7 +320,10 @@ export type Trip = typeof Trip.Type;
 export const TripBoard = Schema.Struct({
   date: IsoDate,
   trips: Schema.Array(Trip),
-  /** With them, any that came back undelivered on or before the day, until it goes again. */
+  /**
+   * With them, until they go again: any that came back undelivered on or before the day, and any
+   * taken off a trip after it shipped (`offTripNo`), whatever its ship date.
+   */
   waiting: Schema.Array(TripStop),
 });
 export type TripBoard = typeof TripBoard.Type;
@@ -361,6 +385,26 @@ export const SetTripStopsPayload = Schema.Struct({
   seen: Schema.optionalKey(Schema.Array(RowId)),
 });
 export type SetTripStopsPayload = typeof SetTripStopsPayload.Type;
+
+/**
+ * Put waiting BOLs on a planned trip, after the stops it has, whatever else has gone on it since
+ * the screen loaded. One already on the trip stays where it is, so a repeat changes nothing.
+ */
+export const AddTripStopsPayload = Schema.Struct({
+  tripNo: TripNo,
+  despatchNos: Schema.Array(RowId).check(Schema.isMinLength(1), Schema.isMaxLength(100)),
+});
+export type AddTripStopsPayload = typeof AddTripStopsPayload.Type;
+
+/**
+ * Move a shipped BOL that is not delivered to another planned trip, at the end of its stops, or
+ * off its trip (null). Nothing on the BOL or its invoice changes.
+ */
+export const MoveTripStopPayload = Schema.Struct({
+  despatchNo: RowId,
+  tripNo: Schema.NullOr(TripNo),
+});
+export type MoveTripStopPayload = typeof MoveTripStopPayload.Type;
 
 const PickupPallets = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 60 }));
 
@@ -549,6 +593,15 @@ export class TripRpcs extends RpcGroup.make(
     payload: SetTripStopsPayload,
     success: Trip,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  Rpc.make("addTripStops", {
+    payload: AddTripStopsPayload,
+    success: Trip,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  Rpc.make("moveTripStop", {
+    payload: MoveTripStopPayload,
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   /** planned → dispatched → done; dispatched back to planned to change it. */
   Rpc.make("setTripStatus", {

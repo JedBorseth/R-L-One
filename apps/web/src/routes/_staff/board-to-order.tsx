@@ -53,6 +53,7 @@ import {
   decisionText,
   NeededBy,
 } from "@/components/purchasing/board-decisions";
+import { BoardPricesButton } from "@/components/purchasing/board-prices-button";
 import { BoughtInLinesToOrder } from "@/components/purchasing/bought-in-to-order";
 import { KitPartsToOrder } from "@/components/purchasing/kit-parts-to-order";
 import { withMillScoresLabel } from "@/components/purchasing/mill-scores";
@@ -67,8 +68,11 @@ import {
   type StockBoardJob,
   StockBoardPicker,
   type StockSheetUse,
+  StockShortfall,
 } from "@/components/purchasing/stock-board-picker";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
+import { lacksPieces } from "@/components/specs/item-gaps-note";
+import { PartitionWorking } from "@/components/specs/spec-partition";
 import { PartNo } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -99,6 +103,7 @@ import { cadTwin } from "@/lib/price-twin";
 import { searchParams, string } from "@/lib/search-params";
 import { sheetSizeText } from "@/lib/units";
 import { cn } from "@/lib/utils";
+import { whoCan } from "@/lib/who-can";
 import {
   boardDecisionKeys,
   openBoardDecisionsAtom,
@@ -343,6 +348,7 @@ function JobsWithoutBoardPanel() {
 }
 
 function JobsWithoutBoardList() {
+  const canSetBoard = useAccess().can("estimating.edit");
   const jobs = AsyncResult.getOrElse(
     useAtomValue(jobsWithoutBoardInRangeAtom(useDueRange())),
     () => [] as ReadonlyArray<JobWithoutBoard>,
@@ -351,7 +357,11 @@ function JobsWithoutBoardList() {
   return (
     <Panel
       title="Jobs with no board on the item"
-      description="These jobs need board, but their item names no grade or stock sheet, so none can be proposed here. Set the board on the item, or order it by hand."
+      description={`These jobs need board, but their item names no grade or stock sheet, so none can be proposed here. ${
+        canSetBoard
+          ? "Set the board on the item"
+          : `${whoCan("estimating.edit")} can set the board on the item`
+      }, or order it by hand.`}
     >
       <DataTable
         rows={jobs}
@@ -384,7 +394,7 @@ const orderColumn = <T extends JobOf>(): Column<T> => ({
 const itemColumns = <T extends JobOf>(): ReadonlyArray<Column<T>> => [
   {
     header: "Customer",
-    priority: 1,
+    priority: 0,
     cell: (j) => (
       <OneLine text={j.customerName ?? j.customerCode} className="max-w-36">
         {j.customerCode && (
@@ -751,6 +761,7 @@ const hintsOf = (
         blankW: p.blankW,
         blankL: p.blankL,
         rotate: p.rotate,
+        partition: p.partition,
         supplier: option,
         pricePerMsf: d.price ?? null,
         suppliers: p.suppliers,
@@ -827,10 +838,27 @@ function FieldWarning({ text }: { readonly text: string | null }) {
   );
 }
 
+/** What a job has of its board already, and how many sheets it is still short. */
+function CoveredText({ proposal: p }: { readonly proposal: BoardProposal }) {
+  return (
+    <span data-testid={`cover-${tagOf(p)}`} className="tabular">
+      {[
+        p.orderedSheets > 0 ? `${qty(p.orderedSheets)} on order` : "",
+        p.heldSheets > 0 ? `${qty(p.heldSheets)} held` : "",
+        p.issuedSheets > 0 ? `${qty(p.issuedSheets)} issued` : "",
+      ]
+        .filter(Boolean)
+        .join(", ")}
+      : <span className="text-warning-ink font-medium">{qty(p.sheets + p.freeSheets)} short</span>
+    </span>
+  );
+}
+
 /**
  * The board RL One proposes, one row a line: what the job needs, what the buyer orders of it, and
  * in "Check" what to look at first. A row opens to the hints in full, with their buttons,
- * whether its sheets are ordered with mill scores, and on a laptop its price and due date.
+ * whether its sheets are ordered with mill scores, and on a laptop its price and due date. A
+ * laptop also has the sheet size under the board, and what is covered under what is needed.
  */
 function ProposalTable({
   lines,
@@ -890,54 +918,59 @@ function ProposalTable({
     ...[orderColumn<BoardProposal>(), ...itemColumns<BoardProposal>()].map(ofProposal),
     {
       header: "Board",
-      priority: 1,
-      cell: ({ proposal: p }) => <Code>{p.grade}</Code>,
+      cell: ({ proposal: p }) =>
+        wide ? (
+          <Code>{p.grade}</Code>
+        ) : (
+          <>
+            <Code>{p.grade}</Code>
+            <span data-whole="" className="text-muted-foreground tabular block text-xs">
+              {sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)}
+            </span>
+          </>
+        ),
       sort: (l) => l.proposal.grade,
     },
-    {
-      header: "Sheet size",
-      cell: ({ proposal: p }) => (
-        <span className="tabular">{sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)}</span>
-      ),
-      sort: (l) => l.proposal.sheetDeckle16ths * 100_000 + l.proposal.sheetChop16ths,
-    },
+    ...(wide
+      ? [
+          {
+            header: "Sheet size",
+            cell: ({ proposal: p }: HintedLine) => (
+              <span className="tabular">{sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)}</span>
+            ),
+            sort: (l: HintedLine) =>
+              l.proposal.sheetDeckle16ths * 100_000 + l.proposal.sheetChop16ths,
+          },
+        ]
+      : []),
     {
       header: "Up",
       priority: 2,
       numeric: true,
-      cell: ({ proposal: p }) => p.numberUp,
+      cell: ({ proposal: p }) => (lacksPieces(p) ? "—" : p.numberUp),
       sort: (l) => l.proposal.numberUp,
     },
     {
       header: "Needs",
       numeric: true,
       cell: ({ proposal: p }) => (
-        <span data-testid={`needs-${tagOf(p)}`}>{qty(p.neededSheets)}</span>
+        <>
+          <span data-testid={`needs-${tagOf(p)}`}>{qty(p.neededSheets)}</span>
+          {!wide && covered(p) > 0 && (
+            <span className="block max-w-28 text-xs whitespace-normal">
+              <CoveredText proposal={p} />
+            </span>
+          )}
+        </>
       ),
       sort: (l) => l.proposal.neededSheets,
     },
-    ...(lines.some((l) => covered(l.proposal) > 0)
+    ...(wide && lines.some((l) => covered(l.proposal) > 0)
       ? [
           {
             header: "Already covered",
             cell: ({ proposal: p }: HintedLine) =>
-              covered(p) === 0 ? (
-                <OneLine />
-              ) : (
-                <span data-testid={`cover-${tagOf(p)}`} className="tabular">
-                  {[
-                    p.orderedSheets > 0 ? `${qty(p.orderedSheets)} on order` : "",
-                    p.heldSheets > 0 ? `${qty(p.heldSheets)} held` : "",
-                    p.issuedSheets > 0 ? `${qty(p.issuedSheets)} issued` : "",
-                  ]
-                    .filter(Boolean)
-                    .join(", ")}
-                  :{" "}
-                  <span className="text-warning-ink font-medium">
-                    {qty(p.sheets + p.freeSheets)} short
-                  </span>
-                </span>
-              ),
+              covered(p) === 0 ? <OneLine /> : <CoveredText proposal={p} />,
             sort: (l: HintedLine) => covered(l.proposal),
           },
         ]
@@ -961,7 +994,11 @@ function ProposalTable({
             value={d.supplierCode}
             onValueChange={(supplierCode) => onChange(p, { supplierCode, price: undefined })}
           >
-            <SelectTrigger aria-label={`Supplier for ${nameOf(p)}`} className="w-28 2xl:w-48">
+            <SelectTrigger
+              aria-label={`Supplier for ${nameOf(p)}`}
+              title={p.suppliers.find((s) => s.supplierCode === d.supplierCode)?.supplierName}
+              className="w-40 2xl:w-48"
+            >
               <SelectValue placeholder="Choose a supplier" />
             </SelectTrigger>
             <SelectContent>
@@ -1105,7 +1142,7 @@ const ofProposal = (column: Column<BoardProposal>): Column<HintedLine> => {
   return {
     header: column.header,
     cell: (l) => column.cell(l.proposal),
-    ...(column.priority ? { priority: column.priority } : {}),
+    ...(column.priority !== undefined ? { priority: column.priority } : {}),
     ...(column.numeric ? { numeric: true } : {}),
     ...(column.className ? { className: column.className } : {}),
     ...(sort ? { sort: (l: HintedLine) => sort(l.proposal) } : {}),
@@ -1123,7 +1160,18 @@ function Checks({
   const badges = hints.flatMap((h) => hintBadge[h.kind] ?? []);
   return (
     <span className="flex flex-wrap items-center gap-1" data-testid={`check-${tagOf(p)}`}>
-      {p.problem !== null && <span className="text-critical-ink">{p.problem}</span>}
+      {p.problem !== null && (
+        <span className="text-critical-ink">
+          {p.problem}{" "}
+          <Link
+            to="/specs/$specNo"
+            params={{ specNo: p.specNo }}
+            className="font-medium underline underline-offset-2"
+          >
+            Open the item
+          </Link>
+        </span>
+      )}
       {decision && (
         <Link to="/board-decisions" title="Sent for a board decision">
           <BoardDecisionStatusBadge status={decision.status} />
@@ -1168,11 +1216,36 @@ function ProposalDetail({
   return (
     <div className="grid gap-3 text-sm whitespace-normal">
       <p className="text-muted-foreground tabular">
-        {qty(p.jobQuantity)} off · {p.numberUp} up on a sheet of{" "}
+        {qty(p.jobQuantity)} off ·{" "}
+        {lacksPieces(p) ? "on the item's sheet of" : `${p.numberUp} up on a sheet of`}{" "}
         {sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)}, {formatNumber(p.sheetFt2)} ft²
         {canOrder(p) &&
           ` · ${formatNumber(msf)} MSF${price === null ? "" : ` at ${moneyOf(line, price)}`}`}
       </p>
+      {p.partition && <PartitionWorking partition={p.partition} quantity={p.jobQuantity} />}
+      {p.setAside && (
+        <p
+          className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2"
+          data-testid={`set-aside-${tagOf(p)}`}
+        >
+          {qty(p.setAside.sheets)} sheets came but are not what was ordered: {p.setAside.note}.
+          Accept them on{" "}
+          <Link
+            to="/production/$woNo"
+            params={{ woNo: String(p.worksOrderNo) }}
+            className="font-medium underline underline-offset-4"
+          >
+            job {p.worksOrderNo}
+          </Link>{" "}
+          or order again.
+        </p>
+      )}
+      {p.stockDecided && (
+        <p className="text-warning-ink" data-testid={`stock-decided-${tagOf(p)}`}>
+          {qty(p.stockDecided.sheets)} stock sheets of {p.stockDecided.partNo} are decided for this
+          job and make {qty(p.stockDecided.blanks)}. This is the board for the rest.
+        </p>
+      )}
       {p.freeSheets > 0 && (
         <p
           className="bg-success-soft text-success-ink rounded-lg px-3 py-2"
@@ -1236,6 +1309,7 @@ function ProposalDetail({
                 <LightbulbIcon className="mt-0.5 size-4 shrink-0" />
               )}
               <span className="min-w-0">{h.message}</span>
+              {h.kind === "no_price" && <BoardPricesButton />}
               {h.quantity !== null && h.quantity !== d.sheets && (
                 <Button
                   variant="outline"
@@ -1329,7 +1403,9 @@ function UseStockBoardDialog({
       blankW: p.blankW,
       blankL: p.blankL,
       rotate: p.rotate,
-      blanks: p.sheets * p.numberUp,
+      partition: p.partition,
+      // The sheets chosen here take the place of any decided before, so they make both parts.
+      blanks: p.sheets * p.numberUp + (p.stockDecided?.blanks ?? 0),
       board: { grade: p.grade, fluteCode: p.fluteCode },
     }),
     [p],
@@ -1399,6 +1475,12 @@ function UseStockBoardDialog({
             }}
           />
           <ChosenStockSheet use={use} />
+          {p.stockDecided && (
+            <p className="text-sm">
+              Saving replaces the {qty(p.stockDecided.sheets)} sheets of {p.stockDecided.partNo}{" "}
+              already decided for this job.
+            </p>
+          )}
           <Field className="max-w-40 gap-1.5">
             <FieldLabel htmlFor={`${id}-sheets`}>Sheets to use</FieldLabel>
             <Input
@@ -1414,6 +1496,7 @@ function UseStockBoardDialog({
               }
             />
           </Field>
+          <StockShortfall sheets={sheets} up={use?.up ?? 0} blanks={job.blanks} />
           <Field className="gap-1.5">
             <FieldLabel htmlFor={`${id}-note`}>Note for the office (optional)</FieldLabel>
             <Textarea
@@ -1432,7 +1515,7 @@ function UseStockBoardDialog({
               <span>{error}</span>
             </div>
           )}
-          <DialogFooter>
+          <DialogFooter className="bg-background sticky bottom-0 z-10 border-t py-3">
             <Button variant="outline" onClick={onClose} disabled={busy}>
               Back
             </Button>

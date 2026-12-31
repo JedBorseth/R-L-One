@@ -61,7 +61,7 @@ import { DateMoveNote, NewDateDialog } from "@/components/orders/new-date";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
 import { noSpeedWork } from "@/components/planning/model";
-import { JobBoardBadge } from "@/components/production/board-status";
+import { AskForBoard, JobBoardBadge } from "@/components/production/board-status";
 import { BookProductionDialog, isBookable } from "@/components/production/book-production-dialog";
 import { BookToStockDialog, ToBookToStock } from "@/components/production/book-to-stock-dialog";
 import { cadReadyBy, useSetCadReady } from "@/components/production/cad-ready";
@@ -81,6 +81,7 @@ import {
   PalletsTable,
   ReceiptsTable,
 } from "@/components/production/job-detail-tables";
+import { JobGapsNote } from "@/components/production/job-gaps-note";
 import { HoldJobDialog, JobHoldNotice } from "@/components/production/job-hold";
 import { JobInksPanel } from "@/components/production/job-inks";
 import {
@@ -127,6 +128,8 @@ import {
   JobBoardDecisions,
   SendForBoardDecisionButton,
 } from "@/components/purchasing/board-decisions";
+import { whoIssuesBoard } from "@/components/purchasing/process-decision";
+import { SetAsideBoardNotice } from "@/components/purchasing/set-aside-board";
 import { RushBadge } from "@/components/rush";
 import { MissingSteps } from "@/components/specs/missing-steps";
 import { closureLabel, jointLabel } from "@/components/specs/spec-detail";
@@ -735,6 +738,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           </span>
         </div>
       )}
+      <SetAsideBoardNotice rows={job.setAsideBoard} />
       {boardMissing && bought === undefined && (
         <div
           role="status"
@@ -744,7 +748,9 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           <span className="flex-1">
             Board has not been issued to this job, so production
             {job.sample === null && " and stock"} can't be booked yet.
+            {!canIssue && ` ${whoIssuesBoard()} issues it.`}
           </span>
+          {!canIssue && <AskForBoard woNo={job.woNo} />}
           {canIssue && (
             <Button size="sm" variant="outline" onClick={() => setIssueOpen(true)}>
               Issue material
@@ -810,6 +816,9 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
     <>
       <JobFacts job={job} />
 
+      {outstanding && canCall("getJobSheet") && (
+        <JobGapsNote woNo={job.woNo} hasSteps={job.operations.length > 0} />
+      )}
       {job.specNo !== null && job.versionNo !== null && (
         <MissingSteps
           specNo={job.specNo}
@@ -819,7 +828,9 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         />
       )}
 
-      {canCall("listBoardDecisions") && <JobBoardDecisions woNo={job.woNo} />}
+      {canCall("listBoardDecisions") && (
+        <JobBoardDecisions woNo={job.woNo} canSend={canSendForDecision} />
+      )}
       {kit !== null && (
         <KitProgressPanel
           kit={kit}
@@ -1216,6 +1227,21 @@ function BoardCostingFacts({
   return (
     <div className="mt-4 border-t pt-4" data-testid="job-board-costing">
       <h3 className="mb-2 text-sm font-medium">Board: planned and issued</h3>
+      {board.uncostedSheets > 0 && (
+        <p
+          className="bg-warning-soft text-warning-ink mb-3 rounded-lg px-3 py-2 text-sm"
+          data-testid="board-no-cost"
+        >
+          <span className="font-medium">
+            {formatInteger(board.uncostedSheets)} of the sheets issued came from stock with no cost.
+          </span>{" "}
+          They count as $0.00, so the job's cost
+          {toStock ? " and what its finished stock goes in at are" : " is"} too low.{" "}
+          <Link to="/stock/valuation" search={{ noCost: true }} className="underline">
+            Stock with no cost
+          </Link>
+        </p>
+      )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
         <dt className="text-muted-foreground">Planned</dt>
         <dd className="text-right tabular" data-testid="board-planned">
@@ -1446,19 +1472,12 @@ function SheetFacts({ job }: { readonly job: WorksOrder }) {
 
 function ItemRef({ job }: { readonly job: WorksOrder }) {
   const { canCall } = useAccess();
-  return (
-    <>
-      {job.specNo !== null && canCall("getSpec") ? (
-        <SpecLink specNo={job.specNo} versionNo={job.versionNo}>
-          {job.partNo}
-        </SpecLink>
-      ) : (
-        <span className="font-mono">{job.partNo}</span>
-      )}
-      {job.versionNo !== null && (
-        <span className="text-muted-foreground ml-1.5 text-xs">v{job.versionNo}</span>
-      )}
-    </>
+  return job.specNo !== null && canCall("getSpec") ? (
+    <SpecLink specNo={job.specNo} versionNo={job.versionNo}>
+      {job.partNo}
+    </SpecLink>
+  ) : (
+    <span className="font-mono">{job.partNo}</span>
   );
 }
 

@@ -1,8 +1,8 @@
 import type { IsoDate, OutstandingOrderLine } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
+import { CustomerRangeFilter } from "@/components/account-filter";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import {
-  CodeFilter,
   outstandingColumns as c,
   codeOf,
   OrderReportPage,
@@ -89,16 +89,7 @@ function OutstandingByCustomerPage() {
       empty="No outstanding order lines match."
       filters={
         <FilterBar>
-          <CodeFilter
-            label="Customer from"
-            value={search.customerFrom}
-            onChange={(customerFrom) => setSearch({ customerFrom })}
-          />
-          <CodeFilter
-            label="Customer to"
-            value={search.customerTo}
-            onChange={(customerTo) => setSearch({ customerTo })}
-          />
+          <CustomerRangeFilter value={search} onChange={setSearch} />
           <DateFilter
             label="Due from"
             value={search.dueFrom}

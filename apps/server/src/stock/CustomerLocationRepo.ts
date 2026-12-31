@@ -14,7 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { containsPattern } from "../customers/sqlHelpers.ts";
+import { partFound } from "../customers/sqlHelpers.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 
@@ -186,12 +186,7 @@ export class CustomerLocationRepo extends Context.Service<
           ...(input.warehouseCode ? [sql`${warehouse} = ${input.warehouseCode}`] : []),
           ...(input.locationCode ? [sql`pl.location_code = ${input.locationCode}`] : []),
           ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
-          ...(input.search
-            ? [
-                sql`(p.part_no ILIKE ${containsPattern(input.search)} OR p.description ILIKE ${containsPattern(input.search)}
-                     OR v.description ILIKE ${containsPattern(input.search)})`,
-              ]
-            : []),
+          ...(input.search ? [partFound(sql, input.search, ["v.description"])] : []),
         ];
         return yield* sql`
           SELECT ${warehouse} AS "warehouseCode", pl.location_code AS "locationCode",
@@ -199,7 +194,9 @@ export class CustomerLocationRepo extends Context.Service<
                  l.attributes ->> 'customerCode' AS "locationCustomerCode",
                  p.id AS "partId", p.part_no AS "partNo", p.kind,
                  coalesce(nullif(p.description, ''), v.description, '') AS description,
-                 p.customer_code AS "customerCode", p.unit_code AS "unitCode",
+                 p.customer_code AS "customerCode",
+                 (SELECT cn.name FROM customers cn WHERE cn.code = p.customer_code) AS "customerName",
+                 p.unit_code AS "unitCode",
                  count(*)::int AS pallets, sum(pl.quantity)::float8 AS physical,
                  coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NOT NULL), 0)::float8
                    AS allocated,

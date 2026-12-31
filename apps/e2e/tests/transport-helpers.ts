@@ -13,7 +13,8 @@ export const testDate = () => {
 export async function delivery(
   request: APIRequestContext,
   date: string,
-  location: { lat: number; lng: number },
+  /** Null for an address nobody has put on the map. */
+  location: { lat: number; lng: number } | null,
   options: {
     readonly deliveryWindow?: string;
     readonly callAheadNote?: string;

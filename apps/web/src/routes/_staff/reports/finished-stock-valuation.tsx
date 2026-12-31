@@ -1,11 +1,11 @@
 import type { FinishedValuationLine, IsoDate } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
+import { CustomerFilter } from "@/components/account-filter";
 import { CheckboxFilter, DateFilter, FilterBar } from "@/components/filters";
 import { CustomerLink, PartLink, SpecLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
 import {
   accountCode,
-  CustomerCodeFilter,
   LocationFilter,
   PartRangeFilter,
   partRangeCriteria,
@@ -46,7 +46,8 @@ export const Route = createFileRoute("/_staff/reports/finished-stock-valuation")
   component: FinishedValuationPage,
 });
 
-const columns: ReadonlyArray<StockReportColumn<FinishedValuationLine>> = [
+/** `totalValue` covers every part, listed or not. */
+const columns = (totalValue: number): ReadonlyArray<StockReportColumn<FinishedValuationLine>> => [
   {
     header: "Customer",
     value: (l) => l.customerCode,
@@ -71,6 +72,7 @@ const columns: ReadonlyArray<StockReportColumn<FinishedValuationLine>> = [
     header: "Value",
     value: (l) => l.value,
     format: "money",
+    total: totalValue > 0 && totalValue,
     cell: (l) => valueText(l.value, l.noCostQty),
   },
   { header: "Last movement", value: (l) => l.lastMovementOn, format: "date" },
@@ -104,7 +106,7 @@ function FinishedValuationPage() {
       filters={
         <FilterBar>
           <DateFilter label="As at" value={asAt} onChange={(value) => setSearch({ asAt: value })} />
-          <CustomerCodeFilter
+          <CustomerFilter
             value={search.customer}
             onChange={(value) => setSearch({ customer: value })}
           />
@@ -127,10 +129,11 @@ function FinishedValuationPage() {
           <StockReportResult
             name="finished-stock-valuation"
             rows={valuation.lines}
-            columns={columns}
+            columns={columns(valuation.totalValue)}
             rowKey={(l) => l.partId}
             criteria={[
               `As at ${date(valuation.asAt)}`,
+              `Total value ${totalValueText(valuation)}`,
               ...(customerCode ? [`Customer ${customerCode}`] : []),
               ...(search.location ? [`Location ${search.location}`] : []),
               ...partRangeCriteria(search),

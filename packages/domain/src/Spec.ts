@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { AiConversion, AiConversionInput } from "./AiConversion.ts";
 import { Authentication, Forbidden } from "./Auth.ts";
 import { BoardCombination } from "./BoardCombination.ts";
+import { ItemFlutes } from "./BoardGrades.ts";
 import {
   AccountCode,
   Code,
@@ -26,6 +27,7 @@ import {
 import { SpecCustomsFields } from "./Customs.ts";
 import { ApproveDeliverToPricesInput, DeliverToPricing } from "./DeliverToPricing.ts";
 import { MachineCode } from "./Estimating.ts";
+import { ItemGap } from "./ItemGaps.ts";
 import { ItemNo, ItemPrefixTaken, itemNumber } from "./ItemNumber.ts";
 import { ItemOrdering } from "./ItemOrdering.ts";
 import { LastOrder } from "./LastOrder.ts";
@@ -293,6 +295,13 @@ export const SpecDesignPatch = Schema.Struct(
 export type SpecDesignPatch = typeof SpecDesignPatch.Type;
 
 /**
+ * The price before an approved customer increase that is not in effect yet: what is ordered and
+ * shipped before `until` takes it, and what ships from then on the raised price on file.
+ */
+export const BeforeIncrease = Schema.Struct({ priceEach: NonNegative, until: IsoDate });
+export type BeforeIncrease = typeof BeforeIncrease.Type;
+
+/**
  * One quantity break: cost snapshot, markup and the approved price each. The cost and markup
  * are null for callers without `costs.view`, the price for callers without `prices.view`.
  */
@@ -302,6 +311,8 @@ export class SpecQtyBreak extends Schema.Class<SpecQtyBreak>("SpecQtyBreak")({
   totalCostPer1000: Schema.NullOr(Schema.Number),
   markupPct: Schema.NullOr(Schema.Number),
   priceEach: Schema.NullOr(NonNegative),
+  /** Set while `priceEach` waits for an approved increase's date: today's price, and that date. */
+  beforeIncrease: Schema.NullOr(BeforeIncrease),
   /** The price is pinned: a recost keeps it and moves the markup. */
   priceFixed: Schema.Boolean,
   /**
@@ -548,6 +559,8 @@ export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
    * board's grade), shown when the item has none of its own; null when the grade has none.
    */
   gradeBoardCombination: Schema.NullOr(BoardCombination),
+  /** The style's flute and the board's, which should be the same (`fluteMismatch`). */
+  flutes: ItemFlutes,
   qtyBreaks: Schema.Array(SpecQtyBreak),
   /** Null unless the customer is billed in US dollars, and for callers without `prices.view`. */
   usdPrices: Schema.NullOr(SpecUsdPrices),
@@ -558,6 +571,8 @@ export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
   versions: Schema.Array(SpecVersionSummary),
   inUse: SpecInUse,
   outdated: SpecOutdated,
+  /** What the item has no record of (`ItemGap`): its job sheet and board order go without it. */
+  gaps: Schema.Array(ItemGap),
   /** The customer's last order of the item (any version), with the increases since. */
   lastOrder: Schema.NullOr(LastOrder),
   /**
@@ -798,6 +813,7 @@ export class SpecSample extends Schema.Class<SpecSample>("SpecSample")({
   quoteReference: Schema.NullOr(Schema.String),
   /** Null only for a sample of a quote whose customer was taken off. */
   customerCode: Schema.NullOr(AccountCode),
+  customerName: Schema.NullOr(Schema.String),
   /** The sample's spec version, as OrderlineBOX's Samples List shows it; else the quote's. */
   customerRef: Schema.String,
   styleNo: Schema.NullOr(Schema.String),
@@ -876,6 +892,8 @@ export const keptPriceEach = (typed: number, kept: ReadonlyArray<number>, per: n
 export class CustomerPriceBand extends Schema.Class<CustomerPriceBand>("CustomerPriceBand")({
   fromQty: NonNegativeInt,
   priceEach: NonNegative,
+  /** Set while `priceEach` waits for an approved increase's date: today's price, and that date. */
+  beforeIncrease: Schema.NullOr(BeforeIncrease),
 }) {}
 
 /**
@@ -886,6 +904,7 @@ export class CustomerPriceBand extends Schema.Class<CustomerPriceBand>("Customer
 export class CustomerPrice extends Schema.Class<CustomerPrice>("CustomerPrice")({
   id: RowId,
   customerCode: AccountCode,
+  customerName: Schema.String,
   partId: RowId,
   partNo: Schema.String,
   customerPartNo: Schema.String,
@@ -896,6 +915,11 @@ export class CustomerPrice extends Schema.Class<CustomerPrice>("CustomerPrice")(
   description: Schema.String,
   currencyCode: Code,
   live: Schema.Boolean,
+  /**
+   * The item's first order started it and nobody has set it since: it holds what that order paid,
+   * and prices another only when the item has no quantity break.
+   */
+  startedByOrder: Schema.Boolean,
   /** The item's price unit's `perValue`: 1 each, 1,000 per thousand, 0 a lot. */
   priceUnitPer: NonNegative,
   bands: Schema.Array(CustomerPriceBand),
@@ -906,6 +930,7 @@ export class CustomerPriceChange extends Schema.Class<CustomerPriceChange>("Cust
   id: RowId,
   customerPriceId: RowId,
   customerCode: AccountCode,
+  customerName: Schema.String,
   partNo: Schema.String,
   customerPartNo: Schema.String,
   /** The delivery address number of a deliver-to price. */
@@ -973,6 +998,8 @@ const listCustomerPricesFilters = {
   deliveryAddressId: Schema.optionalKey(RowId),
   /** Include price lists that are no longer live. */
   includeInactive: Schema.optionalKey(Schema.Boolean),
+  /** The customer's code or name, the part, the customer's part or the description. */
+  search: Schema.optionalKey(Schema.String),
 };
 
 /** What `listCustomerPriceHistory` and `pageCustomerPriceHistory` filter by. */
@@ -980,6 +1007,8 @@ const listCustomerPriceHistoryFilters = {
   customerPriceId: Schema.optionalKey(RowId),
   customerCode: Schema.optionalKey(AccountCode),
   partId: Schema.optionalKey(RowId),
+  /** As the price lists' own search. */
+  search: Schema.optionalKey(Schema.String),
 };
 
 export class SpecRpcs extends RpcGroup.make(

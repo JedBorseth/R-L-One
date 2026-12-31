@@ -196,12 +196,20 @@ function CostingDialog({
               onColumnsChange={(columns) => setInputs({ ...inputs, columns })}
               onValueChange={(place, value, own) =>
                 setInputs(
-                  withBreakValue({ inputs, unsent: [] }, run.inputs.columns, place, value, own)
-                    .inputs,
+                  withBreakValue(
+                    { inputs, unsent: [], overrides: {} },
+                    run.inputs.columns,
+                    place,
+                    value,
+                    own,
+                  ).inputs,
                 )
               }
               onRemove={(place) =>
-                setInputs(withoutBreak({ inputs, unsent: [] }, run.inputs.columns, place).inputs)
+                setInputs(
+                  withoutBreak({ inputs, unsent: [], overrides: {} }, run.inputs.columns, place)
+                    .inputs,
+                )
               }
               onGpChange={(column, gpPct) =>
                 setInputs(withBreakGp(inputs, run.inputs.columns, column.key, gpPct))

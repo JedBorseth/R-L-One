@@ -84,7 +84,8 @@ under `apps/web/src/routes/_staff/`.
   never as a fraction, in hints and placeholders too. `inchesText` in `@rl-one/domain` writes
   them; `inches` and `size` (`lib/format.ts`) and `inchText` (`lib/units.ts`) take sixteenths.
   A size field still reads a typed fraction (`parseInches`: 18 5/16, 18-5/16, 5/8), and a search
-  over saved text looks for a size both ways (`sizeSpellings`).
+  over saved text looks for a size both ways, with or without spaces and with x, X, × or *
+  (`containsSized` on the server, `sizedFinder` in the browser).
 - **Next step**: a record with an obvious thing to do next says so in one line under its header,
   with a button that goes there (`NextStep`, `components/app/next-step.tsx`): an order ready to
   ship, goods whose invoice isn't matched. At most one, only for staff who can do it, and it never
@@ -199,7 +200,7 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   What may take more lines: text a list is read for (contact log notes, a question sent back, a
   customer's price bands), a price grid with a column per quantity or supplier, touch screens, and
   phones. Give reference columns `priority: 3`; they are left out before
-  any text wraps. Long text (a name, a description, notes) is cut
+  any text wraps. `priority: 0` goes last of all: who, what and value on a list too wide for a laptop. Long text (a name, a description, notes) is cut
   short with the whole of it in the tooltip: `<OneLine>` from `components/one-line.tsx`, or
   `<OneLine fill>` in a `fillColumn` for the column that takes the room the others leave. Row buttons sit side by side
   in one last column.

@@ -6,9 +6,10 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { DownloadIcon, FileSpreadsheetIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { CustomerFilter } from "@/components/account-filter";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { CheckboxFilter, FilterBar, SelectFilter } from "@/components/filters";
-import { accountCode, CustomerCodeFilter } from "@/components/report/stock-filters";
+import { accountCode } from "@/components/report/stock-filters";
 import { specStatusLabel } from "@/components/specs/spec-format";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -131,7 +132,7 @@ function SpecificationsExport() {
       }
     >
       <FilterBar frozen={false}>
-        <CustomerCodeFilter value={customer} onChange={setCustomer} />
+        <CustomerFilter value={customer} onChange={setCustomer} />
         <SelectFilter label="Status" value={status} options={statuses} onChange={setStatus} />
       </FilterBar>
     </ExportPanel>

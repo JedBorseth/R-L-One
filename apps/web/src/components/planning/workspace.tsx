@@ -14,6 +14,7 @@ import {
   type Machine,
   type MachineSchedule,
   type PlanMove,
+  type PlanShift,
   type PlanSuggestion,
   type ReferenceCode,
   sheetMisfits,
@@ -35,6 +36,14 @@ import { useSetCadReady } from "@/components/production/cad-ready";
 import { HoldJobDialog, useReleaseJob } from "@/components/production/job-hold";
 import { StepLine } from "@/components/production/job-step";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatDate, formatInteger, formatNumber, formatPercent } from "@/lib/format";
@@ -42,6 +51,7 @@ import {
   acceptPlanSuggestionsAtom,
   copyWeekCrewAtom,
   crewKey,
+  lookupPlanMovesAtom,
   moveOperationAtom,
   planOperationAtom,
   productionKey,
@@ -49,7 +59,7 @@ import {
   unplanOperationAtom,
 } from "@/rpc/production";
 import { BoardContext, type BoardContextValue, PlanningBoard, type PlanningFocus } from "./board";
-import { DayDialog, type DayRequest } from "./day-dialog";
+import { type DayChoice, DayDialog, type DayRequest } from "./day-dialog";
 import { type DragData, type DropData, planningCollisions } from "./dnd";
 import { OperatorBadge, PlanningDrawer } from "./drawer";
 import { LaneCardBody, LanesBoard } from "./lanes";
@@ -68,6 +78,7 @@ import {
   type PlanItem,
 } from "./model";
 import { BoardCard } from "./op-card";
+import { afterDue, hasLaterSteps, type Shift, ShiftList, usePlanSaved } from "./plan-shifts";
 import { useCardSensors } from "./sensors";
 
 /** The step the legend shows: the first of two, running now. */
@@ -79,6 +90,15 @@ export type PlanningLayout = "calendar" | "lanes";
 /** A day asked for, and where in the lane the card was dropped (null: the end; undefined: nowhere). */
 interface AskedDay extends DayRequest {
   readonly before: number | null | undefined;
+}
+
+/** A dropped card that would push its job's later steps, waiting for the planner's yes or no. */
+interface AskedFollowers {
+  readonly item: PlanItem;
+  readonly machineCode: string;
+  readonly day: string;
+  readonly followed: ReadonlyArray<PlanShift>;
+  readonly answer: (yes: boolean) => void;
 }
 
 /** A move on screen before the server confirms it; `settled` once it has. */
@@ -175,6 +195,9 @@ export function PlanningWorkspace({
   const [dragged, setDragged] = useState<DragData | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [askedDay, setAskedDay] = useState<AskedDay | null>(null);
+  const [askedFollowers, setAskedFollowers] = useState<AskedFollowers | null>(null);
+  const lookupMoves = useAtomSet(lookupPlanMovesAtom, { mode: "promiseExit" });
+  const saved = usePlanSaved();
   /** The job being put on hold: asks why. */
   const [holding, setHolding] = useState<PlanItem | null>(null);
   const releaseJob = useReleaseJob();
@@ -233,11 +256,14 @@ export function PlanningWorkspace({
 
   const sensors = useCardSensors();
 
-  /** Show a move at once, send it, and undo it on screen if the server refuses. */
+  /**
+   * Show a move at once, send it, and undo it on screen if the server refuses. `request` may
+   * answer null: the planner thought better of it, and the card goes back.
+   */
   const send = async <A,>(
     next: PendingMove,
-    request: () => Promise<Exit.Exit<A, unknown>>,
-    success: string | ((plannedOn: string | null) => string),
+    request: () => Promise<Exit.Exit<A, unknown> | null>,
+    success: string | ((plannedOn: string | null, reply: A) => void),
     /** The day the reply says the job is planned on, when it says. */
     landedOn?: (reply: A) => string | null | undefined,
   ) => {
@@ -247,13 +273,13 @@ export function PlanningWorkspace({
     const exit = await request();
     // The server moves a job planned on a closed day on to the machine's next working day:
     // show the day it landed on until fresh data arrives, not the day it was dropped on.
-    const landed = Exit.isSuccess(exit) && landedOn ? landedOn(exit.value) : undefined;
+    const landed = exit && Exit.isSuccess(exit) && landedOn ? landedOn(exit.value) : undefined;
     const plannedOn = landed === undefined ? next.plannedOn : landed;
     setPending((prev) => {
       const entry = prev.get(id);
       if (!entry) return prev;
       const map = new Map(prev);
-      if (Exit.isSuccess(exit) && version.current === entry.version) {
+      if (exit && Exit.isSuccess(exit) && version.current === entry.version) {
         // Its place was in the day it was dropped on: on another day it goes last.
         const position = plannedOn === entry.plannedOn ? entry.position : undefined;
         map.set(id, { ...entry, plannedOn, position, settled: true });
@@ -262,8 +288,10 @@ export function PlanningWorkspace({
       }
       return map;
     });
+    if (exit === null) return;
     if (Exit.isSuccess(exit)) {
-      toast.success(typeof success === "string" ? success : success(plannedOn));
+      if (typeof success === "string") toast.success(success);
+      else success(plannedOn, exit.value);
     } else {
       toast.error("Couldn't move the job", { description: describeExit(exit) ?? undefined });
     }
@@ -436,6 +464,8 @@ export function PlanningWorkspace({
     day: string,
     position: number | undefined,
     dayItems: ReadonlyArray<PlanItem>,
+    /** From the day dialog, which has already said what moves with it. */
+    told?: DayChoice,
   ) => {
     const check = checkDrop(item, row, byCode);
     if (!check.ok) {
@@ -467,6 +497,27 @@ export function PlanningWorkspace({
       });
       return;
     }
+    const payload = {
+      operationId: item.operationId,
+      plannedOn: day as IsoDate,
+      ...(machineChange ? { machineCode: check.machineCode } : {}),
+      ...(position !== undefined ? { position } : {}),
+      ...(told?.bringLater ? { bringLater: true } : {}),
+    };
+    let followed = told?.followed ?? [];
+    /** The job's later steps a dropped card would push: said, and agreed to, before it is saved. */
+    const agreed = async () => {
+      const later = item.plannedOn === null || day > item.plannedOn;
+      if (told || !later || !hasLaterSteps(item) || !canCall("previewPlanMoves")) return true;
+      const preview = await lookupMoves({ payload: { moves: [payload] } });
+      // Refused or no answer: the move itself says why.
+      if (Exit.isFailure(preview)) return true;
+      followed = preview.value.filter((s) => !s.asked);
+      if (followed.length === 0) return true;
+      return new Promise<boolean>((answer) =>
+        setAskedFollowers({ item, machineCode: check.machineCode, day, followed, answer }),
+      );
+    };
     void send(
       {
         operationId: item.operationId,
@@ -474,17 +525,24 @@ export function PlanningWorkspace({
         plannedOn: day,
         position,
       },
-      () =>
-        move({
-          payload: {
-            operationId: item.operationId,
-            plannedOn: day as IsoDate,
-            ...(machineChange ? { machineCode: check.machineCode } : {}),
-            ...(position !== undefined ? { position } : {}),
-          },
-          reactivityKeys: [productionKey],
-        }),
-      (landed) => `Job ${item.woNo} planned on ${check.machineCode}, ${formatDate(landed ?? day)}`,
+      async () => ((await agreed()) ? move({ payload, reactivityKeys: [productionKey] }) : null),
+      (landed) => {
+        const own: Shift = {
+          operationId: item.operationId,
+          woNo: item.woNo,
+          seq: item.seq,
+          machineCode: check.machineCode,
+          from: item.plannedOn as IsoDate | null,
+          fromPosition: item.sequenceOnDay === null ? null : Math.max(0, item.sequenceOnDay - 1),
+          to: (landed ?? day) as IsoDate,
+          jobDueOn: item.jobDueOn as IsoDate,
+        };
+        saved(`Job ${item.woNo} planned on ${check.machineCode}, ${formatDate(landed ?? day)}`, {
+          followed,
+          // Another machine gave the step its own speed and crew: a move back would not.
+          undo: machineChange ? [] : [own, ...followed],
+        });
+      },
       (operations) => operations.find((o) => o.id === item.operationId)?.plannedOn,
     );
   };
@@ -515,7 +573,7 @@ export function PlanningWorkspace({
     });
   };
 
-  const confirmDay = (day: string) => {
+  const confirmDay = (day: string, choice: DayChoice) => {
     const asked = askedDay;
     setAskedDay(null);
     if (!asked) return;
@@ -528,7 +586,7 @@ export function PlanningWorkspace({
       asked.before === undefined
         ? undefined
         : lanePosition(lane, asked.item.operationId, asked.before, day);
-    planAt(asked.item, lane, day, position, dayItems);
+    planAt(asked.item, lane, day, position, dayItems, choice);
   };
 
   const pickDate = (item: PlanItem) => {
@@ -696,11 +754,58 @@ export function PlanningWorkspace({
       <DayDialog
         request={askedDay}
         today={today}
+        whatIf={whatIf !== null}
         onCancel={() => setAskedDay(null)}
         onConfirm={confirmDay}
       />
+      <FollowersDialog
+        asked={askedFollowers}
+        onAnswer={(yes) => {
+          askedFollowers?.answer(yes);
+          setAskedFollowers(null);
+        }}
+      />
       <HoldJobDialog job={holding} onClose={() => setHolding(null)} />
     </BoardContext.Provider>
+  );
+}
+
+/** A card dropped later than its job's later steps: which of them move too, before it is saved. */
+function FollowersDialog({
+  asked,
+  onAnswer,
+}: {
+  readonly asked: AskedFollowers | null;
+  readonly onAnswer: (yes: boolean) => void;
+}) {
+  const past = asked?.followed.filter(afterDue).length ?? 0;
+  return (
+    <Dialog open={asked !== null} onOpenChange={(open) => !open && onAnswer(false)}>
+      <DialogContent className="sm:max-w-md">
+        {asked && (
+          <>
+            <DialogHeader>
+              <DialogTitle>
+                Move job {asked.item.woNo} to {asked.machineCode}, {formatDate(asked.day)}?
+              </DialogTitle>
+              <DialogDescription>
+                Its later step{asked.followed.length === 1 ? " moves" : "s move"} too, to run after
+                it{past > 0 ? ", and the job would finish after it is due" : ""}.
+              </DialogDescription>
+            </DialogHeader>
+            <ShiftList shifts={asked.followed} className="text-sm" />
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => onAnswer(false)}>
+                Leave it where it was
+              </Button>
+              <Button type="button" onClick={() => onAnswer(true)}>
+                Move {asked.followed.length === 1 ? "both" : "them all"}
+              </Button>
+            </DialogFooter>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 

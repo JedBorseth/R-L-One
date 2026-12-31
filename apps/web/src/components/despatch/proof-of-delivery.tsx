@@ -16,6 +16,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import {
+  ArchiveIcon,
   DownloadIcon,
   EyeIcon,
   FileCheckIcon,
@@ -24,6 +25,7 @@ import {
   MailWarningIcon,
   PencilIcon,
   SendIcon,
+  Undo2Icon,
   UploadIcon,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -33,6 +35,7 @@ import { CountedLines, type PalletSizeChoice } from "@/components/delivery/deliv
 import {
   ChangeDeliveryDialog,
   NotDeliveredButton,
+  receiverLabel,
 } from "@/components/delivery/delivery-record-dialogs";
 import { RecordDeliveryButton } from "@/components/delivery/record-delivery-dialog";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
@@ -54,6 +57,7 @@ import {
   pastReceiptAtom,
   proofOfDeliveryAtom,
   setProofForCustomerAtom,
+  setProofOnFileAtom,
 } from "@/rpc/despatch";
 import { palletSizesAtom } from "@/rpc/empty-pallets";
 import { customerSeesByDefault, ProofCustomerTick } from "./proof-customer-tick";
@@ -65,7 +69,7 @@ import { ACCEPT_ATTRIBUTE, formatSize, useProofUpload } from "./proof-upload";
  */
 
 export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: DespatchDetail }) {
-  const upload = useProofUpload(d.despatchNo);
+  const upload = useProofUpload();
   const access = useAccess();
   const canUpload = access.canCall("uploadProofOfDelivery");
   // The signed scan shows the consignee's address: the server sends it only with contacts.view.
@@ -77,6 +81,18 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
   /** The changed record whose receipt is open. */
   const [past, setPast] = useState<PastDelivery | null>(null);
   const proof = d.proofOfDelivery;
+  const setOnFile = useAtomSet(setProofOnFileAtom, { mode: "promiseExit" });
+  const mayMark = access.canCall("setProofOnFile");
+  const markOnFile = async (onFile: boolean) => {
+    setError(null);
+    setBusy(true);
+    const exit = await setOnFile({
+      payload: { despatchNos: [d.despatchNo], onFile },
+      reactivityKeys: [despatchKey],
+    });
+    setBusy(false);
+    if (Exit.isFailure(exit)) setError(mutationErrorMessage(exit.cause));
+  };
   const setForCustomer = useAtomSet(setProofForCustomerAtom, { mode: "promiseExit" });
   const [shareNew, setShareNew] = useState(() => customerSeesByDefault(d));
   // An uploaded file says for itself; our driver's receipt never does (the customer has a copy
@@ -99,7 +115,7 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
     setError(null);
     setBusy(true);
     try {
-      const problem = await upload(file, shared);
+      const problem = await upload(d.despatchNo, file, shared);
       if (problem === null) toast.success(`Proof of delivery saved for BOL ${d.despatchNo}`);
       else setError(problem);
     } finally {
@@ -139,11 +155,28 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
             </p>
           </div>
         </div>
+      ) : d.proofOnFile ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <StatusBadge tone="success">On paper</StatusBadge>
+          <span className="text-muted-foreground">
+            Signed copy on file · {d.proofOnFile.by ?? "someone"} said so on{" "}
+            {dateTime(d.proofOnFile.at)}
+          </span>
+        </div>
+      ) : d.proofStatus === "not_needed" ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <StatusBadge tone="neutral">Not needed</StatusBadge>
+          <span className="text-muted-foreground">
+            The load {d.delivery?.outcome === "refused" ? "was refused" : "came back"}, so there is
+            no signed proof of delivery to wait for.
+          </span>
+        </div>
       ) : (
         <div className="flex items-center gap-2 text-sm">
           <StatusBadge tone="warning">Missing</StatusBadge>
           <span className="text-muted-foreground">
-            No signed proof of delivery yet. Upload a scan or photo once the goods arrive.
+            No signed proof of delivery yet. Upload a scan or photo once the goods arrive, or say
+            the signed copy is on file.
           </span>
         </div>
       )}
@@ -164,6 +197,18 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
           >
             {busy ? <Loader2Icon className="animate-spin" /> : <UploadIcon />}
             {proof ? "Replace…" : "Upload proof of delivery…"}
+          </Button>
+        )}
+        {mayMark && !proof && (d.proofOnFile !== null || d.proofStatus === "missing") && (
+          <Button
+            type="button"
+            variant={d.proofOnFile ? "ghost" : "outline"}
+            size="sm"
+            disabled={busy}
+            onClick={() => void markOnFile(d.proofOnFile === null)}
+          >
+            {d.proofOnFile ? <Undo2Icon /> : <ArchiveIcon />}
+            {d.proofOnFile ? "Not on file after all" : "Signed copy on file"}
           </Button>
         )}
       </div>
@@ -361,7 +406,15 @@ function DeliveryRecord({
   if (standing === null && earlier.length === 0 && !out && !mayRecord) return null;
   return (
     <>
-      {d.delivery && <DriverRecord delivery={d.delivery} lines={lines} sizes={sizes} />}
+      {d.delivery && (
+        <DriverRecord
+          delivery={d.delivery}
+          // A driver's stop is always signed for; a pickup only when the receipt was drawn here.
+          signed={signedOnScreen(d)}
+          lines={lines}
+          sizes={sizes}
+        />
+      )}
       {back && (
         <section
           aria-label="Not delivered"
@@ -385,7 +438,7 @@ function DeliveryRecord({
             </span>
           </p>
           <p className="whitespace-pre-wrap">{back.note}</p>
-          <RecordedLine delivery={back} />
+          <RecordedLine delivery={back} signed={false} />
         </section>
       )}
       {mayRecord && <RecordDeliveryButton despatch={d} lines={lines} sizes={sizes} />}
@@ -426,11 +479,15 @@ function DeliveryRecord({
               <li key={p.id} className="space-y-1 rounded-lg border px-3 py-2 text-sm">
                 <p className="flex flex-wrap items-center gap-2">
                   <StatusBadge tone="neutral">{DELIVERY_OUTCOME_LABELS[p.outcome]}</StatusBadge>
-                  {p.receiverName && <span>Received by {p.receiverName}</span>}
+                  {p.receiverName && (
+                    <span>
+                      {receiverLabel(p.outcome)} {p.receiverName}
+                    </span>
+                  )}
                 </p>
                 {p.note && <p className="whitespace-pre-wrap">{p.note}</p>}
                 <CountedLines delivery={p} lines={lines} sizes={sizes} />
-                <RecordedLine delivery={p} />
+                <RecordedLine delivery={p} signed={p.hasReceipt} />
                 {p.replacedAt && (
                   <p className="text-muted-foreground text-xs">
                     Changed {dateTime(p.replacedAt)}
@@ -453,12 +510,33 @@ function DeliveryRecord({
   );
 }
 
-/** When, by whom, on which trip and where a delivery was recorded. */
-function RecordedLine({ delivery }: { readonly delivery: StopDelivery }) {
+/**
+ * When, by whom, on which trip and where a delivery was recorded. It says "signed" only when
+ * somebody signed on screen: the office records a carrier's load without a signature.
+ */
+function RecordedLine({
+  delivery,
+  signed,
+}: {
+  readonly delivery: StopDelivery;
+  readonly signed: boolean;
+}) {
   return (
     <p className="text-muted-foreground text-xs">
-      {delivery.outcome === "not_delivered" ? "Tried" : "Signed"} {dateTime(delivery.capturedAt)}
-      {delivery.recordedBy && <> · by {delivery.recordedBy}</>}
+      {delivery.outcome === "not_delivered"
+        ? "Tried"
+        : signed
+          ? "Signed"
+          : delivery.outcome === "refused"
+            ? "Refused"
+            : "Delivered"}{" "}
+      {dateTime(delivery.capturedAt)}
+      {delivery.recordedBy && (
+        <>
+          {" "}
+          · {signed ? "by" : "recorded by"} {delivery.recordedBy}
+        </>
+      )}
       {delivery.tripNo !== null && <> · {tripLabel(delivery.tripNo)}</>}
       {delivery.location && (
         <>
@@ -469,7 +547,7 @@ function RecordedLine({ delivery }: { readonly delivery: StopDelivery }) {
             target="_blank"
             rel="noreferrer"
           >
-            {delivery.outcome === "not_delivered" ? "where it was" : "where it was signed"}
+            {signed ? "where it was signed" : "where it was"}
           </a>
         </>
       )}
@@ -477,13 +555,19 @@ function RecordedLine({ delivery }: { readonly delivery: StopDelivery }) {
   );
 }
 
+/** Somebody signed on screen: our driver's record, or one whose proof is that receipt. */
+export const signedOnScreen = (d: Pick<DespatchDetail, "delivery" | "proofOfDelivery">) =>
+  (d.delivery !== null && d.delivery.tripNo !== null) || d.proofOfDelivery?.customerMaySee === null;
+
 /** What was recorded at the door, by our driver or the office (docs/transport.md). */
 function DriverRecord({
   delivery,
+  signed,
   lines,
   sizes,
 }: {
   readonly delivery: StopDelivery;
+  readonly signed: boolean;
   readonly lines: ReadonlyArray<StopLine>;
   readonly sizes: ReadonlyArray<PalletSizeChoice>;
 }) {
@@ -496,13 +580,14 @@ function DriverRecord({
         </StatusBadge>
         {delivery.receiverName && (
           <span>
-            Received by <span className="font-medium">{delivery.receiverName}</span>
+            {receiverLabel(delivery.outcome)}{" "}
+            <span className="font-medium">{delivery.receiverName}</span>
           </span>
         )}
       </p>
       {delivery.note && <p className="whitespace-pre-wrap">{delivery.note}</p>}
       <CountedLines delivery={delivery} lines={lines} sizes={sizes} />
-      <RecordedLine delivery={delivery} />
+      <RecordedLine delivery={delivery} signed={signed} />
     </section>
   );
 }

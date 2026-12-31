@@ -510,6 +510,7 @@ function OrderForm({
         <Field label="Quantity">
           {(id) => (
             <Input
+              reads="quantity"
               id={id}
               inputMode="numeric"
               value={quantity}

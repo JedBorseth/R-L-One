@@ -20,6 +20,8 @@ export interface PlanStep {
   readonly sequenceOnDay: number | null;
   readonly dateLocked: boolean;
   readonly complete: boolean;
+  /** A supplier does it. */
+  readonly outside: boolean;
   /** Set once it has changed machine: the standards it takes from the new one. */
   readonly standards?: StepStandards;
 }
@@ -71,15 +73,59 @@ export function pushedLater(
   return pushed;
 }
 
+/**
+ * The steps that move when a job's later steps follow on from the one planned on `plannedOn`:
+ * each goes to its machine's next working day after the step before it, when that is sooner than
+ * its day now (or it would run before that step). A locked step stays and the ones after follow
+ * it. Nothing is brought past a step with no day, or one a supplier does: when those are done is
+ * not the plan's to say.
+ */
+export function broughtForward(
+  later: ReadonlyArray<
+    Pick<PlanStep, "id" | "machineCode" | "plannedOn" | "dateLocked"> & {
+      readonly outside: boolean;
+    }
+  >,
+  plannedOn: string,
+  view: CalendarView,
+): ReadonlyArray<{ readonly id: number; readonly plannedOn: IsoDate }> {
+  const moved: Array<{ id: number; plannedOn: IsoDate }> = [];
+  let previous = plannedOn;
+  for (const [i, next] of later.entries()) {
+    if (next.plannedOn === null || next.outside) {
+      // The rest only follow as any move has them follow.
+      return [...moved, ...pushedLater(later.slice(i), previous, view)];
+    }
+    if (next.dateLocked) {
+      if (next.plannedOn > previous) previous = next.plannedOn;
+      continue;
+    }
+    const day = nextNormalDay(view, next.machineCode, previous, true);
+    if (day < next.plannedOn || next.plannedOn < previous) {
+      moved.push({ id: next.id, plannedOn: day });
+      previous = day;
+    } else {
+      previous = next.plannedOn;
+    }
+  }
+  return moved;
+}
+
 export interface PlanBoard {
   readonly step: (id: number) => PlanStep | undefined;
   /**
    * Puts a step on a day at a place in its resource's run order (last when none is given),
-   * renumbers the others around it and pushes the job's later steps after it.
+   * renumbers the others around it and pushes the job's later steps after it (or, with
+   * `bringLater`, has them follow on from it).
    */
   readonly place: (
     id: number,
-    to: { readonly day: IsoDate; readonly position?: number; readonly machine?: NewMachine },
+    to: {
+      readonly day: IsoDate;
+      readonly position?: number;
+      readonly machine?: NewMachine;
+      readonly bringLater?: boolean;
+    },
   ) => void;
   /** Puts a step on a day with no place in its run order, and pushes the job's later steps. */
   readonly reschedule: (id: number, day: IsoDate) => void;
@@ -93,11 +139,14 @@ export interface PlanBoard {
   readonly changes: () => ReadonlyArray<ReadonlyArray<PlanStep>>;
   /** Only where each changed step ended up. */
   readonly outcome: () => ReadonlyArray<PlanStep>;
+  /** The steps now on another day than they started on, with each as it started. */
+  readonly shifted: () => ReadonlyArray<{ readonly step: PlanStep; readonly was: PlanStep }>;
 }
 
 /** The plan as `steps` have it, to make moves on. */
 export function planBoard(steps: ReadonlyArray<PlanStep>, view: CalendarView): PlanBoard {
-  const now = new Map(steps.map((s) => [s.id, s]));
+  const before = new Map(steps.map((s) => [s.id, s]));
+  const now = new Map(before);
   const timesChanged = new Map<number, number>();
   const sets: Array<Array<PlanStep>> = [];
   const ofJob = new Map<number, Array<number>>();
@@ -108,13 +157,13 @@ export function planBoard(steps: ReadonlyArray<PlanStep>, view: CalendarView): P
   }
 
   const change = (id: number, patch: Partial<PlanStep>) => {
-    const before = now.get(id)!;
-    const after = { ...before, ...patch };
+    const last = now.get(id)!;
+    const after = { ...last, ...patch };
     if (
-      after.plannedOn === before.plannedOn &&
-      after.sequenceOnDay === before.sequenceOnDay &&
-      after.dateLocked === before.dateLocked &&
-      after.machineCode === before.machineCode
+      after.plannedOn === last.plannedOn &&
+      after.sequenceOnDay === last.sequenceOnDay &&
+      after.dateLocked === last.dateLocked &&
+      after.machineCode === last.machineCode
     ) {
       return;
     }
@@ -126,20 +175,21 @@ export function planBoard(steps: ReadonlyArray<PlanStep>, view: CalendarView): P
     else set.push(after);
   };
 
-  const pushAfter = (id: number, day: IsoDate) => {
+  const pushAfter = (id: number, day: IsoDate, bringLater = false) => {
     const { woNo, seq } = now.get(id)!;
     const later = ofJob
       .get(woNo)!
       .map((other) => now.get(other)!)
       .filter((s) => s.seq > seq && !s.complete);
-    for (const pushed of pushedLater(later, day, view)) {
+    const follow = bringLater ? broughtForward : pushedLater;
+    for (const pushed of follow(later, day, view)) {
       change(pushed.id, { plannedOn: pushed.plannedOn });
     }
   };
 
   return {
     step: (id) => now.get(id),
-    place: (id, { day, position, machine }) => {
+    place: (id, { day, position, machine, bringLater }) => {
       const resource = machine?.resourceCode ?? now.get(id)!.resourceCode;
       const others = [...now.values()]
         .filter(
@@ -151,7 +201,7 @@ export function planBoard(steps: ReadonlyArray<PlanStep>, view: CalendarView): P
       others.forEach((s, i) => {
         change(s.id, { sequenceOnDay: i < at ? i + 1 : i + 2 });
       });
-      pushAfter(id, day);
+      pushAfter(id, day, bringLater);
     },
     reschedule: (id, day) => {
       change(id, { plannedOn: day, sequenceOnDay: null });
@@ -160,5 +210,9 @@ export function planBoard(steps: ReadonlyArray<PlanStep>, view: CalendarView): P
     clear: (id) => change(id, { plannedOn: null, sequenceOnDay: null, dateLocked: false }),
     changes: () => sets,
     outcome: () => [...timesChanged.keys()].map((id) => now.get(id)!),
+    shifted: () =>
+      [...timesChanged.keys()]
+        .map((id) => ({ step: now.get(id)!, was: before.get(id)! }))
+        .filter(({ step, was }) => step.plannedOn !== was.plannedOn),
   };
 }

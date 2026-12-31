@@ -22,6 +22,41 @@ const worksOrder = (partId: number) =>
   });
 
 layer(testLayer(StockHandlers))("stock RPCs", (it) => {
+  it.effect("finds board by its size however it is typed, whatever its part number says", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(StockRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const board = yield* fixtures.boardPart();
+      // As imported: the size in sixteenths in the number, and none in the description.
+      const partNo = `${zz("B")}-0773x1547`;
+      yield* sql`UPDATE parts SET part_no = ${partNo}, description = 'ZZ sheet',
+                                  deckle_16ths = 773, chop_16ths = 1547 WHERE id = ${board.partId}`;
+      const found = (search: string) =>
+        Effect.map(client.listParts({ search }), (parts) => parts.some((p) => p.partNo === partNo));
+      for (const typed of [
+        "48.3125 x 96.6875",
+        "48.3125X96.6875",
+        "48 5/16 × 96 11/16",
+        "48.3125 x",
+      ]) {
+        expect(yield* found(typed), typed).toBe(true);
+      }
+      const grade = partNo.slice(0, -"-0773x1547".length);
+      expect(yield* found(`${grade} 48.3125 x 96.6875`)).toBe(true);
+      expect(yield* found("ZZNOTIT 48.3125 x 96.6875")).toBe(false);
+      expect(yield* found("48.3125 x 90")).toBe(false);
+      expect(yield* found("99999999999 x 1")).toBe(false);
+      // A finished box by the size in its description, joined another way.
+      const pad = yield* client.createPart({
+        kind: "other",
+        partNo: zz("PAD"),
+        description: "ZZ pad 48x96",
+      });
+      const pads = yield* client.listParts({ search: "zz pad 48 X 96" });
+      expect(pads.map((p) => p.id)).toContain(pad.id);
+    }),
+  );
+
   it.effect("creates board parts with a derived part number and refuses bad parts", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(StockRpcs);

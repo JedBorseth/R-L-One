@@ -3,6 +3,20 @@ import { expect, type Locator, type Page } from "@playwright/test";
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
+ * Opens "New manual invoice" from the invoices page. The page is server-rendered: retry until the
+ * click lands after hydration.
+ */
+export async function openManualInvoice(page: Page) {
+  const dialog = page.getByRole("dialog", { name: "New manual invoice" });
+  await expect(async () => {
+    if (!(await dialog.isVisible())) {
+      await page.getByRole("button", { name: "New manual invoice" }).click({ timeout: 5_000 });
+    }
+    await expect(dialog).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+}
+
+/**
  * Chooses the customer of the open "New manual invoice" dialog, and waits for its list to
  * close: a list still fading out can take the focus back as the next picker opens.
  */

@@ -48,6 +48,24 @@ export function FutureOrderDateWarning({
   );
 }
 
+/** Says so when the day goods are due has already gone: a year or month typed wrong. */
+export function PastDueWarning({
+  dueOn,
+  what = "The due date",
+  className,
+}: {
+  readonly dueOn: string;
+  readonly what?: string;
+  readonly className?: string;
+}) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dueOn) || dueOn >= todayIso()) return null;
+  return (
+    <PoWarning {...(className === undefined ? {} : { className })}>
+      {what} {formatDate(dueOn)} has already passed. Check the year and the month.
+    </PoWarning>
+  );
+}
+
 /**
  * Says so when the customer already has an order with this PO, with a link to it. Only a
  * warning: one PO is sometimes entered as two orders on purpose.

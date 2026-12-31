@@ -806,4 +806,41 @@ layer(TestLive)("purchasing RPCs", (it) => {
       expect(issued!.quantity).toBe(10);
     }),
   );
+
+  it.effect("refuses a save over what a colleague changed on the PO or its line", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const po = yield* client.createPurchaseOrder({
+        type: "sundry",
+        supplierCode: yield* fixtures.supplier(),
+        notes: "ZZ as raised",
+        lines: [{ description: "ZZ tape", quantity: 10, price: 4 }],
+      });
+      yield* client.updatePurchaseOrder({
+        poNo: po.poNo,
+        notes: "ZZ first",
+        opened: { notes: "ZZ as raised" },
+      });
+      const refused = yield* client
+        .updatePurchaseOrder({
+          poNo: po.poNo,
+          notes: "ZZ second",
+          opened: { notes: "ZZ as raised" },
+        })
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({
+        _tag: "InvalidState",
+        message: expect.stringContaining("Someone else changed the notes"),
+      });
+
+      const id = po.lines[0]!.id;
+      yield* client.updatePurchaseOrderLine({ id, quantity: 12, opened: { quantity: 10 } });
+      const line = yield* client
+        .updatePurchaseOrderLine({ id, quantity: 15, opened: { quantity: 10 } })
+        .pipe(Effect.flip);
+      expect(line._tag).toBe("InvalidState");
+      const now = yield* client.updatePurchaseOrderLine({ id, price: 5, opened: { price: 4 } });
+      expect(now).toMatchObject({ quantity: 12, price: 5 });
+    }),
+  );
 });

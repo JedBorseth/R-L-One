@@ -21,8 +21,8 @@ while the quote still needs approval or AI checking.
 ## Steps
 
 1. Click the quote's status, then **Won…**.
-2. **What they said yes to**: the quantity, their PO number, when they want it. Whoever converts it
-   sees this.
+2. Fill in what they told you: **Quantity**, **Their PO**, **Wanted by**, and anything else under
+   **What they said yes to**. All of it is optional. Whoever converts the quote starts from it.
 3. Click **Mark won**.
 
 ## The queue

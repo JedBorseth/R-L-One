@@ -222,6 +222,25 @@ test("shows the items using a die with their customer, and when a job last ran w
   await expect(row.getByRole("cell").nth(after.indexOf("Jobs run"))).toHaveText("1");
 });
 
+test("says which dies items name that the list doesn't have", async ({ page, request }) => {
+  const number = `${testCode(8)}-9`;
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ Tooling ${code}` });
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: code,
+    description: "ZZ carton with no die",
+    dieRef: number,
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+  });
+  await openRegister(page, "/tooling/dies", "Dies");
+  const note = page.getByRole("note", { name: "Missing from the list" });
+  await note.getByText(/not on this list/).click();
+  const missing = note.getByRole("listitem").filter({ hasText: number });
+  await expect(missing.getByRole("link", { name: String(spec.specNo) })).toBeVisible();
+});
+
 test("finds a die by size, and leaves a new one off the not-used list", async ({
   page,
   request,

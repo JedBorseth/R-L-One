@@ -979,13 +979,12 @@ const evalGrade = (
       `${book.name}: the sheet has ${scores} scores and its price includes ${book.freeScores}. Check the charge for the rest: it is not in the price.`,
     );
   const medium = chosen.find((a) => a.on === "medium33");
+  // A white grade row's own combination says its liner; an adder's has to be put on.
+  const outside = s.liner !== "kraft" && !book.linerInGrades && !g.quoted ? s.liner : null;
   const make =
-    uses.size > 0
+    uses.size > 0 || outside !== null || medium
       ? makeBoard(g, uses, {
-          // A white grade row's own combination says its liner; an adder's has to be put on.
-          ...(s.liner !== "kraft" && !book.linerInGrades && !g.quoted
-            ? { outside: { paper: s.liner, weight: outsideWeight } }
-            : {}),
+          ...(outside ? { outside: { paper: outside, weight: outsideWeight } } : {}),
           ...(medium ? { medium: medium.to ?? "33M" } : {}),
         })
       : null;

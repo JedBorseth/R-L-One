@@ -1,3 +1,4 @@
+import { useBlocker } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { Loader2Icon } from "lucide-react";
 import {
@@ -168,25 +169,28 @@ export function DiscardChangesDialog({
   open,
   onOpenChange,
   onDiscard,
+  title = "Discard changes?",
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly onDiscard: () => void;
+  readonly title?: string;
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent className="sm:max-w-[400px]">
         <AlertDialogHeader>
-          <AlertDialogTitle>Discard changes?</AlertDialogTitle>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>What you have typed here will be lost.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Keep editing</AlertDialogCancel>
           <Button
             variant="destructive"
+            // Discards first: for a blocked Back, closing answers "stay", and the first answer counts.
             onClick={() => {
-              onOpenChange(false);
               onDiscard();
+              onOpenChange(false);
             }}
           >
             Discard
@@ -205,19 +209,37 @@ const isTextBox = (element: Element): element is TextBox =>
     !["checkbox", "radio", "file", "search", "button", "submit"].includes(element.type) &&
     element.getAttribute("role") !== "combobox");
 
-/** Mounted while a dialog is open: tells everyone else on the page that it is being filled in. */
-function ReportWhileOpen({
+/**
+ * Mounted while a dialog is open: tells everyone else on the page that it is being filled in, and
+ * asks before the browser's Back or Forward, a reload or closing the tab throws it away. The page
+ * behind a dialog can't be clicked, so a move made any other way is the form's own, after saving.
+ */
+function WhileOpen({
   editing,
+  isDirty,
   onClosed,
 }: {
   readonly editing: boolean;
+  readonly isDirty: () => boolean;
   readonly onClosed: () => void;
 }) {
   useReportEditing(editing);
+  const blocker = useBlocker({
+    shouldBlockFn: ({ action }) => action !== "PUSH" && action !== "REPLACE" && isDirty(),
+    enableBeforeUnload: isDirty,
+    withResolver: true,
+  });
   const closed = useRef(onClosed);
   closed.current = onClosed;
   useEffect(() => () => closed.current(), []);
-  return null;
+  return (
+    <DiscardChangesDialog
+      title="Leave without saving?"
+      open={blocker.status === "blocked"}
+      onOpenChange={(open) => !open && blocker.reset?.()}
+      onDiscard={() => blocker.proceed?.()}
+    />
+  );
 }
 
 /**
@@ -308,7 +330,11 @@ export function useDirtyGuard<OutsideEvent extends Event>(
     },
     /** Render inside the Radix Content, which is there only while the dialog is open. */
     reportEditing: (
-      <ReportWhileOpen editing={dirtyProp || reported || typed} onClosed={() => setTyped(false)} />
+      <WhileOpen
+        editing={dirtyProp || reported || typed}
+        isDirty={isDirty}
+        onClosed={() => setTyped(false)}
+      />
     ),
     discardDialog: (
       <DiscardChangesDialog

@@ -23,7 +23,7 @@ It shows an arrow when you can change it. Most changes need `estimating.edit`.
 
 | Pick | When | What happens |
 | --- | --- | --- |
-| **Convert to order** | They accepted it. | Asks for the quantity, PO and date, and makes the item and the order ([Convert](convert-a-quote.md)). |
+| **Convert to order** (**Convert to item** for roles that don't enter orders) | They accepted it. | Asks for the quantity, PO and date, and makes the item and the order ([Convert](convert-a-quote.md)). |
 | **Approve…** | You approve quotes and this one isn't approved. | Opens it to look over, then approve, send back or reject ([Approve a quote](approve-a-quote.md)). |
 | **Submit for approval…** | It needs approval. | Tells an approver. |
 | **Sent…** | The customer has the prices. | Emails it or records who got it ([Send a quote](send-a-quote.md)). |

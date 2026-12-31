@@ -4,6 +4,7 @@ import { Fragment } from "react";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { whoCan } from "@/lib/who-can";
 
 /**
  * Work whose run takes no time in the plan and costs no labour, because its machine came over
@@ -91,7 +92,7 @@ export function NoSpeedNotice({
         .{" "}
         {canEdit
           ? "Set the speed on the machine, and tick Update spec routes and open jobs there so these steps take it."
-          : "Ask an admin to set the machine's speed."}
+          : `${whoCan("machines.edit")} can set the machine's speed.`}
       </span>
     </div>
   );

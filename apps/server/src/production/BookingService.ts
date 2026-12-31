@@ -7,6 +7,7 @@ import {
   businessDate,
   type CorrectBookingInput,
   type CurrentUser,
+  describePartNo,
   InsufficientStock,
   InvalidState,
   type IssueMaterialInput,
@@ -56,6 +57,9 @@ import { requireNoTimer } from "./runningTimers.ts";
 import { listLimit } from "./WorksOrderRepo.ts";
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const decodeNotes = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ note: Schema.String })),
+);
 
 /** How `issue` is called from inside RL One. */
 export interface IssueOptions {
@@ -767,6 +771,17 @@ export class BookingService extends Context.Service<
                 message: `pallet is allocated to job ${pallet.worksOrderNo}`,
               });
             }
+            const [aside] = yield* sql`
+              SELECT not_as_ordered AS note FROM pallets
+              WHERE id = ${pallet.id} AND not_as_ordered IS NOT NULL
+            `.pipe(Effect.flatMap(decodeNotes));
+            if (aside) {
+              return yield* new InvalidState({
+                entity: "Pallet",
+                key: String(pallet.id),
+                message: `these sheets are not what was ordered (${aside.note}): accept them on the job before issuing them`,
+              });
+            }
             partId = pallet.partId;
             takes.push({ palletId: pallet.id, quantity: input.quantity });
           } else {
@@ -785,6 +800,7 @@ export class BookingService extends Context.Service<
               WHERE pa.part_id = ${partId} AND pa.quantity > 0
                 AND (pa.works_order_no IS NULL OR pa.works_order_no = ${job.woNo})
                 AND NOT ${atCustomerLocation(sql, "pa")}
+                AND pa.not_as_ordered IS NULL
                 AND ${fromPo}
               ORDER BY (pa.works_order_no IS NULL), pa.created_at, pa.id
               FOR UPDATE OF pa
@@ -828,7 +844,7 @@ export class BookingService extends Context.Service<
             return yield* new InvalidState({
               entity: input.palletId !== undefined ? "Pallet" : "Part",
               key: String(input.palletId ?? partId),
-              message: `${part.partNo} is not the job's board; issue it as a substitute`,
+              message: `${describePartNo(part.partNo)} is not the job's board; issue it as a substitute`,
             });
           }
 

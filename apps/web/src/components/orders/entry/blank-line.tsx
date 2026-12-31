@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { ItemBox } from "./item-picker";
-import { CELL, CELL_FIELD, Labelled, LINE_COLUMNS } from "./line-card";
-import type { EntryLines } from "./use-entry-lines";
+import { CELL, CELL_FIELD, Labelled } from "./line-card";
+import type { WaitingItem } from "./new-items";
+import type { EntryLines, PendingItem } from "./use-entry-lines";
 
 /**
  * The empty line at the foot of the lines, ready to type: its item, quantity and due date, in any
@@ -19,7 +20,10 @@ export function BlankLineRow({
   orderNo,
   taken,
   focus,
+  columns,
   onPick,
+  onWait,
+  onSetUp,
 }: {
   readonly entry: EntryLines;
   readonly number: number;
@@ -28,7 +32,13 @@ export function BlankLineRow({
   readonly taken: ReadonlySet<string>;
   /** Counts the presses of "Add line" (`ItemBox`). */
   readonly focus: number;
+  /** `lineColumns` of the order's currency. */
+  readonly columns: string;
   readonly onPick: (item: OrderItem) => void;
+  /** An item not approved yet was picked, by someone who can't approve it. */
+  readonly onWait: (item: PendingItem) => void;
+  /** The same, by someone who can: set it up, to go on the order once it is approved. */
+  readonly onSetUp: (item: WaitingItem) => void;
 }) {
   const id = useId();
   const { blank, blankProblem: problem } = entry;
@@ -37,7 +47,7 @@ export function BlankLineRow({
     <section
       aria-label="New line"
       className={cn(
-        `grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 px-(--panel-p) py-2 lg:gap-0 lg:p-0 ${LINE_COLUMNS}`,
+        `grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 px-(--panel-p) py-2 lg:gap-0 lg:p-0 ${columns}`,
         problem && "bg-destructive/5",
       )}
     >
@@ -52,6 +62,8 @@ export function BlankLineRow({
           focus={focus}
           invalid={problem !== null}
           onPick={onPick}
+          onWait={onWait}
+          onSetUp={onSetUp}
         />
       </div>
       <div className="order-last col-span-full grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-4 lg:contents">
@@ -62,6 +74,7 @@ export function BlankLineRow({
           className={CELL_FIELD}
         >
           <Input
+            reads="quantity"
             id={`${id}-qty`}
             inputMode="numeric"
             autoComplete="off"
@@ -89,7 +102,12 @@ export function BlankLineRow({
           id={`${id}-price`}
           className={CELL_FIELD}
         >
-          <Input id={`${id}-price`} disabled title="Fills in once the line has an item" />
+          <Input
+            reads="text"
+            id={`${id}-price`}
+            disabled
+            title="Fills in once the line has an item"
+          />
         </Labelled>
         <span className={cn(CELL, "text-muted-foreground hidden justify-end text-sm lg:flex")}>
           —

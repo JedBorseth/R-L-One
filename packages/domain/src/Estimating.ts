@@ -1072,6 +1072,8 @@ export class EstimatingRpcs extends RpcGroup.make(
       machineCode: Schema.optionalKey(MachineCode),
       /** With `machineCode`, also return the plant days. */
       includePlant: Schema.optionalKey(Schema.Boolean),
+      /** Without `machineCode`, every machine's own days with the plant's. */
+      everyMachine: Schema.optionalKey(Schema.Boolean),
       from: Schema.optionalKey(IsoDate),
       to: Schema.optionalKey(IsoDate),
     },

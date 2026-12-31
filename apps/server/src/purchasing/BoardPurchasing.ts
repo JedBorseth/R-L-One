@@ -20,6 +20,7 @@ import {
   innerSleeveOf,
   isShortBeyondTolerance,
   JobWithoutBoard,
+  NO_PIECES_TEXT,
   NotFound,
   orderSheetOf,
   orderSheetsNeeded,
@@ -27,6 +28,7 @@ import {
   preferredBoardSupplier,
   pressSheetsPerOrderSheet,
   RECEIPT_TOLERANCE_PCT,
+  SpecPartition,
   sheetFt2Of,
   type UnknownReference,
   ValidationFailed,
@@ -39,19 +41,30 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { promisedToOthers, type StockPromise, stockPromises } from "../production/boardPromises.ts";
 import {
+  PARTITION_WITHOUT_PIECES,
   PIECES_PER_BOX,
   PIECES2_PER_BOX,
   SECOND_SHEET_CHOP,
   SECOND_SHEET_DECKLE,
   secondSheetOf,
 } from "../production/pieces.ts";
-import { RACK_TRIM } from "../production/rows.ts";
+import {
+  BOARD_OVERAGE_PCT,
+  DECIDED_REST_SHEETS,
+  DECIDED_STOCK_SHEETS,
+  DECIDED_STOCK_UP,
+  RACK_TRIM,
+} from "../production/rows.ts";
 import {
   BOARD_NEEDED_BY,
   BOARD_NEEDED_ESTIMATED,
+  BOUGHT_WHOLE,
   CUSTOMER_DUE_ON,
   DECIDED_STOCK_PART,
+  ROLL_FOR_JOB,
 } from "../queues/boardSql.ts";
+import { QuoteEngines } from "../quoting/QuoteEngines.ts";
+import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
@@ -59,6 +72,8 @@ import { newBoardPartNo, StockRepo } from "../stock/StockRepo.ts";
 import { boardSupplierRules } from "./BoardSupplierRules.ts";
 import { bandsIn, buyingRates } from "./buyingRate.ts";
 import { type PurchaseOrderLineToRaise, PurchasingRepo } from "./PurchasingRepo.ts";
+import { PRICE_BOOK_CODE, priceBookBands } from "./priceBookBands.ts";
+import { UNSENT_BOARD_PO } from "./sendState.ts";
 
 /** Jobs due in a range: either end may be left open. */
 export interface DueRange {
@@ -69,16 +84,18 @@ export interface DueRange {
 export interface RaiseJobBoardInput {
   readonly lines: ReadonlyArray<ConfirmedBoardLine>;
   readonly notes?: string;
+  /**
+   * Put the lines for its supplier on this board PO, one that has not gone to the supplier yet,
+   * instead of raising another.
+   */
+  readonly addToPoNo?: number;
 }
 
-/**
- * Job `w` is cut from a roll someone planned for it or issued to it, so it is not waiting for
- * sheets to be bought. Rolls are kept in pounds, not sheets, so they are not part of the cover.
- */
-const ROLL_FOR_JOB = `(EXISTS (SELECT 1 FROM job_rolls jr
-    WHERE jr.wo_no = w.wo_no AND jr.used_at IS NULL)
-  OR coalesce((SELECT sum(ri.quantity) FROM material_issues ri JOIN parts rp ON rp.id = ri.part_id
-    WHERE ri.wo_no = w.wo_no AND rp.kind = 'roll'), 0) > 0)`;
+const decodeUnsent = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({ poNo: Schema.Int, supplierCode: Schema.String, unsent: Schema.Boolean }),
+  ),
+);
 
 const JobRow = Schema.Struct({
   worksOrderNo: Schema.Int,
@@ -130,6 +147,8 @@ const JobRow = Schema.Struct({
       issued: Schema.Number,
     }),
   ),
+  /** A partition with no pieces on file: its sheets can't be worked out. */
+  piecesUnknown: Schema.Boolean,
   blankWidth16ths: Schema.Int,
   blankLength16ths: Schema.Int,
   numberOutDeckle: Schema.Int,
@@ -144,6 +163,24 @@ const JobRow = Schema.Struct({
   orderTrimWidth16ths: Schema.Int,
   orderTrimLength16ths: Schema.Int,
   dieCut: Schema.Boolean,
+  partition: Schema.NullOr(SpecPartition),
+  /** The stock sheets decided for it, and its own sheets still needed for what they leave. */
+  decidedPartNo: Schema.NullOr(Schema.String),
+  decidedSheets: Schema.NullOr(Schema.Number),
+  decidedUp: Schema.NullOr(Schema.Number),
+  decidedRest: Schema.Number,
+  /** Held for it or issued to it of that stock sheet, past those decided and their overage. */
+  decidedExtra: Schema.Number,
+  /** Sheets that came for it but are not what was ordered, by the board that was. */
+  setAside: Schema.Array(
+    Schema.Struct({
+      materialId: Schema.NullOr(Schema.Int),
+      deckle16ths: Schema.NullOr(Schema.Int),
+      chop16ths: Schema.NullOr(Schema.Int),
+      sheets: Schema.Number,
+      note: Schema.String,
+    }),
+  ),
   blank2Width16ths: Schema.Int,
   blank2Length16ths: Schema.Int,
   numberOutDeckle2: Schema.Int,
@@ -185,6 +222,8 @@ const SupplierRow = Schema.Struct({
   smallOrderPremium: Schema.NullOr(Schema.Number),
   tolerancePct: Schema.Number,
   bands: Schema.Array(BoardPriceBandRow),
+  /** The active price book linked to the supplier: it prices a grade with no bands of its own. */
+  priceBookCode: Schema.NullOr(Schema.String),
 });
 const BoardPartRow = Schema.Struct({
   id: Schema.Int,
@@ -269,6 +308,8 @@ interface ComponentNeed {
   readonly preferredSupplierCode: string;
   readonly rotate: boolean;
   readonly noSize: string;
+  /** The sheets can't be worked out (a partition with no pieces on file): `noSize` says why. */
+  readonly unknown: boolean;
   readonly blankWidth16ths: number;
   readonly blankLength16ths: number;
   readonly numberOutDeckle: number;
@@ -290,14 +331,17 @@ interface ComponentNeed {
  * component, board of the second's sheet size covers the second and the rest the first, and
  * when both sheets are one size the first takes what it needs and the second the rest. The
  * outer's components are left out when its board is not mill board to propose (a stock sheet);
- * a board decision that cuts the first from stock sheets leaves out only the first.
+ * a board decision that cuts the first from stock sheets leaves out only the first, or keeps
+ * it for the blanks those sheets do not make.
  *
  * A laminated job whose sleeve is bought for it adds the sleeve (`sleeveOf`); board of the
  * sleeve's grade and sheet size covers the sleeve and not the outer.
  */
 const componentsOf = (job: JobRow): ReadonlyArray<ComponentNeed> => {
   const sleeve = sleeveOf(job);
-  const outer = outerOf(job, sleeve).filter((c) => c.component !== 1 || !job.firstOnStock);
+  const outer = outerOf(job, sleeve).filter(
+    (c) => c.component !== 1 || !job.firstOnStock || c.neededSheets > 0,
+  );
   return sleeve === null ? outer : [...outer, sleeve.need];
 };
 
@@ -340,6 +384,7 @@ const sleeveOf = (job: JobRow) => {
     preferredSupplierCode: job.innerSupplierCode,
     rotate: false,
     noSize: `Item ${job.specNo}'s inner sleeve has no size: give it its own size on the item's Lamination panel, or set the outer's mill and cross scores to work out the sleeve's sheet.`,
+    unknown: false,
     blankWidth16ths: deckle,
     blankLength16ths: chop,
     numberOutDeckle: 1,
@@ -377,7 +422,10 @@ const outerOf = (
     fluteCode: job.fluteCode,
     preferredSupplierCode: job.preferredSupplierCode,
     rotate: job.dieCut,
-    noSize: `Item ${job.specNo} has no blank size: set it on the item to work out the sheet.`,
+    noSize: job.piecesUnknown
+      ? `${NO_PIECES_TEXT}, so its sheets can't be worked out: put them on item ${job.specNo}, or have stock sheets chosen for the job.`
+      : `Item ${job.specNo} has no blank size: set it on the item to work out the sheet.`,
+    unknown: job.piecesUnknown,
   };
   const hasBlank = job.blankWidth16ths > 0 && job.blankLength16ths > 0;
   const recorded = job.sheetDeckle16ths > 0 && job.sheetChop16ths > 0;
@@ -408,11 +456,22 @@ const outerOf = (
   const perOrderSheet = pressSheetsPerOrderSheet(layout);
   // Blanks the boxes take (two a box for a two-piece box) over the number up and the press
   // sheets on each order sheet, no overs.
-  const neededSheets = orderSheetsNeeded(
+  const wholeJob = orderSheetsNeeded(
     job.jobQuantity * Math.max(1, job.piecesPerBox),
     job.numberOutDeckle * job.numberOutChop,
     perOrderSheet,
   );
+  // On stock sheets that make too few: its own sheets for the rest, less what more of the stock
+  // sheet than was decided makes.
+  const perSheet = Math.max(1, job.numberOutDeckle * job.numberOutChop) * perOrderSheet;
+  const neededSheets = job.piecesUnknown
+    ? 0
+    : job.firstOnStock
+      ? Math.max(
+          0,
+          job.decidedRest - Math.floor((job.decidedExtra * (job.decidedUp ?? 0)) / perSheet + 1e-9),
+        )
+      : wholeJob;
   // The item's mill scores are across one press sheet: an order sheet of more than one across,
   // or with extra width trim, is ordered plain.
   const scoresFit = layout.across === 1 && layout.trimWidth16ths === 0;
@@ -423,8 +482,9 @@ const outerOf = (
   const first = {
     ...board,
     component: 1 as const,
-    blankWidth16ths: job.blankWidth16ths,
-    blankLength16ths: job.blankLength16ths,
+    // A partition's blank on file is no piece of it: nothing is laid out on a sheet from it.
+    blankWidth16ths: job.piecesUnknown ? 0 : job.blankWidth16ths,
+    blankLength16ths: job.piecesUnknown ? 0 : job.blankLength16ths,
     // Blanks across and along the order sheet.
     numberOutDeckle: job.numberOutDeckle * layout.across,
     numberOutChop: job.numberOutChop * layout.along,
@@ -446,7 +506,7 @@ const outerOf = (
     sleeve?.bySize(deckle2, chop2) ?? NO_COVER,
   );
   // Cut from stock sheets, the first component takes none of the second's.
-  const shared = sameSheet && !job.firstOnStock;
+  const shared = sameSheet && neededSheets > 0;
   const firstCover = shared ? coverUpTo(all, neededSheets) : coverLess(all, cover2);
   return [
     { ...first, cover: firstCover },
@@ -548,16 +608,21 @@ export class BoardPurchasing extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const stock = yield* StockRepo;
       const purchasing = yield* PurchasingRepo;
+      const quotingSetup = yield* QuotingSetupRepo;
       const ledger = yield* StockLedger;
 
       // What already covers a job `w`'s board, in sheets: still to come on its board PO lines,
       // on pallets held for it, and issued to it net of returns. Board of any size, or (`2`)
       // only board of its spec `v`'s second component's sheet size, not the stock sheet a board
       // decision chose for the first.
-      const coverOf = (suffix: "" | "2") => {
+      // `ownOnly` leaves the decided stock sheet out of the first too: it covers what it was
+      // decided for, and the rest is counted without it.
+      const coverOf = (suffix: "" | "2", ownOnly = false) => {
         const board =
           suffix === ""
-            ? sql`bp.kind = 'board'`
+            ? ownOnly
+              ? sql`bp.kind = 'board' AND bp.id IS DISTINCT FROM ${sql.literal(DECIDED_STOCK_PART)}`
+              : sql`bp.kind = 'board'`
             : sql`bp.kind = 'board' AND bp.deckle_16ths = ${sql.literal(SECOND_SHEET_DECKLE)}
                   AND bp.chop_16ths = ${sql.literal(SECOND_SHEET_CHOP)}
                   AND bp.id IS DISTINCT FROM ${sql.literal(DECIDED_STOCK_PART)}`;
@@ -569,7 +634,7 @@ export class BoardPurchasing extends Context.Service<
             AS ${sql.literal(`"orderedSheets${suffix}"`)},
           coalesce((SELECT sum(pl.quantity) FROM pallets pl JOIN parts bp ON bp.id = pl.part_id
                     WHERE pl.works_order_no = w.wo_no AND pl.quantity > 0
-                      AND ${board}), 0)::float8 AS ${sql.literal(`"heldSheets${suffix}"`)},
+                      AND pl.not_as_ordered IS NULL AND ${board}), 0)::float8 AS ${sql.literal(`"heldSheets${suffix}"`)},
           coalesce((SELECT sum(i.quantity) FROM material_issues i
                     JOIN parts bp ON bp.id = i.part_id
                     WHERE i.wo_no = w.wo_no AND ${board}), 0)::float8
@@ -577,6 +642,15 @@ export class BoardPurchasing extends Context.Service<
         `;
       };
       const coverColumns = coverOf("");
+      // The decided stock sheet held for job `w` or issued to it, net of returns.
+      const decidedCover = sql`(
+          coalesce((SELECT sum(pl.quantity) FROM pallets pl
+                    WHERE pl.works_order_no = w.wo_no AND pl.quantity > 0
+                      AND pl.not_as_ordered IS NULL
+                      AND pl.part_id = ${sql.literal(DECIDED_STOCK_PART)}), 0)
+          + coalesce((SELECT sum(i.quantity) FROM material_issues i
+                      WHERE i.wo_no = w.wo_no
+                        AND i.part_id = ${sql.literal(DECIDED_STOCK_PART)}), 0))`;
       // Job `w`'s board by part, as `coverOf` counts it, with each part's grade and size.
       const boardCover = sql`coalesce((
           SELECT json_agg(json_build_object(
@@ -592,21 +666,18 @@ export class BoardPurchasing extends Context.Service<
             UNION ALL
             SELECT pl.part_id, 0, pl.quantity, 0 FROM pallets pl
             WHERE pl.works_order_no = w.wo_no AND pl.quantity > 0
+              AND pl.not_as_ordered IS NULL
             UNION ALL
             SELECT i.part_id, 0, 0, i.quantity FROM material_issues i WHERE i.wo_no = w.wo_no
           ) x JOIN parts bp ON bp.id = x.part_id
           WHERE bp.kind = 'board'), '[]'::json)`;
       // A job whose order line is bought in whole (back-to-back) needs no board.
-      const notBoughtWhole = sql`
-        NOT EXISTS (
-          SELECT 1 FROM purchase_order_lines pol
-          WHERE pol.status <> 'cancelled' AND w.sales_order_line_id IS NOT NULL
-            AND pol.sales_order_line_id = w.sales_order_line_id)
-      `;
+      const notBoughtWhole = sql`NOT ${sql.literal(BOUGHT_WHOLE)}`;
 
       // Free sheets `pl` of a job board size `p`: held for no job, here, not a stock sheet or trim.
       const freeOwnSize = sql`p.kind = 'board' AND NOT p.is_trim AND NOT p.is_stock_board
-        AND pl.quantity > 0 AND pl.works_order_no IS NULL AND NOT ${atCustomerLocation(sql, "pl")}`;
+        AND pl.quantity > 0 AND pl.works_order_no IS NULL AND pl.not_as_ordered IS NULL
+        AND NOT ${atCustomerLocation(sql, "pl")}`;
 
       /** Holds up to `want` free sheets of the proposal's own size for its job, oldest first. */
       const holdOwnSize = Effect.fn("BoardPurchasing.holdOwnSize")(function* (
@@ -673,8 +744,8 @@ export class BoardPurchasing extends Context.Service<
 
       /**
        * Proposals for open jobs short of board, or for the given jobs only. A job a board
-       * decision put on stock sheets is not short of mill board for its first component; a
-       * second component's is still bought. `includeCovered` proposes for
+       * decision put on stock sheets is not short of mill board for its first component, unless
+       * those sheets make too few of it: then the rest is; a second component's is still bought. `includeCovered` proposes for
        * the given jobs whatever covers their board, and whatever was decided.
        */
       const build = Effect.fn("BoardPurchasing.build")(function* (
@@ -713,6 +784,7 @@ export class BoardPurchasing extends Context.Service<
                  coalesce(v.inner_cross_scores_16ths, '{}') AS "innerCrossScores16ths",
                  coalesce(v.inner_pieces, 1) AS "innerPieces",
                  (CASE WHEN im.id IS NULL THEN '[]'::json ELSE ${boardCover} END) AS "boardCover",
+                 ${sql.literal(PARTITION_WITHOUT_PIECES)} AS "piecesUnknown",
                  v.blank_width_16ths AS "blankWidth16ths",
                  v.blank_length_16ths AS "blankLength16ths",
                  v.number_out_deckle AS "numberOutDeckle", v.number_out_chop AS "numberOutChop",
@@ -730,7 +802,24 @@ export class BoardPurchasing extends Context.Service<
                  ${sql.literal(PIECES2_PER_BOX)}::int AS "pieces2PerBox",
                  v.sheet2_deckle_16ths AS "sheet2Deckle16ths",
                  v.sheet2_chop_16ths AS "sheet2Chop16ths",
-                 ${coverColumns}, ${coverOf("2")}
+                 v.partition_pieces AS partition,
+                 (SELECT dp.part_no FROM parts dp WHERE dp.id = ${sql.literal(DECIDED_STOCK_PART)})
+                   AS "decidedPartNo",
+                 ${sql.literal(DECIDED_STOCK_SHEETS)}::float8 AS "decidedSheets",
+                 ${sql.literal(DECIDED_STOCK_UP)}::float8 AS "decidedUp",
+                 ${sql.literal(DECIDED_REST_SHEETS)}::float8 AS "decidedRest",
+                 greatest(${decidedCover} - ceil(coalesce(${sql.literal(DECIDED_STOCK_SHEETS)}, 0)
+                   * (100 + ${sql.literal(BOARD_OVERAGE_PCT)}) / 100), 0)::float8
+                   AS "decidedExtra",
+                 coalesce((
+                   SELECT json_agg(json_build_object(
+                            'materialId', ap.material_id, 'deckle16ths', ap.deckle_16ths,
+                            'chop16ths', ap.chop_16ths, 'sheets', pl.quantity::float8,
+                            'note', pl.not_as_ordered) ORDER BY pl.id)
+                   FROM pallets pl JOIN parts ap ON ap.id = pl.part_id
+                   WHERE pl.works_order_no = w.wo_no AND pl.quantity > 0
+                     AND pl.not_as_ordered IS NOT NULL), '[]'::json) AS "setAside",
+                 ${coverOf("", !includeCovered)}, ${coverOf("2")}
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
           JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
@@ -780,7 +869,8 @@ export class BoardPurchasing extends Context.Service<
                              'fromFt2', b.from_ft2::float8, 'toFt2', b.to_ft2::float8,
                              'pricePerMsf', b.price_per_msf::float8) ORDER BY b.from_ft2)
                            FROM supplier_material_price_bands b
-                           WHERE b.supplier_material_id = sm.id), '[]'::json) AS bands
+                           WHERE b.supplier_material_id = sm.id), '[]'::json) AS bands,
+                 ${sql.literal(PRICE_BOOK_CODE)} AS "priceBookCode"
           FROM supplier_materials sm JOIN suppliers su ON su.code = sm.supplier_code
           WHERE sm.material_id IN ${sql.in(materialIds)} AND sm.active AND NOT su.inactive
           ORDER BY su.name
@@ -793,6 +883,27 @@ export class BoardPurchasing extends Context.Service<
           const bands = bandsIn(s.bands, rates(s.priceCurrencyCode), rates(s.currencyCode));
           return { ...s, exchangeRate, bands };
         });
+        // A supplier with no price bands of its own for a grade is priced from its price book
+        // (Setup › Board prices), as a stock sheet and a line added to the PO are.
+        const fromBooks = suppliers.some((s) => s.bands.length === 0 && s.priceBookCode !== null);
+        const bookBands = fromBooks ? priceBookBands(yield* quotingSetup.get()) : null;
+        /** Supplier `s`'s terms for component `c`'s sheet. */
+        const termsFor = (s: (typeof suppliers)[number], c: ComponentNeed) => {
+          if (s.bands.length > 0 || s.priceBookCode === null || bookBands === null) return s;
+          const book = bookBands(
+            {
+              grade: c.grade,
+              fluteCode: c.fluteCode,
+              width16ths: c.deckle16ths,
+              length16ths: c.chop16ths,
+            },
+            s.priceBookCode,
+          );
+          const bands = bandsIn(book.bands, rates(book.currency), rates(s.currencyCode)).map(
+            (b) => new BoardPriceBandRow(b),
+          );
+          return bands.length === 0 ? s : { ...s, bands, priceBook: s.priceBookCode };
+        };
 
         const boardParts = yield* sql`
           SELECT id, part_no AS "partNo", material_id AS "materialId",
@@ -818,6 +929,7 @@ export class BoardPurchasing extends Context.Service<
                    coalesce(sum(pl.quantity * pl.unit_cost), 0) AS cost
             FROM pallets pl
             WHERE pl.part_id = p.id AND pl.quantity > 0 AND pl.works_order_no IS NULL
+              AND pl.not_as_ordered IS NULL
           ) f
           WHERE p.kind = 'board' AND (p.is_stock_board OR p.trim_tracked) AND p.active
             AND f.free > 0
@@ -847,16 +959,36 @@ export class BoardPurchasing extends Context.Service<
 
         return needs.flatMap(({ job, components }) =>
           components.flatMap((c) => {
-            const numberUp = Math.max(1, c.numberOutDeckle * c.numberOutChop);
+            const numberUp = c.unknown ? 1 : Math.max(1, c.numberOutDeckle * c.numberOutChop);
             // Blanks the boxes take (two a box for a two-piece box) over the number up, no overs.
             // A sleeve's blank is its whole sheet.
-            const blanks =
+            const wholeJob =
               c.component === INNER_SLEEVE_COMPONENT
                 ? c.neededSheets
                 : job.jobQuantity * Math.max(1, c.piecesPerBox);
+            // On the board it was ordered as, when the job has more than one.
+            const setAside = job.setAside.filter(
+              (a) =>
+                components.length === 1 ||
+                (a.materialId === c.materialId &&
+                  a.deckle16ths === c.deckle16ths &&
+                  a.chop16ths === c.chop16ths),
+            );
+            const stockDecided =
+              c.component === 1 && job.firstOnStock && job.decidedPartNo !== null
+                ? {
+                    partNo: job.decidedPartNo,
+                    sheets: job.decidedSheets ?? 0,
+                    blanks: (job.decidedSheets ?? 0) * (job.decidedUp ?? 0),
+                  }
+                : null;
+            const blanks = Math.max(0, wholeJob - (stockDecided?.blanks ?? 0));
+            const partition = c.component === 1 ? job.partition : null;
             const neededSheets = c.neededSheets;
             const covered = coverTotal(c.cover);
-            const terms = suppliers.filter((s) => s.materialId === c.materialId);
+            const terms: ReadonlyArray<
+              (typeof suppliers)[number] & { readonly priceBook?: string }
+            > = suppliers.filter((s) => s.materialId === c.materialId).map((s) => termsFor(s, c));
             const ruleSupplier = preferredBoardSupplier(
               rules,
               {
@@ -876,12 +1008,13 @@ export class BoardPurchasing extends Context.Service<
             if (
               !includeCovered &&
               covered > 0 &&
-              !isShortBeyondTolerance(neededSheets, covered, tolerancePct)
+              (c.unknown || !isShortBeyondTolerance(neededSheets, covered, tolerancePct))
             ) {
               return [];
             }
             const short = Math.max(Math.ceil(neededSheets - covered - 1e-6), 0);
-            if (short <= 0 && !includeCovered) return [];
+            // One whose sheets are not known stays on the list until board is ordered for it.
+            if (short <= 0 && !includeCovered && !c.unknown) return [];
             let freeSheets = 0;
             for (const r of ownSizeRows) {
               if (
@@ -950,6 +1083,7 @@ export class BoardPurchasing extends Context.Service<
                     blankW: c.blankWidth16ths / 16,
                     blankL: c.blankLength16ths / 16,
                     rotate: c.rotate,
+                    partition,
                     supplier: chosen?.terms,
                     suppliers: terms,
                     stockSheets,
@@ -984,6 +1118,7 @@ export class BoardPurchasing extends Context.Service<
               blankW: c.blankWidth16ths / 16,
               blankL: c.blankLength16ths / 16,
               rotate: c.rotate,
+              partition,
               numberUp,
               sheetDeckle16ths: deckle,
               sheetChop16ths: chop,
@@ -1013,10 +1148,20 @@ export class BoardPurchasing extends Context.Service<
                     tolerancePct: p.terms.tolerancePct,
                     pricePerMsf: p.pricePerMsf,
                     value: p.value,
+                    ...(p.terms.priceBook ? { priceBook: p.terms.priceBook } : {}),
+                    priceBookCode: p.terms.priceBookCode,
                   }),
               ),
               stockSheets,
               hints: hints.map((h) => new BoardProposalHint(h)),
+              stockDecided,
+              setAside:
+                setAside.length === 0
+                  ? null
+                  : {
+                      sheets: setAside.reduce((total, a) => total + a.sheets, 0),
+                      note: [...new Set(setAside.map((a) => a.note))].join("; "),
+                    },
               problem,
             });
           }),
@@ -1120,6 +1265,24 @@ export class BoardPurchasing extends Context.Service<
         });
       });
 
+      /** Board PO `poNo`, locked, when its supplier has not been given it yet. */
+      const unsentOrder = Effect.fn("BoardPurchasing.unsentOrder")(function* (poNo: number) {
+        const [order] = yield* sql`
+          SELECT po.po_no AS "poNo", po.supplier_code AS "supplierCode",
+                 (${sql.literal(UNSENT_BOARD_PO)}) AS unsent
+          FROM purchase_orders po WHERE po.po_no = ${poNo} FOR UPDATE
+        `.pipe(Effect.flatMap(decodeUnsent), Effect.orDie);
+        if (!order) return yield* new NotFound({ entity: "PurchaseOrder", key: String(poNo) });
+        if (!order.unsent) {
+          return yield* new InvalidState({
+            entity: "PurchaseOrder",
+            key: String(poNo),
+            message: `PO ${poNo} has been printed, sent or closed since: raise a new PO`,
+          });
+        }
+        return order;
+      });
+
       const raise = Effect.fn("BoardPurchasing.raise")(
         function* (input: RaiseJobBoardInput) {
           yield* holdNumbers(sql, "purchase");
@@ -1206,9 +1369,38 @@ export class BoardPurchasing extends Context.Service<
 
           for (const hold of holds) yield* holdOwnSize(hold.proposal, hold.sheets);
 
+          const open = input.addToPoNo === undefined ? null : yield* unsentOrder(input.addToPoNo);
+          if (open !== null && !groups.has(open.supplierCode)) {
+            return yield* new ValidationFailed({
+              message: `PO ${open.poNo} is with another supplier: raise a new PO`,
+            });
+          }
           const orders: Array<PurchaseOrder> = [];
           for (const [supplierCode, group] of groups) {
             const [salesOrderNo] = group.orders;
+            if (open?.supplierCode === supplierCode) {
+              for (const line of group.lines) {
+                yield* purchasing
+                  .addPurchaseOrderLine(open.poNo, line)
+                  .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
+              }
+              const added = [
+                `Board for ${group.jobs.length === 1 ? "job" : "jobs"} ${group.jobs.join(", ")} added.`,
+                ...(input.notes?.trim() ? [input.notes.trim()] : []),
+              ].join("\n");
+              // A PO for more than one sales order names none, as one raised for them together.
+              yield* sql`
+                UPDATE purchase_orders
+                SET notes = concat_ws(E'\n', nullif(notes, ''), ${added}::text),
+                    sales_order_no = CASE
+                      WHEN ${group.orders.size === 1}
+                        AND sales_order_no = ${salesOrderNo ?? null}::int THEN sales_order_no END,
+                    updated_at = now()
+                WHERE po_no = ${open.poNo}
+              `.pipe(Effect.orDie);
+              orders.push(yield* purchasing.getPurchaseOrder(open.poNo));
+              continue;
+            }
             const pct = tolerance.get(supplierCode) ?? 0;
             const notes = [
               `Board for ${group.jobs.length === 1 ? "job" : "jobs"} ${group.jobs.join(", ")}.`,
@@ -1285,5 +1477,8 @@ export class BoardPurchasing extends Context.Service<
         raise,
       });
     }),
-  ).pipe(Layer.provide(StockLedger.layer));
+  ).pipe(
+    Layer.provide(StockLedger.layer),
+    Layer.provide(QuotingSetupRepo.layer.pipe(Layer.provide(QuoteEngines.layer))),
+  );
 }

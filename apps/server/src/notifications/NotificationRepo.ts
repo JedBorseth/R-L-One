@@ -87,7 +87,10 @@ const titleOf = (n: Pick<NewNotification, "kind" | "actorName" | "recordKind" | 
     case "problem":
       return `Problem reported: ${n.recordLabel}`;
     case "approval":
-      return `Approval of ${n.recordLabel}`;
+      // A request for something else only their role can do (docs/notifications.md).
+      return n.recordKind === "quote" || n.recordKind === "spec"
+        ? `Approval of ${n.recordLabel}`
+        : `${n.actorName} needs you on ${n.recordLabel}`;
     case "newJob":
       return `${n.actorName} raised ${n.recordLabel}`;
     case "request":

@@ -14,8 +14,10 @@ import {
   chargeForToSave,
   forNothing,
   forPo,
+  OldTaxCodeNote,
   round2,
   rowKey,
+  TAX_NOT_CHOSEN,
   TaxFields,
   type TaxRow,
   taxesToSave,
@@ -42,6 +44,7 @@ import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { formatMoneyIn, formatNumber, label, todayIso } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
+import { countWord } from "@/lib/units";
 import { purchaseFollowUpsAtom, purchasingKey } from "@/rpc/purchasing";
 import { recordSupplierCreditAtom } from "@/rpc/supplier-invoices";
 import { suppliersAtom } from "@/rpc/suppliers";
@@ -120,11 +123,11 @@ export function ReturnCreditDialog({
             }
           : undefined
       }
-      intro={`Return ${ret.id} sent back ${formatNumber(ret.billedQuantity)} ${ret.unitCode} that ${ret.supplierCode} billed on ${ret.billedOn.map((b) => b.invoiceNo).join(" and ")}. Record its credit note now, or close this and do it when it comes: the follow-up stays open until then.`}
+      intro={`Return ${ret.id} sent back ${formatNumber(ret.billedQuantity)} ${countWord(ret.unitCode)} that ${ret.supplierCode} billed on ${ret.billedOn.map((b) => b.invoiceNo).join(" and ")}. Record its credit note now, or close this and do it when it comes: the follow-up stays open until then.`}
       start={{
         ...newLine(),
         ...forPo(ret.poNo),
-        description: `Return ${ret.id} · ${formatNumber(ret.billedQuantity)} ${ret.unitCode} · ${ret.description}`,
+        description: `Return ${ret.id} · ${formatNumber(ret.billedQuantity)} ${countWord(ret.unitCode)} · ${ret.description}`,
         value: round2(ret.billedOn.reduce((sum, b) => sum + (b.value ?? 0), 0)).toFixed(2),
         nominal: billed?.nominal ?? "",
         ...(ret.creditFollowUpId === null ? {} : { followUpId: ret.creditFollowUpId }),
@@ -199,7 +202,9 @@ function SupplierCreditDialog({
 }
 
 const followUpText = (f: PurchaseFollowUp) =>
-  [label(f.reason), `${formatNumber(f.quantity)} ${f.unitCode}`, f.description].join(" · ");
+  [label(f.reason), `${formatNumber(f.quantity)} ${countWord(f.unitCode)}`, f.description].join(
+    " · ",
+  );
 
 function CreditForm({
   startWith,
@@ -232,7 +237,8 @@ function CreditForm({
   /** Null until changed: the supplier's own tax code until then. */
   const { buying } = useCadRates();
   const [typedTaxes, setTypedTaxes] = useState<ReadonlyArray<TaxRow> | null>(null);
-  const taxes = typedTaxes ?? taxRowsFor(supplier?.taxCode);
+  const starting = taxRowsFor(supplier?.taxCode, taxCodes);
+  const taxes = typedTaxes ?? starting.rows;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -280,6 +286,7 @@ function CreditForm({
         ...(l.followUpId === undefined ? {} : { followUpId: l.followUpId }),
       });
     }
+    if (typedTaxes === null && starting.old !== null) return setError(TAX_NOT_CHOSEN);
     const taxesSaved = taxesToSave(taxes, net, taxCodes);
     if (typeof taxesSaved === "string") return setError(taxesSaved);
     setBusy(true);
@@ -448,6 +455,9 @@ function CreditForm({
 
       <div className="grid gap-2">
         <p className="text-sm font-medium">Tax credited</p>
+        {supplierCode && starting.old !== null && (
+          <OldTaxCodeNote supplierCode={supplierCode} code={starting.old} />
+        )}
         <TaxFields rows={taxes} onChange={setTypedTaxes} base={net} currency={currency} />
       </div>
 

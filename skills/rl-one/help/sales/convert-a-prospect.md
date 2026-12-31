@@ -29,7 +29,9 @@ A wrong entry can be taken back with **Clear** beside it.
 1. Press **Convert to customer**.
 2. Check the two checks at the top. If either is missing, a warning says so: tick **Convert
    without them** to go ahead anyway.
-3. Pick the **Tax code** (required) and check the **Currency**.
+3. Check the **Tax code** (required) and the **Currency**. The tax code starts on the usual one for
+   the prospect's province; pick it yourself when there is no province on file. While **Convert**
+   can't be pressed, a line beside it says what is still needed.
 4. **New account code (optional)**: leave empty to keep the prospect's code, or type a new one.
 5. Press **Convert**. "… is now a customer" confirms it.
 

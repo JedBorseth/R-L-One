@@ -201,7 +201,9 @@ const COLUMNS = `
   a.drawing, a.revision, a.approved_at AS "approvedAt", ap.name AS "approvedBy",
   ${drawingStatusSql("a")} AS "drawingStatus", a.po_line_id AS "poLineId",
   ${copiedFromSql("a")} AS "copiedFrom",
-  a.original_quote AS "originalQuote", a.source_path AS "sourcePath"`;
+  a.original_quote AS "originalQuote", a.source_path AS "sourcePath",
+  EXISTS (SELECT 1 FROM floor_problems fp WHERE fp.wo_no = a.wo_no AND fp.attachment_id = a.id)
+    AS "problemPhoto"`;
 
 const FROM = `
   attachments a

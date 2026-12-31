@@ -33,6 +33,11 @@ import { AdjustStockNotAllowed } from "@/components/stock/adjust-stock-action";
 import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog";
 import { LoadTagLink } from "@/components/stock/load-tag-link";
 import { categoryLabels } from "@/components/stock/model";
+import {
+  MovePalletDialog,
+  type MovePalletTarget,
+  palletMoveColumn,
+} from "@/components/stock/move-pallet-dialog";
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
 import { boardSize } from "@/components/stock/part-no";
 import { PartStocktakes } from "@/components/stock/part-stocktakes";
@@ -51,7 +56,17 @@ import { TransferStockDialog } from "@/components/stock/transfer-stock-dialog";
 import { offersWarehouseUse, WarehouseUseDialog } from "@/components/stock/warehouse-use-dialog";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { dateTime, formatDate, formatInteger, label, money, price, qty, text } from "@/lib/format";
+import {
+  dateTime,
+  formatDate,
+  formatInteger,
+  label,
+  money,
+  price,
+  qty,
+  stockReference,
+  text,
+} from "@/lib/format";
 import { sheetSizeText } from "@/lib/units";
 import { partDetailAtom, partMovementsAtom } from "@/rpc/stock";
 
@@ -100,7 +115,7 @@ const palletColumns = (roll: RollSpec | null): ReadonlyArray<Column<StockPallet>
   },
   {
     header: "Reference",
-    cell: (p) => <OneLine>{p.reference}</OneLine>,
+    cell: (p) => <OneLine>{stockReference(p.reference)}</OneLine>,
     sort: (p) => p.reference,
     priority: 1,
   },
@@ -207,7 +222,7 @@ const movementColumns: ReadonlyArray<Column<StockMovement>> = [
   { header: "Type", cell: (m) => label(m.type), sort: (m) => label(m.type) },
   {
     header: "Reference",
-    cell: (m) => <OneLine>{m.reference}</OneLine>,
+    cell: (m) => <OneLine>{stockReference(m.reference)}</OneLine>,
     sort: (m) => m.reference,
     priority: 1,
   },
@@ -264,6 +279,7 @@ function PartDetail({ id }: { id: number }) {
   const { can, canCall } = useAccess();
   const showCosts = can("costs.view");
   const [splitting, setSplitting] = useState<SplitPalletTarget | null>(null);
+  const [moving, setMoving] = useState<MovePalletTarget | null>(null);
 
   return (
     <QueryView
@@ -407,12 +423,18 @@ function PartDetail({ id }: { id: number }) {
                       ? palletColumns(roll)
                       : palletColumns(roll).filter((c) => c.header !== "Unit cost")),
                     loadTagColumn,
+                    ...(canCall("movePallet") ? [palletMoveColumn(setMoving)] : []),
                     ...(part.kind === "finished" && canCall("splitPallet")
                       ? [splitColumn(setSplitting)]
                       : []),
                   ]}
                   rowKey={(p) => p.id}
                   empty="No stock on pallets."
+                />
+                <MovePalletDialog
+                  open={moving !== null}
+                  onOpenChange={(open) => !open && setMoving(null)}
+                  pallet={moving}
                 />
                 <SplitPalletDialog
                   pallet={splitting}

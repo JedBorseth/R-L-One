@@ -5,7 +5,6 @@ import {
   CUSTOM_COST_SOURCE_TEXT,
   CUSTOM_DEFAULT_RATES,
   CUSTOM_QUICK_OPS,
-  CUSTOM_STARTERS,
   CUSTOM_STYLES,
   type CustomBoardLine,
   type CustomCostSource,
@@ -34,6 +33,8 @@ import {
   newDieSheet,
   noCentreRate,
   outText,
+  readyMadeRoutings,
+  readyMadeSteps,
   stockSheetOnLine,
   unitPriceText,
   withCustomDie,
@@ -65,11 +66,13 @@ import {
 import { StockSheetDialog } from "../stock-sheets-card.tsx";
 import { hasNoAmount, ToolingStateFields, withToolingState } from "../to-confirm.tsx";
 import { ratesFor } from "./boxes/shared.tsx";
+import { DieNumberInput } from "./die-number-input.tsx";
 import { DieSheetFields } from "./die-sheet-fields.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { InksSection } from "./job-print-section.tsx";
 import { fedBy, fedHint, MachineCodeField, useMachineFedRates } from "./machine-code-field.tsx";
 import { PricingField } from "./pricing.tsx";
+import { StartingRate } from "./starting-rate.tsx";
 
 /**
  * Custom (free-form) quote form: rl-erp's custom quote editor (legacy/js/modules/quotes.js).
@@ -662,7 +665,6 @@ function OpsSection({
   top,
 }: SectionProps & { readonly R: CustomRateTable; readonly top: CalcColumn | null }) {
   const wcs = R.workcenters.filter((w) => w.active);
-  const has = (key: string) => R.workcenters.some((w) => w.key === key);
   const setOps = (ops: ReadonlyArray<CustomOp>) => set({ ops });
   const add = (ops: ReadonlyArray<CustomOp>) => setOps([...inputs.ops, ...ops]);
   const setWc = (i: number, key: string) => {
@@ -706,15 +708,13 @@ function OpsSection({
             start from a typical routing.
           </QuoteHint>
           <ChipRow>
-            {CUSTOM_STARTERS.filter((s) => s.ops.some(([k]) => has(k))).map((s) => (
+            {readyMadeRoutings(R).map((s) => (
               <Button
                 key={s.label}
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() =>
-                  add(s.ops.filter(([k]) => has(k)).map(([k, label]) => newCustomOp(R, k, label)))
-                }
+                onClick={() => add(s.ops)}
               >
                 {s.label}
               </Button>
@@ -739,17 +739,13 @@ function OpsSection({
         />
       ))}
       <ChipRow>
-        {CUSTOM_QUICK_OPS.filter(([k]) => has(k)).map(([k, label]) => (
-          <Button
-            key={label}
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() => add([newCustomOp(R, k, label)])}
-          >
-            + {label}
-          </Button>
-        ))}
+        {CUSTOM_QUICK_OPS.map(([k, label]) => ({ label, ops: readyMadeSteps(R, k, label) }))
+          .filter(({ ops }) => ops.length > 0)
+          .map(({ label, ops }) => (
+            <Button key={label} type="button" size="sm" variant="ghost" onClick={() => add(ops)}>
+              + {label}
+            </Button>
+          ))}
         <Button
           type="button"
           size="sm"
@@ -990,10 +986,9 @@ function ToolingSection({
   return (
     <QuoteSection title="Tooling & freight">
       <FieldGrid cols={3}>
-        <TextInput
+        <DieNumberInput
           label="Die number"
           value={inputs.dieRef ?? ""}
-          placeholder="New or existing, if it has one"
           onChange={(typed) => {
             const { dieRef: _, ...rest } = inputs;
             onChange(typed === "" ? rest : { ...rest, dieRef: typed });
@@ -1079,9 +1074,7 @@ function ToolingSection({
 // ---------------------------------------------------------------------------------------
 // Rates editor
 
-const PLACEHOLDER = "placeholder — enter your rate";
-
-const isPlaceholder = (key: string, field: keyof CustomWorkCentre, value: unknown) => {
+const isStarting = (key: string, field: keyof CustomWorkCentre, value: unknown) => {
   const d = CUSTOM_DEFAULT_RATES.workcenters.find((w) => w.key === key);
   return d !== undefined && d[field] === value;
 };
@@ -1106,7 +1099,7 @@ export function CustomRates({ value, onChange }: RatesEditorProps) {
             suffix="%"
             value={R.defaultMarginPct}
             onChange={(v) => set({ defaultMarginPct: v ?? 0 })}
-            hint={same("defaultMarginPct") ? PLACEHOLDER : undefined}
+            hint={same("defaultMarginPct") ? <StartingRate /> : undefined}
           />
           <NumberInput
             label="Board waste"
@@ -1114,7 +1107,7 @@ export function CustomRates({ value, onChange }: RatesEditorProps) {
             min={0}
             value={R.defaultWastePct}
             onChange={(v) => set({ defaultWastePct: v ?? 0 })}
-            hint={same("defaultWastePct") ? PLACEHOLDER : undefined}
+            hint={same("defaultWastePct") ? <StartingRate /> : undefined}
           />
           <NumberInput
             label="Minimum order"
@@ -1122,7 +1115,7 @@ export function CustomRates({ value, onChange }: RatesEditorProps) {
             min={0}
             value={R.minOrderCharge}
             onChange={(v) => set({ minOrderCharge: v ?? 0 })}
-            hint={same("minOrderCharge") ? PLACEHOLDER : "0 = none"}
+            hint={same("minOrderCharge") ? <StartingRate>0 = none</StartingRate> : "0 = none"}
           />
           <QField label="Default quantities">
             <QuantityListInput
@@ -1137,9 +1130,8 @@ export function CustomRates({ value, onChange }: RatesEditorProps) {
         hint="Burdened labour + machine $/hr for the standard crew"
       >
         <QuoteHint>
-          The starting numbers are placeholders, not RL Packaging's rates: enter your own. A work
-          centre that names an RL One machine takes its rate, crew, set-up and speed from Setup ›
-          Machines, and a won quote's route lands on it.
+          A work centre that names an RL One machine takes its rate, crew, set-up and speed from
+          Setup › Machines, and a won quote's route lands on it.
         </QuoteHint>
         {shown.workcenters.map((w, i) => {
           const from = w.kind === "outside" ? null : machineOf(w.machineCode);
@@ -1171,7 +1163,7 @@ export function CustomRates({ value, onChange }: RatesEditorProps) {
                   disabled={from !== null}
                   hint={
                     fedHint(from) ??
-                    (isPlaceholder(w.key, "ratePerHr", w.ratePerHr) ? PLACEHOLDER : undefined)
+                    (isStarting(w.key, "ratePerHr", w.ratePerHr) ? <StartingRate /> : undefined)
                   }
                 />
                 <NumberInput

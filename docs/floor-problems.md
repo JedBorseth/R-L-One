@@ -23,6 +23,8 @@ On the tablet, the open job's screen has a **Problem** button under the forklift
    capture="environment">`), and the photo goes to the job's Documents first, through the
    ordinary upload ([attachments.md](attachments.md); the shop floor may add a file to a job);
 4. adds a note if it helps (optional, up to 500 characters), and sends.
+5. with **Stopped**, and the job's setup or run on the clock, is asked why the machine is down: the
+   reason starts the downtime clock in place of the run's (docs/departures.md, "Shop-floor timers").
 
 Nobody types the job. `reportFloorProblem` (`production.book`, in `SAVES_ONCE`) fills in, as
 RL One knows them then:

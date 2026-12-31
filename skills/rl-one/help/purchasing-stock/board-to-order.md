@@ -20,7 +20,8 @@ board** needs `purchasing.decide`.
 
 A table with a row per job, which sorts by a click on a heading. The arrow at the start of a row
 opens its details: the hints in full and the mill scores tick box, and on a laptop the price and
-due date, which a wide screen shows on the row. Columns that don't fit are named under the table,
+due date, which a wide screen shows on the row. A laptop also has the sheet size under the board,
+and what is already covered under **Needs**. Columns that don't fit are named under the table,
 with **Show them**.
 
 - **Job** (linked), "Component 2" for an item's second blank, "Inner sleeve" for a laminated
@@ -38,6 +39,9 @@ with **Show them**.
   sheet's size, and quantity ÷ number up ÷ press sheets per order sheet. Its mill scores are
   left off when more than one press sheet sits across it
   ([Die-cut sheet sizes](../estimating/die-cut-sheet-sizes.md)).
+- A partition's sheets are counted from its pieces: the row's details show the working ("6
+  partitions a sheet (3 rows of 2 long + 4 short). 1,000 ÷ 6 = 167 sheets"), to check with
+  whoever cuts it.
 - **Hold N free** under **Check**: there are free sheets in stock of exactly the job's grade and size
   left over from another job. They come off **Sheets**, and raising the PO holds them for the job.
   When they cover the job there is nothing to order and the line can't be ticked: click **Hold
@@ -45,7 +49,14 @@ with **Show them**.
   Stock sheets and trim are not counted here: use **Use stock board**.
 - Editable: **Supplier** (the item's supplier is marked "(item's supplier)", the grade's
   [preferred supplier](../estimating/board-grades.md) "(preferred supplier)"), **Sheets**,
-  **$ / MSF** (blank = the supplier's band price) and **Due**. The MSF and value update as you type.
+  **$ / MSF** (blank = the supplier's price) and **Due**. The MSF and value update as you type.
+  The price is the supplier's own for the grade, else the one in the
+  [price book](../estimating/board-price-books.md) linked to that supplier. With neither, **Value**
+  says **No price** and the row's details say which is missing: no price book is linked to the
+  supplier, or the book doesn't sell the grade. **Board prices** beside it goes to Setup → Board
+  prices, where **Linked supplier, for POs** is set.
+- Sheets that came for the job but are [not what was ordered](receive-goods.md) don't count: the
+  job stays here, and its details say how many came and what they are, until they are accepted.
 - **With mill scores (…)**, in the row's details, ticked, when the sheet has the item's mill scores: untick it to
   order plain sheets ([with or without mill scores](order-board-with-or-without-mill-scores.md)).
 - **Hints**, never applied by themselves: **Check** names them in a word or two ("Price break",
@@ -68,6 +79,10 @@ with **Show them**.
    needed and their cost. A sheet that is not the item's board says how it differs.
 3. Check **Sheets to use**, add a **Note for the office** if needed, and click **Use stock
    sheets**.
+
+   When the sheets make fewer than the job needs, an amber line says how many are short. More
+   than 10% short, the rest stays on Board to order, for the item's own board; its details say
+   how many stock sheets are decided. **Use stock** on it again replaces those sheets.
 
 The job leaves Board to order at once. It is a [board decision](decide-where-board-comes-from.md)
 like any other: the office processes it on Board decisions and the job sheet prints the stock
@@ -104,7 +119,9 @@ order. Stock sheets promised to another job are not free to this one.
   scores are set. The sleeve's line is proposed even when the outer is on stock board.
 - A job already partly covered is proposed again only once it is short by more than the
   supplier's shipping tolerance.
-- A line with a problem (no supplier, no sheet size) can't be ticked; the problem is shown.
+- A line with a problem (no supplier, no sheet size) can't be ticked; the problem is shown. A
+  partition with no pieces on file is one: its sheets can't be worked out, so **Up** shows "—" until
+  the item has them ([Complete an item](../estimating/complete-an-old-item.md)).
 - A job cut from a [roll](roll-stock.md) is listed like any other, to buy sheets of its grade. Once
   a roll is planned for it or issued to it, on the job, it leaves the list.
 - **Jobs with no board on the item** are listed apart: set the board on the item, or order it

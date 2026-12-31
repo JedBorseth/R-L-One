@@ -50,11 +50,25 @@ test("a quote marked won waits to be converted, with the sample asked for before
   await openQuote(page, quote);
   await pickStatus(page, quote.reference, "Won");
   const won = page.getByRole("dialog", { name: `Mark quote ${quote.reference} won` });
+  await won.getByLabel("Quantity").fill("500");
+  await won.getByLabel("Their PO").fill("ZZ-PO-77");
   await won.getByLabel(/What they said yes to/).fill("ZZ 500 by the end of the month");
   await won.getByRole("button", { name: "Mark won" }).click();
   await expect(won).toHaveCount(0);
   await expect(page.getByText(/waiting to be converted to an item and order/)).toBeVisible();
   await expect(page.getByText("ZZ 500 by the end of the month").first()).toBeVisible();
+
+  // Whoever makes the order starts from what they said.
+  await page.getByRole("button", { name: "Convert to order" }).click();
+  const convert = page.getByRole("dialog", {
+    name: `Convert quote ${quote.reference} to an order`,
+  });
+  await expect(convert.getByRole("note", { name: "What they said yes to" })).toContainText(
+    "ZZ 500 by the end of the month",
+  );
+  await expect(convert.getByRole("textbox", { name: "Customer PO" })).toHaveValue("ZZ-PO-77");
+  await convert.getByRole("button", { name: "Cancel" }).click();
+  await expect(convert).toHaveCount(0);
 
   const samples = await openQuoteTab(page, "Samples");
   await samples.getByRole("button", { name: "Ask for a sample" }).click();
@@ -106,6 +120,49 @@ test("quotes two items as one multi-part quote, priced as a set", async ({ page,
   await expect(await openQuoteTab(page, "Parts")).toContainText(
     "A part has gone to the customer, so the parts stay as they have them",
   );
+});
+
+test("keeps every change to the parts, made while the one before is still saving", async ({
+  page,
+  request,
+}) => {
+  const customer = await newCustomer(request);
+  const lid = await pricedQuote(request, customer.code, "ZZ slow lid", 0.5);
+  const box = await pricedQuote(request, customer.code, "ZZ slow box", 2);
+  await rpc(request, "saveQuoteSet", {
+    name: "",
+    priceBy: "part",
+    parts: [{ quoteNo: box.quoteNo, perSet: 1, includedIn: null }],
+  });
+  await openQuote(page, box);
+  const parts = await openQuoteTab(page, "Parts");
+  // Each save takes a while, as on a slow line.
+  let saves = 0;
+  await page.route(/\/rpc/, async (route) => {
+    if (route.request().postData()?.includes('"saveQuoteSet"')) {
+      saves += 1;
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+    }
+    await route.continue();
+  });
+  await parts.getByRole("combobox", { name: "Add a part" }).click();
+  await page.getByRole("option", { name: new RegExp(`^${lid.reference}`) }).click();
+  await parts.getByLabel(/What the set is called/).fill("ZZ slow kit");
+  await parts.getByLabel("In one set, part A").fill("3");
+  await parts.getByRole("button", { name: "One price for the set" }).click();
+  await expect(parts.getByRole("list", { name: "Parts" }).getByRole("listitem")).toHaveCount(2);
+  await expect(parts.getByText(/^Adding/)).toHaveCount(0, { timeout: 15_000 });
+  await expect(parts.getByLabel("In one set, part A")).toHaveValue("3");
+  expect(saves).toBeGreaterThan(1);
+
+  await expect
+    .poll(async () => {
+      const { set } = await rpc<{
+        set: { name: string; priceBy: string; parts: ReadonlyArray<{ perSet: number }> };
+      }>(request, "getQuote", { quoteNo: box.quoteNo });
+      return [set.name, set.priceBy, ...set.parts.map((p) => p.perSet)];
+    })
+    .toEqual(["ZZ slow kit", "set", 3, 1]);
 });
 
 test("a quote keeps terms of its own, and says the item's minimum and lead time", async ({

@@ -459,7 +459,7 @@ export function AttentionPanel({
     ? attentionItems({
         orders: loaded(ordersResult) ?? null,
         lateJobs: loaded(dailyResult)?.lateJobs.count ?? 0,
-        lowStock: loaded(lowStockResult) ?? [],
+        lowStock: (loaded(lowStockResult) ?? []).filter(isBelowMinimum),
         onStop: loaded(onStopResult) ?? [],
         invoices: loaded(invoicesResult) ?? null,
         today,
@@ -623,7 +623,7 @@ export function AccountingPeriodPanel({ today }: { readonly today: string }) {
             link={{ to: "/finance/calendar" }}
             label="Period end"
             value={daysLeft < 0 ? "Overdue" : daysLeft === 0 ? "Today" : `${daysLeft} days`}
-            detail={daysLeft < 0 ? `ended ${formatDue(current.endsOn, today)}` : "until it ends"}
+            detail={daysLeft < 0 ? `ended ${formatDate(current.endsOn)}` : "until it ends"}
             alert={daysLeft < 0}
           />
           <FigureLink
@@ -673,8 +673,10 @@ function attentionItems({
       ),
       detail: `${o.customerName} · ${formatDue(o.nextDueOn, today)}`,
       value: showMoney ? formatMoneyCompact(o.outstandingValue) : null,
-      to: "/orders" as const,
-      orderNo: o.orderNo,
+      link: {
+        to: "/orders/$orderNo",
+        params: { orderNo: String(o.orderNo) },
+      } satisfies LinkProps,
     })),
     ...(lateJobs > 0
       ? [
@@ -685,8 +687,7 @@ function attentionItems({
             title: <>{lateJobs} jobs past their due date</>,
             detail: "Check the machine schedule",
             value: null,
-            to: "/production" as const,
-            search: { late: true as const },
+            link: { to: "/production", search: { late: true } } satisfies LinkProps,
           },
         ]
       : []),
@@ -702,7 +703,7 @@ function attentionItems({
               .map((p) => p.partNo)
               .join(", "),
             value: null,
-            to: "/stock" as const,
+            link: { to: "/stock", search: { f: "level:below" } } satisfies LinkProps,
           },
         ]
       : []),
@@ -718,7 +719,10 @@ function attentionItems({
               .map((c) => c.name)
               .join(", "),
             value: null,
-            to: "/customers" as const,
+            link: {
+              to: "/customers",
+              search: { f: "creditStatus:on_stop;status:active" },
+            } satisfies LinkProps,
           },
         ]
       : []),
@@ -731,7 +735,7 @@ function attentionItems({
             title: <>{invoices.awaitingPosting.count} invoices to post to QuickBooks</>,
             detail: "Issued, not yet posted",
             value: null,
-            to: "/invoices" as const,
+            link: { to: "/invoices", search: { view: "post" } } satisfies LinkProps,
           },
         ]
       : []),
@@ -890,7 +894,7 @@ function OrdersTakenFigures({
         {periods.map(([label, range, taken]) => (
           <FigureLink
             key={range}
-            link={{ to: "/orders", search: { view: "all", range } }}
+            link={{ to: "/orders", search: { view: "all", range, rep: "all" } }}
             label={label}
             value={showMoney ? formatMoneyCompact(taken.value) : formatInteger(taken.count)}
             detail={showMoney ? plural(taken.count, "order", "orders") : "orders"}
@@ -899,7 +903,7 @@ function OrdersTakenFigures({
       </div>
       <div className="border-t pt-4">
         <FigureLink
-          link={{ to: "/orders" }}
+          link={{ to: "/orders", search: { rep: "all" } }}
           label={showMoney ? "Open order book" : "Open orders"}
           value={showMoney ? formatMoneyCompact(openBook.value) : formatInteger(openBook.orders)}
           detail={
@@ -983,10 +987,8 @@ interface AttentionItem {
   readonly title: ReactNode;
   readonly detail: string;
   readonly value: string | null;
-  readonly to: "/orders" | "/production" | "/stock" | "/customers" | "/invoices";
-  readonly search?: { readonly late: true } | undefined;
-  /** Link to this order's page instead of `to`. */
-  readonly orderNo?: number | undefined;
+  /** Exactly what the title counts, or the order it names. */
+  readonly link: LinkProps;
 }
 
 const attentionRow =
@@ -1015,19 +1017,9 @@ function AttentionList({ items }: { readonly items: ReadonlyArray<AttentionItem>
     <ul className="-mx-2 flex flex-col">
       {items.slice(0, 6).map((item) => (
         <li key={item.key}>
-          {item.orderNo === undefined ? (
-            <Link to={item.to} search={item.search ?? {}} className={attentionRow}>
-              <AttentionBody item={item} />
-            </Link>
-          ) : (
-            <Link
-              to="/orders/$orderNo"
-              params={{ orderNo: String(item.orderNo) }}
-              className={attentionRow}
-            >
-              <AttentionBody item={item} />
-            </Link>
-          )}
+          <Link {...item.link} className={attentionRow}>
+            <AttentionBody item={item} />
+          </Link>
         </li>
       ))}
     </ul>

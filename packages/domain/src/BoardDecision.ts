@@ -24,6 +24,7 @@ import {
   BoardProposal,
   INNER_SLEEVE_COMPONENT,
   PurchaseOrder,
+  RECEIPT_TOLERANCE_PCT,
 } from "./Purchasing.ts";
 import { gradeLabel } from "./quoting/board.ts";
 import { parseStockGrade, stockGradeKey } from "./quoting/stock-grades.ts";
@@ -170,6 +171,11 @@ export class BoardDecision extends Schema.Class<BoardDecision>("BoardDecision")(
   returnNote: Schema.String,
   returnedAt: Schema.NullOr(Schema.Date),
   returnedByName: Schema.NullOr(Schema.String),
+  /**
+   * A decided order's supplier already has a board PO here that has not been printed or sent
+   * (the latest one): processing the decision can add to it (`addToPoNo`). Null otherwise.
+   */
+  openPoNo: Schema.NullOr(PositiveInt),
   processedAt: Schema.NullOr(Schema.Date),
   processedByName: Schema.NullOr(Schema.String),
   /** The board PO raised from an order decision. */
@@ -455,7 +461,15 @@ export class BoardDecisionRpcs extends RpcGroup.make(
    * decision changed since the user saw it, and for a job that already has board issued. Whoever sends it may also issue board (`issueMaterial`).
    */
   Rpc.make("processBoardDecision", {
-    payload: { id: RowId, issue: Schema.optionalKey(IssueDecidedBoardInput) },
+    payload: {
+      id: RowId,
+      issue: Schema.optionalKey(IssueDecidedBoardInput),
+      /**
+       * An order goes on this board PO of its supplier instead of a new one. Refused once that PO
+       * has been printed or sent.
+       */
+      addToPoNo: Schema.optionalKey(PositiveInt),
+    },
     success: Schema.Struct({
       decision: BoardDecision,
       /** The first component's board PO; null for stock sheets. */
@@ -480,3 +494,21 @@ export class BoardDecisionRpcs extends RpcGroup.make(
     error: Schema.Union([NotFound, InvalidState]),
   }),
 ).middleware(Authentication) {}
+
+/** What `sheets` stock sheets, `up` blanks each, leave of the `blanks` a job needs. */
+export const stockShortfall = (
+  sheets: number,
+  up: number,
+  blanks: number,
+): {
+  readonly made: number;
+  readonly short: number;
+  /** The rest stays on Board to order; within the receipt tolerance it does not. */
+  readonly toOrder: boolean;
+} | null => {
+  const made = sheets * up;
+  const short = Math.ceil(blanks - made - 1e-6);
+  return sheets > 0 && up > 0 && short > 0
+    ? { made, short, toOrder: made < (blanks * (100 - RECEIPT_TOLERANCE_PCT)) / 100 }
+    : null;
+};

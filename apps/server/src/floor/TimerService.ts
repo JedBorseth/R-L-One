@@ -7,6 +7,7 @@ import {
   type PauseTimerInput,
   type ProductionBooking,
   type ProductionTimer,
+  type SetTimerHelpersInput,
   type StartTimerInput,
   StoppedTimer,
   type StopTimerInput,
@@ -41,6 +42,7 @@ const TimerRow = Schema.Struct({
   bookingId: Schema.NullOr(Schema.Int),
   stopKey: Schema.NullOr(Schema.String),
   multiOp: Schema.Boolean,
+  helperCodes: Schema.Array(Schema.String),
   held: Schema.Boolean,
   /** When the pause going on began; null when it is not paused. */
   pausedAt: Schema.NullOr(Schema.Date),
@@ -113,6 +115,12 @@ export class TimerService extends Context.Service<
       ProductionTimer,
       NotFound | InvalidState | ValidationFailed | UnknownReference
     >;
+    readonly setHelpers: (
+      input: SetTimerHelpersInput,
+    ) => Effect.Effect<
+      ProductionTimer,
+      NotFound | InvalidState | ValidationFailed | UnknownReference
+    >;
     readonly discard: (
       id: number,
     ) => Effect.Effect<ProductionTimer, NotFound | InvalidState, CurrentUser>;
@@ -145,7 +153,8 @@ export class TimerService extends Context.Service<
           SELECT id, machine_code AS "machineCode", job_operation_id AS "operationId", kind,
                  operator_code AS "operatorCode", downtime_reason_code AS "downtimeReasonCode",
                  started_at AS "startedAt", stopped_at AS "stoppedAt", booking_id AS "bookingId",
-                 stop_key AS "stopKey", multi_op AS "multiOp", held,
+                 stop_key AS "stopKey", multi_op AS "multiOp",
+                 helper_codes AS "helperCodes", held,
                  (SELECT p.started_at FROM production_timer_pauses p
                   WHERE p.timer_id = t.id AND p.ended_at IS NULL) AS "pausedAt",
                  (SELECT min(p.started_at) FROM production_timer_pauses p
@@ -204,6 +213,8 @@ export class TimerService extends Context.Service<
         readonly startedAt?: Date;
         /** Its operation is multi-op: other multi-op timers may run beside it. */
         readonly multiOp: boolean;
+        /** Who works it with the operator. */
+        readonly helperCodes?: ReadonlyArray<string>;
       }) {
         const rows = yield* sql`
           INSERT INTO production_timers ${sql.insert({
@@ -213,6 +224,7 @@ export class TimerService extends Context.Service<
             operator_code: timer.operatorCode,
             downtime_reason_code: timer.downtimeReasonCode ?? null,
             multi_op: timer.multiOp,
+            helper_codes: [...(timer.helperCodes ?? [])],
             started_by: yield* actorId,
             ...(timer.startedAt ? { started_at: timer.startedAt } : {}),
           })}
@@ -408,6 +420,11 @@ export class TimerService extends Context.Service<
               });
             }
           }
+          // Handed over: the next timer is whoever takes the machine on.
+          const nextOperator =
+            input.next?.operatorCode === undefined
+              ? timer.operatorCode
+              : yield* resolveOperator(input.next.operatorCode);
           const stoppedAt = yield* stopTime(timer, input.stoppedAt);
           const goodQty = input.goodQty ?? 0;
           // Stopped first: completing the job below must not find this timer still running.
@@ -502,7 +519,12 @@ export class TimerService extends Context.Service<
               WHERE id IN ${sql.in(mine.map((t) => t.id))}
             `;
           }
-          if (!input.next) return { booking, nextId: null };
+          // Read again once its timers point at it: they hold who else worked it.
+          const booked =
+            booking === null || timer.helperCodes.length === 0
+              ? booking
+              : yield* bookingOf(timer.operationId, booking.id);
+          if (!input.next) return { booking: booked, nextId: null };
           yield* bookings.requireBookable(timer.operationId);
           // A count added to a run, or downtime, carries on what was running before the hold; a
           // setup does not go on to a run.
@@ -513,12 +535,14 @@ export class TimerService extends Context.Service<
             machineCode: timer.machineCode,
             operationId: timer.operationId,
             kind: input.next.kind,
-            operatorCode: timer.operatorCode,
+            operatorCode: nextOperator,
             downtimeReasonCode: input.next.downtimeReasonCode,
             startedAt: stoppedAt,
             multiOp: timer.multiOp,
+            // Whoever takes over is no longer helping; the rest stay on.
+            helperCodes: timer.helperCodes.filter((code) => code !== nextOperator),
           });
-          return { booking, nextId };
+          return { booking: booked, nextId };
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return new StoppedTimer({
           timer: yield* Effect.orDie(floor.timer(input.timerId)),
@@ -563,6 +587,23 @@ export class TimerService extends Context.Service<
                 downtime_reason_code = ${reason},
                 started_at = ${input.startedAt ?? timer.startedAt}
             WHERE id = ${timer.id}
+          `;
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        return yield* Effect.orDie(floor.timer(input.timerId));
+      });
+
+      const setHelpers = Effect.fn("TimerService.setHelpers")(function* (
+        input: SetTimerHelpersInput,
+      ) {
+        const codes = [...new Set(input.operatorCodes)];
+        for (const code of codes) yield* references.check("operatorCode", "operator", code);
+        yield* Effect.gen(function* () {
+          const timer = yield* lockRunning(input.timerId);
+          if (codes.some((code) => code === timer.operatorCode)) {
+            return yield* new ValidationFailed({ message: "the operator is already on this job" });
+          }
+          yield* sql`
+            UPDATE production_timers SET helper_codes = ${codes} WHERE id = ${timer.id}
           `;
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* Effect.orDie(floor.timer(input.timerId));
@@ -641,7 +682,7 @@ export class TimerService extends Context.Service<
         return yield* Effect.orDie(floor.timer(input.timerId));
       });
 
-      return TimerService.of({ start, stop, update, discard, pause, resume, hold });
+      return TimerService.of({ start, stop, update, setHelpers, discard, pause, resume, hold });
     }),
   );
 }

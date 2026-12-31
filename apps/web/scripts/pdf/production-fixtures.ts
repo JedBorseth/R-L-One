@@ -88,6 +88,7 @@ const base: SheetFields = {
   piecesPerBox: 1,
   secondComponent: null,
   partition: null,
+  gaps: [],
   quantity: 1500,
   dueOn: day("2027-01-12"),
   jobSheetPrintedAt: null,
@@ -114,6 +115,7 @@ const base: SheetFields = {
   styleNo: "0201",
   styleDescription: "RSC",
   fluteCode: "C",
+  styleFluteCode: null,
   length16ths: 192,
   width16ths: 144,
   depth16ths: 208,
@@ -485,9 +487,11 @@ export const partition = sheet({
   partNo: "ZZACME-PART43",
   specNo: "ZZ9106",
   versionNo: 1,
-  description: "Partition 4 x 3 cells for 12 x 9 x 13",
-  styleNo: null,
-  styleDescription: "Partition 4 x 3",
+  // As long as a quote makes it: the style beside it has to go under it.
+  description: "12 cell - 3 x 4 partition (4 x 3 cells), 11.7126 x 8.7299 x 12.5102 in",
+  styleNo: "0933",
+  styleDescription: "PARTITION SET",
+  styleFluteCode: "B",
   length16ths: 188,
   width16ths: 140,
   depth16ths: 200,
@@ -540,6 +544,140 @@ export const partition = sheet({
     op(10, "ZZSLT", "Partition slotter", "Slot long and short pieces", 1500),
     op(20, "ZZASM", "Hand bench", "Assemble partitions", 1500),
   ],
+});
+
+/** An old partition: words and a stand-in size, no piece list and no steps. */
+export const partitionNoPieces = sheet({
+  woNo: 990120,
+  docketType: "partition",
+  gaps: ["pieces", "route"],
+  partNo: "ZZOLD-PART",
+  description: "ZZ partition 31+ cells",
+  styleNo: "901",
+  styleDescription: "PARTITION",
+  length16ths: 34,
+  width16ths: 34,
+  depth16ths: 0,
+  millScores16ths: [],
+  crossScores16ths: [],
+  blankWidth16ths: 665,
+  blankLength16ths: 1260,
+  closure: "none",
+  flagIds: [],
+  board: board({ numberUp: 35, sheetsRequired: 0, msf: 0, totalFt2: 0 }),
+  boardOrders: [],
+  operations: [],
+});
+
+/** An item from the old system with no blank and no board, and a long customer PO. */
+export const noBlank = sheet({
+  woNo: 990121,
+  gaps: ["blank", "board"],
+  customerPo: "ZZ-PO-44721 RELEASE 12 OF THE 2027 BLANKET ORDER",
+  customerName: "ZZ Northern Packaging and Produce Distributors Ltd.",
+  description: "ZZ box with no blank, for the north building's second line, 12 x 9 x 13 inside",
+  styleDescription: "REGULAR SLOTTED CARTON WITH A LONG STYLE NAME",
+  blankWidth16ths: 0,
+  blankLength16ths: 0,
+  millScores16ths: [],
+  crossScores16ths: [],
+  board: null,
+  boardOrders: [],
+  jobSheetVoidNote:
+    "The board was changed after the first copy went to the floor, and the quantity with it: 1,500, not 1,200.",
+  jobSheetPrintedAt: d("2026-12-22"),
+  palletTypeDescription: "48 × 40 heat treated, new, customer's own, returned with the driver",
+});
+
+/** A half-slotted box: flaps on one side, an open top. */
+export const halfSlotted = sheet({
+  woNo: 990122,
+  partNo: "ZZACME-HSC",
+  description: "24 x 18 x 12 HSC 32C Kraft",
+  styleNo: "200",
+  styleDescription: "HSC",
+  length16ths: 384,
+  width16ths: 288,
+  depth16ths: 192,
+  blankWidth16ths: 338,
+  blankLength16ths: 1374,
+  millScores16ths: [146, 192],
+  crossScores16ths: [24, 290, 386, 290, 384],
+  board: board({ sheetDeckle16ths: 338, sheetChop16ths: 1374 }),
+});
+
+/** Two mill scores more than a plain box: a telescoping body with a score across it. */
+export const extraScore = sheet({
+  woNo: 990123,
+  millScores16ths: [78, 106, 106, 78],
+});
+
+/** An old pad: "1 × 30" on file, 30 out of a sheet it can't be a strip of. */
+export const oldPad = sheet({
+  ...padSheet,
+  woNo: 990124,
+  length16ths: 242,
+  width16ths: 190,
+  blankWidth16ths: 190,
+  blankLength16ths: 242,
+  numberOutDeckle: 1,
+  numberOutChop: 30,
+  millScores16ths: [],
+  crossScores16ths: [],
+  board: board({ sheetDeckle16ths: 1216, sheetChop16ths: 1280, numberUp: 30, sheetsRequired: 50 }),
+});
+
+/** A kit from the old system with no parts on file. */
+export const oldKit = sheet({
+  woNo: 990125,
+  docketType: "pad_die_cut",
+  partNo: "ZZOLD-KIT",
+  description: "ZZ kit of a box and two pads",
+  styleNo: "100",
+  styleDescription: "KIT",
+  length16ths: 0,
+  width16ths: 0,
+  depth16ths: 0,
+  blankWidth16ths: 0,
+  blankLength16ths: 0,
+  millScores16ths: [],
+  crossScores16ths: [],
+  closure: "none",
+  board: null,
+  boardOrders: [],
+});
+
+const layer = (partNo: string) => ({
+  partNo,
+  description: `${partNo}: 40 x 48 sheet`,
+  qtyPerKit: 1,
+  requiredQty: 1500,
+  boughtIn: false,
+  woNos: [990126],
+  poNos: [],
+  onHandQty: 0,
+  locations: [],
+});
+
+/** A sheet laminated from three layers: a kit of one item a layer. */
+export const threeLayers = sheet({
+  woNo: 990126,
+  docketType: "laminated",
+  partNo: "ZZLAM3",
+  description: "ZZ laminated sheet 40 x 48, 3 layers",
+  styleNo: null,
+  styleDescription: "Custom lamination",
+  length16ths: 0,
+  width16ths: 0,
+  depth16ths: 0,
+  blankWidth16ths: 0,
+  blankLength16ths: 0,
+  millScores16ths: [],
+  crossScores16ths: [],
+  closure: "none",
+  board: null,
+  boardOrders: [],
+  kitComponents: [layer("ZZLAM3-1"), layer("ZZLAM3-2"), layer("ZZLAM3-3")],
 });
 
 /** Every docket kind, printed together: the batch print page. */

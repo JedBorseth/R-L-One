@@ -36,7 +36,7 @@ in, not issued** queue.
 ## Filters
 
 - **Location** (a location code) and **Job** (a job number).
-- **Part**.
+- **Customer** (by name) and **Part**.
 - **Stock**: Finished boxes (the start), Board and material, or All stock.
 - **Free only**: pallets not allocated to a job.
 - **Board to issue**: board held for an outstanding job that has had none issued yet (the
@@ -45,9 +45,27 @@ in, not issued** queue.
 
 ## Columns
 
-**Pallet**, **Part**, **Description**, **Kind**, **Location**, **Warehouse**, **Type**,
+**Pallet**, **Part**, **Description**, **Customer**, **Kind**, **Location**, **Warehouse**, **Type**,
 **Reference**, **PO** (board only), **Quantity**, **Job** (or Free), **Created**, **Closed**. With
 costs: **Unit cost** and **Value**.
+
+## Print several load tags
+
+Tick the pallets (the box in the heading ticks every one shown), then press **Print N load tags**
+above the list: one tag for each, up to 200 at a time. Board has no load tag, so it can't be ticked.
+
+## Move a pallet
+
+Puts a whole pallet somewhere else. Its item, job and count stay the same, and the
+[stock audit](stock-audit.md) shows the move. Needs `production.book` or `stock.edit` (Shop floor,
+Production / Planning, Purchasing, Warehouse / Shipping, Manager, Admin).
+
+1. Press **Move** on the pallet (here or on the part's page).
+2. Press the location it goes to. Type part of its code or name to shorten the list.
+
+The forklift driver does the same with **Move a pallet** on the
+[Forklift screen](../production/forklift.md). Board has no location, so it can't be moved. A customer's
+location takes only that customer's finished stock. To move part of a pallet, split it first.
 
 ## Split a pallet
 

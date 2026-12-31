@@ -93,6 +93,7 @@ export function PriceAnswersTable({
                 <td className="px-3 py-1.5 [&>*]:ml-auto">
                   <PriceInput
                     twin={foreignTwin(currency)}
+                    decimals={3}
                     stacked
                     value={answer.minimum}
                     onChange={(e) => set({ minimum: e.target.value })}

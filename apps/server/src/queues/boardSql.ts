@@ -1,5 +1,6 @@
 import {
   BOARD_KINDS,
+  DECIDED_REST_SHEETS,
   DECIDED_STOCK_PART,
   innerBoard,
   NEEDS_BOARD,
@@ -18,10 +19,10 @@ export { DECIDED_STOCK_PART };
 
 const boardHeld = (which = "") => `coalesce((
     SELECT sum(bpl.quantity) FROM pallets bpl JOIN parts bpp ON bpp.id = bpl.part_id
-    WHERE bpl.works_order_no = w.wo_no AND bpl.quantity > 0
+    WHERE bpl.works_order_no = w.wo_no AND bpl.quantity > 0 AND bpl.not_as_ordered IS NULL
       AND bpp.kind IN ${BOARD_KINDS}${which}), 0)::float8`;
 
-/** Board and roll held on open pallets for job `w`. */
+/** Board and roll held on open pallets for job `w`, less sheets set aside as not as ordered. */
 export const BOARD_HELD = boardHeld();
 
 /**
@@ -39,6 +40,9 @@ export const BOARD_ON_ORDER = `coalesce((
     SELECT sum(greatest(bol.quantity - bol.received_qty, 0)) ${OPEN_BOARD_LINES}), 0)::float8`;
 
 export const BOARD_DUE_ON = `(SELECT min(${EXPECTED_ON("bol")}) ${OPEN_BOARD_LINES})`;
+
+/** The day the last of the board on order for job `w` is expected. */
+export const BOARD_LAST_DUE_ON = `(SELECT max(${EXPECTED_ON("bol")}) ${OPEN_BOARD_LINES})`;
 
 /**
  * The purchase orders with board for job `w`, as `OPEN_BOARD_LINES` counts them but received
@@ -62,7 +66,8 @@ export const boardState = (today: string) => `
        WHEN b.held > 0 THEN 'received'
        WHEN b.on_order > 0 AND b.due_on < ${today} THEN 'late'
        WHEN b.on_order > 0 THEN 'ordered'
-       WHEN v.stock_board_part_id IS NOT NULL OR ${DECIDED_STOCK_PART} IS NOT NULL
+       WHEN v.stock_board_part_id IS NOT NULL
+            OR (${DECIDED_STOCK_PART} IS NOT NULL AND ${DECIDED_REST_SHEETS} = 0)
          THEN 'from_stock'
        ELSE 'to_order' END`;
 
@@ -89,7 +94,7 @@ export const BOARD_JOBS_FROM = `
  * in, and waiting to go to its job.
  */
 export const BOARD_TO_ISSUE = (alias: string) => `(
-  ${alias}.quantity > 0
+  ${alias}.quantity > 0 AND ${alias}.not_as_ordered IS NULL
   AND EXISTS (SELECT 1 FROM parts tip WHERE tip.id = ${alias}.part_id AND tip.kind IN ${BOARD_KINDS})
   AND EXISTS (
     SELECT 1 FROM works_orders w
@@ -121,3 +126,18 @@ export const BOARD_NEEDED_BY = `coalesce(w.board_required_on, ${FIRST_PLANNED_ON
 
 /** True when `BOARD_NEEDED_BY` is the estimate: no board required date, and nothing planned. */
 export const BOARD_NEEDED_ESTIMATED = `(w.board_required_on IS NULL AND ${FIRST_PLANNED_ON} IS NULL)`;
+
+/**
+ * Job `w` is cut from a roll someone planned for it or issued to it, so it is not waiting for
+ * sheets to be bought. Rolls are kept in pounds, not sheets, so they are not part of the cover.
+ */
+export const ROLL_FOR_JOB = `(EXISTS (SELECT 1 FROM job_rolls jr
+    WHERE jr.wo_no = w.wo_no AND jr.used_at IS NULL)
+  OR coalesce((SELECT sum(ri.quantity) FROM material_issues ri JOIN parts rp ON rp.id = ri.part_id
+    WHERE ri.wo_no = w.wo_no AND rp.kind = 'roll'), 0) > 0)`;
+
+/** Anything is on a PO for job `w`'s order line: what it makes is bought, not its board. */
+export const BOUGHT_WHOLE = `EXISTS (
+    SELECT 1 FROM purchase_order_lines pol
+    WHERE pol.status <> 'cancelled' AND w.sales_order_line_id IS NOT NULL
+      AND pol.sales_order_line_id = w.sales_order_line_id)`;

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { chooseInvoiceCustomer } from "./invoice-helpers.ts";
+import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -135,7 +135,7 @@ test("an invoice says why each tax is charged, and what it will print without", 
   });
 
   await page.goto("/invoices");
-  await page.getByRole("button", { name: "New manual invoice" }).click();
+  await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, code);
   await expect(dialog.getByRole("list", { name: "Why this tax" })).toContainText(
@@ -194,7 +194,7 @@ test("a customer's tax code that isn't its province's warns wherever it would be
   await page.goto(`/orders/new?customer=${code}`);
   await expect(warning).toContainText("HST 13% ON for Ontario", { timeout: 30_000 });
   await page.goto("/invoices");
-  await page.getByRole("button", { name: "New manual invoice" }).click();
+  await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, code);
   await expect(dialog.getByRole("note", { name: "Tax warning" })).toContainText("for Ontario");

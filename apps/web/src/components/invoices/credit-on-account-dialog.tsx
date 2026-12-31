@@ -7,6 +7,7 @@ import { AlertCircleIcon, PlusIcon, Trash2Icon, TriangleAlertIcon } from "lucide
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { CountedInput } from "@/components/counted-input";
 import { condensedTable } from "@/components/data-table/condensed";
 import { useAppForm, useFormDirty } from "@/components/form";
 import {
@@ -29,7 +30,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -378,7 +378,7 @@ function Lines({ code, form }: { readonly code: string; readonly form: CreditFor
                         <td className="min-w-48">
                           <form.Field name={`lines[${i}].description`}>
                             {(field) => (
-                              <Input
+                              <CountedInput
                                 aria-label={`Description, line ${n}`}
                                 className="h-8"
                                 placeholder="What is credited"

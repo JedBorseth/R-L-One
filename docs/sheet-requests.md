@@ -53,7 +53,9 @@ It shows:
   order as Purchasing › Expected deliveries has it (the office's ETA, else the PO line's due
   date; the collection trip's day is not used here).
 
-It never shows prices or board locations (Trello card omDgHnEF). **Got it** and **Delivered**
+It never shows prices or board locations (Trello card omDgHnEF). **Move a pallet** takes a pallet
+number (typed, or scanned off its load tag) and the location it goes to (`movePallet`); board is
+kept by the sheet and has none. **Got it** and **Delivered**
 need `production.book` or `stock.edit`, so Shop floor, Warehouse / Shipping and Purchasing
 drivers can use them.
 

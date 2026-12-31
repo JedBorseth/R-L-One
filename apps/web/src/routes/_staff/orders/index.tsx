@@ -45,7 +45,7 @@ import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/i
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
 import { useMayEmail } from "@/components/email/email-access";
 import { PickAllBox, PickBox, usePicked } from "@/components/email/picked";
-import { salesOrderCsvColumns } from "@/components/exports/list-columns";
+import { salesOrderCsvColumns, withRepNames } from "@/components/exports/list-columns";
 import { CrossBorderBadge } from "@/components/orders/cross-border";
 import { OrderBatchBar } from "@/components/orders/email-acknowledgement";
 import { OrderStageBadge, orderStageOptions } from "@/components/orders/order-stage";
@@ -169,7 +169,7 @@ export const Route = createFileRoute("/_staff/orders/")({
 });
 
 function OrdersPage() {
-  const { canCall } = useAccess();
+  const { can, canCall } = useAccess();
   return (
     <Page>
       <PageHeader
@@ -177,7 +177,7 @@ function OrdersPage() {
         description="The order book: every customer order, what it is worth and what is left to ship."
         actions={
           <>
-            {canCall("listOrderAcknowledgements") && (
+            {can("prices.view") && canCall("listOrderAcknowledgements") && (
               <Button size="sm" variant="outline" asChild>
                 <Link to="/orders/acknowledgements">
                   <PrinterIcon />
@@ -468,7 +468,7 @@ const columns = columnHelper.columns([
     cell: (info) => <OrderStageBadge stage={info.getValue()} />,
     enableSorting: false,
     filterFn: "oneOf",
-    meta: { priority: 1, label: "Production", facet: { options: orderStageOptions } },
+    meta: { priority: 0, label: "Production", facet: { options: orderStageOptions } },
   }),
   columnHelper.accessor("acknowledgement", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Acknowledgement" />,
@@ -548,7 +548,7 @@ function DueCell({ due }: { readonly due: string | null }) {
   const late = isLate(due);
   return (
     <span className="inline-flex items-baseline gap-1.5 tabular">
-      <span className={cn(late ? "text-warning-ink font-medium" : "text-foreground")}>
+      <span data-whole="" className={cn(late ? "text-warning-ink font-medium" : "text-foreground")}>
         {formatDate(due)}
       </span>
       <span className={cn("text-xs", late ? "text-warning-ink" : "text-muted-foreground")}>
@@ -728,7 +728,7 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
         <DataTableToolbar table={table} searchPlaceholder="Search orders, customers, POs…">
           <ExportCsvButton
             table={table}
-            columns={salesOrderCsvColumns}
+            columns={withRepNames(salesOrderCsvColumns, repNames)}
             filename="sales-orders"
             fetchAll={list.fetchAll}
           />

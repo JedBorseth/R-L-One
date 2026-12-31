@@ -1,3 +1,4 @@
+import { inchesText } from "../Inches.ts";
 import type { QuotingMachine } from "../Quote.ts";
 import { num, round } from "./common.ts";
 
@@ -33,6 +34,40 @@ export interface MachineFigures {
   readonly setupMin: number | null;
   readonly runPerHr: number | null;
 }
+
+/**
+ * The largest sheet a machine takes, in inches; null while Setup has neither side. One side on
+ * its own still limits that side.
+ */
+export const largestSheet = (
+  machines: ReadonlyArray<QuotingMachine> | undefined,
+  machineCode: string | null | undefined,
+): { readonly w: number; readonly l: number } | null => {
+  const code = machineCode?.toUpperCase();
+  const m = code ? machines?.find((x) => x.code.toUpperCase() === code) : undefined;
+  const side = (v: number | null | undefined) => (v ? v / 16 : Number.POSITIVE_INFINITY);
+  return m && (m.maxSheetWidth16ths || m.maxSheetLength16ths)
+    ? { w: side(m.maxSheetWidth16ths), l: side(m.maxSheetLength16ths) }
+    : null;
+};
+
+/** What to say of a sheet too big for the machine it runs on, either way round; else null. */
+export const sheetTooBig = (
+  sheet: { readonly w: number; readonly l: number },
+  largest: { readonly w: number; readonly l: number } | null,
+  label: string,
+): string | null => {
+  if (largest === null) return null;
+  const fits = (w: number, l: number) => w <= largest.w + 1e-6 && l <= largest.l + 1e-6;
+  if (fits(sheet.w, sheet.l) || fits(sheet.l, sheet.w)) return null;
+  const takes = [
+    Number.isFinite(largest.w) ? `${inchesText(largest.w)} wide` : "",
+    Number.isFinite(largest.l) ? `${inchesText(largest.l)} long` : "",
+  ]
+    .filter(Boolean)
+    .join(" and ");
+  return `The ${inchesText(sheet.w)} × ${inchesText(sheet.l)} sheet is too big for the ${label}, which takes up to ${takes}: cut fewer out or pick another die cutter.`;
+};
 
 /** A machine's figures; null while it has no hourly rate, so quotes don't read it yet. */
 export const machineFigures = (m: QuotingMachine): MachineFigures | null => {

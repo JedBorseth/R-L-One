@@ -207,7 +207,6 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
       "floorProblemsOpen",
       "boardDecisionsAwaiting",
       "boardDecisionsToProcess",
-      "boardDecisionsReturned",
       "jobsNeedingBoard",
       "stockBoardToReorder",
       "rollStockToOrder",
@@ -232,7 +231,6 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
     ],
     panels: [
       "queues",
-      "boardDecisionsSentBack",
       "printBoardOrders",
       "supplierOnTime",
       "lowStock",

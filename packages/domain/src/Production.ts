@@ -26,6 +26,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { BoardOveragePct } from "./Company.ts";
+import { ItemGap } from "./ItemGaps.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { JobBoard, JobBoardState } from "./JobBoard.ts";
 import { docketTypes } from "./literals.ts";
@@ -160,6 +161,8 @@ export class ProductionBooking extends Schema.Class<ProductionBooking>("Producti
    * reconciling a job books, and on bookings made before every booking named one.
    */
   operatorCode: Schema.NullOr(Schema.String),
+  /** Who worked it with the operator, as said on the tablet: a record, not in the hours or cost. */
+  helperNames: Schema.Array(Schema.String),
   /** People on the crew, for hand work booked by crew rather than by hours. */
   crewSize: Schema.NullOr(PositiveInt),
   /**
@@ -325,6 +328,8 @@ const WorksOrderSummaryFields = {
   quantity: Schema.Number,
   dueOn: IsoDate,
   status: WorksOrderStatus,
+  /** Not finished, but its order line has nothing left to ship: only completing it is left. */
+  shippedInFull: Schema.optionalKey(Schema.Boolean),
   jobSheetPrintedAt: Schema.NullOr(Schema.Date),
   completedAt: Schema.NullOr(Schema.Date),
   /** Machine of the first operation not done (`JobStep`); "outwork" when a supplier does it. */
@@ -367,6 +372,8 @@ export class JobBoardCosting extends Schema.Class<JobBoardCosting>("JobBoardCost
   issuedSheets: Schema.Number,
   /** What that board cost, at its pallets' cost. */
   issuedCost: Schema.Number,
+  /** Of `issuedSheets`, those from stock with no cost (not trim, which is at $0 on purpose). */
+  uncostedSheets: Schema.Number,
   /** The order line's cost price (a component or stock job's own unit cost). */
   baseUnitCost: Schema.Number,
   /** Added to each unit for board issued at a cost other than planned (negative: less). */
@@ -431,6 +438,8 @@ export const JobBoardLayout = Schema.Struct({
   blankLength16ths: Schema.NullOr(Schema.Int),
   /** The blank may turn on the sheet (die cut). */
   rotate: Schema.Boolean,
+  /** A partition's pieces: they, not the blank, say how many of it another sheet gives. */
+  partition: Schema.optionalKey(Schema.NullOr(SpecPartition)),
   /** Blanks the job takes: its quantity times the pieces a box takes. */
   blanks: Schema.Number,
   /** The job's own sheet: the stock sheet decided for it, else the item's. Null when unknown. */
@@ -442,6 +451,18 @@ export const JobBoardLayout = Schema.Struct({
   otherSheets: NonNegativeInt,
 });
 export type JobBoardLayout = typeof JobBoardLayout.Type;
+
+/** Sheets received for a job that are not what was ordered, waiting for somebody to accept them. */
+export class SetAsideBoard extends Schema.Class<SetAsideBoard>("SetAsideBoard")({
+  grnLineId: RowId,
+  grnNo: Schema.Int,
+  poNo: Schema.Int,
+  /** The board that was ordered. */
+  partNo: Schema.String,
+  sheets: Schema.Number,
+  /** What came, as the receiver wrote it. */
+  note: Schema.String,
+}) {}
 
 export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   ...WorksOrderSummaryFields,
@@ -493,6 +514,12 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   specialRequirements: Schema.String,
   /** The sample request's notes, as they are now; empty for a job that makes no sample. */
   sampleNotes: Schema.String,
+  /**
+   * Board that came for the job but is not what was ordered (another size or grade), a row a
+   * receipt line: it does not count for the job until somebody accepts it
+   * (`acceptReceivedBoard`).
+   */
+  setAsideBoard: Schema.Array(SetAsideBoard),
   operations: Schema.Array(JobOperation),
   bookings: Schema.Array(ProductionBooking),
   materialIssues: Schema.Array(MaterialIssue),
@@ -657,6 +684,21 @@ export class JobSheetBoard extends Schema.Class<JobSheetBoard>("JobSheetBoard")(
    * before the job runs. Absent when the board is bought as the press sheet.
    */
   orderSheet: Schema.optionalKey(JobSheetOrderSheet),
+  /**
+   * Set when the stock sheets decided for the job make too few of it: the item's own board that
+   * makes the rest, as Board to order lists it.
+   */
+  rest: Schema.optionalKey(
+    Schema.Struct({
+      sheets: NonNegativeInt,
+      sheetDeckle16ths: Sixteenths,
+      sheetChop16ths: Sixteenths,
+      /** Blanks out of one of those sheets. */
+      numberUp: PositiveInt,
+      grade: Schema.String,
+      fluteCode: Schema.NullOr(Schema.String),
+    }),
+  ),
   /** Square feet of one sheet (the press sheet). */
   sheetFt2: Schema.Number,
   /** Square feet of the board bought: the order sheets when there is one, else the sheets. */
@@ -802,6 +844,9 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
         /** Kits the kit job makes. */
         quantity: Schema.Number,
         dueOn: IsoDate,
+        /** The order line the kit is for; null for a kit made for stock. */
+        orderNo: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+        lineNo: Schema.optionalKey(Schema.NullOr(Schema.Int)),
       }),
     ),
   ),
@@ -817,7 +862,10 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   customerRef: Schema.String,
   styleNo: Schema.NullOr(Schema.String),
   styleDescription: Schema.String,
+  /** The board's flute. */
   fluteCode: Schema.NullOr(Schema.String),
+  /** The style's, which should be the same (`fluteMismatch`); null when it is not corrugated. */
+  styleFluteCode: Schema.NullOr(Schema.String),
   length16ths: Sixteenths,
   width16ths: Sixteenths,
   depth16ths: Sixteenths,
@@ -886,6 +934,11 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   }),
   /** Hand holes in the blank: none, full cut, cut and creased, or slits. */
   handHoles: Schema.Literals(["none", "full_cut", "cut_and_creased", "slits"]),
+  /**
+   * What the item has no record of. Without its `pieces` the sheets a partition needs are not
+   * known, so `board` counts none (0) unless a board decision chose them.
+   */
+  gaps: Schema.Array(ItemGap),
   board: Schema.NullOr(JobSheetBoard),
   /**
    * The overage, percent, the job's stock board is issued with on top of `board.sheetsRequired`
@@ -946,8 +999,12 @@ export class OrderLineJob extends Schema.Class<OrderLineJob>("OrderLineJob")({
   nextMachineCode: Schema.NullOr(Schema.String),
   /** That machine's description; null for outwork, no step, or a machine with none. */
   nextMachineName: Schema.NullOr(Schema.String),
+  /** That step has begun: work is booked on it, a timer is on it, or it is out at the supplier. */
+  nextStarted: Schema.Boolean,
   /** The job has a route (at least one step). */
   hasRoute: Schema.Boolean,
+  /** With no route on purpose: a piece bought cut to size, ready for the next job. */
+  boughtToSize: Schema.Boolean,
   /** Good quantity booked on the job's last step: what it has made. */
   madeQty: Schema.Number,
   /** Quantity booked to stock, net of reversals. */
@@ -956,6 +1013,11 @@ export class OrderLineJob extends Schema.Class<OrderLineJob>("OrderLineJob")({
   boardState: JobBoardState,
   /** Earliest due date of the board still on order; null when none is. */
   boardDueOn: Schema.NullOr(IsoDate),
+  /**
+   * The day the last of the board on order is expected, when that is after the order line is due;
+   * null otherwise.
+   */
+  boardAfterLineDue: Schema.NullOr(IsoDate),
 }) {}
 
 export const OrderJobSheetInput = Schema.Struct({ orderNo: PositiveInt, woNo: PositiveInt });
@@ -1377,6 +1439,11 @@ const worksOrderFilters = {
   currentMachineCode: Schema.optionalKey(CurrentMachineFilter),
   dueFrom: Schema.optionalKey(IsoDate),
   dueTo: Schema.optionalKey(IsoDate),
+  /**
+   * Late on this day: needed before it, by the job's due date or, for a line called off in
+   * instalments, the next of them. As the dashboard's late jobs count.
+   */
+  lateOn: Schema.optionalKey(IsoDate),
   /** Jobs making this item (any version), sample jobs included. */
   specNo: Schema.optionalKey(ItemNo),
   /** Outstanding job sheets: `false`. */
@@ -1439,7 +1506,11 @@ export const AddJobOperationInput = Schema.Struct({
   woNo: PositiveInt,
   /** Unique in the job. */
   seq: PositiveInt,
-  machineCode: JobMachineCode,
+  /**
+   * Required for a step of our own. For a supplier's step, where it would run in-house: left
+   * out, the machine that does that work, if we have one, stands in until somebody chooses.
+   */
+  machineCode: Schema.optionalKey(JobMachineCode),
   /** Machine standards are the defaults. */
   operationCode: Schema.optionalKey(Schema.NullOr(Code)),
   setupMinutes: Schema.optionalKey(NonNegativeInt),
@@ -1507,9 +1578,10 @@ export const ReplanWorksOrderInput = Schema.Struct({
   /**
    * The day the job's first step still to do starts: kept when its machine works then (a
    * catch-up day too), else its next normal working day. Each later step goes on its
-   * machine's next normal working day after the step before.
+   * machine's next normal working day after the step before. Left out, the steps are worked
+   * back from the job's due date, as a new job's are (`planSuggestions`): never before today.
    */
-  startOn: IsoDate,
+  startOn: Schema.optionalKey(IsoDate),
 });
 export type ReplanWorksOrderInput = typeof ReplanWorksOrderInput.Type;
 
@@ -1571,6 +1643,8 @@ export const MoveOperationInput = Schema.Struct({
    * last. The other operations of that resource and day are renumbered around it.
    */
   position: Schema.optionalKey(NonNegativeInt),
+  /** As `PlanMove.bringLater`. */
+  bringLater: Schema.optionalKey(Schema.Boolean),
 });
 export type MoveOperationInput = typeof MoveOperationInput.Type;
 
@@ -1739,6 +1813,12 @@ export const PlanMove = Schema.Struct({
   /** Place in the day's run order, 0 = first; omit for last. */
   position: Schema.optionalKey(NonNegativeInt),
   /**
+   * Bring the job's later steps forward to follow on: each goes to its machine's next working
+   * day after the step before it when that is sooner than now. A locked step stays, and nothing
+   * is brought past a step with no day or one a supplier does. Default false.
+   */
+  bringLater: Schema.optionalKey(Schema.Boolean),
+  /**
    * Where the saved plan had it when the move was tried: `applyPlanMoves` refuses if somebody
    * has moved it since. Without it the move is saved over whatever is planned.
    */
@@ -1764,6 +1844,29 @@ export const ApplyPlanMovesInput = Schema.Struct({
   moves: Schema.NonEmptyArray(PlanMove).pipe(Schema.check(Schema.isMaxLength(MAX_PLAN_MOVES))),
 });
 export type ApplyPlanMovesInput = typeof ApplyPlanMovesInput.Type;
+
+export const PreviewPlanMovesInput = Schema.Struct({
+  moves: Schema.NonEmptyArray(PlanMove).pipe(Schema.check(Schema.isMaxLength(MAX_PLAN_MOVES))),
+});
+export type PreviewPlanMovesInput = typeof PreviewPlanMovesInput.Type;
+
+/** A step whose day a change to the plan would move, before anything is saved. */
+export class PlanShift extends Schema.Class<PlanShift>("PlanShift")({
+  operationId: RowId,
+  woNo: Schema.Int,
+  seq: Schema.Int,
+  /** The machine it would run on. */
+  machineCode: Schema.String,
+  /** The day it is on now; null when it has none. */
+  from: Schema.NullOr(IsoDate),
+  /** Its place in the run order of the day it is on now, 0 = first; null when it has none. */
+  fromPosition: Schema.NullOr(NonNegativeInt),
+  /** The day it would go to; null when it would come off the plan. */
+  to: Schema.NullOr(IsoDate),
+  jobDueOn: IsoDate,
+  /** One of the moves asked for; false for a step that only follows one of them. */
+  asked: Schema.Boolean,
+}) {}
 
 export const PlanArrearsInput = Schema.Struct({
   /** Operations still to do planned before this day (the plan date). */
@@ -2019,7 +2122,7 @@ export class ProductionRpcs extends RpcGroup.make(
   }),
   /**
    * Re-plans the job's dates from `startOn` (OrderlineBOX's planned-date change on the job
-   * screen): every in-house step still to do, in order. Locked dates stay and the steps after
+   * screen), or back from its due date without one: every in-house step still to do, in order. Locked dates stay and the steps after
    * them follow on; steps done outside keep their purchase order dates.
    */
   Rpc.make("replanWorksOrder", {
@@ -2058,6 +2161,21 @@ export class ProductionRpcs extends RpcGroup.make(
     payload: PlanWhatIfInput,
     success: PlanWhatIf,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * The steps whose day `moves` would change, those moved and the later steps that follow them,
+   * by job and step; nothing is saved. A step that keeps its day is left out.
+   */
+  Rpc.make("previewPlanMoves", {
+    payload: PreviewPlanMovesInput,
+    success: Schema.Array(PlanShift),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /** The steps whose day `replanWorksOrder` would change; nothing is saved. */
+  Rpc.make("previewReplan", {
+    payload: ReplanWorksOrderInput,
+    success: Schema.Array(PlanShift),
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   /** Save a what-if's moves, all or none. Returns how many were applied. */
   Rpc.make("applyPlanMoves", {

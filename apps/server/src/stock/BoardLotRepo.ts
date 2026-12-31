@@ -4,6 +4,7 @@ import {
   BoardTrace,
   BoardTraceJob,
   type CurrentUser,
+  describePartNo,
   InsufficientStock,
   InvalidState,
   JobTrim,
@@ -155,6 +156,8 @@ export class BoardLotRepo extends Context.Service<
             ? [
                 sql`(pl.works_order_no IS NULL OR pl.works_order_no = ${input.woNo})`,
                 sql`NOT ${atCustomerLocation(sql, "pl")}`,
+                // Sheets that are not what was ordered are for no job until they are accepted.
+                sql`pl.not_as_ordered IS NULL`,
               ]
             : []),
         ];
@@ -597,7 +600,7 @@ export class BoardLotRepo extends Context.Service<
             return yield* new InvalidState({
               entity: "Part",
               key: String(partId),
-              message: `${part.partNo} is not trim`,
+              message: `${describePartNo(part.partNo)} is not trim`,
             });
           }
           const poRef = normalisePoRef(poRefText);

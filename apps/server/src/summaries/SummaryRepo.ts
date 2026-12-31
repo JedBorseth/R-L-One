@@ -31,7 +31,7 @@ import {
   StoredSummary,
 } from "../invoicing/InvoiceStore.ts";
 import { addDays, weekday } from "../production/Calendar.ts";
-import { hasSchedule, nextDueOn, outstandingDeliveries } from "../sales/deliveries.ts";
+import { JOB_NEEDED_BY, nextDueOn, outstandingDeliveries } from "../sales/deliveries.ts";
 import { OUTSTANDING_VALUE, VALUE_TO_SHIP } from "../shared/LineValue.ts";
 
 /**
@@ -158,11 +158,7 @@ export class SummaryRepo extends Context.Service<
           WITH outstanding_jobs AS (
             SELECT w.wo_no, w.status, w.part_id,
                    job_line_id(w.sales_order_line_id, w.split_from_wo_no) AS sales_order_line_id,
-                   -- A line called off in instalments needs its job by the next of them.
-                   coalesce((SELECT ${sql.literal(NEXT_DUE)} FROM sales_order_lines l
-                             WHERE l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
-                               AND l.status = 'open'
-                               AND ${sql.literal(hasSchedule("l"))}), w.due_on) AS due_on,
+                   ${sql.literal(JOB_NEEDED_BY)} AS due_on,
                    coalesce((SELECT min(o.planned_on) FROM job_operations o
                              WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL),
                             w.due_on) AS load_on

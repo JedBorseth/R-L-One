@@ -301,7 +301,7 @@ export const DeliveryCounts = {
 export const StopDelivery = Schema.Struct({
   tripNo: Schema.NullOr(Schema.Int),
   outcome: DeliveryOutcome,
-  /** Who signed for it; "" when not delivered. */
+  /** Who received it; "" when not delivered, and may be "" when refused (`receiverNeeded`). */
   receiverName: Schema.String,
   /** What was wrong, where it was left, or why it was not delivered. */
   note: Schema.String,
@@ -352,16 +352,17 @@ export const cameBack = (d: {
 
 /**
  * How a delivery problem was dealt with: goods came back (and were credited, or needed no credit),
- * a credit was raised, or neither.
+ * a credit was raised, its invoice was lowered to what arrived, or none of them.
  */
-export const ProblemHandled = Schema.Literals(["return", "credit", "no_action"]);
+export const ProblemHandled = Schema.Literals(["return", "credit", "invoice", "no_action"]);
 export type ProblemHandled = typeof ProblemHandled.Type;
 
 /**
  * A delivery that was short, damaged or refused, or a carrier or pickup load that was not
- * delivered (docs/transport.md, "Deliveries with a problem"). It stays open until a credit note, or
- * a customer return that is credited or needs no credit, deals with it, or someone says nothing
- * more is needed. A load that
+ * delivered (docs/transport.md, "Deliveries with a problem"). It stays open until a credit note, a
+ * lower quantity on its invoice, or a customer return that is credited or needs no credit, deals
+ * with it, or someone says nothing more is needed. A load nobody accepted stays open while its
+ * invoice still bills any of it (`stillBilled`). A load that
  * came back on our own truck is not one: it waits on the delivery board for another trip.
  */
 export const DeliveryProblem = Schema.Struct({
@@ -373,6 +374,11 @@ export const DeliveryProblem = Schema.Struct({
   handled: Schema.NullOr(ProblemHandled),
   /** The BOL's returns still to credit, which keep it open (`CustomerReturn.noCredit`). */
   returnsToCredit: Schema.Array(RowId),
+  /**
+   * The load was refused or never delivered, and something was credited for it, yet its invoice
+   * still bills part of it, such as its pallets. It stays open for the rest.
+   */
+  stillBilled: Schema.Boolean,
   /** With `no_action`: why nothing more is needed, who said so and when. */
   resolution: Schema.NullOr(
     Schema.Struct({
@@ -383,6 +389,10 @@ export const DeliveryProblem = Schema.Struct({
   ),
 });
 export type DeliveryProblem = typeof DeliveryProblem.Type;
+
+/** Whether a delivery must say who received it: a load that was refused was received by nobody. */
+export const receiverNeeded = (outcome: DeliveryOutcome): boolean =>
+  outcome !== "refused" && outcome !== "not_delivered";
 
 /** "Short", in the middle of a sentence. */
 const PROBLEM_WORDS: Record<DeliveryOutcome, string> = {

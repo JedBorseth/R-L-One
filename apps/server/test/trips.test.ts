@@ -245,6 +245,31 @@ layer(
       expect(stale._tag).toBe("InvalidState");
       expect((yield* rpc.getTrip({ tripNo: trip.tripNo })).stops).toHaveLength(2);
 
+      // Adding asks for no list: it goes after what is on the trip now, once.
+      const [three, four] = [yield* despatch(c, date), yield* despatch(c, date)];
+      const added = yield* Effect.all(
+        [three, four, three].map((no) =>
+          rpc.addTripStops({ tripNo: trip.tripNo, despatchNos: [no] }),
+        ),
+        { concurrency: "unbounded" },
+      );
+      expect(added).toHaveLength(3);
+      const both = yield* rpc.getTrip({ tripNo: trip.tripNo });
+      expect(both.stops.map((s) => s.despatchNo).slice(0, 2)).toEqual([one, two]);
+      expect(new Set(both.stops.map((s) => s.despatchNo).slice(2))).toEqual(new Set([three, four]));
+      // Spots set by hand and the call-ahead tick stay.
+      expect(both.stops[0]).toMatchObject({ spots: 2, spotsSet: true });
+      expect(both.stops[1]!.calledAt).not.toBeNull();
+      yield* rpc.setTripStops({
+        tripNo: trip.tripNo,
+        stops: [{ despatchNo: one }, { despatchNo: two }],
+      });
+      // Shipped and off a trip, they would wait on every later day, the next tests' too.
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        UPDATE despatch_notes SET status = 'cancelled' WHERE despatch_no IN ${sql.in([three, four])}
+      `;
+
       // The shop floor sees where it goes by name only.
       const floor = yield* rpc.getTrip({ tripNo: trip.tripNo }).pipe(asRoles(["shopfloor"]));
       expect(floor.stops[0]!.deliverTo).toMatchObject({ lines: [], phone: "", city: "" });
@@ -264,6 +289,10 @@ layer(
         .setTripStops({ tripNo: trip.tripNo, stops: [{ despatchNo: one }] })
         .pipe(Effect.flip);
       expect(locked._tag).toBe("InvalidState");
+      const lateAdd = yield* rpc
+        .addTripStops({ tripNo: trip.tripNo, despatchNos: [three] })
+        .pipe(Effect.flip);
+      expect(lateAdd._tag).toBe("InvalidState");
       expect((yield* rpc.deleteTrip({ tripNo: trip.tripNo }).pipe(Effect.flip))._tag).toBe(
         "InvalidState",
       );

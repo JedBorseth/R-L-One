@@ -1,5 +1,12 @@
-import { businessDate, type CustomerCode, type IsoDate, RlOneRpcs } from "@rl-one/domain";
-import { defaultBoxesRates } from "@rl-one/domain/quoting";
+import {
+  businessDate,
+  type CustomerCode,
+  type IsoDate,
+  partitionEntryDesign,
+  partitionPiecesFor,
+  RlOneRpcs,
+} from "@rl-one/domain";
+import { defaultBoxesRates, partitionSetsOnSheet } from "@rl-one/domain/quoting";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
@@ -538,13 +545,58 @@ export const loadSeed = Effect.gen(function* () {
       const [blankLength, blankWidth] = slotted
         ? [slotted.blankLength, slotted.blankWidth]
         : style.blank(l, w, d);
+      // A partition is cut from sheets that each give whole partitions.
+      const pieces = product.cells ? partitionPiecesFor(...product.cells) : null;
+      const partitionsOn = (sheetWidth: number, sheetLength: number) =>
+        pieces === null
+          ? 0
+          : partitionSetsOnSheet(
+              {
+                h: d,
+                longL: l,
+                longN: pieces.long.perPartition,
+                shortL: w,
+                shortN: pieces.short.perPartition,
+              },
+              sheetWidth,
+              sheetLength,
+              0,
+            ).sets;
       const boardIndex = stockBoards.findIndex(
-        (b) => b.grade === material.grade && blankWidth <= b.deckle && blankLength <= b.chop,
+        (b) =>
+          b.grade === material.grade &&
+          (pieces
+            ? partitionsOn(b.deckle, b.chop) > 0
+            : blankWidth <= b.deckle && blankLength <= b.chop),
       );
       const useStock = boardIndex >= 0 && random.chance(0.7);
       const stock = useStock ? stockBoards[boardIndex]! : null;
-      const outDeckle = stock ? Math.floor(stock.deckle / blankWidth) : 1;
-      const outChop = stock ? Math.floor(stock.chop / blankLength) : 1;
+      // Ordered to size, one partition's pieces lie one above another on their sheet.
+      const partitionSheet = pieces
+        ? stock
+          ? { width: stock.deckle, length: stock.chop }
+          : { width: d * (pieces.long.perPartition + pieces.short.perPartition), length: l }
+        : null;
+      const partition =
+        pieces && partitionSheet
+          ? partitionEntryDesign({
+              cellsAlong: product.cells![0],
+              cellsAcross: product.cells![1],
+              length16ths: sixteenths(l),
+              width16ths: sixteenths(w),
+              height16ths: sixteenths(d),
+              ...pieces,
+              method: "slotted",
+              sheetWidth16ths: sixteenths(partitionSheet.width),
+              sheetLength16ths: sixteenths(partitionSheet.length),
+              partitionsPerSheet: partitionsOn(partitionSheet.width, partitionSheet.length),
+              stock: stock !== null,
+            })
+          : null;
+      const outDeckle =
+        partition?.numberOutDeckle ?? (stock ? Math.floor(stock.deckle / blankWidth) : 1);
+      const outChop =
+        partition?.numberOutChop ?? (stock ? Math.floor(stock.chop / blankLength) : 1);
       const blankArea = (blankLength * blankWidth) / 144;
       const boardEach = stock
         ? (((stock.deckle * stock.chop) / 144) * material.pricePerMsf) /
@@ -592,6 +644,7 @@ export const loadSeed = Effect.gen(function* () {
         ...(slotted
           ? { millScores16ths: slotted.millScores16ths, crossScores16ths: slotted.crossScores16ths }
           : {}),
+        ...(partition ?? {}),
         printed,
         ...(printed
           ? {
@@ -634,8 +687,8 @@ export const loadSeed = Effect.gen(function* () {
           grade: material.grade,
           supplierCode,
           pricePerMsf: supplierMaterial.price,
-          width16ths: sixteenths(blankWidth),
-          length16ths: sixteenths(blankLength),
+          width16ths: sixteenths(partitionSheet?.width ?? blankWidth),
+          length16ths: sixteenths(partitionSheet?.length ?? blankLength),
         },
         dieCut: style.dieCut,
         dieRef,

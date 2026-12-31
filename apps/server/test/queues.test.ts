@@ -245,12 +245,22 @@ layer(TestLive)("queues", (it) => {
         INSERT INTO supplier_part_prices (supplier_code, part_id, price, unit_code, supplier_ref)
         VALUES (${dear}, ${partId}, 1.25, 'EAC', 'D-1'), (${cheap}, ${partId}, 0.9, 'EAC', 'C-1')
       `.pipe(Effect.orDie);
+      // What its quote counted on it costing, at 250 and at 1,000 each.
+      yield* sql`DELETE FROM spec_qty_breaks WHERE spec_version_id = ${specVersionId}`.pipe(
+        Effect.orDie,
+      );
+      yield* sql`
+        INSERT INTO spec_qty_breaks (spec_version_id, seq, quantity, total_cost_per_1000, price_each)
+        VALUES (${specVersionId}, 1, 250, 820, 1.4), (${specVersionId}, 2, 1000, 760, 1.2)
+      `.pipe(Effect.orDie);
       const { orderNo, lineId } = yield* order(customerCode, partId, "bought_in");
 
       const listed = (yield* client.listBoughtInLinesToOrder({})).find(
         (l) => l.salesOrderLineId === lineId,
       );
       expect(listed).toMatchObject({ orderNo, toOrderQty: 500, orderedQty: 0 });
+      // 500 are ordered: the price of the break below.
+      expect(listed?.quotedCostEach).toBe(0.82);
       expect(listed?.suppliers.map((s) => [s.supplierCode, s.price])).toEqual([
         [cheap, 0.9],
         [dear, 1.25],
@@ -264,6 +274,7 @@ layer(TestLive)("queues", (it) => {
         (l) => l.salesOrderLineId === lineId,
       );
       expect(noCosts?.suppliers.every((s) => s.price === null)).toBe(true);
+      expect(noCosts?.quotedCostEach).toBeNull();
 
       const queued = (yield* client.workQueues({ asOf: today })).boughtInToOrder!;
       expect(queued).toBeGreaterThanOrEqual(1);
@@ -328,6 +339,9 @@ layer(TestLive)("queues", (it) => {
       const estimator = yield* client.workQueues({ asOf: today }).pipe(asRoles(["estimating"]));
       expect(estimator.quotesToApprove).not.toBeNull();
       expect(estimator.specsToApprove).not.toBeNull();
+      // Only for those who can approve: the order desk asks for it instead (`askStaff`).
+      const desk = yield* client.workQueues({ asOf: today }).pipe(asRoles(["orderdesk"]));
+      expect(desk.specsToApprove).toBeNull();
       expect(estimator.jobsToBookToStock).toBeNull();
       expect(estimator.floorProblemsOpen).toBeNull();
 

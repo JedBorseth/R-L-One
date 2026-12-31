@@ -10,6 +10,7 @@ import { HammerIcon, PrinterIcon, ReceiptTextIcon, Undo2Icon } from "lucide-reac
 import { useState } from "react";
 import { toast } from "sonner";
 import { RecordTabs } from "@/components/app/record-tabs";
+import { AskStaff } from "@/components/asks/ask-staff";
 import { ComplaintsSection, RaiseComplaintButton } from "@/components/complaints/complaints";
 import { type Column, DataTable } from "@/components/data-table";
 import {
@@ -62,7 +63,10 @@ const lineColumns = (costs: boolean): ReadonlyArray<Column<CustomerReturnLine>> 
     header: "Made again by",
     cell: (l) =>
       l.replacementWoNo !== null ? (
-        <JobLink woNo={l.replacementWoNo} />
+        <span className="whitespace-nowrap">
+          <JobLink woNo={l.replacementWoNo} />{" "}
+          <span className="text-muted-foreground">makes {qty(l.replacementQty)}</span>
+        </span>
       ) : l.toReplace > 0 ? (
         <span className="text-warning-ink">No job yet</span>
       ) : (
@@ -184,6 +188,13 @@ function CustomerReturnView({ returnNo }: { readonly returnNo: number }) {
                 {r.reopenLines &&
                   " They ship again on a new BOL, which bills them again: check that the customer is not billed twice."}
               </ReportWarning>
+            )}
+            {returnToCredit(r) && (
+              <AskStaff
+                kind="creditReturn"
+                recordKey={String(r.returnNo)}
+                says="Crediting a return"
+              />
             )}
             <RecordTabs
               kind="customerReturn"

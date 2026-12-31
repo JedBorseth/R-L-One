@@ -139,11 +139,12 @@ layer(testLayer(SalesOrderHandlers))("order line amendments and multi-line order
       });
       expect(set.amendments.map((a) => a.priceOption)).toEqual(["set", "keep", "reprice"]);
 
-      // Below the lowest break: the cost takes the smallest break, the price the customer's list.
+      // Below the lowest break, the smallest one gives both the cost and the price: what the
+      // first order paid for 1,000 is not the price of 300.
       const small = yield* client.previewOrderLineAmendment({ lineId: line.id, quantity: 300 });
       expect(small).toMatchObject({
-        repricedPrice: 1.5,
-        repriceSource: "customer_price",
+        repricedPrice: 2,
+        repriceSource: "spec_break",
         newCostPrice: 1.3,
       });
     }),
@@ -210,7 +211,6 @@ layer(testLayer(SalesOrderHandlers))("order line amendments and multi-line order
 
   it.effect("re-prices a line amended below the first break at the first break, and says so", () =>
     Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
       const client = yield* RpcTest.makeClient(SalesOrderRpcs);
       const { specNo } = yield* setup;
       const { line } = yield* client.createOrderFromSpec({
@@ -218,8 +218,6 @@ layer(testLayer(SalesOrderHandlers))("order line amendments and multi-line order
         quantity: 1000,
         dueOn: day("2033-06-01"),
       });
-      // Without the price list the first order started, only the quoted breaks price it.
-      yield* sql`UPDATE customer_prices SET live = false WHERE part_id = ${line.partId}`;
       const lineId = line.id;
       expect(yield* client.previewOrderLineAmendment({ lineId, quantity: 132 })).toMatchObject({
         repricedPrice: 2,
@@ -365,6 +363,57 @@ layer(testLayer(SalesOrderHandlers))("order line amendments and multi-line order
         newPrice: null,
         newCostPrice: null,
       });
+    }),
+  );
+
+  it.effect("refuses a save over what a colleague changed while the form was open", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const { specNo } = yield* setup;
+      const { order, line } = yield* client.createOrderFromSpec({
+        specNo,
+        quantity: 1000,
+        dueOn: day("2033-06-03"),
+      });
+      const { orderNo } = order;
+      // Two people opened the order with no PO on it; the first saves theirs.
+      yield* client.updateSalesOrder({
+        orderNo,
+        customerPo: "ZZ-FIRST",
+        opened: { customerPo: order.customerPo },
+      });
+      const refused = yield* client
+        .updateSalesOrder({
+          orderNo,
+          customerPo: "ZZ-SECOND",
+          opened: { customerPo: order.customerPo },
+        })
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({
+        _tag: "InvalidState",
+        message: expect.stringContaining("Someone else changed the customer PO"),
+      });
+      // A field nobody else touched goes in beside theirs.
+      const both = yield* client.updateSalesOrder({
+        orderNo,
+        specialInstructions: "ZZ ring first",
+        opened: { specialInstructions: order.specialInstructions },
+      });
+      expect(both).toMatchObject({ customerPo: "ZZ-FIRST", specialInstructions: "ZZ ring first" });
+
+      yield* client.updateOrderLine({
+        lineId: line.id,
+        deliveryRef: "ZZ-DOCK-1",
+        opened: { deliveryRef: line.deliveryRef },
+      });
+      const lineRefused = yield* client
+        .updateOrderLine({
+          lineId: line.id,
+          deliveryRef: "ZZ-DOCK-2",
+          opened: { deliveryRef: line.deliveryRef },
+        })
+        .pipe(Effect.flip);
+      expect(lineRefused._tag).toBe("InvalidState");
     }),
   );
 });

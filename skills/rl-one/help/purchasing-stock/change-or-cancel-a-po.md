@@ -13,10 +13,15 @@ The PO's page. Needs `purchasing.edit` (Order desk, Purchasing, Manager, Admin).
 
 ## Change the header
 
-Click **Edit** to change the **Order address**, **Deliver to** (Our works, or No address:
-arranged with the supplier), the exchange rate (foreign POs) and **Notes**.
+Click **Edit** to change the **Supplier**, the **Order address**, **Deliver to** (Our works, or No
+address: arranged with the supplier), the exchange rate (foreign POs) and **Notes** (they print on
+the supplier's copy).
 Click **Save**. On a US$ PO with no exchange rate, the Bank of Canada's latest rate is shown
 under the field: click **Use it** to fill it in.
+
+The **Supplier** can change until the PO is first sent. The lines keep their prices and part
+numbers, so check them. A PO with board lines, or priced in another currency than the new supplier's,
+must have its lines taken off first. Once sent, cancel the PO and raise a new one.
 
 **Add standard note** beside **Notes** adds a note kept on Setup →
 [Code tables](../general/code-tables.md) → Standard PO notes, after what is already there. The
@@ -78,6 +83,9 @@ The PO records who unlocked it and when.
 
 ## Good to know
 
+- If someone else changes the PO while you have its details, charges or a line open, nothing is
+  lost: their change comes into your form, and where you both changed the same thing you choose
+  **Keep what I typed** or **Use theirs**.
 - Changing a back-to-back sales line can change its PO line too, when you confirm it on the
   sales side; a PO line with goods received, or on a locked PO, is never changed from there.
 - To clear out many old board lines at once, use [Delete board orders](delete-board-orders.md).

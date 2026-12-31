@@ -24,7 +24,7 @@ and Read-only see the items only.
 2. Optionally set the **Tolerance**: how far off the length, the width and the depth may each be, in
    inches. Left blank it is 1, so 8 × 6 × 3 finds 8 × 6.75 × 3 but not 8 × 8 × 3. Type `0` for an
    exact match, or a bigger number to see more.
-3. Optionally type a **Customer code** to look at one customer, pick a **Style** to
+3. Optionally choose a **Customer** by name to look at one customer, pick a **Style** to
    see only items of that style, and tick **Include archived** to see archived items too.
 4. Two lists fill in as you type, each closest first: **Items**, then **Quotes not yet made into
    items**.
@@ -73,7 +73,7 @@ Created on items; Your ref, Description, Type and Quote date on quotes); the not
 
 - "Enter a length, width and depth to search" until all three are filled in.
 - "No items within the tolerance" or "No quotes within the tolerance": widen the tolerance or
-  drop the customer code.
+  drop the customer.
 - A quote with no size is never listed: a kitting quote, a laminated sheet, or a box quote with no
   length and width typed yet. A sheet quote is found by its sheet's length and width with depth 0.
 - A quote typed by its outside size is found by its inside size, the size its item will have.

@@ -115,11 +115,23 @@ export const round16 = (inches: number) => Math.round(inches * 16) / 16;
 export const ceilInt = (v: number) => Math.ceil(v - 1e-9);
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** "18 5/16", "18-5/16", "18.3125", "5/8" → inches; NaN when unreadable. */
+const VULGAR: Readonly<Record<string, string>> = {
+  "¼": "1/4",
+  "½": "1/2",
+  "¾": "3/4",
+  "⅛": "1/8",
+  "⅜": "3/8",
+  "⅝": "5/8",
+  "⅞": "7/8",
+};
+
+/** "18 5/16", "18-5/16", "18.3125", "5/8", `9.5"`, "9½ in" → inches; NaN when unreadable. */
 export const parseInches = (text: string): number => {
   const s = text
+    .replace(/[¼½¾⅛⅜⅝⅞]/g, (c) => ` ${VULGAR[c]}`)
     .trim()
-    .replace(/["”]/g, "")
+    // The unit only at the end: 9"5 is not 95.
+    .replace(/\s*(?:["”″]|''|in\.?|inch|inches)$/i, "")
     .replace(/\s*-\s*(?=\d+\/)/, " ");
   if (s === "") return NaN;
   // A space parts the whole inches from the fraction: "15/16" is not 1 and 5/16.
@@ -537,6 +549,10 @@ export interface PricedBreak {
 /** Override key for a column: its quantity. */
 export const overrideKey = (col: Pick<CalcColumn, "qty">) => String(round(col.qty, 2));
 
+/** The price a column works out at, as a break keeps it: 4 decimals when a minimum sets it. */
+export const calcUnitPriceOf = (col: Pick<CalcColumn, "pricePerPc" | "values">): number =>
+  col.values.minApplied === 1 ? r4(col.pricePerPc) : roundUnitPrice(col.pricePerPc);
+
 /** Beside a price carried over from a break sent at a minimum: that break's exact total. */
 const sentTotalKey = (key: string) => `total:${key}`;
 
@@ -585,7 +601,7 @@ export const priceBreaks = (
     // A typed $0 is never a price (the server refuses one): the calculated price stands.
     const hasOverride = o !== undefined && Number.isFinite(o) && o > 0;
     const minApplied = !hasOverride && col.values.minApplied === 1;
-    const calcUnitPrice = minApplied ? r4(col.pricePerPc) : roundUnitPrice(col.pricePerPc);
+    const calcUnitPrice = calcUnitPriceOf(col);
     // The sent total counts only while its price stands: a price typed since is a price like any.
     const sent = hasOverride ? overrides[sentTotalKey(key)] : undefined;
     // Either way round: a minimum's price comes from its total, and an old letter's total from its
@@ -617,6 +633,20 @@ export const priceBreaks = (
     };
   });
 
+/** The result's columns whose board has no price, and why. Reads stored results tolerantly. */
+export const unpricedColumns = (
+  result: unknown,
+): ReadonlyArray<{ readonly qty: number; readonly why: string }> => {
+  if (typeof result !== "object" || result === null) return [];
+  const columns = (result as { readonly columns?: unknown }).columns;
+  if (!Array.isArray(columns)) return [];
+  return (columns as ReadonlyArray<unknown>).flatMap((c) => {
+    if (typeof c !== "object" || c === null) return [];
+    const { qty, unpriced } = c as { readonly qty?: unknown; readonly unpriced?: unknown };
+    return typeof unpriced === "string" && typeof qty === "number" ? [{ qty, why: unpriced }] : [];
+  });
+};
+
 /**
  * Why some of the result's breaks cannot be quoted: their board has no price, so their cost
  * leaves the board out (`CalcColumn.unpriced`). Null when every break is priced. `quantities`
@@ -626,18 +656,10 @@ export const unpricedBoardMessage = (
   result: unknown,
   quantities?: ReadonlyArray<number>,
 ): string | null => {
-  if (typeof result !== "object" || result === null) return null;
-  const columns = (result as { readonly columns?: unknown }).columns;
-  if (!Array.isArray(columns)) return null;
   const wanted = quantities?.map((q) => round(q, 2));
-  const hit: Array<{ qty: number; why: string }> = [];
-  for (const c of columns as ReadonlyArray<unknown>) {
-    if (typeof c !== "object" || c === null) continue;
-    const { qty, unpriced } = c as { readonly qty?: unknown; readonly unpriced?: unknown };
-    if (typeof unpriced !== "string" || typeof qty !== "number") continue;
-    if (wanted !== undefined && !wanted.includes(round(qty, 2))) continue;
-    hit.push({ qty, why: unpriced });
-  }
+  const hit = unpricedColumns(result).filter(
+    (c) => wanted === undefined || wanted.includes(round(c.qty, 2)),
+  );
   if (hit.length === 0) return null;
   const why = [...new Set(hit.map((h) => h.why))].join("; ");
   return `The material has no price at ${hit.map((h) => intText(h.qty)).join(", ")} (${why}): the cost leaves it out. Type its price, or pick a board a price book sells.`;
@@ -676,6 +698,30 @@ export const quotedPriceFor = <B extends { readonly quantity: number }>(
 };
 
 /**
+ * A break billed at `minimum` in place of its own total, with the price each, margin and $ an hour
+ * that comes to. Null when its total, at the rounded price each it is billed at, is as much already.
+ */
+export const atMinimum = (col: CalcColumn, minimum: number): CalcColumn | null => {
+  const billed =
+    col.values.minApplied === 1 ? col.total : r2(roundUnitPrice(col.pricePerPc) * col.qty);
+  if (!(col.qty > 0) || billed >= minimum) return null;
+  const { perHour } = col.values;
+  return {
+    ...col,
+    pricePerPc: minimum / col.qty,
+    total: r2(minimum),
+    marginPct: r2(marginOf(minimum, col.costPerPc * col.qty)),
+    values: {
+      ...col.values,
+      minApplied: 1,
+      ...(typeof perHour === "number" && col.labourHrs > 0
+        ? { perHour: perHour + (minimum - billed) / col.labourHrs }
+        : {}),
+    },
+  };
+};
+
+/**
  * The company's minimum order value per quantity break (`settings.minBreakValue`, 0 = none;
  * owner decision, go-live questionnaire Q6). A break whose total, at the rounded unit price it
  * is billed at, comes to less is billed at the minimum: its unit price becomes minimum / quantity
@@ -686,18 +732,10 @@ export const applyMinimumPerBreak = (result: CalcResult, minimum: number): CalcR
   if (!(minimum > 0)) return result;
   const hit: Array<number> = [];
   const columns = result.columns.map((col) => {
-    const billed =
-      col.values.minApplied === 1 ? col.total : r2(roundUnitPrice(col.pricePerPc) * col.qty);
-    if (col.qty <= 0 || billed >= minimum) return col;
+    const raised = atMinimum(col, minimum);
+    if (raised === null) return col;
     hit.push(col.qty);
-    const cost = col.costPerPc * col.qty;
-    return {
-      ...col,
-      pricePerPc: minimum / col.qty,
-      total: r2(minimum),
-      marginPct: r2(marginOf(minimum, cost)),
-      values: { ...col.values, minApplied: 1, minBreakValue: r2(minimum) },
-    };
+    return { ...raised, values: { ...raised.values, minBreakValue: r2(minimum) } };
   });
   if (hit.length === 0) return result;
   const { otherPrice } = result;

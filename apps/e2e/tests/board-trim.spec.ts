@@ -72,7 +72,7 @@ test("issues board by PO, traces the PO to the job, and moves leftovers to trim 
   page,
   request,
 }) => {
-  const { part, poNo } = await boardOnTwoPos(request);
+  const { part, grade, poNo } = await boardOnTwoPos(request);
   // 1,000 boxes two up: 500 sheets.
   const { woNo, orderNo } = await newJob(request, {
     stockBoardPartId: part.id,
@@ -115,6 +115,10 @@ test("issues board by PO, traces the PO to the job, and moves leftovers to trim 
   // Move 60 leftover sheets to trim: the job keeps the board, the trim is $0.
   await panel.getByRole("button", { name: "Move leftovers to trim" }).click();
   const move = page.getByRole("dialog", { name: "Move to trim" });
+  // It starts from the sheet the job ran on.
+  await expect(move.getByRole("combobox", { name: "Grade" })).toContainText(grade.grade);
+  await expect(move.getByLabel("Width (in)")).toHaveValue("30");
+  await expect(move.getByLabel("Length (in)")).toHaveValue("60");
   await move.getByLabel("Width (in)").fill("20");
   await move.getByLabel("Length (in)").fill("30");
   await move.getByLabel("Trimmed sheets").fill("60");

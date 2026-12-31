@@ -21,6 +21,7 @@ What you do depends on what is wrong and how far the invoice has got.
 | Credit owed on an invoice from the old system, or for goodwill | [Credit on account](credit-on-account.md) | `invoices.credit` |
 | Anything else wrong, invoice **Posted** | [Credit note](raise-a-credit-note.md), and a manual invoice if more is owed | `invoices.credit` |
 | The driver couldn't deliver and brought the load back, to go again | [Not delivered](not-delivered.md), then put the BOL on another trip | `despatch.edit` |
+| Fewer goods arrived than were billed, invoice **To issue** | [Edit](correct-a-pending-invoice.md#bill-only-what-arrived) the quantity billed, with why | `invoicing.edit` |
 | The load was short, damaged or refused | [Deal with the problem](deliveries-with-a-problem.md): a return, a credit note, or say why neither is needed | `despatch.edit`, `invoices.credit` |
 | Who received it, or how the delivery went, is recorded wrong | [Correct delivery record](change-a-delivery-record.md) on the BOL | `despatch.edit` |
 | The customer sent goods back | [Record a return](record-a-customer-return.md) on the BOL, then [credit it](credit-a-return.md) | `despatch.edit`, `invoices.credit` |
@@ -38,9 +39,9 @@ What you do depends on what is wrong and how far the invoice has got.
 ## Good to know
 
 - An issued shipment invoice means the BOL stands: it can't be cancelled.
-- Quantities on a shipment invoice come from the BOL. To change what shipped before issue,
-  cancel and ship again. After issue, amend the quantity billed (the BOL and stock don't
-  change) or, once posted, credit it.
+- Quantities on a shipment invoice come from the BOL. If the BOL is wrong, cancel and ship again
+  before issue. If the goods left but didn't all arrive, edit the quantity billed before issue or
+  amend it after (the BOL and stock don't change) or, once posted, credit it.
 - Every amendment is kept on the invoice with who, when and why.
 
 ## Related

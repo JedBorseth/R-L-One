@@ -35,6 +35,9 @@ Production → **Shop floor**. To open it you need `production.view`. To start t
    name**. Then every timer is yours, on any tablet.
 4. On a shared tablet, leave it unticked. Pick your name each shift.
 
+While a clock runs the name button is replaced by **Hand over**: see
+[Shift change](floor-pause-and-stop.md#shift-change-hand-over-the-clock).
+
 If your name is not there, ask the office to add you (Setup → Code tables → Operators).
 
 ## The top of the screen

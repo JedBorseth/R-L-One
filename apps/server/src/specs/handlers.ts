@@ -10,6 +10,7 @@ import {
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { StaffAskRepo } from "../asks/StaffAskRepo.ts";
 import { RouteOps } from "../estimating/RouteOps.ts";
 import { offsetPage, onRows } from "../shared/Paging.ts";
 import { CustomerPriceRepo } from "./CustomerPriceRepo.ts";
@@ -63,6 +64,7 @@ export const SpecHandlers = SpecRpcs.toLayer(
     const costing = yield* SpecCostingRepo;
     const documents = yield* SpecDocumentRepo;
     const samples = yield* SampleJobs;
+    const asks = yield* StaffAskRepo;
     /** Blanks the prices and costs the caller may not see. */
     const visible = <E, R>(spec: Effect.Effect<SpecDetail, E, R>) =>
       Effect.gen(function* () {
@@ -147,7 +149,8 @@ export const SpecHandlers = SpecRpcs.toLayer(
           if (input.status === "approved" && !user.can("quotes.approve")) {
             return yield* new Forbidden({ permission: "quotes.approve" });
           }
-          return yield* visible(specs.setStatus(input));
+          const set = visible(specs.setStatus(input));
+          return yield* input.status === "approved" ? asks.approving(input.specNo, set) : set;
         }),
       markSpecAiReviewed: ({ specNo }) => visible(specs.markAiReviewed(specNo)),
       setSpecPotentialValue: ({ specNo, potentialValue }) =>
@@ -194,4 +197,8 @@ export const SpecHandlers = SpecRpcs.toLayer(
         prices.approveDeliverTo(input).pipe(Effect.flatMap(blankPricingCosts)),
     };
   }),
-).pipe(Layer.provide(SampleJobs.layer), Layer.provide(SpecsLive));
+).pipe(
+  Layer.provide(SampleJobs.layer),
+  Layer.provide(SpecsLive),
+  Layer.provide(StaffAskRepo.layer),
+);
