@@ -1242,6 +1242,7 @@ const PLANNED_FROM: Record<NonNullable<JobBoardCosting["plannedFrom"]>, string> 
   register: "the sheet's register cost",
   issued: "the item's own board as issued",
   held: "the item's own board held for the job",
+  stock: "the stock sheets chosen for the job",
 };
 
 /**
