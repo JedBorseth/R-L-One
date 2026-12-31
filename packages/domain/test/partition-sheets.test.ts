@@ -3,6 +3,7 @@ import { boardUse } from "../src/BoardUse.ts";
 import type { SpecPartition } from "../src/PartitionPieces.ts";
 import {
   type PartitionItemSheet,
+  partitionDocket,
   partitionNumberOut,
   partitionsOnSheet,
   partitionWorking,
@@ -134,4 +135,42 @@ it("lays whole partitions, not one long piece, on another board a job is issued"
   };
   const use = boardUse(layout, 167, { width16ths: 48 * 16, length16ths: 105 * 16 }, false);
   expect(use).toMatchObject({ up: 18, needed: 56, problem: null });
+});
+
+describe("the sheets on a partition's docket", () => {
+  // `six` is 6 up on its own 24 x 70 sheet; the stock sheet chosen for the job gives 7.
+  const on = (up: number): SpecPartition => {
+    const own = outOf(six, sheet(24, 70)).partition;
+    return { ...own, sheets: own.sheets.map((s) => ({ ...s, up, stock: true })) };
+  };
+  const rest = { sheets: 50, sheetDeckle16ths: 24 * 16, sheetChop16ths: 70 * 16, numberUp: 6 };
+
+  it("counts the stock sheets chosen and its own board for the rest, as the Board box does", () => {
+    const docket = partitionDocket(on(7), 1000, { source: "stock", sheetsRequired: 100, rest });
+    expect(docket.sheets.map((s) => [s.label, s.up, s.sheets])).toEqual([
+      ["Whole partitions sheet", 7, 100],
+      ["Its own board", 6, 50],
+    ]);
+    expect(docket.working).toEqual([
+      "7 partitions a sheet. 100 sheets make 700 of 1,000. The other 300 ÷ 6 = 50 sheets of its own board",
+    ]);
+  });
+
+  it("counts the sheets chosen when they are more, or a few fewer, than the quantity takes", () => {
+    for (const sheetsRequired of [150, 140]) {
+      const docket = partitionDocket(on(7), 1000, { source: "stock", sheetsRequired });
+      expect(docket.sheets.map((s) => s.sheets)).toEqual([sheetsRequired]);
+      expect(docket.working[0]).toContain(`${sheetsRequired} sheets make`);
+    }
+  });
+
+  it("works the count out for board ordered for the job, and for exactly enough stock sheets", () => {
+    const own = outOf(six, sheet(24, 70)).partition;
+    expect(partitionDocket(own, 1000, { source: "mill", sheetsRequired: 167 })).toMatchObject({
+      sheets: [{ sheets: 167 }],
+      working: partitionWorking(own, 1000),
+    });
+    const enough = partitionDocket(on(7), 1000, { source: "stock", sheetsRequired: 143 });
+    expect(enough.working).toEqual(["7 partitions a sheet. 1,000 ÷ 7 = 143 sheets"]);
+  });
 });

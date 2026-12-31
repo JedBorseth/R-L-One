@@ -48,17 +48,16 @@ const sampleColumns: ReadonlyArray<Column<SpecSample>> = [
     numeric: true,
     sort: (s) => s.sampleNo,
   },
-  { ...customerColumn, priority: 1 },
+  customerColumn,
   sampleStatusColumn,
-  ...sampleMakingColumns(),
+  ...sampleMakingColumns(0),
   {
     header: "Qty",
-    priority: 1,
     cell: (s) => qty(s.quantity),
     numeric: true,
     sort: (s) => s.quantity,
   },
-  { header: "Due", priority: 1, cell: (s) => date(s.dueOn), sort: (s) => s.dueOn },
+  { header: "Due", cell: (s) => date(s.dueOn), sort: (s) => s.dueOn },
   ...sampleRequestedColumns(2),
   {
     header: "Ref",
@@ -80,7 +79,7 @@ const sampleColumns: ReadonlyArray<Column<SpecSample>> = [
     cell: (s) => <OneLine className="max-w-32">{s.grade}</OneLine>,
     sort: (s) => s.grade,
   },
-  { ...sampleNotesColumn, priority: 1 },
+  { ...sampleNotesColumn, priority: 0 },
 ];
 
 function SamplesPage() {

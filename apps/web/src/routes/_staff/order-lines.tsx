@@ -8,7 +8,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { JobLink, OrderRef, PartLink, SpecLink } from "@/components/links";
-import { fillColumn, OneLine } from "@/components/one-line";
+import { fillColumn, OneLine, wrapsWithin } from "@/components/one-line";
 import {
   isLateLine,
   OrderStatusBadge,
@@ -19,6 +19,7 @@ import { PagedView } from "@/components/paged-view";
 import { FollowFilterFields, followPayload } from "@/components/watching/follow-filters";
 import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
+import { cents } from "@/lib/csv";
 import { date, formatMoneyIn, qty } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
 import { boolean, followSearch, literal, searchParams, string } from "@/lib/search-params";
@@ -51,7 +52,7 @@ const columns: ReadonlyArray<Column<SalesOrderLine>> = [
   {
     header: "PO / order",
     cell: (l) => (
-      <span data-whole="">
+      <span className={wrapsWithin}>
         <OrderRef customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} link />
       </span>
     ),
@@ -117,7 +118,7 @@ const columns: ReadonlyArray<Column<SalesOrderLine>> = [
     // In Canadian dollars, so that US$ lines fall where they belong.
     sort: (l) => (l.lineValue === null ? null : l.lineValue * (l.exchangeRate ?? 1)),
     csv: [
-      { header: "Value", value: (l) => l.lineValue },
+      { header: "Value", value: (l) => cents(l.lineValue) },
       { header: "Currency", value: (l) => l.currencyCode },
     ],
   },

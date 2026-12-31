@@ -1,64 +1,65 @@
 import type { ComponentType, ReactNode } from "react";
 import { CustomerLink, SupplierLink } from "@/components/links";
-import { cutShort } from "@/components/one-line";
-import { cn } from "@/lib/utils";
 
 /**
- * A record's code with its name beside it as far as it fits, both in the one link. In a list too
- * wide for the screen the name is cut shorter still (`data-cut-name`, `data-table/fit.ts`).
+ * The room of a customer's or supplier's name in a list. One too long for a line goes onto more,
+ * three at most (the whole of it is in the tooltip, and on paper). In a list too wide for the
+ * screen it gives way last of the columns of text, and only as far as the table needs: put
+ * `data-name` on the same element (`data-table/fit.ts`).
  */
+const nameRoom =
+  "line-clamp-3 w-max max-w-60 whitespace-normal wrap-break-word min-[1800px]:max-w-80 print:line-clamp-none print:w-auto print:min-w-32 print:max-w-none";
+
+/** A name with its code after it, in a row that is itself the link. */
+export function NameAndCode({ name, code }: { readonly name: string; readonly code: string }) {
+  return (
+    <span data-name="" title={`${name} ${code}`} className={nameRoom}>
+      <span className="font-medium">{name}</span>{" "}
+      <span className="text-muted-foreground font-mono text-[11.5px] whitespace-nowrap">
+        {code}
+      </span>
+    </span>
+  );
+}
+
+/** A record's code with its name beside it, both in the one link. */
 function CodeAndName({
   link: RecordLink,
   code,
   name,
-  className,
 }: {
   readonly link: ComponentType<{ code: string; children?: ReactNode }>;
   readonly code: string;
   readonly name: string | null;
-  readonly className?: string | undefined;
 }) {
+  if (!name) {
+    return (
+      <span data-whole="">
+        <RecordLink code={code} />
+      </span>
+    );
+  }
   return (
     <RecordLink code={code}>
-      <span
-        data-whole=""
-        data-cut-name={name ? "" : undefined}
-        title={name ? `${code} ${name}` : code}
-        className={cn(
-          "flex max-w-36 items-baseline gap-1.5 min-[1400px]:max-w-44 min-[1800px]:max-w-64 print:max-w-none",
-          className,
-        )}
-      >
-        <span>{code}</span>{" "}
-        {name && (
-          <span className={cn("text-muted-foreground min-w-0 font-sans", cutShort)}>{name}</span>
-        )}
+      <span data-name="" title={`${code} ${name}`} className={nameRoom}>
+        <span className="whitespace-nowrap">{code}</span>{" "}
+        <span className="text-muted-foreground font-sans">{name}</span>
       </span>
     </RecordLink>
   );
 }
 
-export function SupplierCell({
-  code,
-  name,
-  className,
-}: {
-  readonly code: string;
-  readonly name: string;
-  readonly className?: string;
-}) {
-  return <CodeAndName link={SupplierLink} code={code} name={name} className={className} />;
+export function SupplierCell({ code, name }: { readonly code: string; readonly name: string }) {
+  return <CodeAndName link={SupplierLink} code={code} name={name} />;
 }
 
 export function CustomerCell({
   code,
   name,
-  className,
 }: {
   readonly code: string | null;
   readonly name: string | null;
-  readonly className?: string;
 }) {
   if (code === null) return <span className="text-muted-foreground/60">—</span>;
-  return <CodeAndName link={CustomerLink} code={code} name={name} className={className} />;
+  return <CodeAndName link={CustomerLink} code={code} name={name} />;
 }

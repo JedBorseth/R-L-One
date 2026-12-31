@@ -3,7 +3,7 @@
  * exports use too, so every file opens the same way in Excel.
  */
 
-export { type CsvColumn, type CsvValue, csvOf, toCsv, yesNo } from "@rl-one/domain";
+export { type CsvColumn, type CsvValue, cents, csvOf, toCsv, yesNo } from "@rl-one/domain";
 
 /** Saves `csv` as a file named `filename` (a byte-order mark first, for Excel). */
 export const downloadCsv = (filename: string, csv: string) => {

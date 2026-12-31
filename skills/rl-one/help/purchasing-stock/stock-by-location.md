@@ -46,7 +46,8 @@ The line over the table says which view and filters the list is for, and how man
   row. The warehouse bin file has an **At customer** column with the customer whose site the
   location is. The file is named for the view and today's date.
 - **Print** opens the table as a landscape PDF, with that line and the date above it, to
-  **Print** or **Download PDF**. It has the CSV's columns, so a column the screen left out to
+  **Print** or **Download PDF**. Board is named by its grade and size in inches, where the file
+  has its part number. It has the CSV's columns, so a column the screen left out to
   fit is still printed.
 
 Both wait until the whole list has loaded.

@@ -430,7 +430,7 @@ const readyColumns = readyHelper.columns([
         <span className="font-medium">{formatMoneyIn(v, info.row.original)}</span>
       );
     },
-    meta: { label: "Value ready", align: "right" },
+    meta: { label: "Value ready", align: "right", priority: 0 },
   }),
 ]);
 

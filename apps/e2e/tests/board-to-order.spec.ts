@@ -177,8 +177,11 @@ test("starts with the grade's preferred supplier instead of the item's own", asy
   });
   await page.goto("/board-to-order");
   const supplier = proposal(page, woNo).getByRole("combobox", { name: `Supplier for job ${woNo}` });
-  await expect(supplier).toContainText(`${millB.name} (preferred supplier)`, { timeout: 30_000 });
+  await expect(supplier).toHaveText(millB.name, { timeout: 30_000 });
   await supplier.click();
+  await expect(
+    page.getByRole("option", { name: `${millB.name} (preferred supplier)` }),
+  ).toBeVisible();
   await expect(page.getByRole("option", { name: `${millA.name} (item's supplier)` })).toBeVisible();
 });
 

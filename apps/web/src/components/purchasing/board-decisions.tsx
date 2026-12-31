@@ -770,7 +770,7 @@ export function BoardDecisionTable({
       header: "Sent",
       priority: 2,
       cell: (d) => byAt(d.sentByName, d.sentAt),
-      sort: (d) => d.sentAt.getTime(),
+      sort: (d) => d.sentAt,
     },
     ...(some((d) => d.choice !== null)
       ? [

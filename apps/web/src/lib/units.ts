@@ -139,6 +139,16 @@ export const purchaseUnit = (line: {
 }) =>
   line.priceBasis === "per_msf" || line.inSheets === true ? "sheets" : countWord(line.unitCode);
 
+/** What goods sent back to a supplier are counted in: board, known by its part number, in sheets. */
+export const returnUnit = (ret: { readonly unitCode: string; readonly partNo: string | null }) =>
+  parseBoardPartNo(ret.partNo) === null ? countWord(ret.unitCode) : "sheets";
+
+/** What a delivery is counted in: sheets of board whatever their unit code, else "pcs". */
+export const deliveryUnit = (
+  line: { readonly unitCode: string; readonly kind: string },
+  n?: number,
+) => (line.kind === "sheets" ? "sheets" : countWord(line.unitCode, n));
+
 const pricedPer: Partial<Record<string, string>> = { EAC: "each", THO: "per thousand" };
 
 /** What a price is for, in words, for the units common enough to have them: "each", else "BDL". */

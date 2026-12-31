@@ -33,7 +33,7 @@ import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { date, formatNumber, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
-import { countWord, describePartNo } from "@/lib/units";
+import { describePartNo, purchaseUnit } from "@/lib/units";
 import { outworkKeys } from "@/rpc/outwork";
 import { purchasingKey } from "@/rpc/purchasing";
 import { RlOneClient } from "@/rpc-client";
@@ -233,7 +233,7 @@ function DeliveryForm({
       const isOver = isOverReceived(row.quantity, total);
       if (isOver) {
         over.push(
-          `PO ${row.poNo}/${row.lineNo}: ${formatNumber(total - row.quantity)} ${countWord(row.unitCode)} over the order` +
+          `PO ${row.poNo}/${row.lineNo}: ${formatNumber(total - row.quantity)} ${purchaseUnit(row)} over the order` +
             (isBeyondOverReceiptTolerance(row.quantity, total) ? ", beyond the usual 10%" : ""),
         );
       }
@@ -383,7 +383,7 @@ function DeliveryForm({
       header: "Ordered",
       cell: (row) => (
         <>
-          {formatNumber(row.quantity)} <span className="text-xs">{countWord(row.unitCode)}</span>
+          {formatNumber(row.quantity)} <span className="text-xs">{purchaseUnit(row)}</span>
         </>
       ),
       numeric: true,

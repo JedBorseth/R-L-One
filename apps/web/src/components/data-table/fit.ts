@@ -6,7 +6,9 @@ import { useIsMobile } from "@/hooks/use-mobile";
  * A list that is too wide for the screen drops its least needed columns instead of scrolling
  * sideways. A row stays on one line while it can: the headings wrap onto two lines and the
  * reference columns (`meta.priority` 3) are left out first. Then columns of long text (names,
- * descriptions) wrap onto more lines (never a date or a size), and then more columns are left out, 2 before 1 before 0. An amount
+ * descriptions) wrap onto more lines (never a date or a size), a customer's or supplier's name
+ * beside its code (`purchasing/cells.tsx`) is narrowed as far as the table needs, onto more lines, and then
+ * more columns are left out, 2 before 1 before 0. An amount
  * with its Canadian figure beside it puts that underneath. A word is
  * split only when all that is not enough. A column without a priority always stays, and so does one holding a
  * control (a button, a tick box, a field, a menu). A table that sets no priorities leaves out
@@ -22,6 +24,8 @@ interface FitState {
   hidden: ReadonlySet<string>;
   /** Columns of long text that wrap to fit: kept while the table is on screen. */
   readonly wrapped: Set<string>;
+  /** Columns of names beside their codes, narrowed to fit. */
+  readonly names: Set<string>;
   /** Columns of amounts with their Canadian figure underneath, and how wide each must stay. */
   readonly stacked: Map<string, number>;
   /** Nothing else fitted the table: wrapped text may break inside a word. */
@@ -53,6 +57,7 @@ const stateOf = (given: object): FitState => {
     state = {
       hidden: NONE,
       wrapped: new Set(),
+      names: new Set(),
       stacked: new Map(),
       splitWords: false,
       kept: new Set(),
@@ -162,6 +167,10 @@ const holdsControl = (box: HTMLElement, id: string) =>
   box.querySelector(`th[data-col="${CSS.escape(id)}"] :is(input, [role=checkbox])`) !== null ||
   cellsOf(box, id).some((cell) => cell.querySelector(CONTROL) !== null);
 
+/** Whether a column holds names beside their codes. */
+const holdsNames = (box: HTMLElement, id: string) =>
+  cellsOf(box, id).some((cell) => cell.querySelector(NAME) !== null);
+
 /** Fewer letters than this, and what is spaced out is a date, a time, a size or a grade. */
 const WORDS = 8;
 
@@ -190,10 +199,22 @@ const WHOLE = "button,[data-slot=badge],[data-whole]";
  * CSS that wraps the cells `cell` selects, and the text in them that is kept on one line, but
  * nothing in `WHOLE`. With `splitWords` false a word longer than the column widens it instead of
  * breaking (`break-word` counts whole words in the column's least width, `anywhere` does not).
- * A name beside its code (`CodeAndName`) stays on the line: it takes what room is left of 6rem.
  */
 export const wrapRule = (cell: string, splitWords = true) =>
-  `${cell}{white-space:normal;overflow-wrap:${splitWords ? "anywhere" : "break-word"};min-width:6rem}${cell} :is(.truncate,.whitespace-nowrap):not(:is(${WHOLE}),:is(${WHOLE}) *){white-space:normal}${cell} :is(${WHOLE}){white-space:nowrap;overflow-wrap:normal}@media screen{${cell} [data-cut-name]{min-width:6rem}${cell} [data-cut-name]>:nth-child(2){flex:1;width:0}}`;
+  `${cell}{white-space:normal;overflow-wrap:${splitWords ? "anywhere" : "break-word"};min-width:6rem}${cell} :is(.truncate,.whitespace-nowrap):not(:is(${WHOLE}),:is(${WHOLE}) *){white-space:normal}${cell} :is(${WHOLE}){white-space:nowrap;overflow-wrap:normal}`;
+
+/** A code with its name (`nameRoom` in `purchasing/cells.tsx`), which wraps within its own width (`nameRule`). */
+const NAME = "[data-name]";
+/**
+ * How narrow a name goes: about seventeen letters a line, fifty in its three. Narrower only in a table that nothing else
+ * fits (`splitWords`).
+ */
+const NAME_FLOOR = 120;
+const NAME_LEAST = 96;
+
+/** CSS that keeps the names in the cells `cell` selects to `width`, on screen: paper has its own. */
+export const nameRule = (cell: string, width: number) =>
+  `@media screen{${cell} ${NAME}{max-width:${width}px}}`;
 
 /** "$1,234.50 USD ($1,703.61 CAD)": an amount, and what it is in the other currency. */
 const TWO_AMOUNTS = /^(.*\S)\s+(\(.*)$/;
@@ -257,10 +278,15 @@ export function useFitToWidth(
     const name = `t${++tables}`;
     box.setAttribute("data-fit", name);
     const sheet = ownSheet();
+    /** How wide the names may be, once the table is too wide for them; null while they needn't care. */
+    let nameWidth: number | null = null;
     const drawWrapped = () => {
       const cellOf = (id: string) => `[data-fit="${name}"] td[data-col="${CSS.escape(id)}"]`;
       sheet.textContent = [
         ...[...state.wrapped].map((id) => wrapRule(cellOf(id), state.splitWords)),
+        ...(nameWidth === null
+          ? []
+          : [...state.names].map((id) => nameRule(cellOf(id), nameWidth ?? NAME_FLOOR))),
         ...[...state.stacked].map(
           ([id, width]) =>
             `${cellOf(id)},${cellOf(id)} .whitespace-nowrap{white-space:normal}${cellOf(id)}{min-width:${width}px}`,
@@ -268,6 +294,30 @@ export function useFitToWidth(
       ].join("\n");
     };
     drawWrapped();
+    const narrowNames = () => {
+      nameWidth = state.names.size === 0 ? null : state.splitWords ? NAME_LEAST : NAME_FLOOR;
+      drawWrapped();
+    };
+    /** Gives the names, narrowed as far as they go, back what room the table still has. */
+    const widenNames = (room: number) => {
+      if (nameWidth === null) return;
+      let fits = nameWidth;
+      nameWidth = null;
+      drawWrapped();
+      if (box.scrollWidth <= room + 1) return;
+      const names = [...state.names].flatMap((id) =>
+        cellsOf(box, id).flatMap((cell) => [...cell.querySelectorAll(NAME)]),
+      );
+      let over = Math.max(fits, ...names.map((el) => el.getBoundingClientRect().width));
+      while (over - fits > 4) {
+        nameWidth = Math.round((fits + over) / 2);
+        drawWrapped();
+        if (box.scrollWidth <= room + 1) fits = nameWidth;
+        else over = nameWidth;
+      }
+      nameWidth = fits;
+      drawWrapped();
+    };
     /** Columns that hold a control: never left out. Found while they are on screen. */
     const controls = new Set<string>();
     /** The columns to leave out, in order: priority 3 first, the rightmost first within one. */
@@ -298,6 +348,8 @@ export function useFitToWidth(
     const measure = () => {
       const room = box.clientWidth;
       if (room === 0) return;
+      // How wide the table must be: its names as narrow as they go, widened again below.
+      if (state.names.size > 0) narrowNames();
       let wide = box.scrollWidth;
       if (wide > room + 1 && !box.hasAttribute("data-fit-tight")) {
         // `styles.css`, "Tables that fit".
@@ -315,14 +367,19 @@ export function useFitToWidth(
       const reference = columns.filter((c) => c.priority === 3 && ids.includes(c.id)).length;
       if (wide > room + 1 && level >= reference) {
         const last = level >= ids.length;
+        const names: Array<string> = [];
         for (const c of columns) {
-          if (state.hidden.has(c.id) || state.wrapped.has(c.id)) continue;
+          if (state.hidden.has(c.id) || state.wrapped.has(c.id) || state.names.has(c.id)) continue;
           if (c.numeric) {
             const width = state.stacked.has(c.id) ? null : stackedWidth(box, c.id);
             if (width !== null) {
               state.stacked.set(c.id, width);
               drawWrapped();
             }
+            continue;
+          }
+          if (holdsNames(box, c.id)) {
+            names.push(c.id);
             continue;
           }
           // A wrapped column stays wrapped: with room to spare it is as wide as its text anyway.
@@ -332,9 +389,14 @@ export function useFitToWidth(
           }
         }
         wide = box.scrollWidth;
+        if (wide > room + 1 && names.length > 0) {
+          for (const id of names) state.names.add(id);
+          narrowNames();
+          wide = box.scrollWidth;
+        }
         if (wide > room + 1 && last && !state.splitWords) {
           state.splitWords = true;
-          drawWrapped();
+          narrowNames();
           return;
         }
       }
@@ -353,6 +415,7 @@ export function useFitToWidth(
         if (next !== level) apply(next);
         return;
       }
+      widenNames(room);
       // With room to spare: a column coming back can make the page tall enough to need a
       // scroll bar, which takes the room away again.
       let next = level;
@@ -455,7 +518,8 @@ export function useFitText(scroller: RefObject<HTMLElement | null>, enabled = tr
       }
       if (added) {
         sheet.textContent = [...wrapped]
-          .map((n) => wrapRule(`[data-fit="${name}"] tbody > tr > td:nth-child(${n})`))
+          .map((n) => `[data-fit="${name}"] tbody > tr > td:nth-child(${n})`)
+          .map((cell) => `${wrapRule(cell)}${nameRule(cell, NAME_FLOOR)}`)
           .join("\n");
       }
       if (box.scrollWidth > box.clientWidth + 1) box.setAttribute("data-fit-tight", "");

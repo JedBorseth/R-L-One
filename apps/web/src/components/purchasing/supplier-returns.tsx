@@ -28,7 +28,7 @@ import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime, formatMoneyIn, money, qty, todayIso } from "@/lib/format";
-import { countWord } from "@/lib/units";
+import { returnUnit } from "@/lib/units";
 import { purchasingKey } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
 import { cancelSupplierReturnAtom, returnToSupplierAtom } from "@/rpc/supplier-invoices";
@@ -445,7 +445,7 @@ export function SupplierReturnList({
     },
     {
       header: "Quantity",
-      cell: (r) => `${qty(r.quantity)} ${countWord(r.unitCode)}`,
+      cell: (r) => `${qty(r.quantity)} ${returnUnit(r)}`,
       numeric: true,
       sort: (r) => r.quantity,
     },

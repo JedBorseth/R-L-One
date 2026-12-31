@@ -22,7 +22,7 @@ import { type ReportColumn, ReportTable } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { type CsvColumn, csvOf, downloadCsv } from "@/lib/csv";
+import { type CsvColumn, cents, csvOf, downloadCsv } from "@/lib/csv";
 import {
   date,
   formatDate,
@@ -169,7 +169,9 @@ const csvColumns = (prices: boolean): ReadonlyArray<CsvColumn<DespatchHistoryLin
   { header: "Description", value: (l) => l.description },
   { header: "Style", value: (l) => l.styleNo },
   { header: "Quantity", value: (l) => l.quantity },
-  ...(prices ? [{ header: "Value", value: (l: DespatchHistoryLine) => l.value } as const] : []),
+  ...(prices
+    ? [{ header: "Value", value: (l: DespatchHistoryLine) => cents(l.value) } as const]
+    : []),
   { header: "Weight (lb)", value: (l) => l.weight },
   { header: "On time", value: (l) => timingMeta[l.timing].label },
   { header: "Days late", value: (l) => l.daysLate },
