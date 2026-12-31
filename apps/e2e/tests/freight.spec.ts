@@ -119,6 +119,8 @@ test("proposes freight from the delivery code, and the shipper changes or remove
  * account in no zone takes its post code's zone.
  */
 test("highlights a post code's rows on the delivery schedules", async ({ page }) => {
+  // Wide enough for the Zone column.
+  await page.setViewportSize({ width: 1920, height: 1080 });
   const zone = testCode("Z", 8);
   const postcode = testCode("", 6);
   await rpc(page.request, "upsertReferenceCode", { kind: "zone", code: zone, description: "ZZ" });

@@ -111,6 +111,14 @@ export const formatHistoryValue = (field: string, value: unknown): string | null
     const items = value.map((v) => formatHistoryValue(field, v)).filter((v) => v !== null);
     return items.length === 0 ? null : items.join(", ");
   }
+  if (
+    field === "pallet_groups" &&
+    typeof value === "object" &&
+    "pallets" in value &&
+    "quantity" in value
+  ) {
+    return `${value.pallets} ${value.pallets === 1 ? "pallet" : "pallets"} of ${value.quantity}`;
+  }
   if (SETTINGS_FIELDS.has(field)) return settingsText(value) || null;
   return JSON.stringify(value);
 };
