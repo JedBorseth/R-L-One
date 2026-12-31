@@ -29,8 +29,10 @@ import {
   type PlanArrearsInput,
   type PlanMove,
   type PlanOperationInput,
+  PlanShift,
   PlanWhatIf,
   type PlanWhatIfInput,
+  type PreviewPlanMovesInput,
   ProductionBooking,
   type ReorderJobOperationsInput,
   type ReplanWorksOrderInput,
@@ -76,7 +78,14 @@ import { JobFactory } from "./JobFactory.ts";
 import { settleJobBoard } from "./jobBoard.ts";
 import { JOB_BOARD_COSTING_JSON } from "./jobBoardCosting.ts";
 import { JOB_BOARD_JSON, ROUTE_TEXT } from "./jobBoardSql.ts";
-import { dueMove, noteJobChange, quantityMove, REPRINT, voidSheetFor } from "./jobChanges.ts";
+import {
+  dueMove,
+  noteJobChange,
+  quantityMove,
+  REPRINT,
+  replanBy,
+  voidSheetFor,
+} from "./jobChanges.ts";
 import { completeJob, reopenJob } from "./jobCompletion.ts";
 import { JOB_MARGIN_JSON, LANDED_COST, MATERIAL_COST } from "./jobProfitSql.ts";
 import { liveSplits } from "./jobSplitSql.ts";
@@ -395,6 +404,7 @@ const PlanStepRow = Schema.Struct({
   sequenceOnDay: Schema.NullOr(Schema.Int),
   dateLocked: Schema.Boolean,
   complete: Schema.Boolean,
+  outside: Schema.Boolean,
 });
 const decodePlanSteps = Schema.decodeUnknownEffect(Schema.Array(PlanStepRow));
 const decodeArrearsSteps = Schema.decodeUnknownEffect(
@@ -406,7 +416,7 @@ const PLAN_STEP_COLUMNS = `
    WHERE m.code = o.machine_code) AS "resourceCode",
   o.operation_code AS "operationCode", o.planned_on::text AS "plannedOn",
   o.sequence_on_day AS "sequenceOnDay", o.date_locked AS "dateLocked",
-  o.completed_at IS NOT NULL AS complete`;
+  o.completed_at IS NOT NULL AS complete, o.outside_process_code IS NOT NULL AS outside`;
 
 /**
  * Locks steps `o`, read in id order, each after its job `j`, so two planners, or a planner and
@@ -489,6 +499,18 @@ const PlanRow = Schema.Struct({
   dateLocked: Schema.Boolean,
 });
 const decodePlanRows = Schema.decodeUnknownEffect(Schema.Array(PlanRow));
+const decodeReplanRows = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      ...PlanRow.fields,
+      seq: Schema.Int,
+      sequenceOnDay: Schema.NullOr(Schema.Int),
+    }),
+  ),
+);
+/** A step's place in its day's run order from 0, as moves give it; the plan counts from 1. */
+const placeOf = (step: { readonly sequenceOnDay: number | null }) =>
+  step.sequenceOnDay === null ? null : Math.max(0, step.sequenceOnDay - 1);
 
 const ScheduleOpRow = Schema.Struct({
   machineCode: Schema.String,
@@ -661,6 +683,14 @@ export class WorksOrderRepo extends Context.Service<
     readonly whatIf: (
       input: PlanWhatIfInput,
     ) => Effect.Effect<PlanWhatIf, NotFound | InvalidState | ValidationFailed>;
+    /** The steps whose day moves would change; none of them saved. */
+    readonly previewMoves: (
+      input: PreviewPlanMovesInput,
+    ) => Effect.Effect<ReadonlyArray<PlanShift>, NotFound | InvalidState | ValidationFailed>;
+    /** The steps whose day `replan` would change; nothing saved. */
+    readonly previewReplan: (
+      input: ReplanWorksOrderInput,
+    ) => Effect.Effect<ReadonlyArray<PlanShift>, NotFound | InvalidState>;
     /** Saves moves, all or none; how many. */
     readonly applyMoves: (
       input: ApplyPlanMovesInput,
@@ -670,7 +700,7 @@ export class WorksOrderRepo extends Context.Service<
     readonly rescheduleArrears: (
       input: RescheduleArrearsInput,
     ) => Effect.Effect<ReadonlyArray<ScheduledOperation>, ValidationFailed>;
-    /** Re-plans the job's dates from a start day (`replanWorksOrder`). */
+    /** Re-plans the job's dates (`replanWorksOrder`). */
     readonly replan: (
       input: ReplanWorksOrderInput,
     ) => Effect.Effect<ReadonlyArray<JobOperation>, NotFound | InvalidState>;
@@ -965,7 +995,12 @@ export class WorksOrderRepo extends Context.Service<
               ...(dueOn === job.dueOn ? [] : [dueMove(job.dueOn, dueOn)]),
             ];
             if (said.length > 0) {
-              yield* noteJobChange(sql, job.woNo, `${said.join(". ")}.${voided ? REPRINT : ""}`);
+              const replan = dueOn < job.dueOn ? yield* replanBy(sql, job.woNo, dueOn) : "";
+              yield* noteJobChange(
+                sql,
+                job.woNo,
+                `${said.join(". ")}.${replan}${voided ? REPRINT : ""}`,
+              );
             }
             yield* sql`UPDATE works_orders SET ${sql.update(patch)} WHERE wo_no = ${job.woNo}`;
           }
@@ -1438,47 +1473,65 @@ export class WorksOrderRepo extends Context.Service<
       });
 
       /**
-       * Re-plans the job's in-house steps still to do from `startOn`: the first on `startOn`
-       * (or its machine's next working day), each later one on its machine's next normal
-       * working day after the step before. A locked date stays and the next steps follow it.
+       * The days a re-plan puts the job's in-house steps still to do on, in order, with the day
+       * each is on now. From `startOn`: the first on it (or its machine's next working day), each
+       * later one on its machine's next normal working day after the step before. With no
+       * `startOn`: worked back from the due date, as a new job is planned. A locked date stays
+       * and the next steps follow it. Locks the job and its steps: joins the caller's transaction.
        */
-      const replan = Effect.fn("WorksOrderRepo.replan")(function* (input: ReplanWorksOrderInput) {
-        yield* Effect.gen(function* () {
-          const job = yield* lockJob(input.woNo);
-          yield* requireOpen(job);
-          const steps = yield* sql`
-            SELECT o.id, o.machine_code AS "machineCode", o.planned_on::text AS "plannedOn",
-                   o.date_locked AS "dateLocked"
-            FROM job_operations o
-            WHERE o.wo_no = ${job.woNo} AND o.completed_at IS NULL
-              AND o.outside_process_code IS NULL
-            ORDER BY o.seq
-            FOR UPDATE
-          `.pipe(Effect.flatMap(decodePlanRows));
-          if (steps.length === 0) {
-            return yield* new InvalidState({
-              entity: "WorksOrder",
-              key: String(job.woNo),
-              message: "the job has no steps left to plan",
-            });
-          }
-          let previous: IsoDate | null = null;
-          for (const step of steps) {
-            if (step.dateLocked && step.plannedOn !== null) {
-              previous = step.plannedOn as IsoDate;
-              continue;
-            }
-            const day: IsoDate =
-              previous === null
+      const replanDays = Effect.fn("WorksOrderRepo.replanDays")(function* (
+        input: ReplanWorksOrderInput,
+      ) {
+        const job = yield* lockJob(input.woNo);
+        yield* requireOpen(job);
+        const steps = yield* sql`
+          SELECT o.id, o.seq, o.machine_code AS "machineCode", o.planned_on::text AS "plannedOn",
+                 o.sequence_on_day AS "sequenceOnDay", o.date_locked AS "dateLocked"
+          FROM job_operations o
+          WHERE o.wo_no = ${job.woNo} AND o.completed_at IS NULL
+            AND o.outside_process_code IS NULL
+          ORDER BY o.seq
+          FOR UPDATE
+        `.pipe(Effect.flatMap(decodeReplanRows));
+        if (steps.length === 0) {
+          return yield* new InvalidState({
+            entity: "WorksOrder",
+            key: String(job.woNo),
+            message: "the job has no steps left to plan",
+          });
+        }
+        if (input.startOn === undefined) {
+          const days = new Map(
+            (yield* suggestions.afresh(job.woNo)).map((s) => [s.operationId, s.suggestedOn]),
+          );
+          return steps.map((step) => ({
+            step,
+            day: days.get(step.id) ?? (step.plannedOn as IsoDate | null),
+          }));
+        }
+        const planned: Array<{ step: (typeof steps)[number]; day: IsoDate | null }> = [];
+        let previous: IsoDate | null = null;
+        for (const step of steps) {
+          const day: IsoDate =
+            step.dateLocked && step.plannedOn !== null
+              ? (step.plannedOn as IsoDate)
+              : previous === null
                 ? yield* calendar.planDay(step.machineCode, input.startOn)
                 : yield* calendar.nextWorkingDay(step.machineCode, previous, { after: true });
-            if (day !== step.plannedOn) {
-              yield* sql`
-                UPDATE job_operations SET planned_on = ${day}, sequence_on_day = NULL
-                WHERE id = ${step.id}
-              `;
-            }
-            previous = day;
+          planned.push({ step, day });
+          previous = day;
+        }
+        return planned;
+      });
+
+      const replan = Effect.fn("WorksOrderRepo.replan")(function* (input: ReplanWorksOrderInput) {
+        yield* Effect.gen(function* () {
+          for (const { step, day } of yield* replanDays(input)) {
+            if (day === step.plannedOn) continue;
+            yield* sql`
+              UPDATE job_operations SET planned_on = ${day}, sequence_on_day = NULL
+              WHERE id = ${step.id}
+            `;
           }
         }).pipe(
           sql.withTransaction,
@@ -1486,6 +1539,43 @@ export class WorksOrderRepo extends Context.Service<
           Effect.catchTag("SchemaError", Effect.die),
         );
         return yield* operationsOf(input.woNo);
+      });
+
+      const dueOnOf = Effect.fnUntraced(function* (woNos: ReadonlyArray<number>) {
+        const rows = yield* sql<{ woNo: number; dueOn: IsoDate }>`
+          SELECT wo_no AS "woNo", due_on::text AS "dueOn" FROM works_orders
+          WHERE wo_no = ANY (${woNos}::int[])
+        `;
+        return new Map(rows.map((r) => [r.woNo, r.dueOn]));
+      });
+
+      const previewReplan = Effect.fn("WorksOrderRepo.previewReplan")(function* (
+        input: ReplanWorksOrderInput,
+      ) {
+        return yield* Effect.gen(function* () {
+          const planned = yield* replanDays(input);
+          const due = yield* dueOnOf([input.woNo]);
+          return planned
+            .filter(({ step, day }) => day !== step.plannedOn)
+            .map(
+              ({ step, day }) =>
+                new PlanShift({
+                  operationId: step.id,
+                  woNo: input.woNo,
+                  seq: step.seq,
+                  machineCode: step.machineCode,
+                  from: step.plannedOn as IsoDate | null,
+                  fromPosition: placeOf(step),
+                  to: day,
+                  jobDueOn: due.get(input.woNo)!,
+                  asked: true,
+                }),
+            );
+        }).pipe(
+          sql.withTransaction,
+          Effect.catchTag("SqlError", Effect.die),
+          Effect.catchTag("SchemaError", Effect.die),
+        );
       });
 
       /**
@@ -1685,6 +1775,7 @@ export class WorksOrderRepo extends Context.Service<
             day: plannableDay(view, machine?.machineCode ?? op.machineCode, m.plannedOn),
             ...(m.position !== undefined ? { position: m.position } : {}),
             ...(machine !== undefined ? { machine } : {}),
+            ...(m.bringLater ? { bringLater: true } : {}),
           });
         }
         return board;
@@ -1872,6 +1963,36 @@ export class WorksOrderRepo extends Context.Service<
           Effect.catchTag("SqlError", Effect.die),
           Effect.catchTag("SchemaError", Effect.die),
           Effect.catchTag("WhatIfDone", (done) => Effect.succeed(done.result)),
+        );
+      });
+
+      const previewMoves = Effect.fn("WorksOrderRepo.previewMoves")(function* (
+        input: PreviewPlanMovesInput,
+      ) {
+        return yield* Effect.gen(function* () {
+          const asked = new Set(input.moves.map((m) => m.operationId));
+          const shifted = (yield* makeMoves(input.moves)).shifted();
+          const due = yield* dueOnOf([...new Set(shifted.map(({ step }) => step.woNo))]);
+          return shifted
+            .map(
+              ({ step, was }) =>
+                new PlanShift({
+                  operationId: step.id,
+                  woNo: step.woNo,
+                  seq: step.seq,
+                  machineCode: step.machineCode,
+                  from: was.plannedOn as IsoDate | null,
+                  fromPosition: placeOf(was),
+                  to: step.plannedOn as IsoDate | null,
+                  jobDueOn: due.get(step.woNo)!,
+                  asked: asked.has(step.id),
+                }),
+            )
+            .sort((a, b) => a.woNo - b.woNo || a.seq - b.seq);
+        }).pipe(
+          sql.withTransaction,
+          Effect.catchTag("SqlError", Effect.die),
+          Effect.catchTag("SchemaError", Effect.die),
         );
       });
 
@@ -2328,6 +2449,8 @@ export class WorksOrderRepo extends Context.Service<
         cancel,
         replan,
         whatIf,
+        previewMoves,
+        previewReplan,
         applyMoves,
         arrears,
         rescheduleArrears,

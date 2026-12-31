@@ -7,6 +7,7 @@ import { CalendarDaysIcon, ExternalLinkIcon, LockIcon, TriangleAlertIcon } from 
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { mondayOf } from "@/components/planning/model";
+import { ShiftList, shiftsOf, usePlanSaved } from "@/components/planning/plan-shifts";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -20,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import {
   machineDaysQuery,
+  planMovesPreviewQuery,
   planOperationAtom,
   productionKey,
   unplanOperationAtom,
@@ -206,6 +208,7 @@ function PlanForm({
   const today = todayIso();
   const { canCall } = useAccess();
   const plan = useAtomSet(planOperationAtom, { mode: "promiseExit" });
+  const saved = usePlanSaved();
   const unplan = useAtomSet(unplanOperationAtom, { mode: "promiseExit" });
   const [day, setDay] = useState<string | null>(op.plannedOn);
   const [typed, setTyped] = useState(op.plannedOn ? formatDate(op.plannedOn) : "");
@@ -256,6 +259,16 @@ function PlanForm({
   const warnings =
     day === null ? [] : dayWarnings({ job, op, day, today, load: loadOf.get(day), board });
 
+  // Where they would go, said before anything is saved.
+  const preview = useAtomValue(
+    queryIf(asking && day !== null && canCall("previewPlanMoves"), () =>
+      planMovesPreviewQuery([{ operationId: op.id, plannedOn: day as IsoDate }]),
+    ),
+  );
+  const pushed = AsyncResult.isSuccess(preview)
+    ? (preview.value ?? []).filter((s) => !s.asked)
+    : [];
+
   const save = async (pushLater: boolean) => {
     if (day === null) return;
     setSaving(true);
@@ -265,21 +278,15 @@ function PlanForm({
     });
     setSaving(false);
     if (Exit.isSuccess(exit)) {
-      const saved = exit.value.find((o) => o.id === op.id)?.plannedOn ?? day;
-      const moved = exit.value.filter((o) => {
-        const before = ops.find((b) => b.id === o.id);
-        return o.id !== op.id && before !== undefined && before.plannedOn !== o.plannedOn;
-      }).length;
-      toast.success(`Step ${op.seq} planned on ${op.machineCode}, ${formatDate(saved)}`, {
-        description:
-          [
-            saved !== day
-              ? `${formatDate(day)} is closed, so it went on the next working day.`
-              : "",
-            moved > 0 ? `${moved} later step${moved === 1 ? "" : "s"} moved after it.` : "",
-          ]
-            .filter(Boolean)
-            .join(" ") || undefined,
+      const landed = exit.value.find((o) => o.id === op.id)?.plannedOn ?? day;
+      const moved = shiftsOf(ops, exit.value, job.dueOn);
+      saved(`Step ${op.seq} planned on ${op.machineCode}, ${formatDate(landed)}`, {
+        followed: moved.filter((s) => s.operationId !== op.id),
+        undo: moved,
+        note:
+          landed !== day
+            ? `${formatDate(day)} is closed, so it went on the next working day.`
+            : undefined,
       });
       onDone();
     } else {
@@ -392,6 +399,7 @@ function PlanForm({
               {stepList(later.toMove)} {later.toMove.length === 1 ? "is" : "are"} planned before{" "}
               {formatDate(day)}. Move {later.toMove.length === 1 ? "it" : "them"} to follow on?
             </p>
+            {pushed.length > 0 && <ShiftList shifts={pushed} />}
             <div className="flex flex-wrap gap-2">
               <Button size="sm" className="h-7" disabled={saving} onClick={() => void save(true)}>
                 Move later steps

@@ -23,7 +23,9 @@ an **open** line. Needs `orders.edit` (Sales / CSR, Order desk, Manager, Admin),
    other reason, on-time shipping still counts from the day first promised.
 3. **Job**: tick **Change the job quantity to …** and **Move the job's due date to …** for the
    job to follow. Leave unticked to change the line alone. If its job sheet is already printed, the
-   dialog says changing the job makes that copy void: reprint it.
+   dialog says changing the job makes that copy void: reprint it. The plan doesn't move with the
+   date: when the job's steps are planned past the new one the dialog says up to which day, and
+   production is told to re-plan it.
    - When the new quantity is exactly what has shipped, nothing is left to make, and **Close job …:
      everything ordered has shipped** is ticked instead. A job nothing was done on is cancelled; a
      started one is completed as it stands. If it made boxes that didn't ship, say where they go

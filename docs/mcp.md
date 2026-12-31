@@ -280,7 +280,7 @@ They need `rlone:write`.
 | `setCallOffs` | `orders.edit` | replaces a line's whole call-off schedule |
 | `addOrderNote` | `despatch.edit` | adds a staff note |
 | `planOperation` / `moveOperation` / `unplanOperation` | `production.edit` | puts a step on a day; moves it to a machine, day or place; takes it off the plan |
-| `replanWorksOrder`, `rescheduleArrears`, `acceptPlanSuggestions` | `production.edit` | re-plans a job from a day; moves late steps to one day; plans steps on their suggested days |
+| `replanWorksOrder`, `rescheduleArrears`, `acceptPlanSuggestions` | `production.edit` | re-plans a job back from its due date or from a day; moves late steps to one day; plans steps on their suggested days |
 | `updateWorksOrder` | `production.edit` | a job's quantity, due date and notes, and whether it is rush |
 | `holdWorksOrder` / `releaseWorksOrder` | `production.edit` | puts a job on hold with a reason; takes it off |
 | `flagToolingRepair` / `markToolingRepaired` | `tooling.edit` | marks a die or plate as needing repair; clears it |

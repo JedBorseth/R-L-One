@@ -545,6 +545,11 @@ export class OrderLineAmendmentPreview extends Schema.Class<OrderLineAmendmentPr
   jobQuantity: Schema.NullOr(Schema.Number),
   jobDueOn: Schema.NullOr(IsoDate),
   /**
+   * The last day any of the job's steps still to do is planned on; null when none is. A new due
+   * date leaves the plan where it is, so one before this day needs the job re-planned.
+   */
+  jobPlannedTo: Schema.optionalKey(Schema.NullOr(IsoDate)),
+  /**
    * The job's quantity can change: it is open with no bookings, receipts or material issued,
    * and for a kit, no started component job would make more than the kits need.
    */

@@ -1507,9 +1507,10 @@ export const ReplanWorksOrderInput = Schema.Struct({
   /**
    * The day the job's first step still to do starts: kept when its machine works then (a
    * catch-up day too), else its next normal working day. Each later step goes on its
-   * machine's next normal working day after the step before.
+   * machine's next normal working day after the step before. Left out, the steps are worked
+   * back from the job's due date, as a new job's are (`planSuggestions`): never before today.
    */
-  startOn: IsoDate,
+  startOn: Schema.optionalKey(IsoDate),
 });
 export type ReplanWorksOrderInput = typeof ReplanWorksOrderInput.Type;
 
@@ -1571,6 +1572,8 @@ export const MoveOperationInput = Schema.Struct({
    * last. The other operations of that resource and day are renumbered around it.
    */
   position: Schema.optionalKey(NonNegativeInt),
+  /** As `PlanMove.bringLater`. */
+  bringLater: Schema.optionalKey(Schema.Boolean),
 });
 export type MoveOperationInput = typeof MoveOperationInput.Type;
 
@@ -1739,6 +1742,12 @@ export const PlanMove = Schema.Struct({
   /** Place in the day's run order, 0 = first; omit for last. */
   position: Schema.optionalKey(NonNegativeInt),
   /**
+   * Bring the job's later steps forward to follow on: each goes to its machine's next working
+   * day after the step before it when that is sooner than now. A locked step stays, and nothing
+   * is brought past a step with no day or one a supplier does. Default false.
+   */
+  bringLater: Schema.optionalKey(Schema.Boolean),
+  /**
    * Where the saved plan had it when the move was tried: `applyPlanMoves` refuses if somebody
    * has moved it since. Without it the move is saved over whatever is planned.
    */
@@ -1764,6 +1773,29 @@ export const ApplyPlanMovesInput = Schema.Struct({
   moves: Schema.NonEmptyArray(PlanMove).pipe(Schema.check(Schema.isMaxLength(MAX_PLAN_MOVES))),
 });
 export type ApplyPlanMovesInput = typeof ApplyPlanMovesInput.Type;
+
+export const PreviewPlanMovesInput = Schema.Struct({
+  moves: Schema.NonEmptyArray(PlanMove).pipe(Schema.check(Schema.isMaxLength(MAX_PLAN_MOVES))),
+});
+export type PreviewPlanMovesInput = typeof PreviewPlanMovesInput.Type;
+
+/** A step whose day a change to the plan would move, before anything is saved. */
+export class PlanShift extends Schema.Class<PlanShift>("PlanShift")({
+  operationId: RowId,
+  woNo: Schema.Int,
+  seq: Schema.Int,
+  /** The machine it would run on. */
+  machineCode: Schema.String,
+  /** The day it is on now; null when it has none. */
+  from: Schema.NullOr(IsoDate),
+  /** Its place in the run order of the day it is on now, 0 = first; null when it has none. */
+  fromPosition: Schema.NullOr(NonNegativeInt),
+  /** The day it would go to; null when it would come off the plan. */
+  to: Schema.NullOr(IsoDate),
+  jobDueOn: IsoDate,
+  /** One of the moves asked for; false for a step that only follows one of them. */
+  asked: Schema.Boolean,
+}) {}
 
 export const PlanArrearsInput = Schema.Struct({
   /** Operations still to do planned before this day (the plan date). */
@@ -2019,7 +2051,7 @@ export class ProductionRpcs extends RpcGroup.make(
   }),
   /**
    * Re-plans the job's dates from `startOn` (OrderlineBOX's planned-date change on the job
-   * screen): every in-house step still to do, in order. Locked dates stay and the steps after
+   * screen), or back from its due date without one: every in-house step still to do, in order. Locked dates stay and the steps after
    * them follow on; steps done outside keep their purchase order dates.
    */
   Rpc.make("replanWorksOrder", {
@@ -2058,6 +2090,21 @@ export class ProductionRpcs extends RpcGroup.make(
     payload: PlanWhatIfInput,
     success: PlanWhatIf,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * The steps whose day `moves` would change, those moved and the later steps that follow them,
+   * by job and step; nothing is saved. A step that keeps its day is left out.
+   */
+  Rpc.make("previewPlanMoves", {
+    payload: PreviewPlanMovesInput,
+    success: Schema.Array(PlanShift),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /** The steps whose day `replanWorksOrder` would change; nothing is saved. */
+  Rpc.make("previewReplan", {
+    payload: ReplanWorksOrderInput,
+    success: Schema.Array(PlanShift),
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   /** Save a what-if's moves, all or none. Returns how many were applied. */
   Rpc.make("applyPlanMoves", {

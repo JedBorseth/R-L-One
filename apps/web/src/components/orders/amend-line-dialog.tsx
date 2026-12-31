@@ -13,7 +13,7 @@ import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { InfoIcon } from "lucide-react";
+import { InfoIcon, TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
@@ -314,6 +314,9 @@ function AmendForm({
           ? `${purchases.changes.length === 1 ? "A PO line was" : `${purchases.changes.length} PO lines were`} changed with it.`
           : null,
         closesJob ? `Job ${line.worksOrderNo} was closed with it.` : null,
+        !closesJob && plannedPast(current, dueChanged ? dueOn : null) && current?.jobPlannedTo
+          ? `Job ${line.worksOrderNo} is still planned up to ${formatDate(current.jobPlannedTo)}: production has been told to re-plan it.`
+          : null,
         cameOff && trip ? `It was taken off ${tripLabel(trip.tripNo)}.` : null,
         otherLines.length > 0 && repriceOthers ? repricedText(otherLines) : null,
       ].filter((text) => text !== null);
@@ -601,6 +604,13 @@ function TripOption({
   );
 }
 
+/** The job's steps are planned past the line's new due date, so it won't make it as planned. */
+const plannedPast = (preview: OrderLineAmendmentPreview | undefined, dueOn: string | null) =>
+  dueOn !== null &&
+  preview?.jobPlannedTo != null &&
+  preview.jobDueCanFollow &&
+  preview.jobPlannedTo > dueOn;
+
 function JobOptions({
   preview,
   loading,
@@ -684,6 +694,14 @@ function JobOptions({
             Move the job's due date to {formatDate(dueOn)}
           </Label>
         </div>
+      )}
+      {close !== true && plannedPast(preview, dueOn) && preview.jobPlannedTo && (
+        <p role="note" className="text-warning-ink flex gap-1.5 text-xs font-medium">
+          <TriangleAlertIcon className="mt-px size-3.5 shrink-0" />
+          Its steps are planned up to {formatDate(preview.jobPlannedTo)}, after this date. The plan
+          doesn't move by itself: production is told to re-plan it, so check with them before
+          promising the date.
+        </p>
       )}
       <KitChanges
         changes={preview.kitChanges}

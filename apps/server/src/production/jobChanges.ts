@@ -1,4 +1,4 @@
-import { businessDate, dateText } from "@rl-one/domain";
+import { businessDate, dateText, type IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 
@@ -66,6 +66,31 @@ export const noteJobChange = (sql: SqlClient.SqlClient, woNo: number, what: stri
 
 /** What staff do about a copy of the sheet a change voided, after what changed. */
 export const REPRINT = " Reprint its job sheet: the printed copy is out of date.";
+
+/** The last day any step of a job still to do is planned on; null when none is. */
+export const plannedTo = (sql: SqlClient.SqlClient, woNo: number) =>
+  sql<{ day: IsoDate | null }>`
+    SELECT max(planned_on)::text AS day FROM job_operations
+    WHERE wo_no = ${woNo} AND completed_at IS NULL
+  `.pipe(
+    Effect.map(([row]) => row?.day ?? null),
+    Effect.orDie,
+  );
+
+/**
+ * What to do about a job whose due date moved ahead of its plan, after what changed: the plan
+ * stays where the planner put it. Empty when the job is planned to finish by `dueOn`.
+ */
+export const replanBy = Effect.fnUntraced(function* (
+  sql: SqlClient.SqlClient,
+  woNo: number,
+  dueOn: string,
+) {
+  const last = yield* plannedTo(sql, woNo);
+  return last !== null && last > dueOn
+    ? ` It is planned up to ${dateText(last)}, after that: re-plan it.`
+    : "";
+});
 
 const count = (n: number) => n.toLocaleString("en-CA");
 export const quantityMove = (from: number, to: number) => `Quantity ${count(from)} → ${count(to)}`;

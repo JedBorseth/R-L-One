@@ -286,11 +286,12 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `addJobOperation`, `updateJobOperation`, `deleteJobOperation` | Edit a job's routing (operations with bookings cannot be deleted). |
 | `reorderJobOperations` | Put a job's steps in another order in one call; refused with `JobRouteChanged` when the steps are not the ones the caller saw. |
 | `planOperation` | Set an operation's planned date and run order; snaps to a working day and can push later operations. |
-| `replanWorksOrder` | Re-plan a job's steps still to do from a start day, each on its machine's next working day. |
+| `replanWorksOrder`, `previewReplan` | Re-plan a job's steps still to do: back from its due date as a new job is planned, or from a start day, each on its machine's next working day. The preview says which steps would change day and saves nothing. |
 | `machineSchedule` | Planned operations per machine and day with hours and capacity, each with its job's route, its step (current, in progress, later and what it waits for) and board (where it is, its stock and location, in stock or short) (works order plan, machine view, work-to list). |
 | `machineJobs` | One machine's outstanding operations planned on or before a day, arrears included, with its step, loaded quantity, bookable flag, customer PO and reference (Bookings By Machine / Jobs By Machine). |
 | `moveOperation` | The planning board's drag and drop: an operation to a machine of the same planning resource or operation (or one of its machine's kept alternates), a day and a place in that day's run order. |
 | `planWhatIf`, `applyPlanMoves` | What-if (`PCKt020`): the board as it would be after a list of moves, worked out and rolled back; then save the same moves in one go. |
+| `previewPlanMoves` | The steps whose day a list of moves would change, the job's later steps that follow included; saves nothing. Asked before a card is moved, so nobody pushes a step past its due date unseen. |
 | `planArrears`, `rescheduleArrears` | Arrears: operations still to do that were planned before a day; move them (all or some) to a working day, at the end of its run order. |
 | `unplanOperation`, `unplannedOperations` | Take an operation off the plan; list the operations nobody has planned (new jobs are planned on their suggested days instead). |
 | `weekCrew`, `setMachineCrew`, `copyWeekCrew` | Which operators run which machine in a week; copy a week's crew to another. |

@@ -223,6 +223,12 @@ export class PlanSuggestions extends Context.Service<
       woNo: number,
       operationIds?: ReadonlyArray<number>,
     ) => Effect.Effect<ReadonlyArray<PlanSuggestion>>;
+    /**
+     * The days a job's machine steps still to do would go on worked back from its due date
+     * afresh, whatever days they have now (`replanWorksOrder` with no start day). Only locked
+     * dates stay, and bound the steps around them. Saves nothing.
+     */
+    readonly afresh: (woNo: number) => Effect.Effect<ReadonlyArray<PlanSuggestion>>;
   }
 >()("rl-one/production/PlanSuggestions") {
   static readonly layer = Layer.effect(
@@ -232,17 +238,27 @@ export class PlanSuggestions extends Context.Service<
       const calendar = yield* ProductionCalendar;
 
       const compute = Effect.fn("PlanSuggestions.compute")(function* (
-        filter: { readonly woNo?: number; readonly operationIds?: ReadonlyArray<number> },
+        filter: {
+          readonly woNo?: number;
+          readonly operationIds?: ReadonlyArray<number>;
+          /** Every step not locked counts as unplanned. */
+          readonly afresh?: boolean;
+        },
         lock: boolean,
       ) {
+        const plannedOn = sql.literal(
+          filter.afresh ? "(CASE WHEN o.date_locked THEN o.planned_on END)" : "o.planned_on",
+        );
         const where = [
           sql`w.status IN ('open', 'in_progress')`,
           sql`o.completed_at IS NULL`,
-          sql`EXISTS (SELECT 1 FROM job_operations u
-                      WHERE u.wo_no = w.wo_no AND u.planned_on IS NULL AND u.completed_at IS NULL
-                        AND u.outside_process_code IS NULL)`,
           sql.literal(`${WHOLE_ITEM_PO} IS NULL`),
         ];
+        if (!filter.afresh) {
+          where.push(sql`EXISTS (SELECT 1 FROM job_operations u
+                      WHERE u.wo_no = w.wo_no AND u.planned_on IS NULL AND u.completed_at IS NULL
+                        AND u.outside_process_code IS NULL)`);
+        }
         if (filter.woNo !== undefined) where.push(sql`w.wo_no = ${filter.woNo}`);
         if (filter.operationIds !== undefined) {
           where.push(sql`w.wo_no IN (SELECT wo_no FROM job_operations
@@ -250,7 +266,7 @@ export class PlanSuggestions extends Context.Service<
         }
         const rows = yield* sql`
           SELECT w.wo_no AS "woNo", w.due_on::text AS "dueOn", o.id, o.seq,
-                 o.machine_code AS "machineCode", o.planned_on::text AS "plannedOn",
+                 o.machine_code AS "machineCode", ${plannedOn}::text AS "plannedOn",
                  ${sql.literal(MACHINE_HOURS)} AS "machineHours",
                  o.outside_process_code IS NOT NULL AS outside,
                  ${sql.literal(dueBack("o"))}::text AS "dueBackOn"
@@ -330,7 +346,11 @@ export class PlanSuggestions extends Context.Service<
         return applied;
       });
 
-      return PlanSuggestions.of({ suggest, accept, plan });
+      const afresh = Effect.fn("PlanSuggestions.afresh")(function* (woNo: number) {
+        return yield* compute({ woNo, afresh: true }, false);
+      });
+
+      return PlanSuggestions.of({ suggest, accept, plan, afresh });
     }),
   );
 }

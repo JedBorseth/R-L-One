@@ -30,7 +30,14 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { JobFactory, type JobProgress } from "../production/JobFactory.ts";
-import { dueMove, noteJobChange, quantityMove, REPRINT } from "../production/jobChanges.ts";
+import {
+  dueMove,
+  noteJobChange,
+  plannedTo,
+  quantityMove,
+  REPRINT,
+  replanBy,
+} from "../production/jobChanges.ts";
 import { type KitChangeRecord, KitJobs } from "../production/KitJobs.ts";
 import { MADE_STOCK_WHERE } from "../production/madeStock.ts";
 import { followSalesLineQuantity } from "../purchasing/backToBackQuantity.ts";
@@ -542,6 +549,7 @@ export class OrderLineAmendments extends Context.Service<
           newCostPrice: Option.getOrElse(cost, () => line.costPrice),
           worksOrderNo: job?.woNo ?? null,
           jobStatus: job?.status ?? null,
+          jobPlannedTo: job === undefined ? null : yield* plannedTo(sql, job.woNo),
           jobQuantity: job?.quantity ?? null,
           jobDueOn: job?.dueOn ?? null,
           jobQuantityCanFollow: (job?.quantityCanChange ?? false) && !kit?.blocked,
@@ -781,7 +789,13 @@ export class OrderLineAmendments extends Context.Service<
                 : null,
           ].filter((text) => text !== null);
           if (said.length > 0) {
-            yield* noteJobChange(sql, job.woNo, `${said.join(". ")}.${sheetVoided ? REPRINT : ""}`);
+            const replan =
+              dueChanged && dueOn < job.dueOn ? yield* replanBy(sql, job.woNo, dueOn) : "";
+            yield* noteJobChange(
+              sql,
+              job.woNo,
+              `${said.join(". ")}.${replan}${sheetVoided ? REPRINT : ""}`,
+            );
           }
         }
         // A line planned onto a trip keeps its place when its due date moves: the planned day

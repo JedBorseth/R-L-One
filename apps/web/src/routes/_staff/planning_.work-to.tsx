@@ -11,12 +11,15 @@ import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/pr
 import { Button } from "@/components/ui/button";
 import { date, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
-import { machineScheduleQuery, machinesAtom } from "@/rpc/production";
+import { queryIf } from "@/rpc/allowed";
+import { machineScheduleQuery, machinesAtom, planArrearsQuery } from "@/rpc/production";
 
 /**
  * The work-to list for one day (OrderlineBOX's `WorkTo` on the Works Order Plan): each
  * planning resource's operations that day in run order, one sheet each, with the job, the
  * customer's PO and reference, what is left to make, and the job's board and where it is.
+ * Steps planned before today and still to do come first, marked overdue: the paper is what the
+ * machine runs from, and a job left off it is a job nobody runs. A past day's list is as it was.
  */
 
 const workToSearch = searchParams({
@@ -62,7 +65,7 @@ function WorkToPage() {
   );
 }
 
-/** The day's operations by planning resource, in the board's run order. */
+/** The operations by planning resource: those from earlier days first, then in run order. */
 const byResource = (
   operations: ReadonlyArray<ScheduledOperation>,
   machines: ReadonlyArray<Machine>,
@@ -84,6 +87,7 @@ const byResource = (
       description: byCode.get(code)?.description ?? "",
       operations: ops.sort(
         (a, b) =>
+          a.plannedOn.localeCompare(b.plannedOn) ||
           (a.sequenceOnDay ?? Number.MAX_SAFE_INTEGER) -
             (b.sequenceOnDay ?? Number.MAX_SAFE_INTEGER) ||
           a.woNo - b.woNo ||
@@ -101,23 +105,37 @@ function WorkToLists({
   readonly machine: string | undefined;
   readonly title: string;
 }) {
+  const today = todayIso() as IsoDate;
   const schedule = useAtomValue(machineScheduleQuery(day, day));
+  const arrears = useAtomValue(queryIf(day >= today, () => planArrearsQuery(today)));
   const machines = useAtomValue(machinesAtom);
-  if (AsyncResult.isFailure(schedule) || AsyncResult.isFailure(machines)) {
+  const late = AsyncResult.isSuccess(arrears) ? arrears.value : null;
+  const planned = AsyncResult.isSuccess(schedule) ? schedule.value.operations : null;
+  // Made once for each plan: the PDF is made again only when they change.
+  const operations = useMemo(() => [...(late ?? []), ...(planned ?? [])], [late, planned]);
+  if (
+    AsyncResult.isFailure(schedule) ||
+    AsyncResult.isFailure(machines) ||
+    AsyncResult.isFailure(arrears)
+  ) {
     return (
       <PrintShell title={title} back={<BackToPlanning />}>
         <PrintNotice title="Couldn't load the plan" reasons={["Reload the page to try again."]} />
       </PrintShell>
     );
   }
-  if (!AsyncResult.isSuccess(schedule) || !AsyncResult.isSuccess(machines)) {
+  if (
+    !AsyncResult.isSuccess(schedule) ||
+    !AsyncResult.isSuccess(machines) ||
+    !AsyncResult.isSuccess(arrears)
+  ) {
     return (
       <PrintShell title={title} back={<BackToPlanning />}>
         <DocumentSkeleton />
       </PrintShell>
     );
   }
-  const lists = byResource(schedule.value.operations, machines.value).filter(
+  const lists = byResource(operations, machines.value).filter(
     (l) => machine === undefined || l.code === machine,
   );
   if (lists.length === 0) {
@@ -125,7 +143,9 @@ function WorkToLists({
       <PrintShell title={title} back={<BackToPlanning />}>
         <PrintNotice
           title="Nothing to print"
-          reasons={[`No work is planned${machine ? ` on ${machine}` : ""} for ${date(day)}.`]}
+          reasons={[
+            `No work is planned${machine ? ` on ${machine}` : ""} for ${date(day)}${day >= today ? ", and none is overdue" : ""}.`,
+          ]}
         />
       </PrintShell>
     );
@@ -133,7 +153,7 @@ function WorkToLists({
   return (
     <WorkToPdfView
       day={day}
-      operations={schedule.value.operations}
+      operations={operations}
       machines={machines.value}
       machine={machine}
       title={title}

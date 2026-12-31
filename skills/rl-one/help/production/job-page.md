@@ -197,8 +197,9 @@ What it tells you, without stopping you:
 - the **board** isn't ordered yet, is late, or isn't due in until after that day.
 
 If a later step is planned before the new day, it asks **Move later steps?**: **Move later
-steps** puts each one on its machine's next working day after the step before; **Only this
-step** leaves them where they are. Locked days never move, and it says so.
+steps** puts each one on its machine's next working day after the step before (it lists the days,
+in red when past the job's due date); **Only this step** leaves them where they are. Locked days
+never move, and it says so. **Undo** in the message afterwards puts every step back.
 
 ## Good to know
 

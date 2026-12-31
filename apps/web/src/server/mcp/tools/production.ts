@@ -234,8 +234,8 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
       "alternates (listMachines); the step then takes that machine's setup, speed and crew, " +
       "and it is refused once the step has bookings. position is 0 for first; left out, it " +
       "goes last, and the other steps on that line that day are renumbered round it. The job's " +
-      "later steps are pushed as planOperation does, locked ones left alone. Try planWhatIf " +
-      "first." +
+      "later steps are pushed as planOperation does, locked ones left alone; bringLater: true " +
+      "also brings them forward to follow straight on. Try planWhatIf first." +
       CONFIRM,
     destructive: true,
     idempotent: true,
@@ -250,11 +250,13 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
     idempotent: true,
   }),
   writeTool("replanWorksOrder", {
-    title: "Re-plan a job from a day",
+    title: "Re-plan a job's dates",
     description:
-      "Re-plans every in-house step still to do on a job (woNo), in order: the first on " +
-      "startOn (or its machine's next working day), each later one on its machine's next " +
-      "working day after the step before, so steps can move earlier as well as later. Locked " +
+      "Re-plans every in-house step still to do on a job (woNo), in order. Without startOn: " +
+      "back from the job's due date, as a new job is planned, never before today; use it when " +
+      "the due date moved. With startOn: the first step on it (or its machine's next working " +
+      "day), each later one on its machine's next working day after the step before. Steps can " +
+      "move earlier as well as later. Locked " +
       "dates stay and the steps after them follow on. Other jobs stay. It does not check " +
       "capacity or the due date: compare the last step's plannedOn with the due date and say " +
       "so if it is late." +

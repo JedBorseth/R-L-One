@@ -422,6 +422,8 @@ export const RPC_PERMISSIONS = {
   unplannedOperations: "production.view",
   // What-if moves are thrown away; saving them is planning.
   planWhatIf: "production.view",
+  previewPlanMoves: "production.view",
+  previewReplan: "production.view",
   applyPlanMoves: "production.edit",
   planArrears: "production.view",
   rescheduleArrears: "production.edit",
