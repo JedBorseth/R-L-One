@@ -320,6 +320,7 @@ layer(testLayer(ProductionHandlers))("shop-floor loading", (it) => {
         sheetLength16ths: 1280,
         numberUp: 2,
         otherSheets: 0,
+        partition: null,
       });
 
       // A board decision's stock sheet is the sheet the job is counted on.
