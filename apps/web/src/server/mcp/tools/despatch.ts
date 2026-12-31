@@ -51,9 +51,11 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
     title: "Order lines ready to ship",
     description:
       "Open order lines with finished stock on pallets that could ship now, earliest due first: " +
-      "quantity outstanding, stock held for the job (allocatedStock) and free stock, deliver-to, " +
+      "quantity outstanding, stock held for the job (allocatedStock) and the item's free stock, " +
+      "readyQty (what of it is ready once lines due first have theirs: add this up, never " +
+      "freeStock, which every line of the item repeats), deliver-to, " +
       "credit status (an on_stop account ships only with a credit override) and trip. Some stock " +
-      "is enough to be listed, so compare it with outstanding. includeWithoutStock: true adds lines with " +
+      "is enough to be listed, so compare readyQty with outstanding. includeWithoutStock: true adds lines with " +
       "none. onDraft: true with includeWithoutStock: true gives what is on a draft BOL " +
       "(draftNo) prepared but not yet confirmed. Filter by customerCode, dueFrom, dueTo or " +
       "tripNo. It is where the salesOrderLineId and callOffId for rescheduleDeliveries come " +

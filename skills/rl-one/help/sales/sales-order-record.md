@@ -46,7 +46,7 @@ Buttons:
 A blue line under the header offers the **next step** you can take, the first of these that
 applies:
 
-- **1,000 ready to ship**: finished stock is on a pallet. **Ship this order** opens
+- **1,000 ready to ship**: finished stock is on a pallet, and not promised to an order due first. **Ship this order** opens
   [Shipping](../despatch-finance/despatch-order-lines.md) on this order with its lines picked. It
   says so if the customer is on stop, or opens the draft BOL the lines are already on.
 - **The customer hasn't been sent an acknowledgement yet** (orders under two weeks old):
@@ -54,6 +54,8 @@ applies:
 - **Job … can't start until its sheet is printed** (orders under two weeks old): **Print job
   sheet**, for every line's job at once.
 - **Invoice … is waiting to be issued**: **Open invoice**.
+- **70 in stock, but promised to orders due first**: free stock goes to the order due first. **Ship
+  this order** still ships it from this one.
 
 Under the header are the order's tabs, **Details**, **Documents**, **Comments**, **History** and
 **Notes**. A tab with something in it is tinted and shows how many; see

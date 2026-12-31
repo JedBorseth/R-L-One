@@ -98,7 +98,15 @@ import { stockKey } from "@/rpc/stock";
 import { tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
 import { BilledAheadShort } from "./billed-ahead-short";
-import { canShipBlind, deliverToLabel, draftLabel, invoiceRaised, type ReadyRow } from "./model";
+import {
+  canShipBlind,
+  deliverToLabel,
+  draftLabel,
+  invoiceRaised,
+  type ReadyRow,
+  shipTogether,
+  stockShort,
+} from "./model";
 import {
   despatchPalletCount,
   grossWeightEstimate,
@@ -362,6 +370,23 @@ export function CreateDespatchBody({
   // The gross weight box follows the estimate until someone types in it, or clears it.
   const [grossTyped, setGrossTyped] = useState(false);
 
+  /** What to do about a line with no quantity: the others may leave it no stock. */
+  const quantityMissing = (quantities: ReadonlyArray<number | undefined>): string => {
+    const missing = rows.findIndex((r, i) => !gone.has(r.id) && !((quantities[i] ?? 0) > 0));
+    const row = rows[missing];
+    const sharing = rows.flatMap((r, i) =>
+      r.line.partId === row?.line.partId && !gone.has(r.id) && !dropShips[i]
+        ? [{ row: r, quantity: i === missing ? 0.01 : (quantities[i] ?? 0) }]
+        : [],
+    );
+    const short = stockShort(
+      sharing.map((s) => s.row),
+      sharing.map((s) => s.quantity),
+    );
+    return row && !dropShips[missing] && short
+      ? `No ${row.partNo} is left in stock for line ${row.orderRef}: the other lines take it all. Ship less on one of them, or leave this line off.`
+      : "Enter a quantity above 0 on every line";
+  };
   const missesQuantity = (quantities: ReadonlyArray<number | undefined>) =>
     rows.some((r, i) => !gone.has(r.id) && !((quantities[i] ?? 0) > 0));
 
@@ -382,7 +407,8 @@ export function CreateDespatchBody({
       grossWeight: undefined as number | undefined,
       netWeight: undefined as number | undefined,
       volume: undefined as number | undefined,
-      quantities: rows.map((r) => r.shipQty) as Array<number | undefined>,
+      // Empty for a line the ones above it leave nothing for.
+      quantities: shipTogether(rows).map((q) => (q > 0 ? q : undefined)),
       /** Null keeps the customer's delivery terms; "Change" fills it in to edit them. */
       delivery: null as DeliveryTermsDraft | null,
       /** Only what was typed: the rest follows the customer's or the address's usual details. */
@@ -395,7 +421,7 @@ export function CreateDespatchBody({
           : value.despatchDate !== today && !value.dateConfirmed
             ? "Tick “Use this date anyway” under the ship date, or set it to today"
             : missesQuantity(value.quantities)
-              ? "Enter a quantity above 0 on every line"
+              ? quantityMissing(value.quantities)
               : (figuresProblem(value) ??
                 (value.delivery !== null &&
                 Schema.decodeUnknownExit(DeliveryTermsDraftSchema)(value.delivery)._tag ===
@@ -478,6 +504,11 @@ export function CreateDespatchBody({
 
   useDirtyDialog(useFormDirty(form));
   useSavingDialog(busy);
+  // Opened with a line the others leave no stock for: say so at once, not only after a change.
+  const [startsEmpty] = useState(() => missesQuantity(form.state.values.quantities));
+  useEffect(() => {
+    if (startsEmpty) void form.validate("change");
+  }, [startsEmpty, form]);
   // A line that has gone needs no quantity: check again without it.
   useEffect(() => {
     if (goneCount > 0) void form.validate("change");
@@ -507,6 +538,12 @@ export function CreateDespatchBody({
     );
     if (over)
       return `Line ${over.orderRef} has only ${formatNumber(over.available)} in stock to ship.`;
+    const short = stockShort(
+      rows,
+      rows.map((r, i) => (gone.has(r.id) || dropShips[i] ? 0 : (value.quantities[i] ?? 0))),
+    );
+    if (short)
+      return `Lines ${short.orderRefs.join(", ")} want ${formatNumber(short.wanted)} of ${short.partNo} between them, but only ${formatNumber(short.inStock)} are in stock. Ship less on one of them.`;
     if (blindStop) return `${BLIND_TAG_NEEDS_ADDRESS}.`;
     // A row left wholly empty is ignored; half of one is a slip, not an answer.
     const half = palletGroups.findIndex((g) => (g.pallets ?? 0) > 0 !== (g.quantity ?? 0) > 0);
@@ -616,7 +653,7 @@ export function CreateDespatchBody({
       return;
     }
     if (missesQuantity(value.quantities)) {
-      setServerError("Enter a quantity above 0 on every line");
+      setServerError(quantityMissing(value.quantities));
       return;
     }
     const figures = figuresProblem(value);

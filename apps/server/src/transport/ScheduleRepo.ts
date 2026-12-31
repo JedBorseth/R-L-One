@@ -21,6 +21,7 @@ import { BOARD_FIGURES, boardState } from "../queues/boardSql.ts";
 import { hasSchedule, outstandingDeliveries } from "../sales/deliveries.ts";
 import { AT_CUSTOMER_LOCATION } from "../shared/customerLocations.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
+import { FREE_STOCK, FREE_STOCK_CLAIMS } from "../shared/freeStock.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { estimatedPallets, estimatedWeight } from "./planningSql.ts";
@@ -46,37 +47,6 @@ const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 
 /**
- * CTEs ending in `claims`: per delivery still owed (`line_id`, and `seq`, null for one no
- * instalment calls off), the pieces of its part's free stock that other lines' earlier
- * deliveries take (`before`). A delivery takes only what its line's own job stock leaves short.
- */
-const FREE_STOCK_CLAIMS = `
-  owed AS (
-    SELECT ol.id AS line_id, ol.part_id, ol.order_no, ol.line_no, od.seq, od.due_on, od.quantity,
-           sum(od.quantity) OVER (PARTITION BY ol.id ORDER BY od.due_on, od.seq NULLS LAST
-                                  ROWS UNBOUNDED PRECEDING) AS upto,
-           coalesce((SELECT sum(pa.quantity) FROM works_orders ow
-                     JOIN pallets pa ON pa.works_order_no = ow.wo_no
-                     WHERE ow.sales_order_line_id = ol.id AND pa.part_id = ol.part_id
-                       AND pa.quantity > 0 AND NOT ${AT_CUSTOMER_LOCATION("pa")}), 0) AS job_stock
-    FROM sales_order_lines ol
-    CROSS JOIN LATERAL (${outstandingDeliveries("ol")}) od
-    WHERE ol.status = 'open'
-  ), short AS (
-    SELECT o.*, greatest(o.upto - o.job_stock, 0)
-                - greatest(o.upto - o.quantity - o.job_stock, 0) AS claim
-    FROM owed o
-  ), claims AS MATERIALIZED (
-    SELECT s.line_id, s.seq,
-           sum(s.claim) OVER (PARTITION BY s.part_id
-                              ORDER BY s.due_on, s.order_no, s.line_no, s.seq NULLS LAST
-                              ROWS UNBOUNDED PRECEDING)
-           - sum(s.claim) OVER (PARTITION BY s.line_id ORDER BY s.due_on, s.seq NULLS LAST
-                                ROWS UNBOUNDED PRECEDING) AS before
-    FROM short s
-  )`;
-
-/**
  * Open order lines due between two dates, one row per delivery still owed (a call-off line
  * has a row per instalment), with the stock that could cover the line, where its job and
  * board are, and the trip it is planned on. The stock rule is Delivery requirements' (the
@@ -88,7 +58,7 @@ const FREE_STOCK_CLAIMS = `
  */
 export const SCHEDULE_SELECT = (today: string) => `
   SELECT * FROM (
-    WITH ${FREE_STOCK_CLAIMS}
+    WITH ${FREE_STOCK_CLAIMS()}
     SELECT sol.id AS "salesOrderLineId", so.order_no AS "orderNo", sol.line_no AS "lineNo",
            d.seq AS "callOffSeq", d.due_on::text AS "dueOn",
            so.customer_code AS "customerCode", c.name AS "customerName",
@@ -144,11 +114,7 @@ export const SCHEDULE_SELECT = (today: string) => `
                        WHERE w.wo_no IS NOT NULL AND pa.works_order_no = w.wo_no
                          AND pa.part_id = sol.part_id AND pa.quantity > 0
                          AND NOT ${AT_CUSTOMER_LOCATION("pa")}), 0) AS allocated,
-             greatest(coalesce((SELECT sum(pa.quantity) FROM pallets pa
-                                WHERE pa.part_id = sol.part_id AND pa.works_order_no IS NULL
-                                  AND pa.quantity > 0
-                                  AND NOT ${AT_CUSTOMER_LOCATION("pa")}), 0)
-                      - coalesce(claims.before, 0), 0) AS free
+             greatest(${FREE_STOCK("sol.part_id")} - coalesce(claims.before, 0), 0) AS free
     ) st
     ${BOARD_FIGURES}
     WHERE sol.status = 'open'`;
