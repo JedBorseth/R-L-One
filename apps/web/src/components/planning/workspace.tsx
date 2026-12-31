@@ -81,6 +81,7 @@ import {
   type Lane,
   laneDropDay,
   lanePosition,
+  moveIsIn,
   type PendingMove,
   type PlanItem,
 } from "./model";
@@ -114,12 +115,16 @@ interface AskedFollowers {
   readonly answer: (yes: boolean) => void;
 }
 
-/** A move on screen before the server confirms it; `settled` once it has. */
+/** A move on screen before the plan loaded shows it; `settled` once the server has saved it. */
 interface Pending extends PendingMove {
+  readonly item: PlanItem;
   readonly settled: boolean;
-  /** The data version when it was dropped. */
-  readonly version: number;
+  /** Which drop it was: a card can be moved again before the first is in. */
+  readonly drop: number;
 }
+
+/** The longest a saved move is held on screen without the plan showing it. */
+const HOLD_MOVE_MS = 6_000;
 
 const nothingHidden: IsHidden = () => false;
 
@@ -220,13 +225,14 @@ export function PlanningWorkspace({
   const releaseJob = useReleaseJob();
   const setCadReady = useSetCadReady();
 
-  // Fresh data from the server replaces moves it has confirmed.
-  const version = useRef(0);
+  // The plan replaces a saved move once it shows it, not before: see `moveIsIn`.
+  const drops = useRef(0);
+  const lists = useRef({ schedule, unplanned });
   useEffect(() => {
-    version.current += 1;
+    lists.current = { schedule, unplanned };
     setPending((prev) => {
-      if (![...prev.values()].some((p) => p.settled)) return prev;
-      return new Map([...prev].filter(([, p]) => !p.settled));
+      const left = [...prev].filter(([, p]) => !(p.settled && moveIsIn(p, lists.current)));
+      return left.length === prev.size ? prev : new Map(left);
     });
   }, [schedule, unplanned]);
 
@@ -278,33 +284,43 @@ export function PlanningWorkspace({
    * answer null: the planner thought better of it, and the card goes back.
    */
   const send = async <A,>(
-    next: PendingMove,
+    next: PendingMove & { readonly item: PlanItem },
     request: () => Promise<Exit.Exit<A, unknown> | null>,
     success: string | ((plannedOn: string | null, reply: A) => void),
     /** The day the reply says the job is planned on, when it says. */
     landedOn?: (reply: A) => string | null | undefined,
   ) => {
     const id = next.operationId;
-    const dropped = version.current;
-    setPending((prev) => new Map(prev).set(id, { ...next, settled: false, version: dropped }));
+    drops.current += 1;
+    const drop = drops.current;
+    /** Changes this drop's entry, unless the card has been moved again. Null takes it off. */
+    const update = (change: (entry: Pending) => Pending | null) =>
+      setPending((prev) => {
+        const entry = prev.get(id);
+        if (entry?.drop !== drop) return prev;
+        const map = new Map(prev);
+        const changed = change(entry);
+        if (changed === null) map.delete(id);
+        else map.set(id, changed);
+        return map;
+      });
+    setPending((prev) => new Map(prev).set(id, { ...next, settled: false, drop }));
     const exit = await request();
     // The server moves a job planned on a closed day on to the machine's next working day:
-    // show the day it landed on until fresh data arrives, not the day it was dropped on.
+    // show the day it landed on until the plan does, not the day it was dropped on.
     const landed = exit && Exit.isSuccess(exit) && landedOn ? landedOn(exit.value) : undefined;
     const plannedOn = landed === undefined ? next.plannedOn : landed;
-    setPending((prev) => {
-      const entry = prev.get(id);
-      if (!entry) return prev;
-      const map = new Map(prev);
-      if (exit && Exit.isSuccess(exit) && version.current === entry.version) {
+    if (exit && Exit.isSuccess(exit)) {
+      update((entry) => {
         // Its place was in the day it was dropped on: on another day it goes last.
         const position = plannedOn === entry.plannedOn ? entry.position : undefined;
-        map.set(id, { ...entry, plannedOn, position, settled: true });
-      } else {
-        map.delete(id);
-      }
-      return map;
-    });
+        const saved = { ...entry, plannedOn, position, settled: true };
+        return moveIsIn(saved, lists.current) ? null : saved;
+      });
+      setTimeout(() => update(() => null), HOLD_MOVE_MS);
+    } else {
+      update(() => null);
+    }
     if (exit === null) return;
     if (Exit.isSuccess(exit)) {
       if (typeof success === "string") toast.success(success);
@@ -323,6 +339,7 @@ export function PlanningWorkspace({
             machineCode: item.machineCode,
             plannedOn: null,
             position: undefined,
+            item,
           },
           () =>
             unplan({
@@ -551,6 +568,7 @@ export function PlanningWorkspace({
         machineCode: check.machineCode,
         plannedOn: day,
         position,
+        item,
       },
       async () => ((await agreed()) ? move({ payload, reactivityKeys: [productionKey] }) : null),
       (landed) => {

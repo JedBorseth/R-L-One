@@ -241,6 +241,35 @@ export interface PendingMove {
   readonly plannedOn: string | null;
   /** Place in the cell's run order; undefined = last. */
   readonly position: number | undefined;
+  /** The card as it was picked up, to show while the step is in neither list. */
+  readonly item?: PlanItem;
+}
+
+/**
+ * Whether the lists just loaded know of a move that was saved. An answer asked for before the save
+ * still has the step where it was, and the plan and the drawer come in one after the other, so for
+ * a moment it can be in both or in neither. Until they agree the card stays where it was dropped.
+ */
+export function moveIsIn(
+  move: PendingMove & { readonly item: PlanItem },
+  lists: {
+    readonly schedule: MachineSchedule;
+    readonly unplanned: ReadonlyArray<UnplannedOperation>;
+  },
+): boolean {
+  const isIt = (o: { readonly operationId: number }) => o.operationId === move.operationId;
+  const planned = lists.schedule.operations.find(isIt);
+  if (planned !== undefined && planned.completedAt !== null) return true;
+  if ((planned !== undefined) === lists.unplanned.some(isIt)) return false;
+  const at = (day: string | null, machineCode: string) =>
+    day === null ? "" : `${machineCode}|${day}`;
+  const now = planned ? at(planned.plannedOn, planned.machineCode) : "";
+  // Still where it was: an old answer, unless only its place in the day was to change and has.
+  // Anywhere else it is this move, or somebody else's since.
+  return (
+    now !== at(move.item.plannedOn, move.item.machineCode) ||
+    (planned !== undefined && planned.sequenceOnDay !== move.item.sequenceOnDay)
+  );
 }
 
 /* ------------------------------------------------------------------------------------------ */
@@ -350,7 +379,7 @@ function collectItems(input: {
   }
   for (const op of input.unplanned) items.set(op.operationId, fromUnplanned(op));
   for (const move of pending.values()) {
-    const item = items.get(move.operationId);
+    const item = items.get(move.operationId) ?? move.item;
     if (item) {
       items.set(move.operationId, {
         ...item,

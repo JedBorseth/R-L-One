@@ -22,8 +22,10 @@ import {
   laneDropDay,
   lanePosition,
   mondayOf,
+  moveIsIn,
   noSpeedWork,
   type PendingMove,
+  type PlanItem,
   planningLines,
   readyToRun,
   stepsOnLine,
@@ -598,5 +600,46 @@ describe("the plan and the drawer, loaded apart", () => {
     const refused: List = AsyncResult.fail("no");
     const failed = [loaded("plan 1", true), refused] as const;
     expect(together(shown, failed)).toBe(failed);
+  });
+});
+
+describe("a card just dropped", () => {
+  const drawer = fromUnplanned(unplanned(1, "GL1"));
+  const onGl1 = (day: string, sequenceOnDay: number | null = 1) =>
+    planned(1, "GL1", day, { sequenceOnDay });
+  const move = (item: PlanItem, plannedOn: string | null) => ({
+    operationId: 1,
+    machineCode: "GL1",
+    plannedOn,
+    position: undefined,
+    item,
+  });
+  const isIn = (
+    m: ReturnType<typeof move>,
+    operations: ReadonlyArray<ScheduledOperation>,
+    waiting: ReadonlyArray<UnplannedOperation> = [],
+  ) => moveIsIn(m, { schedule: schedule(operations), unplanned: waiting });
+
+  it("stays where it was dropped until the plan shows it", () => {
+    const dropped = move(drawer, "2033-03-09");
+    // Asked for before the save; then the drawer without it before the plan with it, or after.
+    expect(isIn(dropped, [], [unplanned(1, "GL1")])).toBe(false);
+    expect(isIn(dropped, [])).toBe(false);
+    expect(isIn(dropped, [onGl1("2033-03-09")], [unplanned(1, "GL1")])).toBe(false);
+    expect(isIn(dropped, [onGl1("2033-03-09")])).toBe(true);
+    // In neither list, it is still on the board.
+    const row = board([], [], new Map([[1, dropped]])).rows.find((r) => r.code === "GL1")!;
+    expect(row.cells.find((c) => c.day === "2033-03-09")!.items.map((i) => i.operationId)).toEqual([
+      1,
+    ]);
+  });
+
+  it("gives way to a new place in the day, the drawer, and somebody else's move", () => {
+    const item = fromScheduled(onGl1("2033-03-08"));
+    expect(isIn(move(item, "2033-03-08"), [onGl1("2033-03-08", 1)])).toBe(false);
+    expect(isIn(move(item, "2033-03-08"), [onGl1("2033-03-08", 3)])).toBe(true);
+    expect(isIn(move(item, null), [onGl1("2033-03-08")])).toBe(false);
+    expect(isIn(move(item, null), [], [unplanned(1, "GL1")])).toBe(true);
+    expect(isIn(move(item, "2033-03-09"), [onGl1("2033-03-10")])).toBe(true);
   });
 });
