@@ -147,7 +147,6 @@ function PlanningPage() {
           </>
         }
       />
-      <RunningTimers />
       <ClientOnly fallback={<PlanningSkeleton />}>
         <PlanningTabs />
       </ClientOnly>
@@ -195,6 +194,7 @@ function PlanningTabs() {
             <BoardStatusProvider>
               <PlanningView />
             </BoardStatusProvider>
+            <RunningTimers />
             <AtRiskPanel quiet />
             <JobsWithoutRoute />
             <OutworkPanel

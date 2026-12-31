@@ -25,10 +25,9 @@ Production / Planning, Manager, Admin) to move anything. Old links to the machin
 
 ## What is on it
 
-- **Running now**: timers going on the tablets.
 - Two tabs: **Board**, and **On order**, which lists stock bought that hasn't all come in
   ([Stock on order](stock-on-order.md)).
-- Tiles: **Unscheduled**, **Planned this week**, **Utilisation**, **Crew**.
+- One line of figures: **Unscheduled**, **Planned this week**, **Utilisation**, **Crew**.
 - **Lanes**: each lane shows the machine (and the sizes it carries, e.g. **JSP + JLP JMP**), how
   many jobs and hours are planned, how many are **behind** (planned before today) and waiting in
   the drawer, and the week's crew. A card shows the customer, **PO**, job number, part, the day
@@ -46,7 +45,8 @@ Production / Planning, Manager, Admin) to move anything. Old links to the machin
   **Closed**, and a bar of hours planned against hours available. Hours are crew-hours.
 - The **Drawer** at the side: **Unscheduled** steps and the week's **Crew**. It starts closed when
   nothing is unscheduled, to leave the room to the board: press **Drawer** for the crew.
-- Under the board: **At risk**, when there are any: jobs that **will be late** (their last step is
+- Under the board: **Running now**, the timers going on the tablets, when there are any.
+- Then **At risk**, when there are any: jobs that **will be late** (their last step is
   planned after the due date) and jobs **already late**, with where each is and by how many days.
   Order lines with no job (bought in, or made and not shipped) are in the same lists.
   Click a job's **due date** to give its order line a new one, with why. **Later than promised** lists order

@@ -25,13 +25,13 @@ import {
   ClockIcon,
   GaugeIcon,
   InboxIcon,
+  type LucideIcon,
   PanelRightCloseIcon,
   PanelRightOpenIcon,
   UsersIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { StatCard } from "@/components/app/page";
 import { useSetCadReady } from "@/components/production/cad-ready";
 import { HoldJobDialog, useReleaseJob } from "@/components/production/job-hold";
 import { StepLine } from "@/components/production/job-step";
@@ -167,7 +167,7 @@ export function PlanningWorkspace({
   /** The schedule or the drawer is being fetched again. */
   readonly refreshing: boolean;
   /** Week navigation and view switches, shown on the board panel. */
-  readonly toolbar: React.ReactNode;
+  readonly toolbar: ReactNode;
   /**
    * What-if mode: drops become moves handed to `onMove` (the page works out the plan they
    * make) instead of being saved. Null when the board saves each drop.
@@ -181,7 +181,7 @@ export function PlanningWorkspace({
   /** Why they are left out, as the end of a sentence. */
   readonly hiddenWhy?: string;
   /** Says above the board what is left out, given how much that is. */
-  readonly notice?: ((hidden: HiddenWork) => React.ReactNode) | undefined;
+  readonly notice?: ((hidden: HiddenWork) => ReactNode) | undefined;
   /** A job to pick out, and the machine and day to scroll to (Open in Planning). */
   readonly focus?: PlanningFocus | null;
 }) {
@@ -660,7 +660,7 @@ export function PlanningWorkspace({
           },
         }}
       >
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-4">
           <PlanningStats board={board} crew={crew} today={today} />
           <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
             <section
@@ -877,8 +877,8 @@ function PlanningStats({
   const people = new Set(crew.map((c) => c.operatorCode)).size;
 
   return (
-    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-      <StatCard
+    <div className="bg-card shadow-card flex flex-wrap items-center gap-x-8 gap-y-1.5 rounded-xl px-5 py-2.5">
+      <Figure
         label="Unscheduled"
         icon={InboxIcon}
         value={formatInteger(board.unplanned.length)}
@@ -888,7 +888,7 @@ function PlanningStats({
           </span>
         }
       />
-      <StatCard
+      <Figure
         label="Planned this week"
         icon={ClockIcon}
         value={`${formatNumber(Math.round(stats.planned))}h`}
@@ -899,7 +899,7 @@ function PlanningStats({
           </span>
         }
       />
-      <StatCard
+      <Figure
         label="Utilisation"
         icon={GaugeIcon}
         value={formatPercent(utilisation)}
@@ -911,7 +911,7 @@ function PlanningStats({
           </span>
         }
       />
-      <StatCard
+      <Figure
         label="Crew"
         icon={UsersIcon}
         value={formatInteger(people)}
@@ -923,6 +923,28 @@ function PlanningStats({
           </span>
         }
       />
+    </div>
+  );
+}
+
+/** One figure on the line above the board: the board itself needs the height a tile would take. */
+function Figure({
+  label,
+  icon: Icon,
+  value,
+  footer,
+}: {
+  readonly label: string;
+  readonly icon: LucideIcon;
+  readonly value: string;
+  readonly footer: ReactNode;
+}) {
+  return (
+    <div className="flex items-baseline gap-2 text-xs">
+      <Icon className="text-muted-foreground size-3.5 self-center" aria-hidden />
+      <span className="text-muted-foreground font-medium">{label}</span>
+      <span className="text-sm font-semibold tabular">{value}</span>
+      <span className="text-muted-foreground">{footer}</span>
     </div>
   );
 }
