@@ -166,6 +166,8 @@ export const setPurchaseOrderLineExpectedValueAtom = RlOneClient.mutation(
 
 /** The buyer's part of a job: cancel a PO, record that it was sent, cancel a receipt. */
 export const cancelPurchaseOrderAtom = RlOneClient.mutation("cancelPurchaseOrder");
+/** The supplier's own order number, off their confirmation. */
+export const setPurchaseOrderSupplierNoAtom = RlOneClient.mutation("setPurchaseOrderSupplierNo");
 export const recordPurchaseOrderSentAtom = RlOneClient.mutation("recordPurchaseOrderSent");
 export const cancelGoodsReceiptAtom = RlOneClient.mutation("cancelGoodsReceipt");
 
@@ -213,6 +215,23 @@ export const supplierRequestsList = (filter: {
   });
 export const supplierRequestAtom = (requestNo: number) =>
   RlOneClient.query("getSupplierRequest", { requestNo }, { reactivityKeys: [supplierRequestsKey] });
+/** The requests that went to several suppliers together, cancelled ones included. */
+export const requestGroupAtom = (groupNo: number) =>
+  RlOneClient.query(
+    "listSupplierRequests",
+    { groupNo, includeClosed: true },
+    { reactivityKeys: [supplierRequestsKey] },
+  );
+/** What each price on a reply would order, and the kept prices it would change. */
+export const supplierRequestChoicesAtom = (requestNo: number) =>
+  RlOneClient.query(
+    "supplierRequestChoices",
+    { requestNo },
+    { reactivityKeys: [supplierRequestsKey, purchasingKey] },
+  );
+export const askOtherSuppliersAtom = RlOneClient.mutation("askOtherSuppliers");
+export const keepSupplierRequestPricesAtom = RlOneClient.mutation("keepSupplierRequestPrices");
+export const raiseSupplierRequestOrderAtom = RlOneClient.mutation("raiseSupplierRequestOrder");
 export const createSupplierRequestAtom = RlOneClient.mutation("createSupplierRequest");
 export const updateSupplierRequestAtom = RlOneClient.mutation("updateSupplierRequest");
 export const recordSupplierRequestSentAtom = RlOneClient.mutation("recordSupplierRequestSent");
@@ -236,6 +255,14 @@ export const orderPurchaseLinesAtom = (salesOrderNo: number) =>
   RlOneClient.query(
     "listPurchaseOrderLines",
     { salesOrderNo, sortBy: "ordered", limit: 100 },
+    { reactivityKeys: [purchasingKey] },
+  );
+
+/** A supplier's PO lines with goods still to come. */
+export const supplierLinesToComeAtom = (supplierCode: string) =>
+  RlOneClient.query(
+    "listPurchaseOrderLines",
+    { supplierCode, outstandingOnly: true, limit: 500 },
     { reactivityKeys: [purchasingKey] },
   );
 

@@ -7,13 +7,13 @@ import {
   type IsoDate,
   itemNumber,
   type NewPurchaseOrderLine,
-  NotFound,
+  type NotFound,
   type RequestOrderType,
-  sheetFt2Of,
-  SupplierRequestChoice,
-  SupplierRequestOrder,
   type SupplierRequestBreak,
+  SupplierRequestChoice,
   type SupplierRequestItem,
+  SupplierRequestOrder,
+  sheetFt2Of,
   type UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -225,9 +225,7 @@ export class SupplierRequestOrders extends Context.Service<
             .pipe(Effect.catchTag(["NotFound", "UnknownReference"], Effect.die));
         }
         const now =
-          was === null
-            ? null
-            : Math.round(((was.quantity * was.price) / 1000) * 10_000) / 10_000;
+          was === null ? null : Math.round(((was.quantity * was.price) / 1000) * 10_000) / 10_000;
         return {
           unitCode: priced.unitCode,
           orders: "",

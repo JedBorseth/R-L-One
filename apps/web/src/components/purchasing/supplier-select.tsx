@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { Supplier } from "@rl-one/domain";
+import { HOME_CURRENCY, type Supplier } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useState } from "react";
@@ -17,8 +17,41 @@ import { cn } from "@/lib/utils";
 import { suppliersAtom } from "@/rpc/suppliers";
 
 /**
+ * What tells two suppliers with much the same name apart: where they are, the currency they sell
+ * in when it is not ours, and that one is no longer bought from.
+ */
+export const supplierDetail = (s: Supplier) =>
+  [
+    [s.city, s.region].filter((part) => part.trim() !== "").join(", "),
+    s.currencyCode === HOME_CURRENCY ? "" : s.currencyCode,
+    s.inactive ? "Inactive" : "",
+  ]
+    .filter((part) => part !== "")
+    .join(" · ");
+
+/** What typing in a supplier list looks through. */
+export const supplierSearchText = (s: Supplier) =>
+  [s.name, s.code, s.city, s.region].filter((part) => part.trim() !== "").join(" ");
+
+/** A supplier in a list to pick from: its name and code, then what tells it apart. */
+export function SupplierChoice({ supplier }: { readonly supplier: Supplier }) {
+  const detail = supplierDetail(supplier);
+  return (
+    <span className="min-w-0 flex-1">
+      <span className="block truncate">
+        {supplier.name} ({supplier.code})
+      </span>
+      {detail !== "" && (
+        <span className="text-muted-foreground block truncate text-xs">{detail}</span>
+      )}
+    </span>
+  );
+}
+
+/**
  * Picks one supplier still bought from, by typing part of the name or code. With `anyLabel`, the
- * first choice is "any supplier" and picking it gives "".
+ * first choice is "any supplier" and picking it gives "". `first` puts some suppliers
+ * before the rest; `without` leaves some out.
  */
 export function SupplierSelect({
   id,
@@ -27,6 +60,9 @@ export function SupplierSelect({
   anyLabel,
   placeholder = "Choose a supplier",
   label,
+  first,
+  without,
+  className,
 }: {
   readonly id?: string;
   readonly value: string;
@@ -35,12 +71,18 @@ export function SupplierSelect({
   readonly placeholder?: string;
   /** Accessible name when no visible label points at `id`. */
   readonly label?: string;
+  readonly first?: (supplier: Supplier) => boolean;
+  readonly without?: ReadonlyArray<string>;
+  readonly className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const result = useAtomValue(suppliersAtom);
-  const suppliers = AsyncResult.getOrElse(result, () => [] as ReadonlyArray<Supplier>).filter(
-    (s) => !s.inactive || s.code === value,
-  );
+  const suppliers = AsyncResult.getOrElse(result, () => [] as ReadonlyArray<Supplier>)
+    .filter((s) => s.code === value || !(s.inactive || without?.includes(s.code)))
+    .toSorted(
+      (a, b) =>
+        Number(first?.(b) ?? false) - Number(first?.(a) ?? false) || a.name.localeCompare(b.name),
+    );
   const picked = suppliers.find((s) => s.code === value);
   const pick = (code: string) => {
     onChange(code);
@@ -59,7 +101,7 @@ export function SupplierSelect({
           role="combobox"
           aria-expanded={open}
           aria-label={label}
-          className="h-(--control-h) w-full justify-between px-3 font-normal"
+          className={cn("h-(--control-h) w-full justify-between px-3 font-normal", className)}
         >
           <span className={cn("truncate", value === "" && !anyLabel && "text-muted-foreground")}>
             {value === ""
@@ -88,13 +130,11 @@ export function SupplierSelect({
               {suppliers.map((s) => (
                 <CommandItem
                   key={s.code}
-                  value={`${s.name} ${s.code}`}
+                  value={supplierSearchText(s)}
                   onSelect={() => pick(s.code)}
                 >
                   {tick(value === s.code)}
-                  <span className="truncate">
-                    {s.name} ({s.code})
-                  </span>
+                  <SupplierChoice supplier={s} />
                 </CommandItem>
               ))}
             </CommandGroup>

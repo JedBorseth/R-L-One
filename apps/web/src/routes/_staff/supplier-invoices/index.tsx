@@ -190,7 +190,7 @@ function SupplierInvoicesPage() {
   return (
     <Page
       title="Supplier invoices"
-      description="Suppliers' invoices matched to the goods received they bill. What is received and not yet matched is on the Unallocated purchase receipts report."
+      description="Suppliers' invoices matched to the goods received they bill. What is received and not invoiced, or invoiced and not received, is on the Unmatched receipts and supplier invoices report."
       actions={
         <>
           <ControlTotalsButton filter={filter} />

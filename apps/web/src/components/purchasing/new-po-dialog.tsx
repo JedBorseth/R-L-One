@@ -14,6 +14,7 @@ import { CircleAlertIcon, Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -217,25 +218,15 @@ function NewPurchaseOrderBody({
         </Field>
         <Field>
           <FieldLabel htmlFor={ids.supplier}>Supplier</FieldLabel>
-          <Select
+          <SupplierSelect
+            id={ids.supplier}
             value={supplierCode}
-            onValueChange={(v) => {
+            onChange={(v) => {
               setSupplierCode(v);
               setAddressId(OWN_ADDRESS);
               setRate(null);
             }}
-          >
-            <SelectTrigger id={ids.supplier} className="w-full">
-              <SelectValue placeholder="Choose a supplier" />
-            </SelectTrigger>
-            <SelectContent>
-              {suppliers.map((s) => (
-                <SelectItem key={s.code} value={s.code}>
-                  {s.name} ({s.code})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          />
         </Field>
         {supplier && (
           <OrderAddressField

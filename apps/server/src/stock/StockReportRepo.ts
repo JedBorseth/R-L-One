@@ -27,10 +27,10 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { partFound } from "../customers/sqlHelpers.ts";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
+import { millBoardNeeds } from "../production/millBoardNeeds.ts";
 import { nextDueOn } from "../sales/deliveries.ts";
 import { PART_CATEGORY } from "./categories.ts";
 import { type PartRangeInput, partFigures, partRangeWhere } from "./figures.ts";
-import { millBoardNeeds } from "../production/millBoardNeeds.ts";
 import { rollNeeds } from "./rollDemand.ts";
 import { palletsAsAt } from "./valuationSql.ts";
 

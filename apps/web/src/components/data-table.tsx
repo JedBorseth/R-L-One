@@ -37,6 +37,10 @@ export interface Column<T> {
   keep?: boolean;
   /** Long text (a description, a name): wraps onto more lines rather than widen the table. */
   wrap?: boolean;
+  /** Only the heading wraps, onto two lines: for a narrow column of figures with a long name. */
+  wrapHeading?: boolean;
+  /** What the column means, shown when the heading is pointed at. */
+  hint?: string;
   /**
    * What the column sorts by: its heading becomes a button that sorts the rows, once the table
    * has every row there is (in `PagedView`, not while the server has more to send). Empty values
@@ -364,6 +368,7 @@ export function DataTable<T>({
                   // is typed in it) when others are added, left out or brought back.
                   key={id}
                   data-col={id}
+                  title={column.hint}
                   aria-sort={
                     column.sort && canSort
                       ? {
@@ -377,6 +382,8 @@ export function DataTable<T>({
                     "text-muted-foreground bg-muted/40 h-(--row-head-h) border-y px-(--row-px) text-left text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-(--row-px-edge) last:rounded-r-md last:border-r last:pr-(--row-px-edge) compact:border-r compact:border-foreground/15 compact:bg-muted compact:text-foreground/75 compact:first:rounded-l-none compact:last:rounded-r-none",
                     column.numeric && "text-right",
                     column.wrap && "whitespace-normal",
+                    column.wrapHeading &&
+                      "leading-tight whitespace-normal [&_button]:h-auto [&_button]:py-0.5 [&_button]:text-inherit",
                     leftOutClass(i, true),
                     column.className,
                   )}

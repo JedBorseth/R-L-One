@@ -6,6 +6,7 @@ import { BookCheckIcon, Loader2Icon, XIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { CrumbLabel } from "@/components/app/breadcrumbs";
+import { StatusBadge as ToneBadge } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
@@ -26,6 +27,7 @@ import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { ReportWarning } from "@/components/report/valuation-notes";
 import { StatusBadge } from "@/components/status-badge";
+import { boardSize } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -41,6 +43,7 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime, formatMoneyIn, qty, text } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
+import { countWord } from "@/lib/units";
 import { purchasingKey } from "@/rpc/purchasing";
 import {
   markPurchaseInvoicesPostedAtom,
@@ -54,6 +57,13 @@ export const Route = createFileRoute("/_staff/supplier-invoices/$id")({
   component: SupplierInvoicePage,
 });
 
+/** Goods, received or billed before they came, not a charge or a credit. */
+const isGoods = (l: PurchaseInvoiceLine) => l.grnLineId !== null || l.notReceivedQty !== null;
+
+/** "1,000 sheets", "40 pcs". */
+const quantityText = (l: PurchaseInvoiceLine) =>
+  `${qty(l.quantity)} ${boardSize(l.partNo) === null ? countWord(l.unitCode ?? "") : "sheets"}`.trim();
+
 /** The lines, their money in the invoice's currency. */
 const lineColumns = (
   invoice: PriceCurrency,
@@ -62,7 +72,23 @@ const lineColumns = (
   {
     header: "GRN",
     cell: (l) =>
-      l.grnNo === null ? isCredit ? "Credit" : "Charge" : <GoodsReceiptLink grnNo={l.grnNo} />,
+      l.grnNo !== null ? (
+        <GoodsReceiptLink grnNo={l.grnNo} />
+      ) : l.notReceivedQty !== null ? (
+        l.notReceivedQty > 0 ? (
+          <ToneBadge tone="warning">
+            {l.notReceivedQty < l.quantity
+              ? `${qty(l.notReceivedQty)} not received`
+              : "Not received"}
+          </ToneBadge>
+        ) : (
+          "Billed ahead"
+        )
+      ) : isCredit ? (
+        "Credit"
+      ) : (
+        "Charge"
+      ),
     sort: (l) => l.grnNo,
   },
   { header: "Received", cell: (l) => date(l.receivedOn), sort: (l) => l.receivedOn },
@@ -90,7 +116,9 @@ const lineColumns = (
     priority: 1,
     cell: (l) => (
       <OneLine text={l.partNo ?? (l.partId === null ? null : String(l.partId))}>
-        {l.partId !== null && <PartLink partId={l.partId}>{l.partNo ?? l.partId}</PartLink>}
+        {l.partId !== null && (
+          <PartLink partId={l.partId}>{boardSize(l.partNo) ?? l.partNo ?? l.partId}</PartLink>
+        )}
       </OneLine>
     ),
     sort: (l) => l.partNo,
@@ -103,16 +131,16 @@ const lineColumns = (
   },
   {
     header: "Quantity",
-    cell: (l) => (l.grnLineId === null ? "" : `${qty(l.quantity)} ${l.unitCode ?? ""}`),
+    cell: (l) => (isGoods(l) ? quantityText(l) : ""),
     numeric: true,
-    sort: (l) => (l.grnLineId === null ? null : l.quantity),
+    sort: (l) => (isGoods(l) ? l.quantity : null),
   },
   {
     header: "PO value",
     cell: (l) =>
-      l.grnLineId === null && l.poChargeId === null ? "" : formatMoneyIn(l.receiptValue, invoice),
+      !isGoods(l) && l.poChargeId === null ? "" : formatMoneyIn(l.receiptValue, invoice),
     numeric: true,
-    sort: (l) => (l.grnLineId === null && l.poChargeId === null ? null : l.receiptValue),
+    sort: (l) => (!isGoods(l) && l.poChargeId === null ? null : l.receiptValue),
   },
   {
     header: "Invoiced",
@@ -147,7 +175,16 @@ function ClearLineAction({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const name = line.grnNo === null ? `the charge "${line.description}"` : `GRN ${line.grnNo}`;
+  // How the button and the question say it: a receipt, goods billed ahead of coming, or a charge.
+  const [name, label] =
+    line.grnNo !== null
+      ? [`GRN ${line.grnNo}`, `GRN ${line.grnNo}`]
+      : line.notReceivedQty !== null
+        ? [
+            `the goods not received on PO ${line.poNo} line ${line.lineNo}`,
+            `PO ${line.poNo} line ${line.lineNo} not received`,
+          ]
+        : [`the charge "${line.description}"`, `charge ${line.description}`];
   const run = async () => {
     setBusy(true);
     setError(null);
@@ -170,7 +207,7 @@ function ClearLineAction({
       <Button
         variant="ghost"
         size="sm"
-        aria-label={`Clear ${line.grnNo === null ? `charge ${line.description}` : `GRN ${line.grnNo}`} from the invoice`}
+        aria-label={`Clear ${label} from the invoice`}
         onClick={() => setOpen(true)}
       >
         <XIcon />

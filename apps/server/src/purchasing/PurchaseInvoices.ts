@@ -463,10 +463,12 @@ export class PurchaseInvoices extends Context.Service<
         },
       );
 
-      const billedNotReceived = Effect.fn("PurchaseInvoices.billedNotReceived")(
-        function* (input: { readonly supplierCode?: string; readonly asOf?: IsoDate }) {
-          const asOf = input.asOf ?? businessDate();
-          const [row] = yield* sql`
+      const billedNotReceived = Effect.fn("PurchaseInvoices.billedNotReceived")(function* (input: {
+        readonly supplierCode?: string;
+        readonly asOf?: IsoDate;
+      }) {
+        const asOf = input.asOf ?? businessDate();
+        const [row] = yield* sql`
             WITH w AS (
               SELECT ba.po_line_id, 'not_come' AS kind, ba.waiting AS quantity,
                      round(ba.value * ba.waiting / ba.quantity, 2) AS value,
@@ -528,9 +530,8 @@ export class PurchaseInvoices extends Context.Service<
                    ) x), '[]'::json) AS lines
             FROM r
           `.pipe(Effect.flatMap(decodeBilledNotReceived), Effect.orDie);
-          return row!;
-        },
-      );
+        return row!;
+      });
 
       const variances = Effect.fn("PurchaseInvoices.variances")(function* (
         input: ListPurchaseVariancesInput,

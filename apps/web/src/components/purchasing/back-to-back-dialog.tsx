@@ -32,6 +32,7 @@ import { DeliveryAddressSelect } from "@/components/orders/delivery-address-sele
 import { ItemBox, itemSize, StockItemBadge } from "@/components/orders/entry/item-picker";
 import { parseNumber, parseQuantity } from "@/components/orders/entry/line-draft";
 import { PriceInput } from "@/components/price-input";
+import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Button } from "@/components/ui/button";
 import {
@@ -341,18 +342,7 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
         </Field>
         <Field>
           <FieldLabel htmlFor={ids.supplier}>Supplier</FieldLabel>
-          <Select value={supplierCode} onValueChange={setSupplierCode}>
-            <SelectTrigger id={ids.supplier}>
-              <SelectValue placeholder="Choose a supplier" />
-            </SelectTrigger>
-            <SelectContent>
-              {suppliers.map((s) => (
-                <SelectItem key={s.code} value={s.code}>
-                  {s.name} ({s.code})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <SupplierSelect id={ids.supplier} value={supplierCode} onChange={setSupplierCode} />
         </Field>
         <Field>
           <FieldLabel htmlFor={ids.deliverTo}>Supplier delivers to</FieldLabel>

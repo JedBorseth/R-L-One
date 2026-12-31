@@ -12,6 +12,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { ItemNumberField } from "@/components/kits/item-number-field";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { describeFailure } from "@/components/production/status";
+import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { PartPicker } from "@/components/stock/part-picker";
 import { Button } from "@/components/ui/button";
@@ -25,13 +26,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Table,
   TableBody,
   TableCell,
@@ -44,7 +38,6 @@ import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { kitsKey, setSpecComponentsAtom, specKitQuery } from "@/rpc/kits";
 import { specsKey } from "@/rpc/specs";
 import { partsOfKindAtom } from "@/rpc/stock";
-import { suppliersAtom } from "@/rpc/suppliers";
 
 /** Components can be changed on the latest version while it is pending or unapproved. */
 const canEditComponents = (spec: SpecDetail) =>
@@ -367,9 +360,6 @@ function EditComponents({
   const [saving, setSaving] = useState(false);
   const seesCosts = useAccess().can("costs.view");
   const parts = AsyncResult.getOrElse(useAtomValue(partsOfKindAtom("other")), () => []);
-  const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []).filter(
-    (s) => !s.inactive,
-  );
   const update = (key: string, patch: Partial<Row>) =>
     setRows((current) => current.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
@@ -519,22 +509,12 @@ function EditComponents({
                 </Button>
               </div>
               {row.kind === "part" && (
-                <Select
-                  value={row.supplierCode}
-                  onValueChange={(supplierCode) => update(row.key, { supplierCode })}
-                >
-                  <SelectTrigger aria-label={`Component ${n} supplier`} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NO_SUPPLIER}>No usual supplier</SelectItem>
-                    {suppliers.map((s) => (
-                      <SelectItem key={s.code} value={s.code}>
-                        {s.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <SupplierSelect
+                  label={`Component ${n} supplier`}
+                  anyLabel="No usual supplier"
+                  value={row.supplierCode === NO_SUPPLIER ? "" : row.supplierCode}
+                  onChange={(code) => update(row.key, { supplierCode: code || NO_SUPPLIER })}
+                />
               )}
               {row.kind === "part" && (
                 <div className="grid grid-cols-3 gap-2">

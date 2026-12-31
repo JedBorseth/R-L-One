@@ -6,6 +6,7 @@ import { JobLink, PurchaseOrderLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
 import { codeOf, OrderReportPage, rangeText } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
+import { ReportFigure } from "@/components/report/stock-report";
 import { ReportWarning } from "@/components/report/valuation-notes";
 import { date, formatMoney, formatNumber, todayIso } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
@@ -53,6 +54,7 @@ const sameCurrencyTotal =
 const columns: ReadonlyArray<ReportColumn<PurchaseVariance>> = [
   { header: "Invoiced", value: (r) => r.invoiceDate, cell: (r) => date(r.invoiceDate) },
   { header: "Supplier", value: (r) => r.supplierCode, priority: 2 },
+  { header: "Kind", value: (r) => kindLabels[r.kind], priority: 1 },
   {
     header: "Invoice",
     value: (r) => r.invoiceNo,
@@ -132,6 +134,31 @@ const columns: ReadonlyArray<ReportColumn<PurchaseVariance>> = [
   },
 ];
 
+const kindLabels: Record<PurchaseVariance["kind"], string> = {
+  price: "Price",
+  charge: "Charge",
+  credit: "Credit",
+  goods_credit: "Goods credited",
+};
+
+/** Credits for goods sent back, damaged or not received change no price: shown on their own. */
+function DifferenceFigures({ rows }: { readonly rows: ReadonlyArray<PurchaseVariance> }) {
+  if (!rows.some((r) => r.kind === "goods_credit")) return null;
+  const total = (goods: boolean) =>
+    rows
+      .filter((r) => (r.kind === "goods_credit") === goods)
+      .reduce((sum, r) => sum + (r.homeDifference ?? 0), 0);
+  return (
+    <div className="flex flex-wrap gap-8" data-testid="difference-figures">
+      <ReportFigure label="Prices and charges (C$)" value={formatMoney(total(false))} />
+      <ReportFigure
+        label="Credits for goods returned, damaged or not received (C$)"
+        value={formatMoney(total(true))}
+      />
+    </div>
+  );
+}
+
 /** What the C$ total leaves out. */
 function NoRateNote({ rows }: { readonly rows: ReadonlyArray<PurchaseVariance> }) {
   const without = rows.filter((r) => r.homeDifference === null).length;
@@ -164,7 +191,12 @@ function SupplierPriceDifferencesPage() {
       atom={atom}
       summary={
         <QueryView atom={atom} loading={null}>
-          {(rows) => <NoRateNote rows={rows} />}
+          {(rows) => (
+            <div className="space-y-3">
+              <DifferenceFigures rows={rows} />
+              <NoRateNote rows={rows} />
+            </div>
+          )}
         </QueryView>
       }
       columns={columns}

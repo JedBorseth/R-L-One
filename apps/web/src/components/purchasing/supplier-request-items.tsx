@@ -3,12 +3,23 @@ import {
   type SupplierRequest,
   type SupplierRequestItemInput,
 } from "@rl-one/domain";
+import { parseInches } from "@rl-one/domain/quoting";
 import { PlusIcon, XIcon } from "lucide-react";
 import { useId } from "react";
+import { GradePicker } from "@/components/stock/grade-picker";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { parseQuantityList } from "@/lib/quantity";
+import { inchText } from "@/lib/units";
 
 /**
  * A supplier quote request's kit list (OrderlineBOX `PCKt001dk`) as typed: each item an item
@@ -21,7 +32,42 @@ export interface ItemDraft {
   readonly quantities: string;
   /** The unit its quantities are in; each (EAC) for a new item. */
   readonly unitCode: string;
+  /** What the supplier's price is to be per. */
+  readonly priceUnitCode: string;
+  /** Board sheets: a grade and size, for a price a board PO can be raised at. */
+  readonly isBoard: boolean;
+  /** The grade's material id as text; "" for none chosen. */
+  readonly materialId: string;
+  /** The sheet in inches, as typed. */
+  readonly width: string;
+  readonly length: string;
 }
+
+/** What a price can be asked per. */
+const PRICE_UNITS: ReadonlyArray<readonly [string, string]> = [
+  ["EAC", "Each"],
+  ["THO", "1,000"],
+  ["MSF", "MSF (1,000 ft²)"],
+  ["LB", "Pound"],
+  ["TON", "Ton"],
+  ["LOT", "The lot"],
+];
+/** Board is asked per area, or per sheet. */
+const BOARD_PRICE_UNITS: ReadonlyArray<readonly [string, string]> = [
+  ["MSF", "MSF (1,000 ft²)"],
+  ["EAC", "Sheet"],
+  ["THO", "1,000 sheets"],
+  ["LOT", "The lot"],
+];
+
+/** Quantities are counted in pieces or sheets, unless the price is by area or weight. */
+const quantityUnit = (priceUnitCode: string, isBoard: boolean) =>
+  isBoard || ["EAC", "HUN", "THO", "LOT"].includes(priceUnitCode) ? "EAC" : priceUnitCode;
+
+const sixteenths = (text: string): number | null => {
+  const inches = parseInches(text);
+  return Number.isFinite(inches) && inches > 0 ? Math.round(inches * 16) : null;
+};
 
 /** Up to eight quantities an item. */
 const MAX_BREAKS = 8;
@@ -33,6 +79,11 @@ export const blankItem = (): ItemDraft => ({
   description: "",
   quantities: "",
   unitCode: "EAC",
+  priceUnitCode: "EAC",
+  isBoard: false,
+  materialId: "",
+  width: "",
+  length: "",
 });
 
 /** A saved request's items, to edit. */
@@ -45,6 +96,11 @@ export const draftsOf = (request: SupplierRequest): Array<ItemDraft> =>
       description: item.description,
       quantities: breaks.map((b) => String(b.quantity)).join(", "),
       unitCode: breaks[0]?.unitCode ?? "EAC",
+      priceUnitCode: breaks[0]?.priceUnitCode ?? "EAC",
+      isBoard: item.board !== null,
+      materialId: item.board === null ? "" : String(item.board.materialId),
+      width: item.board === null ? "" : inchText(item.board.width16ths),
+      length: item.board === null ? "" : inchText(item.board.length16ths),
     };
   });
 
@@ -68,9 +124,17 @@ export const itemsToSend = (
   const items: Array<SupplierRequestItemInput> = [];
   for (const [index, draft] of drafts.entries()) {
     const which = drafts.length === 1 ? "" : ` for item ${index + 1}`;
-    const specNo = draft.specNo.trim().toUpperCase();
+    const specNo = draft.isBoard ? "" : draft.specNo.trim().toUpperCase();
     const description = draft.description.trim();
-    if (!specNo && !description) {
+    const width16ths = draft.isBoard ? sixteenths(draft.width) : null;
+    const length16ths = draft.isBoard ? sixteenths(draft.length) : null;
+    if (draft.isBoard && draft.materialId === "") {
+      return { error: `Choose the board grade${which}.` };
+    }
+    if (draft.isBoard && (width16ths === null || length16ths === null)) {
+      return { error: `Type the sheet's width and length in inches${which}.` };
+    }
+    if (!draft.isBoard && !specNo && !description) {
       return {
         error:
           drafts.length === 1
@@ -91,10 +155,25 @@ export const itemsToSend = (
     items.push({
       ...(specNo ? { specNo } : {}),
       ...(description ? { description } : {}),
-      breaks: quantities.map((quantity) => ({ quantity, unitCode: draft.unitCode })),
+      ...(width16ths !== null && length16ths !== null
+        ? { board: { materialId: Number(draft.materialId), width16ths, length16ths } }
+        : {}),
+      breaks: quantities.map((quantity) => ({
+        quantity,
+        unitCode: draft.unitCode,
+        ...(draft.priceUnitCode === draft.unitCode ? {} : { priceUnitCode: draft.priceUnitCode }),
+      })),
     });
   }
   return { items };
+};
+
+/** The units to choose from, with the one a saved request has when it is another. */
+const unitChoices = (item: ItemDraft) => {
+  const units = item.isBoard ? BOARD_PRICE_UNITS : PRICE_UNITS;
+  return units.some(([code]) => code === item.priceUnitCode)
+    ? units
+    : [...units, [item.priceUnitCode, item.priceUnitCode] as const];
 };
 
 /** The rows of the kit list, with a button to add another item. */
@@ -134,36 +213,124 @@ export function RequestItemsEditor({
                 </Button>
               </div>
             )}
-            <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
-              <div className="grid gap-1.5">
-                <Label htmlFor={`${field}-spec`}>Item number</Label>
-                <Input
-                  id={`${field}-spec`}
-                  placeholder="Optional"
-                  value={item.specNo}
-                  onChange={(e) => set(item.key, { specNo: e.target.value })}
-                />
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id={`${field}-board`}
+                checked={item.isBoard}
+                onCheckedChange={(checked) => {
+                  const isBoard = checked === true;
+                  const priceUnitCode = isBoard ? "MSF" : "EAC";
+                  set(item.key, {
+                    isBoard,
+                    priceUnitCode,
+                    unitCode: quantityUnit(priceUnitCode, isBoard),
+                  });
+                }}
+              />
+              <Label htmlFor={`${field}-board`} className="font-normal">
+                Board sheets
+              </Label>
+            </div>
+            {item.isBoard && (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_7rem_7rem]">
+                <div className="col-span-2 grid min-w-0 gap-1.5 sm:col-span-1">
+                  <Label htmlFor={`${field}-grade`}>Grade</Label>
+                  <GradePicker
+                    id={`${field}-grade`}
+                    value={item.materialId}
+                    onChange={(materialId) => set(item.key, { materialId })}
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor={`${field}-width`}>Width (in)</Label>
+                  <Input
+                    reads="text"
+                    id={`${field}-width`}
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={item.width}
+                    onChange={(e) => set(item.key, { width: e.target.value })}
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor={`${field}-length`}>Length (in)</Label>
+                  <Input
+                    reads="text"
+                    id={`${field}-length`}
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={item.length}
+                    onChange={(e) => set(item.key, { length: e.target.value })}
+                  />
+                </div>
               </div>
+            )}
+            <div className={item.isBoard ? "grid gap-3" : "grid gap-3 sm:grid-cols-[10rem_1fr]"}>
+              {!item.isBoard && (
+                <div className="grid gap-1.5">
+                  <Label htmlFor={`${field}-spec`}>Item number</Label>
+                  <Input
+                    id={`${field}-spec`}
+                    placeholder="Optional"
+                    value={item.specNo}
+                    onChange={(e) => set(item.key, { specNo: e.target.value })}
+                  />
+                </div>
+              )}
               <div className="grid gap-1.5">
                 <Label htmlFor={`${field}-description`}>Description</Label>
                 <Input
                   id={`${field}-description`}
-                  placeholder="The item's own, if left blank"
+                  placeholder={
+                    item.isBoard
+                      ? "The grade and size, if left blank"
+                      : "The item's own, if left blank"
+                  }
                   value={item.description}
                   onChange={(e) => set(item.key, { description: e.target.value })}
                 />
               </div>
             </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor={`${field}-quantities`}>
-                Quantities{item.unitCode !== "EAC" ? ` (${item.unitCode})` : ""}
-              </Label>
-              <Input
-                id={`${field}-quantities`}
-                placeholder="1000, 5000, 10000"
-                value={item.quantities}
-                onChange={(e) => set(item.key, { quantities: e.target.value })}
-              />
+            <div className="grid gap-3 sm:grid-cols-[1fr_11rem]">
+              <div className="grid gap-1.5">
+                <Label htmlFor={`${field}-quantities`}>
+                  Quantities
+                  {item.isBoard
+                    ? " (sheets)"
+                    : item.unitCode !== "EAC"
+                      ? ` (${item.unitCode})`
+                      : ""}
+                </Label>
+                <Input
+                  id={`${field}-quantities`}
+                  placeholder="1000, 5000, 10000"
+                  value={item.quantities}
+                  onChange={(e) => set(item.key, { quantities: e.target.value })}
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor={`${field}-per`}>Price per</Label>
+                <Select
+                  value={item.priceUnitCode}
+                  onValueChange={(priceUnitCode) =>
+                    set(item.key, {
+                      priceUnitCode,
+                      unitCode: quantityUnit(priceUnitCode, item.isBoard),
+                    })
+                  }
+                >
+                  <SelectTrigger id={`${field}-per`} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {unitChoices(item).map(([code, name]) => (
+                      <SelectItem key={code} value={code}>
+                        {name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </fieldset>
         );

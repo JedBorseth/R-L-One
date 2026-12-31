@@ -55,6 +55,20 @@ export const receivedNotInvoicedAtom = (filter: {
     { reactivityKeys: [purchasingKey] },
   );
 
+/** Goods billed and not received as at a day: not come yet, or sent back and not credited. */
+export const billedNotReceivedAtom = (filter: {
+  readonly supplierCode?: string | undefined;
+  readonly asOf?: IsoDate | undefined;
+}) =>
+  RlOneClient.query(
+    "billedNotReceived",
+    {
+      ...(filter.supplierCode ? { supplierCode: filter.supplierCode } : {}),
+      ...(filter.asOf ? { asOf: filter.asOf } : {}),
+    },
+    { reactivityKeys: [purchasingKey] },
+  );
+
 /** What suppliers billed off the PO price, and their extra charges. */
 export const purchaseVariancesAtom = (filter: {
   readonly supplierCode?: string | undefined;

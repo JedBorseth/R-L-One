@@ -294,8 +294,7 @@ export class SupplierRequests extends Context.Service<
             }
             boardText = `${material.grade} sheets, ${inchesText(board.width16ths / 16)}″ × ${inchesText(board.length16ths / 16)}″`;
           }
-          const description =
-            (item.description ?? "").trim() || spec?.description || boardText;
+          const description = (item.description ?? "").trim() || spec?.description || boardText;
           if (description === "") {
             return yield* new ValidationFailed({
               message:
@@ -538,73 +537,73 @@ export class SupplierRequests extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      const updateOne = Effect.fn("SupplierRequests.updateOne")(
-        function* (input: Omit<UpdateSupplierRequestInput, "otherDrafts">) {
-          const state = yield* lock(input.requestNo);
-          if (state.status !== "draft") {
-            return yield* refuse(
-              input.requestNo,
-              `Request ${input.requestNo} is ${state.status}: only a draft can be changed`,
-            );
-          }
-          const oneItem = input.description !== undefined || input.breaks !== undefined;
-          if (input.items !== undefined && oneItem) {
-            return yield* new ValidationFailed({
-              message: "Give the items to price, or one item's changes, not both",
-            });
-          }
-          if (oneItem && state.items > 1) {
-            return yield* new ValidationFailed({
-              message: `Request ${input.requestNo} lists ${state.items} items: change the list of items`,
-            });
-          }
-          if (input.description !== undefined && input.description.trim() === "") {
-            return yield* new ValidationFailed({ message: "Say what the supplier is to price" });
-          }
-          const patch: Record<string, unknown> = {};
-          if (input.notes !== undefined) patch.notes = input.notes.trim();
-          if (input.replyBy !== undefined) patch.reply_by = input.replyBy;
-          if (Object.keys(patch).length > 0) {
-            yield* sql`
+      const updateOne = Effect.fn("SupplierRequests.updateOne")(function* (
+        input: Omit<UpdateSupplierRequestInput, "otherDrafts">,
+      ) {
+        const state = yield* lock(input.requestNo);
+        if (state.status !== "draft") {
+          return yield* refuse(
+            input.requestNo,
+            `Request ${input.requestNo} is ${state.status}: only a draft can be changed`,
+          );
+        }
+        const oneItem = input.description !== undefined || input.breaks !== undefined;
+        if (input.items !== undefined && oneItem) {
+          return yield* new ValidationFailed({
+            message: "Give the items to price, or one item's changes, not both",
+          });
+        }
+        if (oneItem && state.items > 1) {
+          return yield* new ValidationFailed({
+            message: `Request ${input.requestNo} lists ${state.items} items: change the list of items`,
+          });
+        }
+        if (input.description !== undefined && input.description.trim() === "") {
+          return yield* new ValidationFailed({ message: "Say what the supplier is to price" });
+        }
+        const patch: Record<string, unknown> = {};
+        if (input.notes !== undefined) patch.notes = input.notes.trim();
+        if (input.replyBy !== undefined) patch.reply_by = input.replyBy;
+        if (Object.keys(patch).length > 0) {
+          yield* sql`
               UPDATE supplier_requests SET ${sql.update(patch)}
               WHERE request_no = ${input.requestNo}
             `.pipe(Effect.orDie);
-          }
-          if (input.items !== undefined) {
-            yield* writeItems(input.requestNo, yield* resolveItems(input.items));
-          }
-          // A one-item request: its item keeps its spec; its description or quantities change.
-          if (input.description !== undefined) {
-            const description = input.description.trim();
-            yield* sql`
+        }
+        if (input.items !== undefined) {
+          yield* writeItems(input.requestNo, yield* resolveItems(input.items));
+        }
+        // A one-item request: its item keeps its spec; its description or quantities change.
+        if (input.description !== undefined) {
+          const description = input.description.trim();
+          yield* sql`
               UPDATE supplier_request_items SET description = ${description}
               WHERE request_no = ${input.requestNo} AND seq = 1
             `.pipe(Effect.orDie);
-            yield* sql`
+          yield* sql`
               UPDATE supplier_requests SET description = ${description}
               WHERE request_no = ${input.requestNo}
             `.pipe(Effect.orDie);
+        }
+        if (input.breaks !== undefined) {
+          for (const b of input.breaks) {
+            yield* references.check("unitCode", "unit", b.unitCode ?? "EAC");
+            yield* references.check("priceUnitCode", "unit", b.priceUnitCode);
           }
-          if (input.breaks !== undefined) {
-            for (const b of input.breaks) {
-              yield* references.check("unitCode", "unit", b.unitCode ?? "EAC");
-              yield* references.check("priceUnitCode", "unit", b.priceUnitCode);
-            }
-            yield* sql`DELETE FROM supplier_request_breaks WHERE request_no = ${input.requestNo}`.pipe(
-              Effect.orDie,
-            );
-            for (const [index, b] of input.breaks.entries()) {
-              yield* sql`
+          yield* sql`DELETE FROM supplier_request_breaks WHERE request_no = ${input.requestNo}`.pipe(
+            Effect.orDie,
+          );
+          for (const [index, b] of input.breaks.entries()) {
+            yield* sql`
                 INSERT INTO supplier_request_breaks
                   (request_no, seq, item_seq, quantity, unit_code, price_unit_code)
                 VALUES (${input.requestNo}, ${index + 1}, 1, ${b.quantity}, ${b.unitCode ?? "EAC"},
                         ${priceUnitOf(b)})
               `.pipe(Effect.orDie);
-            }
           }
-          return yield* get(input.requestNo).pipe(Effect.orDie);
-        },
-      );
+        }
+        return yield* get(input.requestNo).pipe(Effect.orDie);
+      });
 
       const update = Effect.fn("SupplierRequests.update")(
         function* ({ otherDrafts, ...input }: UpdateSupplierRequestInput) {

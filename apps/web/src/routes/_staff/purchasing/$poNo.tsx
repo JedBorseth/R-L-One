@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   type GoodsReceiptSummary,
   HOME_CURRENCY,
@@ -32,7 +32,8 @@ import {
   TriangleAlertIcon,
   Undo2Icon,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
+import { toast } from "sonner";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { AskStaff } from "@/components/asks/ask-staff";
@@ -93,9 +94,11 @@ import {
   rollQuantityText,
 } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
+import { describeExit } from "@/lib/errors";
 import {
   dateTime,
   formatDate,
@@ -104,6 +107,7 @@ import {
   formatMoneyIn,
   formatNumber,
   formatPercent,
+  price,
 } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { perWord, purchaseLineGrade, purchaseLineText, purchaseUnit } from "@/lib/units";
@@ -114,6 +118,8 @@ import {
   goodsReceiptsAtom,
   purchaseOrderAtom,
   purchaseOrderBookLinesAtom,
+  purchasingKey,
+  setPurchaseOrderSupplierNoAtom,
 } from "@/rpc/purchasing";
 
 export const Route = createFileRoute("/_staff/purchasing/$poNo")({
@@ -226,7 +232,14 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
   // A complete line can still take a delivery, once confirmed (OrderlineBOX asks the same).
   const receivable = outstanding.length > 0 || live.some((l) => l.status === "complete");
   const anyReceived = order.lines.some((l) => l.receivedQty > 0);
-  const canCancel = notCancelled && !anyReceived && canCall("cancelPurchaseOrder");
+  const mayUndoReceipt = useCanCancelReceipt();
+  // With everything in, only cancelling the receipts would cancel anything.
+  const canCancel =
+    notCancelled &&
+    canCall("cancelPurchaseOrder") &&
+    (outstanding.length > 0 ||
+      !anyReceived ||
+      order.receipts.every((r) => r.cancelledAt !== null || mayUndoReceipt(r)));
   const openFollowUps = order.followUps.filter((f) => f.clearedAt === null);
   const lastSend = order.sends.at(-1);
   const changedSinceSent = order.sendState === "changed";
@@ -532,15 +545,17 @@ function ValueSummary({
   const live = order.lines.filter((l) => l.status !== "cancelled");
   const lineValue = (l: PurchaseOrderLine, qty: number) =>
     l.value !== null && l.quantity > 0 ? (l.value * qty) / l.quantity : 0;
-  const receivedValue = live.reduce(
-    (s, l) => s + lineValue(l, Math.min(l.receivedQty, l.quantity)),
-    0,
-  );
+  // What came, even past what was ordered: the supplier bills it all.
+  const receivedValue = live.reduce((s, l) => s + lineValue(l, l.receivedQty), 0);
   const outstandingValue = live.reduce((s, l) => s + lineValue(l, l.outstandingQty), 0);
   // Charges beside the lines are not goods, so nothing receives them.
   const charges = order.charges.reduce((s, c) => s + (c.value ?? 0), 0);
   const goodsValue = totalValue - charges;
-  const progress = goodsValue > 0 ? receivedValue / goodsValue : 0;
+  const orderedReceived = live.reduce(
+    (s, l) => s + lineValue(l, Math.min(l.receivedQty, l.quantity)),
+    0,
+  );
+  const progress = goodsValue > 0 ? orderedReceived / goodsValue : 0;
   const currency = useCadRates().buying(order);
   const money = (v: number) => formatMoneyIn(v, currency);
 
@@ -555,7 +570,7 @@ function ValueSummary({
         </div>
         <div className="space-y-2">
           <ReceiptBar
-            received={receivedValue}
+            received={orderedReceived}
             ordered={goodsValue}
             cancelled={order.status === "cancelled"}
             className="h-2"
@@ -614,6 +629,18 @@ function DetailsPanel({ order }: { readonly order: PurchaseOrder }) {
             <Code>{order.supplierCode}</Code>
           </Link>
         </Row>
+        <SupplierOrderNoRow order={order} />
+        {order.supplierRequestNo !== null && (
+          <Row label="Price request">
+            <Link
+              to="/purchasing/supplier-requests/$requestNo"
+              params={{ requestNo: String(order.supplierRequestNo) }}
+              className="hover:underline"
+            >
+              <Code>{order.supplierRequestNo}</Code>
+            </Link>
+          </Row>
+        )}
         <Row label="Type">{poTypeLabels[order.type]}</Row>
         <Row label="Category">{poCategoryLabels[order.category]}</Row>
         {order.customerDeliveryAddress === null ? (
@@ -687,6 +714,72 @@ function DetailsPanel({ order }: { readonly order: PurchaseOrder }) {
         <UnsentEmails poNo={order.poNo} />
       </div>
     </Panel>
+  );
+}
+
+/**
+ * The supplier's own number for the order, off their confirmation, to look the PO up by. It is on
+ * nothing we print or send, so it can be typed in while the PO is locked.
+ */
+function SupplierOrderNoRow({ order }: { readonly order: PurchaseOrder }) {
+  const { canCall } = useAccess();
+  const save = useAtomSet(setPurchaseOrderSupplierNoAtom, { mode: "promiseExit" });
+  const id = useId();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!canCall("setPurchaseOrderSupplierNo")) {
+    return order.supplierOrderNo === "" ? null : (
+      <Row label="Supplier's order no.">{order.supplierOrderNo}</Row>
+    );
+  }
+  const run = async () => {
+    if (draft === null || draft.trim() === order.supplierOrderNo) return setDraft(null);
+    setBusy(true);
+    const exit = await save({
+      payload: { poNo: order.poNo, supplierOrderNo: draft.trim() },
+      reactivityKeys: [purchasingKey],
+    });
+    setBusy(false);
+    const message = describeExit(exit);
+    if (message) {
+      toast.error(message);
+      return;
+    }
+    setDraft(null);
+    toast.success(
+      draft.trim() === "" ? "Supplier's order number cleared" : "Supplier's order number saved",
+    );
+  };
+  return (
+    <form
+      className="flex items-center justify-between gap-4 py-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void run();
+      }}
+    >
+      <dt className="text-muted-foreground shrink-0">
+        <label htmlFor={id}>Supplier's order no.</label>
+      </dt>
+      <dd className="flex min-w-0 items-center gap-1">
+        <Input
+          reads="text"
+          id={id}
+          className="h-7 w-36 text-right"
+          maxLength={60}
+          autoComplete="off"
+          placeholder="From their confirmation"
+          value={draft ?? order.supplierOrderNo}
+          disabled={busy}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+        {draft !== null && draft.trim() !== order.supplierOrderNo && (
+          <Button type="submit" size="sm" className="h-7" disabled={busy}>
+            Save
+          </Button>
+        )}
+      </dd>
+    </form>
   );
 }
 
@@ -1042,7 +1135,7 @@ function LinesTable({
             numeric: true,
             cell: (l: PurchaseOrderLine) => (
               <>
-                {formatMoneyIn(l.price, currency)}{" "}
+                {formatMoneyIn(l.price, currency, price)}{" "}
                 <span className="text-muted-foreground">{perText(l)}</span>
               </>
             ),

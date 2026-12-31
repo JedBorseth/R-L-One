@@ -154,6 +154,18 @@ const pricedPer: Partial<Record<string, string>> = { EAC: "each", THO: "per thou
 /** What a price is for, in words, for the units common enough to have them: "each", else "BDL". */
 export const unitWord = (unitCode: string): string => pricedPer[unitCode] ?? unitCode;
 
+const pricedPerText: Partial<Record<string, string>> = {
+  EAC: "each",
+  THO: "per thousand",
+  LOT: "for the lot",
+  TON: "per ton",
+  LB: "per lb",
+};
+
+/** What a price is for, said after the price: "each", "per MSF", "for the lot". */
+export const pricedPerWords = (unitCode: string): string =>
+  pricedPerText[unitCode] ?? `per ${unitCode}`;
+
 /** A quantity in its unit: "5,000" for pieces, "5 BDL" for anything else. */
 export const unitQuantity = (quantity: number, unitCode: string): string =>
   unitCode === "EAC" ? formatNumber(quantity) : `${formatNumber(quantity)} ${unitCode}`;

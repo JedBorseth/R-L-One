@@ -7,9 +7,9 @@ import {
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { PriceBooksLive } from "../quoting/price-books-handlers.ts";
 import { offsetPage } from "../shared/Paging.ts";
 import { eachOf, eachRowOf, withCosts } from "../stock/redact.ts";
-import { PriceBooksLive } from "../quoting/price-books-handlers.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 import { SupplierPartPrices } from "./SupplierPartPrices.ts";

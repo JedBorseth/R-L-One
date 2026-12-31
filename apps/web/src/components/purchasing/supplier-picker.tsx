@@ -14,6 +14,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { suppliersAtom } from "@/rpc/suppliers";
+import { SupplierChoice, supplierSearchText } from "./supplier-select";
 
 /**
  * A searchable supplier chooser, by name or code, over every supplier. Inactive ones are offered
@@ -83,16 +84,13 @@ export function SupplierPicker({
               {suppliers.map((s) => (
                 <CommandItem
                   key={s.code}
-                  value={`${s.name} ${s.code}`}
+                  value={supplierSearchText(s)}
                   onSelect={() => pick(s.code)}
                 >
                   <CheckIcon
                     className={cn("size-4", value === s.code ? "opacity-100" : "opacity-0")}
                   />
-                  <span className="truncate">{s.name}</span>
-                  <span className="text-muted-foreground ml-auto font-mono text-[11.5px]">
-                    {s.inactive ? `${s.code} · inactive` : s.code}
-                  </span>
+                  <SupplierChoice supplier={s} />
                 </CommandItem>
               ))}
             </CommandGroup>

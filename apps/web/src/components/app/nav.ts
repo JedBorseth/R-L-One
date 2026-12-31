@@ -942,12 +942,20 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["POs placed", "supplier totals", "pckp040"],
       },
       {
-        title: "Unallocated purchase receipts",
+        title: "Unmatched receipts and supplier invoices",
         group: purchaseReports,
         to: "/reports/unallocated-purchase-receipts",
         requires: "costs.view",
         icon: FileClockIcon,
-        keywords: ["grni", "received not invoiced", "accrual", "pckp066"],
+        keywords: [
+          "unallocated purchase receipts",
+          "grni",
+          "received not invoiced",
+          "invoiced not received",
+          "billed not received",
+          "accrual",
+          "pckp066",
+        ],
       },
       {
         title: "Supplier price differences",
