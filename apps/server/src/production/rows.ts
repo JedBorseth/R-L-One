@@ -323,9 +323,11 @@ export const BOARD_OVERAGE_PCT = `(CASE WHEN ${STOCK_BOARD_OVERAGE_PCT} IS NULL 
 
 /**
  * Sheets to issue to job `w` in all: `BOARD_REQUIRED` plus the overage that applies, rounded
- * up (domain `withOverage`). Null when it needs no board.
+ * up, on what comes from stock: its own board ordered for the rest gets none (domain
+ * `boardToIssue`). Null when it needs no board.
  */
-export const BOARD_TARGET = `(ceil(${BOARD_REQUIRED} * (100 + ${BOARD_OVERAGE_PCT}) / 100))::int`;
+export const BOARD_TARGET = `(ceil((${BOARD_REQUIRED} - ${DECIDED_REST_SHEETS})
+    * (100 + ${BOARD_OVERAGE_PCT}) / 100) + ${DECIDED_REST_SHEETS})::int`;
 
 /** Good quantity booked on job `w`'s last operation: what it has made (0 with no route). */
 export const MADE_QTY = `coalesce((
@@ -367,6 +369,16 @@ export const JOB_RUSH = `coalesce((
   FROM works_orders rw LEFT JOIN sales_order_lines rl
     ON rl.id = job_line_id(rw.sales_order_line_id, rw.split_from_wo_no)
   WHERE rw.wo_no = coalesce(w.kit_wo_no, w.wo_no)), false)`;
+
+/**
+ * Job `w` makes goods again: raised from a return, or a complaint links it, the job it was split
+ * off or its order as the redo. The rule of `REDO_JOBS`, for one job of a list that has
+ * `WORKS_ORDER_JOINS`.
+ */
+export const JOB_REDO = `(w.customer_return_line_id IS NOT NULL OR coalesce((
+  SELECT true FROM complaint_links rk
+  WHERE rk.wo_no IN (w.wo_no, w.split_from_wo_no) OR rk.order_no = l.order_no
+  LIMIT 1), false))`;
 
 /** The notes of the sample job `w` makes, as they are now; empty for every other job. */
 export const JOB_SAMPLE_NOTES = `coalesce((
@@ -505,7 +517,7 @@ export const BOARD_JOB_COLUMNS = `
     AS description,
   ${PREVIOUS_OPERATION_COLUMNS}, ${JOB_STEP_JSON} AS step, ${JOB_SAMPLE_JSON} AS sample,
   ${JOB_HOLD_JSON} AS hold, ${JOB_CAD_READY_JSON} AS "cadReady", ${JOB_RUSH} AS rush,
-  ${SHEET_COLUMNS}, item_flag_ids(s.id) AS "flagIds"`;
+  ${JOB_REDO} AS redo, ${SHEET_COLUMNS}, item_flag_ids(s.id) AS "flagIds"`;
 
 export const PALLET_COLUMNS = `
   pl.id AS "palletId", pp.part_no AS "partNo",

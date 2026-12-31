@@ -345,7 +345,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       price_basis discount_pct expense_cost_centre id po_no line_no part_id description quantity
       unit_code sheet_ft2 due_on works_order_no sales_order_line_id received_qty status
       completed_at expense_department expense_nominal pack_size supplier_ref job_operation_id
-      step_qty_each acknowledged_at acknowledged_by collection_status collection_status_at
+      step_qty_each in_sheets acknowledged_at acknowledged_by collection_status collection_status_at
       collection_status_by tooling_kind tooling_id tooling_number tooling_die_type
       tooling_colours tooling_spec_ids mill_scores_16ths with_mill_scores tooling_repair
       tooling_number_up tooling_width_16ths tooling_length_16ths tooling_sheet_width_16ths
@@ -460,7 +460,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     open: fields(`
       id despatch_no customer_code returned_on reason notes location_code reopen_lines
       credit_note_id created_by cancelled_at cancelled_by cancel_reason no_credit_reason
-      no_credit_by no_credit_at
+      no_credit_by no_credit_at taken_off_invoice_id
     `),
   },
   customer_return_lines: {

@@ -1,5 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { JobBoardState, JobBoardStatus, JobInkStatus, JobToolingStatus } from "@rl-one/domain";
+import type {
+  JobBoard,
+  JobBoardState,
+  JobBoardStatus,
+  JobInkStatus,
+  JobToolingStatus,
+} from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { StatusBadge, type Tone } from "@/components/app/page";
@@ -7,7 +13,7 @@ import { AskStaff } from "@/components/asks/ask-staff";
 import { PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { useAccess } from "@/lib/access";
-import { formatDate, todayIso } from "@/lib/format";
+import { formatDate, formatInteger, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { boardStatusesQuery, jobBoardStatusQuery } from "@/rpc/queues";
@@ -46,6 +52,22 @@ export const boardStatusText = (status: Pick<JobBoardStatus, "state" | "dueOn">)
     case "issued":
       return "Board issued";
   }
+};
+
+/**
+ * "Short 716 sheets of stock board" for a job cut from stock that has too few sheets left for it;
+ * null for any other. "Board from stock" alone reads as if the board were there.
+ */
+export const boardShortText = (board: JobBoard | null | undefined): string | null => {
+  if (board?.source !== "stock" || board.inStock || board.state !== "from_stock") {
+    return null;
+  }
+  const short = Math.ceil(
+    board.sheetsRequired - board.issuedQty - board.heldQty - Math.max(board.stockQty, 0),
+  );
+  return short > 0
+    ? `Short ${formatInteger(short)} sheet${short === 1 ? "" : "s"} of stock board`
+    : null;
 };
 
 /**
@@ -97,6 +119,12 @@ export const inkStateTone: Record<JobInkStatus["state"], Tone> = {
   late: "critical",
 };
 
+/** Board still to buy, or on order: what a job waits for besides its die, plates and ink. */
+const boardWait = (status: JobBoardStatus) =>
+  status.state === "to_order" || status.state === "late" || status.state === "ordered"
+    ? [{ key: "board", text: boardStatusText(status), tone: boardStateTone[status.state] }]
+    : [];
+
 /** What the board status says about a job's die, plates and inks, as text and tone. */
 const waitsFor = (status: JobBoardStatus) => [
   ...status.tooling.map((t, i) => ({
@@ -138,12 +166,17 @@ export function BoardStatusBadge({
   );
 }
 
-/** One line of small text in the state's colour, for cards too small for a badge. */
+/**
+ * One line of small text in the state's colour, for cards too small for a badge. Given the
+ * job's `board`, stock board that is short says how many sheets.
+ */
 export function BoardStatusLine({
   status,
+  board,
   className,
 }: {
   readonly status: JobBoardStatus;
+  readonly board?: JobBoard | null | undefined;
   readonly className?: string;
 }) {
   const ink: Record<Tone, string> = {
@@ -155,11 +188,18 @@ export function BoardStatusLine({
     critical: "text-critical-ink",
     brand: "text-foreground",
   };
+  const short = boardShortText(board);
   return (
     <>
       {status.state !== "not_needed" && (
-        <span className={cn("block truncate", ink[boardStateTone[status.state]], className)}>
-          {boardStatusText(status)}
+        <span
+          className={cn(
+            "block truncate",
+            ink[short === null ? boardStateTone[status.state] : "critical"],
+            className,
+          )}
+        >
+          {short ?? boardStatusText(status)}
         </span>
       )}
       {waitsFor(status).map((w) => (
@@ -171,10 +211,10 @@ export function BoardStatusLine({
   );
 }
 
-/** The dies, plates and inks a job waits for, on one line (the jobs list); a dash when none. */
+/** The board, dies, plates and inks a job waits for, on one line (the jobs list); a dash when none. */
 export function JobWaitsFor({ woNo }: { readonly woNo: number }) {
   const status = useBoardStatus(woNo);
-  const waits = status ? waitsFor(status) : [];
+  const waits = status ? [...boardWait(status), ...waitsFor(status)] : [];
   if (waits.length === 0) return <span className="text-muted-foreground">—</span>;
   return (
     <div data-testid="job-tooling">
@@ -295,11 +335,11 @@ export const useBoardStatus = (woNo: number): JobBoardStatus | undefined => {
     : status;
 };
 
-/** Whether any of these jobs waits for a die, plates or an ink, from the nearest provider. */
+/** Whether any of these jobs waits for board, a die, plates or an ink, from the nearest provider. */
 export const useAnyWaits = (jobs: ReadonlyArray<{ readonly woNo: number }>): boolean => {
   const statuses = useContext(BoardStatusContext).byJob;
   return jobs.some((job) => {
     const status = statuses.get(job.woNo);
-    return status !== undefined && waitsFor(status).length > 0;
+    return status !== undefined && boardWait(status).length + waitsFor(status).length > 0;
   });
 };

@@ -274,7 +274,7 @@ function OrderPicker({
               ) : (
                 "Not yet"
               ),
-            sort: (o) => o.printedAt?.getTime(),
+            sort: (o) => o.printedAt,
           },
         ]}
       />

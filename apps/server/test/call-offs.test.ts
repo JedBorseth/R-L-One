@@ -1,5 +1,6 @@
 import { expect, layer } from "@effect/vitest";
 import {
+  type CallOff,
   CallOffRpcs,
   DespatchRpcs,
   InvoiceRpcs,
@@ -301,6 +302,56 @@ layer(
         });
       }),
     ),
+  );
+
+  it.effect("changes a schedule after a release shipped slightly over", () =>
+    Effect.gen(function* () {
+      const callOffs = yield* RpcTest.makeClient(CallOffRpcs);
+      const despatch = yield* RpcTest.makeClient(DespatchRpcs);
+      const { customerCode, order, line } = yield* blanketLine;
+      const schedule = yield* callOffs.setCallOffs({
+        lineId: line.id,
+        callOffs: [
+          { dueOn: day("2033-04-01"), quantity: 1000 },
+          { dueOn: day("2033-05-01"), quantity: 1000 },
+        ],
+      });
+      const [first, second] = schedule.callOffs;
+      yield* jobStock(line.partId, 1050, line.worksOrderNo);
+      yield* despatch.createDespatch({
+        customerCode,
+        lines: [{ salesOrderLineId: line.id, quantity: 1050, callOffId: first!.id }],
+      });
+      // 1,950 are left: 1,000 on the second release and 950 to call off, not the 1,000 there were.
+      expect((yield* callOffs.listCallOffs({ orderNo: order.orderNo }))[0]).toMatchObject({
+        remainingQty: 1950,
+        unscheduledQty: 950,
+      });
+
+      const release = ({ id, dueOn, quantity }: typeof CallOff.Type) => ({ id, dueOn, quantity });
+      const moved = yield* callOffs.setCallOffs({
+        lineId: line.id,
+        callOffs: [
+          release(first!),
+          { ...release(second!), dueOn: day("2033-06-01"), quantity: 1200 },
+          { dueOn: day("2033-07-01"), quantity: 750 },
+        ],
+      });
+      expect(moved.callOffs.map((c) => [c.dueOn, c.quantity, c.despatchedQty])).toEqual([
+        ["2033-04-01", 1000, 1050],
+        ["2033-06-01", 1200, 0],
+        ["2033-07-01", 750, 0],
+      ]);
+      expect(moved.unscheduledQty).toBe(0);
+      // What shipped is fixed: the release can't be made smaller still.
+      const lowered = yield* callOffs
+        .setCallOffs({
+          lineId: line.id,
+          callOffs: [{ ...release(first!), quantity: 900 }, release(moved.callOffs[1]!)],
+        })
+        .pipe(Effect.flip);
+      expect(lowered._tag).toBe("ValidationFailed");
+    }),
   );
 
   it.effect("amends a schedule within the line and keeps what was despatched", () =>

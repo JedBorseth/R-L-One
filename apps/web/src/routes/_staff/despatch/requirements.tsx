@@ -47,7 +47,7 @@ import {
 } from "@/components/watching/follow-filters";
 import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
-import { type CsvColumn, csvOf, downloadCsv } from "@/lib/csv";
+import { type CsvColumn, cents, csvOf, downloadCsv } from "@/lib/csv";
 import { date, dateTime, formatDate, money, qty, todayIso } from "@/lib/format";
 import { everyRow, wholeListAtom } from "@/lib/paged-list";
 import { boolean, followSearch, literal, searchParams, string } from "@/lib/search-params";
@@ -91,10 +91,12 @@ const rowKey = (l: DespatchableLine) =>
 const orderLine = (l: DespatchableLine) =>
   `${l.orderNo}/${l.lineNo}${l.callOffSeq === null ? "" : ` call-off ${l.callOffSeq}`}`;
 
-/** "2 · ZZREL-B" for a call-off instalment; "" for a line with none. */
+/** "2 · ZZREL-B" for a call-off instalment, "Not scheduled" for what is still to call off. */
 const callOffText = (l: DespatchableLine) =>
   l.callOffSeq === null
-    ? ""
+    ? l.unscheduled
+      ? "Not scheduled"
+      : ""
     : `${l.callOffSeq}${l.callOffReference ? ` · ${l.callOffReference}` : ""}`;
 
 const dash = <span className="text-muted-foreground/60">—</span>;
@@ -173,7 +175,7 @@ const csvColumns = (prices: boolean): ReadonlyArray<CsvColumn<DespatchableLine>>
   { header: "Pallets", value: (l) => l.palletsRequired },
   { header: "Order notes", value: (l) => l.orderNoteCount },
   ...(prices
-    ? [{ header: "Value", value: (l: DespatchableLine) => l.outstandingValue } as const]
+    ? [{ header: "Value", value: (l: DespatchableLine) => cents(l.outstandingValue) } as const]
     : []),
 ];
 
@@ -306,7 +308,7 @@ function DeliveryRequirementsPage() {
       ),
     },
     // Few lines are called off: the column is there only when one is.
-    ...(listed.some((l) => l.callOffSeq !== null)
+    ...(listed.some((l) => l.callOffSeq !== null || l.unscheduled)
       ? [
           {
             header: "Call-off",

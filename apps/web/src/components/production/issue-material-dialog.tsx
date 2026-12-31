@@ -1,6 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   type BoardUse,
+  boardToIssue,
   boardUse,
   jobSheetsOf,
   type StockPartKind,
@@ -63,7 +64,8 @@ interface IssueValues {
 
 /**
  * The board a job needs against what is issued: sheets needed (quantity over the number up,
- * no overs), the stock board overage on top when it applies, the sheets to issue in all,
+ * no overs), the stock board overage on top when it applies (not on the job's own board ordered
+ * for what the stock sheets leave), the sheets to issue in all,
  * issued, and still to issue. `overagePct` defaults to the job's own
  * (`WorksOrder.boardOveragePct`); the issue dialog passes the percent chosen in it. Null when
  * the job needs no board. Once a booking has said all its board is used ("Material issue
@@ -71,12 +73,18 @@ interface IssueValues {
  */
 export function boardRequirement(job: WorksOrder, overagePct: number = job.boardOveragePct) {
   if (job.boardRequiredQty === null) return null;
-  const required = withOverage(job.boardRequiredQty, overagePct);
+  const rest = job.boardRestQty;
+  const required = boardToIssue(job.boardRequiredQty, rest, overagePct);
   const left = required - job.boardIssuedQty;
   const complete = job.boardIssueCompletedAt !== null;
   return {
     /** Sheets the job needs, without the overage. */
     needed: job.boardRequiredQty,
+    /** Of those, its own board ordered beside the stock sheets chosen: no overage on them. */
+    rest,
+    /** The sheets that come from stock, without the overage and with it. */
+    stock: job.boardRequiredQty - rest,
+    stockRequired: required - rest,
     /** Percent; 0 when no overage applies. */
     overagePct,
     /** Sheets to issue in all: needed plus the overage. */
@@ -92,7 +100,8 @@ export function boardRequirement(job: WorksOrder, overagePct: number = job.board
 
 /**
  * "500 sheets needed · 300 issued · 200 to issue"; with stock board's overage, "400 needed +
- * 5% = 420 sheets · ...". "· all issued" once it is, "· 20 over" when more went out than that.
+ * 5% = 420 sheets · ..."; with its own board ordered beside them, "100 from stock + 5% = 105, and 50
+ * of its own board = 155 sheets · ...". "· all issued" once it is, "· 20 over" when more went out than that.
  * Null when the job needs no board.
  */
 export function BoardRequirement({
@@ -113,7 +122,17 @@ export function BoardRequirement({
   const Tag = inline ? "span" : "p";
   return (
     <Tag className={className}>
-      {need.overagePct > 0 ? (
+      {need.overagePct > 0 && need.rest > 0 ? (
+        <>
+          <span className="text-foreground font-medium tabular">{formatInteger(need.stock)}</span>{" "}
+          from stock + {formatNumber(need.overagePct)}% = {formatInteger(need.stockRequired)}, and{" "}
+          {formatInteger(need.rest)} of its own board ={" "}
+          <span className="text-foreground font-medium tabular">
+            {formatInteger(need.required)}
+          </span>{" "}
+          sheets ·{" "}
+        </>
+      ) : need.overagePct > 0 ? (
         <>
           <span className="text-foreground font-medium tabular">{formatInteger(need.needed)}</span>{" "}
           needed + {formatNumber(need.overagePct)}% ={" "}
@@ -225,6 +244,8 @@ function useBoardChoices(job: WorksOrder): {
   >();
   for (const p of pallets ?? []) {
     if (p.partId === job.partId || p.partKind === "finished" || p.quantity <= 0) continue;
+    // Set aside at goods in as not what was ordered: nobody can issue it until it is accepted.
+    if (p.notAsOrdered !== null) continue;
     const prev = held.get(p.partId);
     held.set(p.partId, {
       qty: (prev?.qty ?? 0) + p.quantity,
@@ -399,8 +420,13 @@ function IssueMaterialForm({
   const suggest = (partId: number | null, left: number, pct = overagePct) => {
     const use = useOf(partId);
     if (left <= 0 || use?.problem === "does_not_fit") return undefined;
-    const sheets = sheetsOfBoard(left, use, job.boardRequiredQty ?? 0, pct);
     const choice = choiceOf(partId);
+    // Of the stock sheets chosen, only their own share: the rest is ordered for the job.
+    const share =
+      choice?.isJobBoard && job.boardRestQty > 0
+        ? Math.min(left, boardRequirement(job, pct)?.stockRequired ?? left)
+        : left;
+    const sheets = sheetsOfBoard(share, use, job.boardRequiredQty ?? 0, pct);
     return (choice ? Math.min(sheets, Math.max(choice.available, 0)) : sheets) || undefined;
   };
 
@@ -419,7 +445,13 @@ function IssueMaterialForm({
     if (loaded) setStarted(true);
     if (touched.current || !loaded || choices === null) return;
     touched.current = true;
+    // With the stock sheets issued, what is left is the job's own board ordered beside them.
+    const restOnly = job.boardRestQty > 0 && toIssue <= job.boardRestQty;
+    const rest = restOnly
+      ? choices.find((c) => !c.isJobBoard && c.held > 0 && c.kind === "board")
+      : undefined;
     const first =
+      rest ??
       choices.find((c) => c.isJobBoard) ??
       choices.find((c) => c.held > 0 && c.kind === "board") ??
       null;
@@ -662,13 +694,21 @@ function IssueMaterialForm({
             <Skeleton className="h-64 rounded-lg" />
           ))}
 
+        {job.setAsideBoard.map((b) => (
+          <p key={b.grnLineId} className="text-warning-ink text-xs">
+            {formatInteger(b.sheets)} {b.sheets === 1 ? "sheet" : "sheets"} on PO {b.poNo} can't be
+            issued: not what was ordered ({b.note}). Accept them on the job first.
+          </p>
+        ))}
+
         {standardPct !== null && need && (
           <OverageField
             standardPct={standardPct}
             text={overageText}
             overagePct={overagePct}
-            needed={need.needed}
-            required={need.required}
+            needed={need.stock}
+            required={need.stockRequired}
+            fromStock={need.rest > 0}
             onChange={changeOverage}
           />
         )}
@@ -915,8 +955,14 @@ function LineRow({
   const substitute = choice !== undefined && isSubstitute(job, choice);
   const short = choice !== undefined && (line.quantity ?? 0) > choice.available;
   const jobSheets =
-    job.boardRequiredQty === null ? null : withOverage(job.boardRequiredQty, overagePct);
-  const sheets = use === null || use.needed === null ? null : withOverage(use.needed, overagePct);
+    job.boardRequiredQty === null
+      ? null
+      : boardToIssue(job.boardRequiredQty, job.boardRestQty, overagePct);
+  // With its own board ordered for part of the job, no one board is for the whole of it.
+  const sheets =
+    use === null || use.needed === null || job.boardRestQty > 0
+      ? null
+      : withOverage(use.needed, overagePct);
   return (
     <div
       className={cn(
@@ -1015,7 +1061,7 @@ function LineRow({
               {boardUseText(use)}
             </span>
             {sheets !== null && ` · ${formatInteger(sheets)} sheets for the whole job`}
-            {use.needed === null && use.up !== null && (
+            {use.needed === null && use.up !== null && job.boardRestQty === 0 && (
               <> · sheets needed not worked out: the job is cut from more than one blank</>
             )}
           </span>

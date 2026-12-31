@@ -1,6 +1,13 @@
 import type { OrderItem, OrderLinePreview } from "@rl-one/domain";
 import { expect, it } from "vitest";
-import { callOffProblem, emptyCallOff } from "../src/components/orders/call-off-rows.tsx";
+import {
+  callOffCovered,
+  callOffProblem,
+  emptyCallOff,
+  filledCallOffs,
+  nextCallOff,
+  stepDate,
+} from "../src/components/orders/call-off-rows.tsx";
 import {
   lineInput,
   newLine,
@@ -19,6 +26,57 @@ it("refuses a call-off of part of a box", () => {
   const row = { ...emptyCallOff(0), dueOn: "2033-04-01", quantity: "100.5" };
   expect(callOffProblem([row], 1000)).toBe("Call-off 1: enter a whole quantity, like 2500");
   expect(callOffProblem([{ ...row, quantity: "1,000" }], 1000)).toBeNull();
+});
+
+it("lets a call-off that shipped over stay as it was, and only stops it being lowered", () => {
+  const over = {
+    ...emptyCallOff(0),
+    id: 1,
+    dueOn: "2033-04-01",
+    quantity: "1000",
+    savedQty: 1000,
+    despatchedQty: 1050,
+  };
+  const next = { ...emptyCallOff(1), dueOn: "2033-05-01", quantity: "1900" };
+  expect(callOffProblem([over, next], 3000)).toBeNull();
+  // 1,050 went, so 50 of the 3,000 are left to call off, not 100.
+  expect(callOffCovered([over, next])).toBe(2950);
+  expect(callOffProblem([{ ...over, quantity: "900" }, next], 3000)).toBe(
+    "Call-off 1 has 1,050 shipped; it can't be less",
+  );
+});
+
+it("fills in the call-offs of all that is left, in one go", () => {
+  const first = { ...emptyCallOff(0), dueOn: "2033-04-01", quantity: "500", reference: "ZZ-1" };
+  const fill = { each: 1000, step: "week" as const, from: "2033-04-08" };
+  expect(
+    filledCallOffs([first, emptyCallOff(1)], fill, 2500).map((r) => [r.dueOn, r.quantity]),
+  ).toEqual([
+    ["2033-04-01", "500"],
+    ["2033-04-08", "1000"],
+    ["2033-04-15", "1000"],
+    ["2033-04-22", "500"],
+  ]);
+  const rows = filledCallOffs([first], { ...fill, each: 1 }, 5000);
+  expect(rows).toHaveLength(200);
+  expect(new Set(rows.map((r) => r.key)).size).toBe(200);
+  expect([0, 1, 2].map((n) => stepDate("2033-01-31", "month", n))).toEqual([
+    "2033-01-31",
+    "2033-02-28",
+    "2033-03-31",
+  ]);
+});
+
+it("starts the next call-off from the last: as many, or what is left, a week later", () => {
+  const last = { ...emptyCallOff(3), dueOn: "2033-04-01", quantity: "1,000" };
+  expect(nextCallOff([last], 5000)).toMatchObject({
+    key: 4,
+    dueOn: "2033-04-08",
+    quantity: "1000",
+  });
+  expect(nextCallOff([last], 300).quantity).toBe("300");
+  expect(nextCallOff([last], 0).quantity).toBe("");
+  expect(nextCallOff([], 5000)).toEqual(emptyCallOff(0));
 });
 
 it("sends a line's instructions, V on flats only for one made here", () => {

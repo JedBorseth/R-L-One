@@ -20,6 +20,13 @@ const KEEP_AS_TEXT = /^(?:0\d+|\d{16,})$/;
 const csvNumber = (value: number) =>
   Number.isFinite(value) ? String(Number(value.toFixed(8))) : "";
 
+/**
+ * An amount of money for a file, to the cent. A total worked out from a quantity and a price has
+ * more decimals than money does (12.34567891); a unit price keeps the ones it is set to.
+ */
+export const cents = <T extends CsvValue>(amount: T): T | number =>
+  typeof amount === "number" ? Math.round(amount * 100) / 100 : amount;
+
 const csvField = (value: CsvValue): string => {
   if (value === null || value === undefined) return "";
   if (typeof value === "string" && KEEP_AS_TEXT.test(value)) return `"=""${value}"""`;

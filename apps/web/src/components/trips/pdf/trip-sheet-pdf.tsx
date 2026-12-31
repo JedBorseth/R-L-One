@@ -304,6 +304,14 @@ export function PickList({ s, sheet }: { readonly s: SheetStyles; readonly sheet
           {[
             plural(trip.stops.length, "drop"),
             plural(pallets, "pallet"),
+            ...(trip.lines.length > 0
+              ? [
+                  `${plural(trip.lines.length, "planned line")}, ${plural(
+                    trip.lines.reduce((n, l) => n + l.pallets, 0),
+                    "pallet",
+                  )}`,
+                ]
+              : []),
             tripWeightText(trip),
             ...(trip.pickups.length > 0
               ? [`${plural(trip.pickups.length, "pick-up")} on the way`]
@@ -418,6 +426,7 @@ export function DropList({ s, sheet }: { readonly s: SheetStyles; readonly sheet
               </Cell>
               <Cell s={s} width={w.notes}>
                 <WhenText s={s} of={stop} />
+                {stop.blind && <Text style={s.semibold}>Blind load</Text>}
                 {stop.callAhead && (
                   <Text>Call ahead{stop.callAheadNote ? `: ${stop.callAheadNote}` : ""}</Text>
                 )}

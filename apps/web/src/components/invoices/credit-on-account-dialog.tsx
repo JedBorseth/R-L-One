@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { CustomerCode, IsoDate, ReferenceCode } from "@rl-one/domain";
-import { isPieceUnit, priceUnitOf, roundLinePrice } from "@rl-one/domain";
+import { isPieceUnit, priceUnitOf, roundLinePrice, roundMoney } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon, PlusIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
@@ -40,6 +40,7 @@ import {
 import { useCadRates } from "@/lib/cad-rates";
 import { formatMoneyIn, todayIso } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
+import { endOn } from "@/lib/sentence";
 import { cn } from "@/lib/utils";
 import {
   createCreditOnAccountMutation,
@@ -81,8 +82,6 @@ const blankLine = (): LineValues => ({
   incomeAccount: "",
 });
 
-const round2 = (value: number) => Math.round(value * 100) / 100;
-
 const piecesPer = (units: ReadonlyArray<ReferenceCode>, code: string) => {
   const row = units.find((u) => u.code === code);
   return (row ? priceUnitOf(row).perValue : undefined) ?? 1;
@@ -92,7 +91,7 @@ const piecesPer = (units: ReadonlyArray<ReferenceCode>, code: string) => {
 const lineGoods = (units: ReadonlyArray<ReferenceCode>, line: LineValues) => {
   const price = line.price === undefined || Number.isNaN(line.price) ? 0 : line.price;
   const per = piecesPer(units, line.priceUnitCode);
-  return round2(roundLinePrice(price) * (per === 0 ? 1 : (line.quantity || 0) / per));
+  return roundMoney(roundLinePrice(price) * (per === 0 ? 1 : (line.quantity || 0) / per));
 };
 
 /** What stops the credit note being raised, checked when it is submitted. */
@@ -187,7 +186,7 @@ function CreditBody({
     });
     if (Exit.isSuccess(exit)) {
       toast.success(`Credit note ${exit.value.invoiceNo} raised`, {
-        description: `${formatMoneyIn(exit.value.total, exit.value)} on account for ${exit.value.customerName}. It waits for accounting to issue.`,
+        description: `${formatMoneyIn(exit.value.total, exit.value)} on account for ${endOn(exit.value.customerName)} It waits for accounting to issue.`,
       });
       onCreated(exit.value.invoiceNo);
     } else {
@@ -344,7 +343,7 @@ function Lines({ code, form }: { readonly code: string; readonly form: CreditFor
       .map((t) => ({ value: t.code, label: taxCodeLabel(taxCodes, t.code) })),
   ];
   const taxOf = (line: LineValues) =>
-    round2(
+    roundMoney(
       (lineGoods(units, line) *
         (taxCodeRate(taxCodes, line.taxCode === DEFAULT_TAX ? defaultTax : line.taxCode) ?? 0)) /
         100,

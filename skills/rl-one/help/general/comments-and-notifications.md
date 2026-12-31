@@ -123,8 +123,8 @@ Edge show an install button in the address bar.
   there. It follows the customer's rep code on the day the order is entered.
 - **Customer requests**: when a customer asks for a quote or orders again from their status page,
   the rep linked to the account and the order desk (Sales and Order desk staff not linked to a rep, and
-  anyone with **Order desk** ticked in [User preferences](user-preferences.md)) are told, if
-  they may accept it. Once someone answers it, the unread notifications go.
+  anyone with **Tell them of customer requests and delivery problems** ticked in
+  [User preferences](user-preferences.md)) are told, if they may accept it. Once someone answers it, the unread notifications go.
 - **Quote requests**: everyone in Quoting hears of a new one nobody is assigned to; whoever is
   assigned hears it is theirs, and that the price is due on the morning of the day; whoever recorded it
   hears when it is quoted or closed. See [Quote requests](../sales/quote-requests.md).

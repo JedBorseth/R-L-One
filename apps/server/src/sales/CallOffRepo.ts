@@ -43,14 +43,16 @@ const SCHEDULE_SELECT = `
          l.despatched_qty::float8 AS "despatchedQty",
          greatest(l.quantity - l.despatched_qty, 0)::float8 AS "remainingQty",
          s.qty::float8 AS "scheduledQty",
-         greatest(l.quantity - s.qty, 0)::float8 AS "unscheduledQty",
+         greatest(l.quantity - l.despatched_qty - s.owed, 0)::float8 AS "unscheduledQty",
          ${jsonRows(CALL_OFF_SELECT, "x.seq")} AS "callOffs"
   FROM sales_order_lines l
   JOIN sales_orders so ON so.order_no = l.order_no
   JOIN parts p ON p.id = l.part_id
   CROSS JOIN LATERAL (
-    SELECT coalesce(sum(quantity), 0) AS qty FROM sales_order_call_offs
-    WHERE sales_order_line_id = l.id
+    SELECT coalesce(sum(co.quantity), 0) AS qty,
+           coalesce(sum(greatest(co.quantity - ${CALL_OFF_DESPATCHED}, 0)), 0) AS owed
+    FROM sales_order_call_offs co
+    WHERE co.sales_order_line_id = l.id
   ) s`;
 
 const decodeSchedules = decodeJsonRows(CallOffSchedule);
@@ -180,7 +182,11 @@ export class CallOffRepo extends Context.Service<
                 message: `Call-off ${callOff.id} is not on order line ${ref}`,
               });
             }
-            if (cents(callOff.quantity) < cents(current.despatchedQty)) {
+            // One that shipped over stays as it was: only lowering it is refused.
+            if (
+              cents(callOff.quantity) < cents(current.despatchedQty) &&
+              cents(callOff.quantity) < cents(current.quantity)
+            ) {
               return yield* new ValidationFailed({
                 message: `Call-off ${current.seq} of order line ${ref} cannot go below the ${current.despatchedQty} shipped`,
               });

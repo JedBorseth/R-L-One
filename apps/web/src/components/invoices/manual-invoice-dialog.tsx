@@ -19,6 +19,8 @@ import {
   type PriceCurrency,
   pieceUnitFor,
   priceUnitOf,
+  roundMoney,
+  toCents,
   unpriceable,
 } from "@rl-one/domain";
 import { useStore } from "@tanstack/react-form";
@@ -87,6 +89,7 @@ import { useAccess } from "@/lib/access";
 import { type InCurrency, useCadRates } from "@/lib/cad-rates";
 import { formatDate, formatMoneyIn, formatNumber, formatPlace, todayIso } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
+import { endOn } from "@/lib/sentence";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { deliveryAddressesAtom } from "@/rpc/customers";
@@ -234,9 +237,6 @@ const priceSourceLabel: Record<Exclude<PriceSource, null>, string> = {
   typed: "Typed",
 };
 
-const toCents = (value: number) => Math.round(value * 100);
-const round2 = (value: number) => Math.round(value * 100) / 100;
-
 /** A unit by its code; one that has not loaded counts as each. */
 const unitOf = (units: ReadonlyArray<ReferenceCode>, code: string): PriceUnit => {
   const row = units.find((u) => u.code === code);
@@ -256,8 +256,8 @@ const lineGoods = (units: ReadonlyArray<ReferenceCode>, line: LineValues) => {
   // A converted price is per 1,000, which the list has like any other unit.
   const per =
     unitOf(units, saved.priceUnitCode).perValue ?? (saved.priceUnitCode === "THO" ? 1000 : 1);
-  if (per === 0) return round2(saved.price);
-  return round2(((line.quantity ?? 0) / per) * saved.price);
+  if (per === 0) return roundMoney(saved.price);
+  return roundMoney(((line.quantity ?? 0) / per) * saved.price);
 };
 
 /**
@@ -422,7 +422,7 @@ function ManualInvoiceBody({
     });
     if (Exit.isSuccess(exit)) {
       toast.success(`Manual invoice ${exit.value.invoiceNo} created`, {
-        description: `${formatMoneyIn(exit.value.total, exit.value)} for ${exit.value.customerName}. It waits for accounting to issue.`,
+        description: `${formatMoneyIn(exit.value.total, exit.value)} for ${endOn(exit.value.customerName)} It waits for accounting to issue.`,
       });
       onCreated(exit.value.invoiceNo);
     } else {
@@ -872,7 +872,7 @@ function LinesAndTotals({
             const value = lineGoods(units, line);
             const code = line.taxCode === DEFAULT_TAX ? defaultTax : line.taxCode;
             goods += value;
-            tax += round2((value * taxRate(taxCodes, code)) / 100);
+            tax += roundMoney((value * taxRate(taxCodes, code)) / 100);
           }
           return (
             <>

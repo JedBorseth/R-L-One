@@ -167,6 +167,11 @@ export class StockPallet extends Schema.Class<StockPallet>("StockPallet")({
   /** Board and trim lots: the PO on the supplier's load tag; null = PO unknown. */
   poRef: Schema.NullOr(Schema.String),
   /**
+   * What came instead of the board ordered, on sheets set aside at goods in: they can't be issued
+   * until somebody accepts them (`acceptReceivedBoard`). Null for all other stock.
+   */
+  notAsOrdered: Schema.NullOr(Schema.String),
+  /**
    * The job whose finished goods are on the pallet (the job it is held for, else the job that
    * booked it): its load tags print from that job. Null for board and bought-in stock.
    */

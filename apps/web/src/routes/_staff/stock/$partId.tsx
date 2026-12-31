@@ -138,7 +138,7 @@ const palletColumns = (roll: RollSpec | null): ReadonlyArray<Column<StockPallet>
   {
     header: "Created",
     cell: (p) => dateTime(p.createdAt),
-    sort: (p) => p.createdAt.toISOString(),
+    sort: (p) => p.createdAt,
     priority: 3,
   },
 ];
@@ -168,7 +168,7 @@ const lotColumns: ReadonlyArray<Column<StockPallet>> = [
   {
     header: "Received",
     cell: (p) => formatDate(p.createdAt),
-    sort: (p) => p.createdAt.toISOString(),
+    sort: (p) => p.createdAt,
   },
 ];
 
@@ -211,7 +211,7 @@ const movementColumns: ReadonlyArray<Column<StockMovement>> = [
     header: "Keyed",
     priority: 2,
     cell: (m) => dateTime(m.occurredAt),
-    sort: (m) => m.occurredAt.toISOString(),
+    sort: (m) => m.occurredAt,
   },
   {
     header: "Pallet",

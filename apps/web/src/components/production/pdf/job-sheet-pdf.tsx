@@ -7,10 +7,8 @@ import {
   inchesText,
   type JobSheet,
   partitionCutText,
-  partitionSheetsFor,
-  partitionWorking,
+  partitionDocket,
   sheetFt2Of,
-  withOverage,
 } from "@rl-one/domain";
 import { itemNumber, lineInstructions } from "@rl-one/domain/literals";
 import type { BoardLiner } from "@rl-one/domain/quoting";
@@ -37,6 +35,7 @@ import {
   ourOrderText,
   restBoardText,
   sheetFluteMismatch,
+  toIssueOf,
 } from "@/components/production/docket-facts";
 import { sampleText } from "@/components/production/job-sample";
 import {
@@ -44,6 +43,7 @@ import {
   laminatedInner,
   outerOperations,
 } from "@/components/production/laminate-inner";
+import { sheetChecks } from "@/components/production/sheet-gaps";
 import { printMethodText, specFacts } from "@/components/production/spec-facts";
 import { packingText } from "@/components/specs/spec-detail";
 import { formatDate, formatInteger, formatNumber } from "@/lib/format";
@@ -268,6 +268,7 @@ function DocketPage({
   const figures = docketFigures(sheet, docket, seeCad, inner);
   const flutes = sheetFluteMismatch(sheet);
   const facts = specFacts(sheet, docket, { tooling: false, hasInner: inner !== null });
+  const checks = sheetChecks(sheet).join(" ");
   return (
     <DocketSheet fit={fit} probe={probe}>
       <DocketHeader
@@ -278,6 +279,7 @@ function DocketPage({
         subtitle={pageSubtitle(sheet, inner ? "Page 1 of 2" : undefined)}
       />
 
+      {checks !== "" && <Band s={s} label="Check first" note={checks} />}
       {docket !== "labour" && <ToolingBands s={s} sheet={sheet} />}
       {sheet.partition ? (
         <PartitionBand s={s} sheet={sheet} />
@@ -752,6 +754,7 @@ function DocketFooter({ s, sheet }: { readonly s: Scale; readonly sheet: JobShee
         fontSize: s(10),
       }}
     >
+      {/* No basis of its own, so a long line wraps in the room the chart leaves. */}
       <Text style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}>
         Job {sheet.woNo} · raised {formatDate(sheet.createdAt)}
         {sheet.jobSheetPrintedAt ? ` · first printed ${formatDate(sheet.jobSheetPrintedAt)}` : ""}
@@ -1061,24 +1064,22 @@ function TwoPieceBand({ s, sheet }: { readonly s: Scale; readonly sheet: JobShee
 
 function PartitionBand({ s, sheet }: { readonly s: Scale; readonly sheet: JobSheet }) {
   const p = sheet.partition!;
-  const sheets = partitionSheetsFor(p, sheet.quantity);
+  const { sheets, working } = partitionDocket(p, sheet.quantity, sheet.board);
   const inches = (w: number, l: number) => `${inchesText(w)} × ${inchesText(l)}″`;
   return (
     <Band
       s={s}
       label="Partition"
-      note={[`${p.cells} · ${partitionCutText(p)}`, ...partitionWorking(p, sheet.quantity)]
-        .map((text) => `${text}.`)
-        .join(" ")}
+      note={[`${p.cells} · ${partitionCutText(p)}`, ...working].map((text) => `${text}.`).join(" ")}
     >
       {p.pieces.map((x) => (
         <BandFact key={x.key} s={s} label={`${x.label} (H × L)`}>
           {`${x.perUnit} × ${inches(x.heightIn, x.lengthIn)} · ${formatInteger(sheet.quantity * x.perUnit)}`}
         </BandFact>
       ))}
-      {sheets.map(({ sheet: sh, sheets: n }) => (
-        <BandFact key={sh.key} s={s} label={`${sh.label} sheet (W × L)`}>
-          {`${inches(sh.widthIn, sh.lengthIn)} · ${sh.up} up · ${formatInteger(n)} sheets${
+      {sheets.map((sh) => (
+        <BandFact key={sh.key} s={s} label={`${sh.label} (W × L)`}>
+          {`${inches(sh.widthIn, sh.lengthIn)} · ${sh.up} up · ${formatInteger(sh.sheets)} sheets${
             sh.dieWidthIn !== null && sh.dieLengthIn !== null
               ? ` · die ${inches(sh.dieWidthIn, sh.dieLengthIn)}`
               : ""
@@ -1131,7 +1132,7 @@ function Band({
   readonly s: Scale;
   readonly label: string;
   readonly note?: string;
-  readonly children: ReactNode;
+  readonly children?: ReactNode;
 }) {
   return (
     <View
@@ -1299,16 +1300,12 @@ function BoardBlock({
   if (!notKnown) rows.push(["MSF", msfText(board.msf)]);
   if (second) rows.push(["MSF with comp. 2", msfText(board.msf + second.msf)]);
   if (board.source === "stock" && overagePct > 0 && !notKnown) {
+    const issue = toIssueOf(board, second, overagePct);
     rows.push([
       "To issue",
       <Text key="issue">
-        {formatInteger(
-          withOverage(
-            board.sheetsRequired + (board.rest?.sheets ?? 0) + (second?.sheetsRequired ?? 0),
-            overagePct,
-          ),
-        )}
-        <Text style={{ fontWeight: 400 }}> (+{overagePct}% at issue)</Text>
+        {formatInteger(issue.sheets)}
+        <Text style={{ fontWeight: 400 }}> ({issue.how})</Text>
       </Text>,
     ]);
   }

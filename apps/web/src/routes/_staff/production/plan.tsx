@@ -8,12 +8,15 @@ import { positive } from "@/components/despatch/bols-search";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { JobLink, OrderRef, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { noSpeedWork } from "@/components/planning/model";
 import {
   currentMachineText,
   useCurrentMachineOptions,
 } from "@/components/production/current-machine";
 import { BoardStockFlag, boardGradeText, boardWhereText } from "@/components/production/job-board";
 import { sampleText } from "@/components/production/job-sample";
+import { NoSpeedNotice } from "@/components/production/no-speed";
+import { orderText, productionPlanPrint } from "@/components/production/plan-print";
 import { QueryView } from "@/components/query-view";
 import { codeOf } from "@/components/report/order-report";
 import { ReportActions, type ReportColumn, ReportTable } from "@/components/report/report";
@@ -58,13 +61,6 @@ export const Route = createFileRoute("/_staff/production/plan")({
 });
 
 type Row = ProductionPlanRow;
-
-const orderText = (r: Row) =>
-  r.orderNo === null
-    ? (sampleText(r.sample) ?? "Stock")
-    : [r.customerPo && `PO ${r.customerPo}`, `${r.orderNo}/${r.lineNo ?? 1}`]
-        .filter(Boolean)
-        .join(" ");
 
 const columns: ReadonlyArray<ReportColumn<Row>> = [
   { header: "Planned", value: (r) => r.plannedOn, cell: (r) => date(r.plannedOn) },
@@ -165,6 +161,14 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
   { header: "Current machine", value: (r) => currentMachineText(r.nextMachineCode) },
   { header: "Pallets", priority: 2, value: (r) => r.pallets, numeric: true, format: formatInteger },
 ];
+
+/** The steps on the list planned with no run speed, by machine, most first. */
+const noSpeedOf = (rows: ReadonlyArray<Row>) =>
+  noSpeedWork(
+    rows.flatMap((r) =>
+      r.noSpeedMachines.map((machineCode) => ({ machineCode, runSpeed: 0, remainingQty: 1 })),
+    ),
+  );
 
 const boardLabel: Record<(typeof boardFilters)[number], string> = {
   in_stock: "Board in stock",
@@ -282,13 +286,16 @@ function ProductionPlanPage() {
         </ListHead>
         <QueryView atom={atom}>
           {(rows) => (
-            <ReportTable
-              label="Production plan"
-              rows={rows}
-              columns={columns}
-              rowKey={(r) => String(r.woNo)}
-              empty={empty}
-            />
+            <>
+              <NoSpeedNotice work={noSpeedOf(rows)} className="print:hidden" />
+              <ReportTable
+                label="Production plan"
+                rows={rows}
+                columns={columns}
+                rowKey={(r) => String(r.woNo)}
+                empty={empty}
+              />
+            </>
           )}
         </QueryView>
       </Panel>
@@ -341,7 +348,14 @@ function Actions({
           title: "Production plan",
           eyebrow: "Planning",
           parameters: [...facts, ["Rep", repName]],
-          tables: [printTable({ columns, rows, rowKey: (r) => String(r.woNo), empty })],
+          tables: [
+            printTable({
+              columns: productionPlanPrint,
+              rows,
+              rowKey: (r) => String(r.woNo),
+              empty,
+            }),
+          ],
         }
       }
     />

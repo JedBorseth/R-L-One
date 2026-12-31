@@ -119,3 +119,49 @@ test("completing a short job keeps its stock for the call-offs still to ship", a
     timeout: 30_000,
   });
 });
+
+test("changes the releases still to come after one shipped over, and fills in the rest", async ({
+  page,
+  request,
+}) => {
+  const { code, orderNo, woNo } = await newJob(request);
+  await rpc(request, "bookToStock", { woNo, quantity: 320 });
+  const order = await rpc<{ lines: ReadonlyArray<{ id: number }> }>(request, "getSalesOrder", {
+    orderNo,
+  });
+  const lineId = order.lines[0]!.id;
+  const schedule = await rpc<{ callOffs: ReadonlyArray<{ id: number }> }>(request, "setCallOffs", {
+    lineId,
+    callOffs: [
+      { dueOn: businessDaysFromToday(5), quantity: 300, reference: "ZZREL-A" },
+      { dueOn: businessDaysFromToday(20), quantity: 300, reference: "ZZREL-B" },
+    ],
+  });
+  await rpc(request, "createDespatch", {
+    customerCode: code,
+    lines: [{ salesOrderLineId: lineId, quantity: 320, callOffId: schedule.callOffs[0]!.id }],
+  });
+
+  await page.goto(`/orders/${orderNo}`);
+  const panel = page.getByRole("region", { name: "Call-offs for line 1" });
+  // 680 are left, 300 of them on the second release.
+  await expect(panel).toContainText("Unscheduled380", { timeout: 30_000 });
+  await panel.getByRole("button", { name: "Edit schedule" }).click();
+  const dialog = page.getByRole("dialog", { name: "Call-offs for line 1" });
+  await expect(dialog).toContainText("320 shipped");
+  const later = businessDaysFromToday(30);
+  await dialog.getByLabel("Due date, call-off 2").fill(later);
+  // The rest in one go: 200 every week, and the 180 that leaves.
+  await dialog.getByLabel("Quantity of each instalment").fill("200");
+  await dialog.getByLabel("First instalment's due date").fill(businessDaysFromToday(40));
+  await dialog.getByRole("button", { name: "Fill in 2" }).click();
+  await expect(dialog.getByLabel("Quantity, call-off 4")).toHaveValue("180");
+  await dialog.getByRole("button", { name: "Save schedule" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(panel).toContainText("Unscheduled0");
+  const [saved] = await rpc<
+    ReadonlyArray<{ callOffs: ReadonlyArray<{ quantity: number; dueOn: string }> }>
+  >(request, "listCallOffs", { orderNo });
+  expect(saved!.callOffs.map((c) => c.quantity)).toEqual([300, 300, 200, 180]);
+  expect(saved!.callOffs[1]!.dueOn).toBe(later);
+});

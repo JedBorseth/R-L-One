@@ -141,7 +141,7 @@ const columns: ReadonlyArray<Column<SupplierRequest>> = [
   {
     header: "Sent",
     cell: (r) => (r.sentAt ? date(businessDate(r.sentAt)) : "—"),
-    sort: (r) => r.sentAt?.toISOString(),
+    sort: (r) => r.sentAt,
   },
 ];
 

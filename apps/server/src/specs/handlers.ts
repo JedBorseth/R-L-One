@@ -132,7 +132,11 @@ export const SpecHandlers = SpecRpcs.toLayer(
         visible(specs.setPalletPrice(ref, palletPrice)),
       setSpecRoute: ({ route, ...ref }) =>
         Effect.gen(function* () {
-          return yield* specs.setRoute(ref, route, (yield* CurrentUser).can("prices.edit"));
+          const user = yield* CurrentUser;
+          return yield* specs.setRoute(ref, route, {
+            inPlace: user.can("prices.edit"),
+            anyTime: user.can("production.edit"),
+          });
         }).pipe(visible),
       setSpecCharges: ({ charges, ...ref }) =>
         Effect.gen(function* () {

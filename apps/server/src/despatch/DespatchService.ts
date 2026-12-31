@@ -250,9 +250,13 @@ const LINE_SELECT = `
          END AS "callOff",
          coalesce((SELECT json_agg(json_build_object('palletId', dp.pallet_id,
                                                      'quantity', dp.quantity::float8,
-                                                     'leftOnPallet', dpl.quantity::float8)
+                                                     'leftOnPallet', dpl.quantity::float8,
+                                                     'madeByWoNo', mjr.wo_no)
                                    ORDER BY dp.pallet_id)
                    FROM despatch_pallets dp JOIN pallets dpl ON dpl.id = dp.pallet_id
+                   -- A pallet split off one the job booked is the job's too, as on its labels.
+                   LEFT JOIN pallets msrc ON msrc.id = coalesce(dpl.split_from, dpl.id)
+                   LEFT JOIN job_receipts mjr ON mjr.id = msrc.source_job_receipt_id
                    WHERE dp.despatch_line_id = dl.id),
                   '[]'::json) AS pallets,
          dl.pallet_count AS "palletCount", ${LINE_PALLET_GROUPS("dl")} AS "palletGroups",
@@ -687,6 +691,10 @@ export class DespatchService extends Context.Service<
                    v.pallet_type_code AS "palletTypeCode",
                    pm.weight_lb::float8 AS "unitWeightLb", pm.no_weight AS "noWeight",
                    nullif(pm.board, '') AS "board", pm.pallet_qty AS "piecesPerPallet",
+                   (SELECT max(pa.quantity) FROM pallets pa
+                    WHERE pa.part_id = sol.part_id AND pa.quantity > 0
+                      AND (pa.works_order_no IS NULL OR pa.works_order_no = wo.wo_no)
+                      AND NOT ${atCustomerLocation(sql, "pa")})::float8 AS "largestPallet",
                    ${sql.literal(VALUE_TO_SHIP("coalesce(d.quantity, 0)", "sol"))}::float8
                      AS "outstandingValue",
                    (SELECT count(*) FROM sales_order_notes n

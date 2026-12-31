@@ -667,10 +667,11 @@ function LastOrderCell({
       role="note"
       aria-label="Last order"
       title={details}
-      className="flex min-w-0 items-center gap-1.5 whitespace-nowrap"
+      // The offer goes under the last price where both don't fit: two currencies fill the cell.
+      className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5"
     >
       <span className="sr-only">{details}</span>
-      <span aria-hidden className="truncate">
+      <span aria-hidden className="max-w-full truncate">
         {formatDate(o.orderDate)}
         {o.price !== null && (
           <span className="text-muted-foreground"> · {unitPrice(o.price, unit, o)}</span>
@@ -685,7 +686,7 @@ function LastOrderCell({
           <button
             type="button"
             onClick={() => onUsePrice(offered)}
-            className="text-brand shrink-0 underline-offset-4 hover:underline"
+            className="text-brand min-w-0 text-left underline-offset-4 hover:underline"
           >
             Use {unitPrice(offered, unit, o)}
           </button>
@@ -1056,7 +1057,11 @@ function LineOptions({
           For a line delivered in instalments. The job makes the whole quantity; each instalment
           ships and invoices on its own.
         </p>
-        <CallOffRows rows={line.callOffs} onChange={(callOffs) => onChange({ callOffs })} />
+        <CallOffRows
+          rows={line.callOffs}
+          left={quantity === null ? null : Math.max(quantity - callOffTotal(line.callOffs), 0)}
+          onChange={(callOffs) => onChange({ callOffs })}
+        />
         {line.callOffs.length > 0 && quantity !== null && (
           <p className="text-muted-foreground text-xs tabular">
             {formatInteger(callOffTotal(line.callOffs))} of {formatInteger(quantity)} scheduled

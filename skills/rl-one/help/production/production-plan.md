@@ -46,8 +46,13 @@ every step is done.
 - A kit's component jobs show under the kit's sales order, though their own Order column reads
   "Stock". **Customer** goes by the Customer column: a component that is another account's item
   is listed under that account, so use **Sales order** to see a whole kit.
-- The printed plan says which customer or order it was narrowed to.
+- The printed plan has the same facts as the screen, several to a cell: the customer under the
+  order, the description under the item, the board's PO and place under its supplier. It says which
+  customer or order it was narrowed to.
 - Sheets count every component of a two-piece box.
+- An amber note above the list counts the steps on it with **no run speed** and names their
+  machines: those steps are planned at their setup hours only. Set the speed in Setup →
+  [Machines](machines.md).
 - **Board in** says Yes for a job cut from stock sheets only when enough are left after the jobs
   promised them first: the same free sheets never show as in stock for two jobs. See
   [Decide where a job's board comes from](../purchasing-stock/decide-where-board-comes-from.md).

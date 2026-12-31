@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { formatNumber, todayIso } from "@/lib/format";
+import { endOn } from "@/lib/sentence";
 import { outworkKeys, recordOutworkSendAtom } from "@/rpc/outwork";
 
 export interface SendOutLine {
@@ -115,7 +116,7 @@ function SendOutForm({
       <DialogHeader>
         <DialogTitle>Send out</DialogTitle>
         <DialogDescription>
-          PO {line.poNo} with {line.supplierName}.{" "}
+          PO {line.poNo} with {endOn(line.supplierName)}{" "}
           {line.sentQty > 0
             ? `${formatNumber(line.sentQty)} sent so far; a negative quantity corrects it.`
             : "Nothing sent yet."}

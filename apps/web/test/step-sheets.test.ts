@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import { stepSheets } from "../src/components/outwork/step-sheets.ts";
 
 const machines = [
-  { code: "ZZLAM", capabilities: [] },
-  { code: "ZZDIE", capabilities: ["die_cutter"] },
-  { code: "ZZGLU", capabilities: ["gluer"] },
+  { code: "ZZLAM", description: "ZZ laminator", capabilities: [] },
+  { code: "ZZDIE", description: "ZZ die cutter", capabilities: ["die_cutter"] },
+  { code: "ZZGLU", description: "ZZ gluer", capabilities: ["gluer"] },
+  { code: "ZZGUL", description: "ZZ Guillotine", capabilities: [] },
 ] as const;
 
 const op = (id: number, seq: number, machineCode: string, remainingQty = 500) =>
@@ -30,6 +31,15 @@ describe("the sheets a supplier's step works on", () => {
     // Part of it done: only the sheets still to do, rounded up to a whole one.
     const rest = [op(1, 10, "ZZLAM", 101), op(2, 20, "ZZDIE")];
     expect(stepSheets(job(rest), 1, machines)).toMatchObject({ sheets: 51, makes: 101 });
+  });
+
+  it("counts a guillotine as cutting, unless a die cutter still follows", () => {
+    const pads = [op(1, 10, "ZZLAM"), op(2, 20, "ZZGUL")];
+    expect(stepSheets(job(pads), 1, machines)).toMatchObject({ sheets: 250, makes: 500 });
+    const cut = [op(1, 10, "ZZGUL"), op(2, 20, "ZZLAM"), op(3, 30, "ZZGLU")];
+    expect(stepSheets(job(cut), 2, machines)).toBeNull();
+    const squared = [op(1, 10, "ZZGUL"), op(2, 20, "ZZLAM"), op(3, 30, "ZZDIE")];
+    expect(stepSheets(job(squared), 2, machines)).toMatchObject({ sheets: 250 });
   });
 
   it("does not guess when no step of ours cuts the sheet", () => {

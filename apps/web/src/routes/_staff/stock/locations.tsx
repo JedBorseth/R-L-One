@@ -22,7 +22,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatDate, label, qty } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
 import { literal, searchParams, string } from "@/lib/search-params";
-import { describePartNo } from "@/lib/units";
+import { countWord, describePart, describePartNo } from "@/lib/units";
 import { stockKey, warehouseCodesAtom } from "@/rpc/stock";
 
 /** `part`: each part's total at each location (PCKp046). `bin`: warehouse, bin, part (PCKp078). */
@@ -80,7 +80,7 @@ const figures: ReadonlyArray<Column<LocationStockLine | LocatedStockLine>> = [
   { header: "Physical", cell: (l) => qty(l.physical), numeric: true, sort: (l) => l.physical },
   { header: "Allocated", cell: (l) => qty(l.allocated), numeric: true, sort: (l) => l.allocated },
   { header: "Free", cell: (l) => qty(l.free), numeric: true, sort: (l) => l.free },
-  { header: "Unit", priority: 3, cell: (l) => l.unitCode, sort: (l) => l.unitCode },
+  { header: "Unit", priority: 3, cell: (l) => countWord(l.unitCode), sort: (l) => l.unitCode },
 ];
 const partColumn: Column<LocationStockLine | LocatedStockLine> = {
   header: "Part",
@@ -97,7 +97,12 @@ const byPartColumns: ReadonlyArray<Column<LocationStockLine>> = [
 ];
 
 const byBinColumns: ReadonlyArray<Column<LocatedStockLine>> = [
-  { header: "Warehouse", cell: (l) => l.warehouseCode ?? "—", sort: (l) => l.warehouseCode },
+  {
+    header: "Warehouse",
+    priority: 0,
+    cell: (l) => l.warehouseCode ?? "—",
+    sort: (l) => l.warehouseCode,
+  },
   {
     header: "Location",
     cell: (l) => (
@@ -116,18 +121,26 @@ const byBinColumns: ReadonlyArray<Column<LocatedStockLine>> = [
   ...figures,
   {
     header: "Oldest pallet",
+    priority: 1,
     cell: (l) => formatDate(l.oldestPalletAt),
-    sort: (l) => l.oldestPalletAt.toISOString(),
+    sort: (l) => l.oldestPalletAt,
   },
 ];
 
 /** A quantity on paper: right-aligned, with commas. The CSV has the plain number. */
 const figure = { numeric: true, format: qty } as const;
 
-/** The By part view as a CSV: the columns on screen, as plain values. */
+/**
+ * The By part view as a CSV: the columns on screen, as plain values. On paper board reads as its
+ * grade and size (`cell`); the file keeps its part number.
+ */
 const byPartCsv: ReadonlyArray<ReportColumn<LocationStockLine>> = [
-  { header: "Part", value: (l) => l.partNo },
-  { header: "Description", value: (l) => l.description },
+  { header: "Part", value: (l) => l.partNo, cell: describePart },
+  {
+    header: "Description",
+    value: (l) => l.description,
+    cell: (l) => describePartNo(l.description),
+  },
   { header: "Kind", value: (l) => label(l.kind) },
   { header: "Customer code", value: (l) => l.customerCode },
   { header: "Customer", value: (l) => l.customerName },
@@ -136,7 +149,7 @@ const byPartCsv: ReadonlyArray<ReportColumn<LocationStockLine>> = [
   { header: "Physical", value: (l) => l.physical, ...figure },
   { header: "Allocated", value: (l) => l.allocated, ...figure },
   { header: "Free", value: (l) => l.free, ...figure },
-  { header: "Unit", value: (l) => l.unitCode },
+  { header: "Unit", value: (l) => countWord(l.unitCode) },
 ];
 
 /** The By warehouse bin view as a CSV; "At customer" is the badge beside the location. */
@@ -144,8 +157,12 @@ const byBinCsv: ReadonlyArray<ReportColumn<LocatedStockLine>> = [
   { header: "Warehouse", value: (l) => l.warehouseCode },
   { header: "Location", value: (l) => l.locationCode },
   { header: "At customer", value: (l) => l.locationCustomerCode },
-  { header: "Part", value: (l) => l.partNo },
-  { header: "Description", value: (l) => l.description },
+  { header: "Part", value: (l) => l.partNo, cell: describePart },
+  {
+    header: "Description",
+    value: (l) => l.description,
+    cell: (l) => describePartNo(l.description),
+  },
   { header: "Kind", value: (l) => label(l.kind) },
   { header: "Customer code", value: (l) => l.customerCode },
   { header: "Customer", value: (l) => l.customerName },
@@ -153,7 +170,7 @@ const byBinCsv: ReadonlyArray<ReportColumn<LocatedStockLine>> = [
   { header: "Physical", value: (l) => l.physical, ...figure },
   { header: "Allocated", value: (l) => l.allocated, ...figure },
   { header: "Free", value: (l) => l.free, ...figure },
-  { header: "Unit", value: (l) => l.unitCode },
+  { header: "Unit", value: (l) => countWord(l.unitCode) },
   { header: "Oldest pallet", value: (l) => l.oldestPalletAt.toISOString().slice(0, 10) },
 ];
 

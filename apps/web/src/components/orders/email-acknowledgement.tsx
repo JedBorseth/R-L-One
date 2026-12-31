@@ -16,6 +16,7 @@ import { PickedBar, PickedNotice } from "@/components/email/picked";
 import { signOff } from "@/components/email/sign-off";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { endOn } from "@/lib/sentence";
 import { documentEmailKeys, emailAcknowledgementsMutation } from "@/rpc/document-emails";
 import { companySettingsAtom } from "@/rpc/invoices";
 import { acknowledgementBatchQuery } from "@/rpc/orders";
@@ -157,7 +158,7 @@ function EmailAcknowledgements({
       open
       onOpenChange={(next) => !next && onClose()}
       title={several ? `Email ${only.customerName}` : `Email ${name}`}
-      description={`To ${only.customerName}. Look it over: nothing goes until you press Send email. Once it has gone, ${several ? "each acknowledgement" : "the acknowledgement"} is marked sent.`}
+      description={`To ${endOn(only.customerName)} Look it over: nothing goes until you press Send email. Once it has gone, ${several ? "each acknowledgement" : "the acknowledgement"} is marked sent.`}
       document="acknowledgement"
       numbers={numbers}
       name={name}

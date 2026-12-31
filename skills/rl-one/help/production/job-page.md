@@ -36,6 +36,11 @@ Production → **Production**, then press a job. Or type the job number in the s
   - **The item has no …** (amber): its pieces, blank, board or route aren't on file, so the job
     sheet can't show them. See
     [Complete an item with something missing](../estimating/complete-an-old-item.md).
+  - **The item and its job sheet don't agree** (amber): a die cut item with no die cutting step, or
+    a die the size of two blanks on an item that says 1 out. **Open item** goes to where to put it
+    right. The sheet prints the same words under **Check first**. RL One changes no figure by itself.
+  - **Redo** (amber): the job makes again goods sent back on a return, or for a complaint, with
+    links to it and to the job that made them first. The job and its planning cards say **Redo**.
   - **Quoted, but not on the route** (amber): a step from the quote had no machine, so planning
     can't see it. **Add to the route** puts it on the job and its item, until the job starts. See
     [Steps not on the route](../estimating/item-page.md#steps-not-on-the-route).

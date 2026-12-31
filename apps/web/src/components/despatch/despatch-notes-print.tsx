@@ -49,21 +49,24 @@ function BackToBols() {
 }
 
 /**
- * Opens the print run for the BOLs a list shows, lowest number first. Greyed out, with why,
- * when the run would be refused: more than `MAX_BOLS`. A list with more to load passes
+ * Opens the print run for the BOLs a list shows, lowest number first, or as given with `asGiven`
+ * (trips, stop by stop). Greyed out, with why, when the run would be refused: more than `MAX_BOLS`. A list with more to load passes
  * `fetchAll`, and a click fetches the rest first, so no BOL is missed.
  */
 export function PrintBolsButton({
   despatchNos,
   fetchAll,
+  asGiven = false,
 }: {
   readonly despatchNos: ReadonlyArray<number>;
+  readonly asGiven?: boolean;
   readonly fetchAll?: FetchAll<number>;
 }) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [fetched, setFetched] = useState<number | null>(null);
-  const inOrder = (all: ReadonlyArray<number>) => [...new Set(all)].sort((a, b) => a - b);
+  const inOrder = (all: ReadonlyArray<number>) =>
+    [...new Set(all)].sort((a, b) => (asGiven ? 0 : a - b));
   const nos = inOrder(despatchNos);
   const tooMany = `One run prints ${MAX_BOLS} BOLs at most: narrow the list down.`;
   const why = nos.length > MAX_BOLS ? tooMany : null;

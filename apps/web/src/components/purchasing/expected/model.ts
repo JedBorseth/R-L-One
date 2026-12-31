@@ -8,7 +8,7 @@ import {
 } from "@rl-one/domain";
 import type { Tone } from "@/components/app/page";
 import { date, formatNumber, inches } from "@/lib/format";
-import { countWord } from "@/lib/units";
+import { deliveryUnit } from "@/lib/units";
 
 /** Expected deliveries: wording and figures the list, calendar and forklift view share. */
 
@@ -62,9 +62,9 @@ export const unloadText = (d: ExpectedDelivery) =>
       ? `Machine ${d.unloadMachineCode ?? ""}`
       : "";
 
-/** The quantity still to come with its unit: "1,200 each". */
+/** The quantity still to come with its unit: "1,200 sheets". */
 export const toComeText = (d: ExpectedDelivery) =>
-  `${formatNumber(d.outstandingQty)} ${countWord(d.unitCode)}`;
+  `${formatNumber(d.outstandingQty)} ${deliveryUnit(d)}`;
 
 const weekday = new Intl.DateTimeFormat("en-CA", { weekday: "short", timeZone: "UTC" });
 /** "Wed" for an ISO date. */

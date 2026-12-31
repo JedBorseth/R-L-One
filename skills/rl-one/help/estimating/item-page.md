@@ -274,7 +274,8 @@ scores drops the ticks on lines that are no longer there. The item page lists th
   at any status except archived; an ordered item asks for a reason when what is made changes
   ([Change an approved item](change-an-approved-item.md)). Without it, only the latest version,
   while pending or unapproved and never ordered, can be changed. The route of an approved item
-  opens only when a change to its design left it out of date.
+  changes with `production.edit`, while it has no steps, or when a change to its design left it
+  out of date.
 - If someone else saves the item's design, price breaks or charges while you have the same form
   open, what they changed comes into it and what you typed stays. Where you both changed the same
   thing, choose **Keep what I typed** or **Use theirs**. For the route, your save is refused

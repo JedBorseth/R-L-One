@@ -61,8 +61,9 @@ import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { formatDate, formatNumber, todayIso } from "@/lib/format";
+import { endOn } from "@/lib/sentence";
 import { readTyped } from "@/lib/typed-number";
-import { purchaseUnit } from "@/lib/units";
+import { describePartNo, purchaseLineText, purchaseUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { outworkKeys } from "@/rpc/outwork";
@@ -540,10 +541,10 @@ function ReceiveGoodsBody({
       <DialogHeader>
         <DialogTitle>Receive goods</DialogTitle>
         <DialogDescription>
-          PO <span className="font-mono">{order.poNo}</span> from {order.supplierName}. Enter what
-          arrived, or press “Receive all” if everything did; tick “Close” to finish a line that came
-          in short. Up to {tolerancePct}% over the ordered quantity can be received; whole rolls can
-          go over once you confirm.
+          PO <span className="font-mono">{order.poNo}</span> from {endOn(order.supplierName)} Enter
+          what arrived, or press “Receive all” if everything did; tick “Close” to finish a line that
+          came in short. Up to {tolerancePct}% over the ordered quantity can be received; whole
+          rolls can go over once you confirm.
           {formLines.some((l) => l.shown && splits(l.line)) &&
             " An item goes in on pallets of its usual quantity, anything else stocked as one pallet; you can change that under the line."}
         </DialogDescription>
@@ -632,8 +633,11 @@ function ReceiveGoodsBody({
                 >
                   <span className="text-muted-foreground font-mono text-xs">{line.lineNo}</span>
                   <div className="min-w-0">
-                    <div className="truncate text-sm font-medium">{line.description || "—"}</div>
-                    {line.partNo && (
+                    <div className="truncate text-sm font-medium" title={line.partNo ?? undefined}>
+                      {purchaseLineText(line) || "—"}
+                    </div>
+                    {/* Board named by its size already: the part number is in the tooltip. */}
+                    {line.partNo && purchaseLineText(line) !== describePartNo(line.partNo) && (
                       <PartNo
                         partNo={line.partNo}
                         inline

@@ -17,17 +17,19 @@ export const ListRows = createContext<{
 /** What a plain table's column writes to a CSV file. */
 interface ExportedColumn<T> {
   readonly header: unknown;
-  readonly sort?: (row: T) => CsvValue | undefined;
+  readonly sort?: (row: T) => CsvValue | Date | undefined;
   readonly csv?: ((row: T) => CsvValue | undefined) | ReadonlyArray<CsvColumn<T>>;
 }
 
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/;
-const asCsv = (value: CsvValue | undefined): CsvValue =>
+const asCsv = (value: CsvValue | Date | undefined): CsvValue =>
   value === undefined
     ? null
-    : typeof value === "string" && TIMESTAMP.test(value)
-      ? dateTimeForCsv(new Date(value))
-      : value;
+    : value instanceof Date
+      ? dateTimeForCsv(value)
+      : typeof value === "string" && TIMESTAMP.test(value)
+        ? dateTimeForCsv(new Date(value))
+        : value;
 
 /**
  * A plain table's columns as a CSV file's: each column's `csv`, else what it sorts by, under its

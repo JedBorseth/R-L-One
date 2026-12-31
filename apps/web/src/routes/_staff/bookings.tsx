@@ -53,7 +53,7 @@ const reasonsOf = (b: ProductionBooking) =>
 const columns: ReadonlyArray<Column<ProductionBooking>> = [
   {
     header: "Booked at",
-    sort: (b) => b.bookedAt.getTime(),
+    sort: (b) => b.bookedAt,
     cell: (b) => <span data-whole="">{dateTime(b.bookedAt)}</span>,
   },
   { header: "Job", sort: (b) => b.woNo, cell: (b) => <JobLink woNo={b.woNo} /> },

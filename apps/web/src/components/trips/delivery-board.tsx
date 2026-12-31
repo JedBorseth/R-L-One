@@ -68,6 +68,7 @@ import {
   stopKey,
   stopTitle,
 } from "@/components/trips/board-stops";
+import { columnUnder } from "@/components/trips/column-under";
 import { AppointmentButton, AppointmentChip } from "@/components/trips/delivery-card-appointment";
 import {
   CardBolButton,
@@ -329,7 +330,7 @@ const rank = (drop: DropData | undefined) =>
 
 /**
  * What is under the pointer (the dragged card's box for the keyboard), among targets that show
- * on screen; a day's trip before the day itself.
+ * on screen; a day's trip before the day itself. Below a short lane, that lane.
  */
 const boardCollisions: CollisionDetection = (args) => {
   const drag = args.active.data.current as DragData | undefined;
@@ -339,10 +340,21 @@ const boardCollisions: CollisionDetection = (args) => {
   const droppableRects = shownRects(args.droppableRects, accepted);
   const droppableContainers = accepted.filter((c) => droppableRects.has(c.id));
   const scoped = { ...args, droppableContainers, droppableRects };
-  const hits = args.pointerCoordinates ? pointerWithin(scoped) : [];
-  const found = hits.length > 0 ? hits : rectIntersection(scoped);
   const dataOf = (id: string | number) =>
     droppableContainers.find((c) => c.id === id)?.data.current as DropData | undefined;
+  const pointer = args.pointerCoordinates;
+  const hits = pointer ? pointerWithin(scoped) : [];
+  if (pointer && hits.length === 0) {
+    const under = columnUnder(
+      pointer,
+      droppableContainers.flatMap((c) => {
+        const box = droppableRects.get(c.id);
+        return box && dataOf(c.id)?.kind !== "before" ? [{ id: c.id, box }] : [];
+      }),
+    );
+    if (under) return [{ id: under.id }];
+  }
+  const found = hits.length > 0 ? hits : rectIntersection(scoped);
   return [...found].sort((a, b) => rank(dataOf(a.id)) - rank(dataOf(b.id)));
 };
 

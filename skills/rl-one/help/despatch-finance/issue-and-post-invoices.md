@@ -35,8 +35,8 @@ Admin).
 6. If an invoice has no PO and its customer wants one on every order (**No PO** in the register),
    the dialog asks **Why issue without the customer's PO?** Add the PO with **Edit** instead if
    you have it. The reason, who gave it and when stay on the invoice.
-7. If a **delivery warning** names invoices whose goods were short, damaged, refused or not
-   delivered, open them and [deal with the delivery](deliveries-with-a-problem.md) first, or issue
+7. If a **delivery warning** lists invoices whose goods were short, damaged, refused or not
+   delivered, each with its BOL and what happened, open them and [deal with the delivery](deliveries-with-a-problem.md) first, or issue
    them all the same. **Mark posted** warns too.
 8. Confirm **Issue**. RL One says "… documents issued". They move to **Awaiting posting**.
 

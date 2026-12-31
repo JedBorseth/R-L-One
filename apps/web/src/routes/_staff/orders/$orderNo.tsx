@@ -4,6 +4,8 @@ import {
   CUSTOMER_RETURN_REASON_LABELS,
   type CustomerReturn,
   type CustomerReturnLine,
+  DELIVERY_OUTCOME_LABELS,
+  type DeliveryOutcome,
   type DespatchSummary,
   HOME_PRICE_CURRENCY,
   type InvoiceStatus,
@@ -15,6 +17,7 @@ import {
   type SalesOrderLine,
   type SalesOrderLineAmendment,
   tripLabel,
+  undeliveredQty,
 } from "@rl-one/domain";
 import { lineInstructions } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
@@ -33,6 +36,7 @@ import {
   ReceiptTextIcon,
   ReplaceIcon,
   SearchXIcon,
+  TriangleAlertIcon,
   TruckIcon,
   Undo2Icon,
   XCircleIcon,
@@ -270,6 +274,52 @@ const orderFigures = (lines: ReadonlyArray<SalesOrderLine>, prices: boolean, uni
   };
 };
 
+/** "10 not delivered", or that it came short when nobody counted by how much. */
+const undeliveredText = (undelivered: SalesOrder["undelivered"]) => {
+  const missing = undeliveredQty(undelivered);
+  return missing > 0 ? `${formatNumber(missing)} not delivered` : "delivered short";
+};
+
+const UNDELIVERED_BOL: Partial<Record<DeliveryOutcome, string>> = {
+  short: "was delivered short",
+  refused: "was refused",
+  not_delivered: "was not delivered",
+};
+
+/** What shipped and the customer didn't get, load by load, until someone deals with it. */
+function UndeliveredNotice({ order }: { readonly order: SalesOrder }) {
+  const loads = [...new Set(order.undelivered.map((u) => u.despatchNo))].map((despatchNo) => {
+    const lines = order.undelivered.filter((u) => u.despatchNo === despatchNo);
+    return {
+      despatchNo,
+      outcome: lines[0]!.outcome,
+      shipped: lines.reduce((sum, l) => sum + l.shipped, 0),
+      missing: lines.some((l) => l.missing === null) ? null : undeliveredQty(lines),
+    };
+  });
+  if (loads.length === 0) return null;
+  return (
+    <div
+      role="note"
+      aria-label="Not all delivered"
+      className="bg-warning-soft text-warning-ink flex gap-2 rounded-lg px-3 py-2.5 text-sm"
+    >
+      <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <ul className="grid min-w-0 gap-1">
+        {loads.map((load) => (
+          <li key={load.despatchNo}>
+            <DespatchLink despatchNo={load.despatchNo}>BOL {load.despatchNo}</DespatchLink>{" "}
+            {UNDELIVERED_BOL[load.outcome]}:{" "}
+            {load.missing === null
+              ? `nobody counted how many of the ${formatNumber(load.shipped)} arrived.`
+              : `${formatNumber(load.shipped - load.missing)} of ${formatNumber(load.shipped)} delivered, ${formatNumber(load.missing)} outstanding.`}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function OrderDetail({ order }: { readonly order: SalesOrder }) {
   const { can, canCall } = useAccess();
   const prices = can("prices.view");
@@ -327,7 +377,12 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
             ) : (
               <span className="font-mono tracking-tight">{order.orderNo}</span>
             )}
-            <OrderStatusBadge status={order.status} late={late} />
+            {/* All shipped is not all there while a load was short, refused or came back. */}
+            {order.status === "complete" && order.undelivered.length > 0 ? (
+              <StatusBadge tone="warning">Shipped, not all delivered</StatusBadge>
+            ) : (
+              <OrderStatusBadge status={order.status} late={late} />
+            )}
             {order.prepayment?.due && <StatusBadge tone="warning">To be paid</StatusBadge>}
             {order.priceHold !== null && <StatusBadge tone="warning">Price hold</StatusBadge>}
             {live.some((l) => isCrossBorder(l.shipToCountry)) && <CrossBorderBadge />}
@@ -366,6 +421,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
       {order.status === "open" && (order.deliveryAddressId === null || address !== undefined) && (
         <TaxProblemNote customerCode={order.customerCode} address={address ?? null} on="order" />
       )}
+      <UndeliveredNotice order={order} />
       <OrderNextStep order={order} />
     </>
   );
@@ -390,7 +446,12 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
         >
           <div className="flex items-center gap-2">
             <ShippedBar shipped={shippedPct * 100} total={100} className="w-20" />
-            <span>{Math.round(shippedPct * 100)}% shipped</span>
+            <span>
+              {Math.round(shippedPct * 100)}% shipped
+              {order.undelivered.length > 0 && (
+                <span className="text-warning-ink">, {undeliveredText(order.undelivered)}</span>
+              )}
+            </span>
           </div>
         </Figure>
         <Figure
@@ -405,6 +466,8 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
         >
           {nextDue ? (
             <span className={cn(late && "text-warning-ink")}>{formatDue(nextDue)}</span>
+          ) : order.undelivered.length > 0 ? (
+            "all shipped, not all delivered"
           ) : (
             "nothing left to ship"
           )}
@@ -694,6 +757,25 @@ function DateDue({ on, late }: { readonly on: string; readonly late: boolean }) 
   );
 }
 
+/** What shipped and the customer didn't get, for the line's status. */
+const UndeliveredContext = createContext<SalesOrder["undelivered"]>([]);
+
+/** A line's status; one all shipped says when some of it was not delivered. */
+function LineStatus({ line }: { readonly line: SalesOrderLine }) {
+  const undelivered = useContext(UndeliveredContext).filter((u) => u.salesOrderLineId === line.id);
+  if (undelivered.length === 0) {
+    return <OrderStatusBadge status={line.status} late={isLineLate(line)} />;
+  }
+  return (
+    <span className="flex flex-wrap items-center gap-1">
+      {line.status === "open" && <OrderStatusBadge status="open" late={isLineLate(line)} />}
+      <StatusBadge tone="warning">
+        {undeliveredQty(undelivered) > 0 ? undeliveredText(undelivered) : "Short"}
+      </StatusBadge>
+    </span>
+  );
+}
+
 const lineColumns = lineHelper.columns([
   lineHelper.accessor("lineNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="#" />,
@@ -926,9 +1008,7 @@ const lineColumns = lineHelper.columns([
   }),
   lineHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
-    cell: (info) => (
-      <OrderStatusBadge status={info.getValue()} late={isLineLate(info.row.original)} />
-    ),
+    cell: (info) => <LineStatus line={info.row.original} />,
     meta: { label: "Status" },
   }),
   lineHelper.display({
@@ -994,6 +1074,7 @@ function OrderLines({
         lines={order.lines}
         orderAddressId={order.deliveryAddressId}
         priceChanges={order.priceChanges}
+        undelivered={order.undelivered}
         onAddLine={canAdd && !adding ? () => setAdding(true) : undefined}
         {...shown}
       />
@@ -1006,6 +1087,7 @@ function LinesPanel({
   lines,
   orderAddressId,
   priceChanges,
+  undelivered,
   prices,
   jobs,
   progress,
@@ -1015,6 +1097,8 @@ function LinesPanel({
   /** Where the order goes; null for the account's own address. */
   readonly orderAddressId: number | null;
   readonly priceChanges: SalesOrder["priceChanges"];
+  /** What of the order's loads was not delivered. */
+  readonly undelivered: SalesOrder["undelivered"];
   /** The user sees selling prices; without, the price and value columns are hidden. */
   readonly prices: boolean;
   /** A line has a job: shows the Job column. */
@@ -1061,16 +1145,18 @@ function LinesPanel({
       title="Lines"
       description={`${lines.length} line${lines.length === 1 ? "" : "s"} on this order`}
     >
-      <LineMenuContext.Provider value={{ openId, setOpenId, priceAwaited, orderAddressId }}>
-        <DataTable
-          table={table}
-          onRowClick={(row) => setOpenId(row.original.id)}
-          subRows={(line) => componentJobRows(byLine.get(line.id) ?? [])}
-          // A kit's component jobs always show: its row isn't one the user opened.
-          rowProps={() => ({ className: "bg-transparent font-normal hover:bg-muted/50" })}
-          emptyState={<EmptyMessage icon={FileTextIcon} title="This order has no lines" />}
-        />
-      </LineMenuContext.Provider>
+      <UndeliveredContext.Provider value={undelivered}>
+        <LineMenuContext.Provider value={{ openId, setOpenId, priceAwaited, orderAddressId }}>
+          <DataTable
+            table={table}
+            onRowClick={(row) => setOpenId(row.original.id)}
+            subRows={(line) => componentJobRows(byLine.get(line.id) ?? [])}
+            // A kit's component jobs always show: its row isn't one the user opened.
+            rowProps={() => ({ className: "bg-transparent font-normal hover:bg-muted/50" })}
+            emptyState={<EmptyMessage icon={FileTextIcon} title="This order has no lines" />}
+          />
+        </LineMenuContext.Provider>
+      </UndeliveredContext.Provider>
       {onAddLine && (
         <div className="flex justify-end pt-2">
           <Button type="button" variant="outline" size="sm" onClick={onAddLine}>
@@ -1560,7 +1646,7 @@ function Related({ order, invoices }: { readonly order: SalesOrder; readonly inv
             ) : (
               <PlainTable
                 rows={rows}
-                columns={shipmentColumns(rows, invoices, order.currencyCode)}
+                columns={shipmentColumns(rows, invoices, order)}
                 rowKey={(d) => d.despatchNo}
               />
             ),
@@ -1812,11 +1898,15 @@ function InvoicesPanel({ order }: { readonly order: SalesOrder }) {
   );
 }
 
+/** What went wrong with a shipment's delivery, dealt with or not; undefined when nothing did. */
+const outcomeOf = (d: DespatchSummary, undelivered: SalesOrder["undelivered"]) =>
+  d.deliveryProblem?.outcome ?? undelivered.find((u) => u.despatchNo === d.despatchNo)?.outcome;
+
 const shipmentColumns = (
   rows: ReadonlyArray<DespatchSummary>,
   /** The viewer may open invoices. */
   invoices: boolean,
-  currencyCode: string,
+  { currencyCode, undelivered }: SalesOrder,
 ): ReadonlyArray<Column<DespatchSummary>> => [
   {
     header: "BOL",
@@ -1837,6 +1927,25 @@ const shipmentColumns = (
     numeric: true,
     priority: 3,
   },
+  // Short, damaged, refused or came back: nothing, when every load went well.
+  ...(rows.some((d) => outcomeOf(d, undelivered) !== undefined)
+    ? [
+        {
+          header: "Delivery",
+          cell: (d: DespatchSummary) => {
+            const outcome = outcomeOf(d, undelivered);
+            return outcome === undefined ? (
+              dash
+            ) : (
+              <StatusBadge tone={outcome === "refused" ? "critical" : "warning"}>
+                {DELIVERY_OUTCOME_LABELS[outcome]}
+              </StatusBadge>
+            );
+          },
+          sort: (d: DespatchSummary) => outcomeOf(d, undelivered),
+        },
+      ]
+    : []),
   ...(rows.some((d) => d.haulier !== "")
     ? [
         {

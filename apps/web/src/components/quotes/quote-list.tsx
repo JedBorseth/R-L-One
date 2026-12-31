@@ -44,6 +44,7 @@ import { DateInput } from "@/components/date-input";
 import { quoteCsvColumns, withRepNames } from "@/components/exports/list-columns";
 import { ItemFlags } from "@/components/item-flags";
 import { OneLine } from "@/components/one-line";
+import { NameAndCode } from "@/components/purchasing/cells";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -160,7 +161,7 @@ function TitleCell({ quote: q }: { readonly quote: QuoteSummary }) {
     // leave, so that they can say everything on one line. `data-whole` keeps it from wrapping.
     <div
       data-whole=""
-      className="max-w-[320px] min-w-[180px] compact:max-w-none compact:min-w-40 compact:[contain:inline-size]"
+      className="max-w-[200px] min-w-32 md:max-lg:max-w-32 lg:min-w-[180px] min-[1440px]:max-w-[320px] compact:max-w-none compact:min-w-40 compact:[contain:inline-size]"
       title={q.description ? `${title} · ${q.description}` : title}
     >
       <div className="flex items-baseline gap-1.5">
@@ -233,17 +234,10 @@ const columns = columnHelper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
     cell: (info) =>
       info.row.original.customerCode ? (
-        <div
-          className="max-w-[170px]"
-          title={`${info.row.original.customerCode} ${info.row.original.customerName ?? ""}`}
-        >
-          <div data-whole="" className="truncate font-medium">
-            {info.row.original.customerName}
-          </div>
-          <div className="text-muted-foreground font-mono text-[11.5px] font-normal compact:hidden">
-            {info.row.original.customerCode}
-          </div>
-        </div>
+        <NameAndCode
+          name={info.row.original.customerName ?? ""}
+          code={info.row.original.customerCode}
+        />
       ) : (
         <span className="text-muted-foreground">No customer</span>
       ),
@@ -287,19 +281,19 @@ const columns = columnHelper.columns([
     id: "minQty",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Min qty" />,
     cell: (info) => priceCells.quantity(minBreak(info.row.original)),
-    meta: { label: "Min qty", align: "right" },
+    meta: { priority: 0, label: "Min qty", align: "right" },
   }),
   columnHelper.accessor((q) => minBreak(q)?.unitPrice ?? 0, {
     id: "unitPrice",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Unit price" />,
     cell: (info) => priceCells.unitPrice(minBreak(info.row.original)),
-    meta: { label: "Unit price", align: "right" },
+    meta: { priority: 0, label: "Unit price", align: "right" },
   }),
   columnHelper.accessor((q) => minBreak(q)?.marginPct ?? 0, {
     id: "margin",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Margin" />,
     cell: (info) => <MinMarginCell quote={info.row.original} />,
-    meta: { label: "Margin", align: "right" },
+    meta: { priority: 0, label: "Margin", align: "right" },
   }),
   columnHelper.accessor((q) => minBreak(q)?.total ?? 0, {
     id: "total",

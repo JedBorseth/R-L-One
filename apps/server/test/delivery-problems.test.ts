@@ -522,6 +522,48 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
     }),
   );
 
+  it.effect("keeps a refused load open while its pending invoice bills more than the goods", () =>
+    Effect.gen(function* () {
+      const client = yield* makeClient;
+      const { bol, no, invoiceNo } = yield* shipped(client, "carrier");
+      const { lines } = yield* client.updatePendingInvoice({
+        invoiceNo,
+        addLines: [{ description: "ZZ pallets", quantity: 2, price: 10 }],
+      });
+      yield* client.recordDeliveryWithoutTrip({
+        ...recorded(no),
+        outcome: "refused",
+        receiverName: "",
+        note: "ZZ wrong size",
+      });
+      const { returnNo } = yield* client.recordCustomerReturn({
+        despatchNo: no,
+        reason: "wrong_item",
+        lines: bol.lines.map((l) => ({
+          despatchLineId: l.id,
+          quantity: l.quantity,
+          disposition: "restock" as const,
+        })),
+      });
+      const problem = client
+        .getDespatch({ despatchNo: no })
+        .pipe(Effect.map((d) => d.deliveryProblem));
+      // The goods come off, which settles the return; the pallets are still billed.
+      yield* client.updatePendingInvoice({
+        invoiceNo,
+        lines: lines.filter((l) => !l.isCharge).map((l) => ({ invoiceLineId: l.id, quantity: 0 })),
+        quantityReason: "ZZ refused",
+      });
+      expect((yield* client.getCustomerReturn({ returnNo })).noCredit).not.toBeNull();
+      expect(yield* problem).toMatchObject({ handled: null, stillBilled: true });
+      yield* client.updatePendingInvoice({
+        invoiceNo,
+        removeLineIds: [lines.find((l) => l.isCharge)!.id],
+      });
+      expect(yield* problem).toMatchObject({ handled: "return", stillBilled: false });
+    }),
+  );
+
   it.effect("clears missing proofs kept on paper together, and wants none for a refused load", () =>
     Effect.gen(function* () {
       const client = yield* makeClient;
@@ -598,6 +640,94 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
         idempotencyKey: `zz-second-${no}`,
       });
       expect(yield* listed(client, customerCode)).toEqual([]);
+    }),
+  );
+
+  it.effect("warns on the invoice of our own load that came back, and says so on the order", () =>
+    Effect.gen(function* () {
+      const client = yield* makeClient;
+      const { bol, no, orderNo, customerCode, invoiceNo } = yield* shipped(client, "own_truck");
+      const driver = yield* client.saveDriver({ code: zz("D"), name: "ZZ Driver" });
+      const truck = yield* client.saveTruck({
+        code: zz("T"),
+        name: "ZZ Truck",
+        floorSpots: 10,
+        maxWeightLb: 5000,
+        usualDriverCode: driver.code,
+      });
+      const newTrip = client.createTrip({
+        tripDate: "2099-06-01" as never,
+        truckCode: truck.code,
+        despatchNos: [no],
+      });
+      const problem = client.getInvoice({ invoiceNo }).pipe(Effect.map((i) => i.deliveryProblem));
+      const order = client.getSalesOrder({ orderNo });
+      const first = yield* newTrip;
+      expect(yield* problem).toBeNull();
+      expect(yield* order).toMatchObject({ status: "complete", undelivered: [] });
+
+      const attempt = { despatchNo: no, location: null, capturedAt: new Date() };
+      yield* client.recordNotDelivered({
+        ...attempt,
+        tripNo: first.tripNo,
+        reason: "ZZ customer closed",
+        idempotencyKey: `zz-back-${no}`,
+      });
+      // It waits for another trip, not in the queue; its invoice would bill it all the same.
+      const cameBack = {
+        despatchNo: no,
+        outcome: "not_delivered",
+        note: "ZZ customer closed",
+        shortLines: [],
+        goesAgain: true,
+      };
+      expect(yield* listed(client, customerCode)).toEqual([]);
+      expect(yield* problem).toEqual(cameBack);
+      const [ten, twenty] = bol.lines;
+      expect((yield* order).undelivered).toEqual([
+        {
+          despatchNo: no,
+          salesOrderLineId: ten!.salesOrderLineId,
+          outcome: "not_delivered",
+          shipped: 10,
+          missing: 10,
+        },
+        {
+          despatchNo: no,
+          salesOrderLineId: twenty!.salesOrderLineId,
+          outcome: "not_delivered",
+          shipped: 20,
+          missing: 20,
+        },
+      ]);
+
+      // On its next trip it is still not there; delivered short, only what is missing is.
+      const second = yield* newTrip;
+      expect(yield* problem).toEqual(cameBack);
+      yield* client.recordDelivery({
+        ...attempt,
+        tripNo: second.tripNo,
+        outcome: "short",
+        receiverName: "ZZ Receiver",
+        note: "ZZ four short",
+        receipt: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1]),
+        shortLines: [{ despatchLineId: twenty!.id, delivered: 16 }],
+        idempotencyKey: `zz-again-${no}`,
+      });
+      expect((yield* problem)?.goesAgain).toBeUndefined();
+      expect((yield* order).undelivered).toEqual([
+        {
+          despatchNo: no,
+          salesOrderLineId: twenty!.salesOrderLineId,
+          outcome: "short",
+          shipped: 20,
+          missing: 4,
+        },
+      ]);
+
+      yield* client.resolveDeliveryProblem({ despatchNo: no, note: "ZZ sent since" });
+      expect(yield* problem).toBeNull();
+      expect((yield* order).undelivered).toEqual([]);
     }),
   );
 

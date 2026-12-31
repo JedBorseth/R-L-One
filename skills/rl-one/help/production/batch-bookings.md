@@ -18,7 +18,9 @@ Production → **Bookings**, then the **Batch bookings** button. Needs `producti
 1. Under **Add lines**:
    - Type a **Machine** and **Planned through** day, press **Add its jobs**; and/or
    - type a **Job no.** and press **Add job**.
-2. Pick the batch's **Operator** (who ran it).
+2. Pick the batch's **Operator** (who ran it) and **Made on**: the day the work was done. It is
+   today unless you change it. For yesterday's sheets, pick yesterday: every report counts the
+   lines on that day. A day in the future is refused.
 3. On each line type **Good**, **Scrap**, **Setup h**, **Run h**, **Down h**. Change the line's
    **Operator** if someone else ran it. **Complete** ticks itself when
    you enter a good quantity: untick it for a partial run.

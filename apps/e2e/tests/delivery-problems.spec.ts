@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { testDate } from "./transport-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
@@ -134,4 +135,103 @@ test("a pickup is marked ready, signed for short, and warned about until it is d
     timeout: 30_000,
   });
   await expect(warning).toBeHidden();
+});
+
+test("a load that came back is warned about on its invoice, and its order says it is owed", async ({
+  page,
+  request,
+}) => {
+  const { code, orderNo, woNo } = await newJob(request);
+  await rpc(request, "bookToStock", { woNo, quantity: 1000 });
+  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
+    request,
+    "listDespatchableLines",
+    { customerCode: code },
+  );
+  // A load that came back waits for a trip on every day after it did, so it comes back later than
+  // any day another test plans (`testDate`).
+  const date = testDate().replace(/^\d{4}/, "2096");
+  const { despatchNo, invoiceNo } = await rpc<{ despatchNo: number; invoiceNo: number }>(
+    request,
+    "createDespatch",
+    {
+      customerCode: code,
+      despatchDate: date,
+      deliveryMethod: "own_truck",
+      lines: [{ salesOrderLineId: line!.salesOrderLineId, quantity: 1000 }],
+    },
+  );
+  const truckCode = testCode().slice(0, 8);
+  await rpc(request, "saveDriver", { code: truckCode, name: `ZZ Driver ${truckCode}` });
+  await rpc(request, "saveTruck", {
+    code: truckCode,
+    name: `ZZ Truck ${truckCode}`,
+    floorSpots: 10,
+    maxWeightLb: 5000,
+    usualDriverCode: truckCode,
+  });
+  const newTrip = () =>
+    rpc<{ tripNo: number }>(request, "createTrip", {
+      tripDate: date,
+      truckCode,
+      despatchNos: [despatchNo],
+    });
+  const attempt = { despatchNo, location: null, capturedAt: `${date}T20:00:00.000Z` };
+  try {
+    const first = await newTrip();
+    await rpc(request, "recordNotDelivered", {
+      ...attempt,
+      tripNo: first.tripNo,
+      reason: "ZZ customer closed",
+      idempotencyKey: `zz-back-${despatchNo}`,
+    });
+
+    // Nobody bills it by mistake: the invoice names the load and says what happened.
+    await page.goto(`/invoices/${invoiceNo}`);
+    const warning = page.getByRole("note", { name: "Delivery warning" });
+    await expect(warning).toContainText(
+      `BOL ${despatchNo} was not delivered and waits for another trip: ZZ customer closed`,
+      { timeout: 30_000 },
+    );
+    await page.getByRole("button", { name: "Issue", exact: true }).click();
+    const issue = page.getByRole("dialog");
+    await expect(issue).toContainText(`BOL ${despatchNo} was not delivered`);
+    await issue.getByRole("button", { name: "Cancel" }).click();
+
+    // Everything shipped and nothing arrived: the order says that, not that it is complete.
+    await page.goto(`/orders/${orderNo}`);
+    const owed = page.getByRole("note", { name: "Not all delivered" });
+    await expect(owed).toContainText(
+      `BOL ${despatchNo} was not delivered: 0 of 1,000 delivered, 1,000 outstanding.`,
+      { timeout: 30_000 },
+    );
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(
+      "Shipped, not all delivered",
+    );
+    await expect(page.getByText("100% shipped, 1,000 not delivered")).toBeVisible();
+
+    // Delivered on its next trip, it is complete and there is nothing to warn of.
+    const second = await newTrip();
+    await rpc(request, "recordDelivery", {
+      ...attempt,
+      tripNo: second.tripNo,
+      outcome: "delivered",
+      receiverName: "ZZ Receiver",
+      note: "",
+      receipt: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 1, 2, 3, 4]).toString("base64"),
+      idempotencyKey: `zz-again-${despatchNo}`,
+    });
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Complete", {
+      timeout: 30_000,
+    });
+    await expect(owed).toBeHidden();
+    await page.goto(`/invoices/${invoiceNo}`);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(String(invoiceNo), {
+      timeout: 30_000,
+    });
+    await expect(warning).toBeHidden();
+  } finally {
+    await rpc(request, "setTruckActive", { code: truckCode, active: false });
+  }
 });

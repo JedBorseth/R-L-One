@@ -1,6 +1,6 @@
 import type { SpecDetail } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
-import { wrapRule } from "../src/components/data-table/fit.ts";
+import { nameRule, wrapRule } from "../src/components/data-table/fit.ts";
 import { type Row, routeToSave } from "../src/components/estimating/route-ops-editor.tsx";
 import { specReadiness } from "../src/components/specs/spec-readiness.tsx";
 
@@ -97,9 +97,7 @@ describe("a wrapped table column", () => {
     );
   });
 
-  it("cuts a name beside its code short on screen, and not on paper", () => {
-    expect(wrapRule("td")).toMatch(
-      /@media screen\{.*td \[data-cut-name\]>:nth-child\(2\)\{flex:1;width:0\}\}$/,
-    );
+  it("narrows a name beside its code on screen, and not on paper", () => {
+    expect(nameRule("td", 120)).toBe("@media screen{td [data-name]{max-width:120px}}");
   });
 });

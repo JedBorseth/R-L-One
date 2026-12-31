@@ -111,7 +111,7 @@ function TrimPage() {
     {
       header: "In trim since",
       cell: (l) => formatDate(l.receivedAt),
-      sort: (l) => l.receivedAt.toISOString(),
+      sort: (l) => l.receivedAt,
       priority: 2,
     },
     ...(canRack || canUse
@@ -147,7 +147,7 @@ function TrimPage() {
   ];
 
   const moveColumns: ReadonlyArray<Column<TrimMove>> = [
-    { header: "When", cell: (m) => dateTime(m.createdAt), sort: (m) => m.createdAt.toISOString() },
+    { header: "When", cell: (m) => dateTime(m.createdAt), sort: (m) => m.createdAt },
     {
       header: "From",
       cell: (m) =>

@@ -29,6 +29,7 @@ import {
   FileTextIcon,
   FileWarningIcon,
   FlaskConicalIcon,
+  ListOrderedIcon,
   MergeIcon,
   MoreHorizontalIcon,
   PackageCheckIcon,
@@ -105,10 +106,12 @@ import {
   SplitJobDialog,
 } from "@/components/production/job-split-dialogs";
 import { JobStatusTable } from "@/components/production/job-status-table";
+import { JobStepsDialog, StepsToItem } from "@/components/production/job-steps-dialog";
 import { JobTrimPanel } from "@/components/production/job-trim-panel";
 import { nextJobStep } from "@/components/production/next-job-step";
 import { NoSpeedNotice } from "@/components/production/no-speed";
 import { ReconcileJobDialog, ReconciliationsPanel } from "@/components/production/reconcile-job";
+import { RedoBadge, RedoNotice } from "@/components/production/redo";
 import {
   AddOperationDialog,
   ChangeMachineDialog,
@@ -117,6 +120,7 @@ import {
   RemoveOperationDialog,
 } from "@/components/production/route-editor";
 import { RunningTimers } from "@/components/production/running-timers";
+import { JobSheetGaps } from "@/components/production/sheet-gaps-notice";
 import {
   DueLabel,
   describeFailure,
@@ -159,6 +163,7 @@ import {
   jobSheetQuery,
   markJobSheetPrintedAtom,
   mergeableJobsQuery,
+  planSuggestionsQuery,
   productionKey,
   updateJobOperationAtom,
   updateWorksOrderAtom,
@@ -186,7 +191,16 @@ function JobPage() {
 }
 
 function JobLoader({ woNo }: { readonly woNo: number }) {
+  const { canCall } = useAccess();
   const result = useAtomValue(worksOrderQuery(woNo));
+  // What puts a notice above the steps, read with the job: arriving after it, a notice would push
+  // the steps down from under the pointer, and an open menu or calendar off the screen.
+  const sheet = useAtomValue(queryIf(canCall("getJobSheet"), () => jobSheetQuery(woNo)));
+  const suggestions = useAtomValue(
+    queryIf(canCall("acceptPlanSuggestions"), () => planSuggestionsQuery(woNo)),
+  );
+  const noticesDue = AsyncResult.isInitial(sheet) || AsyncResult.isInitial(suggestions);
+  if (AsyncResult.isSuccess(result) && noticesDue) return <JobSkeleton woNo={String(woNo)} />;
   return AsyncResult.builder(result)
     .onInitial(() => <JobSkeleton woNo={String(woNo)} />)
     .onErrorTag("NotFound", () => <JobNotFound woNo={String(woNo)} />)
@@ -249,6 +263,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const isKitJob = kit !== null && kit.woNo === job.woNo;
   const openStock = () => (isKitJob ? setAssembleOpen(true) : setStockOpen(true));
   const [addOpen, setAddOpen] = useState(false);
+  const [stepsOpen, setStepsOpen] = useState(false);
   const [moving, setMoving] = useState<JobOperation | null>(null);
   const [editingStep, setEditingStep] = useState<JobOperation | null>(null);
   const [removing, setRemoving] = useState<JobOperation | null>(null);
@@ -288,6 +303,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         job.status !== "cancelled" &&
         !(job.needsBoard && job.boardIssuedQty <= 0));
   const canAddStep = canCall("addJobOperation") && isRouteEditable(job);
+  const canSetSteps = canCall("setJobSteps") && job.operations.length === 0 && bought === undefined;
   // Reconcile job: planned against actual, the office's last step before Complete job.
   const canReconcile =
     canCall("closeOutJob") &&
@@ -477,6 +493,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
             </span>
             <WorksOrderStatusBadge status={job.status} />
             <RushBadge rush={job.rush} />
+            <RedoBadge redo={job.redoFor} />
             {job.hold && <StatusBadge tone="critical">On hold</StatusBadge>}
             {job.cadReady && <StatusBadge tone="success">CAD ready</StatusBadge>}
             <SampleBadge sample={job.sample} />
@@ -674,6 +691,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           <DateMoveNote move={job.dateMove} className="text-sm" />
         </div>
       )}
+      <RedoNotice redo={job.redoFor} />
       <JobSplitNotice job={job} />
 
       {job.jobSheetVoidNote !== "" && job.jobSheetPrintedAt === null && outstanding && (
@@ -815,6 +833,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const details = (
     <>
       <JobFacts job={job} />
+      {outstanding && <JobSheetGaps woNo={job.woNo} />}
 
       {outstanding && canCall("getJobSheet") && (
         <JobGapsNote woNo={job.woNo} hasSteps={job.operations.length > 0} />
@@ -844,10 +863,18 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         description={`Material in, ${job.operations.length} ${job.operations.length === 1 ? "operation" : "operations"}${job.sample === null ? ", stock out" : ""}`}
         action={
           canAddStep && (
-            <Button variant="outline" size="sm" onClick={() => setAddOpen(true)}>
-              <PlusIcon />
-              Add step
-            </Button>
+            <span className="flex flex-wrap gap-2">
+              {canSetSteps && (
+                <Button size="sm" onClick={() => setStepsOpen(true)}>
+                  <ListOrderedIcon />
+                  Set the steps
+                </Button>
+              )}
+              <Button variant="outline" size="sm" onClick={() => setAddOpen(true)}>
+                <PlusIcon />
+                Add step
+              </Button>
+            </span>
           )
         }
       >
@@ -868,6 +895,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           onToggleComplete={canTickSteps ? onToggleStep : undefined}
           outwork={outwork}
         />
+        {job.sample === null && !isKitJob && <StepsToItem job={job} />}
       </Panel>
 
       <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -1050,6 +1078,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         <AssembleKitsDialog kit={kit} open={assembleOpen} onOpenChange={setAssembleOpen} />
       )}
       <AddOperationDialog job={job} open={addOpen} onOpenChange={setAddOpen} />
+      <JobStepsDialog job={stepsOpen ? job : null} onClose={() => setStepsOpen(false)} />
       <ChangeMachineDialog
         job={job}
         operation={moving}
@@ -1387,7 +1416,9 @@ function JobFacts({ job }: { readonly job: WorksOrder }) {
               Printed {formatDateTime(job.jobSheetPrintedAt)}
             </span>
           ) : isOutstanding(job.status) && job.jobSheetVoidNote !== "" ? (
-            <StatusBadge tone="critical">Reprint needed — earlier copy void</StatusBadge>
+            <StatusBadge tone="critical" className="h-auto py-0.5 whitespace-normal">
+              Reprint needed — earlier copy void
+            </StatusBadge>
           ) : isOutstanding(job.status) ? (
             <StatusBadge tone="warning">To print</StatusBadge>
           ) : (

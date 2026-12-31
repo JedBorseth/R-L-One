@@ -39,7 +39,9 @@ import {
   type RescheduleArrearsInput,
   ScheduledOperation,
   type SetJobCadReadyInput,
+  type SetJobStepsInput,
   type SheetSize,
+  type SpecRouteOpInput,
   SpecRoutePiece,
   standardCrew,
   type UnknownReference,
@@ -85,6 +87,7 @@ import {
   plannedAfterDue,
   quantityMove,
   REPRINT,
+  voidJobSheet,
   voidSheetFor,
 } from "./jobChanges.ts";
 import { completeJob, reopenJob } from "./jobCompletion.ts";
@@ -95,6 +98,7 @@ import { operationFlags, outsideProcessOf } from "./operationFlags.ts";
 import { dueBack, IN_HOUSE, OUTWORK_COST, OUTWORK_PO_NOS, WHOLE_ITEM_PO } from "./outworkSql.ts";
 import { PlanSuggestions } from "./PlanSuggestions.ts";
 import { type NewMachine, type PlanStep, planBoard, pushedLater } from "./planMoves.ts";
+import { REDO_JOBS } from "./redoSql.ts";
 import { type ReorderStep, reorderedPlan, reorderedSeqs } from "./reorder.ts";
 import {
   BOARD_ISSUED,
@@ -106,6 +110,7 @@ import {
   BOARD_TARGET,
   BOOKABLE,
   BOOKING_COLUMNS,
+  DECIDED_REST_SHEETS,
   decodeOperations,
   decodeSummaries,
   ESTIMATED_HOURS,
@@ -235,6 +240,7 @@ const DETAIL_LISTS = `
     AS "boardIssuedQty",
   w.board_issue_completed_at AS "boardIssueCompletedAt",
   ${BOARD_REQUIRED} AS "boardRequiredQty",
+  (CASE WHEN ${NEEDS_BOARD} THEN ${DECIDED_REST_SHEETS} ELSE 0 END)::int AS "boardRestQty",
   ${STOCK_BOARD_OVERAGE_PCT}::float8 AS "stockBoardOveragePct",
   ${BOARD_OVERAGE_PCT}::float8 AS "boardOveragePct",
   ${BOARD_TARGET} AS "boardTargetQty",
@@ -640,6 +646,17 @@ export class WorksOrderRepo extends Context.Service<
       JobOperation,
       NotFound | InvalidState | ValidationFailed | AlreadyExists | UnknownReference
     >;
+    /** The item version the jobs make; refused when they are of more than one. */
+    readonly itemOf: (
+      woNos: ReadonlyArray<number>,
+    ) => Effect.Effect<
+      { readonly specNo: string; readonly versionNo: number },
+      NotFound | ValidationFailed
+    >;
+    /** The whole route of jobs with no steps yet, planned on their suggested days. */
+    readonly setSteps: (
+      input: Pick<SetJobStepsInput, "woNos" | "steps">,
+    ) => Effect.Effect<void, NotFound | InvalidState | ValidationFailed | UnknownReference>;
     readonly updateOperation: (
       input: UpdateJobOperationInput,
     ) => Effect.Effect<JobOperation, NotFound | InvalidState | ValidationFailed | UnknownReference>;
@@ -749,6 +766,9 @@ export class WorksOrderRepo extends Context.Service<
                        THEN ${sql.literal(MOVABLE_LINE("l"))} END) AS "movableLineId",
                  ${sql.literal(DATE_MOVE_JSON("l"))} AS "dateMove",
                  w.split_from_wo_no AS "splitFrom", w.merged_into_wo_no AS "mergedInto",
+                 (SELECT json_build_object('source', r.source, 'sourceNo', r.source_no,
+                                           'reason', r.reason, 'originalWoNo', r.original_wo_no)
+                  FROM ${sql.literal(REDO_JOBS)} r WHERE r.wo_no = w.wo_no) AS "redoFor",
                  ARRAY(SELECT sj.wo_no FROM works_orders sj
                        WHERE sj.split_from_wo_no = w.wo_no AND sj.status <> 'cancelled'
                        ORDER BY sj.wo_no) AS "splitJobs"
@@ -1124,36 +1144,114 @@ export class WorksOrderRepo extends Context.Service<
         return yield* Effect.orDie(get(input.woNo));
       });
 
+      /** A step's columns, the machine's standards wherever the step names none. */
+      const stepRow = Effect.fn("WorksOrderRepo.stepRow")(function* (
+        woNo: number,
+        step: Omit<SpecRouteOpInput, "machineCode"> & { readonly machineCode?: string | undefined },
+        sheet: SheetSize | null,
+      ) {
+        const stand =
+          step.machineCode === undefined && step.outsideProcessCode
+            ? yield* machineForProcess(woNo, step.seq, step.outsideProcessCode)
+            : null;
+        const machineCode = step.machineCode ?? stand?.code;
+        if (machineCode === undefined) {
+          return yield* new ValidationFailed({ message: "choose the machine the step runs on" });
+        }
+        const machine = yield* machineDefaults(machineCode);
+        yield* references.check("operationCode", "operation_code", step.operationCode);
+        // A machine only standing in for a supplier's work does not say what the work is.
+        const operationCode =
+          step.operationCode !== undefined
+            ? step.operationCode
+            : stand?.does === false
+              ? null
+              : machine.operationCode;
+        // A supplier's operation (WIPm003 outside process) is always outwork.
+        const outside = yield* outsideProcessOf(sql, {
+          operationCode,
+          machineCode,
+          outsideProcessCode: step.outsideProcessCode,
+        });
+        yield* references.check("outsideProcessCode", "outside_process", outside);
+        return {
+          seq: step.seq,
+          machine_code: machineCode,
+          operation_code: operationCode,
+          setup_minutes: step.setupMinutes ?? machine.setupMinutes,
+          run_speed: step.runSpeed ?? machine.runSpeed,
+          operators: step.operators ?? standardCrew(machine, sheet),
+          piece: step.piece ?? "outer",
+          outside_process_code: outside,
+        };
+      });
+
+      const itemOf = Effect.fn("WorksOrderRepo.itemOf")(function* (woNos: ReadonlyArray<number>) {
+        const rows = yield* sql<{ woNo: number; specNo: string | null; versionNo: number | null }>`
+          SELECT w.wo_no AS "woNo", s.item_no AS "specNo", v.version_no AS "versionNo"
+          FROM works_orders w
+          JOIN parts p ON p.id = w.part_id
+          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          LEFT JOIN specs s ON s.id = v.spec_id
+          WHERE w.wo_no IN ${sql.in(woNos)}
+        `.pipe(Effect.orDie);
+        const missing = woNos.find((woNo) => !rows.some((r) => r.woNo === woNo));
+        if (missing !== undefined) {
+          return yield* new NotFound({ entity: "WorksOrder", key: String(missing) });
+        }
+        const first = rows[0]!;
+        const { specNo, versionNo } = first;
+        if (specNo === null || versionNo === null) {
+          return yield* new ValidationFailed({ message: `job ${first.woNo} is not for an item` });
+        }
+        const other = rows.find((r) => r.specNo !== specNo || r.versionNo !== versionNo);
+        if (other) {
+          return yield* new ValidationFailed({
+            message: `jobs ${first.woNo} and ${other.woNo} are not for the same item`,
+          });
+        }
+        return { specNo, versionNo };
+      });
+
+      const setSteps = Effect.fn("WorksOrderRepo.setSteps")(function* (
+        input: Pick<SetJobStepsInput, "woNos" | "steps">,
+      ) {
+        if (new Set(input.steps.map((s) => s.seq)).size !== input.steps.length) {
+          return yield* new ValidationFailed({ message: "two steps have the same sequence" });
+        }
+        yield* Effect.gen(function* () {
+          for (const woNo of [...new Set(input.woNos)].sort((a, b) => a - b)) {
+            const job = yield* lockJob(woNo);
+            yield* requireOpen(job);
+            if ((yield* operationsOf(woNo)).length > 0) {
+              return yield* new InvalidState({
+                entity: "WorksOrder",
+                key: String(woNo),
+                message: "the job has steps already: change them on the job",
+              });
+            }
+            const sheet = yield* sheetOf(woNo);
+            for (const step of input.steps) {
+              yield* sql`INSERT INTO job_operations ${sql.insert({
+                ...(yield* stepRow(woNo, step, sheet)),
+                wo_no: woNo,
+                planned_qty: job.quantity,
+              })}`;
+            }
+            yield* voidJobSheet(sql, woNo, "its steps were added");
+            yield* suggestions.plan(woNo);
+          }
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+      });
+
       const addOperation = Effect.fn("WorksOrderRepo.addOperation")(function* (
         input: AddJobOperationInput,
       ) {
         const id = yield* Effect.gen(function* () {
           const job = yield* lockJob(input.woNo);
           yield* requireOpen(job);
-          const stand =
-            input.machineCode === undefined && input.outsideProcessCode
-              ? yield* machineForProcess(job.woNo, input.seq, input.outsideProcessCode)
-              : null;
-          const machineCode = input.machineCode ?? stand?.code;
-          if (machineCode === undefined) {
-            return yield* new ValidationFailed({ message: "choose the machine the step runs on" });
-          }
-          const machine = yield* machineDefaults(machineCode);
-          yield* references.check("operationCode", "operation_code", input.operationCode);
-          // A machine only standing in for a supplier's work does not say what the work is.
-          const operationCode =
-            input.operationCode !== undefined
-              ? input.operationCode
-              : stand?.does === false
-                ? null
-                : machine.operationCode;
-          // A supplier's operation (WIPm003 outside process) is always outwork.
-          const outside = yield* outsideProcessOf(sql, {
-            operationCode,
-            machineCode,
-            outsideProcessCode: input.outsideProcessCode,
-          });
-          yield* references.check("outsideProcessCode", "outside_process", outside);
+          const step = yield* stepRow(job.woNo, input, yield* sheetOf(job.woNo));
+          const outside = step.outside_process_code;
           if (outside !== null && input.plannedOn !== undefined) {
             return yield* new ValidationFailed({
               message: "a step done outside is not planned on a machine",
@@ -1176,20 +1274,13 @@ export class WorksOrderRepo extends Context.Service<
           const plannedOn =
             input.plannedOn === undefined
               ? null
-              : yield* calendar.planDay(machineCode, input.plannedOn);
+              : yield* calendar.planDay(step.machine_code, input.plannedOn);
           const rows = yield* sql<{ id: number }>`
             INSERT INTO job_operations ${sql.insert({
+              ...step,
               wo_no: job.woNo,
-              seq: input.seq,
-              machine_code: machineCode,
-              operation_code: operationCode,
-              setup_minutes: input.setupMinutes ?? machine.setupMinutes,
-              run_speed: input.runSpeed ?? machine.runSpeed,
-              operators: input.operators ?? standardCrew(machine, yield* sheetOf(job.woNo)),
-              piece: input.piece ?? "outer",
               planned_qty: job.quantity,
               planned_on: plannedOn,
-              outside_process_code: outside,
             })}
             RETURNING id
           `;
@@ -1801,10 +1892,7 @@ export class WorksOrderRepo extends Context.Service<
             );
             if (!sameResource && !sameOperation && !kept) {
               return yield* new ValidationFailed({
-                message:
-                  op.operationCode === null
-                    ? `${target.code} is not planned with ${op.machineCode}`
-                    : `${target.code} does not run ${op.operationCode} operations`,
+                message: `${target.code} does not do the work of ${op.machineCode}. To run the step on it anyway, open the job and press Change machine`,
               });
             }
             if (target.outsideProcess) {
@@ -2486,6 +2574,8 @@ export class WorksOrderRepo extends Context.Service<
         release,
         setCadReady,
         addOperation,
+        itemOf,
+        setSteps,
         updateOperation,
         deleteOperation,
         reorder,

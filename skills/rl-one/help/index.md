@@ -51,7 +51,7 @@ README: what the area is for, its screens and its words.
 - [Sign in and sign out](general/sign-in-and-out.md): Sign in with your @rlpackaging.ca Microsoft 365 account, and sign out when you're done.
 - [Staff alerts](general/staff-alerts.md): Send a message, with pictures if you like, to everybody who uses RL One or only to the roles and people you pick, and see who has read it.
 - [Tax by province](general/tax-by-province.md): Set the sales tax code goods take when they are delivered to another province, the United States or another country, and what overrides it.
-- [User preferences](general/user-preferences.md): Set a user's default stock location, sales rep, whether they are on the order desk, rows to load at a time, print immediately and access hours.
+- [User preferences](general/user-preferences.md): Set a user's default stock location, sales rep, whether they are told of customer requests, rows to load at a time, print immediately and access hours.
 - [Users and roles](general/users-and-roles.md): The admin screen listing everyone who has signed in, with their roles and status, and the Roles and Activity tabs.
 - [Waiting for access, disabled, or outside your hours](general/waiting-for-access.md): The three pages you see instead of RL One when you have no role yet, are disabled, or are outside your access hours.
 - [Waiting on you](general/waiting-on-you.md): The dashboard's work queues, what each count means, and the list each one opens.
@@ -298,7 +298,7 @@ README: what the area is for, its screens and its words.
 - [Collection stop on a delivery trip](despatch-finance/collection-stops.md): Have a delivery trip call at a supplier on the way and bring purchase order lines back.
 - [Collection trips](despatch-finance/collection-trips.md): Runs on our own trucks to fetch purchase order lines from suppliers; list them and start one.
 - [Connect QuickBooks](despatch-finance/quickbooks.md): Link RL One to the company's QuickBooks Online books, check the link works, and disconnect it.
-- [Correct a pending invoice](despatch-finance/correct-a-pending-invoice.md): Change a To issue invoice's customer PO, notes, each line's price, tax code and PO, the quantity billed when some goods didn't arrive, and the gaps between its lines, or add a forgotten charge, before it is issued.
+- [Correct a pending invoice](despatch-finance/correct-a-pending-invoice.md): Change a To issue invoice's customer PO, notes, each line's price, tax code and PO, the quantity billed when some goods didn't arrive or came back, and the gaps between its lines, or add a forgotten charge, before it is issued.
 - [Cover for a driver in driver mode](despatch-finance/cover-for-a-driver.md): Shipping staff open any driver's day in driver mode and record deliveries for them, for a driver whose phone is flat.
 - [Create a manual invoice](despatch-finance/raise-a-manual-invoice.md): Invoice something no shipment bills, such as tooling or a one-off charge, from free-text lines, charge items or a customer's parts.
 - [Credit a customer return](despatch-finance/credit-a-return.md): Raise a credit note from a return at the invoiced price, or link one already raised by hand.

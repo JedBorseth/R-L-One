@@ -33,7 +33,7 @@ import { docketTypes } from "./literals.ts";
 import { OrderDateMove } from "./OrderDates.ts";
 import { SpecPartition } from "./PartitionPieces.ts";
 import { BoardOnOrder, CancelLineBoardPo } from "./SalesOrder.ts";
-import { JobSample, SpecRoutePiece } from "./Spec.ts";
+import { JobSample, SpecRouteOpInput, SpecRoutePiece } from "./Spec.ts";
 
 /**
  * Production: works orders (jobs) with their routing of operations, manual planning per
@@ -297,6 +297,20 @@ export class JobCadReady extends Schema.Class<JobCadReady>("JobCadReady")({
   readyOn: IsoDate,
 }) {}
 
+/**
+ * What a redo job makes again: goods a customer sent back, or those of a complaint that links the
+ * job, or its order, as the redo.
+ */
+export class JobRedo extends Schema.Class<JobRedo>("JobRedo")({
+  source: Schema.Literals(["return", "complaint"]),
+  /** The return's or complaint's number. */
+  sourceNo: Schema.Int,
+  /** A return's reason code (`CustomerReturnReason`); a complaint's in words. */
+  reason: Schema.String,
+  /** The job the goods were made on; null for a complaint, which names none. */
+  originalWoNo: Schema.NullOr(Schema.Int),
+}) {}
+
 const WorksOrderSummaryFields = {
   woNo: Schema.Int,
   /** Null for a stock job and a sample's. */
@@ -483,6 +497,8 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   dateMove: Schema.optionalKey(Schema.NullOr(OrderDateMove)),
   /** The job this one was split off (`splitWorksOrder`); null for any other. */
   splitFrom: Schema.NullOr(Schema.Int),
+  /** What the job makes again; null (or absent) for a job that is no redo. */
+  redoFor: Schema.optionalKey(Schema.NullOr(JobRedo)),
   /** The jobs split off this one, cancelled ones left out. */
   splitJobs: Schema.Array(Schema.Int),
   /** The job this one was merged into (`mergeWorksOrders`), which cancelled it. */
@@ -554,6 +570,11 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
    */
   boardRequiredQty: Schema.NullOr(NonNegativeInt),
   /**
+   * Of `boardRequiredQty`, the sheets of the job's own board that are ordered because the stock
+   * sheets a board decision chose make too few. 0 for any other job. They get no overage.
+   */
+  boardRestQty: NonNegativeInt,
+  /**
    * The job's board is cut from stock sheets (the spec's stock sheet, or a board decision's):
    * the standard overage it is issued with, percent (Setup > Company). Null when its board is bought for
    * it, which is ordered at the sheets it needs, or it needs none.
@@ -565,8 +586,8 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
    */
   boardOveragePct: Schema.Number,
   /**
-   * The sheets to issue in all: `boardRequiredQty` plus `boardOveragePct` (`withOverage`). Null
-   * when the job needs no board. Issued beyond this is over.
+   * The sheets to issue in all: `boardRequiredQty` with `boardOveragePct` on what comes from stock
+   * (`boardToIssue`). Null when the job needs no board. Issued beyond this is over.
    */
   boardTargetQty: Schema.NullOr(NonNegativeInt),
   /** How the job's blanks lie on board, for `boardUse`. Null when the job needs no board. */
@@ -881,6 +902,11 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   dieCut: Schema.Boolean,
   dieRef: Schema.String,
   /**
+   * False when none of the job's steps can die cut: each is here, on a machine set up with what
+   * it does, and none of those is a die cutter. Absent when the item is not die cut.
+   */
+  dieCutStep: Schema.optionalKey(Schema.Boolean),
+  /**
    * The die's finished size on the item (every piece it cuts, edge to edge, without the trim)
    * and the number out it cuts, width × length; null when the item has no die size. The job may
    * run another number out when its board was moved to a stock sheet.
@@ -1041,6 +1067,8 @@ const PreviousOperationFields = {
   cadReady: Schema.optionalKey(Schema.NullOr(JobCadReady)),
   /** Rush: its order line is, its kit is, or it was marked itself. */
   rush: Schema.optionalKey(Schema.Boolean),
+  /** The job makes goods again: raised from a return, or linked to a complaint as its redo. */
+  redo: Schema.optionalKey(Schema.Boolean),
 };
 
 /**
@@ -1525,6 +1553,18 @@ export const AddJobOperationInput = Schema.Struct({
 });
 export type AddJobOperationInput = typeof AddJobOperationInput.Type;
 
+/**
+ * The whole route of jobs that have no steps yet, in one save: open jobs of one item, planned on
+ * their suggested days straight away as a new job's steps are.
+ */
+export const SetJobStepsInput = Schema.Struct({
+  woNos: Schema.NonEmptyArray(PositiveInt).pipe(Schema.check(Schema.isMaxLength(100))),
+  steps: Schema.NonEmptyArray(SpecRouteOpInput).pipe(Schema.check(Schema.isMaxLength(50))),
+  /** Also the item's route, so its next jobs have them. */
+  saveToItem: Schema.Boolean,
+});
+export type SetJobStepsInput = typeof SetJobStepsInput.Type;
+
 export const UpdateJobOperationInput = Schema.Struct({
   operationId: RowId,
   /** Not on an operation with bookings; takes the new machine's standards unless given. */
@@ -1708,6 +1748,10 @@ export const BookProductionInput = Schema.Struct({
    * the planned feet. 0 takes the roll off the plan unused.
    */
   rollUsed: Schema.optionalKey(Schema.Array(Schema.Struct({ planId: RowId, linFt: NonNegative }))),
+  /**
+   * When the work was done, for paper typed in later: every report counts it on that day. Now
+   * when omitted; a later day than today is refused.
+   */
   bookedAt: Schema.optionalKey(Schema.Date),
   notes: Schema.optionalKey(Schema.String),
   /** A retried request with the same key returns the first booking. */
@@ -1924,12 +1968,18 @@ export const ListBookingsInput = Schema.Struct({
 });
 export type ListBookingsInput = typeof ListBookingsInput.Type;
 
-/**
- * Sheets with an overage of `pct` percent, rounded up: 400 with 5% is 420, 401 is 422.
- * The server works out `WorksOrder.boardTargetQty` the same way.
- */
+/** Sheets with an overage of `pct` percent, rounded up: 400 with 5% is 420, 401 is 422. */
 export const withOverage = (sheets: number, pct: number): number =>
   pct <= 0 ? sheets : Math.ceil(Math.round(sheets * (100 + pct) * 100) / 10_000 - 1e-9);
+
+/**
+ * Sheets to issue to a job that needs `needed`, `rest` of them its own board ordered beside the
+ * stock sheets chosen for it: the overage is on the stock sheets only, since ordered board comes in
+ * at the sheets ordered. 150 needed with 50 of them ordered is 105 + 50 = 155 at 5%. The server
+ * works out `WorksOrder.boardTargetQty` the same way.
+ */
+export const boardToIssue = (needed: number, rest: number, pct: number): number =>
+  withOverage(needed - rest, pct) + rest;
 
 /**
  * Material to a job. Give `partId` to issue from the part's stock as a whole: the sheets come
@@ -2093,6 +2143,11 @@ export class ProductionRpcs extends RpcGroup.make(
       AlreadyExists,
       UnknownReference,
     ]),
+  }),
+  /** Refused for a job that has steps already, so pressing it again adds nothing. */
+  Rpc.make("setJobSteps", {
+    payload: SetJobStepsInput,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
   }),
   Rpc.make("updateJobOperation", {
     payload: UpdateJobOperationInput,

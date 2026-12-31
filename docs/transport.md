@@ -236,7 +236,7 @@ one after another (`apps/web/src/lib/save-in-turn.ts`). Reordering still sends t
   delivery requirements leaves lines on their trips and says how many.
 - **Documents.** Each trip prints a **pick list**, its goods in loading order (the last drop
   first) with the pallets each BOL line was despatched from and where they are, then the
-  planned lines with the pallets to pick (the job's first, then free stock, oldest first; the
+  planned lines, counted with their pallets at the foot, with the pallets to pick (the job's first, then free stock, oldest first; the
   item's own pallets, not the job's board, none already at the customer, and a pallet two lines
   share listed on the second only for what the first leaves),
   and a **drop list**, the stops in driving order with estimated arrival, address, window,
@@ -246,7 +246,12 @@ one after another (`apps/web/src/lib/save-in-turn.ts`). Reordering still sends t
   then shrinks as far as it takes, and never runs onto a second page (floor paperwork,
   `components/pdf/kit/one-page.ts`). **Print pick lists** and **Print drop lists** on the day board
   make one PDF of every trip that day, a page each (`/trips/print?date=…&doc=pick|drop`), and
-  **Print … BOLs** prints the BOLs on those trips.
+  **Print … BOLs** prints the BOLs on those trips. A trip's card has **Print … BOLs** for its own.
+  Both print in stop order.
+- **Pallets when a planned line ships.** A planned line counts its quantity over the item's per
+  pallet; a BOL counts the stock pallets it takes. Stock booked in as one lump of more than a
+  pallet holds would turn five pallets into one, so Create BOL starts that line's Pallets at the
+  planned number (`plannedPallets`, from `DespatchableLine.largestPallet`), for staff to change.
 
 **All trips** (`/trips/list`, `listTrips`) lists trips across days, as the old system's trips
 summary does: outstanding (planned or out) by default, or any status, by truck and driver,
@@ -317,7 +322,9 @@ Code: `packages/domain/src/Trip.ts` (contract), `TripPlanner.ts` (clock and plan
 
 Delivery and invoicing > Delivery schedule (`/trips/schedule`, `deliverySchedule`) is
 the old system's Delivery Schedule (PCKe014): open order lines due between two dates, a row per
-delivery still owed (a call-off line has one per instalment). Each row shows the customer,
+delivery still owed (a call-off line has one per instalment). What a line in instalments has still to
+be called off has no day, so it is on neither view here, nor in the morning brief's deliveries at
+risk: Shipping lists it as Not scheduled, and the delivery board marks its card so. Each row shows the customer,
 where it goes (name, town, post code and zone: the delivery address's, else the account's),
 the customer PO, the customer ref (what the customer calls the item, from the spec), the item,
 the quantity, the pallets it should take, the job's and the free
@@ -443,8 +450,10 @@ drop-offs, PO pickups) are cards too: see "Board stops" below.
 **Tags** (Trello card 78): staff keep the list (`delivery_board_tags`: name, colour, and
 whether it means a blind shipment or a part of the day; `listDeliveryTags`, `saveDeliveryTag`, `deleteDeliveryTag`)
 from **Tags** above the board or a card's tag menu. Rush, Morning and Blind ship to start;
-removing a tag takes it off every card. `setDeliveryCardTags` sets a card's
-(`delivery_board_card_tags`, per line and instalment). Cards labelled Rush before tags kept
+removing a tag takes it off every card. `setDeliveryCardTags` ticks and unticks a
+card's (`delivery_board_card_tags`, per line and instalment). It is sent only what changed, never
+the whole set, and the menu sends its ticks in turn (`useSaveInTurn`), so no tick is lost to
+another made at the same moment, by the same person or someone else. Cards labelled Rush before tags kept
 it as the Rush tag.
 
 **Appointments** (card 78) replace the Appointment label: `setDeliveryCardAppointment` keeps a
@@ -542,6 +551,10 @@ phone (375 px wide) first.
   online (and every 30 seconds), or with "Send now". Each delivery carries a key, so one that
   arrives twice is recorded once. One the server refuses (the stop came off the trip, say)
   stays on the phone with the reason, for the office to sort out, and its stop is still to do.
+- **Blind loads.** A stop on a blind BOL (`TripStop.blind`) says so to the driver, and to say neither RL
+  Packaging nor the customer. It goes by its consignee, and the form the receiver signs on names
+  the paper "Packing slip" and the goods by description, as the blind BOL does
+  (`components/driver/receipt-lines.ts`). The office's receipt keeps everything.
 - **Opening it with no signal.** The day's stops are kept on the phone, and so are driver mode's
   page and files (`apps/web/src/lib/driver-page.ts`), each time it loads. The service worker
   (`apps/web/public/sw.js`) opens them when the server can't be reached, or has not answered in 6
@@ -567,7 +580,7 @@ was offered to someone, who signed.
 - **The BOL is free** for another trip. It is under Waiting for a trip on every day from the day it
   came back, and in "Came back undelivered" above the delivery board, until it is on one. On the
   next trip the stop says which trip it came back from and why. The shipment and its invoice stand
-  as they were; if the goods aren't going again, cancel the BOL or record a return as usual.
+  as they were, with a warning on the invoice (below); if the goods aren't going again, cancel the BOL or record a return as usual.
 - **Delivered after all.** While the BOL is on no other trip, the driver can still deliver the stop
   (**Deliver after all**). The attempt stays on record. Once it is on another trip or has been
   delivered, the stop says where it went (`TripStop.wentAgain`) in place of the button, and a form
@@ -638,7 +651,8 @@ our own truck is not one: it waits on the delivery board for another trip.
 
 - **Dealt with** by a customer return on the BOL that is credited or marked as needing no credit
   (below), by a credit note on its invoice raised after the delivery, by lowering what its pending
-  invoice bills (`updatePendingInvoice`, with why), or by **Nothing more needed** on the BOL with a reason (`resolveDeliveryProblem`,
+  invoice bills (`updatePendingInvoice`, with why; it can be corrected until it is issued, up to what
+  shipped), or by **Nothing more needed** on the BOL with a reason (`resolveDeliveryProblem`,
   `delivery_problem_resolutions`), which can be opened again. Voiding the credit note or
   cancelling the return opens it again too, and so does correcting the outcome or the quantities
   after someone closed it.
@@ -653,7 +667,13 @@ our own truck is not one: it waits on the delivery board for another trip.
   Whoever watches the BOL or its order hears of it as a change to a record they watch. With none of
   them, everyone with the Sales or Order desk role is told ([notifications.md](notifications.md)).
 - **The invoice warns.** While it is open, the invoice's page and panel and the Issue and Post
-  dialogs say what went wrong. Nothing is blocked: accounts decide.
+  dialogs name the BOL and say what went wrong. A load that came back on our own truck and is still to
+  go again warns there too (`goesAgain`), though it is not in the queue: its invoice would bill goods
+  nobody has. Nothing is blocked: accounts decide.
+- **The order says what is owed.** While a load of it was short, refused or not delivered and nobody
+  has dealt with it (`SalesOrder.undelivered`), an order that shipped in full reads "Shipped, not all
+  delivered", and says load by load what arrived and what is outstanding. Its status in the order book
+  stays Complete: everything shipped.
 
 ### Signed copies still missing
 
@@ -679,6 +699,13 @@ with `invoices.credit` says why it needs none (`setCustomerReturnNoCredit`), a r
 
 Recording one tells the Accounts role (or, with nobody in it, everyone who can credit) as a
 **Problems** notice. Voiding the credit note brings the return back.
+
+Taking a return's goods off the BOL's invoice while it is pending settles the return without anyone
+saying so (`settleReturnsTakenOff`, `customer_returns.taken_off_invoice_id`), and it can't be credited
+as well. Oldest return first, and only a return whose goods are all off; what the invoice was lowered by
+before the return was recorded doesn't count. Raising the quantity again puts the return back, before
+issue or, on an amended invoice, after. A refused load settled this way stays a problem while its
+invoice still bills anything, such as the pallets.
 
 With **Ship them again** the order line reopens and the next BOL bills the goods a second time. The
 invoices of later BOLs for that line then warn that they bill the goods again, naming the return,
@@ -714,7 +741,8 @@ the proof of delivery, from our trucks only"):
   despatch staff record when they cover for a driver. A carrier's signed BOL uploaded as a
   scan is never emailed.
 - **The signature, never the photo.** The email attaches the customer's copy the phone drew
-  (`proof-of-delivery-BOL-<despatch>.jpg`), never the receipt, which can hold the driver's
+  (the BOL, PO, ship-to, the goods with what was short, when and who signed; a blind load's names only
+  what its packing slip does; `proof-of-delivery-BOL-<despatch>.jpg`), never the receipt, which can hold the driver's
   photo. A delivery queued on a phone before it drew a customer's copy has none, and is never
   emailed.
 - **By itself only when all good.** Once an all-good delivery is saved, and after the phone

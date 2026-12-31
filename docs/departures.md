@@ -224,8 +224,11 @@ been ordered (`SpecRepo.findEditable`), so nobody changes an approval they could
   worked out from says so on the item ("The size changed since the costing and prices were worked
   out") until someone costs it, changes the route or presses **Still right** (`markSpecChecked`).
   Recosting an approved item puts new prices on its breaks and leaves its blank and scores. An
-  approved item's route is open to change only while it says so; a job already raised keeps its
-  own steps.
+  approved item's route is open to change while it says so, or at any time to staff with
+  `production.edit`: the route says how the plant makes the item, not what the customer signed
+  for, and an item brought over with none gives every repeat a job nobody can plan. A change on
+  an ordered item is kept in its history; a job already raised keeps its own steps
+  (`setSpecRoute`, `setJobSteps`).
 - Opening an ordered item to change its packing never moves its blank: the window works the blank,
   scores and sheet out again only once something they come from is changed there.
 
@@ -1709,7 +1712,9 @@ with a label printed with the returns note. Scrapped goods add no stock and are 
 loss at that cost. The return can reopen the order lines, taking what came back off their
 despatched quantity so it ships again. It is credited by a credit note raised from it (the
 returned lines at the invoiced price, against the BOL's issued invoice) or by linking one
-raised by hand. A BOL with a return can no longer be cancelled, unless the return is.
+raised by hand. While that invoice is not issued yet, what came back is taken off it instead, with
+why, which settles the return until the invoice bills the goods again. A BOL with a return can no longer be cancelled,
+unless the return is.
 
 Why: the stock, the order and the money each need to know what came back
 (docs/quote-to-invoice-gaps.md 5.10). The credit note's own "Back in stock" answer (once a tick) stays
@@ -2378,6 +2383,9 @@ sheets the job needs carry no overs, and nothing adds extra board for the job.
   typed. The standard has the same limit, so it can always be chosen: the migration brought a
   standard above 10 down to 10. Jobs issued before this with the overage off stay at 0. Short of free stock for the extra, the line takes what there is and the dialog says how
   many short it is.
+- When the stock sheets chosen make too few and the job's own board is ordered for the rest, the
+  overage is on the stock sheets only (`boardToIssue`): 100 from stock and 50 ordered is
+  105 + 50 = 155 at 5%, and the docket says so.
 - A board decision keeps the exact sheets needed (board-to-order and decisions show and order
   those); the overage is added at issue only. The job sheet prints the exact sheets and, under
   them, "To issue 420 (+5% at issue)".

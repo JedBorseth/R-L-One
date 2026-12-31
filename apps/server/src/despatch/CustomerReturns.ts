@@ -80,8 +80,12 @@ const ReturnRow = Schema.Struct({
   creditNoteStatus: Schema.NullOr(Schema.String),
   cancelled: Schema.Boolean,
   reopenLines: Schema.Boolean,
+  /** The invoice its goods came off before issue: a credit would give the money back twice. */
+  takenOffInvoiceNo: Schema.NullOr(Schema.Int),
 });
 const decodeReturnRows = Schema.decodeUnknownEffect(Schema.Array(ReturnRow));
+const alreadyOff = (ret: typeof ReturnRow.Type) =>
+  `Return ${ret.id} came off invoice ${ret.takenOffInvoiceNo} before it was issued, so a credit would give the money back twice. If it is owed one, press Needs a credit after all first`;
 
 const InvoiceRow = Schema.Struct({
   id: Schema.Int,
@@ -255,6 +259,8 @@ export class CustomerReturns extends Context.Service<
                cn.invoice_no AS "creditNoteNo", cn.status AS "creditNoteStatus",
                CASE WHEN r.no_credit_at IS NOT NULL THEN json_build_object(
                  'reason', r.no_credit_reason, 'at', r.no_credit_at,
+                 'takenOffInvoiceNo', (SELECT ti.invoice_no FROM invoices ti
+                                       WHERE ti.id = r.taken_off_invoice_id),
                  'by', (SELECT u.name FROM auth_user u WHERE u.id = r.no_credit_by)) END
                  AS "noCredit",
                r.cancelled_at AS "cancelledAt",
@@ -531,9 +537,11 @@ export class CustomerReturns extends Context.Service<
           const [row] = yield* sql`
             SELECT r.id, r.despatch_no AS "despatchNo", r.customer_code AS "customerCode",
                    r.reason, cn.invoice_no AS "creditNoteNo", cn.status AS "creditNoteStatus",
-                   r.cancelled_at IS NOT NULL AS cancelled, r.reopen_lines AS "reopenLines"
+                   r.cancelled_at IS NOT NULL AS cancelled, r.reopen_lines AS "reopenLines",
+                   ti.invoice_no AS "takenOffInvoiceNo"
             FROM customer_returns r
             LEFT JOIN invoices cn ON cn.id = r.credit_note_id
+            LEFT JOIN invoices ti ON ti.id = r.taken_off_invoice_id
             WHERE r.id = ${returnNo}
             FOR UPDATE OF r
           `.pipe(Effect.flatMap(decodeReturnRows), Effect.orDie);
@@ -614,6 +622,7 @@ export class CustomerReturns extends Context.Service<
               `Return ${ret.id} is already credited by credit note ${ret.creditNoteNo}`,
             );
           }
+          if (ret.takenOffInvoiceNo !== null) return yield* refuse(alreadyOff(ret));
           const [invoice] = yield* sql`
             SELECT id, invoice_no AS "invoiceNo", type, status, customer_code AS "customerCode",
                    goods_back IS NOT DISTINCT FROM 'restocked' AS restocked
@@ -624,7 +633,7 @@ export class CustomerReturns extends Context.Service<
           }
           if (invoice.status === "pending") {
             return yield* refuse(
-              `Invoice ${invoice.invoiceNo} is not issued yet: take what came back off it with Edit, then mark the return as needing no credit. Or issue it and credit the return`,
+              `Invoice ${invoice.invoiceNo} is not issued yet: take what came back off it with Edit, which settles the return. Or issue it and credit the return`,
             );
           }
           if (invoice.status === "void") {
@@ -684,7 +693,7 @@ export class CustomerReturns extends Context.Service<
           yield* sql`
             UPDATE customer_returns
             SET credit_note_id = (SELECT id FROM invoices WHERE invoice_no = ${note.invoiceNo}),
-                no_credit_at = NULL, no_credit_by = NULL, no_credit_reason = ''
+                no_credit_at = NULL, no_credit_by = NULL, no_credit_reason = '', taken_off_invoice_id = NULL
             WHERE id = ${ret.id}
           `.pipe(Effect.orDie);
           return yield* get(ret.id).pipe(Effect.orDie);
@@ -705,6 +714,13 @@ export class CustomerReturns extends Context.Service<
           }
           let creditId: number | null = null;
           if (creditNoteNo !== null) {
+            if (ret.takenOffInvoiceNo !== null) {
+              return yield* new InvalidState({
+                entity: "CustomerReturn",
+                key: String(returnNo),
+                message: alreadyOff(ret),
+              });
+            }
             const [note] = yield* sql`
               SELECT id, invoice_no AS "invoiceNo", type, status,
                      customer_code AS "customerCode",
@@ -735,7 +751,7 @@ export class CustomerReturns extends Context.Service<
                 ${
                   creditId === null
                     ? sql``
-                    : sql`, no_credit_at = NULL, no_credit_by = NULL, no_credit_reason = ''`
+                    : sql`, no_credit_at = NULL, no_credit_by = NULL, no_credit_reason = '', taken_off_invoice_id = NULL`
                 }
             WHERE id = ${ret.id}
           `.pipe(Effect.orDie);
@@ -767,7 +783,8 @@ export class CustomerReturns extends Context.Service<
           yield* sql`
             UPDATE customer_returns
             SET no_credit_reason = ${why}, no_credit_by = ${reason === null ? null : yield* actorId},
-                no_credit_at = ${reason === null ? null : sql`now()`}
+                no_credit_at = ${reason === null ? null : sql`now()`},
+                taken_off_invoice_id = NULL
             WHERE id = ${returnNo}
           `.pipe(Effect.orDie);
           return yield* get(returnNo).pipe(Effect.orDie);

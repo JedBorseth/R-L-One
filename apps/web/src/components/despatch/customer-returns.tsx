@@ -58,6 +58,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
+import { cents } from "@/lib/csv";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime, money, qty, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -661,7 +662,7 @@ export function CreditReturnDialog({
             {ret.invoiceNo === null
               ? "The BOL has no invoice: link a credit note raised by hand."
               : pending
-                ? `Invoice ${ret.invoiceNo} is not issued yet, so there is nothing to credit. Take what came back off it with Edit on the invoice, then mark this return as needing no credit. Or issue the invoice first, and credit the return after.`
+                ? `Invoice ${ret.invoiceNo} is not issued yet, so there is nothing to credit. Take what came back off it with Edit on the invoice, which settles this return. Or issue the invoice first, and credit the return after.`
                 : `Raise a credit note against invoice ${ret.invoiceNo} for what came back, at the invoiced price, or link one already raised.`}
           </DialogDescription>
         </DialogHeader>
@@ -984,6 +985,7 @@ export function CustomerReturnList({
             header: "Scrapped value",
             priority: 2,
             sort: (r) => r.scrappedValue,
+            csv: (r) => cents(r.scrappedValue),
             cell: (r) => (r.scrappedValue ? money(r.scrappedValue) : "—"),
             numeric: true,
           },

@@ -28,7 +28,7 @@ Production → **Daily tasks**, or the **Daily tasks** button on Planning. Looki
 3. Change anything:
    - Type over an employee or machine. A typed machine brings its run order with it.
    - Drag a machine by its handle onto another line to swap them, run order and all.
-   - **+** beside a name gives that person another machine; **Add someone** adds a person.
+   - **+** at the end of a name (point at the name to see it) gives that person another machine; **Add someone** adds a person.
    - **Add temp** adds a temp as a row of their own, "Temp 1", "Temp 2" and so on, marked
      **Temp**. Give them a machine and jobs like anyone else, and type their name over
      "Temp 1" once you know it.
