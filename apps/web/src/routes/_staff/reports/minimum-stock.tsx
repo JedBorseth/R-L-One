@@ -61,7 +61,7 @@ const columns: ReadonlyArray<StockReportColumn<MinimumStockLine>> = [
   },
   {
     header: "Customer",
-    value: (l) => l.customerName,
+    value: (l) => [l.customerCode, l.customerName].filter(Boolean).join(" ") || null,
     cell: (l) => <CustomerCell code={l.customerCode} name={l.customerName} />,
   },
   { header: "Unit", value: (l) => l.unitCode },

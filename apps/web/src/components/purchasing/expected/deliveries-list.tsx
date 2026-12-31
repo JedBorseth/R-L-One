@@ -171,7 +171,9 @@ export function DeliveriesList({
       numeric: true,
       cell: (d) =>
         d.pallets === null ? (
-          "—"
+          <span title="No pallet quantity on the item, and no sheets per stack on the board's flute, to work it out from">
+            —
+          </span>
         ) : (
           <span title={d.palletsSet ? "As entered" : "Estimated"}>
             {d.palletsSet ? d.pallets : `~${d.pallets}`}

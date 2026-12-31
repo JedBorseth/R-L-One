@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { type Download, expect, type Page, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
+import { pickCustomer } from "./pickers.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });

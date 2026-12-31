@@ -7,8 +7,8 @@ import {
   canViewAttachments,
   type IsoDate,
   type PurchaseOrderSendMethod,
-  type SupplierRequest,
   printedDescription,
+  type SupplierRequest,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";

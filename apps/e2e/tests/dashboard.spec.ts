@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { pickCustomer } from "./pickers.ts";
 
 test.use({ storageState: STAFF_STATE });
 

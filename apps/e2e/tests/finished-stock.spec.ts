@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { pickCustomer } from "./pickers.ts";
 import { testCode } from "./test-codes.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -81,7 +82,7 @@ async function stockAtOneBay(request: APIRequestContext) {
       confirmSharedStock: true,
     });
   }
-  return { location, finished: finished.partNo, material: material.partNo };
+  return { code, location, finished: finished.partNo, material: material.partNo };
 }
 
 /** Wait for a client-rendered list: nothing is busy any more. */
@@ -150,4 +151,31 @@ test("Finished stock lists finished boxes; board and material are one filter awa
   await expect(page).toHaveURL(/\/stock\/pallets\?/);
   await settled(page);
   await expect(rowOf(material)).toBeVisible({ timeout: 30_000 });
+});
+
+test("Finished stock narrows to a customer and prints the ticked pallets' load tags together", async ({
+  page,
+  request,
+}) => {
+  const { code, finished } = await stockAtOneBay(request);
+  const [part] = await rpc<Array<{ id: number }>>(request, "listParts", {
+    customerCode: code,
+    kind: "finished",
+  });
+  await rpc(request, "adjustStock", {
+    partId: part?.id,
+    quantityDelta: 25,
+    reasonText: "ZZ e2e second pallet",
+    confirmSharedStock: true,
+  });
+
+  await page.goto("/stock/pallets");
+  await pickCustomer(page, code);
+  await settled(page);
+  const rows = page.getByRole("row").filter({ hasText: finished });
+  await expect(rows).toHaveCount(2, { timeout: 30_000 });
+  await expect(rows.first()).toContainText(`ZZ Finished ${code}`);
+  await page.getByRole("checkbox", { name: "Tick every pallet shown" }).check();
+  await page.getByRole("link", { name: "Print 2 load tags" }).click();
+  await expect(page).toHaveURL(/\/stock\/load-tags\?pallets=(%22)?\d+(,|%2C)\d+/);
 });

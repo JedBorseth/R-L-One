@@ -25,6 +25,9 @@ Manager, Admin). Entering or seeing the prices that come back needs `costs.view`
    item's own if left blank).
 3. **Quantities**: one to eight, like `1000, 5000, 10000` or `1,000, 5,000`. Anything
    that can't be read as a quantity is refused.
+   For an item number the request prints what the supplier needs to price it: its
+   inside size, board (grade and flute), print colours and whether it is die cut. When the
+   item has no board on it, the page says so before you send.
 4. To ask for more items on the same request, click **Add item** and fill in its item number
    or description and its quantities. **Remove** takes an item off.
 5. Optional **Reply by** and **Notes for the supplier**.

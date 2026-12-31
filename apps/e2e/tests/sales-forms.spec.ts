@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { pickCustomer } from "./pickers.ts";
 import { newJob } from "./print-helpers.ts";
 import { newCustomer, newQuote, openQuote, rpc, sendButton } from "./quotes-helpers.ts";
 
@@ -203,17 +204,18 @@ test("an order line takes whole quantities, and an emptied price comes back", as
   await expect(line).toContainText("$1,230.00");
 });
 
-test("a customer's name in a Customer code box says what to type", async ({ page }) => {
+test("lists are narrowed to a customer looked up by name", async ({ page, request }) => {
+  const { code, name } = await newCustomer(request);
   for (const path of ["/order-lines", "/prices", "/samples", "/customer-requests"]) {
     await page.goto(path);
-    // Typed again when the page wasn't ready for it yet.
-    await expect(async () => {
-      await page.getByLabel("Customer code").fill("");
-      await page.getByLabel("Customer code").fill("zz-kestrel auto");
-      await expect(page.getByText("Type a customer code:").first()).toBeVisible({ timeout: 3000 });
-    }).toPass({ timeout: 45_000 });
+    await pickCustomer(page, code, name);
+    await expect(page).toHaveURL(new RegExp(`customer=(%22)?${code}`));
     await expect(page.getByText("Something went wrong")).toHaveCount(0);
   }
+  // An address with a name where the code goes says so, and asks the server for nothing.
+  await page.goto("/order-lines?customer=zz-kestrel%20auto");
+  await expect(page.getByText("isn't a customer code").first()).toBeVisible();
+  await expect(page.getByText("Something went wrong")).toHaveCount(0);
 });
 
 test("a customer's US$ and C$ orders are added up in C$", async ({ page, request }) => {

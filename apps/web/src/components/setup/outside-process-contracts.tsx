@@ -111,7 +111,7 @@ export function OutsideProcessContracts() {
       header: "Cost",
       numeric: true,
       cell: (c) =>
-        c.cost === null ? "—" : `${formatMoneyIn(c.cost, buying(c))} per ${unitWord(c.unitCode)}`,
+        c.cost === null ? "—" : `${formatMoneyIn(c.cost, buying(c))} / ${unitWord(c.unitCode)}`,
     },
     { header: "Blanket PO", cell: (c) => c.blanketPo || "—", sort: (c) => c.blanketPo },
     {

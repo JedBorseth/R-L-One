@@ -40,7 +40,7 @@ Newest first:
 | Status | New, Accepted or Declined. |
 | Became | The quote or order it turned into. |
 
-Filters: **Status**, **Kind** and **Customer code**.
+Filters: **Status**, **Kind** and **Customer** (by name).
 
 ## One request
 

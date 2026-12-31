@@ -14,7 +14,7 @@ import {
 import { drawingLabel } from "@/components/app/drawing-badge";
 import type { AddressLike } from "@/components/print/print-page";
 import { formatMoney, formatNumber } from "@/lib/format";
-import { describePartNo, parseBoardPartNo, sizeInches, countWord, unitWord } from "@/lib/units";
+import { countWord, describePartNo, parseBoardPartNo, sizeInches, unitWord } from "@/lib/units";
 
 /**
  * What a purchase order says to the supplier, word for word: the addresses, each line's item,

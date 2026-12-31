@@ -51,7 +51,9 @@ The BOL fits its own pages, so there is nothing to set in the print dialog:
   1 × 3,204" says how the line sits on its pallets, when that is known.
 - Delivery: method, Carrier, Freight terms, Window (unless any time), Pallets, Pallet sizes,
   Gross and Net weight (lb), Volume (ft³), Lines, Total quantity, the customer's delivery
-  instructions, the orders' **Special instructions**, Call ahead and the BOL's note.
+  instructions, the orders' **Special instructions**, Call ahead and the BOL's note. A freight
+  company charges by weight, so its BOL with no gross weight prints a blank to write it in, and
+  the print page says so: set it with [Correct BOL](bol-page.md#correct-a-bol).
 - On a carrier's BOL, what was filled in of **Bill freight to**, **PRO no.**, **Freight class**
   and **Declared value** ([change them](change-delivery-or-freight.md)).
 - Never the **Driver only** note: the receiver keeps this copy. It is on the

@@ -20,7 +20,7 @@ import { useAccess } from "@/lib/access";
 import { addDays, date, daysBetween, formatDate, formatDue, qty, todayIso } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
 import { boolean, number, searchParams, string } from "@/lib/search-params";
-import { describePartNo, countWord } from "@/lib/units";
+import { countWord, describePartNo } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { expectedDeliveriesKey } from "@/rpc/expected-deliveries";
 import { purchasingKey } from "@/rpc/purchasing";
