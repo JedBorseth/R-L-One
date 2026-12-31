@@ -110,6 +110,9 @@ const stockJob = (
         ...("sheet" in board
           ? { stock_board_part_id: board.sheet }
           : {
+              // Bought at the size of the test board.
+              sheet_deckle_16ths: 768,
+              sheet_chop_16ths: 1280,
               supplier_material_id: yield* fixtures.supplies(
                 yield* fixtures.supplier(),
                 board.mill,
@@ -130,6 +133,18 @@ const registerCost = (partId: number, cost: number) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* sql`UPDATE parts SET sheet_cost = ${cost} WHERE id = ${partId}`;
+  }).pipe(Effect.orDie);
+
+/** The office puts job `woNo` on `sheets` of the stock sheet `partId`, `up` blanks out of each. */
+const putOnStock = (woNo: number, partId: number, sheets: number, up: number) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      INSERT INTO board_decisions (wo_no, status, choice, stock_part_id, sheets, number_up,
+                                   sheet_deckle_16ths, sheet_chop_16ths, decided_at)
+      SELECT ${woNo}, 'decided', 'stock', id, ${sheets}, ${up}, deckle_16ths, chop_16ths, now()
+      FROM parts WHERE id = ${partId}
+    `;
   }).pipe(Effect.orDie);
 
 const Few = (minimum: number, maximum: number) =>
@@ -300,6 +315,117 @@ layer(
     }),
   );
 
+  it.effect("plans a job cut from bigger stock sheets on those sheets, not the item's", () =>
+    Effect.gen(function* () {
+      const small = yield* fixtures.boardPart();
+      const sameGrade = yield* fixtures.boardPart(zz("G"), 1280, 1920);
+      const otherGrade = yield* fixtures.boardPart(zz("G"), 1280, 1920);
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`UPDATE parts SET material_id = ${small.materialId} WHERE id = ${sameGrade.partId}`;
+      for (const chosen of [sameGrade, otherGrade]) {
+        yield* registerCost(chosen.partId, 6.5);
+        const { client, woNo } = yield* stockJob(
+          { mill: small.materialId },
+          { number_out_deckle: 9 },
+        );
+        const costing = client.getWorksOrder({ woNo }).pipe(Effect.map((job) => job.costs?.board));
+        // 1,000 at 9 up: 112 of the item's sheet, which nothing says the cost of.
+        expect(yield* costing).toMatchObject({ plannedSheets: 112, plannedSheetCost: null });
+
+        yield* putOnStock(woNo, chosen.partId, 44, 23);
+        expect(yield* costing).toMatchObject({
+          plannedSheets: 44,
+          plannedSheetCost: 6.5,
+          plannedFrom: "stock",
+        });
+        // Three over the 44, at what the pallet cost: the boxes still take 44 at that cost.
+        yield* client.issueMaterial({
+          woNo,
+          palletId: yield* pallet(chosen.partId, 6.68, 100),
+          quantity: 47,
+        });
+        expect(yield* costing).toMatchObject({
+          plannedSheets: 44,
+          plannedSheetCost: 6.68,
+          issuedSheets: 47,
+          issuedCost: 313.96,
+          adjustmentEach: 0,
+          stockUnitCost: 1,
+        });
+      }
+    }),
+  );
+
+  it.effect("plans the item's own board for what the stock sheets chosen leave", () =>
+    Effect.gen(function* () {
+      const small = yield* fixtures.boardPart();
+      const big = yield* fixtures.boardPart(undefined, 1536, 2560);
+      yield* registerCost(big.partId, 6);
+      const { client, woNo } = yield* stockJob(
+        { mill: small.materialId },
+        { number_out_deckle: 5 },
+      );
+      const costing = client.getWorksOrder({ woNo }).pipe(Effect.map((job) => job.costs?.board));
+      // 20 sheets at 25 up make 500; the other 500 take 100 of the item's own sheet.
+      yield* putOnStock(woNo, big.partId, 20, 25);
+      expect(yield* costing).toMatchObject({ plannedSheets: 120, plannedSheetCost: null });
+      const issue = (partId: number, unitCost: number, quantity: number) =>
+        pallet(partId, unitCost, quantity).pipe(
+          Effect.flatMap((palletId) => client.issueMaterial({ woNo, palletId, quantity })),
+        );
+      yield* issue(big.partId, 6, 20);
+      expect(yield* costing).toMatchObject({ adjustmentEach: 0 });
+      yield* issue(small.partId, 1.2, 50);
+      yield* issue(small.partId, 1.2, 50);
+      // 20 x 6.00 + 100 x 1.20 = 240, over 120 sheets.
+      expect(yield* costing).toMatchObject({
+        plannedSheets: 120,
+        plannedSheetCost: 2,
+        issuedSheets: 120,
+        issuedCost: 240,
+        adjustmentEach: 0,
+        stockUnitCost: 1,
+      });
+    }),
+  );
+
+  it.effect("compares a sheet of another size with the plan by its area", () =>
+    Effect.gen(function* () {
+      const small = yield* fixtures.boardPart();
+      const big = yield* fixtures.boardPart(undefined, 1536, 2560);
+      const { client, woNo } = yield* stockJob({ mill: small.materialId });
+      const costing = client.getWorksOrder({ woNo }).pipe(Effect.map((job) => job.costs?.board));
+      yield* client.issueMaterial({
+        woNo,
+        palletId: yield* pallet(small.partId, 0.4, 600, woNo),
+        quantity: 600,
+      });
+      // Four times the item's sheet, at four times its cost: 100 stand in for the last 400.
+      const stand = yield* client.issueMaterial({
+        woNo,
+        palletId: yield* pallet(big.partId, 1.6, 100),
+        quantity: 100,
+        substitute: true,
+      });
+      expect(yield* costing).toMatchObject({
+        plannedSheets: 1000,
+        plannedSheetCost: 0.4,
+        issuedSheets: 700,
+        issuedCost: 400,
+        adjustmentEach: 0,
+      });
+      // At $2.00 each they cost $40 more than planned, over 1,000 boxes.
+      yield* client.reverseMaterialIssue({ issueId: stand[0]!.id });
+      yield* client.issueMaterial({
+        woNo,
+        palletId: yield* pallet(big.partId, 2, 100),
+        quantity: 100,
+        substitute: true,
+      });
+      expect(yield* costing).toMatchObject({ adjustmentEach: 0.04, stockUnitCost: 1.04 });
+    }),
+  );
+
   // Half a mill job's board is its own and half a substitute 10 cents a sheet dearer: whatever
   // the layout, its boxes carry the extra spent, no more.
   it.effect.prop(
@@ -312,7 +438,14 @@ layer(
         const other = yield* fixtures.boardPart();
         const { client, woNo } = yield* stockJob(
           { mill: board.materialId },
-          { number_out_deckle: up, order_across: across, order_along: along },
+          {
+            number_out_deckle: up,
+            order_across: across,
+            order_along: along,
+            // The test board is the order sheet, so the press sheet is a part of it.
+            sheet_deckle_16ths: 768 / across,
+            sheet_chop_16ths: 1280 / along,
+          },
           quantity,
         );
         const sheets = Math.ceil(quantity / (up * across * along));
