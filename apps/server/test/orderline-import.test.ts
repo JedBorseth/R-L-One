@@ -88,7 +88,7 @@ const makeIds = Effect.gen(function* () {
     machine: zz("M").slice(0, 6),
     /** A supplier's process, routed through a work centre of the same code (RL's OP1). */
     outside: zz("O").slice(0, 6),
-    flute: zz("F").slice(0, 6),
+    flute: zz().slice(0, 6),
     style: zz("Y"),
     grade: zz("G"),
     specNo: 300_000_000 + Math.floor(Math.random() * 600_000_000),

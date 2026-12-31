@@ -47,7 +47,7 @@ test("sets a deliver-to price from the price list and edits it from the address"
 
   await page.goto(`/prices?customer=${code}`);
   const defaultRow = listRow(page, partNo, "Default");
-  await expect(defaultRow).toContainText("$2.00 at any quantity", { timeout: 30_000 });
+  await expect(defaultRow).toContainText("$2.000 at any quantity", { timeout: 30_000 });
   await defaultRow.getByRole("button", { name: `Deliver-to price for ${partNo}` }).click();
 
   const dialog = page.getByRole("dialog", { name: `Deliver-to price for ${partNo}` });
@@ -63,8 +63,8 @@ test("sets a deliver-to price from the price list and edits it from the address"
   await expect(dialog).toBeHidden();
 
   const depotRow = listRow(page, partNo, depotLabel);
-  await expect(depotRow).toContainText("$2.40 at any quantity");
-  await expect(defaultRow).toContainText("$2.00 at any quantity");
+  await expect(depotRow).toContainText("$2.400 at any quantity");
+  await expect(defaultRow).toContainText("$2.000 at any quantity");
   await expect(page.getByRole("row").filter({ hasText: "ZZ depot delivery" })).toContainText(
     `#${depot.number}`,
   );
@@ -75,14 +75,14 @@ test("sets a deliver-to price from the price list and edits it from the address"
   await page.getByRole("button", { name: `Deliver-to prices for address ${depot.number}` }).click();
   const prices = page.getByRole("dialog", { name: `Deliver-to prices for ${depotLabel}` });
   const row = prices.getByRole("row").filter({ hasText: partNo });
-  await expect(row).toContainText("$2.40 at any quantity");
+  await expect(row).toContainText("$2.400 at any quantity");
   await row.getByRole("button", { name: `Edit prices for ${partNo}` }).click();
   const edit = page.getByRole("dialog", { name: `Edit prices for ${partNo}` });
   await edit.getByLabel("Price each, band 1").fill("2.35");
   await edit.getByLabel("Reason").fill("ZZ depot review");
   await edit.getByRole("button", { name: "Save prices" }).click();
   await expect(edit).toBeHidden();
-  await expect(row).toContainText("$2.35 at any quantity");
+  await expect(row).toContainText("$2.350 at any quantity");
 });
 
 test("sets and approves a deliver-to price from its margins (PCKt015a)", async ({
@@ -102,7 +102,7 @@ test("sets and approves a deliver-to price from its margins (PCKt015a)", async (
 
   await page.goto(`/prices?customer=${code}`);
   const depotRow = listRow(page, partNo, depotLabel);
-  await expect(depotRow).toContainText("$2.50 at any quantity", { timeout: 30_000 });
+  await expect(depotRow).toContainText("$2.500 at any quantity", { timeout: 30_000 });
   await depotRow.getByRole("button", { name: `Margins for ${partNo} ${depotLabel}` }).click();
 
   const dialog = page.getByRole("dialog", { name: new RegExp(`^Margins for ${partNo}`) });
@@ -111,7 +111,7 @@ test("sets and approves a deliver-to price from its margins (PCKt015a)", async (
   await margins.getByLabel("Price each from 0", { exact: true }).fill("2.6");
   await dialog.getByRole("button", { name: "Approve prices" }).click();
   await expect(dialog).toBeHidden();
-  await expect(depotRow).toContainText("$2.60 at any quantity");
+  await expect(depotRow).toContainText("$2.600 at any quantity");
 
   // The approval is kept with the list.
   await depotRow.getByRole("button", { name: `Margins for ${partNo} ${depotLabel}` }).click();
