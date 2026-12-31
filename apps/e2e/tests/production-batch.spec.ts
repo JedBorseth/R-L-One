@@ -287,7 +287,12 @@ test("moves a job's late step out of arrears", async ({ page, request }) => {
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Reschedule overdue steps" })).toBeVisible();
   // Every late step starts ticked; move only this job's.
-  await dialog.getByRole("checkbox", { name: "Tick every operation" }).click();
+  const every = dialog.getByRole("checkbox", { name: "Tick every operation" });
+  // Another test's step can come in unticked meanwhile, and the first press then ticks it too.
+  await expect(async () => {
+    if ((await every.getAttribute("aria-checked")) !== "false") await every.click();
+    await expect(every).toHaveAttribute("aria-checked", "false", { timeout: 1_000 });
+  }).toPass();
   await dialog.getByRole("checkbox", { name: `Tick job ${woNo} step 10` }).click();
   await dialog.getByRole("button", { name: /^Move 1 to/ }).click();
   await expect(dialog).toBeHidden();

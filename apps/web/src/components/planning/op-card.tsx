@@ -1,11 +1,12 @@
-import { LockIcon } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { BanIcon, CheckIcon, LockIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code } from "@/components/app/page";
 import { ItemFlags } from "@/components/item-flags";
 import {
   BoardStatusLine,
+  boardPlanText,
   boardShortText,
-  boardStatusText,
   inkStatusText,
   toolingStatusText,
   useBoardStatus,
@@ -33,6 +34,10 @@ import {
   type PlanItem,
 } from "./model";
 
+/** The customer's PO and the part, as much of them as the card shows. */
+const cardPart = (item: PlanItem) =>
+  [item.customerPo && `PO ${item.customerPo}`, item.partNo].filter(Boolean).join(" · ");
+
 const hours = (value: number) => `${formatNumber(Math.round(value * 10) / 10)}h`;
 
 /** On a card whose run counts no hours, for its machine or step has no speed. */
@@ -50,6 +55,26 @@ export function NoSpeedLine({
       title="The step has no run speed, so its hours are setup only"
     >
       No speed set
+    </span>
+  );
+}
+
+/** On a card whose customer is on stop: what is made for them can't ship. */
+export function OnStopLine({
+  item,
+  className,
+}: {
+  readonly item: PlanItem;
+  readonly className?: string;
+}) {
+  if (!item.customerOnStop) return null;
+  return (
+    <span
+      className={cn("text-critical-ink block truncate font-semibold", className)}
+      title="The customer is on stop, so nothing ships to them: ask accounts before making it"
+    >
+      <BanIcon className="mr-1 inline size-3 align-[-2px]" aria-hidden />
+      Customer on stop
     </span>
   );
 }
@@ -74,6 +99,25 @@ const laterCard = "bg-muted/50 border-dashed shadow-none";
 /** When the step before it is planned, said after its machine on a card that waits for it. */
 const previousDay = (item: PlanItem) =>
   item.previousPlannedOn ? ` · ${formatDate(item.previousPlannedOn)}` : " (unplanned)";
+
+/** A finished step on the day it was planned: for the record, so it opens its job and stays put. */
+export function DoneCard({ item }: { readonly item: PlanItem }) {
+  return (
+    <Link
+      to="/production/$woNo"
+      params={{ woNo: String(item.woNo) }}
+      data-done-operation={item.operationId}
+      aria-label={`Job ${item.woNo} on ${item.machineCode}, done`}
+      title={`${item.customerName ?? "Stock"} · ${item.partNo} · ${formatInteger(item.bookedQty)} of ${formatInteger(item.plannedQty)} booked`}
+      className="bg-muted/40 text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] outline-none focus-visible:ring-[3px]"
+    >
+      <CheckIcon className="text-success-ink size-3 shrink-0" aria-hidden />
+      <span className="font-mono font-semibold">{item.woNo}</span>
+      <span className="min-w-0 truncate">{item.customerName ?? "Stock"}</span>
+      <span className="ml-auto shrink-0 font-medium">Done</span>
+    </Link>
+  );
+}
 
 /**
  * An operation as a card on the board: job, quantity left, customer, which of the job's steps
@@ -103,7 +147,7 @@ export function BoardCard({
       )}
     >
       <Edge item={item} flags={flags} />
-      <span className="flex items-center justify-between gap-1.5">
+      <span className="flex flex-wrap items-center justify-between gap-x-1.5">
         <span className="flex min-w-0 items-center gap-1">
           <span className="font-mono text-[11.5px] font-semibold">{item.woNo}</span>
           <RushTag rush={item.rush} />
@@ -129,12 +173,32 @@ export function BoardCard({
       <span className="text-muted-foreground block truncate text-[11px] leading-tight">
         {item.customerName ?? "Stock"}
       </span>
+      <span
+        className="text-muted-foreground block truncate text-[10.5px] leading-tight"
+        title={cardPart(item)}
+      >
+        {cardPart(item)}
+      </span>
+      <span
+        className={cn(
+          "block text-[10.5px] leading-tight tabular",
+          item.jobDueOn < today ? "text-critical-ink font-medium" : "text-muted-foreground",
+        )}
+      >
+        Due {formatDate(item.jobDueOn)}
+      </span>
       <StepLine step={item.step} className="mt-0.5" />
       <HoldLine hold={item.hold} className="text-[10px] leading-tight" />
+      <OnStopLine item={item} className="text-[10px] leading-tight" />
       <CadReadyLine cad={item.cadReady} className="text-[10px] leading-tight" />
       <NoSpeedLine item={item} className="text-[10px] leading-tight" />
       {board && (
-        <BoardStatusLine status={board} board={item.board} className="text-[10px] leading-tight" />
+        <BoardStatusLine
+          status={board}
+          board={item.board}
+          late={flags.includes("board-late")}
+          className="text-[10px] leading-tight"
+        />
       )}
       {flags[0] && (
         <span className="text-critical-ink mt-0.5 block text-[10px] font-semibold tracking-wide uppercase">
@@ -227,6 +291,7 @@ export function DrawerCard({
         className="mt-1 text-[11px]"
       />
       <HoldLine hold={item.hold} className="mt-1 text-[11px]" />
+      <OnStopLine item={item} className="mt-1 text-[11px]" />
       <CadReadyLine cad={item.cadReady} className="mt-1 text-[11px]" />
       <NoSpeedLine item={item} className="mt-1 text-[11px]" />
       {board && (
@@ -295,6 +360,13 @@ export function CardDetails({ item, today }: { readonly item: PlanItem; readonly
       </div>,
     );
   }
+  if (item.customerOnStop) {
+    rows.push(
+      <div key="stop" className="font-semibold">
+        Customer on stop: nothing ships to them
+      </div>,
+    );
+  }
   rows.push(
     <div key="cad" className="opacity-90">
       {item.cadReady ? `CAD ready: ${cadReadyBy(item.cadReady)}` : "CAD not marked ready"}
@@ -322,7 +394,7 @@ export function CardDetails({ item, today }: { readonly item: PlanItem; readonly
   if (board && board.state !== "not_needed") {
     rows.push(
       <div key="board" className="opacity-90">
-        {boardShortText(item.board) ?? boardStatusText(board)}
+        {boardShortText(item.board) ?? boardPlanText(board)}
       </div>,
     );
   }

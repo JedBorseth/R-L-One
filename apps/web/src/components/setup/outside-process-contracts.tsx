@@ -8,6 +8,7 @@ import { SupplierLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Section } from "@/components/page";
 import { PriceInput } from "@/components/price-input";
+import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { ErrorMessage, QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -33,7 +34,6 @@ import {
   outsideProcessContractsAtom,
   upsertContractAtom,
 } from "@/rpc/outwork";
-import { suppliersAtom } from "@/rpc/suppliers";
 import { keys, RlOneClient } from "@/rpc-client";
 
 const processesAtom = RlOneClient.query(
@@ -182,9 +182,6 @@ function ContractForm({
   const upsert = useAtomSet(upsertContractAtom, { mode: "promiseExit" });
   const processes = AsyncResult.getOrElse(useAtomValue(processesAtom), () => []);
   const units = AsyncResult.getOrElse(useAtomValue(unitsAtom), () => []);
-  const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => [])
-    .filter((s) => !s.inactive)
-    .sort((a, b) => a.name.localeCompare(b.name));
   const [error, setError] = useState<string | null>(null);
   const costIn = useSupplierCurrency(draft.supplierCode);
   const [saved, setSaved] = useState<string | null>(null);
@@ -240,21 +237,11 @@ function ContractForm({
         </div>
         <div className="grid gap-2 sm:w-64">
           <Label htmlFor="contract-supplier">Supplier</Label>
-          <Select
+          <SupplierSelect
+            id="contract-supplier"
             value={draft.supplierCode}
-            onValueChange={(supplierCode) => set({ supplierCode })}
-          >
-            <SelectTrigger id="contract-supplier" className="w-full">
-              <SelectValue placeholder="Choose" />
-            </SelectTrigger>
-            <SelectContent>
-              {suppliers.map((s) => (
-                <SelectItem key={s.code} value={s.code}>
-                  {s.name} ({s.code})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            onChange={(supplierCode) => set({ supplierCode })}
+          />
         </div>
         <div className={cn("grid gap-2", costIn.currencyCode === "CAD" ? "sm:w-28" : "sm:w-60")}>
           <Label htmlFor="contract-cost">Cost</Label>

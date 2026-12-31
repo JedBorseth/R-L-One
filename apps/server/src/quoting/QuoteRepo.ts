@@ -61,6 +61,7 @@ import {
   customStylesOf,
   forCustomer,
   intText,
+  missingCostReason,
   missingQuoteSize,
   moveCustomQuote,
   otherWayBreak,
@@ -78,8 +79,10 @@ import {
   suggestedMove,
   typedPrices,
   unpricedBoardMessage,
+  unpricedColumns,
   withQuoteRates,
   withStartingMargin,
+  withToolingUnpaid,
   withWorkedPrices,
 } from "@rl-one/domain/quoting";
 import * as Arr from "effect/Array";
@@ -132,11 +135,13 @@ import {
   topTotalSql,
   worthOf,
 } from "./approval.ts";
+import { paidToolingOf } from "./paidTooling.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
 import { QUOTE_SET_JSON } from "./QuoteSets.ts";
 import { termsToSend } from "./QuoteTerms.ts";
 import { QuotingSetupRepo } from "./QuotingSetupRepo.ts";
 import { TYPE_CHANGE_LOST } from "./redact.ts";
+import { replacedSql, wentOutSql } from "./replaced.ts";
 
 // ---------------------------------------------------------------------------------------
 // Rows
@@ -205,6 +210,7 @@ const QuoteSummaryRowFields = {
   versionNo: Schema.Int,
   versionCount: Schema.Int,
   replacedBy: Schema.NullOr(Schema.String),
+  costMissing: Schema.Boolean,
   winRatingPct: Schema.NullOr(Schema.Int),
   lostReasonCode: Schema.NullOr(Schema.String),
   lostReason: Schema.NullOr(Schema.String),
@@ -235,6 +241,19 @@ const toolingOf = (row: {
   plateColours: row.newPlateColours,
 });
 
+/** The same for its next version or copy: what an order already paid for is made. */
+const toolingToMake = (
+  row: Parameters<typeof toolingOf>[0],
+  paid: { readonly die: boolean; readonly plates: boolean },
+): QuoteTooling => {
+  const { newDie, newPlates, plateColours } = toolingOf(row);
+  return {
+    newDie: newDie && !paid.die,
+    newPlates: newPlates && !paid.plates,
+    plateColours,
+  };
+};
+
 /** The columns that keep `tooling`. Colours are kept only with new plates. */
 const toolingColumns = (tooling: QuoteTooling) => {
   const colours = tooling.plateColours.map((c) => c.trim()).filter((c) => c !== "");
@@ -264,6 +283,8 @@ const QuoteRowSchema = Schema.Struct({
   newDieNeeded: Schema.Boolean,
   newPlateNeeded: Schema.Boolean,
   newPlateColours: Schema.Array(Schema.String),
+  approvedWithoutCost: Schema.Boolean,
+  askedIntake: Schema.Unknown,
   authorRepCode: Schema.NullOr(Schema.String),
   authorPhone: Schema.String,
   updatedBy: Schema.NullOr(Schema.String),
@@ -512,8 +533,9 @@ const QUOTE_SUMMARY_SELECT = `
   (SELECT count(*)::int FROM quotes f
     WHERE coalesce(f.family_id, f.id) = coalesce(q.family_id, q.id)
       AND f.quote_no <= q.quote_no) AS "versionNo",
-  (SELECT f.reference FROM quotes f WHERE f.requote_of_id = q.id
+  (SELECT f.reference FROM quotes f WHERE f.requote_of_id = q.id AND ${wentOutSql("f")}
     ORDER BY f.quote_no LIMIT 1) AS "replacedBy",
+  q.cost_missing AS "costMissing",
   q.win_rating_pct AS "winRatingPct", q.lost_reason_code AS "lostReasonCode",
   coalesce(nullif(lr.description, ''), q.lost_reason_code) AS "lostReason",
   ${aiUnreviewedSql("q")} AS "aiUnreviewed",
@@ -529,6 +551,8 @@ const QUOTE_SELECT = `
   q.internal_notes AS "internalNotes", q.notes_doc AS "notesDoc", q.spec_id AS "specId",
   q.quote_request_id AS "quoteRequestNo", q.new_die_needed AS "newDieNeeded", q.new_plate_needed AS "newPlateNeeded",
   q.new_plate_colours AS "newPlateColours",
+  (q.approval_status = 'approved' AND q.approved_without_cost) AS "approvedWithoutCost",
+  (SELECT qr.intake FROM quote_requests qr WHERE qr.id = q.quote_request_id) AS "askedIntake",
   ap.rep_code AS "authorRepCode", coalesce(ar.attributes->>'phone', '') AS "authorPhone",
   q.updated_by AS "updatedBy", q.family_id AS "familyId",
   (SELECT r.reference FROM quotes r WHERE r.id = q.requote_of_id) AS "requoteOf",
@@ -560,11 +584,11 @@ const QUOTE_ROW_FROM = `${QUOTE_FROM}
   LEFT JOIN specs rs ON rs.id = rv.spec_id`;
 
 /**
- * Quote `q` is won and waits for somebody to make its item (domain `awaitsConversion`). One a
- * requote replaced waits for nothing: the newer version is converted.
+ * Quote `q` is won and waits for somebody to make its item (domain `awaitsConversion`). One
+ * replaced by a newer version (`replacedSql`) waits for nothing: that version is converted.
  */
 export const AWAITS_CONVERSION = `(q.status = 'won' AND q.spec_id IS NULL
-  AND NOT EXISTS (SELECT 1 FROM quotes nq WHERE nq.requote_of_id = q.id))`;
+  AND NOT ${replacedSql("q")})`;
 
 /** The price a closed row of the list shows: the one at the smallest quantity. */
 const MIN_BREAK_JOIN = `
@@ -612,11 +636,11 @@ const quoteSortKeys: Record<QuoteSort, ReadonlyArray<SortKey<PageRow>>> = {
   ],
   margin: [
     {
-      sql: `CASE WHEN mb.unit_price > 0 THEN mb.margin_pct ELSE ${NO_MARGIN} END`,
+      sql: `CASE WHEN mb.unit_price > 0 AND NOT q.cost_missing THEN mb.margin_pct ELSE ${NO_MARGIN} END`,
       type: "numeric",
       value: (r) => {
         const min = minBreakOf(r);
-        return min && min.unitPrice > 0 ? min.marginPct : NO_MARGIN;
+        return min && min.unitPrice > 0 && !r.costMissing ? min.marginPct : NO_MARGIN;
       },
     },
     quoteNoKey,
@@ -809,6 +833,24 @@ const breaksSent = <B extends { readonly quantity: number }>(
   return breaks.filter((b) => !hidden.has(Math.round(b.quantity * 100)));
 };
 
+/** The board and print a request asked for, from its intake; null when it said neither. */
+const askedOf = (intake: unknown) => {
+  const text = (key: string) =>
+    isRecord(intake) && typeof intake[key] === "string" ? intake[key].trim() : "";
+  const asked = { board: text("board"), print: text("print") };
+  return asked.board === "" && asked.print === "" ? null : asked;
+};
+
+/** Why the margin of the prices a quote sends can't be worked out; null when it can. */
+const missingCostOf = (
+  row: { readonly results: unknown; readonly hiddenQuantities: ReadonlyArray<number> },
+  breaks: ReadonlyArray<{ readonly quantity: number }>,
+) =>
+  missingCostReason(
+    row.results,
+    breaksSent(breaks, row.hiddenQuantities).map((b) => b.quantity),
+  );
+
 /**
  * The quantities whose typed price a new set of breaks does not give to the cent it stood at. A
  * price somebody typed is what the customer was, or will be, quoted.
@@ -921,6 +963,7 @@ export interface OldQuoteInput {
 /** A quote filled in from an item (`ItemRebuilds.start`), for `QuoteRepo.createRebuild`. */
 export interface ItemRebuildDraft {
   readonly itemNo: string;
+  readonly specId: number;
   readonly versionId: number;
   /** The item version as shown (CPP1001.1). */
   readonly item: string;
@@ -1113,6 +1156,7 @@ export class QuoteRepo extends Context.Service<
       decision: "approved" | "changes" | "rejected",
       note: string | undefined,
       prices?: ReadonlyArray<QuotePriceDecision>,
+      acceptNoCost?: boolean,
     ) => Effect.Effect<Quote, NotFound | InvalidState | ValidationFailed, CurrentUser>;
     /** An approver puts an approved quote back to waiting for approval. */
     readonly takeBackApproval: (
@@ -1195,8 +1239,14 @@ export class QuoteRepo extends Context.Service<
         row: QuoteSummaryRow,
         breaks: ReadonlyArray<BreakRow>,
         rules: ApprovalRules,
+        /** The quantities whose margin is not known; every one when only the quote says so. */
+        unknown: ReadonlyArray<number> | "all" = "all",
       ) => {
         const topTotal = topTotalOf(breaks);
+        const margin = (b: Pick<BreakRow, "quantity" | "marginPct">) =>
+          row.costMissing && (unknown === "all" || unknown.some((q) => sameQuantity(q, b.quantity)))
+            ? null
+            : b.marginPct;
         return {
           quoteNo: row.quoteNo,
           reference: row.reference,
@@ -1213,9 +1263,13 @@ export class QuoteRepo extends Context.Service<
           approvalStatus: row.approvalStatus,
           needsApproval: needsApproval(rules, { ...row, ...worthOf(breaks) }),
           rebuildsItem: row.rebuildsItem,
-          breaks: breaks.map(({ quoteId, ...b }) => b),
+          breaks: breaks.map(({ quoteId, ...b }) => ({ ...b, marginPct: margin(b) })),
           topTotal,
-          minMarginPct: breaks.length === 0 ? null : Math.min(...breaks.map((b) => b.marginPct)),
+          minMarginPct:
+            breaks.length === 0 || row.costMissing
+              ? null
+              : Math.min(...breaks.map((b) => b.marginPct)),
+          costMissing: row.costMissing,
           specNo: row.specNo,
           salesOrderNo: row.salesOrderNo,
           createdAt: row.createdAt,
@@ -1290,7 +1344,12 @@ export class QuoteRepo extends Context.Service<
         const emails = yield* decodeJsonEmails(found.emails);
         const [followUp] = yield* decodeJsonFollowUps(found.nextFollowUp);
         const priceApprovals = yield* decodeJsonPriceApprovals(found.priceApprovals);
-        const summary = summaryFields(row!, breaks, rules);
+        const summary = summaryFields(
+          row!,
+          breaks,
+          rules,
+          unpricedColumns(row!.results).map((c) => c.qty),
+        );
         const priceHistory = yield* decodeJsonPriceHistory(found.priceHistory);
         // A draft is priced at today's costs, except an old quote read in from its letter: it
         // holds the letter's prices, so its customer's increases since still count.
@@ -1310,6 +1369,9 @@ export class QuoteRepo extends Context.Service<
                   repCode: row!.authorRepCode,
                   phone: row!.authorPhone,
                 },
+          costMissingWhy: missingCostOf(row!, breaks),
+          approvedWithoutCost: row!.approvedWithoutCost,
+          asked: askedOf(row!.askedIntake),
           contactId: row!.contactId,
           validDays: row!.validDays,
           lostNote: row!.lostNote,
@@ -1429,7 +1491,13 @@ export class QuoteRepo extends Context.Service<
             ? sql`true`
             : sql`q.customer_code = ${filter.customerCode}`,
           ofTypes(filter.quoteType === undefined ? undefined : [filter.quoteType]),
-          filter.mine ? sql`q.created_by = ${user.id}` : sql`true`,
+          filter.mine
+            ? sql`(q.created_by = ${user.id}
+                   OR EXISTS (SELECT 1 FROM quotes f
+                              JOIN quote_requests qr ON qr.id = f.quote_request_id
+                              WHERE qr.created_by = ${user.id}
+                                AND coalesce(f.family_id, f.id) = coalesce(q.family_id, q.id)))`
+            : sql`true`,
           filter.awaitingMyApproval
             ? sql`q.approval_status = 'submitted' AND q.status IN ('draft', 'sent')`
             : sql`true`,
@@ -1525,7 +1593,7 @@ export class QuoteRepo extends Context.Service<
           near("q.depth_16ths", query.depth16ths),
           // Once it is an item, the items' search finds it.
           sql`q.spec_id IS NULL`,
-          sql`NOT EXISTS (SELECT 1 FROM quotes r WHERE r.requote_of_id = q.id)`,
+          sql`NOT ${sql.literal(replacedSql("q"))}`,
           query.customerCode === undefined
             ? sql`true`
             : sql`q.customer_code = ${query.customerCode}`,
@@ -1668,7 +1736,7 @@ export class QuoteRepo extends Context.Service<
                    lr.description AS "codeDescription",
                    coalesce((SELECT max(qb.total) FROM quote_breaks qb WHERE qb.quote_id = q.id),
                             0)::float8 AS top,
-                   EXISTS (SELECT 1 FROM quotes r WHERE r.requote_of_id = q.id) AS replaced,
+                   ${sql.literal(replacedSql("q"))} AS replaced,
                    ${sql.literal(AWAITS_CONVERSION)} AS convert,
                    q.quote_date + q.valid_days < ${businessDate()}::date AS expired,
                    ${awaiting} AS awaiting, ${sql.literal(aiUnreviewedSql("q"))} AS ai
@@ -1929,6 +1997,17 @@ export class QuoteRepo extends Context.Service<
         }
       });
 
+      /** The customer's contact when they have just the one: nobody else can be meant. */
+      const onlyContactOf = (customerCode: string | null) =>
+        customerCode === null
+          ? Effect.succeed(null)
+          : sql<{ readonly id: number }>`
+              SELECT id FROM contacts WHERE customer_code = ${customerCode} LIMIT 2
+            `.pipe(
+              Effect.map((rows) => (rows.length === 1 ? rows[0]!.id : null)),
+              Effect.orDie,
+            );
+
       const contactBelongs = (contactId: number, customerCode: string | null) =>
         customerCode === null
           ? Effect.succeed(false)
@@ -2149,13 +2228,18 @@ export class QuoteRepo extends Context.Service<
       const refuseUnpriced = (locked: LockedQuote, doing: string) => {
         const shown = breaksSent(locked.breaks, locked.row.hiddenQuantities).map((b) => b.quantity);
         const message = unpricedBoardMessage(locked.row.results, shown);
-        return message === null
+        // An approver who said yes to the missing cost lets it go.
+        return message === null || locked.row.approvedWithoutCost
           ? Effect.void
           : Effect.fail(
               new InvalidState({
                 entity: "Quote",
                 key: quoteKey(locked.row),
-                message: `${message} The quote cannot be ${doing} until then.`,
+                message: `${message} The quote cannot be ${doing} until then${
+                  approvalOn(locked.rules)
+                    ? ", unless you submit it for approval and an approver accepts it without that cost"
+                    : ""
+                }.`,
               }),
             );
       };
@@ -2300,9 +2384,42 @@ export class QuoteRepo extends Context.Service<
 
       /** Tells the quote's author, whoever priced it and whoever submitted it what became of it. */
       const tellOwners = (row: QuoteRow, what: string) =>
-        Effect.flatMap(submitterOf(row.id), (submitter) =>
-          approvals.answered(row, [row.createdBy, row.pricedBy, submitter], what),
+        Effect.gen(function* () {
+          const submitter = yield* submitterOf(row.id);
+          const asker = yield* askerOf(row.id);
+          yield* approvals.answered(
+            row,
+            [row.createdBy, row.pricedBy, submitter, asker?.askedBy ?? null],
+            what,
+          );
+        });
+
+      /** The request a quote, or a version before it, answers, and whoever logged it. */
+      const askerOf = (quoteId: number) =>
+        sql<{ readonly requestNo: number; readonly askedBy: string | null }>`
+          SELECT qr.id AS "requestNo", qr.created_by AS "askedBy"
+          FROM quotes q
+          JOIN quotes f ON coalesce(f.family_id, f.id) = coalesce(q.family_id, q.id)
+          JOIN quote_requests qr ON qr.id = f.quote_request_id
+          WHERE q.id = ${quoteId} ORDER BY f.quote_no DESC LIMIT 1
+        `.pipe(
+          Effect.map((rows) => rows[0]),
+          Effect.orDie,
         );
+
+      /**
+       * Tells whoever logged the request that the quote has prices, once: they answer the
+       * customer, and may not have made the quote.
+       */
+      const tellPriced = Effect.fnUntraced(function* (row: QuoteRow, what: string) {
+        const asked = yield* askerOf(row.id);
+        if (asked === undefined) return;
+        const told = yield* sql`
+          UPDATE quotes SET asker_told_at = now()
+          WHERE id = ${row.id} AND asker_told_at IS NULL RETURNING id
+        `.pipe(Effect.orDie);
+        if (told.length > 0) yield* approvals.answered(row, [asked.askedBy], what);
+      });
 
       const context = Effect.fn("QuoteRepo.context")(function* (quote?: SavedRates) {
         const { ctx } = yield* setup.context();
@@ -2329,14 +2446,18 @@ export class QuoteRepo extends Context.Service<
               input.customerCode === undefined
                 ? (request?.customerCode ?? null)
                 : input.customerCode;
-            const contactId =
+            const asking =
               input.contactId === undefined
                 ? // Its contact is its own customer's, not another's picked here.
                   customerCode === request?.customerCode
                   ? (request?.contactId ?? null)
                   : null
                 : input.contactId;
-            yield* checkParty(customerCode, contactId);
+            yield* checkParty(customerCode, asking);
+            // An old quote read from its letter names who it was for; nobody is added to it.
+            const contactId =
+              asking ??
+              (input.aiConversion === undefined ? yield* onlyContactOf(customerCode) : null);
             const intake = request?.intake ?? asked?.intake;
             const { ctx } = yield* setup.context();
             const created = yield* insertQuote({
@@ -2354,7 +2475,6 @@ export class QuoteRepo extends Context.Service<
                   }),
               copy: {
                 ...(input.yourRef === undefined ? {} : { yourRef: input.yourRef }),
-                ...(intake?.print === undefined ? {} : { printed: intake.print }),
                 // A quote read from an old file keeps what was offered: no charge it never named.
                 ...(input.aiConversion === undefined
                   ? {
@@ -2374,7 +2494,12 @@ export class QuoteRepo extends Context.Service<
                       return withStartingMargin(
                         intake === undefined
                           ? defaults
-                          : withIntake(defaults, intake, asked?.quantities),
+                          : withIntake(
+                              defaults,
+                              intake,
+                              asked?.quantities,
+                              `${input.title ?? request?.title ?? ""} ${request?.internalNotes ?? ""}`,
+                            ),
                         startingMarginFor(
                           ctx.settings.startingMargins,
                           classification,
@@ -2419,6 +2544,10 @@ export class QuoteRepo extends Context.Service<
         const quoteNo = yield* transaction(
           Effect.gen(function* () {
             const { ctx } = yield* setup.context();
+            const { inputs } = yield* paidToolingOf(sql, input.inputs, {
+              familyId: null,
+              specId: input.specId,
+            });
             const created = yield* insertQuote({
               quoteType: input.quoteType,
               customerCode: input.customerCode,
@@ -2435,14 +2564,14 @@ export class QuoteRepo extends Context.Service<
               input.quoteType,
               input.newlyPriced
                 ? withStartingMargin(
-                    input.inputs,
+                    inputs,
                     startingMarginFor(
                       ctx.settings.startingMargins,
                       yield* classificationOf(input.customerCode),
                       input.quoteType,
                     ),
                   )
-                : input.inputs,
+                : inputs,
               {},
               ctx,
               setupRates(ctx.settings),
@@ -2695,6 +2824,9 @@ export class QuoteRepo extends Context.Service<
               contactId = null;
             }
             yield* checkParty(customerCode, contactId);
+            if (contactId === null && customerCode !== row.customerCode) {
+              contactId = yield* onlyContactOf(customerCode);
+            }
             if (customerCode !== row.customerCode && (yield* setOf(row.id)) !== null) {
               return yield* new ValidationFailed({
                 message:
@@ -2725,6 +2857,7 @@ export class QuoteRepo extends Context.Service<
                     ...(input.usdSell === undefined ? {} : { usdSell: input.usdSell }),
                   };
             const move = to === undefined ? null : moveOf(row, to, ctx).move;
+            const inputs = move?.inputs ?? (input.inputs === undefined ? row.inputs : input.inputs);
             // A save that touches nothing the price goes by leaves the prices as they are: costs
             // may have moved since, and a note must not reprice the quote unsaid. A new quote date
             // is today's prices, as the notice on an expired quote says.
@@ -2742,7 +2875,10 @@ export class QuoteRepo extends Context.Service<
               : yield* price(
                   row.id,
                   to ?? (row.quoteType as QuoteTypeId),
-                  move?.inputs ?? (input.inputs === undefined ? row.inputs : input.inputs),
+                  customerCode === row.customerCode
+                    ? inputs
+                    : // Another customer's order did not pay for their die.
+                      withToolingUnpaid(inputs),
                   overrides,
                   ctx,
                   rates,
@@ -2855,6 +2991,8 @@ export class QuoteRepo extends Context.Service<
                 ...row,
                 pricedByEmail: reprices ? user.email : row.pricedByEmail,
                 ...worthOf(priced.breaks),
+                costMissing:
+                  unpricedColumns("result" in priced ? priced.result : row.results).length > 0,
               })
             ) {
               patch.approval_status = "none";
@@ -2867,6 +3005,12 @@ export class QuoteRepo extends Context.Service<
             yield* touch(row.id, patch);
             if (row.approvalStatus === "submitted" && patch.approval_status === "none") {
               yield* tellOwners(row, NOT_NEEDED);
+            }
+            if (row.status === "draft" && priced.breaks.some((b) => b.total > 0)) {
+              yield* tellPriced(
+                { ...row, reference: (patch.reference as string | undefined) ?? row.reference },
+                `Priced by ${user.name || user.email}: not sent yet`,
+              );
             }
           }),
         );
@@ -2899,6 +3043,19 @@ export class QuoteRepo extends Context.Service<
               }
             }
             const { ctx } = yield* setup.context();
+            const inputs = engines.atTodaysRates(
+              source.quoteType as QuoteTypeId,
+              source.inputs,
+              ctx,
+            );
+            // What this customer's order paid for is not billed again; another's pays its own.
+            const paid =
+              customer === source.customerCode
+                ? yield* paidToolingOf(sql, inputs, {
+                    familyId: source.familyId ?? source.id,
+                    specId: source.specId,
+                  })
+                : { inputs: withToolingUnpaid(inputs), die: false, plates: false };
             const created = yield* insertQuote({
               quoteType: source.quoteType as QuoteTypeId,
               customerCode: customer,
@@ -2907,7 +3064,7 @@ export class QuoteRepo extends Context.Service<
               validDays: source.validDays,
               customerNotes: source.customerNotes,
               internalNotes: source.internalNotes,
-              tooling: toolingOf(source),
+              tooling: toolingToMake(source, paid),
               notesDoc: Array.isArray(source.notesDoc)
                 ? (source.notesDoc as ReadonlyArray<QuoteNoteBlock>)
                 : [],
@@ -2927,7 +3084,7 @@ export class QuoteRepo extends Context.Service<
             yield* price(
               created.id,
               source.quoteType as QuoteTypeId,
-              engines.atTodaysRates(source.quoteType as QuoteTypeId, source.inputs, ctx),
+              paid.inputs,
               {},
               ctx,
               keepRates ? ratesOfQuote(source, ctx.settings) : setupRates(ctx.settings),
@@ -3243,6 +3400,12 @@ export class QuoteRepo extends Context.Service<
               .filter(Boolean)
               .join(": ");
             const { ctx } = yield* setup.context();
+            // What the item's first order paid for is not billed again.
+            const paid = yield* paidToolingOf(
+              sql,
+              engines.atTodaysRates(source.quoteType as QuoteTypeId, source.inputs, ctx),
+              { familyId: source.familyId ?? source.id, specId: source.specId },
+            );
             const created = yield* insertQuote({
               quoteType: source.quoteType as QuoteTypeId,
               requoteOf: source,
@@ -3252,7 +3415,7 @@ export class QuoteRepo extends Context.Service<
               validDays: source.validDays,
               customerNotes: source.customerNotes,
               internalNotes: source.internalNotes,
-              tooling: toolingOf(source),
+              tooling: toolingToMake(source, paid),
               notesDoc: Array.isArray(source.notesDoc)
                 ? (source.notesDoc as ReadonlyArray<QuoteNoteBlock>)
                 : [],
@@ -3310,7 +3473,7 @@ export class QuoteRepo extends Context.Service<
             yield* price(
               created.id,
               source.quoteType as QuoteTypeId,
-              engines.atTodaysRates(source.quoteType as QuoteTypeId, source.inputs, ctx),
+              paid.inputs,
               overrides,
               ctx,
               input.keepRates === true
@@ -3548,15 +3711,16 @@ export class QuoteRepo extends Context.Service<
             yield* refuseUnchecked(row, "submitted for approval");
             yield* touch(row.id, {
               approval_status: "submitted",
-              approval_asked: !approvalApplies(
-                locked.rules,
-                row.pricedByEmail,
-                worthOf(locked.breaks),
-              ),
+              approval_asked: !approvalApplies(locked.rules, row.pricedByEmail, {
+                ...worthOf(locked.breaks),
+                costMissing: row.costMissing,
+              }),
             });
             const said = note?.trim() ?? "";
             yield* event(row.id, "submitted", said);
             yield* approvals.submitted(row, locked.rules, said);
+            const user = yield* CurrentUser;
+            yield* tellPriced(row, `Priced by ${user.name || user.email}: waiting for approval`);
           }),
         );
         return yield* get(quoteNo);
@@ -3605,6 +3769,7 @@ export class QuoteRepo extends Context.Service<
         decision: "approved" | "changes" | "rejected",
         note: string | undefined,
         prices: ReadonlyArray<QuotePriceDecision> = [],
+        acceptNoCost = false,
       ) {
         yield* transaction(
           Effect.gen(function* () {
@@ -3683,6 +3848,21 @@ export class QuoteRepo extends Context.Service<
                 message: `The minimum at ${intText(over.quantity)} is over the price being approved`,
               });
             }
+            // Its margin can't be worked out, so nobody approves it without saying they know.
+            const missing = missingCostReason(
+              row.results,
+              answers
+                .filter(
+                  (a) =>
+                    a.approved && !row.hiddenQuantities.some((h) => sameQuantity(h, a.quantity)),
+                )
+                .map((a) => a.quantity),
+            );
+            if (missing !== null && !acceptNoCost) {
+              return yield* refuse(
+                `The margin can't be worked out: ${missing}. Tick that you approve it without that cost, or send it back`,
+              );
+            }
             yield* clearPriceApprovals(row.id);
             for (const answer of answers) {
               yield* sql`INSERT INTO quote_price_approvals ${sql.insert(answer)}`.pipe(
@@ -3697,12 +3877,14 @@ export class QuoteRepo extends Context.Service<
             ];
             yield* touch(row.id, {
               approval_status: decision,
+              approved_without_cost: missing !== null,
               ...(refused.length === 0 || row.status !== "draft"
                 ? {}
                 : copyColumns({ hiddenQuantities: hidden })),
             });
             const minimums = answers.filter((a) => a.min_unit_price !== null);
             const detail = [
+              missing === null ? "" : "without knowing the margin",
               refused.length > 0 ? `not at ${refused.map((q) => intText(q)).join(", ")}` : "",
               minimums.length > 0
                 ? `with a minimum price at ${minimums.map((a) => intText(a.quantity)).join(", ")}`

@@ -26,6 +26,7 @@ import { AcknowledgementRepo } from "./AcknowledgementRepo.ts";
 import { CallOffRepo } from "./CallOffRepo.ts";
 import { OrderEntry } from "./OrderEntry.ts";
 import { OrderLineAmendments } from "./OrderLineAmendments.ts";
+import { OrderPriceCuts } from "./OrderPriceCuts.ts";
 import { OrderPricing } from "./OrderPricing.ts";
 import {
   redactAcknowledgement,
@@ -44,6 +45,7 @@ import { SalesOrderRepo } from "./SalesOrderRepo.ts";
 /** Sales order services; require a `SqlClient` and the shared services. */
 export const SalesOrderLive = SalesOrderRepo.layer.pipe(
   Layer.provideMerge(OrderLineAmendments.layer),
+  Layer.provideMerge(OrderPriceCuts.layer),
   Layer.provideMerge(OrderPricing.layer),
   Layer.provide(KitJobs.layer),
   Layer.provide(JobFactory.layer),

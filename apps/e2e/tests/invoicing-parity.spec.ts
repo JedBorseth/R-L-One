@@ -41,7 +41,7 @@ async function customerWithPart(
   const created = await rpc<{ line: { partId: number } }>(request, "createOrderFromSpec", {
     specNo: spec.specNo,
     quantity: 1000,
-    price: 1.5,
+    price: 2.5,
     dueOn: businessDaysFromToday(10),
   });
   return { code, partNo: spec.specNo, partId: created.line.partId };

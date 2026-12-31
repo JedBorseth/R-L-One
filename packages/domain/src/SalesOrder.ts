@@ -36,8 +36,10 @@ import { PriceHold, PriceHoldReason } from "./PriceHold.ts";
 export const OrderPayment = Schema.Struct({
   id: RowId,
   receivedOn: IsoDate,
-  /** In the order's currency; 0 lets it ship unpaid (`note` says why). Null without `prices.view`. */
+  /** In the order's currency. Null without `prices.view`. */
   amount: Schema.NullOr(Schema.Number),
+  /** It lets the order ship though less was paid than asked: `note` says why. */
+  releases: Schema.Boolean,
   /** The cheque, transfer or card reference. */
   reference: Schema.String,
   note: Schema.String,
@@ -50,8 +52,16 @@ export type OrderPayment = typeof OrderPayment.Type;
 export const OrderPrepayment = Schema.Struct({
   /** The customer is on pro forma and this order is one it prepays (`Customer.prepayOrders`). */
   required: Schema.Boolean,
-  /** Nothing is recorded yet, so no BOL can be made for it. */
+  /** Less is paid than was asked, and nobody let it ship anyway: no BOL can be made for it. */
   due: Schema.Boolean,
+  /**
+   * What the customer is asked for before it ships, tax included, in the order's currency: its
+   * deposit invoices and goods billed ahead less their credits, or all of the order when nothing
+   * is billed yet. Null without `prices.view`, as `paid` is.
+   */
+  asked: Schema.NullOr(Schema.Number),
+  /** What its payments come to. */
+  paid: Schema.NullOr(Schema.Number),
   payments: Schema.Array(OrderPayment),
 });
 export type OrderPrepayment = typeof OrderPrepayment.Type;
@@ -60,8 +70,10 @@ export const RecordOrderPaymentPayload = Schema.Struct({
   orderNo: PositiveInt,
   /** Not in the future. */
   receivedOn: IsoDate,
-  /** In the order's currency. 0 lets the order ship without a payment, and needs a `note`. */
+  /** In the order's currency. 0 lets the order ship without a payment, so it needs a `note`. */
   amount: NonNegative,
+  /** Let the order ship though it is not all paid: needs a `note` saying why. */
+  shipAnyway: Schema.optionalKey(Schema.Boolean),
   reference: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(100))),
   note: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
 });
@@ -406,6 +418,8 @@ export class SalesOrderSummary extends Schema.Class<SalesOrderSummary>("SalesOrd
   priceHeld: Schema.Boolean,
   /** Open, and waiting for its customer's payment before it can ship (`OrderPrepayment.due`). */
   prepaymentDue: Schema.Boolean,
+  /** Waiting still, with some of it paid. */
+  partPaid: Schema.Boolean,
   /** A line not cancelled ships outside Canada (`isCrossBorder`). */
   crossBorder: Schema.Boolean,
   /** Complete, all of it shipped, and a load did not all arrive (`SalesOrder.undelivered`). */
@@ -661,15 +675,43 @@ export class OrderLinePriceChange extends Schema.Class<OrderLinePriceChange>(
   fromPartNo: Schema.String,
   toPartNo: Schema.String,
   priceUnitCode: Code,
-  /** Null without `prices.view`. */
+  /** `item`: a new item's price. `cut`: a price typed below the one on file (`priceCuts`). */
+  kind: Schema.Literals(["item", "cut"]),
+  /** Null without `prices.view`. For a cut, the old one is the price on file. */
   oldPrice: Schema.NullOr(Schema.Number),
   newPrice: Schema.NullOr(Schema.Number),
+  /** Why the price was cut; empty for a new item's price. */
+  reason: Schema.String,
+  /** Why a cut needs approval: its margin; empty without `margins.view`. */
+  approvalWhy: Schema.String,
   /** The line's price per pallet and the new item's, which approving takes too. */
   oldPalletPrice: PalletPrice,
   newPalletPrice: PalletPrice,
   requestedAt: Schema.Date,
   /** Their name, else email; null when nobody was signed in. */
   requestedBy: Schema.NullOr(Schema.String),
+}) {}
+
+/**
+ * The last price typed on a line below the quoted or approved one (docs/sales.md, "A price below
+ * the quoted one"), once it was taken or refused; one still waiting is an `OrderLinePriceChange`.
+ */
+export class OrderLinePriceCut extends Schema.Class<OrderLinePriceCut>("OrderLinePriceCut")({
+  id: RowId,
+  lineId: RowId,
+  lineNo: Schema.Int,
+  partNo: Schema.String,
+  priceUnitCode: Code,
+  /** The price on file it is below, and the price typed; null without `prices.view`. */
+  fromPrice: Schema.NullOr(Schema.Number),
+  price: Schema.NullOr(Schema.Number),
+  reason: Schema.String,
+  /** `applied`: nobody had to approve it. */
+  status: Schema.Literals(["applied", "approved", "rejected"]),
+  at: Schema.Date,
+  by: Schema.NullOr(Schema.String),
+  /** Who approved or refused it. */
+  decidedBy: Schema.NullOr(Schema.String),
 }) {}
 
 /**
@@ -754,8 +796,10 @@ export class SalesOrder extends Schema.Class<SalesOrder>("SalesOrder")({
   charges: Schema.Array(SalesOrderCharge),
   /** Quantity, due date and price changes to the lines, newest first. */
   amendments: Schema.Array(SalesOrderLineAmendment),
-  /** New item prices awaiting approval, oldest first (`OrderLinePriceChange`). */
+  /** New item prices and price cuts awaiting approval, oldest first (`OrderLinePriceChange`). */
   priceChanges: Schema.Array(OrderLinePriceChange),
+  /** Lines whose price was typed below the quoted one, and why (`OrderLinePriceCut`). */
+  priceCuts: Schema.Array(OrderLinePriceCut),
   /** On hold for a price dispute; null when it is not. */
   priceHold: Schema.NullOr(PriceHold),
   /** Payment before shipping; null when the order needs none and has none. */
@@ -980,6 +1024,14 @@ export type ListOrderLinesInput = typeof ListOrderLinesInput.Type;
 /** `listOrderLines` a page at a time, with no cap (`pageOrderLines`). */
 export const PageOrderLinesInput = Schema.Struct({ ...ListOrderLinesInput.fields, ...PageRequest });
 
+/**
+ * Why a typed price is below the one on file for the quantity (the item's quoted break, else the
+ * customer's price list): needed then (`ValidationFailed`), kept on the order, and sent to the
+ * people who approve quotes. Under the quotes' minimum margin the line keeps the price on file
+ * until one of them approves (`OrderLinePriceChange`).
+ */
+export const PriceReason = Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200)));
+
 export const CreateOrderFromSpecInput = Schema.Struct({
   specNo: ItemNo,
   /** Defaults to the latest version. */
@@ -998,6 +1050,7 @@ export const CreateOrderFromSpecInput = Schema.Struct({
    * stood on the order date (a price increase takes effect on its effective date).
    */
   price: Schema.optionalKey(NonNegative),
+  priceReason: PriceReason,
   /** Take the line although its value is below the break's minimum order value. */
   acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
   /**
@@ -1039,6 +1092,7 @@ export const AddOrderLineInput = Schema.Struct({
   quantity: PositiveInt,
   /** Defaults to the spec's break for exactly this quantity, then the customer's price bands. */
   price: Schema.optionalKey(NonNegative),
+  priceReason: PriceReason,
   /** Take the line although its value is below the break's minimum order value. */
   acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
   dueOn: IsoDate,
@@ -1129,6 +1183,7 @@ export const UpdateOrderLineInput = Schema.Struct({
    * line is marked as at a typed price unless it is one on file.
    */
   price: Schema.optionalKey(NonNegative),
+  priceReason: PriceReason,
   /** Flows to an unstarted works order. */
   dueOn: Schema.optionalKey(IsoDate),
   planOn: Schema.optionalKey(Schema.NullOr(IsoDate)),
@@ -1469,8 +1524,9 @@ export class SalesOrderRpcs extends RpcGroup.make(
     success: Schema.Array(OrderWithPo),
   }),
   /**
-   * The customer paid for the order before it ships: any payment lets its BOLs be made. Refused on
-   * a cancelled order (`InvalidState`), a date to come, or nothing paid and no reason
+   * The customer paid for the order before it ships. Its BOLs can be made once the payments cover
+   * what was asked (`OrderPrepayment.asked`), or one of them says to ship anyway. Refused on
+   * a cancelled order (`InvalidState`), a date to come, or shipping anyway with no reason
    * (`ValidationFailed`).
    */
   Rpc.make("recordOrderPayment", {
@@ -1523,13 +1579,14 @@ export class SalesOrderRpcs extends RpcGroup.make(
     success: Schema.Array(OutdatedOrderLine),
   }),
   /**
-   * Approves a new item's price awaiting approval (the line takes it) or rejects it (the line
-   * keeps its own). Refused once decided, or when the line is no longer open on that item.
+   * Approves a new item's price, or a price below the quoted one, awaiting approval (the line
+   * takes it) or rejects it (the line keeps its own). Refused once decided, or when the line is no
+   * longer open on that item; a price cut also takes whoever may approve a quote (`Forbidden`).
    */
   Rpc.make("decideOrderLinePriceChange", {
     payload: DecideOrderLinePriceChangeInput,
     success: SalesOrderLine,
-    error: Schema.Union([NotFound, InvalidState]),
+    error: Schema.Union([NotFound, InvalidState, Forbidden]),
   }),
   Rpc.make("rollBackOrderLinePrices", {
     payload: RollBackOrderLinePricesInput,

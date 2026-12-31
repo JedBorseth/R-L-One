@@ -98,7 +98,7 @@ layer(TestLive)("stock value by the date on the paperwork (B-2)", (it) => {
         VALUES (${orderNo}, 1, ${partId}, 'sales_only', 1000, 2, current_date)
         RETURNING id
       `;
-      const stock = (movedOn: IsoDate) =>
+      const made = (movedOn: IsoDate) =>
         ledger.receive({
           type: "adjustment",
           partId,
@@ -120,14 +120,18 @@ layer(TestLive)("stock value by the date on the paperwork (B-2)", (it) => {
           ],
         });
 
-      yield* ship(yield* stock(daysAgo(9)), daysAgo(5));
+      yield* ship(yield* made(daysAgo(9)), daysAgo(5));
       expect(yield* valueAt(partId, daysAgo(6))).toBe(100);
       expect(yield* valueAt(partId, daysAgo(5))).toBe(0);
 
       // Dated tomorrow, the goods are still here today; cancelled, they never left.
-      const ahead = yield* ship(yield* stock(daysAgo(0)), daysAgo(-1));
+      const ahead = yield* ship(yield* made(daysAgo(0)), daysAgo(-1));
       expect(yield* valueAt(partId, daysAgo(0))).toBe(100);
       expect(yield* valueAt(partId, daysAgo(-1))).toBe(0);
+      // The stock list has them gone already, so it counts no value against its 0 on hand.
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      expect((yield* stock.getPart({ id: partId })).physical).toBe(0);
+      expect(yield* stock.stockValuation({ partId })).toMatchObject({ lines: [], totalValue: 0 });
       yield* despatch.cancelDespatch({ despatchNo: ahead.despatchNo, reason: "ZZ" });
       expect(yield* valueAt(partId, daysAgo(0))).toBe(100);
       expect(yield* valueAt(partId, daysAgo(-1))).toBe(100);
@@ -291,7 +295,12 @@ layer(TestLive)("valuations say what they leave out (B-20, B-21, B-24)", (it) =>
         UPDATE purchase_orders SET currency_code = 'USD', exchange_rate = NULL WHERE po_no = ${us}
       `;
       const accrual = yield* invoices.receivedNotInvoiced({ supplierCode });
-      expect(accrual).toMatchObject({ lineCount: 2, homeTotal: 50, noRateLines: 1 });
+      expect(accrual).toMatchObject({
+        lineCount: 2,
+        homeTotal: 50,
+        noRateLines: 1,
+        noPriceLines: 0,
+      });
       expect(accrual.lines.map((l) => l.homeValue)).toEqual([50, null]);
       const charges = yield* invoices.listUnbilledPurchaseCharges({ supplierCode });
       expect(charges.map((c) => c.homeValue)).toEqual([7, null]);

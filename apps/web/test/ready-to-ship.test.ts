@@ -37,6 +37,7 @@ const line = (over: Partial<DespatchableLine>): DespatchableLine =>
     lastCarrier: null,
     creditStatus: "clear",
     prepaymentDue: false,
+    partPaid: false,
     ...over,
   }) as DespatchableLine;
 
@@ -60,6 +61,7 @@ describe("what an order could ship now", () => {
       direct: false,
       onStop: false,
       unpaid: false,
+      partPaid: false,
       draftNo: null,
     });
   });

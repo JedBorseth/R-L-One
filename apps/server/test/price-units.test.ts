@@ -150,7 +150,7 @@ layer(
       const { customerCode, specNo } = yield* specIn("THO");
       const order = yield* entry.enterSalesOrder({
         customerCode,
-        lines: [{ specNo, quantity: 800, price: 1700, dueOn: DUE }],
+        lines: [{ specNo, quantity: 800, price: 1700, priceReason: "ZZ agreed", dueOn: DUE }],
       });
       expect(order.lines[0]).toMatchObject({ price: 1700, lineValue: 1360 });
       expect(yield* bandsOf(customerCode)).toEqual([{ fromQty: 0, price: 1.7 }]);
@@ -172,7 +172,11 @@ layer(
           Effect.gen(function* () {
             const { specNo } = yield* specIn(unit);
             const order = { specNo, quantity, dueOn: DUE };
-            const first = yield* orders.createOrderFromSpec({ ...order, price });
+            const first = yield* orders.createOrderFromSpec({
+              ...order,
+              price,
+              priceReason: "ZZ agreed",
+            });
             yield* withoutBreaks(specNo);
             const repeat = yield* orders.createOrderFromSpec(order);
             expect(repeat.line.priceSource).toBe("band");

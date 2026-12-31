@@ -8,6 +8,7 @@ import { MinusIcon, PlusIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useDefaultLocation } from "@/components/app/use-my-defaults";
+import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useAppForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
@@ -331,12 +332,17 @@ function AdjustStockFormBody({
         <div className="grid gap-5 sm:grid-cols-2">
           <form.AppField name="movedOn">
             {(f) => (
-              <f.TextField
-                label="Date"
-                type="date"
-                max={todayIso()}
-                description={STOCK_DATE_HINT}
-              />
+              <div className="grid content-start gap-1.5">
+                <f.TextField
+                  label="Date"
+                  type="date"
+                  max={todayIso()}
+                  description={STOCK_DATE_HINT}
+                />
+                <form.Subscribe selector={(s) => s.values.movedOn}>
+                  {(day) => <ClosedDateNote date={day} />}
+                </form.Subscribe>
+              </div>
             )}
           </form.AppField>
           <ReasonCodeField form={form} />

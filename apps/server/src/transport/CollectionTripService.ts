@@ -27,6 +27,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
+import { tellingLateArrivals } from "../production/lateArrivals.ts";
 import { pieceMeasures } from "../production/pieceMeasures.ts";
 import { actorId } from "../shared/Actor.ts";
 import type { PageBounds } from "../shared/Paging.ts";
@@ -544,6 +545,16 @@ export class CollectionTripService extends Context.Service<
               );
             }).pipe(Effect.orDie);
 
+      /** The PO lines trip `tripNo` still has to fetch. */
+      const linesOn = (tripNo: number) =>
+        sql<{ id: number }>`
+          SELECT purchase_order_line_id AS id FROM trip_collections
+          WHERE trip_no = ${tripNo} AND collected_qty IS NULL
+        `.pipe(
+          Effect.map((rows) => rows.map((r) => Number(r.id))),
+          Effect.orDie,
+        );
+
       const touch = (tripNo: number) =>
         sql`UPDATE trips SET updated_at = now() WHERE trip_no = ${tripNo}`.pipe(Effect.orDie);
 
@@ -698,7 +709,7 @@ export class CollectionTripService extends Context.Service<
                 yield* writeCollections(
                   tripNo,
                   input.poLineIds.map((poLineId) => ({ poLineId })),
-                );
+                ).pipe(tellingLateArrivals(sql, input.poLineIds));
               return tripNo;
             }),
           )
@@ -730,7 +741,7 @@ export class CollectionTripService extends Context.Service<
                 yield* sql`
                   UPDATE trips SET trip_date = ${input.tripDate}::date, updated_at = now()
                   WHERE trip_no = ${input.tripNo}
-                `.pipe(Effect.orDie);
+                `.pipe(Effect.orDie, tellingLateArrivals(sql, yield* linesOn(input.tripNo)));
             }),
           )
           .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
@@ -746,6 +757,11 @@ export class CollectionTripService extends Context.Service<
               yield* lockPlanned(input.tripNo, "change its collections");
               yield* writeCollections(input.tripNo, input.collections).pipe(
                 notingTripOrder(sql, input.tripNo),
+                // A line taken off goes back to its due date.
+                tellingLateArrivals(sql, [
+                  ...(yield* linesOn(input.tripNo)),
+                  ...input.collections.map((c) => c.poLineId),
+                ]),
               );
               yield* touch(input.tripNo);
             }),
@@ -818,49 +834,54 @@ export class CollectionTripService extends Context.Service<
         const ids = [...new Set(input.poLineIds)];
         yield* sql
           .withTransaction(
-            Effect.gen(function* () {
-              if (input.tripNo === null) {
-                const byId = yield* lockLines(null, ids);
-                for (const id of ids) {
-                  const line = byId.get(id);
-                  if (!line)
-                    return yield* new NotFound({ entity: "PurchaseOrderLine", key: String(id) });
-                  const out = outOnTrip(line);
-                  if (out)
-                    return yield* tripState(
-                      out.tripNo,
-                      `${lineName(line)} is on ${tripLabel(out.tripNo)}, which has left`,
-                    );
+            tellingLateArrivals(
+              sql,
+              ids,
+            )(
+              Effect.gen(function* () {
+                if (input.tripNo === null) {
+                  const byId = yield* lockLines(null, ids);
+                  for (const id of ids) {
+                    const line = byId.get(id);
+                    if (!line)
+                      return yield* new NotFound({ entity: "PurchaseOrderLine", key: String(id) });
+                    const out = outOnTrip(line);
+                    if (out)
+                      return yield* tripState(
+                        out.tripNo,
+                        `${lineName(line)} is on ${tripLabel(out.tripNo)}, which has left`,
+                      );
+                  }
+                  yield* offPlannedTrips(ids, null);
+                  return;
                 }
-                yield* offPlannedTrips(ids, null);
-                return;
-              }
-              const tripNo = input.tripNo;
-              const trip = yield* lockPlanned(tripNo, "add to it", true);
-              const byId = yield* checkLines(tripNo, ids);
-              const moving = ids.filter(
-                (id) => !byId.get(id)!.trips.some((t) => t.tripNo === tripNo),
-              );
-              if (moving.length === 0) return;
-              yield* offPlannedTrips(moving, tripNo);
-              const [last] = yield* sql<{ seq: number }>`
+                const tripNo = input.tripNo;
+                const trip = yield* lockPlanned(tripNo, "add to it", true);
+                const byId = yield* checkLines(tripNo, ids);
+                const moving = ids.filter(
+                  (id) => !byId.get(id)!.trips.some((t) => t.tripNo === tripNo),
+                );
+                if (moving.length === 0) return;
+                yield* offPlannedTrips(moving, tripNo);
+                const [last] = yield* sql<{ seq: number }>`
                 SELECT coalesce(max(seq), 0)::int AS seq FROM trip_collections
                 WHERE trip_no = ${tripNo}
               `.pipe(Effect.orDie);
-              let seq = last?.seq ?? 0;
-              // On a delivery trip each line goes to the collection stop at its PO's supplier
-              // address, a new one after the last drop when the trip has none there.
-              const stopOf =
-                trip.kind === "delivery" ? pickupFinder(tripNo) : () => Effect.succeed(null);
-              for (const id of moving) {
-                const pickupId = yield* stopOf(id);
-                yield* sql`
+                let seq = last?.seq ?? 0;
+                // On a delivery trip each line goes to the collection stop at its PO's supplier
+                // address, a new one after the last drop when the trip has none there.
+                const stopOf =
+                  trip.kind === "delivery" ? pickupFinder(tripNo) : () => Effect.succeed(null);
+                for (const id of moving) {
+                  const pickupId = yield* stopOf(id);
+                  yield* sql`
                   INSERT INTO trip_collections (trip_no, purchase_order_line_id, seq, pickup_id)
                   VALUES (${tripNo}, ${id}, ${++seq}, ${pickupId})
                 `.pipe(Effect.orDie);
-              }
-              yield* touch(tripNo);
-            }),
+                }
+                yield* touch(tripNo);
+              }),
+            ),
           )
           .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
       });

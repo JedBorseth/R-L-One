@@ -84,7 +84,7 @@ export function PlanningDrawer({
   return (
     <aside
       aria-label="Planning drawer"
-      className="bg-card shadow-card flex max-h-[calc(100svh-5.5rem)] min-h-0 w-full flex-col rounded-xl lg:sticky lg:top-[4.5rem] lg:w-72 lg:shrink-0 xl:w-[22rem]"
+      className="bg-card shadow-card flex max-h-[calc(100svh-5.5rem)] min-h-0 w-full flex-col rounded-xl lg:sticky lg:top-[4.5rem] lg:w-72 lg:shrink-0"
     >
       <Tabs
         value={tab}

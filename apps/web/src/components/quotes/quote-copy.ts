@@ -48,7 +48,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** The stored result's one-time charges (the server's numbers), read tolerantly. */
-const storedOneTime = (results: unknown): ReadonlyArray<OneTimeCharge> | null => {
+export const storedOneTime = (results: unknown): ReadonlyArray<OneTimeCharge> | null => {
   if (!isRecord(results) || !Array.isArray(results.oneTime)) return null;
   return results.oneTime.filter(
     (c): c is OneTimeCharge =>

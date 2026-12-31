@@ -88,6 +88,23 @@ somebody can check it. A typed price that equals the quoted break or the price l
 To go through them all, filter the order book by **Price check** → **Price typed**
 ([Sales orders](sales-orders.md)). The mark goes when the line is re-priced from file.
 
+## Below the quoted price
+
+Type a price below the one on file (the quoted break or price list) and the line asks **Why the price
+is below $…**. Say why: the order can't be saved without it. Another price already on file for the item,
+such as a bigger quantity's, needs no reason.
+
+- The order lists it under **Prices below the quoted ones**, with the reason, who and when.
+- The people who approve quotes are told on their bell.
+- Under the **Minimum margin** for quotes ([Quoting rates](../estimating/quoting-rates.md)), one of
+  them has to approve it. The order is saved, but the line stays at the price on file and the order
+  says **price cut awaiting approval**. The approver opens the order and clicks **Approve price** or
+  **Refuse**, and you are told. Don't promise the customer the lower price before that. An item with no cost on file waits too.
+- Typing another price on the line takes back the one waiting.
+
+An order made by [converting a quote](../estimating/convert-a-quote.md) is at the quoted price, so
+nothing is asked.
+
 ## Coming from the old system
 
 The old system gave a line a price with no sign of where it came from, and could write a typed price

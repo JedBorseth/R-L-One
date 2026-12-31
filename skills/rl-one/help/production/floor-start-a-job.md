@@ -132,7 +132,8 @@ The clock starts. Its colour tells you what it is timing.
   still start it; tell the office.
 - **Nothing here yet from ZZM1** (amber): the step before yours has booked no good yet. You can
   still start it.
-- **Board due …**, **Board late**, **Board in, not issued**: where the board is.
+- **Board due …**, **Board late**, **Board in, not issued**, **Board 300 of 350 in**: where the board is.
+  **Board late for this run** means it comes after the day the job is planned for.
 - **Behind, from 12 Dec**: it should have run already.
 - **Kit**, **Hand work**, **Time by hand**: not timed here. The office books it.
 

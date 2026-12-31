@@ -93,7 +93,8 @@ const linesOf = (request: SupplierRequest): ReadonlyArray<Line> => {
   return request.items.flatMap((item): ReadonlyArray<Line> => {
     const first = request.breaks.find((b) => b.itemSeq === item.seq && b.price !== null);
     if (first === undefined) return [];
-    const use = guessPriceUse(item.description, first.unitCode);
+    const use =
+      item.board !== null ? "board" : guessPriceUse(item.description, first.priceUnitCode);
     return [
       {
         itemSeq: item.seq,
@@ -103,8 +104,8 @@ const linesOf = (request: SupplierRequest): ReadonlyArray<Line> => {
         use,
         name: item.description.slice(0, ONE_TIME_LABEL_MAX),
         markup: true,
-        width: null,
-        length: null,
+        width: item.board === null ? null : item.board.width16ths / 16,
+        length: item.board === null ? null : item.board.length16ths / 16,
         place: use === "board" ? boards++ : 0,
         lbPerMsf: undefined,
         rollWidth: null,
@@ -117,7 +118,7 @@ const breakOf = (request: SupplierRequest, line: Line) => {
   const found = request.breaks.find((b) => b.seq === line.seq);
   return {
     price: found?.price ?? 0,
-    unitCode: found?.unitCode ?? "",
+    unitCode: found?.priceUnitCode ?? "",
     quantity: found?.quantity ?? 0,
   };
 };
@@ -163,7 +164,7 @@ const msfOf = (
 const pricesOf = (request: SupplierRequest, line: Line) =>
   request.breaks.flatMap((b) =>
     b.itemSeq === line.itemSeq && b.price !== null
-      ? [{ price: b.price, unitCode: b.unitCode, quantity: b.quantity }]
+      ? [{ price: b.price, unitCode: b.priceUnitCode, quantity: b.quantity }]
       : [],
   );
 
@@ -566,7 +567,7 @@ function LineFields({
             ...(canEvery ? [{ value: "every", label: "Each quantity at its own price" }] : []),
             ...priced.map((b) => ({
               value: String(b.seq),
-              label: `${formatMoneyIn(b.price, supplierIn, priceText)} / ${perWord(b.unitCode)} at ${formatNumber(b.quantity)}`,
+              label: `${formatMoneyIn(b.price, supplierIn, priceText)} / ${perWord(b.priceUnitCode)} at ${formatNumber(b.quantity)}`,
             })),
           ]}
         />

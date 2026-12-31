@@ -50,7 +50,8 @@ async function receivedPo(request: APIRequestContext): Promise<Received> {
 
 /**
  * A date for a supplier's invoice. finance.spec.ts closes accounting periods on the same stack,
- * while these run, and an invoice dated in a closed one is refused: so well past the open one.
+ * while these run, and an invoice dated in a closed one counts in the open one instead, with a
+ * note that says so: so well past the open one.
  */
 async function openDate(request: APIRequestContext) {
   const { current } = await rpc<{ current: { startsOn: string } | null }>(
@@ -199,7 +200,7 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
     `/reports/unallocated-purchase-receipts?supplier=${r.supplierCode}&asOf=${invoiceDate}`,
   );
   await expect(
-    page.getByRole("heading", { name: "Unallocated purchase receipts", level: 1 }),
+    page.getByRole("heading", { name: "Unmatched receipts and supplier invoices", level: 1 }),
   ).toBeVisible();
   const waiting = page.getByRole("row").filter({ hasText: `${r.poNo}/1` });
   await expect(waiting).toBeVisible({ timeout: 30_000 });

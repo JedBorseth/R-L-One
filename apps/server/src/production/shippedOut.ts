@@ -1,7 +1,7 @@
 /**
  * Job `<job>` has nothing left to make: the order line it is for (its kit's, for a component) has
- * all shipped or is closed. Such a job is off the plan, the tablets' lists and the late jobs by
- * itself, though it stays open until somebody completes it (docs/departures.md, "A job whose
+ * all shipped or is closed. Such a job is off the plan and the late jobs by itself, and last on the
+ * tablets, though it stays open until somebody completes it (docs/departures.md, "A job whose
  * order has shipped is off the plan"). Never one that makes goods again, for a return or a
  * complaint: its line shipped the first time round.
  *

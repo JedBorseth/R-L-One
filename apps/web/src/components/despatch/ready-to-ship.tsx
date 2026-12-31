@@ -26,6 +26,8 @@ export interface ReadyToShip {
   readonly onStop: boolean;
   /** The customer pays for the order before it ships, and no payment is recorded. */
   readonly unpaid: boolean;
+  /** Of an unpaid order, some is paid. */
+  readonly partPaid: boolean;
   /** The one open draft note every ready line is on already, if there is one. */
   readonly draftNo: number | null;
 }
@@ -51,6 +53,7 @@ export const readyToShip = (
     direct: shown.every((r) => r.dropShip),
     onStop: lines.some(isStopped),
     unpaid: lines.some((line) => line.prepaymentDue),
+    partPaid: lines.some((line) => line.partPaid),
     draftNo: drafts.size === 1 ? (draftNo ?? null) : null,
   };
 };
@@ -120,7 +123,9 @@ export function ReadyToShipStep({
       {ready.onStop
         ? ", but the customer is on stop, so it can't ship."
         : ready.unpaid
-          ? ", once the customer's payment is recorded."
+          ? ready.partPaid
+            ? ", once the rest of the customer's payment is recorded."
+            : ", once the customer's payment is recorded."
           : ready.draftNo === null
             ? "."
             : `, on draft note ${draftLabel(ready.draftNo)}.`}

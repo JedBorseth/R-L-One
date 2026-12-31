@@ -130,7 +130,8 @@ export class InvoiceExportRepo extends Context.Service<
           SELECT i.invoice_no AS "invoiceNo", i.type, i.status,
                  i.invoice_date::text AS "invoiceDate",
                  CASE WHEN i.type = 'credit_note' THEN ''
-                      ELSE coalesce(i.payment_terms, c.payment_terms) END AS "paymentTerms",
+                      ELSE coalesce(i.payment_terms, invoice_terms(i.type, coalesce(i.deposit_order_no, i.sales_order_no),
+                                                         c.code, c.payment_terms)) END AS "paymentTerms",
                  ${postedOn}::text AS "postedOn",
                  i.posting_ref AS "postingRef", i.period_year_no AS "periodYearNo",
                  i.period_no AS "periodNo", i.customer_code AS "customerCode",

@@ -124,6 +124,7 @@ layer(
             specNo: b.specNo,
             quantity: 1000,
             price: 1.45,
+            priceReason: "ZZ agreed",
             dueOn: LATER_DUE,
             customerPo: "ZZPO-2",
             callOffs: [
@@ -304,7 +305,7 @@ layer(
           .enterSalesOrder({
             customerCode,
             deliveryAddressId: depot,
-            lines: [{ ...line, ...(price === undefined ? {} : { price }) }],
+            lines: [{ ...line, ...(price === undefined ? {} : { price, priceReason: "ZZ" }) }],
           })
           .pipe(Effect.map(({ lines: [l] }) => [l!.price, l!.priceSource]));
       expect(yield* save()).toEqual([1.9, "band"]);
@@ -585,7 +586,7 @@ layer(
       expect(yield* orders.amendOrderLine(cut).pipe(Effect.flip)).toMatchObject(tooLow);
       expect(yield* orders.updateOrderLine(cut).pipe(Effect.flip)).toMatchObject(tooLow);
       // A lower price alone is checked too; a new due date alone is not.
-      const cheap = { lineId, priceOption: "set", price: 1.3 } as const;
+      const cheap = { lineId, priceOption: "set", price: 1.3, note: "ZZ" } as const;
       expect((yield* orders.amendOrderLine(cheap).pipe(Effect.flip))._tag).toBe(
         "BelowMinimumOrderValue",
       );

@@ -203,7 +203,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       copy_approved_by ai_source_file ai_converted_at ai_confidence ai_reviewed_at
       ai_reviewed_by pallet_size quote_request_id new_die_needed new_plate_needed new_plate_colours length_16ths
       width_16ths depth_16ths priced_by own_terms sent_terms min_order_qty reorder_frequency
-      lead_time_days rebuild_spec_version_id rebuild_notes
+      lead_time_days rebuild_spec_version_id rebuild_notes approved_without_cost
     `),
     price: fields("price_overrides ai_notes pallet_price usd_sell"),
     costing: fields("results"),
@@ -248,14 +248,16 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   },
   order_line_price_changes: {
     open: fields(`
-      id sales_order_line_id line_no from_part_no to_part_id status requested_at requested_by
+      id sales_order_line_id line_no from_part_no to_part_id kind status requested_at requested_by
       decided_at decided_by
     `),
-    price: fields("old_price new_price price_source price_increase_id pre_increase_price"),
+    price: fields("old_price new_price price_source price_increase_id pre_increase_price reason"),
+    margin: fields("approval_why"),
   },
   order_payments: {
     open: fields(`
-      id order_no received_on reference note created_by removed_at removed_by removed_reason
+      id order_no received_on releases reference note created_by removed_at removed_by
+      removed_reason
     `),
     price: fields("amount"),
   },
@@ -338,7 +340,8 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     open: fields(`
       po_no type category supplier_code supplier_address_id deliver_to
       customer_delivery_address_id sales_order_no order_date currency_code notes status
-      created_by exchange_rate printed_at printed_by unlocked_at unlocked_by
+      created_by exchange_rate printed_at printed_by unlocked_at unlocked_by supplier_order_no
+      supplier_request_no
     `),
   },
   purchase_order_lines: {
@@ -418,8 +421,8 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   },
   purchase_invoices: {
     open: fields(`
-      id type supplier_code invoice_no internal_ref invoice_date due_date currency_code notes
-      status posted_at posted_by posting_ref created_by credited_invoice_id unposted_at
+      id type supplier_code invoice_no internal_ref invoice_date accounting_date due_date
+      currency_code notes status posted_at posted_by posting_ref created_by credited_invoice_id unposted_at
       unposted_by unposted_reason exported_at
     `),
     never: fields("exported_fingerprint"),
@@ -427,7 +430,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   purchase_invoice_lines: {
     open: fields(`
       id invoice_id grn_line_id quantity description nominal po_charge_id charge_po_no
-      charge_wo_no follow_up_id
+      charge_wo_no follow_up_id po_line_id
     `),
     cost: fields("value receipt_value"),
   },
@@ -451,7 +454,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   supplier_returns: {
     open: fields(`
       id grn_line_id quantity retain_stock expect_replacement reason returned_on created_by
-      cancelled_at cancelled_by cancel_reason billed_quantity
+      cancelled_at cancelled_by cancel_reason billed_quantity credited_quantity
     `),
   },
   pallet_credits: {
@@ -523,13 +526,15 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   supplier_requests: {
     open: fields(`
       supplier_code spec_id description notes reply_by sent_at sent_method replied_on reply_note
-      cancelled_at quote_id reminded_reply_by
+      cancelled_at quote_id reminded_reply_by group_no
     `),
     contact: fields("sent_to"),
   },
-  supplier_request_items: { open: fields("spec_id description") },
+  supplier_request_items: {
+    open: fields("spec_id description material_id width_16ths length_16ths"),
+  },
   supplier_request_breaks: {
-    open: fields("quantity unit_code item_seq"),
+    open: fields("quantity unit_code item_seq price_unit_code"),
     cost: fields("price"),
   },
   delivery_board_places: { open: fields("call_off_seq lane plan_date courier_trip_id") },

@@ -1,5 +1,12 @@
 import { boardGradeName } from "../BoardGrades.ts";
-import type { AddBoardInput, BoardSpec, PriceBook, PriceBookBody, PriceGrade } from "../Quote.ts";
+import type {
+  AddBoardInput,
+  BoardSpec,
+  PriceBook,
+  PriceBookBody,
+  PriceGrade,
+  PriceTier,
+} from "../Quote.ts";
 import { makeBoardPricer } from "./board.ts";
 import { DEFAULT_SETTINGS } from "./common.ts";
 import { parseStockGrade } from "./stock-grades.ts";
@@ -84,6 +91,66 @@ export const withQuotedBoard = (body: PriceBookBody, input: AddBoardInput): Pric
   ...body,
   grades: [...body.grades, quotedGrade(body, input)],
 });
+
+/**
+ * The book with a price the supplier gave for orders of `msf` of this board, and what the book
+ * then charges for one. It goes on the board's own quoted row, never over the supplier's printed
+ * list, and only for orders of that size: other tiers keep the price they had. A cheaper price on
+ * the printed list still wins, as it does on a quote.
+ */
+export const withAnsweredPrice = (
+  book: PriceBook,
+  input: AddBoardInput,
+  msf: number,
+): { readonly body: PriceBookBody; readonly tier: PriceTier } => {
+  const tiers = book.body.tiers;
+  const at = Math.max(
+    tiers.findLastIndex((t) => t.minMsf <= msf),
+    0,
+  );
+  const flute = input.flute.trim().toUpperCase();
+  const row = book.body.grades.find(
+    (g) =>
+      g.quoted &&
+      g.key === `ECT${input.ect}` &&
+      g.wall === input.wall &&
+      g.liner === input.liner &&
+      (g.flutes ?? []).includes(flute),
+  );
+  const tier = tiers[at]!;
+  if (row) {
+    const prices = row.prices.map((price, i) => (i === at ? input.perMSF : price));
+    return {
+      tier,
+      body: {
+        ...book.body,
+        // A new answer starts afresh: the day the old one ran out says nothing about it.
+        grades: book.body.grades.map((g) => {
+          if (g !== row) return g;
+          const { goodUntil: _, ...kept } = g;
+          return { ...kept, prices };
+        }),
+      },
+    };
+  }
+  const pricer = makeBoardPricer([book], DEFAULT_SETTINGS);
+  const listed = tiers.map((t) => {
+    const now = pricer.resolve(boardSpecOf(input, book.code), t.minMsf);
+    return now.ok ? now.perMSF : null;
+  });
+  const quoted = quotedGrade(book.body, input);
+  return {
+    tier,
+    body: {
+      ...book.body,
+      grades: [
+        ...book.body.grades,
+        // Smaller orders stay at the list's price: this one was given for a bigger order.
+        { ...quoted, prices: listed.map((p, i) => (i < at ? (p ?? input.perMSF) : input.perMSF)) },
+      ],
+    },
+  };
+};
 
 /** A new book for a supplier that had none: one price, whatever the order size. */
 export const emptyPriceBookBody = (): PriceBookBody => ({

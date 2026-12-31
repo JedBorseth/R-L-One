@@ -1,7 +1,10 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   IsoDate,
+  isShortBeyondTolerance,
   isSizeSearched,
+  LB_PER_TON,
+  type MaterialStockLine,
   type PurchasablePart,
   type PurchaseOrder,
   type PurchaseOrderLine,
@@ -35,6 +38,7 @@ import { useDirtyDialog } from "@/components/confirm";
 import { PriceInput } from "@/components/price-input";
 import { useSharedEdit } from "@/components/shared-edit";
 import { PartNo } from "@/components/stock/part-no";
+import { formatTons, isRoll } from "@/components/stock/roll-figures";
 import { MsfInput, StockSheetLineReview } from "@/components/stock/stock-board-review";
 import { useDieTypeOptions } from "@/components/tooling/die-types";
 import { Button } from "@/components/ui/button";
@@ -55,6 +59,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -65,12 +70,13 @@ import {
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
 import { noteLiveChange } from "@/lib/live-queries";
 import { cadTwin } from "@/lib/price-twin";
 import { openedWith, sameValue } from "@/lib/shared-edit";
-import { boardSheetOf, describePart } from "@/lib/units";
+import { boardSheetOf, describePart, purchaseUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
 import { productionKey } from "@/rpc/production";
 import {
   addPurchaseOrderLineAtom,
@@ -80,8 +86,9 @@ import {
   purchasingKey,
   updatePurchaseOrderLineAtom,
 } from "@/rpc/purchasing";
-import { partsOfKindAtom, unitCodesAtom } from "@/rpc/stock";
+import { partsOfKindAtom, stockKey, unitCodesAtom } from "@/rpc/stock";
 import { toolingListAtom } from "@/rpc/tooling";
+import { RlOneClient } from "@/rpc-client";
 import { withMillScoresLabel } from "./mill-scores";
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
@@ -517,10 +524,21 @@ function CloseLine({
   const cancel = useAtomSet(cancelPurchaseOrderLineAtom, { mode: "promiseExit" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // More than the usual tolerance short: the supplier may still owe the rest, or not.
+  const missing = Math.max(line.quantity - line.receivedQty, 0);
+  const isShort =
+    action === "complete" &&
+    line.receivedQty > 0 &&
+    isShortBeyondTolerance(line.quantity, line.receivedQty);
+  const [askForRest, setAskForRest] = useState(false);
+  const askId = useId();
   const run = async () => {
     setBusy(true);
-    const args = { payload: { id: line.id }, reactivityKeys: [purchasingKey] };
-    const exit = action === "complete" ? await complete(args) : await cancel(args);
+    const reactivityKeys = [purchasingKey];
+    const exit =
+      action === "complete"
+        ? await complete({ payload: { id: line.id, askForRest }, reactivityKeys })
+        : await cancel({ payload: { id: line.id }, reactivityKeys });
     setBusy(false);
     const message = describeExit(exit);
     if (message) return setError(message);
@@ -543,6 +561,28 @@ function CloseLine({
             : "The line is struck off the order. Nothing has been received on it."}
         </DialogDescription>
       </DialogHeader>
+      {isShort && (
+        <div className="flex items-start gap-3">
+          <Checkbox
+            id={askId}
+            className="mt-0.5"
+            checked={askForRest}
+            onCheckedChange={(checked) => setAskForRest(checked === true)}
+          />
+          <div className="grid gap-0.5">
+            <Label htmlFor={askId}>
+              Ask the supplier for the{" "}
+              {isRoll(line)
+                ? formatTons(missing / LB_PER_TON)
+                : `${formatNumber(missing)} ${purchaseUnit(line)}`}{" "}
+              that didn't come
+            </Label>
+            <p className="text-muted-foreground text-sm">
+              Puts it on the supplier follow-ups. Leave it off when you no longer want the rest.
+            </p>
+          </div>
+        </div>
+      )}
       {error && (
         <p role="alert" className="text-destructive text-sm">
           {error}
@@ -1356,6 +1396,12 @@ function BoardPicker({
   const id = useId();
   const [search, setSearch] = useState("");
   const result = useAtomValue(partsOfKindAtom("board"));
+  // What open jobs need of each sheet, so the buyer orders for them and not only for the shelf.
+  const figures = AsyncResult.getOrElse(
+    useAtomValue(queryIf(useAccess().canCall("materialStockList"), () => boardFiguresAtom)),
+    () => null,
+  );
+  const figuresOf = new Map(figures?.map((f) => [f.partId, f]) ?? []);
   // A size typed as a fraction, or with any x, finds the size shown.
   const found = sizedFinder(search);
   const size = sizeSearch(search);
@@ -1423,6 +1469,7 @@ function BoardPicker({
                       <span className="min-w-0 flex-1 truncate font-medium tabular">
                         {describePart(p)}
                       </span>
+                      <BoardFigures figures={figuresOf.get(p.id)} />
                       {p.isStockBoard && (
                         <span className="text-muted-foreground text-xs">stock sheet</span>
                       )}
@@ -1435,6 +1482,30 @@ function BoardPicker({
           .render()}
       </div>
     </Field>
+  );
+}
+
+const boardFiguresAtom = RlOneClient.query(
+  "materialStockList",
+  { kind: "board" },
+  { reactivityKeys: [purchasingKey, stockKey] },
+);
+
+/** "72 in stock · 2,151 needed · 2,079 short" for a sheet, beside it in the picker. */
+function BoardFigures({ figures }: { readonly figures: MaterialStockLine | undefined }) {
+  if (!figures) return null;
+  const short = Math.ceil(-figures.available);
+  return (
+    <span className="text-muted-foreground shrink-0 text-xs tabular">
+      {[
+        `${formatNumber(figures.physical - figures.setAside)} in stock`,
+        ...(figures.onOrder > 0 ? [`${formatNumber(figures.onOrder)} on order`] : []),
+        ...(figures.required > 0 ? [`${formatNumber(figures.required)} needed`] : []),
+      ].join(" · ")}
+      {short > 0 && (
+        <span className="text-critical-ink font-medium"> · {formatNumber(short)} short</span>
+      )}
+    </span>
   );
 }
 

@@ -28,6 +28,7 @@ import { SpecCostingRepo } from "../specs/SpecCostingRepo.ts";
 import { SpecRepo, type SpecWithoutHistory } from "../specs/SpecRepo.ts";
 import { ConvertQuote } from "./ConvertQuote.ts";
 import { QuoteRepo, type QuoteRow, rebuildOf } from "./QuoteRepo.ts";
+import { replacedSql } from "./replaced.ts";
 
 const decodeOpen = decodeRows(Schema.Struct({ quoteNo: Schema.Int, reference: Schema.String }));
 const decodeNames = decodeRows(
@@ -99,7 +100,7 @@ export class ItemRebuilds extends Context.Service<
           JOIN spec_versions v ON v.id = q.rebuild_spec_version_id
           JOIN specs s ON s.id = v.spec_id
           WHERE s.item_no = ${specNo} AND q.spec_id IS NULL AND q.status <> 'lost'
-            AND NOT EXISTS (SELECT 1 FROM quotes n WHERE n.requote_of_id = q.id)
+            AND NOT ${sql.literal(replacedSql("q"))}
           ORDER BY q.quote_no DESC LIMIT 1
         `).pipe(Effect.map((rows) => rows[0] ?? null));
 
@@ -171,8 +172,8 @@ export class ItemRebuilds extends Context.Service<
       }) {
         return yield* Effect.gen(function* () {
           const spec = yield* specs.getWithoutHistory(input);
-          const [version] = yield* sql<{ id: number }>`
-            SELECT v.id FROM specs s JOIN spec_versions v ON v.spec_id = s.id
+          const [version] = yield* sql<{ id: number; specId: number }>`
+            SELECT v.id, s.id AS "specId" FROM specs s JOIN spec_versions v ON v.spec_id = s.id
             WHERE s.item_no = ${spec.specNo} AND v.version_no = ${spec.versionNo}
             FOR UPDATE OF s
           `.pipe(Effect.orDie);
@@ -196,6 +197,7 @@ export class ItemRebuilds extends Context.Service<
           const seed = yield* (yield* costing.rebuild(spec)).seed(input.quoteType);
           return yield* quotes.createRebuild({
             itemNo: spec.specNo,
+            specId: version!.specId,
             versionId: version!.id,
             item,
             customerCode: spec.customerCode,

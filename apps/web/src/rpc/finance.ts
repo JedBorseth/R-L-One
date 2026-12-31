@@ -22,6 +22,7 @@ export const createAccountingYearMutation = RlOneClient.mutation("createAccounti
 export const updateAccountingYearMutation = RlOneClient.mutation("updateAccountingYear");
 export const createNextAccountingYearMutation = RlOneClient.mutation("createNextAccountingYear");
 export const closeAccountingPeriodMutation = RlOneClient.mutation("closeAccountingPeriod");
+export const reopenAccountingPeriodMutation = RlOneClient.mutation("reopenAccountingPeriod");
 
 /** Read on demand (a download), so it leaves the cached screens fresh. */
 export const exportInvoiceLinesLookup = RlOneClient.lookup("exportInvoiceLines");

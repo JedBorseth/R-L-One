@@ -82,7 +82,7 @@ test("repeats two of an order's lines, one to a ship-to of its own", async ({ pa
   await expect(line(page, 1).getByLabel("Quantity", { exact: true })).toHaveValue("500");
   await expect(line(page, 1).getByLabel("Price each")).toHaveValue("2.2");
   await line(page, 2).getByLabel("Quantity", { exact: true }).fill("750");
-  await line(page, 2).getByLabel("Price each").fill("1.9");
+  await line(page, 2).getByLabel("Price each").fill("2.1");
   await line(page, 2)
     .getByRole("button", { name: /ship-to/ })
     .click();
@@ -99,7 +99,7 @@ test("repeats two of an order's lines, one to a ship-to of its own", async ({ pa
     order.lines.map((l) => [l.quantity, l.price, l.shipTo?.deliveryAddressId ?? null]),
   ).toEqual([
     [500, 2.2, null],
-    [750, 1.9, depot.id],
+    [750, 2.1, depot.id],
   ]);
 
   await page.getByRole("link", { name: "Open order" }).click();

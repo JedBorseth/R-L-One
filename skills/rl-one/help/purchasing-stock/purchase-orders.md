@@ -34,7 +34,8 @@ Purchasing → **Purchase orders** (type `po` in the command menu). Needs `purch
 - It opens on **Open** and **Part received** orders. Use the Status filter for **Complete** or
   **Cancelled**, the Type filter for Board, Sundry, Stocked product, Back-to-back or Tooling,
   and the Sent filter for **Not sent**, **Changed since sent**, **Printed** or **Sent**.
-- Search by PO number or supplier. Click a row to open the [PO's page](purchase-order-page.md).
+- Search by PO number, supplier, the supplier's own order number, job, item, board grade, size (48 x 96),
+  description or delivery note number. Click a row to open the [PO's page](purchase-order-page.md).
 
 ## Buttons
 

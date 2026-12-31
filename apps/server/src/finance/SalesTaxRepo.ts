@@ -56,8 +56,8 @@ interface Sums {
  * What the GST and PST returns need: the tax charged on issued and posted invoices by invoice
  * date, less credit notes, in C$. The invoice export repeats an invoice's tax on each of its
  * lines, so adding its tax columns up counts one with three lines three times; this counts each
- * document once. Beside it, the tax on the suppliers' invoices of the same dates, split the same
- * way.
+ * document once. Beside it, the tax on the suppliers' invoices counted in the same dates
+ * (`accounting_date`), split the same way.
  */
 export class SalesTaxRepo extends Context.Service<
   SalesTaxRepo,
@@ -104,7 +104,7 @@ export class SalesTaxRepo extends Context.Service<
           SELECT pi.id, supplier_invoice_rate(pi.id)::float8 AS rate, tx.tax_code AS "taxCode",
                  coalesce(tx.tax_value, 0)::float8 AS "taxValue"
           FROM purchase_invoices pi LEFT JOIN purchase_invoice_taxes tx ON tx.invoice_id = pi.id
-          WHERE pi.invoice_date BETWEEN ${input.from}::date AND ${input.to}::date
+          WHERE pi.accounting_date BETWEEN ${input.from}::date AND ${input.to}::date
           ORDER BY pi.id, tx.tax_code
         `.pipe(Effect.flatMap(decodePaid), Effect.orDie);
         const paidTaxes = new Map<string, number>();

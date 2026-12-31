@@ -133,20 +133,21 @@ export const resetSeeded = Effect.gen(function* () {
     yield* sql`DELETE FROM job_receipts WHERE wo_no IN (SELECT wo_no FROM seed_jobs)`;
 
     // Purchasing.
-    yield* sql`
-      DELETE FROM purchase_follow_ups WHERE po_line_id IN (
-        SELECT id FROM purchase_order_lines WHERE po_no IN (SELECT po_no FROM seed_pos))
-    `;
     // Supplier returns and invoices made on the seeded receipts by hand since.
     const seedGrnLines = sql`
       SELECT gl.id FROM goods_receipt_lines gl JOIN goods_receipts g ON g.grn_no = gl.grn_no
       WHERE g.po_no IN (SELECT po_no FROM seed_pos)`;
-    yield* sql`DELETE FROM supplier_returns WHERE grn_line_id IN (${seedGrnLines})`;
+    const seedPoLines = sql`
+      SELECT id FROM purchase_order_lines WHERE po_no IN (SELECT po_no FROM seed_pos)`;
     yield* sql`
       DELETE FROM purchase_invoice_lines
       WHERE grn_line_id IN (${seedGrnLines}) OR charge_po_no IN (SELECT po_no FROM seed_pos)
          OR charge_wo_no IN (SELECT wo_no FROM seed_jobs)
+         OR po_line_id IN (${seedPoLines})
+         OR follow_up_id IN (SELECT id FROM purchase_follow_ups WHERE po_line_id IN (${seedPoLines}))
     `;
+    yield* sql`DELETE FROM purchase_follow_ups WHERE po_line_id IN (${seedPoLines})`;
+    yield* sql`DELETE FROM supplier_returns WHERE grn_line_id IN (${seedGrnLines})`;
     yield* sql`
       DELETE FROM purchase_invoices pi WHERE supplier_code IN ${s}
         AND NOT EXISTS (SELECT 1 FROM purchase_invoice_lines il WHERE il.invoice_id = pi.id

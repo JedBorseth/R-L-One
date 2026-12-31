@@ -20,6 +20,7 @@ import { Code, EmptyMessage, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
+import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import {
   formatLinFt,
   formatMsf,
@@ -268,18 +269,12 @@ function RaiseRollPo({
     <div className="bg-muted/40 grid gap-4 rounded-lg p-4 sm:grid-cols-[minmax(0,1fr)_9rem_10rem_auto] sm:items-end">
       <Field>
         <FieldLabel htmlFor={ids.supplier}>Roll supplier</FieldLabel>
-        <Select value={supplierCode} onValueChange={setSupplierCode}>
-          <SelectTrigger id={ids.supplier} className="w-full bg-background">
-            <SelectValue placeholder="Choose a supplier" />
-          </SelectTrigger>
-          <SelectContent>
-            {suppliers.map((s) => (
-              <SelectItem key={s.code} value={s.code}>
-                {s.name} ({s.code})
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <SupplierSelect
+          id={ids.supplier}
+          value={supplierCode}
+          onChange={setSupplierCode}
+          className="bg-background"
+        />
       </Field>
       <Field>
         <FieldLabel htmlFor={ids.price}>

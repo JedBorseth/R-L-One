@@ -1032,7 +1032,7 @@ export class InvoiceRpcs extends RpcGroup.make(
   Rpc.make("createCreditOnAccount", {
     payload: CreateCreditOnAccountPayload,
     success: InvoiceDetail,
-    error: Schema.Union([NotFound, ValidationFailed, UnknownReference]),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
   }),
   /** A deposit on an open order, which its invoices then take off (docs/finance.md). */
   Rpc.make("createDeposit", {

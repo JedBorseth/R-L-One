@@ -23,6 +23,7 @@ import { ItemOrderingNote } from "@/components/orders/item-ordering-note";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
 import { orderTypeLabel } from "@/components/orders/order-status";
 import { PastDueWarning } from "@/components/orders/po-warnings";
+import { PriceCutReason } from "@/components/orders/price-cut-reason";
 import { PriceInput } from "@/components/price-input";
 import { increasePctText } from "@/components/quotes/requote-dialog";
 import { ItemGapsNote } from "@/components/specs/item-gaps-note";
@@ -540,6 +541,14 @@ export function LineCard({
           </div>
         )}
 
+        {shown?.priceCut && !rolledBack && (
+          <PriceCutReason
+            from={unitPrice(shown.priceCut.from, item.priceUnitCode, shown)}
+            needsApproval={shown.priceCut.needsApproval}
+            value={line.priceReason}
+            onChange={(priceReason) => change({ priceReason })}
+          />
+        )}
         {shown?.belowCost && (
           <p role="note" aria-label="Below cost" className="text-warning-ink text-xs font-medium">
             Below what it costs to make this many: check the price.

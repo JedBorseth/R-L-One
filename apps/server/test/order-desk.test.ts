@@ -47,7 +47,7 @@ const buyer = (poRequired = false) =>
 /** An order for 1000 of a new item of the customer's, at its quoted 1.50 unless `price`. */
 const order = (
   customerCode: string,
-  options: { price?: number; customerPo?: string; orderNo?: number } = {},
+  options: { price?: number; priceReason?: string; customerPo?: string; orderNo?: number } = {},
 ) =>
   Effect.gen(function* () {
     const { orders } = yield* clients;
@@ -275,7 +275,7 @@ layer(
       const { orders } = yield* clients;
       const customer = yield* buyer();
       const onFile = yield* order(customer, { price: 1.5 });
-      const typed = yield* order(customer, { price: 1.45 });
+      const typed = yield* order(customer, { price: 1.45, priceReason: "ZZ agreed" });
       expect([onFile.line.priceSource, typed.line.priceSource]).toEqual(["break", "manual"]);
 
       const flagged = (priceFlags: ReadonlyArray<"typed" | "held">) =>
@@ -313,7 +313,7 @@ layer(
           to_part_id, old_price, new_price, price_source)
         VALUES (${line.id}, ${line.lineNo}, ${line.partNo}, ${line.partId}, 2, 2.5, 'break')
       `.pipe(Effect.orDie);
-      const change = { lineId: line.id, priceOption: "set", price: 1.9 } as const;
+      const change = { lineId: line.id, priceOption: "set", price: 1.9, note: "ZZ" } as const;
       const refused = yield* orders.amendOrderLine(change).pipe(sales, Effect.flip);
       expect(refused).toMatchObject({ _tag: "Forbidden", permission: "prices.edit" });
       const approver = yield* orders.amendOrderLine(change).pipe(asRoles(["sales", "estimating"]));
@@ -368,7 +368,12 @@ layer(
         const stockLine = { specNo, customerCode: wrong, quantity: 1000, dueOn: DUE };
         const { order: made, line } = yield* orders.createOrderFromSpec(stockLine);
         const { orderNo } = made;
-        yield* orders.createOrderFromSpec({ ...stockLine, orderNo, price: 1.33 });
+        yield* orders.createOrderFromSpec({
+          ...stockLine,
+          orderNo,
+          price: 1.33,
+          priceReason: "ZZ agreed",
+        });
         const [price] = yield* sql<{ id: number }>`
           INSERT INTO customer_prices (customer_code, part_id) VALUES (${right}, ${line.partId})
           RETURNING id

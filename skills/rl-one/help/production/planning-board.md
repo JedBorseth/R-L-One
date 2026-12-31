@@ -10,13 +10,16 @@ roles: [production, manager, admin, readonly]
 Planning shows each machine's work, the steps that have no date yet, and each machine's crew.
 New jobs arrive already planned; planners move steps between machines and days here.
 
-It has two layouts, switched with **Lanes** and **Calendar** on the toolbar:
+It has three layouts, switched with **Lanes**, **Calendar** and **Hours** on the toolbar:
 
 - **Lanes** (the default): a column per machine, like a Trello board, with every job planned on
   it in day order, earliest first (from 4 weeks back to about 2 months ahead). A heading
   starts each day, with hours planned against the machine's hours that day. When you drop a card
   in a lane, RL One asks **which day** it goes on.
-- **Calendar**: a row per machine and a column per day, one week (or ten days) at a time.
+- **Calendar**: a row per machine and a column per day, one week (or ten days) at a time. The
+  board scrolls in its own box, so the day headings and the machines stay in view while you drag.
+- **Hours**: the same week in figures, the hours planned on each machine and day beside the hours
+  booked ([below](#planned-against-booked-hours)).
 
 ## Where
 
@@ -30,12 +33,12 @@ Production / Planning, Manager, Admin) to move anything. Old links to the machin
 - One line of figures: **Unscheduled**, **Planned this week**, **Utilisation**, **Crew**.
 - **Lanes**: each lane shows the machine (and the sizes it carries, e.g. **JSP + JLP JMP**), how
   many jobs and hours are planned, how many are **behind** (planned before today) and waiting in
-  the drawer, and the week's crew. A card shows the customer, **PO**, job number, part, the day
-  planned to the due date (red when it's behind or after due), quantity, hours, board grade and
+  the drawer, and the week's crew. A card shows the customer, **PO**, job number, part, the day it
+  **runs** and the day it is **due** (red when it's behind or after due), quantity, hours, board grade and
   **Sheet** size, with a red **Rush** on a [rush job](job-page.md#rush-jobs) and **Redo** on one
-  that makes goods again for a return or a complaint. **Shipped** marks a job whose order has
-  already shipped in full: open it to cancel or complete it. Board cut from stock with too few sheets
-  left says how many: "Short 716 sheets of stock board". A job waiting on a new die or plates shows it on the card ("Die on order",
+  that makes goods again for a return or a complaint. Board cut from stock with too few sheets
+  left says how many: "Short 716 sheets of stock board"; board on order says the day it is due, in
+  red when that is after the card runs. A job waiting on a new die or plates shows it on the card ("Die on order",
   "Plates to order"; see [Tooling to order](../purchasing-stock/tooling-to-order.md)), or on a
   repair ("Die ZZ-101 needs repair"; see
   [Flag a die or plate for repair](die-or-plate-repairs.md)), and one
@@ -44,6 +47,8 @@ Production / Planning, Manager, Admin) to move anything. Old links to the machin
 - **Calendar**: a row per machine (**Machine and crew**), a column per day. **Behind** on the left
   holds steps from earlier weeks still not done. Days show **Today**, **Catch-up** (Mondays) or
   **Closed**, and a bar of hours planned against hours available. Hours are crew-hours.
+- Steps **finished** stay where they were planned, marked **Done**, after the ones still to do: the
+  whole week on the calendar, today's on the lanes. They no longer count in the hours to do.
 - The **Drawer** at the side: **Unscheduled** steps and the week's **Crew**. It starts closed when
   nothing is unscheduled, to leave the room to the board: press **Drawer** for the crew.
 - Under the board: **Running now**, the timers going on the tablets, when there are any.
@@ -53,6 +58,8 @@ Production / Planning, Manager, Admin) to move anything. Old links to the machin
   Click a job's **due date** to give its order line a new one, with why. **Later than promised** lists order
   lines already given a later date, bought-in and stock lines too: which customers still have to be
   told, the next step and whose job it is.
+  **Runs before its goods are in** lists jobs planned before their board is due, or before their
+  outside work is back, with the PO, the day it is due and the day the job runs.
   It is the same list Claude gives when asked what needs attention, and is on the dashboard too.
 - Then **Machine to choose** (a quoted step was left with no machine when the quote was converted,
   so it is missing from the board: click the job and add the step, or press **Set steps** when it
@@ -104,9 +111,12 @@ current step by itself. Jobs with one step show none of this.
 
 Flags on a card: **Behind** (planned before today), **Overdue** (job past due), **After due**
 (planned after the due date), **Before previous op** (planned before the job's step before it),
-**Sheet doesn't fit** (the machine can't take the sheet). Hover a card for its details, including
-whether its board is in stock. Its menu opens the job, **Change day…** (asks for the day, as a
-drop in a lane does), **Lock date** / **Unlock date**, **Put job on hold…** / **Release job**, or
+**Board due after it runs** and **Outside work back after it runs** (the PO is expected after the
+day the step is planned: chase the supplier or move the step; Production is also told when a PO's
+new date causes it), **Sheet doesn't fit** (the machine can't take the sheet). Hover a card for its details, including
+whether its board is in stock. Its menu opens the job, **Run first** (puts it at the
+top of its machine's day; on a step that is behind, **Run first today**), **Change day…** (asks for
+the day, as a drop in a lane does), **Lock date** / **Unlock date**, **Put job on hold…** / **Release job**, or
 **Unschedule**. A held job says **On hold** and why, in red, and keeps its place in the plan
 ([Put a job on hold](hold-a-job.md)).
 
@@ -117,7 +127,7 @@ moment, then move it.
 
 | Control | What it does |
 | --- | --- |
-| Lanes / Calendar | A lane per machine, or the week as a calendar |
+| Lanes / Calendar / Hours | A lane per machine, the week as a calendar, or planned against booked hours |
 | All machines | Show every machine, not just planning machines and those with work |
 | Ten days | Show two weeks (Calendar) |
 | Hide jobs waiting for stock | Leave jobs still waiting for stock on order off the board; their hours still count ([Stock on order](stock-on-order.md)) |
@@ -130,8 +140,23 @@ moment, then move it.
 | CSV | Download the board |
 | ‹ This week › | Move between weeks (Calendar) |
 
+## Planned against booked hours
+
+Press **Hours**. Each machine has a row and each day a column, with the hours booked against the
+hours planned and how many steps are done, then the week. Planned is the plan as it stands now: a
+step moved to Thursday counts on Thursday. Booked is setup and running, on the day it was booked.
+
+## Jobs already shipped
+
+A job whose order has shipped in full, from stock for example, has nothing left to make. It leaves
+the plan by itself, and the tablets list it last. If the goods are still wanted for stock, raise a
+[stock job](raise-a-stock-job.md) for them. A note on Planning and Production counts these
+jobs: press it to [complete several at once](complete-a-job.md#complete-the-jobs-already-shipped).
+
 ## Good to know
 
+- **Customer on stop** (red) on a card means nothing ships to them until accounts lift the
+  [stop](../sales/put-an-account-on-stop.md): ask before making it.
 - The coloured dots before a card's part number are the item's [item flags](../estimating/item-flags.md) (Box, Pad, Die Cut…).
 - **CAD ready** on a card means somebody marked the job's CAD as done; the card's menu has **Mark CAD
   ready** and **CAD not ready any more**. It stops nothing ([CAD ready](job-page.md#cad-ready)).
@@ -142,7 +167,8 @@ moment, then move it.
   line, on AOL: they share one run order, one day's hours and one crew. Change it in Setup →
   Machines ([Machines](machines.md)).
 - In a shared lane or row, each card shows the machine it runs on (e.g. **JMP**).
-- The board updates by itself when someone else plans or books.
+- The board updates by itself when someone else plans or books. If somebody moves a step while you
+  have its day open, RL One says where it is now: **Keep what I picked** or **Leave it there**.
 - **Open in Planning** on a job's page opens the board with that job **picked out**: a note at
   the top says so, its cards are ringed, and the step's machine and day are shaded and scrolled
   into view. **Back to job 123** returns to the job; **Clear** stops picking it out. See

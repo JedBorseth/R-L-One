@@ -61,6 +61,10 @@ export class UnallocatedReceipt extends Schema.Class<UnallocatedReceipt>("Unallo
   partId: Schema.NullOr(RowId),
   partNo: Schema.NullOr(Schema.String),
   description: Schema.String,
+  /** One sheet's area, ft², on a line priced per MSF; null on every other. */
+  sheetFt2: Schema.NullOr(Schema.Number),
+  /** What the receiver wrote of sheets that are not what was ordered; null when they are. */
+  notAsOrdered: Schema.NullOr(Schema.String),
   /** Received on the receipt line, less what was returned out of stock. */
   receivedQty: Schema.Number,
   /** Already on supplier invoices. */
@@ -101,14 +105,63 @@ export class ReceivedNotInvoiced extends Schema.Class<ReceivedNotInvoiced>("Rece
   homeTotal: Schema.Number,
   /** Lines on a PO in another currency with no exchange rate: `homeTotal` leaves them out. */
   noRateLines: Schema.Int,
+  /** Lines whose PO line has no price: they count as nothing in `homeTotal`. */
+  noPriceLines: Schema.Int,
 }) {}
 
 export const RECEIVED_NOT_INVOICED_LIMIT = 5000;
 
-/** One line of a supplier invoice: part or all of a receipt line, or a charge. */
+/**
+ * Goods of one PO line on supplier invoices and not here: `not_come` yet, or `returned` to the
+ * supplier, who has not credited them yet.
+ */
+export const BilledNotReceivedLine = Schema.Struct({
+  kind: Schema.Literals(["not_come", "returned"]),
+  poNo: PositiveInt,
+  poLineId: RowId,
+  lineNo: PositiveInt,
+  supplierCode: Schema.String,
+  supplierName: Schema.String,
+  partNo: Schema.NullOr(Schema.String),
+  description: Schema.String,
+  unitCode: Schema.String,
+  priceBasis: Schema.String,
+  quantity: Schema.Number,
+  /** As the supplier billed it, in the PO's currency. */
+  value: Schema.Number,
+  /** In home currency, at the PO's exchange rate; null when it is in another and has none. */
+  homeValue: Schema.NullOr(Schema.Number),
+  currencyCode: Schema.String,
+  exchangeRate: Schema.NullOr(Schema.Number),
+  /** The invoices that billed it, oldest first. */
+  invoices: Schema.Array(
+    Schema.Struct({ id: RowId, invoiceNo: Schema.String, invoiceDate: IsoDate }),
+  ),
+  /** The return the goods went back on. */
+  returnId: Schema.NullOr(RowId),
+  /** The follow-up asking for credit; null once settled (as at an earlier day). */
+  followUpId: Schema.NullOr(RowId),
+});
+export type BilledNotReceivedLine = typeof BilledNotReceivedLine.Type;
+
+/** Goods invoiced and not received as at a day: the other half of `ReceivedNotInvoiced`. */
+export class BilledNotReceived extends Schema.Class<BilledNotReceived>("BilledNotReceived")({
+  asOf: IsoDate,
+  /** By PO, at most `RECEIVED_NOT_INVOICED_LIMIT` of them; the totals count every line. */
+  lines: Schema.Array(BilledNotReceivedLine),
+  lineCount: Schema.Int,
+  homeTotal: Schema.Number,
+  /** Lines on a PO in another currency with no exchange rate: `homeTotal` leaves them out. */
+  noRateLines: Schema.Int,
+}) {}
+
+/**
+ * One line of a supplier invoice: part or all of a receipt line, goods of a PO line billed before
+ * they came, or a charge.
+ */
 export class PurchaseInvoiceLine extends Schema.Class<PurchaseInvoiceLine>("PurchaseInvoiceLine")({
   id: RowId,
-  /** `null` for a charge with no receipt (a delivery charge), and on a credit note. */
+  /** `null` for goods billed before they came, a charge (delivery), and on a credit note. */
   grnLineId: Schema.NullOr(RowId),
   grnNo: Schema.NullOr(PositiveInt),
   receivedOn: Schema.NullOr(IsoDate),
@@ -130,8 +183,13 @@ export class PurchaseInvoiceLine extends Schema.Class<PurchaseInvoiceLine>("Purc
   value: Schema.Number,
   /** The quantity at the PO price; 0 for a charge. */
   receiptValue: Schema.Number,
-  /** `value - receiptValue` on receipt lines; 0 for a charge. */
+  /** `value - receiptValue` on goods; 0 for a charge. */
   variance: Schema.Number,
+  /**
+   * On goods billed before they came, how many of them are still to come or be credited; `null`
+   * on every other line.
+   */
+  notReceivedQty: Schema.NullOr(Schema.Number),
   nominal: Schema.String,
 }) {}
 
@@ -154,7 +212,13 @@ const invoiceFields = {
   /** The supplier's invoice number. */
   invoiceNo: Schema.String,
   internalRef: Schema.String,
+  /** The supplier's own date: the due date and the invoice's name in reports go by it. */
   invoiceDate: IsoDate,
+  /**
+   * The day the reports count it on: `invoiceDate`, or the first day of the open accounting period
+   * when it came in after its own month was closed.
+   */
+  accountingDate: IsoDate,
   dueDate: Schema.NullOr(IsoDate),
   currencyCode: Schema.String,
   /** Canadian dollars per one unit of `currencyCode`; null in Canadian dollars or with no rate. */
@@ -210,7 +274,8 @@ export class PurchaseInvoice extends Schema.Class<PurchaseInvoice>("PurchaseInvo
 
 /**
  * What a supplier billed off the PO price: a receipt line invoiced at another value, a charge
- * with no receipt behind it (delivery), or a credit. None changes what stock cost
+ * with no receipt behind it (delivery), or a credit. `goods_credit` gives back goods sent back,
+ * damaged or never received (it settles a follow-up): no change of price. None changes what stock cost
  * (docs/departures.md, "Supplier price differences are a report"); a charge that names a PO or a
  * job counts on the job (`LandedCost`).
  */
@@ -222,7 +287,7 @@ export class PurchaseVariance extends Schema.Class<PurchaseVariance>("PurchaseVa
   invoiceDate: IsoDate,
   supplierCode: Schema.String,
   supplierName: Schema.String,
-  kind: Schema.Literals(["price", "charge", "credit"]),
+  kind: Schema.Literals(["price", "charge", "credit", "goods_credit"]),
   /** Null for a charge that names no PO: a supplier can bill one for several. */
   poNo: Schema.NullOr(PositiveInt),
   lineNo: Schema.NullOr(PositiveInt),
@@ -257,6 +322,8 @@ export const PurchaseInvoiceExportRow = Schema.Struct({
   supplierCode: Schema.String,
   supplierName: Schema.String,
   invoiceDate: IsoDate,
+  /** The day it counts on: later than `invoiceDate` when that is in a closed accounting period. */
+  accountingDate: IsoDate,
   dueDate: Schema.NullOr(IsoDate),
   postedOn: Schema.NullOr(IsoDate),
   postingRef: Schema.String,
@@ -307,6 +374,15 @@ export const PurchaseInvoiceReceiptInput = Schema.Struct({
   /** What the supplier invoiced for it. Default: the quantity at the PO price. */
   value: Schema.optionalKey(NonNegative),
   /** The expense account. Default: the PO line's, else the supplier's default nominal. */
+  nominal: Schema.optionalKey(Nominal),
+});
+
+/** Goods of a PO line the supplier billed before any came: kept as billed and not received. */
+export const PurchaseInvoiceOrderLineInput = Schema.Struct({
+  poLineId: RowId,
+  quantity: Positive,
+  /** What the supplier invoiced for it. Default: the quantity at the PO price. */
+  value: Schema.optionalKey(NonNegative),
   nominal: Schema.optionalKey(Nominal),
 });
 
@@ -421,7 +497,7 @@ const listPurchaseInvoicesFilters = {
   invoicedTo: Schema.optionalKey(IsoDate),
   /** Due on or before this day; an invoice with no due date is left out. */
   dueBy: Schema.optionalKey(IsoDate),
-  /** Invoices billing a receipt of this PO line (OrderlineBOX `PCKt008a`). */
+  /** Invoices billing goods of this PO line (OrderlineBOX `PCKt008a`). */
   poLineId: Schema.optionalKey(RowId),
   poNo: Schema.optionalKey(PositiveInt),
   /** The supplier's invoice number contains this. */
@@ -485,6 +561,17 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
     },
     success: ReceivedNotInvoiced,
   }),
+  /**
+   * Goods billed and not received as at the end of a day, default today: not come yet, or sent
+   * back and not credited yet.
+   */
+  Rpc.make("billedNotReceived", {
+    payload: {
+      supplierCode: Schema.optionalKey(AccountCode),
+      asOf: Schema.optionalKey(IsoDate),
+    },
+    success: BilledNotReceived,
+  }),
   /** What suppliers billed off the PO price, and their extra charges, by invoice date. */
   Rpc.make("listPurchaseVariances", {
     payload: {
@@ -505,12 +592,20 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
       notes: Schema.optionalKey(Schema.String),
       receipts: Schema.Array(PurchaseInvoiceReceiptInput),
       charges: Schema.optionalKey(Schema.Array(PurchaseInvoiceChargeInput)),
+      /** Goods billed before any of them came. */
+      orderLines: Schema.optionalKey(Schema.Array(PurchaseInvoiceOrderLineInput)),
       taxes: Taxes,
       /**
        * Book lines whose invoiced value differs from their value at the PO price (OrderlineBOX
        * "PO Inv Match Tolerance", 0 at RL). Without it such an invoice is refused.
        */
       acceptVariance: Schema.optionalKey(Schema.Boolean),
+      /**
+       * A receipt given with a greater `quantity` than came: what is above it is kept as billed
+       * and not received, with a follow-up asking for a credit until it comes. Without it such an
+       * invoice is refused.
+       */
+      acceptNotReceived: Schema.optionalKey(Schema.Boolean),
     },
     /**
      * A new invoice, or more lines on the supplier's entered invoice of that number (its
@@ -518,8 +613,9 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
      */
     success: PurchaseInvoice,
     /**
-     * InvalidState: the invoice is posted or is a credit note, its date is in a closed period,
-     * a receipt is cancelled or has less unmatched than asked, or a PO charge is billed already.
+     * InvalidState: the invoice is posted, is a credit note or counts in a closed period, a
+     * receipt or PO line is cancelled, a receipt has less unmatched than asked and
+     * `acceptNotReceived` is not set, or a PO charge is billed already.
      * ValidationFailed: nothing to allocate, a receipt or PO charge of another supplier or
      * currency, a receipt twice, a charge naming a PO and a job, or a value variance not
      * accepted.
@@ -544,7 +640,7 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
     },
     success: PurchaseInvoice,
     /**
-     * InvalidState: the date is in a closed period, or a follow-up is cleared already.
+     * InvalidState: a follow-up is cleared already.
      * ValidationFailed: a number the supplier has used, an invoice or follow-up of another
      * supplier, or a follow-up that asks for no credit.
      */
@@ -578,9 +674,9 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
     payload: UpdatePurchaseInvoicePayload,
     success: PurchaseInvoice,
     /**
-     * InvalidState: it is posted, or its new date is in a closed period. ValidationFailed: a
-     * blank number, one the supplier's other invoice has, a due date before the invoice date, or
-     * a line of another invoice.
+     * InvalidState: it is posted, or counts in a closed period and its tax would change.
+     * ValidationFailed: a blank number, one the supplier's other invoice has, a due date before
+     * the invoice date, or a line of another invoice.
      */
     error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
   }),
@@ -588,6 +684,7 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
     payload: { id: RowId },
     /** The invoice without the line; `null` when it was the last line (the invoice is gone). */
     success: Schema.NullOr(PurchaseInvoice),
+    /** InvalidState: it is posted, or a credit note gives back the goods the line billed ahead. */
     error: Schema.Union([NotFound, InvalidState]),
   }),
   Rpc.make("listPurchaseInvoices", {

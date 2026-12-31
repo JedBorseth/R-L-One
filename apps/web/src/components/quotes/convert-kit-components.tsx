@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { Quote, SpecComponentInput } from "@rl-one/domain";
 import { isItemNo } from "@rl-one/domain/literals";
+import { isPickedPart, type KittingInputs } from "@rl-one/domain/quoting";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlusIcon, Trash2Icon } from "lucide-react";
@@ -30,11 +31,32 @@ export const newComponentRow = (kind: ComponentRow["kind"] = "spec"): ComponentR
   unitCost: "",
 });
 
+/** The items and bought-in parts the quote itself says go in the kit (`KittingInputs.parts`). */
+const quotedRows = (quote: Pick<Quote, "quoteType" | "inputs">): ReadonlyArray<ComponentRow> => {
+  if (quote.quoteType !== "kitting") return [];
+  const parts = (quote.inputs as Partial<KittingInputs> | null)?.parts ?? [];
+  return parts.filter(isPickedPart).map((p) => {
+    const cost = p.cost ?? p.costs[0]?.cost;
+    return {
+      ...newComponentRow(p.kind === "item" ? "spec" : "part"),
+      specNo: p.kind === "item" ? p.itemNo.trim().toUpperCase() : "",
+      partId: p.kind === "part" ? p.partId : 0,
+      qtyPerKit: String(p.per),
+      unitCost: p.kind === "part" && cost !== undefined ? String(cost) : "",
+    };
+  });
+};
+
 /**
- * What a kitted quote starts with: when it is a part of a multi-part quote, the items its other
- * parts became, with how many go in one. A part with no item yet is left to add.
+ * What a kitted quote starts with: what the quote says is in it, else, when it is a part of a
+ * multi-part quote, the items its other parts became, with how many go in one. A part with no
+ * item yet is left to add.
  */
-export const kitRowsOf = (quote: Pick<Quote, "quoteNo" | "set">): ReadonlyArray<ComponentRow> => {
+export const kitRowsOf = (
+  quote: Pick<Quote, "quoteNo" | "set" | "quoteType" | "inputs">,
+): ReadonlyArray<ComponentRow> => {
+  const quoted = quotedRows(quote);
+  if (quoted.length > 0) return quoted;
   const perKit = quote.set?.parts.find((p) => p.quoteNo === quote.quoteNo)?.perSet ?? 1;
   const rows = (quote.set?.parts ?? []).flatMap((p) =>
     p.quoteNo === quote.quoteNo || p.specNo === null
@@ -136,7 +158,7 @@ export function PiecesNotMade({
 
 /**
  * What goes into one kit (docs/quote-to-invoice-gaps.md 1.4): items made or stocked here and
- * bought-in parts, each with how many a kit takes. The kitted quote prices the labour only.
+ * bought-in parts, each with how many a kit takes. It starts from what the quote was priced on.
  */
 export function KitComponentsField({
   rows,

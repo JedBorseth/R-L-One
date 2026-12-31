@@ -65,7 +65,7 @@ test("read-only staff see purchase orders and stock without edit buttons or cost
   try {
     await page.goto("/purchasing");
     await expect(page.getByRole("heading", { name: "Purchase orders", level: 1 })).toBeVisible();
-    const search = page.getByPlaceholder("Search POs, suppliers…");
+    const search = page.getByPlaceholder("Search PO, supplier, job, grade, size…");
     await expect(search).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("Value on order", { exact: true })).toHaveCount(0);
     await search.fill(code);

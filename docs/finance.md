@@ -16,8 +16,11 @@ Number For Week 1' is kept for a weeks year and shown, nothing more.
 - **Finance > Accounting periods** lists the years and their periods with each one's state:
   closed, current or future, who closed it and when, how many invoices issued in it are not
   posted yet, and how many supplier invoices dated in it are not.
-- **Create the first year** makes the first year. It sets the current period: the one today
-  falls in (the first period if the year has not started, the last if it has ended).
+- **Create the first year** makes the first year, and asks for the **First open period**. It starts
+  on the first one, so nothing closes. Choosing a later one closes those before it: the dialog names
+  them, says what that stops and asks for the word CLOSE. `createAccountingYear` takes the number of
+  periods the person agreed to (`closes`) and refuses when it would close another number. The first
+  open period can't begin after today. Days before it count as closed, calendar or not.
 - **Create next year** (UTLm009a) makes the year after the last one, shaped the same, starting
   the day after it ends, numbered one on (2627 -> 2728).
 - **Edit** changes a year until one of its periods is closed. Years can't overlap, and their
@@ -25,22 +28,42 @@ Number For Week 1' is kept for a weeks year and shown, nothing more.
 
 ## Period end (SOPs010)
 
-**Close period** closes the current period after 'Are You Sure You Wish To Close The Current
-Period?', and the next period becomes current. It cannot be undone, and it is recorded with
-who closed it, how many invoices in it were still not posted, how many sales invoices dated up to
-its last day were still pending and how many supplier invoices were not posted. The last period of a year
-closes only once the next year's calendar exists. Closing does not wait for every invoice to
-be posted: an unposted invoice keeps its period and is posted later.
+**Close <month>** closes the current period after asking, and the next period becomes current. It is
+recorded with who closed it, how many invoices were still not posted, how many sales invoices dated up
+to its last day were still pending and how many supplier invoices were not posted. The last period of a
+year closes only once the next year's calendar exists. Closing does not wait for every invoice to
+be posted: an unposted invoice keeps its period and is posted later. Closing before the period's last
+day is allowed and warned about.
 
-A **pending** invoice is different: issued after the close, it goes into the next period, whatever
-its date. So the dialog warns first when there are any. The Current period box lists what to finish
-before closing, each with a link: pending invoices, issued ones not posted, supplier invoices not
-posted, and goods received and not invoiced at the period's last day (the accrual).
+The Current period box lists what to finish before closing, each with a link: pending invoices, issued
+ones not posted, supplier invoices not posted, and goods received and not invoiced at the period's last
+day (the accrual). Reports > Unmatched receipts and supplier invoices lists those, and with them the
+goods suppliers have billed that had not come by then, which the accrual leaves out. The counts are of everything dated up to that day, whatever period it was issued
+into, so invoices older than the calendar are in them.
 
-A supplier invoice keeps no period of its own: its date says which it is in. So once a period is
-closed, no supplier invoice or credit note can be entered with a date in it or moved into it
-(`requireOpenPeriod`): the message gives the first date allowed. One entered before the period closed
-can still be corrected and marked posted.
+**Reopen <month>** (`reopenAccountingPeriod`, `periods.reopen`, Admin only) opens the most recently
+closed period again, with a reason; repeating it opens earlier ones in order. The period that was
+current waits as a future one. **Closed and reopened** on the page lists every close and reopen, who did
+it and why. Reopening moves no document: one that went into a later period stays there.
+
+### A closed period stays as it closed
+
+Sales, tax and stock figures go by a document's date, so nothing may be dated in a closed period, leave
+it, or change in it (`apps/server/src/finance/periods.ts`):
+
+| What | In a closed period |
+| --- | --- |
+| Issue an invoice or credit note | A pending one dated there is issued dated today (or the first open day, if that is later), and its due date follows. The dialog says so first. A date typed there is refused |
+| Raise a manual invoice, credit note or credit on account | A date there is refused |
+| Amend an issued document | One dated there keeps its figures and its date: refused, credit it instead. Customer PO, notes, income accounts and line costs can still be corrected |
+| Void an issued credit note dated there | Refused: bill the amount back on a manual invoice |
+| Ship, change a BOL's date | A date there is refused, and so is moving a BOL out of there. Cancelling one (its invoice not issued) brings the goods back today |
+| Customer returns, supplier returns, goods received, stock adjusted or used, stock takes | A date there is refused |
+| Supplier's invoice or credit note | Keeps the supplier's own date, for the due date and their reference, and counts in the current period: `purchase_invoices.accounting_date` is its first open day. The form says so. One whose accounting date is already in a closed period can't change its lines, values or tax |
+
+Refusals name the first day allowed. Today is always allowed, even when the period today is in was
+closed early. A document dated before the close and posted after it is unaffected: posting changes no
+figure.
 
 Not built: the old system's 'Re-number Retained Items' and 'Clearing Periods' options. What they
 did is not documented, and RL One has no retained-items ledger for them to act on.
@@ -48,9 +71,9 @@ did is not documented, and RL One has no retained-items ledger for them to act o
 ## Periods on invoices (PCKe013)
 
 An invoice or credit note gets its accounting period when it is issued: the open period its
-date falls in, or the current period when its date is in a closed period (or after the last
-year made). Before there is a calendar, invoices get none. Amending an issued invoice's date
-works its period out again the same way. The invoice page shows it.
+date falls in, or the current period when its date is after the last year made. Before there is a
+calendar, invoices get none. Amending an issued invoice's date works its period out again the same way.
+The invoice page shows it.
 
 Marking invoices posted can be limited to the current period (the old system's 'Only Update Where
 Period Matches'): the posting dialog has the tick, ticked to start with when every invoice in

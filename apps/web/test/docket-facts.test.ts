@@ -78,7 +78,11 @@ describe("what a docket's steps do", () => {
         { ...assemble, seq: 30, operationCode: null, operationDescription: "" },
       ],
     });
-    expect([...operationTexts(sheet).values()]).toEqual(["Long", "Short", "—"]);
+    expect([...operationTexts(sheet).values()]).toEqual([
+      "Long",
+      "Short",
+      assemble.machineDescription,
+    ]);
   });
 
   it("leaves other steps as they are", () => {

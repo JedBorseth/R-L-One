@@ -53,6 +53,11 @@ export class SupplierReturn extends Schema.Class<SupplierReturn>("SupplierReturn
   exchangeRate: Schema.NullOr(Schema.Number),
   /** How much of `quantity` the supplier had billed: a credit note is due for it. */
   billedQuantity: Schema.Number,
+  /**
+   * How much of `quantity` the supplier had credited before it went back (as damaged, wrong or
+   * over-delivered goods): no credit is asked for it again.
+   */
+  creditedQuantity: Schema.Number,
   /** The supplier invoices that billed it, the last matched first; `value` as they billed it. */
   billedOn: Schema.Array(
     Schema.Struct({

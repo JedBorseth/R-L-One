@@ -36,7 +36,10 @@ export function MatchInvoiceStep({
       icon={ReceiptTextIcon}
       action={
         <Button size="sm" variant={grnNo === undefined ? "outline" : "default"} asChild>
-          <Link to="/supplier-invoices/new" search={{ supplier: supplierCode }}>
+          <Link
+            to="/supplier-invoices/new"
+            search={{ supplier: supplierCode, find: String(grnNo ?? poNo) }}
+          >
             Match supplier invoice
           </Link>
         </Button>

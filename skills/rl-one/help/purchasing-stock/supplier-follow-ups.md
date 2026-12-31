@@ -19,7 +19,8 @@ supplier. They stay open until someone clears them.
 | Received over the ordered quantity | **Ask supplier for credit** |
 | Goods returned to the supplier for credit | **Ask supplier for credit** |
 | Goods returned that the supplier had billed, even when it sends them again | **Ask supplier for credit** |
-| Line closed short by more than the tolerance | **Ask supplier to send the rest** |
+| Goods the supplier billed that have not come (**Billed, not received**) | **Ask supplier for credit** |
+| Line closed short by more than the tolerance, when asked to | **Ask supplier to send the rest** |
 
 ## Where they show
 
@@ -43,6 +44,10 @@ Needs `purchasing.edit`.
 
 One asking for a credit clears itself when the supplier's credit note is recorded against it
 ([Supplier invoices](match-a-supplier-invoice.md), **Record credit note**), which Accounts can do too.
+
+**Billed, not received** also goes by itself when the goods come. Goods credited as damaged or
+over-delivered and sent back afterwards are not asked for again. Cancelling a PO clears what was asked
+for on it, except credits still owed.
 
 A cleared follow-up stays in the list as history, with who cleared it and when.
 

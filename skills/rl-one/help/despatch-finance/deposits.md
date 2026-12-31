@@ -23,7 +23,8 @@ one needs `invoicing.edit` (Order desk, Accounts, Manager, Admin).
 4. Click **Raise deposit invoice**. It is a manual invoice that waits **To issue**:
    [issue it](issue-and-post-invoices.md) and send it to the customer.
 
-It can't be more than the order has left to invoice, less deposits not used yet.
+It can't be more than the order has left to invoice, less deposits not used yet. It is **Due on
+receipt**, whatever the customer's terms, and prints no "Shipped to".
 
 ## The account deposits go to
 
@@ -72,7 +73,7 @@ then listed under **Billed, not shipped** on **Invoices** and on the order. Eith
   province's ([Tax by province](../general/tax-by-province.md)), else the customer's.
 - RL One has no pro forma invoice: send the deposit invoice instead.
 - Raising a deposit doesn't say it was paid. For a customer who pays before shipping, also record the
-  payment ([Orders paid before shipping](../sales/orders-paid-before-shipping.md)).
+  payment: once the deposits billed are paid, the order can ship ([Orders paid before shipping](../sales/orders-paid-before-shipping.md)).
 
 ## Coming from the old system
 

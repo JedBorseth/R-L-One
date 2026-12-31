@@ -57,13 +57,22 @@ received, which reopens it.
 ## Complete or cancel a line
 
 - **Complete**: closes a line that will get no more, for example one that came in short and the
-  rest is not wanted. Confirm with **Complete line**.
+  rest is not wanted. Confirm with **Complete line**. Tick **Ask the supplier for the …** only if you
+  still want what didn't come: a [follow-up](supplier-follow-ups.md) then asks for it.
 - **Cancel line**: cancels a line. Confirm with **Cancel line**.
 
 ## Cancel the whole PO
 
-**Cancel PO** appears only while nothing has been received on it. Confirm with **Cancel PO**
-(or **Keep PO**). Every line is cancelled; the PO stays on record, marked Cancelled.
+Click **Cancel PO** and confirm with **Cancel PO** (or **Keep PO**). Every line is cancelled, the supplier is
+asked for nothing more, and the PO stays on record, marked Cancelled.
+
+If goods have come in, say what happens to them:
+
+- **Keep the goods that came**: they stay in stock and are still to be paid for. Their lines close at
+  what came, and the rest is cancelled.
+- **Cancel the receipt too**: the goods come out of stock again, as [cancelling the
+  receipt](cancel-a-goods-receipt.md) does. It names the GRNs. Refused, with the reason, if one can't be
+  cancelled: it is on a supplier invoice, or the goods are used. Needs `goods.receive`.
 
 ## Unlock a printed PO
 

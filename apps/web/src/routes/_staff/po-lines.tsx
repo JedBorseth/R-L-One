@@ -216,23 +216,62 @@ const costColumns = (
   },
   {
     header: "Expected",
-    priority: 1,
+    priority: 2,
     cell: (l) => <ExpectedValueInput line={l} canEdit={canEdit} />,
     numeric: true,
   },
+  // Received + billed not received = invoiced - credited + left to invoice, price differences apart.
   {
     header: "Received value",
-    priority: 3,
+    priority: 1,
+    wrapHeading: true,
+    hint: "What came, at the line's price",
     cell: (l) => formatMoneyIn(l.receivedValue, buying(l), money),
     numeric: true,
     sort: (l) => l.receivedValue,
   },
   {
-    header: "Invoiced value",
-    priority: 3,
+    header: "Invoiced",
+    priority: 1,
+    wrapHeading: true,
+    hint: "What the supplier has billed for the line",
     cell: (l) => formatMoneyIn(l.invoicedValue, buying(l), money),
     numeric: true,
     sort: (l) => l.invoicedValue,
+  },
+  {
+    header: "Credited",
+    priority: 1,
+    wrapHeading: true,
+    hint: "What the supplier's credit notes gave back",
+    cell: (l) => (l.creditedValue ? formatMoneyIn(l.creditedValue, buying(l), money) : "—"),
+    numeric: true,
+    sort: (l) => l.creditedValue,
+  },
+  {
+    header: "Left to invoice",
+    priority: 1,
+    wrapHeading: true,
+    hint: "Received and on no supplier invoice yet",
+    cell: (l) => (l.unbilledQty > 0 ? formatMoneyIn(l.unbilledValue, buying(l), money) : "—"),
+    numeric: true,
+    sort: (l) => l.unbilledValue,
+  },
+  {
+    header: "Billed not received",
+    priority: 1,
+    wrapHeading: true,
+    hint: "Billed and not here: still to come, or sent back and not credited yet",
+    cell: (l) =>
+      l.billedNotReceivedQty > 0 ? (
+        <span className="text-warning-ink font-medium">
+          {formatMoneyIn(l.billedNotReceivedValue, buying(l), money)}
+        </span>
+      ) : (
+        "—"
+      ),
+    numeric: true,
+    sort: (l) => l.billedNotReceivedValue,
   },
 ];
 
@@ -243,6 +282,7 @@ const costColumns = (
 const invoiceColumns = (showCosts: boolean): ReadonlyArray<Column<PurchaseOrderBookLine>> => [
   {
     header: "Supplier invoice",
+    wrapHeading: true,
     priority: 1,
     sort: (l) => l.invoices[0]?.invoiceNo,
     cell: (l) => (
@@ -266,7 +306,12 @@ const invoiceColumns = (showCosts: boolean): ReadonlyArray<Column<PurchaseOrderB
       </OneLine>
     ),
   },
-  { header: "Inv comp", priority: 3, cell: (l) => (l.invoiceComplete ? "Yes" : "") },
+  {
+    header: "Inv comp",
+    priority: 3,
+    wrapHeading: true,
+    cell: (l) => (l.invoiceComplete ? "Yes" : ""),
+  },
 ];
 
 /** The order book's columns: values only for staff who see costs; entries for editors. */
@@ -316,6 +361,9 @@ const orderBookCsv = (rows: ReadonlyArray<PurchaseOrderBookLine>, showCosts: boo
             "Expected value",
             "Received value",
             "Invoiced value",
+            "Credited value",
+            "Left to invoice",
+            "Billed not received",
           ]
         : []),
       "Supplier invoices",
@@ -355,6 +403,9 @@ const orderBookCsv = (rows: ReadonlyArray<PurchaseOrderBookLine>, showCosts: boo
             cents(l.expectedValue),
             cents(l.receivedValue),
             cents(l.invoicedValue),
+            cents(l.creditedValue),
+            cents(l.unbilledValue),
+            cents(l.billedNotReceivedValue),
           ]
         : []),
       l.invoices.map((invoice) => invoice.invoiceNo).join(" "),

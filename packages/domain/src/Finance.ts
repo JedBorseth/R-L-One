@@ -5,6 +5,7 @@ import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
   Code,
+  dateText,
   InvalidState,
   IsoDate,
   ListPage,
@@ -40,6 +41,18 @@ export type AccountYearStructure = typeof AccountYearStructure.Type;
 export const AccountingPeriodStatus = Schema.Literals(["closed", "current", "future"]);
 export type AccountingPeriodStatus = typeof AccountingPeriodStatus.Type;
 
+/** A period end, or an Admin opening the period again (`reopenAccountingPeriod`). */
+export const AccountingPeriodEvent = Schema.Struct({
+  yearNo: AccountYearNo,
+  periodNo: PeriodNo,
+  kind: Schema.Literals(["closed", "reopened"]),
+  at: Schema.Date,
+  by: Schema.NullOr(Schema.String),
+  /** Why it was opened again; "" for a period end. */
+  reason: Schema.String,
+});
+export type AccountingPeriodEvent = typeof AccountingPeriodEvent.Type;
+
 export const AccountingPeriod = Schema.Struct({
   yearNo: AccountYearNo,
   periodNo: PeriodNo,
@@ -48,15 +61,12 @@ export const AccountingPeriod = Schema.Struct({
   /** Weeks in the period; null for a calendar month. */
   weeks: Schema.NullOr(Schema.Int),
   status: AccountingPeriodStatus,
-  /** Set when a period end closed it; null for periods closed before RL One kept a record. */
+  /** Set when a period end closed it; null for one closed when the calendar was made. */
   closedAt: Schema.NullOr(Schema.Date),
   closedBy: Schema.NullOr(Schema.String),
   /** Invoices and credit notes issued in the period that are not posted yet. */
   unposted: Schema.Int,
-  /**
-   * Supplier invoices dated in the period that are not posted yet. A supplier invoice keeps no
-   * period of its own: its date says which one it is in.
-   */
+  /** Supplier invoices counted in the period (`PurchaseInvoice.accountingDate`), not posted yet. */
   supplierUnposted: Schema.Int,
 });
 export type AccountingPeriod = typeof AccountingPeriod.Type;
@@ -86,10 +96,106 @@ export const AccountingCalendar = Schema.Struct({
   nextYearNo: Schema.NullOr(AccountYearNo),
   /** Pending (not yet issued) invoices dated on or before the current period's last day. */
   pendingInCurrent: Schema.Int,
+  /** Issued, not posted yet, dated on or before the current period's last day. */
+  unpostedInCurrent: Schema.Int,
   /** Supplier invoices not posted yet, dated on or before the current period's last day. */
   supplierUnpostedInCurrent: Schema.Int,
+  /** The last closed period: the only one that can be opened again. */
+  lastClosed: Schema.NullOr(AccountingPeriod),
+  /** Period ends and reopenings, newest first. */
+  events: Schema.Array(AccountingPeriodEvent),
 });
 export type AccountingCalendar = typeof AccountingCalendar.Type;
+
+const MONTHS =
+  "January February March April May June July August September October November December".split(
+    " ",
+  );
+
+/** A period as staff say it: "December 2026", or its first and last day when it is no month. */
+export const periodName = (period: { readonly startsOn: string; readonly endsOn: string }) => {
+  const [year, month, day] = period.startsOn.split("-").map(Number) as [number, number, number];
+  const lastDay = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+  return day === 1 && period.endsOn === lastDay
+    ? `${MONTHS[month - 1]} ${year}`
+    : `${dateText(period.startsOn)} to ${dateText(period.endsOn)}`;
+};
+
+/** Periods in a row: "January 2026 to November 2026", or the one. */
+export const periodSpan = (
+  periods: ReadonlyArray<{ readonly startsOn: string; readonly endsOn: string }>,
+) => {
+  const [first, last] = [periods[0], periods.at(-1)];
+  if (first === undefined || last === undefined) return "";
+  if (first === last) return periodName(first);
+  const [from, to] = [periodName(first), periodName(last)];
+  return from.includes("/") || to.includes("/")
+    ? `${dateText(first.startsOn)} to ${dateText(last.endsOn)}`
+    : `${from} to ${to}`;
+};
+
+/** A period's first and last day, worked out from the year's shape. */
+export interface PlannedPeriod {
+  readonly periodNo: number;
+  readonly startsOn: string;
+  readonly endsOn: string;
+  readonly weeks: number | null;
+}
+
+const toDate = (iso: string) => new Date(`${iso}T00:00:00Z`);
+const toIso = (date: Date) => date.toISOString().slice(0, 10);
+const plusDays = (iso: string, days: number) => {
+  const date = toDate(iso);
+  date.setUTCDate(date.getUTCDate() + days);
+  return toIso(date);
+};
+const plusMonths = (iso: string, months: number) => {
+  const date = toDate(iso);
+  return toIso(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, 1)));
+};
+
+/**
+ * The periods of an account year: whole weeks from `beginsOn` (each period's weeks in
+ * turn), or twelve calendar months from the first of a month.
+ */
+export const planPeriods = (
+  structure: AccountYearStructure,
+  beginsOn: string,
+  periodWeeks: ReadonlyArray<number> | undefined,
+): ReadonlyArray<PlannedPeriod> | string => {
+  if (structure === "months") {
+    if (periodWeeks !== undefined) return "A year of calendar months has no weeks per period";
+    if (!beginsOn.endsWith("-01")) return "A year of calendar months begins on the 1st of a month";
+    return Array.from({ length: 12 }, (_, i) => ({
+      periodNo: i + 1,
+      startsOn: plusMonths(beginsOn, i),
+      endsOn: plusDays(plusMonths(beginsOn, i + 1), -1),
+      weeks: null,
+    }));
+  }
+  if (periodWeeks === undefined || periodWeeks.length === 0) {
+    return "Give the number of weeks in each period";
+  }
+  const total = periodWeeks.reduce((sum, w) => sum + w, 0);
+  if (total > 53) return `The periods add up to ${total} weeks; a year has at most 53`;
+  let start = beginsOn;
+  return periodWeeks.map((weeks, i) => {
+    const period = {
+      periodNo: i + 1,
+      startsOn: start,
+      endsOn: plusDays(start, weeks * 7 - 1),
+      weeks,
+    };
+    start = plusDays(start, weeks * 7);
+    return period;
+  });
+};
+
+const ReopenReason = Schema.String.check(
+  Schema.isTrimmed(),
+  Schema.isMinLength(1),
+  Schema.isMaxLength(500),
+);
 
 const Weeks = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 53 }));
 
@@ -111,6 +217,18 @@ export const SaveAccountingYearPayload = Schema.Struct({
   week1No: Schema.optionalKey(Weeks),
 });
 export type SaveAccountingYearPayload = typeof SaveAccountingYearPayload.Type;
+
+/**
+ * A new year. The first one is open from `firstOpenPeriodNo` on, every period when left out; the
+ * periods before it are closed, and `closes` says how many the person agreed to close. A save
+ * that would close any other number is refused, naming them.
+ */
+export const CreateAccountingYearPayload = Schema.Struct({
+  ...SaveAccountingYearPayload.fields,
+  firstOpenPeriodNo: Schema.optionalKey(PeriodNo),
+  closes: Schema.optionalKey(Schema.Int),
+});
+export type CreateAccountingYearPayload = typeof CreateAccountingYearPayload.Type;
 
 // ---- Invoice export --------------------------------------------------------------------------
 
@@ -532,7 +650,7 @@ export class FinanceRpcs extends RpcGroup.make(
   Rpc.make("getAccountingCalendar", { success: AccountingCalendar }),
   /** UTLm009: make an account year. The first one also sets the current period. */
   Rpc.make("createAccountingYear", {
-    payload: SaveAccountingYearPayload,
+    payload: CreateAccountingYearPayload,
     success: AccountingCalendar,
     error: Schema.Union([ValidationFailed, InvalidState]),
   }),
@@ -551,6 +669,15 @@ export class FinanceRpcs extends RpcGroup.make(
   /** SOPs010: close the current period (named, so a second click closes nothing more). */
   Rpc.make("closeAccountingPeriod", {
     payload: { yearNo: AccountYearNo, periodNo: PeriodNo },
+    success: AccountingCalendar,
+    error: InvalidState,
+  }),
+  /**
+   * Open the last closed period again (named, so a second click opens nothing more): it is the
+   * current one until it is closed again. Admin only; the reason is kept with who and when.
+   */
+  Rpc.make("reopenAccountingPeriod", {
+    payload: { yearNo: AccountYearNo, periodNo: PeriodNo, reason: ReopenReason },
     success: AccountingCalendar,
     error: InvalidState,
   }),

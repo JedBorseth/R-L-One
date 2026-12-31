@@ -204,12 +204,20 @@ interface Period {
   readonly endsOn: string;
 }
 
+/** "April 2010": a calendar month's name, as the screen says it. */
+const monthName = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
 /**
- * Closing a period can't be undone, and a supplier's invoice dated in a closed one is refused: so
- * the years made here are long past, and nothing is closed on a stack (staging) whose open
- * period has caught up with today. The two closes a run makes leave the open period in the past.
+ * A closed period takes no document dated in it, and other specs run on the same stack: so the
+ * years made here are long past, and nothing is made or closed on a stack (staging) whose open
+ * period has caught up with today. A run leaves the open period in the past.
  */
-test("creates an account year and closes the current period", async ({ page, request }) => {
+test("makes the calendar, closes a period and opens it again", async ({ page, request }) => {
   const readCalendar = () =>
     rpc<{
       years: ReadonlyArray<{ yearNo: number; periods: ReadonlyArray<Period> }>;
@@ -222,6 +230,10 @@ test("creates an account year and closes the current period", async ({ page, req
       .flatMap((y) => y.periods)
       .filter((p) => current !== null && p.startsOn >= current.startsOn);
   const calendar = await readCalendar();
+  test.skip(
+    calendar.current !== null && calendar.current.endsOn >= businessDaysFromToday(0),
+    "Closing a period here would close the one today is in",
+  );
 
   await page.goto("/finance/calendar");
   await expect(page.getByRole("heading", { name: "Accounting periods" })).toBeVisible();
@@ -230,9 +242,20 @@ test("creates an account year and closes the current period", async ({ page, req
     const dialog = page.getByRole("dialog", { name: "New account year" });
     await dialog.getByLabel("Account year number").fill("1011");
     await dialog.getByLabel("Begins").fill("2010-04-01");
-    await dialog.getByRole("button", { name: "Save year" }).click();
+    // Nothing closes unless it is chosen, and then the months are named and agreed to.
+    await expect(dialog.getByTestId("closes-nothing")).toContainText("No period is closed");
+    await expect(dialog.getByRole("button", { name: "Save year" })).toBeVisible();
+    await dialog.getByRole("combobox", { name: "First open period" }).click();
+    await page.getByRole("option", { name: "June 2010" }).click();
+    const closes = dialog.getByRole("alert", { name: "Periods this closes" });
+    await expect(closes).toContainText("Saving this closes 2 periods: April 2010, May 2010.");
+    await dialog.getByRole("button", { name: "Save and close 2 periods" }).click();
+    await expect(dialog.getByText("Type CLOSE to agree to closing")).toBeVisible();
+    await dialog.getByLabel("Type CLOSE to agree").fill("close");
+    await dialog.getByRole("button", { name: "Save and close 2 periods" }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByRole("heading", { name: "Account year 1011" })).toBeVisible();
+    await expect(page.getByTestId("current-period")).toContainText("June 2010");
   }
   // Update Accounting Calendar: the next year, so the current period can always close.
   if (openPeriods(await readCalendar()).length < 3) {
@@ -253,8 +276,14 @@ test("creates an account year and closes the current period", async ({ page, req
 
   // Period end, with an invoice still to issue: the list of what to finish says so.
   const customerCode = testCode();
-  await rpc(request, "createCustomer", { code: customerCode, name: `ZZ Period ${customerCode}` });
-  await rpc(request, "createManualInvoice", {
+  // An invoice needs a tax code to be issued.
+  const tax = await newTaxCode(request, 0);
+  await rpc(request, "createCustomer", {
+    code: customerCode,
+    name: `ZZ Period ${customerCode}`,
+    taxCode: tax.code,
+  });
+  const pending = await rpc<Invoice>(request, "createManualInvoice", {
     customerCode,
     invoiceDate: open!.endsOn,
     lines: [{ description: "ZZ late boxes", quantity: 1, price: 5 }],
@@ -266,21 +295,45 @@ test("creates an account year and closes the current period", async ({ page, req
     /[1-9][\d,]* pending sales invoice/,
   );
   const before = (await current.locator(".font-mono").first().textContent()) ?? "";
-  await page.getByRole("button", { name: `Close period ${before}` }).click();
+  await page.getByRole("button", { name: `Close ${monthName(open!.startsOn)}` }).click();
   const confirm = page.getByRole("alertdialog");
-  await expect(confirm).toContainText("Are you sure you wish to close the current period?");
+  await expect(confirm).toContainText(`Close ${monthName(open!.startsOn)}?`);
   // The pending invoice raised above would go into the next period: said before closing.
   await expect(confirm.getByTestId("pending-warning")).toContainText("still pending");
   await confirm.getByRole("button", { name: "Close period" }).click();
   await expect(confirm).toBeHidden();
   await expect(current.locator(".font-mono").first()).not.toHaveText(before);
-  await expect(page.getByRole("row").filter({ hasText: before })).toContainText("Closed");
+  await expect(page.getByRole("row").filter({ hasText: before }).first()).toContainText("Closed");
 
+  // Its date is in the closed month: the invoice is issued dated today, said before it is saved.
+  await page.goto(`/invoices/${pending.invoiceNo}`);
+  await page.getByRole("button", { name: "Issue", exact: true }).click({ timeout: 30_000 });
+  const issue = page.getByRole("dialog", { name: "Issue 1 document?" });
+  const moved = issue.getByRole("status", { name: "Dated in a closed month" });
+  await expect(moved).toContainText(`Invoice ${pending.invoiceNo} is dated`);
+  await expect(moved).toContainText("in a closed month, so it is issued dated");
+  // A date typed in the closed month is refused, with the first one allowed.
+  await issue.getByLabel("Invoice date").fill(open!.endsOn);
+  await expect(issue.getByText("whose figures can't change: use")).toBeVisible();
+  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await expect(issue.getByText("is in a closed accounting period")).toBeVisible();
+  await issue.getByLabel("Invoice date").fill("");
+  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await expect(issue).toBeHidden({ timeout: 15_000 });
+  const issued = await rpc<{ status: string; invoiceDate: string }>(request, "getInvoice", {
+    invoiceNo: pending.invoiceNo,
+  });
+  expect(issued.status).toBe("issued");
+  expect(issued.invoiceDate > open!.endsOn).toBe(true);
+
+  await page.goto("/finance/calendar");
+  await expect(current).toBeVisible({ timeout: 30_000 });
   // A colleague closes the period while this confirmation is open: it closes nothing more.
   const label = (await current.locator(".font-mono").first().textContent()) ?? "";
-  await page.getByRole("button", { name: `Close period ${label}` }).click();
-  await expect(confirm).toContainText(`Close period ${label}?`);
-  const { yearNo, periodNo } = (await readCalendar()).current!;
+  const second = (await readCalendar()).current!;
+  const { yearNo, periodNo } = second;
+  await page.getByRole("button", { name: `Close ${monthName(second.startsOn)}` }).click();
+  await expect(confirm).toContainText(`Close ${monthName(second.startsOn)}?`);
   await rpc(request, "closeAccountingPeriod", { yearNo, periodNo });
   await expect(page.locator('[data-testid="current-period"] .font-mono').first()).not.toHaveText(
     label,
@@ -290,11 +343,23 @@ test("creates an account year and closes the current period", async ({ page, req
     .locator('[data-testid="current-period"] .font-mono')
     .first()
     .textContent();
-  await expect(confirm).toContainText(`Close period ${label}?`);
+  await expect(confirm).toContainText(`Close ${monthName(second.startsOn)}?`);
   await confirm.getByRole("button", { name: "Close period" }).click();
   await expect(confirm.getByRole("alert")).toBeVisible();
   await confirm.getByRole("button", { name: "Cancel" }).click();
   await expect(current.locator(".font-mono").first()).toHaveText(after ?? "");
+
+  // An Admin opens the last one closed again, with a reason, which the page keeps.
+  await page.getByRole("button", { name: `Reopen ${monthName(second.startsOn)}` }).click();
+  const reopen = page.getByRole("dialog", { name: `Reopen ${monthName(second.startsOn)}?` });
+  await reopen.getByRole("button", { name: "Reopen period" }).click();
+  await expect(reopen.getByRole("alert")).toContainText("Say why");
+  const why = `ZZ late freight bill ${customerCode}`;
+  await reopen.getByLabel("Why it is opened again").fill(why);
+  await reopen.getByRole("button", { name: "Reopen period" }).click();
+  await expect(reopen).toBeHidden({ timeout: 15_000 });
+  await expect(current.locator(".font-mono").first()).toHaveText(label);
+  await expect(page.getByRole("row").filter({ hasText: why })).toContainText("Reopened");
 });
 
 test("adds up a period's sales tax, an invoice of two lines once", async ({ page, request }) => {

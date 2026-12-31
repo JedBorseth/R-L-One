@@ -798,6 +798,12 @@ decided 2026-12-31 (owner delegated the choice); `selling-prices.test.ts`.
 again before approval ("Approve anyway"). An order line below cost says so beside its price. None of
 them refuses it: selling below cost can be meant. Only staff who see costs (`costs.view`) are told.
 
+An order line typed below its **quoted** price is asked about whatever it costs: it needs a reason,
+which stays on the order, and the people who approve quotes are told in the app. Under the quotes'
+minimum margin it waits for one of them, and the line keeps the price on file meanwhile, since a rep
+could otherwise do on the order what the quote would not let them (docs/sales.md, "A price below the
+quoted one").
+
 Why: a price of $2.25 on a $3.10 cost was saved and approved without a word. `breaksBelowCost`,
 `OrderLinePreview.belowCost`.
 
@@ -1387,6 +1393,31 @@ under the board and on the dashboard lists the jobs that will be late as planned
 are, and every order line later than promised (`jobsAtRisk`, the operations brief's own queries).
 Both late lists include the order lines no job is making: bought in, from stock, or made and not
 shipped. One will be late when its PO is expected after the line is due.
+
+A bulk move (Move steps, Overdue steps, What if) can be undone (`undoPlanMoves`), as long as nobody
+has touched its steps since. The old system has no undo.
+
+**Goods due after the run.** A step planned before its board is due in, or before work is back from
+a supplier, is red on the board and listed in At risk, and Production is told when a PO's new date
+causes it ([notifications.md](notifications.md)). Whoever buys the board is told too: Board to order
+warns under a due date after the day the job runs, and the PO's line names that day until the board
+is in. Nothing is moved: the planner decides whether to
+wait, chase the supplier or run from other stock.
+
+**Finished steps and hours.** A step done this week stays on the board, marked done, after the ones
+still to do. **Hours** sets the crew-hours planned for each machine and day beside those booked.
+Planned is the plan as it stands now, not as it stood that morning: a step moved to Thursday counts
+on Thursday. The old system shows neither.
+
+### A job whose order has shipped is off the plan
+
+An order can ship in full from stock while its job is still open. The old system keeps such a job on
+the plan until somebody completes it. RL One takes it off the planning board, its totals and its
+overdue steps by itself, as there is nothing left to make, and lists the jobs on Planning and
+Production so several can be completed at once. It does not complete them: the count, the board held
+and any leftovers are somebody's to confirm. The tablets still list it, last and marked as shipped,
+because an operator may have to finish or close it. A job that makes goods again for a return or a
+complaint stays on the plan, as does one with a timer running (`shippedOut.ts`).
 
 ## A job can be put on hold
 
@@ -2477,8 +2508,8 @@ unticks every operation. Board bought for the job stays allocated to it after it
 - A job whose order line has shipped in full asks no reason: that is the reason recorded. When the
   line shipped from stock and nobody started its job, the job stays open until somebody cancels it,
   as the goods may still be wanted for stock. Shipping says so first, the BOL and the order offer
-  **Cancel job**, and Board to order and the planning board mark the job (its board is left out of
-  **Tick all**). `job-left-open.tsx`, `ORDER_SHIPPED` in `production/rows.ts`.
+  **Cancel job**, and Board to order marks the job (its board is left out of **Tick all**). It is
+  off the planning board ("A job whose order has shipped is off the plan"). `job-left-open.tsx`, `ORDER_SHIPPED` in `production/rows.ts`.
 - Completing a job by hand, or closing it out, puts board still held for it (on pallets
   allocated to the job) back to free stock, so another job can use it.
 - Cancelling a job, on its own, with its order line, or as a kit's component job nobody
@@ -3019,7 +3050,8 @@ request must confirm it (`acceptOverReceipt`); beyond the tolerance over the ord
 `receiveGoods` refuses with `OverReceiptRefused`. A receipt line can record a damaged quantity
 and a note. Goods-in raises a supplier follow-up on the PO line for damage and for an
 over-receipt ("ask supplier for credit"), and when a line is closed more than the tolerance
-short ("ask supplier to send the rest"). The
+short ("ask supplier to send the rest"). A buyer who closes a line on the PO is asked first whether
+the rest is still wanted, and nothing is asked for unless they tick it. The
 PO, the PO lists, goods received and each GRN show the open follow-ups; staff clear each one
 once it is resolved (`clearPurchaseFollowUp`), which records who and when, and keeps it as
 history.
@@ -3868,7 +3900,8 @@ printed (`orderslocked`).
   outwork it booked comes off the job step, which reopens. It is refused once any of its stock
   has been issued, moved, allocated, adjusted or despatched, or when the job it booked onto is
   no longer open (reopen the job first).
-- **A whole PO** can be cancelled while nothing has been received on it.
+- **A whole PO** can be cancelled, whether or not goods have come on it ("Cancelling a PO that goods
+  have come on", below).
 - **Sending.** A PO is emailed to the supplier, printed or saved as PDF from its own page.
   Emailing it records the send; "Mark as sent" records how it
   went (email, phone, post, other), to whom, a note, who and when, and locks the PO ("Printed
@@ -4189,6 +4222,57 @@ back can no longer be undone as if it never happened. The old system's effect of
 outstanding PO quantity is unknown (docs/functional/03-purchasing-inventory.md section 2.11), so
 the buyer says which applies. Migration `20270101030000_supplier_returns_and_invoices.sql`,
 `apps/server/src/purchasing/PurchaseInvoices.ts` and `SupplierReturns.ts`.
+
+## A supplier's bill for more than came
+
+**The old system** matches a supplier's invoice to receipts (`PCKt017`); how it took a bill for more than
+its receipts isn't known.
+
+**RL One** first refused one, so a bill for 1,000 against 600 received could not be entered as it was
+sent. Now:
+
+- The quantity on the bill is typed as it is. What is above the receipt is an invoice line of its own
+  against the PO line (`purchase_invoice_lines.po_line_id`), said on the form before it is saved and kept
+  only once somebody ticks that it is right (`acceptNotReceived`). A bill that comes before any of the
+  goods is entered the same way (`orderLines`).
+- A follow-up asks the supplier for a credit. Goods that come later are on the bill already: they are not
+  offered to be billed again, and the follow-up goes by itself (`followUpSync.ts`).
+- The PO order book has columns for what is credited, left to invoice, and billed and not received. Price
+  differences apart, received + billed not received = invoiced - credited + left to invoice, on every
+  line. **Unmatched receipts and supplier invoices** lists both kinds with a total each.
+- A credit for goods returned, damaged or not received is not a change of price: Supplier price
+  differences adds it up apart. Goods credited as damaged and then sent back are not asked for again.
+
+Why: a bill has to be entered as the supplier sent it to agree with their statement, and paying for goods
+that never came, or asking twice for one credit, both came of figures that left the difference out.
+Migration `20270213191224_buying_week.sql` (`purchase_receipt_billing`, `purchase_billed_ahead`).
+
+## Cancelling a PO that goods have come on
+
+**The old system** deletes a PO's lines one by one; what it does with one part received isn't known.
+
+**RL One** cancels the rest of the PO in one go and asks what becomes of the goods: keep them, which
+closes their lines at what came, or cancel their receipts too, by the rules of cancelling each receipt,
+all or none. Either way the supplier is asked for nothing more: an open "send the rest" goes. A credit
+still owed stays.
+
+Why: cancelling a receipt first and the PO after took a dozen presses, and the PO left behind went on
+asking the supplier for goods nobody wanted. `PurchasingRepo.cancelPurchaseOrder`.
+
+## Several suppliers are asked at once, and the price picked is kept
+
+**The old system** makes one request to one supplier (`PCKp023`) and leaves the prices on it.
+
+**RL One** makes the same request to up to eight suppliers and shows their answers side by side, the
+lowest marked in Canadian dollars on one unit. A PO is raised from the one picked, linked to its request.
+Its price is then kept, unless the buyer unticks it: for board, the supplier's price for orders of that
+size, which purchase orders start from, and the same tier of its price list, which quotes start from; for
+a bought-in product, the supplier's price on file. A cheaper price on the supplier's printed list still
+wins for quotes, and the form says so. The other tiers are left alone: an answer for 500 sheets says
+nothing about 10,000. Keeping a price takes `purchasing.decide` or `rates.edit`.
+
+Why: buyers were ringing round and typing the winner in three places, and the next quote still used the
+old price. `SupplierRequestOrders.ts`, `BoardList.keepAnswer`.
 
 ## Returning goods a supplier has billed
 
@@ -5234,6 +5318,10 @@ approval whatever it is worth, so a small order can't go out under target unseen
 on Setup → Quoting rates, Approval; a minimum of 0 asks for none. As before, a quote priced by an
 approver needs no approval, and one already approved stays approved.
 
+A quote with a **cost missing** (no board price, say) has no margin to compare, so it needs approval
+at any size and never reads as above the minimum. The approver sees which cost is missing in place of the margins, and
+approves only by ticking that they know the margin isn't known. The quote keeps saying so.
+
 Decided 2026-12-30 (owner delegated the choice): the margin rule applies at every size, because the
 profit improvement plan asks for approval of anything below target. Before, approvers were only
 warned of a low margin on the quotes that reached them. To go back to that, set the minimum to 0.
@@ -6062,6 +6150,11 @@ and they are newer than the terms that say one.
 Why: staff said new customers pay for their first orders before they ship, and nothing held them.
 Customers already on Pro forma when this was built pay for every order until a number is set.
 
+Decided 2026-12-31 (the cautious reading; the owner may say otherwise): the order ships once its
+payments come to what was asked, which is its deposits when any are billed, else the whole order with
+tax. Less than that leaves it held, unless somebody with `credit.override` lets it ship anyway with a
+reason. Before, any payment released it. Payments recorded before this still release their orders.
+
 ## A moved date keeps the first promise
 
 **The old system** has one due date on an order line. Moving it overwrites it, so a delivery we
@@ -6355,3 +6448,27 @@ history and files stay. Asked for by the general manager, 2026-12-30. Decided wi
 - it is done one item at a time, because old items leave out things only a person can fill in.
 
 [quoting.md](quoting.md), "Rebuild an item from a quote"; `ItemRebuilds.ts`.
+
+## A closed month's figures never change
+
+**The old system** closes a period for good (`SOPs010`). It keeps a period on each document, and its
+reports go by period or by date.
+
+**RL One** reports sales, tax and stock by date, so a closed period takes nothing more: nothing can be
+dated in it, moved out of it, amended or voided there ([finance.md](finance.md), "A closed period stays
+as it closed"). Decided 2026-12-31 (the cautious reading; the owner may say otherwise):
+
+- a sales invoice still to issue when its month closes is issued dated today, and its due date follows;
+- a supplier's bill or credit keeps the supplier's own date and counts from the first open day;
+- making the first calendar closes nothing unless the person picks a later first open period and types
+  CLOSE under the list of months;
+- an Admin, and nobody else, can open the last closed period again with a reason, and earlier ones by
+  repeating it. The old system has no way back, and closing a month early by mistake would otherwise
+  leave its sales nowhere to go.
+
+## End-of-month terms count from the end of the month
+
+**The old system** works a due date out from a terms code. **RL One** has no terms codes: terms are free
+text on the customer or supplier, and the due date is read from the words. "Net 30 EOM", "Net 10th prox"
+and the like count the days from the end of the invoice's month. The form says how it read them, or that
+they give no due date. `PaymentTerms.ts`.

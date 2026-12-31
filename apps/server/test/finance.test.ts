@@ -7,6 +7,7 @@ import {
   type IsoDate,
   type IssuedInvoiceLineChange,
   OrderEntryRpcs,
+  planPeriods,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -14,12 +15,11 @@ import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { planPeriods } from "../src/finance/AccountingCalendarRepo.ts";
 import { FinanceHandlers } from "../src/finance/handlers.ts";
 import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { OrderEntryHandlers } from "../src/sales/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, rolledBack, testLayer, withoutCalendar, zz } from "./support.ts";
 
 /**
  * Finance routines: the accounting calendar and period end (UTLm009, UTLm009a, SOPs010),
@@ -36,22 +36,6 @@ const plusDays = (iso: string, days: number) => {
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 };
-
-/**
- * Starts a rolled-back test with no accounting calendar, whatever the database holds (the
- * browser tests make one): only this transaction sees it gone.
- */
-const withoutCalendar = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  rolledBack(
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* sql`DELETE FROM accounting_current_period`;
-      yield* sql`UPDATE invoices SET period_year_no = NULL, period_no = NULL WHERE period_no IS NOT NULL`;
-      yield* sql`DELETE FROM accounting_period_closes`;
-      yield* sql`DELETE FROM accounting_years`;
-      return yield* effect;
-    }),
-  );
 
 /** 4-4-5 four times: 52 weeks. */
 const FOUR_FOUR_FIVE = [4, 4, 5, 4, 4, 5, 4, 4, 5, 4, 4, 5];
@@ -226,7 +210,8 @@ layer(
         const inFirst = yield* issuedInvoice(customerCode);
         expect(inFirst).toMatchObject({ periodYearNo: 2627, periodNo: 1 });
         const calendar = yield* finance.getAccountingCalendar();
-        expect(calendar.current?.unposted).toBe(1);
+        // Both of these, at least: other tests' invoices are dated in it as well.
+        expect(calendar.unpostedInCurrent).toBeGreaterThanOrEqual(2);
 
         // After period end, an invoice dated today is in the closed period 1, so it goes into
         // the current period 2.
@@ -237,7 +222,7 @@ layer(
           SELECT unposted_count AS unposted FROM accounting_period_closes
           WHERE year_no = 2627 AND period_no = 1
         `;
-        expect(closes[0]?.unposted).toBe(1);
+        expect(closes[0]?.unposted).toBeGreaterThanOrEqual(2);
 
         // 'Only update where period matches' refuses period 1's invoice in period 2.
         const mismatch = yield* invoices
@@ -268,18 +253,25 @@ layer(
         const finance = yield* RpcTest.makeClient(FinanceRpcs);
         const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
         // Long ago, so no invoice another test raises meanwhile is dated before its end.
+        const customerCode = yield* customer();
+        // Issued before there was a calendar, so in no period: it is waiting to be posted all the same.
+        const early = yield* invoices.createManualInvoice({
+          customerCode,
+          invoiceDate: day("1811-04-20"),
+          lines: [{ description: "ZZ early", quantity: 1, price: 5 }],
+        });
+        yield* invoices.issueInvoices({ invoiceNos: [early.invoiceNo] });
         yield* finance.createAccountingYear({
           yearNo: 1112,
           structure: "weeks",
-          beginsOn: day("2011-04-04"),
+          beginsOn: day("1811-04-01"),
           periodWeeks: [4],
         });
         const { current } = yield* finance.createNextAccountingYear({});
-        expect(current).toMatchObject({ yearNo: 1112, periodNo: 1, endsOn: "2011-05-01" });
+        expect(current).toMatchObject({ yearNo: 1112, periodNo: 1, endsOn: "1811-04-28" });
 
-        const customerCode = yield* customer();
         const supplierCode = yield* fixtures.supplier();
-        for (const on of ["2011-05-01", "2011-05-02"]) {
+        for (const on of ["1811-04-28", "1811-04-29"]) {
           yield* invoices.createManualInvoice({
             customerCode,
             invoiceDate: day(on),
@@ -293,6 +285,7 @@ layer(
         const calendar = yield* finance.getAccountingCalendar();
         expect(calendar).toMatchObject({
           pendingInCurrent: 1,
+          unpostedInCurrent: 1,
           supplierUnpostedInCurrent: 1,
           current: { supplierUnposted: 1 },
           next: { supplierUnposted: 1 },
@@ -304,7 +297,7 @@ layer(
                  supplier_unposted_count AS "supplierUnposted"
           FROM accounting_period_closes
         `;
-        expect(closes).toEqual([{ unposted: 0, pending: 1, supplierUnposted: 1 }]);
+        expect(closes).toEqual([{ unposted: 1, pending: 1, supplierUnposted: 1 }]);
       }),
     ),
   );
@@ -595,24 +588,34 @@ layer(
     }),
   );
 
-  it.effect("posts an invoice dated before the first accounting year", () =>
-    withoutCalendar(
-      Effect.gen(function* () {
-        const finance = yield* RpcTest.makeClient(FinanceRpcs);
-        const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
-        yield* finance.createAccountingYear(thisYear());
-        const { invoiceNo } = yield* invoices.createManualInvoice({
-          customerCode: yield* customer(),
-          lines: [{ description: "ZZ boxes", quantity: 1, price: 2 }],
-        });
-        yield* invoices.issueInvoices({ invoiceNos: [invoiceNo], invoiceDate: day("2020-03-02") });
-        const [posted] = yield* invoices.markInvoicesPosted({
-          invoiceNos: [invoiceNo],
-          postingRef: "ZZ",
-        });
-        expect(posted).toMatchObject({ status: "posted", invoiceDate: "2020-03-02" });
-      }),
-    ),
+  it.effect(
+    "posts an invoice from before the first accounting year, and issues no more there",
+    () =>
+      withoutCalendar(
+        Effect.gen(function* () {
+          const finance = yield* RpcTest.makeClient(FinanceRpcs);
+          const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+          const customerCode = yield* customer();
+          const raise = invoices.createManualInvoice({
+            customerCode,
+            lines: [{ description: "ZZ boxes", quantity: 1, price: 2 }],
+          });
+          const early = yield* raise;
+          const invoiceDate = day("2020-03-02");
+          yield* invoices.issueInvoices({ invoiceNos: [early.invoiceNo], invoiceDate });
+          yield* finance.createAccountingYear(thisYear());
+          const [posted] = yield* invoices.markInvoicesPosted({
+            invoiceNos: [early.invoiceNo],
+            postingRef: "ZZ",
+          });
+          expect(posted).toMatchObject({ status: "posted", invoiceDate });
+          const late = yield* raise;
+          const refused = yield* invoices
+            .issueInvoices({ invoiceNos: [late.invoiceNo], invoiceDate })
+            .pipe(Effect.flip);
+          expect(refused).toMatchObject({ _tag: "InvalidState" });
+        }),
+      ),
   );
 
   // The words left out are company-wide, so this runs rolled back.

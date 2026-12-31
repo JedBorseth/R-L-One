@@ -9,10 +9,15 @@ import {
   type NewNotification,
   NotificationRepo,
 } from "../notifications/NotificationRepo.ts";
-import { activeWith, canOpen, staffWhere } from "../notifications/recipients.ts";
+import { canOpen, staffWhere } from "../notifications/recipients.ts";
 import { dayName } from "../notifications/TaskNotices.ts";
 import { runAfterCommit } from "../shared/afterCommit.ts";
-import { type ApprovalRules, needsApprovalSql, readApprovalRules } from "./approval.ts";
+import {
+  type ApprovalRules,
+  approversUnder,
+  needsApprovalSql,
+  readApprovalRules,
+} from "./approval.ts";
 
 /** What the notices say of a quote. */
 interface NoticeQuote {
@@ -83,19 +88,9 @@ export class ApprovalNotices extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const notifications = yield* NotificationRepo;
 
-      /** Everyone who can approve under `rules`. */
-      const approversUnder = (rules: ApprovalRules) =>
-        rules.approvers.length === 0
-          ? Effect.succeed([])
-          : staffWhere(
-              sql,
-              sql`${sql.literal(activeWith("quotes.approve"))}
-                  AND ${
-                    rules.anyoneMayApprove
-                      ? sql`true`
-                      : sql`lower(btrim(u.email)) IN ${sql.in(rules.approvers)}`
-                  }`,
-            );
+      /** Everyone a quote waits for under `rules`; nobody while no approver is named. */
+      const waitedFor = (rules: ApprovalRules) =>
+        rules.approvers.length === 0 ? Effect.succeed([]) : approversUnder(sql, rules);
 
       const submitted = Effect.fn("ApprovalNotices.submitted")(function* (
         quote: NoticeQuote,
@@ -104,7 +99,7 @@ export class ApprovalNotices extends Context.Service<
       ) {
         const user = yield* CurrentUser;
         const name = user.name || user.email;
-        const people = yield* approversUnder(rules);
+        const people = yield* waitedFor(rules);
         yield* notifications.notify(
           people
             .filter((person) => person.id !== user.id)
@@ -181,7 +176,7 @@ export class ApprovalNotices extends Context.Service<
             WHERE ${reminders} AND ${dayOf("n.created_at")} = ${today}
           `.pipe(Effect.flatMap(decodeUsers))).map((row) => row.userId),
         );
-        const people = (yield* approversUnder(rules)).filter((person) => !told.has(person.id));
+        const people = (yield* waitedFor(rules)).filter((person) => !told.has(person.id));
         const names = waiting
           .slice(0, NAMED)
           .map((quote) => quote.reference)

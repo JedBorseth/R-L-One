@@ -124,7 +124,9 @@ test("raises a roll PO for stock from purchasing", async ({ page, request }) => 
 
   await page.goto("/purchasing");
   // The list renders in the browser only: once it shows, the page is interactive.
-  await expect(page.getByPlaceholder("Search POs, suppliers…")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible({
+    timeout: 30_000,
+  });
   await page.getByRole("button", { name: "New roll PO" }).click();
   const dialog = page.getByRole("dialog", { name: "New roll PO" });
   await expect(dialog).toBeVisible();

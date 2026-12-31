@@ -8,6 +8,7 @@ import {
   OrderLineItemChangePreview,
   OrderLinePreview,
   OrderLinePriceChange,
+  OrderLinePriceCut,
   OtherLinePrice,
   type PriceHold,
   SalesOrder,
@@ -76,14 +77,29 @@ export const redactPriceChange = (
   change: OrderLinePriceChange,
 ): OrderLinePriceChange =>
   user.can("prices.view")
-    ? change
+    ? user.can("margins.view") || change.approvalWhy === ""
+      ? change
+      : new OrderLinePriceChange({ ...change, approvalWhy: "" })
     : new OrderLinePriceChange({
         ...change,
         oldPrice: null,
         newPrice: null,
         oldPalletPrice: null,
         newPalletPrice: null,
+        reason: "",
+        approvalWhy: "",
       });
+
+/** A price cut: its prices and reason (which may name one) need `prices.view`. */
+const redactPriceCut = (user: StaffUser, cut: OrderLinePriceCut): OrderLinePriceCut =>
+  user.can("prices.view")
+    ? cut
+    : new OrderLinePriceCut({ ...cut, fromPrice: null, price: null, reason: "" });
+
+const withoutMargin = (priceCut: OrderLinePreview["priceCut"], user: StaffUser) =>
+  priceCut === null || priceCut.needsApproval === null || user.can("margins.view")
+    ? priceCut
+    : { ...priceCut, needsApproval: "it is below the minimum margin" };
 
 /** An item change preview without the prices (`prices.view`) or costs (`costs.view`). */
 export const redactItemChangePreview = (
@@ -154,11 +170,18 @@ export const redactLinePreview = (user: StaffUser, seen: OrderLinePreview): Orde
           },
         });
   if (user.can("prices.view")) {
-    return user.can("costs.view") ? preview : new OrderLinePreview({ ...preview, belowCost: null });
+    return user.can("costs.view") && user.can("margins.view")
+      ? preview
+      : new OrderLinePreview({
+          ...preview,
+          priceCut: withoutMargin(preview.priceCut, user),
+          belowCost: user.can("costs.view") ? preview.belowCost : null,
+        });
   }
   return new OrderLinePreview({
     ...preview,
     belowCost: null,
+    priceCut: null,
     proposed: null,
     options: [],
     price: null,
@@ -193,12 +216,15 @@ export const redactOrder = (user: StaffUser, order: SalesOrder): SalesOrder =>
         ? order.prepayment
         : {
             ...order.prepayment,
+            asked: null,
+            paid: null,
             payments: order.prepayment.payments.map((p) => ({ ...p, amount: null })),
           },
     lines: order.lines.map((l) => redactOrderLine(user, l)),
     charges: order.charges.map((c) => redactCharge(user, c)),
     amendments: order.amendments.map((a) => redactAmendment(user, a)),
     priceChanges: order.priceChanges.map((c) => redactPriceChange(user, c)),
+    priceCuts: order.priceCuts.map((c) => redactPriceCut(user, c)),
   });
 
 export const redactLineCreated = (

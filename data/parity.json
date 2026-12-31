@@ -2237,6 +2237,7 @@
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/despatch-corrections.spec.ts",
         "apps/e2e/tests/order-desk.spec.ts",
+        "apps/e2e/tests/quote-price-rules.spec.ts",
         "apps/e2e/tests/document-emails.spec.ts"
       ],
       "notes": "Issuing gives each line with no tax code the delivery address's, its province's or the customer's code first, and refuses, naming the customer, while neither has one; an exempt customer has a zero-rated code (docs/departures.md, \"Invoices need a tax code\"). The printed invoice leaves a blank gap above a line marked `spaceBefore`: a new invoice marks its first charge after goods, and staff move, add or remove gaps with Edit while it is pending (updatePendingInvoice; docs/departures.md, \"Gaps between invoice lines\"). It also refuses an invoice held for a price dispute, or billing an order that is, and one without the PO its customer requires unless a reason is given (docs/departures.md, \"Price disputes hold the invoice\" and \"An invoice without a required PO needs a reason\"). A customer can be set to need the signed BOL: its shipment invoices can't be issued until the BOL has a proof of delivery (docs/departures.md, \"An invoice can wait for the signed BOL\"). Issuing never emails an invoice: staff email each from its page, with the shipment's signed BOL in the same PDF where the customer requires it (docs/departures.md, \"Staff email invoices, acknowledgements, POs and pickup notices\"). An invoice for goods going to the United States prints their origin, who made them and the weight per pallet; each line prints how it sat on its pallets."
@@ -2385,7 +2386,8 @@
         "listBoughtInLinesToOrder",
         "raiseBoughtInPurchaseOrders",
         "reviewStockBoardOrder",
-        "raiseRollStockOrder"
+        "raiseRollStockOrder",
+        "setPurchaseOrderSupplierNo"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
@@ -2409,12 +2411,14 @@
         "apps/e2e/tests/record-links.spec.ts",
         "apps/e2e/tests/board-stock-reorder.spec.ts",
         "apps/e2e/tests/board-stock-standard-order.spec.ts",
-        "apps/e2e/tests/roll-stock.spec.ts"
+        "apps/e2e/tests/roll-stock.spec.ts",
+        "apps/e2e/tests/buying-week.spec.ts"
       ],
       "gaps": [
         "Extra board for a job that already has its sheets (a remake) cannot be ordered for the job, as the old system's Job Board lines are: a board PO line entered by hand names no job, and Board to order and board decisions refuse a job that is not short, counting issued sheets, so the extra sheets come in as free stock and are allocated to the job on receipt.",
         "A job's board PO cannot be delivered to the customer's delivery address or to an outwork supplier's address: Create Order's board section (PCKt001eb) offers both (docs/screens/PCKt001-subscreens.md). The stock board order header (PCKt005) is recorded as company or blank, with one unlabelled option in its dump (docs/screens/PCKt005.md). Whether RL has board delivered anywhere but its own works is a question for the owner."
-      ]
+      ],
+      "notes": "A PO can be cancelled after goods have come, keeping them or cancelling their receipts with it, and holds the supplier's own order number, which finds it (docs/departures.md, \"Cancelling a PO that goods have come on\")."
     },
     "PCKt016": {
       "area": "purchasing",
@@ -2619,9 +2623,10 @@
         "apps/e2e/tests/suppliers.spec.ts",
         "apps/e2e/tests/order-reports.spec.ts",
         "apps/e2e/tests/purchasing-parity.spec.ts",
-        "apps/e2e/tests/supplier-invoices.spec.ts"
+        "apps/e2e/tests/supplier-invoices.spec.ts",
+        "apps/e2e/tests/buying-week.spec.ts"
       ],
-      "notes": "Each line shows its supplier invoices (linked; the old system `InvNo`, `PCKt008a`), invoiced value and \"Inv comp\", worked out from matching invoices on Supplier invoices rather than typed on the row (docs/departures.md, \"Supplier invoice numbers come from matching\"). The order book loads lines a page at a time as it is scrolled, with no cap, and Download CSV exports every line that matches the filters (docs/departures.md, \"Lists have no pages\")."
+      "notes": "Each line shows its supplier invoices (linked; the old system `InvNo`, `PCKt008a`), invoiced value and \"Inv comp\", worked out from matching invoices on Supplier invoices rather than typed on the row (docs/departures.md, \"Supplier invoice numbers come from matching\"). The order book loads lines a page at a time as it is scrolled, with no cap, and Download CSV exports every line that matches the filters (docs/departures.md, \"Lists have no pages\"). What is credited, what is left to invoice and what is billed and not received have columns of their own, and agree with what came line by line."
     },
     "PCKt017": {
       "area": "finance",
@@ -2644,7 +2649,8 @@
         "listLandedCosts",
         "getSupplierPostingTotals",
         "receivedNotInvoiced",
-        "markPurchaseInvoicesExported"
+        "markPurchaseInvoicesExported",
+        "billedNotReceived"
       ],
       "screens": [
         "apps/web/src/routes/_staff/supplier-invoices/index.tsx",
@@ -2655,9 +2661,10 @@
       ],
       "gaps": [],
       "e2e": [
-        "apps/e2e/tests/supplier-invoices.spec.ts"
+        "apps/e2e/tests/supplier-invoices.spec.ts",
+        "apps/e2e/tests/buying-week.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Matching happens in RL One as the old system does: supplier, supplier invoice number, internal ref, invoice and due dates; the supplier's receipts not yet invoiced to tick, all of each or part of it (`PCKt017s` split), the invoiced value where it differs from the PO price (accepted explicitly, the old system's match tolerance is 0), and charges with no receipt (`PCKt017d` delivery). Clear from the invoice removes a line. Nothing is posted to an accounting system: Export CSV gives accounting the lines as a file, and Mark posted records that accounting has keyed it, as markInvoicesPosted does for sales invoices (SAGEpops001 is unchanged); one marked by mistake is undone with a reason. Matching stays in RL One and Accounts may do it (docs/departures.md, \"Supplier invoices are matched in RL One\"). Allocating needs purchasing.edit or invoicing.edit, and costs.view; marking posted needs invoices.issue. Supplier price differences lists what was billed off the PO price, and charges, by supplier, PO or job. Every line has an expense account (the PO line's, else the supplier's default nominal; a charge's from the Supplier charges code table); the due date fills from the supplier's payment terms; the list filters by due date with totals; an entered invoice's number, dates, reference, notes and accounts can be corrected (docs/departures.md, \"Supplier invoices: expense accounts, terms and corrections\"); several are marked posted at once. Tax is recorded by tax code and a supplier's credit note is a document of its own. A charge can bill one on the PO, or name a PO or a job, whose cost it goes on (docs/departures.md, \"Landed cost\"). None can be dated in a closed period. Control totals give counts and totals to check against QuickBooks. Export CSV notes the invoices as given to accounting, and those changed since are listed to correct in QuickBooks."
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Matching happens in RL One as the old system does: supplier, supplier invoice number, internal ref, invoice and due dates; the supplier's receipts not yet invoiced to tick, all of each or part of it (`PCKt017s` split), the invoiced value where it differs from the PO price (accepted explicitly, the old system's match tolerance is 0), and charges with no receipt (`PCKt017d` delivery). Clear from the invoice removes a line. Nothing is posted to an accounting system: Export CSV gives accounting the lines as a file, and Mark posted records that accounting has keyed it, as markInvoicesPosted does for sales invoices (SAGEpops001 is unchanged); one marked by mistake is undone with a reason. Matching stays in RL One and Accounts may do it (docs/departures.md, \"Supplier invoices are matched in RL One\"). Allocating needs purchasing.edit or invoicing.edit, and costs.view; marking posted needs invoices.issue. Supplier price differences lists what was billed off the PO price, and charges, by supplier, PO or job. Every line has an expense account (the PO line's, else the supplier's default nominal; a charge's from the Supplier charges code table); the due date fills from the supplier's payment terms; the list filters by due date with totals; an entered invoice's number, dates, reference, notes and accounts can be corrected (docs/departures.md, \"Supplier invoices: expense accounts, terms and corrections\"); several are marked posted at once. Tax is recorded by tax code and a supplier's credit note is a document of its own. A charge can bill one on the PO, or name a PO or a job, whose cost it goes on (docs/departures.md, \"Landed cost\"). None can be dated in a closed period. Control totals give counts and totals to check against QuickBooks. Export CSV notes the invoices as given to accounting, and those changed since are listed to correct in QuickBooks. A bill for more than came is kept, the extra apart as billed and not received, with a follow-up asking for a credit until it comes (docs/departures.md, \"A supplier's bill for more than came\")."
     },
     "SAGEpops001": {
       "area": "finance",
@@ -2702,6 +2709,8 @@
         "planWhatIf",
         "previewPlanMoves",
         "applyPlanMoves",
+        "undoPlanMoves",
+        "planHours",
         "holdWorksOrder",
         "releaseWorksOrder",
         "jobsAtRisk",
@@ -2736,9 +2745,10 @@
         "apps/e2e/tests/job-steps.spec.ts",
         "apps/e2e/tests/planning-lanes.spec.ts",
         "apps/e2e/tests/planning-holds.spec.ts",
-        "apps/e2e/tests/job-planned-date.spec.ts"
+        "apps/e2e/tests/job-planned-date.spec.ts",
+        "apps/e2e/tests/planning-two-people.spec.ts"
       ],
-      "notes": "The planning board (/planning): drag jobs from the drawer of unplanned operations onto a machine and day, onto another job to run before it, or back to the drawer; one row per planning resource. The weekly crew per machine (weekCrew, setMachineCrew, copyWeekCrew) is RL One's own; see docs/departures.md (Planning board). Suggested dates (go-live questionnaire P12, 2026-12-14): planSuggestions works back from each job's due date less the planning buffer through its operations' working days; the drawer and the job screen offer them and acceptPlanSuggestions plans one job or every suggested job in the drawer. A new job (sales order line, quote conversion, stock job, kit component) is planned on its suggestions as it is made, and a step added to a planned job on its own (owner decision 2026-12-16); a route built step by step on a job that had none waits for the planner to accept it, and imported jobs keep the old system's dates. A job whose sheet does not fit its machine is flagged with the machines it fits (P13); planning onto it is allowed. Work with suppliers is listed under the board with the day it is due back; it takes no machine time, and suggested dates wait for it. Timers running on the shop-floor tablets show above the board. What if (the old board's own `WhatIf` action) on the board's toolbar: drags and unplans are kept on the screen and the board shows the hours and flags they would give (planWhatIf works the moves out in a transaction and rolls it back); Save moves applies them in one go (applyPlanMoves), Discard drops them. Overdue steps (the old system's arrears; Trello card 63) lists the steps still to do that were planned before today and moves the ones ticked to a working day, at the end of its run order, each job's later steps after (planArrears, rescheduleArrears). Daily tasks (/planning/morning) is RL One's own printable sheet of who does what on a day (owner request 2026-12-18, after the paper sheet): each employee or temp (Add temp gives \"Temp 1\", \"Temp 2\", renamed once known), their machines and each machine's run order, a job a line as job number, item, due date, routing and qty, with a note; under it jobs to keep on track (behind, planned late or due by the day) and empty \"Don't forget to do\" lines. Beside it on screen, Due soon (upcomingJobs) lists open jobs not on the day yet, overdue first, within 7, 14 or 30 days; one is dragged onto a line, or put there from its Add to plan menu (Trello card 64, 2026-12-21). It is filled from the last sheet kept (whoever was taken off stays off), the week's crew, each operator's usual machine (usualMachines) and the day's plan; every line can be typed over and machines drag between lines. It is kept on the server per day (dailyTasks, saveDailyTasks, clearDailyTasks) and never changes the plan or the crew. The On order tab (stockOnOrder) is RL One's own (team request 2026-12-16): stock on purchase orders that has not all come in, the job each line is for and the jobs planned to run before it is due; Hide jobs waiting for stock on the board's toolbar leaves those jobs' cards off, with their hours still counted. On a job of several steps every card, the work-to list, the morning sheet, the CSV and Overdue steps say which step it is and whether it is the current one or waits for another, worked out by the server (JobStep; docs/departures.md, \"Current and later steps\"). A step's day can also be picked on the job page, from its Planned cell (planOperation, unplanOperation): it warns about closed or full days, board not due in and the due date, and asks before moving later steps; Open in Planning there goes to the step's machine and day with the job picked out (/planning?job, machine, day). RL One's own too: a job on hold with its reason (holdWorksOrder, releaseWorksOrder) can't be started on the tablets; Ready to run only leaves off held jobs and those short of board, die, plates or ink; Move steps moves a machine's steps from a day on to another machine or day (applyPlanMoves); machines and steps with no run speed are named with a link to the machine; At risk lists jobs that will be late and those that are (jobsAtRisk)."
+      "notes": "The planning board (/planning): drag jobs from the drawer of unplanned operations onto a machine and day, onto another job to run before it, or back to the drawer; one row per planning resource. The weekly crew per machine (weekCrew, setMachineCrew, copyWeekCrew) is RL One's own; see docs/departures.md (Planning board). Suggested dates (go-live questionnaire P12, 2026-12-14): planSuggestions works back from each job's due date less the planning buffer through its operations' working days; the drawer and the job screen offer them and acceptPlanSuggestions plans one job or every suggested job in the drawer. A new job (sales order line, quote conversion, stock job, kit component) is planned on its suggestions as it is made, and a step added to a planned job on its own (owner decision 2026-12-16); a route built step by step on a job that had none waits for the planner to accept it, and imported jobs keep the old system's dates. A job whose sheet does not fit its machine is flagged with the machines it fits (P13); planning onto it is allowed. Work with suppliers is listed under the board with the day it is due back; it takes no machine time, and suggested dates wait for it. Timers running on the shop-floor tablets show above the board. What if (the old board's own `WhatIf` action) on the board's toolbar: drags and unplans are kept on the screen and the board shows the hours and flags they would give (planWhatIf works the moves out in a transaction and rolls it back); Save moves applies them in one go (applyPlanMoves), Discard drops them. Overdue steps (the old system's arrears; Trello card 63) lists the steps still to do that were planned before today and moves the ones ticked to a working day, at the end of its run order, each job's later steps after (planArrears, rescheduleArrears). Daily tasks (/planning/morning) is RL One's own printable sheet of who does what on a day (owner request 2026-12-18, after the paper sheet): each employee or temp (Add temp gives \"Temp 1\", \"Temp 2\", renamed once known), their machines and each machine's run order, a job a line as job number, item, due date, routing and qty, with a note; under it jobs to keep on track (behind, planned late or due by the day) and empty \"Don't forget to do\" lines. Beside it on screen, Due soon (upcomingJobs) lists open jobs not on the day yet, overdue first, within 7, 14 or 30 days; one is dragged onto a line, or put there from its Add to plan menu (Trello card 64, 2026-12-21). It is filled from the last sheet kept (whoever was taken off stays off), the week's crew, each operator's usual machine (usualMachines) and the day's plan; every line can be typed over and machines drag between lines. It is kept on the server per day (dailyTasks, saveDailyTasks, clearDailyTasks) and never changes the plan or the crew. The On order tab (stockOnOrder) is RL One's own (team request 2026-12-16): stock on purchase orders that has not all come in, the job each line is for and the jobs planned to run before it is due; Hide jobs waiting for stock on the board's toolbar leaves those jobs' cards off, with their hours still counted. On a job of several steps every card, the work-to list, the morning sheet, the CSV and Overdue steps say which step it is and whether it is the current one or waits for another, worked out by the server (JobStep; docs/departures.md, \"Current and later steps\"). A step's day can also be picked on the job page, from its Planned cell (planOperation, unplanOperation): it warns about closed or full days, board not due in and the due date, and asks before moving later steps; Open in Planning there goes to the step's machine and day with the job picked out (/planning?job, machine, day). RL One's own too: a job on hold with its reason (holdWorksOrder, releaseWorksOrder) can't be started on the tablets; Ready to run only leaves off held jobs and those short of board, die, plates or ink; Move steps moves a machine's steps on a day, or a run of days, to another machine or day (applyPlanMoves), and any bulk move can be undone (undoPlanMoves); Hours shows planned against booked hours by machine and day (planHours); a job whose order has shipped in full is off the plan; machines and steps with no run speed are named with a link to the machine; At risk lists jobs that will be late and those that are (jobsAtRisk)."
     },
     "PCKt022": {
       "area": "sales",
@@ -2822,6 +2832,7 @@
         "takeBackQuoteApproval",
         "saveQuoteSet",
         "deleteQuoteSet",
+        "getKitPartCosts",
         "previewQuoteConversion",
         "getMissingRouteSteps",
         "addMissingRouteSteps",
@@ -2888,6 +2899,7 @@
         "apps/e2e/tests/quote-email.spec.ts",
         "apps/e2e/tests/quote-requests.spec.ts",
         "apps/e2e/tests/quote-decisions.spec.ts",
+        "apps/e2e/tests/quote-price-rules.spec.ts",
         "apps/e2e/tests/quote-change-type.spec.ts"
       ],
       "gaps": [
@@ -3008,7 +3020,11 @@
         "recordSupplierRequestReply",
         "cancelSupplierRequest",
         "getDocumentEmailing",
-        "emailSupplierRequest"
+        "emailSupplierRequest",
+        "askOtherSuppliers",
+        "supplierRequestChoices",
+        "raiseSupplierRequestOrder",
+        "keepSupplierRequestPrices"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/supplier-requests/index.tsx",
@@ -3017,12 +3033,13 @@
       "e2e": [
         "apps/e2e/tests/po-documents.spec.ts",
         "apps/e2e/tests/quote-requests.spec.ts",
-        "apps/e2e/tests/document-emails.spec.ts"
+        "apps/e2e/tests/document-emails.spec.ts",
+        "apps/e2e/tests/buying-week.spec.ts"
       ],
       "gaps": [
         "An item's page does not list the supplier quote requests that ask for it; they are found with the Item no. filter on the request list."
       ],
-      "notes": "Purchasing › Supplier quote requests: a request names a supplier and a kit list of one or more items (`PCKt001dk`), each a spec or a description with its own quantity breaks; it is emailed from orders@ by a person with its files, printed or copied, recorded as sent (method and to whom), and the supplier's prices are entered against each break when they reply. The request list filters by item number: it finds the open requests that ask for the item, wherever it is on a kit list (replied and cancelled ones with the tick). The Quoting role can ask too, for one of its quotes, its drawings go on the request (uploaded, or added from the quote), and \"Use these prices\" puts everything the supplier priced on the quote: board, outside work, bought-in parts, and dies, plates or tooling as one-time charges. A board price can go on the board list instead. Whoever asked, and the author of the quote it is for, are told when the reply is due and when it comes in."
+      "notes": "Purchasing › Supplier quote requests: a request names a supplier and a kit list of one or more items (`PCKt001dk`), each a spec or a description with its own quantity breaks; it is emailed from orders@ by a person with its files, printed or copied, recorded as sent (method and to whom), and the supplier's prices are entered against each break when they reply. The request list filters by item number: it finds the open requests that ask for the item, wherever it is on a kit list (replied and cancelled ones with the tick). The Quoting role can ask too, for one of its quotes, its drawings go on the request (uploaded, or added from the quote), and \"Use these prices\" puts everything the supplier priced on the quote: board, outside work, bought-in parts, and dies, plates or tooling as one-time charges. A board price can go on the board list instead. Whoever asked, and the author of the quote it is for, are told when the reply is due and when it comes in. Several suppliers can be asked for the same things and their answers compared side by side; a PO is raised from the one picked and its price kept for buying and quoting (docs/departures.md, \"Several suppliers are asked at once, and the price picked is kept\")."
     },
     "PCKp007": {
       "area": "production",
@@ -3623,16 +3640,18 @@
       "rpcs": [
         "listUnallocatedReceipts",
         "listUnbilledPurchaseCharges",
-        "receivedNotInvoiced"
+        "receivedNotInvoiced",
+        "billedNotReceived"
       ],
       "screens": [
         "apps/web/src/routes/_staff/reports/unallocated-purchase-receipts.tsx"
       ],
       "gaps": [],
       "e2e": [
-        "apps/e2e/tests/supplier-invoices.spec.ts"
+        "apps/e2e/tests/supplier-invoices.spec.ts",
+        "apps/e2e/tests/buying-week.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Receipts no supplier invoice covers, as at a day (receipts, returns and invoices dated on or before it), per supplier, valued at the PO price in the PO's and the home currency: the goods-received-not-invoiced accrual. The total covers every line even when only the oldest 5,000 are listed, and lines on a PO in another currency with no exchange rate are flagged and left out of it. Charges on their POs still to be billed are listed too, by the same rule."
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Receipts no supplier invoice covers, as at a day (receipts, returns and invoices dated on or before it), per supplier, valued at the PO price in the PO's and the home currency: the goods-received-not-invoiced accrual. The total covers every line even when only the oldest 5,000 are listed, and lines on a PO in another currency with no exchange rate are flagged and left out of it. Charges on their POs still to be billed are listed too, by the same rule. The same screen lists the other way round: goods billed that have not come, or went back and are not credited, with their own total."
     },
     "PCKm025": {
       "area": "transport",
@@ -4301,7 +4320,8 @@
       "plan": "phase-1",
       "rpcs": [
         "getAccountingCalendar",
-        "closeAccountingPeriod"
+        "closeAccountingPeriod",
+        "reopenAccountingPeriod"
       ],
       "screens": [
         "apps/web/src/routes/_staff/finance/calendar.tsx"
@@ -4312,7 +4332,7 @@
       "gaps": [
         "Period end's 'Re-number Retained Items' and 'Clearing Periods' options are not built: what they do is undocumented and RL One has no retained-items ledger."
       ],
-      "notes": "Before closing, the screen lists what is left (pending, issued not posted and supplier invoices, goods received not invoiced), and the confirmation warns of pending invoices, which would go into the next period. A supplier invoice or credit note cannot be dated in a closed period."
+      "notes": "Before closing, the screen lists what is left (pending, issued not posted and supplier invoices, goods received not invoiced), and the confirmation warns of pending invoices, which would go into the next period. Nothing can be dated or changed in a closed period; a supplier invoice or credit note dated there counts in the open one. An Admin can reopen the last one closed, with a reason (docs/departures.md)."
     },
     "UTLm009": {
       "area": "finance",

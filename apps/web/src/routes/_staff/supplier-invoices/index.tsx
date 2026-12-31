@@ -82,7 +82,21 @@ const columns: ReadonlyArray<Column<PurchaseInvoiceSummary>> = [
     cell: (i) => <SupplierCell code={i.supplierCode} name={i.supplierName} />,
     sort: (i) => i.supplierName,
   },
-  { header: "Date", cell: (i) => date(i.invoiceDate), sort: (i) => i.invoiceDate },
+  {
+    header: "Date",
+    cell: (i) =>
+      i.accountingDate === i.invoiceDate ? (
+        date(i.invoiceDate)
+      ) : (
+        <span title="It came in after its own month was closed">
+          {date(i.invoiceDate)}
+          <span className="text-muted-foreground block text-xs">
+            counted {date(i.accountingDate)}
+          </span>
+        </span>
+      ),
+    sort: (i) => i.invoiceDate,
+  },
   { header: "Due", cell: (i) => date(i.dueDate), sort: (i) => i.dueDate },
   {
     header: "Internal ref",
@@ -190,7 +204,7 @@ function SupplierInvoicesPage() {
   return (
     <Page
       title="Supplier invoices"
-      description="Suppliers' invoices matched to the goods received they bill. What is received and not yet matched is on the Unallocated purchase receipts report."
+      description="Suppliers' invoices matched to the goods received they bill. What is received and not invoiced, or invoiced and not received, is on the Unmatched receipts and supplier invoices report."
       actions={
         <>
           <ControlTotalsButton filter={filter} />

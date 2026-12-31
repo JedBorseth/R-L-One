@@ -44,7 +44,7 @@ const errorMessages = (errors: ReadonlyArray<unknown>) =>
     )
     .filter((m): m is string => !!m);
 
-function FieldShell({
+export function FieldShell({
   label,
   description,
   children,

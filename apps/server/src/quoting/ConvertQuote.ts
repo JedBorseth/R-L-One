@@ -949,7 +949,11 @@ export class ConvertQuote extends Context.Service<
           kit: quoteType === "kitting",
           pieces,
           innerBoard,
-          unpriced: unpricedBreaks(quote.results, saved.breaks),
+          // An approver who approved it knowing the cost is missing stands behind its prices.
+          unpriced: unpricedBreaks(quote.results, saved.breaks).map((u) => ({
+            ...u,
+            typed: u.typed || saved.approvedWithoutCost,
+          })),
           missingSize: missingQuoteSize(quoteType, quote.inputs),
           freight: saved.breaks.flatMap(({ seq }) => {
             const each = freightEach(quote.results, seq);
@@ -1252,9 +1256,12 @@ export class ConvertQuote extends Context.Service<
           ]);
           if (unpriced !== null && !keepPrices) {
             // A typed price was checked and agreed though no cost is behind it (an old quote read
-            // from its letter): whoever converts may keep it. One RL One worked out can't be.
+            // from its letter), or an approver approved it knowing that: whoever converts may keep
+            // it. One RL One worked out and nobody looked at can't be.
             const used = new Set([...chosen, ...(priceBreak === undefined ? [] : [priceBreak])]);
-            const typed = unpricedBreaks(row.results, [...used]).every((b) => b.typed);
+            const typed =
+              row.approvedWithoutCost ||
+              unpricedBreaks(row.results, [...used]).every((b) => b.typed);
             if (!typed || (boughtIn === undefined && input.acceptNoCost !== true)) {
               return yield* refuse(`${unpriced} The quote cannot be ${done} until then.`);
             }
@@ -1326,7 +1333,7 @@ export class ConvertQuote extends Context.Service<
                 return yield* new ValidationFailed({
                   message: `Pick the board to buy${what}: no active RL One board grade matches ${
                     label || "the quote's board"
-                  }. Pick another board, or add it to the board list first`,
+                  }. Pick another board, or have it added to the board list first (Setup › Board grades)`,
                 });
               }
             }
@@ -1993,6 +2000,8 @@ export class ConvertQuote extends Context.Service<
                 row.palletPrice === null || !isForeign(currency)
                   ? undefined
                   : amountIn(row.palletPrice, currency),
+                // Agreed on the quote, and approved there when it had to be.
+                true,
               )
               .pipe(
                 // Taken below the minimum above, so this cannot happen.

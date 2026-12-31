@@ -178,7 +178,7 @@ test("changes a PO's supplier until it is sent, then says it changed since", asy
     `${second.name} still has the old one`,
   );
   await page.goto("/purchasing");
-  await page.getByPlaceholder("Search POs, suppliers…").fill(String(po.poNo));
+  await page.getByPlaceholder("Search PO, supplier, job, grade, size…").fill(String(po.poNo));
   await expect(page.getByRole("row").filter({ hasText: String(po.poNo) })).toContainText(
     "Changed since sent",
   );

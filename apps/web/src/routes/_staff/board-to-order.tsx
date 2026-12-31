@@ -60,6 +60,7 @@ import { CustomerCell } from "@/components/purchasing/cells";
 import { KitPartsToOrder } from "@/components/purchasing/kit-parts-to-order";
 import { withMillScoresLabel } from "@/components/purchasing/mill-scores";
 import {
+  afterRunText,
   badPriceText,
   dayPassedText,
   isBadPrice,
@@ -237,7 +238,7 @@ function BoardStockPanel() {
   return (
     <Panel
       title="Board inventory"
-      description="Each board grade and sheet size: sheets in stock, on order and needed by every open job, and what is left. Negative is short."
+      description="Each board grade and sheet size: sheets in stock, on order and still needed by every open job, and what is left. Sheets set aside because they are not what was ordered are not counted as available. Negative is short."
       action={
         <div className="flex items-center gap-3">
           <Link
@@ -307,6 +308,18 @@ const boardStockColumns: ReadonlyArray<Column<MaterialStockLine>> = [
     numeric: true,
     cell: (r) => formatNumber(r.physical),
     sort: (r) => r.physical,
+  },
+  {
+    header: "Set aside",
+    priority: 2,
+    numeric: true,
+    cell: (r) =>
+      r.setAside === 0 ? (
+        <span className="text-muted-foreground">—</span>
+      ) : (
+        <span className="text-warning-ink">{formatNumber(r.setAside)}</span>
+      ),
+    sort: (r) => r.setAside,
   },
   {
     header: "On order",
@@ -504,13 +517,16 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
         const sheets = d.sheets ?? 0;
         const option = p.suppliers.find((s) => s.supplierCode === d.supplierCode);
         const listPrice = option ? bandPrice(option.bands, sheets * p.sheetFt2) : null;
-        const price = isBadPrice(d.price) ? null : (d.price ?? listPrice);
+        const price = isBadPrice(d.price)
+          ? null
+          : (d.price ?? listPrice ?? option?.lastPaid?.pricePerMsf ?? null);
         return {
           proposal: p,
           draft: d,
           option,
           msf: boardMsf(sheets, p.sheetFt2),
           price,
+          lastPaid: d.price === undefined && listPrice === null ? option?.lastPaid : undefined,
           value: price === null ? null : boardLineValue(sheets, p.sheetFt2, price),
         };
       }),
@@ -569,7 +585,11 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
         component: p.component,
         supplierCode: l.option.supplierCode,
         quantity: sheets,
-        ...(l.draft.price === undefined ? {} : { pricePerMsf: l.draft.price }),
+        ...(l.draft.price !== undefined
+          ? { pricePerMsf: l.draft.price }
+          : l.lastPaid
+            ? { pricePerMsf: l.lastPaid.pricePerMsf }
+            : {}),
         ...(l.draft.dueOn ? { dueOn: toIsoDate(l.draft.dueOn) } : {}),
         ...(p.millScores16ths.length > 0 ? { withMillScores: l.draft.withMillScores } : {}),
       });
@@ -741,6 +761,8 @@ interface ProposalLine {
   readonly option: BoardSupplierOption | undefined;
   readonly msf: number;
   readonly price: number | null;
+  /** The supplier has no price for the grade and none is typed: what was last paid is offered. */
+  readonly lastPaid: BoardSupplierOption["lastPaid"];
   readonly value: number | null;
 }
 
@@ -749,7 +771,7 @@ interface HintedLine extends ProposalLine {
 }
 
 const hintsOf = (
-  { proposal: p, draft: d, option }: ProposalLine,
+  { proposal: p, draft: d, option, lastPaid }: ProposalLine,
   otherMsf: number,
 ): ReadonlyArray<BoardHint> =>
   canOrder(p)
@@ -763,7 +785,7 @@ const hintsOf = (
         rotate: p.rotate,
         partition: p.partition,
         supplier: option,
-        pricePerMsf: d.price ?? null,
+        pricePerMsf: d.price ?? lastPaid?.pricePerMsf ?? null,
         suppliers: p.suppliers,
         stockSheets: p.stockSheets,
         otherMsf,
@@ -824,6 +846,7 @@ function DueField({ line: { proposal: p, draft: d }, onChange }: FieldProps) {
         onChange={(e) => onChange({ dueOn: e.target.value })}
       />
       <FieldWarning text={dayPassedText(d.dueOn)} />
+      <FieldWarning text={afterRunText(d.dueOn, p.runsOn)} />
     </>
   );
 }
@@ -1155,7 +1178,7 @@ const ofProposal = (column: Column<BoardProposal>): Column<HintedLine> => {
 
 /** What to look at before ordering a line, in a few words each; the row opens to them in full. */
 function Checks({
-  line: { proposal: p, draft: d, hints },
+  line: { proposal: p, draft: d, lastPaid, hints },
   decision,
 }: {
   readonly line: HintedLine;
@@ -1187,6 +1210,10 @@ function Checks({
           {b.text}
         </StatusBadge>
       ))}
+      {canOrder(p) && afterRunText(d.dueOn, p.runsOn) !== null && (
+        <StatusBadge tone="critical">Due after the job runs</StatusBadge>
+      )}
+      {canOrder(p) && lastPaid && <StatusBadge tone="info">Last price paid</StatusBadge>}
       {p.millScores16ths.length > 0 && !d.withMillScores && (
         <StatusBadge tone="neutral">No mill scores</StatusBadge>
       )}
@@ -1215,7 +1242,7 @@ function ProposalDetail({
 }) {
   const id = useId();
   const wide = useWideScreen();
-  const { proposal: p, draft: d, price, msf, hints } = line;
+  const { proposal: p, draft: d, price, lastPaid, msf, hints } = line;
   const name = nameOf(p);
   return (
     <div className="grid gap-3 text-sm whitespace-normal">
@@ -1276,6 +1303,14 @@ function ProposalDetail({
             Board decisions
           </Link>
         </div>
+      )}
+      {canOrder(p) && lastPaid && (
+        <p className="text-info-ink">
+          {line.option?.supplierName} has no price on file for this grade, so the last price paid is
+          used: {moneyOf(line, lastPaid.pricePerMsf)} per MSF on{" "}
+          <PurchaseOrderLink poNo={lastPaid.poNo}>PO {lastPaid.poNo}</PurchaseOrderLink>,{" "}
+          {date(lastPaid.on)}. Type another to change it.
+        </p>
       )}
       {!wide && canOrder(p) && (
         <div className="flex flex-wrap items-start gap-x-6 gap-y-2">

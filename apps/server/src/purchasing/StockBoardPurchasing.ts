@@ -234,7 +234,7 @@ export class StockBoardPurchasing extends Context.Service<
                  m.id AS "materialId", m.grade, m.flute_code AS "fluteCode", m.ect,
                  m.burst_lbs AS "burstLbs",
                  p.deckle_16ths AS "width16ths", p.chop_16ths AS "length16ths",
-                 s.physical::float8 AS "onHand", s.allocated::float8 AS allocated,
+                 (s.physical - s.set_aside)::float8 AS "onHand", s.allocated::float8 AS allocated,
                  o.on_order_stock::float8 AS "onOrder", r.required::float8 AS required,
                  p.min_stock::float8 AS "minStock", p.reorder_level::float8 AS "reorderLevel",
                  p.sheet_cost::float8 AS "sheetCost",

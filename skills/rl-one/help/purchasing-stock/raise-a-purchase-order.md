@@ -49,7 +49,8 @@ Admin).
    - **Stocked product**: search the **Product** by part number or description, then
      quantity, unit, price, due, **Pack size** and **Supplier ref**. Blank fields take
      the supplier's price on file.
-   - **Board**: search the **Board** by size, part number or grade (stock sheets first), then
+   - **Board**: search the **Board** by size, part number or grade (stock sheets first). Each sheet shows
+     how many are in stock, on order and needed by open jobs, and how many that is short. Then
      **Sheets** (or type the **MSF**: the sheets follow, rounded up to whole sheets), **Price /
      MSF** and due. For a stock sheet the form shows what
      Board inventory's Re-order panel does: its MSF, price tier and the PO's total MSF, the size's

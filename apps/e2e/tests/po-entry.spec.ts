@@ -35,7 +35,9 @@ async function raisePo(
 ) {
   await page.goto("/purchasing");
   // The list renders in the browser only: once it shows, the page is interactive.
-  await expect(page.getByPlaceholder("Search POs, suppliers…")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible({
+    timeout: 30_000,
+  });
   await page.getByRole("button", { name: "New PO", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New purchase order" });
   await expect(dialog).toBeVisible();
@@ -194,7 +196,9 @@ test("puts standard notes on a new PO and an existing one, and prints them", asy
   });
   try {
     await page.goto("/purchasing");
-    await expect(page.getByPlaceholder("Search POs, suppliers…")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible({
+      timeout: 30_000,
+    });
     await page.getByRole("button", { name: "New PO", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "New purchase order" });
     await dialog.getByLabel("Supplier").click();

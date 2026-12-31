@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { IsoDate, OrderPayment, SalesOrder } from "@rl-one/domain";
+import { type IsoDate, type OrderPayment, roundMoney, type SalesOrder } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { BanknoteIcon, Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
@@ -9,6 +9,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { PriceInput } from "@/components/price-input";
 import { ReasonDialog } from "@/components/reason-dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -19,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -29,11 +31,20 @@ import { recordOrderPaymentAtom, removeOrderPaymentAtom, salesOrdersKey } from "
 
 const keys = [salesOrdersKey, despatchKey];
 
+/** What is still to be paid before the order ships; null when it is nothing or not shown. */
+const shortOf = (order: SalesOrder): number | null => {
+  const { due = false, asked = null, paid = null } = order.prepayment ?? {};
+  return due && asked !== null && paid !== null && asked > paid ? roundMoney(asked - paid) : null;
+};
+
 /** On an order its customer pays for before it ships, until a payment is recorded. */
 export function OrderPrepaymentNotice({ order }: { readonly order: SalesOrder }) {
   const mayRecord = useAccess().canCall("recordOrderPayment");
   const [recording, setRecording] = useState(false);
-  if (!order.prepayment?.due) return null;
+  const prepayment = order.prepayment;
+  if (!prepayment?.due) return null;
+  const partPaid = prepayment.payments.length > 0;
+  const short = shortOf(order);
   return (
     <section
       aria-label="Payment before shipping"
@@ -42,8 +53,14 @@ export function OrderPrepaymentNotice({ order }: { readonly order: SalesOrder })
       <div className="flex min-w-0 flex-1 gap-2">
         <BanknoteIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
         <p>
-          <span className="font-medium">Waiting for payment.</span> The customer pays for this order
-          before it ships: no BOL can be made until the payment is recorded here.
+          <span className="font-medium">{partPaid ? "Part paid" : "Waiting for payment"}</span>
+          {short === null || prepayment.asked === null || prepayment.paid === null
+            ? ". "
+            : partPaid
+              ? `: ${formatMoneyIn(prepayment.paid, order)} of ${formatMoneyIn(prepayment.asked, order)}, so ${formatMoneyIn(short, order)} is short. `
+              : `: ${formatMoneyIn(short, order)} with tax. `}
+          The customer pays for this order before it ships: no BOL can be made until{" "}
+          {partPaid ? "the rest" : "the payment"} is recorded here.
         </p>
       </div>
       {mayRecord && (
@@ -51,7 +68,7 @@ export function OrderPrepaymentNotice({ order }: { readonly order: SalesOrder })
           Record payment
         </Button>
       )}
-      <RecordPaymentDialog order={order} open={recording} onOpenChange={setRecording} />
+      {recording && <RecordPaymentDialog order={order} onClose={() => setRecording(false)} />}
     </section>
   );
 }
@@ -80,7 +97,16 @@ export function OrderPaymentsPanel({ order }: { readonly order: SalesOrder }) {
         ]
       : []),
     { header: "Reference", cell: (p) => text(p.reference) },
-    { header: "Note", cell: (p) => text(p.note), className: "w-full" },
+    {
+      header: "Note",
+      cell: (p) => (
+        <>
+          {p.releases && <span className="font-medium">Let it ship anyway. </span>}
+          {text(p.note)}
+        </>
+      ),
+      className: "w-full",
+    },
     {
       header: "Recorded",
       cell: (p) => `${dateTime(p.recordedAt)}${p.recordedBy ? ` by ${p.recordedBy}` : ""}`,
@@ -101,7 +127,7 @@ export function OrderPaymentsPanel({ order }: { readonly order: SalesOrder }) {
   return (
     <Panel
       title="Paid before shipping"
-      description="Payments that let this order ship. QuickBooks keeps the money itself."
+      description="Payments made before the order ships. QuickBooks keeps the money itself."
       action={
         mayRecord && (
           <Button size="sm" variant="outline" onClick={() => setRecording(true)}>
@@ -111,10 +137,10 @@ export function OrderPaymentsPanel({ order }: { readonly order: SalesOrder }) {
       }
     >
       <DataTable rows={payments} columns={columns} rowKey={(p) => p.id} empty="No payments." />
-      <RecordPaymentDialog order={order} open={recording} onOpenChange={setRecording} />
+      {recording && <RecordPaymentDialog order={order} onClose={() => setRecording(false)} />}
       <ReasonDialog
         title="Remove this payment?"
-        description="For a payment recorded by mistake or returned by the bank. The order's History keeps it. What is left to ship waits for a payment again when no other is recorded."
+        description="For a payment recorded by mistake or returned by the bank. The order's History keeps it. What is left to ship waits again when the other payments don't cover what was asked."
         label="Why it is removed"
         placeholder="e.g. The cheque was returned"
         missing="Say why the payment is removed."
@@ -138,36 +164,37 @@ export function OrderPaymentsPanel({ order }: { readonly order: SalesOrder }) {
 
 function RecordPaymentDialog({
   order,
-  open,
-  onOpenChange,
+  onClose,
 }: {
   readonly order: SalesOrder;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
+  readonly onClose: () => void;
 }) {
   const id = useId();
   const record = useAtomSet(recordOrderPaymentAtom, { mode: "promiseExit" });
-  const [amount, setAmount] = useState("");
+  // What it was short on opening: recording the payment must not change the dialog under us.
+  const [short] = useState(() => shortOf(order));
+  const start = short === null ? "" : short.toFixed(2);
+  const [amount, setAmount] = useState(start);
   const [receivedOn, setReceivedOn] = useState<string>(todayIso);
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
+  const [anyway, setAnyway] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const close = () => {
-    setAmount("");
-    setReceivedOn(todayIso());
-    setReference("");
-    setNote("");
-    setError(null);
-    onOpenChange(false);
-  };
+  const paid = Number(amount.trim() === "" ? Number.NaN : amount.trim());
+  const left = short === null || !(paid >= 0) ? null : roundMoney(short - paid);
+  /** Less than is due: it stays held unless it is let go. */
+  const partOnly = order.prepayment?.due === true && left !== null && left > 0.05;
+  const letGo = partOnly && anyway;
   const run = async () => {
-    const paid = Number(amount.trim());
-    if (amount.trim() === "" || !Number.isFinite(paid) || paid < 0) {
+    if (!(paid >= 0) || !Number.isFinite(paid)) {
       return setError("Enter the amount paid, or 0 to let the order ship without a payment.");
     }
-    if (paid === 0 && note.trim() === "") {
-      return setError("Say in the note why the order ships without a payment.");
+    if (paid === 0 && partOnly && !anyway) {
+      return setError("Enter the amount paid, or tick to let the order ship anyway.");
+    }
+    if ((paid === 0 || letGo) && note.trim() === "") {
+      return setError("Say in the note why the order ships before it is paid.");
     }
     if (receivedOn === "") return setError("Enter the day the payment came in.");
     if (receivedOn > todayIso()) return setError("The day can't be in the future.");
@@ -178,6 +205,7 @@ function RecordPaymentDialog({
         orderNo: order.orderNo,
         receivedOn: receivedOn as IsoDate,
         amount: paid,
+        ...(letGo ? { shipAnyway: true } : {}),
         ...(reference.trim() ? { reference: reference.trim() } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
       },
@@ -185,20 +213,27 @@ function RecordPaymentDialog({
     });
     setBusy(false);
     if (Exit.isFailure(exit)) return setError(describeExit(exit) ?? "Could not save it");
-    toast.success(`Order ${order.orderNo} can ship`);
-    close();
+    const after = shortOf(exit.value);
+    toast.success(
+      exit.value.prepayment?.due
+        ? `Payment recorded: order ${order.orderNo} still waits`
+        : `Order ${order.orderNo} can ship`,
+      after === null ? {} : { description: `${formatMoneyIn(after, order)} is still to be paid.` },
+    );
+    onClose();
   };
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && !busy && close()}>
+    <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
       <DialogContent
         className="sm:max-w-md"
-        dirty={amount.trim() !== "" || reference.trim() !== "" || note.trim() !== ""}
+        dirty={amount.trim() !== start || reference.trim() !== "" || note.trim() !== ""}
       >
         <DialogHeader>
           <DialogTitle>Record a payment on order {order.orderNo}</DialogTitle>
           <DialogDescription>
-            Any payment lets the order ship: check it covers what was agreed. It is not posted to
-            QuickBooks.
+            {short === null
+              ? "It is not posted to QuickBooks."
+              : `${formatMoneyIn(short, order)} is due before the order ships, tax included. The payment is not posted to QuickBooks.`}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
@@ -245,9 +280,26 @@ function RecordPaymentDialog({
               onChange={(e) => setNote(e.target.value)}
             />
             <FieldDescription>
-              Needed when the amount is 0: why the order ships without a payment.
+              Needed when the order ships before it is all paid: why.
             </FieldDescription>
           </Field>
+          {partOnly && (
+            <div className="bg-warning-soft text-warning-ink grid gap-2 rounded-lg px-3 py-2.5 text-sm">
+              <p>
+                {formatMoneyIn(left, order)} is still short, so the order stays held after this.
+              </p>
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id={`${id}-anyway`}
+                  checked={anyway}
+                  onCheckedChange={(next) => setAnyway(next === true)}
+                />
+                <Label htmlFor={`${id}-anyway`} className="font-normal">
+                  Let it ship anyway
+                </Label>
+              </div>
+            </div>
+          )}
         </div>
         {error && (
           <p role="alert" className="text-destructive text-sm">
@@ -255,12 +307,12 @@ function RecordPaymentDialog({
           </p>
         )}
         <DialogFooter>
-          <Button variant="outline" disabled={busy} onClick={close}>
+          <Button variant="outline" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button disabled={busy} onClick={run}>
             {busy && <Loader2Icon className="animate-spin" />}
-            Record payment
+            {letGo ? "Record and let it ship" : "Record payment"}
           </Button>
         </DialogFooter>
       </DialogContent>

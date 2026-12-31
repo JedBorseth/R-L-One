@@ -107,10 +107,12 @@ import {
   waitsForApprover,
 } from "./approval-bar";
 import { useQuoteApprovers } from "./approvers";
+import { AskedFor } from "./asked-for";
 import { BoardCompareOff } from "./board-picker";
 import { ChangeQuoteTypeDialog } from "./change-type-dialog";
 import { ConvertQuoteDialog } from "./convert-dialog";
 import { CustomerCopyFields } from "./copy-fields";
+import { earlierPricesOf, requoteInHand } from "./earlier-prices";
 import { ApprovalBadge, approvalBesideStatus, isExpired } from "./editor/badges";
 import {
   type Breaks,
@@ -232,7 +234,10 @@ export function QuoteEditor({
     | null
   >(() => {
     if (opens === "requote") {
-      return access.canCall("requoteQuote") && quote.status !== "draft" && !quote.replacedBy
+      return access.canCall("requoteQuote") &&
+        quote.status !== "draft" &&
+        !quote.replacedBy &&
+        !requoteInHand(quote)
         ? opens
         : null;
     }
@@ -640,6 +645,7 @@ export function QuoteEditor({
     ctx,
     result,
     readOnly,
+    customerCode: draft.header.customerCode,
   };
   const setHeaderFields = (patch: Partial<QuoteHeaderValue>) =>
     edit((d) => ({
@@ -676,6 +682,7 @@ export function QuoteEditor({
     draft.ordering.reorderFrequency,
   ].some((t) => t.trim() !== "");
   const extraCharges = draft.inputs.oneTimeCharges?.length ?? 0;
+  const paidTooling = result.oneTime.filter((c) => c.paidOnOrder !== undefined);
   // All on one row at 1440 px wide: what a button says is kept to what the prices beside it don't.
   const more: ReadonlyArray<MoreSection> = [
     ...(Shipping
@@ -826,6 +833,7 @@ export function QuoteEditor({
         <div className="border-t pt-2 compact:pt-1">
           <BoardCompareOff off={boardPrices}>
             <CustomerCurrency value={currency}>
+              <AskedFor asked={saved.asked} board={run.description.boardLabel} />
               <Form {...form} />
             </CustomerCurrency>
           </BoardCompareOff>
@@ -847,6 +855,7 @@ export function QuoteEditor({
         gpByCol={draft.inputs.gpByCol}
         result={result}
         overrides={draft.priceOverrides}
+        earlier={earlierPricesOf(saved)}
         unsent={draft.unsent}
         modes={engine.columnModes}
         unit={engine.unit}
@@ -971,6 +980,7 @@ export function QuoteEditor({
   const replacement = saved.replacedBy
     ? saved.versions.find((v) => v.reference === saved.replacedBy)
     : undefined;
+  const inHand = requoteInHand(saved);
   const history = (
     <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
       <Panel title="What happened">
@@ -1130,6 +1140,15 @@ export function QuoteEditor({
       />
 
       {copiedAfresh !== undefined && <Banner tone="info">{copiedAfresh.note}.</Banner>}
+      {seePrices && saved.status === "draft" && paidTooling.length > 0 && (
+        <Banner tone="info">
+          <span className="flex-1">
+            Tooling already paid on order <OrderLink orderNo={draft.inputs.toolingPaidOn ?? 0} />:{" "}
+            {paidTooling.map((c) => c.label.toLowerCase()).join(", ")}. It isn't billed again. If
+            this job needs a new one, set its status back to New beside its cost.
+          </span>
+        </Banner>
+      )}
       {conflict && merged && (
         <Banner tone="warning">
           <span className="flex-1">
@@ -1228,6 +1247,22 @@ export function QuoteEditor({
           </span>
         </Banner>
       )}
+      {inHand && (
+        <Banner tone="info">
+          <span className="flex-1">
+            Quote{" "}
+            <Link
+              to="/quotes/$quoteNo"
+              params={{ quoteNo: String(inHand.quoteNo) }}
+              className="font-medium underline"
+            >
+              {inHand.reference}
+            </Link>{" "}
+            is being made from this one. Until it is sent, the customer has this version: it can
+            still be won, lost or converted.
+          </span>
+        </Banner>
+      )}
       {saved.set !== null && saved.set.parts.length > 1 && (
         <Banner tone="info">
           <span className="flex-1">
@@ -1259,7 +1294,7 @@ export function QuoteEditor({
         )}
       <IncreaseBanner
         quote={saved}
-        canRequote={access.canCall("requoteQuote")}
+        canRequote={access.canCall("requoteQuote") && !inHand}
         onRequote={() => void openDialog("requote", true)}
       />
       {saved.status === "sent" && !replacement && (
@@ -1612,7 +1647,7 @@ function EditorActions({
           {quote.rebuild ? `Apply to item ${quote.rebuild.specNo}` : convertLabel(access)}
         </ActionButton>
       )}
-      {canRequote && s !== "draft" && quote.replacedBy === null && (
+      {canRequote && s !== "draft" && quote.replacedBy === null && !requoteInHand(quote) && (
         <ActionButton icon={<CopyPlusIcon />} disabled={working} onClick={onRequote}>
           Requote
         </ActionButton>

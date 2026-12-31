@@ -95,7 +95,8 @@ test("sends a quote with a log, keeps it as sent, loses it and requotes it", asy
 
   await versions.getByRole("link", { name: quote.reference }).click();
   await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
-  await expect(page.getByText(/^Replaced by quote/)).toBeVisible();
+  // The customer still holds this one until the new version is sent.
+  await expect(page.getByText(/is being made from this one/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Requote" })).toHaveCount(0);
 });
 

@@ -92,8 +92,10 @@ export const DespatchableLine = Schema.Struct({
    * staff without `contacts.view`, who also get `deliveryAddressCity` as "".
    */
   creditStatus: Schema.NullOr(CreditStatus),
-  /** Its order is to be paid for first and no payment is recorded: a BOL is refused. */
+  /** Its order is to be paid for first and is not (`OrderPrepayment.due`): a BOL is refused. */
   prepaymentDue: Schema.Boolean,
+  /** Waiting still, with some of it paid. */
+  partPaid: Schema.Boolean,
   /**
    * Who gave the credit override that lets the customer's next shipment through although they are
    * on stop; null when there is none, or nothing to let through.

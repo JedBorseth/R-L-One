@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ClosedDateNote } from "@/components/finance/closed-date";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -194,6 +195,7 @@ function WarehouseUseBody({
             value={movedOn}
             onChange={(e) => setMovedOn(e.target.value)}
           />
+          <ClosedDateNote date={movedOn} />
           <FieldDescription>{STOCK_DATE_HINT}</FieldDescription>
         </Field>
         <Field>

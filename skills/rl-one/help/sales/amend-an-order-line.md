@@ -42,7 +42,9 @@ an **open** line. Needs `orders.edit` (Sales / CSR, Order desk, Manager, Admin),
    - **Keep** the current price;
    - **Re-price to $…** at the new quantity (by [the pricing rule](how-a-line-is-priced.md));
    - **Another price**: type a **New price**. One that nothing on file gives marks the line
-     **Price typed** ([typed prices](how-a-line-is-priced.md#typed-prices)).
+     **Price typed** ([typed prices](how-a-line-is-priced.md#typed-prices)). One below the quoted
+     price asks why, and may wait for approval while the line keeps its price
+     ([below the quoted price](how-a-line-is-priced.md#below-the-quoted-price)).
 
    When the new quantity moves other lines for the same item to another price break, they are listed
    ("Line 2 · 400: $1.500 ea → $2.000 ea"). Pick **Re-price it too** or **Keep its price**. It
@@ -53,7 +55,7 @@ an **open** line. Needs `orders.edit` (Sales / CSR, Order desk, Manager, Admin),
 6. If anything is on order for the line (a bought-in PO line, board for the job), **On order for
    this line** offers each at its new quantity, ticked. Untick any that should stay as they are.
    When the job is closing, it offers to cancel the board on order for it.
-7. **Reason** (optional): kept on the line's history.
+7. **Reason** (optional, except for a price below the quoted one): kept on the line's history.
 8. Press **Save amendment**. "Line n amended" confirms it, with "It was taken off RT-…" when
    the line left its trip.
 

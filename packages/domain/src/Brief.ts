@@ -232,6 +232,26 @@ export const BriefBoardShortage = Schema.Struct({
 });
 export type BriefBoardShortage = typeof BriefBoardShortage.Type;
 
+/**
+ * A job planned to run before what it needs is in: its board, or work a supplier has. The rule is
+ * `arrivesAfterRun`.
+ */
+export const BriefLateArrival = Schema.Struct({
+  ...JobFields,
+  /** `board`: its board; `outwork`: the outside step before the one named. */
+  waitsFor: Schema.Literals(["board", "outwork"]),
+  /** The PO it is on; the last to come in when there are several. */
+  poNo: Schema.NullOr(Schema.Int),
+  /** When the last of it is expected. */
+  expectedOn: IsoDate,
+  /** The first step planned before that, and its day. */
+  machineCode: Schema.String,
+  plannedOn: IsoDate,
+  /** Days between the two. */
+  daysLate: Schema.Int,
+});
+export type BriefLateArrival = typeof BriefLateArrival.Type;
+
 /** An open or in-progress job whose sheet is not printed, planned or due by the next working day. */
 export const BriefJobSheet = Schema.Struct({
   ...JobFields,
@@ -342,6 +362,11 @@ export const JobsAtRisk = Schema.Struct({
   willBeLate: BriefList(BriefFinishingLate),
   /** Due before `asOf`. Most days late first. */
   overdue: BriefList(BriefOverdueJob),
+  /**
+   * Jobs planned to run before their board, or work a supplier has, is due in. Soonest run
+   * first.
+   */
+  arrivesLate: Schema.optionalKey(BriefList(BriefLateArrival)),
   /** The same two lists of open order lines with no job being made: `BriefLateLine`. */
   willBeLateLines: Schema.optionalKey(BriefList(BriefLateLine)),
   overdueLines: Schema.optionalKey(BriefList(BriefLateLine)),

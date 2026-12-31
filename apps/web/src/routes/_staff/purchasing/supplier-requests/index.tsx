@@ -1,5 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { businessDate, type IsoDate, type Quote, type SupplierRequest } from "@rl-one/domain";
+import {
+  businessDate,
+  type IsoDate,
+  MAX_REQUEST_SUPPLIERS,
+  type Quote,
+  type SupplierRequest,
+} from "@rl-one/domain";
 import { isItemNo } from "@rl-one/domain/literals";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -14,6 +20,8 @@ import { SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { PagedView } from "@/components/paged-view";
 import { SupplierCell } from "@/components/purchasing/cells";
+import { OrdersRaised } from "@/components/purchasing/request-comparison";
+import { SupplierList } from "@/components/purchasing/supplier-list";
 import {
   blankItem,
   type ItemDraft,
@@ -136,6 +144,12 @@ const columns: ReadonlyArray<Column<SupplierRequest>> = [
       { header: "Items", value: (r) => r.items.length },
       { header: "Quantities", value: (r) => r.breaks.map((b) => b.quantity).join(" / ") },
     ],
+  },
+  {
+    header: "PO",
+    priority: 1,
+    cell: (r) => <OrdersRaised orders={r.orders} />,
+    csv: (r) => r.orders.join(" "),
   },
   { header: "Reply by", cell: (r) => date(r.replyBy), sort: (r) => r.replyBy },
   {
@@ -288,6 +302,7 @@ function NewRequestDialog({
   const navigate = useNavigate();
   const create = useAtomSet(createSupplierRequestAtom, { mode: "promiseExit" });
   const [supplierCode, setSupplierCode] = useState("");
+  const [others, setOthers] = useState<ReadonlyArray<string>>([]);
   const [items, setItems] = useState<Array<ItemDraft>>(() => [
     quote
       ? {
@@ -313,6 +328,7 @@ function NewRequestDialog({
     const exit = await create({
       payload: {
         supplierCode,
+        ...(others.length > 0 ? { otherSuppliers: [...others] } : {}),
         ...(quote ? { quoteNo: quote.quoteNo } : {}),
         items: checked.items,
         ...(replyBy ? { replyBy: replyBy as IsoDate } : {}),
@@ -322,7 +338,14 @@ function NewRequestDialog({
     });
     setBusy(false);
     if (Exit.isSuccess(exit)) {
-      toast.success(`Request ${exit.value.requestNo} made`);
+      toast.success(
+        others.length === 0
+          ? `Request ${exit.value.requestNo} made`
+          : `${others.length + 1} requests made`,
+        others.length === 0
+          ? undefined
+          : { description: "Each supplier has its own: open and send each one." },
+      );
       onClose();
       void navigate({
         to: "/purchasing/supplier-requests/$requestNo",
@@ -338,8 +361,8 @@ function NewRequestDialog({
         <DialogHeader>
           <DialogTitle>New quote request</DialogTitle>
           <DialogDescription>
-            What the supplier is to price, and at which quantities. Add an item for each thing to
-            price on the same request.
+            What the supplier is to price, and at which quantities. Ask several suppliers for the
+            same things to compare their prices.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -351,8 +374,26 @@ function NewRequestDialog({
         >
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-supplier`}>Supplier</Label>
-            <SupplierSelect id={`${id}-supplier`} value={supplierCode} onChange={setSupplierCode} />
+            <SupplierSelect
+              id={`${id}-supplier`}
+              value={supplierCode}
+              without={others}
+              onChange={setSupplierCode}
+            />
           </div>
+          {supplierCode !== "" && (
+            <div className="grid gap-1.5">
+              <Label htmlFor={`${id}-others`}>Ask others too</Label>
+              <SupplierList
+                id={`${id}-others`}
+                value={others}
+                onChange={setOthers}
+                without={[supplierCode]}
+                most={MAX_REQUEST_SUPPLIERS - 1}
+                placeholder="Add a supplier to compare"
+              />
+            </div>
+          )}
           <RequestItemsEditor items={items} onChange={setItems} />
           <div className="grid gap-1.5 sm:w-40">
             <Label htmlFor={`${id}-reply`}>Reply by</Label>
@@ -386,7 +427,7 @@ function NewRequestDialog({
             </Button>
             <Button type="submit" disabled={busy}>
               {busy && <Loader2Icon className="animate-spin" />}
-              Make request
+              {others.length === 0 ? "Make request" : `Make ${others.length + 1} requests`}
             </Button>
           </DialogFooter>
         </form>

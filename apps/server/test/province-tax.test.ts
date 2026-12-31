@@ -175,6 +175,7 @@ layer(
           quantity: 500,
           dueOn: "2034-07-15" as IsoDate,
           price: 1,
+          priceReason: "ZZ agreed",
           orderType: "sales_only",
         });
         // A deposit is taxed by where its order goes: 13% in Ontario.
