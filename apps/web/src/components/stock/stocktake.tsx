@@ -94,5 +94,3 @@ export function CountsTable({
   ];
   return <DataTable rows={counts} columns={columns} rowKey={(c) => c.id} empty={empty} />;
 }
-
-export { parseCountRows } from "./count-rows";
