@@ -15,7 +15,7 @@ import { navItemFor } from "@/components/app/nav";
 import { isOutsidePage, OutsideShell } from "@/components/app/outside-shell";
 import { PageEditing } from "@/components/app/page-editing";
 import { usePwa } from "@/components/app/use-pwa";
-import { useHelpView } from "@/components/help/help-store";
+import { showHelp, useHelpView } from "@/components/help/help-store";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -60,14 +60,20 @@ export const Route = createFileRoute("/_staff")({
   component: StaffLayout,
 });
 
-const HelpPanel = preloadable(() => import("@/components/help/help-panel").then((m) => m.default));
+const HelpPanel = preloadable<{
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}>(() => import("@/components/help/help-panel").then((m) => m.default));
 
 /** The Help panel, loaded the first time somebody opens it. */
 function Help() {
   const [wanted, setWanted] = useState(false);
   const view = useHelpView();
   if (view !== null && !wanted) setWanted(true);
-  return wanted ? <HelpPanel /> : null;
+  // The panel reads the view itself; the props tell a panel that didn't load to try again.
+  return wanted ? (
+    <HelpPanel open={view !== null} onOpenChange={(open) => !open && showHelp(null)} />
+  ) : null;
 }
 
 /**

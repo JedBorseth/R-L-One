@@ -59,7 +59,8 @@ the other. Planning sees which tablets closed it and who was running the machine
 
 With no job open, the right side shows **Booked today** (made, scrap, steps finished, and the
 setup, run and downtime booked on this machine today by anyone) and **Coming up** (the next
-days' jobs).
+days' jobs). A job with two steps on the machine, such as cutting and stripping, counts its boxes
+once in **Made**.
 
 ## Rush jobs
 

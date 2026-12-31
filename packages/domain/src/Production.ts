@@ -499,6 +499,11 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   movableLineId: Schema.optionalKey(Schema.NullOr(RowId)),
   /** Set when a delivery of its order line is due later than we first promised. */
   dateMove: Schema.optionalKey(Schema.NullOr(OrderDateMove)),
+  /**
+   * What the order line takes now, when that was changed and this job still makes what the line
+   * took before (a started job is not resized with its line); null when the two agree.
+   */
+  orderLineQtyNow: Schema.optionalKey(Schema.NullOr(Schema.Number)),
   /** The job this one was split off (`splitWorksOrder`); null for any other. */
   splitFrom: Schema.NullOr(Schema.Int),
   /** What the job makes again; null (or absent) for a job that is no redo. */

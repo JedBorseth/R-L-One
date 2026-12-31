@@ -393,6 +393,24 @@ layer(
     }).pipe(Effect.orDie),
   );
 
+  it.effect("counts a job's boxes once today when two of its steps are on the machine", () =>
+    Effect.gen(function* () {
+      const { floor, sql, m1, m2, woNo, operatorCode } = yield* newJob();
+      yield* sql`UPDATE job_operations SET machine_code = ${m1} WHERE wo_no = ${woNo}`;
+      yield* sql`
+        INSERT INTO production_bookings (job_operation_id, good_qty, scrap_qty, operator_code)
+        SELECT id, CASE WHEN rank() OVER (ORDER BY seq) = 1 THEN 296 ELSE 290 END, 4, ${operatorCode}
+        FROM job_operations WHERE wo_no = ${woNo}
+      `;
+      expect(m2).not.toBe(m1);
+      expect((yield* floor.floorMachine({ machineCode: m1 })).output).toMatchObject({
+        goodQty: 296,
+        scrapQty: 8,
+        jobs: 1,
+      });
+    }).pipe(Effect.orDie),
+  );
+
   it.effect("shows planning's notices on every tablet until each closes it", () =>
     Effect.gen(function* () {
       const { floor, sql, m1, m2, operatorCode } = yield* newJob();

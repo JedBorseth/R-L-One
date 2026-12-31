@@ -145,6 +145,11 @@ export const TripStop = Schema.Struct({
    * on a day a phone kept from an older version.
    */
   blind: Schema.optionalKey(Schema.Boolean),
+  /**
+   * The BOL was cancelled: it came back undelivered and stays only as what happened on the trip.
+   * Nothing prints for it. Missing on a day a phone kept from an older version.
+   */
+  cancelled: Schema.optionalKey(Schema.Boolean),
 });
 export type TripStop = typeof TripStop.Type;
 
