@@ -781,6 +781,11 @@ export class PurchaseOrder extends Schema.Class<PurchaseOrder>("PurchaseOrder")(
    * `contacts.view` get its name only.
    */
   customerDeliveryAddress: Schema.NullOr(PrintedAddress),
+  /**
+   * The customer's PO for what it buys, when the supplier delivers to the customer: their dock
+   * takes goods in by it, so the supplier's copy prints it. "" for any other PO, or none given.
+   */
+  customerPo: Schema.String,
   lines: Schema.Array(PurchaseOrderLine),
   receipts: Schema.Array(GoodsReceiptSummary),
   /** Every supplier follow-up on its lines, open first, then cleared. */
@@ -1577,6 +1582,13 @@ export class PurchasingRpcs extends RpcGroup.make(
   Rpc.make("updatePurchaseOrder", {
     payload: {
       poNo: PositiveInt,
+      /**
+       * Another supplier, for a PO that has never been sent and has nothing received or billed.
+       * Refused (`InvalidState`) while it has board or roll lines, whose grades and prices are the
+       * supplier's, and while it has any line or charge priced in another currency than the new
+       * supplier's. The order address goes back to the supplier's own.
+       */
+      supplierCode: Schema.optionalKey(AccountCode),
       notes: Schema.optionalKey(Schema.String),
       supplierAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
       /**

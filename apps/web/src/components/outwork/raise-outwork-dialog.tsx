@@ -441,7 +441,14 @@ function RaiseOutworkForm({
           }
         </form.Subscribe>
         <form.AppField name="notes">
-          {(f) => <f.TextareaField label="Notes" rows={2} placeholder="Optional" />}
+          {(f) => (
+            <f.TextareaField
+              label="Notes"
+              rows={2}
+              placeholder="Optional"
+              description="Printed on the supplier's copy of the PO."
+            />
+          )}
         </form.AppField>
       </div>
 

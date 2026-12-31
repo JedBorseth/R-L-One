@@ -23,6 +23,7 @@ import {
   enclosedFileText,
   filesToSend,
   formatAmount,
+  formatUnitPrice,
   itemText,
   lineDetailText,
   lineLoadTagRef,
@@ -32,6 +33,7 @@ import {
   orderPoRef,
   priceBasisText,
   quantityText,
+  TAX_TEXT,
 } from "@/components/purchasing/po-wording";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { PoPdfInput } from "./po-pdf-data";
@@ -253,7 +255,7 @@ function OrderPage({
     due: l.dueOn ? formatDate(l.dueOn) : "—",
     qty: quantityText(l),
     msf: msfs[i] == null ? "—" : formatNumber(msfs[i] ?? 0),
-    price: `${formatAmount(l.price, order.currencyCode)} ${priceBasisText(l)}`,
+    price: `${formatUnitPrice(l.price, order.currencyCode)} ${priceBasisText(l)}`,
     value: formatAmount(l.value, order.currencyCode),
   }));
   const totals = {
@@ -349,7 +351,10 @@ function OrderPage({
         <View style={{ flex: 1, marginLeft: r(px(8)) }}>
           <PdfSectionHeading r={r}>Deliver to</PdfSectionHeading>
           {order.customerDeliveryAddress !== null ? (
-            <PdfAddress address={deliveryAddress(order.customerDeliveryAddress)} />
+            <>
+              <PdfAddress address={deliveryAddress(order.customerDeliveryAddress)} />
+              {order.customerPo ? <Text>Their PO: {order.customerPo}</Text> : null}
+            </>
           ) : (
             (() => {
               const text = deliverToText(order);
@@ -443,6 +448,14 @@ function OrderPage({
                 </Text>
               ))}
             </View>
+          ) : null}
+
+          {showPrices ? (
+            <Text
+              style={{ ...small, color: COLORS.muted, textAlign: "right", marginTop: g(px(4)) }}
+            >
+              {TAX_TEXT}
+            </Text>
           ) : null}
 
           {order.notes ? (
