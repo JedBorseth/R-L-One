@@ -132,7 +132,7 @@ function TaxPaid({ paid }: { readonly paid: NonNullable<SalesTaxSummary["paid"]>
   return (
     <Section
       title="Tax paid to suppliers"
-      description={`${formatInteger(invoiceCount)} supplier invoices and credit notes matched in RL One, by invoice date. Bills keyed only in the accounting system aren't here, and which tax can be claimed back is accounting's to say.`}
+      description={`${formatInteger(invoiceCount)} supplier invoices and credit notes matched in RL One, by the day each counts on: its invoice date, or its Counted on date for one that came in after its month was closed. Bills keyed only in the accounting system aren't here, and which tax can be claimed back is accounting's to say.`}
     >
       <div className="grid gap-3">
         {withoutTax + withoutRate > 0 && (

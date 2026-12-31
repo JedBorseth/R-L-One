@@ -427,7 +427,8 @@ test("calls a job's outwork off against the supplier's blanket PO", async ({ pag
   await page.goto(`/production/${secondJob}`);
   await page.getByRole("button", { name: `Change step 10 (${press})` }).click({ timeout: 30_000 });
   await page.getByRole("menuitem", { name: "Send to a supplier" }).click();
-  const raise = page.getByRole("dialog");
+  // By name: the supplier list, still fading out after a choice, is a dialog too.
+  const raise = page.getByRole("dialog", { name: "Purchase order for outwork" });
   await raise.getByRole("combobox", { name: "What they do" }).click();
   await page.getByRole("option", { name: "Printing", exact: true }).click();
   await raise.getByRole("combobox", { name: "Supplier" }).click();

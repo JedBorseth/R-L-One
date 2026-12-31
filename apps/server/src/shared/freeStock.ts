@@ -76,3 +76,14 @@ export const FREE_STOCK_LEFT = (l: string) => `
         ELSE greatest(${FREE_STOCK(`${l}.part_id`)} - coalesce((
                WITH ${FREE_STOCK_CLAIMS(`ol.part_id = ${l}.part_id`)}
                SELECT max(claims.before) FROM claims WHERE claims.line_id = ${l}.id), 0), 0) END)`;
+
+/**
+ * What of open line `l` free stock could ship now, over all its deliveries: each has what those due
+ * before it leave, so an instalment due first is ready though later ones, or other lines', are not.
+ * Nothing for a line the supplier ships direct. For a line with no job.
+ */
+export const FREE_STOCK_READY = (l: string) => `
+  (CASE WHEN ${FREE_STOCK(`${l}.part_id`)} = 0 OR (${DROP_SHIP_PO(`${l}.id`)}) IS NOT NULL THEN 0
+        ELSE coalesce((
+               WITH ${FREE_STOCK_CLAIMS(`ol.part_id = ${l}.part_id`)}
+               SELECT sum(claims.ready) FROM claims WHERE claims.line_id = ${l}.id), 0) END)`;

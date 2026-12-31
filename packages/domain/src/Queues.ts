@@ -309,6 +309,14 @@ export const JobBoardStatus = Schema.Struct({
 });
 export type JobBoardStatus = typeof JobBoardStatus.Type;
 
+/** The job still waits for board: one that has all the sheets it needs does not. */
+export const waitsForBoard = (
+  status: Pick<JobBoardStatus, "state" | "neededQty" | "heldQty" | "issuedQty">,
+): boolean =>
+  status.state !== "issued" &&
+  status.state !== "not_needed" &&
+  (status.neededQty === null || status.heldQty + status.issuedQty < status.neededQty);
+
 /**
  * The board on order is expected after the day the job is planned to run (`arrivesAfterRun`). A
  * job that has all the sheets it needs, whatever else is on order, is not waiting.
@@ -319,10 +327,8 @@ export const boardLateForRun = (
     "state" | "lastDueOn" | "runsOn" | "neededQty" | "onOrderQty" | "heldQty" | "issuedQty"
   >,
 ): boolean =>
-  status.state !== "issued" &&
-  status.state !== "not_needed" &&
+  waitsForBoard(status) &&
   status.onOrderQty > 0 &&
-  (status.neededQty === null || status.heldQty + status.issuedQty < status.neededQty) &&
   arrivesAfterRun(status.lastDueOn, status.runsOn);
 
 export const JobBoardStatusInput = Schema.Struct({

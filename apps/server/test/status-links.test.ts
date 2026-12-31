@@ -554,6 +554,53 @@ layer(
     }),
   );
 
+  it.effect("says what is sold from stock is ready once its share of the stock is there", () =>
+    Effect.gen(function* () {
+      const links = yield* RpcTest.makeClient(StatusLinkRpcs);
+      const status = yield* RpcTest.makeClient(OrderStatusRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const { customerCode, orderNo, line } = yield* orderFor();
+      const { token } = yield* links.createStatusLink({ orderNo });
+      const shown = status
+        .getOrderStatus({ token })
+        .pipe(Effect.map((page) => page.orders[0]!.lines[0]!));
+      yield* sql`UPDATE job_operations SET planned_on = NULL WHERE wo_no = ${line.worksOrderNo!}`;
+      yield* sql`UPDATE sales_order_lines SET quantity = 100 WHERE id = ${line.id}`;
+
+      // Its job was cancelled to ship it from stock, or it never had one: the same line.
+      yield* sql`UPDATE works_orders SET status = 'cancelled' WHERE wo_no = ${line.worksOrderNo!}`;
+      expect((yield* shown).progress).toBe("received");
+      yield* sql`INSERT INTO pallets (part_id, quantity) VALUES (${line.partId}, 50)`;
+      expect((yield* shown).progress).toBe("received");
+
+      // Two instalments of 50, with another customer order's 50 due between them. The 50 in
+      // stock go to the first: it is ready, and neither the second nor the line is.
+      yield* sql`
+        INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity, reference)
+        VALUES (${line.id}, 1, '2033-02-01', 50, 'ZZ-1'), (${line.id}, 2, '2033-05-03', 50, 'ZZ-2')
+      `;
+      const [other] = yield* rows(sql<{ orderNo: number }>`
+        INSERT INTO sales_orders (order_no, customer_code, customer_po)
+        VALUES (next_number('sales_order'), ${customerCode}, 'PO-ZZ-OTHER')
+        RETURNING order_no AS "orderNo"
+      `);
+      yield* sql`
+        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                       price_unit_code, cost_price, due_on)
+        VALUES (${other!.orderNo}, 1, ${line.partId}, 'sales_only', 50, 2, 'EAC', 1, '2033-03-01')
+      `;
+      const split = yield* shown;
+      expect(split.callOffs.map((c) => c.progress)).toEqual(["ready", "received"]);
+      expect([split.progress, split.eta]).toEqual(["received", "2033-02-01"]);
+
+      // Enough for all three.
+      yield* sql`INSERT INTO pallets (part_id, quantity) VALUES (${line.partId}, 100)`;
+      const all = yield* shown;
+      expect(all.callOffs.map((c) => c.progress)).toEqual(["ready", "ready"]);
+      expect(all.progress).toBe("ready");
+    }).pipe(Effect.orDie),
+  );
+
   it.effect("shows each call-off with its own progress and date", () =>
     Effect.gen(function* () {
       const links = yield* RpcTest.makeClient(StatusLinkRpcs);

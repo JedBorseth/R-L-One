@@ -1,7 +1,7 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { PurchaseOrderBookLine } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { PriceInput } from "@/components/price-input";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
@@ -80,12 +80,19 @@ export function ExpectedValueInput({
   const stored = line.expectedValue === null ? "" : String(line.expectedValue);
   const [draft, setDraft] = useState(stored);
   const currency = useCadRates().buying(line);
-  useEffect(() => setDraft(stored), [stored]);
+  const [last, setLast] = useState(stored);
+  const [typing, setTyping] = useState(false);
+  // A colleague's figure shows at once, but never over one being typed here.
+  if (stored !== last) {
+    setLast(stored);
+    if (!typing) setDraft(stored);
+  }
 
   if (!canEdit)
     return <>{line.expectedValue === null ? "—" : formatMoneyIn(line.expectedValue, currency)}</>;
 
   const save = async () => {
+    setTyping(false);
     const trimmed = draft.trim();
     if (trimmed === stored) return;
     const value = trimmed === "" ? null : Number(trimmed);
@@ -119,7 +126,10 @@ export function ExpectedValueInput({
       className="h-8 w-28 text-right tabular-nums compact:w-20 compact:px-2"
       value={draft}
       placeholder={line.value === null ? "" : line.value.toFixed(2)}
-      onChange={(event) => setDraft(event.target.value)}
+      onChange={(event) => {
+        setTyping(true);
+        setDraft(event.target.value);
+      }}
       onBlur={() => void save()}
       onKeyDown={(event) => {
         if (event.key === "Enter") event.currentTarget.blur();

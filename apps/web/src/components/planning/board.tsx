@@ -17,7 +17,7 @@ import {
   MoreHorizontalIcon,
   PrinterIcon,
 } from "lucide-react";
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, type ReactElement, type ReactNode, useContext, useState } from "react";
 import { EmptyMessage } from "@/components/app/page";
 import { holdText } from "@/components/production/job-hold-text";
 import { stepSentence } from "@/components/production/job-step-text";
@@ -534,48 +534,90 @@ function DraggableCard({
       {showLine && (
         <span aria-hidden className="bg-brand absolute inset-x-0 -top-[3px] h-[2px] rounded-full" />
       )}
-      <Tooltip open={dragging ? false : undefined}>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            ref={drag.setNodeRef}
-            {...drag.listeners}
-            {...drag.attributes}
-            aria-label={[
-              `Job ${item.woNo} on ${item.machineCode}${item.plannedOn ? ` ${formatDate(item.plannedOn)}` : ""}`,
-              stepSentence(item.step),
-              item.rush ? "Rush" : "",
-              item.hold ? holdText(item.hold) : "",
-            ]
-              .filter(Boolean)
-              .join(". ")}
-            className={cn(
-              "focus-visible:ring-ring/50 block w-full rounded-md text-left outline-none focus-visible:ring-[3px]",
-              board.canMove && grabCard,
-              drag.isDragging && "opacity-35",
-            )}
-          >
-            <BoardCard
-              item={item}
-              today={board.today}
-              showMachine={row.machines.length > 1 || item.machineCode !== row.code}
-              className="hover:border-foreground/25 transition-[border-color,box-shadow] hover:shadow-sm"
-            />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="right" className="max-w-64">
-          <CardDetails item={item} today={board.today} />
-        </TooltipContent>
-      </Tooltip>
-      <CardMenu item={item} />
+      <CardHover item={item} dragging={dragging}>
+        <button
+          type="button"
+          ref={drag.setNodeRef}
+          {...drag.listeners}
+          {...drag.attributes}
+          aria-label={[
+            `Job ${item.woNo} on ${item.machineCode}${item.plannedOn ? ` ${formatDate(item.plannedOn)}` : ""}`,
+            stepSentence(item.step),
+            item.rush ? "Rush" : "",
+            item.hold ? holdText(item.hold) : "",
+          ]
+            .filter(Boolean)
+            .join(". ")}
+          className={cn(
+            "focus-visible:ring-ring/50 block w-full rounded-md text-left outline-none focus-visible:ring-[3px]",
+            board.canMove && grabCard,
+            drag.isDragging && "opacity-35",
+          )}
+        >
+          <BoardCard
+            item={item}
+            today={board.today}
+            showMachine={row.machines.length > 1 || item.machineCode !== row.code}
+            className="hover:border-foreground/25 transition-[border-color,box-shadow] hover:shadow-sm"
+          />
+        </button>
+      </CardHover>
     </div>
   );
 }
 
-export function CardMenu({ item }: { readonly item: PlanItem }) {
+/**
+ * A planning card (`children`, its button) with its details on hover and its menu. The details lie
+ * over the next card, so they go as soon as the pointer leaves the card, its menu opens or a card
+ * is dragged, and a press goes through them (`styles.css`): left up, they swallowed the press that
+ * should have picked the next card up.
+ */
+export function CardHover({
+  item,
+  dragging,
+  children,
+}: {
+  readonly item: PlanItem;
+  /** Any card is being dragged. */
+  readonly dragging: boolean;
+  readonly children: ReactElement;
+}) {
+  const { today } = useBoard();
+  const [hovered, setHovered] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  return (
+    <>
+      <Tooltip
+        open={hovered && !menuOpen && !dragging}
+        onOpenChange={setHovered}
+        disableHoverableContent
+      >
+        <TooltipTrigger asChild>{children}</TooltipTrigger>
+        <TooltipContent side="right" data-press-through="" className="max-w-64">
+          <CardDetails item={item} today={today} />
+        </TooltipContent>
+      </Tooltip>
+      <CardMenu
+        item={item}
+        onOpenChange={(open) => {
+          setMenuOpen(open);
+          setHovered(false);
+        }}
+      />
+    </>
+  );
+}
+
+function CardMenu({
+  item,
+  onOpenChange,
+}: {
+  readonly item: PlanItem;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
   const { today, onToggleLock, onUnplan, onPickDate, onRunFirst, onHold, onCadReady } = useBoard();
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"

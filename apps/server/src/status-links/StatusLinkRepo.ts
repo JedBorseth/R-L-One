@@ -32,7 +32,7 @@ import { IN_HOUSE, LINE_DUE_BACK } from "../production/outworkSql.ts";
 import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { AT_CUSTOMER_LOCATION } from "../shared/customerLocations.ts";
-import { FREE_STOCK_LEFT } from "../shared/freeStock.ts";
+import { FREE_STOCK_READY } from "../shared/freeStock.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { LINE_STAGE_JOINS } from "../summaries/lineStageSql.ts";
 import { IS_DRIVERS_RECEIPT } from "../transport/DeliveryRecords.ts";
@@ -190,7 +190,7 @@ const linesJson = jsonRows(
                THEN coalesce((SELECT sum(pa.quantity) FROM pallets pa
                               WHERE pa.works_order_no = wo.wo_no AND pa.part_id = l.part_id
                                 AND pa.quantity > 0 AND NOT ${AT_CUSTOMER_LOCATION("pa")}), 0)
-               ELSE ${FREE_STOCK_LEFT("l")}
+               ELSE ${FREE_STOCK_READY("l")}
           END::float8 AS "stockOnHand",
           ${jsonRows(
             `SELECT co.seq, co.due_on::text AS "dueOn", co.quantity::float8 AS quantity,
@@ -223,7 +223,7 @@ const linesJson = jsonRows(
    FROM sales_order_lines l
    JOIN parts p ON p.id = l.part_id
    LEFT JOIN spec_versions v ON v.id = p.spec_version_id
-   LEFT JOIN works_orders wo ON wo.sales_order_line_id = l.id
+   LEFT JOIN works_orders wo ON wo.sales_order_line_id = l.id AND wo.status <> 'cancelled'
    ${LINE_STAGE_JOINS}
    WHERE l.order_no = so.order_no AND l.status <> 'cancelled'`,
   `x."lineNo"`,

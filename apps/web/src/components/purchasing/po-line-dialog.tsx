@@ -89,7 +89,10 @@ import {
 import { partsOfKindAtom, stockKey, unitCodesAtom } from "@/rpc/stock";
 import { toolingListAtom } from "@/rpc/tooling";
 import { RlOneClient } from "@/rpc-client";
+import { FieldWarning } from "./field-warning";
 import { withMillScoresLabel } from "./mill-scores";
+import { afterRunText } from "./order-checks";
+import { useBoardRunsOn } from "./use-board-runs-on";
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 const NUMBER = /^\s*\d+(\.\d+)?\s*$/;
@@ -692,6 +695,14 @@ function LineForm({
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const older = part !== null && part.versionNo < part.latestVersionNo;
+  /** Board for a job: when it runs, as the PO's page has it, or for the job typed now. */
+  const typedJob = /^\d{1,9}$/.test(draft.job.trim()) ? Number(draft.job.trim()) : null;
+  const sameJob = line !== undefined && typedJob === line.worksOrderNo;
+  const typedJobRuns = useBoardRunsOn(kind === "board" && !sameJob ? typedJob : null);
+  /** Expected on a day of its own, whatever the due date says: the PO's page warns of that day. */
+  const etaApart = line !== undefined && line.expectedOn !== line.dueOn;
+  const runsOn =
+    kind !== "board" || etaApart ? null : sameJob ? (line.runsOn ?? null) : typedJobRuns;
 
   const pick = (p: PurchasablePart) => {
     setPart(p);
@@ -1044,6 +1055,7 @@ function LineForm({
             value={draft.dueOn}
             onChange={(e) => set({ dueOn: e.target.value })}
           />
+          <FieldWarning text={afterRunText(draft.dueOn, runsOn)} />
         </Field>
         {forJob && (
           <Field className="sm:col-span-2">

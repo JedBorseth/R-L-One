@@ -162,8 +162,8 @@ test("warns that a job's board is due after the job runs, before and after it is
   page,
   request,
 }) => {
-  test.setTimeout(90_000);
-  const { woNo } = await jobNeedingBoard(request);
+  test.setTimeout(120_000);
+  const { woNo, millA } = await jobNeedingBoard(request);
   const machineCode = testCode(6);
   await rpc(request, "createMachine", { code: machineCode, description: "ZZ late board press" });
   const operation = await rpc<{ id: number }>(request, "addJobOperation", {
@@ -205,6 +205,37 @@ test("warns that a job's board is due after the job runs, before and after it is
       .filter({ hasText: String(woNo) })
       .first(),
   ).toContainText(`${shownDate(runsOn)}, before it is in`);
+
+  // The same while a date is typed: on the PO's line, on a line added to it, and for the delivery.
+  const warning = `The job runs ${shownDate(runsOn)}, before this.`;
+  await page.getByRole("button", { name: "Actions for line 1" }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit line 1" });
+  await expect(edit).toContainText(warning);
+  await edit.getByLabel("Due", { exact: true }).fill(runsOn);
+  await expect(edit).not.toContainText(warning);
+  await edit.getByLabel("Due", { exact: true }).fill(late);
+  await expect(edit).toContainText(warning);
+  await edit.getByRole("button", { name: "Cancel" }).click();
+
+  await page.getByRole("button", { name: "Add line" }).click();
+  const add = page.getByRole("dialog", { name: "Add line" });
+  await add.getByLabel("Due", { exact: true }).fill(late);
+  await expect(add).not.toContainText(warning);
+  await add.getByLabel("Job", { exact: true }).fill(String(woNo));
+  await expect(add).toContainText(warning);
+
+  const poNo = new URL(page.url()).pathname.split("/").pop();
+  await page.goto(`/expected-deliveries?supplier=${millA.code}`);
+  await page
+    .getByRole("button", { name: new RegExp(`^Change ETA of PO ${poNo}/1`) })
+    .click({ timeout: 30_000 });
+  const eta = page.getByRole("dialog", { name: `Change ETA: PO ${poNo}/1` });
+  await expect(eta).toContainText(warning);
+  await eta.getByLabel("Expected on").fill(runsOn);
+  await expect(eta).not.toContainText(warning);
+  await eta.getByLabel("Expected on").fill(addDays(late, 1));
+  await expect(eta).toContainText(warning);
 });
 
 test("starts with the grade's preferred supplier instead of the item's own", async ({

@@ -49,7 +49,8 @@ printed PO must be unlocked before **Deliver to** can be changed.
    sheets ([with or without mill scores](order-board-with-or-without-mill-scores.md)). Board is
    ordered in whole sheets. A line that has a price needs one: type 0 for none. A board line's
    **Job** is the job its sheets are for (blank for stock sheets); the PO prints that job's
-   [item code](board-po-item-codes.md) after the PO number.
+   [item code](board-po-item-codes.md) after the PO number. A **Due** date after that job runs says
+   so as you type it, here and on **Add line**: "The job runs 12/23/26, before this."
 
 Saving a complete line keeps it complete, unless you raise its quantity above what was
 received, which reopens it.

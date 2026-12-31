@@ -57,6 +57,7 @@ import {
 import { BoardPricesButton } from "@/components/purchasing/board-prices-button";
 import { BoughtInLinesToOrder } from "@/components/purchasing/bought-in-to-order";
 import { CustomerCell } from "@/components/purchasing/cells";
+import { FieldWarning } from "@/components/purchasing/field-warning";
 import { KitPartsToOrder } from "@/components/purchasing/kit-parts-to-order";
 import { withMillScoresLabel } from "@/components/purchasing/mill-scores";
 import {
@@ -848,16 +849,6 @@ function DueField({ line: { proposal: p, draft: d }, onChange }: FieldProps) {
       <FieldWarning text={dayPassedText(d.dueOn)} />
       <FieldWarning text={afterRunText(d.dueOn, p.runsOn)} />
     </>
-  );
-}
-
-/** A word in a cell under a field it warns about. */
-function FieldWarning({ text }: { readonly text: string | null }) {
-  if (text === null) return null;
-  return (
-    <span role="status" className="text-warning-ink block max-w-40 text-xs whitespace-normal">
-      {text}
-    </span>
   );
 }
 
