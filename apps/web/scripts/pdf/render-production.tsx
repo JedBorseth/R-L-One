@@ -96,6 +96,11 @@ const fixtures: ReadonlyArray<{
       ]),
   },
   {
+    name: "docket-long-not-known",
+    expected: 1,
+    make: () => dockets([docketInput(fx.dieCutLong)]),
+  },
+  {
     name: "docket-laminated-die-cut",
     expected: 2,
     make: () => dockets([docketInput(fx.laminatedDieCut)]),

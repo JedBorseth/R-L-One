@@ -348,8 +348,10 @@ test("a long job sheet still prints on one page", async ({ page, request }) => {
   const pdf = await downloadPdf(page);
   const sheet = squashed(pdf.text);
   expect(sheet).toContain("DIECUTDOCKET");
-  // Every step of the route, all on the one page.
-  expect(sheet.split(machineCode).length - 1).toBe(12);
+  // Every step of the route, and the check that nobody has said what the machine can do, all
+  // on the one page.
+  expect(sheet).toContain(squashed(`nothing is filled in for what ${machineCode} can do`));
+  expect(sheet.split(machineCode).length - 1).toBe(12 + 1);
   expect(pdf.pages).toHaveLength(1);
 });
 

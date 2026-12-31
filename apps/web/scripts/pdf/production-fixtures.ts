@@ -761,3 +761,21 @@ export const dieCutWrongOut = new JobSheet({
     numberOutChop: 1,
   },
 });
+
+const longNote =
+  "Check every pallet against the sample before strapping, keep the print face up and away from the forks, and call the office before running if the board is warped. ".repeat(
+    6,
+  );
+
+/** Far more than fits: long notes, twelve steps, and a check that names their machine. */
+export const dieCutLong = new JobSheet({
+  ...dieCutMailer,
+  woNo: 990132,
+  jobNotes: longNote,
+  specialRequirements: longNote,
+  operations: Array.from({ length: 12 }, (_, i) =>
+    op(10 * (i + 1), "ZZPRESS", "ZZ test press", "", 1000),
+  ),
+  dieCutStep: false,
+  dieCutUnknown: ["ZZPRESS"],
+});

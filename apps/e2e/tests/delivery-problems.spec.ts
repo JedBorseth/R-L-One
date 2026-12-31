@@ -213,6 +213,8 @@ test("a load that came back is warned about on its invoice, and its order says i
     const listed = page.getByRole("row").filter({ hasText: String(orderNo) });
     await page.goto(`/orders?view=all&rep=all&q=${orderNo}`);
     await expect(listed).toContainText("Shipped, not all delivered", { timeout: 30_000 });
+    await page.goto(`/orders/${orderNo}`);
+    await expect(owed).toBeVisible({ timeout: 30_000 });
 
     // Delivered on its next trip, it is complete and there is nothing to warn of.
     const second = await newTrip();

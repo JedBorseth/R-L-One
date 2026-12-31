@@ -256,7 +256,8 @@ export const scheduleColumns = (
   { header: "Post code", priority: 3, value: (r) => r.postcode },
   { header: "Zone", priority: 2, value: (r) => r.zoneCode ?? "" },
   { header: "Customer PO", priority: 2, value: (r) => r.customerPo },
-  { header: "Customer ref", priority: 3, value: (r) => r.customerRef },
+  // Not a 3: those go before the names give up any room, and a wide screen has room for both.
+  { header: "Customer ref", priority: 2, value: (r) => r.customerRef },
   {
     header: "Item",
     value: (r) => r.partNo,
@@ -292,7 +293,7 @@ export const scheduleColumns = (
   { header: "Where", value: whereText, cell: (r) => <WhereCell row={r} /> },
   {
     header: "Flags",
-    priority: 2,
+    priority: 1,
     value: (r) => [r.late ? "Late" : "", materialFlag(r) ?? ""].filter(Boolean).join(", "),
   },
   {
