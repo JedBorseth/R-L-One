@@ -1,6 +1,8 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { OrderLinePriceChange, OutdatedOrderLine, SalesOrder } from "@rl-one/domain";
+import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowUpCircleIcon, BadgeDollarSignIcon, LockIcon } from "lucide-react";
 import { useState } from "react";
@@ -287,12 +289,34 @@ export function OutdatedLinesPanel({ specNo }: { readonly specNo: string }) {
 
 /**
  * New item prices awaiting approval on the order (asked for by someone without `prices.edit`
- * when a line changed item). Someone with it approves (the line takes it) or rejects.
+ * when a line changed item), and prices below the quoted ones: those waiting for a quote approver,
+ * and those taken or refused, with the reason given.
  */
 export function PriceChangeNotices({ order }: { readonly order: SalesOrder }) {
-  if (order.priceChanges.length === 0) return null;
+  const { unitPrice } = usePriceUnits();
+  if (order.priceChanges.length === 0 && order.priceCuts.length === 0) return null;
   return (
     <div className="grid gap-2">
+      {order.priceCuts.length > 0 && (
+        <ul
+          aria-label="Prices below the quoted ones"
+          className="bg-muted/50 text-muted-foreground grid gap-1 rounded-xl px-4 py-3 text-sm"
+        >
+          {order.priceCuts.map((c) => (
+            <li key={c.id}>
+              <span className="text-foreground font-medium">
+                Line {c.lineNo}: price {c.status === "rejected" ? "cut refused" : "cut"}
+              </span>
+              {c.fromPrice !== null &&
+                c.price !== null &&
+                ` from ${unitPrice(c.fromPrice, c.priceUnitCode, order)} to ${unitPrice(c.price, c.priceUnitCode, order)}`}
+              {c.reason && `: "${c.reason}"`}. {c.by ?? "Someone"}, {formatDate(c.at)}
+              {c.status === "approved" && c.decidedBy && `; approved by ${c.decidedBy}`}
+              {c.status === "rejected" && c.decidedBy && `; refused by ${c.decidedBy}`}
+            </li>
+          ))}
+        </ul>
+      )}
       {order.priceChanges.map((change) => (
         <PriceChangeNotice key={change.id} change={change} order={order} />
       ))}
@@ -307,8 +331,9 @@ function PriceChangeNotice({
   readonly change: OrderLinePriceChange;
   readonly order: SalesOrder;
 }) {
-  const { canCall } = useAccess();
+  const { can, canCall } = useAccess();
   const { unitPrice } = usePriceUnits();
+  const cut = change.kind === "cut";
   const decide = useAtomSet(decideOrderLinePriceChangeAtom, { mode: "promiseExit" });
   const [pending, setPending] = useState(false);
   const onDecide = async (approve: boolean) => {
@@ -321,16 +346,24 @@ function PriceChangeNotice({
     if (Exit.isSuccess(exit)) {
       toast.success(
         approve
-          ? `Line ${change.lineNo} is on ${change.toPartNo}'s price`
+          ? cut
+            ? `Line ${change.lineNo} is at the approved price`
+            : `Line ${change.lineNo} is on ${change.toPartNo}'s price`
           : `Line ${change.lineNo} keeps its price`,
       );
     } else {
-      toast.error("Couldn't decide the price change", { description: describeExit(exit) });
+      const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
+      toast.error("Couldn't decide the price change", {
+        description:
+          error?._tag === "Forbidden"
+            ? "Only the people named as quote approvers can approve a price below the minimum margin."
+            : describeExit(exit),
+      });
     }
   };
   const prices =
     change.oldPrice !== null && change.newPrice !== null
-      ? `: ${unitPrice(change.oldPrice, change.priceUnitCode, order)} now, ${unitPrice(change.newPrice, change.priceUnitCode, order)} for ${change.toPartNo}`
+      ? `: ${unitPrice(change.oldPrice, change.priceUnitCode, order)} ${cut ? "on file" : "now"}, ${unitPrice(change.newPrice, change.priceUnitCode, order)} ${cut ? "asked for" : `for ${change.toPartNo}`}`
       : "";
   const pallets =
     change.oldPalletPrice !== change.newPalletPrice
@@ -344,10 +377,14 @@ function PriceChangeNotice({
     >
       <BadgeDollarSignIcon className="size-4 shrink-0" />
       <span className="flex-1">
-        <span className="font-medium">Line {change.lineNo}: price change awaiting approval</span>
-        {`${prices}${pallets}. Switched from ${change.fromPartNo}${change.requestedBy ? ` by ${change.requestedBy}` : ""} on ${formatDate(change.requestedAt)}; the line keeps its price until it is approved.`}
+        <span className="font-medium">
+          Line {change.lineNo}: price {cut ? "cut" : "change"} awaiting approval
+        </span>
+        {cut
+          ? `${prices}${change.approvalWhy ? `; ${change.approvalWhy}` : ""}. Asked${change.requestedBy ? ` by ${change.requestedBy}` : ""} on ${formatDate(change.requestedAt)}${change.reason ? `: "${change.reason}"` : ""}. The line keeps its price until it is approved.`
+          : `${prices}${pallets}. Switched from ${change.fromPartNo}${change.requestedBy ? ` by ${change.requestedBy}` : ""} on ${formatDate(change.requestedAt)}; the line keeps its price until it is approved.`}
       </span>
-      {canCall("decideOrderLinePriceChange") && (
+      {canCall("decideOrderLinePriceChange") && (!cut || can("quotes.approve")) && (
         <span className="flex gap-2">
           <Button
             size="sm"
@@ -355,10 +392,10 @@ function PriceChangeNotice({
             disabled={pending}
             onClick={() => void onDecide(false)}
           >
-            Keep old price
+            {cut ? "Refuse" : "Keep old price"}
           </Button>
           <Button size="sm" disabled={pending} onClick={() => void onDecide(true)}>
-            Approve new price
+            {cut ? "Approve price" : "Approve new price"}
           </Button>
         </span>
       )}

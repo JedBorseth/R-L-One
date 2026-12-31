@@ -1188,8 +1188,17 @@ const QuoteSummaryFields = {
   /** Its place in its family of requotes (1 for a quote never requoted) and the family size. */
   versionNo: PositiveInt,
   versionCount: PositiveInt,
-  /** The requote that replaced it, if any. */
+  /**
+   * The requote that replaced it, if any: the first that went to the customer. While the newer
+   * version is still a draft this one is what the customer holds, so it can be won, lost or
+   * converted as before.
+   */
   replacedBy: Schema.NullOr(Schema.String),
+  /**
+   * A quantity's board has no price, so the cost leaves it out: its margins are null, for
+   * nobody can say what they are (`Quote.costMissingWhy`).
+   */
+  costMissing: Schema.Boolean,
   /** Chance of winning, set by staff while the quote is a draft or sent. */
   winRatingPct: Schema.NullOr(WinRatingPct),
   /** Why it was lost (a `lost_reason` code) and that code's description. */
@@ -1206,8 +1215,8 @@ const QuoteSummaryFields = {
 
 /**
  * "Won, waiting for conversion": the customer said yes and nobody has made the item yet. It is
- * a won quote with no item, and converting it is what finishes it. One a requote replaced waits
- * for nothing: its newer version is the one to convert.
+ * a won quote with no item, and converting it is what finishes it. One replaced by a requote that
+ * went to the customer waits for nothing: its newer version is the one to convert.
  */
 export const awaitsConversion = (quote: {
   readonly status: QuoteStatus;
@@ -1262,6 +1271,19 @@ export const QuoteTooling = Schema.Struct({
 });
 export type QuoteTooling = typeof QuoteTooling.Type;
 
+/** What an item (`itemNo`) or a bought-in part (`partId`) costs each, for a kitted quote. */
+export class KitPartCost extends Schema.Class<KitPartCost>("KitPartCost")({
+  itemNo: Schema.NullOr(ItemNo),
+  partId: Schema.NullOr(RowId),
+  name: Schema.String,
+  /**
+   * An item's cost at each quantity it is priced at; one for a bought-in part, at 1: what the
+   * stock on hand cost, else what a kit last said it costs. Empty when nothing says, and for
+   * staff who see neither costs nor a quote's workings.
+   */
+  costs: Schema.Array(Schema.Struct({ qty: Positive, cost: NonNegative })),
+}) {}
+
 /** Who prepared a quote, as its customer's copy names them. */
 export class QuoteAuthor extends Schema.Class<QuoteAuthor>("QuoteAuthor")({
   name: Schema.String,
@@ -1275,6 +1297,16 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   ...QuoteSummaryFields,
   /** Who prepared it; null while an imported quote belongs to nobody. */
   author: Schema.NullOr(QuoteAuthor),
+  /**
+   * Why the margin of the prices it sends can't be worked out ("the board has no price at 500
+   * (…)"); null when it can. It can't go to the customer, be won or be converted until its board
+   * has a price or an approver approves it knowing that.
+   */
+  costMissingWhy: Schema.NullOr(Schema.String),
+  /** It is approved, and by somebody who said yes to the missing cost. */
+  approvedWithoutCost: Schema.Boolean,
+  /** The board and print the quote request asked for, in its words ("" when it said none). */
+  asked: Schema.NullOr(Schema.Struct({ board: Schema.String, print: Schema.String })),
   contactId: Schema.NullOr(RowId),
   validDays: PositiveInt,
   lostNote: Schema.String,
@@ -1386,7 +1418,7 @@ export const QuoteFilter = Schema.Struct({
   approvalStatus: Schema.optionalKey(ApprovalStatus),
   customerCode: Schema.optionalKey(AccountCode),
   quoteType: Schema.optionalKey(QuoteTypeId),
-  /** Only quotes the signed-in user created. */
+  /** Only quotes the signed-in user created, and those that answer a request they logged. */
   mine: Schema.optionalKey(Schema.Boolean),
   /** Only quotes waiting for the signed-in user's approval. */
   awaitingMyApproval: Schema.optionalKey(Schema.Boolean),
@@ -1747,7 +1779,7 @@ export const ConvertQuoteInput = Schema.Struct({
    * Convert at the prices typed on the quote though the material behind them has no price
    * (`QuoteConversionPreview.unpriced`): the item's cost then leaves its board out. Without it
    * such a quote is refused, unless it is bought in (nothing is made from that board). A price
-   * nobody typed is always refused.
+   * nobody typed is refused too, unless an approver approved it knowing that.
    */
   acceptNoCost: Schema.optionalKey(Schema.Boolean),
   /** Also order one break: on a new sales order, or as a line of an open one. */
@@ -2008,7 +2040,7 @@ export class QuoteConversionPreview extends Schema.Class<QuoteConversionPreview>
   innerBoard: Schema.NullOr(ConversionInnerBoard),
   /**
    * The breaks whose material has no price, and why: their cost leaves it out. One whose price
-   * somebody typed can still be converted (`acceptNoCost`); the others need the quote put right.
+   * somebody typed, or an approver approved knowing that (both `typed`), can still be converted (`acceptNoCost`); the others need the quote put right.
    */
   unpriced: Schema.Array(
     Schema.Struct({ seq: PositiveInt, why: Schema.String, typed: Schema.Boolean }),
@@ -2628,13 +2660,15 @@ export class QuoteRpcs extends RpcGroup.make(
    * An approver's answer. Approving can answer price by price (`prices`): a price left out is
    * approved with no minimum, and one not approved is taken off what the customer gets and cannot
    * be sent or converted until it is approved. Not every price can be refused: that is
-   * `rejected`, or `changes`.
+   * `rejected`, or `changes`. A quote whose cost is missing (`Quote.costMissingWhy`) is approved
+   * only with `acceptNoCost`: the approver has seen that its margin can't be worked out.
    */
   Rpc.make("decideQuote", {
     payload: {
       ...QuoteRef,
       decision: Schema.Literals(["approved", "changes", "rejected"]),
       prices: Schema.optionalKey(Schema.Array(QuotePriceDecision)),
+      acceptNoCost: Schema.optionalKey(Schema.Boolean),
       note: Schema.optionalKey(Schema.String),
     },
     success: Quote,
@@ -2741,6 +2775,17 @@ export class QuoteRpcs extends RpcGroup.make(
     },
     success: QuoteConversionPreview,
     error: NotFound,
+  }),
+  /**
+   * What the items and bought-in parts of a kitted quote cost each, to price the kit with
+   * (`KittingPart.costs`). One RL One has no cost for comes back with none.
+   */
+  Rpc.make("getKitPartCosts", {
+    payload: {
+      itemNos: Schema.Array(Schema.String).pipe(Schema.check(Schema.isMaxLength(100))),
+      partIds: Schema.Array(RowId).pipe(Schema.check(Schema.isMaxLength(100))),
+    },
+    success: Schema.Array(KitPartCost),
   }),
   /** Raising the sales order too (`order`) also needs `orders.edit`. */
   Rpc.make("convertQuote", {

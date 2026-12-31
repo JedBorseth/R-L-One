@@ -82,6 +82,21 @@ export const as = (user: StaffUser) =>
 export const asRoles = (roles: ReadonlyArray<Role>) =>
   as(staffUserWithRoles({ id: testUser.id, email: testUser.email, name: testUser.name }, roles));
 
+/** A new member of staff with `roles` and a sign-in row, to run calls `as` and to be told things. */
+export const staffNamed = (name: string, roles: ReadonlyArray<Role>) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const id = `zz-${zz("U").toLowerCase()}`;
+    const email = `${id}@rlpackaging.ca`;
+    yield* sql`
+      INSERT INTO auth_user (id, name, email, email_verified) VALUES (${id}, ${name}, ${email}, true)
+    `;
+    for (const role of roles) {
+      yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, ${role})`;
+    }
+    return staffUserWithRoles({ id, email, name }, roles);
+  }).pipe(Effect.orDie);
+
 /**
  * `testUser`'s Better Auth row, so `created_by` (a foreign key to `auth_user`) holds for
  * what tests create. A real member of staff has one from signing in.

@@ -21,7 +21,8 @@ unless:
   inputs or prices since, or
 - its largest quantity's total is under **Auto-approve under**, and no quantity's margin is under the
   **Minimum margin**. A quote under the minimum margin needs approval however small it is; the
-  Approval panel names the quantities (to staff who see margins).
+  Approval panel names the quantities (to staff who see margins). So does one with a cost missing (no
+  board price, say), because its margin can't be worked out.
 
 With nobody named, nothing needs approval. An approver must be named there **and** hold
 `quotes.approve` (Quoting, Manager, Admin). If nobody named there holds it, anyone who does can
@@ -65,13 +66,18 @@ approve one; that is done on the screen.
 2. Open the quote. The Approval panel shows the author's note, why the quote needs approval, the
    **Minimum margin**, and, per quantity, cost,
    price, totals and margin (margins under the **Minimum margin** are flagged). **Check the prices**
-   above it names typed prices older than the job, a bigger quantity that costs more each, and
-   quantities with no cost.
+   above it names typed prices older than the job, prices lower than the version the customer has, a
+   bigger quantity that costs more each, and quantities with no cost. On a requote, a column gives
+   the earlier version's price at each quantity. On a quote made from a request, **Asked for** says
+   the board and print they wanted.
 3. You can edit the quote first if a price needs a nudge.
 4. To answer price by price, open **Answer each price**: untick **Approve** at a quantity you don't approve, and type a
    **Minimum / pc** where the price may come down, but no lower than that. Leave it all alone to
    approve every price as it is.
-5. Click **Approve**, **Send back with comments** or **Reject**. A comment is needed to send back
+5. **The margin can't be worked out** shows when a cost is missing, and says which. Have it priced and
+   saved, or send the quote back. To approve it all the same, tick **Approve it anyway: I know its
+   margin isn't known**; the quote then says it was approved without knowing the margin.
+6. Click **Approve**, **Send back with comments** or **Reject**. A comment is needed to send back
    or reject.
 
 On **Needs my approval**, clicking a row opens the quote in a quick look beside the list with the
@@ -105,6 +111,9 @@ still has any prices already sent.
   approval by itself and its author is told. If the approvers change, it waits for the new ones.
 - Don't want these on your phone? Turn off **Quote approvals** in
   [Notification settings](../general/comments-and-notifications.md).
+- **Orders too.** A rep who types an order line's price below the quoted one gives a reason, and you
+  are told. Under the minimum margin the line waits for your **Approve price** on the order
+  ([How an order line is priced](../sales/how-a-line-is-priced.md#below-the-quoted-price)).
 - Each step is recorded in the quote's History with who and when.
 
 ## Related

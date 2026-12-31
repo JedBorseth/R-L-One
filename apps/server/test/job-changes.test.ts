@@ -274,7 +274,12 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("an order's date and acknowle
       });
 
       // A price agreed for the order stays.
-      yield* client.amendOrderLine({ lineId: line.id, priceOption: "set", price: 1.42 });
+      yield* client.amendOrderLine({
+        lineId: line.id,
+        priceOption: "set",
+        price: 1.42,
+        note: "ZZ agreed",
+      });
       const agreed = yield* client.updateSalesOrder({
         orderNo,
         orderDate: day("2032-12-20"),

@@ -13,6 +13,8 @@ export interface QuoteFormProps<I extends BaseInputs = BaseInputs> {
   /** The last calculation of these inputs, for live hints (blank size, number up, ...). */
   readonly result: CalcResult;
   readonly readOnly: boolean;
+  /** Whose quote it is, for a form that picks their items; left out where there is no quote. */
+  readonly customerCode?: string | null;
 }
 
 /** Edits one rate table on the Quoting rates screen. `value` is merged over the defaults. */

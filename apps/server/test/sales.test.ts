@@ -100,6 +100,7 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
         orderNo: order.orderNo,
         quantity: 750,
         price: 1.8,
+        priceReason: "ZZ agreed",
         dueOn: day("2033-03-10"),
       });
       expect(second.line.lineNo).toBe(2);
@@ -194,6 +195,7 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
         partId,
         quantity: 600,
         price: 2,
+        priceReason: "ZZ agreed",
         dueOn: day("2033-03-15"),
         createWorksOrder: true,
       });
@@ -220,6 +222,7 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
         partId: unpricedPart,
         quantity: 10,
         price: 3,
+        priceReason: "ZZ agreed",
         dueOn: day("2033-03-08"),
       });
       expect(stockLine.line.orderType).toBe("sales_only");
@@ -294,6 +297,7 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
         quantity: 1200,
         dueOn: day("2033-03-11"),
         price: 1.45,
+        priceReason: "ZZ agreed",
       });
       expect(updated.quantity).toBe(1200);
       expect(updated.price).toBe(1.45);
@@ -427,6 +431,7 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
         specNo,
         quantity: 1000,
         price: 250,
+        priceReason: "ZZ agreed",
         priceUnitCode: "LOT",
         dueOn: day("2033-03-04"),
       });
@@ -706,6 +711,7 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
         specNo,
         quantity: 1000,
         price: 0,
+        priceReason: "ZZ agreed",
         dueOn: day("2033-03-04"),
       });
       expect(line.price).toBe(0);

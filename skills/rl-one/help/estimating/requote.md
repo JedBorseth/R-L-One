@@ -14,7 +14,8 @@ original, for you to change and send.
 ## Where
 
 On a sent, won or lost quote, **Requote**. Needs `estimating.edit`. Not offered on a draft (just
-edit it) or on a quote already replaced by a requote (open the newest version).
+edit it), on a quote already replaced by a requote (open the newest version), or while a requote of
+it is still a draft (the quote links to it).
 
 ## Steps
 
@@ -28,7 +29,7 @@ edit it) or on a quote already replaced by a requote (open the newest version).
      turn amber as **old** when you change the size, board or quantities: click **Recalculate** there.
    - **The prices sent plus the price increase since** (only when a customer price increase has
      taken effect since the quote): raises each price by that increase.
-   - **Today's costs**: reprices on today's board, chipboard and roll prices, labour and rates, on
+   - **Today's costs**: works every price out again, typed ones included, on today's board, chipboard and roll prices, labour and rates, on
      every quote type. A figure somebody typed on the quote (its own chipboard price, a crew) stays,
      and so do its margins and waste %: check those yourself. **Customer changed the design or
      quantities** starts here, because the prices sent were for the old design.
@@ -37,12 +38,16 @@ edit it) or on a quote already replaced by a requote (open the newest version).
    ([Exchange rates](quote-editor.md#exchange-rates)).
 5. Add **Detail** if useful (what they asked for, a competitor's price…).
 6. Click **Make new version**. The new draft opens.
-7. Change it, save, get it approved if needed, and [send it](send-a-quote.md).
+7. Check each price against the old one: under **Price each** it says "was $3.000, 12% less". A
+   price lower than the customer already has is also named under **Check the prices**, to you and
+   to the approver.
+8. Change it, save, get it approved if needed, and [send it](send-a-quote.md).
 
 ## Good to know
 
-- The original shows "Replaced by quote …" and its follow-up task moves to the new version once
-  that is sent. The list shows "Version n of m".
+- **The original stays open until the new version is sent.** The customer still holds it, so it can be
+  won, lost or converted meanwhile. Once the new version is sent, the original shows "Replaced by
+  quote …" and its follow-up task moves over. The list shows "Version n of m".
 - **Versions** on the quote's **History** tab lists every version with its date quoted, date sent, reason, prices
   and status; the one the customer approved is marked "Approved by customer".
 - A won or lost quote is requoted the same way; it is never reopened.
@@ -51,6 +56,10 @@ edit it) or on a quote already replaced by a requote (open the newest version).
 - A requote keeps the win chance, the customer's copy settings and the files on the **Documents**
   tab (artwork, drawings, the customer's emails).
 - A requote won on an item already made becomes that item's next version.
+- **Tooling already paid.** When the item has been ordered, its die, plates and tooling are not
+  billed again: the new version says "Tooling already paid on order …" and the customer's copy
+  "already paid". If the job needs a new one (the design changed), set its status back to **New** beside its
+  cost. [Duplicate](quote-editor.md) for the same customer does the same.
 
 ## Related
 

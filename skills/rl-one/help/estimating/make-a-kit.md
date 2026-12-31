@@ -36,7 +36,7 @@ set-up), and (with `costs.view`) a **Kit cost** table: components and assembly l
 
 - A kit item still needs its own price breaks and approval; an order takes only approved
   components.
-- A kitted quote converts into a kit: the convert dialog asks for the components. A multi-line
+- A kitted quote converts into a kit: the convert dialog starts from the parts it was priced on. A multi-line
   custom quote converts into a kit of one item per piece, and so does a custom quote with one
   board line at more than one piece per unit. A partition is one item, never a kit.
 - The kit job's **assembly labour** per kit shows only with `costs.view`; other staff see "hand

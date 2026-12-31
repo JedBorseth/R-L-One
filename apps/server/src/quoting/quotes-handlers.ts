@@ -8,6 +8,7 @@ import {
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
 import { RouteOps } from "../estimating/RouteOps.ts";
 import { KitRepo } from "../kits/KitRepo.ts";
 import { BoardDecisions } from "../purchasing/BoardDecisions.ts";
@@ -23,6 +24,7 @@ import { ConvertQuote } from "./ConvertQuote.ts";
 import { FxRateRepo } from "./FxRateRepo.ts";
 import type { QuoteHandlerFns } from "./handler-types.ts";
 import { ItemPalletCharges } from "./ItemPalletCharges.ts";
+import { kitPartCosts } from "./kitPartCosts.ts";
 import { MissingSteps } from "./MissingSteps.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
 import { QuoteRepo } from "./QuoteRepo.ts";
@@ -81,6 +83,7 @@ export const quotesHandlers = Effect.gen(function* () {
   const setup = yield* QuotingSetupRepo;
   const fx = yield* FxRateRepo;
   const itemPallets = yield* ItemPalletCharges;
+  const sql = yield* SqlClient.SqlClient;
   const quotes = yield* QuoteRepo;
   const converter = yield* ConvertQuote;
   const missingSteps = yield* MissingSteps;
@@ -128,6 +131,7 @@ export const quotesHandlers = Effect.gen(function* () {
     | "saveQuoteSet"
     | "deleteQuoteSet"
     | "previewQuoteConversion"
+    | "getKitPartCosts"
     | "getMissingRouteSteps"
     | "addMissingRouteSteps"
     | "convertQuote"
@@ -236,8 +240,8 @@ export const quotesHandlers = Effect.gen(function* () {
     setQuoteStatus: (input) => visible(quotes.setStatus(input)),
     submitQuote: ({ quoteNo, note }) => visible(quotes.submit(quoteNo, note)),
     withdrawQuote: ({ quoteNo, note }) => visible(quotes.withdraw(quoteNo, note)),
-    decideQuote: ({ quoteNo, decision, note, prices }) =>
-      visible(quotes.decide(quoteNo, decision, note, prices)),
+    decideQuote: ({ quoteNo, decision, note, prices, acceptNoCost }) =>
+      visible(quotes.decide(quoteNo, decision, note, prices, acceptNoCost)),
     takeBackQuoteApproval: ({ quoteNo, note }) => visible(quotes.takeBackApproval(quoteNo, note)),
     markQuoteAiReviewed: ({ quoteNo }) => visible(quotes.markAiReviewed(quoteNo)),
     saveQuoteSet: (input) =>
@@ -255,6 +259,8 @@ export const quotesHandlers = Effect.gen(function* () {
           ? preview
           : new QuoteConversionPreview({ ...preview, freight: [] });
       }),
+    getKitPartCosts: ({ itemNos, partIds }) =>
+      kitPartCosts(itemNos, partIds).pipe(Effect.provideService(SqlClient.SqlClient, sql)),
     getMissingRouteSteps: missingSteps.get,
     addMissingRouteSteps: missingSteps.add,
     convertQuote: (input) =>

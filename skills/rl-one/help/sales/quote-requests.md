@@ -54,8 +54,11 @@ Nobody moves a request along: it follows its quotes.
 
 On the request, click **Start quote** and pick the type. The quote takes the request's customer,
 contact and title, its details as internal notes, and its files. Where the type's form has them, it
-starts at the size and quantities asked for, and the print goes on the customer's copy; everything
-under **What to ask** is in the internal notes too. **Start another quote** makes a
+starts at the size and quantities asked for; everything under **What to ask** is in the internal
+notes. **Die cut** with a depth asked for opens as a roll-over tray (a mailer when the request
+says mailer) at its three sizes: change the style if it is another. The board and print they want
+show above the form as **Asked for**, for whoever prices and approves it; pick them on the quote,
+since nothing said there prints for the customer. **Start another quote** makes a
 second one from the same request. The quote's top line links back to the request.
 
 To answer it with a variation of a quote already made for it, open that quote and use **⋯** →
@@ -66,6 +69,8 @@ To answer it with a variation of a quote already made for it, open that quote an
 - **A new request**: whoever it is assigned to, or everyone in Quoting while nobody has it.
 - **The day the price is due**: its estimator, or everyone in Quoting, in the morning. Once for each
   due date; moving the date reminds again.
+- **Priced, approved or refused**: whoever recorded it, when a colleague submits a quote for it and
+  when the approver answers. The quote is under their **Mine** on the Quotes list.
 - **Quoted or closed**: whoever recorded it, when a colleague sends a quote for it or closes it.
 
 Nobody is told of what they did themselves. The dashboard's **Waiting on you** counts **Quote

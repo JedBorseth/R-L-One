@@ -31,6 +31,7 @@ const blanketLine = Effect.gen(function* () {
     specNo,
     quantity: 3000,
     price: 1.25,
+    priceReason: "ZZ agreed",
     dueOn: day("2033-04-01"),
   });
   return { customerCode, order, line };

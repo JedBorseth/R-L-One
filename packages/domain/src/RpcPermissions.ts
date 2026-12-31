@@ -1097,6 +1097,8 @@ export const RPC_PERMISSIONS = {
   decideQuote: "quotes.approve",
   takeBackQuoteApproval: "quotes.approve",
   previewQuoteConversion: "estimating.edit",
+  // Costs only to staff with `costs.view` or the workings.
+  getKitPartCosts: "estimating.view",
   saveQuoteSet: "estimating.edit",
   deleteQuoteSet: "estimating.edit",
   convertQuote: "estimating.edit",

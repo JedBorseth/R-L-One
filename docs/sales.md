@@ -155,6 +155,31 @@ when its quantity or price is amended; `acceptBelowMinimum` takes it anyway and 
 the minimum and who accepted it. When a rolled-back line's price changes, it is no longer shown
 as rolled back.
 
+## A price below the quoted one
+
+An order line may be typed below the price on file (a quoted break, a price list, the nearest
+break), and never quietly (`OrderPriceCuts`; docs/departures.md, "A price below cost is asked
+about"). "Below" is against the price the line would take by itself, and, amending, against the
+line's own price too: typing the price it already has cuts nothing. Another price on file for the
+item (a bigger quantity's break, the customer's list) was agreed, so taking it is no cut either.
+
+- **Why.** `priceReason` on a new line, the amendment's `note` on an existing one. Without it the save is
+  refused, naming the price on file. An order made by converting a quote is at the price the customer
+  was quoted, so it is never asked.
+- **Who hears.** Everyone who approves quotes (the named approvers, or every holder of
+  `quotes.approve` while nobody is named), never whoever typed it: "Price cut. Line 1, ZZ100: $2.00
+  to $1.60. Reason: …". The order lists it under **Prices below the quoted ones**.
+- **Under the quotes' minimum margin** a cut needs what a quote there would: an approver's yes, unless
+  whoever types it is one. Until then the line stays at the price on file, and the asked-for price
+  waits on the order (`order_line_price_changes`, kind `cut`). Approving puts the line at it, as an
+  amendment, by the same minimum order value rule; refusing leaves it. Either way whoever asked is
+  told. A line with no cost has no margin to check, so its cut waits too. With approvals off, or a
+  minimum of 0, no cut waits.
+- A new price on the line, whatever it is, takes back a cut still waiting. So does cancelling it.
+
+What an invoice's price is changed to after billing is not covered: that is the invoice's own
+amendment, with its reason. `order-price-cuts.test.ts`.
+
 ## Increases on open orders
 
 A customer price increase applies by the day goods ship (docs/departures.md, "Price increases apply

@@ -175,7 +175,11 @@ layer(
       const { customerCode, specNo, specVersionId } = yield* setup;
       const { line } = yield* orders.createOrderFromSpec({ specNo, quantity: 1000, dueOn: DUE });
 
-      const changed = yield* orders.updateOrderLine({ lineId: line.id, price: 1.25 });
+      const changed = yield* orders.updateOrderLine({
+        lineId: line.id,
+        price: 1.25,
+        priceReason: "ZZ agreed",
+      });
       expect(changed.price).toBe(1.25);
       expect(changed.priceSource).toBe("manual");
       expect(yield* bandPrices(customerCode)).toEqual([[0, 1.5]]);
@@ -194,6 +198,7 @@ layer(
         specNo: other.specNo,
         quantity: 1000,
         price: 1.1,
+        priceReason: "ZZ agreed",
         dueOn: DUE,
       });
       expect(yield* bandPrices(other.customerCode)).toEqual([[0, 1.75]]);
@@ -382,6 +387,7 @@ layer(
         specNo,
         quantity: 1000,
         price: 1.4,
+        priceReason: "ZZ agreed",
         dueOn: DUE,
         orderDate: EFFECTIVE,
       });
