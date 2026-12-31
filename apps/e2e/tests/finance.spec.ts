@@ -276,7 +276,12 @@ test("makes the calendar, closes a period and opens it again", async ({ page, re
 
   // Period end, with an invoice still to issue: the list of what to finish says so.
   const customerCode = testCode();
-  await rpc(request, "createCustomer", { code: customerCode, name: `ZZ Period ${customerCode}` });
+  const tax = await newTaxCode(request, 0);
+  await rpc(request, "createCustomer", {
+    code: customerCode,
+    name: `ZZ Period ${customerCode}`,
+    taxCode: tax.code,
+  });
   const pending = await rpc<Invoice>(request, "createManualInvoice", {
     customerCode,
     invoiceDate: open!.endsOn,
