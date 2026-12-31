@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday } from "./dates.ts";
+import { addDays, businessDaysFromToday, shownDate as shown } from "./dates.ts";
 import { createTestMachine, newJob, rpc, testCode } from "./print-helpers.ts";
 
 /**
@@ -47,18 +47,23 @@ async function twoMachines(request: APIRequestContext) {
   return { down, spare };
 }
 
-/** A job with one step, planned on `machineCode` that many business days out. */
-async function plannedJob(request: APIRequestContext, machineCode: string, days = 3) {
+/**
+ * A job with one step, planned on `machineCode` on `on`, or the next day it is open. The day it
+ * landed on is read back: other days in a test are counted from that one, a week apart, so no
+ * weekend or holiday brings two of them together.
+ */
+async function plannedJob(
+  request: APIRequestContext,
+  machineCode: string,
+  on = businessDaysFromToday(3),
+) {
   const { woNo } = await newJob(request);
   const { id: operationId } = await stepOf(request, woNo);
   await rpc(request, "updateJobOperation", { operationId, machineCode });
-  await rpc(request, "planOperation", { operationId, plannedOn: businessDaysFromToday(days) });
+  await rpc(request, "planOperation", { operationId, plannedOn: on });
   const { plannedOn } = await stepOf(request, woNo);
   return { woNo, operationId, plannedOn: plannedOn! };
 }
-
-/** "2033-03-07" as the screens write it. */
-const shown = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(2, 4)}`;
 
 const lane = (page: Page, machineCode: string) =>
   page.locator(`section[data-lane="${machineCode}"]`);
@@ -76,8 +81,8 @@ test("a machine down for a day: its steps move in a few clicks, what comes in st
   test.slow();
   const { down, spare } = await twoMachines(request);
   const first = await plannedJob(request, down);
-  const second = await plannedJob(request, down);
-  const later = await plannedJob(request, down, 6);
+  const second = await plannedJob(request, down, first.plannedOn);
+  const later = await plannedJob(request, down, addDays(first.plannedOn, 7));
 
   await page.goto("/planning");
   await lane(page, down)
@@ -91,7 +96,7 @@ test("a machine down for a day: its steps move in a few clicks, what comes in st
   await expect(tick(later.woNo)).toHaveCount(0);
 
   // A colleague plans one more there meanwhile: shown as new, and not ticked.
-  const arrived = await plannedJob(request, down);
+  const arrived = await plannedJob(request, down, first.plannedOn);
   await expect(tick(arrived.woNo)).not.toBeChecked(CATCH_UP);
   await expect(
     dialog
@@ -181,8 +186,8 @@ test("job notes and a day two people change at once are asked about, not written
     .click();
   await page.getByRole("menuitem", { name: "Change day…" }).click();
   const dialog = page.getByRole("dialog", { name: `Plan job ${woNo} on ${down}` });
-  await dialog.getByLabel("Day", { exact: true }).fill(businessDaysFromToday(8));
-  await rpc(request, "planOperation", { operationId, plannedOn: businessDaysFromToday(5) });
+  await dialog.getByLabel("Day", { exact: true }).fill(addDays(plannedOn, 14));
+  await rpc(request, "planOperation", { operationId, plannedOn: addDays(plannedOn, 7) });
   const theirs = (await stepOf(request, woNo)).plannedOn!;
   expect(theirs).not.toBe(plannedOn);
   const moved = dialog.getByRole("alert").filter({ hasText: "Someone else moved this step" });
@@ -199,8 +204,8 @@ test("a job is put first on its day, and the week shows every working day with i
 }) => {
   test.slow();
   const { down } = await twoMachines(request);
-  const first = await plannedJob(request, down, 6);
-  const rush = await plannedJob(request, down, 6);
+  const first = await plannedJob(request, down);
+  const rush = await plannedJob(request, down, first.plannedOn);
   await page.goto("/planning");
   await card(page, down, rush.woNo).hover();
   await lane(page, down)
