@@ -665,7 +665,7 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | `setCustomerReturnNoCredit` | Say why a return needs no credit note, which takes it off the returns to credit; null puts it back. Refused once credited or cancelled. |
 | `listDespatches`, `getDespatch` | Despatch history and one note: what the bill of lading prints (sold-to and ship-to addresses, delivery instructions, lines with ordered and shipped quantities and pallets). `missingProof` lists confirmed notes still without a proof of delivery. |
 | `pageDespatches` | Despatch history a page at a time with no cap: search (BOL, invoice, customer), statuses, order, dates, missing proof of delivery, deliveries with a problem not dealt with (`openProblem`) and pickups ready but not collected (`readyForPickup`), sorted by BOL, date or customer ([paging](#paged-lists)). |
-| `setDespatchBlind` | Print the note blind (no RL Packaging name, logo or address) or not; also settable on `createDespatch`, which defaults to the delivery address's Always ship blind. |
+| `setDespatchBlind` | Print the note blind (no RL Packaging name, logo or address) or not; also settable on `createDespatch`, which defaults to blind for a delivery tagged blind on the delivery board or an address that always ships blind. |
 | `correctDespatch` | Fix a confirmed BOL's ship date, pallets, weights, volume or notes without cancelling it. A pending invoice takes the date and, with `updateInvoice`, the pallets and automatic freight; an issued invoice never changes, and refuses a new ship date; so does a pending one across the start of a price increase on what shipped ([transport.md](transport.md), "Correcting a BOL"). The driver's note too. |
 | `setDespatchDelivery` | Change a confirmed despatch's delivery method, window, freight terms, call-ahead, carrier and the carrier's PRO number, bill-to, freight class and declared value; `createDespatch` copies them from the customer ([transport.md](transport.md)). |
 | `setDespatchFreight` | Change or remove the freight line on a despatch whose invoice is still pending, or work it out again from the freight settings. `createDespatch` adds the freight the settings give unless it is given one (`freight`) or told none (null) ([transport.md](transport.md), "Freight"). |
@@ -779,6 +779,7 @@ List rows carry `flagIds`, read with the SQL function `item_flag_ids(spec_id, it
 | `createTrip` | A trip on a truck, with the truck's usual driver unless another is given, and stops if given. |
 | `updateTrip` | Change a planned trip's truck, driver, departure time or notes. |
 | `setTripStops` | A planned trip's stops in driving order, with floor spots set by hand; replaces the stops it had. Its collection stops keep their place, or go where `pickups` puts them. |
+| `moveTripStop` | Put a shipped BOL on another planned trip as its last stop, or take it off its trip; the BOL and its invoice stay as they are. |
 | `setTripStatus` | Planned, out (dispatched) or done; out goes back to planned to change it. |
 | `setStopCalled` | The call-ahead tick on a stop. |
 | `deleteTrip` | Delete a planned trip; its despatches wait for another. |
@@ -829,7 +830,7 @@ moving cards, tags, appointments and notes needs `despatch.edit`.
 | `orderDeliveryLane` | Put a delivery board lane's cards in order, top first: Unscheduled, Hold, Customer pick-up / courier, a day's no-trip cards, or a planned trip (its order of planned lines). Cards left off keep their places. |
 | `setDeliveryCardTags` | Set a card's tags. |
 | `setDeliveryCardAppointment` | Set a card's appointment time or delivery window and note, or clear it. |
-| `listDeliveryTags`, `saveDeliveryTag`, `deleteDeliveryTag` | The board's tags: list, add or change one (name, colour, blind ship), remove one from every card. |
+| `listDeliveryTags`, `saveDeliveryTag`, `deleteDeliveryTag` | The board's tags: list, add or change one (name, colour, blind ship, part of the day), remove one from every card. |
 | `saveDeliveryNote`, `deleteDeliveryNote` | Add, edit (text and colour) or delete a free-text note on a day, on a trip or courier trip, in hold or in pick-up. |
 | `moveDeliveryNote` | Move a note to a lane, day, trip or courier trip, at a place among that lane's cards. |
 | `saveQuickStop` | Add or change a quick stop on the board: a pick-up or drop-off that is not an order, with an address (typed, or from a customer or supplier), a description, and optional contact, phone, pallets and notes. |

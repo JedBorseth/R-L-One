@@ -207,8 +207,23 @@ export class DriverService extends Context.Service<
           Effect.map((rows) => rows.length > 0),
         );
 
-      const stopNotFound = (tripNo: number, despatchNo: number) =>
-        new NotFound({ entity: "Trip stop", key: `${tripLabel(tripNo)} BOL ${despatchNo}` });
+      /** Why a BOL that is no stop of the trip can't be recorded on it: where it is now, if known. */
+      const notOnTrip = Effect.fn("DriverService.notOnTrip")(function* (
+        tripNo: number,
+        despatchNo: number,
+      ) {
+        const [now] = yield* sql`
+          SELECT trip_no AS "tripNo", '' AS status, NULL AS "driverCode" FROM trip_stops
+          WHERE despatch_no = ${despatchNo} AND not_delivered_id IS NULL
+        `.pipe(Effect.flatMap(decodeTripHeads), Effect.orDie);
+        return yield* now
+          ? new InvalidState({
+              entity: "Despatch",
+              key: String(despatchNo),
+              message: `BOL ${despatchNo} is on ${tripLabel(now.tripNo)} now: record its delivery there`,
+            })
+          : new NotFound({ entity: "Trip stop", key: `${tripLabel(tripNo)} BOL ${despatchNo}` });
+      });
 
       /**
        * A stop of the trip has its outcome. The first puts a trip on the road; the last brings it
@@ -291,7 +306,7 @@ export class DriverService extends Context.Service<
               // A retry of a delivery already recorded changes nothing.
               if (yield* records.seen(input.idempotencyKey)) return false;
               if (!(yield* onTrip(input.tripNo, input.despatchNo)))
-                return yield* stopNotFound(input.tripNo, input.despatchNo);
+                return yield* notOnTrip(input.tripNo, input.despatchNo);
 
               yield* records.sign({
                 despatchNo: input.despatchNo,
@@ -366,7 +381,7 @@ export class DriverService extends Context.Service<
               yield* mayDrive(trip.driverCode);
               if (yield* records.seen(input.idempotencyKey)) return;
               if (!(yield* onTrip(input.tripNo, input.despatchNo)))
-                return yield* stopNotFound(input.tripNo, input.despatchNo);
+                return yield* notOnTrip(input.tripNo, input.despatchNo);
               yield* records.fail({
                 despatchNo: input.despatchNo,
                 tripNo: input.tripNo,

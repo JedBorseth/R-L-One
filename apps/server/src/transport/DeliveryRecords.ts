@@ -214,6 +214,19 @@ export class DeliveryRecords extends Context.Service<
             despatchNo,
             `BOL ${despatchNo} is on ${tripLabel(other.tripNo)} now, to go again: take it off that trip first`,
           );
+        // It came back from `tripNo` and has been delivered since without a trip (a carrier, or
+        // the customer picked it up): that record stands.
+        const [since] = yield* sql`
+          SELECT s.despatch_no AS "despatchNo" FROM stop_deliveries s
+          JOIN trip_stops ts ON ts.despatch_no = s.despatch_no
+          WHERE s.despatch_no = ${despatchNo} AND ts.trip_no = ${tripNo}::int
+            AND ts.not_delivered_id IS NOT NULL
+        `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
+        if (since)
+          return yield* refuse(
+            despatchNo,
+            `BOL ${despatchNo} has been delivered since it came back: change that record instead`,
+          );
         if (tripNo !== null)
           yield* sql`
             UPDATE trip_stops SET not_delivered_id = NULL

@@ -59,6 +59,15 @@ export const cameBackSql = (no: string) => `
      AND NOT EXISTS (SELECT 1 FROM stop_deliveries s WHERE s.despatch_no = ${no})
    ORDER BY h.id DESC LIMIT 1)`;
 
+/**
+ * Whether BOL `d` waits for another trip after being taken off one: not delivered since, by a
+ * driver or by a proof of delivery added by hand, nor come back (`cameBackSql` says that one).
+ */
+export const offTripSql = (d: string) => `
+  (${d}.off_trip_no IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM stop_deliveries s WHERE s.despatch_no = ${d}.despatch_no)
+   AND NOT EXISTS (SELECT 1 FROM despatch_proofs dpr WHERE dpr.despatch_no = ${d}.despatch_no))`;
+
 export const DeliveryFields = {
   deliveryTripNo: Schema.NullOr(Schema.Int),
   deliveryOutcome: Schema.NullOr(DeliveryOutcome),
@@ -108,6 +117,18 @@ export const CAME_BACK_JSON = `
     'capturedAt', cb.captured_at, 'recordedAt', cb.recorded_at,
     'recordedBy', (SELECT cbu.name FROM auth_user cbu WHERE cbu.id = cb.recorded_by),
     'recordedById', cb.recorded_by) END`;
+
+/** `TripStop.wentAgain` of BOL `d` on trip stop `ts`. */
+export const WENT_AGAIN = `
+  CASE WHEN ts.not_delivered_id IS NOT NULL THEN coalesce(
+    (SELECT json_build_object(
+       'tripNo', o.trip_no,
+       'delivered', EXISTS (SELECT 1 FROM stop_deliveries s WHERE s.despatch_no = o.despatch_no))
+     FROM trip_stops o
+     WHERE o.despatch_no = d.despatch_no AND o.not_delivered_id IS NULL
+     LIMIT 1),
+    (SELECT json_build_object('tripNo', s.trip_no, 'delivered', true)
+     FROM stop_deliveries s WHERE s.despatch_no = d.despatch_no)) END`;
 
 const PAST = `
   SELECT h.id, h.trip_no AS "tripNo", h.outcome, h.receiver_name AS "receiverName", h.note,

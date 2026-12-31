@@ -1,12 +1,16 @@
 import {
+  BoardMarks,
   BUSINESS_TIME_ZONE,
   type CreateTripPayload,
   type CurrentUser,
-  deliveryWindowRange,
+  DeliveryWindow,
+  deliveryPlanOf,
+  deliveryTimeRange,
   type GeoPoint,
   InvalidState,
   IsoDate,
   type ListTripsPayload,
+  type MoveTripStopPayload,
   minutesOfDay,
   NotFound,
   type PlanOrderLinesPayload,
@@ -49,9 +53,9 @@ import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { jsonRows } from "../shared/JsonRows.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { orderInstructionsSql, ordersOnBol } from "../shared/orderInstructions.ts";
-
 import type { PageBounds } from "../shared/Paging.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
+import { OWED_BOARD_MARKS } from "./boardMarks.ts";
 import { CollectionTripService, type TripPickupRow } from "./CollectionTripService.ts";
 import {
   estimatedPallets,
@@ -65,8 +69,10 @@ import {
   DELIVERY_COLUMNS,
   DeliveryFields,
   deliveryOf,
+  offTripSql,
   STOP_DELIVERY_JOIN,
   STOP_DONE,
+  WENT_AGAIN,
 } from "./stopDeliveries.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 import { arrange, notingTripOrder, readOrder, writeOrder } from "./tripOrder.ts";
@@ -105,7 +111,18 @@ const StopRow = Schema.Struct({
 type StopRow = typeof StopRow.Type;
 const decodeStops = Schema.decodeUnknownEffect(Schema.Array(StopRow));
 
-const LineRow = Schema.Struct({ ...TripLine.fields, tripNo: Schema.Int });
+const {
+  deliveryWindow: _window,
+  appointment: _appointment,
+  tags: _tags,
+  ...lineFields
+} = TripLine.fields;
+const LineRow = Schema.Struct({
+  ...lineFields,
+  usualWindow: DeliveryWindow,
+  marks: Schema.Array(BoardMarks),
+  tripNo: Schema.Int,
+});
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
 const decodeSheetItems = Schema.decodeUnknownEffect(
   Schema.Array(
@@ -123,6 +140,10 @@ const TRIP_SELECT = `
   FROM trips r
   JOIN trucks t ON t.code = r.truck_code
   LEFT JOIN drivers dr ON dr.code = r.driver_code`;
+
+/** The trip BOL `d` was taken off after it shipped, until it is delivered some other way. */
+const OFF_TRIP = `
+  (CASE WHEN ${offTripSql("d")} THEN d.off_trip_no END)`;
 
 /** What is on BOL `d`, for the driver to say which line came up short (`TripStop.lines`). */
 const STOP_LINES = `
@@ -177,7 +198,8 @@ const stopSelect = (stops: "every" | "open") => `
               WHEN da.id IS NULL AND c.latitude IS NOT NULL
                 THEN json_build_object('lat', c.latitude::float8, 'lng', c.longitude::float8)
          END AS location,
-         d.delivery_window AS "deliveryWindow", d.call_ahead AS "callAhead",
+         d.delivery_window AS "deliveryWindow", d.appointment, d.board_tags AS tags,
+         ${OFF_TRIP} AS "offTripNo", d.call_ahead AS "callAhead",
          d.call_ahead_note AS "callAheadNote", c.delivery_instructions AS "deliveryInstructions",
          ${orderInstructionsSql(ordersOnBol("d.despatch_no"))} AS "orderInstructions",
          d.driver_note AS "driverNote",
@@ -190,9 +212,11 @@ const stopSelect = (stops: "every" | "open") => `
          ${SHIP_TO_RESTRICTIONS} AS restrictions,
          (SELECT min(tol.trip_no) FROM despatch_lines pdl
           JOIN trip_order_lines tol ON tol.sales_order_line_id = pdl.sales_order_line_id
+            AND tol.trip_no IS DISTINCT FROM d.off_trip_no
           JOIN trips ptr ON ptr.trip_no = tol.trip_no AND ptr.status = 'planned'
           WHERE pdl.despatch_no = d.despatch_no) AS "plannedTripNo",
          ${CAME_BACK_JSON} AS "cameBack",
+         ${WENT_AGAIN} AS "wentAgain",
          ${jsonRows(STOP_LINES, 'x."despatchLineId"')} AS lines,
          ${DELIVERY_COLUMNS}
   FROM despatch_notes d
@@ -217,6 +241,9 @@ const toStop = (row: StopRow): TripStop => ({
   deliverTo: row.deliverTo,
   location: row.location,
   deliveryWindow: row.deliveryWindow,
+  appointment: row.appointment ?? null,
+  tags: row.tags ?? [],
+  offTripNo: row.offTripNo ?? null,
   callAhead: row.callAhead,
   callAheadNote: row.callAheadNote,
   deliveryInstructions: row.deliveryInstructions,
@@ -230,6 +257,7 @@ const toStop = (row: StopRow): TripStop => ({
   calledAt: row.calledAt,
   delivery: deliveryOf(row),
   cameBack: row.cameBack,
+  wentAgain: row.wentAgain ?? null,
   restrictions: row.restrictions,
   plannedTripNo: row.plannedTripNo,
   ...(row.lines === undefined ? {} : { lines: row.lines }),
@@ -250,6 +278,7 @@ const LINE_SELECT = `
          ${SHIP_TO_ADDRESS} AS "deliverTo",
          p.part_no AS "partNo", coalesce(nullif(sol.description, ''), p.description) AS description,
          (${nextDueOn("sol")})::text AS "dueOn",
+         c.delivery_window AS "usualWindow", ${OWED_BOARD_MARKS("sol")} AS marks,
          (${LINE_TO_SHIP})::float8 AS quantity,
          ${estimatedPallets(LINE_TO_SHIP)} AS pallets,
          ${estimatedWeight(LINE_TO_SHIP, `${estimatedPallets(LINE_TO_SHIP)} * pm.pallet_lb`)}
@@ -272,7 +301,15 @@ const LINE_SELECT = `
   LEFT JOIN works_orders w ON w.sales_order_line_id = sol.id
   WHERE sol.status = 'open' AND sol.quantity > sol.despatched_qty`;
 
-const toLine = ({ tripNo: _tripNo, ...line }: typeof LineRow.Type): TripLine => line;
+const toLine = ({
+  tripNo: _tripNo,
+  usualWindow,
+  marks,
+  ...line
+}: typeof LineRow.Type): TripLine => {
+  const { deliveryWindow, appointment, tags } = deliveryPlanOf(usualWindow, marks);
+  return { ...line, deliveryWindow, appointment, tags };
+};
 
 /** The stops and planned lines whose site restrictions the truck doesn't meet. */
 const restrictionProblems = (
@@ -303,7 +340,7 @@ const planStop = (s: TripStop): PlanStop => ({
   location: s.location,
   spots: s.spots,
   weightLb: s.weightLb ?? 0,
-  window: deliveryWindowRange(s.deliveryWindow),
+  window: deliveryTimeRange(s),
 });
 
 const timingOf = (settings: TransportSettings) =>
@@ -492,6 +529,7 @@ export class TripService extends Context.Service<
     readonly setStops: (
       input: SetTripStopsPayload,
     ) => Effect.Effect<Trip, NotFound | InvalidState | ValidationFailed>;
+    readonly moveStop: (input: MoveTripStopPayload) => Effect.Effect<void, NotFound | InvalidState>;
     readonly setStatus: (
       tripNo: number,
       status: TripStatus,
@@ -589,15 +627,18 @@ export class TripService extends Context.Service<
       });
 
       /**
-       * Own-truck despatches on no trip: those of the date, and any that came back undelivered
-       * by then (docs/transport.md, "Not delivered"), which wait on every day until they go again.
+       * Own-truck despatches on no trip: those of the date, and on every day until they go again,
+       * any that came back undelivered by then (docs/transport.md, "Not delivered") and any taken
+       * off a trip once shipped ("Shipped, not on a trip").
        */
       const waiting = (date: string) =>
         sql`
           ${sql.literal(stopSelect("open"))}
           WHERE d.status = 'confirmed' AND d.delivery_method = 'own_truck'
             AND (d.despatch_date = ${date}::date
-                 OR (cb.captured_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date <= ${date}::date)
+                 OR (cb.captured_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date <= ${date}::date
+                 OR (${sql.literal(offTripSql("d"))}
+                     AND least(d.despatch_date, d.off_trip_date) <= ${date}::date))
             AND ts.despatch_no IS NULL
           ORDER BY d.despatch_no
         `.pipe(
@@ -641,6 +682,30 @@ export class TripService extends Context.Service<
           return yield* new ValidationFailed({ message: `${driver.name} is retired` });
         return driver;
       });
+
+      /** BOLs taken off trip `tripNo` once shipped wait for another, wherever they are looked for. */
+      const noteOffTrip = (tripNo: number, despatchNos: ReadonlyArray<number>) =>
+        despatchNos.length === 0
+          ? Effect.void
+          : sql`
+              UPDATE despatch_notes
+              SET off_trip_no = ${tripNo},
+                  off_trip_date = (SELECT trip_date FROM trips WHERE trip_no = ${tripNo})
+              WHERE despatch_no IN ${sql.in(despatchNos)}
+            `.pipe(Effect.orDie, Effect.asVoid);
+
+      const backOnTrip = (despatchNos: ReadonlyArray<number>) =>
+        despatchNos.length === 0
+          ? Effect.void
+          : sql`
+              UPDATE despatch_notes SET off_trip_no = NULL, off_trip_date = NULL
+              WHERE despatch_no IN ${sql.in(despatchNos)} AND off_trip_no IS NOT NULL
+            `.pipe(Effect.orDie, Effect.asVoid);
+
+      const stopNos = (tripNo: number) =>
+        readOrder(sql, tripNo).pipe(
+          Effect.map((order) => order.flatMap((o) => (o.kind === "stop" ? [o.despatchNo] : []))),
+        );
 
       /**
        * Replace the trip's stops, with its collection stops placed among them (`placed`, else
@@ -700,6 +765,13 @@ export class TripService extends Context.Service<
           }
           if (pickupIds.length > 0) yield* writeOrder(sql, tripNo, arrange(current, nos, placed));
         }).pipe(notingTripOrder(sql, tripNo));
+        yield* noteOffTrip(
+          tripNo,
+          current.flatMap((o) =>
+            o.kind === "stop" && !nos.includes(o.despatchNo) ? [o.despatchNo] : [],
+          ),
+        );
+        yield* backOnTrip(nos);
       });
 
       const touch = (tripNo: number) =>
@@ -807,6 +879,56 @@ export class TripService extends Context.Service<
           )
           .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
         return yield* get(input.tripNo).pipe(Effect.orDie);
+      });
+
+      const moveStop = Effect.fn("TripService.moveStop")(function* (input: MoveTripStopPayload) {
+        yield* sql
+          .withTransaction(
+            Effect.gen(function* () {
+              const [bol] = yield* sql<{ tripNo: number | null }>`
+                SELECT ts.trip_no AS "tripNo" FROM despatch_notes d
+                LEFT JOIN trip_stops ts ON ts.despatch_no = d.despatch_no
+                                       AND ts.not_delivered_id IS NULL
+                WHERE d.despatch_no = ${input.despatchNo}
+                FOR UPDATE OF d
+              `.pipe(Effect.orDie);
+              if (!bol)
+                return yield* new NotFound({ entity: "Despatch", key: String(input.despatchNo) });
+              if (bol.tripNo === input.tripNo) return;
+              // Both trips, always the lower number first, so two moves can't wait on each other.
+              const nos = [bol.tripNo, input.tripNo].filter((no) => no !== null);
+              const rows = new Map<number, TripRow>();
+              for (const no of nos.sort((a, b) => a - b)) rows.set(no, yield* lockTrip(no));
+              for (const row of rows.values())
+                if (row.status !== "planned")
+                  return yield* tripState(
+                    row.tripNo,
+                    `${tripLabel(row.tripNo)} has left: put it back to planned to change its stops`,
+                  );
+              for (const no of nos) {
+                const stops = (yield* stopNos(no)).filter((n) => n !== input.despatchNo);
+                yield* no === input.tripNo
+                  ? Effect.void
+                  : writeStops(
+                      no,
+                      stops.map((despatchNo) => ({ despatchNo })),
+                    ).pipe(Effect.andThen(touch(no)));
+              }
+              if (input.tripNo !== null) {
+                const stops = [...(yield* stopNos(input.tripNo)), input.despatchNo];
+                yield* writeStops(
+                  input.tripNo,
+                  stops.map((despatchNo) => ({ despatchNo })),
+                );
+                yield* touch(input.tripNo);
+              }
+            }),
+          )
+          .pipe(
+            Effect.catchTag("SqlError", (e) => Effect.die(e)),
+            // Its stops as they are, one moved: nothing typed that could be wrong.
+            Effect.catchTag("ValidationFailed", (e) => Effect.die(e)),
+          );
       });
 
       const MOVES: Record<TripStatus, ReadonlyArray<TripStatus>> = {
@@ -933,6 +1055,7 @@ export class TripService extends Context.Service<
               if (row.status !== "planned")
                 return yield* tripState(tripNo, "Only a planned trip can be deleted");
               yield* releaseBoardStops(tripNo, row.tripDate);
+              yield* noteOffTrip(tripNo, yield* stopNos(tripNo));
               yield* sql`DELETE FROM trips WHERE trip_no = ${tripNo}`.pipe(Effect.orDie);
             }),
           )
@@ -1032,6 +1155,12 @@ export class TripService extends Context.Service<
               message:
                 "The day's trips have changed since this plan was made. Look at the new plan, then use it",
             });
+          for (const t of replaced)
+            yield* noteOffTrip(
+              t.tripNo,
+              t.stops.map((s) => s.despatchNo),
+            );
+          yield* backOnTrip(proposed.flatMap((p) => p.stops.map((s) => s.despatchNo)));
           if (nos.length > 0)
             yield* sql`DELETE FROM trips WHERE trip_no IN ${sql.in(nos)}`.pipe(Effect.orDie);
           for (const p of proposed) {
@@ -1277,6 +1406,7 @@ export class TripService extends Context.Service<
         create,
         update,
         setStops,
+        moveStop,
         setStatus,
         setCalled,
         remove,
