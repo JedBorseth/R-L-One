@@ -187,9 +187,10 @@ export function DiscardChangesDialog({
           <AlertDialogCancel>Keep editing</AlertDialogCancel>
           <Button
             variant="destructive"
+            // Discards first: for a blocked Back, closing answers "stay", and the first answer counts.
             onClick={() => {
-              onOpenChange(false);
               onDiscard();
+              onOpenChange(false);
             }}
           >
             Discard
