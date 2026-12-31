@@ -125,6 +125,8 @@ export class LinePriceOption extends Schema.Class<LinePriceOption>("LinePriceOpt
   fromQuantity: NonNegative,
   /** Set when the band is from a deliver-to price list: that delivery address. */
   deliverTo: Schema.NullOr(Schema.Struct({ id: RowId, number: Schema.Int, name: Schema.String })),
+  /** What the item's first order paid, on a list nobody has set since (`CustomerPrice`). */
+  firstOrderPrice: Schema.Boolean,
   /** The customer price increase the price includes, and the price before it. */
   increase: Schema.NullOr(
     Schema.Struct({ id: RowId, name: Schema.String, priceBefore: Schema.Number }),
@@ -202,6 +204,8 @@ export class OrderLinePreview extends Schema.Class<OrderLinePreview>("OrderLineP
     Schema.Struct({ breakQuantity: Schema.Number, minOrderValue: Schema.Number }),
   ),
   belowMinimum: Schema.Boolean,
+  /** `lineValue` is under what that many cost to make; null when not costed (or not seen). */
+  belowCost: Schema.NullOr(Schema.Boolean),
   /** What the line would charge per pallet unless another is given, from `palletPriceFrom`. */
   palletPrice: PalletPrice,
   /**

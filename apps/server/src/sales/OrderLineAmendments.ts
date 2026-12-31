@@ -156,6 +156,7 @@ export const repriceNote = ({ row, source }: PriceOnFile, orderQuantity: number)
       ? `Below the first break of ${from}: check the price.`
       : `The item's quoted break for ${from}.`;
   }
+  if (row.startedByOrder) return "What its first order paid: the item has no quantity break.";
   const list = row.addressName ? `${row.addressName}'s price list` : "The customer's price list";
   return row.fromQuantity > orderQuantity
     ? `${list} starts at ${from}: check the price.`

@@ -365,6 +365,7 @@ export function LineCard({
             <LastOrderCell
               lastOrder={shown.lastOrder}
               priceUnitCode={item.priceUnitCode}
+              current={shown}
               {...(rolledBack
                 ? {}
                 : {
@@ -528,6 +529,11 @@ export function LineCard({
           </div>
         )}
 
+        {shown?.belowCost && (
+          <p role="note" aria-label="Below cost" className="text-warning-ink text-xs font-medium">
+            Below what it costs to make this many: check the price.
+          </p>
+        )}
         {shown?.belowMinimum && shown.minimum && (
           <MinimumWarning
             lineValue={shown.orderQuantityValue ?? 0}
@@ -589,20 +595,23 @@ export function LineCard({
 
 /**
  * The last order in one table cell: when and at what price, the details on hover (and for
- * screen readers), and the price with the increases since in one click.
+ * screen readers), and that price, with any increases since, in one click.
  */
 function LastOrderCell({
   lastOrder: o,
   priceUnitCode,
+  current,
   onUsePrice,
 }: {
   readonly lastOrder: LastOrder;
   readonly priceUnitCode: string;
+  /** The line's price now, and what it is in: the last price is offered when it is another. */
+  readonly current: Pick<OrderLinePreview, "price" | "currencyCode">;
   readonly onUsePrice?: (price: number) => void;
 }) {
   const { unitPrice } = usePriceUnits();
   const unit = o.priceUnitCode;
-  const raised = o.priceWithIncreases;
+  const offered = o.priceWithIncreases ?? o.price;
   const increases = o.increasesSince
     .map((i) => `${i.name} ${increasePctText(i.pct)} (${formatDate(i.effectiveDate)})`)
     .join(", ");
@@ -629,15 +638,20 @@ function LastOrderCell({
           <span className="text-muted-foreground"> · {unitPrice(o.price, unit, o)}</span>
         )}
       </span>
-      {raised !== null && onUsePrice && priceUnitCode === unit && (
-        <button
-          type="button"
-          onClick={() => onUsePrice(raised)}
-          className="text-brand shrink-0 underline-offset-4 hover:underline"
-        >
-          Use {unitPrice(raised, unit, o)}
-        </button>
-      )}
+      {offered !== null &&
+        offered > 0 &&
+        offered !== current.price &&
+        o.currencyCode === current.currencyCode &&
+        onUsePrice &&
+        priceUnitCode === unit && (
+          <button
+            type="button"
+            onClick={() => onUsePrice(offered)}
+            className="text-brand shrink-0 underline-offset-4 hover:underline"
+          >
+            Use {unitPrice(offered, unit, o)}
+          </button>
+        )}
     </div>
   );
 }

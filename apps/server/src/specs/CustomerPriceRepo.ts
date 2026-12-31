@@ -133,6 +133,7 @@ export class CustomerPriceRepo extends Context.Service<
                da.number AS "deliveryAddressNumber", da.name AS "deliveryAddressName",
                cp.description,
                cp.currency_code AS "currencyCode", cp.live,
+               cp.started_by_order AS "startedByOrder",
                ${sql.literal(PRICE_UNIT_PER)} AS "priceUnitPer",
                coalesce((
                  SELECT json_agg(json_build_object('fromQty', b.from_qty,
@@ -218,11 +219,15 @@ export class CustomerPriceRepo extends Context.Service<
               }
 
               const customerPartNo = input.customerPartNo ?? "";
-              const patch = toColumns(input, {
-                description: "description",
-                currencyCode: "currency_code",
-                live: "live",
-              });
+              const patch = {
+                ...toColumns(input, {
+                  description: "description",
+                  currencyCode: "currency_code",
+                  live: "live",
+                }),
+                // Set by staff, so agreed: no longer only what the first order paid.
+                started_by_order: false,
+              };
               const [existing] = yield* decodeIds(sql`
                 SELECT id FROM customer_prices
                 WHERE customer_code = ${input.customerCode} AND part_id = ${input.partId}
@@ -233,11 +238,9 @@ export class CustomerPriceRepo extends Context.Service<
               let id: number;
               if (existing) {
                 id = existing.id;
-                if (Object.keys(patch).length > 0) {
-                  yield* sql`UPDATE customer_prices SET ${sql.update(patch)} WHERE id = ${id}`.pipe(
-                    Effect.orDie,
-                  );
-                }
+                yield* sql`UPDATE customer_prices SET ${sql.update(patch)} WHERE id = ${id}`.pipe(
+                  Effect.orDie,
+                );
               } else {
                 const [row] = yield* decodeIds(sql`
                   INSERT INTO customer_prices ${sql.insert({
