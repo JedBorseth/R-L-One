@@ -60,8 +60,11 @@ test("a form the old build no longer has reloads the page once, then says so", a
   await expect(input).toBeHidden();
 
   const reloads = await deployOver(page, /\/supplier-form-/);
+  const reloaded = page.waitForEvent("load");
   await newSupplier(page);
-  await expect.poll(reloads).toBe(1);
+  // The new page, not only the request for it: the old one still takes clicks until it comes.
+  await reloaded;
+  expect(reloads()).toBe(1);
   await expect(page).toHaveURL(/\/customers$/);
 
   // Still missing: it says so instead of reloading again and again.
