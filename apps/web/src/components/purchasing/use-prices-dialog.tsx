@@ -224,6 +224,8 @@ export function UsePricesDialog({
   const quote: Quote | undefined = AsyncResult.isSuccess(quoteResult)
     ? (quoteResult.value ?? undefined)
     : undefined;
+  /** The quote is on its way, and with it what its stock weighs. */
+  const quoteComing = mayQuote && quoteNo > 0 && AsyncResult.isInitial(quoteResult);
   const roll = quote ? quoteRoll(quote, partitionRates(ctx).chipRoll.lbPerMSF) : null;
   // Pads off a roll keep the board they had, but are not made from it.
   const places = quote && !roll?.pricesTrim ? boardPlaces(quote.inputs) : [];
@@ -467,6 +469,7 @@ export function UsePricesDialog({
                 many={many}
                 mayQuote={mayQuote}
                 quote={quote}
+                quoteComing={quoteComing}
                 places={places}
                 roll={roll}
                 ctx={ctx}
@@ -509,6 +512,7 @@ function LineFields({
   many,
   mayQuote,
   quote,
+  quoteComing,
   places,
   roll,
   ctx,
@@ -521,6 +525,7 @@ function LineFields({
   readonly many: boolean;
   readonly mayQuote: boolean;
   readonly quote: Quote | undefined;
+  readonly quoteComing: boolean;
   readonly places: ReadonlyArray<BoardPlace>;
   readonly roll: QuoteRoll | null;
   readonly ctx: QuotingContext;
@@ -580,6 +585,9 @@ function LineFields({
             hint="What 1,000 sq ft weighs"
             value={weightOf(line, roll)}
             onChange={(lbPerMsf) => onChange({ lbPerMsf })}
+            // Shut until the quote's own weight is in it: one landing while somebody types ran
+            // the two together, and 110 became 110,110.
+            disabled={quoteComing && line.lbPerMsf === undefined}
             allowBlank
             min={0}
           />
