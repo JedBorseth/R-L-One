@@ -3,6 +3,7 @@ import { awaitsConversion, type ConvertQuoteResult, partLetter, type Quote } fro
 import {
   type Alternative,
   type BaseInputs,
+  CHIPBOARD_DOUBT,
   type ColumnsInput,
   cutsFromRoll,
   DEFAULT_QTY_COLUMNS,
@@ -13,6 +14,7 @@ import {
   quoteBoards,
   quoteEngine,
   runQuote,
+  saysChipboardButCorrugated,
   setupRates,
   startingColumns,
   withQuoteRates,
@@ -1106,6 +1108,12 @@ export function QuoteEditor({
           </span>
         </Banner>
       )}
+      {saved.status !== "lost" &&
+        saysChipboardButCorrugated(draft.header.title, saved.quoteType, draft.inputs) && (
+          <Banner tone="warning">
+            <span className="flex-1">{CHIPBOARD_DOUBT}</span>
+          </Banner>
+        )}
       <IncreaseBanner
         quote={saved}
         canRequote={access.canCall("requoteQuote")}

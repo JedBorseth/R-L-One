@@ -1,4 +1,4 @@
-import type { DocketType, JobSheet, JobSheetKitComponent } from "@rl-one/domain";
+import type { BoardCombination, DocketType, JobSheet, JobSheetKitComponent } from "@rl-one/domain";
 import { type BoardLiner, gradeLiner } from "@rl-one/domain/quoting";
 import { formatInteger } from "@/lib/format";
 import { sizeInches } from "@/lib/units";
@@ -20,8 +20,28 @@ export const productShape = (sheet: JobSheet, docket: DocketType): ProductShape 
   return "box";
 };
 
-export const boardLiner = (board: { readonly grade: string } | null): BoardLiner | null =>
-  board ? gradeLiner(board.grade) : null;
+/**
+ * The liner a job's board has outside: as its own linerboard combination says (a white top
+ * ordered on a grade that names none), else as its grade's words do.
+ */
+export const boardLiner = (
+  board: {
+    readonly grade: string;
+    readonly boardCombination?: BoardCombination | null | undefined;
+  } | null,
+): BoardLiner | null => {
+  if (!board) return null;
+  const outside = board.boardCombination?.plies[0]?.paper;
+  if (outside === "white" || outside === "mottled") return "white";
+  if (outside === "coated") return "coated";
+  return gradeLiner(board.grade);
+};
+
+/** Chipboard and other solid board: no flute, so no liner either ("40pt chipboard"). */
+export const isSolidBoard = (board: {
+  readonly grade: string;
+  readonly fluteCode: string | null;
+}): boolean => !board.fluteCode && /chip|\d\s*pt\b|\bpoint\b/i.test(board.grade);
 
 export const docketLabel: Record<DocketType, string> = {
   box: "Box docket",

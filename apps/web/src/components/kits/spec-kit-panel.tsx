@@ -9,6 +9,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Code, EmptyMessage, Panel, StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { ItemNumberField } from "@/components/kits/item-number-field";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { describeFailure } from "@/components/production/status";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
@@ -451,7 +452,7 @@ function EditComponents({
       </DialogHeader>
 
       <div className="grid gap-2">
-        <div className="text-muted-foreground grid grid-cols-[7rem_5.5rem_1fr_2.25rem] gap-2 text-xs font-medium">
+        <div className="text-muted-foreground grid grid-cols-[minmax(10rem,1.4fr)_5.5rem_1fr_2.25rem] gap-2 text-xs font-medium">
           <span>Component</span>
           <span>Per kit</span>
           <span>Notes</span>
@@ -470,14 +471,14 @@ function EditComponents({
                   placeholder={`Choose bought-in part ${n}…`}
                 />
               )}
-              <div className="grid grid-cols-[7rem_5.5rem_1fr_2.25rem] gap-2">
+              <div className="grid grid-cols-[minmax(10rem,1.4fr)_5.5rem_1fr_2.25rem] gap-2">
                 {row.kind === "spec" ? (
-                  <Input
-                    aria-label={`Component ${n} item`}
-                    autoCapitalize="characters"
+                  <ItemNumberField
+                    label={`Component ${n} item`}
                     value={row.specNo}
-                    onChange={(e) => update(row.key, { specNo: e.target.value })}
-                    className="font-mono"
+                    customerCode={spec.customerCode}
+                    placeholder="Number or name"
+                    onChange={(specNo) => update(row.key, { specNo })}
                   />
                 ) : (
                   <Input

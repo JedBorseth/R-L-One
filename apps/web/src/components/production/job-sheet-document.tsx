@@ -22,6 +22,7 @@ import {
   componentSource,
   docketTitle,
   glueTabOnLength,
+  isSolidBoard,
   KIT_HAS_NO_BOARD,
   orderNote,
   ourOrderText,
@@ -822,11 +823,13 @@ function BoardBlock({
             </span>
           </Row>
         )}
-        <Row label="Liner">
-          <span className="font-extrabold tracking-[0.06em] uppercase">
-            {linerText[boardLiner(board) ?? "kraft"]}
-          </span>
-        </Row>
+        {!isSolidBoard(board) && (
+          <Row label="Liner">
+            <span className="font-extrabold tracking-[0.06em] uppercase">
+              {linerText[boardLiner(board) ?? "kraft"]}
+            </span>
+          </Row>
+        )}
         <Row label={board.source === "stock" ? "Stock sheet" : "From"}>
           {board.source === "stock"
             ? (board.partNo ?? "—")
@@ -957,7 +960,11 @@ function LinerTag({ board }: { readonly board: JobSheet["board"] }) {
   const liner = boardLiner(board);
   return (
     <span className="text-foreground font-semibold">
-      {liner === null ? "Kraft or white not on the item" : linerText[liner]}
+      {liner === null || board === null
+        ? "Kraft or white not on the item"
+        : isSolidBoard(board)
+          ? board.grade
+          : linerText[liner]}
     </span>
   );
 }

@@ -422,8 +422,8 @@ const typedBoard = (
   return kit ||
     board !== null ||
     said === "" ||
-    // The line's place on the quote, when nobody typed what it is.
-    /^Board line \d+$/.test(said) ||
+    // The engine's own name for the line, when nobody typed what it is.
+    /^(Board line \d+|Blank|Stock sheet)$/.test(said) ||
     picked.supplierMaterialId !== null ||
     picked.stockBoardPartId !== null
     ? null

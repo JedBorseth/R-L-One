@@ -24,6 +24,7 @@ import {
   componentSource,
   docketTitle,
   glueTabOnLength,
+  isSolidBoard,
   KIT_HAS_NO_BOARD,
   orderNote,
   ourOrderText,
@@ -1172,15 +1173,17 @@ function BoardBlock({
   if (board.boardCombination) {
     rows.push(["Combination", combinationText(board.boardCombination)]);
   }
-  rows.push([
-    "Liner",
-    <Text
-      key="liner"
-      style={{ fontWeight: 800, letterSpacing: s(12 * 0.06), textTransform: "uppercase" }}
-    >
-      {linerText[boardLiner(board) ?? "kraft"]}
-    </Text>,
-  ]);
+  if (!isSolidBoard(board)) {
+    rows.push([
+      "Liner",
+      <Text
+        key="liner"
+        style={{ fontWeight: 800, letterSpacing: s(12 * 0.06), textTransform: "uppercase" }}
+      >
+        {linerText[boardLiner(board) ?? "kraft"]}
+      </Text>,
+    ]);
+  }
   rows.push([
     board.source === "stock" ? "Stock sheet" : "From",
     board.source === "stock"
@@ -1335,7 +1338,8 @@ const linerText: Record<BoardLiner, string> = {
 
 const linerTagText = (board: JobSheet["board"]) => {
   const liner = boardLiner(board);
-  return liner === null ? "Kraft or white not on the item" : linerText[liner];
+  if (liner === null || board === null) return "Kraft or white not on the item";
+  return isSolidBoard(board) ? board.grade : linerText[liner];
 };
 
 /** Room for the floor to write in by hand. */

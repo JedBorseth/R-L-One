@@ -423,7 +423,13 @@ export class QueueRepo extends Context.Service<
                                       WHEN 'USD' THEN ${usd}::numeric END), su.code)
                    FROM supplier_part_prices spp
                    JOIN suppliers su ON su.code = spp.supplier_code
-                   WHERE spp.part_id = l.part_id AND NOT su.inactive), '[]'::json) AS suppliers
+                   WHERE spp.part_id = l.part_id AND NOT su.inactive), '[]'::json) AS suppliers,
+                 -- The break the order falls in, else the item's smallest.
+                 (SELECT nullif(b.total_cost_per_1000, 0)::float8 / 1000
+                  FROM spec_qty_breaks b WHERE b.spec_version_id = v.id
+                  ORDER BY b.quantity <= l.quantity DESC,
+                           CASE WHEN b.quantity <= l.quantity THEN -b.quantity ELSE b.quantity END
+                  LIMIT 1) AS "quotedCostEach"
           FROM ${sql.literal(BOUGHT_IN_FROM)}
           JOIN customers c ON c.code = so.customer_code
           JOIN parts p ON p.id = l.part_id

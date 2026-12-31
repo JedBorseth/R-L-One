@@ -50,7 +50,10 @@ Production / Planning, Manager, Admin) to move anything. Old links to the machin
   lines already given a later date, bought-in and stock lines too: which customers still have to be
   told, the next step and whose job it is.
   It is the same list Claude gives when asked what needs attention, and is on the dashboard too.
-- Then **Jobs with no route** (they can't go on the board until they have steps)
+- Then **Machine to choose** (a quoted step was left with no machine when the quote was converted,
+  so it is missing from the board: click the job and add the step), **Jobs with no route** (they
+  can't go on the board until they have steps; a piece bought cut to size has none on purpose and is
+  not listed)
   and **Outwork** (work with suppliers, still to order first).
 
 ## No speed set

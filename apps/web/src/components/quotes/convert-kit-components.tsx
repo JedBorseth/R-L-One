@@ -1,8 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { Quote, SpecComponentInput } from "@rl-one/domain";
 import { isItemNo } from "@rl-one/domain/literals";
+import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlusIcon, Trash2Icon } from "lucide-react";
+import { ItemNumberField } from "@/components/kits/item-number-field";
 import { PartPicker } from "@/components/stock/part-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -59,7 +61,9 @@ export const componentsOf = (
     if (row.kind === "spec") {
       const specNo = row.specNo.trim().toUpperCase();
       if (!isItemNo(specNo)) {
-        return { error: `Component ${index + 1}: enter an item number, like CPP1001.` };
+        return {
+          error: `Component ${index + 1}: pick the item, or type its number, like CPP1001.`,
+        };
       }
       components.push({ componentSpecNo: specNo, qtyPerKit });
       continue;
@@ -78,15 +82,71 @@ export const componentsOf = (
 };
 
 /**
+ * What to do about pieces that are not items yet: a kit is ordered with items, so each has to be
+ * made one first. Names the parts of a multi-part quote that still wait.
+ */
+export function PiecesNotMade({
+  quote,
+  onLeave,
+}: {
+  readonly quote: Pick<Quote, "quoteNo" | "set" | "customerCode">;
+  readonly onLeave: () => void;
+}) {
+  const waiting = (quote.set?.parts ?? []).filter(
+    (p) => p.quoteNo !== quote.quoteNo && p.specNo === null,
+  );
+  const link = "font-medium underline underline-offset-4";
+  if (waiting.length > 0) {
+    return (
+      <p className="text-warning-ink text-xs">
+        Not items yet:{" "}
+        {waiting.map((p, i) => (
+          <span key={p.quoteNo}>
+            {i > 0 && ", "}
+            <Link
+              to="/quotes/$quoteNo"
+              params={{ quoteNo: String(p.quoteNo) }}
+              onClick={onLeave}
+              className={link}
+            >
+              quote {p.reference}
+            </Link>
+          </span>
+        ))}
+        . Convert each one first, without its order, then come back: they will be listed here.
+      </p>
+    );
+  }
+  return (
+    <p className="text-muted-foreground text-xs">
+      A piece that isn't an item yet has to be one first.{" "}
+      <Link
+        to="/quotes/new"
+        search={quote.customerCode === null ? {} : { customer: quote.customerCode }}
+        onClick={onLeave}
+        className={link}
+      >
+        Quote it on its own
+      </Link>
+      , convert that quote with the order unticked and approve the item, then come back and search
+      for it here. Or untick this order, and list the components on the kit's item later.
+    </p>
+  );
+}
+
+/**
  * What goes into one kit (docs/quote-to-invoice-gaps.md 1.4): items made or stocked here and
  * bought-in parts, each with how many a kit takes. The kitted quote prices the labour only.
  */
 export function KitComponentsField({
   rows,
+  customerCode,
   onChange,
   seesCosts,
 }: {
   readonly rows: ReadonlyArray<ComponentRow>;
+  /** Whose items a kit takes; null while the quote has no customer. */
+  readonly customerCode: string | null;
   readonly onChange: (rows: ReadonlyArray<ComponentRow>) => void;
   readonly seesCosts: boolean;
 }) {
@@ -110,13 +170,11 @@ export function KitComponentsField({
             )}
             <div className="grid grid-cols-[1fr_6rem_2.25rem] gap-2">
               {row.kind === "spec" ? (
-                <Input
-                  aria-label={`Component ${n} item`}
-                  autoCapitalize="characters"
-                  placeholder="Item number"
+                <ItemNumberField
+                  label={`Component ${n} item`}
                   value={row.specNo}
-                  onChange={(e) => update(row.key, { specNo: e.target.value })}
-                  className="font-mono"
+                  customerCode={customerCode}
+                  onChange={(specNo) => update(row.key, { specNo })}
                 />
               ) : (
                 <Input

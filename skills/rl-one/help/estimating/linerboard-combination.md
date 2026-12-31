@@ -57,6 +57,8 @@ It prints on one line, outside first: `56 lb white / 23 lb semi-chem medium, B f
 - Adding a board from a quote to the board list gives a new grade the quote's combination, and
   an existing grade without one. A grade that already has a different one keeps it; the item then
   carries the quote's as its own.
+- When the outside liner's paper is white, mottled white or coated, the job sheet's **Liner** says
+  so, even when the grade's name doesn't.
 - A laminated box's inner sleeve prints its own grade's combination; the item's own is for the
   outer board.
 

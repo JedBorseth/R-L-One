@@ -450,6 +450,12 @@ export const BoughtInLineToOrder = Schema.Struct({
   dueOn: IsoDate,
   /** The suppliers with a price on file for the part, cheapest first. */
   suppliers: Schema.Array(BoughtInSupplierPrice),
+  /**
+   * What the item's quote counted on it costing, each in C$, at the quantity ordered: something
+   * to check a supplier's price against when none is on file. Null without one, or without
+   * `costs.view`.
+   */
+  quotedCostEach: Schema.NullOr(Schema.Number),
 });
 export type BoughtInLineToOrder = typeof BoughtInLineToOrder.Type;
 

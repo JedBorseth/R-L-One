@@ -73,6 +73,7 @@ export * from "./pallet-quantity.ts";
 export * from "./pallet-type.ts";
 export * from "./price-extras.ts";
 export * from "./quote-boards.ts";
+export * from "./quote-doubts.ts";
 export * from "./quote-size.ts";
 export * from "./rate-extras.ts";
 export * from "./route-machines.ts";
@@ -94,6 +95,7 @@ export * from "./types/lamination-gluing.ts";
 export * from "./types/partition.ts";
 export * from "./types/sheeter.ts";
 export type * from "./types.ts";
+export * from "./won-note.ts";
 export * from "./zone-freight.ts";
 
 /**
