@@ -12,6 +12,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useHighlightedRow } from "@/hooks/use-highlighted-row";
 import { useSettled } from "@/hooks/use-settled";
 import { cn } from "@/lib/utils";
 import { materialsAtom } from "@/rpc/estimating";
@@ -115,8 +116,14 @@ function ItemOptions({ chosen, onToggle }: OptionsProps) {
   const settled = useSettled(search.trim());
   const result = useAtomValue(itemsToExcludeQuery(settled, LIMIT));
   const rows = AsyncResult.isSuccess(result) ? result.value : [];
+  const [highlighted, setHighlighted] = useState("");
+  useHighlightedRow(
+    setHighlighted,
+    settled,
+    rows.map((s) => s.specNo),
+  );
   return (
-    <Command shouldFilter={false}>
+    <Command shouldFilter={false} value={highlighted} onValueChange={setHighlighted}>
       <CommandInput
         placeholder="Item number, reference or description…"
         value={search}

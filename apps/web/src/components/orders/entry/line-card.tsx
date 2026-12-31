@@ -69,8 +69,13 @@ const notAsked = Atom.make(AsyncResult.initial<OrderLinePreview>());
  * The line table's columns on a wide screen: #, item, quantity, due, price, value, last
  * ordered, buttons.
  */
-export const LINE_COLUMNS =
+const LINE_COLUMNS =
   "lg:grid-cols-[1.75rem_minmax(0,1fr)_4.5rem_8rem_4.75rem_5.75rem_10.5rem_3.75rem]";
+/** In another currency the price is two boxes, and the value says both. */
+const FOREIGN_LINE_COLUMNS =
+  "lg:grid-cols-[1.75rem_minmax(0,1fr)_4.5rem_8rem_7.75rem_7.5rem_10.5rem_3.75rem]";
+export const lineColumns = (currencyCode: string) =>
+  currencyCode === "CAD" ? LINE_COLUMNS : FOREIGN_LINE_COLUMNS;
 
 /** A ruled table cell on a wide screen, like the compact tables elsewhere. */
 export const CELL =
@@ -156,6 +161,7 @@ export function LineCard({
   orderPo,
   otherQuantity = 0,
   focus = false,
+  columns,
   problem,
   onChange,
   onRemove,
@@ -175,6 +181,8 @@ export function LineCard({
   readonly otherQuantity?: number;
   /** Its item has just been picked: the cursor goes to its quantity. */
   readonly focus?: boolean;
+  /** `lineColumns` of the order's currency. */
+  readonly columns: string;
   readonly problem: string | null;
   readonly onChange: (key: number, patch: Partial<LineDraft>) => void;
   readonly onRemove: (key: number) => void;
@@ -259,7 +267,7 @@ export function LineCard({
       id={lineElementId(key)}
       aria-label={`Line ${number}`}
       className={cn(
-        `grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 px-(--panel-p) py-2 lg:gap-0 lg:p-0 ${LINE_COLUMNS}`,
+        `grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 px-(--panel-p) py-2 lg:gap-0 lg:p-0 ${columns}`,
         problem && "bg-destructive/5",
       )}
     >
@@ -351,11 +359,11 @@ export function LineCard({
           <span className="text-sm font-medium lg:sr-only">Value</span>
           <output
             className={cn(
-              "flex h-(--control-h) items-center text-sm font-medium tabular",
+              "flex min-h-(--control-h) flex-wrap content-center items-center gap-x-1 text-sm font-medium tabular lg:justify-end",
               !current && "opacity-50",
             )}
           >
-            {shown?.lineValue == null ? "—" : formatMoneyIn(shown.lineValue, shown)}
+            {shown?.lineValue == null ? "—" : <LineValue value={shown.lineValue} line={shown} />}
           </output>
         </div>
         <div className={cn(CELL, "col-span-2 min-w-0 text-xs sm:col-span-4 lg:col-span-1")}>
@@ -547,6 +555,7 @@ export function LineCard({
           />
         )}
         <ItemOrderingNote ordering={item.ordering} quantity={quantity} />
+        <FreeStockNote line={line} quantity={quantity} onChange={change} />
 
         {makesJob(line) && (
           <div className="flex items-center gap-2">
@@ -583,6 +592,79 @@ export function LineCard({
         )}
       </div>
     </section>
+  );
+}
+
+/** A line's value: in another currency, what it is in Canadian goes under it. */
+function LineValue({
+  value,
+  line,
+}: {
+  readonly value: number;
+  readonly line: Pick<OrderLinePreview, "currencyCode" | "exchangeRate">;
+}) {
+  const own = formatMoneyIn(value, { ...line, exchangeRate: null });
+  const inCanadian = formatMoneyIn(value, line).slice(own.length).trim();
+  return (
+    <>
+      <span className="whitespace-nowrap">{own}</span>{" "}
+      {inCanadian && (
+        <span className="text-muted-foreground text-xs whitespace-nowrap">{inCanadian}</span>
+      )}
+    </>
+  );
+}
+
+/**
+ * What the item has in free stock, on a line that would make more of it: selling that raises no
+ * job and buys no board. Selling more than there is says so.
+ */
+function FreeStockNote({
+  line,
+  quantity,
+  onChange,
+}: {
+  readonly line: LineDraft;
+  readonly quantity: number | null;
+  readonly onChange: (patch: Partial<LineDraft>) => void;
+}) {
+  const free = line.item.freeStockQty;
+  const makes = makesJob(line);
+  if (line.item.boughtIn || line.orderType === "works_only" || (makes && free <= 0)) return null;
+  const enough = quantity === null || quantity <= free;
+  return (
+    <p
+      role="note"
+      aria-label="Free stock"
+      className="text-warning-ink flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs font-medium"
+    >
+      {makes ? (
+        <>
+          <span>
+            {formatInteger(free)} in free stock
+            {enough
+              ? ": this line would make more and need board."
+              : `, not enough for ${formatInteger(quantity)}: this line makes them all.`}
+          </span>
+          {enough && (
+            <LinkButton onClick={() => onChange({ orderType: "sales_only" })}>
+              Ship from stock instead
+            </LinkButton>
+          )}
+        </>
+      ) : (
+        <>
+          <span className={cn(enough && "text-muted-foreground")}>
+            {enough
+              ? `Ships from the ${formatInteger(free)} in free stock: no job, no board.`
+              : `Only ${formatInteger(free)} in free stock, and this line makes none.`}
+          </span>
+          <LinkButton onClick={() => onChange({ orderType: "sales_and_works" })}>
+            Make them instead
+          </LinkButton>
+        </>
+      )}
+    </p>
   );
 }
 
@@ -980,7 +1062,7 @@ export function Labelled({
   readonly children: ReactNode;
 }) {
   return (
-    <div className={cn("grid min-w-0 content-start gap-1", className)}>
+    <div className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-1", className)}>
       <Label htmlFor={id} className={labelClassName}>
         {label}
       </Label>

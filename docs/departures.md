@@ -5273,7 +5273,7 @@ Lines added to a saved order are due when its open lines are, if those share a d
 passed, else today plus the lead time. They are typed on the order's own page, under its lines,
 where the old system opens a window for each. Order entry can also make a new
 (Pending) item for the customer without leaving the order; it still goes on an order only once
-approved (see "Only approved and live specs are ordered").
+approved (see "Only approved and live specs are ordered"), and then joins it by itself.
 
 An order dated after today shows a warning, on the new order and when its date is edited, and still
 saves: due dates were being typed as order dates, which prices the order as of the wrong day.

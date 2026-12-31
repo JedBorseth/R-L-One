@@ -79,7 +79,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   customer_prices: {
     price: fields(`
       id customer_code part_id customer_part_no description currency_code live
-      delivery_address_id prices_approved_at prices_approved_by
+      delivery_address_id prices_approved_at prices_approved_by started_by_order
     `),
   },
   delivery_addresses: {

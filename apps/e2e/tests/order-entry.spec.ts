@@ -747,13 +747,39 @@ test("dates new lines from the order date and makes a new item without leaving t
   await dialog.getByRole("button", { name: "Create item" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(/\/orders\/new/);
-  await expect(page.getByTestId("new-items")).toContainText("pending");
-  await expect(page.getByRole("link", { name: /Open item/ })).toBeVisible();
-  await expect(line(page, 1)).toBeVisible();
+  // It is set up beside the order, which stays as it was.
+  const panel = page
+    .getByRole("dialog")
+    .filter({ hasText: "Approving the item puts it on the order" });
+  await expect(panel).toContainText("ZZ brand new shipper");
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByTestId("new-items")).toContainText("is pending");
+  await page
+    .getByTestId("new-items")
+    .getByRole("button", { name: /^Set up / })
+    .click();
+  await panel.getByRole("button", { name: "Edit price breaks" }).click();
+  const breaks = page.getByRole("dialog", { name: "Price breaks" });
+  await breaks.getByRole("button", { name: "Add break" }).click();
+  await breaks.getByLabel("Break 1 quantity").fill("250");
+  await breaks.getByLabel("Break 1 price").fill("2.5");
+  await breaks.getByRole("button", { name: "Save breaks" }).click();
+  await expect(breaks).toHaveCount(0);
+  await panel.getByRole("button", { name: "Approve" }).click();
+  await page.getByRole("button", { name: "Approve anyway" }).click();
+  // Approved, it is the order's second line, ready for its quantity.
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByTestId("new-items")).toHaveCount(0);
+  await expect(line(page, 2)).toContainText("ZZ brand new shipper");
+  await expect(line(page, 2).getByLabel("Quantity", { exact: true })).toBeFocused();
+  await line(page, 2).getByLabel("Quantity", { exact: true }).fill("250");
+  await expect(line(page, 2).getByLabel("Price each")).toHaveValue("2.5");
+  await expect(due).toHaveValue(typed);
   await expect(page.getByRole("heading", { level: 1, name: "New order" })).toBeVisible();
 });
 
-test("shows a match that isn't approved yet, and opens it to approve", async ({
+test("sets up a match that isn't approved yet, which then goes on the order", async ({
   page,
   request,
 }) => {
@@ -774,9 +800,52 @@ test("shows a match that isn't approved yet, and opens it to approve", async ({
     .getByPlaceholder("Item, part number, their reference or description…")
     .fill("ZZ waiting");
   const waiting = page.getByRole("option").filter({ hasText: description });
-  await expect(waiting).toContainText("Open to approve");
-  // It opens in a tab of its own, so the order being typed stays.
-  const [item] = await Promise.all([page.waitForEvent("popup"), waiting.click()]);
-  await expect(item).toHaveURL(new RegExp(`/specs/${specNo}$`));
-  await item.close();
+  await expect(waiting).toContainText("Set up and approve");
+  await waiting.click();
+  await expect(page.getByRole("dialog")).toContainText(description);
+  await page.keyboard.press("Escape");
+  // Approved by someone else while the order is open: it joins the order just the same.
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo,
+    breaks: [{ quantity: 100, totalCostPer1000: 1000, priceEach: 3 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  await expect(line(page, 1)).toContainText(description, { timeout: 30_000 });
+});
+
+test("takes an item with Enter, and ships it from free stock instead of making it", async ({
+  page,
+  request,
+}) => {
+  const { code } = await newAccount(request);
+  const specNo = await approvedSpec(request, code, "ZZ stocked carton");
+  await approvedSpec(request, code, "ZZ other carton");
+  // Ordered before, with 1,000 made for stock since.
+  const { line: before } = await rpc<{ line: { partId: number } }>(request, "createOrderFromSpec", {
+    specNo,
+    quantity: 1000,
+    dueOn: businessDaysFromToday(5),
+  });
+  await rpc(request, "adjustStock", {
+    partId: before.partId,
+    quantityDelta: 1000,
+    reasonText: "ZZ e2e opening stock",
+  });
+
+  await page.goto(`/orders/new?customer=${code}`);
+  const box = page.getByPlaceholder("Item, part number, their reference or description…");
+  await box.click();
+  // The rows for one search, then for another: Enter still takes the match, however soon.
+  await box.fill("ZZ other");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await box.fill(specNo);
+  await box.press("Enter");
+  await expect(line(page, 1)).toContainText("ZZ stocked carton");
+  await fillLine(page, 1, 500, businessDaysFromToday(10));
+  const stock = line(page, 1).getByRole("note", { name: "Free stock" });
+  await expect(stock).toContainText("1,000 in free stock");
+  await stock.getByRole("button", { name: "Ship from stock instead" }).click();
+  await expect(stock).toContainText("no job, no board");
+  const { order } = await enterOrder(page, request);
+  expect(order.lines[0]?.worksOrderNo).toBeNull();
 });

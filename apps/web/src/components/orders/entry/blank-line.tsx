@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { ItemBox } from "./item-picker";
-import { CELL, CELL_FIELD, Labelled, LINE_COLUMNS } from "./line-card";
+import { CELL, CELL_FIELD, Labelled } from "./line-card";
+import type { WaitingItem } from "./new-items";
 import type { EntryLines } from "./use-entry-lines";
 
 /**
@@ -19,7 +20,9 @@ export function BlankLineRow({
   orderNo,
   taken,
   focus,
+  columns,
   onPick,
+  onSetUp,
 }: {
   readonly entry: EntryLines;
   readonly number: number;
@@ -28,7 +31,11 @@ export function BlankLineRow({
   readonly taken: ReadonlySet<string>;
   /** Counts the presses of "Add line" (`ItemBox`). */
   readonly focus: number;
+  /** `lineColumns` of the order's currency. */
+  readonly columns: string;
   readonly onPick: (item: OrderItem) => void;
+  /** Picked an item that isn't approved yet: set it up, to go on the order once it is. */
+  readonly onSetUp: (item: WaitingItem) => void;
 }) {
   const id = useId();
   const { blank, blankProblem: problem } = entry;
@@ -37,7 +44,7 @@ export function BlankLineRow({
     <section
       aria-label="New line"
       className={cn(
-        `grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 px-(--panel-p) py-2 lg:gap-0 lg:p-0 ${LINE_COLUMNS}`,
+        `grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 px-(--panel-p) py-2 lg:gap-0 lg:p-0 ${columns}`,
         problem && "bg-destructive/5",
       )}
     >
@@ -52,6 +59,7 @@ export function BlankLineRow({
           focus={focus}
           invalid={problem !== null}
           onPick={onPick}
+          onSetUp={onSetUp}
         />
       </div>
       <div className="order-last col-span-full grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-4 lg:contents">
