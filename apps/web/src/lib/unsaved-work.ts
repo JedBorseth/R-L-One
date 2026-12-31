@@ -1,8 +1,12 @@
 import { hasCommentDrafts } from "./comment-drafts";
 import { anyFormEditing } from "./editing";
 
+/**
+ * Boxes that hold work. Not a menu's search (`command-input`): the ⌘K menu that asked for a form
+ * is still fading out, with what was searched for in it, when the form turns out to be missing.
+ */
 const TEXT_BOXES =
-  "textarea, input:not([type=checkbox], [type=radio], [type=search], [type=button], [type=submit], [type=hidden])";
+  "textarea, input:not([type=checkbox], [type=radio], [type=search], [type=button], [type=submit], [type=hidden], [data-slot=command-input])";
 
 /**
  * Whether loading the page again could lose something typed. Forms that guard their changes answer
