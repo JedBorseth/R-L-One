@@ -972,7 +972,6 @@ export class PurchasingRepo extends Context.Service<
             const {
               lineCount: _lineCount,
               outstanding: _outstanding,
-              sendState: _sendState,
               lastSentAt: _lastSentAt,
               ...header
             } = summaries[i]!;
@@ -2988,9 +2987,10 @@ export class PurchasingRepo extends Context.Service<
           const named =
             input.attachmentIds === undefined ? sql`true` : sql.in("a.id", input.attachmentIds);
           yield* sql`
-            INSERT INTO purchase_order_sends (po_no, method, sent_to, note, sent_by, files)
+            INSERT INTO purchase_order_sends (po_no, method, sent_to, note, sent_by, digest, files)
             VALUES (${input.poNo}, ${input.method}, ${input.sentTo?.trim() ?? ""},
                     ${input.note?.trim() ?? ""}, ${yield* actorId},
+                    purchase_order_digest(${input.poNo}),
                     coalesce((SELECT jsonb_agg(jsonb_build_object(
                                 'fileName', a.file_name, 'drawing', a.drawing,
                                 'revision', a.revision,

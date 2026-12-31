@@ -56,8 +56,8 @@ export interface ReadyRow {
    */
   readonly shipQty: number;
   /**
-   * The supplier ships it straight to the customer on its back-to-back PO (no stock of ours):
-   * the default for such a line with nothing in stock.
+   * The supplier ships it straight to the customer on its back-to-back PO, so it takes no stock
+   * of ours, whatever we hold of the item.
    */
   readonly dropShip: boolean;
   /**
@@ -107,7 +107,7 @@ export function buildReadyRows(
   const lotCounted = new Set<number>();
   return lines.map((line) => {
     const available = Math.max(0, line.allocatedStock) + Math.max(0, line.freeStock);
-    const dropShip = line.dropShipPoNo !== null && available <= 0;
+    const dropShip = line.dropShipPoNo !== null;
     const shipQty = dropShip
       ? Math.max(0, line.outstanding)
       : Math.max(0, Math.min(line.outstanding, available));

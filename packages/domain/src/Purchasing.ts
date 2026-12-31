@@ -592,11 +592,12 @@ const purchaseOrderHeaderFields = {
 
 /**
  * Whether a purchase order has gone to the supplier: `sent` once marked as sent (even if
- * unlocked since), `printed` when marked printed from a batch print but never marked as sent,
+ * unlocked since), `changed` when it was sent and, still open, no longer asks for the same,
+ * `printed` when marked printed from a batch print but never marked as sent,
  * `not_sent` otherwise. The purchase order list's **Sent** column and filter, and the
  * dashboard's "not sent" queues, go by it.
  */
-export const PurchaseOrderSendState = Schema.Literals(["not_sent", "printed", "sent"]);
+export const PurchaseOrderSendState = Schema.Literals(["not_sent", "changed", "printed", "sent"]);
 export type PurchaseOrderSendState = typeof PurchaseOrderSendState.Type;
 
 export class PurchaseOrderSummary extends Schema.Class<PurchaseOrderSummary>(
@@ -786,6 +787,8 @@ export class PurchaseOrder extends Schema.Class<PurchaseOrder>("PurchaseOrder")(
   followUps: Schema.Array(PurchaseFollowUp),
   /** Each time it was sent to the supplier, oldest first; empty while it has not been. */
   sends: Schema.Array(PurchaseOrderSend),
+  /** As the list has it (`PurchaseOrderSummary.sendState`). */
+  sendState: Schema.NullOr(PurchaseOrderSendState),
 }) {}
 
 /**

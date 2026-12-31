@@ -44,6 +44,7 @@ describe("what an order could ship now", () => {
       orderNo: 501,
       lines: 2,
       quantity: 140,
+      direct: false,
       onStop: false,
       unpaid: false,
       draftNo: null,
@@ -59,7 +60,17 @@ describe("what an order could ship now", () => {
   });
 
   it("counts what a supplier ships direct in full", () => {
-    expect(readyToShip(501, [line({ dropShipPoNo: 9 })], TODAY)).toMatchObject({ quantity: 100 });
+    // Whatever stock of the item we hold: it is not what the customer gets.
+    for (const freeStock of [0, 40, 900]) {
+      const direct = line({ dropShipPoNo: 9, freeStock });
+      expect(readyToShip(501, [direct], TODAY)).toMatchObject({ quantity: 100, direct: true });
+      expect(buildReadyRows([direct], undefined, TODAY, () => false)[0]).toMatchObject({
+        dropShip: true,
+        shipQty: 100,
+      });
+    }
+    const both = [line({ dropShipPoNo: 9 }), line({ salesOrderLineId: 2, allocatedStock: 5 })];
+    expect(readyToShip(501, both, TODAY)).toMatchObject({ quantity: 105, direct: false });
   });
 
   it("says so when the customer is on stop, or every line is on one draft note", () => {
