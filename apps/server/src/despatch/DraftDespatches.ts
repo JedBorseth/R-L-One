@@ -11,6 +11,7 @@ import {
   DraftDespatch,
   DraftDespatchLine,
   DraftDespatchSummary,
+  type DraftPick,
   type InsufficientStock,
   InvalidState,
   type ListDraftDespatchesPayload,
@@ -44,10 +45,12 @@ import {
   DespatchService,
   DROP_SHIP_PO,
   maxQuantityFor,
+  PICK_JOINS,
+  PICK_ORDER,
 } from "./DespatchService.ts";
 import { fillCustomerPo } from "./fillCustomerPo.ts";
 import { notOpenMessage } from "./notOpenMessage.ts";
-import { groupedPallets, linePalletsProblem } from "./palletGroups.ts";
+import { groupedPallets, linePalletsProblem, totalPalletsProblem } from "./palletGroups.ts";
 
 /** A draft's summary columns over `dd` (draft_despatches) and `c` (its customer). */
 const SUMMARY_COLUMNS = `
@@ -97,7 +100,43 @@ const decodeHeads = Schema.decodeUnknownEffect(
     }),
   ),
 );
-const decodeLines = Schema.decodeUnknownEffect(Schema.Array(DraftDespatchLine));
+const { picks: _picks, ...DraftLineFields } = DraftDespatchLine.fields;
+const decodeLines = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct(DraftLineFields)));
+const decodePickable = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      salesOrderLineId: Schema.Int,
+      palletId: Schema.Int,
+      quantity: Schema.Number,
+      locationCode: Schema.String,
+    }),
+  ),
+);
+
+/**
+ * The pallets each line would be picked from, taking stock line by line as a BOL does: what one
+ * line takes is not offered to the next.
+ */
+const picksFor = (
+  lines: ReadonlyArray<{ readonly salesOrderLineId: number; readonly quantity: number }>,
+  pickable: ReadonlyArray<DraftPick & { readonly salesOrderLineId: number }>,
+): ReadonlyArray<ReadonlyArray<DraftPick>> => {
+  const taken = new Map<number, number>();
+  return lines.map((line) => {
+    let left = cents(line.quantity);
+    const picks: Array<DraftPick> = [];
+    for (const p of pickable) {
+      if (left <= 0) break;
+      if (p.salesOrderLineId !== line.salesOrderLineId) continue;
+      const take = Math.min(left, cents(p.quantity) - (taken.get(p.palletId) ?? 0));
+      if (take <= 0) continue;
+      taken.set(p.palletId, (taken.get(p.palletId) ?? 0) + take);
+      left -= take;
+      picks.push({ palletId: p.palletId, quantity: take / 100, locationCode: p.locationCode });
+    }
+    return picks;
+  });
+};
 
 const DraftLineRow = Schema.Struct({
   salesOrderLineId: Schema.Int,
@@ -313,7 +352,29 @@ export class DraftDespatches extends Context.Service<
           WHERE ddl.draft_no = ${draftNo}
           ORDER BY ddl.seq
         `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
-        return { ...head, lines } satisfies DraftDespatch;
+        const pickable =
+          head.status === "open"
+            ? yield* sql`
+                SELECT sol.id AS "salesOrderLineId", pa.id AS "palletId",
+                       pa.quantity::float8 AS quantity,
+                       coalesce(pa.location_code, '') AS "locationCode"
+                FROM draft_despatch_lines ddl
+                JOIN sales_order_lines sol ON sol.id = ddl.sales_order_line_id
+                                          AND sol.status = 'open'
+                LEFT JOIN works_orders wo ON wo.sales_order_line_id = sol.id
+                JOIN pallets pa ON pa.part_id = sol.part_id AND pa.quantity > 0
+                               AND (pa.works_order_no IS NULL OR pa.works_order_no = wo.wo_no)
+                ${sql.literal(PICK_JOINS)}
+                WHERE ddl.draft_no = ${draftNo} AND NOT ddl.drop_ship
+                  AND NOT ${atCustomerLocation(sql, "pa")}
+                ORDER BY ddl.seq, ${sql.literal(PICK_ORDER)}
+              `.pipe(Effect.flatMap(decodePickable), Effect.orDie)
+            : [];
+        const picks = picksFor(lines, pickable);
+        return {
+          ...head,
+          lines: lines.map((line, i) => ({ ...line, picks: picks[i]! })),
+        } satisfies DraftDespatch;
       });
 
       const create = Effect.fn("DraftDespatches.create")(
@@ -563,6 +624,9 @@ export class DraftDespatches extends Context.Service<
                   : linePallets.length === input.lines.length
                     ? linePallets.reduce((sum, n) => sum + n, 0)
                     : null);
+
+              const wrongTotal = totalPalletsProblem(palletCount, input.lines.map(palletsOf));
+              if (wrongTotal !== null) return yield* new ValidationFailed({ message: wrongTotal });
 
               const draftNo = yield* sequences.next("draft_despatch");
               const createdBy = yield* actorId;

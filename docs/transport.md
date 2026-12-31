@@ -251,7 +251,8 @@ A stop weighs the gross weight on its BOL. Where there is none, RL One estimates
 - **What one piece weighs**: the item's blanks (every piece and both components of a box) times
   its board grade's weight in lb per 1,000 ft² (Setup > Board grades, `materials.lbs_per_msf`), as
   a price per pound works it out (`pieceMeasures`). A grade with no weight, and a laminated item
-  (its inner board is another grade), give no estimate. An item keeps no weight of its own.
+  (its inner board is another grade), give no estimate. An item keeps no weight of its own. Create
+  BOL says which board or item is the reason (`DespatchableLine.noWeight`).
 - **A planned order line**: that times what it still owes, plus its pallets at the empty weight of
   the item's pallet type (Setup > Codes), when that has one.
 - **A BOL with no gross weight**: its lines the same way, plus its pallets when its items all go on
@@ -319,10 +320,13 @@ A line is **late** when its day has passed, or when stock doesn't cover it and i
 step is planned after the due date. The board flag is the board status's (to order, on
 order, late).
 
+Both views open with the **overdue** lines first: everything still owed that was due before
+today (`overdue` in the payload, the *Overdue too* filter). Picking a date leaves them out.
+
 **By day** (`/trips/by-day`, `deliveryScheduleByDay`) is the old system's Delivery Schedule By
 Day (PCKe016): ten of the plant's working days from a date (a day works when the plant
-calendar, else the company's week, gives it hours), a table a day with the order, customer,
-zone, quantity and the late and board flags; a line stock covers is shaded. A line due on a
+calendar, else the company's week, gives it hours), one table with a heading and totals a day: due date,
+order, customer, zone, customer PO, item, quantity, pallets, where the job is and the late and board flags; a line stock covers is shaded. A line due on a
 day the plant is shut shows on the working day before.
 
 Code: `packages/domain/src/DeliverySchedule.ts`, `apps/server/src/transport/ScheduleRepo.ts`,

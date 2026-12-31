@@ -18,7 +18,7 @@ Admin).
 
 ## What's on it
 
-Four figures across the top: **Lines ready**, **Value ready** (in Canadian dollars at order prices, stock on hand;
+Four figures across the top: **Lines ready**, **Value ready** (in Canadian dollars at order prices, stock on hand, boxes two orders could share counted once;
 pieces instead of money without `prices.view`), **Pieces ready**, **Late lines ready** (past
 due date) and **Shipped this week**.
 [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds them
