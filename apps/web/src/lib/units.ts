@@ -6,6 +6,7 @@
  */
 
 import { fractionsToDecimals, inchesText } from "@rl-one/domain";
+import { formatNumber } from "@/lib/format";
 
 /**
  * Sixteenths as decimal inches, to 4 places with trailing zeros dropped, no unit mark: 244 → "15.25", 293 → "18.3125", 192 → "12". A sixteenth is exactly 0.0625″.
@@ -123,6 +124,15 @@ export const describeSheets = (row: {
 
 /** The same from the part number alone. */
 export const describePartNo = (partNo: string) => describePart({ partNo });
+
+const pricedPer: Partial<Record<string, string>> = { EAC: "each", THO: "per thousand" };
+
+/** What a price is for, in words, for the units common enough to have them: "each", else "BDL". */
+export const unitWord = (unitCode: string): string => pricedPer[unitCode] ?? unitCode;
+
+/** A quantity in its unit: "5,000" for pieces, "5 BDL" for anything else. */
+export const unitQuantity = (quantity: number, unitCode: string): string =>
+  unitCode === "EAC" ? formatNumber(quantity) : `${formatNumber(quantity)} ${unitCode}`;
 
 /** A sheet size typed in a search, and what was typed around it. */
 export interface SizeSearch {

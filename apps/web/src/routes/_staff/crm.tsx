@@ -39,14 +39,16 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
   { header: "Due", cell: (t) => date(t.dueOn), sort: (t) => t.dueOn },
   {
     header: "Customer",
-    cell: (t) => <CustomerLink code={t.customerCode} />,
-    sort: (t) => t.customerCode,
-  },
-  {
-    header: "Name",
-    priority: 2,
-    cell: (t) => <OneLine className="max-w-44">{t.customerName}</OneLine>,
+    cell: (t) => (
+      <OneLine className="max-w-52" text={`${t.customerName} (${t.customerCode})`}>
+        <CustomerLink code={t.customerCode}>{t.customerName}</CustomerLink>
+      </OneLine>
+    ),
     sort: (t) => t.customerName,
+    csv: [
+      { header: "Customer code", value: (t) => t.customerCode },
+      { header: "Customer", value: (t) => t.customerName },
+    ],
   },
   {
     header: "Item",
@@ -59,7 +61,12 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
       t.quoteNo ? <QuoteLink quoteNo={t.quoteNo}>{t.quoteReference ?? t.quoteNo}</QuoteLink> : "—",
     sort: (t) => (t.quoteNo ? (t.quoteReference ?? String(t.quoteNo)) : null),
   },
-  { header: "Type", cell: (t) => t.taskTypeCode, sort: (t) => t.taskTypeCode },
+  {
+    header: "Task",
+    cell: (t) => <OneLine className="max-w-44">{t.taskType}</OneLine>,
+    sort: (t) => t.taskType,
+    csv: (t) => t.taskType,
+  },
   {
     header: "Assigned to",
     priority: 1,
@@ -117,14 +124,16 @@ const specColumns: ReadonlyArray<Column<SpecSummary>> = [
   },
   {
     header: "Customer",
-    cell: (s) => <CustomerLink code={s.customerCode} />,
-    sort: (s) => s.customerCode,
-  },
-  {
-    header: "Name",
-    priority: 2,
-    cell: (s) => <OneLine className="max-w-56">{s.customerName}</OneLine>,
+    cell: (s) => (
+      <OneLine className="max-w-56" text={`${s.customerName} (${s.customerCode})`}>
+        <CustomerLink code={s.customerCode}>{s.customerName}</CustomerLink>
+      </OneLine>
+    ),
     sort: (s) => s.customerName,
+    csv: [
+      { header: "Customer code", value: (s) => s.customerCode },
+      { header: "Customer", value: (s) => s.customerName },
+    ],
   },
   {
     header: "Description",

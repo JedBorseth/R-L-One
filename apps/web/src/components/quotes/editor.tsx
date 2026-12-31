@@ -1081,12 +1081,6 @@ export function QuoteEditor({
           </Button>
         </Banner>
       )}
-      {lockedForApproval && (
-        <Banner tone="info">
-          Waiting for approval: only an approver can change this quote now
-          {viewerMayWithdraw ? " (withdraw it to make changes)." : "."}
-        </Banner>
-      )}
       {replacement && (
         <Banner tone="info">
           <span className="flex-1">
@@ -1543,7 +1537,10 @@ function EditorActions({
             )}
             {canAsk && (
               <DropdownMenuItem asChild>
-                <Link to="/purchasing/supplier-requests" search={{ quote: quote.quoteNo }}>
+                <Link
+                  to="/purchasing/supplier-requests"
+                  search={{ quote: quote.quoteNo, ask: true }}
+                >
                   <TruckIcon />
                   Ask a supplier for prices
                 </Link>

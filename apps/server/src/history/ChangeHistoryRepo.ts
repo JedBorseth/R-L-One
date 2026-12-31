@@ -26,6 +26,7 @@ import type * as Statement from "effect/sql/Statement";
 import { hiddenAttributes } from "../reference/redact.ts";
 import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
 import { mayRead, mayReadLabel } from "./fields.ts";
+import { quoteInputsChange } from "./quoteInputs.ts";
 
 /** Kinds whose pages name them by a number (their own, or their row's id). */
 const NUMBERED: ReadonlySet<HistoryKind> = new Set([
@@ -76,6 +77,7 @@ const SETTINGS_FIELDS: ReadonlySet<string> = new Set([
   "sheet",
   "dashboards",
   "notifications",
+  "price_overrides",
 ]);
 
 /** `{ priceEach: 2, sizes: { b: 1 } }` → "price each: 2; sizes: (b: 1)". */
@@ -133,6 +135,15 @@ const NAMED_IDS = [
   { field: /^(material_id|grade_ids)$/, table: "materials", name: "grade" },
 ] as const;
 const namedIds = (field: string) => NAMED_IDS.find((n) => n.field.test(field));
+
+/** Columns holding who did something, by their sign-in's id: History shows their name. */
+const isPerson = (field: string) => /_by$/.test(field);
+
+/** A row's name as its table keeps it: a quantity of "6000.00" is 6,000. */
+const labelText = (label: unknown): unknown =>
+  typeof label === "string" && /^\d+\.\d+$/.test(label)
+    ? Number(label).toLocaleString("en-CA")
+    : label;
 
 /** A code's attributes without the ones `user` may not see on its Setup screen. */
 const seenAttributes = (user: StaffUser, recordId: string, value: unknown): unknown => {
@@ -234,7 +245,21 @@ export class ChangeHistoryRepo extends Context.Service<
           `.pipe(Effect.orDie);
           for (const row of found) if (row.name) names.set(`${table}/${row.id}`, row.name);
         }
+        const people = new Set(
+          page.flatMap((row) =>
+            Object.entries(row.changes)
+              .filter(([field]) => isPerson(field))
+              .flatMap(([, values]) => values.filter((v) => typeof v === "string" && v !== "")),
+          ) as ReadonlyArray<string>,
+        );
+        if (people.size > 0) {
+          const found = yield* sql<{ id: string; name: string | null }>`
+            SELECT id, name FROM auth_user WHERE ${sql.in("id", [...people])}
+          `.pipe(Effect.orDie);
+          for (const row of found) if (row.name) names.set(`auth_user/${row.id}`, row.name);
+        }
         const named = (field: string, raw: unknown): unknown => {
+          if (isPerson(field)) return names.get(`auth_user/${raw}`) ?? raw;
           const ids = namedIds(field);
           if (ids === undefined) return raw;
           if (Array.isArray(raw)) return raw.map((v) => named(field, v));
@@ -256,7 +281,7 @@ export class ChangeHistoryRepo extends Context.Service<
                 label: mayReadLabel(user, row.table, row.labelColumn)
                   ? formatHistoryValue(
                       row.labelColumn ?? "",
-                      contacts ? row.label : maskContacts(row.label),
+                      labelText(contacts ? row.label : maskContacts(row.label)),
                     )
                   : null,
                 actorId: row.actorId,
@@ -272,6 +297,22 @@ export class ChangeHistoryRepo extends Context.Service<
                       after = seenAttributes(user, row.recordId, after);
                       // Only what they may not see changed: say that something did.
                       hidden ||= JSON.stringify(before) === JSON.stringify(after);
+                    }
+                    if (row.table === "quotes" && !hidden) {
+                      if (field === "inputs" && !isOmitted(before) && !isOmitted(after)) {
+                        const seen = (v: unknown) => (contacts ? v : maskContacts(v));
+                        const change = quoteInputsChange(seen(before), seen(after));
+                        return new FieldChange({ field, hidden, ...change });
+                      }
+                      // The whole costing: what it came to is in the quantity breaks.
+                      if (field === "results") {
+                        return new FieldChange({
+                          field,
+                          hidden,
+                          before: null,
+                          after: after === null ? null : "worked out again",
+                        });
+                      }
                     }
                     return new FieldChange({
                       field,

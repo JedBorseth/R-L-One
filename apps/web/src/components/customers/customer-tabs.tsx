@@ -880,13 +880,13 @@ const taskColumns = taskColumnHelper.columns([
       );
     },
   }),
-  taskColumnHelper.accessor("taskTypeCode", {
+  taskColumnHelper.accessor("taskType", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Task" />,
     cell: (info) => {
-      const { specNo, taskTypeCode } = info.row.original;
+      const { specNo, taskType } = info.row.original;
       return (
         <span className="font-medium">
-          {taskTypeCode}
+          {taskType}
           {specNo && <span className="text-muted-foreground font-normal"> · item {specNo}</span>}
         </span>
       );
