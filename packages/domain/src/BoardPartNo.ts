@@ -7,8 +7,9 @@ export interface BoardSheetName {
   readonly chop16ths: number;
 }
 
-/** One size in a board part number: four or more digits are sixteenths, else inches. */
-const partNoSize = (s: string) => (/^\d{4,}$/.test(s) ? Number(s) : Math.round(Number(s) * 16));
+/** One size in a board part number, in sixteenths: four or more digits are sixteenths, else inches. */
+export const partNoSize = (s: string) =>
+  /^\d{4,}$/.test(s) ? Number(s) : Math.round(Number(s) * 16);
 
 /**
  * A board part number's grade and sheet size, width × length. RL One numbers new board

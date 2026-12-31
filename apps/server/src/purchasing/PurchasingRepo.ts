@@ -230,6 +230,7 @@ export interface ReceiveGoodsInput {
     readonly markComplete?: boolean;
     readonly acceptOverReceipt?: boolean;
     readonly acceptCompleteLine?: boolean;
+    readonly notAsOrdered?: string;
     readonly damagedQty?: number;
     readonly damageNote?: string;
     readonly pallets?: ReadonlyArray<{
@@ -1620,7 +1621,7 @@ export class PurchasingRepo extends Context.Service<
               `.pipe(Effect.flatMap(decodeGrades), Effect.orDie);
               if (grade && !grade.supplied) {
                 return yield* refuse(
-                  `${supplierCode} does not supply ${grade.value} (${describePartNo(part.partNo)}): add the grade to the supplier on Materials, or order it from a supplier that does`,
+                  `${supplierCode} does not supply ${describePartNo(part.partNo)}: add the grade to the supplier on Materials, or order it from a supplier that does`,
                 );
               }
             }

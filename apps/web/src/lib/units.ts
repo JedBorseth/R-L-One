@@ -10,6 +10,7 @@ import {
   fractionsToDecimals,
   inchesText,
   parseBoardPartNo,
+  partNoSize,
   sheetSizeText,
 } from "@rl-one/domain";
 

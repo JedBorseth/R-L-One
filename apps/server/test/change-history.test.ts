@@ -57,15 +57,19 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it)
   it.effect("names who printed a PO, and gives the time as the plant's clock had it", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(RlOneRpcs);
-      const { partId } = yield* fixtures.boardPart();
+      const { partId, materialId } = yield* fixtures.boardPart();
+      const supplierCode = yield* fixtures.supplier();
       const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        INSERT INTO supplier_materials (material_id, supplier_code)
+        VALUES (${materialId}, ${supplierCode})`;
       yield* sql`
         INSERT INTO auth_user (id, name, email, email_verified)
         VALUES (${testUser.id}, ${testUser.name}, ${testUser.email}, true)
         ON CONFLICT DO NOTHING`;
       const { poNo } = yield* client.createPurchaseOrder({
         type: "board",
-        supplierCode: yield* fixtures.supplier(),
+        supplierCode,
         lines: [{ partId, quantity: 100, price: 90 }],
       });
       yield* client.markPurchaseOrdersPrinted({ poNos: [poNo] });
