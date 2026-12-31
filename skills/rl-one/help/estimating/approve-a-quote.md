@@ -62,7 +62,9 @@ approve one; that is done on the screen.
 1. Click the notification, or open the dashboard's **Quotes to approve** card or Quotes →
    **Needs my approval**.
 2. Open the quote. The Approval panel shows the author's note and, per quantity, cost,
-   price, totals and margin (margins under the **Minimum margin** are flagged).
+   price, totals and margin (margins under the **Minimum margin** are flagged). **Check the prices**
+   above it names typed prices older than the job, a bigger quantity that costs more each, and
+   quantities with no cost.
 3. You can edit the quote first if a price needs a nudge.
 4. To answer price by price, open **Answer each price**: untick **Approve** at a quantity you don't approve, and type a
    **Minimum / pc** where the price may come down, but no lower than that. Leave it all alone to
