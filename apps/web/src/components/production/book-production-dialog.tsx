@@ -56,7 +56,7 @@ export const crewHours = (op: JobOperation, crewSize: number, goodQty: number) =
 
 const nonNegative = (message: string) =>
   Schema.Number.annotate({ message }).check(Schema.isGreaterThanOrEqualTo(0, { message }));
-const optionalHours = Schema.UndefinedOr(nonNegative("Hours can't be negative"));
+const optionalHours = Schema.UndefinedOr(nonNegative("Enter hours like 1.5, not below 0"));
 
 /** The select's value for "no reason" (a select item cannot have an empty value). */
 const NONE = "none";
