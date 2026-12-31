@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  boardName,
   type FloorJob,
   type RequestSheetsInput,
   SHEET_REQUEST_STATUS_LABELS,
@@ -84,7 +85,7 @@ export function RequestSheetsButton({ job }: { readonly job: FloorJob }) {
           board?.sheetWidth16ths ?? job.sheetWidth16ths,
           board?.sheetLength16ths ?? job.sheetLength16ths,
         ),
-        board ? [board.grade, board.fluteCode].filter(Boolean).join(" ") : null,
+        board ? boardName(board.grade, board.fluteCode) : null,
       ]
         .filter(Boolean)
         .join(" · ");

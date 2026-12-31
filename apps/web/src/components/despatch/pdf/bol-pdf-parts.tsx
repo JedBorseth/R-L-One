@@ -1,4 +1,5 @@
 import { Text, View } from "@react-pdf/renderer";
+import { printedPhone } from "@rl-one/domain";
 import type { ReactNode } from "react";
 import { measureText } from "@/components/pdf/kit/measure";
 import { PdfLogo } from "@/components/pdf/kit/page";
@@ -214,7 +215,9 @@ export function AddressBlock({
       {address.contactName && (
         <Text style={{ color: COLORS.muted }}>Contact: {address.contactName}</Text>
       )}
-      {address.phone && <Text style={{ color: COLORS.muted }}>Tel. {address.phone}</Text>}
+      {printedPhone(address.phone) && (
+        <Text style={{ color: COLORS.muted }}>Tel. {address.phone}</Text>
+      )}
     </View>
   );
 }

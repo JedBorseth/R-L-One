@@ -65,7 +65,7 @@ function DesignRequestsPage() {
       {mayAdd && <DesignRequestDialog open={adding} onOpenChange={setAdding} />}
       <Section title="Requests">
         <div className="space-y-4">
-          <FilterBar>
+          <FilterBar stackOnPhone>
             <SearchFilter
               label="Search"
               value={search.search ?? ""}
