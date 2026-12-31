@@ -7,10 +7,8 @@
 
 import {
   describePartNo,
-  fractionsToDecimals,
   inchesText,
   parseBoardPartNo,
-  partNoSize,
   sheetSizeText,
 } from "@rl-one/domain";
 import { formatNumber } from "@/lib/format";
@@ -147,48 +145,6 @@ export const unitWord = (unitCode: string): string => pricedPer[unitCode] ?? uni
 /** A quantity in its unit: "5,000" for pieces, "5 BDL" for anything else. */
 export const unitQuantity = (quantity: number, unitCode: string): string =>
   unitCode === "EAC" ? formatNumber(quantity) : `${formatNumber(quantity)} ${unitCode}`;
-
-/** A sheet size typed in a search, and what was typed around it. */
-export interface SizeSearch {
-  readonly width16ths: number;
-  /** The length as far as it is typed, in inches; "" for none yet. */
-  readonly length: string;
-  /** The rest of the search: a grade, say. */
-  readonly rest: string;
-}
-
-const TYPED_SIZE =
-  /(?<![\d.])(\d+(?:\.\d+)?)\s*(?:"|″|in)?\s*[x×*]\s*(?:(\d+(?:\.\d*)?)\s*(?:"|″|in\b)?|$)/i;
-
-/**
- * The sheet size in a search: "48 x 96", "48x96", "48 × 96", "48 1/2 x 96" or, still being
- * typed, "48 x". Four or more digits are sixteenths, as in a board part number. Null when no
- * size is typed.
- */
-export const sizeSearch = (search: string): SizeSearch | null => {
-  const typed = fractionsToDecimals(search);
-  const m = TYPED_SIZE.exec(typed);
-  if (!m?.[1]) return null;
-  const length = m[2] ?? "";
-  return {
-    width16ths: partNoSize(m[1]),
-    length: /^\d{4,}$/.test(length)
-      ? inchText(Number(length))
-      : length.includes(".")
-        ? length.replace(/\.?0*$/, "")
-        : length,
-    rest: `${typed.slice(0, m.index)} ${typed.slice(m.index + m[0].length)}`.replace(
-      /^[\s·,-]+|[\s·,-]+$/g,
-      "",
-    ),
-  };
-};
-
-/** The sheet is the size searched for, width × length, or starts with what is typed of it. */
-export const isSizeSearched = (
-  size: SizeSearch,
-  sheet: Pick<BoardSheet, "deckle16ths" | "chop16ths">,
-) => sheet.deckle16ths === size.width16ths && inchText(sheet.chop16ths).startsWith(size.length);
 
 /** A unit code after a price and a slash: "$0.50 / each", not "/ EAC". */
 export const perWord = (code: string) => (code === "EAC" ? "each" : code);
