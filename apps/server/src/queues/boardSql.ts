@@ -1,5 +1,6 @@
 import {
   BOARD_KINDS,
+  DECIDED_REST_SHEETS,
   DECIDED_STOCK_PART,
   innerBoard,
   NEEDS_BOARD,
@@ -62,7 +63,8 @@ export const boardState = (today: string) => `
        WHEN b.held > 0 THEN 'received'
        WHEN b.on_order > 0 AND b.due_on < ${today} THEN 'late'
        WHEN b.on_order > 0 THEN 'ordered'
-       WHEN v.stock_board_part_id IS NOT NULL OR ${DECIDED_STOCK_PART} IS NOT NULL
+       WHEN v.stock_board_part_id IS NOT NULL
+            OR (${DECIDED_STOCK_PART} IS NOT NULL AND ${DECIDED_REST_SHEETS} = 0)
          THEN 'from_stock'
        ELSE 'to_order' END`;
 

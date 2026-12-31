@@ -328,6 +328,9 @@ layer(TestLive)("queues", (it) => {
       const estimator = yield* client.workQueues({ asOf: today }).pipe(asRoles(["estimating"]));
       expect(estimator.quotesToApprove).not.toBeNull();
       expect(estimator.specsToApprove).not.toBeNull();
+      // Only for those who can approve: the order desk asks for it instead (`askStaff`).
+      const desk = yield* client.workQueues({ asOf: today }).pipe(asRoles(["orderdesk"]));
+      expect(desk.specsToApprove).toBeNull();
       expect(estimator.jobsToBookToStock).toBeNull();
       expect(estimator.floorProblemsOpen).toBeNull();
 

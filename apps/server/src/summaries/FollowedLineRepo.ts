@@ -32,7 +32,7 @@ const ALL_SHIPPED = `(l.status = 'complete' OR l.despatched_qty >= l.quantity)`;
 
 /**
  * Line `l`'s despatches: when the last left, whether every one was delivered (the driver
- * recorded it, or its signed proof is in), the last day anything is known of them, and the worst
+ * recorded it, or its signed proof is in or on file), the last day anything is known of them, and the worst
  * thing a driver recorded.
  * One known only by its proof counts as delivered the day it left: a proof is often filed later.
  */
@@ -49,8 +49,8 @@ const SHIPPED = `
              SELECT 1 FROM delivery_history h
              WHERE h.despatch_no = n.despatch_no AND h.replaced_at IS NULL) AS came_back,
            CASE WHEN sd.outcome <> 'refused' THEN captured.on
-                WHEN sd.outcome IS NULL AND EXISTS (
-                  SELECT 1 FROM despatch_proofs dp WHERE dp.despatch_no = n.despatch_no)
+                WHEN sd.outcome IS NULL AND (n.proof_on_file_at IS NOT NULL OR EXISTS (
+                  SELECT 1 FROM despatch_proofs dp WHERE dp.despatch_no = n.despatch_no))
                   THEN n.despatch_date END AS delivered_on,
            CASE WHEN sd.outcome = 'refused' THEN captured.on END AS refused_on
     FROM despatch_lines dl

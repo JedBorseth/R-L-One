@@ -112,6 +112,25 @@ describe("outside work and bought-in parts", () => {
     expect(Number(now?.slice(1))).toBeCloseTo(run.columns[0]!.pricePerPc, 2);
   });
 
+  it("reach the customer's copy only when ticked, and name a Custom quote for a part we resell", () => {
+    const slotted = quoteEngine("slotted");
+    const lines = (extra: object) =>
+      runQuote("slotted", { ...slotted.defaults(ctx), priceExtras: [extra] }, ctx).description
+        .lines;
+    expect(lines(coating).join()).not.toContain("ZZ coating");
+    expect(lines({ ...coating, printed: true })).toContain("Includes: ZZ coating");
+
+    const custom = quoteEngine("custom");
+    const tape = { ...handles, label: "ZZ tape", printed: true };
+    const resold = runQuote(
+      "custom",
+      { ...custom.defaults(ctx), style: "Custom", board: [], priceExtras: [tape] },
+      ctx,
+    ).description;
+    expect(resold.title).toBe("ZZ tape");
+    expect(resold.lines.join()).not.toMatch(/Custom|Includes/);
+  });
+
   it("leave a quote with none exactly as it was saved, and go to the job when there are some", () => {
     for (const e of quoteEngines()) {
       expect(JSON.stringify(e.normalize(e.defaults(ctx), ctx)), e.id).not.toMatch(

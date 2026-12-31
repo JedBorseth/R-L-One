@@ -339,11 +339,13 @@ export const isOutsideOnly = (permissions: ReadonlyArray<Permission>): boolean =
 };
 
 /**
- * The roles that grant `permission`, by label, for telling someone who can do what they
+ * The roles that grant any of the permissions, by label, for telling someone who can do what they
  * can't: the narrower roles first, then Manager and Admin.
  */
-export const roleLabelsWith = (permission: Permission): ReadonlyArray<string> => {
-  const holders = ROLES.filter((role) => ROLE_DEFINITIONS[role].permissions.includes(permission));
+export const roleLabelsWith = (...anyOf: ReadonlyArray<Permission>): ReadonlyArray<string> => {
+  const holders = ROLES.filter((role) =>
+    ROLE_DEFINITIONS[role].permissions.some((p) => anyOf.includes(p)),
+  );
   const broad = (role: Role) => role === "admin" || role === "manager";
   return [...holders.filter((role) => !broad(role)), ...holders.filter(broad).reverse()].map(
     (role) => ROLE_DEFINITIONS[role].label,

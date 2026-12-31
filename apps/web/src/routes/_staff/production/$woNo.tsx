@@ -61,7 +61,7 @@ import { DateMoveNote, NewDateDialog } from "@/components/orders/new-date";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
 import { noSpeedWork } from "@/components/planning/model";
-import { JobBoardBadge } from "@/components/production/board-status";
+import { AskForBoard, JobBoardBadge } from "@/components/production/board-status";
 import { BookProductionDialog, isBookable } from "@/components/production/book-production-dialog";
 import { BookToStockDialog, ToBookToStock } from "@/components/production/book-to-stock-dialog";
 import { cadReadyBy, useSetCadReady } from "@/components/production/cad-ready";
@@ -127,6 +127,7 @@ import {
   JobBoardDecisions,
   SendForBoardDecisionButton,
 } from "@/components/purchasing/board-decisions";
+import { whoIssuesBoard } from "@/components/purchasing/process-decision";
 import { RushBadge } from "@/components/rush";
 import { MissingSteps } from "@/components/specs/missing-steps";
 import { closureLabel, jointLabel } from "@/components/specs/spec-detail";
@@ -744,7 +745,9 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           <span className="flex-1">
             Board has not been issued to this job, so production
             {job.sample === null && " and stock"} can't be booked yet.
+            {!canIssue && ` ${whoIssuesBoard()} issues it.`}
           </span>
+          {!canIssue && <AskForBoard woNo={job.woNo} />}
           {canIssue && (
             <Button size="sm" variant="outline" onClick={() => setIssueOpen(true)}>
               Issue material
@@ -819,7 +822,9 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         />
       )}
 
-      {canCall("listBoardDecisions") && <JobBoardDecisions woNo={job.woNo} />}
+      {canCall("listBoardDecisions") && (
+        <JobBoardDecisions woNo={job.woNo} canSend={canSendForDecision} />
+      )}
       {kit !== null && (
         <KitProgressPanel
           kit={kit}

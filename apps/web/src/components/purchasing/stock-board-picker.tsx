@@ -3,7 +3,11 @@ import {
   type BoardGradeText,
   blanksOnSheet,
   boardDifferences,
+  partitionsOnSheet,
+  RECEIPT_TOLERANCE_PCT,
+  type SpecPartition,
   type StockBoardSheet,
+  stockShortfall,
 } from "@rl-one/domain";
 import { gradeLabel } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -36,6 +40,8 @@ export interface StockBoardJob {
   readonly blankL: number;
   /** The blank may turn on the sheet (die cut, pads). */
   readonly rotate: boolean;
+  /** A partition's pieces: they say how many of it a sheet gives, not the blank. */
+  readonly partition: SpecPartition | null;
   /** Blanks the job still needs. */
   readonly blanks: number;
   /** The board the item names. */
@@ -46,6 +52,8 @@ export interface StockBoardJob {
 export interface StockSheetUse {
   readonly sheet: StockBoardSheet;
   readonly up: number;
+  /** How a partition is cut from it: "3 rows of 2 long + 4 short"; "" for a box. */
+  readonly how: string;
   /** % of the sheet the blanks use (0–100); 0 when the blank does not fit. */
   readonly usedPct: number;
   /** Sheets the job needs of it; null when the blank does not fit. */
@@ -55,8 +63,10 @@ export interface StockSheetUse {
 }
 
 export const stockSheetUse = (job: StockBoardJob, sheet: StockBoardSheet): StockSheetUse => {
-  const fit = blanksOnSheet(job.blankW, job.blankL, sheet.sheetW, sheet.sheetL, job.rotate);
+  const sets = partitionsOnSheet(job.partition, sheet.sheetW, sheet.sheetL);
+  const fit = sets ?? blanksOnSheet(job.blankW, job.blankL, sheet.sheetW, sheet.sheetL, job.rotate);
   return {
+    how: sets?.text ?? "",
     sheet,
     up: fit.up,
     usedPct: fit.usedPct,
@@ -313,7 +323,8 @@ export function ChosenStockSheet({ use }: { readonly use: StockSheetUse | undefi
           chop16ths: Math.round(s.sheetL * 16),
         })}
       </span>
-      : {use.up} up, {pct(use.usedPct)} of the sheet used, {qty(use.needed)} sheets
+      : {use.up} up{use.how && ` (${use.how})`}, {pct(use.usedPct)} of the sheet used,{" "}
+      {qty(use.needed)} sheets
       {use.needed !== null && use.needed > s.free && (
         <span className="text-critical-ink">
           {" "}
@@ -324,6 +335,36 @@ export function ChosenStockSheet({ use }: { readonly use: StockSheetUse | undefi
       {use.differences.length > 0 && (
         <span className="text-warning-ink"> · not the item's board</span>
       )}
+    </p>
+  );
+}
+
+/** Warns that the sheets entered make fewer than the job needs, and what becomes of the rest. */
+export function StockShortfall({
+  sheets,
+  up,
+  blanks,
+}: {
+  readonly sheets: number | undefined;
+  readonly up: number;
+  readonly blanks: number;
+}) {
+  const rest = stockShortfall(sheets ?? 0, up, blanks);
+  if (!rest) return null;
+  return (
+    <p
+      role="status"
+      className="text-warning-ink flex items-start gap-2 text-sm font-medium"
+      data-testid="stock-shortfall"
+    >
+      <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+      <span>
+        {qty(sheets)} {sheets === 1 ? "sheet makes" : "sheets make"} {qty(rest.made)} of the{" "}
+        {qty(blanks)} blanks needed: {qty(rest.short)} short.{" "}
+        {rest.toOrder
+          ? "The rest stays on Board to order."
+          : `That is within ${RECEIPT_TOLERANCE_PCT}%, so nothing more is ordered.`}
+      </span>
     </p>
   );
 }

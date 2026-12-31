@@ -36,6 +36,9 @@ with no copy of their old quote yet; shown to staff who see prices and contact d
 | Potential / yr | The estimated yearly value (needs `prices.view`). |
 | Created | When the item was made. |
 
+A narrower screen leaves out **Created** and **Potential / yr** first, then **Customer ref** and
+**Style**; **View** brings them back.
+
 Search with **Search items, customers, customer refs…**: item number, customer, customer ref
 (what the customer calls it), the old old-system number. Filter by status from the Status column.
 
@@ -64,8 +67,9 @@ archived one.
 - The dashboard's **Items to approve** card opens this list filtered to Pending and Unapproved,
   with the blank size shown: the approval queue.
 - Shop floor staff see items but no prices.
-- To find a box by its size rather than its name, use the
-  [By size](find-an-item-by-size.md) tab at the top.
+- A size typed in the search finds the items of exactly that size: `12 x 10 x 8`, `12x10x8` or
+  `12 10 8`. For sizes near it use the [By size](find-an-item-by-size.md) tab at the top, or, when
+  nothing matches, **Look for sizes close to it**.
 
 ## Coming from the old system
 

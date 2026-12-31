@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
+import { CarrierGapsWarning } from "@/components/delivery/carrier-gaps";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { ShippingWithoutPoWarning } from "@/components/orders/po-warnings";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
@@ -22,13 +23,14 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useAccess } from "@/lib/access";
 import { date, qty, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { confirmDraftDespatchAtom, despatchKey } from "@/rpc/despatch";
 import { stockKey } from "@/rpc/stock";
 import { tripsKey } from "@/rpc/trips";
 import { BilledAheadShort } from "./billed-ahead-short";
-import { draftLabel } from "./model";
+import { draftLabel, invoiceRaised } from "./model";
 import { answersFor, NOT_ANSWERED, ShippingStops } from "./shipping-stops";
 import { useDespatchCustomer } from "./use-despatch-customer";
 
@@ -111,7 +113,10 @@ export function ConfirmDraftBody({
   readonly cancelLabel?: string;
 }) {
   const confirm = useAtomSet(confirmDraftDespatchAtom, { mode: "promiseExit" });
-  const customer = useDespatchCustomer(draft.customerCode);
+  const { customer } = useDespatchCustomer(draft.customerCode);
+  const { canCall } = useAccess();
+  const deliveryMethod = draft.deliveryTerms.deliveryMethod ?? customer?.deliveryMethod;
+  const freightTerms = draft.deliveryTerms.freightTerms ?? customer?.freightTerms;
   const today = todayIso();
   const idempotencyKey = useMemo(() => crypto.randomUUID(), []);
   const [lines, setLines] = useState<ReadonlyArray<PickedLine>>(() =>
@@ -207,7 +212,7 @@ export function ConfirmDraftBody({
     if (Exit.isSuccess(exit)) {
       toast.success(`BOL ${exit.value.despatchNo} created from ${draftLabel(draft.draftNo)}`, {
         description: exit.value.invoiceNo
-          ? `Invoice ${exit.value.invoiceNo} is waiting for accounting to issue.`
+          ? invoiceRaised(exit.value.invoiceNo, canCall("issueInvoices"))
           : undefined,
       });
       onConfirmed(exit.value.despatchNo);
@@ -281,6 +286,7 @@ export function ConfirmDraftBody({
                   <td className="text-right whitespace-nowrap">
                     <Input
                       type="number"
+                      reads={Number.isInteger(line.outstanding) ? "whole" : "number"}
                       inputMode="decimal"
                       className="inline-flex h-8 w-24 text-right tabular"
                       aria-label={`Quantity loaded for line ${ref}`}
@@ -343,6 +349,17 @@ export function ConfirmDraftBody({
             : [],
         )}
       />
+      {deliveryMethod !== undefined && freightTerms !== undefined && (
+        <CarrierGapsWarning
+          facts={{
+            deliveryMethod,
+            freightTerms,
+            haulier: draft.haulier,
+            freightBillTo: draft.carrierDetails.freightBillTo ?? "",
+          }}
+          where="with Change delivery on the BOL"
+        />
+      )}
       <div className="grid gap-2 sm:w-56">
         <Label htmlFor="draft-despatch-date">Ship date</Label>
         <Input

@@ -210,6 +210,17 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it)
         permission: "quotes.view",
       });
       expect((yield* quoteAs("sales")).inputs?.hidden).toBe(false);
+
+      // A later save says what changed in words, not the whole of what is kept.
+      yield* client.saveQuote({
+        quoteNo: quote.quoteNo,
+        inputs: { columns: { mode: "qty", values: [1000, 2500] }, unitCost: 1, marginPct: 45 },
+      });
+      const latest = (yield* quoteAs("sales")).inputs;
+      expect(latest).toMatchObject({
+        before: "Quantities 1000; Margin % 25",
+        after: "Quantities 1000, 2500; Margin % 45",
+      });
       expect((yield* quoteAs("production")).inputs?.hidden).toBe(true);
     }),
   );
@@ -310,6 +321,25 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it)
         actorName: testUser.name,
         fields: [{ field: "works_order_no", before: null, after: String(line.worksOrderNo) }],
       });
+    }),
+  );
+
+  it.effect("names who printed or sent a document, not their id", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
+      const po = yield* client.createPurchaseOrder({
+        type: "sundry",
+        supplierCode: yield* fixtures.supplier(),
+        lines: [{ description: "ZZ tape", quantity: 10, price: 4 }],
+      });
+      yield* client.markPurchaseOrdersPrinted({ poNos: [po.poNo] });
+      const { entries } = yield* client.listRecordHistory({
+        kind: "purchaseOrder",
+        key: String(po.poNo),
+      });
+      const who = entries.flatMap((e) => e.fields).filter((f) => f.field.endsWith("_by"));
+      expect(who.map((f) => f.after)).toContain(testUser.name);
+      expect(who.map((f) => f.after)).not.toContain(testUser.id);
     }),
   );
 

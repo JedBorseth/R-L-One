@@ -14,12 +14,12 @@ import {
   CloseQuoteRequestDialog,
   QuoteRequestDialog,
 } from "@/components/quote-requests/request-dialog";
-import { RequestQuotes } from "@/components/quote-requests/request-list";
+import { isLate, RequestQuotes } from "@/components/quote-requests/request-list";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { date, dateTime, text } from "@/lib/format";
+import { date, dateTime, text, todayIso } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { quoteRequestAtom, quoteRequestsKey, updateQuoteRequestAtom } from "@/rpc/quote-requests";
 
@@ -147,7 +147,16 @@ function RequestView({ request: r }: { readonly request: QuoteRequest }) {
                       </span>,
                     ],
                     ...intakeLines(r.intake).map(({ label, text }) => [label, text] as const),
-                    ["Price due by", date(r.dueOn)],
+                    [
+                      "Price due by",
+                      isLate(r, todayIso()) ? (
+                        <span key="due" className="text-critical-ink font-medium">
+                          {date(r.dueOn)} (late)
+                        </span>
+                      ) : (
+                        date(r.dueOn)
+                      ),
+                    ],
                     ["Assigned to", r.assignedToName ?? r.assignedTo ?? "Nobody"],
                     ["Quotes", <RequestQuotes key="q" request={r} />],
                     [

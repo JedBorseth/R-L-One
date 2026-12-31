@@ -61,6 +61,8 @@ const requestsSearch = searchParams({
   closed: boolean,
   /** Only what was asked for this quote; a new request is then for it too. */
   quote: number,
+  /** Opens the new request at once: the way in from a quote. */
+  ask: boolean,
 });
 
 export const Route = createFileRoute("/_staff/purchasing/supplier-requests/")({
@@ -147,7 +149,10 @@ function SupplierRequestsPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const { canCall } = useAccess();
-  const [creating, setCreating] = useState(false);
+  const canAsk = canCall("createSupplierRequest");
+  const creating = search.ask === true && canAsk;
+  const setCreating = (ask: boolean) =>
+    navigate({ search: (prev) => ({ ...prev, ask: ask || undefined }), replace: true });
   const quoteNo = search.quote ?? 0;
   const quoteResult = useAtomValue(
     queryIf(quoteNo > 0 && canCall("getQuote"), () => quoteQuery(quoteNo)),
@@ -170,7 +175,7 @@ function SupplierRequestsPage() {
         title="Supplier quote requests"
         description="Ask a supplier to price an item, or a list of items, at the quantities you need: print or copy the request, record how it went, and enter the prices that come back."
         actions={
-          canCall("createSupplierRequest") && (
+          canAsk && (
             <Button onClick={() => setCreating(true)}>
               <PlusIcon />
               New request

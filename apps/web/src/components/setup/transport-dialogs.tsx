@@ -392,13 +392,13 @@ function TruckFields({
         <legend className="mb-2 text-sm font-medium">Pallet configuration</legend>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <form.AppField name="palletLengthIn">
-            {(f) => <f.NumberField label="Length (in)" min={1} step="1" />}
+            {(f) => <f.NumberField reads="size" label="Length (in)" min={1} step="1" />}
           </form.AppField>
           <form.AppField name="palletWidthIn">
-            {(f) => <f.NumberField label="Width (in)" min={1} step="1" />}
+            {(f) => <f.NumberField reads="size" label="Width (in)" min={1} step="1" />}
           </form.AppField>
           <form.AppField name="palletHeightIn">
-            {(f) => <f.NumberField label="Height (in)" min={1} step="1" />}
+            {(f) => <f.NumberField reads="size" label="Height (in)" min={1} step="1" />}
           </form.AppField>
           <form.AppField name="stackHigh">
             {(f) => <f.NumberField label="Stacked high" min={1} max={4} step="1" />}

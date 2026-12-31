@@ -18,6 +18,7 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
 import { quoteWorkflowKeys, setQuoteStatusAtom } from "@/rpc/quote-workflow";
+import { QuotePriceCautions } from "./price-cautions";
 import { useUndoDecision } from "./quote-status-menu";
 
 /** Mark a quote won before anybody converts it: it waits in To convert. */
@@ -41,6 +42,7 @@ export function WonQuoteDialog({
             It goes to To convert, for whoever makes the item and the order. Its follow-ups close.
           </DialogDescription>
         </DialogHeader>
+        {open && <QuotePriceCautions quote={quote} />}
         {open && <WonForm quote={quote} onCancel={() => onOpenChange(false)} onDone={onDone} />}
       </DialogContent>
     </Dialog>

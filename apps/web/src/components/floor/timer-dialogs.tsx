@@ -13,7 +13,7 @@ import { countDoubt } from "./count-check";
 import { floorBookingWarning } from "./job-flags";
 import { kindLabel, pauseReasonLabel } from "./kinds";
 import { lastKnown } from "./live";
-import { Alert, bigButton, ChoiceButtons, digits, FloorDialog, Keypad, NumberField } from "./touch";
+import { Alert, bigButton, ChoiceButtons, FloorDialog, Keypad, NumberField } from "./touch";
 
 export interface RunQuantities {
   readonly goodQty: number;
@@ -128,7 +128,7 @@ function CountForm({
                 type="button"
                 variant="secondary"
                 className={cn(bigButton, "h-14 flex-1 px-4")}
-                onClick={() => q.setGood(digits(String(q.goodQty + pallet)))}
+                onClick={() => q.setGood(String((q.goodQty || 0) + pallet))}
               >
                 <PackagePlusIcon />
                 Pallet of {formatInteger(pallet)}

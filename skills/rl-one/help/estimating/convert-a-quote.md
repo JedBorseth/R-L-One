@@ -15,7 +15,8 @@ works to, and can raise the customer's order in the same step. Quotes a colleagu
 
 On the quote, **Convert to order**. Or without opening it: on the [Quotes list](quotes-list.md)
 click the quote's [status](change-a-quotes-status.md) and pick **Convert to order**. Needs
-`estimating.edit`; raising the order also needs `orders.edit`. Not offered on a lost quote, a quote
+`estimating.edit`; raising the order also needs `orders.edit`. Without that (Quoting) the button
+says **Convert to item**: it makes the item, and says who enters the order. Not offered on a lost quote, a quote
 already converted, or one replaced by a requote. Greyed while the quote still needs approval or AI
 checking.
 
@@ -35,6 +36,8 @@ checking.
      convert the first one with a new order, then on each of the others open **Order** and pick that
      order under **Add to an open order** (search by order number or PO). The item goes on it as
      another line, with the quote's one-time charges added to the order's own.
+   - **Check the prices** shows when a price on the quote was typed before the job changed, has no
+     cost behind it, or is dearer each than a smaller quantity's. You can go on.
 2. Answer anything the quote leaves open. These show only when there is something to answer:
    - **Expired** quote: **Re-date to today** (a draft) or **Requote from today** (a sent quote,
      which makes a new version) gives it today's date; or carry on.
@@ -179,6 +182,7 @@ the quote stays as the record of how it was priced, and the item is made from it
 
 ## Related
 
+- [Rebuild an old item from a quote](rebuild-an-item.md)
 - [Change a quote's status](change-a-quotes-status.md)
 - [Item page](item-page.md)
 - [Approve an item](approve-an-item.md)

@@ -1,7 +1,6 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { downloadPdf } from "./pdf-text.ts";
 
 test.use({ storageState: STAFF_STATE });
 // The invoice register loads a year of invoices on a shared dev stack.
@@ -99,11 +98,9 @@ test("read-only staff see an order without prices or edit controls", async ({
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
 
-    // The acknowledgement prints without prices, and only order editors can mark it sent.
+    // The acknowledgement is the customer's copy, with prices: the page says who can print it.
     await page.goto(`/orders/${orderNo}/acknowledgement`);
-    const { text } = await downloadPdf(page);
-    expect(text).toContain("ZZ access carton");
-    expect(text).not.toContain("1,500.00");
+    await expect(page.getByText(/can't print customer copies/)).toBeVisible();
     await expect(page.getByRole("button", { name: /Mark sent/ })).toHaveCount(0);
   } finally {
     await page.context().close();

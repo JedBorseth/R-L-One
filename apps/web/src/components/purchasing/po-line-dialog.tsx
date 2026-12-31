@@ -7,7 +7,7 @@ import {
   type ReferenceCode,
   type StockPart,
   sheetFt2Of,
-  sizeSpellings,
+  sizedFinder,
   type Tooling,
   type ToolingLineInput,
 } from "@rl-one/domain";
@@ -389,6 +389,7 @@ function JobOfLine({
       <Field>
         <FieldLabel htmlFor={id}>Job</FieldLabel>
         <Input
+          reads="text"
           id={id}
           inputMode="numeric"
           autoComplete="off"
@@ -908,6 +909,7 @@ function LineForm({
           <Field className="sm:col-span-2">
             <FieldLabel htmlFor={ids.job}>Job</FieldLabel>
             <Input
+              reads="text"
               id={ids.job}
               inputMode="numeric"
               autoComplete="off"
@@ -1195,6 +1197,7 @@ function MakerFields({
     <Field className="sm:col-span-1">
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Input
+        reads="size"
         id={id}
         autoComplete="off"
         inputMode="decimal"
@@ -1252,9 +1255,7 @@ function BoardPicker({
   const id = useId();
   const [search, setSearch] = useState("");
   const result = useAtomValue(partsOfKindAtom("board"));
-  // A size typed as a fraction finds the decimals shown.
-  const needles = sizeSpellings(search.trim().toLowerCase());
-  const found = (text: string) => needles.some((n) => text.toLowerCase().includes(n));
+  const found = sizedFinder(search);
   const size = sizeSearch(search);
   // "48 x 96", with or without the grade.
   const ofSize = (p: StockPart) => {

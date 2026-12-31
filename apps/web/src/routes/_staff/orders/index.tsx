@@ -169,7 +169,7 @@ export const Route = createFileRoute("/_staff/orders/")({
 });
 
 function OrdersPage() {
-  const { canCall } = useAccess();
+  const { can, canCall } = useAccess();
   return (
     <Page>
       <PageHeader
@@ -177,7 +177,7 @@ function OrdersPage() {
         description="The order book: every customer order, what it is worth and what is left to ship."
         actions={
           <>
-            {canCall("listOrderAcknowledgements") && (
+            {can("prices.view") && canCall("listOrderAcknowledgements") && (
               <Button size="sm" variant="outline" asChild>
                 <Link to="/orders/acknowledgements">
                   <PrinterIcon />
@@ -468,7 +468,7 @@ const columns = columnHelper.columns([
     cell: (info) => <OrderStageBadge stage={info.getValue()} />,
     enableSorting: false,
     filterFn: "oneOf",
-    meta: { priority: 1, label: "Production", facet: { options: orderStageOptions } },
+    meta: { priority: 0, label: "Production", facet: { options: orderStageOptions } },
   }),
   columnHelper.accessor("acknowledgement", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Acknowledgement" />,
@@ -548,7 +548,7 @@ function DueCell({ due }: { readonly due: string | null }) {
   const late = isLate(due);
   return (
     <span className="inline-flex items-baseline gap-1.5 tabular">
-      <span className={cn(late ? "text-warning-ink font-medium" : "text-foreground")}>
+      <span data-whole="" className={cn(late ? "text-warning-ink font-medium" : "text-foreground")}>
         {formatDate(due)}
       </span>
       <span className={cn("text-xs", late ? "text-warning-ink" : "text-muted-foreground")}>

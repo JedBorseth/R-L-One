@@ -32,6 +32,7 @@ of the item's own.
 | **New version** | Approved or live | [Change an approved item](change-an-approved-item.md). |
 | **Change status** | Latest version | Mark unapproved, Back to pending, Back to unapproved, Mark dead (lost), Revive as pending, as the status allows. |
 | **Edit** | Pending or unapproved latest version; any version not archived with `prices.edit` | The design form (below). Also on the **Design** panel. |
+| **Rebuild from quote** / **Continue rebuild** | Made here and not archived; needs `estimating.edit` | [Rebuild an old item](rebuild-an-item.md). |
 | **New order** | Approved or live, needs `orders.edit` | Opens a new sales order for this item. |
 | **Copy**, **Move**, **Archive** / **Restore** | | [Copy, move, archive or delete](copy-move-archive-items.md). |
 
@@ -83,7 +84,9 @@ Under the header are the item's tabs: **Details**, **Order history**, **Jobs**, 
 - **Partition pieces** (partitions converted from a quote): how the partition is cut (slotted or
   die cut, pieces together or separately), each piece with how many a partition takes, its size
   and slots, and each sheet with its number up, its die and the sheets the first price break
-  takes. The design shows the long pieces as the blank and the short pieces under it, with how
+  takes, with the working ("6 partitions a sheet (3 rows of 2 long + 4 short)"). RL One works the
+  number up out from the pieces when the pieces or the sheet change, with the strips along the
+  sheet's length; a number out typed on the item stands if that many can be cut. The design shows the long pieces as the blank and the short pieces under it, with how
   many a partition takes. Requote the item to change how it is cut.
 - **Lamination** ([Add an inner sleeve](add-an-inner-sleeve.md)).
 - **Costing**: costed on the quote engine or not, with **Cost it** / **Recost**
@@ -112,8 +115,8 @@ its currency:
   price ÷ the **US$ selling divisor**, to 3 decimals; the line under the table gives the divisor.
 - **Price list** under a USD price means it comes from the customer's own US dollar price list,
   which orders use before the break, so it is not the CAD price converted.
-- **Before increase** means a price increase is on file but not in effect yet: the CAD price is
-  the new one, the USD price is what an order pays today.
+- **Before increase** means a price increase is approved but not in effect yet: the USD price is
+  what an order pays today.
 
 **Edit** and **Minimums** take Canadian dollars and say so. A Canadian customer's item shows one
 price, as before. More in [Orders in US dollars](../sales/orders-in-us-dollars.md).

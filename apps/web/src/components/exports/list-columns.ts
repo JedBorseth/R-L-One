@@ -121,7 +121,14 @@ export const quoteCsvColumns = (
     ...Array.from({ length: most }, (_, i) => [
       { header: `Qty ${i + 1}`, value: (q: QuoteSummary) => price(q, i)?.quantity ?? null },
       { header: `Unit price ${i + 1}`, value: (q: QuoteSummary) => price(q, i)?.unitPrice ?? null },
-      { header: `Margin % ${i + 1}`, value: (q: QuoteSummary) => price(q, i)?.marginPct ?? null },
+      {
+        header: `Margin % ${i + 1}`,
+        // 100% is a price with no cost behind it: there is no margin to give.
+        value: (q: QuoteSummary) => {
+          const margin = price(q, i)?.marginPct ?? null;
+          return margin !== null && margin >= 100 ? null : margin;
+        },
+      },
       { header: `Total ${i + 1}`, value: (q: QuoteSummary) => price(q, i)?.total ?? null },
     ]).flat(),
   ];
@@ -295,6 +302,7 @@ export const jobCsvColumns: ReadonlyArray<CsvColumn<WorksOrderSummary>> = [
   { header: "Description", value: (j) => j.description },
   { header: "Customer ref", value: (j) => j.customerRef },
   { header: "Status", value: (j) => statusText(j.status, "job") },
+  { header: "Order shipped", value: (j) => (j.shippedInFull ? "Yes" : null) },
   { header: "On hold", value: (j) => (j.hold ? j.hold.reason || "Yes" : null) },
   { header: "CAD ready", value: (j) => j.cadReady?.readyOn ?? null },
   { header: "Quantity", value: (j) => j.quantity },

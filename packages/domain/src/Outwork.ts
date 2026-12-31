@@ -129,6 +129,11 @@ export const RaiseOutworkOrderInput = Schema.Struct({
    * same supplier; a printed one takes the line without unlocking.
    */
   blanketPoNo: Schema.optionalKey(PositiveInt),
+  /**
+   * `quantity` counts sheets of the job, not pieces: the work comes before they are cut. The
+   * line then says so by default, with the sheet's size, how many come out of it and its board.
+   */
+  inSheets: Schema.optionalKey(Schema.Boolean),
   ...OrderFields,
 });
 export type RaiseOutworkOrderInput = typeof RaiseOutworkOrderInput.Type;

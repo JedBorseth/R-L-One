@@ -137,6 +137,8 @@ export class MorningNumbersRepo extends Context.Service<
                             0)::float8 AS value
             FROM quotes q
             WHERE q.status = 'won'
+              -- An old item quoted again to fill it in is no new business.
+              AND q.rebuild_spec_version_id IS NULL
               AND q.decided_at >= ${since}::date AND q.decided_at < ${asOf}::date + 1
           ),
           candidates AS (

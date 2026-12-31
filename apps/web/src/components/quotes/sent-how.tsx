@@ -11,7 +11,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { contactsAtom } from "@/rpc/customers";
+import { useAccess } from "@/lib/access";
+import { queryIf } from "@/rpc/allowed";
+import { contactsAtom, customerAtom } from "@/rpc/customers";
 
 /** The ways a quote reaches a customer, as the sent log names them. */
 export const SEND_METHODS: Record<QuoteSendMethod, string> = {
@@ -40,7 +42,10 @@ export interface QuoteContact {
 }
 export const NO_CONTACT: QuoteContact = { name: "", email: "" };
 
-/** Reports the contact of the first of `quotes` that has one. */
+/**
+ * Reports the contact of the first of `quotes` that has one, with the customer's own email where
+ * no contact is picked or theirs has none.
+ */
 export function LoadQuoteContact({
   quotes,
   onContact,
@@ -48,8 +53,10 @@ export function LoadQuoteContact({
   readonly quotes: ReadonlyArray<Pick<Quote, "customerCode" | "contactId">>;
   readonly onContact: (contact: QuoteContact) => void;
 }) {
-  const quote = quotes.find((q) => q.customerCode !== null && q.contactId !== null);
-  if (!quote || quote.customerCode === null || quote.contactId === null) return null;
+  const quote =
+    quotes.find((q) => q.customerCode !== null && q.contactId !== null) ??
+    quotes.find((q) => q.customerCode !== null);
+  if (!quote || quote.customerCode === null) return null;
   return (
     <LoadContact
       customerCode={quote.customerCode as CustomerCode}
@@ -65,15 +72,20 @@ function LoadContact({
   onContact,
 }: {
   readonly customerCode: CustomerCode;
-  readonly contactId: number;
+  readonly contactId: number | null;
   readonly onContact: (contact: QuoteContact) => void;
 }) {
+  const { canCall } = useAccess();
   const result = useAtomValue(contactsAtom(customerCode));
+  const customer = AsyncResult.getOrElse(
+    useAtomValue(queryIf(canCall("getCustomer"), () => customerAtom(customerCode))),
+    () => null,
+  );
   const found = AsyncResult.isSuccess(result)
     ? result.value.find((c) => c.id === contactId)
     : undefined;
   const name = found ? [found.forename, found.surname].filter(Boolean).join(" ") : "";
-  const email = found?.email ?? "";
+  const email = found?.email || (customer?.email ?? "");
   useEffect(() => {
     if (name !== "" || email !== "") onContact({ name, email });
   }, [name, email, onContact]);

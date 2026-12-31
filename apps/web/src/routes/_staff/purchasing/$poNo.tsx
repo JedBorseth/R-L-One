@@ -35,6 +35,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
+import { AskStaff } from "@/components/asks/ask-staff";
 import { type Column, DataTable } from "@/components/data-table";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { CustomerLink, JobLink, OrderLink, SpecLink } from "@/components/links";
@@ -104,6 +105,7 @@ import {
 } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
+import { whoCan } from "@/lib/who-can";
 import {
   goodsReceiptAtom,
   goodsReceiptsAtom,
@@ -224,6 +226,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
   const canCancel = notCancelled && !anyReceived && canCall("cancelPurchaseOrder");
   const openFollowUps = order.followUps.filter((f) => f.clearedAt === null);
   const lastSend = order.sends.at(-1);
+  const changedSinceSent = order.sendState === "changed";
   // Board for a customer order with no item to put a code after the PO number (Trello card 120).
   const needingItem = notCancelled ? linesNeedingItem(order) : [];
 
@@ -240,13 +243,13 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
               <span
                 className={cn(
                   "rounded-md px-2 py-0.5 text-xs font-medium tracking-normal",
-                  lastSend
+                  lastSend && !changedSinceSent
                     ? "bg-success-soft text-success-ink"
                     : "bg-warning-soft text-warning-ink",
                 )}
               >
                 {lastSend
-                  ? `Sent ${formatDate(lastSend.sentAt)}`
+                  ? `${changedSinceSent ? "Changed since sent" : "Sent"} ${formatDate(lastSend.sentAt)}`
                   : order.printedAt
                     ? `Printed ${formatDate(order.printedAt)}`
                     : "Not sent"}
@@ -340,9 +343,32 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
               ? `Line ${needingItem[0]!.lineNo} has no item`
               : `Lines ${needingItem.map((l) => l.lineNo).join(", ")} have no item`}
             , so the supplier gets the plain PO number for{" "}
-            {needingItem.length === 1 ? "it" : "them"}. {locked ? "Unlock the PO, edit" : "Edit"}{" "}
+            {needingItem.length === 1 ? "it" : "them"}.
+            {!locked
+              ? "Edit"
+              : canUnlock
+                ? "Unlock the PO, edit"
+                : `${whoCan("purchasing.edit")} can unlock the PO: then edit`}{" "}
             the line and give it the job its board is for: the PO then prints the item code after
             the PO number, for the load tag.
+          </span>
+        </div>
+      )}
+
+      {!canReceive && notCancelled && outstanding.length > 0 && (
+        <AskStaff kind="receiveGoods" recordKey={String(order.poNo)} says="Receiving goods" />
+      )}
+
+      {changedSinceSent && lastSend && (
+        <div
+          role="status"
+          aria-label="Changed since sent"
+          className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-xl px-4 py-3 text-sm"
+        >
+          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+          <span className="min-w-0 flex-1">
+            This PO was changed after it was sent on {formatDate(lastSend.sentAt)}, so{" "}
+            {order.supplierName} still has the old one. Send it again and mark it as sent.
           </span>
         </div>
       )}
@@ -356,8 +382,11 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
           <LockIcon className="text-muted-foreground size-4 shrink-0" />
           <span className="min-w-0 flex-1">
             Printed {order.printedAt && dateTime(order.printedAt)}
-            {order.printedByName ? ` by ${order.printedByName}` : ""}, so it is locked: unlock it to
-            change the order or its lines. Goods can still be received.
+            {order.printedByName ? ` by ${order.printedByName}` : ""}, so it is locked:{" "}
+            {canUnlock
+              ? "unlock it to change the order or its lines."
+              : `${whoCan("purchasing.edit")} can unlock it to change the order or its lines.`}{" "}
+            Goods can still be received.
           </span>
           {canUnlock && (
             <Button variant="outline" size="sm" onClick={() => setUnlocking(true)}>

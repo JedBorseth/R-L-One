@@ -650,7 +650,8 @@ or several orders (go-live questionnaire Q7, 2026-12-14).
 prices), records every price it changes, and can undo an applied increase if nothing has
 changed the prices since. A supplier increase raises a price book. A customer increase is
 **approved** (`applyPriceIncrease`), which sets the chosen customers' spec break prices and
-price bands to the new prices and records each old and new price, and then **takes effect on
+price bands to the new prices and records each old and new price (screens show the price of the
+day with the new one and its date beside it, `beforeIncrease`), and then **takes effect on
 its effective date**, by the day goods ship. What ships before the date bills the old price and what
 ships on or after it the new one, whenever the order was entered ("By ship date", below). Order
 entry reads a break or band through the `price_on` SQL function, which gives an order dated before
@@ -686,8 +687,10 @@ goods billed after it at the old price would lose the increase on every blanket 
   invoice raised ahead of shipping bills the price on the order that day.
 
 - **Letters.** `priceIncreaseLetters` gives one letter per customer whose prices change: the %,
-  the date, and each of their prices before and after (their price list where a part has one,
-  else the spec's quoted breaks), in the customer's currency. It prints from the increase
+  the date, that it goes by the day goods ship (open orders included), and each of their prices
+  before and after, in the customer's currency: every quantity break of an item, and its price list
+  where that says more than the breaks (the list a first order starts repeats one break's price for
+  every quantity, so alone it would be wrong for the others). It prints from the increase
   (Letters) with the letterhead, or copies as text for an email. Staff can email them
   once the increase is approved, never automatically ("Staff email invoices, acknowledgements, POs and
   pickup notices").
@@ -954,6 +957,12 @@ entered; order entry does not offer the others.
 
 Why: "only live and approved specs should be ordered" (go-live questionnaire Q5, 2026-12-14).
 
+Someone who may not approve items (the order desk) puts such an item on the order as a line that
+waits, and asks for its approval from there; the line fills in once it is approved, and the order
+can't be entered before. Who approves is not widened. The same goes for the other steps one role
+owns: receiving goods, issuing board, crediting a return, setting a customer's terms.
+[notifications.md](notifications.md), "Asking for something only another role can do".
+
 ## Job sheets come in five dockets, in inches and millimetres
 
 **The old system** prints one job sheet layout for every job (`PCKt001ej` Print). Its spec keeps
@@ -1161,7 +1170,7 @@ has no rate or is missing. No code is ever changed by RL One, and nothing is ref
 code that only leaves off the province's PST is a note on the customer page, not a warning on each
 order and invoice: a customer that resells what it buys is exempt from PST, and most
 BC customers came over on GST alone. Leaving off QST or HST is a warning. The customer list
-filters by it (**Tax to check**). Migration `20270212232958_tax_code_problem.sql`.
+filters by it (**Tax to check**). Migration `20270213022721_tax_code_problem.sql`.
 
 Why: Decided 2026-12-30 (owner delegated the choice): sales tax in Canada follows where goods are
 delivered, and picking the code by hand for each address was forgotten. The table is a setting, so
@@ -1190,6 +1199,14 @@ A cancelled order's acknowledgement still lists the lines it had, marked cancell
 to pay, so the customer can see what won't be made. It is emailed and marked sent like any other.
 If the customer had one before the order was cancelled, the order says **Changed since sent** until
 that one goes.
+
+## Customer papers print only for roles that see prices
+
+**The old system** prints an acknowledgement or invoice for whoever can open the program.
+
+**RL One** refuses acknowledgements, invoices and the customer's copy of a quote to roles without
+`prices.view`, and says who can print them. Without prices every amount would print as a dash, and
+the paper could still reach the customer. `CustomerCopyOnly`.
 
 ## A changed job's printed sheet is void
 
@@ -1510,8 +1527,8 @@ with a name can be blind: the server refuses one to the account address or to an
 delivery address, and the note never falls back to the customer's name or account address for
 the consignee.
 
-A delivery address can be marked **Always ship blind**: its BOLs start blind, and staff can untick
-one. A carrier's blind BOL also leaves out who the freight is billed to and the declared value.
+A delivery address can be marked **Always ship blind**, and a delivery tagged blind on the delivery
+board: their BOLs start blind, and staff can untick one. A carrier's blind BOL also leaves out who the freight is billed to and the declared value.
 
 Why: RL Packaging ships goods on customers' behalf (go-live questionnaire D7, 2026-12-14). A
 blind pallet label is chosen at print time because a job's labels are printed before anyone
@@ -1575,7 +1592,9 @@ Why: specs carry no weight per box, and staff key the consignment's weight when 
 **RL One** stores one signed proof of delivery per despatch note: a PDF scan or a photo (JPEG,
 PNG or WebP, up to 5 MB; large photos are shrunk in the browser first), with who uploaded it
 and when. A later upload replaces it. The despatch notes list filters to confirmed despatches
-still missing one.
+still missing one. A signed copy that stays on paper can be marked **Signed copy on file** instead, and
+a load that was refused or came back needs none ([transport.md](transport.md), "Signed copies still
+missing").
 
 Why: the owner wants signed proof of delivery stored in RL One (go-live questionnaire D6,
 2026-12-14). The files lived in Postgres at first; they are now kept in the R2 bucket that came
@@ -1706,6 +1725,10 @@ staff keep on Setup → Code tables, notes, open or closed, and what was done ab
 redo order or job and the credit note are linked to it. It is only a record: linking changes
 nothing on what it links, and closing one checks nothing. It shows on the order, BOL, return and
 customer.
+
+It is found by the customer's own PO as well as by our order number, and a return or a redo order can
+be started from the complaint, which links it. A redo order is priced like any other order: whether
+the customer pays for it is for whoever enters it to say.
 
 A job is a **redo** when it was raised from a return to make scrapped goods again, or when a
 complaint links it or the order it is for; a job split off one is one too. **Reports → Redo cost**
@@ -3277,6 +3300,16 @@ kept it, not a kit of pieces. A quote saved before this keeps each piece on its 
 so its prices, until someone switches it; that choice stays on the form. Why: one sheet size
 per order is what staff order and cut. `partition/sets.ts`, `PartitionInputs.sheet.layout`.
 
+A partition's sheets from its pieces: **OrderlineBOX** kept many partitions with the sheet as the
+blank, one out, so its board was one sheet a partition. **RL One** works the number out from the
+item's piece list whenever the pieces, the sheet or the number out change: whole partitions a sheet
+when they are cut together, pieces a sheet when apart. Strips run along the sheet's length, so the
+flute stands up in the partition, and across it only when none fits along. A number a quote laid
+out or somebody typed stands when that many can be cut, and a bigger one is refused. The working is
+shown on the item, Board to order, the board decision and the job sheet, for the cutter to check.
+An item with no piece list is not counted this way. `packages/domain/src/PartitionSheets.ts`,
+`settlePartition`.
+
 Partition pallets: **the old system** has no pallet pattern for partitions (`PCKt001p` is metric
 and never shown at RL). **RL One** works out assembled partitions on a pallet (Trello card 56):
 collapsed flat, in bundles of a multiple of 5, bundles a layer either way round and layers up
@@ -4389,6 +4422,13 @@ cover them. Unticked, or when one has no supplier or size, they stay on Board to
 goes on listing them after a stock decision. Decisions made before this existed order only the
 first component. "Use stock board" on Board to order is for the first component's line.
 Migration `20270210083845_board_decision_other_components.sql`.
+
+**Too few stock sheets.** The decider may use fewer stock sheets than the job needs, to use up what
+is there. The dialogs say how many are short. More than the receipt tolerance short (10%, the rule
+for board everywhere), the job stays on Board to order for the item's own board that makes the
+rest, the job needs both boards, and the job sheet prints both. Within it, nothing more is
+ordered. Before this the job left Board to order whatever number was typed, and its docket printed
+that number as all it needed. `DECIDED_REST_SHEETS` (`apps/server/src/production/rows.ts`).
 
 **Issuing while processing.** Processing a stock decision offers to issue its sheets to the job
 before the docket opens, so the docket prints the quantity issued: the sheets decided and the
@@ -6104,3 +6144,19 @@ method, so it is not billed twice. [transport.md](transport.md), "The zone rate 
 converting asks which price the customer took. Decided 2026-12-30 (owner delegated the choice): it
 starts on the price the copy gave, and on the quote's own when the copy gave both.
 [quoting.md](quoting.md), "A partition's options"; `otherWayRun`.
+
+## An old item is rebuilt from a quote of it
+
+**The old system** kept the quotation on the spec, so an item was corrected field by field.
+
+**RL One** can quote an old item again from what it has and apply that quote to the same item
+(**Rebuild from quote**), so its docket is as full as a newly quoted item's. The number, orders,
+history and files stay. Asked for by the general manager, 2026-12-30. Decided with it:
+
+- it is always a new version, even when the old one was never ordered;
+- the item's prices stay unless the quote's are picked, so kept prices need no approval;
+- nothing is moved by itself: the person says whether stock goes to the new version, and jobs are
+  switched one by one;
+- it is done one item at a time, because old items leave out things only a person can fill in.
+
+[quoting.md](quoting.md), "Rebuild an item from a quote"; `ItemRebuilds.ts`.

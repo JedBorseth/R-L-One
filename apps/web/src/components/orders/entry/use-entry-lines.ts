@@ -34,6 +34,23 @@ export interface BlankLine {
   /** Null follows the due date proposed. */
   readonly dueOn: string | null;
 }
+
+/** An item not approved yet, as somebody who can't approve it puts it on an order. */
+export interface PendingItem {
+  readonly specNo: string;
+  /** Its number with the version, as shown. */
+  readonly number: string;
+  readonly description: string;
+}
+
+/** A line kept until its item is approved; it can't be saved before. */
+export interface WaitingLine extends PendingItem {
+  readonly key: number;
+  readonly quantity: string;
+  /** Null follows the due date proposed. */
+  readonly dueOn: string | null;
+}
+
 const EMPTY: BlankLine = { quantity: "", dueOn: null };
 
 /**
@@ -60,6 +77,7 @@ export function useEntryLines(
   const nextKey = useRef(1);
   const [lines, setLines] = useState<ReadonlyArray<LineDraft>>([]);
   const [blank, setBlank] = useState<BlankLine | null>(startBlank ? EMPTY : null);
+  const [waiting, setWaiting] = useState<ReadonlyArray<WaitingLine>>([]);
   const [charges, setCharges] = useState<ReadonlyArray<ChargeDraft>>([]);
   const [prices, setPrices] = useState<Readonly<Record<number, OrderLinePreview | null>>>({});
   /** Lines whose price could not be fetched. */
@@ -120,6 +138,23 @@ export function useEntryLines(
     const { quantity, dueOn: typed } = blank ?? EMPTY;
     setBlank(null);
     return add(item, { quantity, ...(typed === null ? {} : { dueOn: typed }) });
+  };
+  /** Puts an item that isn't approved yet on the empty line, or on one of its own. */
+  const wait = (item: PendingItem) => {
+    const { quantity, dueOn } = blank ?? EMPTY;
+    setBlank(null);
+    setWaiting((prev) => [...prev, { ...item, key: nextKey.current++, quantity, dueOn }]);
+  };
+  const updateWaiting = (key: number, patch: Partial<Pick<WaitingLine, "quantity" | "dueOn">>) =>
+    setWaiting((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const removeWaiting = (key: number) => setWaiting((prev) => prev.filter((l) => l.key !== key));
+  /** Its item was approved: the waiting line becomes a line of the order. */
+  const approved = (line: WaitingLine, item: OrderItem) => {
+    removeWaiting(line.key);
+    return add(item, {
+      quantity: line.quantity,
+      ...(line.dueOn === null ? {} : { dueOn: line.dueOn }),
+    });
   };
   const update = (key: number, patch: Partial<LineDraft>) => {
     if (patch.dueOn !== undefined) proposed.current.delete(key);
@@ -201,7 +236,14 @@ export function useEntryLines(
       const price = priceOf(l.key);
       return price === null || lineProblem(l, price) !== null ? null : lineInput(l, price);
     });
+    const held = waiting[0];
+    if (held) {
+      setError(
+        `Item ${held.number} waits for approval. Ask for it, or remove its line to enter the rest now.`,
+      );
+    }
     if (
+      held ||
       !first ||
       rest.includes(null) ||
       blankTyped ||
@@ -250,9 +292,10 @@ export function useEntryLines(
   return {
     lines,
     blank,
+    waiting,
     blankProblem,
     /** Something typed would be lost by leaving. */
-    dirty: lines.length > 0 || blankTyped,
+    dirty: lines.length > 0 || waiting.length > 0 || blankTyped,
     charges,
     /** The due date a new line starts with. */
     proposedDue,
@@ -267,6 +310,10 @@ export function useEntryLines(
     updateBlank,
     removeBlank,
     fillBlank,
+    wait,
+    updateWaiting,
+    removeWaiting,
+    approved,
     update,
     remove,
     priced,

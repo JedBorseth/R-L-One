@@ -54,6 +54,7 @@ function SizeCell({
     <div className="space-y-1">
       <div className="relative flex items-center">
         <Input
+          reads="text"
           aria-label={label}
           aria-invalid={problem !== null || undefined}
           inputMode="decimal"

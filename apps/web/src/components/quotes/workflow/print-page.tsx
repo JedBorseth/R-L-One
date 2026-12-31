@@ -6,6 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { ArrowLeftIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
+import { customerCopyRefusal } from "@/components/print/customer-copy";
 import { DocumentSkeleton } from "@/components/print/print-page";
 import { MAX_PRINT_QUOTES } from "@/components/quotes/workflow/print-limit";
 import { useAccess } from "@/lib/access";
@@ -181,7 +182,7 @@ export function WithQuotingContext(props: {
   const { can } = useAccess();
   if (!can("prices.view") || !seesQuoteWorkings(can)) {
     return (
-      <Blocked reasons={["Your role can't print customer copies: they show selling prices."]}>
+      <Blocked reasons={[customerCopyRefusal()]}>
         <BackToQuotes />
       </Blocked>
     );

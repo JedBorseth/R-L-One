@@ -6,6 +6,7 @@ import {
   type CustomerReturnDisposition,
   type CustomerReturnReason,
   type DespatchDetail,
+  type InvoiceLine,
   type IsoDate,
   returnToCredit,
 } from "@rl-one/domain";
@@ -60,6 +61,7 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime, money, qty, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
 import {
   cancelCustomerReturnAtom,
   creditCustomerReturnAtom,
@@ -70,7 +72,7 @@ import {
   setCustomerReturnNoCreditAtom,
 } from "@/rpc/customer-returns";
 import { despatchKey } from "@/rpc/despatch";
-import { invoiceKey, invoicesKey } from "@/rpc/invoices";
+import { creditedQuantitiesAtom, invoiceAtom, invoiceKey, invoicesKey } from "@/rpc/invoices";
 import { salesOrdersKey } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
 import { locationCodesAtom, stockKey } from "@/rpc/stock";
@@ -96,10 +98,12 @@ const returnable = (d: DespatchDetail, returns: ReadonlyArray<CustomerReturn>) =
 /** What raising the jobs that make scrapped goods again changes. */
 const replacementKeys = [customerReturnsKey, salesOrdersKey, productionKey, stockKey];
 
-/** "Job 1204 makes the scrapped goods again", or its jobs. */
+/** "Job 1204 makes 40 again, …", or its jobs: the order may need fewer than were scrapped. */
 const replacementText = (ret: CustomerReturn) => {
-  const jobs = ret.lines.flatMap((l) => (l.replacementWoNo === null ? [] : [l.replacementWoNo]));
-  return `${jobs.length === 1 ? "Job" : "Jobs"} ${jobs.join(", ")} ${jobs.length === 1 ? "makes" : "make"} the scrapped goods again`;
+  const jobs = ret.lines.flatMap((l) =>
+    l.replacementWoNo === null ? [] : [`Job ${l.replacementWoNo} makes ${qty(l.replacementQty)}`],
+  );
+  return `${jobs.join(", ")} again, as many as the order still needs`;
 };
 
 interface LineDraft {
@@ -119,11 +123,14 @@ export function RecordReturnDialog({
   returns,
   open,
   onOpenChange,
+  onRecorded,
 }: {
   readonly despatch: DespatchDetail;
   readonly returns: ReadonlyArray<CustomerReturn>;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  /** Runs once the return is saved, before its page opens. */
+  readonly onRecorded?: ((ret: CustomerReturn) => Promise<void>) | undefined;
 }) {
   const id = useId();
   const navigate = useNavigate();
@@ -197,6 +204,7 @@ export function RecordReturnDialog({
     });
     if (Exit.isSuccess(exit)) {
       await makeAgain(exit.value, remakes);
+      await onRecorded?.(exit.value);
       setBusy(false);
       reset();
       onOpenChange(false);
@@ -288,6 +296,7 @@ export function RecordReturnDialog({
                         <Input
                           aria-label={`Quantity returned of ${line.partNo}`}
                           type="number"
+                          reads={Number.isInteger(left) ? "whole" : "number"}
                           inputMode="decimal"
                           min={0}
                           max={left}
@@ -417,6 +426,7 @@ export function RecordReturnDialog({
                 <Label htmlFor={`${id}-remake`} className="block font-normal">
                   Raise a job to make the scrapped goods again
                   <span className="text-muted-foreground block text-xs">
+                    It makes as many as the order still needs, which can be fewer than came back.
                     Production is told. Unticked, it can be raised later from the return's page.
                   </span>
                 </Label>
@@ -549,9 +559,46 @@ export function CreditReturnDialog({
   const id = useId();
   const raise = useAtomSet(creditCustomerReturnAtom, { mode: "promiseExit" });
   const link = useAtomSet(linkCustomerReturnCreditAtom, { mode: "promiseExit" });
-  const [mode, setMode] = useState<"raise" | "link">("raise");
+  const [mode, setMode] = useState<"raise" | "link">(
+    ret.invoiceStatus === "pending" ? "link" : "raise",
+  );
   const [narrative, setNarrative] = useState("");
   const [creditNoteNo, setCreditNoteNo] = useState("");
+  /** How many of each charge to credit, by invoice line; undefined until someone types. */
+  const [typed, setTyped] = useState<Readonly<Record<number, string>>>({});
+  const billed = open && ret.invoiceNo !== null;
+  const invoiceResult = useAtomValue(queryIf(billed, () => invoiceAtom(ret.invoiceNo!)));
+  const creditedResult = useAtomValue(
+    queryIf(billed, () => creditedQuantitiesAtom(ret.invoiceNo!)),
+  );
+  const invoice = AsyncResult.getOrElse(invoiceResult, () => null);
+  const credited = AsyncResult.getOrElse(creditedResult, () => null);
+  // Its charges first: raised before they show, the credit would leave them owing.
+  const loading = AsyncResult.isInitial(invoiceResult) || AsyncResult.isInitial(creditedResult);
+  const pending = ret.invoiceStatus === "pending";
+  const leftOf = (line: InvoiceLine) =>
+    Math.round((line.quantity - (credited?.get(line.id)?.quantity ?? 0)) * 100) / 100;
+  // The whole load came back, so what it went out on is not owed either.
+  const allBack =
+    invoice !== null &&
+    credited !== null &&
+    invoice.lines
+      .filter((line) => !line.isCharge && line.depositInvoiceNo === null)
+      .every((line) => {
+        const back = ret.lines
+          .filter((l) => l.despatchLineId === line.despatchLineId)
+          .reduce((sum, l) => sum + l.quantity, 0);
+        return leftOf(line) <= back;
+      });
+  const charges =
+    invoice === null || credited === null
+      ? []
+      : invoice.lines
+          .filter((line) => line.isCharge && line.depositInvoiceNo === null && leftOf(line) > 0)
+          .map((line) => {
+            const left = leftOf(line);
+            return { line, left, value: typed[line.id] ?? (allBack ? String(left) : "") };
+          });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const keys = [
@@ -577,10 +624,16 @@ export function CreditReturnDialog({
       } else setError(describeExit(exit));
       return;
     }
+    const over = charges.find(({ value, left }) => !(Number(value) >= 0 && Number(value) <= left));
+    if (over) return setError(`Credit from 0 to ${qty(over.left)} of ${over.line.description}.`);
+    const crediting = charges
+      .filter(({ value }) => Number(value) > 0)
+      .map(({ line, value }) => ({ invoiceLineId: line.id, quantity: Number(value) }));
     setBusy(true);
     const exit = await raise({
       payload: {
         returnNo: ret.returnNo,
+        ...(crediting.length > 0 ? { charges: crediting } : {}),
         ...(narrative.trim() ? { narrative: narrative.trim() } : {}),
       },
       reactivityKeys: keys,
@@ -607,7 +660,9 @@ export function CreditReturnDialog({
           <DialogDescription>
             {ret.invoiceNo === null
               ? "The BOL has no invoice: link a credit note raised by hand."
-              : `Raise a credit note against invoice ${ret.invoiceNo} for what came back, at the invoiced price, or link one already raised.`}
+              : pending
+                ? `Invoice ${ret.invoiceNo} is not issued yet, so there is nothing to credit. Take what came back off it with Edit on the invoice, then mark this return as needing no credit. Or issue the invoice first, and credit the return after.`
+                : `Raise a credit note against invoice ${ret.invoiceNo} for what came back, at the invoiced price, or link one already raised.`}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
@@ -617,7 +672,7 @@ export function CreditReturnDialog({
                 type="radio"
                 name={`${id}-mode`}
                 checked={mode === "raise"}
-                disabled={ret.invoiceNo === null}
+                disabled={ret.invoiceNo === null || pending}
                 onChange={() => setMode("raise")}
               />
               Raise a credit note from the return
@@ -633,20 +688,57 @@ export function CreditReturnDialog({
             </label>
           </div>
           {mode === "raise" ? (
-            <Field>
-              <FieldLabel htmlFor={`${id}-narrative`}>Reason on the credit note</FieldLabel>
-              <Textarea
-                id={`${id}-narrative`}
-                rows={2}
-                placeholder={`Return ${ret.returnNo}: ${CUSTOMER_RETURN_REASON_LABELS[ret.reason]}`}
-                value={narrative}
-                onChange={(e) => setNarrative(e.target.value)}
-              />
-            </Field>
+            <>
+              <Field>
+                <FieldLabel htmlFor={`${id}-narrative`}>Reason on the credit note</FieldLabel>
+                <Textarea
+                  id={`${id}-narrative`}
+                  rows={2}
+                  placeholder={`Return ${ret.returnNo}: ${CUSTOMER_RETURN_REASON_LABELS[ret.reason]}`}
+                  value={narrative}
+                  onChange={(e) => setNarrative(e.target.value)}
+                />
+              </Field>
+              {charges.length > 0 && (
+                <fieldset className="grid gap-2 text-sm">
+                  <legend className="mb-2 font-medium">Charges on the invoice</legend>
+                  <p className="text-muted-foreground text-xs">
+                    {allBack
+                      ? "Everything it bills came back, so its charges are credited too. Set one to 0 to keep it."
+                      : "Not credited unless you say how many, such as the pallets the goods came back on."}
+                  </p>
+                  {charges.map(({ line, left, value }) => (
+                    <div key={line.id} className="flex items-center justify-between gap-3">
+                      <Label htmlFor={`${id}-charge-${line.id}`} className="min-w-0 font-normal">
+                        <OneLine>{line.description}</OneLine>
+                      </Label>
+                      <span className="flex shrink-0 items-center gap-2">
+                        <Input
+                          id={`${id}-charge-${line.id}`}
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          max={left}
+                          step="any"
+                          placeholder="0"
+                          className="h-8 w-20 text-right tabular"
+                          value={value}
+                          onChange={(e) =>
+                            setTyped((now) => ({ ...now, [line.id]: e.target.value }))
+                          }
+                        />
+                        <span className="text-muted-foreground tabular">of {qty(left)}</span>
+                      </span>
+                    </div>
+                  ))}
+                </fieldset>
+              )}
+            </>
           ) : (
             <Field>
               <FieldLabel htmlFor={`${id}-credit`}>Credit note number</FieldLabel>
               <Input
+                reads="text"
                 id={`${id}-credit`}
                 inputMode="numeric"
                 value={creditNoteNo}
@@ -660,7 +752,7 @@ export function CreditReturnDialog({
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Close
           </Button>
-          <Button type="button" disabled={busy} onClick={run}>
+          <Button type="button" disabled={busy || (mode === "raise" && loading)} onClick={run}>
             {busy && <Loader2Icon className="animate-spin" />}
             {mode === "raise" ? "Raise credit note" : "Link credit note"}
           </Button>

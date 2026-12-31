@@ -46,7 +46,7 @@ export const WorkQueues = Schema.Struct({
   quotesToApprove: Schema.NullOr(Schema.Int),
   /** Quotes won and not made into items yet (`estimating.edit`). */
   quotesToConvert: Schema.NullOr(Schema.Int),
-  /** Current specs whose latest version is pending or unapproved (`estimating.edit`). */
+  /** Current specs whose latest version is pending or unapproved (`quotes.approve`). */
   specsToApprove: Schema.NullOr(Schema.Int),
   /** Open orders never acknowledged, or changed since (`orders.edit`). */
   ordersToAcknowledge: Schema.NullOr(Schema.Int),
@@ -178,7 +178,7 @@ export type WorkQueues = typeof WorkQueues.Type;
 export const QUEUE_PERMISSIONS = {
   quotesToApprove: "quotes.approve",
   quotesToConvert: "estimating.edit",
-  specsToApprove: "estimating.edit",
+  specsToApprove: "quotes.approve",
   ordersToAcknowledge: "orders.edit",
   jobsNeedingBoard: "purchasing.edit",
   boardDecisionsAwaiting: "purchasing.decide",

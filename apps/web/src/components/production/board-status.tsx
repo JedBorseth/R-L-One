@@ -3,11 +3,13 @@ import type { JobBoardState, JobBoardStatus, JobInkStatus, JobToolingStatus } fr
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { StatusBadge, type Tone } from "@/components/app/page";
+import { AskStaff } from "@/components/asks/ask-staff";
 import { PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { useAccess } from "@/lib/access";
 import { formatDate, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
 import { boardStatusesQuery, jobBoardStatusQuery } from "@/rpc/queues";
 
 /**
@@ -198,6 +200,17 @@ export function JobBoardBadge({ woNo }: { readonly woNo: number }) {
   const allowed = useAccess().canCall("jobBoardStatus");
   if (!allowed) return null;
   return <LoadedJobBoardBadge woNo={woNo} />;
+}
+
+/** Asks for a job's board to be issued, once there is board here to issue. */
+export function AskForBoard({ woNo }: { readonly woNo: number }) {
+  const today = todayIso();
+  const result = useAtomValue(
+    queryIf(useAccess().canCall("jobBoardStatus"), () => jobBoardStatusQuery(today, woNo)),
+  );
+  const state = AsyncResult.isSuccess(result) ? result.value?.[0]?.state : undefined;
+  if (state !== "from_stock" && state !== "received") return null;
+  return <AskStaff kind="issueBoard" recordKey={String(woNo)} />;
 }
 
 function LoadedJobBoardBadge({ woNo }: { readonly woNo: number }) {

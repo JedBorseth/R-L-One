@@ -14,6 +14,7 @@ const SAFE_TO_REPEAT: ReadonlyArray<string> = [
   "moveDesignRequest",
   "moveOperation",
   "moveSpec",
+  "moveTripStop",
   "recordCustomerTold",
   "recordOnboardingCheck",
   "returnBoardDecision",

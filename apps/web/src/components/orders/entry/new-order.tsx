@@ -22,7 +22,7 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { Code, Page, PageHeader, Panel } from "@/components/app/page";
 import { fileRefusal, RecordFiles } from "@/components/app/record-files";
 import { CustomerContactSelect } from "@/components/customers/contact-select";
@@ -56,15 +56,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
+import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger, formatMoney, todayIso } from "@/lib/format";
 import { uploadAttachmentFile } from "@/rpc/attachments";
+import { complaintsKey, linkComplaintAtom } from "@/rpc/complaints";
 import { customerAtom } from "@/rpc/customers";
 import { enterSalesOrderAtom, orderEntryKeys, orderItemsQuery } from "@/rpc/order-entry";
 import { Labelled } from "./line-card";
 import { isDate } from "./line-draft";
 import { LinesEditor } from "./lines-editor";
 import { RepeatLines } from "./repeat-lines";
-import { useEntryLines } from "./use-entry-lines";
+import { type PendingItem, useEntryLines } from "./use-entry-lines";
 
 /** The earlier order a new one starts from, and which of its lines ("1,3"; all when left out). */
 export interface RepeatOf {
@@ -76,6 +78,8 @@ export interface RepeatOf {
 interface Entered {
   readonly order: SalesOrder;
   readonly notAttached: ReadonlyArray<string>;
+  /** The complaint it is the redo for, and why it could not be linked to it; null when it was. */
+  readonly complaint: { readonly no: number; readonly problem: string | null } | null;
 }
 
 /** Puts files on a saved order; returns why each that failed did. */
@@ -94,16 +98,19 @@ const attachFiles = async (orderNo: number, files: ReadonlyArray<File>) => {
 /**
  * Enter a customer's order (docs/sales.md, "Order entry"): the customer and their PO, then a
  * line per job. `customer` and `specNo` start it from the customer's record or a spec, and
- * `repeat` from the lines of an earlier order.
+ * `repeat` from the lines of an earlier order. The first one entered is linked to `complaintNo`
+ * as its redo.
  */
 export function NewOrder({
   customer: initialCustomer,
   specNo,
   repeat,
+  complaintNo,
 }: {
   readonly customer: string | undefined;
   readonly specNo: string | undefined;
   readonly repeat: RepeatOf | undefined;
+  readonly complaintNo?: number | undefined;
 }) {
   const [code, setCode] = useState<string | null>(initialCustomer ?? null);
   const [entered, setEntered] = useState<Entered | null>(null);
@@ -124,6 +131,7 @@ export function NewOrder({
       onCode={setCode}
       specNo={round === 0 ? specNo : undefined}
       repeat={round === 0 ? repeat : undefined}
+      complaintNo={round === 0 ? complaintNo : undefined}
       onEntered={setEntered}
     />
   );
@@ -134,12 +142,14 @@ function OrderForm({
   onCode,
   specNo,
   repeat,
+  complaintNo,
   onEntered,
 }: {
   readonly code: string | null;
   readonly onCode: (code: string | null) => void;
   readonly specNo: string | undefined;
   readonly repeat: RepeatOf | undefined;
+  readonly complaintNo: number | undefined;
   readonly onEntered: (entered: Entered) => void;
 }) {
   const id = useId();
@@ -151,8 +161,9 @@ function OrderForm({
     requiredBy,
     startBlank: specNo === undefined && repeat === undefined,
   });
+  const hasLines = entry.lines.length + entry.waiting.length > 0;
   const customerField = (
-    <div title={entry.lines.length > 0 ? "Remove the lines to pick another customer" : undefined}>
+    <div title={hasLines ? "Remove the lines to pick another customer" : undefined}>
       <Labelled label="Customer" id={`${id}-customer`} className="w-60">
         <CustomerPicker
           id={`${id}-customer`}
@@ -161,14 +172,22 @@ function OrderForm({
           allowNone={false}
           buyersOnly
           placeholder="Pick a customer"
-          disabled={entry.lines.length > 0}
+          disabled={hasLines}
         />
       </Labelled>
     </div>
   );
   return (
     <Page>
-      <PageHeader eyebrow="Sales orders" title="New order" />
+      <PageHeader
+        eyebrow="Sales orders"
+        title="New order"
+        {...(complaintNo === undefined
+          ? {}
+          : {
+              description: `The redo for complaint ${complaintNo}: it is linked when you enter the order. Check the quantities and prices.`,
+            })}
+      />
       {code ? (
         <OrderDetails
           code={code}
@@ -176,6 +195,7 @@ function OrderForm({
           onConverted={(c) => onCode(c.code)}
           specNo={specNo}
           repeat={repeat}
+          complaintNo={complaintNo}
           entry={entry}
           orderDate={orderDate}
           onOrderDate={setOrderDate}
@@ -279,6 +299,7 @@ function OrderDetails({
   onConverted,
   specNo,
   repeat,
+  complaintNo,
   entry,
   orderDate,
   onOrderDate,
@@ -292,6 +313,7 @@ function OrderDetails({
   readonly onConverted: (customer: Customer) => void;
   readonly specNo: string | undefined;
   readonly repeat: RepeatOf | undefined;
+  readonly complaintNo: number | undefined;
   readonly entry: ReturnType<typeof useEntryLines>;
   readonly orderDate: string;
   readonly onOrderDate: (date: string) => void;
@@ -302,6 +324,7 @@ function OrderDetails({
   const id = useId();
   const navigate = useNavigate();
   const enter = useAtomSet(enterSalesOrderAtom, { mode: "promiseExit" });
+  const link = useAtomSet(linkComplaintAtom, { mode: "promiseExit" });
   const { customer } = useCustomer(code);
   const { selling } = useCadRates();
   const overridden =
@@ -363,7 +386,21 @@ function OrderDetails({
       leaving.current = true;
       // The order is saved: a file that fails is said on the next screen, which takes it again.
       const notAttached = await attachFiles(exit.value.orderNo, files);
-      onEntered({ order: exit.value, notAttached });
+      const linked =
+        complaintNo === undefined
+          ? null
+          : await link({
+              payload: { complaintNo, kind: "order", no: exit.value.orderNo },
+              reactivityKeys: [complaintsKey],
+            });
+      onEntered({
+        order: exit.value,
+        notAttached,
+        complaint:
+          complaintNo === undefined || linked === null
+            ? null
+            : { no: complaintNo, problem: describeExit(linked) },
+      });
     } else {
       setPending(false);
       entry.fail(exit);
@@ -509,7 +546,9 @@ function OrderDetails({
           </Labelled>
         </div>
       </Panel>
-      {specNo !== undefined && <FirstSpec code={code} specNo={specNo} onItem={entry.add} />}
+      {specNo !== undefined && (
+        <FirstSpec code={code} specNo={specNo} onItem={entry.add} onWait={entry.wait} />
+      )}
       {repeat !== undefined && (
         <RepeatLines
           code={code}
@@ -603,11 +642,15 @@ function FirstSpec({
   code,
   specNo,
   onItem,
+  onWait,
 }: {
   readonly code: string;
   readonly specNo: string;
   readonly onItem: (item: OrderItem) => void;
+  /** Its item isn't approved, and the user can't approve it: a line waits for whoever can. */
+  readonly onWait: (item: PendingItem) => void;
 }) {
+  const canApprove = useAccess().can("quotes.approve");
   const result = useAtomValue(orderItemsQuery({ customerCode: code, specNo }));
   const done = useRef(false);
   const item = AsyncResult.isSuccess(result) ? result.value[0] : undefined;
@@ -616,7 +659,14 @@ function FirstSpec({
     done.current = true;
     onItem(item);
   }, [item, onItem]);
-  if (!AsyncResult.isSuccess(result) || item || done.current) return null;
+  const missing = AsyncResult.isSuccess(result) && result.value.length === 0;
+  const wait = useEffectEvent(() => onWait({ specNo, number: specNo, description: "" }));
+  useEffect(() => {
+    if (!missing || canApprove || done.current) return;
+    done.current = true;
+    wait();
+  }, [missing, canApprove]);
+  if (!missing || !canApprove || done.current) return null;
   return (
     <p role="note" className="text-warning-ink text-sm">
       Item <SpecLink specNo={specNo} /> has no approved or live version for this customer, so it
@@ -629,10 +679,12 @@ function FirstSpec({
 function OrderEntered({
   order,
   notAttached,
+  complaint,
   onAgain,
 }: {
   readonly order: SalesOrder;
   readonly notAttached: ReadonlyArray<string>;
+  readonly complaint: Entered["complaint"];
   readonly onAgain: (customerCode: string | null) => void;
 }) {
   const { unitPrice } = usePriceUnits();
@@ -686,6 +738,28 @@ function OrderEntered({
             <p key={problem}>{problem}</p>
           ))}
         </div>
+      )}
+      {complaint !== null && (
+        <p
+          role={complaint.problem === null ? "status" : "alert"}
+          className={
+            complaint.problem === null
+              ? "text-sm"
+              : "bg-critical-soft text-critical-ink rounded-lg px-4 py-3 text-sm"
+          }
+        >
+          {complaint.problem === null
+            ? "Linked as the redo for "
+            : `The order is saved, but it couldn't be linked: ${complaint.problem} Link it on `}
+          <Link
+            to="/complaints/$complaintNo"
+            params={{ complaintNo: String(complaint.no) }}
+            className="font-medium underline underline-offset-2"
+          >
+            complaint {complaint.no}
+          </Link>
+          .
+        </p>
       )}
       <Panel title="Lines">
         <ul className="divide-border/70 -my-2 divide-y text-sm">

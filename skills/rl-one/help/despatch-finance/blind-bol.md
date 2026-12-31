@@ -29,6 +29,13 @@ BOL and draft to it then starts with the blind box ticked, and the Create BOL di
 address always ships blind." Untick the box for a shipment that should show our name. BOLs
 already made stay as they are.
 
+## A delivery tagged blind
+
+A delivery with a **Blind ship** tag on the [delivery board](delivery-board.md) starts its BOL blind
+too, wherever the BOL is made; the Create BOL dialog says "Tagged to ship blind on the delivery
+board." If its delivery address has no name, RL One won't make the BOL, as it would show our name:
+name the address on the customer, or take the tag off.
+
 ## What a blind slip leaves off
 
 Our logo and name, the customer's own name and account address, our invoice, account, order,

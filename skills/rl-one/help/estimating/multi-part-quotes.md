@@ -31,7 +31,8 @@ On a quote, the **Parts** tab. Needs `estimating.edit` to change, `prices.view` 
    needed: 500 sets with 2 dividers each need a price at 1,000 dividers. Add that quantity on the
    part.
 
-Each change saves by itself.
+Each change shows at once and saves by itself, one after the other: carry on without waiting. If
+one can't be saved a message says why, and the parts go back to what was last saved.
 
 ## Sending and printing
 

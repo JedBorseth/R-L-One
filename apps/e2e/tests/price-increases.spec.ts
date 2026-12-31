@@ -236,7 +236,8 @@ test("a customer increase raises a customer's item prices, prints letters, and u
   expect(letter).toContain("prices on your items will increase by 12%");
   expect(letter).toContain("DRAFT: NOT APPROVED YET");
   // The 500 break: its price before and after.
-  expect(letter).toMatch(/ 500 2\.00\d* (each|lot) 2\.24\d* (each|lot)/);
+  expect(letter).toMatch(/ 500 \$2\.00\d* (each|lot) \$2\.24\d* (each|lot)/);
+  expect(letter).toMatch(/ 2,000 \$1\.50\d* (each|lot) \$1\.68\d* (each|lot)/);
   // A draft's prices can still change, so its letters can't be emailed.
   await expect(page.getByRole("button", { name: "Email letter" })).toHaveCount(0);
   await page.getByRole("link", { name: "Price increase", exact: true }).click();
@@ -262,11 +263,25 @@ test("a customer increase raises a customer's item prices, prints letters, and u
   await expect(email.getByRole("alert")).toContainText("Not sent: email isn't set up here");
   await email.getByRole("button", { name: "Cancel" }).click();
 
-  // The spec's break prices went up 12%.
+  // The item shows today's prices until the increase starts, and the new ones 12% up with it.
   await page.goto(`/specs/${customer.specNo}`);
   const breaks = page.getByRole("table").filter({ hasText: "Price each" });
-  await expect(breaks.getByRole("row").filter({ hasText: "500+" })).toContainText("$2.24");
-  await expect(breaks.getByRole("row").filter({ hasText: "2,000+" })).toContainText("$1.68");
+  await expect(breaks.getByRole("row").filter({ hasText: "500+" })).toContainText(
+    /\$2\.00\d*\s*\$2\.24\d* from/,
+  );
+  await expect(breaks.getByRole("row").filter({ hasText: "2,000+" })).toContainText(
+    /\$1\.50\d*\s*\$1\.68\d* from/,
+  );
+
+  // An order line due after that says what it will bill.
+  await page.goto(`/orders/new?customer=${customer.code}&spec=${customer.specNo}`);
+  const line = page.getByRole("region", { name: "Line 1", exact: true });
+  await line.getByLabel("Quantity", { exact: true }).fill("2000");
+  await expect(line.getByLabel("Price each")).toHaveValue("1.5");
+  const toCome = line.getByRole("note", { name: "Price increase to come" });
+  await expect(toCome).toHaveCount(0);
+  await line.getByLabel("Due date").fill("2034-07-15");
+  await expect(toCome).toContainText("Bills $1.68");
 
   // Undo returns it to a draft.
   await page.goto(url);

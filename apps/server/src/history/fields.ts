@@ -202,7 +202,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       copy_approved_by ai_source_file ai_converted_at ai_confidence ai_reviewed_at
       ai_reviewed_by pallet_size quote_request_id new_die_needed new_plate_needed new_plate_colours length_16ths
       width_16ths depth_16ths priced_by own_terms sent_terms min_order_qty reorder_frequency
-      lead_time_days
+      lead_time_days rebuild_spec_version_id rebuild_notes
     `),
     price: fields("price_overrides ai_notes pallet_price usd_sell"),
     costing: fields("results"),
@@ -362,9 +362,11 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       freight_terms call_ahead call_ahead_note pallet_count pallet_groups freight_method
       freight_description freight_invoice_line_id pro_number freight_class declared_value
       ready_for_pickup_at ready_for_pickup_by customer_notified invoice_sent_first
+      proof_on_file_at proof_on_file_by
+      board_tags off_trip_no off_trip_date
     `),
     price: fields("freight_amount"),
-    contact: fields("freight_bill_to driver_note"),
+    contact: fields("freight_bill_to driver_note appointment"),
   },
   despatch_lines: {
     open: fields(`
@@ -689,7 +691,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   },
   crew_assignments: { open: fields("week_of") },
   daily_task_sheets: { open: fields("sheet") },
-  delivery_board_tags: { open: fields("name colour blind") },
+  delivery_board_tags: { open: fields("name colour blind delivery_window") },
   delivery_board_notes: {
     open: fields("lane note_date body colour trip_no courier_trip_id"),
   },

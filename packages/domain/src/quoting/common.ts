@@ -115,11 +115,23 @@ export const round16 = (inches: number) => Math.round(inches * 16) / 16;
 export const ceilInt = (v: number) => Math.ceil(v - 1e-9);
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** "18 5/16", "18-5/16", "18.3125", "5/8" → inches; NaN when unreadable. */
+const VULGAR: Readonly<Record<string, string>> = {
+  "¼": "1/4",
+  "½": "1/2",
+  "¾": "3/4",
+  "⅛": "1/8",
+  "⅜": "3/8",
+  "⅝": "5/8",
+  "⅞": "7/8",
+};
+
+/** "18 5/16", "18-5/16", "18.3125", "5/8", `9.5"`, "9½ in" → inches; NaN when unreadable. */
 export const parseInches = (text: string): number => {
   const s = text
+    .replace(/[¼½¾⅛⅜⅝⅞]/g, (c) => ` ${VULGAR[c]}`)
     .trim()
-    .replace(/["”]/g, "")
+    // The unit only at the end: 9"5 is not 95.
+    .replace(/\s*(?:["”″]|''|in\.?|inch|inches)$/i, "")
     .replace(/\s*-\s*(?=\d+\/)/, " ");
   if (s === "") return NaN;
   // A space parts the whole inches from the fraction: "15/16" is not 1 and 5/16.
@@ -537,6 +549,10 @@ export interface PricedBreak {
 /** Override key for a column: its quantity. */
 export const overrideKey = (col: Pick<CalcColumn, "qty">) => String(round(col.qty, 2));
 
+/** The price a column works out at, as a break keeps it: 4 decimals when a minimum sets it. */
+export const calcUnitPriceOf = (col: Pick<CalcColumn, "pricePerPc" | "values">): number =>
+  col.values.minApplied === 1 ? r4(col.pricePerPc) : roundUnitPrice(col.pricePerPc);
+
 /** Beside a price carried over from a break sent at a minimum: that break's exact total. */
 const sentTotalKey = (key: string) => `total:${key}`;
 
@@ -585,7 +601,7 @@ export const priceBreaks = (
     // A typed $0 is never a price (the server refuses one): the calculated price stands.
     const hasOverride = o !== undefined && Number.isFinite(o) && o > 0;
     const minApplied = !hasOverride && col.values.minApplied === 1;
-    const calcUnitPrice = minApplied ? r4(col.pricePerPc) : roundUnitPrice(col.pricePerPc);
+    const calcUnitPrice = calcUnitPriceOf(col);
     // The sent total counts only while its price stands: a price typed since is a price like any.
     const sent = hasOverride ? overrides[sentTotalKey(key)] : undefined;
     // Either way round: a minimum's price comes from its total, and an old letter's total from its

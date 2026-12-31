@@ -277,6 +277,50 @@ layer(
     }),
   );
 
+  it.effect("adds a supplier's step with no machine named, and orders its sheets", () =>
+    Effect.gen(function* () {
+      const t = yield* newJob();
+      const process = zz("LAM");
+      yield* fixtures.referenceCode("outside_process", process);
+      // No machine of ours does it, so it stands on the one before it, with no operation of ours.
+      const step = yield* t.production.addJobOperation({
+        woNo: t.woNo,
+        seq: 25,
+        outsideProcessCode: process,
+      });
+      expect(step).toMatchObject({
+        outsideProcessCode: process,
+        machineCode: t.m1,
+        operationCode: null,
+        plannedOn: null,
+      });
+      // A step of our own still says where it runs.
+      const nowhere = yield* t.production
+        .addJobOperation({ woNo: t.woNo, seq: 26 })
+        .pipe(Effect.flip);
+      expect(nowhere).toMatchObject({ _tag: "ValidationFailed" });
+
+      // 500 sheets make the job's 1000: the line says it is sheets, and all of it still covers.
+      const po = yield* t.outwork.raiseOutworkOrder({
+        operationId: step.id,
+        supplierCode: t.supplierCode,
+        quantity: 500,
+        inSheets: true,
+        price: 0.2,
+        dueOn: day("2033-03-10"),
+      });
+      expect(po.lines[0]!.quantity).toBe(500);
+      expect(po.lines[0]!.description).toContain("(sheets");
+      yield* t.purchasing.receiveGoods({
+        poNo: po.poNo,
+        lines: [{ poLineId: po.lines[0]!.id, quantity: 500 }],
+      });
+      const done = (yield* t.job).operations.find((o) => o.id === step.id)!;
+      expect(done.completedAt).not.toBeNull();
+      expect(done.bookedQty).toBe(1000);
+    }),
+  );
+
   it.effect("routes a supplier's operation (WIPm003 outside process) as outwork", () =>
     Effect.gen(function* () {
       const t = yield* newJob();

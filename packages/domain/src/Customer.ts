@@ -649,6 +649,8 @@ export class CrmTask extends Schema.Class<CrmTask>("CrmTask")({
   quoteNo: Schema.NullOr(PositiveInt),
   quoteReference: Schema.NullOr(Schema.String),
   taskTypeCode: Code,
+  /** The task type's name (Setup > Codes), or its code when it has none. */
+  taskType: Schema.String,
   /** Staff email; null = nobody. */
   assignedTo: Schema.NullOr(StaffEmail),
   dueOn: IsoDate,

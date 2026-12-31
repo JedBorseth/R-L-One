@@ -13,7 +13,8 @@ roles: [accounts, manager, admin, sales, readonly]
 - Several: tick them on **Invoices** → **Print** in the batch bar.
 - A range, or one customer's: **Invoices** → **Print a range**.
 
-Needs `invoicing.view`.
+Needs `invoicing.view` and `prices.view`: the copies show selling prices. Anyone else is told who can
+print them.
 
 ## Print a range
 

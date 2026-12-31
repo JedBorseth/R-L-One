@@ -268,7 +268,12 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
           outcome: "damaged",
           note: "ZZ corner crushed",
         });
-        const problem = { despatchNo: no, outcome: "damaged", note: "ZZ corner crushed" };
+        const problem = {
+          despatchNo: no,
+          outcome: "damaged",
+          note: "ZZ corner crushed",
+          shortLines: [],
+        };
         expect(yield* listed(client, customerCode)).toEqual([no]);
         expect((yield* invoice).deliveryProblem).toEqual(problem);
         expect(
@@ -404,6 +409,172 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
       expect(yield* listed(client, customerCode)).toEqual([no]);
       yield* credit;
       expect(yield* listed(client, customerCode)).toEqual([]);
+    }),
+  );
+
+  it.effect("lowers a pending invoice to what arrived, with why, never above what shipped", () =>
+    Effect.gen(function* () {
+      const client = yield* makeClient;
+      const { bol, no, customerCode, invoiceNo } = yield* shipped(client, "carrier");
+      const twenty = bol.lines[1]!;
+      yield* client.recordDeliveryWithoutTrip({
+        ...recorded(no),
+        outcome: "short",
+        note: "ZZ five short",
+        shortLines: [{ despatchLineId: twenty.id, delivered: 15 }],
+      });
+      const before = yield* client.getInvoice({ invoiceNo });
+      expect(before.deliveryProblem?.shortLines).toEqual([
+        { despatchLineId: twenty.id, delivered: 15 },
+      ]);
+      expect(before.goodsTotal).toBe(60);
+      const line = before.lines.find((l) => l.quantity === 20)!;
+      const bill = (quantity: number, quantityReason?: string) =>
+        client.updatePendingInvoice({
+          invoiceNo,
+          lines: [{ invoiceLineId: line.id, quantity }],
+          ...(quantityReason === undefined ? {} : { quantityReason }),
+        });
+      expect(yield* bill(15).pipe(Effect.flip)).toMatchObject({
+        _tag: "ValidationFailed",
+        message: `Say why line ${line.lineNo} bills 15 and not 20`,
+      });
+      expect((yield* bill(21, "ZZ").pipe(Effect.flip))._tag).toBe("ValidationFailed");
+
+      const lowered = yield* bill(15, "ZZ 15 of 20 arrived");
+      // 10 and 15 at 2.00, taxed at 13%. The BOL still says what left.
+      expect(lowered).toMatchObject({ goodsTotal: 50, taxTotal: 6.5, deliveryProblem: null });
+      expect(yield* client.listInvoiceAmendments({ invoiceNo })).toMatchObject([
+        { field: "quantity", oldValue: "20", newValue: "15", reason: "ZZ 15 of 20 arrived" },
+      ]);
+      const after = yield* client.getDespatch({ despatchNo: no });
+      expect(after).toMatchObject({ totalQuantity: 30, deliveryProblem: { handled: "invoice" } });
+      expect(yield* listed(client, customerCode)).toEqual([]);
+
+      // Put back up to what shipped, no further: the problem waits again.
+      expect((yield* bill(21, "ZZ").pipe(Effect.flip))._tag).toBe("ValidationFailed");
+      yield* bill(20, "ZZ it turned up");
+      expect(yield* listed(client, customerCode)).toEqual([no]);
+      yield* bill(0, "ZZ none of them");
+      expect((yield* client.getInvoice({ invoiceNo })).goodsTotal).toBe(20);
+    }),
+  );
+
+  it.effect("keeps a refused load open until its charges are credited too", () =>
+    Effect.gen(function* () {
+      const client = yield* makeClient;
+      const refusedWithCharge = Effect.gen(function* () {
+        const made = yield* shipped(client, "carrier");
+        const { no, invoiceNo } = made;
+        const billed = yield* client.updatePendingInvoice({
+          invoiceNo,
+          addLines: [{ description: "ZZ pallets", quantity: 2, price: 10 }],
+        });
+        yield* client.issueInvoices({ invoiceNos: [invoiceNo] });
+        // Nobody received it, so nobody is named.
+        yield* client.recordDeliveryWithoutTrip({
+          ...recorded(no),
+          outcome: "refused",
+          receiverName: "",
+          note: "ZZ wrong size",
+        });
+        const { returnNo } = yield* client.recordCustomerReturn({
+          despatchNo: no,
+          reason: "wrong_item",
+          lines: made.bol.lines.map((l) => ({
+            despatchLineId: l.id,
+            quantity: l.quantity,
+            disposition: "restock" as const,
+          })),
+        });
+        return { ...made, returnNo, pallets: billed.lines.find((l) => l.isCharge)! };
+      });
+      const problemOf = (despatchNo: number) =>
+        client.getDespatch({ despatchNo }).pipe(Effect.map((d) => d.deliveryProblem));
+
+      const goodsOnly = yield* refusedWithCharge;
+      yield* client.creditCustomerReturn({ returnNo: goodsOnly.returnNo });
+      expect(yield* problemOf(goodsOnly.no)).toMatchObject({ handled: null, stillBilled: true });
+      expect(yield* listed(client, goodsOnly.customerCode)).toEqual([goodsOnly.no]);
+      yield* client.createCreditNote({
+        invoiceNo: goodsOnly.invoiceNo,
+        narrative: "ZZ pallets of a refused load",
+        lines: [{ invoiceLineId: goodsOnly.pallets.id, quantity: 2 }],
+      });
+      expect(yield* problemOf(goodsOnly.no)).toMatchObject({
+        handled: "return",
+        stillBilled: false,
+      });
+
+      const both = yield* refusedWithCharge;
+      const goods = (yield* client.getInvoice({ invoiceNo: both.invoiceNo })).lines[0]!;
+      const credit = (invoiceLineId: number) =>
+        client.creditCustomerReturn({
+          returnNo: both.returnNo,
+          charges: [{ invoiceLineId, quantity: 2 }],
+        });
+      expect((yield* credit(goods.id).pipe(Effect.flip))._tag).toBe("ValidationFailed");
+      const credited = yield* credit(both.pallets.id);
+      expect(yield* client.getInvoice({ invoiceNo: credited.creditNoteNo! })).toMatchObject({
+        goodsTotal: 80,
+      });
+      expect(yield* problemOf(both.no)).toMatchObject({ handled: "return", stillBilled: false });
+    }),
+  );
+
+  it.effect("clears missing proofs kept on paper together, and wants none for a refused load", () =>
+    Effect.gen(function* () {
+      const client = yield* makeClient;
+      const first = yield* shipped(client, "carrier");
+      const second = yield* shipped(client, "pickup");
+      const refused = yield* shipped(client, "carrier");
+      const missing = (code: string) =>
+        client
+          .pageDespatches({ customerCode: code as never, missingProof: true })
+          .pipe(Effect.map((page) => page.rows.map((row) => row.despatchNo)));
+      expect(yield* missing(refused.customerCode)).toEqual([refused.no]);
+      yield* client.recordDeliveryWithoutTrip({
+        ...recorded(refused.no),
+        outcome: "refused",
+        receiverName: "",
+        note: "ZZ wrong size",
+      });
+      expect(yield* missing(refused.customerCode)).toEqual([]);
+      expect((yield* client.getDespatch({ despatchNo: refused.no })).proofStatus).toBe(
+        "not_needed",
+      );
+
+      const both = [first.no, second.no];
+      const mark = (despatchNos: ReadonlyArray<number>, onFile: boolean) =>
+        client.setProofOnFile({ despatchNos: despatchNos as never, onFile });
+      expect((yield* mark(both, true).pipe(asRoles(["sales"]), Effect.flip))._tag).toBe(
+        "Forbidden",
+      );
+      // One wrong number and none are marked.
+      expect((yield* mark([...both, 999_999_999], true).pipe(Effect.flip))._tag).toBe("NotFound");
+      expect(yield* missing(first.customerCode)).toEqual([first.no]);
+      expect([...(yield* mark(both, true)).changed].sort()).toEqual([...both].sort());
+      expect(yield* mark(both, true)).toEqual({ changed: [] });
+      expect(yield* missing(first.customerCode)).toEqual([]);
+      expect(yield* missing(second.customerCode)).toEqual([]);
+      expect(yield* client.getDespatch({ despatchNo: first.no })).toMatchObject({
+        proofStatus: "on_file",
+        proofOnFile: { by: testUser.name },
+        proofOfDelivery: null,
+      });
+
+      yield* mark([first.no], false);
+      expect(yield* missing(first.customerCode)).toEqual([first.no]);
+      yield* client.uploadProofOfDelivery({
+        despatchNo: first.no,
+        fileName: "zz.pdf",
+        contentType: "application/pdf",
+        data: new TextEncoder().encode("%PDF-1.4 ZZ test"),
+      });
+      expect(yield* mark([first.no], true)).toEqual({ changed: [] });
+      expect((yield* client.getDespatch({ despatchNo: first.no })).proofStatus).toBe("uploaded");
+      yield* client.cancelDespatch({ despatchNo: second.no, reason: "ZZ" });
+      expect((yield* mark([second.no], true).pipe(Effect.flip))._tag).toBe("InvalidState");
     }),
   );
 

@@ -135,6 +135,7 @@ const order = (over: Record<string, unknown> & { readonly lines: ReadonlyArray<L
     supplierAddressId: null,
     deliverTo: "company",
     customerDeliveryAddressId: null,
+    customerPo: "",
     salesOrderNo: null,
     orderDate: "2026-12-29",
     currencyCode: "CAD",
@@ -156,6 +157,7 @@ const order = (over: Record<string, unknown> & { readonly lines: ReadonlyArray<L
     receipts: [],
     followUps: [],
     sends: [],
+    sendState: null,
     ...over,
     lines: over.lines.map((l) => ({ ...l, poNo })),
   });
@@ -490,6 +492,7 @@ export const poFixtures = (): ReadonlyArray<{
         country: "US",
         phone: "",
       },
+      customerPo: "ZZ-PO-4471",
       receiptTolerancePct: 5,
       lines: directLines,
     }),

@@ -425,10 +425,12 @@ const partitionSetsOnSheetRaw = (
   SW: number,
   SL: number,
   typed = 0,
+  /** Which way the strips may run. */
+  runs: ReadonlyArray<"length" | "width"> = ["length", "width"],
 ): PartitionSetLayout => {
   if (!validPieces(p) || !(SW > 0 && SL > 0)) return { ...NONE, sheetW: SW, sheetL: SL };
   const layouts: Array<PartitionSetLayout> = [];
-  for (const run of ["length", "width"] as const) {
+  for (const run of runs) {
     const S = run === "length" ? SL : SW;
     const k = Math.min(MAX_STRIPS, fit(run === "length" ? SW : SL, p.h));
     const cands = candidates(p, run, S, k, typed, false, () => SW * SL);

@@ -355,6 +355,7 @@ function AmendForm({
         <div className="grid gap-2">
           <Label htmlFor={`${id}-qty`}>Quantity</Label>
           <Input
+            reads="quantity"
             id={`${id}-qty`}
             inputMode="numeric"
             value={quantityText}

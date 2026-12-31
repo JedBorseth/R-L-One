@@ -186,11 +186,14 @@ layer(TestLive)("purchasing parity", (it) => {
       const direct = (yield* client.enterBackToBackOrder({
         customerCode,
         supplierCode,
+        customerPo: "ZZ-PO-77",
         deliveryAddressId: site,
         deliverTo: "customer",
         lines,
       })).purchaseOrder;
       expect(direct).toMatchObject({ deliverTo: "customer", customerDeliveryAddressId: null });
+      // Their dock takes it in by their PO.
+      expect(direct.customerPo).toBe("ZZ-PO-77");
       expect(direct.customerDeliveryAddress).toMatchObject({
         name: "ZZ Site",
         lines: ["1 ZZ Road"],
@@ -222,6 +225,7 @@ layer(TestLive)("purchasing parity", (it) => {
       const poNo = made.purchaseOrder.poNo;
       expect(made.purchaseOrder).toMatchObject({ deliverTo: "company" });
       expect(made.purchaseOrder.customerDeliveryAddress).toBeNull();
+      expect(made.purchaseOrder.customerPo).toBe("");
       const switched = yield* client.updatePurchaseOrder({ poNo, deliverTo: "customer" });
       expect(switched.customerDeliveryAddressId).toBeNull();
       expect(switched.customerDeliveryAddress?.name).toBe("ZZ Site");

@@ -91,6 +91,12 @@ export const RPC_PERMISSIONS = {
   addComment: "signedIn",
   editComment: "signedIn",
   deleteComment: "signedIn",
+  // Asking for a step only another role may do: the handlers need the record's own view
+  // (`STAFF_ASKS`), and only those asked, or who asked, take a request off the list.
+  askStaff: "signedIn",
+  getStaffAsk: "signedIn",
+  listStaffAsks: "signedIn",
+  closeStaffAsk: "signedIn",
   // Notifications: each user reads and clears only their own.
   listNotifications: "signedIn",
   markNotificationsRead: "signedIn",
@@ -767,6 +773,10 @@ export const RPC_PERMISSIONS = {
   listDespatchableLines: "despatch.view",
   pageDespatchableLines: "despatch.view",
   createDespatch: "despatch.edit",
+  // The delivery terms, instructions and addresses a shipper needs, who may not open the
+  // customer; the preview blanks its amounts without `prices.view`.
+  getShippingCustomer: "despatch.edit",
+  previewDespatchInvoice: "despatch.edit",
   cancelDespatch: "despatch.edit",
   listDespatches: "despatch.view",
   pageDespatches: "despatch.view",
@@ -846,6 +856,7 @@ export const RPC_PERMISSIONS = {
   createTrip: "despatch.edit",
   updateTrip: "despatch.edit",
   setTripStops: "despatch.edit",
+  moveTripStop: "despatch.edit",
   setTripStatus: "despatch.edit",
   setStopCalled: "despatch.edit",
   deleteTrip: "despatch.edit",
@@ -907,6 +918,7 @@ export const RPC_PERMISSIONS = {
   markQuickStopDone: "signedIn",
   // A signed proof of delivery: the drivers' paperwork, filed by despatch staff.
   uploadProofOfDelivery: "despatch.edit",
+  setProofOnFile: "despatch.edit",
   setProofForCustomer: "despatch.edit",
   emailProofOfDelivery: "despatch.edit",
   // Documents staff email (docs/email.md). The handlers also need the sender to see what the
@@ -1066,6 +1078,10 @@ export const RPC_PERMISSIONS = {
   convertQuote: "estimating.edit",
   getMissingRouteSteps: "estimating.view",
   addMissingRouteSteps: "estimating.edit",
+  getItemRebuild: "estimating.view",
+  startItemRebuild: "estimating.edit",
+  previewItemRebuild: "estimating.edit",
+  applyItemRebuild: "estimating.edit",
   listStockSheets: "estimating.view",
   listPriceIncreases: "prices.view",
   savePriceIncrease: "prices.edit",
@@ -1213,6 +1229,8 @@ const WRITES_ON_READ_PERMISSION = [
   "addComment",
   "editComment",
   "deleteComment",
+  "askStaff",
+  "closeStaffAsk",
   "markNotificationsRead",
   "subscribePush",
   "unsubscribePush",
@@ -1263,6 +1281,7 @@ export const isWrite = (name: RpcName): boolean => {
  */
 export const READS_ON_WRITE_PERMISSION = [
   "getBoardDecisionOptions",
+  "getShippingCustomer",
   "getStaffPreferences",
   "invoiceableOrders",
   "listAccessAudit",
@@ -1273,6 +1292,8 @@ export const READS_ON_WRITE_PERMISSION = [
   "listStaffMembers",
   "manualInvoiceLineDefaults",
   "previewCustomerMerge",
+  "previewDespatchInvoice",
+  "previewItemRebuild",
   "previewOrderLine",
   "previewOrderLineAmendment",
   "previewOrderLineItemChange",

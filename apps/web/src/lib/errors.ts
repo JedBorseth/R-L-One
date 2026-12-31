@@ -1,10 +1,14 @@
 import type { RlOneRpcs } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
+import { PERMISSIONS, type Permission } from "@rl-one/domain/permissions";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import type { Rpc, RpcGroup } from "effect/rpc";
 import * as SchemaIssue from "effect/SchemaIssue";
 import { formatNumber, label } from "@/lib/format";
+import { whoCan } from "@/lib/who-can";
+
+const isPermission = (p: string): p is Permission => PERMISSIONS.some((known) => known === p);
 
 const entityNames: Record<string, string> = {
   WorksOrder: "job",
@@ -112,7 +116,10 @@ const messages: { readonly [K in ContractErrorTag]: MessageFor<K> } = {
   StatusLinkInvalid: () =>
     "This link has expired or been turned off. Ask RL Packaging for a new one.",
   Unauthorized: () => "Your session has ended. Sign in again.",
-  Forbidden: () => "Your roles don't allow this. Ask an admin if you need it.",
+  Forbidden: (e) =>
+    isPermission(e.permission)
+      ? `Your roles don't allow this. It needs ${whoCan(e.permission)}.`
+      : "Your roles don't allow this. Ask an admin if you need it.",
 };
 
 /**

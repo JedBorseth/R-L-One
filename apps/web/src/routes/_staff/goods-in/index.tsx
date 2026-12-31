@@ -1,6 +1,7 @@
 import type { GoodsReceiptSummary, IsoDate } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PackageOpenIcon } from "lucide-react";
+import { NeedsRole } from "@/components/app/needs-role";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { GoodsReceiptLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
@@ -10,6 +11,7 @@ import { PagedView } from "@/components/paged-view";
 import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { date, qty } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
 import { searchParams, string } from "@/lib/search-params";
@@ -78,6 +80,7 @@ const columns: ReadonlyArray<Column<GoodsReceiptSummary>> = [
 
 function GoodsInPage() {
   const search = Route.useSearch();
+  const canReceive = useAccess().can("goods.receive");
   const navigate = Route.useNavigate();
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
@@ -99,12 +102,16 @@ function GoodsInPage() {
       title="Goods received"
       description="Goods received against purchase orders."
       actions={
-        <Button variant="outline" asChild>
-          <Link to="/goods-in/by-supplier">
-            <PackageOpenIcon />
-            Receive by supplier
-          </Link>
-        </Button>
+        canReceive ? (
+          <Button variant="outline" asChild>
+            <Link to="/goods-in/by-supplier">
+              <PackageOpenIcon />
+              Receive by supplier
+            </Link>
+          </Button>
+        ) : (
+          <NeedsRole what="Receiving goods" permission="goods.receive" />
+        )
       }
     >
       <Section

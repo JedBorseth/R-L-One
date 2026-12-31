@@ -12,6 +12,7 @@ import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
+import { NeedsRole } from "@/components/app/needs-role";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { CustomerLink, JobLink, OrderLink, PartLink, PurchaseOrderLink } from "@/components/links";
@@ -467,6 +468,7 @@ function DeliveryForm({
         void book(false);
       }}
     >
+      {!canReceive && <NeedsRole what="Receiving goods" permission="goods.receive" />}
       {canReceive && (
         <div className="grid max-w-xl gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5">

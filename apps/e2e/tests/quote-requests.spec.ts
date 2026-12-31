@@ -22,8 +22,8 @@ test("records a quote request and starts the quote from it", async ({ page }) =>
   await add.getByLabel("What is wanted").fill("ZZ gift mailer");
   await add.getByLabel("Company").fill(company);
   await add.getByLabel("Details").fill("ZZ 250 to start, printed inside");
-  await add.getByLabel("Length (in)").fill("12.5");
-  await add.getByLabel("Width (in)").fill("10");
+  await add.getByLabel("Length (in)").fill("12 1/2");
+  await add.getByLabel("Width (in)").fill('10"');
   await add.getByLabel("Depth (in)").fill("8");
   await add.getByLabel("First quantity").fill("250");
   await add.getByLabel("Budget").fill("ZZ under a dollar");
@@ -37,6 +37,7 @@ test("records a quote request and starts the quote from it", async ({ page }) =>
   await page.goto(`/quote-requests?late=true&search=${encodeURIComponent(company)}`);
   await expect(row).toContainText("(late)", { timeout: 30_000 });
   await row.getByRole("link", { name: requestNo, exact: true }).click();
+  await expect(page.getByText("01/06/20 (late)")).toBeVisible({ timeout: 30_000 });
 
   await page.getByRole("link", { name: "Start quote" }).click();
   await expect(page.getByLabel("Title: what is it?")).toHaveValue("ZZ gift mailer", {
@@ -65,6 +66,23 @@ test("records a quote request and starts the quote from it", async ({ page }) =>
   await close.getByRole("button", { name: "Close request" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Closed");
   await expect(page.getByRole("button", { name: "Open again" })).toBeVisible();
+});
+
+test("asks a supplier from a quote, filled in and with a search for the supplier", async ({
+  page,
+  request,
+}) => {
+  const mill = testCode(10);
+  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
+  const quote = await newQuote(request, { quoteType: "slotted" });
+  await page.goto(`/purchasing/supplier-requests?quote=${quote.quoteNo}&ask=true`);
+  const ask = page.getByRole("dialog", { name: "New quote request" });
+  await expect(ask).toBeVisible({ timeout: 30_000 });
+  await ask.getByRole("combobox", { name: "Supplier" }).click();
+  await page.getByPlaceholder("Search supplier name or code…").fill(mill.toLowerCase());
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.getByRole("option", { name: `ZZ Mill ${mill} (${mill})` }).click();
+  await expect(ask.getByRole("combobox", { name: "Supplier" })).toContainText(mill);
 });
 
 test("puts a supplier's reply on the quote it was asked for", async ({ page, request }) => {

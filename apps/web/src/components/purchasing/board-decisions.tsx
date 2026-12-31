@@ -14,6 +14,7 @@ import {
   HOME_PRICE_CURRENCY,
   IsoDate,
   otherComponentName,
+  partitionsOnSheet,
 } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -60,7 +61,9 @@ import {
   type StockBoardJob,
   StockBoardPicker,
   type StockSheetUse,
+  StockShortfall,
 } from "@/components/purchasing/stock-board-picker";
+import { PartitionWorking } from "@/components/specs/spec-partition";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -1194,7 +1197,9 @@ const stockFit = (
   blanks: number,
   sheet: BoardProposal["stockSheets"][number],
 ) => {
-  const fit = blanksOnSheet(p.blankW, p.blankL, sheet.sheetW, sheet.sheetL, p.rotate);
+  const fit =
+    partitionsOnSheet(p.partition, sheet.sheetW, sheet.sheetL) ??
+    blanksOnSheet(p.blankW, p.blankL, sheet.sheetW, sheet.sheetL, p.rotate);
   return { ...sheet, up: fit.up, needed: fit.up > 0 ? Math.ceil(blanks / fit.up - 1e-9) : null };
 };
 
@@ -1245,6 +1250,7 @@ function DecideForm({
             blankW: p.blankW,
             blankL: p.blankL,
             rotate: p.rotate,
+            partition: p.partition,
             blanks,
             board: { grade: p.grade, fluteCode: p.fluteCode },
           }
@@ -1314,6 +1320,7 @@ function DecideForm({
           blankW: p.blankW,
           blankL: p.blankL,
           rotate: p.rotate,
+          partition: p.partition,
           supplier: option,
           pricePerMsf: price ?? null,
           suppliers: p.suppliers,
@@ -1321,6 +1328,15 @@ function DecideForm({
         })
       : [];
   const covered = p.orderedSheets + p.heldSheets + p.issuedSheets;
+  // The chosen stock sheet's number up; before another is picked, the one decided or suggested.
+  const stockUp =
+    stockUse?.up ??
+    (stockPartId === d.stockPartId
+      ? d.numberUp
+      : stockPartId === trimFit?.partId
+        ? trimFit?.up
+        : 0) ??
+    0;
 
   const submit = async () => {
     setError(null);
@@ -1384,6 +1400,7 @@ function DecideForm({
             </span>
           )}
         </div>
+        {p.partition && <PartitionWorking partition={p.partition} quantity={p.jobQuantity} />}
         {covered > 0 && (
           <div className="text-warning-ink font-medium">
             Already covered:
@@ -1474,6 +1491,11 @@ function DecideForm({
               }
             />
           </Field>
+          <StockShortfall
+            sheets={stockSheets}
+            up={stockUp}
+            blanks={Math.max(0, blanks - covered * p.numberUp)}
+          />
         </div>
       ) : p.problem !== null ? (
         <ErrorLine message={p.problem} />
@@ -1630,24 +1652,41 @@ function DecideForm({
  * A job's board decisions on its page: the open one with what can be done next, and the
  * history of every decision, oldest first. Hidden while the job has none.
  */
-export function JobBoardDecisions({ woNo }: { readonly woNo: number }) {
+export function JobBoardDecisions({
+  woNo,
+  canSend = false,
+}: {
+  readonly woNo: number;
+  /** The job still needs board, and the user may send it for a decision. */
+  readonly canSend?: boolean;
+}) {
   const result = useAtomValue(jobBoardDecisionsAtom(woNo));
   if (!AsyncResult.isSuccess(result) || result.value.length === 0) return null;
   const decisions = [...result.value].reverse();
-  return <JobDecisions decisions={decisions} />;
+  return <JobDecisions decisions={decisions} canSend={canSend} />;
 }
 
-function JobDecisions({ decisions }: { readonly decisions: ReadonlyArray<BoardDecision> }) {
+function JobDecisions({
+  decisions,
+  canSend,
+}: {
+  readonly decisions: ReadonlyArray<BoardDecision>;
+  readonly canSend: boolean;
+}) {
   const acting = useDecisionActing(decisions);
+  const latest = decisions[0];
   return (
     <Panel
       title="Board decision"
       description="Where this job's board comes from: stock sheets on hand, or board ordered for it"
       contentClassName="grid gap-5"
       action={
-        <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
-          <Link to="/board-decisions">All board decisions</Link>
-        </Button>
+        <div className="flex flex-wrap gap-1">
+          {canSend && latest?.status === "processed" && <DecideAgainButton woNo={latest.woNo} />}
+          <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
+            <Link to="/board-decisions">All board decisions</Link>
+          </Button>
+        </div>
       }
     >
       {decisions.map((d, i) => (
@@ -1660,15 +1699,28 @@ function JobDecisions({ decisions }: { readonly decisions: ReadonlyArray<BoardDe
   );
 }
 
-/** "Send for board decision" on a job's page, while it has no decision waiting on someone. */
+/** A processed decision that no longer holds (the sheets are spoiled, say) is asked for again here. */
+function DecideAgainButton({ woNo }: { readonly woNo: number }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setOpen(true)}>
+        Ask for another decision
+      </Button>
+      <SendForBoardDecisionDialog woNo={woNo} open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
+
+/**
+ * "Send for board decision" on a job's page, while it has no decision waiting on someone and none
+ * processed: after that the board is to issue or on its way, not to decide.
+ */
 export function SendForBoardDecisionButton({ woNo }: { readonly woNo: number }) {
   const [open, setOpen] = useState(false);
   const result = useAtomValue(jobBoardDecisionsAtom(woNo));
   if (!AsyncResult.isSuccess(result)) return null;
-  const waiting = result.value.some(
-    (d) => d.status === "awaiting_decision" || d.status === "decided" || d.status === "returned",
-  );
-  if (waiting) return null;
+  if (result.value.some((d) => d.status !== "cancelled")) return null;
   return (
     <>
       <Button size="sm" variant="outline" onClick={() => setOpen(true)}>

@@ -17,8 +17,9 @@ to which address and under which PO. Send it after entering an order, and again 
 - Several to email: Sales → Sales orders, tick them.
 - A batch to print or email: Sales → Sales orders → **Print acknowledgements**.
 
-Viewing needs `orders.view`; emailing and **Mark sent** need `orders.edit` (Sales / CSR,
-Order desk, Manager, Admin), and emailing `prices.view` and `contacts.view` too. Staff without `prices.view` see it without prices.
+Viewing needs `orders.view` and `prices.view` (it shows selling prices; anyone else is told who can
+print it); emailing and **Mark sent** need `orders.edit` (Sales / CSR,
+Order desk, Manager, Admin), and emailing `contacts.view` too.
 
 ## One order
 

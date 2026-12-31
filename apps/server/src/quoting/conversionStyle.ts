@@ -19,6 +19,7 @@ const StyleRow = Schema.Struct({
   description: Schema.String,
   live: Schema.Boolean,
   nonCorrugated: Schema.Boolean,
+  blankLayout: Schema.NullOr(Schema.String),
 });
 type StyleRow = typeof StyleRow.Type;
 const FluteRow = Schema.Struct({
@@ -171,10 +172,48 @@ export const chooseStyle = (
   };
 };
 
+/**
+ * The style of the item a quote rebuilds, when it still says what the quote is of: in the
+ * quote's flute, and the quote's own style or one of the same layout. "Die cut" and a mailer's
+ * style are both cut on a die, so an item keeps the more particular one it has.
+ */
+export const keptStyle = (
+  styles: ReadonlyArray<StyleRow>,
+  flutes: ReadonlyArray<FluteRow>,
+  styleId: number | null,
+  quoteStyle: string | undefined,
+  flute: string | null,
+): ConversionStyleChoice | null => {
+  const own = styles.find((st) => st.id === styleId);
+  if (own === undefined) return null;
+  const wanted = flute?.trim().toUpperCase() || null;
+  if (wanted !== null && !isSameFlute(flutes, own.fluteCode, wanted)) return null;
+  const chosen = quoteStyle ? chooseStyle(styles, flutes, quoteStyle, flute) : null;
+  const like =
+    chosen === null
+      ? undefined
+      : styles.find(
+          (st) => (chosen.id ?? chosen.copyOf) === st.id || st.styleNo === chosen.styleNo,
+        );
+  const same =
+    chosen === null ||
+    chosen.styleNo === own.styleNo ||
+    (like !== undefined && like.blankLayout !== null && like.blankLayout === own.blankLayout);
+  return same
+    ? {
+        id: own.id,
+        styleNo: own.styleNo,
+        fluteCode: own.fluteCode,
+        description: own.description,
+        copyOf: null,
+      }
+    : null;
+};
+
 export const readStyles = Effect.fn("readStyles")(function* (sql: SqlClient.SqlClient) {
   const styles = yield* decodeStyles(sql`
     SELECT id, style_no AS "styleNo", flute_code AS "fluteCode", description, live,
-           non_corrugated AS "nonCorrugated"
+           non_corrugated AS "nonCorrugated", blank_layout AS "blankLayout"
     FROM styles ORDER BY style_no, flute_code
   `);
   const flutes = yield* decodeFlutes(sql`
