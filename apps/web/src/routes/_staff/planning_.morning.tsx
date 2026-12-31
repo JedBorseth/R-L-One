@@ -607,10 +607,10 @@ function DailyTasksEditor({
               >
                 <thead className="max-md:not-print:hidden">
                   <tr className="bg-muted/70 text-muted-foreground text-left text-xs font-semibold print:text-[10px]">
-                    <th className="w-[12.5rem] rounded-l-md px-2 py-1.5 print:w-[9rem]">
+                    <th className="w-[12.5rem] rounded-l-md px-2 py-1.5 xl:max-[1440px]:w-[11rem] print:w-[9rem]">
                       Employee
                     </th>
-                    <th className="w-[7.5rem] px-2 py-1.5 xl:max-[1440px]:w-[6.5rem] print:w-[6rem]">
+                    <th className="w-[7.5rem] px-2 py-1.5 xl:max-[1440px]:w-[6.875rem] print:w-[6rem]">
                       Machine
                     </th>
                     <th className="py-1.5 pr-1">
@@ -809,7 +809,7 @@ const cellInput =
 
 /** The columns of a job on a line, header and rows alike: job, item, due, routing, qty, tick. */
 const jobGrid =
-  "grid grid-cols-[3.25rem_minmax(3rem,1fr)_4rem_minmax(3.5rem,1.3fr)_3.25rem_1rem] items-baseline gap-x-1.5 max-md:not-print:grid-cols-[3.25rem_minmax(0,1fr)_4rem_3.25rem_1rem]";
+  "grid grid-cols-[3.25rem_minmax(3.5rem,1fr)_4rem_minmax(3.5rem,1.3fr)_3.25rem_1rem] items-baseline gap-x-1.5 max-md:not-print:grid-cols-[3.25rem_minmax(0,1fr)_4rem_3.25rem_1rem]";
 
 /** An input on screen, its text in print. */
 function SheetField({
