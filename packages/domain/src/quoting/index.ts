@@ -1,9 +1,10 @@
 import type { QuoteTypeId } from "../Quote.ts";
-import { applyMinimumPerBreak, emptyResult, num } from "./common.ts";
+import { applyMinimumPerBreak, emptyResult, num, roundUnitPrice } from "./common.ts";
 import { withHourlyRate } from "./hourly.ts";
 import { withJobPrint } from "./job-print.ts";
 import { withMsfBands } from "./msf-bands.ts";
 import { withOneTimeCharges } from "./one-time.ts";
+import { withOrderMinimum } from "./order-minimum.ts";
 import { withPiecesPerPallet } from "./pallet-quantity.ts";
 import { withPriceExtras } from "./price-extras.ts";
 import { withBoardNearBreaks } from "./quote-boards.ts";
@@ -12,6 +13,7 @@ import {
   type BoxesInputs,
   boxesRatesOf,
   boxGeometry,
+  type DieCutter,
   type DieSheet,
   diecutEngine,
   padEngine,
@@ -22,8 +24,9 @@ import {
   withSheetSize,
   wrapEngine,
 } from "./types/boxes.ts";
-import { customEngine } from "./types/custom.ts";
+import { customEngine, customRates } from "./types/custom.ts";
 import { customLaminationEngine, customLaminationSheetType } from "./types/custom-lamination.ts";
+import { withCutterFit } from "./types/cutter-fit.ts";
 import { type DieProcess, withDieProcesses } from "./types/die-processes.ts";
 import { kittingEngine } from "./types/kitting.ts";
 import { laminationEngine, laminationSheetType } from "./types/lamination.ts";
@@ -39,6 +42,7 @@ import {
   type PartitionInputs,
   partitionEngine,
   partitionMachinesOn,
+  partitionRates,
   withOtherAssembly,
 } from "./types/partition.ts";
 import { sheeterEngine } from "./types/sheeter.ts";
@@ -99,8 +103,13 @@ export * from "./zone-freight.ts";
  * extras in the unit price (handholes, count & band, outside work, bought-in parts), and delivery
  * freight from the rate card.
  */
-const priced = <I extends BaseInputs>(engine: QuoteEngine<I>) =>
-  withZoneFreight(withOneTimeCharges(withPriceExtras(engine)));
+const priced = <I extends BaseInputs>(engine: QuoteEngine<I>) => pricedFrom(() => 0, engine);
+
+/** The same with a minimum order charge, on the price with the extras in it. */
+const pricedFrom = <I extends BaseInputs>(
+  minimumOf: (ctx: QuotingContext) => number,
+  engine: QuoteEngine<I>,
+) => withZoneFreight(withOneTimeCharges(withOrderMinimum(withPriceExtras(engine), minimumOf)));
 
 const boxHourly = (engine: QuoteEngine<BoxesInputs>) =>
   withHourlyRate(engine, (col) => num(col.values.material) + num(col.values.insertCharge));
@@ -125,7 +134,10 @@ const dieSheetOnProcess = (
 };
 
 /** Die cut boxes on a process: its cutter, stripping and die, on its own sheet when it has one. */
-const dieCutBoxes = withDieProcesses<BoxesInputs>(diecutEngine, {
+const boxCutterCode = (cutter: DieCutter, ctx: QuotingContext) =>
+  boxesRatesOf(ctx).machines.find((m) => m.key === cutter)?.machineCode;
+const fittedDieCut = withCutterFit(diecutEngine, (inputs) => inputs.dcMachine, boxCutterCode);
+const dieCutBoxes = withDieProcesses<BoxesInputs>(fittedDieCut, {
   isDieCut: () => true,
   cutters: DIE_CUTTERS,
   on: (inputs, p, ctx) => {
@@ -150,7 +162,12 @@ const dieCutBoxes = withDieProcesses<BoxesInputs>(diecutEngine, {
   },
 });
 
-const partitions = withDieProcesses<PartitionInputs>(partitionEngine, {
+const fittedPartitions = withCutterFit<PartitionInputs>(
+  partitionEngine,
+  (inputs) => (partitionMachinesOn(inputs)[inputs.dcMachine] ? inputs.dcMachine : null),
+  (cutter, ctx) => (cutter === "jumbo" ? null : partitionRates(ctx).machines[cutter].machineCode),
+);
+const partitions = withDieProcesses<PartitionInputs>(fittedPartitions, {
   isDieCut: (inputs) => partitionMachinesOn(inputs)[inputs.dcMachine],
   cutters: PARTITION_DIE_CUTTERS,
   on: (inputs, p) => {
@@ -199,6 +216,8 @@ const laminated = <I extends LaminationDieCutInputs & LaminationGluingInputs>(
   opts: {
     /** Joints glued on one product: two when it is joined from two sheets. */
     readonly joints: (inputs: I) => number;
+    /** The product is a box with a glue tab; left out on a type that has none. */
+    readonly hasTab?: (inputs: I) => boolean;
     readonly material: (col: CalcColumn, inputs: I) => number;
     readonly sheet: LaminationSheetType<I>;
   },
@@ -209,26 +228,34 @@ const laminated = <I extends LaminationDieCutInputs & LaminationGluingInputs>(
         withBoardNearBreaks(
           withHourlyRate(
             withLaminationGluing(
-              withDieProcesses(withLaminationDieCut(engine, opts.sheet), {
-                isDieCut: (inputs) => inputs.dieCut !== undefined,
-                cutters: DIE_CUTTERS,
-                on: (inputs, p, ctx) => ({
-                  ...inputs,
-                  dieCut: {
-                    machine: p.machine,
-                    stripDiff: p.stripDiff,
-                    numberOut: p.up ?? (inputs.dieCut ? laminationNumberOut(inputs.dieCut) : 1),
-                    ...laminatedSheetOnProcess(
-                      inputs.dieCut?.sheet,
-                      opts.sheet.piece(inputs),
-                      p,
-                      ctx,
-                    ),
-                    die: p.die,
-                  },
-                }),
-              }),
+              withDieProcesses(
+                withCutterFit(
+                  withLaminationDieCut(engine, opts.sheet),
+                  (inputs) => inputs.dieCut?.machine ?? null,
+                  boxCutterCode,
+                ),
+                {
+                  isDieCut: (inputs) => inputs.dieCut !== undefined,
+                  cutters: DIE_CUTTERS,
+                  on: (inputs, p, ctx) => ({
+                    ...inputs,
+                    dieCut: {
+                      machine: p.machine,
+                      stripDiff: p.stripDiff,
+                      numberOut: p.up ?? (inputs.dieCut ? laminationNumberOut(inputs.dieCut) : 1),
+                      ...laminatedSheetOnProcess(
+                        inputs.dieCut?.sheet,
+                        opts.sheet.piece(inputs),
+                        p,
+                        ctx,
+                      ),
+                      die: p.die,
+                    },
+                  }),
+                },
+              ),
               opts.joints,
+              opts.hasTab,
             ),
             opts.material,
           ),
@@ -282,6 +309,9 @@ export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
   lamination: laminated(laminationEngine, {
     sheet: laminationSheetType,
     joints: (inputs) => (inputs.outer.twoSheets ? 2 : 1),
+    // Quoted by the blank or die cut, the shape has no tab the box formulas know of.
+    hasTab: (inputs) =>
+      inputs.sizeBy === "inside" && inputs.dieCut === undefined && inputs.outer.glueTab > 0,
     material: (col) =>
       num(col.values.outerBoard) +
       num(col.values.outerInsert) +
@@ -312,7 +342,8 @@ export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
     ),
   ),
   custom: withPiecesPerPallet(
-    priced(
+    pricedFrom(
+      (ctx) => customRates(ctx).minOrderCharge,
       withMsfBands(
         withBoardNearBreaks(
           withHourlyRate(customEngine, (col) =>
@@ -348,6 +379,32 @@ export interface QuoteRun {
 }
 
 /**
+ * The second price to the 3 decimals it is sold at, extras and minimum in, so the quote screen, the
+ * customer's copy and the order all give the one figure (`otherUnitPrice` adds it to the first).
+ */
+const withOtherPriceAsPrinted = (result: CalcResult): CalcResult => {
+  const { otherPrice } = result;
+  if (!otherPrice) return result;
+  const each = result.columns.map((c) => {
+    const other = roundUnitPrice(c.pricePerPc + (otherPrice.addByQty[String(c.qty)] ?? 0));
+    const own = c.values.minApplied === 1 ? c.pricePerPc : roundUnitPrice(c.pricePerPc);
+    return { col: c, other, add: other - own };
+  });
+  return {
+    ...result,
+    columns: each.map(({ col, other }) =>
+      col.values.otherWay === undefined
+        ? col
+        : { ...col, values: { ...col.values, otherWay: other } },
+    ),
+    otherPrice: {
+      ...otherPrice,
+      addByQty: Object.fromEntries(each.map(({ col, add }) => [String(col.qty), add])),
+    },
+  };
+};
+
+/**
  * Normalizes and prices a quote. Never throws: an engine bug comes back as a warning on an
  * empty result, so a bad quote can still be opened and fixed.
  */
@@ -370,6 +427,7 @@ export const runQuote = (id: QuoteTypeId, rawInputs: unknown, ctx: QuotingContex
   } catch (e) {
     result = emptyResult(`Could not price this quote: ${String(e)}`);
   }
+  result = withOtherPriceAsPrinted(result);
   let description: QuoteDescription;
   try {
     description = engine.describe(inputs, ctx);

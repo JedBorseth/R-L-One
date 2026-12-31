@@ -201,8 +201,8 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     own margin**. The cost breakdown lists it; the customer sees one price each. What is billed once
     goes under **Tooling**.
   - An older Custom quote with extras of its own shows them as **Cost lines**, and an older Kitted
-    one as **Other costs**. Add new ones under **Extras**. On a Custom quote, extras are added on top
-    of the minimum order charge.
+    one as **Other costs**. Add new ones under **Extras**. On a Custom quote, extras count
+    towards the minimum order charge: it is the least the order is billed, not an amount added.
 - **Another process for larger quantities** (die cut, die cut partitions, and laminated quotes die
   cut after laminating): short runs stay on the cutter you picked, and larger ones run on another.
   Type **From quantity**, what it **Runs on**, its **Stripping**, **Number out** and its own die. Up

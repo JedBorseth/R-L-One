@@ -44,6 +44,7 @@ import {
   rollTrimOf,
   type SupplierCost,
   supplierCost,
+  supplierCostByQuantity,
   withBoardAt,
   withRollPrice,
   withSupplierCost,
@@ -66,6 +67,8 @@ interface Line {
   readonly item: string;
   /** The quantity whose price is taken (`breaks[].seq`). */
   readonly seq: number;
+  /** Outside work and bought-in parts: every price the supplier gave, each at its own quantity. */
+  readonly every: boolean;
   readonly use: PriceUse | "skip";
   /** What the cost is called on the quote. */
   readonly name: string;
@@ -95,6 +98,7 @@ const linesOf = (request: SupplierRequest): ReadonlyArray<Line> => {
         itemSeq: item.seq,
         item: item.description,
         seq: first.seq,
+        every: true,
         use,
         name: item.description.slice(0, ONE_TIME_LABEL_MAX),
         markup: true,
@@ -154,11 +158,27 @@ const msfOf = (
     trim: fitOf(line, roll)?.wastePct ?? 0,
   });
 
+/** Every price the supplier gave for the line's item. */
+const pricesOf = (request: SupplierRequest, line: Line) =>
+  request.breaks.flatMap((b) =>
+    b.itemSeq === line.itemSeq && b.price !== null
+      ? [{ price: b.price, unitCode: b.unitCode, quantity: b.quantity }]
+      : [],
+  );
+
+/** The line at each quantity's own price; null when it has one, or can't take several. */
+const everyCostOf = (request: SupplierRequest, line: Line, cadPer: number): SupplierCost | null => {
+  if (line.use !== "outside" && line.use !== "bought_in") return null;
+  const cost = supplierCostByQuantity(pricesOf(request, line), line.use, cadPer);
+  return cost?.costs ? cost : null;
+};
+
 /** Any other line's cost in CAD. */
 const costOf = (request: SupplierRequest, line: Line, cadPer: number): SupplierCost | null =>
   line.use === "board" || line.use === "roll" || line.use === "skip"
     ? null
-    : supplierCost(breakOf(request, line), line.use, cadPer);
+    : ((line.every ? everyCostOf(request, line, cadPer) : null) ??
+      supplierCost(breakOf(request, line), line.use, cadPer));
 
 /** The board step: the inputs so far, and the board lines still to check. */
 interface Boards {
@@ -512,6 +532,7 @@ function LineFields({
   const msfPrice = forBoard || forRoll ? msfOf(request, line, roll) : null;
   const fit = byWeight || forRoll ? fitOf(line, roll) : null;
   const cost = cadPer === undefined ? null : costOf(request, line, cadPer);
+  const canEvery = everyCostOf(request, line, cadPer ?? 1) !== null;
   const toConfirm = line.use === "one_time" && quote ? fieldsToConfirm(quote.results) : [];
   return (
     <>
@@ -526,13 +547,23 @@ function LineFields({
       {line.use !== "skip" && (
         <SelectInput
           label="Price"
-          value={String(line.seq)}
-          onChange={(seq) => onChange({ seq: Number(seq) })}
-          options={priced.map((b) => ({
-            value: String(b.seq),
-            label: `${formatMoneyIn(b.price, supplierIn, priceText)} / ${b.unitCode} at ${formatNumber(b.quantity)}`,
-          }))}
+          value={canEvery && line.every ? "every" : String(line.seq)}
+          onChange={(v) =>
+            onChange(v === "every" ? { every: true } : { every: false, seq: Number(v) })
+          }
+          options={[
+            ...(canEvery ? [{ value: "every", label: "Each quantity at its own price" }] : []),
+            ...priced.map((b) => ({
+              value: String(b.seq),
+              label: `${formatMoneyIn(b.price, supplierIn, priceText)} / ${b.unitCode} at ${formatNumber(b.quantity)}`,
+            })),
+          ]}
         />
+      )}
+      {mayQuote && priced.length > 1 && line.use !== "skip" && !canEvery && (
+        <p className="text-muted-foreground text-sm">
+          The quote keeps one price for this: the one picked is used at every quantity.
+        </p>
       )}
       {(byWeight || forRoll) && (
         <div className="grid grid-cols-2 gap-3">
@@ -618,9 +649,11 @@ function LineFields({
           )}
           {cost !== null && (
             <p className="text-sm" aria-live="polite">
-              {cost.per === "piece"
-                ? `$${priceText(cost.amount)} CAD a piece`
-                : `${formatMoney(cost.amount)} CAD ${cost.per === "order" ? "for the order, whatever the quantity" : "charged once, not in the unit price"}`}
+              {cost.costs
+                ? `${cost.costs.map((c) => `$${priceText(c.cost)} at ${formatNumber(c.quantity)}`).join(", ")}, CAD ${cost.per === "piece" ? "a piece" : "for the order"}`
+                : cost.per === "piece"
+                  ? `$${priceText(cost.amount)} CAD a piece`
+                  : `${formatMoney(cost.amount)} CAD ${cost.per === "order" ? "for the order, whatever the quantity" : "charged once, not in the unit price"}`}
               {currency === "USD" && `, at the quote's rate of ${formatNumber(cadPer ?? 1)}`}
             </p>
           )}

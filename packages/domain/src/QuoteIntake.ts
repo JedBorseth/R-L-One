@@ -84,8 +84,8 @@ export const cleanIntake = (intake: QuoteIntake): QuoteIntake =>
 
 /**
  * A quote type's starting inputs with the size and quantities asked for. Only fields the type's
- * own form has are filled (`L`, `W` and `D`), so a type sized another way keeps its
- * defaults; the size is in the quote's internal notes either way.
+ * own form has are filled (`L`, `W` and `D`, which a partition keeps as its height `H`), so a type
+ * sized another way keeps its defaults; the size is in the quote's internal notes either way.
  */
 export const withIntake = <I extends BaseInputs>(inputs: I, intake: QuoteIntake): I => {
   const own = inputs as unknown as Readonly<Record<string, unknown>>;
@@ -101,6 +101,7 @@ export const withIntake = <I extends BaseInputs>(inputs: I, intake: QuoteIntake)
   for (const [key, value] of sides) {
     if (value === undefined) continue;
     if (typeof own[key] === "number") out[key] = value;
+    else if (key === "D" && typeof own.H === "number") out.H = value;
     else if (typeof dims?.[key] === "number") sized[key] = value;
   }
   if (Object.keys(sized).length > 0) out.dims = { ...dims, ...sized };

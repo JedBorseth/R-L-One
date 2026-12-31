@@ -521,6 +521,11 @@ export interface PriceExtra {
   readonly label: string;
   /** In `currency`, per piece or per order. */
   readonly cost: number;
+  /**
+   * A supplier's price at each quantity, smallest first, in place of `cost` (the first of them): a
+   * break takes the price of the largest quantity it reaches. Left out for one cost at every break.
+   */
+  readonly costs?: ReadonlyArray<{ readonly quantity: number; readonly cost: number }>;
   readonly per: "piece" | "order";
   /** True: priced at a gross profit, `gpPct` or the break's; false: passed on at cost. */
   readonly markup: boolean;
