@@ -18,7 +18,7 @@ Admin).
 
 ## What's on it
 
-Four figures across the top: **Lines ready**, **Value ready** (in Canadian dollars at order prices, stock on hand, boxes two orders could share counted once;
+Four figures across the top: **Lines ready**, **Value ready** (in Canadian dollars at order prices, stock on hand, each box counted once;
 pieces instead of money without `prices.view`), **Pieces ready**, **Late lines ready** (past
 due date) and **Shipped this week**.
 [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds them
@@ -29,10 +29,14 @@ Two tabs:
 - **Ready to ship**: one row per open order line (or call-off instalment) with stock.
   Columns: Code, Customer (with its credit status, unless it is clear, and **Notify first** or **Invoice first** when [they ask for it](despatch-order-lines.md#notify-first-and-invoice-before-shipping)), Customer PO, Order / line
   (opens the order), Item, Description, Deliver to (the address and its city), Due, Days to go,
-  Outstanding, In stock and Value ready (in the order's currency). **Call-off**, **Draft note**
+  Outstanding, Ready and Value ready (in the order's currency). **Call-off**, **Draft note**
   and **Back-to-back PO** are there only when a line in the list has one. Sorted by due date. Search and filter by customer or
   delivery address, and by **Rep** or **Starred only**; the star on a row follows its order
   ([Follow orders to delivery](../sales/follow-orders.md)). The figures above stay for everyone.
+  **Ready** counts each box once: a line's own job stock, then the item's free stock, which goes
+  to the line due first. "0 of 70 in stock" means the 70 are promised to orders due first. You
+  can still tick that line and ship it before them. The number on the tab and **Lines ready**
+  leave such lines out.
 - **Draft notes**: drafts saved for picking and not yet confirmed (Draft, To go, Code,
   Customer, Deliver to, Lines, Quantity, Trip, and Printed: when it was, or "Not yet"). Open one to print or confirm it.
 

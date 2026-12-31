@@ -100,7 +100,13 @@ const listed = (c: Client) =>
     ),
     boardToIssue: pages((at) => c.pagePallets({ boardToIssue: true, ...at })),
     jobsToBookToStock: pages((at) => c.pageWorksOrders({ toBookToStock: true, ...at })),
-    linesReadyToShip: pages((at) => c.pageDespatchableLines(at)),
+    // Those with stock left for them: Shipping lists the ones whose stock is promised too.
+    linesReadyToShip: pages((at) =>
+      Effect.map(c.pageDespatchableLines(at), ({ rows, next }) => ({
+        rows: rows.filter((r) => r.readyQty > 0),
+        next,
+      })),
+    ),
     despatchesMissingProof: pages((at) => c.pageDespatches({ missingProof: true, ...at })),
     deliveriesWithProblem: pages((at) => c.pageDespatches({ openProblem: true, ...at })),
     pickupsWaiting: pages((at) => c.pageDespatches({ readyForPickup: true, ...at })),
@@ -220,6 +226,13 @@ layer(testLayer(RpcHandlers), { timeout: "60 seconds" })("dashboard numbers", (i
           const calledOff = yield* orderWithJob({ callOffs: true });
           yield* sql`
             INSERT INTO pallets (part_id, quantity) VALUES (${calledOff.partId}, 1000)
+          `;
+          // Another line wants the same stock, and is due after they have taken it all.
+          yield* sql`
+            INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                           price_unit_code, due_on)
+            SELECT l.order_no, 2, l.part_id, 'sales_only', 100, 1, 'EAC', ${addDays(today, 60)}::date
+            FROM sales_order_lines l WHERE l.part_id = ${calledOff.partId}
           `;
 
           const tiles = yield* c.workQueues({ asOf: today });

@@ -9,14 +9,17 @@ import { useAccess } from "@/lib/access";
 import { formatInteger, todayIso } from "@/lib/format";
 import { queryIf } from "@/rpc/allowed";
 import { orderDespatchableLinesAtom } from "@/rpc/orders";
-import { buildReadyRows, draftLabel, isStopped } from "./model";
+import { buildReadyRows, draftLabel, isStopped, readyTotals, shipTogether } from "./model";
 
 /** What an order could ship now. */
 export interface ReadyToShip {
   readonly orderNo: number;
-  /** Order lines with something to ship. */
+  /** Order lines with something ready. */
   readonly lines: number;
+  /** What is ready, each pallet counted once; 0 when what is in stock is promised (`promised`). */
   readonly quantity: number;
+  /** With nothing ready: what is in stock, but promised to deliveries due first. */
+  readonly promised: number;
   /** All of it goes from the supplier straight to the customer: none of it is our stock. */
   readonly direct: boolean;
   /** The account is on stop with no credit override, so shipping is refused. */
@@ -27,31 +30,25 @@ export interface ReadyToShip {
   readonly draftNo: number | null;
 }
 
-/** What `lines`, an order's despatchable lines, could ship now; null for nothing. */
+/** What `lines`, an order's despatchable lines, could ship now; null for nothing in stock. */
 export const readyToShip = (
   orderNo: number,
   lines: ReadonlyArray<DespatchableLine>,
   today: string,
 ): ReadyToShip | null => {
-  // Call-offs of one line share its stock, so a line counts once, at the most it can ship.
-  const byLine = new Map<number, number>();
-  const drafts = new Set<number | null>();
-  let direct = true;
-  for (const row of buildReadyRows(lines, undefined, today, () => false)) {
-    if (row.shipQty <= 0) continue;
-    const { salesOrderLineId, draftNo } = row.line;
-    const most = row.dropShip ? Number.POSITIVE_INFINITY : row.available;
-    byLine.set(salesOrderLineId, Math.min((byLine.get(salesOrderLineId) ?? 0) + row.shipQty, most));
-    drafts.add(draftNo);
-    direct &&= row.dropShip;
-  }
-  if (byLine.size === 0) return null;
+  const inStock = buildReadyRows(lines, undefined, today, () => false).filter((r) => r.shipQty > 0);
+  if (inStock.length === 0) return null;
+  const ready = inStock.filter((r) => r.readyQty > 0);
+  const quantity = readyTotals(ready).quantity;
+  const shown = ready.length > 0 ? ready : inStock;
+  const drafts = new Set(shown.map((r) => r.line.draftNo));
   const [draftNo] = drafts;
   return {
     orderNo,
-    lines: byLine.size,
-    quantity: [...byLine.values()].reduce((sum, quantity) => sum + quantity, 0),
-    direct,
+    lines: new Set(ready.map((r) => r.line.salesOrderLineId)).size,
+    quantity,
+    promised: quantity > 0 ? 0 : shipTogether(inStock).reduce((sum, q) => sum + q, 0),
+    direct: shown.every((r) => r.dropShip),
     onStop: lines.some(isStopped),
     unpaid: lines.some((line) => line.prepaymentDue),
     draftNo: drafts.size === 1 ? (draftNo ?? null) : null,
@@ -105,6 +102,14 @@ export function ReadyToShipStep({
   readonly main?: boolean;
 }) {
   const mayShip = useAccess().canCall("createDespatch") && !ready.onStop && !ready.unpaid;
+  if (ready.quantity === 0) {
+    return (
+      <NextStep icon={TruckIcon} action={mayShip && <ShipOrderButton ready={ready} main={false} />}>
+        <span className="font-medium">{formatInteger(ready.promised)} in stock</span>, but promised
+        to orders due first.
+      </NextStep>
+    );
+  }
   return (
     <NextStep icon={TruckIcon} action={mayShip && <ShipOrderButton ready={ready} main={main} />}>
       <span className="font-medium">

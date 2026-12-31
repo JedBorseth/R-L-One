@@ -3,6 +3,7 @@ import { WHOLE_ITEM_PO } from "../production/outworkSql.ts";
 import { JOB_BOARD_PART } from "../production/rows.ts";
 import { BOARD_FIGURES, boardState } from "../queues/boardSql.ts";
 import { AT_CUSTOMER_LOCATION } from "../shared/customerLocations.ts";
+import { FREE_STOCK_LEFT } from "../shared/freeStock.ts";
 
 /*
  * How far an open order line has got, before any of it ships: one rule for "Orders by stage"
@@ -25,16 +26,18 @@ const BOARD_MISSING = `(CASE ${boardState("current_date")}
 
 /**
  * What `UNSHIPPED_LINE_STAGE` reads, joined to an order line `l`. Stock already at the customer
- * is not there to ship, as Despatch counts it.
+ * is not there to ship, and free stock is what the deliveries due before it leave, as Shipping
+ * counts it.
  */
 export const LINE_STAGE_JOINS = `
   LEFT JOIN works_orders job
     ON job.sales_order_line_id = l.id AND job.status <> 'cancelled'
   CROSS JOIN LATERAL (
-    SELECT coalesce(sum(pa.quantity), 0) AS qty FROM pallets pa
-    WHERE pa.part_id = l.part_id AND pa.quantity > 0
-      AND (pa.works_order_no IS NULL OR pa.works_order_no = job.wo_no)
-      AND NOT ${AT_CUSTOMER_LOCATION("pa")}
+    SELECT coalesce((SELECT sum(pa.quantity) FROM pallets pa
+                     WHERE pa.part_id = l.part_id AND pa.quantity > 0
+                       AND pa.works_order_no = job.wo_no
+                       AND NOT ${AT_CUSTOMER_LOCATION("pa")}), 0)
+           + ${FREE_STOCK_LEFT("l")} AS qty
   ) stock
   -- The line's job, the jobs split from it, and for a kit the jobs making its components.
   LEFT JOIN LATERAL (

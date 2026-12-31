@@ -24,7 +24,7 @@ that order alone with its lines ticked, so go straight to step 2.
    1 and 2).
 2. Click **Create shipment…** in the bar at the bottom. The **Create BOL** dialog opens.
 3. Check each line's **Ship** quantity (it starts at what is in stock, up to what is
-   outstanding, shown beside it) and, if you know them, its **Pallets**. Shipping less for good? Tick
+   outstanding, shown beside it; when lines share an item, at what the lines above leave) and, if you know them, its **Pallets**. Shipping less for good? Tick
    [**Close … short**](part-shipments-and-over-under.md).
    The customer's PO is under each line. If the order came without one, type it there: it is
    saved on the order line and prints on the BOL and the invoice. A warning names the lines
@@ -103,10 +103,13 @@ ships ticks that it was done. The BOL's page keeps that it was.
 - Only a missing customer PO can be typed here. One that is wrong is changed on the
   [order](../sales/change-order-details.md).
 - When the button is greyed out, the reason is beside it ("Enter a quantity above 0 on every
-  line", "Line … has only … in stock to ship", "These lines go to different delivery addresses").
+  line", "Line … has only … in stock to ship", "No … is left in stock for line …", "These lines go to different delivery addresses").
 - If someone else ships one of your lines while the dialog is open, it says which line has gone
   and leaves it off; the other lines keep what you typed.
 - The dialog stays open until the BOL is saved, so it can't be made twice by mistake.
+- Lines of one item share its free stock. If they want more than there is between them, nothing
+  ships: the dialog names the lines, what they want and what is in stock. Ship less on one, or
+  leave a line off.
 - Stock comes off the line's job pallets first, then free pallets of the part, oldest first.
 - A customer **on stop** can't be shipped to from Shipping: its lines can't be ticked until
   accounts take it off stop or give a [credit override](credit-overrides.md), which shows as

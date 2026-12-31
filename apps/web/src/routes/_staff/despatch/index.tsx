@@ -41,8 +41,10 @@ import {
   dueBucketLabels,
   isStopped,
   type ReadyRow,
-  sharedStock,
+  readyTotals,
   startOfWeek,
+  valueTogether,
+  withStockLeft,
 } from "@/components/despatch/model";
 import { ShippingStopBadges } from "@/components/despatch/shipping-stops";
 import { ItemFlags } from "@/components/item-flags";
@@ -415,10 +417,10 @@ const readyColumns = readyHelper.columns([
     cell: (info) => <span className="text-muted-foreground">{formatNumber(info.getValue())}</span>,
     meta: { label: "Outstanding", align: "right" },
   }),
-  readyHelper.accessor("available", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="In stock" />,
+  readyHelper.accessor("readyQty", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Ready" />,
     cell: (info) => <Availability row={info.row.original} />,
-    meta: { label: "In stock", align: "right" },
+    meta: { label: "Ready", align: "right" },
   }),
   readyHelper.accessor("valueReady", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value ready" />,
@@ -447,9 +449,12 @@ const readyColumnsFor = (rows: ReadonlyArray<ReadyRow> | undefined) => {
   return readyColumns.filter((column) => !empty.has(column.id));
 };
 
-/** Stock against outstanding: the figure, with a small coverage bar where rows have room. */
+/**
+ * What is ready against outstanding: the figure, with a small coverage bar where rows have room,
+ * and what is in stock when some of that is promised to deliveries due first.
+ */
 function Availability({ row }: { readonly row: ReadyRow }) {
-  const covered = row.outstanding > 0 ? Math.min(1, row.available / row.outstanding) : 1;
+  const covered = row.outstanding > 0 ? Math.min(1, row.readyQty / row.outstanding) : 1;
   const full = covered >= 1;
   return (
     <div className="flex items-center justify-end gap-2.5">
@@ -463,7 +468,15 @@ function Availability({ row }: { readonly row: ReadyRow }) {
         />
       </div>
       <span className={cn("font-medium tabular", !full && "text-warning-ink")}>
-        {formatNumber(row.available)}
+        {formatNumber(row.readyQty)}
+        {row.shipQty > row.readyQty && (
+          <span
+            className="text-muted-foreground block text-xs font-normal whitespace-nowrap"
+            title="The rest is promised to orders due first"
+          >
+            of {formatNumber(row.available)} in stock
+          </span>
+        )}
       </span>
     </div>
   );
@@ -667,12 +680,13 @@ function DespatchScreen() {
     if (scope === null || !readyRows || picked === scope) return;
     const first = readyRows.find((r) => r.shipQty > 0 && blockedReason(null, r) === null);
     if (!first) return;
-    const chosen = new Map<number, string>();
+    const chosen = new Map<number, ReadyRow>();
     for (const row of readyRows) {
       if (row.shipQty <= 0 || blockedReason(first, row) !== null) continue;
-      if (!chosen.has(row.line.salesOrderLineId)) chosen.set(row.line.salesOrderLineId, row.id);
+      if (!chosen.has(row.line.salesOrderLineId)) chosen.set(row.line.salesOrderLineId, row);
     }
-    setSelected(new Set(chosen.values()));
+    // Not a line the ones before it leave no stock for.
+    setSelected(new Set(withStockLeft([...chosen.values()]).map((r) => r.id)));
     setPicked(scope);
   }, [scope, readyRows, picked]);
 
@@ -723,7 +737,9 @@ function DespatchScreen() {
               <TabsList>
                 <TabsTrigger value="ready">
                   Ready to ship
-                  {readyRows && <TabCount>{readyRows.length}</TabCount>}
+                  {readyRows && (
+                    <TabCount>{readyRows.filter((r) => r.readyQty > 0).length}</TabCount>
+                  )}
                 </TabsTrigger>
                 <TabsTrigger value="drafts">
                   Draft notes
@@ -884,7 +900,7 @@ function SelectionBar({
 }) {
   const first = rows[0];
   // One BOL is in one currency: the server refuses to mix them.
-  const value = rows.reduce((sum, r) => sum + (r.valueReady ?? 0), 0);
+  const value = valueTogether(rows);
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-6 z-20 flex justify-center px-4 md:left-[var(--sidebar-width)]">
       <div className="bg-popover text-popover-foreground shadow-card pointer-events-auto flex items-center gap-3 rounded-xl border py-2 pr-2 pl-4 text-sm shadow-lg">
@@ -922,12 +938,12 @@ function DespatchStats({
   const weekResult = useAtomValue(confirmedDespatchesFromAtom(weekStart));
   /** The despatches confirmed this week. */
   const thisWeek = AsyncResult.isSuccess(weekResult) ? weekResult.value : undefined;
-  const ready = readyRows?.filter((r) => r.shipQty > 0);
-  const shared = ready && sharedStock(ready);
-  const readyValue = shared?.valueCad;
-  const readyQty = shared?.quantity;
+  const ready = readyRows?.filter((r) => r.readyQty > 0);
+  const totals = ready && readyTotals(ready);
+  const readyValue = totals?.valueCad;
+  const readyQty = totals?.quantity;
   const customers = ready ? new Set(ready.map((r) => r.customerCode)).size : undefined;
-  const late = readyRows?.filter((r) => r.dueBucket === "late");
+  const late = ready?.filter((r) => r.dueBucket === "late");
   const thisWeekValue = thisWeek?.reduce(
     (s, d) => s + (d.invoiceTotal ?? 0) * (d.invoiceExchangeRate ?? 1),
     0,

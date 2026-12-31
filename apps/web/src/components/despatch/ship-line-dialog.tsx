@@ -25,7 +25,7 @@ import { customerDespatchableLinesAtom, draftDespatchAtom } from "@/rpc/despatch
 import { ConfirmDraftBody } from "./confirm-draft-dialog";
 import { CreateDespatchBody } from "./create-despatch-dialog";
 import { DespatchSheet } from "./despatch-sheet";
-import { buildReadyRows, draftLabel, type ReadyRow } from "./model";
+import { buildReadyRows, draftLabel, type ReadyRow, withStockLeft } from "./model";
 
 /**
  * Ship from a planning view (Trello card 83): the trips day page and the delivery schedule's
@@ -246,6 +246,12 @@ const pressedRow = (rows: ReadonlyArray<ReadyRow>, target: ShipTarget): ReadyRow
   );
 };
 
+/** In stock, but some or all of it promised to deliveries due first. */
+const promisedText = (row: ReadyRow): string | null =>
+  row.shipQty > row.readyQty
+    ? `${formatNumber(row.shipQty - row.readyQty)} in stock promised to orders due first`
+    : null;
+
 /** Why a row can't go on this BOL, if it can't. */
 const blocked = (row: ReadyRow): string | null =>
   row.shipQty <= 0
@@ -356,13 +362,14 @@ function PickLines({
   ];
   const [ticked, setTicked] = useState<ReadonlySet<string>>(() => {
     const lines = new Set([pressed.line.salesOrderLineId]);
-    const start = new Set([pressed.id]);
+    const going = [pressed];
     for (const r of listed) {
       if (lines.has(r.line.salesOrderLineId) || blocked(r) !== null || !goesWith(r)) continue;
       lines.add(r.line.salesOrderLineId);
-      start.add(r.id);
+      going.push(r);
     }
-    return start;
+    // Not a line those before it leave no stock for.
+    return new Set(withStockLeft(going).map((r) => r.id));
   });
   const chosen = listed.filter((r) => ticked.has(r.id));
   const canPick = listed.some((r) => r !== pressed && blocked(r) === null);
@@ -456,7 +463,7 @@ function PickLines({
                           r.line.tripNo !== null && r.line.tripNo === target.tripNo
                             ? "On this trip"
                             : null,
-                          reason,
+                          reason ?? promisedText(r),
                         ]
                           .filter(Boolean)
                           .join(" · ") || r.description}
@@ -465,7 +472,7 @@ function PickLines({
                     <td className="text-muted-foreground whitespace-nowrap">
                       {formatDate(r.dueOn)}
                     </td>
-                    <td className="text-right tabular">{formatNumber(r.shipQty)}</td>
+                    <td className="text-right tabular">{formatNumber(r.readyQty)}</td>
                   </tr>
                 );
               })}

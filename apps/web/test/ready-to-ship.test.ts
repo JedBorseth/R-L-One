@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   balanceQuantities,
   buildReadyRows,
-  sharedStock,
+  readyTotals,
+  shipTogether,
+  stockShort,
+  valueTogether,
+  withStockLeft,
 } from "../src/components/despatch/model.ts";
 import { readyToShip } from "../src/components/despatch/ready-to-ship.tsx";
 
@@ -19,6 +23,9 @@ const line = (over: Partial<DespatchableLine>): DespatchableLine =>
     outstanding: 100,
     allocatedStock: 0,
     freeStock: 0,
+    readyQty: 0,
+    partId: 1,
+    partNo: "ZZ1",
     deliveryAddressId: null,
     city: "",
     callOffId: null,
@@ -41,14 +48,15 @@ describe("what an order could ship now", () => {
 
   it("adds up the lines, each up to what it still needs", () => {
     const lines = [
-      line({ allocatedStock: 40 }),
-      line({ salesOrderLineId: 2, allocatedStock: 300, freeStock: 50 }),
+      line({ allocatedStock: 40, readyQty: 40 }),
+      line({ salesOrderLineId: 2, allocatedStock: 300, readyQty: 100 }),
       line({ salesOrderLineId: 3 }),
     ];
     expect(readyToShip(501, lines, TODAY)).toEqual({
       orderNo: 501,
       lines: 2,
       quantity: 140,
+      promised: 0,
       direct: false,
       onStop: false,
       unpaid: false,
@@ -56,12 +64,17 @@ describe("what an order could ship now", () => {
     });
   });
 
-  it("counts stock once for a line with several call-offs", () => {
-    const lines = [
-      line({ callOffId: 1, callOffSeq: 1, outstanding: 50, allocatedStock: 60 }),
-      line({ callOffId: 2, callOffSeq: 2, outstanding: 50, allocatedStock: 60 }),
-    ];
-    expect(readyToShip(501, lines, TODAY)).toMatchObject({ lines: 1, quantity: 60 });
+  it("adds up what each line is promised, not the stock they all want", () => {
+    const wants = (id: number, readyQty: number) =>
+      line({ salesOrderLineId: id, freeStock: 70, readyQty });
+    const lines = [wants(1, 70), wants(2, 0), wants(3, 0), wants(4, 0)];
+    expect(readyToShip(501, lines, TODAY)).toMatchObject({ lines: 1, quantity: 70, promised: 0 });
+    // All of it is another order's, due first: nothing is ready, though 70 are there.
+    expect(readyToShip(501, lines.slice(1), TODAY)).toMatchObject({
+      lines: 0,
+      quantity: 0,
+      promised: 70,
+    });
   });
 
   it("counts what a supplier ships direct in full", () => {
@@ -74,14 +87,22 @@ describe("what an order could ship now", () => {
         shipQty: 100,
       });
     }
-    const both = [line({ dropShipPoNo: 9 }), line({ salesOrderLineId: 2, allocatedStock: 5 })];
+    const both = [
+      line({ dropShipPoNo: 9 }),
+      line({ salesOrderLineId: 2, allocatedStock: 5, readyQty: 5 }),
+    ];
     expect(readyToShip(501, both, TODAY)).toMatchObject({ quantity: 105, direct: false });
   });
 
   it("says so when the customer is on stop, or every line is on one draft note", () => {
-    const stocked = line({ allocatedStock: 100, creditStatus: "on_stop", draftNo: 12 });
+    const stocked = line({
+      allocatedStock: 100,
+      readyQty: 100,
+      creditStatus: "on_stop",
+      draftNo: 12,
+    });
     expect(readyToShip(501, [stocked], TODAY)).toMatchObject({ onStop: true, draftNo: 12 });
-    const other = line({ salesOrderLineId: 2, allocatedStock: 5 });
+    const other = line({ salesOrderLineId: 2, allocatedStock: 5, readyQty: 5 });
     expect(readyToShip(501, [stocked, other], TODAY)).toMatchObject({ draftNo: null });
   });
 });
@@ -97,7 +118,10 @@ describe("what a ready line is worth", () => {
         ...over,
       }) as SalesOrderLine;
     const rows = buildReadyRows(
-      [line({ allocatedStock: 100 }), line({ salesOrderLineId: 2, allocatedStock: 100 })],
+      [
+        line({ allocatedStock: 100, readyQty: 100 }),
+        line({ salesOrderLineId: 2, allocatedStock: 100, readyQty: 100 }),
+      ],
       [
         priced({ id: 1, currencyCode: "CAD", exchangeRate: null }),
         priced({ id: 2, currencyCode: "USD", exchangeRate: 1.25 }),
@@ -111,24 +135,17 @@ describe("what a ready line is worth", () => {
     ]);
   });
 
-  it("counts stock two orders share once, for the one due first", () => {
-    const at = (id: number, due: string, over: Partial<DespatchableLine> = {}) =>
-      line({
-        salesOrderLineId: id,
-        partId: 7,
-        dueOn: due as DespatchableLine["dueOn"],
-        outstanding: 85,
-        freeStock: 93,
-        ...over,
-      });
+  it("is of what is ready, not of stock promised to another order", () => {
+    const wants = (id: number, readyQty: number) =>
+      line({ salesOrderLineId: id, outstanding: 85, freeStock: 93, readyQty });
     const rows = buildReadyRows(
-      [at(1, "2026-12-24"), at(2, "2026-12-22"), at(3, "2026-12-23", { allocatedStock: 80 })],
-      [1, 2, 3].map(
+      [wants(1, 85), wants(2, 8)],
+      [1, 2].map(
         (id) =>
           ({
             id,
             quantity: 100,
-            lineValue: 100 * id,
+            lineValue: 200,
             priceUnitCode: "EAC",
             despatchedQty: 0,
             currencyCode: "CAD",
@@ -138,10 +155,42 @@ describe("what a ready line is worth", () => {
       TODAY,
       () => false,
     );
-    // Each on its own could go in full; together there are 93 free and 80 on the third's job.
-    expect(rows.map((r) => r.shipQty)).toEqual([85, 85, 85]);
-    // 85 at $2, then 80 + 5 at $3, then the last 3 at $1.
-    expect(sharedStock(rows)).toEqual({ quantity: 173, valueCad: 85 * 2 + 85 * 3 + 3 });
+    // Either could go in full if it went first; together there are 93.
+    expect(rows.map((r) => r.shipQty)).toEqual([85, 85]);
+    expect(readyTotals(rows)).toEqual({ quantity: 93, valueCad: 186 });
+    expect(valueTogether(rows)).toBe(186);
+    // Picked on its own, the second takes what is there.
+    expect(valueTogether([rows[1]!])).toBe(170);
+  });
+});
+
+describe("a BOL of lines that share stock", () => {
+  const rows = buildReadyRows(
+    [
+      line({ lineNo: 1, freeStock: 70 }),
+      line({ lineNo: 2, salesOrderLineId: 2, freeStock: 70, allocatedStock: 20 }),
+      line({ lineNo: 3, salesOrderLineId: 3, partId: 2, partNo: "ZZ2", freeStock: 5 }),
+    ],
+    undefined,
+    TODAY,
+    () => false,
+  );
+
+  it("starts each line with what the ones above it leave", () => {
+    expect(shipTogether(rows)).toEqual([70, 20, 5]);
+    expect(
+      withStockLeft([rows[0]!, { ...rows[1]!, line: { ...rows[1]!.line, allocatedStock: 0 } }]),
+    ).toHaveLength(1);
+  });
+
+  it("says which item is short, and by how much", () => {
+    expect(stockShort(rows, [70, 20, 5])).toBeNull();
+    expect(stockShort(rows, [70, 60, 5])).toEqual({
+      partNo: "ZZ1",
+      orderRefs: ["501/1", "501/2"],
+      wanted: 130,
+      inStock: 90,
+    });
   });
 });
 
