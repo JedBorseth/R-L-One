@@ -16,8 +16,9 @@ The PO's page → **Email supplier**, **Print** and **Mark as sent**, or a row o
 [**POs not sent**](to-order.md#pos-not-sent), which lists every PO not yet printed or sent.
 Emailing and marking sent need `purchasing.edit`.
 
-A line with no price prints as $0.00, which a supplier may take as the price. The PO's page, its
-print page and **Mark as sent** name those lines first. Set the price, unless it is free.
+A line with no price prints **Price to be confirmed**, never $0.00, and a note under the total says
+which lines it leaves out. The PO's page, its print page and **Mark as sent** name those lines
+first. Set the price; if the supplier isn't charging for the line, say so in the PO's **Notes**.
 
 ## Email it to the supplier
 
@@ -71,8 +72,8 @@ they show under **Sent to the supplier**. See
 - Marking a PO sent (or marking it printed on [Print board orders](print-board-orders.md))
   **locks** it, because the supplier now has a copy. See
   [Change or cancel a PO](change-or-cancel-a-po.md) to unlock it.
-- Board lines print the grade and sheet size in inches, width × length, and the **MSF**
-  ordered, with the order's total MSF at the foot. No millimetres, part numbers or square feet
+- Board lines print the grade, the liner (**Kraft liner**, **White liner** or **Coated liner**, read
+  from the grade), the sheet size in inches, width × length, and the **MSF** ordered, with the order's total MSF at the foot. No millimetres, part numbers or square feet
   a sheet go on the PO.
 - A job's board line whose item has mill scores prints **Mill scores …** in inches, or **No mill
   scores** when ordered plain ([with or without mill scores](order-board-with-or-without-mill-scores.md)).

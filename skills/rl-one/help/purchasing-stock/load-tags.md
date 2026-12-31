@@ -17,8 +17,8 @@ Needs `stock.view`.
 
 - [Finished stock](finished-stock.md) → **Load tag** on the pallet's row. A part's page has it too.
 - After **Split pallet** or **Adjust stock**, from the message.
-- A goods receipt's page → **Load tags**, for the pallets it put into stock: those also say the supplier
-  and our PO, and have no barcode ([Goods received](goods-received.md#load-tags)).
+- A goods receipt's page → **Load tags**, for the pallets and board it put into stock: those also say the
+  supplier and our PO, and have no barcode ([Goods received](goods-received.md#load-tags)).
 - Finished stock → **Load tag by hand**, for a pallet that isn't in RL One.
 
 ## Steps

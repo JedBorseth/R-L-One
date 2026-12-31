@@ -1,4 +1,4 @@
-import type { PriceIncreaseLetter } from "@rl-one/domain";
+import type { CompanySettings, PriceIncreaseLetter } from "@rl-one/domain";
 
 /** What a run of price increase letters prints. Pure data: no React, no RPC. */
 export interface LettersPdfInput {
@@ -8,4 +8,6 @@ export interface LettersPdfInput {
   readonly signedBy: string;
   /** The date the letters are dated (ISO; today when printed). */
   readonly printedOn: string;
+  /** Setup › Company, for the letterhead; null prints the logo alone. */
+  readonly company: CompanySettings | null;
 }

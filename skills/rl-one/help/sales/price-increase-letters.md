@@ -51,6 +51,7 @@ replies come to you. Pick a customer to see who their letter was emailed to, and
 - Only customers whose prices change get a letter. "No letters" means none of them do.
 - Record-only increases have no letters.
 - RL One never sends the letters by itself.
+- The letterhead prints the address, phone and email in Setup → Company.
 - The letter is signed with your name.
 - A letter fits one page when it can stay readable: full size, then with its spacing closed up,
   then shrunk a little. A letter with ten prices or fewer is always one page. A longer one prints

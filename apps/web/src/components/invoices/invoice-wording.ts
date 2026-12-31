@@ -7,7 +7,6 @@ import {
   type InvoiceTax,
 } from "@rl-one/domain";
 import { palletBreakdown } from "@/components/despatch/bol-copy";
-import { companyAddressLines } from "@/lib/company-address";
 import { fileNameOf, namedInFile } from "@/lib/file-name";
 import { amount, formatDate, formatInteger, formatNumber, formatRate } from "@/lib/format";
 
@@ -198,17 +197,4 @@ export const taxRegistrations = (
     if (!byName.has(r.name)) byName.set(r.name, r.number);
   }
   return [...byName.entries()];
-};
-
-/** RL Packaging as the letterhead names it, with its address and how to reach it. */
-export const companyLetterhead = (company: CompanySettings | null) => {
-  const name = company?.name || "RL Packaging";
-  const address = company ? companyAddressLines(company) : [];
-  const lines = company
-    ? [
-        ...address,
-        [company.phone && `Tel. ${company.phone}`, company.email].filter(Boolean).join(" · "),
-      ].filter(Boolean)
-    : [];
-  return { name, address, lines };
 };

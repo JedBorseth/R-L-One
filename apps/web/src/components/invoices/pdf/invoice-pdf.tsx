@@ -2,7 +2,6 @@ import { Text, View } from "@react-pdf/renderer";
 import type { CompanySettings, InvoiceDetail } from "@rl-one/domain";
 import type { ReactNode } from "react";
 import {
-  companyLetterhead,
   creditsText,
   documentTitle,
   invoiceOriginMarks,
@@ -44,6 +43,7 @@ import {
   textSize,
 } from "@/components/pdf/kit/theme";
 import { anywhereMinWidth, WRAP_ANYWHERE } from "@/components/pdf/kit/wrap";
+import { companyLetterhead } from "@/lib/company-address";
 import { amount, formatDate, formatNumber, linePrice } from "@/lib/format";
 
 /**
