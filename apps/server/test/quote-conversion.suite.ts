@@ -5,6 +5,7 @@ import {
   KitRpcs,
   ProductionRpcs,
   PurchasingRpcs,
+  QueueRpcs,
   type Quote,
   QuoteRpcs,
   type QuoteTypeId,
@@ -23,6 +24,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { KitHandlers } from "../src/kits/handlers.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
+import { QueueHandlers } from "../src/queues/handlers.ts";
 import { QuoteHandlers } from "../src/quoting/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SpecCostingHandlers } from "../src/specs/costing-handlers.ts";
@@ -53,6 +55,7 @@ const TestLive = testLayer(
     SpecCostingHandlers,
     SalesOrderHandlers,
     PurchasingHandlers,
+    QueueHandlers,
     KitHandlers,
     ProductionHandlers,
     StockHandlers,
@@ -2560,6 +2563,7 @@ export const quoteConversionSuite = () =>
           const quotes = yield* RpcTest.makeClient(QuoteRpcs);
           const specs = yield* RpcTest.makeClient(SpecRpcs);
           const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+          const queues = yield* RpcTest.makeClient(QueueRpcs);
           const production = yield* RpcTest.makeClient(ProductionRpcs);
           const grade = freshGrade();
           const mill = yield* fixtures.supplier();
@@ -2609,6 +2613,14 @@ export const quoteConversionSuite = () =>
           const started = again.line.worksOrderNo!;
           yield* sql`UPDATE works_orders SET status = 'in_progress' WHERE wo_no = ${started}`;
           yield* sql`UPDATE works_orders SET job_sheet_printed_at = now() WHERE wo_no = ${waiting}`;
+
+          // Planning lists the job nobody has started, with the steps to choose a machine for.
+          const toChoose = (yield* queues.listJobsWithoutRoute({})).filter((j) =>
+            [waiting, started].includes(j.woNo),
+          );
+          expect(toChoose.map((j) => [j.woNo, j.hasRoute, j.machineToChoose])).toEqual([
+            [waiting, true, `${gluing}, ${tbd}`],
+          ]);
 
           const left = yield* quotes.getMissingRouteSteps({ specNo, versionNo: 1 });
           expect(left.steps.map((st) => st.label)).toEqual([gluing, tbd]);

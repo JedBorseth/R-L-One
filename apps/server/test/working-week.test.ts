@@ -88,6 +88,17 @@ describe("suggestJob", () => {
     ]);
   });
 
+  vit("makes a kit's parts before the kit's first step, and the kit after its last part", () => {
+    const operations = [op(1, "A", 1.5)];
+    const part = { woNo: 5, dueOn: "2040-03-30", operations, neededBefore: "2040-03-15" };
+    const [made] = suggestJob(part, ownersWeek, day("2040-01-02"), 1);
+    expect(made?.suggestedOn).toBe("2040-03-14");
+    // Its parts run past the day the due date alone would give it.
+    const kit = { woNo: 6, dueOn: "2040-03-07", operations, partsUntil: "2040-03-08" };
+    const [packed] = suggestJob(kit, ownersWeek, day("2040-01-02"), 1);
+    expect(packed).toMatchObject({ suggestedOn: "2040-03-09", finishesAfterDue: true });
+  });
+
   vit("flags a job that should already have started and suggests it from today", () => {
     const out = suggestJob(
       { woNo: 4, dueOn: "2040-03-07", operations: [op(1, "A", 1.5), op(2, "B", 12)] },

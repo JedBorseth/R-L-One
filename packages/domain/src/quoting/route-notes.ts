@@ -2,7 +2,7 @@
  * The note an item, and each job made from it, carries for a quoted step that names no RL One
  * machine: the route cannot show it, so the job sheet says it in words until it is added.
  */
-const UNROUTED = "Not on the route (no RL One machine):";
+export const UNROUTED = "Not on the route (no RL One machine):";
 /** The same steps with their times, in the item's internal notes. */
 const UNROUTED_TIMES = "Steps with no RL One machine:";
 

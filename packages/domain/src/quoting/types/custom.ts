@@ -395,6 +395,51 @@ export const newCustomOp = (rates: CustomRates, workcenterId: string, desc?: str
   };
 };
 
+/**
+ * What does a ready-made step's work once its own work centre is switched off: the Boxes rates'
+ * machines (RL prints and glues on two), or the machine in Setup named for it. A step nothing does
+ * any more has none.
+ */
+const STAND_INS: Readonly<
+  Record<string, ReadonlyArray<{ readonly at: string | RegExp; readonly label?: string }>>
+> = {
+  wc_ffg: [
+    { at: "box:jumboprint", label: "Print & slot" },
+    { at: "box:gluing", label: "Glue" },
+  ],
+  wc_stitch: [{ at: "box:stapling" }],
+  wc_glue: [{ at: "box:gluing" }],
+  wc_assembly: [{ at: /\blabour only\b/i }],
+  wc_pack: [{ at: /palleti[sz]e/i }],
+};
+
+/**
+ * A ready-made step on work centres that are switched on, so it does not start on one nobody uses
+ * and leave converting to ask for its machine. Empty when nothing does that work any more.
+ */
+export const readyMadeSteps = (
+  rates: CustomRates,
+  workcenterId: string,
+  label: string,
+): ReadonlyArray<CustomOp> => {
+  const live = rates.workcenters.filter((w) => w.active);
+  if (live.some((w) => w.key === workcenterId)) return [newCustomOp(rates, workcenterId, label)];
+  const found = (STAND_INS[workcenterId] ?? []).map(({ at, label: own }) => {
+    const w = live.find((x) => (typeof at === "string" ? x.key === at : at.test(x.name)));
+    return w ? newCustomOp(rates, w.key, own ?? label) : null;
+  });
+  return found.every((op) => op !== null) ? found : [];
+};
+
+/** The typical routings that can be made on work centres switched on: the first step at least. */
+export const readyMadeRoutings = (
+  rates: CustomRates,
+): ReadonlyArray<{ readonly label: string; readonly ops: ReadonlyArray<CustomOp> }> =>
+  CUSTOM_STARTERS.flatMap((s) => {
+    const steps = s.ops.map(([key, label]) => readyMadeSteps(rates, key, label));
+    return steps[0]?.length ? [{ label: s.label, ops: steps.flat() }] : [];
+  });
+
 // ---------------------------------------------------------------------------------------
 // Blank suggestion (calc.js `blank` / `customOutsOnSheet`)
 

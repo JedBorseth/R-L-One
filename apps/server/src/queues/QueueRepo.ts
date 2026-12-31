@@ -6,6 +6,7 @@ import {
   JobWithoutRoute,
   type WorkQueues,
 } from "@rl-one/domain";
+import { UNROUTED, unroutedText } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -110,7 +111,10 @@ const NO_ROUTE_WHERE = `w.status IN ('open', 'in_progress')
       AND bl.status <> 'cancelled')`;
 
 const decodeBoard = Schema.decodeUnknownEffect(Schema.Array(JobBoardStatus));
-const decodeNoRoute = Schema.decodeUnknownEffect(Schema.Array(JobWithoutRoute));
+const { machineToChoose: _, ...noRouteFields } = JobWithoutRoute.fields;
+const decodeNoRoute = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ ...noRouteFields, jobNotes: Schema.String })),
+);
 const decodeBoughtIn = Schema.decodeUnknownEffect(Schema.Array(BoughtInLineToOrder));
 
 /**
@@ -176,6 +180,7 @@ export class QueueRepo extends Context.Service<
     readonly boardStatus: (
       input: JobBoardStatusInput,
     ) => Effect.Effect<ReadonlyArray<JobBoardStatus>>;
+    /** Jobs with no steps, and jobs with quoted steps nobody chose a machine for. */
     readonly jobsWithoutRoute: () => Effect.Effect<ReadonlyArray<JobWithoutRoute>>;
     readonly boughtInToOrder: (
       salesOrderLineIds?: ReadonlyArray<number>,
@@ -357,7 +362,9 @@ export class QueueRepo extends Context.Service<
                  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
                    AS description,
                  s.item_no AS "specNo", v.version_no AS "versionNo",
-                 w.quantity::float8 AS quantity, w.due_on::text AS "dueOn"
+                 w.quantity::float8 AS quantity, w.due_on::text AS "dueOn",
+                 EXISTS (SELECT 1 FROM job_operations o WHERE o.wo_no = w.wo_no) AS "hasRoute",
+                 w.job_notes AS "jobNotes"
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
           LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
@@ -365,9 +372,20 @@ export class QueueRepo extends Context.Service<
           LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
           LEFT JOIN sales_orders so ON so.order_no = l.order_no
           LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)
-          WHERE ${sql.literal(NO_ROUTE_WHERE)}
+          WHERE (${sql.literal(NO_ROUTE_WHERE)})
+             -- One that has started keeps the steps it was started with.
+             OR (w.status = 'open' AND position(${UNROUTED}::text IN w.job_notes) > 0)
           ORDER BY w.due_on, w.wo_no
-        `.pipe(Effect.flatMap(decodeNoRoute), Effect.orDie);
+        `.pipe(
+          Effect.flatMap(decodeNoRoute),
+          Effect.map((rows) =>
+            rows.map(({ jobNotes, ...job }) => ({
+              ...job,
+              machineToChoose: unroutedText(jobNotes) ?? "",
+            })),
+          ),
+          Effect.orDie,
+        );
       });
 
       const boughtInToOrder = Effect.fn("QueueRepo.boughtInToOrder")(function* (

@@ -303,7 +303,10 @@ export type JobBoardStatusInput = typeof JobBoardStatusInput.Type;
 // ---------------------------------------------------------------------------
 // Jobs Planning cannot see
 
-/** An open or in-progress job with no operations, so it is on no machine's plan. */
+/**
+ * An outstanding job that is not wholly on the plan: it has no operations, or its quote had steps
+ * nobody has chosen a machine for (its "Not on the route" note).
+ */
 export const JobWithoutRoute = Schema.Struct({
   woNo: Schema.Int,
   status: WorksOrderStatus,
@@ -315,6 +318,10 @@ export const JobWithoutRoute = Schema.Struct({
   versionNo: Schema.NullOr(Schema.Int),
   quantity: Schema.Number,
   dueOn: IsoDate,
+  /** Whether it has any operations. */
+  hasRoute: Schema.Boolean,
+  /** The quoted steps with a machine to choose; empty when there are none. */
+  machineToChoose: Schema.String,
 });
 export type JobWithoutRoute = typeof JobWithoutRoute.Type;
 
@@ -543,7 +550,7 @@ export class QueueRpcs extends RpcGroup.make(
     payload: JobBoardStatusInput,
     success: Schema.Array(JobBoardStatus),
   }),
-  /** Outstanding jobs with no operations, due first. */
+  /** Outstanding jobs with no operations, or with steps whose machine is to be chosen, due first. */
   Rpc.make("listJobsWithoutRoute", {
     payload: {},
     success: Schema.Array(JobWithoutRoute),
