@@ -19,9 +19,12 @@ import {
   atTodaysRates,
   type BaseInputs,
   costingSetsBlank,
+  type ItemRebuildFacts,
   type QuotingContext,
+  rebuildTypeOf,
   runSpecCosting,
   type SpecCostingFacts,
+  seedItemRebuild,
   seedSpecCosting,
   unpricedBoardMessage,
 } from "@rl-one/domain/quoting";
@@ -37,6 +40,19 @@ import { actorId } from "../shared/Actor.ts";
 import { SpecRepo, type SpecWithoutHistory } from "./SpecRepo.ts";
 
 type SpecRef = { readonly specNo: string; readonly versionNo?: number };
+
+/** An item as the quote it can be rebuilt from. */
+export interface ItemAsQuote {
+  /** What it was costed as, else what its style and words say it is. */
+  readonly quoteType: QuoteTypeId;
+  /** The inputs of a quote of `type`, and what whoever checks it has to look at. */
+  readonly seed: (type: QuoteTypeId) => Effect.Effect<{
+    readonly inputs: BaseInputs;
+    readonly notes: ReadonlyArray<string>;
+    /** Filled in from the item's sizes and board, not from a costing somebody saved. */
+    readonly fresh: boolean;
+  }>;
+}
 
 /** What `createSpec` is given. */
 export type CreateSpecInput = SpecDesignPatch & {
@@ -97,6 +113,8 @@ export class SpecCostingRepo extends Context.Service<
       ref: SpecRef & { readonly quoteType: QuoteTypeId; readonly inputs: unknown },
       inPlace?: boolean,
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState | ValidationFailed, CurrentUser>;
+    /** How an item reads as a quote to rebuild it from (docs/quoting.md, "Rebuild an item"). */
+    readonly rebuild: (spec: SpecWithoutHistory) => Effect.Effect<ItemAsQuote>;
     /** Fills a new spec's glue flap, blank, scores and route from its style. */
     readonly fillNew: (input: CreateSpecInput) => Effect.Effect<CreateSpecInput>;
   }
@@ -359,6 +377,73 @@ export class SpecCostingRepo extends Context.Service<
           );
       });
 
+      const rebuild = Effect.fn("SpecCostingRepo.rebuild")(function* (spec: SpecWithoutHistory) {
+        const facts = yield* factsOf(spec, yield* styleOf(spec.styleId));
+        const inner = yield* boardOf(spec.innerSupplierMaterialId, spec.innerStockBoardPartId);
+        const [own] = yield* sql<{
+          styleNo: string | null;
+          styleText: string | null;
+          deckle: number | null;
+          chop: number | null;
+        }>`
+          SELECT (SELECT style_no FROM styles WHERE id = ${spec.styleId}) AS "styleNo",
+                 (SELECT description FROM styles WHERE id = ${spec.styleId}) AS "styleText",
+                 (SELECT deckle_16ths FROM parts WHERE id = ${spec.stockBoardPartId}) AS deckle,
+                 (SELECT chop_16ths FROM parts WHERE id = ${spec.stockBoardPartId}) AS chop
+        `.pipe(Effect.orDie);
+        // An old item on a stock board seldom has its sheet written down: it is the board's.
+        const stock = { w: own?.deckle ?? 0, l: own?.chop ?? 0 };
+        const sheet =
+          spec.sheetDeckle16ths > 0 && spec.sheetChop16ths > 0
+            ? { w: spec.sheetDeckle16ths, l: spec.sheetChop16ths }
+            : stock;
+        const saved = yield* versionCosting(spec);
+        const known: ItemRebuildFacts = {
+          ...facts,
+          sheetWidthIn: inches(sheet.w),
+          sheetLengthIn: inches(sheet.l),
+          sheetFromStock: stock.w > 0 && stock.l > 0 && sheet.w === stock.w && sheet.l === stock.l,
+          words: [spec.description, spec.customerRef, spec.altRef],
+          description: spec.description,
+          styleNo: own?.styleNo ?? null,
+          styleText: own?.styleText ?? "",
+          dieCut: spec.dieCut,
+          innerSleeve: spec.innerSleeve,
+          innerGrade: inner.grade,
+          innerFlute: inner.gradeFlute,
+          partition: spec.partitionPieces,
+          handHoles: spec.handHoles !== "none",
+          palletQty: spec.palletQty,
+          bundleQty: spec.bundled ? spec.bundleQty : 0,
+        };
+        const costedAs = saved && isQuoteType(saved.quoteType) ? saved.quoteType : null;
+        const outdated = spec.outdated.costing;
+        return {
+          quoteType: rebuildTypeOf(known, costedAs),
+          seed: (type) =>
+            Effect.map(context, (ctx) => {
+              // Its own costing says more than its sizes do, unless the item changed since: a
+              // box is then filled in from the item as it is, and the rest say what to check.
+              if (type === costedAs && (outdated.length === 0 || !costingSetsBlank(type))) {
+                return {
+                  inputs: registry[type].normalize(
+                    atTodaysRates(registry[type], saved!.inputs, ctx),
+                    ctx,
+                  ),
+                  notes:
+                    outdated.length === 0
+                      ? []
+                      : [
+                          `Filled in from the item's costing, but the item changed since (${outdated.join(", ")}): check those.`,
+                        ],
+                  fresh: false,
+                };
+              }
+              return { ...seedItemRebuild(type, known, registry, ctx), fresh: true };
+            }),
+        } satisfies ItemAsQuote;
+      });
+
       const fillNew = Effect.fn("SpecCostingRepo.fillNew")(function* (input: CreateSpecInput) {
         const style = yield* styleOf(input.styleId);
         if (!style) return input;
@@ -453,7 +538,7 @@ export class SpecCostingRepo extends Context.Service<
         };
       });
 
-      return SpecCostingRepo.of({ get, cost, fillNew });
+      return SpecCostingRepo.of({ get, cost, rebuild, fillNew });
     }),
   );
 
