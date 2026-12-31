@@ -64,9 +64,8 @@ export function StepMachines({
       </div>
       {left > 0 && (
         <p className="text-warning-ink text-xs">
-          {left === 1 ? "A step" : "Steps"} left without a machine {left === 1 ? "stays" : "stay"}{" "}
-          off the route: planning won't see {left === 1 ? "it" : "them"}, and the job sheet says so.
-          You can add {left === 1 ? "it" : "them"} later on the item.
+          {left === 1 ? "A step" : "Steps"} left without a machine {left === 1 ? "waits" : "wait"}{" "}
+          on Planning under "Machine to choose", and the job sheet says so.
         </p>
       )}
     </fieldset>

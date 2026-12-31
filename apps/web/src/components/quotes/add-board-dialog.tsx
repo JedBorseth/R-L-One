@@ -39,6 +39,8 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { cadTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
+import { supplierMaterialsAtom } from "@/rpc/estimating";
 import { addBoardAtom, addBoardKeys } from "@/rpc/price-books";
 import { suppliersAtom } from "@/rpc/suppliers";
 import { FieldGrid, NumberInput, QField, SelectInput, TextInput } from "./fields";
@@ -130,7 +132,12 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
   const [problem, setProblem] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  // Who sells it: the suppliers with a price list first, then everyone else on file.
+  // Who sells it: the suppliers with a price list or a grade on the board list first, then
+  // everyone else on file. A price list need not say which supplier's it is.
+  const listedResult = useAtomValue(
+    queryIf(access.canCall("listSupplierMaterials"), () => supplierMaterialsAtom({})),
+  );
+  const listedBoards = AsyncResult.getOrElse(listedResult, () => null);
   const books = ctx.board.books;
   const suppliers = useMemo(() => {
     const onFile = AsyncResult.isSuccess(suppliersResult)
@@ -140,6 +147,10 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
     for (const b of books)
       if (b.active && b.supplierCode && !names.has(b.supplierCode))
         names.set(b.supplierCode, onFile.find((s) => s.code === b.supplierCode)?.name ?? b.name);
+    for (const m of listedBoards ?? []) {
+      const seller = onFile.find((s) => s.code === m.supplierCode);
+      if (m.active && seller && !names.has(seller.code)) names.set(seller.code, seller.name);
+    }
     if (was?.supplierCode && !names.has(was.supplierCode))
       names.set(was.supplierCode, was.supplierName || was.supplierCode);
     const byName = (a: readonly [string, string], b: readonly [string, string]) =>
@@ -151,7 +162,7 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
         .map((s) => [s.code, s.name] as const)
         .sort(byName),
     };
-  }, [suppliersResult, books, was]);
+  }, [suppliersResult, listedBoards, books, was]);
   const [supplier, setSupplier] = useState<string>(
     () =>
       was?.supplierCode ??
@@ -162,7 +173,10 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
   // Couriers and utilities are suppliers too: only who sells board is offered, until asked.
   const [allSuppliers, setAllSuppliers] = useState(false);
   const shownOthers = suppliers.other.filter(
-    ([code]) => allSuppliers || suppliers.board.length === 0 || code === supplier,
+    ([code]) =>
+      allSuppliers ||
+      (suppliers.board.length === 0 && !AsyncResult.isInitial(listedResult)) ||
+      code === supplier,
   );
   const [typedName, setTypedName] = useState(was?.supplierName ?? "");
   const supplierBooks = books.filter((b) => b.active && b.supplierCode === supplier);

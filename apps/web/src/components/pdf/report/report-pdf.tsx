@@ -212,16 +212,25 @@ function ReportTablePdf({
   readonly heading: boolean;
 }) {
   const width = contentPx("landscape");
+  // Beside the table on the page, not wrapped in a box with it: react-pdf never moves the first
+  // thing in a box to the next page, so the heading would stay behind at the foot of this one.
+  const headed = heading && table.label;
   return (
-    <View style={{ marginTop: px(16) }}>
-      {heading && table.label && (
+    <>
+      {headed && (
         <Text
           minPresenceAhead={px(80)}
-          style={{ ...textSize(px(14), 1.4286), fontWeight: 600, marginBottom: px(4) }}
+          style={{
+            ...textSize(px(14), 1.4286),
+            fontWeight: 600,
+            marginTop: px(16),
+            marginBottom: px(4),
+          }}
         >
           {table.label}
         </Text>
       )}
+      {!headed && <View style={{ height: px(16) }} />}
       {table.rows.length === 0 ? (
         <Text
           style={{
@@ -241,7 +250,7 @@ function ReportTablePdf({
           available={width}
         />
       )}
-    </View>
+    </>
   );
 }
 

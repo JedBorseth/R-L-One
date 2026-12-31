@@ -11,6 +11,7 @@ import type { PageLayout } from "./layout";
  *    so the last page never holds the totals alone. The first carry that leaves every page
  *    well filled wins (`wellFilled`); else the first that runs nothing off a page; else the
  *    closing may break anywhere (`loose`), better parted than cut off.
+ *    Closed up (type still full size) when that saves a page and still fills them well.
  */
 
 /** How a table document is set. */
@@ -57,11 +58,20 @@ export const fitTable = async (
   const usual = options.carries[0] ?? 0;
   const one = await fitOnePage((fit) => pages({ ...fit, carry: usual, loose: false }), options);
   if (one) return done({ ...one, carry: usual, loose: false });
+  /** The first carry that fills its pages well with the slack taken in, on fewer than `than`. */
+  const closedUp = async (than: number): Promise<TableFit | null> => {
+    for (const carry of options.carries) {
+      const fit = { ...fullTable(carry), tight: true };
+      const laid = await pages(fit);
+      if (laid.length < than && wellFilled(laid)) return fit;
+    }
+    return null;
+  };
   let whole: TableFit | null = null;
   for (const carry of options.carries) {
     const fit = fullTable(carry);
     const laid = await pages(fit);
-    if (wellFilled(laid)) return done(fit);
+    if (wellFilled(laid)) return done((await closedUp(laid.length)) ?? fit);
     if (whole === null && !laid.some((p) => p.overflow)) whole = fit;
   }
   return done(whole ?? { ...fullTable(0), loose: true });

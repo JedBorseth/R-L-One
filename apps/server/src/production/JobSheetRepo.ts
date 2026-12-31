@@ -53,6 +53,10 @@ const msfOf = (sheets: number, sheetFt2: number) =>
 /** Solid board, quoted by its thickness ("40pt Chipboard"): it has no flute. */
 const isChipboard = (grade: string) => /\bchip(?:\s?board)?\b|\b\d+\s?pt\b/i.test(grade);
 
+/** A board's flute; none for solid board, whose thickness the old system files as one ("40"). */
+const fluteOf = (board: { readonly grade: string; readonly fluteCode: string | null }) =>
+  isChipboard(board.grade) ? null : board.fluteCode;
+
 const decodeJobSheet = Schema.decodeUnknownEffect(JobSheet);
 
 /** What decides the docket layout. */
@@ -677,7 +681,7 @@ export class JobSheetRepo extends Context.Service<
             ? {
                 source: "stock",
                 grade: stockDecision.grade,
-                fluteCode: stockDecision.fluteCode,
+                fluteCode: fluteOf(stockDecision),
                 partNo: stockDecision.partNo,
                 supplierCode: null,
                 supplierName: null,
@@ -697,7 +701,7 @@ export class JobSheetRepo extends Context.Service<
                         sheetChop16ths: orderSheet?.sheetChop16ths ?? chop,
                         numberUp: numberUp * pressSheetsPerOrderSheet(layout),
                         grade: board.grade,
-                        fluteCode: board.fluteCode,
+                        fluteCode: fluteOf(board),
                       },
                     }
                   : {}),
@@ -706,7 +710,7 @@ export class JobSheetRepo extends Context.Service<
               ? {
                   source: board.source,
                   grade: board.grade,
-                  fluteCode: board.fluteCode,
+                  fluteCode: fluteOf(board),
                   partNo: board.partNo,
                   supplierCode: board.supplierCode,
                   supplierName: board.supplierName,
@@ -738,7 +742,7 @@ export class JobSheetRepo extends Context.Service<
                   ? {
                       source: innerBoard.source,
                       grade: innerBoard.grade,
-                      fluteCode: innerBoard.fluteCode,
+                      fluteCode: fluteOf(innerBoard),
                       partNo: innerBoard.partNo,
                       supplierCode: innerBoard.supplierCode,
                       supplierName: innerBoard.supplierName,

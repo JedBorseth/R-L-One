@@ -35,7 +35,7 @@ export interface LetterFit extends LetterSetting {
 /** How `letter` prints: see the top of this file. */
 export const fitLetter = async (
   letter: PriceIncreaseLetter,
-  { signedBy, printedOn }: Omit<LettersPdfInput, "letters">,
+  { signedBy, printedOn, company }: Omit<LettersPdfInput, "letters">,
 ): Promise<LetterFit> => {
   let tries = 0;
   const seen = new Map<string, ReadonlyArray<PageLayout>>();
@@ -49,6 +49,7 @@ export const fitLetter = async (
         letters={[{ letter, setting }]}
         signedBy={signedBy}
         printedOn={printedOn}
+        company={company}
         onLayout={onLayout}
       />
     ));
