@@ -51,6 +51,7 @@ import {
   oneTimeForQty,
   palletTypeOfSize,
   parseStockGrade,
+  type QuoteRun,
   type QuotingContext,
   quotedPriceFor,
   r2,
@@ -103,7 +104,7 @@ import {
   withMachines,
 } from "./conversionRoute.ts";
 import { chooseStyle, ensureStyle, keptStyle, readStyles } from "./conversionStyle.ts";
-import { type EngineRun, QuoteEngines } from "./QuoteEngines.ts";
+import { QuoteEngines } from "./QuoteEngines.ts";
 import { QuoteRepo, rebuildOf, refusedQuantities } from "./QuoteRepo.ts";
 import { quoteChargeItems } from "./quoteChargeItems.ts";
 import { soldTheOtherWay } from "./secondPrice.ts";
@@ -369,7 +370,7 @@ const secondComponentOf = (second: SpecDraft["second"]) => {
  * The pallet the quote is for, as text: the size typed on its pallet, else the one its pallet
  * charge names, else the one the engine laid the load on. Blank when it says none.
  */
-const palletSizeOf = (run: EngineRun, chargedFor: string): string => {
+const palletSizeOf = (run: QuoteRun, chargedFor: string): string => {
   const inputs: Readonly<Record<string, unknown>> = { ...run.inputs };
   for (const typed of [inputs.freight, inputs.pallet]) {
     if (!isRecord(typed)) continue;
@@ -461,7 +462,7 @@ const innerBoardOf = (item: SpecWithoutHistory | null): OwnBoard | null =>
 interface Analysis {
   readonly draft: SpecDraft | null;
   readonly column: CalcColumn | undefined;
-  readonly run: EngineRun;
+  readonly run: QuoteRun;
   /** The machines RL One has. */
   readonly known: ReadonlySet<string>;
   /** The machines picked for steps without one. */

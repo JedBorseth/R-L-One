@@ -81,3 +81,37 @@ test("says no cost, and a bigger quantity that costs more each", async ({ page }
     /A bigger quantity costs more each than a smaller one: .*1,000 at \$6\.00/,
   );
 });
+
+test("saves a quote with no cost, and says which box stops a save", async ({ page, request }) => {
+  const quote = await newQuote(request, { quoteType: "custom", title: "ZZ no cost" });
+  await openQuote(page, quote);
+  const margin = marginOf(page, "1,000");
+  const save = page.getByRole("button", { name: /^Save\b/ });
+  const saved = page.getByRole("button", { name: "Saved", exact: true });
+  await expect(margin).toHaveValue("no cost");
+  // All of the words show in the box.
+  expect(await margin.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+
+  // Nobody typed them, so they stop nothing, even once somebody has been in the box.
+  const title = page.getByRole("textbox", { name: "Title: what is it?" });
+  await margin.click();
+  await title.fill("ZZ no cost, saved");
+  await expect(margin).toHaveValue("no cost");
+  await save.click();
+  await expect(saved).toBeDisabled();
+  await page.reload();
+  await expect(title).toHaveValue("ZZ no cost, saved");
+
+  // What somebody typed does, and the button says where and why.
+  await title.fill("ZZ no cost, again");
+  await margin.fill("abc");
+  await save.click();
+  await expect(page.getByText("Check Margin, 1,000 first")).toBeVisible();
+  await expect(margin).toBeFocused();
+  await expect(margin).toHaveValue("abc");
+  await expect(page.getByRole("alert").filter({ hasText: `"abc" isn't a number` })).toBeVisible();
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
+  await margin.fill("30");
+  await save.click();
+  await expect(saved).toBeDisabled();
+});
