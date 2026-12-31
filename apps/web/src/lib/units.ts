@@ -5,12 +5,7 @@
  * Board sheets are bought and stocked in inches and show inches only.
  */
 
-import {
-  describePartNo,
-  inchesText,
-  parseBoardPartNo,
-  sheetSizeText,
-} from "@rl-one/domain";
+import { describePartNo, inchesText, parseBoardPartNo, sheetSizeText } from "@rl-one/domain";
 import { formatNumber } from "@/lib/format";
 
 export { describePartNo, parseBoardPartNo, sheetSizeText };

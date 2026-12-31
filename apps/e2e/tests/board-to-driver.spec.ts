@@ -78,9 +78,6 @@ test("ships a delivery tagged blind on a blind BOL, with its morning window for 
     await expect(page.getByRole("dialog", { name: /^BOL \d+$/ })).toBeVisible({ timeout: 30_000 });
     await page.keyboard.press("Escape");
 
-    // The new BOL opens over the board.
-    await expect(page.getByRole("dialog", { name: /^BOL \d/ })).toBeVisible({ timeout: 30_000 });
-    await page.keyboard.press("Escape");
     // On the trip as a stop, with the board's word kept though its card is gone.
     await expect(card).toContainText("Shipped", { timeout: 30_000 });
     const { stops } = await rpc<{ stops: ReadonlyArray<{ despatchNo: number }> }>(
