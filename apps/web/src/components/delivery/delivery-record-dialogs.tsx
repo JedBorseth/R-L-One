@@ -5,6 +5,7 @@ import {
   NOT_DELIVERED_REASONS,
   RECEIPT_NOTE_MAX,
   RECEIVER_NAME_MAX,
+  receiverNeeded,
   type StopDelivery,
   type StopLine,
   tripLabel,
@@ -45,6 +46,10 @@ import {
  * What became of a BOL, recorded or put right (docs/transport.md, "Not delivered" and "Changing
  * a delivery"): on the driver's phone, on a trip and on the BOL. Sized for a phone first.
  */
+
+/** Whose name is asked for: nobody receives a load they refuse. */
+export const receiverLabel = (outcome: DeliveryOutcome) =>
+  outcome === "refused" ? "Refused by" : "Received by";
 
 export const ErrorText = ({ children }: { readonly children: string }) => (
   <p role="alert" className="text-destructive text-sm">
@@ -258,7 +263,8 @@ function ChangeDeliveryForm({
     countLines(counts, lines, sizes).join() !== countLines(before, lines, sizes).join();
 
   const save = async () => {
-    if (signed && receiver.trim() === "") return setError("Enter who received the load.");
+    if (receiverNeeded(outcome) && receiver.trim() === "")
+      return setError("Enter who received the load.");
     if (outcome !== "delivered" && note.trim() === "")
       return setError(
         signed ? "Say what was wrong with the load." : "Say why it was not delivered.",
@@ -319,7 +325,10 @@ function ChangeDeliveryForm({
       </div>
       {signed ? (
         <div className="grid gap-2">
-          <Label htmlFor="change-receiver">Received by</Label>
+          <Label htmlFor="change-receiver">
+            {receiverLabel(outcome)}
+            {!receiverNeeded(outcome) && " (optional)"}
+          </Label>
           <Input
             id="change-receiver"
             className="text-base"

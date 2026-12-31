@@ -1,6 +1,6 @@
 ---
 title: Proof of delivery
-summary: Keep the signed BOL or the driver's signed receipt on the shipment, and find BOLs still missing one.
+summary: Keep the signed BOL or the driver's signed receipt on the shipment, find BOLs still missing one, and clear many at once.
 screens: ["/despatches", "/despatches/$despatchNo"]
 roles: [purchasing, manager, admin, driver]
 ---
@@ -38,12 +38,27 @@ shown until you tick it.
 
 ## Find BOLs without one
 
-Delivery and invoicing → **BOLs** → **Proof of delivery: Missing**. The Proof of delivery
-column also shows Missing.
+Delivery and invoicing → **BOLs** → **Proof of delivery: Missing**, or **Proofs of delivery missing**
+on the dashboard. The Proof of delivery column says when it was uploaded, **On paper**, **Missing** or
+**Not needed** (the load was refused or came back, so nobody signed for it).
+
+## Clear many at once
+
+On that list, with `despatch.edit`:
+
+- **Upload signed BOLs…**: drop up to 100 scans or photos together. Each goes to the BOL whose number is
+  in its name, such as "BOL 600123.pdf". Check the customer beside each one, type the **BOL number**
+  where RL One couldn't tell, then **Save … files**. A BOL that has a proof already is left alone.
+- **Signed copy on file**: tick the BOLs whose signed copy is in the filing cabinet, or **Tick all**,
+  then click it. They leave the list. **Undo** is in the message. On one BOL, the same button is
+  under **Proof of delivery**, and **Not on file after all** takes it back.
 
 ## Good to know
 
 - A file can be at most 5 MB; large photos are shrunk in the browser first.
+- A BOL marked **Signed copy on file** has nothing to show the customer or send with an invoice, and an
+  invoice that [needs the signed BOL](issue-and-post-invoices.md#an-invoice-that-needs-the-signed-bol)
+  still waits. Upload the scan later if you want it: it takes over.
 - A scan uploaded by hand is kept even if a driver later records the delivery.
 - The BOL's page shows who received it, the outcome and the note the driver recorded.
 - If a delivery is changed to [not delivered](not-delivered.md), the driver's receipt stops being

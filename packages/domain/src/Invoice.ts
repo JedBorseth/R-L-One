@@ -20,7 +20,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
-import { DeliveryOutcome } from "./Delivery.ts";
+import { DeliveryOutcome, ShortLine } from "./Delivery.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { PriceHold, PriceHoldReason } from "./PriceHold.ts";
 import { PieceMeasures } from "./PriceUnit.ts";
@@ -329,6 +329,8 @@ export const InvoiceSummary = Schema.Struct({
       despatchNo: RowId,
       outcome: DeliveryOutcome,
       note: Schema.String,
+      /** What was counted at the door of the lines that came up short; empty when nobody counted. */
+      shortLines: Schema.Array(ShortLine),
     }),
   ),
   /**
@@ -345,6 +347,11 @@ export const InvoiceSummary = Schema.Struct({
    * invoice can't be issued yet (`Customer.signedBolRequired`). Null otherwise.
    */
   signedBol: Schema.NullOr(Schema.Literals(["kept", "required"])),
+  /**
+   * An invoice, not void, whose customer has no payment terms: it prints no terms and no due
+   * date. False on credit notes.
+   */
+  noTerms: Schema.Boolean,
 });
 export type InvoiceSummary = typeof InvoiceSummary.Type;
 
@@ -815,8 +822,9 @@ const InvoiceNos = Schema.Array(InvoiceNo).check(Schema.isMinLength(1));
 export const PendingInvoiceLineChange = Schema.Struct({
   invoiceLineId: RowId,
   /**
-   * A charge's quantity, such as the number of pallets. Refused on a line of goods, which bills
-   * what was despatched.
+   * A charge's quantity, such as the number of pallets, or fewer of a BOL's goods than were
+   * shipped (a short delivery), which needs a `quantityReason`. More than was shipped is refused,
+   * and so is a line of goods that is on no BOL.
    */
   quantity: Schema.optionalKey(NonNegative),
   /** Per the line's price unit; the goods and tax are worked out again. */
@@ -854,7 +862,7 @@ export type PendingInvoiceNewLine = typeof PendingInvoiceNewLine.Type;
 /**
  * Correct a pending (not yet issued) invoice or manual invoice: the customer's PO and notes
  * on the header, each line's price, tax code, PO, income account and the gap printed above it,
- * and a charge's quantity (the pallets). A forgotten charge can be added, and a line added
+ * a charge's quantity (the pallets), and a lower quantity of goods that did not all arrive. A forgotten charge can be added, and a line added
  * that way taken off again. The totals are worked out again.
  * Once issued, an invoice is corrected only by a credit note.
  */
@@ -864,6 +872,10 @@ export const UpdatePendingInvoicePayload = Schema.Struct({
   /** The notes printed on the invoice. */
   narrative: Schema.optionalKey(Schema.String),
   lines: Schema.optionalKey(Schema.Array(PendingInvoiceLineChange)),
+  /** Why goods are billed for another quantity than before; kept with the invoice's amendments. */
+  quantityReason: Schema.optionalKey(
+    Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(500)),
+  ),
   /** Lines to add after the last one. */
   addLines: Schema.optionalKey(Schema.Array(PendingInvoiceNewLine).check(Schema.isMaxLength(100))),
   /** Lines to take off: only ones added this way (`addedByHand`). */

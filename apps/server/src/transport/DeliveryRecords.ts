@@ -8,6 +8,7 @@ import {
   type GeoPoint,
   InvalidState,
   NotFound,
+  receiverNeeded,
   ShortLine,
   type SignedOutcome,
   tripLabel,
@@ -399,7 +400,7 @@ export class DeliveryRecords extends Context.Service<
                   despatchNo,
                   `No delivery is recorded for BOL ${despatchNo} yet`,
                 );
-              if (outcome !== "not_delivered" && receiverName === "")
+              if (receiverNeeded(outcome) && receiverName === "")
                 return yield* new ValidationFailed({ message: "Enter who received the load" });
               if (outcome !== "delivered" && note === "")
                 return yield* new ValidationFailed({

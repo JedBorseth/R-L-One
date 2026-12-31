@@ -1,6 +1,6 @@
 ---
 title: Deliveries with a problem
-summary: Find deliveries that were short, damaged or refused, and deal with each: a return, a credit note, or a reason why neither is needed.
+summary: Find deliveries that were short, damaged or refused, and deal with each: a return, a lower invoice, a credit note, or a reason why none is needed.
 screens: ["/despatches", "/despatches/$despatchNo"]
 roles: [purchasing, sales, accounts, manager, admin]
 ---
@@ -23,8 +23,9 @@ Open the BOL. A note above its tabs says what went wrong. Then do one of these:
 | What happened | Do this | Needs |
 | --- | --- | --- |
 | Goods came back to RL | [Record a return](record-a-customer-return.md), then accounts [credits it](credit-a-return.md) or says it needs no credit | `despatch.edit`, then `invoices.credit` |
-| The customer shouldn't pay for all of it | [Raise a credit note](raise-a-credit-note.md) on the invoice, once it is issued | `invoices.credit` |
-| Neither is needed | **Nothing more needed…**, say why, **Close the problem** | `despatch.edit`, `orders.edit` or `invoices.issue` |
+| The customer shouldn't pay for all of it, invoice **To issue** | [Bill only what arrived](correct-a-pending-invoice.md#bill-only-what-arrived) with **Edit** on the invoice | `invoicing.edit` |
+| The customer shouldn't pay for all of it, invoice **Issued** or **Posted** | [Raise a credit note](raise-a-credit-note.md): the short quantity and the reason are filled in | `invoices.credit` |
+| None of these is needed | **Nothing more needed…**, say why, **Close the problem** | `despatch.edit`, `orders.edit` or `invoices.issue` |
 
 It then leaves the list, and the BOL says how it was dealt with. A return alone doesn't take it off:
 the note says which return waits for its credit. **Open again** undoes
@@ -32,7 +33,12 @@ the note says which return waits for its credit. **Open again** undoes
 
 If the customer complained, **Raise complaint** in the note starts a
 [complaint](../sales/complaints.md) with what went wrong already typed. The delivery stays on the
-list until one of the three above is done.
+list until one of the above is done.
+
+A load that was **refused** or not delivered stays on the list while its invoice still bills any of
+it. Credit the pallets and other charges with the goods ([Credit a return](credit-a-return.md)), or
+the note says what is still billed. If the customer does owe the rest, say so with **Nothing more
+needed…**.
 
 ## The invoice
 
@@ -50,7 +56,7 @@ everyone in Sales / CSR or Order desk is told.
 
 - A load that came back on **our own truck** isn't here: it waits on the
   [delivery board](delivery-board.md) for another trip ([Not delivered](not-delivered.md)).
-- Only a credit note raised after the delivery counts. If it is voided, or the return is cancelled or needs a credit after all,
+- Only a credit note raised, or an invoice lowered, after the delivery counts. If it is voided, or the return is cancelled or needs a credit after all,
   the BOL comes back on the list.
 - [Correcting the delivery record](change-a-delivery-record.md) to **All good** takes it off too.
 

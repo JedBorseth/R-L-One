@@ -115,7 +115,9 @@ export function CancelDespatchDialog({
                 <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
                 <p>
                   <span className="font-medium">
-                    {d.delivery.receiverName || "The customer"} signed for this shipment.
+                    {d.delivery.outcome === "refused"
+                      ? "The customer refused this shipment."
+                      : `${d.delivery.receiverName || "The customer"} received this shipment.`}
                   </span>{" "}
                   If the goods did go and some came back, record a return instead.
                 </p>

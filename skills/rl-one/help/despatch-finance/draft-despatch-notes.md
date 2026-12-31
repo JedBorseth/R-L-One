@@ -28,7 +28,9 @@ Shipping → **Create shipment…** → **Save as draft**. Open drafts are on th
 5. When the truck is loaded, open the draft and click **Confirm shipment…**. Untick lines left
    behind, enter the **Loaded** quantity and **Pallets** for each, and the ship date. A customer who
    must be told, or sent the invoice, first has a box to tick here
-   ([Notify first](despatch-order-lines.md#notify-first-and-invoice-before-shipping)).
+   ([Notify first](despatch-order-lines.md#notify-first-and-invoice-before-shipping)). A note says when
+   the draft names no carrier or nobody to bill for third-party freight: add it on the BOL with
+   [Change delivery](change-delivery-or-freight.md).
 6. Click **Ship and invoice**. The BOL and invoice are made; the draft shows **Confirmed
    as** with a link to the BOL.
 

@@ -1562,7 +1562,9 @@ Why: specs carry no weight per box, and staff key the consignment's weight when 
 **RL One** stores one signed proof of delivery per despatch note: a PDF scan or a photo (JPEG,
 PNG or WebP, up to 5 MB; large photos are shrunk in the browser first), with who uploaded it
 and when. A later upload replaces it. The despatch notes list filters to confirmed despatches
-still missing one.
+still missing one. A signed copy that stays on paper can be marked **Signed copy on file** instead, and
+a load that was refused or came back needs none ([transport.md](transport.md), "Signed copies still
+missing").
 
 Why: the owner wants signed proof of delivery stored in RL One (go-live questionnaire D6,
 2026-12-14). The files lived in Postgres at first; they are now kept in the R2 bucket that came

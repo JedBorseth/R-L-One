@@ -10,6 +10,7 @@ import {
   carrierChanges,
   carrierDraftOf,
 } from "@/components/delivery/carrier-details";
+import { CarrierGapsWarning } from "@/components/delivery/carrier-gaps";
 import {
   DeliveryTermsDraftSchema,
   DeliveryTermsField,
@@ -117,6 +118,13 @@ function DeliveryFields({
         {(byCarrier) =>
           byCarrier && <form.AppField name="carrier">{() => <CarrierDetailsField />}</form.AppField>
         }
+      </form.Subscribe>
+      <form.Subscribe selector={(s) => s.values}>
+        {({ delivery, haulier, carrier }) => (
+          <CarrierGapsWarning
+            facts={{ ...delivery, haulier, freightBillTo: carrier.freightBillTo }}
+          />
+        )}
       </form.Subscribe>
       {error && (
         <p role="alert" className="text-destructive text-sm">

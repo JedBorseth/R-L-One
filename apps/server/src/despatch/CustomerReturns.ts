@@ -37,6 +37,8 @@ export interface CreditCustomerReturnInput {
   readonly narrative?: string;
   readonly creditDate?: IsoDate;
   readonly creditRef?: string;
+  /** Charges of the invoice to credit with the goods. */
+  readonly charges?: ReadonlyArray<{ readonly invoiceLineId: number; readonly quantity: number }>;
 }
 
 const HeadRow = CustomerReturn.mapFields(({ lines, totalQuantity, scrappedValue, ...rest }) => ({
@@ -277,6 +279,8 @@ export class CustomerReturns extends Context.Service<
                    l.unit_cost::float8 AS "unitCost",
                    round(l.quantity * l.unit_cost, 2)::float8 AS value,
                    ${sql.literal(REPLACEMENT_WO_NO)} AS "replacementWoNo",
+                   (SELECT mw.quantity::float8 FROM works_orders mw
+                    WHERE mw.wo_no = ${sql.literal(REPLACEMENT_WO_NO)}) AS "replacementQty",
                    ${sql.literal(TO_REPLACE)} AS "toReplace"
             FROM customer_return_lines l
             JOIN customer_returns r ON r.id = l.return_id
@@ -614,7 +618,7 @@ export class CustomerReturns extends Context.Service<
           }
           if (invoice.status === "pending") {
             return yield* refuse(
-              `Invoice ${invoice.invoiceNo} is not issued yet: issue it before crediting the return, or change the pending invoice instead`,
+              `Invoice ${invoice.invoiceNo} is not issued yet: take what came back off it with Edit, then mark the return as needing no credit. Or issue it and credit the return`,
             );
           }
           if (invoice.status === "void") {
@@ -638,6 +642,19 @@ export class CustomerReturns extends Context.Service<
               `Line ${missing.lineNo} is not on invoice ${invoice.invoiceNo}: credit it by hand and link the credit note`,
             );
           }
+          const charges = input.charges ?? [];
+          if (charges.length > 0) {
+            const billed = yield* sql`
+              SELECT id FROM invoice_lines
+              WHERE invoice_id = ${invoice.id} AND is_charge AND deposit_invoice_id IS NULL
+            `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+            const known = new Set(billed.map((line) => line.id));
+            if (charges.some((charge) => !known.has(charge.invoiceLineId))) {
+              return yield* new ValidationFailed({
+                message: `Only charges on invoice ${invoice.invoiceNo} can be credited with the return`,
+              });
+            }
+          }
           const reason = CUSTOMER_RETURN_REASON_LABELS[ret.reason];
           const note = yield* invoices
             .createCreditNote(
@@ -646,10 +663,13 @@ export class CustomerReturns extends Context.Service<
                 narrative: input.narrative?.trim() || `Return ${ret.id}: ${reason}`,
                 creditRef: input.creditRef?.trim() || `Return ${ret.id}`,
                 ...(input.creditDate ? { creditDate: input.creditDate } : {}),
-                lines: lines.map((l) => ({
-                  invoiceLineId: l.invoiceLineId!,
-                  quantity: l.quantity,
-                })),
+                lines: [
+                  ...lines.map((l) => ({
+                    invoiceLineId: l.invoiceLineId!,
+                    quantity: l.quantity,
+                  })),
+                  ...charges,
+                ],
               },
               // The return took the goods back already, and says where they went.
               { onReturn: true },

@@ -166,6 +166,7 @@ const base = (
     priceHold: null,
     heldOrderNos: [],
     deliveryProblem: null,
+    noTerms: false,
     returnsToCredit: [],
     signedBol: null,
     invoiceAddress: new PrintedAddress({

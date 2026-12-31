@@ -17,6 +17,7 @@ import { ChangedSinceExportNote } from "@/components/invoices/changed-since-expo
 import { EmailInvoiceButton, InvoiceEmails } from "@/components/invoices/email-invoice";
 import { IncomeAccount } from "@/components/invoices/income-account";
 import { InvoiceActions } from "@/components/invoices/invoice-actions";
+import { HandOffButton } from "@/components/invoices/invoice-batch";
 import { InvoiceChecks } from "@/components/invoices/invoice-checks";
 import { InvoiceDeliveryWarning } from "@/components/invoices/invoice-delivery-warning";
 import {
@@ -28,6 +29,7 @@ import {
   taxedGoods,
 } from "@/components/invoices/invoice-meta";
 import { InvoiceTaxWarning } from "@/components/invoices/invoice-tax-warning";
+import { InvoiceTermsNote } from "@/components/invoices/invoice-terms";
 import { sendText } from "@/components/invoices/mark-sent";
 import { SignedBolNote } from "@/components/invoices/signed-bol";
 import { CustomerLink, DespatchLink, InvoiceLink, ItemLink, OrderLink } from "@/components/links";
@@ -283,6 +285,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
           description={inv.customerName}
           actions={
             <div className="flex flex-wrap gap-2">
+              <HandOffButton invoice={inv} />
               <InvoiceActions
                 invoice={inv}
                 onCredited={(no) =>
@@ -303,6 +306,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
           <InvoiceChecks invoice={inv} />
           <SignedBolNote invoice={inv} />
           <InvoiceTaxWarning invoice={inv} />
+          <InvoiceTermsNote invoice={inv} />
           <InvoiceDeliveryWarning invoice={inv} />
           <RecordTabs
             kind="invoice"

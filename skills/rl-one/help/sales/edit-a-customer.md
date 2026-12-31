@@ -119,6 +119,8 @@ Admin).
   Accounts, Manager, Admin). Everyone else sees them greyed out and saves the rest of the
   account as usual. Credit status is described in
   [Put an account on stop](put-an-account-on-stop.md).
+- A customer with no payment terms shows **None set** on its page: its invoices print no terms and no
+  due date. Invoices → **Terms: No payment terms** lists the invoices this affects.
 - With credit status **Pro forma**, **First orders paid for before shipping** says how many of the
   first orders are [prepaid](orders-paid-before-shipping.md); empty is every order. Accounts set it too.
 - The account code isn't in this window. To change it, see below.

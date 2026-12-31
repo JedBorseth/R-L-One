@@ -323,6 +323,19 @@ const columns = helper.columns([
     filterFn: "oneOf",
     meta: { label: "Status", facet: { options: statusOptions } },
   }),
+  // Hidden until ticked under View; its filter finds the invoices that print without terms.
+  helper.accessor((row) => (row.noTerms ? "none" : "set"), {
+    id: "terms",
+    header: header("Payment terms"),
+    cell: (info) =>
+      info.row.original.noTerms ? <StatusBadge tone="warning">No terms</StatusBadge> : "",
+    filterFn: "oneOf",
+    meta: {
+      priority: 3,
+      label: "Terms",
+      facet: { options: [{ value: "none", label: "No payment terms" }] },
+    },
+  }),
   // Hidden: one string per row, so the search box finds numbers, codes and PO references.
   helper.accessor(
     (row) =>
@@ -369,6 +382,7 @@ export function useInvoiceTable(
         itemCount: false,
         goodsOnly: false,
         chargesTotal: false,
+        terms: false,
         total: prices,
         select: selectable,
       },

@@ -12,6 +12,7 @@ import {
   type RecordDeliveryPayload,
   type RecordDeliveryWithoutTripPayload,
   type RecordNotDeliveredPayload,
+  receiverNeeded,
   type Trip,
   tripLabel,
   ValidationFailed,
@@ -267,7 +268,7 @@ export class DriverService extends Context.Service<
         const user = yield* CurrentUser;
         const receiverName = input.receiverName.trim();
         const note = input.note.trim();
-        if (receiverName === "")
+        if (receiverNeeded(input.outcome) && receiverName === "")
           return yield* new ValidationFailed({ message: "Enter who received the load" });
         if (input.outcome !== "delivered" && note === "")
           return yield* new ValidationFailed({ message: "Say what was wrong with the load" });
@@ -431,7 +432,7 @@ export class DriverService extends Context.Service<
             });
             return;
           }
-          if (receiverName === "")
+          if (receiverNeeded(outcome) && receiverName === "")
             return yield* new ValidationFailed({ message: "Enter who received the load" });
           if (outcome !== "delivered" && note === "")
             return yield* new ValidationFailed({ message: "Say what was wrong with the load" });

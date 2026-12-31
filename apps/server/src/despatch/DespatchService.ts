@@ -88,6 +88,7 @@ import { fillCustomerPo } from "./fillCustomerPo.ts";
 import { notOpenMessage } from "./notOpenMessage.ts";
 import { PROOF_EMAILING_COLUMNS, proofEmailingOf } from "./ProofEmails.ts";
 import { groupedPallets, LINE_PALLET_GROUPS, linePalletsProblem } from "./palletGroups.ts";
+import { PROOF_MISSING, PROOF_STATUS } from "./proofStatus.ts";
 
 /** The country BOL `d` ships to: its delivery address's, else its customer's (`c`). */
 const SHIPS_TO_COUNTRY = `
@@ -142,7 +143,7 @@ const SUMMARY_COLUMNS = `
   i.total::float8 AS "invoiceTotal", i.exchange_rate::float8 AS "invoiceExchangeRate",
   coalesce(i.currency_code, c.currency_code) AS "invoiceCurrencyCode",
   d.created_at AS "createdAt", d.blind, ${SHIPS_TO_COUNTRY} NOT IN ('', 'CA') AS "crossBorder",
-  pr.uploaded_at AS "proofUploadedAt",
+  pr.uploaded_at AS "proofUploadedAt", ${PROOF_STATUS} AS "proofStatus",
   ts.trip_no AS "tripNo", tr.trip_date::text AS "tripDate",
   ${DELIVERY_PROBLEM_JSON} AS "deliveryProblem", d.ready_for_pickup_at AS "readyForPickupAt"`;
 
@@ -275,6 +276,8 @@ const decodePrinted = Schema.decodeUnknownEffect(
       proofUploadedBy: Schema.NullOr(Schema.String),
       proofCustomerMaySee: Schema.NullOr(Schema.Boolean),
       readyForPickupBy: Schema.NullOr(Schema.String),
+      proofOnFileAt: Schema.NullOr(Schema.Date),
+      proofOnFileBy: Schema.NullOr(Schema.String),
       driverNote: Schema.String,
       customerNotified: Schema.Boolean,
       invoiceSentFirst: Schema.Boolean,
@@ -664,7 +667,7 @@ export class DespatchService extends Context.Service<
 
       const summarySelect = sql.literal(`SELECT ${SUMMARY_COLUMNS} FROM ${SUMMARY_FROM}`);
 
-      const missingProof = sql`d.status = 'confirmed' AND pr.despatch_no IS NULL`;
+      const missingProof = sql.literal(PROOF_MISSING);
       const openProblem = sql.literal(`d.status = 'confirmed' AND ${OPEN_PROBLEM}`);
       const hasOrder = (orderNo: number) =>
         sql`EXISTS (SELECT 1 FROM despatch_lines dl
@@ -769,7 +772,8 @@ export class DespatchService extends Context.Service<
                  pr.size_bytes AS "proofSizeBytes", pu.name AS "proofUploadedBy",
                  CASE WHEN ${sql.literal(IS_DRIVERS_RECEIPT("pr"))} THEN NULL
                       ELSE pr.customer_may_see END AS "proofCustomerMaySee",
-                 rfp.name AS "readyForPickupBy", d.driver_note AS "driverNote",
+                 rfp.name AS "readyForPickupBy", d.proof_on_file_at AS "proofOnFileAt",
+                 pof.name AS "proofOnFileBy", d.driver_note AS "driverNote",
                  d.customer_notified AS "customerNotified",
                  d.invoice_sent_first AS "invoiceSentFirst",
                  CASE WHEN i.type = 'invoice' AND i.status <> 'void' AND EXISTS (
@@ -794,6 +798,7 @@ export class DespatchService extends Context.Service<
           LEFT JOIN delivery_addresses da ON da.id = d.delivery_address_id
           LEFT JOIN auth_user pu ON pu.id = pr.uploaded_by
           LEFT JOIN auth_user rfp ON rfp.id = d.ready_for_pickup_by
+          LEFT JOIN auth_user pof ON pof.id = d.proof_on_file_by
           ${sql.literal(DELIVERY_JOIN)}
           WHERE d.despatch_no = ${despatchNo}
         `.pipe(Effect.orDie);
@@ -857,6 +862,10 @@ export class DespatchService extends Context.Service<
             : null,
           proofEmailing,
           readyForPickupBy: proof.readyForPickupBy,
+          proofOnFile:
+            proof.proofOnFileAt === null
+              ? null
+              : { at: proof.proofOnFileAt, by: proof.proofOnFileBy },
           driverNote: proof.driverNote,
           customerNotified: proof.customerNotified,
           invoiceSentFirst: proof.invoiceSentFirst,

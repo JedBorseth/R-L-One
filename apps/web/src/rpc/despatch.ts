@@ -113,6 +113,12 @@ export const setReadyForPickupAtom = RlOneClient.mutation("setReadyForPickup");
 /** Upload (or replace) a despatch's signed proof of delivery. */
 export const uploadProofOfDeliveryAtom = RlOneClient.mutation("uploadProofOfDelivery");
 
+/** One BOL, asked for by hand: matching dropped scans to their BOLs. */
+export const lookUpDespatchAtom = RlOneClient.mutation("getDespatch");
+
+/** The signed copies of some BOLs are kept on paper, or are not after all. */
+export const setProofOnFileAtom = RlOneClient.mutation("setProofOnFile");
+
 /** Show an uploaded proof of delivery on the customer's order-status page, or take it off. */
 export const setProofForCustomerAtom = RlOneClient.mutation("setProofForCustomer");
 

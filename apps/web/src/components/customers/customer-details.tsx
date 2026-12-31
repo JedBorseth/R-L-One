@@ -167,7 +167,15 @@ function BillingPanel({ customer: c }: { readonly customer: Customer }) {
   return (
     <Panel title="Billing">
       <Facts>
-        <Fact label="Payment terms">{c.paymentTerms}</Fact>
+        <Fact label="Payment terms">
+          {c.paymentTerms.trim() === "" ? (
+            <span className="text-warning-ink">
+              None set: invoices print no terms and no due date
+            </span>
+          ) : (
+            c.paymentTerms
+          )}
+        </Fact>
         <Fact label="Credit limit">
           {c.creditLimit > 0 ? (
             <span className="tabular">

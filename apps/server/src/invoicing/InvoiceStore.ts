@@ -312,7 +312,9 @@ export const SUMMARY_COLUMNS = `
   CASE WHEN i.type = 'credit_note' OR i.despatch_no IS NULL THEN NULL
        WHEN EXISTS (SELECT 1 FROM despatch_proofs sp WHERE sp.despatch_no = i.despatch_no)
          THEN 'kept'
-       WHEN i.status = 'pending' AND c.signed_bol_required THEN 'required' END AS "signedBol"`;
+       WHEN i.status = 'pending' AND c.signed_bol_required THEN 'required' END AS "signedBol",
+  (i.type <> 'credit_note' AND i.status <> 'void'
+   AND btrim(coalesce(i.payment_terms, c.payment_terms)) = '') AS "noTerms"`;
 
 export const SUMMARY_FROM = `
   invoices i
@@ -747,7 +749,9 @@ export class InvoiceStore extends Context.Service<
                                  'YYYY-MM-DD')
                   FROM invoice_amendments ia
                   -- What it doesn't print, and its voiding, make it no newer a copy.
-                  WHERE ia.invoice_id = i.id
+                  WHERE ia.invoice_id = i.id AND i.status <> 'pending'
+                    -- Nor what changed before it was issued: nobody has an older copy.
+                    AND (i.issued_at IS NULL OR ia.amended_at >= i.issued_at)
                     AND ia.field NOT IN ('status', 'costPrice', 'incomeAccount')) AS "amendedOn",
                  -- Goods that came back on a return of their BOL: the return says where they went.
                  CASE WHEN EXISTS (SELECT 1 FROM customer_returns cr
