@@ -21,6 +21,8 @@ Inventory → **Inventory**, then the **Valuation and minimums** button. Needs `
    **Quantity**, **Average cost**, **At no cost**, **Value** and **Asset account**.
 3. Above the list are the figures a bank asks for: **Raw material and supplies**, **Finished goods**,
    **Work in progress** and **Inventory with work in progress**.
+   Under a figure that is short because parts have no cost, it says how many. **Not costed** means none of
+   its stock has a cost yet, so it isn't worth $0.
 4. Beside them, the value by **Asset account**, once any is set on
    [Income accounts](../despatch-finance/income-accounts-and-charge-items.md). **None set** is stock
    whose style has no stock account yet.

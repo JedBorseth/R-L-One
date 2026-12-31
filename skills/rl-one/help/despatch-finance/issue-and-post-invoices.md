@@ -24,9 +24,13 @@ Admin).
 3. Tick them and click **Issue** in the bar at the bottom.
 4. **Invoice date**: leave blank to keep each one's own date (a shipment invoice is dated the
    day it shipped), or set one date for all.
-5. If a **Tax warning** names invoices sent to another province but taxed at the customer's code,
+5. If a **Tax warning** names invoices whose tax code may be wrong for where the goods went,
    check those first ([Correct a pending invoice](correct-a-pending-invoice.md)). You can issue
    them all the same.
+   A **Deposit warning** means one takes off a [deposit](deposits.md) the customer hasn't been billed
+   for yet: issue the deposit too.
+   **No payment terms** names customers whose invoices will print no terms and no due date: set the
+   terms on the customer first. **Not set up yet** means the company has no GST number to print.
 6. If an invoice has no PO and its customer wants one on every order (**No PO** in the register),
    the dialog asks **Why issue without the customer's PO?** Add the PO with **Edit** instead if
    you have it. The reason, who gave it and when stay on the invoice.

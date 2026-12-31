@@ -132,6 +132,7 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
         expect(summary.late.oldest[0]).toEqual({
           orderNo: late,
           customerCode,
+          customerPo: "",
           customerName: expect.any(String),
           nextDueOn: `${y}-03-01`,
           outstandingValue: 120,
@@ -321,13 +322,16 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
         });
 
       const early = yield* manual(`${y}-02-03`, 10, 100); // 1000, within last month to date
-      yield* manual(`${y}-02-20`, 5, 100); // 500, after the same day last month
-      yield* manual(`${y}-03-02`, 3, 100); // 300
+      yield* manual(`${y}-02-20`, 5, 100); // 500, never issued: only in the queue
+      const later = yield* manual(`${y}-02-25`, 4, 100); // 400, after the same day last month
+      const march = yield* manual(`${y}-03-02`, 3, 100); // 300
       const voided = yield* manual(`${y}-03-03`, 1, 999);
       yield* invoices.voidInvoice({ invoiceNo: voided.invoiceNo, reason: "ZZ test" });
       // Older and posted: outside the register.
       const old = yield* manual(`${Number(y) - 1}-06-01`, 1, 50);
-      yield* invoices.issueInvoices({ invoiceNos: [early.invoiceNo, old.invoiceNo] });
+      yield* invoices.issueInvoices({
+        invoiceNos: [early.invoiceNo, later.invoiceNo, march.invoiceNo, old.invoiceNo],
+      });
       yield* invoices.markInvoicesPosted({ invoiceNos: [old.invoiceNo], postingRef: "ZZ" });
       const credit = yield* invoices.createCreditNote({
         invoiceNo: early.invoiceNo,
@@ -335,6 +339,7 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
         goodsBack: "not_returned",
         lines: [{ invoiceLineId: early.lines[0]!.id, quantity: 2 }],
       });
+      yield* invoices.issueInvoices({ invoiceNos: [credit.invoiceNo] });
       yield* sql`UPDATE invoices SET invoice_date = ${`${y}-03-04`}::date WHERE invoice_no = ${credit.invoiceNo}`;
 
       const summary = yield* client.invoiceSummary({
@@ -344,7 +349,7 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
       });
       expect(summary.months).toEqual([
         { month: `${y}-01`, invoiced: 0, credited: 0 },
-        { month: `${y}-02`, invoiced: 1500, credited: 0 },
+        { month: `${y}-02`, invoiced: 1400, credited: 0 },
         { month: `${y}-03`, invoiced: 300, credited: 200 },
       ]);
       expect(summary.lastMonthToDate).toBe(1000);
@@ -353,18 +358,19 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
         { type: "manual_invoice", count: 1, goods: 300, tax: 30 },
       ]);
       expect(summary.topCustomers).toEqual([
-        { customerCode, customerName: expect.any(String), netGoods: 1600 },
+        { customerCode, customerName: expect.any(String), netGoods: 1500 },
       ]);
-      // The 500 and 300 invoices are pending, the 1000 one issued and credited (pending).
-      expect(summary.toIssue.count).toBeGreaterThanOrEqual(3);
-      expect(summary.awaitingPosting.count).toBeGreaterThanOrEqual(1);
+      // The 500 invoice is pending; the other three and the credit note are issued.
+      expect(summary.toIssue.count).toBeGreaterThanOrEqual(1);
+      expect(summary.awaitingPosting.count).toBeGreaterThanOrEqual(4);
 
       const register = yield* client.invoiceRegister({ from: day(`${y}-01-01`) });
       const mine = register.filter((r) => r.customerCode === customerCode);
       expect(mine.map((r) => [r.invoiceDate, r.status])).toEqual([
-        [`${y}-03-04`, "pending"],
+        [`${y}-03-04`, "issued"],
         [`${y}-03-03`, "void"],
-        [`${y}-03-02`, "pending"],
+        [`${y}-03-02`, "issued"],
+        [`${y}-02-25`, "issued"],
         [`${y}-02-20`, "pending"],
         [`${y}-02-03`, "issued"],
       ]);
@@ -379,8 +385,8 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
         [1, 0, 0],
       ]);
       expect(blind.topCustomers).toEqual([]);
-      // Other tests issue and add documents meanwhile, so only this test's own three count.
-      expect(blind.toIssue.count).toBeGreaterThanOrEqual(3);
+      // Other tests issue and add documents meanwhile, so only this test's own count.
+      expect(blind.toIssue.count).toBeGreaterThanOrEqual(1);
       expect(blind.toIssue.total).toBe(0);
       const blindRegister = yield* client
         .invoiceRegister({ from: day(`${y}-01-01`) })
