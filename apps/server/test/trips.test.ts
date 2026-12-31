@@ -264,6 +264,11 @@ layer(
         tripNo: trip.tripNo,
         stops: [{ despatchNo: one }, { despatchNo: two }],
       });
+      // Shipped and off a trip, they would wait on every later day, the next tests' too.
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        UPDATE despatch_notes SET status = 'cancelled' WHERE despatch_no IN ${sql.in([three, four])}
+      `;
 
       // The shop floor sees where it goes by name only.
       const floor = yield* rpc.getTrip({ tripNo: trip.tripNo }).pipe(asRoles(["shopfloor"]));
