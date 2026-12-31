@@ -31,6 +31,9 @@ export const blankBookLine = (line: PurchaseOrderBookLine) =>
     expectedValue: null,
     receivedValue: null,
     invoicedValue: null,
+    creditedValue: null,
+    unbilledValue: null,
+    billedNotReceivedValue: null,
   });
 
 export const blankSummary = (summary: PurchaseOrderSummary) =>

@@ -14,6 +14,12 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import {
+  reopenSettledByReturn,
+  settleShortFollowUps,
+  settleWithReturn,
+  syncBilledAhead,
+} from "./followUpSync.ts";
 import { purchaseValueSql } from "./purchaseValues.ts";
 
 export interface ReturnToSupplierInput {
@@ -103,7 +109,9 @@ const qty = (value: number) => Math.round(value * 100) / 100;
  * supplier is to send them again, and otherwise a follow-up asks the supplier for credit.
  * Goods the supplier has billed always need one: what of them went back is kept on the return,
  * and the follow-up is raised even when they are to be sent again, since the replacement is
- * billed on its own (docs/departures.md, "Returning goods a supplier has billed").
+ * billed on its own (docs/departures.md, "Returning goods a supplier has billed"). A credit asked
+ * for when the goods came in (damaged, wrong or too many) is settled by the return, and one the
+ * supplier has given already is not asked for again.
  * One recorded by mistake is cancelled, which reverses all of that.
  */
 export class SupplierReturns extends Context.Service<
@@ -139,6 +147,7 @@ export class SupplierReturns extends Context.Service<
                ${worthOf(sql`r.quantity`)}::float8 AS value, po.currency_code AS "currencyCode",
                po.exchange_rate::float8 AS "exchangeRate",
                r.billed_quantity::float8 AS "billedQuantity",
+               r.credited_quantity::float8 AS "creditedQuantity",
                coalesce((SELECT json_agg(json_build_object(
                                   'invoiceId', b.invoice_id, 'invoiceNo', b.invoice_no,
                                   'quantity', b.quantity::float8, 'value', b.value::float8,
@@ -189,7 +198,7 @@ export class SupplierReturns extends Context.Service<
               ELSE 'open' END
             FROM purchase_order_lines l WHERE l.po_no = po.po_no)
           WHERE po.po_no = ${poNo}
-        `.pipe(Effect.asVoid, Effect.orDie);
+        `.pipe(Effect.orDie, Effect.andThen(settleShortFollowUps(sql, poNo)));
 
       const returnToSupplier = Effect.fn("SupplierReturns.returnToSupplier")(
         function* (input: ReturnToSupplierInput) {
@@ -237,8 +246,12 @@ export class SupplierReturns extends Context.Service<
                       AND r.cancelled_at IS NULL)::float8 AS "returnedOut",
                    (SELECT coalesce(sum(r.quantity), 0) FROM supplier_returns r
                     WHERE r.grn_line_id = gl.id AND r.cancelled_at IS NULL)::float8 AS "returnedAll",
-                   (SELECT coalesce(sum(il.quantity), 0) FROM purchase_invoice_lines il
-                    WHERE il.grn_line_id = gl.id)::float8 AS invoiced,
+                   -- Billed on it, or ahead of its coming.
+                   ((SELECT coalesce(sum(il.quantity), 0) FROM purchase_invoice_lines il
+                     WHERE il.grn_line_id = gl.id)
+                    + coalesce((SELECT b.covered FROM purchase_receipt_billing(NULL) b
+                                WHERE b.grn_line_id = gl.id AND b.po_line_id = l.id), 0))::float8
+                     AS invoiced,
                    (SELECT coalesce(sum(r.billed_quantity), 0) FROM supplier_returns r
                     WHERE r.grn_line_id = gl.id AND NOT r.retain_stock
                       AND r.cancelled_at IS NULL)::float8 AS "billedOut",
@@ -342,16 +355,31 @@ export class SupplierReturns extends Context.Service<
             `.pipe(Effect.orDie);
             yield* refreshPoStatus(line.poNo);
           }
-          // A replacement is billed again when it comes, so what was billed is credited all the same.
-          const toCredit = replace ? billed : quantity;
+          const credited = yield* settleWithReturn(sql, {
+            returnId,
+            grnLineId: input.grnLineId,
+            quantity,
+          });
+          // A replacement is billed again when it comes, so what was billed is credited all the
+          // same. What the supplier has credited already is not asked for twice.
+          const owed = replace ? billed : quantity;
+          const already = Math.min(credited, owed);
+          if (already > 0) {
+            yield* sql`
+              UPDATE supplier_returns SET credited_quantity = ${already} WHERE id = ${returnId}
+            `.pipe(Effect.orDie);
+          }
+          const toCredit = qty(owed - already);
           if (toCredit > 0) {
+            const note = `Return ${returnId}: ${reason}${already > 0 ? ` (${already} more credited already)` : ""}`;
             yield* sql`
               INSERT INTO purchase_follow_ups (po_line_id, grn_line_id, reason, quantity, note,
                                                raised_by, supplier_return_id)
               VALUES (${line.poLineId}, ${input.grnLineId}, 'returned', ${toCredit},
-                      ${`Return ${returnId}: ${reason}`}, ${yield* actorId}, ${returnId})
+                      ${note}, ${yield* actorId}, ${returnId})
             `.pipe(Effect.orDie);
           }
+          yield* syncBilledAhead(sql, [line.poLineId]);
           const [result] = yield* sql`${select} WHERE r.id = ${returnId}`.pipe(
             Effect.flatMap(decodeReturns),
             Effect.orDie,
@@ -473,6 +501,8 @@ export class SupplierReturns extends Context.Service<
             SET cancelled_at = now(), cancelled_by = ${yield* actorId}, cancel_reason = ${why}
             WHERE id = ${id}
           `.pipe(Effect.orDie);
+          yield* reopenSettledByReturn(sql, id);
+          yield* syncBilledAhead(sql, [ret.poLineId]);
           const [result] = yield* sql`${select} WHERE r.id = ${id}`.pipe(
             Effect.flatMap(decodeReturns),
             Effect.orDie,

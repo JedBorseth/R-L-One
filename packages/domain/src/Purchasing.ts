@@ -144,11 +144,10 @@ export const isShortBeyondTolerance = (
 
 /**
  * Why a PO line needs following up with the supplier: goods arrived damaged, more arrived
- * than was ordered, or the line was closed more than the tolerance short.
- */
-/**
- * `returned`: goods sent back to the supplier (`returnToSupplier`), for credit. `wrong_goods`:
- * board that came as another size or grade than was ordered.
+ * than was ordered, or the line was closed more than the tolerance short. `returned`: goods sent
+ * back to the supplier (`returnToSupplier`), for credit. `wrong_goods`: board that came as another
+ * size or grade than was ordered. `billed_not_received`: a supplier invoice bills goods that have
+ * not come; it goes by itself once they do.
  */
 export const PurchaseFollowUpReason = Schema.Literals([
   "damaged",
@@ -156,6 +155,7 @@ export const PurchaseFollowUpReason = Schema.Literals([
   "short",
   "returned",
   "wrong_goods",
+  "billed_not_received",
 ]);
 export type PurchaseFollowUpReason = typeof PurchaseFollowUpReason.Type;
 
@@ -196,8 +196,8 @@ export class PurchaseFollowUp extends Schema.Class<PurchaseFollowUp>("PurchaseFo
   /** Damaged, over the ordered quantity, or still to come. */
   quantity: Schema.Number,
   /**
-   * What the supplier billed for goods returned (`SupplierReturn.billedOn`), to credit; `null`
-   * for any other follow-up, one for goods not billed, and without `costs.view`.
+   * What the supplier billed for goods returned (`SupplierReturn.billedOn`) or not received, to
+   * credit; `null` for any other follow-up, one for goods not billed, and without `costs.view`.
    */
   creditValue: Schema.NullOr(Schema.Number),
   note: Schema.String,
@@ -491,14 +491,28 @@ export class PurchaseOrderBookLine extends Schema.Class<PurchaseOrderBookLine>(
   /** The value of what has been received, at the line's price; `null` without `costs.view`. */
   receivedValue: Schema.NullOr(Schema.Number),
   /**
-   * The supplier invoices matched to the line's receipts (OrderlineBOX `InvNo`, `PCKt008a`),
-   * oldest first.
+   * The supplier invoices billing the line (OrderlineBOX `InvNo`, `PCKt008a`) and the credit
+   * notes against it, oldest first.
    */
   invoices: Schema.Array(Schema.Struct({ id: RowId, invoiceNo: Schema.String })),
-  /** Quantity on those invoices. */
+  /** Quantity on those invoices, goods billed ahead of their coming included. */
   invoicedQty: Schema.Number,
   /** What the supplier invoiced for the line; `null` without `costs.view`. */
   invoicedValue: Schema.NullOr(Schema.Number),
+  /**
+   * What the supplier's credit notes gave back on the line, above 0: those settling a follow-up
+   * of it, or naming its PO when it is the only line; `null` without `costs.view`.
+   */
+  creditedValue: Schema.NullOr(Schema.Number),
+  /** Received and on no supplier invoice, and its worth at the line's price. */
+  unbilledQty: Schema.Number,
+  unbilledValue: Schema.NullOr(Schema.Number),
+  /**
+   * Billed and not here: not come yet, or sent back and not credited yet. Apart from price
+   * differences, received + billed not received = invoiced - credited + unbilled.
+   */
+  billedNotReceivedQty: Schema.Number,
+  billedNotReceivedValue: Schema.NullOr(Schema.Number),
   /**
    * OrderlineBOX "Inv Comp": the line is complete and every unit received is on a supplier
    * invoice.
@@ -581,6 +595,10 @@ const purchaseOrderHeaderFields = {
   deliverTo: PurchaseDeliverTo,
   customerDeliveryAddressId: Schema.NullOr(RowId),
   salesOrderNo: Schema.NullOr(Schema.Int),
+  /** The supplier's own number for the order, from their acknowledgement; "" until entered. */
+  supplierOrderNo: Schema.String,
+  /** The supplier quote request it was raised from, if any. */
+  supplierRequestNo: Schema.NullOr(PositiveInt),
   orderDate: IsoDate,
   currencyCode: Schema.String,
   /** Home-currency value of one unit of `currencyCode`; `null` when not known or not needed. */
@@ -1732,8 +1750,16 @@ export class PurchasingRpcs extends RpcGroup.make(
     success: PurchaseOrderLine,
     error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),
   }),
+  /** Closes a line: nothing more is expected on it. */
   Rpc.make("completePurchaseOrderLine", {
-    payload: { id: RowId },
+    payload: {
+      id: RowId,
+      /**
+       * Whether a line closed more than the supplier's tolerance short raises a follow-up asking
+       * for the rest. Default true.
+       */
+      askForRest: Schema.optionalKey(Schema.Boolean),
+    },
     success: PurchaseOrderLine,
     error: Schema.Union([NotFound, InvalidState]),
   }),
@@ -1743,11 +1769,29 @@ export class PurchasingRpcs extends RpcGroup.make(
     error: Schema.Union([NotFound, InvalidState]),
   }),
   /**
-   * Cancels a whole purchase order: every open line is cancelled. Refused once anything has
-   * been received on it (complete or cancel those lines one by one instead).
+   * Cancels a whole purchase order: every open line is cancelled, and the supplier is asked for
+   * nothing more. Once goods have come in it needs `received`, or it is refused:
+   * `keep` the goods, closing their lines at what came, or `cancel_receipts`, which takes the
+   * goods out of stock again as cancelling each receipt does (refused as that is, all or nothing;
+   * needs `goods.receive`, unless the goods went straight to the customer).
    */
   Rpc.make("cancelPurchaseOrder", {
-    payload: { poNo: PositiveInt },
+    payload: {
+      poNo: PositiveInt,
+      received: Schema.optionalKey(Schema.Literals(["keep", "cancel_receipts"])),
+    },
+    success: PurchaseOrder,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * The supplier's own number for the order ("" clears it). Ours to look the PO up by: it is on no
+   * document, and entering it does not unlock the order or make it "changed since sent".
+   */
+  Rpc.make("setPurchaseOrderSupplierNo", {
+    payload: {
+      poNo: PositiveInt,
+      supplierOrderNo: Schema.String.check(Schema.isMaxLength(60)),
+    },
     success: PurchaseOrder,
     error: Schema.Union([NotFound, InvalidState]),
   }),

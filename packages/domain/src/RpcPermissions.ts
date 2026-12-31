@@ -561,7 +561,9 @@ export const RPC_PERMISSIONS = {
   updatePurchaseOrderLine: "purchasing.edit",
   completePurchaseOrderLine: "purchasing.edit",
   cancelPurchaseOrderLine: "purchasing.edit",
+  // With goods in, cancelling their receipts too also needs `goods.receive` (the handler).
   cancelPurchaseOrder: "purchasing.edit",
+  setPurchaseOrderSupplierNo: "purchasing.edit",
   recordPurchaseOrderSent: "purchasing.edit",
   listPurchaseOrdersToPrint: "purchasing.view",
   listBoardOrdersToPrint: "purchasing.view",
@@ -619,6 +621,7 @@ export const RPC_PERMISSIONS = {
   // sales invoices.
   listUnallocatedReceipts: "purchasing.view",
   receivedNotInvoiced: "purchasing.view",
+  billedNotReceived: "purchasing.view",
   listPurchaseVariances: "purchasing.view",
   listUnbilledPurchaseCharges: "purchasing.view",
   listLandedCosts: "purchasing.view",
