@@ -90,6 +90,8 @@ const messages: { readonly [K in ContractErrorTag]: MessageFor<K> } = {
   BackToBackLineRefused: (e) => `Line ${e.line}: ${sentence(e.message)}`,
   BelowMinimumOrderValue: () =>
     "The line is below the minimum order value. Accept that to enter it anyway.",
+  PalletAlreadyCounted: (e) =>
+    `Pallet P${e.palletId} (${e.partNo}) is already counted: ${formatNumber(e.quantity)}. Replace that count or add to it.`,
   BoardOnOrder: (e) => `${sentence(e.message.charAt(0).toUpperCase() + e.message.slice(1))}`,
   JobRouteChanged: (e) =>
     `Someone else changed the steps of job ${e.woNo}. Check the route as it is now, then move the step again.`,
