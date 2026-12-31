@@ -1,4 +1,6 @@
 import { inchesText } from "./Inches.ts";
+import type { SpecPartition } from "./PartitionPieces.ts";
+import { partitionsOnSheet } from "./PartitionSheets.ts";
 import { stockSheetFit } from "./quoting/stock-sheets.ts";
 
 /**
@@ -91,6 +93,8 @@ export interface BoardHintInput {
   readonly blankL: number;
   /** The blank may turn on a stock sheet (die cut). */
   readonly rotate: boolean;
+  /** A partition's pieces, which say how many of it a stock sheet gives; null for a box. */
+  readonly partition?: SpecPartition | null;
   /** The line's supplier; undefined when none is chosen. */
   readonly supplier: BoardSupplierTerms | undefined;
   /** Price per MSF on the line; defaults to the supplier's price for the quantity. */
@@ -349,13 +353,14 @@ export const boardOrderHints = (input: BoardHintInput): ReadonlyArray<BoardHint>
         [{ w: input.blankW, l: input.blankL }],
         input.rotate,
       );
-      const up = fit.up ?? 0;
+      const sets = partitionsOnSheet(input.partition, sheet.sheetW, sheet.sheetL);
+      const up = sets ? sets.up : (fit.up ?? 0);
       if (!(up > 0)) continue;
       const needed = Math.ceil(input.jobQuantity / up - EPS);
       if (needed > sheet.onHand + EPS) continue;
       const cost = round2(needed * sheet.unitCost);
       if (cost < valueCad - 0.005 && (best === null || cost < best.cost)) {
-        best = { sheet, up, trimPct: fit.trimPct, needed, cost };
+        best = { sheet, up, trimPct: sets ? 100 - sets.usedPct : fit.trimPct, needed, cost };
       }
     }
     if (best) {

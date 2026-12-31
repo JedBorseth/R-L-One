@@ -26,12 +26,13 @@ const wrapAnywhere: HyphenationCallback = (word) =>
 /** Props for a `Text` whose long words may break anywhere. */
 export const WRAP_ANYWHERE = { hyphenationCallback: wrapAnywhere } as const;
 
+/** The pieces a `WRAP_ANYWHERE` text may be broken into: its words, long ones in parts. */
+export const breakable = (text: string): ReadonlyArray<string> =>
+  text.split(/\s+/).flatMap((word) => (word.length > LONG_WORD ? pieces(word) : [word]));
+
 /**
  * The narrowest a `WRAP_ANYWHERE` text can wrap to, in points: its widest word, or its widest
  * piece of a long word (CSS min-content). Use it to size a table column before rendering.
  */
 export const anywhereMinWidth = (text: string, font: PdfFont): number =>
-  text
-    .split(/\s+/)
-    .flatMap((word) => (word.length > LONG_WORD ? pieces(word) : [word]))
-    .reduce((w, piece) => Math.max(w, measureText(piece, font)), 0);
+  breakable(text).reduce((w, piece) => Math.max(w, measureText(piece, font)), 0);

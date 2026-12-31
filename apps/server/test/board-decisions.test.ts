@@ -242,6 +242,59 @@ layer(TestLive)("board sourcing decisions", (it) => {
     }),
   );
 
+  it.effect("keeps what too few stock sheets leave short on Board to order and the job sheet", () =>
+    Effect.gen(function* () {
+      const c = yield* clients;
+      const s = yield* setup;
+      const proposalOf = Effect.map(c.purchasing.listJobBoardProposals({}), (all) =>
+        all.find((p) => p.worksOrderNo === s.woNo),
+      );
+      // 35 sheets, 4 up, make 140 of 700: the other 560 take 280 of the item's sheets, 2 up.
+      yield* c.decisions.useStockBoardForJob({
+        woNo: s.woNo,
+        stockPartId: s.stockPartId,
+        sheets: 35,
+      });
+      const rest = yield* proposalOf;
+      expect(rest).toMatchObject({
+        neededSheets: 280,
+        sheets: 280,
+        shortBlanks: 560,
+        stockDecided: { partNo: s.stockPartNo, sheets: 35, blanks: 140 },
+      });
+      const sheet = yield* c.production.getJobSheet({ woNo: s.woNo });
+      expect(sheet.board).toMatchObject({ sheetsRequired: 35, rest: { sheets: 280, numberUp: 2 } });
+      const [status] = yield* c.queues.jobBoardStatus({ asOf: businessDate(), woNo: s.woNo });
+      expect(status?.state).toBe("to_order");
+      const job = yield* c.production.getWorksOrder({ woNo: s.woNo });
+      expect(job.boardRequiredQty).toBe(315);
+
+      // Issuing the stock sheets decided does not count twice against the rest.
+      yield* c.production.issueMaterial({
+        woNo: s.woNo,
+        partId: s.stockPartId,
+        quantity: 35,
+      });
+      expect((yield* proposalOf)?.sheets).toBe(280);
+
+      // The rest ordered, the job is off the list.
+      yield* c.purchasing.raiseJobBoardPurchaseOrders({
+        lines: [{ worksOrderNo: s.woNo, supplierCode: s.supplier, quantity: 280 }],
+      });
+      expect(yield* proposalOf).toBeUndefined();
+
+      // Enough of them, or as near as a delivery may be short, leaves nothing to order.
+      const near = yield* anotherJob(s.woNo);
+      yield* c.decisions.useStockBoardForJob({
+        woNo: near,
+        stockPartId: s.stockPartId,
+        sheets: 160,
+      });
+      const left = yield* c.purchasing.listJobBoardProposals({});
+      expect(left.map((p) => p.worksOrderNo)).not.toContain(near);
+    }).pipe(rolledBack),
+  );
+
   it.effect("prints the flute of the board the job runs on, not its style's", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

@@ -431,6 +431,8 @@ export const JobBoardLayout = Schema.Struct({
   blankLength16ths: Schema.NullOr(Schema.Int),
   /** The blank may turn on the sheet (die cut). */
   rotate: Schema.Boolean,
+  /** A partition's pieces: they, not the blank, say how many of it another sheet gives. */
+  partition: Schema.optionalKey(Schema.NullOr(SpecPartition)),
   /** Blanks the job takes: its quantity times the pieces a box takes. */
   blanks: Schema.Number,
   /** The job's own sheet: the stock sheet decided for it, else the item's. Null when unknown. */
@@ -657,6 +659,21 @@ export class JobSheetBoard extends Schema.Class<JobSheetBoard>("JobSheetBoard")(
    * before the job runs. Absent when the board is bought as the press sheet.
    */
   orderSheet: Schema.optionalKey(JobSheetOrderSheet),
+  /**
+   * Set when the stock sheets decided for the job make too few of it: the item's own board that
+   * makes the rest, as Board to order lists it.
+   */
+  rest: Schema.optionalKey(
+    Schema.Struct({
+      sheets: NonNegativeInt,
+      sheetDeckle16ths: Sixteenths,
+      sheetChop16ths: Sixteenths,
+      /** Blanks out of one of those sheets. */
+      numberUp: PositiveInt,
+      grade: Schema.String,
+      fluteCode: Schema.NullOr(Schema.String),
+    }),
+  ),
   /** Square feet of one sheet (the press sheet). */
   sheetFt2: Schema.Number,
   /** Square feet of the board bought: the order sheets when there is one, else the sheets. */

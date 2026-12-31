@@ -20,7 +20,7 @@ Admin).
 
 **Due to ship**: one row per open order line or call-off instalment. Columns: Due, Note,
 Customer PO, Order / line, Call-off (only when a line in the list is a call-off), Customer ref,
-Code, Customer, Deliver to (name and city), Post code, Item, Description, Draft note, Quantity,
+Code, Customer, Deliver to (name and city), Post code, Item, Description, Draft note (only when a line is on one), Quantity,
 Pallets, and Value when **Show order value** is ticked (needs `prices.view`).
 
 Filters: **Customer**, **Due from**, **Due to**, and **Report**:

@@ -160,6 +160,11 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
   await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible({
     timeout: 30_000,
   });
+  await expect(page.getByRole("navigation", { name: "breadcrumb" })).toContainText(
+    `Invoice ${invoiceNo}`,
+  );
+  // Neither line was given an account: accounting is told before it keys the invoice.
+  await expect(page.getByRole("note").filter({ hasText: "no expense account" })).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: "ZZ delivery" })).toContainText("$15.00");
   await expect(page.getByRole("row").filter({ hasText: "ZZ stretch wrap" })).toContainText(
     "$10.40",
@@ -205,6 +210,9 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
   const over = page.getByRole("row").filter({ hasText: `${r.poNo}/1` });
   await expect(over).toContainText("$0.40", { timeout: 30_000 });
   await expect(page.getByRole("row").filter({ hasText: "ZZ delivery" })).toContainText("$15.00");
+  // The Canadian total stays in view, whatever else is left out to fit.
+  await expect(page.getByRole("columnheader", { name: "Difference (CAD)" })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: /^Total/ })).toContainText("$15.40");
 
   // The order book shows the invoice on the line, not yet complete.
   // Wide enough for the invoice column, which a narrower screen leaves out to fit.

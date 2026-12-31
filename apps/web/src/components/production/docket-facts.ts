@@ -6,6 +6,7 @@ import {
 } from "@rl-one/domain";
 import { type BoardLiner, gradeLiner } from "@rl-one/domain/quoting";
 import { formatInteger } from "@/lib/format";
+import { sizeInches } from "@/lib/units";
 
 /**
  * What a docket says and draws, worked out from the job without React: its title, the
@@ -34,6 +35,19 @@ export const docketLabel: Record<DocketType, string> = {
   pad_die_cut: "Pad / die cut docket",
   partition: "Partition docket",
 };
+
+/**
+ * The item's own board a job on too few stock sheets also takes: "1,015 sheets of 40 × 60″,
+ * 2 out, ECT 32 C".
+ */
+export const restBoardText = (rest: NonNullable<NonNullable<JobSheet["board"]>["rest"]>) =>
+  `${formatInteger(rest.sheets)} ${rest.sheets === 1 ? "sheet" : "sheets"}${
+    rest.sheetDeckle16ths > 0
+      ? ` of ${sizeInches([rest.sheetDeckle16ths, rest.sheetChop16ths])}`
+      : ""
+  }${rest.numberUp > 1 ? `, ${rest.numberUp} out` : ""}, ${rest.grade}${
+    rest.fluteCode ? ` · ${rest.fluteCode} flute` : ""
+  }`;
 
 export { docketTypes } from "@rl-one/domain/literals";
 

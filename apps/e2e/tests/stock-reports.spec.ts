@@ -83,5 +83,5 @@ test("runs the stock reports, prints and exports CSV", async ({ page, request })
   // Only what should have a cost and has none.
   await page.getByLabel("Only stock at no cost").check();
   await expect(page.getByRole("row").filter({ hasText: partNo })).toHaveCount(0);
-  await expect(page.getByRole("row").filter({ hasText: freeNo })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: freeNo })).toContainText("No cost");
 });

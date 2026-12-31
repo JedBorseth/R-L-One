@@ -26,6 +26,7 @@ import { RepLabel, useRepNames } from "@/components/customers/rep-label";
 import {
   DataTable,
   DataTableColumnHeader,
+  type DataTableInstance,
   DataTableSkeleton,
   DataTableToolbar,
   useDataTable,
@@ -36,6 +37,7 @@ import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/i
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
 import { customerCsvColumns } from "@/components/exports/list-columns";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { formatAddressLine, formatDate, formatInteger, initials, todayIso } from "@/lib/format";
@@ -383,6 +385,31 @@ function DateOrDash({ on, due = false }: { readonly on: string; readonly due?: b
   );
 }
 
+/** Customers, prospects or both: the Type filter, one press away. */
+function AccountTabs({ table }: { readonly table: DataTableInstance<CustomerSummary> }) {
+  const type = table.getColumn("accountType");
+  const picked = (type?.getFilterValue() as ReadonlyArray<string> | undefined) ?? [];
+  return (
+    <Tabs
+      // Both types ticked in the Type filter is everyone too.
+      value={picked.length === 1 ? (picked[0] as string) : "all"}
+      onValueChange={(next) => type?.setFilterValue(next === "all" ? undefined : [next])}
+    >
+      <TabsList className="h-8" aria-label="Which accounts">
+        <TabsTrigger value="all" className="px-3 text-[13px]">
+          Everyone
+        </TabsTrigger>
+        <TabsTrigger value="customer" className="px-3 text-[13px]">
+          Customers
+        </TabsTrigger>
+        <TabsTrigger value="prospect" className="px-3 text-[13px]">
+          Prospects
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
+  );
+}
+
 function CustomerTable() {
   const repNames = useRepNames();
   const area = useAnalysisOptions("area");
@@ -468,6 +495,7 @@ function CustomerTable() {
         </Panel>
       ) : (
         <Panel contentClassName="space-y-4">
+          <AccountTabs table={table} />
           <DataTableToolbar table={table} searchPlaceholder="Search code, name, street, city…">
             <ExportCsvButton
               table={table}

@@ -9,6 +9,7 @@ import {
   NotFound,
   orderSheetOf,
   orderSheetsNeeded,
+  partitionsOnSheet,
   pressSheetsPerOrderSheet,
   SpecPartition,
   sheetFt2Of,
@@ -26,6 +27,7 @@ import { isSundryLine } from "./outworkSql.ts";
 import { PIECES_PER_BOX, PIECES2_PER_BOX, secondSheetOf } from "./pieces.ts";
 import {
   BOARD_OVERAGE_PCT,
+  DECIDED_REST_SHEETS,
   ESTIMATED_HOURS,
   JOB_RUSH,
   JOB_SAMPLE_JSON,
@@ -146,6 +148,8 @@ const StockDecisionRow = Schema.Struct({
   chop16ths: Schema.Int,
   sheets: Schema.Int,
   numberUp: Schema.NullOr(Schema.Int),
+  /** The item's own sheets still needed when those make too few. */
+  rest: Schema.Int,
   boardCombination: Schema.NullOr(BoardCombination),
 });
 const decodeStockDecision = Schema.decodeUnknownEffect(Schema.Array(StockDecisionRow));
@@ -413,6 +417,8 @@ export class JobSheetRepo extends Context.Service<
           SELECT bm.grade, bm.flute_code AS "fluteCode", bp.part_no AS "partNo",
                  bp.deckle_16ths AS "deckle16ths", bp.chop_16ths AS "chop16ths",
                  d.sheets, d.number_up AS "numberUp",
+                 (SELECT ${sql.literal(DECIDED_REST_SHEETS)} FROM works_orders w
+                  JOIN ${design} v ON true WHERE w.wo_no = d.wo_no)::int AS rest,
                  -- The item's own combination when the sheet is of its grade.
                  coalesce((SELECT v.board_combination FROM ${design} v
                            WHERE bp.material_id = coalesce(
@@ -597,14 +603,38 @@ export class JobSheetRepo extends Context.Service<
         // On a decided stock sheet: its size, the blanks it takes and the sheets chosen. The
         // blanks lie across and down it as the layout drawing shows, unless they are turned.
         const decidedFit = stockDecision
-          ? blanksOnSheet(
+          ? (partitionsOnSheet(
+              facts.partition,
+              stockDecision.deckle16ths / 16,
+              stockDecision.chop16ths / 16,
+            ) ??
+            blanksOnSheet(
               facts.blankWidth16ths,
               facts.blankLength16ths,
               stockDecision.deckle16ths,
               stockDecision.chop16ths,
               facts.dieCut,
-            )
+            ))
           : null;
+        // A partition on decided stock sheets is cut from them: its first (or only) sheet.
+        const partition =
+          facts.partition && stockDecision
+            ? {
+                ...facts.partition,
+                sheets: facts.partition.sheets.map((s, i) =>
+                  i > 0
+                    ? s
+                    : {
+                        ...s,
+                        widthIn: stockDecision.deckle16ths / 16,
+                        lengthIn: stockDecision.chop16ths / 16,
+                        up: Math.max(1, stockDecision.numberUp ?? decidedFit?.up ?? 1),
+                        stock: true,
+                        rollWidthIn: null,
+                      },
+                ),
+              }
+            : facts.partition;
         const decidedFt2 = stockDecision
           ? sheetFt2Of(stockDecision.deckle16ths, stockDecision.chop16ths)
           : 0;
@@ -627,7 +657,7 @@ export class JobSheetRepo extends Context.Service<
           docketType,
           piecesPerBox,
           secondComponent,
-          partition: facts.partition,
+          partition,
           board: stockDecision
             ? {
                 source: "stock",
@@ -644,6 +674,18 @@ export class JobSheetRepo extends Context.Service<
                 totalFt2: Math.round(decidedFt2 * stockDecision.sheets * 10) / 10,
                 msf: msfOf(stockDecision.sheets, decidedFt2),
                 boardCombination: stockDecision.boardCombination,
+                ...(board && stockDecision.rest > 0
+                  ? {
+                      rest: {
+                        sheets: stockDecision.rest,
+                        sheetDeckle16ths: orderSheet?.sheetDeckle16ths ?? deckle,
+                        sheetChop16ths: orderSheet?.sheetChop16ths ?? chop,
+                        numberUp: numberUp * pressSheetsPerOrderSheet(layout),
+                        grade: board.grade,
+                        fluteCode: board.fluteCode,
+                      },
+                    }
+                  : {}),
               }
             : board
               ? {
