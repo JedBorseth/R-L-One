@@ -1,7 +1,12 @@
 import { isSizeSearched, sizeSearch } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
 import { inches, inchRange, size } from "../src/lib/format.ts";
-import { boardSizeOf, describePart } from "../src/lib/units.ts";
+import {
+  boardSizeOf,
+  describePart,
+  purchaseLineGrade,
+  purchaseLineText,
+} from "../src/lib/units.ts";
 
 describe("board sheet sizes", () => {
   it("reads sixteenths from older board part numbers and inches from new ones", () => {
@@ -34,6 +39,18 @@ describe("sizes on screen", () => {
 });
 
 describe("naming and finding board", () => {
+  it("says a PO line's size once, however its description spaces it", () => {
+    const partNo = "ZZ 48 BC-68x175.375";
+    for (const description of ["", partNo, "ZZ 48 BC-68 x 175.375", "zz 48  bc-1088x2806"]) {
+      expect(purchaseLineText({ partNo, description })).toBe("ZZ 48 BC · 68 × 175.375 in");
+      expect(purchaseLineGrade({ partNo, description })).toBe("ZZ 48 BC");
+    }
+    // Another size, or words of its own, is said as it was written.
+    for (const description of ["ZZ 48 BC-68 x 175", "ZZ board for the blue job"]) {
+      expect(purchaseLineText({ partNo, description })).toBe(description);
+    }
+  });
+
   it("names board by its grade and size in inches, whatever its part number", () => {
     const sheet = { deckle16ths: 768, chop16ths: 1536 };
     expect(describePart({ partNo: "ZZ 32 C-0768x1536" })).toBe("ZZ 32 C · 48 × 96 in");

@@ -56,6 +56,7 @@ describe("before approval", () => {
     specReadiness(
       {
         description: "ZZ carton",
+        jobNotes: "",
         length16ths: 192,
         width16ths: 160,
         depth16ths: 0,
