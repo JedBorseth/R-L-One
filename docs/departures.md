@@ -2618,6 +2618,15 @@ are (each location starts a sheet, optionally of at most so many lines), so a su
 print a sheet for each counter or area; the counts still come in by scan or import, not sheet
 by sheet.
 
+A pallet counted by its number is set to that count, whatever the line's other pallets do. Stock
+counted by part number is what is on the line's other pallets: a shortage there comes off free
+pallets first, smallest first, and a surplus joins the oldest free one. The variance value on the
+screen is worked out from the same pallet changes posting makes, each at its pallet's own cost
+(`movesOf` in `StocktakeRepo`), so what is shown is what the stock value moves by. A pallet is
+counted once: a second count asks whether it replaces the first or adds to it. A part on the list
+only at another location is not counted at the chosen one until the counter says it is there too.
+An import lists every row it leaves out, with the reason, and reads the count list RL One exports.
+
 Why: the owner wants stocktakes counted on a scanner or tablet (go-live questionnaire K1,
 2026-12-14). A scanner acting as a keyboard types into the count screen's code field, so no
 barcode on the pallet label is needed (pallets still carry none; see "Pallet labels fold into

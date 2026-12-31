@@ -3,6 +3,7 @@ import {
   InvalidState,
   IsoDate,
   NotFound,
+  PalletAlreadyCounted,
   PartStocktake,
   Stocktake,
   StocktakeCount,
@@ -21,6 +22,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
@@ -39,6 +41,12 @@ export interface RecordCountInput {
   readonly lineId?: number;
   readonly locationCode?: string;
   readonly quantity: number;
+  /** A pallet already counted on this stocktake: replace its count or add to it. */
+  readonly ifCounted?: "replace" | "add";
+  /** The part is listed at another location, and was found at `locationCode` too. */
+  readonly foundHere?: boolean;
+  /** `quantity` is the line's whole count: refused when the line has a count. */
+  readonly wholeLine?: boolean;
 }
 
 export interface ListCountsInput {
@@ -49,7 +57,12 @@ export interface ListCountsInput {
   readonly offset?: number;
 }
 
-type CountError = NotFound | InvalidState | ValidationFailed | UnknownReference;
+type CountError =
+  | NotFound
+  | InvalidState
+  | ValidationFailed
+  | UnknownReference
+  | PalletAlreadyCounted;
 
 const decodeStocktakes = Schema.decodeUnknownEffect(Schema.Array(Stocktake));
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(StocktakeLine));
@@ -101,15 +114,40 @@ const decodePostLines = Schema.decodeUnknownEffect(
       partNo: Schema.String,
       bookQty: Schema.Number,
       currentQty: Schema.Number,
-      unitCost: Schema.Number,
-      sheetCost: Schema.Number,
       counted: Schema.NullOr(Schema.Number),
       countedOn: IsoDate,
     }),
   ),
 );
-const decodeQtyPallets = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, quantity: Schema.Number })),
+const decodeMoves = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      lineId: Schema.Int,
+      palletId: Schema.NullOr(Schema.Int),
+      delta: Schema.Number,
+      unitCost: Schema.Number,
+      had: Schema.NullOr(Schema.Number),
+      counted: Schema.NullOr(Schema.Number),
+    }),
+  ),
+);
+const decodeEarlierCounts = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      quantity: Schema.Number,
+      countedAt: Schema.Date,
+      countedBy: Schema.NullOr(Schema.String),
+    }),
+  ),
+);
+const decodeLineTotals = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      partNo: Schema.String,
+      locationCode: Schema.String,
+      counted: Schema.NullOr(Schema.Number),
+    }),
+  ),
 );
 const decodeCountState = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, status: Schema.String })),
@@ -196,6 +234,64 @@ export class StocktakeRepo extends Context.Service<
              ELSE c.counted - l.book_qty END
       `;
 
+      /**
+       * What posting does to each pallet of line `l` counted at `total`: one row per pallet
+       * changed, with its own cost. The figure on the screen and the posting both read this, so
+       * they agree.
+       *
+       * A pallet counted by its number is set to that count. What was counted by part number
+       * (or picked from the list) is the stock on the line's other pallets: a shortage empties
+       * free pallets first, smallest first, rather than nibbling at every one; a surplus joins
+       * the oldest free one, or a new pallet (`pallet_id` null) when there is none.
+       */
+      const movesOf = (total: Statement.Fragment) => sql`
+        WITH tallied AS (
+          SELECT pl.id, pl.quantity AS had, pl.unit_cost, sum(tc.quantity) AS counted
+          FROM stocktake_counts tc
+          JOIN pallets pl ON pl.id = tc.pallet_id AND pl.part_id = l.part_id
+                         AND pl.location_code = l.location_code
+          WHERE tc.line_id = l.id
+          GROUP BY pl.id
+        ),
+        rest AS (
+          SELECT pl.id, pl.quantity, pl.unit_cost, pl.works_order_no,
+                 coalesce(sum(pl.quantity) OVER (
+                   ORDER BY (pl.works_order_no IS NOT NULL), pl.quantity, pl.id
+                   ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS taken_first
+          FROM pallets pl
+          WHERE pl.part_id = l.part_id AND pl.location_code = l.location_code
+            AND pl.quantity > 0 AND pl.id NOT IN (SELECT id FROM tallied)
+        ),
+        gap AS (
+          SELECT ${total} - coalesce((SELECT sum(counted) FROM tallied), 0)
+                 - coalesce((SELECT sum(quantity) FROM rest), 0) AS delta
+        )
+        SELECT t.id AS pallet_id, t.counted - t.had AS delta, t.unit_cost, t.had, t.counted
+        FROM tallied t WHERE t.counted <> t.had
+        UNION ALL
+        SELECT r.id, -least(r.quantity, -g.delta - r.taken_first), r.unit_cost, NULL, NULL
+        FROM rest r CROSS JOIN gap g WHERE -g.delta > r.taken_first
+        UNION ALL
+        SELECT f.id, g.delta,
+               coalesce(f.unit_cost, nullif(l.unit_cost, 0),
+                        (SELECT np.sheet_cost FROM parts np WHERE np.id = l.part_id)),
+               NULL, NULL
+        FROM gap g
+        LEFT JOIN LATERAL (
+          SELECT id, unit_cost FROM rest WHERE works_order_no IS NULL ORDER BY id LIMIT 1
+        ) f ON true
+        WHERE g.delta > 0
+      `;
+
+      /** Line `l`'s variance value: what posting moves, or moved, the stock value by. */
+      const varianceValueOf = sql`
+        CASE WHEN l.posted_value IS NOT NULL THEN l.posted_value
+             WHEN s.status = 'counting' AND c.counted IS NOT NULL
+               THEN (SELECT coalesce(round(sum(m.delta * m.unit_cost), 2), 0)
+                     FROM (${movesOf(sql`c.counted`)}) m)
+             ELSE round(v.variance * l.unit_cost, 2) END
+      `;
+
       const headerSelect = sql`
         SELECT s.id, s.description, s.scope, s.location_code AS "locationCode",
                s.customer_code AS "customerCode", s.status, s.frozen_at AS "frozenAt",
@@ -216,7 +312,7 @@ export class StocktakeRepo extends Context.Service<
           SELECT count(*) AS line_count,
                  count(*) FILTER (WHERE c.counted IS NOT NULL) AS counted_lines,
                  count(*) FILTER (WHERE v.variance <> 0) AS variance_lines,
-                 round(sum(coalesce(v.variance, 0) * l.unit_cost), 2) AS variance_value,
+                 sum(${varianceValueOf}) AS variance_value,
                  round(sum(l.book_qty * l.unit_cost), 2) AS book_value,
                  round(sum(c.counted * l.unit_cost), 2) AS counted_value,
                  coalesce(max(l.sheet_no), 0) AS sheets
@@ -256,7 +352,7 @@ export class StocktakeRepo extends Context.Service<
                c.counted::float8 AS "countedQty", coalesce(c.n, 0)::int AS counts,
                v.variance::float8 AS variance, l.unit_cost::float8 AS "unitCost",
                round(c.counted * l.unit_cost, 2)::float8 AS "countedValue",
-               round(v.variance * l.unit_cost, 2)::float8 AS "varianceValue",
+               (${varianceValueOf})::float8 AS "varianceValue",
                c.last_at AS "lastCountedAt", c.last_by AS "lastCountedBy",
                l.added_during_count AS "addedDuringCount", l.posted_delta::float8 AS "postedDelta"
         FROM stocktake_lines l
@@ -455,7 +551,10 @@ export class StocktakeRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      /** The line a count belongs to; adds one for stock found off the frozen list. */
+      /**
+       * The line a count belongs to, and the pallet when it was counted by pallet number; adds a
+       * line for stock found off the frozen list.
+       */
       const resolveLine = Effect.fn("StocktakeRepo.resolveLine")(function* (
         header: {
           readonly id: number;
@@ -472,7 +571,7 @@ export class StocktakeRepo extends Context.Service<
           `.pipe(Effect.flatMap(decodeLineRefs), Effect.orDie);
           if (!line)
             return yield* new NotFound({ entity: "StocktakeLine", key: String(input.lineId) });
-          return line.id;
+          return { lineId: line.id, palletId: null };
         }
         const code = input.code?.trim() ?? "";
         if (code === "") {
@@ -483,14 +582,15 @@ export class StocktakeRepo extends Context.Service<
           FROM parts WHERE upper(part_no) = upper(${code})
         `.pipe(Effect.flatMap(decodePartRows), Effect.orDie);
         let location: string | undefined;
+        let palletId: number | null = null;
         if (!part) {
-          const palletId = palletNumber(code);
+          const scanned = palletNumber(code);
           const [pallet] =
-            palletId === undefined
+            scanned === undefined
               ? []
               : yield* sql`
                   SELECT part_id AS "partId", location_code AS "locationCode"
-                  FROM pallets WHERE id = ${palletId}
+                  FROM pallets WHERE id = ${scanned}
                 `.pipe(Effect.flatMap(decodePalletRefs), Effect.orDie);
           if (!pallet) return yield* new NotFound({ entity: "Part or pallet", key: code });
           [part] = yield* sql`
@@ -498,6 +598,7 @@ export class StocktakeRepo extends Context.Service<
             FROM parts WHERE id = ${pallet.partId}
           `.pipe(Effect.flatMap(decodePartRows), Effect.orDie);
           location = pallet.locationCode;
+          palletId = scanned!;
         }
         const found = part!;
         if (location === undefined) {
@@ -507,8 +608,21 @@ export class StocktakeRepo extends Context.Service<
             WHERE stocktake_id = ${header.id} AND part_id = ${found.id}
             ORDER BY location_code
           `.pipe(Effect.flatMap(decodeLineRefs), Effect.orDie);
-          if (input.locationCode !== undefined) location = input.locationCode;
-          else if (lines.length === 1) location = lines[0]!.locationCode;
+          if (input.locationCode !== undefined) {
+            location = input.locationCode;
+            // Most often the wrong location was chosen. Counted there, the stock would be in both
+            // places once the line it is really on is left as it is.
+            if (
+              header.locationCode === null &&
+              lines.length > 0 &&
+              !lines.some((l) => l.locationCode === input.locationCode) &&
+              input.foundHere !== true
+            ) {
+              return yield* new ValidationFailed({
+                message: `${found.partNo} is on the count list at ${lines.map((l) => l.locationCode).join(", ")}, not ${input.locationCode}: count it there, or on the count screen say it is at ${input.locationCode} too`,
+              });
+            }
+          } else if (lines.length === 1) location = lines[0]!.locationCode;
           else if (lines.length > 1) {
             return yield* new ValidationFailed({
               message: `${found.partNo} is counted at ${lines.map((l) => l.locationCode).join(", ")}: choose the location you are counting`,
@@ -520,7 +634,7 @@ export class StocktakeRepo extends Context.Service<
           WHERE stocktake_id = ${header.id} AND part_id = ${found.id}
             AND location_code = ${location}
         `.pipe(Effect.flatMap(decodeLineRefs), Effect.orDie);
-        if (existing) return existing.id;
+        if (existing) return { lineId: existing.id, palletId };
 
         const outOfScope =
           header.scope === "finished" && found.kind !== "finished"
@@ -549,17 +663,79 @@ export class StocktakeRepo extends Context.Service<
           RETURNING id
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
         yield* checkOverlap(header.id, line!.id);
-        return line!.id;
+        return { lineId: line!.id, palletId };
+      });
+
+      /**
+       * A pallet is counted once. A second count fails until the counter says whether it
+       * replaces the first, which goes, or adds to it.
+       */
+      const checkPalletOnce = Effect.fn("StocktakeRepo.checkPalletOnce")(function* (
+        stocktakeId: number,
+        lineId: number,
+        palletId: number,
+        ifCounted: "replace" | "add" | undefined,
+      ) {
+        if (ifCounted === "add") return;
+        // Two people counting the same pallet at once: the second waits for the first.
+        yield* sql`SELECT id FROM pallets WHERE id = ${palletId} FOR UPDATE`.pipe(Effect.orDie);
+        if (ifCounted === "replace") {
+          yield* sql`
+            DELETE FROM stocktake_counts sc USING stocktake_lines l
+            WHERE l.id = sc.line_id AND l.stocktake_id = ${stocktakeId}
+              AND sc.pallet_id = ${palletId}
+          `.pipe(Effect.orDie);
+          return;
+        }
+        const [earlier] = yield* sql`
+          SELECT sum(sc.quantity)::float8 AS quantity, max(sc.counted_at) AS "countedAt",
+                 (array_agg(said_by(u.name, sc.via_ai) ORDER BY sc.id DESC))[1] AS "countedBy"
+          FROM stocktake_counts sc
+          JOIN stocktake_lines l ON l.id = sc.line_id
+          LEFT JOIN auth_user u ON u.id = sc.counted_by
+          WHERE l.stocktake_id = ${stocktakeId} AND sc.pallet_id = ${palletId}
+          HAVING count(*) > 0
+        `.pipe(Effect.flatMap(decodeEarlierCounts), Effect.orDie);
+        if (earlier) {
+          const { partNo, locationCode } = yield* lineTotal(lineId);
+          return yield* new PalletAlreadyCounted({ palletId, partNo, locationCode, ...earlier });
+        }
+      });
+
+      const lineTotal = (lineId: number) =>
+        sql`
+          SELECT p.part_no AS "partNo", l.location_code AS "locationCode",
+                 (SELECT sum(quantity) FROM stocktake_counts WHERE line_id = l.id)::float8 AS counted
+          FROM stocktake_lines l JOIN parts p ON p.id = l.part_id WHERE l.id = ${lineId}
+        `.pipe(
+          Effect.flatMap(decodeLineTotals),
+          Effect.map((rows) => rows[0]!),
+          Effect.orDie,
+        );
+
+      const checkLineUncounted = Effect.fn("StocktakeRepo.checkLineUncounted")(function* (
+        lineId: number,
+      ) {
+        const { partNo, locationCode, counted } = yield* lineTotal(lineId);
+        if (counted !== null) {
+          return yield* new ValidationFailed({
+            message: `${partNo} at ${locationCode} is already counted: ${counted}`,
+          });
+        }
       });
 
       const recordCount = Effect.fn("StocktakeRepo.recordCount")(
         function* (input: RecordCountInput) {
           const header = yield* lockHeader(input.stocktakeId, "share");
-          const lineId = yield* resolveLine(header, input);
+          const { lineId, palletId } = yield* resolveLine(header, input);
           const me = yield* actorId;
+          if (palletId !== null)
+            yield* checkPalletOnce(header.id, lineId, palletId, input.ifCounted);
+          if (input.wholeLine) yield* checkLineUncounted(lineId);
           const [count] = yield* sql`
             INSERT INTO stocktake_counts ${sql.insert({
               line_id: lineId,
+              pallet_id: palletId,
               quantity: input.quantity,
               scanned_code: input.lineId === undefined ? (input.code?.trim() ?? "") : "",
               counted_by: me,
@@ -589,6 +765,7 @@ export class StocktakeRepo extends Context.Service<
             code: row.code,
             quantity: row.quantity,
             ...(row.locationCode ? { locationCode: row.locationCode } : {}),
+            ...(row.wholeLine ? { wholeLine: true } : {}),
           }).pipe(
             Effect.map(() => undefined),
             Effect.catch((error) =>
@@ -597,7 +774,9 @@ export class StocktakeRepo extends Context.Service<
                   ? `No part or pallet ${error.key}`
                   : error._tag === "UnknownReference"
                     ? `Unknown location ${error.value}`
-                    : error.message,
+                    : error._tag === "PalletAlreadyCounted"
+                      ? `Pallet P${error.palletId} is already counted: ${error.quantity}`
+                      : error.message,
               ),
             ),
           );
@@ -651,11 +830,20 @@ export class StocktakeRepo extends Context.Service<
         ) {
           const { zeroUncounted, confirmMoved } = options;
           yield* lockHeader(id, "update");
+          // The pallets posting may change, held as they are from here on.
+          yield* sql`
+            SELECT pl.id FROM pallets pl
+            JOIN stocktake_lines l ON l.part_id = pl.part_id AND l.location_code = pl.location_code
+            WHERE l.stocktake_id = ${id}
+              AND (pl.quantity > 0
+                   OR pl.id IN (SELECT pallet_id FROM stocktake_counts WHERE line_id = l.id))
+            ORDER BY pl.id
+            FOR UPDATE OF pl
+          `.pipe(Effect.orDie);
           const lines = yield* sql`
             SELECT l.id, l.part_id AS "partId", l.location_code AS "locationCode",
                    p.part_no AS "partNo", l.book_qty::float8 AS "bookQty",
-                   ${stockNow}::float8 AS "currentQty", l.unit_cost::float8 AS "unitCost",
-                   p.sheet_cost::float8 AS "sheetCost",
+                   ${stockNow}::float8 AS "currentQty",
                    (SELECT sum(quantity) FROM stocktake_counts WHERE line_id = l.id)::float8
                      AS counted,
                    -- The adjustment is dated the day the line was counted; a line not counted,
@@ -691,80 +879,77 @@ export class StocktakeRepo extends Context.Service<
                 "recount them, then confirm the moved lines to post",
             });
           }
-          const posted: Array<{ readonly id: number; readonly applied: number }> = [];
-          for (const line of toPost) {
-            const counted = line.counted ?? 0;
-            const delta = round2(counted - line.currentQty);
-            const note = {
+          const counted = zeroUncounted
+            ? sql`true`
+            : sql`EXISTS (SELECT 1 FROM stocktake_counts WHERE line_id = l.id)`;
+          const lineMoves = movesOf(
+            sql`coalesce((SELECT sum(quantity) FROM stocktake_counts WHERE line_id = l.id), 0)`,
+          );
+          const moves = yield* sql`
+            SELECT l.id AS "lineId", m.pallet_id AS "palletId", m.delta::float8 AS delta,
+                   m.unit_cost::float8 AS "unitCost", m.had::float8 AS had,
+                   m.counted::float8 AS counted
+            FROM stocktake_lines l CROSS JOIN LATERAL (${lineMoves}) m
+            WHERE l.stocktake_id = ${id} AND ${counted}
+            ORDER BY l.id, m.pallet_id
+          `.pipe(Effect.flatMap(decodeMoves), Effect.orDie);
+          // What the lines moved by, read from the same moves before they change the pallets.
+          yield* sql`
+            UPDATE stocktake_lines t SET posted_delta = x.delta, posted_value = x.value
+            FROM (
+              SELECT l.id, coalesce(sum(m.delta), 0) AS delta,
+                     coalesce(round(sum(m.delta * m.unit_cost), 2), 0) AS value
+              FROM stocktake_lines l LEFT JOIN LATERAL (${lineMoves}) m ON true
+              WHERE l.stocktake_id = ${id} AND ${counted}
+              GROUP BY l.id
+            ) x
+            WHERE t.id = x.id
+          `.pipe(Effect.orDie);
+
+          const byId = new Map(lines.map((line) => [line.id, line]));
+          const noteFor = (move: (typeof moves)[number]) => {
+            const line = byId.get(move.lineId)!;
+            const total = line.counted ?? 0;
+            const text =
+              line.currentQty === line.bookQty
+                ? `Counted ${total}, book ${line.bookQty}`
+                : `Counted ${total}, stock ${line.currentQty} (book ${line.bookQty} when frozen)`;
+            return {
+              type: "stocktake" as const,
               movedOn: line.countedOn,
               reference: `Stocktake ${id}`,
               reasonText:
-                line.currentQty === line.bookQty
-                  ? `Counted ${counted}, book ${line.bookQty}`
-                  : `Counted ${counted}, stock ${line.currentQty} (book ${line.bookQty} when frozen)`,
+                move.counted === null
+                  ? text
+                  : `${text}; this pallet counted ${move.counted}, had ${move.had}`,
             };
-            let applied = 0;
-            if (delta > 0) {
-              const [pallet] = yield* sql`
-                SELECT id, quantity::float8 AS quantity FROM pallets
-                WHERE part_id = ${line.partId} AND location_code = ${line.locationCode}
-                  AND quantity > 0 AND works_order_no IS NULL
-                ORDER BY id LIMIT 1
-              `.pipe(Effect.flatMap(decodeQtyPallets), Effect.orDie);
-              if (pallet) {
-                yield* ledger.addToPallet({
-                  ...note,
-                  type: "stocktake",
-                  palletId: pallet.id,
-                  quantity: delta,
-                });
-              } else {
-                yield* ledger.receive({
-                  ...note,
-                  type: "stocktake",
-                  partId: line.partId,
-                  quantity: delta,
-                  unitCost: line.unitCost > 0 ? line.unitCost : line.sheetCost,
-                  locationCode: line.locationCode,
-                  palletReference: `Stocktake ${id}`,
-                });
-              }
-              applied = delta;
-            } else if (delta < 0) {
-              // Free pallets first, smallest first, so short stock empties pallets rather
-              // than nibbling at every one.
-              const pallets = yield* sql`
-                SELECT id, quantity::float8 AS quantity FROM pallets
-                WHERE part_id = ${line.partId} AND location_code = ${line.locationCode}
-                  AND quantity > 0
-                ORDER BY (works_order_no IS NOT NULL), quantity, id
-                FOR UPDATE
-              `.pipe(Effect.flatMap(decodeQtyPallets), Effect.orDie);
-              let remaining = -delta;
-              for (const pallet of pallets) {
-                if (remaining <= 0) break;
-                const take = round2(Math.min(remaining, pallet.quantity));
-                yield* ledger.take({
-                  ...note,
-                  type: "stocktake",
-                  palletId: pallet.id,
-                  quantity: take,
-                });
-                remaining = round2(remaining - take);
-              }
-              applied = round2(delta + remaining);
-            }
-            posted.push({ id: line.id, applied });
-          }
-          if (posted.length > 0) {
-            // As strings: the client refuses an array that mixes whole and decimal numbers.
-            yield* sql`
-              UPDATE stocktake_lines l SET posted_delta = x.applied
-              FROM unnest(${posted.map((p) => p.id)}::int[],
-                          ${posted.map((p) => String(p.applied))}::numeric[]) AS x(id, applied)
-              WHERE l.id = x.id
-            `.pipe(Effect.orDie);
-          }
+          };
+          const changed = moves.flatMap((move) =>
+            move.palletId === null ? [] : [{ ...move, palletId: move.palletId }],
+          );
+          yield* ledger.changeMany(
+            changed.map((move) => move.palletId),
+            (_, index) => {
+              const move = changed[index]!;
+              return Effect.succeed(
+                move.delta > 0
+                  ? { ...noteFor(move), add: move.delta }
+                  : { ...noteFor(move), take: -move.delta },
+              );
+            },
+          );
+          yield* ledger.receiveMany(
+            moves
+              .filter((move) => move.palletId === null)
+              .map((move) => ({
+                ...noteFor(move),
+                partId: byId.get(move.lineId)!.partId,
+                quantity: move.delta,
+                unitCost: move.unitCost,
+                locationCode: byId.get(move.lineId)!.locationCode,
+                palletReference: `Stocktake ${id}`,
+              })),
+          );
           const postedBy = yield* actorId;
           yield* sql`
             UPDATE stocktakes SET status = 'posted', posted_at = now(), posted_by = ${postedBy}
