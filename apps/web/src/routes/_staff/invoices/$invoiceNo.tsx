@@ -40,7 +40,7 @@ import { SignedBolNote } from "@/components/invoices/signed-bol";
 import { CustomerLink, DespatchLink, InvoiceLink, ItemLink, OrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
-import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
+import { DetailPageSkeleton, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";

@@ -43,7 +43,7 @@ import {
 import { CrossBorderBadge } from "@/components/orders/cross-border";
 import { Page, Section } from "@/components/page";
 import { ReceiveButton } from "@/components/purchasing/expected/receive-button";
-import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
+import { DetailPageSkeleton, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
