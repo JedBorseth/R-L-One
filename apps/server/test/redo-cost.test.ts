@@ -71,6 +71,15 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("redo cost", (it) => {
       const split = yield* client.splitWorksOrder({ woNo: redo, quantity: 50 });
       yield* issue(redo, 30, date);
       yield* issue(split.woNo, 10, date);
+      // The job says what it makes again, and so does its split; the first run is no redo.
+      const redoOf = { source: "return", sourceNo: returnNo, reason: "quality" };
+      for (const job of [redo, split.woNo]) {
+        expect((yield* client.getWorksOrder({ woNo: job })).redoFor).toMatchObject({
+          ...redoOf,
+          originalWoNo: woNo,
+        });
+      }
+      expect((yield* client.getWorksOrder({ woNo })).redoFor).toBeNull();
       // The first run's own board is no redo cost.
       const range = { from: monday, to: day(`${year}-05-31`), customerCode };
       const lines = yield* client.redoCosts(range);
@@ -116,6 +125,14 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("redo cost", (it) => {
       yield* client.linkComplaint({ complaintNo, kind: "order", no: again.order.orderNo });
       yield* client.linkComplaint({ complaintNo, kind: "return", no: returnNo });
       yield* issue(again.line.worksOrderNo!, 25, date);
+      // The planning board marks both: one from the return, one its complaint's order.
+      const range = { from: day("2033-03-15"), to: DUE };
+      const steps = [
+        ...(yield* client.machineSchedule(range)).operations,
+        ...(yield* client.unplannedOperations()),
+      ];
+      const marked = (job: number) => steps.find((o) => o.woNo === job)?.redo;
+      expect([marked(redo), marked(again.line.worksOrderNo!)]).toEqual([true, true]);
       yield* issue(redo, 5, date);
 
       const lines = yield* client.redoCosts({ from: monday, to: date, customerCode });

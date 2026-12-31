@@ -31,6 +31,9 @@ standard.
 
 ## Good to know
 
+- A step with no run speed shows a dash, not 0%: there is no standard time to measure it against.
+  Those lines are left out of the totals, and a note above the report names the machines. Set
+  their speed in Setup → [Machines](machines.md).
 - An operation's standard setup counts once, on its first booking (one taken back in full by a
   correction is passed over).
 - Hours available come from the [production calendar](production-calendar.md).

@@ -19,6 +19,7 @@ import { productShape } from "@/components/production/docket-facts";
 import { docketLabel, docketTypes } from "@/components/production/job-sheet-document";
 import { isDocketType } from "@/components/production/job-sheet-search";
 import { makeJobSheetsPdf } from "@/components/production/production-pdf";
+import { SheetGapsNotice } from "@/components/production/sheet-gaps-notice";
 import { describeFailure } from "@/components/production/status";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -338,6 +339,7 @@ export function JobSheetsPrint({
             `Printed before, so ${reprints.length === 1 ? "this is a reprint: job" : "these are reprints: jobs"} ${reprints.join(", ")}.`}
         </p>
       )}
+      {!floor && printable.map((s) => <SheetGapsNotice key={s.woNo} sheet={s} onPrintPage />)}
       {printable.length > 0 && (
         <PdfFrame pdf={pdf} frame={view.frame} onLoad={view.onLoad} title={`${title} PDF`} />
       )}

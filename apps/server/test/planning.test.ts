@@ -262,7 +262,7 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
         .pipe(Effect.flip);
       expect(otherOperation).toMatchObject({
         _tag: "ValidationFailed",
-        message: `${m4} does not run ${cut} operations`,
+        message: `${m4} does not do the work of ${m3}. To run the step on it anyway, open the job and press Change machine`,
       });
       const notInUse = yield* client
         .moveOperation({

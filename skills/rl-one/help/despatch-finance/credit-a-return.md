@@ -45,8 +45,9 @@ time" with the return's number.
 ## Good to know
 
 - Raising one needs the BOL's invoice to be issued. While it is **To issue**, take what came back off
-  it with **Edit** ([Bill only what arrived](correct-a-pending-invoice.md#bill-only-what-arrived)) and
-  mark the return **No credit needed…**. If the BOL has no invoice, link a credit note raised by hand.
+  it with **Edit** ([Bill only what arrived](correct-a-pending-invoice.md#bill-only-what-arrived)). That
+  settles the return, and it can't be credited as well: if it should be, click **Needs a credit after
+  all** first. If the BOL has no invoice, link a credit note raised by hand.
 - When a refused load's goods are credited but its pallets or other charges are not, the BOL says its
   invoice still bills some of it, and stays on
   [Deliveries with a problem](deliveries-with-a-problem.md).

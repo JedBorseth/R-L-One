@@ -250,9 +250,13 @@ const LINE_SELECT = `
          END AS "callOff",
          coalesce((SELECT json_agg(json_build_object('palletId', dp.pallet_id,
                                                      'quantity', dp.quantity::float8,
-                                                     'leftOnPallet', dpl.quantity::float8)
+                                                     'leftOnPallet', dpl.quantity::float8,
+                                                     'madeByWoNo', mjr.wo_no)
                                    ORDER BY dp.pallet_id)
                    FROM despatch_pallets dp JOIN pallets dpl ON dpl.id = dp.pallet_id
+                   -- A pallet split off one the job booked is the job's too, as on its labels.
+                   LEFT JOIN pallets msrc ON msrc.id = coalesce(dpl.split_from, dpl.id)
+                   LEFT JOIN job_receipts mjr ON mjr.id = msrc.source_job_receipt_id
                    WHERE dp.despatch_line_id = dl.id),
                   '[]'::json) AS pallets,
          dl.pallet_count AS "palletCount", ${LINE_PALLET_GROUPS("dl")} AS "palletGroups",

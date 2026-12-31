@@ -65,7 +65,8 @@ const readFraction = (t: string): number | null => {
 };
 
 /** Reads `typed`; null when the box is empty. */
-export const readTyped = (typed: string, kind: NumberKind): TypedNumber | null => {
+export const readTyped = (text: string, kind: NumberKind): TypedNumber | null => {
+  const typed = asTyped(text);
   const t = typed
     .replace(/[¼½¾⅛⅜⅝⅞]/g, (c) => ` ${VULGAR[c]}`)
     .replace(/\s+/g, " ")
@@ -109,12 +110,22 @@ export const readTyped = (typed: string, kind: NumberKind): TypedNumber | null =
   );
 };
 
+const NOT_READ = " (not read)";
+
 /**
  * What a screen is given for a text its box refused: never something the screen would take for a
- * number, even one that drops the commas and spaces, so no sum and no save goes ahead on it.
+ * number, even one that drops the commas and spaces, so no sum and no save goes ahead on it. The
+ * mark also tells it from words the screen shows in the box itself ("no cost"), which nobody
+ * typed: see `wasRefused`.
  */
-export const refusedText = (typed: string) =>
-  Number.isNaN(Number(typed.replace(/[$,%\s]/g, ""))) ? typed : `${typed} (not read)`;
+export const refusedText = (typed: string) => (wasRefused(typed) ? typed : `${typed}${NOT_READ}`);
+
+/** Whether a text a screen gives a box is one the box refused before. */
+export const wasRefused = (text: string) => text.endsWith(NOT_READ);
+
+/** The text as it was typed, without the mark. */
+export const asTyped = (text: string) =>
+  wasRefused(text) ? text.slice(0, -NOT_READ.length) : text;
 
 /** What the browser's own number box refuses in a form: outside `min` and `max`, or off `step`. */
 export const limitProblem = (

@@ -743,3 +743,21 @@ export const tagSheet = new JobSheet({
     op(30, "ZZBUN", "Bundler", "Bundle and strap", 3000),
   ],
 });
+
+/** The mailer whose die is two blanks across though the item says one, with no die cutter. */
+export const dieCutWrongOut = new JobSheet({
+  ...dieCutOneOut,
+  woNo: 990131,
+  description: "A long name for a die cut mailer that has to wrap before it meets its own style",
+  styleDescription: "Die cut mailer with a long style name too",
+  jobSheetPrintedAt: null,
+  jobSheetVoidNote:
+    "Job sheet printed 12/18/26 is void: quantity changed from 6,000, due date changed from 01/20/27, its steps were added",
+  dieCutStep: false,
+  die: {
+    width16ths: 2 * dieCutOneOut.blankWidth16ths,
+    length16ths: dieCutOneOut.blankLength16ths,
+    numberOutDeckle: 1,
+    numberOutChop: 1,
+  },
+});

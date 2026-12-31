@@ -23,8 +23,12 @@ import { asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
 
 const day = (value: string) => value as IsoDate;
 
-/** The morning numbers cover the whole database: each test dates its records far ahead. */
-const randomYear = () => String(2200 + Math.floor(Math.random() * 7000));
+let year = 1970;
+/**
+ * The reports cover every booking, so each test books in a year no other test does; a past one,
+ * as a booking can't be dated in the future.
+ */
+const freshYear = () => String(year++);
 
 /** 10:00 on a business day (Vancouver, PST in March). */
 const at = (date: string, hour = 10) =>
@@ -147,7 +151,7 @@ layer(
       const summaries = yield* RpcTest.makeClient(SummaryRpcs);
       const production = yield* RpcTest.makeClient(ProductionRpcs);
       const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
-      const y = randomYear();
+      const y = freshYear();
       let m = 8;
       while (new Date(Date.UTC(Number(y), 2, m)).getUTCDay() !== 1) m++;
       const mon = `${y}-03-${String(m).padStart(2, "0")}`;
