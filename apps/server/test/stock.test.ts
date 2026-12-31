@@ -28,7 +28,8 @@ layer(testLayer(StockHandlers))("stock RPCs", (it) => {
       const sql = yield* SqlClient.SqlClient;
       const board = yield* fixtures.boardPart();
       // As imported: the size in sixteenths in the number, and none in the description.
-      const partNo = `${zz("B")}-0773x1547`;
+      // No X in the grade: a random "3X" beside a digit would read as a size itself.
+      const partNo = `${zz("B").replaceAll("X", "Y")}-0773x1547`;
       yield* sql`UPDATE parts SET part_no = ${partNo}, description = 'ZZ sheet',
                                   deckle_16ths = 773, chop_16ths = 1547 WHERE id = ${board.partId}`;
       const found = (search: string) =>
