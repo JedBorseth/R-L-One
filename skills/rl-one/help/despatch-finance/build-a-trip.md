@@ -29,7 +29,11 @@ Delivery and invoicing → Trucks and drivers → **Trips** (Day board). Needs `
 
 ## Good to know
 
-- A BOL is on one trip at most. Take it off a trip with the button on its stop.
+- A BOL is on one trip at most. Take it off a trip with the button on its stop: it then waits as
+  "Shipped, not on a trip" on every day until it goes on another.
+- To put a shipped BOL on another trip, today's or another day's, click **Move** on its stop (or
+  **Add to trip** where it waits) and pick the trip. Its ship date and invoice don't change, so
+  never change the ship date just to move the goods to another truck or day.
 - A BOL cancelled, or moved to a carrier or pickup while its trip is planned, comes off it.
 - A stop takes one floor spot per pallet on the BOL (at least one): the pallets recorded on the
   BOL, else the stock pallets it was taken from.

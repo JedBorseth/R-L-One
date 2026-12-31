@@ -1497,8 +1497,8 @@ with a name can be blind: the server refuses one to the account address or to an
 delivery address, and the note never falls back to the customer's name or account address for
 the consignee.
 
-A delivery address can be marked **Always ship blind**: its BOLs start blind, and staff can untick
-one. A carrier's blind BOL also leaves out who the freight is billed to and the declared value.
+A delivery address can be marked **Always ship blind**, and a delivery tagged blind on the delivery
+board: their BOLs start blind, and staff can untick one. A carrier's blind BOL also leaves out who the freight is billed to and the declared value.
 
 Why: RL Packaging ships goods on customers' behalf (go-live questionnaire D7, 2026-12-14). A
 blind pallet label is chosen at print time because a job's labels are printed before anyone

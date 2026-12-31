@@ -1,16 +1,17 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { type Trip, type TripBoard, tripLabel } from "@rl-one/domain";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, RouteIcon, SparklesIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage } from "@/components/app/page";
 import { useCommentCounts } from "@/components/comments/comments-button";
 import { ShipProvider } from "@/components/despatch/ship-line-dialog";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { MoveStopMenu } from "@/components/trips/move-stop-menu";
 import { StopSummary, TripCard } from "@/components/trips/trip-card";
 import { PlanDialog, TripDialog, type TripTarget } from "@/components/trips/trip-dialogs";
 import { TripsNav } from "@/components/trips/trips-nav";
@@ -28,9 +29,10 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatDate, todayIso } from "@/lib/format";
 import { useRestorePlanningScroll } from "@/lib/planning-back";
+import { useSaveInTurn } from "@/lib/save-in-turn";
 import { number, searchParams, string } from "@/lib/search-params";
 import { transportSettingsAtom } from "@/rpc/transport";
-import { addTripStopsMutation, tripAtom, tripBoardAtom, tripsKey } from "@/rpc/trips";
+import { addTripStopsMutation, deliveryRecordKeys, tripAtom, tripBoardAtom } from "@/rpc/trips";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const tripsSearch = searchParams({
@@ -179,7 +181,7 @@ function BoardView({
   const settings = AsyncResult.getOrElse(useAtomValue(transportSettingsAtom), () => null);
   // Back from printing a BOL shipped here: where the day was scrolled to.
   useRestorePlanningScroll();
-  const addStops = useAtomSet(addTripStopsMutation, { mode: "promiseExit" });
+  const addStops = useSaveInTurn(addTripStopsMutation);
   const planned = board.trips.filter((t) => t.status === "planned");
   const comments = useCommentCounts(
     "trip",
@@ -192,16 +194,13 @@ function BoardView({
   const free = board.waiting.map((s) => s.despatchNo).filter((no) => !adding.includes(no));
   const chosen = free.filter((no) => ticked.includes(no));
 
-  /**
-   * Puts BOLs on a trip after the stops it has now, so one press right after another, or a
-   * colleague adding to the same trip, loses nothing.
-   */
+  /** Puts the ticked BOLs on a trip after the stops it has now, whoever added them. */
   const addTo = async (trip: Trip, despatchNos: ReadonlyArray<number>) => {
     const names = `BOL${despatchNos.length === 1 ? "" : "s"} ${despatchNos.join(", ")}`;
     setAdding((now) => [...now, ...despatchNos]);
     const exit = await addStops({
       payload: { tripNo: trip.tripNo, despatchNos },
-      reactivityKeys: [tripsKey],
+      reactivityKeys: deliveryRecordKeys,
     });
     setAdding((now) => now.filter((no) => !despatchNos.includes(no)));
     if (Exit.isSuccess(exit)) {
@@ -214,27 +213,12 @@ function BoardView({
     }
   };
 
-  const tripMenu = (despatchNos: ReadonlyArray<number>, trigger: ReactNode) => (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {planned.map((trip) => (
-          <DropdownMenuItem key={trip.tripNo} onSelect={() => void addTo(trip, despatchNos)}>
-            {tripLabel(trip.tripNo)} · {trip.truckName}
-          </DropdownMenuItem>
-        ))}
-        {planned.length > 0 && <DropdownMenuSeparator />}
-        <DropdownMenuItem onSelect={() => onNewWith(despatchNos)}>New trip</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-
   return (
     <div className="grid gap-4">
       {board.waiting.length > 0 && (
         <Section
           title={`Waiting for a trip (${board.waiting.length})`}
-          description="Shipments of this day going on our own truck, and any that came back undelivered."
+          description="Shipments of this day going on our own truck, any taken off a trip after they shipped, and any that came back undelivered."
         >
           {canEdit && board.waiting.length > 1 && (
             <div className="flex flex-wrap items-center gap-3 border-b pb-2 text-sm">
@@ -246,8 +230,22 @@ function BoardView({
                 />
                 All
               </label>
-              {chosen.length > 0 &&
-                tripMenu(chosen, <Button size="sm">Add {chosen.length} to trip</Button>)}
+              {chosen.length > 0 && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button size="sm">Add {chosen.length} to trip</Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {planned.map((trip) => (
+                      <DropdownMenuItem key={trip.tripNo} onSelect={() => void addTo(trip, chosen)}>
+                        {tripLabel(trip.tripNo)} · {trip.truckName}
+                      </DropdownMenuItem>
+                    ))}
+                    {planned.length > 0 && <DropdownMenuSeparator />}
+                    <DropdownMenuItem onSelect={() => onNewWith(chosen)}>New trip</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
             </div>
           )}
           <ul className="divide-y">
@@ -277,18 +275,14 @@ function BoardView({
                     )
                   }
                 />
-                {canEdit &&
-                  tripMenu(
-                    [stop.despatchNo],
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={adding.includes(stop.despatchNo)}
-                      aria-label={`Add BOL ${stop.despatchNo} to a trip`}
-                    >
-                      {adding.includes(stop.despatchNo) ? "Adding…" : "Add to trip"}
-                    </Button>,
-                  )}
+                {canEdit && (
+                  <MoveStopMenu despatchNo={stop.despatchNo} tripNo={null} from={board.date}>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => onNewWith([stop.despatchNo])}>
+                      New trip
+                    </DropdownMenuItem>
+                  </MoveStopMenu>
+                )}
               </li>
             ))}
           </ul>

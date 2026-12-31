@@ -1,6 +1,6 @@
 import { useAtomSet } from "@effect/atom-react";
 import {
-  deliveryWindowLabel,
+  deliveryTimeText,
   type GeoPoint,
   type MapStop,
   routeLinks,
@@ -47,6 +47,7 @@ import {
   type TripRow,
   tripRows,
 } from "@/components/trips/collection-stop";
+import { MoveStopMenu } from "@/components/trips/move-stop-menu";
 import { leaveProblems, TripLeaveCheck } from "@/components/trips/trip-leave-check";
 import { unweighedText, weightText } from "@/components/trips/trip-rows";
 import { Badge } from "@/components/ui/badge";
@@ -74,6 +75,25 @@ export const mapStop = (stop: TripStop): MapStop | null =>
 /** The town a stop is in, for a one-line summary. */
 export const stopPlace = (stop: TripStop) => formatPlace(stop.deliverTo)[0] ?? "";
 
+/** When it is to arrive, and its tags, as the delivery board says ("From the board to the driver"). */
+export function DeliveryTime({
+  of,
+}: {
+  readonly of: Pick<TripStop, "deliveryWindow" | "appointment" | "tags">;
+}) {
+  const time = deliveryTimeText(of);
+  return (
+    <>
+      {time !== null && <span className="text-foreground font-medium">{time}</span>}
+      {of.tags?.map((tag) => (
+        <span key={tag} className="bg-muted text-foreground rounded px-1.5 font-medium">
+          {tag}
+        </span>
+      ))}
+    </>
+  );
+}
+
 /** What a stop is: who, where, when, how big. */
 export function StopSummary({
   stop,
@@ -97,7 +117,7 @@ export function StopSummary({
         {stop.customerPos.length > 0 && <span>PO {stop.customerPos.join(", ")}</span>}
         <DespatchLink despatchNo={stop.despatchNo}>BOL {stop.despatchNo}</DespatchLink>
         {stopPlace(stop) && <span>{stopPlace(stop)}</span>}
-        {stop.deliveryWindow !== "any" && <span>{deliveryWindowLabel(stop.deliveryWindow)}</span>}
+        <DeliveryTime of={stop} />
         <span className="tabular">
           {stop.spots} spot{stop.spots === 1 ? "" : "s"}
         </span>
@@ -116,6 +136,11 @@ export function StopSummary({
           <span key={r}>{restrictionLabels[r]}</span>
         ))}
         {extra}
+        {stop.offTripNo != null && (
+          <span className="text-warning-ink font-medium">
+            Shipped, not on a trip: taken off {tripLabel(stop.offTripNo)}
+          </span>
+        )}
         {stop.cameBack && (
           <span className="text-warning-ink">
             Came back
@@ -536,6 +561,13 @@ export function TripCard({
                       >
                         <ArrowDownIcon />
                       </Button>
+                      {stop.delivery === null && (
+                        <MoveStopMenu
+                          despatchNo={stop.despatchNo}
+                          tripNo={trip.tripNo}
+                          from={trip.tripDate}
+                        />
+                      )}
                       <Button
                         variant="ghost"
                         size="icon"
@@ -727,6 +759,7 @@ export function PlannedLineSummary({ line }: { readonly line: TripLine }) {
         <span>{line.partNo}</span>
         {place && <span>{place}</span>}
         <span>Due {formatDate(line.dueOn)}</span>
+        <DeliveryTime of={line} />
         <span className="tabular">{qty(line.quantity)}</span>
         <span className="tabular">
           {line.pallets} pallet{line.pallets === 1 ? "" : "s"}

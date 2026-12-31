@@ -108,7 +108,9 @@ test("starts a trip by hand from a waiting despatch, with the truck's usual driv
   page,
   request,
 }) => {
-  const date = testDate();
+  // Its trip is deleted at the end, and a shipped BOL off its trip waits on every day after: later
+  // than any day another test plans.
+  const date = testDate().replace(/^\d{4}/, "2097");
   const driverCode = testCode().slice(0, 8);
   const truckCode = testCode().slice(0, 8);
   await rpc(request, "saveDriver", { code: driverCode, name: `ZZ Driver ${driverCode}` });
@@ -265,26 +267,24 @@ test("loads go on a trip as fast as they are pressed, and several at once", asyn
       ).stops.map((s) => s.despatchNo);
 
     await page.goto(`/trips?date=${date}`);
-    await expect(page.getByRole("heading", { name: "Waiting for a trip (4)" })).toBeVisible({
-      timeout: 30_000,
-    });
+    const add = (no: number) => page.getByRole("button", { name: `Add BOL ${no} to a trip` });
+    await expect(add(d)).toBeVisible({ timeout: 30_000 });
     // One right after another, before the board has shown the first.
     for (const no of [a, b]) {
-      await page.getByRole("button", { name: `Add BOL ${no} to a trip` }).click();
+      await add(no).click();
       await page.getByRole("menuitem", { name: `RT-${tripNo}` }).click();
     }
     await expect.poll(async () => new Set(await on())).toEqual(new Set([a, b]));
 
     // The rest ticked and added in one go.
-    await expect(page.getByRole("heading", { name: "Waiting for a trip (2)" })).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect(add(a)).toBeHidden({ timeout: 30_000 });
+    await expect(add(b)).toBeHidden();
     await page.getByRole("checkbox", { name: `Pick BOL ${c}` }).click();
     await page.getByRole("checkbox", { name: `Pick BOL ${d}` }).click();
     await page.getByRole("button", { name: "Add 2 to trip" }).click();
     await page.getByRole("menuitem", { name: `RT-${tripNo}` }).click();
     await expect.poll(async () => (await on()).slice(2)).toEqual([c, d]);
-    await expect(page.getByRole("heading", { name: /Waiting for a trip/ })).toBeHidden();
+    await expect(add(d)).toBeHidden();
   } finally {
     await rpc(request, "setTruckActive", { code: truckCode, active: false });
   }
