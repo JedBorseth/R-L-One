@@ -259,7 +259,9 @@ per-1000-lineal-ft one), and the importer reads a $0 grade cell as
 blank. A column whose board still has no price (no book, no typed $/MSF or $/sheet, a custom
 line with no sheet size) carries `CalcColumn.unpriced`; the editor heads it **No board price**,
 and the server refuses to send it, mark it won, convert it, cost an item at it, or recost an item
-to it (`unpricedBoardMessage`). A typed price must be more than $0.
+to it (`unpricedBoardMessage`). A typed price must be more than $0. One exception: a break whose
+price somebody typed (an old quote read from its letter) converts when whoever converts ticks
+**Convert at the typed prices** (`acceptNoCost`), or buys it in; its item's cost leaves the board out.
 
 **Common upgrades** (Trello card 43: "the most common upgrades are WRA, 33# medium, 35# white
 and 56# white"). The picker's "Add an upgrade" list starts with them, in bold, under **Common
@@ -916,8 +918,9 @@ removes only the note. Doing either twice changes nothing more.
 
 **Convert.** A quote that is not lost (and needs no approval) becomes a spec, and converting it
 marks it won: as in rl-erp, the editor has no separate "Won" button (`setQuoteStatus` still
-accepts `won` for the API). The spec takes its description and style from
-`describe()`/`toSpec()`, box and blank sizes, die cut and print flags, the chosen breaks as the
+accepts `won` for the API). The spec is called what the quote is titled, with its size when the
+title leaves it out (`convertedDescription`), else the engine's words; it takes its style from
+`toSpec()`, box and blank sizes, die cut and print flags, the chosen breaks as the
 spec's quantity breaks (cost per 1000 and price each, price pinned), one-time charges as spec
 charges, the route from `toSpec().route` where a rate row names a machine, and the sheets to
 order, layout and scores as internal notes (for the office, never printed). Optionally it raises a sales order for one break with
@@ -927,7 +930,10 @@ quote priced takes that break's price (`quotedPriceFor`); one between breaks has
 refused unless whoever converts chose the break below it (`order.priceBreakSeq`, the dialog's
 **Use quoted break of 2,500**), never the larger break's; one under the smallest break is
 refused. Whatever stops the conversion is said beside the dialog's button, which stays off until it
-is put right, and so is an answer from the server that refuses it. With no required date it is due today plus the sales lead time.
+is put right, and so is an answer from the server that refuses it. What the quote itself is missing
+(a size, a material's price) is said as the dialog opens, with a link to put it right
+(`QuoteConversionPreview.missingSize`, `unpriced`). With no required date it is due today plus the
+quote's own lead time in working days (`proposedDueDate`'s `workingDays`), else the sales lead time; the dialog warns when there is neither.
 The quote keeps the spec and order numbers.
 
 So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to 1.6,
@@ -949,8 +955,11 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
   case, spacing and chip or chipboard), and the item takes a supplier's board grade of that name,
   the roll grade's own supplier first. That is how its jobs count in roll demand, take a roll on
   the job and reach Board to order and board decisions. Where no board grade has the name yet,
-  converting adds one from the roll grade's code, weight and supplier. The dialog says so, and
-  warns when no roll grade matches; the quote still converts.
+  converting adds one from the roll grade's code, weight and supplier. The dialog says so. With no
+  such roll grade the item takes the board list's own entry of that name, a supplier's first
+  (`isRollStock`). With neither, the dialog warns, the quote still converts, and the job notes name
+  the quoted stock ("Board: 40pt chipboard (not on the board list)"). Such an item never takes a
+  style of some flute, and its docket prints none.
 - **Style, packing, die and print.** The quote's style ("The quote's style on its item" below);
   the joint and closure
   where the quote says (flat work has no joint; glued or stapled boxes are closed that way);
@@ -961,16 +970,20 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
   names none ("Machines for quoted steps" below). One left blank stays off the route: the job
   notes name it ("Not on the route (no RL One machine): …"), so the job sheet tells the floor,
   and the internal notes keep its rates.
-- **Notes.** The requirements page becomes the spec's special requirements, which print on the
-  job sheet. Everything else the quote worked out goes in the spec's internal notes, never
+- **Notes.** The requirements page and the customer's copy's **Special instructions** become the
+  spec's special requirements, which print on the job sheet; the instructions go on the order too,
+  for its acknowledgement and BOL. **Count & band** is a job note.
+  Money typed in the words of an extra, outside work or a bought-in part is left out of the job
+  notes, and again wherever the floor reads them (`shopFloorNotes`): our rates never print there. Everything else the quote worked out goes in the spec's internal notes, never
   printed: where it came from, style, board, print and which inks are custom, the engine's job
   ticket lines, sheets to order, charges still to confirm, and the quote's internal notes. The
   spec holds style, board, print, sheet and scores itself, so the job sheet prints them without
   notes; before, every converted job's docket carried a block of notes repeating them (old
   system: job notes are 4 lines of 30 characters). The spec page links back to the quote
   (`listQuotes` by `specNo`).
-- **Delivery.** The address picked in the dialog, else the quote's Ship to, else the customer's default address; the
-  order raised with it ships there. The dialog shows the customer's credit status and raises
+- **Delivery.** The address picked in the dialog, else the quote's Ship to, else the customer's
+  default address, else their only one; the order raised with it ships there. With several and no
+  default the dialog asks, and the server refuses to guess. The dialog shows the customer's credit status and raises
   no order for an account on stop.
 - **Bought in.** "Buy it in" makes a bought-in spec (receive to stock, or the supplier ships)
   with no board or route, so its order line raises no job.
@@ -1556,7 +1569,9 @@ Every quote type can take its delivery freight from the zone rate card
 The unit price never changes; the copy prints the delivered price when **Show delivered price** is
 ticked. The quote offers the zone its ship-to is in. It keeps the rates it was given, and offers
 today's when they differ. Freight typed on the quote (a box quote's truck, a custom quote's freight)
-is used instead, with a warning. Converting bills no freight by itself: work it out on the order.
+is used instead, with a warning. Converting offers this freight, or a box quote's truck, as a charge on the order
+for the quantity ordered (`order.chargeFreight`), ticked when the customer's copy shows the price
+delivered. A repeat order's is worked out on the order.
 
 ### The pallet charge
 

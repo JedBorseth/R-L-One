@@ -25,6 +25,10 @@ const loosely = (s: string) =>
     .replace(/chip\s*board/g, "chip")
     .replace(/[^a-z0-9]/g, "");
 
+/** Whether a board grade is the roll stock a quote names, but for how it is written. */
+export const isRollStock = (grade: string, quoted: string) =>
+  loosely(quoted) !== "" && loosely(grade) === loosely(quoted);
+
 /**
  * The active roll grade (Setup > Roll grades) a quote's roll stock is, by its code: the same
  * name, else the only one that is the same but for case, spacing and chip or chipboard. Null

@@ -38,6 +38,9 @@ with **Show them**.
   sheet's size, and quantity ÷ number up ÷ press sheets per order sheet. Its mill scores are
   left off when more than one press sheet sits across it
   ([Die-cut sheet sizes](../estimating/die-cut-sheet-sizes.md)).
+- A partition's sheets are counted from its pieces: the row's details show the working ("6
+  partitions a sheet (3 rows of 2 long + 4 short). 1,000 ÷ 6 = 167 sheets"), to check with
+  whoever cuts it.
 - **Hold N free** under **Check**: there are free sheets in stock of exactly the job's grade and size
   left over from another job. They come off **Sheets**, and raising the PO holds them for the job.
   When they cover the job there is nothing to order and the line can't be ticked: click **Hold
@@ -68,6 +71,10 @@ with **Show them**.
    needed and their cost. A sheet that is not the item's board says how it differs.
 3. Check **Sheets to use**, add a **Note for the office** if needed, and click **Use stock
    sheets**.
+
+   When the sheets make fewer than the job needs, an amber line says how many are short. More
+   than 10% short, the rest stays on Board to order, for the item's own board; its details say
+   how many stock sheets are decided. **Use stock** on it again replaces those sheets.
 
 The job leaves Board to order at once. It is a [board decision](decide-where-board-comes-from.md)
 like any other: the office processes it on Board decisions and the job sheet prints the stock

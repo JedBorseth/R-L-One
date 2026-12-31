@@ -75,6 +75,7 @@ import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { VERSION_ORDERED } from "../shared/sampleParts.ts";
 import { followItemChange, IN_USE } from "./itemChanges.ts";
 import { ITEM_GAPS } from "./itemGaps.ts";
+import { settlePartition } from "./partitionSheets.ts";
 import { priceHistoryOf } from "./priceHistory.ts";
 import { SAMPLE_MAKING } from "./sampleSql.ts";
 import { usdPricesOf } from "./usdPrices.ts";
@@ -1266,6 +1267,7 @@ export class SpecRepo extends Context.Service<
               "Only an item whose style has two or more components has a second component's blank, number out or scores",
           });
         }
+        yield* settlePartition(sql, versionId, input);
       });
 
       const designRow = (input: SpecDesignPatch) => {

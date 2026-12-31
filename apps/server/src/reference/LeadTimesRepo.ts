@@ -7,6 +7,13 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(LeadTimes));
 
+/** The day `days` of the plant's working days after `from` (docs/sales.md, "Due dates"), as SQL. */
+export const workingDaysAfter = (sql: SqlClient.SqlClient, from: string, days: number) => sql`
+  (WITH RECURSIVE worked(n, day) AS (
+     SELECT 0, ${from}::date
+     UNION ALL SELECT n + 1, plant_open_day(day + 1) FROM worked WHERE n < ${days}::int
+   ) SELECT max(day) FROM worked)`;
+
 /**
  * Lead times (OrderlineBOX PCKs014), one row of `system_parameters`, and the due dates they
  * suggest: `plant_due_on` steps over the plant's closures and holidays. Purchasing reads the
@@ -51,6 +58,12 @@ export class LeadTimesRepo extends Context.Service<
       const proposedDueOn = Effect.fn("LeadTimesRepo.proposedDueOn")(function* (
         input: ProposedDueDateInput,
       ) {
+        if (input.workingDays !== undefined) {
+          const [row] = yield* sql<{ dueOn: IsoDate }>`
+            SELECT ${workingDaysAfter(sql, input.from, input.workingDays)}::text AS "dueOn"
+          `.pipe(Effect.orDie);
+          return row!.dueOn;
+        }
         const [row] = yield* sql<{ dueOn: IsoDate }>`
           SELECT plant_due_on(${input.from}::date,
                               coalesce(${input.days ?? null}::int, sales_lead_days))::text AS "dueOn"

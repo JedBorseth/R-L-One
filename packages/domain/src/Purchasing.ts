@@ -28,6 +28,7 @@ import {
 import { PostCodeColour } from "./Freight.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { purchaseOrderCategories, purchaseOrderTypes } from "./literals.ts";
+import { SpecPartition } from "./PartitionPieces.ts";
 import { DieType, InUseCondition, ToolingColours, ToolingKind, ToolingNumber } from "./Tooling.ts";
 
 /**
@@ -1155,6 +1156,12 @@ export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")(
   blankW: Schema.Number,
   blankL: Schema.Number,
   rotate: Schema.Boolean,
+  /**
+   * A partition's pieces and how many of it its sheets give (first component only), so the
+   * sheets can be checked and another sheet laid out; null for a box, or a partition with no
+   * piece list on file.
+   */
+  partition: Schema.NullOr(SpecPartition),
   numberUp: Schema.Int,
   sheetDeckle16ths: Schema.Int,
   sheetChop16ths: Schema.Int,
@@ -1203,6 +1210,18 @@ export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")(
   suppliers: Schema.Array(BoardSupplierOption),
   stockSheets: Schema.Array(BoardStockOption),
   hints: Schema.Array(BoardProposalHint),
+  /**
+   * The stock sheets already decided for the job, when they make too few of it: the proposal is
+   * for the blanks they leave. Null for every other proposal.
+   */
+  stockDecided: Schema.NullOr(
+    Schema.Struct({
+      partNo: Schema.String,
+      sheets: Schema.Number,
+      /** Blanks those sheets make. */
+      blanks: Schema.Number,
+    }),
+  ),
   /** Why the job cannot be ordered from here yet; null when it can. */
   problem: Schema.NullOr(Schema.String),
 }) {}

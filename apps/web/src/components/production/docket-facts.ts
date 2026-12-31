@@ -1,6 +1,7 @@
 import type { DocketType, JobSheet, JobSheetKitComponent } from "@rl-one/domain";
 import { type BoardLiner, gradeLiner } from "@rl-one/domain/quoting";
 import { formatInteger } from "@/lib/format";
+import { sizeInches } from "@/lib/units";
 
 /**
  * What a docket says and draws, worked out from the job without React: its title, the
@@ -30,7 +31,34 @@ export const docketLabel: Record<DocketType, string> = {
   partition: "Partition docket",
 };
 
+/**
+ * The item's own board a job on too few stock sheets also takes: "1,015 sheets of 40 × 60″,
+ * 2 out, ECT 32 C".
+ */
+export const restBoardText = (rest: NonNullable<NonNullable<JobSheet["board"]>["rest"]>) =>
+  `${formatInteger(rest.sheets)} ${rest.sheets === 1 ? "sheet" : "sheets"}${
+    rest.sheetDeckle16ths > 0
+      ? ` of ${sizeInches([rest.sheetDeckle16ths, rest.sheetChop16ths])}`
+      : ""
+  }${rest.numberUp > 1 ? `, ${rest.numberUp} out` : ""}, ${rest.grade}${
+    rest.fluteCode ? ` · ${rest.fluteCode} flute` : ""
+  }`;
+
 export { docketTypes } from "@rl-one/domain/literals";
+
+/**
+ * The order's instructions as a job's notes give them; empty when the item's special
+ * requirements say the same already (an item and an order made from one quote).
+ */
+export const orderNote = (sheet: Pick<JobSheet, "orderInstructions" | "specialRequirements">) => {
+  const said = new Set(sheet.specialRequirements.split("\n").map((line) => line.trim()));
+  const rest = sheet.orderInstructions
+    .split("\n")
+    .filter((line) => !said.has(line.trim()))
+    .join("\n")
+    .trim();
+  return rest === "" ? "" : `Order: ${rest}`;
+};
 
 /** Where a kit's component comes from: "Job 1002 · 500 in stock at A1". */
 export const componentSource = (c: JobSheetKitComponent) =>

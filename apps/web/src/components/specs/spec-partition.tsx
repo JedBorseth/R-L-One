@@ -3,6 +3,7 @@ import {
   NO_PIECES_TEXT,
   partitionCutText,
   partitionSheetsFor,
+  partitionWorking,
   type SpecDetail,
   type SpecPartition,
 } from "@rl-one/domain";
@@ -99,6 +100,7 @@ export function PartitionPiecesTable({
           ))}
         </TableBody>
       </Table>
+      {quantity > 0 && <PartitionWorking partition={p} quantity={quantity} />}
       {sheets.length > 0 && (
         <Table>
           <TableHeader>
@@ -145,5 +147,22 @@ export function PartitionPiecesTable({
         </Table>
       )}
     </div>
+  );
+}
+
+/** How the sheets are counted, for whoever cuts them to check: one line a sheet. */
+export function PartitionWorking({
+  partition,
+  quantity,
+}: {
+  readonly partition: SpecPartition;
+  readonly quantity: number;
+}) {
+  return (
+    <ul className="grid gap-0.5 text-sm tabular" data-testid="partition-working">
+      {partitionWorking(partition, quantity).map((line) => (
+        <li key={line}>{line}</li>
+      ))}
+    </ul>
   );
 }

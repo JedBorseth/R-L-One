@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { JobSheet } from "@rl-one/domain";
+import { boardMsf, type JobSheet, sheetFt2Of } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Panel } from "@/components/app/page";
 import { useAccess } from "@/lib/access";
@@ -52,6 +52,21 @@ export const jobBoardLines = (sheet: JobSheet): ReadonlyArray<BoardLine> => {
       sheets: board.sheetsRequired,
       msf: board.msf,
     },
+    ...(board.rest
+      ? [
+          {
+            label: "The rest, its own board",
+            grade: board.rest.grade,
+            what: `${board.rest.grade} · the stock sheets make too few`,
+            sheet: [board.rest.sheetDeckle16ths, board.rest.sheetChop16ths],
+            sheets: board.rest.sheets,
+            msf: boardMsf(
+              board.rest.sheets,
+              sheetFt2Of(board.rest.sheetDeckle16ths, board.rest.sheetChop16ths),
+            ),
+          },
+        ]
+      : []),
     ...(second
       ? [
           {

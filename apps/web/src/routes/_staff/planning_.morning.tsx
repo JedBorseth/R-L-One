@@ -607,8 +607,10 @@ function DailyTasksEditor({
               >
                 <thead className="max-md:not-print:hidden">
                   <tr className="bg-muted/70 text-muted-foreground text-left text-xs font-semibold print:text-[10px]">
-                    <th className="w-[8rem] rounded-l-md px-2 py-1.5 print:w-[7rem]">Employee</th>
-                    <th className="w-[6.5rem] px-2 py-1.5 print:w-[6rem]">Machine</th>
+                    <th className="w-[11.5rem] rounded-l-md px-2 py-1.5 print:w-[7rem]">
+                      Employee
+                    </th>
+                    <th className="w-[7.5rem] px-2 py-1.5 print:w-[6rem]">Machine</th>
                     <th className="py-1.5 pr-1">
                       <span className={cn(jobGrid, "px-1")}>
                         <span>Job</span>
@@ -621,7 +623,9 @@ function DailyTasksEditor({
                         </span>
                       </span>
                     </th>
-                    <th className="w-[16%] rounded-r-md px-2 py-1.5">Note</th>
+                    <th className="w-[6.5rem] rounded-r-md px-2 py-1.5 2xl:w-[16%] print:w-[16%]">
+                      Note
+                    </th>
                     <th className="w-14 print:hidden">
                       <span className="sr-only">Type or remove</span>
                     </th>
@@ -885,7 +889,7 @@ function PersonRows({
                 className="px-0.5 py-0.5 text-left font-semibold max-md:not-print:col-span-2"
               >
                 <div className="flex items-center gap-0.5">
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1" title={who || undefined}>
                     <SheetField
                       label="Employee"
                       value={person.operator}
@@ -1084,7 +1088,9 @@ function JobRow({
       title={jobText(job)}
     >
       <span className="font-semibold">{job.woNo}</span>
-      <span className="truncate">{job.partNo}</span>
+      <span className="truncate" title={job.partNo}>
+        {job.partNo}
+      </span>
       <span className={cn(overdue && "text-critical-ink font-semibold print:font-bold")}>
         {formatDate(job.dueOn)}
       </span>

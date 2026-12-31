@@ -84,10 +84,13 @@ Under the header are the item's tabs: **Details**, **Order history**, **Jobs**, 
 - **Partition pieces** (partitions): how the partition is cut (slotted or
   die cut, pieces together or separately), each piece with how many a partition takes, its size
   and slots, and each sheet with its number up, its die and the sheets the first price break
-  takes. The design shows the long pieces as the blank and the short pieces under it, with how
-  many a partition takes. **Put the pieces on file** gives a partition from the old system its
-  pieces ([Complete an item with something missing](complete-an-old-item.md)), and **Edit pieces**
-  changes them when they are all slotted from one sheet; otherwise requote the item.
+  takes, with the working ("6 partitions a sheet (3 rows of 2 long + 4 short)"). RL One works the
+  number up out from the pieces when the pieces or the sheet change, with the strips along the
+  sheet's length; a number out typed on the item stands if that many can be cut. The design shows
+  the long pieces as the blank and the short pieces under it, with how many a partition takes.
+  **Put the pieces on file** gives a partition from the old system its pieces
+  ([Complete an item with something missing](complete-an-old-item.md)), and **Edit pieces** changes
+  them when they are all slotted from one sheet; otherwise requote the item.
 - **Lamination** ([Add an inner sleeve](add-an-inner-sleeve.md)).
 - **Costing**: costed on the quote engine or not, with **Cost it** / **Recost**
   ([Cost an item](cost-an-item.md)). An amber note here or on **Route** says the design changed

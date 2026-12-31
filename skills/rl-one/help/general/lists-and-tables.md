@@ -56,7 +56,9 @@ Nothing is lost:
 - **View** says how many columns are hidden (**View 2 hidden**). Open it and tick a column to show
   it again; it then stays, even if the list has to scroll sideways.
 - A table without a **View** button says under it what it left out, with **Show them**.
-- A report leaves columns out on screen only: printing and **Download CSV** keep every column.
+- A report leaves columns out on screen only: printing and **Download CSV** keep every column. The
+  columns it adds up are the last to go.
+- An amount in US dollars puts its Canadian figure underneath instead of beside it.
 - Folding the sidebar, or a wider window, gives the list room for more columns.
 
 The planning board (its days, or its lane per machine) and the quoting rates' machine table

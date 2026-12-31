@@ -146,22 +146,20 @@ function PartitionEntryForm({
   const SW = inches(sheetWText);
   const SL = inches(sheetLText);
 
-  const most =
+  const nest = (runs?: ReadonlyArray<"length" | "width">) =>
     L && W && H && SW && SL && longPer && shortPer
       ? partitionSetsOnSheet(
-          {
-            h: H / 16,
-            longL: L / 16,
-            longN: longPer,
-            shortL: W / 16,
-            shortN: shortPer,
-          },
+          { h: H / 16, longL: L / 16, longN: longPer, shortL: W / 16, shortN: shortPer },
           SW / 16,
           SL / 16,
           0,
+          runs,
         ).sets
       : null;
-  const sets = perSheet.trim() === "" ? most : whole(perSheet, 1);
+  const most = nest();
+  // Strips run along the sheet unless it is too narrow for one, as every sheet count has them.
+  const usual = nest(["length"]) || most;
+  const sets = perSheet.trim() === "" ? usual : whole(perSheet, 1);
 
   /** The old size as one cell's, times the cells. */
   const fromCell =
@@ -345,7 +343,7 @@ function PartitionEntryForm({
           "Partitions a sheet",
           perSheet,
           setPerSheet,
-          most === null ? undefined : String(most),
+          usual === null ? undefined : String(usual),
         )}
         {problem === null && sets !== null && quantity > 0 && (
           <p className="text-muted-foreground col-span-full text-xs">

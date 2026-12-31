@@ -1,4 +1,5 @@
 import { blanksOnSheet } from "./BoardDecision.ts";
+import { partitionsOnSheet } from "./PartitionSheets.ts";
 import { type JobBoardLayout, withOverage } from "./Production.ts";
 
 /** A sheet's size, sixteenths: across the deckle and down the chop. Null when not known. */
@@ -60,13 +61,15 @@ export const boardUse = (
   if (!layout.blankWidth16ths || !layout.blankLength16ths) {
     return { up: counted, usedPct: null, needed, fits: null, problem: "blank_unknown" };
   }
-  const fit = blanksOnSheet(
-    layout.blankWidth16ths,
-    layout.blankLength16ths,
-    sheet.width16ths,
-    sheet.length16ths,
-    layout.rotate,
-  );
+  const fit =
+    partitionsOnSheet(layout.partition, sheet.width16ths / 16, sheet.length16ths / 16) ??
+    blanksOnSheet(
+      layout.blankWidth16ths,
+      layout.blankLength16ths,
+      sheet.width16ths,
+      sheet.length16ths,
+      layout.rotate,
+    );
   const fits = fit.up;
   if (counted !== null) {
     return counted > fits

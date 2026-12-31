@@ -2247,6 +2247,7 @@ const partitionToSpec = (
     printed: false,
     colours: 0,
     board,
+    ...(I.material === "board" && I.boardSupplied ? { suppliedBoard: clone(I.board) } : {}),
     boardLabel: material,
     // Chipboard is always sheeted off a roll.
     ...(I.material !== "board" && !I.boardSupplied ? { rollGrade: chipGradeOf(I, R) } : {}),

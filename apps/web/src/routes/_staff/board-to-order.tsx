@@ -67,9 +67,11 @@ import {
   type StockBoardJob,
   StockBoardPicker,
   type StockSheetUse,
+  StockShortfall,
 } from "@/components/purchasing/stock-board-picker";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { lacksPieces } from "@/components/specs/item-gaps-note";
+import { PartitionWorking } from "@/components/specs/spec-partition";
 import { PartNo } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -385,7 +387,7 @@ const orderColumn = <T extends JobOf>(): Column<T> => ({
 const itemColumns = <T extends JobOf>(): ReadonlyArray<Column<T>> => [
   {
     header: "Customer",
-    priority: 1,
+    priority: 0,
     cell: (j) => (
       <OneLine text={j.customerName ?? j.customerCode} className="max-w-36">
         {j.customerCode && (
@@ -752,6 +754,7 @@ const hintsOf = (
         blankW: p.blankW,
         blankL: p.blankL,
         rotate: p.rotate,
+        partition: p.partition,
         supplier: option,
         pricePerMsf: d.price ?? null,
         suppliers: p.suppliers,
@@ -891,7 +894,7 @@ function ProposalTable({
     ...[orderColumn<BoardProposal>(), ...itemColumns<BoardProposal>()].map(ofProposal),
     {
       header: "Board",
-      priority: 1,
+      priority: 0,
       cell: ({ proposal: p }) => <Code>{p.grade}</Code>,
       sort: (l) => l.proposal.grade,
     },
@@ -1106,7 +1109,7 @@ const ofProposal = (column: Column<BoardProposal>): Column<HintedLine> => {
   return {
     header: column.header,
     cell: (l) => column.cell(l.proposal),
-    ...(column.priority ? { priority: column.priority } : {}),
+    ...(column.priority !== undefined ? { priority: column.priority } : {}),
     ...(column.numeric ? { numeric: true } : {}),
     ...(column.className ? { className: column.className } : {}),
     ...(sort ? { sort: (l: HintedLine) => sort(l.proposal) } : {}),
@@ -1186,6 +1189,13 @@ function ProposalDetail({
         {canOrder(p) &&
           ` · ${formatNumber(msf)} MSF${price === null ? "" : ` at ${moneyOf(line, price)}`}`}
       </p>
+      {p.partition && <PartitionWorking partition={p.partition} quantity={p.jobQuantity} />}
+      {p.stockDecided && (
+        <p className="text-warning-ink" data-testid={`stock-decided-${tagOf(p)}`}>
+          {qty(p.stockDecided.sheets)} stock sheets of {p.stockDecided.partNo} are decided for this
+          job and make {qty(p.stockDecided.blanks)}. This is the board for the rest.
+        </p>
+      )}
       {p.freeSheets > 0 && (
         <p
           className="bg-success-soft text-success-ink rounded-lg px-3 py-2"
@@ -1342,7 +1352,9 @@ function UseStockBoardDialog({
       blankW: p.blankW,
       blankL: p.blankL,
       rotate: p.rotate,
-      blanks: p.sheets * p.numberUp,
+      partition: p.partition,
+      // The sheets chosen here take the place of any decided before, so they make both parts.
+      blanks: p.sheets * p.numberUp + (p.stockDecided?.blanks ?? 0),
       board: { grade: p.grade, fluteCode: p.fluteCode },
     }),
     [p],
@@ -1412,6 +1424,12 @@ function UseStockBoardDialog({
             }}
           />
           <ChosenStockSheet use={use} />
+          {p.stockDecided && (
+            <p className="text-sm">
+              Saving replaces the {qty(p.stockDecided.sheets)} sheets of {p.stockDecided.partNo}{" "}
+              already decided for this job.
+            </p>
+          )}
           <Field className="max-w-40 gap-1.5">
             <FieldLabel htmlFor={`${id}-sheets`}>Sheets to use</FieldLabel>
             <Input
@@ -1427,6 +1445,7 @@ function UseStockBoardDialog({
               }
             />
           </Field>
+          <StockShortfall sheets={sheets} up={use?.up ?? 0} blanks={job.blanks} />
           <Field className="gap-1.5">
             <FieldLabel htmlFor={`${id}-note`}>Note for the office (optional)</FieldLabel>
             <Textarea

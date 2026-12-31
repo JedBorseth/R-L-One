@@ -28,6 +28,7 @@ import {
   preferredBoardSupplier,
   pressSheetsPerOrderSheet,
   RECEIPT_TOLERANCE_PCT,
+  SpecPartition,
   sheetFt2Of,
   type UnknownReference,
   ValidationFailed,
@@ -47,7 +48,13 @@ import {
   SECOND_SHEET_DECKLE,
   secondSheetOf,
 } from "../production/pieces.ts";
-import { RACK_TRIM } from "../production/rows.ts";
+import {
+  BOARD_OVERAGE_PCT,
+  DECIDED_REST_SHEETS,
+  DECIDED_STOCK_SHEETS,
+  DECIDED_STOCK_UP,
+  RACK_TRIM,
+} from "../production/rows.ts";
 import {
   BOARD_NEEDED_BY,
   BOARD_NEEDED_ESTIMATED,
@@ -148,6 +155,14 @@ const JobRow = Schema.Struct({
   orderTrimWidth16ths: Schema.Int,
   orderTrimLength16ths: Schema.Int,
   dieCut: Schema.Boolean,
+  partition: Schema.NullOr(SpecPartition),
+  /** The stock sheets decided for it, and its own sheets still needed for what they leave. */
+  decidedPartNo: Schema.NullOr(Schema.String),
+  decidedSheets: Schema.NullOr(Schema.Number),
+  decidedUp: Schema.NullOr(Schema.Number),
+  decidedRest: Schema.Number,
+  /** Held for it or issued to it of that stock sheet, past those decided and their overage. */
+  decidedExtra: Schema.Number,
   blank2Width16ths: Schema.Int,
   blank2Length16ths: Schema.Int,
   numberOutDeckle2: Schema.Int,
@@ -296,14 +311,17 @@ interface ComponentNeed {
  * component, board of the second's sheet size covers the second and the rest the first, and
  * when both sheets are one size the first takes what it needs and the second the rest. The
  * outer's components are left out when its board is not mill board to propose (a stock sheet);
- * a board decision that cuts the first from stock sheets leaves out only the first.
+ * a board decision that cuts the first from stock sheets leaves out only the first, or keeps
+ * it for the blanks those sheets do not make.
  *
  * A laminated job whose sleeve is bought for it adds the sleeve (`sleeveOf`); board of the
  * sleeve's grade and sheet size covers the sleeve and not the outer.
  */
 const componentsOf = (job: JobRow): ReadonlyArray<ComponentNeed> => {
   const sleeve = sleeveOf(job);
-  const outer = outerOf(job, sleeve).filter((c) => c.component !== 1 || !job.firstOnStock);
+  const outer = outerOf(job, sleeve).filter(
+    (c) => c.component !== 1 || !job.firstOnStock || c.neededSheets > 0,
+  );
   return sleeve === null ? outer : [...outer, sleeve.need];
 };
 
@@ -418,13 +436,22 @@ const outerOf = (
   const perOrderSheet = pressSheetsPerOrderSheet(layout);
   // Blanks the boxes take (two a box for a two-piece box) over the number up and the press
   // sheets on each order sheet, no overs.
+  const wholeJob = orderSheetsNeeded(
+    job.jobQuantity * Math.max(1, job.piecesPerBox),
+    job.numberOutDeckle * job.numberOutChop,
+    perOrderSheet,
+  );
+  // On stock sheets that make too few: its own sheets for the rest, less what more of the stock
+  // sheet than was decided makes.
+  const perSheet = Math.max(1, job.numberOutDeckle * job.numberOutChop) * perOrderSheet;
   const neededSheets = job.piecesUnknown
     ? 0
-    : orderSheetsNeeded(
-        job.jobQuantity * Math.max(1, job.piecesPerBox),
-        job.numberOutDeckle * job.numberOutChop,
-        perOrderSheet,
-      );
+    : job.firstOnStock
+      ? Math.max(
+          0,
+          job.decidedRest - Math.floor((job.decidedExtra * (job.decidedUp ?? 0)) / perSheet + 1e-9),
+        )
+      : wholeJob;
   // The item's mill scores are across one press sheet: an order sheet of more than one across,
   // or with extra width trim, is ordered plain.
   const scoresFit = layout.across === 1 && layout.trimWidth16ths === 0;
@@ -459,7 +486,7 @@ const outerOf = (
     sleeve?.bySize(deckle2, chop2) ?? NO_COVER,
   );
   // Cut from stock sheets, the first component takes none of the second's.
-  const shared = sameSheet && !job.firstOnStock;
+  const shared = sameSheet && neededSheets > 0;
   const firstCover = shared ? coverUpTo(all, neededSheets) : coverLess(all, cover2);
   return [
     { ...first, cover: firstCover },
@@ -567,10 +594,14 @@ export class BoardPurchasing extends Context.Service<
       // on pallets held for it, and issued to it net of returns. Board of any size, or (`2`)
       // only board of its spec `v`'s second component's sheet size, not the stock sheet a board
       // decision chose for the first.
-      const coverOf = (suffix: "" | "2") => {
+      // `ownOnly` leaves the decided stock sheet out of the first too: it covers what it was
+      // decided for, and the rest is counted without it.
+      const coverOf = (suffix: "" | "2", ownOnly = false) => {
         const board =
           suffix === ""
-            ? sql`bp.kind = 'board'`
+            ? ownOnly
+              ? sql`bp.kind = 'board' AND bp.id IS DISTINCT FROM ${sql.literal(DECIDED_STOCK_PART)}`
+              : sql`bp.kind = 'board'`
             : sql`bp.kind = 'board' AND bp.deckle_16ths = ${sql.literal(SECOND_SHEET_DECKLE)}
                   AND bp.chop_16ths = ${sql.literal(SECOND_SHEET_CHOP)}
                   AND bp.id IS DISTINCT FROM ${sql.literal(DECIDED_STOCK_PART)}`;
@@ -590,6 +621,14 @@ export class BoardPurchasing extends Context.Service<
         `;
       };
       const coverColumns = coverOf("");
+      // The decided stock sheet held for job `w` or issued to it, net of returns.
+      const decidedCover = sql`(
+          coalesce((SELECT sum(pl.quantity) FROM pallets pl
+                    WHERE pl.works_order_no = w.wo_no AND pl.quantity > 0
+                      AND pl.part_id = ${sql.literal(DECIDED_STOCK_PART)}), 0)
+          + coalesce((SELECT sum(i.quantity) FROM material_issues i
+                      WHERE i.wo_no = w.wo_no
+                        AND i.part_id = ${sql.literal(DECIDED_STOCK_PART)}), 0))`;
       // Job `w`'s board by part, as `coverOf` counts it, with each part's grade and size.
       const boardCover = sql`coalesce((
           SELECT json_agg(json_build_object(
@@ -686,8 +725,8 @@ export class BoardPurchasing extends Context.Service<
 
       /**
        * Proposals for open jobs short of board, or for the given jobs only. A job a board
-       * decision put on stock sheets is not short of mill board for its first component; a
-       * second component's is still bought. `includeCovered` proposes for
+       * decision put on stock sheets is not short of mill board for its first component, unless
+       * those sheets make too few of it: then the rest is; a second component's is still bought. `includeCovered` proposes for
        * the given jobs whatever covers their board, and whatever was decided.
        */
       const build = Effect.fn("BoardPurchasing.build")(function* (
@@ -744,7 +783,16 @@ export class BoardPurchasing extends Context.Service<
                  ${sql.literal(PIECES2_PER_BOX)}::int AS "pieces2PerBox",
                  v.sheet2_deckle_16ths AS "sheet2Deckle16ths",
                  v.sheet2_chop_16ths AS "sheet2Chop16ths",
-                 ${coverColumns}, ${coverOf("2")}
+                 v.partition_pieces AS partition,
+                 (SELECT dp.part_no FROM parts dp WHERE dp.id = ${sql.literal(DECIDED_STOCK_PART)})
+                   AS "decidedPartNo",
+                 ${sql.literal(DECIDED_STOCK_SHEETS)}::float8 AS "decidedSheets",
+                 ${sql.literal(DECIDED_STOCK_UP)}::float8 AS "decidedUp",
+                 ${sql.literal(DECIDED_REST_SHEETS)}::float8 AS "decidedRest",
+                 greatest(${decidedCover} - ceil(coalesce(${sql.literal(DECIDED_STOCK_SHEETS)}, 0)
+                   * (100 + ${sql.literal(BOARD_OVERAGE_PCT)}) / 100), 0)::float8
+                   AS "decidedExtra",
+                 ${coverOf("", !includeCovered)}, ${coverOf("2")}
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
           JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
@@ -864,10 +912,20 @@ export class BoardPurchasing extends Context.Service<
             const numberUp = c.unknown ? 1 : Math.max(1, c.numberOutDeckle * c.numberOutChop);
             // Blanks the boxes take (two a box for a two-piece box) over the number up, no overs.
             // A sleeve's blank is its whole sheet.
-            const blanks =
+            const wholeJob =
               c.component === INNER_SLEEVE_COMPONENT
                 ? c.neededSheets
                 : job.jobQuantity * Math.max(1, c.piecesPerBox);
+            const stockDecided =
+              c.component === 1 && job.firstOnStock && job.decidedPartNo !== null
+                ? {
+                    partNo: job.decidedPartNo,
+                    sheets: job.decidedSheets ?? 0,
+                    blanks: (job.decidedSheets ?? 0) * (job.decidedUp ?? 0),
+                  }
+                : null;
+            const blanks = Math.max(0, wholeJob - (stockDecided?.blanks ?? 0));
+            const partition = c.component === 1 ? job.partition : null;
             const neededSheets = c.neededSheets;
             const covered = coverTotal(c.cover);
             const terms = suppliers.filter((s) => s.materialId === c.materialId);
@@ -965,6 +1023,7 @@ export class BoardPurchasing extends Context.Service<
                     blankW: c.blankWidth16ths / 16,
                     blankL: c.blankLength16ths / 16,
                     rotate: c.rotate,
+                    partition,
                     supplier: chosen?.terms,
                     suppliers: terms,
                     stockSheets,
@@ -999,6 +1058,7 @@ export class BoardPurchasing extends Context.Service<
               blankW: c.blankWidth16ths / 16,
               blankL: c.blankLength16ths / 16,
               rotate: c.rotate,
+              partition,
               numberUp,
               sheetDeckle16ths: deckle,
               sheetChop16ths: chop,
@@ -1032,6 +1092,7 @@ export class BoardPurchasing extends Context.Service<
               ),
               stockSheets,
               hints: hints.map((h) => new BoardProposalHint(h)),
+              stockDecided,
               problem,
             });
           }),

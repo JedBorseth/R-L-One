@@ -4,6 +4,7 @@ import { placeOf } from "./outworkSql.ts";
 import { PARTITION_WITHOUT_PIECES, PIECES_PER_BOX, SECOND_COMPONENT_SHEETS } from "./pieces.ts";
 import {
   BOARD_KINDS,
+  DECIDED_REST_SHEETS,
   innerBoard,
   NEEDS_BOARD,
   ORDER_SHEET_LENGTH,
@@ -69,7 +70,7 @@ export const JOB_BOARD_JSON = `(
       ORDER BY bdd.id DESC LIMIT 1) jbd ON true
   ) jsb
   CROSS JOIN LATERAL (
-    SELECT (coalesce(jsb.sheets, ${FIRST_SHEETS}) + ${SECOND_COMPONENT_SHEETS})::int AS sheets
+    SELECT (coalesce(jsb.sheets + ${DECIDED_REST_SHEETS}, ${FIRST_SHEETS}) + ${SECOND_COMPONENT_SHEETS})::int AS sheets
   ) jr
   LEFT JOIN parts jbp ON jbp.id = jsb.part_id
   LEFT JOIN materials jbm ON jbm.id = jbp.material_id

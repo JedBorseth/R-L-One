@@ -11,6 +11,7 @@ import {
 } from "./pieces.ts";
 import {
   BOARD_KINDS,
+  DECIDED_REST_SHEETS,
   DECIDED_STOCK_AT,
   DECIDED_STOCK_SHEETS,
   JOB_BOARD_PART,
@@ -106,8 +107,10 @@ export const BOARD_NEEDS = `
     SELECT coalesce(sum(mi.quantity) FILTER (WHERE mi.part_id = ${JOB_BOARD_PART}), 0) AS first,
            coalesce(sum(mi.quantity) FILTER (WHERE mi.part_id <> ${JOB_BOARD_PART}
                                                AND ${isSecondSheet("ip")}), 0) AS second,
-           coalesce(sum(mi.quantity) FILTER (WHERE mi.part_id <> ${JOB_BOARD_PART}
-                                               AND NOT ${isSecondSheet("ip")}), 0) AS other
+           -- Its own board, bought for what the decided stock sheets leave, takes none of them.
+           greatest(coalesce(sum(mi.quantity) FILTER (WHERE mi.part_id <> ${JOB_BOARD_PART}
+                                               AND NOT ${isSecondSheet("ip")}), 0)
+                    - ${DECIDED_REST_SHEETS}, 0) AS other
     FROM material_issues mi JOIN parts ip ON ip.id = mi.part_id
     WHERE mi.wo_no = w.wo_no AND ip.kind IN ${BOARD_KINDS}
   ) i

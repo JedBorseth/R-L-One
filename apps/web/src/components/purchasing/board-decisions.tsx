@@ -14,6 +14,7 @@ import {
   HOME_PRICE_CURRENCY,
   IsoDate,
   otherComponentName,
+  partitionsOnSheet,
 } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -60,8 +61,10 @@ import {
   type StockBoardJob,
   StockBoardPicker,
   type StockSheetUse,
+  StockShortfall,
 } from "@/components/purchasing/stock-board-picker";
 import { lacksPieces } from "@/components/specs/item-gaps-note";
+import { PartitionWorking } from "@/components/specs/spec-partition";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -1216,7 +1219,9 @@ const stockFit = (
   blanks: number,
   sheet: BoardProposal["stockSheets"][number],
 ) => {
-  const fit = blanksOnSheet(p.blankW, p.blankL, sheet.sheetW, sheet.sheetL, p.rotate);
+  const fit =
+    partitionsOnSheet(p.partition, sheet.sheetW, sheet.sheetL) ??
+    blanksOnSheet(p.blankW, p.blankL, sheet.sheetW, sheet.sheetL, p.rotate);
   return { ...sheet, up: fit.up, needed: fit.up > 0 ? Math.ceil(blanks / fit.up - 1e-9) : null };
 };
 
@@ -1267,6 +1272,7 @@ function DecideForm({
             blankW: p.blankW,
             blankL: p.blankL,
             rotate: p.rotate,
+            partition: p.partition,
             blanks,
             board: { grade: p.grade, fluteCode: p.fluteCode },
           }
@@ -1336,6 +1342,7 @@ function DecideForm({
           blankW: p.blankW,
           blankL: p.blankL,
           rotate: p.rotate,
+          partition: p.partition,
           supplier: option,
           pricePerMsf: price ?? null,
           suppliers: p.suppliers,
@@ -1343,6 +1350,15 @@ function DecideForm({
         })
       : [];
   const covered = p.orderedSheets + p.heldSheets + p.issuedSheets;
+  // The chosen stock sheet's number up; before another is picked, the one decided or suggested.
+  const stockUp =
+    stockUse?.up ??
+    (stockPartId === d.stockPartId
+      ? d.numberUp
+      : stockPartId === trimFit?.partId
+        ? trimFit?.up
+        : 0) ??
+    0;
 
   const submit = async () => {
     setError(null);
@@ -1408,6 +1424,7 @@ function DecideForm({
             </span>
           )}
         </div>
+        {p.partition && <PartitionWorking partition={p.partition} quantity={p.jobQuantity} />}
         {covered > 0 && (
           <div className="text-warning-ink font-medium">
             Already covered:
@@ -1498,6 +1515,11 @@ function DecideForm({
               }
             />
           </Field>
+          <StockShortfall
+            sheets={stockSheets}
+            up={stockUp}
+            blanks={Math.max(0, blanks - covered * p.numberUp)}
+          />
         </div>
       ) : p.problem !== null ? (
         <ErrorLine message={p.problem} itemNo={p.specNo} />

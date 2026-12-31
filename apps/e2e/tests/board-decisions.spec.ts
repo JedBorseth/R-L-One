@@ -194,6 +194,72 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   ).toContainText("Sent for a decision");
 });
 
+test("keeps what too few stock sheets leave short on Board to order", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  await stubPrint(page);
+  const { stockPartNo, stockJob } = await twoJobsOnOneGrade(request);
+  await page.goto("/board-to-order");
+  await page
+    .getByRole("button", { name: `Use stock board for job ${stockJob}` })
+    .click({ timeout: 30_000 });
+  const dialog = page.getByRole("dialog", { name: `Use stock board for job ${stockJob}` });
+  await expect(dialog.getByLabel("Sheets to use")).toHaveValue("175");
+  await expect(dialog.getByTestId("stock-shortfall")).toHaveCount(0);
+  await dialog.getByLabel("Sheets to use").fill("35");
+  await expect(dialog.getByTestId("stock-shortfall")).toHaveText(
+    "35 sheets make 140 of the 700 blanks needed: 560 short. The rest stays on Board to order.",
+  );
+  await dialog.getByRole("button", { name: "Use stock sheets" }).click();
+  await expect(dialog).toBeHidden();
+
+  // Still listed, for the 280 sheets of its own board that make the other 560.
+  await page.getByRole("button", { name: `Details for job ${stockJob}` }).click();
+  await expect(page.getByTestId(`stock-decided-${stockJob}`)).toContainText(
+    `35 stock sheets of ${stockPartNo} are decided for this job and make 140.`,
+  );
+  await page.goto(`/production/${stockJob}/print`);
+  const sheet = squashed((await downloadPdf(page)).text);
+  expect(sheet).toContain(squashed("Sheets needed 35 (4 out)"));
+  expect(sheet).toContain(squashed("And its own board 280 sheets of"));
+});
+
+test("counts a partition's sheets from its pieces and shows the working", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  await stubPrint(page);
+  // Kept as the old system did: the 24 x 70 sheet as the blank, one out.
+  const { orderJob } = await twoJobsOnOneGrade(request, {
+    blankWidth16ths: 24 * 16,
+    blankLength16ths: 70 * 16,
+    numberOutDeckle: 1,
+    trimDeckle16ths: 0,
+    partitionPieces: {
+      cells: "6 cell - 2 x 3",
+      method: "slotted",
+      together: true,
+      dieTrimIn: 0,
+      pieces: [
+        { key: "long", label: "Long pieces", perUnit: 1, heightIn: 8, lengthIn: 15, slots: 2 },
+        { key: "short", label: "Short pieces", perUnit: 2, heightIn: 8, lengthIn: 10, slots: 1 },
+      ],
+      sheets: [],
+    },
+  });
+  const working = "6 partitions a sheet (3 rows of 2 long + 4 short). 700 ÷ 6 = 117 sheets";
+  await rpc(request, "sendForBoardDecision", { woNo: orderJob });
+  await page.goto("/board-decisions?view=decide");
+  await decisionRow(page, orderJob)
+    .getByRole("button", { name: "Decide" })
+    .click({ timeout: 30_000 });
+  const decide = page.getByRole("dialog", { name: `Board for job ${orderJob}` });
+  await expect(decide.getByTestId("partition-working")).toHaveText(working);
+  await expect(decide.getByLabel("Sheets", { exact: true })).toHaveValue("117");
+  await page.goto(`/production/${orderJob}/print`);
+  expect(squashed((await downloadPdf(page)).text)).toContain(squashed(working));
+});
+
 test("issues a stock decision's board before its docket prints", async ({ page, request }) => {
   test.setTimeout(90_000);
   const { stockPartId, stockJob } = await twoJobsOnOneGrade(request);

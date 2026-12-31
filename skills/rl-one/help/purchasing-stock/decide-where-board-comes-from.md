@@ -45,10 +45,13 @@ opens it beside the list. Viewing records nothing.
 1. On **Awaiting decision**, click **Decide** on the job.
 2. The dialog shows what the job needs, **Board needed by** and **Customer due** (see
    [When the board is needed](#when-the-board-is-needed)), anything **Already covered**, and
-   any questions and answers so far.
+   any questions and answers so far. A partition shows how many come out of a sheet, how, and the
+   sheets that takes.
 3. Choose where the board comes from:
    - **Use stock sheets**: pick a sheet in the [stock board picker](#the-stock-board-picker),
-     and check **Sheets to use**.
+     and check **Sheets to use**. Too few for the job shows how many are short; more than 10%
+     short, the rest stays on [Board to order](board-to-order.md) for the item's own board, and
+     the job sheet prints both.
    - **Order board**: **Supplier**, **Sheets**, price and **Due**, prefilled from Board to
      order's proposal. When the item has mill scores, **With mill scores** is ticked: untick
      it to order plain sheets ([with or without mill scores](order-board-with-or-without-mill-scores.md)).

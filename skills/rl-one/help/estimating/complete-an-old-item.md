@@ -35,7 +35,8 @@ Needs `estimating.edit`. Works on an approved or ordered item too.
    size, **Use that size** multiplies it by the cells; take the board's thickness off or add it as
    you would by hand.
 4. Check the **Sheet width** and **Sheet length** the pieces are cut from. **Partitions a sheet**
-   shows the most that fit; type fewer if you cut fewer.
+   shows how many fit with the strips along
+   the sheet; type another number if you cut them otherwise.
 5. Give a reason if it asks (the item has been ordered), and press **Save pieces**.
 
 Jobs not started take the new pieces: their sheets are worked out, and their job sheet draws the

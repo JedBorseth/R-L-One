@@ -167,7 +167,7 @@ const columns = columnHelper.columns([
   columnHelper.accessor("customerRef", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer ref" />,
     cell: (info) => <OneLine>{info.getValue()}</OneLine>,
-    meta: { priority: 1, label: "Customer ref" },
+    meta: { priority: 2, label: "Customer ref" },
   }),
   columnHelper.accessor("description", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Description" />,
@@ -184,14 +184,14 @@ const columns = columnHelper.columns([
         <span className="text-muted-foreground/50">—</span>
       ),
     filterFn: "oneOf",
-    meta: { priority: 2, label: "Style", facet: {} },
+    meta: { priority: 1, label: "Style", facet: {} },
   }),
   columnHelper.accessor((row) => row.fluteCode ?? "", {
     id: "flute",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Board" />,
     cell: (info) => <BoardCell grade={info.row.original.grade} flute={info.getValue()} />,
     filterFn: "oneOf",
-    meta: { priority: 2, label: "Flute", facet: {} },
+    meta: { priority: 0, label: "Flute", facet: {} },
   }),
   columnHelper.accessor((row) => row.length16ths * 1e6 + row.width16ths * 1e3 + row.depth16ths, {
     id: "size",
@@ -257,7 +257,7 @@ const columns = columnHelper.columns([
       );
     },
     enableGlobalFilter: false,
-    meta: { priority: 1, label: "Potential value", align: "right" },
+    meta: { priority: 3, label: "Potential value", align: "right" },
   }),
   columnHelper.accessor((row) => row.createdAt.getTime(), {
     id: "created",

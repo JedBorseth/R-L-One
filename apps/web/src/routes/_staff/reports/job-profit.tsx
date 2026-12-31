@@ -17,8 +17,10 @@ import {
   roundTo,
 } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
+import { ReportWarning } from "@/components/report/valuation-notes";
 import { followPayload, RepFilter, useRepName } from "@/components/watching/follow-filters";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
+import { jobCostGap } from "@/lib/job-cost-gap";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { jobProfitQuery } from "@/rpc/production-reports";
 
@@ -116,7 +118,25 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
     format: pct,
     total: pooledMargin(actual),
   },
+  {
+    header: "Check",
+    value: (l) => jobCostGap(l) ?? "",
+    cell: (l) => <span className="text-warning-ink">{jobCostGap(l)}</span>,
+  },
 ];
+
+/** Jobs whose cost looks short: their margin, and the totals with them in, read too high. */
+function CostGapNote({ rows }: { readonly rows: ReadonlyArray<Line> }) {
+  const short = rows.filter((l) => jobCostGap(l) !== null).length;
+  if (short === 0) return null;
+  return (
+    <ReportWarning>
+      {short === 1 ? "1 job looks" : `${formatInteger(short)} jobs look`} short of costs, so{" "}
+      {short === 1 ? "its margin" : "their margins"} and the totals may read too high. The Check
+      column says why: book the material or time on the job.
+    </ReportWarning>
+  );
+}
 
 const groupBy: Record<(typeof groupings)[number], ReportGrouping<Line>> = {
   customer: {
@@ -213,14 +233,17 @@ function JobProfitPage() {
         </ListHead>
         <QueryView atom={atom}>
           {(rows) => (
-            <ReportTable
-              label={title}
-              rows={rows}
-              columns={columns}
-              rowKey={rowKey}
-              {...(grouping ? { groupBy: grouping } : {})}
-              empty={empty}
-            />
+            <>
+              <CostGapNote rows={rows} />
+              <ReportTable
+                label={title}
+                rows={rows}
+                columns={columns}
+                rowKey={rowKey}
+                {...(grouping ? { groupBy: grouping } : {})}
+                empty={empty}
+              />
+            </>
           )}
         </QueryView>
         <p className="text-muted-foreground text-sm">

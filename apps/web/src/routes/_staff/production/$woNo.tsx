@@ -144,6 +144,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney, price } from "@/lib/format";
+import { jobCostGap } from "@/lib/job-cost-gap";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { inchText } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -885,6 +886,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
             margin={job.margin}
             finished={job.margin.finished ?? job.status === "complete"}
             split={(job.splitJobs?.length ?? 0) > 0}
+            material={job.costs?.material}
           />
         )}
       </div>
@@ -1127,14 +1129,19 @@ function MarginPanel({
   margin,
   finished,
   split,
+  material,
 }: {
   readonly margin: JobMargin;
   /** The job is complete, so its actual cost should be all in. */
   readonly finished: boolean;
   /** Other jobs make part of the order line: their costs are in the actual cost. */
   readonly split: boolean;
+  /** Material booked to this job alone. */
+  readonly material: number | undefined;
 }) {
   const { sales, soldQty, shipped } = margin;
+  // While it runs, costs are still to come.
+  const gap = finished ? jobCostGap({ ...margin, material: split ? undefined : material }) : null;
   const costs = [
     ["Quoted", margin.quotedCost, "No cost on the item"],
     [finished ? "Actual" : "Actual so far", margin.actualCost, "Nothing booked or issued"],
@@ -1178,6 +1185,11 @@ function MarginPanel({
           );
         })}
       </dl>
+      {gap && (
+        <p className="text-warning-ink mt-3 border-t pt-3 text-sm" role="note">
+          {gap}: the actual margin may read too high.
+        </p>
+      )}
     </Panel>
   );
 }
