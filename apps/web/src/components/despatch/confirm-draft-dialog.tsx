@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
 import { CarrierGapsWarning } from "@/components/delivery/carrier-gaps";
+import { ClosedDateNote } from "@/components/finance/closed-date";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { ShippingWithoutPoWarning } from "@/components/orders/po-warnings";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
@@ -371,6 +372,7 @@ export function ConfirmDraftBody({
             setDateConfirmed(false);
           }}
         />
+        <ClosedDateNote date={despatchDate} />
       </div>
       {despatchDate !== today && despatchDate !== "" && (
         <Label className="bg-warning-soft text-warning-ink rounded-lg px-3.5 py-3 text-sm font-normal">

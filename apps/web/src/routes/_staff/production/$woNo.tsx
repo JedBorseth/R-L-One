@@ -682,6 +682,16 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
 
       <RunningTimers woNo={job.woNo} />
       <JobHoldNotice job={job} />
+      {job.customerOnStop && (
+        <div
+          role="status"
+          aria-label="Customer on stop"
+          className="bg-critical-soft text-critical-ink rounded-xl px-4 py-3 text-sm"
+        >
+          <span className="font-medium">{job.customerName ?? "The customer"} is on stop.</span> What
+          this job makes can't ship until accounts take them off it: ask before making more.
+        </div>
+      )}
       {job.dateMove && (
         <div
           role="status"

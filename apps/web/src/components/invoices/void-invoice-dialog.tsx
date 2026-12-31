@@ -5,6 +5,7 @@ import { AlertCircleIcon, Loader2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { ClosedDocumentNote } from "@/components/finance/closed-date";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import {
@@ -99,6 +100,12 @@ export function VoidInvoiceDialog({
           </span>
           <span className="tabular">{formatMoneyIn(invoice.total, invoice)}</span>
         </div>
+
+        {invoice.status === "issued" && (
+          <ClosedDocumentNote date={invoice.invoiceDate}>
+            Bill the amount back on a manual invoice instead of voiding it.
+          </ClosedDocumentNote>
+        )}
 
         <div className="grid gap-2">
           <Label htmlFor="void-reason">Reason</Label>

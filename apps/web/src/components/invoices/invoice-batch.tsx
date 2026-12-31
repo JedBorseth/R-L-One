@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { InvoiceSummary, IsoDate } from "@rl-one/domain";
+import { type InvoiceSummary, type IsoDate, periodName } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
@@ -19,6 +19,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { useMayEmail } from "@/components/email/email-access";
+import { ClosedDateNote, inClosedPeriod } from "@/components/finance/closed-date";
 import { downloadInvoiceExport } from "@/components/finance/invoice-export";
 import { SetupGaps } from "@/components/finance/setup-gaps";
 import { Button } from "@/components/ui/button";
@@ -36,7 +37,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
-import { formatInteger } from "@/lib/format";
+import { formatDate, formatInteger, todayIso } from "@/lib/format";
 import {
   accountingCalendarAtom,
   calendarKey,
@@ -304,6 +305,12 @@ export function ConfirmBatchDialog({
   const [withoutPo, setWithoutPo] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Their own dates are in a closed month, which takes nothing more: issued today instead.
+  const late =
+    action === "issue" && invoiceDate === ""
+      ? rows.filter((r) => inClosedPeriod(current, r.invoiceDate))
+      : [];
+  const newDate = current !== null && current.startsOn > todayIso() ? current.startsOn : todayIso();
   const held = action === "issue" ? rows.filter(isHeld) : [];
   const poMissing = action === "issue" ? rows.filter((r) => r.poMissing) : [];
   const blocked = held.length > 0 || (poMissing.length > 0 && withoutPo.trim() === "");
@@ -414,6 +421,20 @@ export function ConfirmBatchDialog({
         </div>
 
         <LeftOutForSignedBol rows={waiting} />
+        {late.length > 0 && current !== null && (
+          <p
+            role="status"
+            aria-label="Dated in a closed month"
+            className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm"
+          >
+            {late.length === 1
+              ? `Invoice ${late[0]?.invoiceNo} is dated ${formatDate(late[0]?.invoiceDate ?? null)}, in a closed month, so it is`
+              : `Invoices ${late.map((r) => r.invoiceNo).join(", ")} are dated in a closed month, so they are`}{" "}
+            issued dated {formatDate(newDate)} instead, and {late.length === 1 ? "counts" : "count"}{" "}
+            in {newDate <= current.endsOn ? periodName(current) : "the period of that day"}. The due
+            date follows.
+          </p>
+        )}
         {action === "issue" && <BatchTaxWarning rows={rows} />}
         {action === "issue" && <DepositsNotIssued rows={rows} />}
         {action === "issue" && <TermsMissing rows={rows} />}
@@ -469,6 +490,7 @@ export function ConfirmBatchDialog({
               value={invoiceDate}
               onChange={(e) => setInvoiceDate(e.target.value)}
             />
+            <ClosedDateNote date={invoiceDate} />
             <p className="text-muted-foreground text-xs">
               Leave blank to keep each one's own date (a shipment invoice is dated the day it
               shipped).

@@ -148,8 +148,8 @@ permissions they grant are fixed in `packages/domain/src/Permissions.ts`:
 
 | Role | Can |
 | --- | --- |
-| Admin | everything, including users and roles |
-| Manager | everything except managing users |
+| Admin | everything, including users and roles; alone in opening a closed accounting period again (`periods.reopen`) |
+| Manager | everything except managing users and opening a closed accounting period again |
 | Sales / CSR | edit customers, CRM, specs, quotes and orders; and an item's potential value; view the rest; see selling prices and profit margins, not costs (`margins.view`) |
 | Order desk | everything an order passes through: customers, quotes, specs, customer prices, orders, purchase orders, jobs and their paperwork, dies and plates, despatch, and creating and issuing invoices; view the rest; see prices and costs |
 | Quoting | edit specs, quotes and samples, customers and CRM, customer prices and price increases; keep what quotes are priced from (`rates.edit`); approve quotes and spec prices; see prices and costs |

@@ -101,6 +101,8 @@ export class ReceivedNotInvoiced extends Schema.Class<ReceivedNotInvoiced>("Rece
   homeTotal: Schema.Number,
   /** Lines on a PO in another currency with no exchange rate: `homeTotal` leaves them out. */
   noRateLines: Schema.Int,
+  /** Lines whose PO line has no price: they count as nothing in `homeTotal`. */
+  noPriceLines: Schema.Int,
 }) {}
 
 export const RECEIVED_NOT_INVOICED_LIMIT = 5000;
@@ -526,8 +528,8 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
      */
     success: PurchaseInvoice,
     /**
-     * InvalidState: the invoice is posted or is a credit note, its date is in a closed period,
-     * a receipt is cancelled or has less unmatched than asked, or a PO charge is billed already.
+     * InvalidState: the invoice is posted, is a credit note or counts in a closed period, a
+     * receipt is cancelled or has less unmatched than asked, or a PO charge is billed already.
      * ValidationFailed: nothing to allocate, a receipt or PO charge of another supplier or
      * currency, a receipt twice, a charge naming a PO and a job, or a value variance not
      * accepted.
@@ -552,7 +554,7 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
     },
     success: PurchaseInvoice,
     /**
-     * InvalidState: the date is in a closed period, or a follow-up is cleared already.
+     * InvalidState: a follow-up is cleared already.
      * ValidationFailed: a number the supplier has used, an invoice or follow-up of another
      * supplier, or a follow-up that asks for no credit.
      */
@@ -586,9 +588,9 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
     payload: UpdatePurchaseInvoicePayload,
     success: PurchaseInvoice,
     /**
-     * InvalidState: it is posted, or its new date is in a closed period. ValidationFailed: a
-     * blank number, one the supplier's other invoice has, a due date before the invoice date, or
-     * a line of another invoice.
+     * InvalidState: it is posted, or counts in a closed period and its tax would change.
+     * ValidationFailed: a blank number, one the supplier's other invoice has, a due date before
+     * the invoice date, or a line of another invoice.
      */
     error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
   }),

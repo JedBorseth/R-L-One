@@ -131,6 +131,8 @@ moment, then move it.
 
 ## Good to know
 
+- **Customer on stop** (red) on a card means nothing ships to them until accounts lift the
+  [stop](../sales/put-an-account-on-stop.md): ask before making it.
 - The coloured dots before a card's part number are the item's [item flags](../estimating/item-flags.md) (Box, Pad, Die Cut…).
 - **CAD ready** on a card means somebody marked the job's CAD as done; the card's menu has **Mark CAD
   ready** and **CAD not ready any more**. It stops nothing ([CAD ready](job-page.md#cad-ready)).

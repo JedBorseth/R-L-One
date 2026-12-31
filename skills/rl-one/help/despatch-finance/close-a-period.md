@@ -1,6 +1,6 @@
 ---
 title: Close an accounting period (period end)
-summary: What to finish first (pending invoices, supplier invoices, goods not invoiced), then close the period so invoices issued from now on go into the next one.
+summary: What to finish first (pending invoices, supplier invoices, goods not invoiced), closing the period so its figures stay as they are, and what happens to documents dated in it afterwards.
 screens: ["/finance/calendar"]
 roles: [accounts, manager, admin]
 ---
@@ -9,7 +9,7 @@ roles: [accounts, manager, admin]
 
 ## Where
 
-Finance → **Accounting periods** → **Close period …**. Needs `periods.close` (Accounts,
+Finance → **Accounting periods** → **Close June 2026** (the current period). Needs `periods.close` (Accounts,
 Manager, Admin).
 
 ## Before you start
@@ -17,32 +17,48 @@ Manager, Admin).
 **Before closing it**, in the Current period box, lists what is left, each with a link:
 
 - **Pending sales invoices** dated up to its last day. Issue them first: once the period is closed,
-  issuing one puts it in the next period, whatever its date.
-- **Issued invoices not marked posted**. These keep their period and can be posted later.
+  they are issued dated today and count in the next period.
+- **Issued invoices not marked posted**, dated up to its last day. These keep their period and can be
+  posted later.
 - **Supplier invoices** dated up to its last day and not marked posted.
 - **Goods received and not invoiced** at its last day: what to accrue.
 - If it is the last period of the year, **Create next year** first.
 
 ## Steps
 
-1. Click **Close period 03/2627**.
-2. Read the warning: "Are you sure you wish to close the current period? Invoices issued from
-   now on go into 04/2627. This cannot be undone." If sales invoices are still pending it says so
-   in amber: cancel and issue them first to keep them in this period. It also says how many
-   invoices issued in it, and supplier invoices, are not posted yet, and if the period hasn't ended.
-3. Click **Close period**. RL One says "Period 03/2627 closed". The next period is current.
+1. Click **Close June 2026**.
+2. Read what it says. If sales invoices are still pending it says so in amber: cancel and issue them
+   first to keep them in this period. It warns when the month hasn't ended yet: what is invoiced and
+   shipped in the days left goes into the next one. It also says how many invoices and supplier
+   invoices are not posted yet.
+3. Click **Close period**. RL One says "June 2026 closed". The next period is current.
+
+## After it is closed
+
+Its sales, tax and stock figures can't change:
+
+- **An invoice still to issue** that is dated in it is issued dated today, and its due date follows. The
+  Issue box says so first. A date typed in the closed month is refused.
+- **An issued invoice** dated in it keeps its date, quantities, prices and tax. Credit it, dated today,
+  and bill it again. Its PO, notes, costs and income accounts can still be
+  [amended](amend-an-issued-invoice.md).
+- **An issued credit note** dated in it can't be voided: bill the amount back on a
+  [manual invoice](raise-a-manual-invoice.md).
+- **A supplier's bill or credit** that comes in late keeps the supplier's own date, for its due date and
+  your records, and counts in the current period. The form says so
+  ([Supplier invoices](../purchasing-stock/match-a-supplier-invoice.md)).
+- **BOLs, returns, receipts and stock** can't be dated in it.
+
+A form that takes a date says so under the date, with the first day you can use. Today always works.
 
 ## Good to know
 
-- It can't be undone.
+- Closed by mistake, or something is wrong in it? An Admin can
+  [open it again](accounting-periods.md#open-a-closed-period-again), with a reason.
 - Closing doesn't wait for every invoice to be posted: an unposted invoice keeps its period
   and is posted later.
 - The close is recorded with who closed it, and how many sales invoices were pending or not posted
   and supplier invoices not posted.
-- A supplier invoice has no period of its own: its date says which it is in. Once a period is closed,
-  no supplier invoice or credit note can be entered with a date in it, so enter them first. One already
-  there can still be corrected and marked posted.
-- An invoice issued later with a date in the closed period goes into the current period.
 
 ## Coming from the old system
 

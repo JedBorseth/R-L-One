@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { StatusBadge as Badge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { condensedTable } from "@/components/data-table/condensed";
+import { ClosedDateNote } from "@/components/finance/closed-date";
 import {
   CustomerLink,
   CustomerReturnLink,
@@ -366,6 +367,7 @@ export function RecordReturnDialog({
                 value={returnedOn}
                 onChange={(e) => setReturnedOn(e.target.value)}
               />
+              <ClosedDateNote date={returnedOn} />
             </Field>
             <Field>
               <FieldLabel htmlFor={`${id}-location`}>Restock to</FieldLabel>

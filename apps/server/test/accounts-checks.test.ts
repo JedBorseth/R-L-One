@@ -89,11 +89,27 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("orders paid for before they 
       const ahead = pay({ amount: 20, receivedOn: "2099-01-02" as IsoDate });
       expect((yield* ahead.pipe(Effect.flip))._tag).toBe("ValidationFailed");
 
+      // The whole order is asked for (10 at 2.00) while no deposit is billed: part of it won't do.
+      const part = yield* pay({ amount: 5 });
+      expect(part.prepayment).toMatchObject({ due: true, asked: 20, paid: 5 });
+      const held = yield* ship(second.lineId).pipe(Effect.flip);
+      expect(held).toMatchObject({ _tag: "InvalidState" });
+      expect((held as { message: string }).message).toContain("part paid");
+      const listed = yield* client.listDespatchableLines({ customerCode });
+      expect(listed.find((l) => l.orderNo === second.orderNo)).toMatchObject({
+        prepaymentDue: true,
+        partPaid: true,
+      });
+      yield* client.removeOrderPayment({
+        paymentId: part.prepayment!.payments[0]!.id,
+        reason: "ZZ wrong order",
+      });
+
       const paid = yield* pay({ amount: 20 });
       expect(paid.prepayment).toMatchObject({
         required: true,
         due: false,
-        payments: [{ receivedOn: today, amount: 20 }],
+        payments: [{ receivedOn: today, amount: 20, releases: false }],
       });
       // The amount is a price: it is kept from staff who don't see them.
       const seen = yield* client
@@ -116,6 +132,87 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("orders paid for before they 
       yield* client.updateCustomer({ code: customerCode, creditStatus: "clear" });
       expect(yield* unpaid).toEqual([]);
       yield* ship(second.lineId);
+    }),
+  );
+
+  it.effect(
+    "asks for the deposit billed, and lets a part paid order go with a name and a reason",
+    () =>
+      Effect.gen(function* () {
+        const client = yield* makeClient;
+        const { customerCode, order } = yield* customerWithStock;
+        yield* client.updateCustomer({
+          code: customerCode,
+          creditStatus: "pro_forma",
+          prepayOrders: null,
+          paymentTerms: "Net 30",
+        });
+        const { orderNo, lineId } = yield* order;
+        const ship = client.createDespatch({
+          customerCode,
+          lines: [{ salesOrderLineId: lineId, quantity: 5 }],
+        });
+        const deposit = yield* client.createDeposit({
+          salesOrderNo: orderNo,
+          of: { percent: 50 },
+        });
+        // Paid for before it ships, so due at once whatever the account's own terms.
+        expect(deposit).toMatchObject({ paymentTerms: "Due on receipt" });
+        yield* client.issueInvoices({ invoiceNos: [deposit.invoiceNo] });
+        const issued = yield* client.getInvoice({ invoiceNo: deposit.invoiceNo });
+        expect(issued).toMatchObject({
+          paymentTerms: "Due on receipt",
+          dueOn: deposit.invoiceDate,
+        });
+        const pay = (amount: number, more: { shipAnyway?: boolean; note?: string } = {}) =>
+          client
+            .recordOrderPayment({ orderNo, receivedOn: today, amount, ...more })
+            .pipe(Effect.map((o) => o.prepayment));
+        expect(yield* pay(1)).toMatchObject({ due: true, asked: deposit.total, paid: 1 });
+        expect((yield* ship.pipe(Effect.flip))._tag).toBe("InvalidState");
+        const noReason = yield* pay(1, { shipAnyway: true }).pipe(Effect.flip);
+        expect(noReason._tag).toBe("ValidationFailed");
+        const letGo = yield* pay(1, { shipAnyway: true, note: "ZZ wire is on its way" });
+        expect(letGo).toMatchObject({ due: false, paid: 2 });
+        expect(letGo?.payments.at(-1)).toMatchObject({
+          releases: true,
+          note: "ZZ wire is on its way",
+          recordedBy: "ZZ Test",
+        });
+        yield* client.removeOrderPayment({
+          paymentId: letGo!.payments.at(-1)!.id,
+          reason: "ZZ no",
+        });
+        expect(yield* pay((deposit.total ?? 0) - 1)).toMatchObject({ due: false });
+        yield* ship;
+      }),
+  );
+
+  it.effect("tells the job page and the planner of a customer on stop, where they may know", () =>
+    Effect.gen(function* () {
+      const client = yield* makeClient;
+      const customerCode = (yield* fixtures.customer(zz("C"))) as CustomerCode;
+      const { specNo } = yield* fixtures.spec(customerCode, {
+        machines: [yield* fixtures.machine()],
+      });
+      const { line } = yield* client.createOrderFromSpec({
+        specNo,
+        quantity: 100,
+        price: 2,
+        dueOn: "2034-03-01" as IsoDate,
+      });
+      const woNo = line.worksOrderNo!;
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`UPDATE job_operations SET planned_on = NULL WHERE wo_no = ${woNo}`;
+      const planned = client
+        .unplannedOperations()
+        .pipe(Effect.map((ops) => ops.find((op) => op.woNo === woNo)?.customerOnStop));
+      expect((yield* client.getWorksOrder({ woNo })).customerOnStop).toBe(false);
+      expect(yield* planned).toBe(false);
+      yield* client.updateCustomer({ code: customerCode, creditStatus: "on_stop" });
+      expect((yield* client.getWorksOrder({ woNo })).customerOnStop).toBe(true);
+      expect(yield* planned).toBe(true);
+      expect(yield* planned.pipe(asRoles(["shopfloor"]))).toBe(false);
     }),
   );
 

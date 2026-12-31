@@ -26,6 +26,8 @@ Production → **Production**, then press a job. Or type the job number in the s
   and the customer and item:
   the customer opens their page and the item number opens the item at the version the job was
   made to. A job that makes a sample is marked **Sample 1** (its number on the item).
+- **Customer on stop** (red): what this job makes can't ship until accounts lift the stop. Ask before
+  making more. Planning cards say it too.
 - **Notices**: what needs doing before the job can go on, such as board not issued yet, or a
   red **Die ZZ-101 needs repair** warning when the die or plates its item uses are flagged for
   repair ([Flag a die or plate for repair](die-or-plate-repairs.md)). A

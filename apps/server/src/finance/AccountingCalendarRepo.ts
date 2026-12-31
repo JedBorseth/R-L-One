@@ -3,15 +3,17 @@ import {
   type AccountingPeriod,
   AccountingPeriodEvent,
   type AccountingYear,
-  type AccountYearStructure,
+  businessDate,
   type CreateAccountingYearPayload,
   type CurrentUser,
   dateText,
   InvalidState,
   type IsoDate,
   NotFound,
+  type PlannedPeriod,
   periodName,
   periodSpan,
+  planPeriods,
   type SaveAccountingYearPayload,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -61,61 +63,10 @@ const decodeLeft = Schema.decodeUnknownEffect(Schema.Array(LeftRow));
 const decodeEvents = Schema.decodeUnknownEffect(Schema.Array(AccountingPeriodEvent));
 const decodeCounts = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ count: Schema.Int })));
 
-/** A period's first and last day, worked out from the year's shape. */
-export interface PlannedPeriod {
-  readonly periodNo: number;
-  readonly startsOn: string;
-  readonly endsOn: string;
-  readonly weeks: number | null;
-}
-
-const toDate = (iso: string) => new Date(`${iso}T00:00:00Z`);
-const toIso = (date: Date) => date.toISOString().slice(0, 10);
 const plusDays = (iso: string, days: number) => {
-  const date = toDate(iso);
+  const date = new Date(`${iso}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
-  return toIso(date);
-};
-const plusMonths = (iso: string, months: number) => {
-  const date = toDate(iso);
-  return toIso(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, 1)));
-};
-
-/**
- * The periods of an account year: whole weeks from `beginsOn` (each period's weeks in
- * turn), or twelve calendar months from the first of a month.
- */
-export const planPeriods = (
-  structure: AccountYearStructure,
-  beginsOn: string,
-  periodWeeks: ReadonlyArray<number> | undefined,
-): ReadonlyArray<PlannedPeriod> | string => {
-  if (structure === "months") {
-    if (periodWeeks !== undefined) return "A year of calendar months has no weeks per period";
-    if (!beginsOn.endsWith("-01")) return "A year of calendar months begins on the 1st of a month";
-    return Array.from({ length: 12 }, (_, i) => ({
-      periodNo: i + 1,
-      startsOn: plusMonths(beginsOn, i),
-      endsOn: plusDays(plusMonths(beginsOn, i + 1), -1),
-      weeks: null,
-    }));
-  }
-  if (periodWeeks === undefined || periodWeeks.length === 0) {
-    return "Give the number of weeks in each period";
-  }
-  const total = periodWeeks.reduce((sum, w) => sum + w, 0);
-  if (total > 53) return `The periods add up to ${total} weeks; a year has at most 53`;
-  let start = beginsOn;
-  return periodWeeks.map((weeks, i) => {
-    const period = {
-      periodNo: i + 1,
-      startsOn: start,
-      endsOn: plusDays(start, weeks * 7 - 1),
-      weeks,
-    };
-    start = plusDays(start, weeks * 7);
-    return period;
-  });
+  return date.toISOString().slice(0, 10);
 };
 
 const before = (a: { yearNo: number; periodNo: number }, b: { yearNo: number; periodNo: number }) =>
@@ -356,6 +307,12 @@ export class AccountingCalendarRepo extends Context.Service<
           if (point === null && firstOpen > periods.length) {
             return yield* new ValidationFailed({
               message: `Year ${input.yearNo} has ${periods.length} periods: open it from one of them`,
+            });
+          }
+          const opensOn = periods[firstOpen - 1]?.startsOn;
+          if (point === null && opensOn !== undefined && opensOn > businessDate()) {
+            return yield* new ValidationFailed({
+              message: `The first open period starts on ${dateText(opensOn)}, after today, so nothing could be issued until then: begin the year on or before today`,
             });
           }
           const closes = closedByMaking(input, periods, point);

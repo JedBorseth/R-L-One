@@ -1,14 +1,26 @@
 import { useAtomSet } from "@effect/atom-react";
-import type {
-  AccountingCalendar,
-  AccountingPeriod,
-  AccountingYear,
-  AccountYearStructure,
-  IsoDate,
+import {
+  type AccountingCalendar,
+  type AccountingPeriod,
+  type AccountingPeriodEvent,
+  type AccountingYear,
+  type AccountYearStructure,
+  type IsoDate,
+  type PlannedPeriod,
+  periodName,
+  periodSpan,
+  planPeriods,
 } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import { CalendarPlusIcon, LockIcon, PencilIcon, PlusIcon } from "lucide-react";
+import {
+  CalendarPlusIcon,
+  LockIcon,
+  LockOpenIcon,
+  PencilIcon,
+  PlusIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge as Badge, type Tone } from "@/components/app/page";
@@ -16,6 +28,7 @@ import { ConfirmDialog, useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { ReasonDialog } from "@/components/reason-dialog";
 import { FormAlert } from "@/components/stock/form-alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -45,6 +58,7 @@ import {
   createAccountingYearMutation,
   createNextAccountingYearMutation,
   periodLabel,
+  reopenAccountingPeriodMutation,
   updateAccountingYearMutation,
 } from "@/rpc/finance";
 
@@ -59,7 +73,12 @@ const statusMeta: Record<AccountingPeriod["status"], { label: string; tone: Tone
 const periodColumns: ReadonlyArray<Column<AccountingPeriod>> = [
   {
     header: "Period",
-    cell: (p) => <span className="font-mono">{periodLabel(p.yearNo, p.periodNo)}</span>,
+    cell: (p) => (
+      <>
+        <span className="font-mono">{periodLabel(p.yearNo, p.periodNo)}</span>
+        {p.weeks === null && <span className="text-muted-foreground ml-2">{periodName(p)}</span>}
+      </>
+    ),
   },
   { header: "From", cell: (p) => date(p.startsOn) },
   { header: "To", cell: (p) => date(p.endsOn) },
@@ -79,7 +98,7 @@ const periodColumns: ReadonlyArray<Column<AccountingPeriod>> = [
     cell: (p) =>
       p.closedAt === null
         ? p.status === "closed"
-          ? "Before the calendar"
+          ? "When the calendar was made"
           : "—"
         : dateTime(p.closedAt),
   },
@@ -91,7 +110,7 @@ function CalendarPage() {
     <Page
       title="Accounting periods"
       history="accounting"
-      description="The account years and their periods. Invoices are issued into the current period; period end closes it and moves on to the next."
+      description="The account years and their periods. Invoices are issued into the current period; period end closes it, so its figures stay as they are, and moves on to the next."
     >
       <QueryView atom={accountingCalendarAtom}>
         {(calendar) => <CalendarView calendar={calendar} />}
@@ -100,10 +119,24 @@ function CalendarPage() {
   );
 }
 
-type Closing = Pick<
-  AccountingCalendar,
-  "current" | "next" | "pendingInCurrent" | "supplierUnpostedInCurrent"
->;
+const eventColumns: ReadonlyArray<Column<AccountingPeriodEvent>> = [
+  { header: "When", cell: (e) => dateTime(e.at) },
+  {
+    header: "Period",
+    cell: (e) => <span className="font-mono">{periodLabel(e.yearNo, e.periodNo)}</span>,
+  },
+  {
+    header: "What",
+    cell: (e) =>
+      e.kind === "closed" ? (
+        <Badge tone="neutral">Closed</Badge>
+      ) : (
+        <Badge tone="info">Reopened</Badge>
+      ),
+  },
+  { header: "By", cell: (e) => e.by ?? "—" },
+  { header: "Why", cell: (e) => e.reason || "—", className: "w-full" },
+];
 
 type Editing =
   | { readonly mode: "create" }
@@ -114,7 +147,10 @@ function CalendarView({ calendar }: { readonly calendar: AccountingCalendar }) {
   const [editing, setEditing] = useState<Editing | null>(null);
   // The period (and the one after it) as they were when Close was pressed: if a colleague
   // closes it meanwhile, confirming is refused instead of closing the next one too.
-  const [closing, setClosing] = useState<Closing | null>(null);
+  const [closing, setClosing] = useState<AccountingCalendar | null>(null);
+  // The period as it was when Reopen was pressed, for the same reason.
+  const [reopening, setReopening] = useState<AccountingPeriod | null>(null);
+  const reopen = useAtomSet(reopenAccountingPeriodMutation, { mode: "promiseExit" });
   const [adding, setAdding] = useState(false);
   const createNext = useAtomSet(createNextAccountingYearMutation, { mode: "promiseExit" });
   const current = calendar.current;
@@ -154,10 +190,16 @@ function CalendarView({ calendar }: { readonly calendar: AccountingCalendar }) {
                 Create next year ({calendar.nextYearNo})
               </Button>
             )}
+            {canCall("reopenAccountingPeriod") && calendar.lastClosed && (
+              <Button variant="outline" onClick={() => setReopening(calendar.lastClosed)}>
+                <LockOpenIcon />
+                Reopen {periodName(calendar.lastClosed)}
+              </Button>
+            )}
             {canCall("closeAccountingPeriod") && current && (
               <Button onClick={() => setClosing(calendar)} disabled={calendar.next === null}>
                 <LockIcon />
-                Close period {periodLabel(current.yearNo, current.periodNo)}
+                Close {periodName(current)}
               </Button>
             )}
           </>
@@ -168,13 +210,20 @@ function CalendarView({ calendar }: { readonly calendar: AccountingCalendar }) {
             <p className="text-base font-medium">
               Period{" "}
               <span className="font-mono">{periodLabel(current.yearNo, current.periodNo)}</span>,{" "}
-              {date(current.startsOn)} to {date(current.endsOn)}
+              {periodName(current)}
+              {current.weeks === null && `, ${date(current.startsOn)} to ${date(current.endsOn)}`}
             </p>
             <p className="text-muted-foreground">
               {calendar.next
-                ? `Period end moves on to ${periodLabel(calendar.next.yearNo, calendar.next.periodNo)}.`
+                ? `Period end moves on to ${periodName(calendar.next)} (${periodLabel(calendar.next.yearNo, calendar.next.periodNo)}).`
                 : "It is the last period in the calendar: create next year before closing it."}
             </p>
+            {calendar.lastClosed && (
+              <p className="text-muted-foreground">
+                Everything before {date(current.startsOn)} is closed: no sale, credit, stock
+                movement or supplier's bill can be put there, or changed there.
+              </p>
+            )}
             <MonthEndList calendar={calendar} period={current} />
           </div>
         ) : (
@@ -216,12 +265,49 @@ function CalendarView({ calendar }: { readonly calendar: AccountingCalendar }) {
         </Section>
       ))}
 
+      {calendar.events.length > 0 && (
+        <Section
+          title="Closed and reopened"
+          description="Each period end, and each time an Admin opened one again and why"
+        >
+          <DataTable
+            rows={calendar.events}
+            columns={eventColumns}
+            rowKey={(e) => `${e.kind}-${e.yearNo}-${e.periodNo}-${e.at.getTime()}`}
+          />
+        </Section>
+      )}
+
+      {reopening && (
+        <ReasonDialog
+          title={`Reopen ${periodName(reopening)}?`}
+          description={`It becomes the current period again, so sales, credits, stock movements and supplier's bills can be dated in it and its figures can change. ${
+            current ? `${periodName(current)} waits until it is closed again. ` : ""
+          }If accounting was given its figures already, tell them. Your name and the reason stay in the list below.`}
+          label="Why it is opened again"
+          placeholder="e.g. A November freight bill was keyed on the wrong job"
+          missing="Say why the period is opened again."
+          action="Reopen period"
+          open
+          onOpenChange={(open) => !open && setReopening(null)}
+          onSave={async (reason) => {
+            const exit = await reopen({
+              payload: { yearNo: reopening.yearNo, periodNo: reopening.periodNo, reason },
+              reactivityKeys: [calendarKey],
+            });
+            if (Exit.isFailure(exit)) return describeExit(exit) ?? "Could not reopen it";
+            toast.success(`${periodName(reopening)} is open again`);
+            return null;
+          }}
+        />
+      )}
       <YearDialog editing={editing} onClose={() => setEditing(null)} />
       {closing?.current && (
         <ClosePeriodDialog
           period={closing.current}
           next={closing.next}
           pending={closing.pendingInCurrent}
+          unposted={closing.unpostedInCurrent}
           supplierUnposted={closing.supplierUnpostedInCurrent}
           onClose={() => setClosing(null)}
         />
@@ -253,9 +339,9 @@ function MonthEndList({
         </li>
         <li>
           <Link to="/invoices" search={{ view: "post" }} className={link}>
-            {counted(period.unposted, "issued invoice")}
+            {counted(calendar.unpostedInCurrent, "issued invoice")}
           </Link>{" "}
-          in the period not marked posted.
+          dated up to {date(period.endsOn)} not marked posted.
         </li>
         {canCall("listPurchaseInvoices") && (
           <li>
@@ -292,27 +378,39 @@ function ClosePeriodDialog({
   period,
   next,
   pending,
+  unposted,
   supplierUnposted,
   onClose,
 }: {
   readonly period: AccountingPeriod;
   readonly next: AccountingPeriod | null;
   readonly pending: number;
+  readonly unposted: number;
   readonly supplierUnposted: number;
   readonly onClose: () => void;
 }) {
   const close = useAtomSet(closeAccountingPeriodMutation, { mode: "promiseExit" });
+  const name = periodName(period);
   const label = periodLabel(period.yearNo, period.periodNo);
+  const nextName = next ? periodName(next) : "the next period";
+  const early = period.endsOn > todayIso();
   return (
     <ConfirmDialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title={`Close period ${label}?`}
+      title={`Close ${name}?`}
       description={
         <>
-          Are you sure you wish to close the current period? Invoices issued from now on go into{" "}
-          {next ? periodLabel(next.yearNo, next.periodNo) : "the next period"}. This cannot be
-          undone.
+          Its sales, tax and stock figures stay as they are now: nothing can be issued, credited,
+          moved or changed in period {label} afterwards. A supplier's bill or credit for it that
+          comes in later keeps its own date and counts in {nextName}. Only an Admin can open it
+          again.
+          {early && (
+            <strong className="text-warning-ink mt-2 block font-medium" data-testid="early-warning">
+              {name} runs until {date(period.endsOn)}. Closed now, what is invoiced and shipped in
+              the days left of it goes into {nextName}.
+            </strong>
+          )}
           {pending > 0 && (
             <strong
               className="text-warning-ink mt-2 block font-medium"
@@ -320,17 +418,15 @@ function ClosePeriodDialog({
             >
               {counted(pending, "sales invoice")} dated up to {date(period.endsOn)}{" "}
               {pending === 1 ? "is" : "are"} still pending. Close now and{" "}
-              {pending === 1 ? "it goes" : "they go"} into{" "}
-              {next ? periodLabel(next.yearNo, next.periodNo) : "the next period"} when issued: to
-              keep {pending === 1 ? "it" : "them"} in this one, cancel and issue{" "}
-              {pending === 1 ? "it" : "them"} first.
+              {pending === 1 ? "it is dated in and goes" : "they are dated in and go"} into{" "}
+              {nextName} when issued: to keep {pending === 1 ? "it" : "them"} in this one, cancel
+              and issue {pending === 1 ? "it" : "them"} first.
             </strong>
           )}
-          {period.unposted > 0 &&
-            ` ${formatInteger(period.unposted)} invoices issued in it are not posted yet; they keep this period.`}
+          {unposted > 0 &&
+            ` ${counted(unposted, "issued invoice")} dated in it or before ${unposted === 1 ? "is" : "are"} not posted yet; ${unposted === 1 ? "it keeps" : "they keep"} ${unposted === 1 ? "its" : "their"} period.`}
           {supplierUnposted > 0 &&
             ` ${counted(supplierUnposted, "supplier invoice")} dated in it or before ${supplierUnposted === 1 ? "is" : "are"} not posted yet.`}
-          {period.endsOn > todayIso() && ` The period runs until ${date(period.endsOn)}.`}
         </>
       }
       confirmLabel="Close period"
@@ -339,10 +435,67 @@ function ClosePeriodDialog({
           payload: { yearNo: period.yearNo, periodNo: period.periodNo },
           reactivityKeys: [calendarKey],
         });
-        if (Exit.isSuccess(exit)) toast.success(`Period ${label} closed`);
+        if (Exit.isSuccess(exit)) toast.success(`${name} closed`);
         return exit;
       }}
     />
+  );
+}
+
+/** What making the calendar closes, named before it is saved, and the word that agrees to it. */
+function FirstPeriodNote({
+  opens,
+  closes,
+  agreed,
+  setAgreed,
+}: {
+  readonly opens: PlannedPeriod;
+  readonly closes: ReadonlyArray<PlannedPeriod>;
+  readonly agreed: string;
+  readonly setAgreed: (typed: string) => void;
+}) {
+  if (closes.length === 0) {
+    return (
+      <p className="text-muted-foreground text-sm" data-testid="closes-nothing">
+        No period is closed. Nothing dated before {date(opens.startsOn)} can be issued or changed
+        once the calendar is made: close each month from here when it is finished.
+      </p>
+    );
+  }
+  return (
+    <div
+      role="alert"
+      aria-label="Periods this closes"
+      className="bg-warning-soft text-warning-ink grid gap-3 rounded-lg px-4 py-3 text-sm"
+    >
+      <div className="flex items-start gap-2">
+        <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <div className="grid gap-1.5">
+          <p className="font-medium">
+            Saving this closes {closes.length === 1 ? "a period" : `${closes.length} periods`}:{" "}
+            {closes.map(periodName).join(", ")}.
+          </p>
+          <p>
+            No invoice, credit note, BOL, receipt or stock movement can be dated before{" "}
+            {date(opens.startsOn)} afterwards, and none dated there can be amended or voided.
+            Invoices still to issue for {closes.length === 1 ? "it" : "them"} take today's date, and
+            a supplier's bill dated there counts from {date(opens.startsOn)}. To keep{" "}
+            {closes.length === 1 ? "it" : "some of them"} open, choose an earlier first open period.
+          </p>
+        </div>
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="year-agree">Type CLOSE to agree</Label>
+        <Input
+          reads="text"
+          id="year-agree"
+          autoComplete="off"
+          className="bg-card max-w-40"
+          value={agreed}
+          onChange={(e) => setAgreed(e.target.value)}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -378,12 +531,16 @@ function YearForm({ editing, onDone }: { readonly editing: Editing; readonly onD
   const year = editing.mode === "edit" ? editing.year : null;
   const create = useAtomSet(createAccountingYearMutation, { mode: "promiseExit" });
   const update = useAtomSet(updateAccountingYearMutation, { mode: "promiseExit" });
-  const thisYear = Number(todayIso().slice(2, 4));
-  const [yearNo, setYearNo] = useState(String(year?.yearNo ?? thisYear * 100 + thisYear + 1));
-  const [structure, setStructure] = useState<AccountYearStructure>(year?.structure ?? "months");
-  const [beginsOn, setBeginsOn] = useState<string>(
-    year?.beginsOn ?? `${todayIso().slice(0, 4)}-04-01`,
+  // The April the account year today is in began in.
+  const began = Number(todayIso().slice(0, 4)) - (todayIso().slice(5) < "04-01" ? 1 : 0);
+  const [yearNo, setYearNo] = useState(
+    String(year?.yearNo ?? (began % 100) * 100 + ((began + 1) % 100)),
   );
+  const [structure, setStructure] = useState<AccountYearStructure>(year?.structure ?? "months");
+  const [beginsOn, setBeginsOn] = useState<string>(year?.beginsOn ?? `${began}-04-01`);
+  // The first year alone chooses it; every period is open unless the person closes some.
+  const [firstOpen, setFirstOpen] = useState("1");
+  const [agreed, setAgreed] = useState("");
   const [weeks, setWeeks] = useState(
     year && year.structure === "weeks"
       ? year.periods.map((p) => p.weeks).join(",")
@@ -397,7 +554,7 @@ function YearForm({ editing, onDone }: { readonly editing: Editing; readonly onD
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const typed = [yearNo, structure, beginsOn, weeks, week1Year, week1No].join("|");
+  const typed = [yearNo, structure, beginsOn, weeks, week1Year, week1No, firstOpen].join("|");
   const [opened] = useState(typed);
   useDirtyDialog(typed !== opened);
 
@@ -406,6 +563,13 @@ function YearForm({ editing, onDone }: { readonly editing: Editing; readonly onD
     .filter(Boolean)
     .map(Number);
   const totalWeeks = periodWeeks.reduce((sum, w) => sum + w, 0);
+
+  const planned = /^\d{4}-\d{2}-\d{2}$/.test(beginsOn)
+    ? planPeriods(structure, beginsOn, structure === "weeks" ? periodWeeks : undefined)
+    : [];
+  const periods = editing.mode === "create" && typeof planned !== "string" ? planned : [];
+  const opens = periods.find((p) => p.periodNo === Number(firstOpen)) ?? periods[0];
+  const closes = opens === undefined ? [] : periods.filter((p) => p.periodNo < opens.periodNo);
 
   const submit = async () => {
     setError(null);
@@ -439,11 +603,22 @@ function YearForm({ editing, onDone }: { readonly editing: Editing; readonly onD
           }
         : {}),
     };
+    if (closes.length > 0 && agreed.trim().toUpperCase() !== "CLOSE") {
+      setError(`Type CLOSE to agree to closing ${periodSpan(closes)}.`);
+      return;
+    }
     setBusy(true);
     const exit =
       editing.mode === "edit"
         ? await update({ payload, reactivityKeys: [calendarKey] })
-        : await create({ payload, reactivityKeys: [calendarKey] });
+        : await create({
+            payload: {
+              ...payload,
+              ...(opens === undefined ? {} : { firstOpenPeriodNo: opens.periodNo }),
+              closes: closes.length,
+            },
+            reactivityKeys: [calendarKey],
+          });
     setBusy(false);
     if (Exit.isSuccess(exit)) {
       toast.success(`Account year ${no} saved`);
@@ -494,6 +669,29 @@ function YearForm({ editing, onDone }: { readonly editing: Editing; readonly onD
             onChange={(e) => setBeginsOn(e.target.value)}
           />
         </div>
+        {opens !== undefined && (
+          <div className="grid gap-2">
+            <Label htmlFor="year-first-open">First open period</Label>
+            <Select
+              value={String(opens.periodNo)}
+              onValueChange={(v) => {
+                setFirstOpen(v);
+                setAgreed("");
+              }}
+            >
+              <SelectTrigger id="year-first-open" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {periods.map((p) => (
+                  <SelectItem key={p.periodNo} value={String(p.periodNo)}>
+                    {periodName(p)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
       </div>
       {structure === "weeks" && (
         <div className="grid gap-4 sm:grid-cols-3">
@@ -524,13 +722,18 @@ function YearForm({ editing, onDone }: { readonly editing: Editing; readonly onD
           </div>
         </div>
       )}
+      {opens !== undefined && (
+        <FirstPeriodNote opens={opens} closes={closes} agreed={agreed} setAgreed={setAgreed} />
+      )}
       <FormAlert message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={busy}>
           Cancel
         </Button>
         <Button type="submit" disabled={busy}>
-          Save year
+          {closes.length > 0
+            ? `Save and close ${closes.length} period${closes.length === 1 ? "" : "s"}`
+            : "Save year"}
         </Button>
       </DialogFooter>
     </form>

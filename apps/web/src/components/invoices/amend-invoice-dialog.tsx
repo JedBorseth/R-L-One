@@ -8,6 +8,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
+import { ClosedDateNote, ClosedDocumentNote } from "@/components/finance/closed-date";
 import { IncomeAccountSelect, useIncomeAccounts } from "@/components/invoices/income-account";
 import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -112,6 +113,13 @@ export function AmendInvoiceDialog({
             The customer already has the issued copy, so send them the amended one.
           </DialogDescription>
         </DialogHeader>
+        <ClosedDocumentNote date={invoice.invoiceDate}>
+          {`Its date, quantities, prices and tax stay as they are: ${
+            credit
+              ? "bill the difference on a manual invoice, or raise another credit"
+              : "credit it and bill it again"
+          }. The PO, notes, costs and income accounts can still be put right.`}
+        </ClosedDocumentNote>
         {open && <AmendForm invoice={invoice} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -349,6 +357,7 @@ function AmendForm({
             value={invoiceDate}
             onChange={(e) => setInvoiceDate(e.target.value)}
           />
+          {invoiceDate !== invoice.invoiceDate && <ClosedDateNote date={invoiceDate} />}
         </div>
         <div className="grid gap-2">
           <Label htmlFor="amend-notes">Notes</Label>

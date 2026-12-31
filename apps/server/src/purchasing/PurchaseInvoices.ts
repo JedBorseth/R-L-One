@@ -422,6 +422,7 @@ export class PurchaseInvoices extends Context.Service<
             SELECT ${asOf}::text AS "asOf", count(*)::int AS "lineCount",
                    coalesce(sum(r."homeValue"::numeric), 0)::float8 AS "homeTotal",
                    (count(*) FILTER (WHERE r."homeValue" IS NULL))::int AS "noRateLines",
+                   (count(*) FILTER (WHERE r."homeValue" = 0))::int AS "noPriceLines",
                    coalesce((SELECT json_agg(x) FROM (
                      SELECT * FROM r
                      ORDER BY r."receivedOn", r."grnNo", r."lineNo", r."grnLineId"

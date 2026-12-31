@@ -164,7 +164,8 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
   },
   manager: {
     label: "Manager",
-    description: "Everything except managing users, the company's own details and opening a closed accounting period.",
+    description:
+      "Everything except managing users, the company's own details and opening a closed accounting period.",
     permissions: all("users.manage", "company.tax", "periods.reopen"),
   },
   sales: {

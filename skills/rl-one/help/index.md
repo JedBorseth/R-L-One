@@ -94,7 +94,7 @@ README: what the area is for, its screens and its words.
 - [Manage delivery addresses](sales/delivery-addresses.md): Add, edit, make default, deactivate and reactivate the other places a customer's goods are delivered, in Canada or the US, and how the tax code is picked for goods going to another province.
 - [Order schedule](sales/order-lines.md): Every line of every order, filtered by customer, status, due date and order date: what is outstanding and when it is due.
 - [Orders in US dollars](sales/orders-in-us-dollars.md): How a customer on US dollars is ordered and invoiced in US dollars, at the US$ selling divisor fixed on each order, and how totals treat them.
-- [Orders paid for before they ship](sales/orders-paid-before-shipping.md): Set how many of a customer's orders are prepaid, record the payment on the order, and let it ship.
+- [Orders paid for before they ship](sales/orders-paid-before-shipping.md): Set how many of a customer's orders are prepaid, record the payment on the order, see what is short after a part payment, and let it ship.
 - [Price increase letters](sales/price-increase-letters.md): Email, print, download as PDF, or copy the letter telling each customer their prices before and after a customer price increase.
 - [Price increases](sales/price-increases.md): The list of supplier and customer price increases, and what one increase's page shows: its customers, impact, open orders to raise, orders at the new prices and letters.
 - [Put an account on stop, or lift it](sales/put-an-account-on-stop.md): Set a customer's credit status (Clear, Refer, Over limit, Pro forma, New / closed, On stop) and what each one does to orders and shipments.
@@ -284,7 +284,7 @@ README: what the area is for, its screens and its words.
 - [Delivery, invoicing and finance](despatch-finance/README.md): How finished goods ship, get to the customer, are invoiced and posted, and how accounts close the period.
 - [A BOL's page](despatch-finance/bol-page.md): One shipment: its delivery terms, invoice, freight, lines, proof of delivery and returns, and what you can still change.
 - [A collection trip](despatch-finance/collection-trip-page.md): One collection trip: its lines in calling order, quantities and pallets, its status, the collection sheet (the trip's or one supplier's) and booking in.
-- [Accounting periods](despatch-finance/accounting-periods.md): The account years and their periods, the current period invoices are issued into, and setting up the calendar.
+- [Accounting periods](despatch-finance/accounting-periods.md): The account years and their periods, the current period invoices are issued into, setting up the calendar without closing months by mistake, and opening a closed period again.
 - [All trips](despatch-finance/all-trips.md): Delivery trips across days, by status, truck and driver, with each trip's load and drops.
 - [Amend an issued invoice](despatch-finance/amend-an-issued-invoice.md): Change an issued but unposted invoice's or credit note's PO, date, notes, quantities, prices, per, tax codes or costs, with a reason that is kept.
 - [An invoice's page](despatch-finance/invoice-page.md): One invoice or credit note: totals, details, lines, amendments, credit notes against it and goods returned.
@@ -293,7 +293,7 @@ README: what the area is for, its screens and its words.
 - [Cancel a BOL](despatch-finance/cancel-a-bol.md): Undo a shipment that didn't go or went on the wrong note, while its invoice is still pending.
 - [Change a delivery record](despatch-finance/change-a-delivery-record.md): Put right a delivery recorded wrong (the outcome, who received it or the note), keeping the record as it was.
 - [Change delivery or freight on a BOL](despatch-finance/change-delivery-or-freight.md): Change how a BOL goes (method, window, freight terms, carrier) or its freight line after it is made.
-- [Close an accounting period (period end)](despatch-finance/close-a-period.md): What to finish first (pending invoices, supplier invoices, goods not invoiced), then close the period so invoices issued from now on go into the next one.
+- [Close an accounting period (period end)](despatch-finance/close-a-period.md): What to finish first (pending invoices, supplier invoices, goods not invoiced), closing the period so its figures stay as they are, and what happens to documents dated in it afterwards.
 - [Collect from a supplier in driver mode](despatch-finance/driver-collections.md): On a collection trip, mark each pick-up collected, or collected only in part, from the phone.
 - [Collection stop on a delivery trip](despatch-finance/collection-stops.md): Have a delivery trip call at a supplier on the way and bring purchase order lines back.
 - [Collection trips](despatch-finance/collection-trips.md): Runs on our own trucks to fetch purchase order lines from suppliers; list them and start one.

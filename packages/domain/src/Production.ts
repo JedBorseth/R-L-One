@@ -492,6 +492,8 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
    * stock sheets or takes it off them, and its due date until it starts.
    */
   jobSheetVoidNote: Schema.String,
+  /** The job is open and its customer is on stop. Absent for staff without `contacts.view`. */
+  customerOnStop: Schema.optionalKey(Schema.Boolean),
   /**
    * The order line a new due date for the job would move (`rescheduleDeliveries`); null for a
    * job with none, or whose line has call-offs, each with a date of its own.
@@ -1111,6 +1113,8 @@ export class ScheduledOperation extends Schema.Class<ScheduledOperation>("Schedu
   lineNo: Schema.NullOr(Schema.Int),
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),
+  /** The job is open and its customer is on stop. Absent for staff without `contacts.view`. */
+  customerOnStop: Schema.optionalKey(Schema.Boolean),
   partNo: Schema.String,
   description: Schema.String,
   ...PreviousOperationFields,
@@ -1153,6 +1157,8 @@ export class UnplannedOperation extends Schema.Class<UnplannedOperation>("Unplan
   lineNo: Schema.NullOr(Schema.Int),
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),
+  /** The job is open and its customer is on stop. Absent for staff without `contacts.view`. */
+  customerOnStop: Schema.optionalKey(Schema.Boolean),
   partNo: Schema.String,
   description: Schema.String,
   ...PreviousOperationFields,

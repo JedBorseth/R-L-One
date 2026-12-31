@@ -5,6 +5,7 @@ import { Loader2Icon, PencilIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { ClosedDateNote } from "@/components/finance/closed-date";
 import {
   TaxFields,
   type TaxRow,
@@ -175,6 +176,7 @@ function EditForm({
             value={invoiceDate}
             onChange={(e) => setInvoiceDate(e.target.value)}
           />
+          <ClosedDateNote date={invoiceDate} supplier />
         </Field>
         <Field>
           <FieldLabel htmlFor={`${id}-due`}>Due date</FieldLabel>

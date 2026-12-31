@@ -47,6 +47,8 @@ export interface PlanItem {
   readonly customerPo: string;
   readonly customerCode: string | null;
   readonly customerName: string | null;
+  /** The customer is on stop: ask before making it. */
+  readonly customerOnStop?: boolean | undefined;
   readonly partNo: string;
   readonly description: string;
   readonly previousMachineCode: string | null;
@@ -158,6 +160,7 @@ export const fromScheduled = (op: ScheduledOperation): PlanItem => ({
   customerPo: op.customerPo,
   customerCode: op.customerCode,
   customerName: op.customerName,
+  customerOnStop: op.customerOnStop,
   partNo: op.partNo,
   description: op.description,
   previousMachineCode: op.previousMachineCode,
@@ -198,6 +201,7 @@ export const fromUnplanned = (op: UnplannedOperation): PlanItem => ({
   customerPo: op.customerPo,
   customerCode: op.customerCode,
   customerName: op.customerName,
+  customerOnStop: op.customerOnStop,
   partNo: op.partNo,
   description: op.description,
   previousMachineCode: op.previousMachineCode,

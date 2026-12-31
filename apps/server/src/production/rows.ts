@@ -504,6 +504,10 @@ export const BOARD_LAYOUT_JSON = `(CASE WHEN ${NEEDS_BOARD} THEN json_build_obje
                      ELSE ${DECIDED_STOCK("number_up")} END,
     'otherSheets', (${OTHER_SHEETS} + ${DECIDED_REST_SHEETS})::int) END)`;
 
+/** Whether an open job's customer is on stop, with `WORKS_ORDER_JOINS`: ask before making it. */
+export const CUSTOMER_ON_STOP = `
+  (w.status IN ('open', 'in_progress') AND coalesce(c.credit_status = 'on_stop', false))`;
+
 /**
  * The job, order and part columns of the planning board, for an operation `o` of job `w`
  * with `WORKS_ORDER_JOINS` and `PREVIOUS_OPERATION_JOIN`.

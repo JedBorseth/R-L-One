@@ -630,7 +630,7 @@ export function AccountingPeriodPanel({ today }: { readonly today: string }) {
             link={{ to: "/invoices", search: { view: "issue" } }}
             label="Still to issue"
             value={formatInteger(calendar.pendingInCurrent)}
-            detail={`pending, dated up to its last day · ${formatInteger(current.unposted)} unposted`}
+            detail={`pending, dated up to its last day · ${formatInteger(calendar.unpostedInCurrent)} unposted`}
             alert={daysLeft <= 0 && calendar.pendingInCurrent > 0}
           />
         </div>

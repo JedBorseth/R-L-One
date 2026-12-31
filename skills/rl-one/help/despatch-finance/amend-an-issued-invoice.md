@@ -51,7 +51,9 @@ The invoice or credit note → **Amend**. Shown while it is **Issued**. Needs
 - A tax code with no rate is refused: set its rate on Setup → Codes first.
 - Each changed value is listed under **Amendments** on the invoice: when, who, what, old and
   new, and why.
-- Changing the date can move the invoice to another accounting period.
+- Changing the date can move the invoice to another accounting period, but not into or out of a
+  [closed one](close-a-period.md#after-it-is-closed). An invoice dated in a closed month keeps its
+  quantities, prices and tax too: credit it and bill it again. The box says so at the top.
 - A line a credit note has credited keeps its quantity, price, per and tax code.
 - One already given to accounting goes on
   [Corrected since export](invoice-export.md#corrected-since-export) until QuickBooks is corrected.

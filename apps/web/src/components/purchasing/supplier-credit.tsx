@@ -7,6 +7,7 @@ import { Loader2Icon, PlusIcon, ReceiptTextIcon, Trash2Icon, Undo2Icon } from "l
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { ClosedDateNote } from "@/components/finance/closed-date";
 import { PriceInput } from "@/components/price-input";
 import {
   type ChargeFor,
@@ -355,6 +356,7 @@ function CreditForm({
             value={creditDate}
             onChange={(e) => setCreditDate(e.target.value)}
           />
+          <ClosedDateNote date={creditDate} supplier />
         </Field>
         <Field>
           <FieldLabel htmlFor={`${id}-ref`}>Internal ref</FieldLabel>

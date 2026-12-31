@@ -51,6 +51,7 @@ import {
   termsOf,
 } from "@/components/delivery/delivery-terms";
 import { instructionsOf, OrderInstructionsText } from "@/components/delivery/order-instructions";
+import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
 import { useAppForm, useFormDirty } from "@/components/form";
 import {
@@ -252,6 +253,7 @@ export function CreateDespatchBody({
       rows.filter((r) => !gone.has(r.id) && r.line.prepaymentDue).map((r) => r.line.orderNo),
     ),
   ];
+  const partPaid = rows.some((r) => !gone.has(r.id) && r.line.partPaid);
   // Freight: what the freight settings propose unless the shipper changes or removes it.
   const [freight, setFreight] = useState<FreightChoice>({ kind: "proposed" });
   const { can: canDo, canCall } = useAccess();
@@ -740,7 +742,7 @@ export function CreateDespatchBody({
             <p>
               <span className="font-medium">Waiting for payment.</span> {first?.customerName} pays
               for {unpaid.length === 1 ? "order" : "orders"} {unpaid.join(", ")} before shipping:
-              record the payment on the order first.
+              record {partPaid ? "the rest of the payment" : "the payment"} on the order first.
             </p>
           </div>
         )}
@@ -964,7 +966,14 @@ export function CreateDespatchBody({
 
         <div className="grid gap-5 sm:grid-cols-3">
           <form.AppField name="despatchDate">
-            {(f) => <f.TextField label="Ship date" type="date" />}
+            {(f) => (
+              <div className="grid content-start gap-1.5">
+                <f.TextField label="Ship date" type="date" />
+                <form.Subscribe selector={(s) => s.values.despatchDate}>
+                  {(day) => <ClosedDateNote date={day} />}
+                </form.Subscribe>
+              </div>
+            )}
           </form.AppField>
           <form.Subscribe selector={(s) => s.values.delivery}>
             {(delivery) => (

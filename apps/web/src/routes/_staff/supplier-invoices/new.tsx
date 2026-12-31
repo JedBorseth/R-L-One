@@ -14,6 +14,7 @@ import { Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
+import { ClosedDateNote } from "@/components/finance/closed-date";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
@@ -484,6 +485,7 @@ function AllocateInvoicePage() {
               value={invoiceDate}
               onChange={(e) => setInvoiceDate(e.target.value)}
             />
+            <ClosedDateNote date={invoiceDate} supplier />
           </Field>
           <Field>
             <FieldLabel htmlFor={`${id}-due`}>Due date</FieldLabel>

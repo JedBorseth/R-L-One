@@ -6,8 +6,9 @@ import type * as SqlClient from "effect/sql/SqlClient";
 /**
  * Give invoices the accounting period they are issued in: the open period (current or later)
  * their date falls in, else the current period (a date past the last year made; one in a closed
- * period is moved first, `InvoiceService.issue`). No calendar yet leaves them without one. Joins the caller's transaction, and
- * holds the current period still until it commits, so a period end waits for it.
+ * period is moved first, `InvoiceService.issue`). No calendar yet leaves them without one. Joins
+ * the caller's transaction, and holds the current period still until it commits, so a period end
+ * waits for it.
  */
 export const assignPeriods = (sql: SqlClient.SqlClient, invoiceIds: ReadonlyArray<number>) =>
   invoiceIds.length === 0

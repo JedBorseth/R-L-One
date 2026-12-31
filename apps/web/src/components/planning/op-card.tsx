@@ -1,4 +1,4 @@
-import { LockIcon } from "lucide-react";
+import { BanIcon, LockIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code } from "@/components/app/page";
 import { ItemFlags } from "@/components/item-flags";
@@ -49,6 +49,26 @@ export function NoSpeedLine({
       title="The step has no run speed, so its hours are setup only"
     >
       No speed set
+    </span>
+  );
+}
+
+/** On a card whose customer is on stop: what is made for them can't ship. */
+export function OnStopLine({
+  item,
+  className,
+}: {
+  readonly item: PlanItem;
+  readonly className?: string;
+}) {
+  if (!item.customerOnStop) return null;
+  return (
+    <span
+      className={cn("text-critical-ink block truncate font-semibold", className)}
+      title="The customer is on stop, so nothing ships to them: ask accounts before making it"
+    >
+      <BanIcon className="mr-1 inline size-3 align-[-2px]" aria-hidden />
+      Customer on stop
     </span>
   );
 }
@@ -129,6 +149,7 @@ export function BoardCard({
       </span>
       <StepLine step={item.step} className="mt-0.5" />
       <HoldLine hold={item.hold} className="text-[10px] leading-tight" />
+      <OnStopLine item={item} className="text-[10px] leading-tight" />
       <CadReadyLine cad={item.cadReady} className="text-[10px] leading-tight" />
       <NoSpeedLine item={item} className="text-[10px] leading-tight" />
       {board && (
@@ -224,6 +245,7 @@ export function DrawerCard({
         className="mt-1 text-[11px]"
       />
       <HoldLine hold={item.hold} className="mt-1 text-[11px]" />
+      <OnStopLine item={item} className="mt-1 text-[11px]" />
       <CadReadyLine cad={item.cadReady} className="mt-1 text-[11px]" />
       <NoSpeedLine item={item} className="mt-1 text-[11px]" />
       {board && (
@@ -289,6 +311,13 @@ export function CardDetails({ item, today }: { readonly item: PlanItem; readonly
     rows.push(
       <div key="hold" className="font-semibold">
         {holdText(item.hold)}
+      </div>,
+    );
+  }
+  if (item.customerOnStop) {
+    rows.push(
+      <div key="stop" className="font-semibold">
+        Customer on stop: nothing ships to them
       </div>,
     );
   }

@@ -111,6 +111,7 @@ import {
   BOARD_TARGET,
   BOOKABLE,
   BOOKING_COLUMNS,
+  CUSTOMER_ON_STOP,
   DECIDED_REST_SHEETS,
   decodeOperations,
   decodeSummaries,
@@ -762,6 +763,7 @@ export class WorksOrderRepo extends Context.Service<
           SELECT ${sql.literal(WORKS_ORDER_COLUMNS)}, ${sql.literal(SHEET_COLUMNS)},
                  ${sql.literal(FIT_COLUMNS)}, ${sql.literal(DETAIL_LISTS)},
                  w.job_sheet_void_note AS "jobSheetVoidNote",
+                 ${sql.literal(CUSTOMER_ON_STOP)} AS "customerOnStop",
                  -- A split job has a due date of its own: only the line's first job moves the line's.
                  (CASE WHEN w.split_from_wo_no IS NULL
                        THEN ${sql.literal(MOVABLE_LINE("l"))} END) AS "movableLineId",
@@ -1943,6 +1945,7 @@ export class WorksOrderRepo extends Context.Service<
                  o.run_speed::float8 AS "runSpeed",
                  w.job_sheet_printed_at IS NOT NULL AS "jobSheetPrinted",
                  ${sql.literal(BOARD_JOB_COLUMNS)},
+                 ${sql.literal(CUSTOMER_ON_STOP)} AS "customerOnStop",
                  ${sql.literal(JOB_BOARD_JSON)} AS board
           FROM job_operations o
           JOIN works_orders w ON w.wo_no = o.wo_no
@@ -1966,6 +1969,7 @@ export class WorksOrderRepo extends Context.Service<
                  o.run_speed::float8 AS "runSpeed",
                  o.completed_at AS "completedAt", o.planned_on > w.due_on AS late,
                  ${sql.literal(BOARD_JOB_COLUMNS)},
+                 ${sql.literal(CUSTOMER_ON_STOP)} AS "customerOnStop",
                  coalesce(v.customer_ref, '') AS "customerRef",
                  ${sql.literal(JOB_BOARD_JSON)} AS board, ${sql.literal(ROUTE_TEXT)} AS route
           FROM job_operations o

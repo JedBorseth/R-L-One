@@ -156,6 +156,18 @@ export const rolledBack = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     );
   });
 
+/** `rolledBack` with no accounting calendar, whatever the database holds: only the test sees it gone. */
+export const withoutCalendar = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`DELETE FROM accounting_current_period`;
+    yield* sql`UPDATE invoices SET period_year_no = NULL, period_no = NULL WHERE period_no IS NOT NULL`;
+    yield* sql`DELETE FROM accounting_period_closes`;
+    yield* sql`DELETE FROM accounting_period_reopens`;
+    yield* sql`DELETE FROM accounting_years`;
+    return yield* effect;
+  }).pipe(rolledBack);
+
 /**
  * First in a `rolledBack` test that locks a row other files want (the transport settings) and also
  * makes orders, purchase orders, BOLs or trips. The whole test is one transaction, so it keeps

@@ -38,6 +38,8 @@ Every void number, with why and who, is listed under **Void numbers** on
   the stock and order back.
 - An **issued** or **posted** invoice is corrected by a [credit note](raise-a-credit-note.md)
   (or [amended](amend-an-issued-invoice.md) while issued).
+- An **issued** credit note dated in a [closed month](close-a-period.md#after-it-is-closed) stands: bill
+  the amount back on a manual invoice.
 - A **posted** credit note stands: bill the amount back on a
   [manual invoice](raise-a-manual-invoice.md).
 - Goods the credit note put back into stock have been used since.

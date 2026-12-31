@@ -326,7 +326,9 @@ export const SUMMARY_COLUMNS = `
     FROM invoice_lines dl JOIN invoices dd ON dd.id = dl.deposit_invoice_id
     WHERE dl.invoice_id = i.id AND dd.status = 'pending'
   ) ELSE '[]'::json END AS "depositsNotIssued",
-  (i.status = 'pending' AND i.type <> 'credit_note' AND btrim(c.payment_terms) = '')
+  (i.status = 'pending' AND i.type <> 'credit_note'
+   AND btrim(invoice_terms(i.type, coalesce(i.deposit_order_no, i.sales_order_no), c.code,
+                           c.payment_terms)) = '')
     AS "termsMissing",
   (i.status = 'pending' AND i.type <> 'credit_note' AND c.po_required
    AND btrim(i.customer_po) = ''

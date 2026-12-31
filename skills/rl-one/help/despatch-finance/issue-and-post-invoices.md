@@ -24,7 +24,9 @@ Admin).
 3. Tick them and click **Issue** in the bar at the bottom. For one, **Issue** is on its own page
    too.
 4. **Invoice date**: leave blank to keep each one's own date (a shipment invoice is dated the
-   day it shipped), or set one date for all.
+   day it shipped), or set one date for all. If an invoice is dated in a
+   [closed month](close-a-period.md#after-it-is-closed), the box names it: it is issued dated today
+   instead, and its due date follows.
 5. If a **Tax warning** names invoices whose tax code may be wrong for where the goods went,
    check those first ([Correct a pending invoice](correct-a-pending-invoice.md)). You can issue
    them all the same.
@@ -40,8 +42,7 @@ Admin).
    them all the same. **Mark posted** warns too.
 8. Confirm **Issue**. RL One says "… documents issued". They move to **Awaiting posting**.
 
-Each goes into an accounting period: the open period its date falls in, or the current one
-if that period is closed. From now on a change needs an [amendment](amend-an-issued-invoice.md)
+Each goes into an accounting period: the open period its date falls in. From now on a change needs an [amendment](amend-an-issued-invoice.md)
 or a [credit note](raise-a-credit-note.md).
 
 ## An invoice that needs the signed BOL
