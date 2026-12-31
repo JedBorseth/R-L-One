@@ -93,6 +93,7 @@ import { boardLineItemNo } from "./boardLineItem.ts";
 import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "./boardOrderKind.ts";
 import { bandsIn, buyingRates } from "./buyingRate.ts";
 import { EXPECTED_ON } from "./expectedOn.ts";
+import { palletEstimateSql } from "./palletEstimate.ts";
 import { PRICE_BOOK_CODE, priceBookBands } from "./priceBookBands.ts";
 import { boardFt2OnOrder, purchaseValueSql } from "./purchaseValues.ts";
 import { PO_SEND_STATE } from "./sendState.ts";
@@ -777,6 +778,7 @@ export class PurchasingRepo extends Context.Service<
 
       const receiptSelect = sql`
         SELECT g.grn_no AS "grnNo", g.po_no AS "poNo", po.supplier_code AS "supplierCode",
+               (SELECT sn.name FROM suppliers sn WHERE sn.code = po.supplier_code) AS "supplierName",
                g.supplier_advice_no AS "supplierAdviceNo", g.received_on::text AS "receivedOn",
                g.created_at AS "createdAt",
                (SELECT count(*)::int FROM goods_receipt_lines gl WHERE gl.grn_no = g.grn_no)
@@ -1170,8 +1172,15 @@ export class PurchasingRepo extends Context.Service<
                    coalesce(sol.due_on, wsol.due_on)::text AS "linkedDueOn",
                    coalesce(nullif(coalesce(sol.customer_po, wsol.customer_po), ''),
                             lso.customer_po, '') AS "customerPo",
-                   (CASE WHEN pv.pallet_qty > 0
-                         THEN ceil(${outstanding} / pv.pallet_qty) END)::int AS pallets,
+                   ${sql.literal(
+                     palletEstimateSql({
+                       set: ["eta.pallets", "ctr.pallets"],
+                       outstanding: "greatest(l.quantity - l.received_qty, 0)",
+                       palletQty: "pv.pallet_qty",
+                       isBoard: "pt.kind = 'board'",
+                       stackHeight: "pfl.stack_height",
+                     }),
+                   )} AS pallets,
                    (CASE WHEN l.price_basis = 'per_msf' AND l.sheet_ft2 IS NOT NULL
                            THEN round(${outstanding} * l.sheet_ft2, 2)
                          WHEN pv.blank_width_16ths > 0 AND pv.blank_length_16ths > 0
@@ -1195,7 +1204,8 @@ export class PurchasingRepo extends Context.Service<
             LEFT JOIN auth_user au ON au.id = l.acknowledged_by
             -- The line's collection trip: the one still to collect it, else the last that did.
             LEFT JOIN LATERAL (
-              SELECT ct.trip_no, ct.kind, ct.trip_date, tc.collected_qty IS NOT NULL AS collected
+              SELECT ct.trip_no, ct.kind, ct.trip_date, tc.pallets,
+                     tc.collected_qty IS NOT NULL AS collected
               FROM trip_collections tc
               JOIN trips ct ON ct.trip_no = tc.trip_no
               WHERE tc.purchase_order_line_id = l.id
@@ -1221,6 +1231,8 @@ export class PurchasingRepo extends Context.Service<
             LEFT JOIN specs ls ON ls.id = lv.spec_id
             -- The item the line itself buys, for its pallet quantity and blank area.
             LEFT JOIN spec_versions pv ON pt.kind = 'finished' AND pv.id = pt.spec_version_id
+            LEFT JOIN materials pbm ON pbm.id = pt.material_id
+            LEFT JOIN flutes pfl ON pfl.code = pbm.flute_code
             WHERE ${sql.and(where)}
             ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}
           `.pipe(Effect.flatMap(decodeBookLines), Effect.orDie);
@@ -2505,6 +2517,7 @@ export class PurchasingRepo extends Context.Service<
           grnNo: summary.grnNo,
           poNo: summary.poNo,
           supplierCode: summary.supplierCode,
+          supplierName: summary.supplierName,
           supplierAdviceNo: summary.supplierAdviceNo,
           receivedOn: summary.receivedOn,
           createdAt: summary.createdAt,

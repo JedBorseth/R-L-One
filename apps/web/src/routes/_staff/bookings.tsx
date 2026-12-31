@@ -331,6 +331,7 @@ function BookingsPage() {
               {(rows) => (
                 <DataTable
                   rows={rows}
+                  exportAs="bookings"
                   columns={columns}
                   rowKey={(b) => b.id}
                   empty="No bookings match."

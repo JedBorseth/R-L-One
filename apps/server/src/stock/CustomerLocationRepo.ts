@@ -199,7 +199,9 @@ export class CustomerLocationRepo extends Context.Service<
                  l.attributes ->> 'customerCode' AS "locationCustomerCode",
                  p.id AS "partId", p.part_no AS "partNo", p.kind,
                  coalesce(nullif(p.description, ''), v.description, '') AS description,
-                 p.customer_code AS "customerCode", p.unit_code AS "unitCode",
+                 p.customer_code AS "customerCode",
+                 (SELECT cn.name FROM customers cn WHERE cn.code = p.customer_code) AS "customerName",
+                 p.unit_code AS "unitCode",
                  count(*)::int AS pallets, sum(pl.quantity)::float8 AS physical,
                  coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NOT NULL), 0)::float8
                    AS allocated,

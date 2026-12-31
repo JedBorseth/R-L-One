@@ -17,7 +17,7 @@ typing an expected value needs `costs.view` too. The **Chase list** tab at the t
 
 ## Filters
 
-**Supplier code**, **Buyer**, **Type**, **Category**, **Ordered from/to**, **Due from/to**,
+**Supplier** (by name), **Buyer**, **Type**, **Category**, **Ordered from/to**, **Due from/to**,
 **Job no.**, **Outstanding only** (on by default), **Unacknowledged only**, and **Sort by**
 (Due date or Order date).
 

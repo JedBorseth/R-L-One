@@ -986,6 +986,7 @@
         "restoreToolingNeed",
         "flagToolingRepair",
         "markToolingRepaired",
+        "listToolingGaps",
         "listToolingRepairs",
         "copyAttachments",
         "getToolingSettings",
@@ -1030,6 +1031,7 @@
         "setPlateInks",
         "flagToolingRepair",
         "markToolingRepaired",
+        "listToolingGaps",
         "listToolingRepairs",
         "copyAttachments",
         "getToolingSettings"

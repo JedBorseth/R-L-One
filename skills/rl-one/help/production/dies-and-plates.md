@@ -38,6 +38,13 @@ it cost, **Charged** what customers were charged for it, and **Difference** the 
 **Flagged by**. Click a heading to sort by it. On a narrower screen a note under the list names
 the columns left out; **Show them** brings them back.
 
+## What the list is short of
+
+A yellow note above the list says when items name dies (or plates) that aren't on it. Click it for
+the numbers, each with its items: a job for one of them can't say where its die is kept. Add the die
+under that number and the item finds it, or correct the number on the item. With no filter on, the
+note also counts the ones no item names and the ones with no size.
+
 ## Find ones to scrap
 
 Press **Disposal list**, top right. It lists the dies or plates no job has run with for as long as we

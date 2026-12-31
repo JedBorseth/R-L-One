@@ -515,7 +515,7 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`,
 | `listParts`, `getPart` | Parts (finished, board, other) with physical, free, allocated and on-order quantities, and pallets. |
 | `pageParts` | `listParts` a page at a time with no cap ([paging](#paged-lists)). |
 | `createPart`, `updatePart` | Board sizes, chipboard rolls (width and basis weight, stocked in pounds) and other stocked items; minimum and re-order levels, sheet cost. |
-| `listPallets` | Pallets by part, job, location, finished or material stock; free only; board held for an outstanding job with none issued yet. Each pallet carries its part's description and kind. |
+| `listPallets` | Pallets by part, customer, job, location, finished or material stock; free only; board held for an outstanding job with none issued yet. Each pallet carries its part's description and kind. |
 | `pagePallets` | `listPallets` a page at a time with no cap ([paging](#paged-lists)). |
 | `openPalletCounts` | How many pallets have stock, and how many of those are allocated to a job. |
 | `adjustStock` | Add or remove stock with a reason; a new pallet can take a reference, a job and a cost. With no cost, a new pallet of a finished part takes its item's cost (the costing of the break at or below the quantity, else of the smallest break) and any other part its own unit cost; `adjustPalletStock` does the same. `movedOn` dates it when it is keyed later (default today, never ahead); `adjustPalletStock` and `recordWarehouseUse` take it too. Shared stock (board, rolls, bought-in parts) needs `confirmSharedStock`. |
@@ -946,6 +946,7 @@ listed on Tooling to order until a tooling PO is raised for it.
 | `listToolingNeeds` | Tooling to order: dies and plates a converted quote said it needs, with the quote's charge, the item and order; open, dismissed or ordered. |
 | `dismissToolingNeed`, `restoreToolingNeed` | Take a need off Tooling to order (with a note), or put it back. |
 | `flagToolingRepair`, `markToolingRepaired` | Mark a die or plate set as needing repair (with what is wrong), or clear the flag once it is fixed (Trello card 105). |
+| `listToolingGaps` | Die or plate numbers that items name and the register doesn't have, with the items: the notice on Dies and Printing plates. |
 | `listToolingRepairs` | Tooling to order > Repairs: flagged tools that open orders and jobs need, with the lines and jobs, and the repair history. |
 
 ### Preferred board suppliers: `BoardSupplierRuleRpcs`

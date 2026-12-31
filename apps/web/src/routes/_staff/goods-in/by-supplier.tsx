@@ -12,16 +12,19 @@ import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
+import { customerColumn } from "@/components/account-column";
+import { SupplierFilter } from "@/components/account-filter";
 import { NeedsRole } from "@/components/app/needs-role";
 import { type Column, DataTable } from "@/components/data-table";
-import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
-import { CustomerLink, JobLink, OrderLink, PartLink, PurchaseOrderLink } from "@/components/links";
+import { DateFilter, FilterBar } from "@/components/filters";
+import { JobLink, OrderLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import type { PalletRow } from "@/components/production/pallet-quantities";
 import { useGoodsReceived } from "@/components/purchasing/goods-received-toast";
 import { LinePallets, takesPallets, typedPallets } from "@/components/purchasing/receipt-pallets";
 import { QueryView } from "@/components/query-view";
+import { SheetPartLink } from "@/components/stock/sheet-part-link";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -30,6 +33,7 @@ import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { date, formatNumber, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
+import { countWord, describePartNo } from "@/lib/units";
 import { outworkKeys } from "@/rpc/outwork";
 import { purchasingKey } from "@/rpc/purchasing";
 import { RlOneClient } from "@/rpc-client";
@@ -65,11 +69,10 @@ function ReceiveBySupplierPage() {
       <Section title="Lines due">
         <div className="space-y-4">
           <FilterBar frozen={false}>
-            <SearchFilter
-              label="Supplier code"
-              className="grid w-36 gap-1.5"
-              value={supplier}
-              onChange={(v) => setSearch({ supplier: v.trim().toUpperCase() || undefined })}
+            <SupplierFilter
+              noneLabel="Choose a supplier"
+              value={search.supplier}
+              onChange={(supplier) => setSearch({ supplier })}
             />
             <DateFilter
               label="Due from"
@@ -80,7 +83,7 @@ function ReceiveBySupplierPage() {
           </FilterBar>
           {supplier === "" ? (
             <p className="text-muted-foreground text-sm">
-              Enter a supplier code to see what it still has to deliver.
+              Choose a supplier to see what it still has to deliver.
             </p>
           ) : (
             <SupplierLines supplierCode={supplier} from={search.from} to={search.to} />
@@ -228,7 +231,7 @@ function DeliveryForm({
       const isOver = isOverReceived(row.quantity, total);
       if (isOver) {
         over.push(
-          `PO ${row.poNo}/${row.lineNo}: ${formatNumber(total - row.quantity)} ${row.unitCode} over the order` +
+          `PO ${row.poNo}/${row.lineNo}: ${formatNumber(total - row.quantity)} ${countWord(row.unitCode)} over the order` +
             (isBeyondOverReceiptTolerance(row.quantity, total) ? ", beyond the usual 10%" : ""),
         );
       }
@@ -338,25 +341,16 @@ function DeliveryForm({
     {
       header: "Part",
       priority: 1,
-      cell: (row) => (
-        <OneLine text={row.partNo}>
-          {row.partId !== null && <PartLink partId={row.partId}>{row.partNo}</PartLink>}
-        </OneLine>
-      ),
+      cell: (row) => <SheetPartLink part={row} />,
       sort: (row) => row.partNo,
     },
     {
       header: "Product",
       className: fillColumn,
-      cell: (row) => <OneLine fill text={row.description} />,
+      cell: (row) => <OneLine fill text={describePartNo(row.description)} />,
       sort: (row) => row.description,
     },
-    {
-      header: "Customer",
-      priority: 2,
-      cell: (row) => (row.customerCode ? <CustomerLink code={row.customerCode} /> : "—"),
-      sort: (row) => row.customerCode,
-    },
+    { ...customerColumn, priority: 2 },
     {
       header: "Sales order",
       priority: 1,
@@ -387,7 +381,7 @@ function DeliveryForm({
       header: "Ordered",
       cell: (row) => (
         <>
-          {formatNumber(row.quantity)} <span className="text-xs">{row.unitCode}</span>
+          {formatNumber(row.quantity)} <span className="text-xs">{countWord(row.unitCode)}</span>
         </>
       ),
       numeric: true,

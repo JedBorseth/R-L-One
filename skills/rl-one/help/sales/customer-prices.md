@@ -22,7 +22,7 @@ Admin).
 
 | Column | What it is |
 | --- | --- |
-| Customer | The customer's name; point at it for the code. |
+| Customer | The name, with the account code. |
 | Part | The part number (the item once ordered). |
 | Customer part | The customer's own reference for it. |
 | Deliver to | **Default**, or the delivery address (#2 Main depot) for a deliver-to list. |
@@ -31,7 +31,7 @@ Admin).
 | Live | Live lists price orders; inactive ones don't. |
 
 Filters: **Search** (the customer, the part, the customer's part or the description; a size works
-with or without spaces), **Customer code**, and **Include inactive** to show lists that are not live.
+with or without spaces), **Customer** (by name), and **Include inactive** to show lists that are not live.
 
 **Recent price changes**, the latest 50: when, customer, part, customer part, deliver to, the
 band's **From qty**, **Old price**, **New price** and the **Reason**.

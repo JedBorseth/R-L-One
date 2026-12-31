@@ -1,8 +1,9 @@
 import type { CustomerPrice, CustomerPriceChange } from "@rl-one/domain";
 import { Fragment, useState } from "react";
+import { customerColumn } from "@/components/account-column";
 import { NeedsRole } from "@/components/app/needs-role";
 import { type Column, DataTable } from "@/components/data-table";
-import { CustomerLink, PartLink } from "@/components/links";
+import { PartLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { StatusBadge } from "@/components/status-badge";
 import { useAccess } from "@/lib/access";
@@ -16,26 +17,6 @@ import {
   EditPricesButton,
   EditPricesDialog,
 } from "./edit-prices-dialog";
-
-const customerColumn: Column<CustomerPrice> = {
-  header: "Customer",
-  cell: (p) => <CustomerName of={p} />,
-  sort: (p) => p.customerName,
-  csv: (p) => p.customerCode,
-};
-
-/** The customer by name, its code in the tooltip. */
-function CustomerName({
-  of: { customerCode, customerName },
-}: {
-  readonly of: { readonly customerCode: string; readonly customerName: string };
-}) {
-  return (
-    <OneLine text={`${customerName} (${customerCode})`} className="max-w-36">
-      <CustomerLink code={customerCode}>{customerName}</CustomerLink>
-    </OneLine>
-  );
-}
 
 /** One price from the first piece on: there is no quantity to say. */
 const anyQuantity = (p: CustomerPrice) => p.bands.length === 1 && p.bands[0]?.fromQty === 0;
@@ -195,12 +176,7 @@ const historyColumns: ReadonlyArray<Column<CustomerPriceChange>> = [
     cell: (c) => dateTime(c.changedAt),
     sort: (c) => c.changedAt.toISOString(),
   },
-  {
-    header: "Customer",
-    cell: (c) => <CustomerName of={c} />,
-    sort: (c) => c.customerName,
-    csv: (c) => c.customerCode,
-  },
+  customerColumn,
   {
     header: "Part",
     cell: (c) => (

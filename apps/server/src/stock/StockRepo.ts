@@ -98,6 +98,7 @@ export interface ListPalletsInput {
   readonly partId?: number;
   readonly worksOrderNo?: number;
   readonly locationCode?: string;
+  readonly customerCode?: string;
   readonly stockClass?: StockClass;
   readonly freeOnly?: boolean;
   readonly boardToIssue?: boolean;
@@ -359,7 +360,9 @@ export class StockRepo extends Context.Service<
       const palletSelect = sql`
         SELECT pl.id, pl.part_id AS "partId", p.part_no AS "partNo",
                coalesce(nullif(p.description, ''), pv.description, '') AS "partDescription",
-               p.kind AS "partKind", pl.location_code AS "locationCode",
+               p.kind AS "partKind", p.customer_code AS "customerCode",
+               (SELECT cn.name FROM customers cn WHERE cn.code = p.customer_code) AS "customerName",
+               pl.location_code AS "locationCode",
                pl.warehouse_code AS "warehouseCode", pl.pallet_type_code AS "palletTypeCode",
                pl.reference, pl.quantity::float8 AS quantity, pl.unit_cost::float8 AS "unitCost",
                pl.works_order_no AS "worksOrderNo", ${sql.literal(OVERRUN_PALLET)} AS overrun,
@@ -671,6 +674,7 @@ export class StockRepo extends Context.Service<
             ? [sql`pl.works_order_no = ${input.worksOrderNo}`]
             : []),
           ...(input.locationCode ? [sql`pl.location_code = ${input.locationCode}`] : []),
+          ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
           ...classWhere(input.stockClass),
           ...(input.freeOnly ? [sql`pl.works_order_no IS NULL`] : []),
           ...(input.boardToIssue ? [sql.literal(BOARD_TO_ISSUE("pl"))] : []),
@@ -1235,7 +1239,9 @@ export class StockRepo extends Context.Service<
           SELECT p.id AS "partId", p.part_no AS "partNo", p.kind,
                  ${sql.literal(PART_CATEGORY)} AS category,
                  coalesce(nullif(p.description, ''), v.description, '') AS description,
-                 p.customer_code AS "customerCode", p.unit_code AS "unitCode",
+                 p.customer_code AS "customerCode",
+                 (SELECT cn.name FROM customers cn WHERE cn.code = p.customer_code) AS "customerName",
+                 p.unit_code AS "unitCode",
                  p.min_stock::float8 AS "minStock", p.reorder_level::float8 AS "reorderLevel",
                  s.physical::float8 AS physical, (s.physical - s.allocated)::float8 AS free,
                  o.on_order_stock::float8 AS "onOrder", r.required::float8 AS required,
@@ -1270,7 +1276,9 @@ export class StockRepo extends Context.Service<
           SELECT p.id AS "partId", p.part_no AS "partNo", p.kind,
                  ${sql.literal(PART_CATEGORY)} AS category,
                  coalesce(nullif(p.description, ''), v.description, '') AS description,
-                 p.customer_code AS "customerCode", p.unit_code AS "unitCode",
+                 p.customer_code AS "customerCode",
+                 (SELECT cn.name FROM customers cn WHERE cn.code = p.customer_code) AS "customerName",
+                 p.unit_code AS "unitCode",
                  pl.location_code AS "locationCode", count(*)::int AS pallets,
                  sum(pl.quantity)::float8 AS physical,
                  coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NOT NULL), 0)::float8

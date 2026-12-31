@@ -1,12 +1,12 @@
 import type { MinimumStockLine, MinimumStockMode } from "@rl-one/domain";
 import { minimumStockModes, stockPartKinds } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
+import { CustomerFilter } from "@/components/account-filter";
 import { FilterBar, SelectFilter } from "@/components/filters";
-import { CustomerLink, PartLink } from "@/components/links";
+import { CustomerCell } from "@/components/purchasing/cells";
 import { QueryView } from "@/components/query-view";
 import {
   accountCode,
-  CustomerCodeFilter,
   PartRangeFilter,
   partRangeCriteria,
   partRangePayload,
@@ -18,9 +18,11 @@ import {
   StockReportResult,
 } from "@/components/report/stock-report";
 import { categoryLabels } from "@/components/stock/model";
+import { SheetPartLink } from "@/components/stock/sheet-part-link";
 import { Badge } from "@/components/ui/badge";
 import { label } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
+import { describePartNo } from "@/lib/units";
 import { stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
 
@@ -49,14 +51,18 @@ const columns: ReadonlyArray<StockReportColumn<MinimumStockLine>> = [
   {
     header: "Part",
     value: (l) => l.partNo,
-    cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink>,
+    cell: (l) => <SheetPartLink part={l} />,
   },
   { header: "Type", value: (l) => categoryLabels[l.category] },
-  { header: "Description", value: (l) => l.description, className: "max-w-xs truncate" },
+  {
+    header: "Description",
+    value: (l) => describePartNo(l.description),
+    className: "max-w-xs truncate",
+  },
   {
     header: "Customer",
-    value: (l) => l.customerCode,
-    cell: (l) => (l.customerCode ? <CustomerLink code={l.customerCode} /> : "—"),
+    value: (l) => [l.customerCode, l.customerName].filter(Boolean).join(" ") || null,
+    cell: (l) => <CustomerCell code={l.customerCode} name={l.customerName} />,
   },
   { header: "Unit", value: (l) => l.unitCode },
   { header: "Minimum", value: (l) => l.minStock, format: "qty" },
@@ -115,7 +121,7 @@ function MinimumStockPage() {
             options={stockPartKinds}
             onChange={(value) => setSearch({ kind: value })}
           />
-          <CustomerCodeFilter
+          <CustomerFilter
             value={search.customer}
             onChange={(value) => setSearch({ customer: value })}
           />

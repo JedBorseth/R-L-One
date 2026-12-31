@@ -14,6 +14,7 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { addDays, date, formatLongDate, formatNumber, todayIso } from "@/lib/format";
+import { countWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { EtaDialog } from "./dialogs";
 import { mondayOf, PART_LABELS, totals, weekdayOf, whatText } from "./model";
@@ -281,7 +282,7 @@ function DeliveryChip({
   const summary = delivery.lines
     .map(
       (l) =>
-        `PO ${l.poNo}/${l.lineNo}: ${whatText(l)}, ${formatNumber(l.outstandingQty)} ${l.unitCode}`,
+        `PO ${l.poNo}/${l.lineNo}: ${whatText(l)}, ${formatNumber(l.outstandingQty)} ${countWord(l.unitCode)}`,
     )
     .join("\n");
   return (

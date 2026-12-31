@@ -406,6 +406,7 @@ export const RPC_PERMISSIONS = {
   // every role that sees those screens holds the register's `production.view`.
   flagToolingRepair: "tooling.edit",
   markToolingRepaired: "tooling.edit",
+  listToolingGaps: "tooling.view",
   listToolingRepairs: "tooling.view",
   getWorksOrder: "production.view",
   createStockWorksOrder: "production.edit",

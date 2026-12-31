@@ -19,7 +19,7 @@ can [ask them](../general/ask-a-colleague.md) from the purchase order.
 
 ## Steps
 
-1. Enter the **Supplier code**. Optionally narrow by **Due from** / **Due to**; a
+1. Choose the **Supplier** by name. Optionally narrow by **Due from** / **Due to**; a
    line you have typed on stays on the list.
 2. The **Lines due** list shows each open line with its PO, product, the customer, sales order,
    customer PO and job it is for, and what is ordered, received and outstanding.

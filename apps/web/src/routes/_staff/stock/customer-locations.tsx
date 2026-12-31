@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowRightLeftIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { CustomerFilter } from "@/components/account-filter";
 import { ConfirmDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { ListHead } from "@/components/data-table/frozen";
@@ -15,7 +16,7 @@ import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { ListReportBar } from "@/components/report/list-report-bar";
 import type { ReportColumn } from "@/components/report/report";
-import { accountCode, CustomerCodeFilter } from "@/components/report/stock-filters";
+import { accountCode } from "@/components/report/stock-filters";
 import { FinishedStockTabs } from "@/components/stock/finished-stock-tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -201,7 +202,7 @@ function CustomerLocationStockPage() {
           {/* The filters do not print: the line over the table says what was asked for. */}
           <ListHead className="print:hidden">
             <FilterBar>
-              <CustomerCodeFilter
+              <CustomerFilter
                 value={search.customer}
                 onChange={(customer) => setSearch({ customer })}
               />

@@ -121,7 +121,8 @@ test("a laminated item's step still makes the sleeve after it moves, and its fig
 
   await dialog.getByLabel("Step 1 operators").fill("2.5");
   await save.click();
-  await expect(dialog).toContainText("operators is a whole number");
+  // The box itself refuses half an operator, and nothing is saved around it.
+  await expect(page.getByRole("alert").filter({ hasText: "Enter a whole number" })).toBeVisible();
   await dialog.getByLabel("Step 1 operators").fill("2");
   await dialog.getByLabel("Step 1 run speed").fill("0");
   await save.click();

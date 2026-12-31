@@ -91,7 +91,7 @@ test("the PO order book takes acknowledgements and expected values; PO reports e
   const row = page.getByRole("row").filter({ hasText: line });
   await expect(row).toBeVisible({ timeout: 30_000 });
   // The line's price, and what it is for.
-  await expect(row).toContainText("20.00 / EAC");
+  await expect(row).toContainText("20.00 / each");
 
   const expected = page.getByRole("textbox", { name: `Expected value ${line}` });
   await expected.fill("180");
