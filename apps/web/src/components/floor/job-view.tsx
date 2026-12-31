@@ -15,6 +15,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { ItemFlags } from "@/components/item-flags";
 import { DocketDrawings } from "@/components/production/docket-drawings";
+import { orderNote } from "@/components/production/docket-facts";
 import { JobInksPanel } from "@/components/production/job-inks";
 import { specFacts } from "@/components/production/spec-facts";
 import { dueTone, Meter } from "@/components/production/status";
@@ -91,7 +92,7 @@ export function JobView({
     job.specialRequirements,
     job.jobNotes,
     sheet?.sampleNotes ?? "",
-    sheet?.orderInstructions ? `Order: ${sheet.orderInstructions}` : "",
+    sheet === null ? "" : orderNote(sheet),
   ]
     .map((note) => note.trim())
     .filter(Boolean);

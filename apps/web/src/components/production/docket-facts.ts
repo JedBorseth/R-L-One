@@ -32,6 +32,20 @@ export const docketLabel: Record<DocketType, string> = {
 
 export { docketTypes } from "@rl-one/domain/literals";
 
+/**
+ * The order's instructions as a job's notes give them; empty when the item's special
+ * requirements say the same already (an item and an order made from one quote).
+ */
+export const orderNote = (sheet: Pick<JobSheet, "orderInstructions" | "specialRequirements">) => {
+  const said = new Set(sheet.specialRequirements.split("\n").map((line) => line.trim()));
+  const rest = sheet.orderInstructions
+    .split("\n")
+    .filter((line) => !said.has(line.trim()))
+    .join("\n")
+    .trim();
+  return rest === "" ? "" : `Order: ${rest}`;
+};
+
 /** Where a kit's component comes from: "Job 1002 · 500 in stock at A1". */
 export const componentSource = (c: JobSheetKitComponent) =>
   [

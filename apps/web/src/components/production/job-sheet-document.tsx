@@ -21,6 +21,7 @@ import {
   componentSource,
   docketTitle,
   glueTabOnLength,
+  orderNote,
 } from "@/components/production/docket-facts";
 import {
   type LaminatedInner,
@@ -114,7 +115,7 @@ const jobNotes = (sheet: JobSheet) =>
       : "",
     sheet.specialRequirements.trim(),
     sheet.jobNotes.trim(),
-    sheet.orderInstructions.trim() ? `Order: ${sheet.orderInstructions.trim()}` : "",
+    orderNote(sheet),
     // The spec's documents marked "remind on job sheet" (PCKt001g), on one line so the sheet
     // still fits its page.
     sheet.documents.length > 0

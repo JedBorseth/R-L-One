@@ -273,6 +273,11 @@ export interface SpecDraft {
   /** Which colours, when the quote says: the item's print colours. */
   readonly inks?: ReadonlyArray<PrintInk>;
   readonly board: BoardSpec | null;
+  /**
+   * The board the customer sends in (`board` is then null: there is none to buy). The job still
+   * runs in its flute.
+   */
+  readonly suppliedBoard?: BoardSpec;
   readonly boardLabel: string | null;
   readonly route: ReadonlyArray<SpecRouteDraft>;
   readonly sheets: ReadonlyArray<OrderSheet>;
@@ -283,6 +288,11 @@ export interface SpecDraft {
   readonly rolls?: ReadonlyArray<RollOrder>;
   /** Job ticket lines: blank to order and scores, slotter panels, layout, assembly notes. */
   readonly jobNotes: ReadonlyArray<string>;
+  /**
+   * What the floor does that neither the route nor the packing shows ("Count and band"): printed
+   * on the job sheet, where `jobNotes` are for the office.
+   */
+  readonly floorNotes?: ReadonlyArray<string>;
   /**
    * Scores for the spec, inches, each part in order: corrugator scores across the blank
    * width and slotter panels along its length. Only for blanks laid out from allowances.

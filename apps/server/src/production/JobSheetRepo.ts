@@ -14,7 +14,7 @@ import {
   sheetFt2Of,
 } from "@rl-one/domain";
 import { isHandWork } from "@rl-one/domain/literals";
-import { parseStockGrade } from "@rl-one/domain/quoting";
+import { parseStockGrade, shopFloorNotes } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -46,6 +46,9 @@ const msfOf = (sheets: number, sheetFt2: number) =>
  * addresses, spec design, board and the board it needs, the board ordered for it, and the
  * route with planned dates. Read-only; `markJobSheetPrinted` records the print.
  */
+
+/** Solid board, quoted by its thickness ("40pt Chipboard"): it has no flute. */
+const isChipboard = (grade: string) => /\bchip(?:\s?board)?\b|\b\d+\s?pt\b/i.test(grade);
 
 const decodeJobSheet = Schema.decodeUnknownEffect(JobSheet);
 
@@ -611,13 +614,16 @@ export class JobSheetRepo extends Context.Service<
         // The board's flute, not the style's: a style names a group of flutes ("D" is any double
         // wall), and the floor would take it for the board.
         const runsOn = stockDecision ?? board;
-        const fluteCode =
+        const named =
           (runsOn && (runsOn.fluteCode ?? parseStockGrade(runsOn.grade)?.flute)) ??
           header.fluteCode;
+        // Chipboard has no flute, whatever the style's is.
+        const fluteCode = (runsOn && isChipboard(runsOn.grade)) || named === "NA" ? null : named;
 
         const { versionId: _v, salesOrderLineId: _l, ...fields } = header;
         return yield* decodeJobSheet({
           ...fields,
+          jobNotes: shopFloorNotes(String(fields.jobNotes ?? "")),
           fluteCode,
           ...(decidedFit && !decidedFit.turned && decidedFit.up > 0
             ? { numberOutDeckle: decidedFit.across, numberOutChop: decidedFit.down }

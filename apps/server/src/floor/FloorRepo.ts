@@ -10,6 +10,7 @@ import {
   NotFound,
   ProductionTimer,
 } from "@rl-one/domain";
+import { shopFloorNotes } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -192,7 +193,13 @@ export class FloorRepo extends Context.Service<
           ${sql.literal(PREVIOUS_OPERATION_JOIN)}
           WHERE ${where}
           ORDER BY o.planned_on, o.sequence_on_day NULLS LAST, o.wo_no, o.seq
-        `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
+        `.pipe(
+          Effect.flatMap(decodeJobs),
+          Effect.map((found) =>
+            found.map((job) => new FloorJob({ ...job, jobNotes: shopFloorNotes(job.jobNotes) })),
+          ),
+          Effect.orDie,
+        );
 
       const line = Effect.fn("FloorRepo.line")(function* (code: string) {
         // One level, as the planning board draws it: a machine is on its resource's line.

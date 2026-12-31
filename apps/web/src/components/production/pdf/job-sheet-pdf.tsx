@@ -23,6 +23,7 @@ import {
   componentSource,
   docketTitle,
   glueTabOnLength,
+  orderNote,
 } from "@/components/production/docket-facts";
 import { sampleText } from "@/components/production/job-sample";
 import {
@@ -151,7 +152,7 @@ const jobNotes = (sheet: JobSheet) =>
       : "",
     sheet.specialRequirements.trim(),
     sheet.jobNotes.trim(),
-    sheet.orderInstructions.trim() ? `Order: ${sheet.orderInstructions.trim()}` : "",
+    orderNote(sheet),
     sheet.documents.length > 0
       ? `See documents: ${sheet.documents
           .map((d) => (d.notes.trim() ? `${d.reference} (${d.notes.trim()})` : d.reference))

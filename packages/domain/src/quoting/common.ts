@@ -617,6 +617,20 @@ export const priceBreaks = (
     };
   });
 
+/** The result's columns whose board has no price, and why. Reads stored results tolerantly. */
+export const unpricedColumns = (
+  result: unknown,
+): ReadonlyArray<{ readonly qty: number; readonly why: string }> => {
+  if (typeof result !== "object" || result === null) return [];
+  const columns = (result as { readonly columns?: unknown }).columns;
+  if (!Array.isArray(columns)) return [];
+  return (columns as ReadonlyArray<unknown>).flatMap((c) => {
+    if (typeof c !== "object" || c === null) return [];
+    const { qty, unpriced } = c as { readonly qty?: unknown; readonly unpriced?: unknown };
+    return typeof unpriced === "string" && typeof qty === "number" ? [{ qty, why: unpriced }] : [];
+  });
+};
+
 /**
  * Why some of the result's breaks cannot be quoted: their board has no price, so their cost
  * leaves the board out (`CalcColumn.unpriced`). Null when every break is priced. `quantities`
@@ -626,18 +640,10 @@ export const unpricedBoardMessage = (
   result: unknown,
   quantities?: ReadonlyArray<number>,
 ): string | null => {
-  if (typeof result !== "object" || result === null) return null;
-  const columns = (result as { readonly columns?: unknown }).columns;
-  if (!Array.isArray(columns)) return null;
   const wanted = quantities?.map((q) => round(q, 2));
-  const hit: Array<{ qty: number; why: string }> = [];
-  for (const c of columns as ReadonlyArray<unknown>) {
-    if (typeof c !== "object" || c === null) continue;
-    const { qty, unpriced } = c as { readonly qty?: unknown; readonly unpriced?: unknown };
-    if (typeof unpriced !== "string" || typeof qty !== "number") continue;
-    if (wanted !== undefined && !wanted.includes(round(qty, 2))) continue;
-    hit.push({ qty, why: unpriced });
-  }
+  const hit = unpricedColumns(result).filter(
+    (c) => wanted === undefined || wanted.includes(round(c.qty, 2)),
+  );
   if (hit.length === 0) return null;
   const why = [...new Set(hit.map((h) => h.why))].join("; ");
   return `The material has no price at ${hit.map((h) => intText(h.qty)).join(", ")} (${why}): the cost leaves it out. Type its price, or pick a board a price book sells.`;

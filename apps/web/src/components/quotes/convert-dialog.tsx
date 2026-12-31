@@ -164,6 +164,9 @@ const printNote = (colours: number, names: ReadonlyArray<string>) => {
 const addressText = (a: DeliveryAddress) =>
   [a.name, a.addressLines.find((l) => l.trim() !== "")].filter(Boolean).join(", ");
 
+/** With no delivery address the delivery note names the customer's own. */
+const OWN_ADDRESS = "Ships to the customer's own address";
+
 /** A spec holds at most this many quantity breaks. */
 const MAX_SPEC_BREAKS = 10;
 
@@ -219,7 +222,9 @@ function ConvertForm({
   const access = useAccess();
   const canOrder = access.can("orders.edit");
   const canConvert = access.canCall("convertProspect");
-  const proposedDue = useProposedDueDate(todayIso());
+  // The lead time the quote gave the customer, else the sales lead time in Setup.
+  const leadDays = quote.ordering.leadTimeDays;
+  const proposedDue = useProposedDueDate(todayIso(), undefined, leadDays ?? undefined);
   // A price the approver refused can't go on the item.
   const twoPrices = storedOtherPrice(quote.results);
   // Which of its two prices the customer took: the one their copy gave, until another is picked.
@@ -248,7 +253,7 @@ function ConvertForm({
   const [orderQty, setOrderQty] = useState(String(breaks[0]?.quantity ?? ""));
   // The quantity between two breaks that takes the price of the break below it, when chosen.
   const [belowFor, setBelowFor] = useState<number | null>(null);
-  // Follows the sales lead time, as order entry proposes it, until a date is typed.
+  // Follows the lead time until a date is typed.
   const [datePicked, setDate] = useState<string | undefined>(undefined);
   const requiredDate = datePicked ?? proposedDue ?? "";
   // The customer's price increases since the quote date: only when asked for.
@@ -282,6 +287,9 @@ function ConvertForm({
     kitRowsOf(quote),
   );
   const [piecePicked, setPiece] = useState<Readonly<Record<string, string | null>>>({});
+  // Converts at typed prices with no cost behind them; charges the freight beside the price.
+  const [acceptNoCost, setAcceptNoCost] = useState(false);
+  const [freightPicked, setFreight] = useState<boolean | undefined>(undefined);
   const [innerPicked, setInner] = useState<string | null | undefined>(undefined);
   const [machinePicked, setMachine] = useState<Readonly<Record<string, string | null>>>({});
   // What the server said the last time, until something on the form changes.
@@ -305,7 +313,8 @@ function ConvertForm({
   const addresses = AsyncResult.isSuccess(addressesResult)
     ? addressesResult.value.filter((a) => a.active)
     : [];
-  // The quote's Ship to, else the customer's default, as the server picks when none is chosen.
+  // The quote's Ship to, else the customer's default, else their only one, as the server picks
+  // when none is chosen.
   const shipTo = shipToAddress(addresses, quote.copy.shipToAddressId);
   const addressId = addressPicked !== undefined ? addressPicked : (shipTo?.id ?? null);
 
@@ -349,6 +358,8 @@ function ConvertForm({
     charge: useId(),
     problem: useId(),
     way: useId(),
+    noCost: useId(),
+    freight: useId(),
   };
 
   const making = supply === "make";
@@ -483,6 +494,27 @@ function ConvertForm({
     </Button>
   );
 
+  // Breaks with no material price: ones nobody typed a price for wait for the quote to be put
+  // right; ones with a typed price wait for a yes, unless nothing is made from that material.
+  const unpriced = (preview?.unpriced ?? []).filter(
+    (u) => chosen.has(u.seq) || u.seq === priceBreak?.seq,
+  );
+  const unpricedWhy = [...new Set(unpriced.map((u) => u.why))].join("; ");
+  const cannotPrice = unpriced.some((u) => !u.typed);
+  const askNoCost = making && unpriced.length > 0 && !cannotPrice;
+  const missingSize = preview?.missingSize ?? null;
+  /** What has to be put right on the quote itself before it converts at all. */
+  const quoteProblem = [
+    ...(missingSize === null ? [] : [missingSize]),
+    ...(cannotPrice ? [`The material has no price (${unpricedWhy})`] : []),
+  ];
+  /** Several addresses and none the usual one: nobody guesses where an order ships. */
+  const askAddress = withOrder && addTo === null && addresses.length > 1 && shipTo === null;
+  /** Truck freight the quote works out beside its price, for the quantity ordered. */
+  const freightEach =
+    withOrder && qtyOk ? (preview?.freight.find((f) => f.seq === priceBreak?.seq)?.each ?? 0) : 0;
+  const chargeFreight = freightPicked ?? quote.copy.showDelivered;
+
   const amounts = Object.entries(confirmed).flatMap(([key, text]) => {
     const clean = text.replace(/[$,\s]/g, "");
     return clean === "" ? [] : [[key, Number(clean)] as const];
@@ -492,29 +524,35 @@ function ConvertForm({
   const problem =
     chosen.size === 0
       ? "Tick at least one price break for the item."
-      : prospect !== null
-        ? `${prospect.name} is a prospect: convert it to a customer first, or untick the order.`
-        : boardMissing || pieceMissing
-          ? "Pick the board the job is cut from."
-          : innerMissing
-            ? "Pick the inner sleeve's board."
-            : componentError !== null
-              ? componentError
-              : withOrder && componentsMissing
-                ? "List the kit's components to raise its order, or untick the order."
-                : making && !palletOk
-                  ? `Pallet quantity: ${WHOLE_QUANTITY.toLowerCase()}.`
-                  : amounts.some(([, amount]) => !(Number.isFinite(amount) && amount >= 0))
-                    ? "Type the charges to be confirmed as amounts, or leave them blank."
-                    : !withOrder
-                      ? null
-                      : !qtyOk
-                        ? "Type the order's quantity as a whole number."
-                        : priceBreak
-                          ? null
-                          : below
-                            ? `The quote has no price for ${formatInteger(qty)}, so the order can't be raised. Use the price for ${formatInteger(below.quantity)}, or requote for this quantity.`
-                            : `The quote has no price for ${formatInteger(qty)}, so the order can't be raised. Order at least ${formatInteger(smallest)}, its smallest break, or requote for this quantity.`;
+      : quoteProblem.length > 0
+        ? "Put the quote right first: what it is missing is at the top."
+        : askNoCost && !acceptNoCost
+          ? "The quote's material has no price: tick to convert at the typed prices, or put the quote right."
+          : prospect !== null
+            ? `${prospect.name} is a prospect: convert it to a customer first, or untick the order.`
+            : boardMissing || pieceMissing
+              ? "Pick the board the job is cut from."
+              : askAddress && addressPicked === undefined
+                ? "Pick where the order ships."
+                : innerMissing
+                  ? "Pick the inner sleeve's board."
+                  : componentError !== null
+                    ? componentError
+                    : withOrder && componentsMissing
+                      ? "List the kit's components to raise its order, or untick the order."
+                      : making && !palletOk
+                        ? `Pallet quantity: ${WHOLE_QUANTITY.toLowerCase()}.`
+                        : amounts.some(([, amount]) => !(Number.isFinite(amount) && amount >= 0))
+                          ? "Type the charges to be confirmed as amounts, or leave them blank."
+                          : !withOrder
+                            ? null
+                            : !qtyOk
+                              ? "Type the order's quantity as a whole number."
+                              : priceBreak
+                                ? null
+                                : below
+                                  ? `The quote has no price for ${formatInteger(qty)}, so the order can't be raised. Use the price for ${formatInteger(below.quantity)}, or requote for this quantity.`
+                                  : `The quote has no price for ${formatInteger(qty)}, so the order can't be raised. Order at least ${formatInteger(smallest)}, its smallest break, or requote for this quantity.`;
 
   const go = async () => {
     // The reason is beside the button; Enter in a field gets here with it showing.
@@ -550,6 +588,7 @@ function ConvertForm({
       // Only one that was picked: the server knows the quote's Ship to even when we don't.
       ...(addressPicked === undefined ? {} : { deliveryAddressId: addressPicked }),
       ...(withIncrease ? { withIncrease: true } : {}),
+      ...(askNoCost && acceptNoCost ? { acceptNoCost: true } : {}),
       ...(making ? {} : { boughtIn: supply }),
       ...(amounts.length > 0 ? { confirmedCharges: Object.fromEntries(amounts) } : {}),
       ...(withOrder && orderBreak
@@ -561,6 +600,7 @@ function ConvertForm({
               ...(requiredDate === "" ? {} : { requiredDate: requiredDate as IsoDate }),
               ...(poRef.trim() === "" ? {} : { customerOrderRef: poRef.trim() }),
               ...(making && boardDecision ? { sendForBoardDecision: true } : {}),
+              ...(freightEach > 0 ? { chargeFreight } : {}),
               ...(addTo === null ? {} : { addToOrderNo: addTo.orderNo }),
             },
           }
@@ -647,7 +687,9 @@ function ConvertForm({
       ? `ships to order ${addTo.orderNo}'s address`
       : address
         ? `ships to ${addressText(address)}`
-        : "no delivery address",
+        : askAddress && addressPicked === undefined
+          ? ""
+          : OWN_ADDRESS.toLowerCase(),
   ]
     .filter((part) => part !== "")
     .join(" · ");
@@ -679,7 +721,7 @@ function ConvertForm({
           : board?.kind === "stock"
             ? "Cut from stock sheets."
             : board !== null
-              ? board.matches && roll
+              ? board.matches && roll && roll.code !== null
                 ? "Cut from a roll: the job counts in roll demand, and takes a roll on its Roll panel."
                 : "Bought for the job on Board to order."
               : ""}
@@ -738,6 +780,42 @@ function ConvertForm({
             ? `No pallet type matches the quote's ${preview.palletSize}. `
             : ""}
           Without a type its jobs are left out of Pallets to order.
+        </p>
+      )}
+    </div>
+  );
+  const addressField = AsyncResult.isSuccess(addressesResult) && (
+    <div className="grid gap-1.5">
+      <Label htmlFor={ids.address}>Delivery address</Label>
+      <Select
+        value={
+          askAddress && addressPicked === undefined
+            ? ""
+            : addressId === null
+              ? "none"
+              : String(addressId)
+        }
+        onValueChange={(v) => {
+          // Radix clears a value that leaves the list; that is nobody's choice.
+          if (v !== "") setAddress(v === "none" ? null : Number(v));
+        }}
+      >
+        <SelectTrigger id={ids.address} className="w-full">
+          <SelectValue placeholder="Pick where it ships" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="none">The customer's own address</SelectItem>
+          {addresses.map((a) => (
+            <SelectItem key={a.id} value={String(a.id)}>
+              {a.number} · {addressText(a)}
+              {a.isDefault ? " (default)" : ""}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {askAddress && (
+        <p className="text-muted-foreground text-xs">
+          The customer has {addresses.length} delivery addresses and none is marked as the default.
         </p>
       )}
     </div>
@@ -810,6 +888,63 @@ function ConvertForm({
           </Link>
           . Converting again makes another item.
         </p>
+      )}
+
+      {quoteProblem.length > 0 && (
+        <div
+          role="note"
+          aria-label="What the quote is missing"
+          className="bg-critical-soft text-critical-ink grid gap-1 rounded-md px-3 py-2 text-sm"
+        >
+          <p className="font-medium">This quote can't be converted yet.</p>
+          {quoteProblem.map((text) => (
+            <p key={text}>{text}.</p>
+          ))}
+          <p>
+            <Link
+              to="/quotes/$quoteNo"
+              params={{ quoteNo: String(quote.quoteNo) }}
+              onClick={onClose}
+              className="font-medium underline underline-offset-4"
+            >
+              Put it right on the quote
+            </Link>
+            {cannotPrice
+              ? ": type the material's price, or pick a board a price book sells, and save."
+              : ", and save it."}
+          </p>
+        </div>
+      )}
+      {quoteProblem.length === 0 && askNoCost && (
+        <div
+          role="note"
+          aria-label="Prices with no cost behind them"
+          className="bg-warning-soft text-warning-ink grid gap-2 rounded-md px-3 py-2 text-sm"
+        >
+          <p>
+            The quote's material has no price ({unpricedWhy}), so the item's cost leaves it out. Its
+            selling prices were typed.{" "}
+            <Link
+              to="/quotes/$quoteNo"
+              params={{ quoteNo: String(quote.quoteNo) }}
+              onClick={onClose}
+              className="font-medium underline underline-offset-4"
+            >
+              Put the material right on the quote
+            </Link>
+            , or convert it as it is.
+          </p>
+          <div className="flex items-center gap-3">
+            <Checkbox
+              id={ids.noCost}
+              checked={acceptNoCost}
+              onCheckedChange={(v) => setAcceptNoCost(v === true)}
+            />
+            <Label htmlFor={ids.noCost} className="cursor-pointer">
+              Convert at the typed prices
+            </Label>
+          </div>
+        </div>
       )}
 
       {increase !== null && (
@@ -938,6 +1073,11 @@ function ConvertForm({
               value={requiredDate}
               onChange={(e) => setDate(e.target.value)}
             />
+            {datePicked === undefined && leadDays === null && proposedDue === todayIso() && (
+              <p className="text-warning-ink text-xs">
+                Neither the quote nor Setup has a lead time, so this is today: type the date.
+              </p>
+            )}
           </div>
           {quote.customerCode !== null && (
             <OrderPicker
@@ -946,6 +1086,20 @@ function ConvertForm({
               value={addTo}
               onChange={setAddTo}
             />
+          )}
+          {askAddress && <div className="sm:col-span-2">{addressField}</div>}
+          {freightEach > 0 && (
+            <div className="flex items-center gap-3 sm:col-span-2">
+              <Checkbox
+                id={ids.freight}
+                checked={chargeFreight}
+                onCheckedChange={(v) => setFreight(v === true)}
+              />
+              <Label htmlFor={ids.freight} className="cursor-pointer font-normal">
+                Charge the quote's truck freight: {formatCadIn(qty * freightEach, currency)} (
+                {shownPrice(freightEach)} each, not in the price)
+              </Label>
+            </div>
           )}
           <RequiredPoWarning customer={customer} customerPo={poRef} className="sm:col-span-2" />
           <DuplicatePoWarning
@@ -1224,30 +1378,7 @@ function ConvertForm({
               )}
             </div>
             {!asked.pieces && piecesField}
-            {AsyncResult.isSuccess(addressesResult) && (
-              <div className="grid gap-1.5">
-                <Label htmlFor={ids.address}>Delivery address</Label>
-                <Select
-                  value={addressId === null ? "none" : String(addressId)}
-                  onValueChange={(v) => setAddress(v === "none" ? null : Number(v))}
-                >
-                  <SelectTrigger id={ids.address} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">
-                      {addresses.length === 0 ? "No delivery addresses on file" : "None"}
-                    </SelectItem>
-                    {addresses.map((a) => (
-                      <SelectItem key={a.id} value={String(a.id)}>
-                        {a.number} · {addressText(a)}
-                        {a.isDefault ? " (default)" : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
+            {!askAddress && addressField}
             {canOrder && (
               <div className="flex items-center gap-3">
                 <Checkbox
@@ -1461,7 +1592,8 @@ function RollGradeNote({
       {roll.code === null
         ? `No roll grade matches ${roll.quoted}`
         : `Roll grade ${roll.code} has no active supplier`}
-      , so the job won't count in roll demand and can't have a roll planned. Set it up on{" "}
+      , and the board list has no board of that name, so nobody is asked to buy it: the job sheet
+      only names it. Set it up on{" "}
       <Link to="/setup/roll-grades" className="font-medium underline underline-offset-4">
         Setup › Roll grades
       </Link>{" "}

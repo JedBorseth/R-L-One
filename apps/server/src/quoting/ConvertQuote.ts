@@ -33,8 +33,11 @@ import {
   chargedTooling,
   closureOfJoin,
   combinationOfMake,
+  convertedDescription,
   costingInputsOf,
   customRates,
+  DEFAULT_BOARD_FLUTE,
+  freightEach,
   inchesText,
   inkName,
   intText,
@@ -59,8 +62,10 @@ import {
   stockBoardMatches,
   stockBoardQuery,
   unpricedBoardMessage,
+  unpricedBreaks,
   unroutedNote,
   unroutedTimes,
+  withoutMoney,
 } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -70,6 +75,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { KitRepo } from "../kits/KitRepo.ts";
 import { BoardDecisions } from "../purchasing/BoardDecisions.ts";
 import { BoardPurchasing } from "../purchasing/BoardPurchasing.ts";
+import { workingDaysAfter } from "../reference/LeadTimesRepo.ts";
 import {
   amountIn,
   isForeign,
@@ -83,7 +89,7 @@ import { SalesOrderRepo } from "../sales/SalesOrderRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
-import { rollGradeNamed, supplierMaterialOf } from "../stock/rollGrades.ts";
+import { isRollStock, rollGradeNamed, supplierMaterialOf } from "../stock/rollGrades.ts";
 import {
   activeMachines,
   conversionSteps,
@@ -391,7 +397,8 @@ const outsideNotes = (work: NonNullable<SpecDraft["outsideWork"]>): ReadonlyArra
   const named = (kind: (typeof work)[number]["kind"]) =>
     work
       .filter((w) => w.kind === kind)
-      .map((w) => w.label)
+      .map((w) => withoutMoney(w.label))
+      .filter((label) => label !== "")
       .join(", ");
   const [outside, parts, extras] = [named("outside"), named("bought_in"), named("extra")];
   return [
@@ -416,6 +423,9 @@ const decodeAccountCurrency = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ currencyCode: Schema.String })),
 );
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const decodeAddresses = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ id: Schema.Int, onFile: Schema.Int, usual: Schema.Boolean })),
+);
 const decodeCodes = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ code: Schema.String, description: Schema.String })),
 );
@@ -572,6 +582,13 @@ export class ConvertQuote extends Context.Service<
         return pick ? { kind: pick.kind, id: pick.id } : null;
       });
 
+      /** The board list's own entry for roll stock that has no roll grade: a supplier's first. */
+      const listedRollStock = (rows: ReadonlyArray<BoardRow>, quoted: string) => {
+        const listed = rows.filter((r) => isRollStock(r.grade, quoted));
+        const pick = listed.find((r) => r.kind === "supplier") ?? listed[0];
+        return pick ? { kind: pick.kind, id: pick.id } : null;
+      };
+
       /** Every active board, those matching the quote's board first, and the one to use. */
       const boardsFor = Effect.fn("ConvertQuote.boardsFor")(function* (draft: SpecDraft | null) {
         const rows = yield* loadBoards();
@@ -579,7 +596,10 @@ export class ConvertQuote extends Context.Service<
         const roll = quoted === undefined ? null : yield* rollGradeNamed(sql, quoted);
         const sameBoard = matcherFor(draft?.board ?? null);
         const matches = (r: BoardRow) =>
-          sameBoard(r) || (roll !== null && r.grade.toLowerCase() === roll.code.toLowerCase());
+          sameBoard(r) ||
+          (roll !== null
+            ? r.grade.toLowerCase() === roll.code.toLowerCase()
+            : quoted !== undefined && isRollStock(r.grade, quoted));
         const boards = rows.map(
           (r) =>
             new ConversionBoard({
@@ -596,11 +616,13 @@ export class ConvertQuote extends Context.Service<
             }),
         );
         const suggested =
-          roll === null
+          quoted === undefined
             ? yield* suggestFor(rows, draft?.board ?? null, draft?.stockSheet)
-            : roll.supplierMaterialId === null
-              ? null
-              : { kind: "supplier" as const, id: roll.supplierMaterialId };
+            : roll === null
+              ? listedRollStock(rows, quoted)
+              : roll.supplierMaterialId === null
+                ? null
+                : { kind: "supplier" as const, id: roll.supplierMaterialId };
         const sorted = [...boards].sort((a, b) => Number(b.matches) - Number(a.matches));
         const rollGrade =
           quoted === undefined
@@ -630,7 +652,10 @@ export class ConvertQuote extends Context.Service<
       const styleFor = Effect.fn("ConvertQuote.styleFor")(function* (draft: SpecDraft | null) {
         if (!draft?.style) return null;
         const { styles, flutes } = yield* readStyles(sql);
-        return chooseStyle(styles, flutes, draft.style, draft.board?.flute ?? null);
+        const board = draft.board ?? draft.suppliedBoard;
+        // A board with no flute picked prices in the wall's default, so that is what it is made in.
+        const flute = board ? (board.flute ?? DEFAULT_BOARD_FLUTE[board.wall]) : null;
+        return chooseStyle(styles, flutes, draft.style, flute);
       });
 
       const preview = Effect.fn("ConvertQuote.preview")(function* (
@@ -725,6 +750,12 @@ export class ConvertQuote extends Context.Service<
           kit: quoteType === "kitting",
           pieces,
           innerBoard,
+          unpriced: unpricedBreaks(quote.results, saved.breaks),
+          missingSize: missingQuoteSize(quoteType, quote.inputs),
+          freight: saved.breaks.flatMap(({ seq }) => {
+            const each = freightEach(quote.results, seq);
+            return each === null ? [] : [{ seq, each }];
+          }),
         });
       });
 
@@ -982,7 +1013,13 @@ export class ConvertQuote extends Context.Service<
             ...(priceBreak === undefined ? [] : [priceBreak.quantity]),
           ]);
           if (unpriced !== null) {
-            return yield* refuse(`${unpriced} The quote cannot be converted until then.`);
+            // A typed price was checked and agreed though no cost is behind it (an old quote read
+            // from its letter): whoever converts may keep it. One RL One worked out can't be.
+            const used = new Set([...chosen, ...(priceBreak === undefined ? [] : [priceBreak])]);
+            const typed = unpricedBreaks(row.results, [...used]).every((b) => b.typed);
+            if (!typed || (boughtIn === undefined && input.acceptNoCost !== true)) {
+              return yield* refuse(`${unpriced} The quote cannot be converted until then.`);
+            }
           }
           const unsized = missingQuoteSize(quoteType, row.inputs);
           if (unsized !== null) {
@@ -1112,13 +1149,22 @@ export class ConvertQuote extends Context.Service<
             topChoice === undefined && draft?.rollGrade !== undefined
               ? yield* rollGradeNamed(sql, draft.rollGrade)
               : null;
+          // Roll stock with no roll grade is still on the board list under its own name.
+          const listed =
+            topChoice === undefined && rollGrade === null && draft?.rollGrade !== undefined
+              ? listedRollStock(rows, draft.rollGrade)
+              : null;
           const mainBoard =
             boughtIn !== undefined || kitPieces
               ? noBoard
               : rollGrade !== null
                 ? { ...noBoard, supplierMaterialId: yield* supplierMaterialOf(sql, rollGrade) }
                 : yield* pickBoard(
-                    topChoice,
+                    listed === null
+                      ? topChoice
+                      : listed.kind === "supplier"
+                        ? { supplierMaterialId: listed.id }
+                        : { stockBoardPartId: listed.id },
                     draft?.board ?? null,
                     draft?.stockSheet,
                     "",
@@ -1153,16 +1199,29 @@ export class ConvertQuote extends Context.Service<
           const styleId =
             input.styleId ?? (quotedStyle === null ? null : yield* ensureStyle(sql, quotedStyle));
 
-          // Delivery: as picked, else the quote's Ship to, else the customer's default address.
+          // Delivery: as picked, else the quote's Ship to, else the customer's default address,
+          // else the only one they have. With several to choose from, nobody guesses.
           let deliveryAddressId: number | null = input.deliveryAddressId ?? null;
           if (input.deliveryAddressId === undefined) {
             const [address] = yield* sql`
-              SELECT id FROM delivery_addresses
+              SELECT id, count(*) OVER ()::int AS "onFile",
+                     (is_default OR (id = ${row.shipToAddressId}) IS TRUE) AS usual
+              FROM delivery_addresses
               WHERE customer_code = ${row.customerCode} AND active
-                AND (is_default OR id = ${row.shipToAddressId})
-              ORDER BY (id = ${row.shipToAddressId}) IS TRUE DESC, number LIMIT 1
-            `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-            deliveryAddressId = address?.id ?? null;
+              ORDER BY (id = ${row.shipToAddressId}) IS TRUE DESC, is_default DESC, number LIMIT 1
+            `.pipe(Effect.flatMap(decodeAddresses), Effect.orDie);
+            const known = address !== undefined && (address.usual || address.onFile === 1);
+            if (
+              address !== undefined &&
+              !known &&
+              input.order !== undefined &&
+              input.order.addToOrderNo === undefined
+            ) {
+              return yield* new ValidationFailed({
+                message: `The customer has ${address.onFile} delivery addresses and none is their default: pick where the order ships`,
+              });
+            }
+            deliveryAddressId = known ? address.id : null;
           }
 
           // Route: rows on an active RL One machine; the rest go to the job notes. A
@@ -1272,11 +1331,12 @@ export class ConvertQuote extends Context.Service<
           }
           notes.push(...unroutedTimes(unrouted));
 
-          const description =
+          const worked =
             draft?.description ||
             [run.description.title, boardLabel].filter((s) => !!s).join(" · ") ||
-            row.description ||
-            row.title;
+            row.description;
+          const description = convertedDescription(row.title, worked, run.description);
+          if (worked !== "" && description !== worked) notes.push(`Quoted as: ${worked}`);
           const printed = draft?.printed ?? false;
           const colourCount = printed
             ? Math.min(MAX_PRINT_COLOURS, Math.max(1, Math.round(draft!.colours)))
@@ -1324,6 +1384,9 @@ export class ConvertQuote extends Context.Service<
                 scores: draft?.scores,
                 dieSize: draft?.dieSize,
               });
+          const nothingToCut =
+            mainBoard.supplierMaterialId === null && mainBoard.stockBoardPartId === null;
+          const instructions = row.specialInstructions.trim();
           const glueFlap16ths = kitPieces ? 0 : sixteenths(draft?.glueFlapIn ?? 0);
           const boardCombination = yield* combinationFor(draft?.board, mainBoard);
           // An item keeps one combination of its own, its outer board's: a sleeve whose liners
@@ -1399,11 +1462,18 @@ export class ConvertQuote extends Context.Service<
             jobNotes: [
               ...(joinNote === null ? [] : [`Join: ${joinNote}`]),
               ...(sleeve ? [`Inner sleeve board: ${boardMakeText(sleeve)}`] : []),
+              ...(made ? (draft?.floorNotes ?? []) : []),
+              ...(made && !kitPieces && draft?.rollGrade !== undefined && nothingToCut
+                ? [`Board: ${draft.rollGrade} (not on the board list)`]
+                : []),
               ...outsideNotes(draft?.outsideWork ?? []),
               ...(unroutedLabels.length > 0 ? [unroutedNote(unroutedLabels)] : []),
             ].join("\n"),
             internalNotes: notes.join("\n"),
-            specialRequirements: requirementsText(row.notesDoc),
+            // What the customer's copy asked for prints on every job sheet of the item.
+            specialRequirements: [requirementsText(row.notesDoc), instructions]
+              .filter((text) => text !== "")
+              .join("\n"),
             externalNotes: row.customerNotes,
             route,
           });
@@ -1498,10 +1568,14 @@ export class ConvertQuote extends Context.Service<
             // Only approved items are ordered; a kit's pieces go with it.
             for (const ref of pieceRefs) yield* specs.setStatus({ ...ref, status: "approved" });
             yield* specs.setStatus({ ...specRef, status: "approved" });
-            // Due as order entry fills it in: the sales lead time from today, on a day the plant
-            // works.
+            // Due the lead time the quote gave the customer from today, else the sales lead time
+            // as order entry fills it in, on a day the plant works.
             const [today] = yield* sql`
-              SELECT plant_due_on(${businessDate()}::date, sales_lead_days)::text AS day
+              SELECT ${
+                row.leadTimeDays === null
+                  ? sql`plant_due_on(${businessDate()}::date, sales_lead_days)`
+                  : workingDaysAfter(sql, businessDate(), row.leadTimeDays)
+              }::text AS day
               FROM system_parameters
             `.pipe(Effect.flatMap(decodeToday), Effect.orDie);
             // The order is in the customer's currency: for one on US dollars, the US$ price
@@ -1566,6 +1640,30 @@ export class ConvertQuote extends Context.Service<
                   value: amountIn(c.price, currency),
                   recurring: false,
                 })}
+              `.pipe(Effect.orDie);
+            }
+            // The truck freight worked out beside the price, for the pieces ordered.
+            const freight = freightEach(row.results, (priceBreak ?? orderBreak).seq);
+            if (freight !== null && (input.order.chargeFreight ?? row.showDelivered)) {
+              yield* sql`
+                INSERT INTO sales_order_charges ${sql.insert({
+                  order_no: orderNo,
+                  description: `Freight for ${itemNumber(spec.specNo, spec.versionNo)}`,
+                  charge_type: chargeItemFor("freight"),
+                  value: amountIn(r2(freight * orderQty), currency),
+                  recurring: false,
+                })}
+              `.pipe(Effect.orDie);
+            }
+            // What the customer's copy asked for goes on the order too, for its acknowledgement
+            // and BOL, under what an order it is added to says already.
+            if (instructions !== "") {
+              yield* sql`
+                UPDATE sales_orders
+                SET special_instructions = concat_ws(chr(10), nullif(special_instructions, ''),
+                                                     ${instructions}::text)
+                WHERE order_no = ${orderNo}
+                  AND position(${instructions} IN special_instructions) = 0
               `.pipe(Effect.orDie);
             }
             // This line's jobs only: an open order it was added to has jobs already decided.
