@@ -18,10 +18,12 @@ import {
   NotFound,
   otherComponentName,
   type PurchaseOrder,
+  partitionsOnSheet,
   permissionsFor,
   poRefText,
   ROLES,
   type Role,
+  SpecPartition,
   StockBoardSheet,
   UnknownReference,
   type UseStockBoardInput,
@@ -78,6 +80,7 @@ const decodeJob = Schema.decodeUnknownEffect(
       blankWidth16ths: Schema.Int,
       blankLength16ths: Schema.Int,
       dieCut: Schema.Boolean,
+      partition: Schema.NullOr(SpecPartition),
       blanks: Schema.Number,
     }),
   ),
@@ -533,7 +536,7 @@ export class BoardDecisions extends Context.Service<
         const [job] = yield* sql`
           SELECT w.status, coalesce(v.blank_width_16ths, 0) AS "blankWidth16ths",
                  coalesce(v.blank_length_16ths, 0) AS "blankLength16ths",
-                 coalesce(v.die_cut, false) AS "dieCut",
+                 coalesce(v.die_cut, false) AS "dieCut", v.partition_pieces AS partition,
                  (w.quantity * ${sql.literal(PIECES_PER_BOX)})::float8 AS blanks
           FROM works_orders w JOIN parts p ON p.id = w.part_id
           LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
@@ -632,16 +635,18 @@ export class BoardDecisions extends Context.Service<
                     : `Only ${count(part.free)} free sheets of ${part.partNo} are in stock`,
               });
             }
-            const fit = blanksOnSheet(
-              job.blankWidth16ths,
-              job.blankLength16ths,
-              part.deckle16ths,
-              part.chop16ths,
-              job.dieCut,
-            );
+            const fit =
+              partitionsOnSheet(job.partition, part.deckle16ths / 16, part.chop16ths / 16) ??
+              blanksOnSheet(
+                job.blankWidth16ths,
+                job.blankLength16ths,
+                part.deckle16ths,
+                part.chop16ths,
+                job.dieCut,
+              );
             if (job.blankWidth16ths > 0 && job.blankLength16ths > 0 && fit.up <= 0) {
               return yield* new ValidationFailed({
-                message: `The job's blank does not fit on ${part.partNo}`,
+                message: `The job's ${job.partition ? "partition" : "blank"} does not fit on ${part.partNo}`,
               });
             }
             yield* sql`

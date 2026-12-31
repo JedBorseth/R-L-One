@@ -59,6 +59,7 @@ export * from "./PageEditing.ts";
 export * from "./PalletBalance.ts";
 export * from "./PalletCharge.ts";
 export * from "./PartitionPieces.ts";
+export * from "./PartitionSheets.ts";
 export * from "./PaymentTerms.ts";
 export * from "./Permissions.ts";
 export * from "./PoItemCode.ts";
