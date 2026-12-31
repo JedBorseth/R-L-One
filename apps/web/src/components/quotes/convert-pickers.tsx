@@ -72,7 +72,8 @@ export function RollGradeNote({
       {roll.code === null
         ? `No roll grade matches ${roll.quoted}`
         : `Roll grade ${roll.code} has no active supplier`}
-      , so the job won't count in roll demand and can't have a roll planned. Set it up on{" "}
+      , and the board list has no board of that name, so nobody is asked to buy it: the job sheet
+      only names it. Set it up on{" "}
       <Link to="/setup/roll-grades" className="font-medium underline underline-offset-4">
         Setup › Roll grades
       </Link>{" "}
