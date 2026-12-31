@@ -17,6 +17,7 @@ import {
   int,
   isoDate,
   joint,
+  noteText,
   num,
   ORDERLINE_PART_NO,
   PSEUDO_MACHINES,
@@ -314,9 +315,12 @@ const versionColumns = (run: Run, r: SpecRecord) =>
         run.sql,
         (yield* ensureCode(run, "unit", text(s.price_unit) || "EAC")) ?? "EAC",
       ),
-      job_notes: text(notes?.job_notes),
-      special_requirements: text(notes?.special_requirements),
-      external_notes: [text(notes?.external_charges_notes), text(notes?.external_requirements)]
+      job_notes: noteText(notes?.job_notes),
+      special_requirements: noteText(notes?.special_requirements),
+      external_notes: [
+        noteText(notes?.external_charges_notes),
+        noteText(notes?.external_requirements),
+      ]
         .filter(Boolean)
         .join("\n"),
       updated_at: new Date(),

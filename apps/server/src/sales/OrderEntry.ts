@@ -106,6 +106,7 @@ const asOption = (pricing: LinePricing): LinePriceOption =>
             number: pricing.row.addressNumber ?? 0,
             name: pricing.row.addressName ?? "",
           },
+    firstOrderPrice: pricing.row?.startedByOrder ?? false,
     increase:
       pricing.increaseId === null || pricing.beforePrice === null
         ? null
@@ -388,6 +389,7 @@ export class OrderEntry extends Context.Service<
             ? null
             : yield* prices.value(input.quantity, price, spec.priceUnitCode, orderQuantity);
         const minimum = yield* prices.minimum(spec.specVersionId, orderQuantity, currency);
+        const costEach = yield* prices.cost(spec.specVersionId, input.quantity);
         const pallet = yield* palletChargeIn(sql, spec.palletPriceCad, currency);
         return new OrderLinePreview({
           specNo: input.specNo,
@@ -420,6 +422,10 @@ export class OrderEntry extends Context.Service<
             minimum !== null &&
             orderQuantityValue !== null &&
             orderQuantityValue < minimum.minOrderValue,
+          belowCost:
+            lineValue === null || costEach === null
+              ? null
+              : lineValue < amountIn(costEach * input.quantity, currency),
           palletPrice: pallet.price,
           palletPriceFrom: pallet.from,
           palletPriceCad: spec.palletPriceCad,

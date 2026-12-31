@@ -55,6 +55,16 @@ const bandsOf = (customerCode: string) =>
     `;
   }).pipe(Effect.orDie);
 
+/** Its breaks taken off, so only what its first order paid prices it. */
+const withoutBreaks = (specNo: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      DELETE FROM spec_qty_breaks WHERE spec_version_id IN (
+        SELECT v.id FROM spec_versions v JOIN specs s ON s.id = v.spec_id WHERE s.item_no = ${specNo})
+    `;
+  }).pipe(Effect.orDie);
+
 /** Each unit: the line price for 1,000 and for 500, per the unit. */
 const cases = [
   { unit: "EAC", at1000: 1.5, at500: 2 },
@@ -145,42 +155,46 @@ layer(
       expect(order.lines[0]).toMatchObject({ price: 1700, lineValue: 1360 });
       expect(yield* bandsOf(customerCode)).toEqual([{ fromQty: 0, price: 1.7 }]);
 
-      // The repeat order is priced from that band, per 1,000 again.
+      // With no quantity break, the repeat order is priced from that band, per 1,000 again.
+      yield* withoutBreaks(specNo);
       const repeat = yield* entry.previewOrderLine({ specNo, versionNo: 1, quantity: 800 });
       expect(repeat).toMatchObject({ price: 1700, lineValue: 1360 });
     }),
   );
 
-  it.effect("charges a typed first price again when the order is repeated", () =>
-    Effect.gen(function* () {
-      const { orders } = yield* clients;
-      /** An item sold per `unit`, first ordered at a typed price, then ordered again. */
-      const orderTwice = (unit: string, quantity: number, price: number) =>
-        Effect.gen(function* () {
-          const { specNo } = yield* specIn(unit);
-          const order = { specNo, quantity, dueOn: DUE };
-          const first = yield* orders.createOrderFromSpec({ ...order, price });
-          const repeat = yield* orders.createOrderFromSpec(order);
-          expect(repeat.line.priceSource).toBe("band");
-          return [first, repeat].map((o) => [o.line.price, o.line.lineValue]);
-        });
-      expect(yield* orderTwice("EAC", 750, 1.85)).toEqual([
-        [1.85, 1387.5],
-        [1.85, 1387.5],
-      ]);
-      expect(yield* orderTwice("THO", 50_000, 87.65)).toEqual([
-        [87.65, 4382.5],
-        [87.65, 4382.5],
-      ]);
-      expect(yield* orderTwice("LOT", 7500, 1000)).toEqual([
-        [1000, 1000],
-        [1000, 1000],
-      ]);
-      expect(yield* orderTwice("LOT", 30_000, 1000)).toEqual([
-        [1000, 1000],
-        [1000, 1000],
-      ]);
-    }),
+  it.effect(
+    "charges a typed first price again when an item with no quantity break is repeated",
+    () =>
+      Effect.gen(function* () {
+        const { orders } = yield* clients;
+        /** An item sold per `unit`, first ordered at a typed price, then ordered again. */
+        const orderTwice = (unit: string, quantity: number, price: number) =>
+          Effect.gen(function* () {
+            const { specNo } = yield* specIn(unit);
+            const order = { specNo, quantity, dueOn: DUE };
+            const first = yield* orders.createOrderFromSpec({ ...order, price });
+            yield* withoutBreaks(specNo);
+            const repeat = yield* orders.createOrderFromSpec(order);
+            expect(repeat.line.priceSource).toBe("band");
+            return [first, repeat].map((o) => [o.line.price, o.line.lineValue]);
+          });
+        expect(yield* orderTwice("EAC", 750, 1.85)).toEqual([
+          [1.85, 1387.5],
+          [1.85, 1387.5],
+        ]);
+        expect(yield* orderTwice("THO", 50_000, 87.65)).toEqual([
+          [87.65, 4382.5],
+          [87.65, 4382.5],
+        ]);
+        expect(yield* orderTwice("LOT", 7500, 1000)).toEqual([
+          [1000, 1000],
+          [1000, 1000],
+        ]);
+        expect(yield* orderTwice("LOT", 30_000, 1000)).toEqual([
+          [1000, 1000],
+          [1000, 1000],
+        ]);
+      }),
   );
 
   it.prop(

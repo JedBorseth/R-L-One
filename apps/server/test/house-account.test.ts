@@ -201,7 +201,7 @@ layer(
           quantity: 700,
         });
         expect(previewA.firstOrder).toBe(false);
-        expect(previewA.proposed).toMatchObject({ source: "band", price: 2 });
+        expect(previewA.proposed).toMatchObject({ source: "break", price: 2 });
         expect(previewA.lastOrder).toMatchObject({ orderNo: first.order.orderNo, quantity: 500 });
 
         // Customer B orders it through order entry at a price of their own.

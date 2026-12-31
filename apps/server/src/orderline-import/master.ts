@@ -11,6 +11,7 @@ import {
   accountCode,
   countryCode,
   handWorkOf,
+  noteText,
   num,
   PSEUDO_MACHINES,
   parseAddress,
@@ -580,7 +581,7 @@ export const contactRow = (c: SnapshotContact) => {
     phone: text(c.phone),
     mobile: text(c.mobile),
     email: text(c.email),
-    notes: text(c.notes),
+    notes: noteText(c.notes),
   };
 };
 

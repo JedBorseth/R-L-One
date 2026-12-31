@@ -253,7 +253,7 @@ function ApproveForm({
             ? `${carryNo}, the version it replaces, has stock.`
             : blocked
               ? "It can't be approved until these are done:"
-              : "It can be approved, but its jobs will be missing these:"}
+              : "It can be approved, but check these first:"}
         </DialogDescription>
       </DialogHeader>
       <ul className="space-y-2">

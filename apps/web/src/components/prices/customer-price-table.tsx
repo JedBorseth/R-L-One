@@ -72,29 +72,40 @@ const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
     // The column with the most to say, so it gets the room the others leave. A list with more
     // bands than fit goes onto another line between two bands, never inside one.
     cell: (p) =>
-      p.bands.length
-        ? p.bands.map((b, i) => (
-            <Fragment key={b.fromQty}>
-              <span className="tabular">
-                <span data-whole="" className="whitespace-nowrap">
-                  {!anyQuantity(p) && `from ${qty(b.fromQty)}: `}
-                  <EachPrice value={b.beforeIncrease?.priceEach ?? b.priceEach} list={p} />
-                  {anyQuantity(p) && " at any quantity"}
-                </span>
-                {b.beforeIncrease && (
-                  <>
-                    {" "}
-                    <span data-whole="" className="text-muted-foreground whitespace-nowrap">
-                      (<EachPrice value={b.priceEach} list={p} /> from{" "}
-                      {formatDate(b.beforeIncrease.until)})
-                    </span>
-                  </>
-                )}
-                {i < p.bands.length - 1 && " ·"}
-              </span>{" "}
-            </Fragment>
-          ))
-        : "—",
+      p.startedByOrder && p.bands[0] ? (
+        <>
+          <span data-whole="" className="tabular whitespace-nowrap">
+            <EachPrice value={p.bands[0].priceEach} list={p} />
+          </span>{" "}
+          <span className="text-muted-foreground">
+            on the first order; the item's quantity breaks go first
+          </span>
+        </>
+      ) : p.bands.length ? (
+        p.bands.map((b, i) => (
+          <Fragment key={b.fromQty}>
+            <span className="tabular">
+              <span data-whole="" className="whitespace-nowrap">
+                {!anyQuantity(p) && `from ${qty(b.fromQty)}: `}
+                <EachPrice value={b.beforeIncrease?.priceEach ?? b.priceEach} list={p} />
+                {anyQuantity(p) && " at any quantity"}
+              </span>
+              {b.beforeIncrease && (
+                <>
+                  {" "}
+                  <span data-whole="" className="text-muted-foreground whitespace-nowrap">
+                    (<EachPrice value={b.priceEach} list={p} /> from{" "}
+                    {formatDate(b.beforeIncrease.until)})
+                  </span>
+                </>
+              )}
+              {i < p.bands.length - 1 && " ·"}
+            </span>{" "}
+          </Fragment>
+        ))
+      ) : (
+        "—"
+      ),
     className: "w-full min-w-60 whitespace-normal",
     csv: (p) =>
       p.bands

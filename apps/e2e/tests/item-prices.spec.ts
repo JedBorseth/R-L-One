@@ -65,6 +65,39 @@ test("a price per 1,000 is kept to the cent", async ({ page, request }) => {
   await dialog.getByRole("button", { name: "Cancel" }).click();
 });
 
+test("a price below cost is asked about before it is saved and before approval", async ({
+  page,
+  request,
+}) => {
+  const { specNo } = await newItemPerThousand(request);
+  await page.goto(`/specs/${specNo}`);
+  const panel = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Price breaks" }) });
+  await panel.getByRole("button", { name: "Edit" }).click();
+  const dialog = page.getByRole("dialog", { name: "Price breaks" });
+  await dialog.getByRole("button", { name: "Add break" }).click();
+  await dialog.getByLabel("Break 1 quantity").fill("500");
+  await dialog.getByLabel("Break 1 cost per 1,000").fill("3100");
+  await dialog.getByLabel("Break 1 price").fill("2250");
+  const save = dialog.getByRole("button", { name: "Save breaks" });
+  await save.click();
+  const ask = page.getByRole("alertdialog", { name: "Sell below cost?" });
+  await expect(ask).toContainText("500 sells at $2.250 each and costs $3.100.");
+  await ask.getByRole("button", { name: "Change the price" }).click();
+  await expect(dialog.getByLabel("Break 1 price")).toHaveValue("2250");
+  await save.click();
+  await ask.getByRole("button", { name: "Save below cost" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  const approve = page.getByRole("dialog", { name: /^Approve item/ });
+  await expect(approve).toContainText("A price below its cost");
+  await expect(approve).toContainText("500 sells at $2.250 each and costs $3.100.");
+  await approve.getByRole("button", { name: "Approve anyway" }).click();
+  await expect(approve).toBeHidden();
+});
+
 test("a draft increase someone else changed is not saved over, and leaving one asks", async ({
   page,
   request,

@@ -139,11 +139,12 @@ layer(testLayer(SalesOrderHandlers))("order line amendments and multi-line order
       });
       expect(set.amendments.map((a) => a.priceOption)).toEqual(["set", "keep", "reprice"]);
 
-      // Below the lowest break: the cost takes the smallest break, the price the customer's list.
+      // Below the lowest break, the smallest one gives both the cost and the price: what the
+      // first order paid for 1,000 is not the price of 300.
       const small = yield* client.previewOrderLineAmendment({ lineId: line.id, quantity: 300 });
       expect(small).toMatchObject({
-        repricedPrice: 1.5,
-        repriceSource: "customer_price",
+        repricedPrice: 2,
+        repriceSource: "spec_break",
         newCostPrice: 1.3,
       });
     }),
@@ -210,7 +211,6 @@ layer(testLayer(SalesOrderHandlers))("order line amendments and multi-line order
 
   it.effect("re-prices a line amended below the first break at the first break, and says so", () =>
     Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
       const client = yield* RpcTest.makeClient(SalesOrderRpcs);
       const { specNo } = yield* setup;
       const { line } = yield* client.createOrderFromSpec({
@@ -218,8 +218,6 @@ layer(testLayer(SalesOrderHandlers))("order line amendments and multi-line order
         quantity: 1000,
         dueOn: day("2033-06-01"),
       });
-      // Without the price list the first order started, only the quoted breaks price it.
-      yield* sql`UPDATE customer_prices SET live = false WHERE part_id = ${line.partId}`;
       const lineId = line.id;
       expect(yield* client.previewOrderLineAmendment({ lineId, quantity: 132 })).toMatchObject({
         repricedPrice: 2,

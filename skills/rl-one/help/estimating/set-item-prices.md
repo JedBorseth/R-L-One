@@ -7,8 +7,8 @@ roles: [estimating, sales, manager, admin]
 
 # Set an item's price breaks, minimums and charges
 
-An item is sold at its price breaks: a quantity and a price at each. An order for exactly a
-break's quantity takes its price ([How an order line is priced](../sales/how-a-line-is-priced.md)).
+An item is sold at its price breaks: a quantity and a price at each. An order takes the price of the
+highest break at or below its quantity ([How an order line is priced](../sales/how-a-line-is-priced.md)).
 Breaks usually come from the quote or from costing the item; you can also type them, and change
 them whenever you want, on an approved or live item too.
 
@@ -27,7 +27,8 @@ On the item page, the **Price breaks** and **Additional charges** panels.
 2. For each break type the **Quantity**, the **Cost / 1,000** (shown with `costs.view`) and the
    **Price** (each, or per 1,000 when the item's selling price unit is per thousand). Up to 10
    breaks; **Add break** adds a row, the bin removes one.
-3. Click **Save breaks**.
+3. Click **Save breaks**. If a break sells for less than it costs, RL One asks first: **Change the
+   price** or **Save below cost** (for staff who see costs).
 
 Prices, costs and minimums are always typed in Canadian dollars, for a US dollar customer too: the
 item page then shows the USD price beside the CAD one
@@ -40,9 +41,9 @@ On an approved or live item:
 - New orders take the new prices; orders already entered keep theirs (amend the order line to
   change one).
 - The item needs at least one break, and a price on every break.
-- The customer's price list is not changed. An order for a quantity that isn't a break is priced
-  from that list, so [change it too](../sales/change-customer-prices.md) if those orders should
-  pay the new price.
+- A price list set for the customer is not changed. Where there is one, an order for a quantity that
+  isn't a break is priced from it, so [change it too](../sales/change-customer-prices.md) if those
+  orders should pay the new price.
 - A newer version keeps its own prices: change them there as well before you approve it.
 - The item's **History** tab keeps who changed each price, when, and what it was before.
 

@@ -755,14 +755,23 @@ list. What it proposes for a quantity under the first break is not recorded in
 
 **RL One** proposed nothing there, and between two breaks only offered the one below: the price box
 stayed empty and didn't say why. It now always proposes a price when the item has one. A quoted
-break for exactly the quantity and the customer's price list still come first. Otherwise:
+break for exactly the quantity and a price list staff set still come first. Otherwise:
 
 - **Between two breaks**, the break below, never the larger one's cheaper price. The line says
   "The price for 500, the break below".
 - **Below the first break**, the first break's price, or the first band's when a price list starts
   nearer. The line says "Below the first break of 240: check the price", since a short run usually
   costs more each.
+- **No break at all**: what the item's first order paid, and the line says that is what it is.
 - **No price on file** at all: nothing is proposed, the line says so and one has to be typed.
+
+The price list an item's **first order** starts (as in the old system) holds what that one order
+paid, "from 0". It is not an agreed price, so it no longer goes before the breaks: it did, and made
+170 cheaper each than 200, or 50 as cheap as 1,000. It is offered beside the price, as is the price
+of the last order (**Use $…**). Saving the list on Customer prices makes it an agreed one, which goes
+before the breaks. The same in US dollars: a repeat follows the divisor of its own day until a US$
+list is set. Lists started before 2026-12-31 and touched since by nothing but price increases were
+marked the same (`customer_prices.started_by_order`).
 
 It stays a proposal: type over it and the line keeps the typed price whatever the quantity. The
 minimum order value is checked as before, against the smallest break's below the first one. The same
@@ -775,7 +784,19 @@ its price as typed). Converting a quote still asks which break to use.
 
 Why: Trello card, sales, December 2026: "Price is not auto populating based on the qty that is added
 to the sales order." `OrderPricing.price` (`quotedOnly`), `priceNote` in `line-draft.ts`,
-`repriceNote`; `order-entry.test.ts`, `order-line-amendments.test.ts`.
+`repriceNote`; `order-entry.test.ts`, `order-line-amendments.test.ts`. The first order's list:
+decided 2026-12-31 (owner delegated the choice); `selling-prices.test.ts`.
+
+## A price below cost is asked about
+
+**The old system** takes any price, at the item and on the order.
+
+**RL One** asks before saving an item's price break that sells for less than it costs, and lists it
+again before approval ("Approve anyway"). An order line below cost says so beside its price. None of
+them refuses it: selling below cost can be meant. Only staff who see costs (`costs.view`) are told.
+
+Why: a price of $2.25 on a $3.10 cost was saved and approved without a word. `breaksBelowCost`,
+`OrderLinePreview.belowCost`.
 
 ## Prices with a date to come wait for it
 
@@ -849,7 +870,7 @@ order line, and can write it into the customer's price list.
 **RL One** never does: a price keyed on a line, at entry or later, is that line's alone. The
 customer's price bands change only through the price list screens or a price increase, and the
 spec's breaks only through the spec or an increase. The first order still starts the price list
-at its price, as in the old system.
+at its price, as in the old system, but it prices nothing while the item has quantity breaks.
 
 Why: the owner's answer was "Never" (go-live questionnaire Q3, 2026-12-14); a one-off deal on
 one order must not become the customer's price. `SalesOrderRepo.updateLine`.
@@ -4562,7 +4583,7 @@ Where: `quote-list.tsx`, `pageQuotes`; docs/quoting.md, "CRM".
   and customers know it and it makes a despatch and its invoice easy to match. Changing it is
   an accounting decision, not a design fix.
 - **Two price sources.** A line is priced from the spec's break quoted for exactly its quantity,
-  else from the customer's price bands, which the first order starts (else the nearest of either:
+  else from the customer's price bands once staff have set them (else the nearest of either:
   "A quantity between or below the breaks takes the nearest price"); both are raised by customer
   price increases, as in the old system: "quantity breaks first and then adjusted with future
   price increases" (go-live questionnaire Q2, 2026-12-14).
@@ -4741,8 +4762,9 @@ and reports work unchanged, and are **stock items**:
   (`customerCode`), and a repeat line (`addOrderLine`) and a manual invoice accept a stock
   item's part. The order, despatch, invoice and status link are the ordering customer's.
 - The part stays the house account's, so its stock is one pool under **Finish stock**.
-- Prices are each ordering customer's own: the first order is priced from the item's quoted
-  breaks and starts that customer's price list (with no customer part number); a customer's
+- Prices are each ordering customer's own: orders are priced from the item's quoted breaks until
+  that customer has a price list set (the first order starts one, with no customer part number);
+  a customer's
   last order and its increases are theirs alone. A stock item's quote charges and usual
   delivery address are the house account's and are not offered to other customers.
 - The house account never orders and is not invoiced: placing an order for it is refused, and

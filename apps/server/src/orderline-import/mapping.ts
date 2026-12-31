@@ -9,6 +9,24 @@ export const text = (value: string | number | null | undefined): string =>
   value === null || value === undefined ? "" : String(value).trim();
 
 /**
+ * A note as it was typed. OrderlineBOX kept notes as lines of 30 letters, cut wherever the 30th
+ * fell, through words and numbers ("INSTRUCTIO" / "NS"), and its reads give each as a line. One
+ * padded out to 30 with spaces was a line of its own. `20270213014201_join_cut_notes.sql` did the
+ * same to notes imported before this.
+ */
+export const noteText = (value: string | null | undefined): string => {
+  const lines = text(value).split("\n");
+  return lines
+    .map((line, i) => {
+      const next = lines[i + 1];
+      if (next === undefined) return line;
+      if (line.length !== 30 || next.length > 30) return `${line}\n`;
+      return line.endsWith("  ") ? `${line.trimEnd()}\n` : line;
+    })
+    .join("");
+};
+
+/**
  * OrderlineBOX's numeric tax codes that accounting replaced with its letter codes: 1 charged
  * GST 5%, 4 nothing (customers in the US) and 5 nothing (GST exempt). Code 3's rate is not
  * known, so it comes across as it is (docs/departures.md).
