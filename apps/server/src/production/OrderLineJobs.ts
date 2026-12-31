@@ -1,4 +1,5 @@
 import { type IsoDate, type JobSheet, NotFound, OrderLineJob } from "@rl-one/domain";
+import { BOUGHT_TO_SIZE } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -41,6 +42,7 @@ export class OrderLineJobs extends Context.Service<
                  (SELECT nullif(m.description, '') FROM machines m WHERE m.code = nx.code)
                    AS "nextMachineName",
                  EXISTS (SELECT 1 FROM job_operations ro WHERE ro.wo_no = w.wo_no) AS "hasRoute",
+                 position(${BOUGHT_TO_SIZE}::text IN w.job_notes) > 0 AS "boughtToSize",
                  ${sql.literal(MADE_QTY)} AS "madeQty",
                  coalesce((SELECT sum(r.quantity) FROM job_receipts r WHERE r.wo_no = w.wo_no), 0)
                    ::float8 AS "bookedToStockQty",

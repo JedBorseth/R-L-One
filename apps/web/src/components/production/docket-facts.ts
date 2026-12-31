@@ -72,6 +72,19 @@ export const componentSource = (c: JobSheetKitComponent) =>
     .filter((text) => text !== "")
     .join(" · ") || (c.boughtIn ? "To buy" : "Used, or not started");
 
+/** What a kit's own sheet says for its board: its components have theirs. */
+export const KIT_HAS_NO_BOARD = "Made from its components: each has its own board and job sheet.";
+
+/** The order the job is for: its line's, its kit's, else what it is made for. */
+export const ourOrderText = (sheet: JobSheet) =>
+  sheet.orderNo !== null
+    ? `${sheet.orderNo}/${sheet.lineNo}`
+    : sheet.kitOf?.orderNo
+      ? `${sheet.kitOf.orderNo}/${sheet.kitOf.lineNo ?? ""}`
+      : sheet.sample
+        ? `Sample ${sheet.sample.sampleNo}`
+        : "Stock";
+
 /** The docket's title: a die-cut job says so whichever docket it prints on. */
 export const docketTitle = (docket: DocketType, sheet: Pick<JobSheet, "dieCut">) => {
   if (!sheet.dieCut) return docket === "pad_die_cut" ? "Pad docket" : docketLabel[docket];

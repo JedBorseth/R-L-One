@@ -22,7 +22,9 @@ import {
   componentSource,
   docketTitle,
   glueTabOnLength,
+  KIT_HAS_NO_BOARD,
   orderNote,
+  ourOrderText,
   restBoardText,
 } from "@/components/production/docket-facts";
 import {
@@ -208,6 +210,7 @@ function DocketPage({
           <Box title={inner ? "Outer board" : "Board"} grow>
             <BoardBlock
               board={sheet.board}
+              kit={(sheet.kitComponents ?? []).length > 0}
               issuedQty={sheet.issuedQty}
               overagePct={sheet.boardOveragePct}
               orders={sheet.boardOrders}
@@ -396,9 +399,7 @@ function DocketHeader({
             {specRef || sheet.partNo}
           </Fact>
           <Fact label="Our order" mono>
-            {sheet.orderNo !== null
-              ? `${sheet.orderNo}/${sheet.lineNo}`
-              : (sampleText(sheet.sample) ?? "Stock")}
+            {ourOrderText(sheet)}
           </Fact>
           <Fact label="Customer ref">{sheet.customerRef || "—"}</Fact>
         </div>
@@ -786,12 +787,15 @@ function Missing({ children }: { readonly children: ReactNode }) {
 
 function BoardBlock({
   board,
+  kit = false,
   issuedQty = 0,
   overagePct = 0,
   orders = [],
   second = null,
 }: {
   readonly board: JobSheet["board"];
+  /** The job assembles a kit, which has no board of its own. */
+  readonly kit?: boolean;
   readonly issuedQty?: number;
   /** Stock board's overage at issue, percent; 0 for none. */
   readonly overagePct?: number;
@@ -799,7 +803,10 @@ function BoardBlock({
   /** Component 2, cut from its own sheets of the same board: counted in the MSF total. */
   readonly second?: JobSheet["secondComponent"];
 }) {
-  if (!board) return <p className="text-muted-foreground">No board on the item.</p>;
+  if (!board)
+    return (
+      <p className="text-muted-foreground">{kit ? KIT_HAS_NO_BOARD : "No board on the item."}</p>
+    );
   const size = [board.sheetDeckle16ths, board.sheetChop16ths];
   return (
     <div className="flex flex-1 flex-col gap-1.5">

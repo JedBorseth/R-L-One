@@ -24,7 +24,9 @@ import {
   componentSource,
   docketTitle,
   glueTabOnLength,
+  KIT_HAS_NO_BOARD,
   orderNote,
+  ourOrderText,
   restBoardText,
 } from "@/components/production/docket-facts";
 import { sampleText } from "@/components/production/job-sample";
@@ -326,6 +328,7 @@ function DocketPage({
             <BoardBlock
               s={s}
               board={sheet.board}
+              kit={(sheet.kitComponents ?? []).length > 0}
               issuedQty={sheet.issuedQty}
               overagePct={sheet.boardOveragePct}
               orders={sheet.boardOrders}
@@ -637,11 +640,7 @@ function DocketHeader({
             <Text>{specRef || sheet.partNo}</Text>
           </Fact>
           <Fact s={s} label="Our order" mono>
-            <Text>
-              {sheet.orderNo !== null
-                ? `${sheet.orderNo}/${sheet.lineNo}`
-                : (sampleText(sheet.sample) ?? "Stock")}
-            </Text>
+            <Text>{ourOrderText(sheet)}</Text>
           </Fact>
           <Fact s={s} label="Customer ref" grow>
             <Text>{sheet.customerRef || "—"}</Text>
@@ -672,10 +671,9 @@ function ProductHeading({
         gap: s(12),
       }}
     >
-      <Text style={{ flexShrink: 1, fontSize: s(16), lineHeight: 1.5, fontWeight: 600 }}>
-        {name}
-      </Text>
-      <Text style={{ flexShrink: 0, paddingBottom: s(2) }}>
+      {/* A basis of its own, or a long name is laid out on one line and prints over the detail. */}
+      <Text style={{ flex: 1, fontSize: s(16), lineHeight: 1.5, fontWeight: 600 }}>{name}</Text>
+      <Text style={{ flexShrink: 0, maxWidth: "45%", textAlign: "right", paddingBottom: s(2) }}>
         {detail}
         {" · "}
         <Text style={{ fontWeight: 600 }}>{linerTagText(board)}</Text>
@@ -1151,6 +1149,7 @@ function BandFact({
 function BoardBlock({
   s,
   board,
+  kit = false,
   issuedQty = 0,
   overagePct = 0,
   orders = [],
@@ -1158,12 +1157,14 @@ function BoardBlock({
 }: {
   readonly s: Scale;
   readonly board: JobSheet["board"];
+  /** The job assembles a kit, which has no board of its own. */
+  readonly kit?: boolean;
   readonly issuedQty?: number;
   readonly overagePct?: number;
   readonly orders?: JobSheet["boardOrders"];
   readonly second?: JobSheet["secondComponent"];
 }) {
-  if (!board) return <Text>No board on the item.</Text>;
+  if (!board) return <Text>{kit ? KIT_HAS_NO_BOARD : "No board on the item."}</Text>;
   const size = [board.sheetDeckle16ths, board.sheetChop16ths];
   const rows: Array<readonly [string, ReactNode]> = [
     ["Grade", `${board.grade}${board.fluteCode ? ` · ${board.fluteCode} flute` : ""}`],

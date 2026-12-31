@@ -9,6 +9,27 @@ const UNROUTED_TIMES = "Steps with no RL One machine:";
 /** The job note for a job counted into bands before it is packed. */
 export const COUNT_AND_BAND = "Count and band";
 
+/**
+ * The job note for a piece that arrives cut to size and goes straight to the next job, so it has
+ * no machine step on purpose: it is not a job still waiting for its route.
+ */
+export const BOUGHT_TO_SIZE = "Bought cut to size: no machine step";
+
+/**
+ * What each of a machine's runs is, for a job that goes over the same one more than once: a route
+ * line names only its machine, so two of them read the same on the job sheet ("Slotter: long
+ * pieces, then short pieces").
+ */
+export const repeatedMachines = (
+  steps: ReadonlyArray<{ readonly machineCode: string; readonly label: string }>,
+): ReadonlyArray<string> =>
+  [...new Set(steps.map((s) => s.machineCode))].flatMap((code) => {
+    const labels = steps.filter((s) => s.machineCode === code).map((s) => s.label);
+    return labels.length > 1 && new Set(labels).size > 1
+      ? [`${code} runs ${labels.length} times: ${labels.join(", then ")}`]
+      : [];
+  });
+
 /** What starts a job note about work the route can't show, in somebody's own words. */
 const WORK_NOTES = ["Outside work:", "Bought-in parts:", "Extras:"] as const;
 

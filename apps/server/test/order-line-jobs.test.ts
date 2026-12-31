@@ -60,6 +60,7 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, ProductionHandlers)))(
           nextMachineCode: m1,
           nextMachineName: "ZZ Jumbo",
           hasRoute: true,
+          boughtToSize: false,
           madeQty: 0,
           bookedToStockQty: 0,
         });

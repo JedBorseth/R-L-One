@@ -1414,11 +1414,13 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
   });
   const kit = pieces.length >= 2 || pieces.some((p) => p.perUnit !== 1);
   if (share && !kit && share.layout.along > 1) notes.push(SHARE_NOTE);
+  const flat = !(I.dims.L > 0 || I.dims.W > 0 || I.dims.D > 0) && !kit ? I.blank : null;
   return {
     style: I.style || "Custom",
     description: d.title,
-    lengthIn: I.dims.L,
-    widthIn: I.dims.W,
+    // With only a blank typed, the item is as big as its blank.
+    lengthIn: flat?.l ?? I.dims.L,
+    widthIn: flat?.w ?? I.dims.W,
     depthIn: I.dims.D,
     blankWidthIn: I.blank?.w ?? share?.w ?? 0,
     blankLengthIn: I.blank?.l ?? share?.l ?? 0,

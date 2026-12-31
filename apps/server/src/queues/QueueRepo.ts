@@ -6,7 +6,7 @@ import {
   JobWithoutRoute,
   type WorkQueues,
 } from "@rl-one/domain";
-import { UNROUTED, unroutedText } from "@rl-one/domain/quoting";
+import { BOUGHT_TO_SIZE, UNROUTED, unroutedText } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -100,10 +100,12 @@ const decodeCounts = Schema.decodeUnknownEffect(
 );
 /**
  * Open or in-progress jobs `w` with no operations, so on no machine's plan. A job bought whole
- * from a supplier on a back-to-back PO has no steps of our own to plan.
+ * from a supplier on a back-to-back PO has no steps of our own to plan, and neither has a piece
+ * bought cut to size.
  */
 const NO_ROUTE_WHERE = `w.status IN ('open', 'in_progress')
   AND NOT EXISTS (SELECT 1 FROM job_operations o WHERE o.wo_no = w.wo_no)
+  AND position('${BOUGHT_TO_SIZE}' IN w.job_notes) = 0
   AND NOT EXISTS (
     SELECT 1 FROM purchase_order_lines bl
     JOIN purchase_orders bo ON bo.po_no = bl.po_no

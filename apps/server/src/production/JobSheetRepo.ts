@@ -197,8 +197,10 @@ const KIT_OF = `(
   SELECT json_build_object(
            'woNo', kw.wo_no, 'partNo', kp.part_no,
            'description', coalesce(nullif(kp.description, ''), kv.description, ''),
-           'quantity', kw.quantity::float8, 'dueOn', kw.due_on::text)
+           'quantity', kw.quantity::float8, 'dueOn', kw.due_on::text,
+           'orderNo', kl.order_no, 'lineNo', kl.line_no)
   FROM works_orders kw
+  LEFT JOIN sales_order_lines kl ON kl.id = kw.sales_order_line_id
   JOIN parts kp ON kp.id = kw.part_id
   LEFT JOIN LATERAL job_design(kp.spec_version_id, kw.kept_design) kv ON true
   WHERE kw.wo_no = w.kit_wo_no)`;

@@ -15,7 +15,12 @@ import {
   SpecRpcs,
   StockRpcs,
 } from "@rl-one/domain";
-import { otherUnitPrice, roundUnitPrice, storedOtherPrice } from "@rl-one/domain/quoting";
+import {
+  BOUGHT_TO_SIZE,
+  otherUnitPrice,
+  roundUnitPrice,
+  storedOtherPrice,
+} from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
@@ -2025,21 +2030,23 @@ export const quoteConversionSuite = () =>
           const preview = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
           expect(preview.pieces.map((p) => [p.label, p.perUnit])).toEqual([
             ["Layer 1", 1],
-            ["Layer 2", 1],
-            ["Layer 3", 1],
+            ["Layers 2 and 3", 2],
           ]);
           const result = yield* quotes.convertQuote({ quoteNo: quote.quoteNo });
-          expect(result.pieceSpecNos).toHaveLength(3);
+          expect(result.pieceSpecNos).toHaveLength(2);
+          const whole = yield* specs.getSpec({ specNo: result.specNo });
+          expect([whole.length16ths, whole.width16ths]).toEqual([768, 640]);
           for (const specNo of result.pieceSpecNos) {
             const item = yield* specs.getSpec({ specNo });
             expect(item.supplierMaterialId).toBe(board.supplierMaterialIds[0]);
             expect([item.blankWidth16ths, item.blankLength16ths]).toEqual([640, 768]);
+            expect(item.jobNotes.includes(BOUGHT_TO_SIZE)).toBe(specNo !== result.pieceSpecNos[0]);
             // Only the outside layer is printed.
             expect(item.colours).toHaveLength(specNo === result.pieceSpecNos[0] ? 2 : 0);
           }
           const kit = yield* kits.getSpecKit({ specNo: result.specNo });
           expect(kit.components.map((c) => [c.specNo, c.qtyPerKit])).toEqual(
-            result.pieceSpecNos.map((n) => [n, 1]),
+            result.pieceSpecNos.map((n, i) => [n, i + 1]),
           );
         }).pipe(withQuoting({})),
       60_000,

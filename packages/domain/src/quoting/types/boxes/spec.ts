@@ -28,6 +28,7 @@ import {
   hasJoint,
   isDw,
   pricesPrint,
+  type ScoreLayout,
   strippedByHand,
 } from "./geometry.ts";
 import { applyStyle, type BoxesInputs, type CuttingDie, difficultyOf } from "./inputs.ts";
@@ -367,11 +368,13 @@ export const boxesToSpec = (
     board: inp.boardSupplied ? null : inp.board,
     ...(inp.boardSupplied ? { suppliedBoard: inp.board } : {}),
     boardLabel,
-    ...(g.blanks > 1 ? { piecesPerUnit: g.blanks } : {}),
+    // A two piece box's blank is both its pieces unless it is quoted on two sheets, so the item
+    // says one: its style's own count would order the board twice.
+    ...(g.blanks > 1 || inp.boxType === "two-piece" ? { piecesPerUnit: g.blanks } : {}),
     route,
     sheets: [os],
     jobNotes: notes,
-    ...(inp.style === "pad" && inp.band ? { floorNotes: [COUNT_AND_BAND] } : {}),
+    ...floorNotesOf(inp, sl, g.blanks),
     ...(sl
       ? {
           scores: {
@@ -389,6 +392,23 @@ export const boxesToSpec = (
         ? { stockSheet: { w: ol.sheetW, l: ol.sheetL } }
         : {}),
   };
+};
+
+/** What the floor has to be told that the drawing and the route do not say. */
+const floorNotesOf = (
+  inp: BoxesInputs,
+  sl: ScoreLayout | null,
+  blanks: number,
+): Pick<SpecDraft, "floorNotes"> => {
+  const notes = [
+    ...(inp.style === "pad" && inp.band ? [COUNT_AND_BAND] : []),
+    ...(inp.boxType === "two-piece" && sl && blanks === 1
+      ? [
+          `Two pieces on one blank: cut apart at ${inchesText(sl.length / 2)} in, two pieces to a box`,
+        ]
+      : []),
+  ];
+  return notes.length > 0 ? { floorNotes: notes } : {};
 };
 
 /**
