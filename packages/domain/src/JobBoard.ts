@@ -50,6 +50,8 @@ export class JobBoard extends Schema.Class<JobBoard>("JobBoard")({
   poNo: Schema.NullOr(Schema.Int),
   /** When the board still on order is due; null when none is on order. */
   dueOn: Schema.NullOr(IsoDate),
+  /** When the last of it is due: the job has all its board only then. */
+  lastDueOn: Schema.optionalKey(Schema.NullOr(IsoDate)),
   /**
    * Sheets the quantity needs, as they are bought, held and issued: quantity x pieces per box /
    * (number up x press sheets on an order sheet), rounded up, no overs, plus the second

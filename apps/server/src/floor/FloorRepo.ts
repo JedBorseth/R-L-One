@@ -28,6 +28,7 @@ import {
   REMAINING_QTY,
   WORKS_ORDER_JOINS,
 } from "../production/rows.ts";
+import { shippedOut } from "../production/shippedOut.ts";
 import { PREVIOUS_OPERATION_JOIN } from "../production/stepSql.ts";
 import { heldSecondsOn, netSecondsOf, pausedSecondsOf } from "./timerSql.ts";
 
@@ -81,6 +82,14 @@ const plantDay = (column: string) => `(${column} AT TIME ZONE '${BUSINESS_TIME_Z
 
 /** How far ahead of today a machine's tablet shows planned work. */
 const UPCOMING_DAYS = 14;
+
+/**
+ * Job `w` belongs on the tablets' lists: open, with something left to make. One whose order has
+ * shipped stays only while time timed on its step `o` waits to be booked.
+ */
+const LISTED = `(w.status IN ('open', 'in_progress') AND (NOT ${shippedOut("w")}
+  OR EXISTS (SELECT 1 FROM production_timers ut WHERE ut.job_operation_id = o.id
+             AND ut.held AND ut.booking_id IS NULL AND NOT ut.discarded)))`;
 
 /** Select list for an operation `o` of job `w` as a `FloorJob`. */
 const FLOOR_JOB_COLUMNS = `
@@ -250,7 +259,7 @@ export class FloorRepo extends Context.Service<
                 sql`o.machine_code IN ${codesOf(found)}`,
                 sql`o.planned_on <= ${today}::date + ${UPCOMING_DAYS}::int`,
                 sql`o.completed_at IS NULL`,
-                sql`w.status IN ('open', 'in_progress')`,
+                sql.literal(LISTED),
                 sql.literal(IN_HOUSE),
               ]),
             ),
@@ -371,7 +380,7 @@ export class FloorRepo extends Context.Service<
               FROM job_operations o
               JOIN works_orders w ON w.wo_no = o.wo_no
               WHERE o.machine_code IN ${codesOf(found)} AND o.completed_at IS NULL
-                AND w.status IN ('open', 'in_progress') AND o.planned_on <= ${today}::date
+                AND ${sql.literal(LISTED)} AND o.planned_on <= ${today}::date
                 AND ${sql.literal(IN_HOUSE)}
               ORDER BY o.id
               FOR UPDATE OF o

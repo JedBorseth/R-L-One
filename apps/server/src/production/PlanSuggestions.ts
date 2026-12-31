@@ -18,6 +18,7 @@ import {
   previousNormalDay,
 } from "./Calendar.ts";
 import { dueBack, WHOLE_ITEM_PO } from "./outworkSql.ts";
+import { ON_PLAN } from "./shippedOut.ts";
 
 /** An operation still to do, as the suggester sees it. */
 export interface SuggestOperation {
@@ -285,6 +286,8 @@ export class PlanSuggestions extends Context.Service<
                         AND u.outside_process_code IS NULL)`);
         }
         if (filter.woNo !== undefined) where.push(sql`w.wo_no = ${filter.woNo}`);
+        // Of every job, only those with something left to make.
+        else where.push(sql.literal(ON_PLAN));
         if (filter.operationIds !== undefined) {
           where.push(sql`w.wo_no IN (SELECT wo_no FROM job_operations
                                      WHERE id IN ${sql.in(filter.operationIds)})`);
