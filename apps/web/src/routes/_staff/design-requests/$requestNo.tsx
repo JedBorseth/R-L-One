@@ -17,6 +17,7 @@ import { RecordTabs } from "@/components/app/record-tabs";
 import { CommentThread } from "@/components/comments/comment-thread";
 import { MoveButtons } from "@/components/design-requests/move";
 import { DesignRequestDialog } from "@/components/design-requests/request-dialog";
+import { RequestPictures } from "@/components/design-requests/request-files";
 import { DesignDue, RushBadge } from "@/components/design-requests/request-list";
 import { DetailList } from "@/components/detail-list";
 import { CustomerLink, SpecLink } from "@/components/links";
@@ -61,7 +62,13 @@ function RequestView({ request: r }: { readonly request: DesignRequest }) {
   const [editing, setEditing] = useState(false);
   const mayEdit = canCall("updateDesignRequest");
   const outside = isOutsideOnly(user.permissions);
-  const details = <Details request={r} />;
+  const files = useAtomValue(attachmentsQuery("designRequest", String(r.requestNo)));
+  const details = (
+    <>
+      <Details request={r} />
+      {AsyncResult.isSuccess(files) && <RequestPictures files={files.value} />}
+    </>
+  );
   return (
     <Page
       title={
@@ -107,6 +114,7 @@ function RequestView({ request: r }: { readonly request: DesignRequest }) {
         </>
       ) : (
         <RecordTabs
+          wrapOnPhone
           kind="designRequest"
           recordKey={r.requestNo}
           documents={

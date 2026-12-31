@@ -6,6 +6,7 @@ import {
   DeliveryAddress,
   NotFound,
   regionCountryMismatch,
+  regionProblem,
   type UnknownReference,
   type UpdateDeliveryAddressInput,
   ValidationFailed,
@@ -94,10 +95,13 @@ export class DeliveryAddressRepo extends Context.Service<
        * A province or state and the country it is in go together, as on the account's own
        * address. Saved without a country, an address takes its province's or state's: a US
        * state is in the US, not the CA every address starts as, so its BOL prints the
-       * country. A state given with the other country is refused. `region` is the one given,
+       * country. A state given with the other country is refused, and so are two letters that
+       * are no province or state. `region` is the one given,
        * or the one on file when only the country changes.
        */
       const placeCountry = (region: string | undefined, country: string | undefined) => {
+        const unknown = regionProblem(region ?? "", country ?? "");
+        if (unknown !== null) return Effect.fail(new ValidationFailed({ message: unknown }));
         if (country === undefined) {
           const within = region === undefined ? null : countryOfRegion(region);
           return Effect.succeed(within === null ? {} : { country: within });

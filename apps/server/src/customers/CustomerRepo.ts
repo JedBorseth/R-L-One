@@ -20,6 +20,7 @@ import {
   type RecordOnboardingCheckInput,
   type RenameCustomerInput,
   regionCountryMismatch,
+  regionProblem,
   type UnknownReference,
   type UpdateCustomerInput,
   ValidationFailed,
@@ -346,13 +347,16 @@ export class CustomerRepo extends Context.Service<
       /**
        * A province or state and the country it is in go together: a new account in a US state
        * with no country given is in the US (not the CA default), and a state given with the
-       * other country is refused rather than taxed as the wrong one.
+       * other country is refused rather than taxed as the wrong one. So are two letters that are
+       * no province or state ("BR", from a name cut short).
        */
       const placeCountry = (
         input: { readonly region?: string | undefined; readonly country?: string | undefined },
         creating: boolean,
       ) => {
         const region = input.region ?? "";
+        const unknown = regionProblem(region, input.country ?? "");
+        if (unknown !== null) return Effect.fail(new ValidationFailed({ message: unknown }));
         if (input.country === undefined) {
           return Effect.succeed(
             creating && countryOfRegion(region) === "US" ? { country: "US" } : {},

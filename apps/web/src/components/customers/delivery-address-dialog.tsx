@@ -6,6 +6,7 @@ import {
   type DeliveryAddress,
   type DeliveryRestriction,
   regionCountryMismatch,
+  regionToSave,
   UpdateDeliveryAddressInput,
 } from "@rl-one/domain";
 import type * as Exit from "effect/Exit";
@@ -27,6 +28,7 @@ import {
   locationText,
 } from "@/components/delivery/location-field";
 import { useAppForm } from "@/components/form";
+import { RegionField, regionCheck } from "@/components/region-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -73,9 +75,7 @@ const AddressForm = Schema.Struct({
     }),
   ),
   city: Schema.String,
-  region: Schema.String.check(
-    Schema.isPattern(/^([A-Za-z]{2})?$/, { message: "Two letters, like ON" }),
-  ),
+  region: Schema.String,
   postcode: Schema.String,
   country: Schema.String,
   phone: Schema.String,
@@ -150,7 +150,7 @@ const fieldsOf = (value: AddressForm) => ({
     .map((l) => l.trim())
     .filter(Boolean),
   city: value.city.trim(),
-  region: value.region.trim().toUpperCase(),
+  region: regionToSave(value.region, value.country),
   postcode: value.postcode.trim().toUpperCase(),
   country: value.country,
   phone: value.phone.trim(),
@@ -349,23 +349,17 @@ function AddressFields({
         <form.AppField name="city">
           {(f) => <f.TextField label="City" autoComplete="off" />}
         </form.AppField>
-        <form.AppField
-          name="region"
-          listeners={{
-            // A province or state is in its country: typing one sets it.
-            onChange: ({ value }) => {
-              const country = countryOfRegion(value);
-              if (country !== null) form.setFieldValue("country", country);
-            },
-          }}
-        >
-          {(f) => (
-            <f.TextField
-              label="Province / state"
-              autoComplete="off"
-              maxLength={2}
-              transform={(v) => v.toUpperCase()}
-            />
+        <form.AppField name="region" validators={regionCheck("country")}>
+          {() => (
+            <form.Subscribe selector={(s) => [s.values.country, s.values.postcode] as const}>
+              {([country, postcode]) => (
+                <RegionField
+                  country={country}
+                  onCountry={(c) => form.setFieldValue("country", c)}
+                  postcode={postcode}
+                />
+              )}
+            </form.Subscribe>
           )}
         </form.AppField>
         <form.AppField name="postcode">
@@ -429,7 +423,7 @@ function AddressFields({
           <AddressTaxNote
             customerCode={customerCode}
             address={{
-              region,
+              region: regionToSave(region, country),
               country,
               taxCode: taxCode === BY_PROVINCE ? null : taxCode,
             }}
