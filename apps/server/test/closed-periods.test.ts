@@ -5,6 +5,7 @@ import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { RpcHandlers } from "../src/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
+import { holdNumbers, SEQUENCE_NAMES } from "../src/shared/Sequences.ts";
 import { asRoles, fixtures, testLayer, withoutCalendar, zz } from "./support.ts";
 
 /**
@@ -30,6 +31,18 @@ const OPEN = monthStart(0);
 const SHUT = plusDays(monthStart(1), 9);
 
 const makeClient = RpcTest.makeClient(RlOneRpcs);
+
+/**
+ * `withoutCalendar`, holding every number from the start: making the calendar puts a period on
+ * invoices other files saved, and one of them saving another meanwhile could otherwise deadlock.
+ */
+const alone = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  withoutCalendar(
+    Effect.gen(function* () {
+      yield* holdNumbers(yield* SqlClient.SqlClient, ...SEQUENCE_NAMES);
+      return yield* effect;
+    }),
+  );
 
 /** Makes the calendar with the three months before this one closed. */
 const close = Effect.gen(function* () {
@@ -113,7 +126,7 @@ const readyLine = (customerCode: CustomerCode) =>
 
 layer(testLayer(RpcHandlers), { timeout: 60_000 })("a closed accounting period", (it) => {
   it.effect("closes no period when the first calendar is made, unless told which", () =>
-    withoutCalendar(
+    alone(
       Effect.gen(function* () {
         const client = yield* makeClient;
         const year = { yearNo: YEAR, structure: "months" as const, beginsOn: monthStart(3) };
@@ -139,7 +152,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a closed accounting period",
   );
 
   it.effect("is opened again by an Admin alone, the last one first, with a reason kept", () =>
-    withoutCalendar(
+    alone(
       Effect.gen(function* () {
         const client = yield* makeClient;
         const made = yield* close;
@@ -177,7 +190,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a closed accounting period",
   );
 
   it.effect("takes no invoice: one dated in it is issued today, and none can be typed there", () =>
-    withoutCalendar(
+    alone(
       Effect.gen(function* () {
         const client = yield* makeClient;
         const customerCode = yield* newCustomer;
@@ -219,7 +232,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a closed accounting period",
   );
 
   it.effect("keeps an issued invoice's figures and date, though not its words", () =>
-    withoutCalendar(
+    alone(
       Effect.gen(function* () {
         const client = yield* makeClient;
         const customerCode = yield* newCustomer;
@@ -262,7 +275,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a closed accounting period",
   );
 
   it.effect("takes no credit note, and keeps the ones it has", () =>
-    withoutCalendar(
+    alone(
       Effect.gen(function* () {
         const client = yield* makeClient;
         const customerCode = yield* newCustomer;
@@ -309,7 +322,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a closed accounting period",
   );
 
   it.effect("takes no shipment, and none moves into it or out of it", () =>
-    withoutCalendar(
+    alone(
       Effect.gen(function* () {
         const client = yield* makeClient;
         const customerCode = yield* newCustomer;
@@ -347,7 +360,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a closed accounting period",
   );
 
   it.effect("takes no movement of stock, and a count posted late moves it in the open one", () =>
-    withoutCalendar(
+    alone(
       Effect.gen(function* () {
         const client = yield* makeClient;
         const { partId } = yield* readyLine(yield* newCustomer);
@@ -400,7 +413,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a closed accounting period",
   );
 
   it.effect("takes no work keyed late: board issued, boxes booked to stock, kits assembled", () =>
-    withoutCalendar(
+    alone(
       Effect.gen(function* () {
         const client = yield* makeClient;
         const sql = yield* SqlClient.SqlClient;
@@ -471,7 +484,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a closed accounting period",
   );
 
   it.effect("takes no receipt, return or change of rate, but any supplier's bill or credit", () =>
-    withoutCalendar(
+    alone(
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
         const client = yield* makeClient;

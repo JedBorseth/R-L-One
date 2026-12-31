@@ -385,7 +385,10 @@ export const palletChargeSuite = () =>
             customerCode,
             lines: [{ salesOrderLineId: line.id, quantity: 600 }],
           };
-          const foreseen = yield* despatches.previewDespatchInvoice(shipment);
+          // It gives up when another file's test holds the BOL number for a while: ask again.
+          const foreseen = yield* despatches
+            .previewDespatchInvoice(shipment)
+            .pipe(Effect.repeat({ until: (shown) => shown.goodsTotal !== null, times: 10 }));
           const first = yield* despatches.createDespatch(shipment);
           const firstInvoice = yield* invoices.getInvoice({ invoiceNo: first.invoiceNo! });
           // Create BOL shows the invoice's own figure before it ships, pallets and charges in it.
