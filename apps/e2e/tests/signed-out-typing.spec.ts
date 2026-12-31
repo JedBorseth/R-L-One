@@ -76,7 +76,7 @@ test("a quote being written and a comment are saved once their person signs in a
   await openQuote(page, quote);
   const title = page.getByRole("textbox", { name: "Title: what is it?" });
   await title.fill("ZZ typed before the session ended");
-  await pressSignedOut(page, page.getByRole("button", { name: "Save", exact: true }));
+  await pressSignedOut(page, page.getByRole("button", { name: /^Save\b/ }));
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
   await expect(title).toHaveValue("ZZ typed before the session ended");
 
