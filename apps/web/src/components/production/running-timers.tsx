@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Panel, StatusBadge } from "@/components/app/page";
 import { kindLabel, kindTone, pauseLabel, timerLabel } from "@/components/floor/kinds";
 import { formatClock, lastKnown, useCatchUp, useTimerClock } from "@/components/floor/live";
+import { FORGOTTEN_SECONDS } from "@/components/floor/long-clock";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -47,8 +48,6 @@ import { formatDateTime } from "./job-detail-tables";
 import { completePayload, isComplete, shortOfPlan } from "./operation-complete";
 import { describeFailure } from "./status";
 
-/** Longer than a shift: somebody went home without pressing Stop. */
-const FORGOTTEN_SECONDS = 12 * 3600;
 /** The select's value for "no reason" (a select item cannot have an empty value). */
 const NONE = "none";
 

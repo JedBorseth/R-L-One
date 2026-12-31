@@ -891,6 +891,7 @@ export class WorksOrderRepo extends Context.Service<
         if (search) {
           const like = containing(search);
           where.push(sql`(w.wo_no::text LIKE ${like} OR l.order_no::text LIKE ${like}
+                          OR coalesce(nullif(l.customer_po, ''), so.customer_po) ILIKE ${like}
                           OR ${customerMatches(sql, "c.code", like)}
                           OR p.part_no ILIKE ${like} OR ${containsSized(sql, "p.description", search)}
                           OR ${containsSized(sql, "l.description", search)}

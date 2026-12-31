@@ -11,6 +11,7 @@ import {
   type RequestSheetsInput,
   SheetRequest,
   SheetRequestMachine,
+  sheetsToBring,
   TimerKind,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -26,6 +27,7 @@ import {
   SHEET_COLUMNS,
   WORKS_ORDER_JOINS,
 } from "../production/rows.ts";
+import { shippedOut } from "../production/shippedOut.ts";
 import { actorId } from "../shared/Actor.ts";
 import { FloorRepo } from "./FloorRepo.ts";
 
@@ -163,11 +165,7 @@ const decodeState = Schema.decodeUnknownEffect(
 const withSheetsNeeded = (row: typeof RawJob.Type): ForkliftJob => {
   const { board, plannedQty, remainingQty, fromMachineCode } = row;
   const sheetsNeeded =
-    board === null || fromMachineCode !== null || board.sheetsRequired <= 0
-      ? null
-      : plannedQty > 0
-        ? Math.ceil((board.sheetsRequired * Math.min(remainingQty, plannedQty)) / plannedQty)
-        : board.sheetsRequired;
+    fromMachineCode !== null ? null : sheetsToBring({ board, plannedQty, remainingQty });
   // Sheets come to the machine as they were bought; a later step's work is on press sheets.
   const size =
     sheetsNeeded !== null && board?.sheetWidth16ths && board.sheetLength16ths
@@ -431,7 +429,8 @@ export class SheetRequests extends Context.Service<
                 SELECT ${sql.literal(lineOf)} AS line, o.id,
                        row_number() OVER (
                          PARTITION BY ${sql.literal(lineOf)}
-                         ORDER BY o.planned_on, o.sequence_on_day NULLS LAST, o.wo_no, o.seq
+                         ORDER BY o.planned_on > ${today}::date, ${sql.literal(shippedOut("w"))},
+                                  o.planned_on, o.sequence_on_day NULLS LAST, o.wo_no, o.seq
                        ) AS n
                 FROM job_operations o
                 JOIN works_orders w ON w.wo_no = o.wo_no

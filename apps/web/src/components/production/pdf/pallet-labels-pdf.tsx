@@ -31,9 +31,9 @@ import {
  * finished stock, with RL Packaging's logo, the customer and its PO, the job and order, the
  * product and its size, the quantity on the pallet and the date it was made. The label is
  * drawn at 4 × 6 inches and enlarged 1.7 times (`LABEL_PRINT_SCALE`) to fill the page, its top
- * left blank to fold into the stack, so the printed part hangs down the side of the pallet. A
- * job's labels carry no barcode: nothing on the floor scans pallets yet. A load tag prints one
- * when it is ticked (docs/departures.md).
+ * left blank to fold into the stack, so the printed part hangs down the side of the pallet. The
+ * label of a pallet in stock carries its number, and as a barcode, for Move a pallet to scan;
+ * one printed ahead of production has no number yet (docs/departures.md).
  *
  * Read from across the floor and through shrink wrap: the quantity is never smaller than the
  * old label's (`text-6xl`, 60 px), and the customer's PO sits in the centred box at that same
@@ -262,11 +262,13 @@ export function PalletLabelPdf({
   const product = timesSign(sheet.description || sheet.partNo);
   const quantity = formatInteger(pallet.quantity);
   const po = poLayout(sheet.customerPo || "—", label.fit?.po ?? QUANTITY_SIZE);
+  /** The barcode is the pallet's number: said under it rather than twice. */
+  const numbered = pallet.palletId !== null && pallet.barcode === String(pallet.palletId);
   const fields: Array<{ label: string; value: string; mono?: boolean; wide?: boolean }> = [];
   if (!blind) {
     if (sheet.woNo !== null) {
       fields.push({ label: "Job", value: String(sheet.woNo), mono: true });
-    } else if (pallet.palletId !== null) {
+    } else if (pallet.palletId !== null && !numbered) {
       fields.push({ label: "Pallet no.", value: String(pallet.palletId), mono: true });
     }
     fields.push({ label: "Item", value: pallet.partNo, mono: true });
@@ -428,7 +430,7 @@ export function PalletLabelPdf({
               height={s(0.35 * 96)}
             />
             <Text style={{ fontSize: s(11), fontWeight: 700, fontFamily: MONO }}>
-              {pallet.barcode}
+              {numbered ? `Pallet no. ${pallet.barcode}` : pallet.barcode}
             </Text>
           </View>
         )}

@@ -129,6 +129,8 @@ export class FloorJob extends Schema.Class<FloorJob>("FloorJob")({
   hold: Schema.optionalKey(Schema.NullOr(JobHold)),
   /** The job is rush. */
   rush: Schema.optionalKey(Schema.Boolean),
+  /** Its order line has shipped in full (`WorksOrderSummary.shippedInFull`): listed last. */
+  shippedInFull: Schema.optionalKey(Schema.Boolean),
   /** The job's earlier operation still to do, if any. */
   previousMachineCode: Schema.NullOr(Schema.String),
   /**
@@ -370,6 +372,12 @@ export const StopTimerInput = Schema.Struct({
   completeOperation: Schema.optionalKey(Schema.Boolean),
   /** When it really stopped, if earlier than now. */
   stoppedAt: Schema.optionalKey(Schema.Date),
+  /**
+   * How long it really ran, for a clock left running: it stops where it had counted this many
+   * minutes (pauses left out), which is what is booked. Never more than it counted. A `next`
+   * timer still starts at `stoppedAt`, so the time between is nobody's.
+   */
+  workedMinutes: Schema.optionalKey(NonNegative),
   notes: Schema.optionalKey(Schema.String),
   /**
    * Start another timer on the same operation the moment this one stops: setup to run, run to

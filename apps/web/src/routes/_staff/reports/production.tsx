@@ -57,7 +57,10 @@ const operatorText = (l: Line) =>
  */
 const columns: ReadonlyArray<ReportColumn<Line>> = [
   { header: "Date", value: (l) => l.day, cell: (l) => date(l.day) },
-  { header: "Operator", value: operatorText },
+  {
+    header: "Operator",
+    value: (l) => [operatorText(l), ...(l.helperNames ?? [])].filter(Boolean).join(" + "),
+  },
   {
     header: "Crew",
     value: (l) => l.crewSize ?? "",

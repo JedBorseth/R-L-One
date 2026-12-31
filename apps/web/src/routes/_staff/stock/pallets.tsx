@@ -1,10 +1,11 @@
 import { type Code, MAX_LOAD_TAGS, poRefText, type StockPallet } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PrinterIcon, ScissorsIcon } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { customerColumn } from "@/components/account-column";
 import { CustomerFilter } from "@/components/account-filter";
 import { type Column, DataTable } from "@/components/data-table";
+import { csvColumnsOf } from "@/components/data-table/export-context";
 import { PickAllBox, PickBox, usePicked } from "@/components/email/picked";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { JobLink, PartLink } from "@/components/links";
@@ -22,6 +23,7 @@ import {
 import { PartFilter } from "@/components/stock/part-filter";
 import { SplitPalletDialog, type SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
 import { Button } from "@/components/ui/button";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useAccess } from "@/lib/access";
 import { cents } from "@/lib/csv";
 import {
@@ -193,6 +195,52 @@ const splitColumn = (onSplit: (pallet: SplitPalletTarget) => void): Column<Stock
 });
 
 /**
+ * On a phone a pallet is one cell, what it is and where, with its buttons beside it: nothing is
+ * off the side of the screen. The file has `all` columns.
+ */
+const phoneColumns = (
+  all: ReadonlyArray<Column<StockPallet>>,
+  buttons: ReadonlyArray<Column<StockPallet>>,
+): ReadonlyArray<Column<StockPallet>> => [
+  {
+    header: "Pallet",
+    csv: csvColumnsOf(all),
+    className: "whitespace-normal",
+    cell: (p) => (
+      <span className="block min-w-0 space-y-0.5">
+        <span className="block">
+          <span className="font-mono font-semibold">{p.id}</span>{" "}
+          <PartLink partId={p.partId}>{p.partNo}</PartLink>
+        </span>
+        <span className="block">
+          <span className="font-semibold tabular">{qty(p.quantity)}</span> in {text(p.locationCode)}
+        </span>
+        <span className="text-muted-foreground line-clamp-2 block text-xs">
+          {p.partDescription}
+        </span>
+        <span className="block text-xs">
+          {p.worksOrderNo ? <JobLink woNo={p.worksOrderNo} /> : "Free"}
+          {p.closedAt && <> · closed {dateTime(p.closedAt)}</>}
+        </span>
+      </span>
+    ),
+  },
+  {
+    header: "",
+    keep: true,
+    className: "w-px",
+    cell: (p) => (
+      <span className="flex flex-col items-start gap-1">
+        {buttons.map((c, i) => (
+          // The buttons are always the same, in the same order.
+          <Fragment key={i}>{c.cell(p)}</Fragment>
+        ))}
+      </span>
+    ),
+  },
+];
+
+/**
  * The stock the list shows. Left out of the address it is finished boxes, but a part filter
  * (a part is one kind of stock) or Board to issue (the dashboard's queue) shows whatever they
  * name, so links from a roll's page or the dashboard still find their pallets.
@@ -207,6 +255,7 @@ const stockView = (search: {
 function FinishedStockPage() {
   const { can, canCall } = useAccess();
   const showCosts = can("costs.view");
+  const phone = useIsMobile();
   const [splitting, setSplitting] = useState<SplitPalletTarget | null>(null);
   const { picked, pick } = usePicked();
   const [moving, setMoving] = useState<MovePalletTarget | null>(null);
@@ -304,6 +353,17 @@ function FinishedStockPage() {
               // Only pallets the list shows: a tick the filters hide does nothing.
               const tagged = pallets.filter(hasLoadTag).map((p) => p.id);
               const ticked = tagged.filter((id) => picked.has(id));
+              const facts = [
+                ...(showCosts ? columns : columnsWithoutCosts).filter(
+                  (c) => stock !== "finished" || c.header !== "PO",
+                ),
+                ...(search.closed ? [closedColumn] : []),
+              ];
+              const buttons = [
+                loadTagColumn,
+                ...(canCall("movePallet") ? [palletMoveColumn(setMoving)] : []),
+                ...(canCall("splitPallet") ? [splitColumn(setSplitting)] : []),
+              ];
               return (
                 <>
                   {ticked.length > 0 && (
@@ -344,13 +404,7 @@ function FinishedStockPage() {
                           ),
                         className: "w-9 pr-0",
                       },
-                      ...(showCosts ? columns : columnsWithoutCosts).filter(
-                        (c) => stock !== "finished" || c.header !== "PO",
-                      ),
-                      ...(search.closed ? [closedColumn] : []),
-                      loadTagColumn,
-                      ...(canCall("movePallet") ? [palletMoveColumn(setMoving)] : []),
-                      ...(canCall("splitPallet") ? [splitColumn(setSplitting)] : []),
+                      ...(phone ? phoneColumns(facts, buttons) : [...facts, ...buttons]),
                     ]}
                     rowKey={(p) => p.id}
                     empty="No pallets match."
