@@ -142,15 +142,19 @@ export const followUpProblem = (f: FollowUpDraft): string | null => {
   return null;
 };
 
-/** The `followUp` payload for a drafted follow-up (decoded by the caller's input schema). */
-export const followUpPayload = (f: FollowUpDraft) =>
+/**
+ * The `followUp` payload for a drafted follow-up (decoded by the caller's input schema). With no
+ * notes of its own it takes `said`, what the call or the last task came to, so whoever picks it
+ * up knows what it is about.
+ */
+export const followUpPayload = (f: FollowUpDraft, said: string) =>
   f.enabled
     ? {
         followUp: {
           taskTypeCode: f.taskTypeCode,
           dueOn: f.dueOn,
           assignedTo: f.assignedTo.trim() || null,
-          notes: f.notes.trim(),
+          notes: f.notes.trim() || said.trim(),
         },
       }
     : {};
@@ -222,6 +226,7 @@ export function FollowUpFields({
               id={`${id}-notes`}
               rows={2}
               value={value.notes}
+              placeholder="Blank: what you wrote above"
               onChange={(e) => set({ notes: e.target.value })}
             />
           </Field>
@@ -656,7 +661,7 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
       payload: decodeComplete({
         id: task.id,
         completionNote: note.trim(),
-        ...followUpPayload(followUp),
+        ...followUpPayload(followUp, note),
         ...(specStatus ? { specStatus } : {}),
         ...(then === "lost" ? { quoteStatus: "lost" } : {}),
         ...(reasonNeeded ? { lostReasonCode: lostReason } : {}),

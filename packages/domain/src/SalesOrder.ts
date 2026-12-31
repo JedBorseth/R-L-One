@@ -13,6 +13,7 @@ import {
   ListSort,
   NonNegative,
   NotFound,
+  Opened,
   PageRequest,
   Paging,
   Positive,
@@ -1041,6 +1042,7 @@ export const UpdateSalesOrderInput = Schema.Struct({
   specialInstructions: Schema.optionalKey(Schema.String),
   /** The customer's contact who placed it; null clears it. */
   contactId: Schema.optionalKey(Schema.NullOr(RowId)),
+  ...Opened,
 });
 export type UpdateSalesOrderInput = typeof UpdateSalesOrderInput.Type;
 
@@ -1079,6 +1081,7 @@ export type ListOrdersWithPoInput = typeof ListOrdersWithPoInput.Type;
 
 export const UpdateOrderLineInput = Schema.Struct({
   lineId: RowId,
+  ...Opened,
   /** Not below the despatched quantity; flows to an unstarted works order. */
   quantity: Schema.optionalKey(PositiveInt),
   /**

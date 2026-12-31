@@ -9,14 +9,17 @@ import {
   cutsFromRoll,
   DEFAULT_QTY_COLUMNS,
   forCustomer,
+  movedPrices,
   type QuoteRates,
   type QuotingContext,
   quoteBoards,
   quoteEngine,
+  resultAsSaved,
   runQuote,
   saysChipboardButCorrugated,
   setupRates,
   startingColumns,
+  unitPriceText,
   withPriceKept,
   withQuoteRates,
   withTypedPrice,
@@ -83,6 +86,8 @@ import { useCustomerCurrency } from "@/lib/customer-currency";
 import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger } from "@/lib/format";
+import { noteLiveChange } from "@/lib/live-queries";
+import { mergeDeep, sameValue } from "@/lib/shared-edit";
 import { cn } from "@/lib/utils";
 import { quoteRequestsKey } from "@/rpc/quote-requests";
 import {
@@ -114,10 +119,12 @@ import {
 } from "./editor/breaks";
 import { CostingTab } from "./editor/costing-tab";
 import {
+  changedNames,
   changesOf,
   changesPricing,
   draftOf,
   type QuoteDraft,
+  repricedBy,
   withBreaks,
   withToolingTicks,
 } from "./editor/draft";
@@ -270,6 +277,21 @@ export function QuoteEditor({
     [saved.quoteType, draft.inputs, ctx],
   );
   const columns: ColumnsInput = draft.inputs.columns ?? run.inputs.columns;
+  // The prices are the saved ones until something that sets them is changed: the list and the
+  // customer's copy show those, whatever costs have done since.
+  const repricing = repricedBy(changes);
+  const moved = useMemo(() => {
+    const today = runQuote(
+      saved.quoteType,
+      baseline.inputs,
+      withQuoteRates(forCustomer(setupCtx, baseline.header.customerCode), baseline.rates),
+    );
+    return movedPrices(saved.breaks, today.result, baseline.priceOverrides);
+  }, [saved, baseline, setupCtx]);
+  const result = useMemo(
+    () => (repricing || moved.length === 0 ? run.result : resultAsSaved(run.result, saved.breaks)),
+    [repricing, moved, run.result, saved.breaks],
+  );
   // Refs read by callbacks that outlive a render (keyboard, leave guard, async saves).
   const savedRef = useRef(saved);
   savedRef.current = saved;
@@ -307,8 +329,13 @@ export function QuoteEditor({
     const theirs = quote.updatedAt.getTime();
     const ours = saved.updatedAt.getTime();
     if (theirs < ours) return;
-    if (theirs === ours || !dirtyRef.current) {
+    // Something else about the quote moved (its status, a follow-up): nothing here to ask about.
+    const sameDraft =
+      quote.quoteType === saved.quoteType &&
+      sameValue(draftOf(quote, setupCtx), draftOf(saved, setupCtx));
+    if (theirs === ours || !dirtyRef.current || sameDraft) {
       setSaved(quote);
+      setConflict(null);
       if (!dirtyRef.current) setDraft(draftOf(quote, setupCtx));
     } else {
       setConflict(quote);
@@ -355,9 +382,7 @@ export function QuoteEditor({
   changesRef.current = changes;
   const hiddenNowRef = useRef<ReadonlyArray<number> | null>(null);
   hiddenNowRef.current =
-    readOnly || draft.unsent.length === 0
-      ? null
-      : hiddenQuantitiesOf(run.result.columns, draft.unsent);
+    readOnly || draft.unsent.length === 0 ? null : hiddenQuantitiesOf(result.columns, draft.unsent);
   const inFlightSaveRef = useRef<Promise<Quote | null> | null>(null);
 
   /** Saves what changed. Resolves the saved quote, or null when it failed (toasted). */
@@ -380,6 +405,7 @@ export function QuoteEditor({
       const exit = await saveQuote({
         payload: {
           quoteNo,
+          seenUpdatedAt: savedRef.current.updatedAt,
           ...changes,
           // The inputs are this type's: someone else may have moved the quote to another since.
           ...(changes.inputs === undefined ? {} : { quoteType: savedRef.current.quoteType }),
@@ -393,6 +419,8 @@ export function QuoteEditor({
         accept(exit.value, { sentDraft });
         return exit.value;
       }
+      // Someone may have just saved it: fetched again, theirs is offered above the quote.
+      noteLiveChange();
       toast.error("Couldn't save the quote", { description: describeExit(exit) });
       return null;
     })();
@@ -429,6 +457,38 @@ export function QuoteEditor({
   const onSaveClick = async () => {
     const q = await save();
     if (q) toast.success(`Quote ${q.reference} saved`);
+  };
+
+  /** What the other person saved with what is typed here on top; null when it can't be merged. */
+  const merged = useMemo(
+    () =>
+      conflict === null || conflict.quoteType !== saved.quoteType
+        ? null
+        : mergeDeep(baseline, draft, draftOf(conflict, setupCtx)),
+    [conflict, saved.quoteType, baseline, draft, setupCtx],
+  );
+
+  /** Prices the quote again as it stands, at today's costs, and saves that. */
+  const priceToday = async () => {
+    if (busyRef.current !== null) return;
+    setBusy("save");
+    const exit = await saveQuote({
+      payload: {
+        quoteNo,
+        seenUpdatedAt: savedRef.current.updatedAt,
+        inputs: draftRef.current.inputs,
+        quoteType: savedRef.current.quoteType,
+      },
+      reactivityKeys: quoteKeys(quoteNo),
+    });
+    setBusy(null);
+    if (Exit.isSuccess(exit)) {
+      accept(exit.value);
+      toast.success(`Quote ${exit.value.reference} priced at today's costs`);
+      return;
+    }
+    noteLiveChange();
+    toast.error("Couldn't price the quote", { description: describeExit(exit) });
   };
 
   /** Saves first when there are changes; null when the save failed. */
@@ -568,13 +628,13 @@ export function QuoteEditor({
   // picker's own "Compare suppliers" table where there is one.
   const boardPrices = seePrices && seeCosts && quoteBoards(saved.quoteType, run.inputs).length > 0;
 
-  const priced = run.result.columns.filter((c) => c.qty > 0);
+  const priced = result.columns.filter((c) => c.qty > 0);
   const sending = priced.filter((c) => !draft.unsent.includes(c.key)).length;
   const form = {
     inputs: draft.inputs,
     onChange: setInputs,
     ctx,
-    result: run.result,
+    result,
     readOnly,
   };
   const setHeaderFields = (patch: Partial<QuoteHeaderValue>) =>
@@ -630,7 +690,7 @@ export function QuoteEditor({
                   <ZoneFreightFields
                     inputs={draft.inputs}
                     onChange={setInputs}
-                    result={run.result}
+                    result={result}
                     customerCode={draft.header.customerCode}
                     shipToAddressId={draft.copy.shipToAddressId}
                     readOnly={readOnly}
@@ -662,7 +722,7 @@ export function QuoteEditor({
           <NewToolingFields
             value={draft.tooling}
             onChange={(tooling) => editNotes((d) => ({ ...d, tooling }))}
-            charges={run.result.oneTime}
+            charges={result.oneTime}
             readOnly={notesReadOnly || !canEdit}
           />
           {quoteType !== "custom" && (
@@ -688,10 +748,10 @@ export function QuoteEditor({
           onHeaderChange={setHeaderFields}
           value={draft.copy}
           onChange={setCopy}
-          hasFreight={run.result.columns.some(
+          hasFreight={result.columns.some(
             (c) => typeof c.values.freightPc === "number" && c.values.freightPc > 0,
           )}
-          twoPrices={run.result.otherPrice ?? null}
+          twoPrices={result.otherPrice ?? null}
           printedDefault={printedText(run.description)}
           approvalLine={ctx.settings.printApprovalLine}
           ordering={draft.ordering}
@@ -781,7 +841,7 @@ export function QuoteEditor({
         className="scroll-mt-40 self-start @4xl/quote:sticky @4xl/quote:top-(--quote-panel-top) @4xl/quote:max-h-[calc(100svh-var(--quote-panel-top)-1rem)] @4xl/quote:overflow-y-auto @4xl/quote:[scrollbar-width:thin]"
         columns={columns}
         gpByCol={draft.inputs.gpByCol}
-        result={run.result}
+        result={result}
         overrides={draft.priceOverrides}
         unsent={draft.unsent}
         modes={engine.columnModes}
@@ -821,7 +881,7 @@ export function QuoteEditor({
           <>
             <Pricing {...form} />
             {seePrices && seeCosts && (
-              <TargetHourlyField inputs={draft.inputs} onChange={setInputs} result={run.result} />
+              <TargetHourlyField inputs={draft.inputs} onChange={setInputs} result={result} />
             )}
             {seePrices && (
               <PalletPriceField
@@ -843,12 +903,12 @@ export function QuoteEditor({
         }
       >
         <div className="space-y-2.5 px-3 py-2 compact:space-y-2">
-          <Warnings warnings={run.result.warnings} />
+          <Warnings warnings={result.warnings} />
           {!readOnly && saved.specNo === null && access.canCall("searchSpecsBySize") && (
             <SameSizeItems dims={run.description.dims} customerCode={draft.header.customerCode} />
           )}
           <QuoteFacts
-            result={run.result}
+            result={result}
             showPrices={seePrices}
             showCosts={seeCosts}
             quoteDate={draft.header.quoteDate}
@@ -859,23 +919,23 @@ export function QuoteEditor({
             onEditShipping={Shipping ? () => showMore("shipping") : undefined}
             onEditTerms={() => showMore("copy")}
           />
-          {seePrices && run.result.nearBreaks.length > 0 && (
+          {seePrices && result.nearBreaks.length > 0 && (
             <NearBreaks
-              nearBreaks={run.result.nearBreaks}
+              nearBreaks={result.nearBreaks}
               columns={columns}
-              result={run.result}
+              result={result}
               readOnly={readOnly}
               onAdd={(v) =>
                 setColumns({ ...columns, values: [...columns.values, v].sort((a, b) => a - b) })
               }
             />
           )}
-          {seePrices && run.result.alternatives.length > 0 && (
+          {seePrices && result.alternatives.length > 0 && (
             <section aria-label="Alternatives" className="space-y-1">
               <h3 className="text-xs font-semibold">Another way to make it</h3>
               <Alternatives
-                alternatives={run.result.alternatives}
-                columns={run.result.columns}
+                alternatives={result.alternatives}
+                columns={result.columns}
                 readOnly={readOnly}
                 onUse={(a: Alternative) =>
                   setInputs({ ...draft.inputs, ...(a.patch as Partial<BaseInputs>) })
@@ -1037,7 +1097,7 @@ export function QuoteEditor({
         {seePrices && (
           <PriceStrip
             className="@4xl/quote:hidden"
-            result={run.result}
+            result={result}
             overrides={draft.priceOverrides}
             minMarginPct={minMarginPct}
             unit={engine.unit}
@@ -1066,11 +1126,43 @@ export function QuoteEditor({
       />
 
       {copiedAfresh !== undefined && <Banner tone="info">{copiedAfresh.note}.</Banner>}
-      {conflict && (
+      {conflict && merged && (
         <Banner tone="warning">
           <span className="flex-1">
-            Someone else saved this quote while you were editing. Your changes are kept here; saving
-            replaces their version.
+            Someone else saved this quote while you were editing: they changed the{" "}
+            {changedNames(merged.theirs)}. What you typed is still here.
+            {merged.clashes.length > 0 &&
+              ` You both changed the ${changedNames(merged.clashes)}: yours is kept.`}
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setSaved(conflict);
+              setDraft(merged.values);
+              setConflict(null);
+            }}
+          >
+            Add their changes to mine
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setSaved(conflict);
+              setDraft(draftOf(conflict, setupCtx));
+              setConflict(null);
+            }}
+          >
+            Drop mine and load theirs
+          </Button>
+        </Banner>
+      )}
+      {conflict && !merged && (
+        <Banner tone="warning">
+          <span className="flex-1">
+            Someone else moved this quote to another type while you were editing, so your changes
+            can't be saved on it. Note what you typed, then load it.
           </span>
           <Button
             size="sm"
@@ -1081,8 +1173,40 @@ export function QuoteEditor({
               setConflict(null);
             }}
           >
-            Load their version
+            Load it
           </Button>
+        </Banner>
+      )}
+      {seePrices && moved.length > 0 && (
+        <Banner tone="info">
+          <span className="flex-1">
+            {repricing
+              ? "Costs have changed since this quote was saved, and saving prices it at today's: "
+              : "These are the prices as saved. At today's costs "}
+            {moved
+              .slice(0, 3)
+              .map(
+                (m) =>
+                  `${formatInteger(m.quantity)} ${repricing ? "goes from" : "would be"} ${
+                    repricing
+                      ? `${unitPriceText(m.saved)} to ${unitPriceText(m.now)}`
+                      : `${unitPriceText(m.now)}, not ${unitPriceText(m.saved)}`
+                  }`,
+              )
+              .join("; ")}
+            {moved.length > 3 && `; and ${moved.length - 3} more`}
+            {repricing ? ", before what you changed." : "."}
+          </span>
+          {!readOnly && !dirty && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy !== null}
+              onClick={() => void priceToday()}
+            >
+              Price at today's costs
+            </Button>
+          )}
         </Banner>
       )}
       {replacement && (

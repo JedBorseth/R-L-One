@@ -175,7 +175,7 @@ const canBeSent = (s: SpecSample) =>
 /**
  * What there is to do with it next, side by side: make it, send it, record the reply. The less
  * used Change and Correct sending are in the menu after them, so the row keeps to one line on a
- * laptop. Each shows only when the user may.
+ * laptop; on a phone the buttons stack, so none is off the edge. Each shows only when the user may.
  */
 function SampleActions({
   sample,
@@ -189,7 +189,7 @@ function SampleActions({
   const mayChange = pending && onEdit !== undefined;
   const mayCorrect = sample.sentOn !== null && onSend !== undefined;
   return (
-    <div className="flex items-center justify-end gap-1">
+    <div className="flex items-center justify-end gap-1 max-md:flex-col max-md:items-end">
       {sample.making === "to_make" && sample.specNo !== null && canMake && (
         <MakeSampleButton sample={sample} />
       )}

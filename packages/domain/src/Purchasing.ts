@@ -15,6 +15,7 @@ import {
   NonNegative,
   NonNegativeInt,
   NotFound,
+  Opened,
   PageRequest,
   Paging,
   Positive,
@@ -1634,6 +1635,7 @@ export class PurchasingRpcs extends RpcGroup.make(
   Rpc.make("updatePurchaseOrder", {
     payload: {
       poNo: PositiveInt,
+      ...Opened,
       /**
        * Another supplier, for a PO that has never been sent and has nothing received or billed.
        * Refused (`InvalidState`) while it has board or roll lines, whose grades and prices are the
@@ -1663,7 +1665,11 @@ export class PurchasingRpcs extends RpcGroup.make(
    * changing or taking off a charge a supplier invoice bills.
    */
   Rpc.make("setPurchaseOrderCharges", {
-    payload: { poNo: PositiveInt, charges: Schema.Array(PurchaseOrderChargeInput) },
+    payload: {
+      poNo: PositiveInt,
+      charges: Schema.Array(PurchaseOrderChargeInput),
+      ...Opened,
+    },
     success: PurchaseOrder,
     error: Schema.Union([NotFound, InvalidState, UnknownReference]),
   }),
@@ -1686,6 +1692,7 @@ export class PurchasingRpcs extends RpcGroup.make(
   Rpc.make("updatePurchaseOrderLine", {
     payload: {
       id: RowId,
+      ...Opened,
       description: Schema.optionalKey(Schema.String),
       /** Never below the received quantity. On a complete line it needs `reopen: true`. */
       quantity: Schema.optionalKey(Positive),

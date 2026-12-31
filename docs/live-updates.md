@@ -34,7 +34,8 @@ query function only: two values for one query make two wrappers, and both refetc
 ## Who else is editing
 
 While somebody else has unsaved changes on the same page, "ZZ Ann is editing…" shows beside the
-breadcrumbs, and above an open dialog or sheet. It is a warning, not a lock: both can still save.
+breadcrumbs, and above an open dialog or sheet. It is a warning, not a lock: both can still save
+(the next section says what happens when they do).
 
 - **Who counts.** A tab with something typed or changed in a dialog, a sheet or a form on the page
   (`useReportEditing`, `lib/editing.ts`), not one that only has the page open. Dialogs and sheets
@@ -51,6 +52,26 @@ breadcrumbs, and above an open dialog or sheet. It is a warning, not a lock: bot
   and counts for 150 seconds after it was last heard. One left with nothing pressed for 15
   minutes goes quiet, so a form forgotten overnight doesn't keep the database awake; it counts
   again at the next key or click.
+
+## Two people on one record
+
+A save never puts back what somebody else changed while the form was open, and never throws away
+what was typed.
+
+- **In a dialog** (`useSharedEdit`, `components/shared-edit.tsx`; the rules are in
+  `lib/shared-edit.ts`): the record goes on updating under the form. A field only they changed
+  comes into it. A field both changed keeps what was typed and says so, with theirs beside it:
+  **Keep what I typed** or **Use theirs**. A list edited as one (price breaks, charges) counts as
+  one field.
+- **On the server**: the save sends `opened`, the fields as the form last had them, and
+  `refuseChanged` (`apps/server/src/shared/openedWith.ts`) refuses it when the record no longer
+  says that in a field being saved. This catches the save that beats the live update. A field
+  nobody else touched is saved whatever else moved.
+- **The quote editor** recalculates as a whole, so it compares versions instead: `saveQuote` takes
+  `seenUpdatedAt`. A refused save names what they changed and offers **Add their changes to mine**
+  or **Drop mine and load theirs**.
+
+A new edit form on a record two people may open uses the same two halves.
 
 ## When you change things
 

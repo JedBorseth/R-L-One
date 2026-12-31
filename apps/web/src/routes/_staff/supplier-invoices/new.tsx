@@ -11,7 +11,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink } from "@/components/links";
@@ -39,6 +39,7 @@ import {
 import { SupplierPicker } from "@/components/purchasing/supplier-picker";
 import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { QueryView } from "@/components/query-view";
+import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -190,6 +191,16 @@ function AllocateInvoicePage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  /** Set once it is saved, so opening the invoice doesn't ask. */
+  const leaving = useRef(false);
+  const typed =
+    invoiceNo.trim() !== "" ||
+    internalRef.trim() !== "" ||
+    typedDue !== null ||
+    typedTaxes !== null ||
+    picks.size > 0 ||
+    charges.length > 0;
+
   const setPick = (grnLineId: number, pick: Pick | null) =>
     setPicks((prev) => {
       const next = new Map(prev);
@@ -282,6 +293,7 @@ function AllocateInvoicePage() {
     });
     setBusy(false);
     if (Exit.isSuccess(exit)) {
+      leaving.current = true;
       toast.success(`Invoice ${exit.value.invoiceNo} allocated`);
       navigate({ to: "/supplier-invoices/$id", params: { id: String(exit.value.id) } });
       return;
@@ -431,6 +443,11 @@ function AllocateInvoicePage() {
       title="Allocate supplier invoice"
       description="Match a supplier's invoice to the goods received it bills. Tick each receipt; type a quantity to bill only part of one, and the invoiced value where it differs from the PO price."
     >
+      <LeaveGuard
+        withinPage
+        shouldBlock={() => typed && !leaving.current}
+        description="This supplier invoice has not been saved. Leaving now throws away what you entered."
+      />
       <Section title="Invoice">
         <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
           <Field>

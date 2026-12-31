@@ -365,4 +365,55 @@ layer(testLayer(SalesOrderHandlers))("order line amendments and multi-line order
       });
     }),
   );
+
+  it.effect("refuses a save over what a colleague changed while the form was open", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const { specNo } = yield* setup;
+      const { order, line } = yield* client.createOrderFromSpec({
+        specNo,
+        quantity: 1000,
+        dueOn: day("2033-06-03"),
+      });
+      const { orderNo } = order;
+      // Two people opened the order with no PO on it; the first saves theirs.
+      yield* client.updateSalesOrder({
+        orderNo,
+        customerPo: "ZZ-FIRST",
+        opened: { customerPo: order.customerPo },
+      });
+      const refused = yield* client
+        .updateSalesOrder({
+          orderNo,
+          customerPo: "ZZ-SECOND",
+          opened: { customerPo: order.customerPo },
+        })
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({
+        _tag: "InvalidState",
+        message: expect.stringContaining("Someone else changed the customer PO"),
+      });
+      // A field nobody else touched goes in beside theirs.
+      const both = yield* client.updateSalesOrder({
+        orderNo,
+        specialInstructions: "ZZ ring first",
+        opened: { specialInstructions: order.specialInstructions },
+      });
+      expect(both).toMatchObject({ customerPo: "ZZ-FIRST", specialInstructions: "ZZ ring first" });
+
+      yield* client.updateOrderLine({
+        lineId: line.id,
+        deliveryRef: "ZZ-DOCK-1",
+        opened: { deliveryRef: line.deliveryRef },
+      });
+      const lineRefused = yield* client
+        .updateOrderLine({
+          lineId: line.id,
+          deliveryRef: "ZZ-DOCK-2",
+          opened: { deliveryRef: line.deliveryRef },
+        })
+        .pipe(Effect.flip);
+      expect(lineRefused._tag).toBe("InvalidState");
+    }),
+  );
 });

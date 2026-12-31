@@ -34,6 +34,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { describeExit } from "@/lib/errors";
+import { noteLiveChange } from "@/lib/live-queries";
 import { scoresInches, sizeInches } from "@/lib/units";
 import { supplierMaterialsAtom } from "@/rpc/estimating";
 import { productionKey } from "@/rpc/production";
@@ -181,7 +182,9 @@ function LaminationForm({
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   // The item as it was when this opened: the server refuses to save over a newer one.
-  const [opened] = useState(spec);
+  // Once refused, the newer one is what is shown and what saving again goes over.
+  const [openedOn, setOpenedOn] = useState<SpecDetail | null>(spec);
+  const opened = openedOn ?? spec;
   const [picks] = useState({ own, board, inner, two });
   useDirtyDialog(
     !on || own !== picks.own || board !== picks.board || inner !== picks.inner || two !== picks.two,
@@ -234,6 +237,8 @@ function LaminationForm({
     });
     if (Exit.isFailure(updated)) {
       setSaving(false);
+      noteLiveChange();
+      setOpenedOn(null);
       setError(describeExit(updated));
       return;
     }

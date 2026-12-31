@@ -21,6 +21,7 @@ import { MadeStockChoice } from "@/components/orders/cancel-line-dialog";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
 import { MoveReasonFields, NO_ANSWER } from "@/components/orders/new-date";
 import { OtherLines, repricedText } from "@/components/orders/other-lines";
+import { PastDueWarning } from "@/components/orders/po-warnings";
 import { useCancelPurchases, usePurchaseLineChanges } from "@/components/orders/purchase-lines";
 import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
@@ -379,6 +380,7 @@ function AmendForm({
             onChange={(e) => setDueOn(e.target.value)}
             aria-invalid={!dueValid}
           />
+          {dueChanged && <PastDueWarning dueOn={dueOn} />}
         </div>
       </div>
 

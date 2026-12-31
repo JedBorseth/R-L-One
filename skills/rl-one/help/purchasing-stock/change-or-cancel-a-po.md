@@ -83,6 +83,9 @@ The PO records who unlocked it and when.
 
 ## Good to know
 
+- If someone else changes the PO while you have its details, charges or a line open, nothing is
+  lost: their change comes into your form, and where you both changed the same thing you choose
+  **Keep what I typed** or **Use theirs**.
 - Changing a back-to-back sales line can change its PO line too, when you confirm it on the
   sales side; a PO line with goods received, or on a locked PO, is never changed from there.
 - To clear out many old board lines at once, use [Delete board orders](delete-board-orders.md).

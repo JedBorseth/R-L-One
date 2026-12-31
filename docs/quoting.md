@@ -1164,6 +1164,14 @@ costs more each than a smaller one, and a price with no cost behind it, whose ma
 cost" and never 100%. The editor, the send, approval, won and convert dialogs all show it. It warns
 and never refuses; what a quote can't be sent without is still the server's to say.
 
+### Prices as saved, and at today's costs
+
+A price book, a rate or a margin can move after a quote is saved, and a customer may already have
+its prices. So opening a quote shows the prices **as saved** (`resultAsSaved`), and when today's
+costs would give others (`movedPrices`, `quoting/saved-prices.ts`) the editor says so and offers
+**Price at today's costs**. Changing anything that prices the quote recalculates it as always; a
+save that changes only its notes or header leaves the prices alone.
+
 ### Changing a quote's type
 
 A quote made or imported as Custom that is really a tray, a slotted box, a pad or die cut can be

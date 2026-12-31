@@ -475,8 +475,11 @@ kept their rates follows the quoting settings until you type one.
   ([Mark a quote won](mark-a-quote-won.md)).
 - On a part of a multi-part quote, which part it is and the others.
 - "Replaced by quote …" on an older version; "Converted to item … with order …" once converted.
-- "Someone else saved this quote while you were editing": your changes stay; **Load their
-  version** to take theirs instead.
+- "Someone else saved this quote while you were editing: they changed the …": your changes stay.
+  **Add their changes to mine** puts the two together; **Drop mine and load theirs** takes theirs
+  instead. If they moved it to another type, **Load it** is the only choice.
+- "These are the prices as saved. At today's costs …": a board price or a rate has changed since
+  the quote was saved. Nothing changes by itself: **Price at today's costs** works it out again.
 
 ## Good to know
 

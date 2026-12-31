@@ -234,7 +234,7 @@ function CrmPage() {
   const navigate = Route.useNavigate();
   const { can, canCall, user } = useAccess();
   // The potential value a year is a selling value: blank from the server without `prices.view`.
-  const shown = can("prices.view") ? columns : columns.filter((c) => c.header !== "Potential / yr");
+  const shown = columns.filter((c) => c.header !== "Potential / yr" || can("prices.view"));
   const listed = [
     ...shown,
     ...(search.status === "completed" || search.status === "all" ? completedColumns : []),

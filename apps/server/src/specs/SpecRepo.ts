@@ -814,7 +814,11 @@ export class SpecRepo extends Context.Service<
         return yield* new InvalidState({
           entity: "Spec",
           key: itemNumber(found.specNo, found.versionNo),
-          message: `${CHANGED[part]} after you opened this, so yours was not saved; note what you typed, close this and make your change again`,
+          message: `${CHANGED[part]} after you opened this, so yours was not saved; ${
+            part === "route"
+              ? "note what you changed, close this and make your change again"
+              : "what you typed is still here: check it against theirs, then save again"
+          }`,
         });
       });
 

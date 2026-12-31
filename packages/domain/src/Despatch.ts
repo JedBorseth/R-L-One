@@ -13,6 +13,7 @@ import {
   ListSort,
   NonNegative,
   NotFound,
+  Opened,
   PageRequest,
   Paging,
   Positive,
@@ -642,6 +643,7 @@ const palletCountInput = Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEq
  */
 export const CorrectDespatchPayload = Schema.Struct({
   despatchNo: DespatchNo,
+  ...Opened,
   /** Its invoice's date too, so refused once the invoice is issued. */
   despatchDate: Schema.optionalKey(IsoDate),
   grossWeight: Schema.optionalKey(Schema.NullOr(ShipmentMeasure)),
@@ -720,6 +722,7 @@ export type PageDespatchesPayload = typeof PageDespatchesPayload.Type;
  */
 export const SetDespatchDeliveryPayload = Schema.Struct({
   despatchNo: RowId,
+  ...Opened,
   ...DeliveryTermsInput,
   ...CarrierDetailsInput,
   haulier: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
@@ -732,6 +735,7 @@ export type SetDespatchDeliveryPayload = typeof SetDespatchDeliveryPayload.Type;
  */
 export const SetDespatchFreightPayload = Schema.Struct({
   despatchNo: RowId,
+  ...Opened,
   freight: Schema.optionalKey(Schema.NullOr(FreightLineInput)),
 });
 export type SetDespatchFreightPayload = typeof SetDespatchFreightPayload.Type;

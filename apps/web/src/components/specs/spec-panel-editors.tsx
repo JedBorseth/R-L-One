@@ -12,6 +12,7 @@ import { ConfirmDialog, useDirtyDialog, useSavingDialog } from "@/components/con
 import { ServerError } from "@/components/estimating/dialog-parts";
 import { type RouteOp, RouteOpsEditor } from "@/components/estimating/route-ops-editor";
 import { PriceInput } from "@/components/price-input";
+import { useSharedEdit } from "@/components/shared-edit";
 import { CadPricesNote, RaisedPricesNote } from "@/components/specs/break-price";
 import { belowCostText, breaksBelowCost } from "@/components/specs/spec-readiness";
 import { Button } from "@/components/ui/button";
@@ -64,6 +65,12 @@ const numberOrUndefined = (text: string) => {
 /* Price breaks                                                                               */
 /* ------------------------------------------------------------------------------------------ */
 
+const keyed = <T extends object>(rows: ReadonlyArray<T>): Array<T & { readonly key: number }> =>
+  rows.map((row) => ({ ...row, key: nextKey++ }));
+const unkeyed = <T extends { readonly key: number }>(
+  rows: ReadonlyArray<T>,
+): ReadonlyArray<Omit<T, "key">> => rows.map(({ key: _, ...row }) => row);
+
 interface BreakRow {
   readonly key: number;
   readonly quantity: string;
@@ -104,22 +111,31 @@ function QtyBreaksForm({
   const currency = useCustomerCurrency(spec.customerCode);
   const save = useAtomSet(setSpecQtyBreaksMutation, { mode: "promiseExit" });
   const showCosts = useAccess().can("costs.view");
-  // The breaks as they were when this opened: the server refuses to save over newer ones.
-  const [seen] = useState(spec.revisions.breaks);
   const perThousand = spec.priceUnitCode === "THO";
   const inCad = spec.currencyCode === "CAD" ? "" : " (CAD)";
-  const [rows, setRows] = useState<Array<BreakRow>>(() =>
-    spec.qtyBreaks.map((b) => ({
-      key: nextKey++,
+  const breaksOf = (item: SpecDetail): ReadonlyArray<Omit<BreakRow, "key">> =>
+    item.qtyBreaks.map((b) => ({
       quantity: String(b.quantity),
       cost: b.totalCostPer1000 === null ? "" : String(b.totalCostPer1000),
       price:
         b.priceEach === null ? "" : String(perThousand ? perThousandOf(b.priceEach) : b.priceEach),
-    })),
-  );
+    }));
+  const [rows, setRows] = useState<Array<BreakRow>>(() => keyed(breaksOf(spec)));
+  // The server refuses to save over breaks newer than the ones this form started from.
+  const edit = useSharedEdit({
+    record: spec,
+    valuesOf: (item) => ({ rows: breaksOf(item) }),
+    values: { rows: unkeyed(rows) },
+    onValues: (theirs) => theirs.rows !== undefined && setRows(keyed(theirs.rows)),
+    fields: {
+      rows: {
+        name: "Price breaks",
+        show: (breaks) => breaks.map((b) => `${b.quantity} at ${b.price}`).join(", ") || "none",
+      },
+    },
+  });
   const [pending, setPending] = useState(false);
-  const [opened] = useState(rows);
-  useDirtyDialog(rows !== opened);
+  useDirtyDialog(edit.dirty);
   useSavingDialog(pending);
   const [error, setError] = useState<string | null>(null);
   const change = (key: number, patch: Partial<BreakRow>) =>
@@ -170,11 +186,19 @@ function QtyBreaksForm({
     setPending(true);
     setError(null);
     const exit = await save({
-      payload: { specNo: spec.specNo, versionNo: spec.versionNo, seen, breaks },
+      payload: {
+        specNo: spec.specNo,
+        versionNo: spec.versionNo,
+        seen: edit.opened.revisions.breaks,
+        breaks,
+      },
       reactivityKeys: [specsKey],
     });
     setPending(false);
-    if (Exit.isFailure(exit)) return setError(describeExit(exit));
+    if (Exit.isFailure(exit)) {
+      edit.refused();
+      return setError(describeExit(exit));
+    }
     toast.success("Price breaks saved");
     onDone();
   };
@@ -268,6 +292,7 @@ function QtyBreaksForm({
           </TableBody>
         </Table>
       </div>
+      {edit.notice}
       <ServerError message={error} />
       <DialogFooter className="sm:justify-between">
         <Button
@@ -462,20 +487,29 @@ export function SpecChargesDialog({
 function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone: () => void }) {
   const currency = useCustomerCurrency(spec.customerCode);
   const save = useAtomSet(setSpecChargesMutation, { mode: "promiseExit" });
-  const [seen] = useState(spec.revisions.charges);
-  const [rows, setRows] = useState<Array<ChargeRow>>(() =>
-    spec.charges.map((c) => ({
-      key: nextKey++,
+  const chargesOf = (item: SpecDetail): ReadonlyArray<Omit<ChargeRow, "key">> =>
+    item.charges.map((c) => ({
       description: c.description,
       unitCode: c.unitCode,
       price: c.price === null ? "" : String(c.price),
       amounts: Object.fromEntries(c.amounts.map((a) => [a.quantity, String(a.amount)])),
-    })),
-  );
+    }));
+  const [rows, setRows] = useState<Array<ChargeRow>>(() => keyed(chargesOf(spec)));
+  const edit = useSharedEdit({
+    record: spec,
+    valuesOf: (item) => ({ rows: chargesOf(item) }),
+    values: { rows: unkeyed(rows) },
+    onValues: (theirs) => theirs.rows !== undefined && setRows(keyed(theirs.rows)),
+    fields: {
+      rows: {
+        name: "Charges",
+        show: (charges) => charges.map((c) => `${c.description} ${c.price}`).join(", ") || "none",
+      },
+    },
+  });
   const breakQtys = [...new Set(spec.qtyBreaks.map((b) => b.quantity))].sort((a, b) => a - b);
   const [pending, setPending] = useState(false);
-  const [opened] = useState(rows);
-  useDirtyDialog(rows !== opened);
+  useDirtyDialog(edit.dirty);
   useSavingDialog(pending);
   const [error, setError] = useState<string | null>(null);
   const change = (key: number, patch: Partial<ChargeRow>) =>
@@ -506,11 +540,19 @@ function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
     setPending(true);
     setError(null);
     const exit = await save({
-      payload: { specNo: spec.specNo, versionNo: spec.versionNo, seen, charges },
+      payload: {
+        specNo: spec.specNo,
+        versionNo: spec.versionNo,
+        seen: edit.opened.revisions.charges,
+        charges,
+      },
       reactivityKeys: [specsKey],
     });
     setPending(false);
-    if (Exit.isFailure(exit)) return setError(describeExit(exit));
+    if (Exit.isFailure(exit)) {
+      edit.refused();
+      return setError(describeExit(exit));
+    }
     toast.success("Charges saved");
     onDone();
   };
@@ -633,6 +675,7 @@ function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
           </TableBody>
         </Table>
       </div>
+      {edit.notice}
       <ServerError message={error} />
       <DialogFooter className="sm:justify-between">
         <Button

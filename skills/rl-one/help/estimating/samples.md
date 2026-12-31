@@ -58,7 +58,8 @@ all of it.
 - A pending request from before **Make sample** existed shows as **To make** until it is answered,
   even if it was made without a job.
 - Each item's page has the same list for that item on its **Samples** tab, and each customer's
-  page for all of their items on its own, both with **New sample**.
+  page for all of their items on its own, both with **New sample**. From a customer's page it offers
+  only that customer's items.
 - A reply is recorded once: approved or rejected, by whom, when, and notes.
 
 ## Coming from the old system

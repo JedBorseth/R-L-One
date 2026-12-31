@@ -1600,6 +1600,11 @@ export type CreateQuoteInput = typeof CreateQuoteInput.Type;
 
 export const SaveQuoteInput = Schema.Struct({
   quoteNo: QuoteNo,
+  /**
+   * `updatedAt` of the quote as the editor loaded it. Given, the save is refused (`InvalidState`)
+   * when someone has saved the quote since: its price goes by every input together.
+   */
+  seenUpdatedAt: Schema.optionalKey(Schema.Date),
   customerCode: Schema.optionalKey(Schema.NullOr(AccountCode)),
   contactId: Schema.optionalKey(Schema.NullOr(RowId)),
   title: Schema.optionalKey(Schema.String),

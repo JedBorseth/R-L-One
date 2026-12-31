@@ -2,11 +2,35 @@ import { describe, expect, it } from "vitest";
 import {
   fractionsToDecimals,
   inchesText,
+  sizeAsked,
   sizedFinder,
   sizeSpellings,
   typedSize,
 } from "../src/Inches.ts";
 import { dimsText, parseInches } from "../src/quoting/index.ts";
+
+describe("sizeAsked", () => {
+  it("reads a size however a customer writes it", () => {
+    const box = { length: 12.5, width: 8, depth: 6 };
+    for (const typed of [
+      "12 1/2 x 8 x 6",
+      "12.5 X 8 X 6 in",
+      '12 1/2" x 8" x 6"',
+      "12.5in x 8in x 6in",
+      "L 12.5 x W 8 x D 6 inches",
+      "12.5L x 8W x 6D",
+      "12-1/2 × 8 × 6 in.",
+    ]) {
+      expect(sizeAsked(typed), typed).toEqual(box);
+    }
+    expect(sizeAsked("48 x 40")).toEqual({ length: 48, width: 40, depth: null });
+  });
+
+  it("leaves one it can't be sure of to be typed", () => {
+    for (const typed of ["", "same as last time", "300 x 200 x 150", "300 x 200 mm", "1 ft x 8 in"])
+      expect(sizeAsked(typed), typed).toBeNull();
+  });
+});
 
 describe("inchesText", () => {
   it("writes inches in decimals, without trailing zeros", () => {

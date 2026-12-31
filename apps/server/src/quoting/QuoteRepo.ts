@@ -23,6 +23,7 @@ import {
   QuoteFilterOptions,
   QuoteFollowUpDue,
   QuoteFollowUps,
+  type QuoteIntake,
   QuoteListSummary,
   type QuoteMoveType,
   type QuoteNoteBlock,
@@ -846,6 +847,12 @@ const priceSignature = (
     ...(rates === null ? {} : { rates }),
   });
 
+/** The size, print and quantities somebody asked to be quoted, filled in on the new quote. */
+export interface AskedFor {
+  readonly intake: QuoteIntake;
+  readonly quantities: ReadonlyArray<number>;
+}
+
 /** A quote's saved exchange rates, as stored (null on a quote from before quotes kept them). */
 export interface SavedRates {
   readonly fxUSDCAD: number | null;
@@ -997,8 +1004,10 @@ export class QuoteRepo extends Context.Service<
       quoteNo: number,
       winRatingPct: number | null,
     ) => Effect.Effect<Quote, NotFound | InvalidState, CurrentUser>;
+    /** `asked` is what a customer's own request says, for a quote started from one. */
     readonly create: (
       input: CreateQuoteInput,
+      asked?: AskedFor,
     ) => Effect.Effect<Quote, NotFound | UnknownReference | ValidationFailed, CurrentUser>;
     /** Starts a draft that rebuilds an item, at the item number's next version. */
     readonly createRebuild: (input: ItemRebuildDraft) => Effect.Effect<Quote, never, CurrentUser>;
@@ -2294,7 +2303,10 @@ export class QuoteRepo extends Context.Service<
 
       // -- Writing ----------------------------------------------------------------------
 
-      const create = Effect.fn("QuoteRepo.create")(function* (input: CreateQuoteInput) {
+      const create = Effect.fn("QuoteRepo.create")(function* (
+        input: CreateQuoteInput,
+        asked?: AskedFor,
+      ) {
         const quoteNo = yield* transaction(
           Effect.gen(function* () {
             const request =
@@ -2315,6 +2327,7 @@ export class QuoteRepo extends Context.Service<
                   : null
                 : input.contactId;
             yield* checkParty(customerCode, contactId);
+            const intake = request?.intake ?? asked?.intake;
             const { ctx } = yield* setup.context();
             const created = yield* insertQuote({
               quoteType: input.quoteType,
@@ -2331,7 +2344,7 @@ export class QuoteRepo extends Context.Service<
                   }),
               copy: {
                 ...(input.yourRef === undefined ? {} : { yourRef: input.yourRef }),
-                ...(request?.intake.print === undefined ? {} : { printed: request.intake.print }),
+                ...(intake?.print === undefined ? {} : { printed: intake.print }),
                 // A quote read from an old file keeps what was offered: no charge it never named.
                 ...(input.aiConversion === undefined
                   ? {
@@ -2349,7 +2362,9 @@ export class QuoteRepo extends Context.Service<
                     try {
                       const defaults = engines.engine(input.quoteType).defaults(ctx);
                       return withStartingMargin(
-                        request === null ? defaults : withIntake(defaults, request.intake),
+                        intake === undefined
+                          ? defaults
+                          : withIntake(defaults, intake, asked?.quantities),
                         startingMarginFor(
                           ctx.settings.startingMargins,
                           classification,
@@ -2593,6 +2608,17 @@ export class QuoteRepo extends Context.Service<
             const user = yield* CurrentUser;
             const locked = yield* claim(yield* lock(input.quoteNo));
             const { row } = locked;
+            if (
+              input.seenUpdatedAt !== undefined &&
+              input.seenUpdatedAt.getTime() !== row.updatedAt.getTime()
+            ) {
+              return yield* new InvalidState({
+                entity: "Quote",
+                key: quoteKey(row),
+                message:
+                  "Someone else saved this quote while you had it open, so nothing was saved. Your changes are still here: load theirs, then save again",
+              });
+            }
             // A quote that went out is kept as sent (rl-erp round 26): only the internal notes
             // and the requirements page change; anything else is a requote.
             if (row.status !== "draft") {
@@ -2689,16 +2715,30 @@ export class QuoteRepo extends Context.Service<
                     ...(input.usdSell === undefined ? {} : { usdSell: input.usdSell }),
                   };
             const move = to === undefined ? null : moveOf(row, to, ctx).move;
-            const priced = yield* price(
-              row.id,
-              to ?? (row.quoteType as QuoteTypeId),
-              move?.inputs ?? (input.inputs === undefined ? row.inputs : input.inputs),
-              overrides,
-              ctx,
-              rates,
-              customerCode,
-              { overrides: overridesOf(row.priceOverrides), breaks: locked.breaks },
-            );
+            // A save that touches nothing the price goes by leaves the prices as they are: costs
+            // may have moved since, and a note must not reprice the quote unsaid. A new quote date
+            // is today's prices, as the notice on an expired quote says.
+            const reprice =
+              to !== undefined ||
+              input.inputs !== undefined ||
+              input.priceOverrides !== undefined ||
+              input.fxUSDCAD !== undefined ||
+              input.usdSell !== undefined ||
+              (input.quoteDate !== undefined && input.quoteDate !== row.quoteDate) ||
+              customerCode !== row.customerCode ||
+              locked.breaks.length === 0;
+            const priced = !reprice
+              ? { inputs: row.inputs, breaks: locked.breaks }
+              : yield* price(
+                  row.id,
+                  to ?? (row.quoteType as QuoteTypeId),
+                  move?.inputs ?? (input.inputs === undefined ? row.inputs : input.inputs),
+                  overrides,
+                  ctx,
+                  rates,
+                  customerCode,
+                  { overrides: overridesOf(row.priceOverrides), breaks: locked.breaks },
+                );
             if (to !== undefined) {
               const moved = typedPricesMoved(locked.breaks, priced.breaks);
               if (moved.length > 0) {

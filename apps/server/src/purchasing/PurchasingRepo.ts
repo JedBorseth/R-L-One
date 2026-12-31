@@ -78,6 +78,7 @@ import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
+import { refuseChanged } from "../shared/openedWith.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
@@ -190,6 +191,7 @@ export interface CreatePurchaseOrderInput {
 }
 
 export interface UpdatePurchaseOrderInput {
+  readonly opened?: Readonly<Record<string, unknown>>;
   readonly poNo: number;
   /** Another supplier, until it is first sent. */
   readonly supplierCode?: string;
@@ -202,6 +204,7 @@ export interface UpdatePurchaseOrderInput {
 }
 
 export interface UpdatePurchaseOrderLineInput {
+  readonly opened?: Readonly<Record<string, unknown>>;
   readonly id: number;
   readonly description?: string;
   readonly quantity?: number;
@@ -569,6 +572,7 @@ export class PurchasingRepo extends Context.Service<
     readonly setPurchaseOrderCharges: (
       poNo: number,
       charges: ReadonlyArray<PurchaseOrderChargeInput>,
+      opened?: Readonly<Record<string, unknown>>,
     ) => Effect.Effect<PurchaseOrder, NotFound | InvalidState | UnknownReference, CurrentUser>;
     readonly addPurchaseOrderLine: (
       poNo: number,
@@ -1927,6 +1931,19 @@ export class PurchasingRepo extends Context.Service<
               }),
             );
 
+      /** Refuses a save of a PO's own fields or charges made over a colleague's (`Opened`). */
+      const refuseOrderChanged = Effect.fn("PurchasingRepo.refuseOrderChanged")(function* (
+        poNo: number,
+        saving: { readonly opened?: Readonly<Record<string, unknown>> | undefined },
+      ) {
+        if (saving.opened === undefined) return;
+        yield* refuseChanged(
+          { entity: "PurchaseOrder", key: String(poNo) },
+          saving,
+          yield* getPurchaseOrder(poNo).pipe(Effect.orDie),
+        );
+      });
+
       const createPurchaseOrder = Effect.fn("PurchasingRepo.createPurchaseOrder")(
         function* (input: CreatePurchaseOrderInput) {
           yield* holdNumbers(sql, "purchase");
@@ -2074,6 +2091,7 @@ export class PurchasingRepo extends Context.Service<
         function* (input: UpdatePurchaseOrderInput) {
           const header = yield* lockHeader(input.poNo);
           yield* refuseWhilePrinted(header.poNo, header.printedAt);
+          yield* refuseOrderChanged(input.poNo, input);
           const supplier =
             input.supplierCode === undefined || input.supplierCode === header.supplierCode
               ? null
@@ -2143,9 +2161,14 @@ export class PurchasingRepo extends Context.Service<
       );
 
       const setPurchaseOrderCharges = Effect.fn("PurchasingRepo.setPurchaseOrderCharges")(
-        function* (poNo: number, charges: ReadonlyArray<PurchaseOrderChargeInput>) {
+        function* (
+          poNo: number,
+          charges: ReadonlyArray<PurchaseOrderChargeInput>,
+          opened?: Readonly<Record<string, unknown>>,
+        ) {
           const header = yield* lockHeader(poNo);
           yield* refuseWhilePrinted(header.poNo, header.printedAt);
+          yield* refuseOrderChanged(poNo, { opened });
           const refuse = (message: string) =>
             new InvalidState({ entity: "PurchaseOrder", key: String(poNo), message });
           if (header.status === "cancelled") {
@@ -2269,9 +2292,21 @@ export class PurchasingRepo extends Context.Service<
             line.partId === null &&
             line.jobOperationId === null &&
             Object.entries(input).every(
-              ([field, value]) => field === "id" || field === "worksOrderNo" || value === undefined,
+              ([field, value]) =>
+                field === "id" ||
+                field === "opened" ||
+                field === "worksOrderNo" ||
+                value === undefined,
             );
           if (!onlyJob) yield* refuseWhilePrinted(line.poNo, line.printedAt);
+          if (input.opened !== undefined) {
+            const { lines } = yield* getPurchaseOrder(line.poNo).pipe(Effect.orDie);
+            yield* refuseChanged(
+              { entity: "PurchaseOrderLine", key },
+              input,
+              lines.find((l) => l.id === line.id) ?? line,
+            );
+          }
           if (line.status === "cancelled") {
             return yield* new InvalidState({
               entity: "PurchaseOrderLine",

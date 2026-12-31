@@ -53,7 +53,8 @@ Under the highlights:
 - **Addresses**: **Bill to** (the account's own address, which invoices and quotes go to) and
   **Default ship to** side by side. The default ship-to is the default delivery address, or
   "Same as billing address" when there is none; new orders, quotes and freight use it. The
-  **Delivery addresses** button opens that tab (with a count of the other sites).
+  **Delivery addresses** button opens that tab (with a count of the other sites). An
+  address there opens in Google Maps when you click it.
 - **Standing instructions**: what applies to every order and delivery for this customer, like
   how pallets are wrapped or when the dock is open. They show in order entry and on each sales
   order, print on every BOL and show to the driver. **Add** or **Change** (`sales.edit`) edits

@@ -41,11 +41,16 @@ export const Route = createFileRoute("/_staff/samples")({
 
 const sampleColumns: ReadonlyArray<Column<SpecSample>> = [
   sampleOfColumn,
-  { header: "Sample", cell: (s) => s.sampleNo, numeric: true, sort: (s) => s.sampleNo },
-  customerColumn,
+  {
+    header: "Sample",
+    priority: 1,
+    cell: (s) => s.sampleNo,
+    numeric: true,
+    sort: (s) => s.sampleNo,
+  },
+  { ...customerColumn, priority: 1 },
   sampleStatusColumn,
-  // Making and its job stay longest: the quantity gives way to them on a small screen.
-  ...sampleMakingColumns(1),
+  ...sampleMakingColumns(),
   {
     header: "Qty",
     priority: 1,
@@ -53,7 +58,7 @@ const sampleColumns: ReadonlyArray<Column<SpecSample>> = [
     numeric: true,
     sort: (s) => s.quantity,
   },
-  { header: "Due", cell: (s) => date(s.dueOn), sort: (s) => s.dueOn },
+  { header: "Due", priority: 1, cell: (s) => date(s.dueOn), sort: (s) => s.dueOn },
   ...sampleRequestedColumns(2),
   {
     header: "Ref",

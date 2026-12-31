@@ -17,6 +17,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { describeExit } from "@/lib/errors";
 import { formatExchangeRate, formatMoneyIn, moneyUnit } from "@/lib/format";
+import { noteLiveChange } from "@/lib/live-queries";
 import { countPallets, readPalletPrice } from "@/lib/pallet-charge";
 import { cadTwin } from "@/lib/price-twin";
 import { despatchKey } from "@/rpc/despatch";
@@ -69,6 +70,8 @@ function PalletPricesForm({
   const lines = palletPriceLines(order);
   /** What was typed, by line; a line not in it keeps its price. */
   const [typed, setTyped] = useState<Readonly<Record<number, string>>>({});
+  /** Each line's price when it was first typed over: refused if a colleague changed it since. */
+  const [opened, setOpened] = useState<Readonly<Record<number, number | null>>>({});
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -83,11 +86,20 @@ function PalletPricesForm({
     for (const { line, price } of rows) {
       if (price === undefined || price === line.palletPrice) continue;
       const exit = await update({
-        payload: { lineId: line.id, palletPrice: price },
+        payload: {
+          lineId: line.id,
+          palletPrice: price,
+          opened: {
+            palletPrice: opened[line.id] === undefined ? line.palletPrice : opened[line.id],
+          },
+        },
         reactivityKeys: [salesOrdersKey, despatchKey],
       });
       if (!Exit.isSuccess(exit)) {
         setPending(false);
+        // What a colleague saved is fetched, so saving again is a choice made knowing it.
+        noteLiveChange();
+        setOpened({});
         setError(`Couldn't save line ${line.lineNo}: ${describeExit(exit)}`);
         return;
       }
@@ -124,7 +136,12 @@ function PalletPricesForm({
                   className="w-28 text-right tabular"
                   aria-invalid={price === undefined || undefined}
                   value={text}
-                  onChange={(e) => setTyped({ ...typed, [line.id]: e.target.value })}
+                  onChange={(e) => {
+                    if (!(line.id in opened)) {
+                      setOpened({ ...opened, [line.id]: line.palletPrice });
+                    }
+                    setTyped({ ...typed, [line.id]: e.target.value });
+                  }}
                 />
                 <span className="text-muted-foreground min-w-0 text-xs">
                   <Code>{line.partNo}</Code>

@@ -6,6 +6,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { PartLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { StatusBadge } from "@/components/status-badge";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { yesNo } from "@/lib/csv";
@@ -32,6 +33,83 @@ function EachPrice({
   const { selling } = useCadRates();
   return formatMoneyIn(value, selling(list), (v) => `$${priceEach(v, list.priceUnitPer)}`);
 }
+
+const bandsColumn: Column<CustomerPrice> = {
+  header: "Bands",
+  // The column with the most to say, so it gets the room the others leave. A list with more
+  // bands than fit goes onto another line between two bands, never inside one.
+  cell: (p) =>
+    p.startedByOrder && p.bands[0] ? (
+      <>
+        <span data-whole="" className="tabular whitespace-nowrap">
+          <EachPrice value={p.bands[0].priceEach} list={p} />
+        </span>{" "}
+        <span className="text-muted-foreground">
+          on the first order; the item's quantity breaks go first
+        </span>
+      </>
+    ) : p.bands.length ? (
+      p.bands.map((b, i) => (
+        <Fragment key={b.fromQty}>
+          <span className="tabular">
+            <span data-whole="" className="whitespace-nowrap">
+              {!anyQuantity(p) && `from ${qty(b.fromQty)}: `}
+              <EachPrice value={b.beforeIncrease?.priceEach ?? b.priceEach} list={p} />
+              {anyQuantity(p) && " at any quantity"}
+            </span>
+            {b.beforeIncrease && (
+              <>
+                {" "}
+                <span data-whole="" className="text-muted-foreground whitespace-nowrap">
+                  (<EachPrice value={b.priceEach} list={p} /> from{" "}
+                  {formatDate(b.beforeIncrease.until)})
+                </span>
+              </>
+            )}
+            {i < p.bands.length - 1 && " ·"}
+          </span>{" "}
+        </Fragment>
+      ))
+    ) : (
+      "—"
+    ),
+  className: "w-full min-w-60 whitespace-normal max-md:min-w-36",
+  csv: (p) =>
+    p.bands
+      .map((b) => {
+        const raised = priceEach(b.priceEach, p.priceUnitPer);
+        return b.beforeIncrease
+          ? `from ${b.fromQty}: ${priceEach(b.beforeIncrease.priceEach, p.priceUnitPer)} (${raised} from ${formatDate(b.beforeIncrease.until)})`
+          : `from ${b.fromQty}: ${raised}`;
+      })
+      .join(" / "),
+};
+
+/** On a phone, what the item is in one cell, its description first, so the prices fit beside it. */
+const phoneItemColumn: Column<CustomerPrice> = {
+  header: "Item",
+  cell: (p) => (
+    <div className="grid min-w-0 gap-0.5 whitespace-normal">
+      <span className="font-medium">{p.description || p.customerPartNo || p.partNo}</span>
+      <span data-whole="" className="text-xs">
+        <PartLink partId={p.partId}>{p.partNo}</PartLink>
+      </span>
+      {p.customerPartNo && p.description && (
+        <span className="text-muted-foreground text-xs">{p.customerPartNo}</span>
+      )}
+      {p.deliveryAddressId !== null && (
+        <span className="text-muted-foreground text-xs">To {deliverToLabel(p)}</span>
+      )}
+      {!p.live && (
+        <span>
+          <StatusBadge status="inactive" />
+        </span>
+      )}
+    </div>
+  ),
+  sort: (p) => p.description,
+  className: "w-full",
+};
 
 const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
   {
@@ -68,56 +146,7 @@ const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
     sort: (p) => p.description,
   },
   { header: "Currency", priority: 3, cell: (p) => p.currencyCode, sort: (p) => p.currencyCode },
-  {
-    header: "Bands",
-    // The column with the most to say, so it gets the room the others leave. A list with more
-    // bands than fit goes onto another line between two bands, never inside one.
-    cell: (p) =>
-      p.startedByOrder && p.bands[0] ? (
-        <>
-          <span data-whole="" className="tabular whitespace-nowrap">
-            <EachPrice value={p.bands[0].priceEach} list={p} />
-          </span>{" "}
-          <span className="text-muted-foreground">
-            on the first order; the item's quantity breaks go first
-          </span>
-        </>
-      ) : p.bands.length ? (
-        p.bands.map((b, i) => (
-          <Fragment key={b.fromQty}>
-            <span className="tabular">
-              <span data-whole="" className="whitespace-nowrap">
-                {!anyQuantity(p) && `from ${qty(b.fromQty)}: `}
-                <EachPrice value={b.beforeIncrease?.priceEach ?? b.priceEach} list={p} />
-                {anyQuantity(p) && " at any quantity"}
-              </span>
-              {b.beforeIncrease && (
-                <>
-                  {" "}
-                  <span data-whole="" className="text-muted-foreground whitespace-nowrap">
-                    (<EachPrice value={b.priceEach} list={p} /> from{" "}
-                    {formatDate(b.beforeIncrease.until)})
-                  </span>
-                </>
-              )}
-              {i < p.bands.length - 1 && " ·"}
-            </span>{" "}
-          </Fragment>
-        ))
-      ) : (
-        "—"
-      ),
-    className: "w-full min-w-60 whitespace-normal",
-    csv: (p) =>
-      p.bands
-        .map((b) => {
-          const raised = priceEach(b.priceEach, p.priceUnitPer);
-          return b.beforeIncrease
-            ? `from ${b.fromQty}: ${priceEach(b.beforeIncrease.priceEach, p.priceUnitPer)} (${raised} from ${formatDate(b.beforeIncrease.until)})`
-            : `from ${b.fromQty}: ${raised}`;
-        })
-        .join(" / "),
-  },
+  bandsColumn,
   {
     header: "Live",
     priority: 1,
@@ -130,7 +159,7 @@ const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
 const editColumn: Column<CustomerPrice> = {
   header: <span className="sr-only">Actions</span>,
   cell: (p) => (
-    <div className="flex justify-end gap-1">
+    <div className="flex justify-end gap-1 max-md:flex-col max-md:items-end">
       <EditPricesButton price={p} />
       {p.deliveryAddressId === null ? (
         <DeliverToPriceButton price={p} />
@@ -163,6 +192,9 @@ export function CustomerPriceTable({
 }) {
   const canEdit = useAccess().canCall("setCustomerPriceBands");
   const sets = canEdit ? columnSets.edit : columnSets.view;
+  const columns = showCustomer ? sets.customer : sets.own;
+  // A list that can be exported keeps its columns: the file is made of them.
+  const phone = useIsMobile() && exportAs === undefined;
   // A click anywhere on a row opens its Edit prices, not only the button at the far end.
   const [editing, setEditing] = useState<CustomerPrice | null>(null);
   return (
@@ -171,7 +203,16 @@ export function CustomerPriceTable({
       <DataTable
         rows={rows}
         exportAs={exportAs}
-        columns={showCustomer ? sets.customer : sets.own}
+        columns={
+          phone
+            ? [
+                phoneItemColumn,
+                ...columns.filter(
+                  (c) => c === customerColumn || c === bandsColumn || c === editColumn,
+                ),
+              ]
+            : columns
+        }
         rowKey={(p) => p.id}
         onRowClick={canEdit ? setEditing : undefined}
         empty="No customer prices."

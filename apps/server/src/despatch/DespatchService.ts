@@ -75,6 +75,7 @@ import { IS_LOT_UNIT, KEPT_QTY, VALUE_TO_SHIP } from "../shared/LineValue.ts";
 
 import { ADDRESS_COUNTRY, LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 
+import { refuseChanged } from "../shared/openedWith.ts";
 import { orderInstructionsSql, ordersOnBol } from "../shared/orderInstructions.ts";
 
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
@@ -574,6 +575,7 @@ export class DespatchService extends Context.Service<
     readonly setFreight: (
       despatchNo: number,
       freight: FreightLineInput | null | undefined,
+      opened?: Readonly<Record<string, unknown>>,
     ) => Effect.Effect<DespatchDetail, NotFound | InvalidState>;
   }
 >()("rl-one/despatch/DespatchService") {
@@ -2177,6 +2179,19 @@ export class DespatchService extends Context.Service<
         yield* invoices.refreshTotals(input.invoiceId);
       });
 
+      /** Refuses a change to a BOL made over a colleague's (`Opened`). */
+      const refuseDespatchChanged = Effect.fn("DespatchService.refuseDespatchChanged")(function* (
+        despatchNo: number,
+        saving: { readonly opened?: Readonly<Record<string, unknown>> | undefined },
+      ) {
+        if (saving.opened === undefined) return;
+        const now = yield* get(despatchNo).pipe(Effect.orDie);
+        yield* refuseChanged({ entity: "Despatch", key: String(despatchNo) }, saving, {
+          ...now,
+          linePallets: now.lines.map((l) => ({ despatchLineId: l.id, palletCount: l.palletCount })),
+        });
+      });
+
       const correct = Effect.fn("DespatchService.correct")(
         function* (input: CorrectDespatchPayload) {
           const { despatchNo } = input;
@@ -2199,6 +2214,7 @@ export class DespatchService extends Context.Service<
                 return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
               }
               if (head.status !== "confirmed") return yield* refuse("The shipment is cancelled");
+              yield* refuseDespatchChanged(despatchNo, input);
               const invoice =
                 head.invoiceNo === null
                   ? null
@@ -2349,81 +2365,91 @@ export class DespatchService extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      const setDelivery = Effect.fn("DespatchService.setDelivery")(function* (
-        input: SetDespatchDeliveryPayload,
-      ) {
-        const { despatchNo, ...fields } = input;
-        const [head] = yield* sql`
+      const setDelivery = Effect.fn("DespatchService.setDelivery")(
+        function* (input: SetDespatchDeliveryPayload) {
+          const { despatchNo, ...fields } = input;
+          const [head] = yield* sql`
           SELECT despatch_no AS "despatchNo", status, despatch_date::text AS "despatchDate"
-          FROM despatch_notes WHERE despatch_no = ${despatchNo}
+          FROM despatch_notes WHERE despatch_no = ${despatchNo} FOR UPDATE
         `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
-        if (!head) return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
-        if (head.status !== "confirmed") {
-          return yield* new InvalidState({
-            entity: "Despatch",
-            key: String(despatchNo),
-            message: "The shipment is cancelled",
-          });
-        }
-        const columns = {
-          ...(fields.deliveryMethod === undefined
-            ? {}
-            : {
-                delivery_method: fields.deliveryMethod,
-                // No longer waiting here for the customer.
-                ...(fields.deliveryMethod === "pickup"
-                  ? {}
-                  : { ready_for_pickup_at: null, ready_for_pickup_by: null }),
-              }),
-          ...(fields.deliveryWindow === undefined
-            ? {}
-            : {
-                delivery_window: fields.deliveryWindow,
-                // Another window given here replaces the appointment the board had.
-                appointment: sql`CASE WHEN delivery_window = ${fields.deliveryWindow}
-                                      THEN appointment END`,
-              }),
-          ...(fields.freightTerms === undefined ? {} : { freight_terms: fields.freightTerms }),
-          ...(fields.callAhead === undefined ? {} : { call_ahead: fields.callAhead }),
-          ...(fields.callAheadNote === undefined
-            ? {}
-            : { call_ahead_note: fields.callAheadNote.trim() }),
-          ...(fields.haulier === undefined ? {} : { haulier: fields.haulier.trim() }),
-          ...(fields.proNumber === undefined ? {} : { pro_number: fields.proNumber.trim() }),
-          ...(fields.freightBillTo === undefined
-            ? {}
-            : { freight_bill_to: fields.freightBillTo.trim() }),
-          ...(fields.freightClass === undefined
-            ? {}
-            : { freight_class: fields.freightClass.trim() }),
-          ...(fields.declaredValue === undefined ? {} : { declared_value: fields.declaredValue }),
-        };
-        if (Object.keys(columns).length > 0) {
-          yield* sql`
+          if (!head) return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
+          if (head.status !== "confirmed") {
+            return yield* new InvalidState({
+              entity: "Despatch",
+              key: String(despatchNo),
+              message: "The shipment is cancelled",
+            });
+          }
+          yield* refuseDespatchChanged(despatchNo, input);
+          const columns = {
+            ...(fields.deliveryMethod === undefined
+              ? {}
+              : {
+                  delivery_method: fields.deliveryMethod,
+                  // No longer waiting here for the customer.
+                  ...(fields.deliveryMethod === "pickup"
+                    ? {}
+                    : { ready_for_pickup_at: null, ready_for_pickup_by: null }),
+                }),
+            ...(fields.deliveryWindow === undefined
+              ? {}
+              : {
+                  delivery_window: fields.deliveryWindow,
+                  // Another window given here replaces the appointment the board had.
+                  appointment: sql`CASE WHEN delivery_window = ${fields.deliveryWindow}
+                                        THEN appointment END`,
+                }),
+            ...(fields.freightTerms === undefined ? {} : { freight_terms: fields.freightTerms }),
+            ...(fields.callAhead === undefined ? {} : { call_ahead: fields.callAhead }),
+            ...(fields.callAheadNote === undefined
+              ? {}
+              : { call_ahead_note: fields.callAheadNote.trim() }),
+            ...(fields.haulier === undefined ? {} : { haulier: fields.haulier.trim() }),
+            ...(fields.proNumber === undefined ? {} : { pro_number: fields.proNumber.trim() }),
+            ...(fields.freightBillTo === undefined
+              ? {}
+              : { freight_bill_to: fields.freightBillTo.trim() }),
+            ...(fields.freightClass === undefined
+              ? {}
+              : { freight_class: fields.freightClass.trim() }),
+            ...(fields.declaredValue === undefined ? {} : { declared_value: fields.declaredValue }),
+          };
+          if (Object.keys(columns).length > 0) {
+            yield* sql`
             UPDATE despatch_notes SET ${sql.update(columns)} WHERE despatch_no = ${despatchNo}
           `.pipe(Effect.orDie);
-        }
-        // Only our own trucks run trips: a despatch moved to a carrier or a pickup comes off a
-        // trip that has not left yet.
-        if (fields.deliveryMethod !== undefined && fields.deliveryMethod !== "own_truck") {
-          yield* sql`
+          }
+          // Only our own trucks run trips: a despatch moved to a carrier or a pickup comes off a
+          // trip that has not left yet.
+          if (fields.deliveryMethod !== undefined && fields.deliveryMethod !== "own_truck") {
+            yield* sql`
             DELETE FROM trip_stops ts USING trips t
             WHERE ts.despatch_no = ${despatchNo} AND t.trip_no = ts.trip_no
               AND t.status = 'planned'
           `.pipe(Effect.orDie);
-        }
-        return yield* get(despatchNo).pipe(Effect.orDie);
-      });
+          }
+          return yield* get(despatchNo).pipe(Effect.orDie);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
 
-      const setFreight = (despatchNo: number, line: FreightLineInput | null | undefined) =>
-        freight
-          .applyToDespatch(despatchNo, line)
-          .pipe(
-            sql.withTransaction,
-            Effect.catchTag("SqlError", Effect.die),
-            Effect.andThen(get(despatchNo)),
-            Effect.withSpan("DespatchService.setFreight"),
-          );
+      const setFreight = (
+        despatchNo: number,
+        line: FreightLineInput | null | undefined,
+        opened?: Readonly<Record<string, unknown>>,
+      ) =>
+        sql`SELECT 1 FROM despatch_notes WHERE despatch_no = ${despatchNo} FOR UPDATE`.pipe(
+          Effect.orDie,
+          Effect.flatMap((found) =>
+            found.length === 0 ? Effect.void : refuseDespatchChanged(despatchNo, { opened }),
+          ),
+          Effect.andThen(freight.applyToDespatch(despatchNo, line)),
+          sql.withTransaction,
+          Effect.catchTag("SqlError", Effect.die),
+          Effect.andThen(get(despatchNo)),
+          Effect.withSpan("DespatchService.setFreight"),
+        );
 
       return DespatchService.of({
         listDespatchable,

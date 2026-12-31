@@ -36,7 +36,7 @@ Value, Last ordered.
    check it on every order.
    **Order date**, in the row below, is the day the customer placed the order: today by default, and
    prices are as of it. Leave it on today unless the order came in earlier. A date after today shows a
-   warning; you can still save.
+   warning, and so does a **Required by** or a line's due date that has already passed; you can still save.
 4. **Deliver to**: starts as the customer's default delivery address, else the billing
    (account) address. Each choice shows its street and town; pick another of its delivery addresses if needed (the pin button beside
    it, **New address**, adds one). An address with its own price list is priced from that list.
@@ -176,7 +176,9 @@ price choice to make. It shows:
 - Each line raises its own job (works order), which production plans from the due date.
 - If one line is refused, nothing is saved and the line at fault says why.
 - If the order is entered but a file didn't upload, the next page says which. Upload it again there.
-- Leaving the page before entering the order throws it away (it asks first).
+- Leaving the page before entering the order throws it away. It asks first, even when all you have
+  typed is the PO or the instructions.
+- By keyboard: once you pick the customer, the cursor goes on to **Customer PO**.
 
 ## Coming from the old system
 
