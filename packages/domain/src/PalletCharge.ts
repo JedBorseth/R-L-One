@@ -187,3 +187,49 @@ export const palletsToBill = (
   }
   return lines.map((l, i) => ((l.price ?? 0) > 0 ? counts[i]! : 0));
 };
+
+/** The pallets the BOL prints beside a line. */
+export interface LinePallets {
+  /** Null when only the whole load's count is known, not how the lines share it. */
+  readonly count: number | null;
+  /** Its other pallets, counted on another line because the two share them. */
+  readonly shared: number;
+}
+
+/**
+ * The pallets of each line of a BOL, in the lines' order, so that the column adds up to the
+ * pallets the BOL totals (`consignment`; null: the stock pallets, each once). The customer signs
+ * for that column.
+ *
+ * A line's pallets are its typed count, else the stock pallets it came from, one that several
+ * lines came from counted on the first. A lone line with no count of its own takes what the typed
+ * lines leave of the total. When the lines still make more than the total, some share a pallet:
+ * the last lines give theirs up. When they make fewer, the lines nobody counted say nothing.
+ */
+export const palletsOnLines = (
+  lines: ReadonlyArray<Omit<PalletCountLine, "price">>,
+  consignment: number | null,
+): ReadonlyArray<LinePallets> => {
+  const typed = lines.reduce((sum, l) => sum + (l.palletCount ?? 0), 0);
+  const alone = lines.filter((l) => l.palletCount === null).length === 1;
+  const seen = new Set<number>();
+  const counts = lines.map((l) => {
+    if (l.palletCount !== null) return { count: l.palletCount, shared: 0 };
+    if (consignment !== null && alone)
+      return { count: Math.max(0, consignment - typed), shared: 0 };
+    const own = [...new Set(l.stockPallets)];
+    const first = own.filter((id) => !seen.has(id));
+    for (const id of first) seen.add(id);
+    return { count: first.length, shared: own.length - first.length };
+  });
+  let over = consignment === null ? 0 : counts.reduce((sum, l) => sum + l.count, 0) - consignment;
+  if (over < 0) {
+    return counts.map((l, i) => (lines[i]!.palletCount === null ? { count: null, shared: 0 } : l));
+  }
+  for (let i = counts.length - 1; i >= 0 && over > 0; i--) {
+    const off = Math.min(over, counts[i]!.count);
+    counts[i] = { count: counts[i]!.count - off, shared: counts[i]!.shared + off };
+    over -= off;
+  }
+  return counts;
+};
