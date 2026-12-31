@@ -373,15 +373,19 @@ export class WorksOrderSummary extends Schema.Class<WorksOrderSummary>("WorksOrd
  * issued cost a sheet less the planned cost.
  */
 export class JobBoardCosting extends Schema.Class<JobBoardCosting>("JobBoardCosting")({
-  /** Sheets of board the job needs (no overs), outer board only on a laminated job. */
+  /**
+   * Sheets of board the job needs (no overs), outer board only on a laminated job: the stock sheets
+   * a board decision chose for it, and the item's own board for what they leave.
+   */
   plannedSheets: Schema.Number,
-  /** What a sheet of the spec's board is planned to cost; null when it is not known. */
+  /** What one of those sheets is planned to cost, on average; null when it is not known. */
   plannedSheetCost: Schema.NullOr(Schema.Number),
   /**
    * Where the planned cost comes from: the stock sheet's register cost, what the spec's own
-   * board issued to the job cost, or what its own board held for the job cost.
+   * board issued to the job cost, what its own board held for the job cost, or what the stock
+   * sheets a board decision chose cost.
    */
-  plannedFrom: Schema.NullOr(Schema.Literals(["register", "issued", "held"])),
+  plannedFrom: Schema.NullOr(Schema.Literals(["register", "issued", "held", "stock"])),
   /** Board issued, net of returns (a laminated job's inner-sleeve board not counted). */
   issuedSheets: Schema.Number,
   /** What that board cost, at its pallets' cost. */
@@ -902,10 +906,15 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   dieCut: Schema.Boolean,
   dieRef: Schema.String,
   /**
-   * False when none of the job's steps can die cut: each is here, on a machine set up with what
-   * it does, and none of those is a die cutter. Absent when the item is not die cut.
+   * False when no step of the job is known to die cut: each is here, and none is on a machine set
+   * up as a die cutter. Absent when the item is not die cut.
    */
   dieCutStep: Schema.optionalKey(Schema.Boolean),
+  /**
+   * With `dieCutStep` false, the machines on the route with nothing filled in for what they can
+   * do (Setup, Machines): one of them may die cut, and nobody can tell from here.
+   */
+  dieCutUnknown: Schema.optionalKey(Schema.Array(Schema.String)),
   /**
    * The die's finished size on the item (every piece it cuts, edge to edge, without the trim)
    * and the number out it cuts, width × length; null when the item has no die size. The job may

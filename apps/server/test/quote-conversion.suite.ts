@@ -2642,6 +2642,11 @@ export const quoteConversionSuite = () =>
           const mill = yield* fixtures.supplier();
           const book = yield* priceBook(grade, mill);
           yield* material(`${grade} C`, [mill]);
+          // Tray styles other test files left behind are not the ones to choose between.
+          yield* sql`
+            UPDATE styles SET description = 'ZZ set aside'
+            WHERE style_no LIKE 'ZZ%' AND description ILIKE '%tray%'
+          `;
           yield* sql`
             INSERT INTO styles (style_no, flute_code, description)
             VALUES ('300', 'C', 'C Telescopic Base & Lid')

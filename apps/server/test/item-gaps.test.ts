@@ -6,6 +6,7 @@ import {
   partitionPiecesFor,
   RlOneRpcs,
 } from "@rl-one/domain";
+import { BOUGHT_TO_SIZE } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -56,7 +57,7 @@ const jobFor = (design: {
     const gaps = client
       .listOrderItems({ customerCode })
       .pipe(Effect.map((items) => items.find((i) => i.specNo === specNo)?.gaps));
-    return { client, specNo, woNo, proposal, gaps };
+    return { client, specNo, specVersionId, woNo, proposal, gaps };
   });
 
 /** As the old system kept one: a cell's size, and a count of cells for the number out. */
@@ -136,6 +137,52 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("what an item has no record o
         .setSpecRoute({ specNo, route: [{ seq: 20, machineCode }] })
         .pipe(asRoles(["estimating"]), Effect.flip);
       expect(again._tag).toBe("InvalidState");
+    }),
+  );
+
+  it.effect("asks no route of a piece bought cut to size", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const { client, specNo, specVersionId, gaps } = yield* jobFor({
+        description: "ZZ layer",
+        size: [768, 640, 0],
+        blank: [640, 768],
+        out: [1, 1],
+      });
+      expect(yield* gaps).toEqual(["route"]);
+      yield* sql`UPDATE spec_versions SET job_notes = ${`ZZ\n${BOUGHT_TO_SIZE}`}
+                 WHERE id = ${specVersionId}`;
+      expect(yield* gaps).toEqual([]);
+      const { line } = yield* client.createOrderFromSpec({ specNo, quantity: 10, dueOn: DUE });
+      expect(yield* client.getJobSheet({ woNo: line.worksOrderNo! })).toMatchObject({
+        gaps: [],
+        operations: [],
+        jobNotes: expect.stringContaining(BOUGHT_TO_SIZE),
+      });
+    }),
+  );
+
+  it.effect("names the machines that might die cut, and takes no blank set-up for a yes", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const machineCode = yield* fixtures.machine();
+      const { client, specVersionId, woNo } = yield* jobFor({
+        description: "ZZ die cut pad",
+        size: [400, 320, 0],
+        blank: [320, 400],
+        out: [2, 2],
+        machines: [machineCode],
+      });
+      yield* sql`UPDATE spec_versions SET die_cut = true WHERE id = ${specVersionId}`;
+      const can = (capabilities: string) =>
+        Effect.gen(function* () {
+          yield* sql`UPDATE machines SET capabilities = ${capabilities}::text[] WHERE code = ${machineCode}`;
+          const { dieCutStep, dieCutUnknown } = yield* client.getJobSheet({ woNo });
+          return { dieCutStep, dieCutUnknown };
+        });
+      expect(yield* can("{}")).toEqual({ dieCutStep: false, dieCutUnknown: [machineCode] });
+      expect(yield* can("{gluer}")).toEqual({ dieCutStep: false, dieCutUnknown: undefined });
+      expect(yield* can("{die_cutter}")).toEqual({ dieCutStep: true, dieCutUnknown: undefined });
     }),
   );
 

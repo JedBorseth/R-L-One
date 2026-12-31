@@ -101,6 +101,19 @@ export const describeSheets = (row: {
     chop16ths: row.length16ths,
   });
 
+/** The same grade and sheet, however the size is spaced or written ("48 x 80", "0768x1280"). */
+const sameBoard = (text: string, partNo: string) => {
+  const [a, b] = [parseBoardPartNo(text.trim()), parseBoardPartNo(partNo)];
+  const grade = (board: BoardSheet) => board.grade.replace(/\s+/g, " ").toUpperCase();
+  return (
+    a !== null &&
+    b !== null &&
+    grade(a) === grade(b) &&
+    a.deckle16ths === b.deckle16ths &&
+    a.chop16ths === b.chop16ths
+  );
+};
+
 /** A purchase line that says no more of its board than the part number does. */
 const namedByPartNo = (line: {
   readonly partNo: string | null;
@@ -108,7 +121,7 @@ const namedByPartNo = (line: {
 }): line is { readonly partNo: string; readonly description: string } =>
   line.partNo !== null &&
   parseBoardPartNo(line.partNo) !== null &&
-  (line.description.trim() === "" || line.description.trim() === line.partNo);
+  (line.description.trim() === "" || sameBoard(line.description, line.partNo));
 
 /** What a purchase or receipt line is for: its description, or board by its grade and size. */
 export const purchaseLineText = (line: {
