@@ -23,17 +23,19 @@ import {
   enclosedFileText,
   filesToSend,
   formatAmount,
-  formatUnitPrice,
+  isUnpriced,
   itemText,
   lineDetailText,
   lineLoadTagRef,
   lineMsf,
+  linePriceText,
   linesToPrint,
   orderAddress,
   orderPoRef,
-  priceBasisText,
   quantityText,
   TAX_TEXT,
+  totalText,
+  unpricedText,
 } from "@/components/purchasing/po-wording";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { PoPdfInput } from "./po-pdf-data";
@@ -44,7 +46,8 @@ import type { PoPdfInput } from "./po-pdf-data";
  * or as arranged), each line still wanted with its quantity, due date and price, the notes,
  * the files sent with a tooling order, and the line asking the supplier to quote the PO number.
  * Cancelled lines are left off; prices print only when the order carries them (the server
- * blanks them for staff who can't see costs). The words are po-wording.ts's.
+ * blanks them for staff who can't see costs), and a line nobody priced prints "Price to be
+ * confirmed", never $0.00, with a note that the total leaves it out. The words are po-wording.ts's.
  *
  * How each order is set (one page at full size, closed up, or shrunk; else full size over
  * several pages) comes from po-pdf-fit.tsx. On one page a board order keeps the docket's
@@ -255,13 +258,14 @@ function OrderPage({
     due: l.dueOn ? formatDate(l.dueOn) : "—",
     qty: quantityText(l),
     msf: msfs[i] == null ? "—" : formatNumber(msfs[i] ?? 0),
-    price: `${formatUnitPrice(l.price, order.currencyCode)} ${priceBasisText(l)}`,
-    value: formatAmount(l.value, order.currencyCode),
+    price: linePriceText(l, order.currencyCode),
+    value: isUnpriced(l) ? "—" : formatAmount(l.value, order.currencyCode),
   }));
   const totals = {
     msf: showMsf ? `${formatNumber(totalMsf)} MSF` : null,
-    value: showPrices ? formatAmount(order.totalValue, order.currencyCode) : null,
+    value: showPrices ? totalText(order) : null,
   };
+  const unpriced = unpricedText(order);
   const columns = tableColumns(rows, totals, { msf: showMsf, prices: showPrices });
   const last = columns.length - 1;
   const cellStyle = (c: Column, i: number) => ({
@@ -450,6 +454,11 @@ function OrderPage({
             </View>
           ) : null}
 
+          {showPrices && unpriced !== null ? (
+            <Text style={{ ...small, fontWeight: 600, textAlign: "right", marginTop: g(px(4)) }}>
+              {unpriced}
+            </Text>
+          ) : null}
           {showPrices ? (
             <Text
               style={{ ...small, color: COLORS.muted, textAlign: "right", marginTop: g(px(4)) }}

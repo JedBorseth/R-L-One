@@ -18,6 +18,7 @@ import type { ReactNode } from "react";
 import type { OnLayout } from "@/components/pdf/kit/layout";
 import { PdfDocument } from "@/components/pdf/kit/page";
 import type { PdfStyle as Style } from "@/components/pdf/kit/theme";
+import { WRAP_ANYWHERE } from "@/components/pdf/kit/wrap";
 import { dieSheetFacts, dieText } from "@/components/production/die-on-sheet";
 import {
   boardLiner,
@@ -643,7 +644,7 @@ function DocketHeader({
               )}
             </Text>
           </Fact>
-          <Fact s={s} label="Customer PO" size="xl" lines={2} maxWidth="45%">
+          <Fact s={s} label="Customer PO" size="xl" lines={2} maxWidth="45%" anywhere>
             <Text>{sheet.customerPo || "—"}</Text>
           </Fact>
         </View>
@@ -892,6 +893,7 @@ function Fact({
   grow,
   lines = 1,
   maxWidth,
+  anywhere,
   children,
 }: {
   readonly s: Scale;
@@ -903,6 +905,8 @@ function Fact({
   readonly lines?: number;
   /** As much of the row as it may take, so a long one leaves the rest room. */
   readonly maxWidth?: string;
+  /** Breaks a long run with no space in it (a pasted PO), which would run off the page. */
+  readonly anywhere?: boolean;
   readonly children: ReactNode;
 }) {
   const value: Style =
@@ -921,6 +925,7 @@ function Fact({
       <Text style={{ fontSize: s(10.5) }}>{label}</Text>
       {/* Cut short with an ellipsis past its lines. */}
       <Text
+        {...(anywhere ? WRAP_ANYWHERE : {})}
         style={{
           ...value,
           ...(mono ? { fontFamily: MONO } : {}),

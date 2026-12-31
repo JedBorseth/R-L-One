@@ -509,8 +509,8 @@ export const SpecUsdPrices = Schema.Struct({
       priceEach: Schema.NullOr(NonNegative),
       /** The break's price / `rate`, or the customer's price list, which can come before it. */
       from: Schema.Literals(["break", "priceList"]),
-      /** An approved increase has raised the price on file but is not in effect yet. */
-      beforeIncrease: Schema.Boolean,
+      /** The price from the date of an approved increase that is not in effect yet. */
+      toCome: Schema.NullOr(Schema.Struct({ priceEach: NonNegative, from: IsoDate })),
     }),
   ),
 });

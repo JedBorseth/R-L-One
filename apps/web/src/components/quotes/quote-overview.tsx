@@ -62,12 +62,7 @@ export function QuoteOverview({
         description={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <QuoteStandingBadge quote={quote} />
-            {approvalBesideStatus(quote) && (
-              <ApprovalBadge
-                approvalStatus={quote.approvalStatus}
-                needsApproval={quote.needsApproval}
-              />
-            )}
+            {approvalBesideStatus(quote) && <ApprovalBadge quote={quote} />}
             {isExpired(quote) && (
               <span className="text-warning-ink text-xs font-medium">
                 Expired {formatDate(quote.validUntil)}

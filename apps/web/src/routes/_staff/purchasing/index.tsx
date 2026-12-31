@@ -32,7 +32,6 @@ import {
 import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { tableSearch } from "@/components/data-table/url-state";
-import { useMayEmail } from "@/components/email/email-access";
 import { usePicked } from "@/components/email/picked";
 import { purchaseOrderCsvColumns } from "@/components/exports/list-columns";
 import { BackToBackOrderDialog } from "@/components/purchasing/back-to-back-dialog";
@@ -212,7 +211,6 @@ function OpenPoCount() {
 function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrderBookLine> }) {
   // Supplier prices are costs: without `costs.view` the server sends them blank.
   const showCosts = useAccess().can("costs.view");
-  const mayEmail = useMayEmail("purchase_order");
   const { picked, pick, clear } = usePicked();
   const today = todayIso();
   const query = useServerListQuery({ columnFilters: startFilters, sorting: [] });
@@ -238,8 +236,8 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
     server: { sorts: serverSorts },
     data: rows,
     columns: useMemo(
-      () => (mayEmail ? [pickColumn(picked, pick), ...poColumns(showCosts)] : poColumns(showCosts)),
-      [showCosts, mayEmail, picked, pick],
+      () => [pickColumn(picked, pick), ...poColumns(showCosts)],
+      [showCosts, picked, pick],
     ),
     getRowId: (r) => String(r.poNo),
     initialState: {

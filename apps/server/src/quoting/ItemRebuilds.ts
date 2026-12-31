@@ -69,7 +69,8 @@ export class ItemRebuilds extends Context.Service<
       readonly specNo: string;
       readonly versionNo: number;
       readonly quoteType: QuoteTypeId;
-    }) => Effect.Effect<Quote, NotFound | InvalidState, CurrentUser>;
+      readonly discardNewer?: boolean;
+    }) => Effect.Effect<Quote, ApplyError, CurrentUser>;
     /** Applies it, reads what it did and undoes it. */
     readonly preview: (
       input: ApplyItemRebuildInput,
@@ -108,6 +109,31 @@ export class ItemRebuilds extends Context.Service<
             ? "The item is bought in, not made here, so there is nothing to rebuild"
             : null;
 
+      /** The version orders use; null when none is approved. */
+      const usedVersion = (spec: SpecWithoutHistory): number | null =>
+        spec.versions
+          .filter((v) => v.status === "approved" || v.status === "live")
+          .reduce<number | null>((latest, v) => Math.max(latest ?? 0, v.versionNo), null);
+
+      /** Later versions of the item nobody has approved. */
+      const newerOf = (spec: SpecWithoutHistory) =>
+        spec.versions
+          .filter(
+            (v) =>
+              v.versionNo > spec.versionNo && (v.status === "pending" || v.status === "unapproved"),
+          )
+          .map((v) => ({ versionNo: v.versionNo, status: v.status, reason: v.versionReason }))
+          .sort((a, b) => b.versionNo - a.versionNo);
+
+      /**
+       * The version whose stock is asked about: the one rebuilt from, but the one orders use when
+       * that is still pending, as stock is made to an approved version.
+       */
+      const stockVersion = (old: SpecWithoutHistory): number =>
+        old.status === "pending" || old.status === "unapproved"
+          ? (usedVersion(old) ?? old.versionNo)
+          : old.versionNo;
+
       /** The version asked for, else the one orders use, else the latest. */
       const sourceOf = Effect.fn("ItemRebuilds.sourceOf")(function* (ref: {
         readonly specNo: string;
@@ -115,10 +141,8 @@ export class ItemRebuilds extends Context.Service<
       }) {
         const spec = yield* specs.getWithoutHistory(ref);
         if (ref.versionNo !== undefined) return spec;
-        const used = spec.versions
-          .filter((v) => v.status === "approved" || v.status === "live")
-          .reduce((latest, v) => Math.max(latest, v.versionNo), 0);
-        return used === 0 || used === spec.versionNo
+        const used = usedVersion(spec);
+        return used === null || used === spec.versionNo
           ? spec
           : yield* specs.getWithoutHistory({ specNo: spec.specNo, versionNo: used });
       });
@@ -132,6 +156,7 @@ export class ItemRebuilds extends Context.Service<
           specNo: spec.specNo,
           versionNo: spec.versionNo,
           quoteType: (yield* costing.rebuild(spec)).quoteType,
+          newer: newerOf(spec),
           open: yield* openOf(spec.specNo),
           refusal: refusalOf(spec),
         });
@@ -141,6 +166,7 @@ export class ItemRebuilds extends Context.Service<
         readonly specNo: string;
         readonly versionNo: number;
         readonly quoteType: QuoteTypeId;
+        readonly discardNewer?: boolean;
       }) {
         return yield* Effect.gen(function* () {
           const spec = yield* specs.getWithoutHistory(input);
@@ -160,6 +186,12 @@ export class ItemRebuilds extends Context.Service<
               `Quote ${open.reference} already rebuilds this item: carry on with it, or delete it to start again`,
             );
           }
+          const newer = newerOf(spec);
+          if (input.discardNewer) {
+            for (const { versionNo } of newer) {
+              yield* specs.setStatus({ specNo: spec.specNo, versionNo, status: "dead" });
+            }
+          }
           const seed = yield* (yield* costing.rebuild(spec)).seed(input.quoteType);
           return yield* quotes.createRebuild({
             itemNo: spec.specNo,
@@ -178,7 +210,15 @@ export class ItemRebuilds extends Context.Service<
             quoteType: input.quoteType,
             inputs: seed.inputs,
             newlyPriced: seed.fresh,
-            notes: seed.notes,
+            notes: [
+              ...(input.discardNewer ? [] : newer).map(
+                (v) =>
+                  `${itemNumber(spec.specNo, v.versionNo)} is a later version nobody has approved${
+                    v.reason.trim() === "" ? "" : ` ("${v.reason.trim()}")`
+                  }: its changes are not in this quote.`,
+              ),
+              ...seed.notes,
+            ],
           });
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
       });
@@ -231,7 +271,7 @@ export class ItemRebuilds extends Context.Service<
         if (moveStock) {
           yield* specs.moveStock({
             specNo: ref.specNo,
-            fromVersionNo: old.versionNo,
+            fromVersionNo: stockVersion(old),
             toVersionNo: ref.versionNo,
           });
         }
@@ -296,10 +336,12 @@ export class ItemRebuilds extends Context.Service<
           Effect.gen(function* () {
             const { row } = yield* quotes.lock(input.quoteNo);
             const { old } = yield* oldOf(row);
+            const stockVersionNo = stockVersion(old);
             const about = {
               specNo: old.specNo,
               fromVersionNo: old.versionNo,
-              freeStock: old.versions.find((v) => v.versionNo === old.versionNo)?.freeStock ?? 0,
+              stockVersionNo,
+              freeStock: old.versions.find((v) => v.versionNo === stockVersionNo)?.freeStock ?? 0,
             };
             const refused = (refusal: string) =>
               Effect.succeed(
@@ -317,12 +359,19 @@ export class ItemRebuilds extends Context.Service<
               const before = yield* sideOf(old);
               const done = yield* put(input);
               const made = yield* specs.getWithoutHistory(done);
+              const stocked =
+                stockVersionNo === old.versionNo
+                  ? old
+                  : yield* specs.getWithoutHistory({
+                      specNo: old.specNo,
+                      versionNo: stockVersionNo,
+                    });
               return new ItemRebuildPreview({
                 ...about,
                 toVersionNo: made.versionNo,
                 refusal: null,
                 rows: rebuildRows(before, yield* sideOf(made)),
-                sizeChanged: rebuildChangesSize(old, made),
+                sizeChanged: rebuildChangesSize(stocked, made),
                 jobsToStart: done.jobsToStart,
                 stepsOff: unroutedText(made.jobNotes) ?? "",
               });

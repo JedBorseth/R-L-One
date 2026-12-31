@@ -1057,7 +1057,7 @@ export class ConvertQuote extends Context.Service<
             return yield* refuse(
               rebuilt === null
                 ? "The quote needs approval before it is converted"
-                : "The quote's prices need approval before the item takes them. Get the quote approved, or keep the item's prices",
+                : "The quote's prices need approval before the item takes them. Submit it for approval from its status, or keep the item's prices",
             );
           }
           if (input.supplierMaterialId !== undefined && input.stockBoardPartId !== undefined) {
@@ -1704,7 +1704,7 @@ export class ConvertQuote extends Context.Service<
                     ...(old === null
                       ? {}
                       : {
-                          reason: `Rebuilt from quote ${row.reference} (version ${old.versionNo} before)`,
+                          reason: `Rebuilt from ${itemNumber(old.specNo, old.versionNo)} with quote ${row.reference}`,
                         }),
                   },
                 }),

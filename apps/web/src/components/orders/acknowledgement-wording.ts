@@ -120,6 +120,7 @@ export const lineDetails = (
   line: OrderAcknowledgement["lines"][number],
 ) =>
   [
+    line.rush && "Rush",
     `Item ${line.partNo}`,
     line.customerRef && `Your ref ${line.customerRef}`,
     line.quoteDescription && line.quoteDescription !== line.description && line.quoteDescription,
@@ -177,7 +178,7 @@ export function acknowledgementText(ack: OrderAcknowledgement): string {
       const p = linePrice(ack, l);
       return [
         ...textRow(
-          l.description || l.partNo,
+          `${l.lineNo}. ${l.description || l.partNo}`,
           qty(l.quantity),
           `${p.price} ${p.unit}`.trim(),
           p.amount,

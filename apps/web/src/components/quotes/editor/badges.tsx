@@ -29,14 +29,19 @@ export function QuoteStatusBadge({
   return <StatusBadge tone={quoteStatusTone[status]}>{quoteStatusLabel[status]}</StatusBadge>;
 }
 
-/** What the approval badge says: `needs` is a quote that needs approval and was not submitted. */
+/**
+ * What the approval badge says: `needs` is a quote that needs approval and was not submitted.
+ * One that rebuilds an item may keep the item's prices, which nobody approves, so it is held
+ * for nothing until somebody submits it.
+ */
 export type ApprovalKey = ApprovalStatus | "needs";
 
 export const approvalKey = (q: {
   readonly approvalStatus: ApprovalStatus;
   readonly needsApproval: boolean;
+  readonly rebuildsItem: boolean;
 }): ApprovalKey | null => {
-  if (q.approvalStatus === "none") return q.needsApproval ? "needs" : null;
+  if (q.approvalStatus === "none") return q.needsApproval && !q.rebuildsItem ? "needs" : null;
   return q.approvalStatus;
 };
 
@@ -63,20 +68,18 @@ export const approvalOptions: ReadonlyArray<FacetOption> = (
 ).map((k) => ({ value: k, label: approvalLabel[k] }));
 
 export function ApprovalBadge({
-  approvalStatus,
-  needsApproval,
+  quote,
 }: {
-  readonly approvalStatus: ApprovalStatus;
-  readonly needsApproval: boolean;
+  readonly quote: Pick<QuoteSummary, "approvalStatus" | "needsApproval" | "rebuildsItem">;
 }) {
-  const key = approvalKey({ approvalStatus, needsApproval });
+  const key = approvalKey(quote);
   if (key === null) return <span className="text-muted-foreground/50">—</span>;
   return <StatusBadge tone={approvalTone[key]}>{approvalLabel[key]}</StatusBadge>;
 }
 
 type Standing = Pick<
   QuoteSummary,
-  "status" | "approvalStatus" | "needsApproval" | "specNo" | "replacedBy"
+  "status" | "approvalStatus" | "needsApproval" | "rebuildsItem" | "specNo" | "replacedBy"
 >;
 
 /**
@@ -94,7 +97,7 @@ export const quoteStanding = (q: Standing): { readonly label: string; readonly t
 
 /** Whether a quote that is out needs its approval said beside its status (it was taken back, say). */
 export const approvalBesideStatus = (q: Standing): boolean =>
-  q.status === "sent" && q.needsApproval;
+  q.status === "sent" && q.needsApproval && approvalKey(q) !== null;
 
 /** Where a quote stands, for staff and places that don't change it (`QuoteStatusMenu` does). */
 export function QuoteStandingBadge({ quote }: { readonly quote: Standing }) {

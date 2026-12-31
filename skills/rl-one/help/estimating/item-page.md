@@ -119,8 +119,9 @@ its currency:
   price ÷ the **US$ selling divisor**, to 3 decimals; the line under the table gives the divisor.
 - **Price list** under a USD price means it comes from the customer's own US dollar price list,
   which orders use before the break, so it is not the CAD price converted.
-- **Before increase** means a price increase is approved but not in effect yet: the USD price is
-  what an order pays today.
+- A second, smaller price with a date ("$1.650 from 02/01/27") means a price increase is approved
+  but not in effect yet: the first price is what an order pays today, the second what it pays from
+  that date.
 
 **Edit** and **Minimums** take Canadian dollars and say so. A Canadian customer's item shows one
 price, as before. More in [Orders in US dollars](../sales/orders-in-us-dollars.md).
