@@ -146,6 +146,9 @@ interface Position {
   readonly seq: number;
 }
 
+/** Who does a step: the supplier's work, or our machine. */
+const placeOf = (op: JobOperation) => op.outsideProcess ?? op.outsideProcessCode ?? op.machineCode;
+
 /**
  * Where a new step can go: after the last step that has started (bookings or complete), since
  * the server refuses an insert before a step with bookings.
@@ -168,8 +171,8 @@ export const insertPositions = (job: WorksOrder): ReadonlyArray<Position> => {
         prev === null
           ? next === null
             ? "First step"
-            : `Before ${next.seq} · ${next.machineCode}`
-          : `After ${prev.seq} · ${prev.machineCode}`,
+            : `Before ${next.seq} · ${placeOf(next)}`
+          : `After ${prev.seq} · ${placeOf(prev)}`,
       seq,
     });
   }
@@ -273,9 +276,13 @@ const IN_HOUSE = "in-house";
 
 const AddFormSchema = Schema.Struct({
   process: Schema.String,
-  machineCode: required("Choose a machine"),
+  // Asked for a step of our own (the field's own check); a supplier's needs none.
+  machineCode: Schema.String,
   seq: required("Choose where it goes"),
 });
+
+const chooseMachine = ({ value }: { readonly value: string }) =>
+  value === "" ? "Choose a machine" : undefined;
 
 export function AddOperationDialog({
   job,
@@ -319,8 +326,9 @@ function AddOperationForm({
         payload: {
           woNo: job.woNo,
           seq: Number(value.seq),
-          machineCode: value.machineCode,
-          ...(value.process === IN_HOUSE ? {} : { outsideProcessCode: value.process }),
+          ...(value.process === IN_HOUSE
+            ? { machineCode: value.machineCode }
+            : { outsideProcessCode: value.process }),
         },
         reactivityKeys: [productionKey],
       });
@@ -351,7 +359,7 @@ function AddOperationForm({
       <DialogHeader>
         <DialogTitle>Add a step</DialogTitle>
         <DialogDescription>
-          Job {job.woNo} · the step takes the machine's standard setup, speed and crew.
+          Job {job.woNo} · a step of ours takes the machine's standard setup, speed and crew.
         </DialogDescription>
       </DialogHeader>
 
@@ -377,16 +385,28 @@ function AddOperationForm({
               />
             )}
           </form.AppField>
-          <form.AppField name="machineCode">
-            {(f) => (
-              <f.SelectField
-                label="Machine"
-                description="For a supplier's step, where it would run if you brought it back in-house."
-                placeholder={loading ? "Loading machines…" : "Choose a machine"}
-                options={machines.map((m) => ({ value: m.code, label: machineLabel(m) }))}
-              />
-            )}
-          </form.AppField>
+          <form.Subscribe selector={(s) => s.values.process === IN_HOUSE}>
+            {(ours) =>
+              ours ? (
+                <form.AppField
+                  name="machineCode"
+                  validators={{ onChange: chooseMachine, onSubmit: chooseMachine }}
+                >
+                  {(f) => (
+                    <f.SelectField
+                      label="Machine"
+                      placeholder={loading ? "Loading machines…" : "Choose a machine"}
+                      options={machines.map((m) => ({ value: m.code, label: machineLabel(m) }))}
+                    />
+                  )}
+                </form.AppField>
+              ) : (
+                <p className="text-muted-foreground text-sm">
+                  It needs no machine of ours. Raise its purchase order from the job's outwork.
+                </p>
+              )
+            }
+          </form.Subscribe>
           <form.Subscribe selector={(s) => s.values}>
             {(values) =>
               values.process !== IN_HOUSE || values.machineCode === "" ? null : (

@@ -41,6 +41,7 @@ const subPageNames: Partial<Record<keyof FileRoutesById, string>> = {
   "/_staff/price-increases/$id_/letters": "Letters",
   "/_staff/stock/stocktakes/$stocktakeId_/count": "Count",
   "/_staff/trips/$tripNo/print": "Print",
+  "/_staff/samples_/$id/packing-slip": "Packing slip",
 };
 
 /** What a record in the URL is called, by the route param holding it ("Order 12"). */
@@ -61,13 +62,13 @@ const recordNouns: Readonly<Record<string, string>> = {
   styleId: "Style",
 };
 
-/** What the record is called on the screens whose address only says `$id`. */
-const idNouns: Readonly<Record<string, string>> = {
-  "/customer-requests": "Request",
-  "/price-increases": "Increase",
-  "/samples": "Sample",
-  "/supplier-invoices": "Supplier invoice",
-};
+/** The same for the routes whose param is only `id`, by where they are. */
+const idNouns: ReadonlyArray<readonly [string, string]> = [
+  ["/price-increases/", "Increase"],
+  ["/customer-requests/", "Request"],
+  ["/samples/", "Sample"],
+  ["/supplier-invoices/", "Supplier invoice"],
+];
 
 // What the current page calls itself once it has loaded (a part number rather than the
 // part's internal id). Set from an effect, so it only ever exists in the browser.
@@ -182,7 +183,9 @@ export function useBreadcrumbs(): {
       const last = index === rest.length - 1;
       const named = last && leaf ? subPageNames[leaf.routeId as keyof FileRoutesById] : undefined;
       const noun =
-        param === "id" ? idNouns[item.to] : param === undefined ? undefined : recordNouns[param];
+        param === "id"
+          ? idNouns.find(([place]) => path.startsWith(place))?.[1]
+          : param && recordNouns[param];
       const route = router.getMatchedRoutes(path)[2];
       const isPage = route !== undefined && route.id !== notFoundRouteId;
       crumbs.push({

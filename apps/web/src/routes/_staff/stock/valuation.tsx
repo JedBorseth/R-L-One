@@ -14,7 +14,7 @@ import { PartLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
-import { ValuationNotes } from "@/components/report/valuation-notes";
+import { totalValueText, ValuationNotes, valueText } from "@/components/report/valuation-notes";
 import { isBelowMinimum } from "@/components/stock/below-minimum";
 import { PartNo } from "@/components/stock/part-no";
 import { useAccess } from "@/lib/access";
@@ -72,7 +72,12 @@ const valuationColumns: ReadonlyArray<Column<StockValuationLine>> = [
     sort: (l) => l.noCostQty,
     priority: 2,
   },
-  { header: "Value", cell: (l) => money(l.value), numeric: true, sort: (l) => l.value },
+  {
+    header: "Value",
+    cell: (l) => valueText(l.value, l.noCostQty),
+    numeric: true,
+    sort: (l) => l.value,
+  },
   {
     header: "Asset account",
     cell: (l) => l.assetAccount || "—",
@@ -101,6 +106,19 @@ const minimumColumns: ReadonlyArray<Column<MinimumStockLine>> = [
 function InventoryFigures({ valuation }: { readonly valuation: StockValuation }) {
   const { rawValue, workInProgress, finishedValue, accounts } = valuation;
   const accountsSet = accounts.some((a) => a.assetAccount !== "");
+  const noCost = valuation.lines.filter((l) => l.noCostQty > 0);
+  const finishedNoCost = noCost.filter((l) => l.kind === "finished").length;
+  const rawNoCost = noCost.length - finishedNoCost;
+  const figure = (value: number, uncosted: number) => (
+    <>
+      {totalValueText({ totalValue: value, noCostLines: uncosted })}
+      {uncosted > 0 && (
+        <span className="text-warning-ink block text-xs">
+          {formatInteger(uncosted)} {uncosted === 1 ? "part" : "parts"} at no cost
+        </span>
+      )}
+    </>
+  );
   return (
     <div className="grid items-start gap-6 lg:grid-cols-2">
       <div className="grid gap-2">
@@ -109,9 +127,9 @@ function InventoryFigures({ valuation }: { readonly valuation: StockValuation })
           data-testid="inventory-figures"
         >
           <dt className="text-muted-foreground">Raw material and supplies</dt>
-          <dd className="text-right tabular-nums">{money(rawValue)}</dd>
+          <dd className="text-right tabular-nums">{figure(rawValue, rawNoCost)}</dd>
           <dt className="text-muted-foreground">Finished goods</dt>
-          <dd className="text-right tabular-nums">{money(finishedValue)}</dd>
+          <dd className="text-right tabular-nums">{figure(finishedValue, finishedNoCost)}</dd>
           {workInProgress && (
             <>
               <dt className="text-muted-foreground">
@@ -121,7 +139,7 @@ function InventoryFigures({ valuation }: { readonly valuation: StockValuation })
               <dd className="text-right tabular-nums">{money(workInProgress.value)}</dd>
               <dt className="border-t pt-1 font-medium">Inventory with work in progress</dt>
               <dd className="border-t pt-1 text-right font-medium tabular-nums">
-                {money(rawValue + finishedValue + workInProgress.value)}
+                {figure(rawValue + finishedValue + workInProgress.value, noCost.length)}
               </dd>
             </>
           )}
@@ -272,7 +290,7 @@ function ValuationPage() {
               <div className="space-y-4">
                 <p className="text-sm">
                   <span className="text-2xl font-semibold tabular-nums">
-                    {money(valuation.totalValue)}
+                    {totalValueText(valuation)}
                   </span>
                   <span className="text-muted-foreground">
                     {" "}

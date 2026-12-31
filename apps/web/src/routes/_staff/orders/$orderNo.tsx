@@ -674,7 +674,9 @@ const calledOff = (line: SalesOrderLine) =>
 function DateDue({ on, late }: { readonly on: string; readonly late: boolean }) {
   return (
     <span className={cn(cellWithNote, "tabular")}>
-      <span className={cn(late && "text-warning-ink font-medium")}>{formatDate(on)}</span>
+      <span data-whole="" className={cn(late && "text-warning-ink font-medium")}>
+        {formatDate(on)}
+      </span>
       <span className={cn("text-xs", late ? "text-warning-ink" : "text-muted-foreground")}>
         {formatDue(on)}
       </span>

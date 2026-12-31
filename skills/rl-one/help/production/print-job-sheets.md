@@ -88,10 +88,13 @@ straight to the tablet's default printer.
   (thousands of square feet), and a "Sheets received" box to write in. A board PO for the job
   shows its sheets and MSF under it. On stock board, "To issue" adds the overage stores issue
   with ("420 (+5% at issue)"); see [Issue board to a job](issue-board.md).
+- When the stock sheets decided for a job make too few of it, the board block also prints **And
+  its own board**: the sheets of the item's own board that make the rest.
 - A box with a second component shows that component's sheets and MSF in its **Component 2**
   band, and the board's **MSF with comp. 2**. A partition shows a **Partition** band instead: how
   it is cut, each piece with how many the job makes, and each sheet with its number up, its die
-  and the sheets the job takes. A laminated box's inner sleeve page shows the
+  and the sheets the job takes, and the working under them ("6 partitions a sheet (3 rows of 2
+  long + 4 short). 1,000 ÷ 6 = 167 sheets") so the cutter can check it. A laminated box's inner sleeve page shows the
   sleeve board's MSF.
 - The machine route with write-ins for good quantity and initials; packing with pallet tallies;
   notes only when there are any, in a black border (the item's internal notes never print).

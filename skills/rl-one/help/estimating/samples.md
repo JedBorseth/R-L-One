@@ -24,7 +24,7 @@ Filters: **Status** (pending, approved, rejected), **Making** (to make, being ma
 | --- | --- |
 | Item | The item and the version the sample is of, or the quote when it has no item yet. |
 | Sample | The sample's number on that item. |
-| Customer | Whose item. |
+| Customer | Whose item, by name; hold the pointer over it for the account code. |
 | Status | The customer's answer: Pending, Approved or Rejected. |
 | Making | Whether it is made: **To make** (pending with no job yet), **Being made** (its job is open) **Made** (its job is complete) or **Sent** (it has gone to the customer). A dash for a sample answered without a job. |
 | Job | The job making it; click to open it. |

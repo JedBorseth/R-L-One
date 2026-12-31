@@ -318,6 +318,33 @@ layer(TestLive)("po documents", (it) => {
       // Unlocked after sending, it still went to the supplier.
       yield* client.unlockPurchaseOrder({ poNo: first.poNo });
       expect(yield* queued).toBe(1);
+      const state = Effect.gen(function* () {
+        const order = yield* client.getPurchaseOrder({ poNo: first.poNo });
+        const { rows } = yield* client.pagePurchaseOrders({ supplierCode, types: ["sundry"] });
+        // The page and the list agree.
+        expect(rows.find((po) => po.poNo === first.poNo)?.sendState).toBe(order.sendState);
+        return order.sendState;
+      });
+      expect(yield* state).toBe("sent");
+
+      // Changed since, the supplier has the old one: said until it is sent again.
+      const [line] = (yield* client.getPurchaseOrder({ poNo: first.poNo })).lines;
+      yield* client.updatePurchaseOrderLine({ id: line!.id, quantity: line!.quantity + 5 });
+      expect(yield* state).toBe("changed");
+      // Put back as it was, it is what the supplier has.
+      yield* client.updatePurchaseOrderLine({ id: line!.id, quantity: line!.quantity });
+      expect(yield* state).toBe("sent");
+      yield* client.updatePurchaseOrder({ poNo: first.poNo, notes: "ZZ call before delivery" });
+      expect(yield* state).toBe("changed");
+      expect(yield* queued).toBe(1);
+      yield* client.recordPurchaseOrderSent({ poNo: first.poNo, method: "email" });
+      expect(yield* state).toBe("sent");
+      // Receiving it is not a change to the order.
+      yield* client.receiveGoods({
+        poNo: first.poNo,
+        lines: [{ poLineId: line!.id, quantity: 1 }],
+      });
+      expect(yield* state).toBe("sent");
     }),
   );
 

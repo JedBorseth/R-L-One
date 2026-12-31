@@ -26,7 +26,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
-import { dateTime } from "@/lib/format";
+import { dateTime, formatDate } from "@/lib/format";
 import { type HistorySource, historyAtom } from "@/rpc/history";
 
 /**
@@ -237,6 +237,16 @@ function HistoryEntry({
   );
 }
 
+/** A recorded value as staff read it: a day or a time as everywhere else, not as it is stored. */
+export const historyText = (value: string) => {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDate(value);
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}(:?\d{2})?)$/.test(value)) {
+    const at = new Date(value);
+    if (!Number.isNaN(at.getTime())) return dateTime(at);
+  }
+  return value;
+};
+
 /**
  * A long value with no spaces (a quote's inputs, a partition's pieces) breaks anywhere rather
  * than widen the page: `break-words` alone leaves a flex item as wide as its longest word.
@@ -254,14 +264,16 @@ function FieldList({ fields }: { readonly fields: ReadonlyArray<FieldChange> }) 
               <>
                 {f.before !== null && (
                   <>
-                    <span className="text-muted-foreground min-w-0 line-through">{f.before}</span>
+                    <span className="text-muted-foreground min-w-0 line-through">
+                      {historyText(f.before)}
+                    </span>
                     {f.after !== null && (
                       <ArrowRightIcon className="text-muted-foreground size-3" />
                     )}
                   </>
                 )}
                 {f.after !== null ? (
-                  <span className="min-w-0">{f.after}</span>
+                  <span className="min-w-0">{historyText(f.after)}</span>
                 ) : (
                   f.before === null && <span>—</span>
                 )}

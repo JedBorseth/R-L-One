@@ -17,10 +17,9 @@ Purchasing → Purchase orders → **Back-to-back order**. Needs both `purchasin
 
 ## Steps
 
-1. **Customer code** and the **Customer's PO**.
-2. **Delivery address**: where the customer's order goes. It lists the customer's delivery
-   addresses once you leave the Customer code box, and starts on the customer's default
-   address, or **Account address** when there is none. The pin button beside it adds a
+1. Pick the **Customer** by name or code, and type the **Customer's PO**.
+2. **Delivery address**: where the customer's order goes. It starts on the customer's default
+   delivery address, or **Account address** when there is none. The pin button beside it adds a
    **New address**.
 3. **Supplier**, and **Supplier delivers to**: **Our works**, **Customer's delivery address**
    (the delivery address above), or **No address (arranged with the supplier)**.
@@ -29,9 +28,14 @@ Purchasing → Purchase orders → **Back-to-back order**. Needs both `purchasin
    that date, so an order dated before a price increase takes the old price
    ([How a line is priced](../sales/how-a-line-is-priced.md)); the supplier's price on file
    is not dated.
-4. For each item: the item number, **Quantity**, selling price (blank = **On file**), the
-   customer's due date, the supplier's delivery date, the supplier's price (blank = **On
-   file**) and the supplier's part reference. **Add item** for more.
+4. On each line, pick the item: search by item number, the customer's reference or the
+   description, as on [a new order](../sales/enter-a-sales-order.md). The line then shows what it is,
+   its size and how many are in stock. Enter the **Quantity**, the customer's due date and, if it
+   differs, the day the supplier must deliver. **Add item** for more.
+   - **Sell price** blank takes the price on file, shown under the box with the line's value.
+   - **Buy price** blank takes the supplier's price on file, shown under the box. When this
+     supplier has none for the item, a note says so: type one, or the PO says $0.00.
+   - The ✕ beside the item picks another. The customer can be changed once no line has an item.
 5. Optional **PO notes**; **Add standard note** adds one kept on Setup →
    [Code tables](../general/code-tables.md) → Standard PO notes (shown only when there is a
    standard note with text; Admin and Manager add them).

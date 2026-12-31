@@ -292,6 +292,7 @@ export const jobCsvColumns: ReadonlyArray<CsvColumn<WorksOrderSummary>> = [
   { header: "Description", value: (j) => j.description },
   { header: "Customer ref", value: (j) => j.customerRef },
   { header: "Status", value: (j) => statusText(j.status, "job") },
+  { header: "Order shipped", value: (j) => (j.shippedInFull ? "Yes" : null) },
   { header: "On hold", value: (j) => (j.hold ? j.hold.reason || "Yes" : null) },
   { header: "CAD ready", value: (j) => j.cadReady?.readyOn ?? null },
   { header: "Quantity", value: (j) => j.quantity },

@@ -807,6 +807,7 @@ export class SpecSample extends Schema.Class<SpecSample>("SpecSample")({
   quoteReference: Schema.NullOr(Schema.String),
   /** Null only for a sample of a quote whose customer was taken off. */
   customerCode: Schema.NullOr(AccountCode),
+  customerName: Schema.NullOr(Schema.String),
   /** The sample's spec version, as OrderlineBOX's Samples List shows it; else the quote's. */
   customerRef: Schema.String,
   styleNo: Schema.NullOr(Schema.String),

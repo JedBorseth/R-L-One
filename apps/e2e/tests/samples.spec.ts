@@ -304,6 +304,14 @@ test("makes a requested sample on a job of its own, and nothing goes into stock"
     notes: "ZZ two plain, two printed",
   });
 
+  // A second address, not the account's default: the sample still goes to the account's own.
+  await rpc(request, "createDeliveryAddress", {
+    customerCode: customer,
+    name: "ZZ Other Warehouse",
+    addressLines: ["7 ZZ Way"],
+    city: "Othertown",
+  });
+
   // The item is not approved, which is no bar; what it lacks is named.
   await page.goto("/samples?making=to_make");
   const row = page.getByRole("row").filter({ hasText: specNo });

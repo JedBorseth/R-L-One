@@ -72,6 +72,9 @@ Shows the supplier, dates and references, and each line: **GRN**, **Received**, 
 another currency says so, with its Canadian figure ("$40.00 USD ($55.20 CAD)"). Beside them: **Before tax**, each **Tax** and the **Total**
 to pay; a credit note also names the invoice it corrects.
 
+A note at the top counts the lines with no **Expense account**: accounting can't key those. Click **Edit** to
+add it.
+
 - **Clear** takes a receipt or charge off the invoice; the receipt goes back on the list
   waiting for an invoice. Clearing the last line removes the invoice.
 - **Edit** corrects the supplier's number, the dates, the internal ref, the notes, the tax and each

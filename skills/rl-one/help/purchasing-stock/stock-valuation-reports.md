@@ -18,7 +18,8 @@ December 31 value. So run a year end again once the last paperwork is keyed.
 ## Stock at no cost
 
 **Parts at no cost** counts the parts holding stock at $0 that should have a cost. The total is short
-by what they are worth. **Show only them**, or the **Only stock at no cost** filter, lists them; **At
+by what they are worth. Such a part shows **No cost** under **Value** and not $0.00, and a total made up of
+nothing else shows **Not costed**. The printed copy says how many there are. **Show only them**, or the **Only stock at no cost** filter, lists them; **At
 no cost** is the quantity. Give the pallets a cost by adjusting them out and in again with a **Cost
 per unit** ([Adjust stock](adjust-stock.md)). Trim, reused pallets and pallets collected at a
 delivery are $0 on purpose and are not counted.

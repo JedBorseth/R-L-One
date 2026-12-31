@@ -54,6 +54,7 @@ export const poTypeOptions: ReadonlyArray<FacetOption> = (
 /** Whether a PO has gone to the supplier, as the list's **Sent** column and filter say it. */
 export const poSendStateLabels: Record<PurchaseOrderSendState, string> = {
   not_sent: "Not sent",
+  changed: "Changed since sent",
   printed: "Printed",
   sent: "Sent",
 };

@@ -29,6 +29,7 @@ import {
 import { PostCodeColour } from "./Freight.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { purchaseOrderCategories, purchaseOrderTypes } from "./literals.ts";
+import { SpecPartition } from "./PartitionPieces.ts";
 import { DieType, InUseCondition, ToolingColours, ToolingKind, ToolingNumber } from "./Tooling.ts";
 
 /**
@@ -593,11 +594,12 @@ const purchaseOrderHeaderFields = {
 
 /**
  * Whether a purchase order has gone to the supplier: `sent` once marked as sent (even if
- * unlocked since), `printed` when marked printed from a batch print but never marked as sent,
+ * unlocked since), `changed` when it was sent and, still open, no longer asks for the same,
+ * `printed` when marked printed from a batch print but never marked as sent,
  * `not_sent` otherwise. The purchase order list's **Sent** column and filter, and the
  * dashboard's "not sent" queues, go by it.
  */
-export const PurchaseOrderSendState = Schema.Literals(["not_sent", "printed", "sent"]);
+export const PurchaseOrderSendState = Schema.Literals(["not_sent", "changed", "printed", "sent"]);
 export type PurchaseOrderSendState = typeof PurchaseOrderSendState.Type;
 
 export class PurchaseOrderSummary extends Schema.Class<PurchaseOrderSummary>(
@@ -781,12 +783,19 @@ export class PurchaseOrder extends Schema.Class<PurchaseOrder>("PurchaseOrder")(
    * `contacts.view` get its name only.
    */
   customerDeliveryAddress: Schema.NullOr(PrintedAddress),
+  /**
+   * The customer's PO for what it buys, when the supplier delivers to the customer: their dock
+   * takes goods in by it, so the supplier's copy prints it. "" for any other PO, or none given.
+   */
+  customerPo: Schema.String,
   lines: Schema.Array(PurchaseOrderLine),
   receipts: Schema.Array(GoodsReceiptSummary),
   /** Every supplier follow-up on its lines, open first, then cleared. */
   followUps: Schema.Array(PurchaseFollowUp),
   /** Each time it was sent to the supplier, oldest first; empty while it has not been. */
   sends: Schema.Array(PurchaseOrderSend),
+  /** As the list has it (`PurchaseOrderSummary.sendState`). */
+  sendState: Schema.NullOr(PurchaseOrderSendState),
 }) {}
 
 /**
@@ -1156,6 +1165,12 @@ export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")(
   blankW: Schema.Number,
   blankL: Schema.Number,
   rotate: Schema.Boolean,
+  /**
+   * A partition's pieces and how many of it its sheets give (first component only), so the
+   * sheets can be checked and another sheet laid out; null for a box, or a partition with no
+   * piece list on file.
+   */
+  partition: Schema.NullOr(SpecPartition),
   numberUp: Schema.Int,
   sheetDeckle16ths: Schema.Int,
   sheetChop16ths: Schema.Int,
@@ -1204,6 +1219,18 @@ export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")(
   suppliers: Schema.Array(BoardSupplierOption),
   stockSheets: Schema.Array(BoardStockOption),
   hints: Schema.Array(BoardProposalHint),
+  /**
+   * The stock sheets already decided for the job, when they make too few of it: the proposal is
+   * for the blanks they leave. Null for every other proposal.
+   */
+  stockDecided: Schema.NullOr(
+    Schema.Struct({
+      partNo: Schema.String,
+      sheets: Schema.Number,
+      /** Blanks those sheets make. */
+      blanks: Schema.Number,
+    }),
+  ),
   /** Why the job cannot be ordered from here yet; null when it can. */
   problem: Schema.NullOr(Schema.String),
 }) {}
@@ -1576,6 +1603,13 @@ export class PurchasingRpcs extends RpcGroup.make(
     payload: {
       poNo: PositiveInt,
       ...Opened,
+      /**
+       * Another supplier, for a PO that has never been sent and has nothing received or billed.
+       * Refused (`InvalidState`) while it has board or roll lines, whose grades and prices are the
+       * supplier's, and while it has any line or charge priced in another currency than the new
+       * supplier's. The order address goes back to the supplier's own.
+       */
+      supplierCode: Schema.optionalKey(AccountCode),
       notes: Schema.optionalKey(Schema.String),
       supplierAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
       /**

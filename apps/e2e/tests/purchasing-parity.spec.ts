@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
@@ -72,6 +72,21 @@ async function boughtInItem(request: APIRequestContext) {
   return { customer, spec };
 }
 
+/** Picks the customer and line 1's item on the back-to-back form, as on a new order. */
+async function pickCustomerAndItem(
+  page: Page,
+  dialog: Locator,
+  { customer, specNo }: { readonly customer: string; readonly specNo: string },
+) {
+  await dialog.getByRole("combobox", { name: "Customer", exact: true }).click();
+  await page.getByPlaceholder("Search customer name or code…").fill(customer);
+  await page.getByRole("option").filter({ hasText: customer }).first().click();
+  const line = dialog.getByRole("region", { name: "Line 1", exact: true });
+  await line.getByPlaceholder("Item, part number, their reference or description…").fill(specNo);
+  await page.getByRole("option").filter({ hasText: specNo }).first().click();
+  return line;
+}
+
 async function openPo(page: Page, poNo: number) {
   await page.goto(`/purchasing/${poNo}`);
   await expect(page.getByRole("heading", { name: new RegExp(`^PO ${poNo}`) })).toBeVisible({
@@ -93,7 +108,8 @@ test("enters a back-to-back order and its PO together, then sees it on the colle
   await page.getByRole("button", { name: "Back-to-back order" }).click();
   const dialog = page.getByRole("dialog", { name: "New back-to-back order" });
   await expect(dialog).toBeVisible();
-  await dialog.getByLabel("Customer code").fill(customer);
+  const line = await pickCustomerAndItem(page, dialog, { customer, specNo: spec.specNo });
+  await expect(line).toContainText("ZZ bought-in mailer");
   await dialog.getByLabel("Customer's PO").fill(customerPo);
   // The order goes to the address shown, so it is entered once the customer's are in.
   await expect(dialog.getByRole("combobox", { name: "Delivery address" })).toBeEnabled({
@@ -101,8 +117,10 @@ test("enters a back-to-back order and its PO together, then sees it on the colle
   });
   await dialog.getByRole("combobox", { name: "Supplier", exact: true }).click();
   await page.getByRole("option", { name: new RegExp(supplier.code) }).click();
-  await dialog.getByLabel("Item number, line 1").fill(spec.specNo);
   await dialog.getByLabel("Quantity, line 1").fill("250");
+  // Nothing typed: the customer's price on file, and a warning that the supplier has none.
+  await expect(line).toContainText("on file, $500.00 for the line");
+  await expect(line).toContainText("No price on file from this supplier");
   await dialog.getByLabel("Selling price, line 1").fill("2");
   await dialog.getByLabel("Customer due date, line 1").fill(businessDaysFromToday(20));
   await dialog.getByLabel("Supplier delivery date, line 1").fill(businessDaysFromToday(15));
@@ -156,10 +174,10 @@ test("enters a back-to-back order the supplier delivers to the customer, and the
   await page.getByRole("button", { name: "Back-to-back order" }).click();
   const dialog = page.getByRole("dialog", { name: "New back-to-back order" });
   await expect(dialog).toBeVisible();
-  // The customer's delivery addresses are offered once the code is entered.
+  // The customer's delivery addresses are offered once the customer is picked.
   const deliveryAddress = dialog.getByRole("combobox", { name: "Delivery address" });
   await expect(deliveryAddress).toBeDisabled();
-  await dialog.getByLabel("Customer code").fill(customer);
+  await pickCustomerAndItem(page, dialog, { customer, specNo: spec.specNo });
   await dialog.getByLabel("Customer's PO").fill(`ZZPO-${testCode(6)}`);
   await expect(deliveryAddress).toBeEnabled({ timeout: 30_000 });
   await deliveryAddress.click();
@@ -168,7 +186,6 @@ test("enters a back-to-back order the supplier delivers to the customer, and the
   await page.getByRole("option", { name: new RegExp(supplier.code) }).click();
   await dialog.getByRole("combobox", { name: "Supplier delivers to" }).click();
   await page.getByRole("option", { name: "Customer's delivery address" }).click();
-  await dialog.getByLabel("Item number, line 1").fill(spec.specNo);
   await dialog.getByLabel("Quantity, line 1").fill("250");
   await dialog.getByLabel("Selling price, line 1").fill("2");
   await dialog.getByLabel("Customer due date, line 1").fill(businessDaysFromToday(20));

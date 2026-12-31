@@ -174,6 +174,9 @@ test("a completed job's margin is on its page and in gross profit by job, with a
   await expect(row).toContainText("$1,500.00");
   await expect(row).toContainText("$1,364.00");
   await expect(row).toContainText("90.9%");
+  // No board was issued to it: the report says its margin reads too high.
+  await expect(row).toContainText("No material booked");
+  await expect(page.getByText(/^1 job looks\s+short of costs/)).toBeVisible();
 
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download CSV" }).click();

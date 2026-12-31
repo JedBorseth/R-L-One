@@ -134,7 +134,11 @@ export function PoChargesPanel({ order }: { readonly order: PurchaseOrder }) {
       )}
       {landed && landed.landed !== null && landed.goods !== null && landed.goods > 0 && (
         <p className="text-muted-foreground mt-3 border-t pt-3 text-sm" data-testid="po-landed">
-          Goods received {formatMoneyIn(landed.goods, HOME_PRICE_CURRENCY)}, landed{" "}
+          Goods received {formatMoneyIn(landed.goods, HOME_PRICE_CURRENCY)}
+          {landed.priceDifference !== null &&
+            Math.abs(landed.priceDifference) >= 0.005 &&
+            ` at the PO price, billed ${formatMoneyIn(Math.abs(landed.priceDifference), HOME_PRICE_CURRENCY)} ${landed.priceDifference > 0 ? "over" : "under"} it`}
+          , landed{" "}
           <span className="text-foreground font-medium">
             {formatMoneyIn(landed.landed, HOME_PRICE_CURRENCY)}
           </span>

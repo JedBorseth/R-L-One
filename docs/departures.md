@@ -1718,6 +1718,10 @@ redo order or job and the credit note are linked to it. It is only a record: lin
 nothing on what it links, and closing one checks nothing. It shows on the order, BOL, return and
 customer.
 
+It is found by the customer's own PO as well as by our order number, and a return or a redo order can
+be started from the complaint, which links it. A redo order is priced like any other order: whether
+the customer pays for it is for whoever enters it to say.
+
 A job is a **redo** when it was raised from a return to make scrapped goods again, or when a
 complaint links it or the order it is for; a job split off one is one too. **Reports → Redo cost**
 gives the material issued to redo jobs by week, the dashboard's morning numbers have this week's
@@ -1949,6 +1953,8 @@ owner asked for it, by job.
   at each machine's rate, outwork and sundries received, and its share of the freight, duty and other
   charges on what was bought for it ("Landed cost"). No overhead is added, though the quote's cost may
   hold one, so the two margins differ by it even on a job that ran as quoted.
+- A job with no material booked, or whose cost is under half of what was quoted, is flagged on the report
+  and its page, and still counted: which costs are missing is for whoever books them to say.
 - A cost nobody recorded is shown as unknown, never as nothing: a job with no board issued and no
   time booked would otherwise read as all profit.
 - A kit carries its components, in the material it took in; its component jobs, stock jobs, samples
@@ -3286,6 +3292,16 @@ kept it, not a kit of pieces. A quote saved before this keeps each piece on its 
 so its prices, until someone switches it; that choice stays on the form. Why: one sheet size
 per order is what staff order and cut. `partition/sets.ts`, `PartitionInputs.sheet.layout`.
 
+A partition's sheets from its pieces: **OrderlineBOX** kept many partitions with the sheet as the
+blank, one out, so its board was one sheet a partition. **RL One** works the number out from the
+item's piece list whenever the pieces, the sheet or the number out change: whole partitions a sheet
+when they are cut together, pieces a sheet when apart. Strips run along the sheet's length, so the
+flute stands up in the partition, and across it only when none fits along. A number a quote laid
+out or somebody typed stands when that many can be cut, and a bigger one is refused. The working is
+shown on the item, Board to order, the board decision and the job sheet, for the cutter to check.
+An item with no piece list is not counted this way. `packages/domain/src/PartitionSheets.ts`,
+`settlePartition`.
+
 Partition pallets: **the old system** has no pallet pattern for partitions (`PCKt001p` is metric
 and never shown at RL). **RL One** works out assembled partitions on a pallet (Trello card 56):
 collapsed flat, in bundles of a multiple of 5, bundles a layer either way round and layers up
@@ -4104,7 +4120,8 @@ board supplier adds is not on the PO, and duty or a customs broker's bill is in 
 - **A job's cost** includes a charge that names it, and its share by value of the charges on the POs
   that buy for it: the billed ones, and those expected once some of the PO has come in
   (`job_landed_costs`). Cost so far, Margin and Gross profit by job all show it on its own line.
-- **Reports › Landed costs** lists the POs with charges and what their goods landed at.
+- **Reports › Landed costs** lists the POs with charges and what their goods landed at: the goods at what
+  suppliers billed for them (the PO price until they do), and the charges.
 - Stock keeps the PO price, for the reason in "Supplier price differences are a report". A PO for
   stock has no job, so its charges are on the report only.
 - A foreign invoice's charge counts at the rate of the PO it names, else the Bank of Canada's for its
@@ -4394,6 +4411,13 @@ cover them. Unticked, or when one has no supplier or size, they stay on Board to
 goes on listing them after a stock decision. Decisions made before this existed order only the
 first component. "Use stock board" on Board to order is for the first component's line.
 Migration `20270210083845_board_decision_other_components.sql`.
+
+**Too few stock sheets.** The decider may use fewer stock sheets than the job needs, to use up what
+is there. The dialogs say how many are short. More than the receipt tolerance short (10%, the rule
+for board everywhere), the job stays on Board to order for the item's own board that makes the
+rest, the job needs both boards, and the job sheet prints both. Within it, nothing more is
+ordered. Before this the job left Board to order whatever number was typed, and its docket printed
+that number as all it needed. `DECIDED_REST_SHEETS` (`apps/server/src/production/rows.ts`).
 
 **Issuing while processing.** Processing a stock decision offers to issue its sheets to the job
 before the docket opens, so the docket prints the quantity issued: the sheets decided and the

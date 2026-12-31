@@ -129,6 +129,61 @@ test("prints a supplier's board orders in one run, locks them, and unlocks one",
   await expect(tick(first.poNo)).toBeVisible();
 });
 
+test("changes a PO's supplier until it is sent, then says it changed since", async ({
+  page,
+  request,
+}) => {
+  const first = await newSupplier(request);
+  const second = await newSupplier(request);
+  const po = await rpc<Po>(request, "createPurchaseOrder", {
+    type: "sundry",
+    supplierCode: first.code,
+    lines: [{ description: "ZZ tape", quantity: 10, unitCode: "CAS", price: 61.255 }],
+  });
+  await openPo(page, po.poNo);
+  const heading = page.getByRole("heading", { level: 1 });
+  const edit = page.getByRole("dialog", { name: `Edit PO ${po.poNo}` });
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await edit.getByRole("combobox", { name: "Supplier" }).click();
+  await page.getByPlaceholder("Search supplier name or code…").fill(second.code);
+  await page.getByRole("option", { name: second.name }).click();
+  await expect(edit).toContainText("The lines keep their prices");
+  await expect(edit).toContainText("Printed on the supplier's copy of the PO.");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByRole("link", { name: second.name }).first()).toBeVisible();
+
+  // The supplier reads units and prices as we do.
+  await page.goto(`/purchasing/${po.poNo}/print`);
+  const { text } = await downloadPdf(page);
+  expect(text).toContain(second.name);
+  expect(text).toContain("10 cases");
+  expect(text).toContain("$61.255 per case");
+  expect(text).toContain("Prices are before tax.");
+
+  // Sent, unlocked and changed: the supplier has the old quantity.
+  await rpc(request, "recordPurchaseOrderSent", { poNo: po.poNo, method: "phone" });
+  await rpc(request, "unlockPurchaseOrder", { poNo: po.poNo });
+  await openPo(page, po.poNo);
+  await expect(heading).toContainText("Sent");
+  await expect(heading).not.toContainText("Changed since sent");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(edit.getByRole("textbox", { name: "Notes" })).toBeVisible();
+  await expect(edit.getByRole("combobox", { name: "Supplier" })).toHaveCount(0);
+  await edit.getByRole("button", { name: "Cancel" }).click();
+  await rpc(request, "updatePurchaseOrderLine", { id: po.lines[0]!.id, quantity: 15 });
+  await openPo(page, po.poNo);
+  await expect(heading).toContainText("Changed since sent");
+  await expect(page.getByRole("status", { name: "Changed since sent" })).toContainText(
+    `${second.name} still has the old one`,
+  );
+  await page.goto("/purchasing");
+  await page.getByPlaceholder("Search POs, suppliers…").fill(String(po.poNo));
+  await expect(page.getByRole("row").filter({ hasText: String(po.poNo) })).toContainText(
+    "Changed since sent",
+  );
+});
+
 test("lists PO lines to chase, late ones first", async ({ page, request }) => {
   const supplier = await newSupplier(request);
   const late = await rpc<Po>(request, "createPurchaseOrder", {

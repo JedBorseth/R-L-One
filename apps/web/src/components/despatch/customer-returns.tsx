@@ -119,11 +119,14 @@ export function RecordReturnDialog({
   returns,
   open,
   onOpenChange,
+  onRecorded,
 }: {
   readonly despatch: DespatchDetail;
   readonly returns: ReadonlyArray<CustomerReturn>;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  /** Runs once the return is saved, before its page opens. */
+  readonly onRecorded?: ((ret: CustomerReturn) => Promise<void>) | undefined;
 }) {
   const id = useId();
   const navigate = useNavigate();
@@ -197,6 +200,7 @@ export function RecordReturnDialog({
     });
     if (Exit.isSuccess(exit)) {
       await makeAgain(exit.value, remakes);
+      await onRecorded?.(exit.value);
       setBusy(false);
       reset();
       onOpenChange(false);

@@ -2,6 +2,7 @@ import type { IsoDate } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { useId } from "react";
 import { CustomerReturnList } from "@/components/despatch/customer-returns";
+import { StartReturnButton } from "@/components/despatch/start-return";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
@@ -20,7 +21,7 @@ const returnsSearch = searchParams({
 
 /**
  * Goods customers sent back, newest first (docs/quote-to-invoice-gaps.md 5.10). A return is
- * recorded from its BOL; "To credit" lists those waiting for a credit note, or for accounts to say
+ * recorded against its BOL, here or on the BOL; "To credit" lists those waiting for a credit note, or for accounts to say
  * they need none.
  */
 export const Route = createFileRoute("/_staff/returns/")({
@@ -45,6 +46,9 @@ function CustomerReturnsPage() {
     <Page
       title="Customer returns"
       description="Goods customers sent back against a BOL: restocked or scrapped, and credited."
+      actions={
+        <StartReturnButton customerCode={search.customer?.toUpperCase()} variant="default" />
+      }
     >
       <Section title="Returns">
         <div className="space-y-4">
@@ -79,7 +83,7 @@ function CustomerReturnsPage() {
                 showDespatch
                 showCosts={costs}
                 exportAs="returns"
-                empty="No returns match. Record one from its BOL."
+                empty="No returns match."
               />
             )}
           </PagedView>
