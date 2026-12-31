@@ -6,6 +6,7 @@ import {
   ChangeHistoryPage,
   canViewAttachments,
   canViewOriginalQuotes,
+  dateText,
   FieldChange,
   HISTORY_AREA_TABLES,
   HISTORY_ROOT_TABLES,
@@ -120,6 +121,16 @@ export const formatHistoryValue = (field: string, value: unknown): string | null
     "quantity" in value
   ) {
     return `${value.pallets} ${value.pallets === 1 ? "pallet" : "pallets"} of ${value.quantity}`;
+  }
+  // The wording is on the quote itself: which one it went with, as the quote says it.
+  if (
+    field === "sent_terms" &&
+    typeof value === "object" &&
+    "version" in value &&
+    "versionDate" in value
+  ) {
+    const changed = "changed" in value && value.changed ? ", changed for this quote" : "";
+    return `Version ${value.version} of Setup's terms (${dateText(String(value.versionDate))})${changed}`;
   }
   if (SETTINGS_FIELDS.has(field)) return settingsText(value) || null;
   return JSON.stringify(value);

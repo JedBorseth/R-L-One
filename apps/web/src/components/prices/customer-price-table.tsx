@@ -34,6 +34,37 @@ function EachPrice({
   return formatMoneyIn(value, selling(list), (v) => `$${priceEach(v, list.priceUnitPer)}`);
 }
 
+/** What a band charges today and, while an approved increase waits, its new price and date. */
+function BandPrice({
+  band,
+  list,
+  from,
+}: {
+  readonly band: CustomerPrice["bands"][number];
+  readonly list: CustomerPrice;
+  /** Say the quantity it starts at. */
+  readonly from?: boolean;
+}) {
+  const waiting = band.beforeIncrease;
+  return (
+    <>
+      <span data-whole="" className="tabular whitespace-nowrap">
+        {from && `from ${qty(band.fromQty)}: `}
+        <EachPrice value={waiting?.priceEach ?? band.priceEach} list={list} />
+        {anyQuantity(list) && !list.startedByOrder && " at any quantity"}
+      </span>
+      {waiting && (
+        <>
+          {" "}
+          <span data-whole="" className="tabular text-muted-foreground whitespace-nowrap">
+            (<EachPrice value={band.priceEach} list={list} /> from {formatDate(waiting.until)})
+          </span>
+        </>
+      )}
+    </>
+  );
+}
+
 const bandsColumn: Column<CustomerPrice> = {
   header: "Bands",
   // The column with the most to say, so it gets the room the others leave. A list with more
@@ -41,9 +72,7 @@ const bandsColumn: Column<CustomerPrice> = {
   cell: (p) =>
     p.startedByOrder && p.bands[0] ? (
       <>
-        <span data-whole="" className="tabular whitespace-nowrap">
-          <EachPrice value={p.bands[0].priceEach} list={p} />
-        </span>{" "}
+        <BandPrice band={p.bands[0]} list={p} />{" "}
         <span className="text-muted-foreground">
           on the first order; the item's quantity breaks go first
         </span>
@@ -51,21 +80,8 @@ const bandsColumn: Column<CustomerPrice> = {
     ) : p.bands.length ? (
       p.bands.map((b, i) => (
         <Fragment key={b.fromQty}>
-          <span className="tabular">
-            <span data-whole="" className="whitespace-nowrap">
-              {!anyQuantity(p) && `from ${qty(b.fromQty)}: `}
-              <EachPrice value={b.beforeIncrease?.priceEach ?? b.priceEach} list={p} />
-              {anyQuantity(p) && " at any quantity"}
-            </span>
-            {b.beforeIncrease && (
-              <>
-                {" "}
-                <span data-whole="" className="text-muted-foreground whitespace-nowrap">
-                  (<EachPrice value={b.priceEach} list={p} /> from{" "}
-                  {formatDate(b.beforeIncrease.until)})
-                </span>
-              </>
-            )}
+          <span>
+            <BandPrice band={b} list={p} from={!anyQuantity(p)} />
             {i < p.bands.length - 1 && " ·"}
           </span>{" "}
         </Fragment>

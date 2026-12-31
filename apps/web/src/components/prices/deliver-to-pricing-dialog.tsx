@@ -16,6 +16,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { PriceInput } from "@/components/price-input";
 import { QueryView } from "@/components/query-view";
+import { RaisedPricesNote } from "@/components/specs/break-price";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -83,7 +84,9 @@ export function DeliverToPricingButton({ price }: { readonly price: CustomerPric
         </DialogHeader>
         {open && (
           <QueryView atom={deliverToPricingAtom(price.id)}>
-            {(pricing) => <PricingBody pricing={pricing} onDone={() => setOpen(false)} />}
+            {(pricing) => (
+              <PricingBody pricing={pricing} bands={price.bands} onDone={() => setOpen(false)} />
+            )}
           </QueryView>
         )}
       </DialogContent>
@@ -96,9 +99,12 @@ const pctText = (v: number | null) => (v === null ? "" : String(round2(v)));
 
 function PricingBody({
   pricing,
+  bands,
   onDone,
 }: {
   readonly pricing: DeliverToPricing;
+  /** The list's bands, which say when an approved increase on them starts. */
+  readonly bands: CustomerPrice["bands"];
   readonly onDone: () => void;
 }) {
   const currency = useCadRates().selling(pricing);
@@ -146,6 +152,7 @@ function PricingBody({
   return (
     <>
       <div className="relative grid max-h-[70vh] gap-4 overflow-y-auto px-6 py-5">
+        <RaisedPricesNote prices={bands} />
         <Table aria-label="Deliver-to margins">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
