@@ -838,10 +838,27 @@ function FieldWarning({ text }: { readonly text: string | null }) {
   );
 }
 
+/** What a job has of its board already, and how many sheets it is still short. */
+function CoveredText({ proposal: p }: { readonly proposal: BoardProposal }) {
+  return (
+    <span data-testid={`cover-${tagOf(p)}`} className="tabular">
+      {[
+        p.orderedSheets > 0 ? `${qty(p.orderedSheets)} on order` : "",
+        p.heldSheets > 0 ? `${qty(p.heldSheets)} held` : "",
+        p.issuedSheets > 0 ? `${qty(p.issuedSheets)} issued` : "",
+      ]
+        .filter(Boolean)
+        .join(", ")}
+      : <span className="text-warning-ink font-medium">{qty(p.sheets + p.freeSheets)} short</span>
+    </span>
+  );
+}
+
 /**
  * The board RL One proposes, one row a line: what the job needs, what the buyer orders of it, and
  * in "Check" what to look at first. A row opens to the hints in full, with their buttons,
- * whether its sheets are ordered with mill scores, and on a laptop its price and due date.
+ * whether its sheets are ordered with mill scores, and on a laptop its price and due date. A
+ * laptop also has the sheet size under the board, and what is covered under what is needed.
  */
 function ProposalTable({
   lines,
@@ -901,16 +918,31 @@ function ProposalTable({
     ...[orderColumn<BoardProposal>(), ...itemColumns<BoardProposal>()].map(ofProposal),
     {
       header: "Board",
-      cell: ({ proposal: p }) => <Code>{p.grade}</Code>,
+      cell: ({ proposal: p }) =>
+        wide ? (
+          <Code>{p.grade}</Code>
+        ) : (
+          <>
+            <Code>{p.grade}</Code>
+            <span data-whole="" className="text-muted-foreground tabular block text-xs">
+              {sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)}
+            </span>
+          </>
+        ),
       sort: (l) => l.proposal.grade,
     },
-    {
-      header: "Sheet size",
-      cell: ({ proposal: p }) => (
-        <span className="tabular">{sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)}</span>
-      ),
-      sort: (l) => l.proposal.sheetDeckle16ths * 100_000 + l.proposal.sheetChop16ths,
-    },
+    ...(wide
+      ? [
+          {
+            header: "Sheet size",
+            cell: ({ proposal: p }: HintedLine) => (
+              <span className="tabular">{sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)}</span>
+            ),
+            sort: (l: HintedLine) =>
+              l.proposal.sheetDeckle16ths * 100_000 + l.proposal.sheetChop16ths,
+          },
+        ]
+      : []),
     {
       header: "Up",
       priority: 2,
@@ -922,32 +954,23 @@ function ProposalTable({
       header: "Needs",
       numeric: true,
       cell: ({ proposal: p }) => (
-        <span data-testid={`needs-${tagOf(p)}`}>{qty(p.neededSheets)}</span>
+        <>
+          <span data-testid={`needs-${tagOf(p)}`}>{qty(p.neededSheets)}</span>
+          {!wide && covered(p) > 0 && (
+            <span className="block max-w-28 text-xs whitespace-normal">
+              <CoveredText proposal={p} />
+            </span>
+          )}
+        </>
       ),
       sort: (l) => l.proposal.neededSheets,
     },
-    ...(lines.some((l) => covered(l.proposal) > 0)
+    ...(wide && lines.some((l) => covered(l.proposal) > 0)
       ? [
           {
             header: "Already covered",
             cell: ({ proposal: p }: HintedLine) =>
-              covered(p) === 0 ? (
-                <OneLine />
-              ) : (
-                <span data-testid={`cover-${tagOf(p)}`} className="tabular">
-                  {[
-                    p.orderedSheets > 0 ? `${qty(p.orderedSheets)} on order` : "",
-                    p.heldSheets > 0 ? `${qty(p.heldSheets)} held` : "",
-                    p.issuedSheets > 0 ? `${qty(p.issuedSheets)} issued` : "",
-                  ]
-                    .filter(Boolean)
-                    .join(", ")}
-                  :{" "}
-                  <span className="text-warning-ink font-medium">
-                    {qty(p.sheets + p.freeSheets)} short
-                  </span>
-                </span>
-              ),
+              covered(p) === 0 ? <OneLine /> : <CoveredText proposal={p} />,
             sort: (l: HintedLine) => covered(l.proposal),
           },
         ]

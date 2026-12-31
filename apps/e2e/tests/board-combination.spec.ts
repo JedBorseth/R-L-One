@@ -208,8 +208,12 @@ test("a combination typed with a board that isn't listed stays on the quote", as
     .getByRole("combobox", { name: "Wall", exact: true })
     .selectOption({ label: "Double" });
   await dialog.getByRole("combobox", { name: "Flute", exact: true }).selectOption("BC");
-  // The made-up mill has no price list, so it is not offered until asked for.
-  await dialog.getByRole("button", { name: "Not there? Show every supplier on file" }).click();
+  // The made-up mill has no price list: it is offered at once only while no supplier has one,
+  // else when asked for.
+  const everyone = dialog.getByRole("button", { name: "Not there? Show every supplier on file" });
+  const offered = dialog.locator(`option[value="${mill}"]`);
+  await expect(everyone.or(offered).first()).toBeAttached();
+  if (await everyone.isVisible()) await everyone.click();
   await dialog.getByRole("combobox", { name: "Supplier" }).selectOption(mill);
   await dialog.getByRole("textbox", { name: "Price per MSF" }).fill("238");
   await dialog.getByRole("button", { name: /Linerboard combination/ }).click();
