@@ -5,6 +5,7 @@ import {
   isSolidBoard,
   operationTexts,
   sheetFluteMismatch,
+  toIssueOf,
 } from "@/components/production/docket-facts";
 import * as fx from "../scripts/pdf/production-fixtures.ts";
 
@@ -33,6 +34,26 @@ describe("the liner a docket names", () => {
     expect(isSolidBoard({ grade: "40pt chipboard", fluteCode: null })).toBe(true);
     expect(isSolidBoard({ grade: "ECT 32", fluteCode: "C" })).toBe(false);
     expect(isSolidBoard({ grade: "ECT 32", fluteCode: null })).toBe(false);
+  });
+});
+
+describe("the sheets a docket says to issue", () => {
+  const board = { ...fx.partition.board!, source: "stock" as const, sheetsRequired: 100 };
+  const rest = {
+    sheets: 50,
+    sheetDeckle16ths: 384,
+    sheetChop16ths: 1120,
+    numberUp: 6,
+    grade: "ECT 48 BC",
+    fluteCode: "BC",
+  };
+
+  it("adds the extra to the stock sheets only, and says what was added to what", () => {
+    expect(toIssueOf(board, null, 5)).toEqual({ sheets: 105, how: "+5% at issue" });
+    expect(toIssueOf({ ...board, rest }, null, 5)).toEqual({
+      sheets: 155,
+      how: "100 from stock + 5% = 105, and 50 of its own board",
+    });
   });
 });
 

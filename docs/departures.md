@@ -2378,6 +2378,9 @@ sheets the job needs carry no overs, and nothing adds extra board for the job.
   typed. The standard has the same limit, so it can always be chosen: the migration brought a
   standard above 10 down to 10. Jobs issued before this with the overage off stay at 0. Short of free stock for the extra, the line takes what there is and the dialog says how
   many short it is.
+- When the stock sheets chosen make too few and the job's own board is ordered for the rest, the
+  overage is on the stock sheets only (`boardToIssue`): 100 from stock and 50 ordered is
+  105 + 50 = 155 at 5%, and the docket says so.
 - A board decision keeps the exact sheets needed (board-to-order and decisions show and order
   those); the overage is added at issue only. The job sheet prints the exact sheets and, under
   them, "To issue 420 (+5% at issue)".

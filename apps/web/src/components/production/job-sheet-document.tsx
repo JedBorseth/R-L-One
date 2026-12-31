@@ -5,10 +5,8 @@ import {
   inchesText,
   type JobSheet,
   partitionCutText,
-  partitionSheetsFor,
-  partitionWorking,
+  partitionDocket,
   sheetFt2Of,
-  withOverage,
 } from "@rl-one/domain";
 import { itemNumber, lineInstructions } from "@rl-one/domain/literals";
 import type { BoardLiner } from "@rl-one/domain/quoting";
@@ -34,6 +32,7 @@ import {
   ourOrderText,
   restBoardText,
   sheetFluteMismatch,
+  toIssueOf,
 } from "@/components/production/docket-facts";
 import {
   type LaminatedInner,
@@ -714,14 +713,12 @@ function TwoPieceBand({ sheet }: { readonly sheet: JobSheet }) {
  */
 function PartitionBand({ sheet }: { readonly sheet: JobSheet }) {
   const p = sheet.partition!;
-  const sheets = partitionSheetsFor(p, sheet.quantity);
+  const { sheets, working } = partitionDocket(p, sheet.quantity, sheet.board);
   const inches = (w: number, l: number) => `${inchesText(w)} × ${inchesText(l)}″`;
   return (
     <Band
       label="Partition"
-      note={[`${p.cells} · ${partitionCutText(p)}`, ...partitionWorking(p, sheet.quantity)]
-        .map((text) => `${text}.`)
-        .join(" ")}
+      note={[`${p.cells} · ${partitionCutText(p)}`, ...working].map((text) => `${text}.`).join(" ")}
     >
       {p.pieces.map((x) => (
         <BandFact key={x.key} label={`${x.label} (H × L)`}>
@@ -729,9 +726,9 @@ function PartitionBand({ sheet }: { readonly sheet: JobSheet }) {
           {formatInteger(sheet.quantity * x.perUnit)}
         </BandFact>
       ))}
-      {sheets.map(({ sheet: s, sheets: n }) => (
-        <BandFact key={s.key} label={`${s.label} sheet (W × L)`}>
-          {inches(s.widthIn, s.lengthIn)} · {s.up} up · {formatInteger(n)} sheets
+      {sheets.map((s) => (
+        <BandFact key={s.key} label={`${s.label} (W × L)`}>
+          {inches(s.widthIn, s.lengthIn)} · {s.up} up · {formatInteger(s.sheets)} sheets
           {s.dieWidthIn !== null && s.dieLengthIn !== null
             ? ` · die ${inches(s.dieWidthIn, s.dieLengthIn)}`
             : ""}
@@ -837,6 +834,10 @@ function BoardBlock({
   // Sheets someone chose for the job (a board decision) are known, pieces or no pieces.
   const notKnown = unknown && board.sheetsRequired === 0;
   const size = [board.sheetDeckle16ths, board.sheetChop16ths];
+  const issue =
+    board.source === "stock" && overagePct > 0 && !notKnown
+      ? toIssueOf(board, second, overagePct)
+      : null;
   return (
     <div className="flex flex-1 flex-col gap-1.5">
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
@@ -906,16 +907,12 @@ function BoardBlock({
             <span data-testid="job-sheet-msf-total">{msfText(board.msf + second.msf)}</span>
           </Row>
         )}
-        {board.source === "stock" && overagePct > 0 && !notKnown && (
+        {issue && (
           <Row label="To issue">
-            {/* Both components, as the issue dialog counts them. */}
-            {formatInteger(
-              withOverage(
-                board.sheetsRequired + (board.rest?.sheets ?? 0) + (second?.sheetsRequired ?? 0),
-                overagePct,
-              ),
-            )}
-            <span className="text-muted-foreground font-normal"> (+{overagePct}% at issue)</span>
+            <span data-testid="job-sheet-to-issue">
+              {formatInteger(issue.sheets)}
+              <span className="text-muted-foreground font-normal"> ({issue.how})</span>
+            </span>
           </Row>
         )}
         {issuedQty !== 0 && <Row label="Issued">{formatInteger(issuedQty)}</Row>}

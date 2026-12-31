@@ -323,9 +323,11 @@ export const BOARD_OVERAGE_PCT = `(CASE WHEN ${STOCK_BOARD_OVERAGE_PCT} IS NULL 
 
 /**
  * Sheets to issue to job `w` in all: `BOARD_REQUIRED` plus the overage that applies, rounded
- * up (domain `withOverage`). Null when it needs no board.
+ * up, on what comes from stock: its own board ordered for the rest gets none (domain
+ * `boardToIssue`). Null when it needs no board.
  */
-export const BOARD_TARGET = `(ceil(${BOARD_REQUIRED} * (100 + ${BOARD_OVERAGE_PCT}) / 100))::int`;
+export const BOARD_TARGET = `(ceil((${BOARD_REQUIRED} - ${DECIDED_REST_SHEETS})
+    * (100 + ${BOARD_OVERAGE_PCT}) / 100) + ${DECIDED_REST_SHEETS})::int`;
 
 /** Good quantity booked on job `w`'s last operation: what it has made (0 with no route). */
 export const MADE_QTY = `coalesce((

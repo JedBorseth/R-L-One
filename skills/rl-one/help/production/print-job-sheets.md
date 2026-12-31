@@ -100,7 +100,8 @@ straight to the tablet's default printer.
   band, and the board's **MSF with comp. 2**. A partition shows a **Partition** band instead: how
   it is cut, each piece with how many the job makes, and each sheet with its number up, its die
   and the sheets the job takes, and the working under them ("6 partitions a sheet (3 rows of 2
-  long + 4 short). 1,000 ÷ 6 = 167 sheets") so the cutter can check it. A laminated box's inner sleeve page shows the
+  long + 4 short). 1,000 ÷ 6 = 167 sheets") so the cutter can check it. On stock sheets chosen for the job it counts the
+  sheets chosen, and then its own board for the rest, as the board block does. A laminated box's inner sleeve page shows the
   sleeve board's MSF.
 - **Check the flute**, in a black border, when the item's style is for one flute and the board is
   another: ask the office before running it.

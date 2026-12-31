@@ -8,6 +8,7 @@ import {
   PurchasingRpcs,
   QueueRpcs,
   type Role,
+  StockRpcs,
   staffUserWithRoles,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
@@ -21,6 +22,7 @@ import { ProductionPlanHandlers } from "../src/production/ProductionPlanRepo.ts"
 import { BoardDecisionHandlers } from "../src/purchasing/boardDecisionHandlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { QueueHandlers } from "../src/queues/handlers.ts";
+import { StockHandlers } from "../src/stock/handlers.ts";
 import { as, asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
 
 /**
@@ -35,6 +37,7 @@ const TestLive = testLayer(
     ProductionHandlers,
     ProductionPlanHandlers,
     QueueHandlers,
+    StockHandlers,
   ),
 );
 
@@ -157,6 +160,7 @@ const clients = Effect.gen(function* () {
     production: yield* RpcTest.makeClient(ProductionRpcs),
     plan: yield* RpcTest.makeClient(ProductionPlanRpcs),
     queues: yield* RpcTest.makeClient(QueueRpcs),
+    stock: yield* RpcTest.makeClient(StockRpcs),
   };
 });
 
@@ -280,6 +284,10 @@ layer(TestLive)("board sourcing decisions", (it) => {
       });
       const job = yield* c.production.getWorksOrder({ woNo: s.woNo });
       expect(job.setAsideBoard).toMatchObject([{ poNo: po.poNo, sheets: 350, note }]);
+      const notes = Effect.map(c.stock.listPallets({ worksOrderNo: s.woNo }), (pallets) =>
+        pallets.map((p) => p.notAsOrdered),
+      );
+      expect(yield* notes).toEqual([note]);
       const [followUp] = yield* c.purchasing.listPurchaseFollowUps({ poNo: po.poNo });
       expect(followUp).toMatchObject({
         reason: "wrong_goods",
@@ -298,6 +306,7 @@ layer(TestLive)("board sourcing decisions", (it) => {
       const grnLineId = job.setAsideBoard[0]!.grnLineId;
       const accepted = yield* c.purchasing.acceptReceivedBoard({ grnLineId, note: "Blank fits" });
       expect(accepted).toEqual({ sheets: 350, worksOrderNo: s.woNo });
+      expect(yield* notes).toEqual([null]);
       expect(yield* stateOf).toBe("received");
       expect(yield* proposalOf).toBeUndefined();
       const [open] = yield* c.purchasing.listPurchaseFollowUps({ poNo: po.poNo });
@@ -334,7 +343,8 @@ layer(TestLive)("board sourcing decisions", (it) => {
       const [status] = yield* c.queues.jobBoardStatus({ asOf: businessDate(), woNo: s.woNo });
       expect(status?.state).toBe("to_order");
       const job = yield* c.production.getWorksOrder({ woNo: s.woNo });
-      expect(job.boardRequiredQty).toBe(315);
+      // 5% extra on the 35 from stock (37), none on the 280 ordered.
+      expect(job).toMatchObject({ boardRequiredQty: 315, boardRestQty: 280, boardTargetQty: 317 });
 
       // Issuing the stock sheets decided does not count twice against the rest.
       yield* c.production.issueMaterial({

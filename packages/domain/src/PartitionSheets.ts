@@ -1,5 +1,10 @@
 import { inchesText } from "./Inches.ts";
-import type { PartitionPieceKey, SpecPartition, SpecPartitionSheet } from "./PartitionPieces.ts";
+import {
+  type PartitionPieceKey,
+  partitionSheetsFor,
+  type SpecPartition,
+  type SpecPartitionSheet,
+} from "./PartitionPieces.ts";
 import {
   type PartitionSetLayout,
   partitionSetsOnSheet,
@@ -272,24 +277,124 @@ export const partitionNumberOut = (
 
 const count = (n: number) => n.toLocaleString("en-CA");
 
+/** "6 partitions a sheet (3 rows of 2 long + 4 short)". */
+const outText = (p: SpecPartition, s: SpecPartitionSheet): string => {
+  const nests = [false, true].map((any) => partitionNest(p, s.key, s.widthIn, s.lengthIn, any));
+  // The rows only when they are the ones that give this number.
+  const nest = p.method === "slotted" ? nests.find((n) => n.up === s.up) : undefined;
+  const how = p.method === "diecut" ? " (one stroke of the die)" : nest ? ` (${nest.text})` : "";
+  return `${nounOf(s.key, s.up)} a sheet${how}`;
+};
+
+const perPartition = (p: SpecPartition, s: SpecPartitionSheet): number =>
+  s.key === "set" ? 1 : (p.pieces.find((x) => x.key === s.key)?.perUnit ?? 1);
+
+const sheetsText = (n: number) => `${count(n)} ${n === 1 ? "sheet" : "sheets"}`;
+
+const sheetWorking = (p: SpecPartition, quantity: number, s: SpecPartitionSheet): string => {
+  const perUnit = perPartition(p, s);
+  const pieces = quantity * perUnit;
+  const need =
+    perUnit === 1
+      ? count(pieces)
+      : `${count(quantity)} × ${perUnit} = ${count(pieces)} pieces, ${count(pieces)}`;
+  const sheets = s.up > 0 ? Math.ceil(pieces / s.up - 1e-9) : 0;
+  return `${outText(p, s)}. ${need} ÷ ${s.up} = ${sheetsText(sheets)}`;
+};
+
 /**
  * How each sheet's count is worked out for `quantity` partitions, for whoever cuts them to check:
  * "6 partitions a sheet (3 rows of 2 long + 4 short). 1,000 ÷ 6 = 167 sheets".
  */
 export const partitionWorking = (p: SpecPartition, quantity: number): ReadonlyArray<string> =>
-  p.sheets.map((s) => {
-    const set = s.key === "set";
-    const perUnit = set ? 1 : (p.pieces.find((x) => x.key === s.key)?.perUnit ?? 1);
-    const pieces = quantity * perUnit;
-    const nests = [false, true].map((any) => partitionNest(p, s.key, s.widthIn, s.lengthIn, any));
-    // The rows only when they are the ones that give this number.
-    const nest = p.method === "slotted" ? nests.find((n) => n.up === s.up) : undefined;
-    const how = p.method === "diecut" ? " (one stroke of the die)" : nest ? ` (${nest.text})` : "";
-    const need = set
-      ? count(pieces)
-      : perUnit === 1
-        ? count(pieces)
-        : `${count(quantity)} × ${perUnit} = ${count(pieces)} pieces, ${count(pieces)}`;
-    const sheets = s.up > 0 ? Math.ceil(pieces / s.up - 1e-9) : 0;
-    return `${nounOf(s.key, s.up)} a sheet${how}. ${need} ÷ ${s.up} = ${count(sheets)} ${sheets === 1 ? "sheet" : "sheets"}`;
+  p.sheets.map((s) => sheetWorking(p, quantity, s));
+
+/** The board a partition job's docket names: the stock sheets chosen for it and what they leave. */
+export interface PartitionJobBoard {
+  readonly source: "stock" | "mill";
+  readonly sheetsRequired: number;
+  /** The item's own board, ordered for what too few stock sheets leave short. */
+  readonly rest?:
+    | {
+        readonly sheets: number;
+        readonly sheetDeckle16ths: number;
+        readonly sheetChop16ths: number;
+        readonly numberUp: number;
+      }
+    | null
+    | undefined;
+}
+
+/** A sheet the docket lists, with how many of it the job takes. */
+export interface PartitionDocketSheet {
+  readonly key: string;
+  readonly label: string;
+  readonly widthIn: number;
+  readonly lengthIn: number;
+  readonly up: number;
+  readonly dieWidthIn: number | null;
+  readonly dieLengthIn: number | null;
+  readonly sheets: number;
+}
+
+/**
+ * What a partition's docket says of its sheets, agreeing with its Board box: the first sheet counts
+ * the stock sheets a board decision chose, however many the quantity would take, and the item's own
+ * board follows for what they leave: "7 partitions a sheet (…). 100 sheets make 700 of 1,000. The
+ * other 300 ÷ 6 = 50 sheets of its own board".
+ */
+export const partitionDocket = (
+  p: SpecPartition,
+  quantity: number,
+  board: PartitionJobBoard | null,
+): {
+  readonly sheets: ReadonlyArray<PartitionDocketSheet>;
+  readonly working: ReadonlyArray<string>;
+} => {
+  const sheets: Array<PartitionDocketSheet> = [];
+  const working: Array<string> = [];
+  partitionSheetsFor(p, quantity).forEach(({ sheet, sheets: need }, i) => {
+    const chosen = i === 0 && board?.source === "stock" ? board.sheetsRequired : 0;
+    const listed = (over: Partial<PartitionDocketSheet>): PartitionDocketSheet => ({
+      key: sheet.key,
+      label: `${sheet.label} sheet`,
+      widthIn: sheet.widthIn,
+      lengthIn: sheet.lengthIn,
+      up: sheet.up,
+      dieWidthIn: sheet.dieWidthIn,
+      dieLengthIn: sheet.dieLengthIn,
+      sheets: need,
+      ...over,
+    });
+    if (chosen <= 0 || chosen === need) {
+      sheets.push(listed({}));
+      working.push(sheetWorking(p, quantity, sheet));
+      return;
+    }
+    sheets.push(listed({ sheets: chosen }));
+    const pieces = quantity * perPartition(p, sheet);
+    const made = chosen * sheet.up;
+    const text = [
+      outText(p, sheet),
+      `${sheetsText(chosen)} ${chosen === 1 ? "makes" : "make"} ${count(made)} of ${count(pieces)}`,
+    ];
+    const rest = board?.rest;
+    if (rest && rest.sheets > 0) {
+      sheets.push(
+        listed({
+          key: `${sheet.key}-rest`,
+          label: "Its own board",
+          widthIn: rest.sheetDeckle16ths / 16,
+          lengthIn: rest.sheetChop16ths / 16,
+          up: rest.numberUp,
+          sheets: rest.sheets,
+        }),
+      );
+      text.push(
+        `The other ${count(pieces - made)} ÷ ${rest.numberUp} = ${sheetsText(rest.sheets)} of its own board`,
+      );
+    }
+    working.push(text.join(". "));
   });
+  return { sheets, working };
+};
