@@ -21,6 +21,7 @@ import {
   type MoveDeliveryCardPayload,
   type MoveDeliveryNotePayload,
   NotFound,
+  OffTripBol,
   type OrderDeliveryLanePayload,
   RouteStop,
   type SaveCourierTripPayload,
@@ -45,12 +46,13 @@ import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { type BoardPlace, CollectionTripService } from "./CollectionTripService.ts";
 import { toCollectSql } from "./collectionSql.ts";
 import { SCHEDULE_SELECT } from "./ScheduleRepo.ts";
-import { cameBackSql } from "./stopDeliveries.ts";
+import { cameBackSql, offTripSql } from "./stopDeliveries.ts";
 import { TripService } from "./TripService.ts";
 import { notingTripOrder } from "./tripOrder.ts";
 
 const decodeCards = Schema.decodeUnknownEffect(Schema.Array(DeliveryCard));
 const decodeCameBack = Schema.decodeUnknownEffect(Schema.Array(CameBackBol));
+const decodeOffTrip = Schema.decodeUnknownEffect(Schema.Array(OffTripBol));
 const decodeNotes = Schema.decodeUnknownEffect(Schema.Array(DeliveryNote));
 const decodeRoutes = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ courierTripId: Schema.Int, ...RouteStop.fields })),
@@ -146,7 +148,7 @@ const decodeStopLines = Schema.decodeUnknownEffect(Schema.Array(StopLineRow));
 
 const decodeTags = Schema.decodeUnknownEffect(Schema.Array(DeliveryTag));
 
-const TAG_COLUMNS = `id AS "tagId", name, colour, blind`;
+const TAG_COLUMNS = `id AS "tagId", name, colour, blind, delivery_window AS "deliveryWindow"`;
 const decodeCourierTrips = Schema.decodeUnknownEffect(Schema.Array(CourierTrip));
 
 /** A courier trip, numbered among its day's by when it was added. */
@@ -500,6 +502,30 @@ export class DeliveryBoardService extends Context.Service<
           ORDER BY cb.captured_at, d.despatch_no
         `.pipe(Effect.flatMap(decodeCameBack), Effect.orDie);
 
+        // Taken off a trip once shipped: it needs another, whatever the week shown.
+        const offTrip = yield* sql`
+          SELECT d.despatch_no AS "despatchNo", d.customer_code AS "customerCode",
+                 c.name AS "customerName", d.off_trip_no AS "tripNo",
+                 d.off_trip_date::text AS "tripDate"
+          FROM despatch_notes d JOIN customers c ON c.code = d.customer_code
+          WHERE d.status = 'confirmed' AND d.delivery_method = 'own_truck'
+            AND ${sql.literal(offTripSql("d"))}
+            AND NOT EXISTS (SELECT 1 FROM trip_stops ts
+                            WHERE ts.despatch_no = d.despatch_no AND ts.not_delivered_id IS NULL)
+          ORDER BY d.despatch_date, d.despatch_no
+        `.pipe(Effect.flatMap(decodeOffTrip), Effect.orDie);
+        const shipped = dayTrips.flatMap((t) =>
+          t.stops.map((s) => ({
+            tripNo: t.tripNo,
+            despatchNo: s.despatchNo,
+            customerCode: s.customerCode,
+            customerName: s.customerName,
+            customerPos: s.customerPos,
+            pallets: s.pallets,
+            done: s.delivery !== null,
+          })),
+        );
+
         const tagList = yield* tags();
         return {
           days,
@@ -511,6 +537,8 @@ export class DeliveryBoardService extends Context.Service<
           stops,
           courierRoutes,
           cameBack,
+          offTrip,
+          shipped,
         };
       });
 
@@ -944,6 +972,12 @@ export class DeliveryBoardService extends Context.Service<
                 if (missing !== undefined)
                   return yield* new NotFound({ entity: "Tag", key: String(missing) });
               }
+              const [was] = yield* sql<{ blind: boolean }>`
+                SELECT EXISTS (SELECT 1 FROM delivery_board_card_tags ct
+                               JOIN delivery_board_tags t ON t.id = ct.tag_id AND t.blind
+                               WHERE ct.sales_order_line_id = ${input.salesOrderLineId}
+                                 AND ct.call_off_seq = ${seq}) AS blind
+              `.pipe(Effect.orDie);
               yield* sql`
                 DELETE FROM delivery_board_card_tags
                 WHERE sales_order_line_id = ${input.salesOrderLineId} AND call_off_seq = ${seq}
@@ -954,6 +988,23 @@ export class DeliveryBoardService extends Context.Service<
                   VALUES (${input.salesOrderLineId}, ${seq}, ${tagId})
                 `.pipe(Effect.orDie);
               }
+              // Tagged blind after its BOL was drafted: the draft goes blind too, and what was
+              // printed of it shows our name, so it is to print again.
+              if (tagIds.length > 0 && was?.blind !== true)
+                yield* sql`
+                  UPDATE draft_despatches dd
+                  SET blind = true, printed_at = NULL, printed_by = NULL
+                  WHERE dd.status = 'open' AND NOT dd.blind
+                    AND EXISTS (SELECT 1 FROM delivery_board_tags t
+                                WHERE t.blind AND t.id IN ${sql.in(tagIds)})
+                    AND EXISTS (SELECT 1 FROM delivery_addresses a
+                                WHERE a.id = dd.delivery_address_id AND btrim(a.name) <> '')
+                    AND EXISTS (SELECT 1 FROM draft_despatch_lines ddl
+                                LEFT JOIN sales_order_call_offs co ON co.id = ddl.call_off_id
+                                WHERE ddl.draft_no = dd.draft_no
+                                  AND ddl.sales_order_line_id = ${input.salesOrderLineId}
+                                  AND (NOT ddl.call_off_named OR coalesce(co.seq, 0) = ${seq}))
+                `.pipe(Effect.orDie);
             }),
           )
           .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
@@ -1015,15 +1066,20 @@ export class DeliveryBoardService extends Context.Service<
         const rows =
           input.tagId === undefined
             ? yield* sql`
-                INSERT INTO delivery_board_tags (name, colour, blind, sort_order)
+                INSERT INTO delivery_board_tags (name, colour, blind, delivery_window, sort_order)
                 VALUES (${input.name}, ${input.colour}, ${input.blind ?? false},
+                        ${input.deliveryWindow ?? null},
                         (SELECT coalesce(max(sort_order), 0) + 1 FROM delivery_board_tags))
                 RETURNING ${sql.literal(TAG_COLUMNS)}
               `.pipe(Effect.flatMap(decodeTags), Effect.orDie)
             : yield* sql`
                 UPDATE delivery_board_tags
                 SET name = ${input.name}, colour = ${input.colour},
-                    blind = coalesce(${input.blind ?? null}::boolean, blind), updated_at = now()
+                    blind = coalesce(${input.blind ?? null}::boolean, blind),
+                    delivery_window = CASE WHEN ${input.deliveryWindow === undefined}
+                                           THEN delivery_window
+                                           ELSE ${input.deliveryWindow ?? null}::text END,
+                    updated_at = now()
                 WHERE id = ${input.tagId}
                 RETURNING ${sql.literal(TAG_COLUMNS)}
               `.pipe(Effect.flatMap(decodeTags), Effect.orDie);

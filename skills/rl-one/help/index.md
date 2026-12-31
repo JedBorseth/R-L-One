@@ -295,14 +295,14 @@ README: what the area is for, its screens and its words.
 - [Collection stop on a delivery trip](despatch-finance/collection-stops.md): Have a delivery trip call at a supplier on the way and bring purchase order lines back.
 - [Collection trips](despatch-finance/collection-trips.md): Runs on our own trucks to fetch purchase order lines from suppliers; list them and start one.
 - [Connect QuickBooks](despatch-finance/quickbooks.md): Link RL One to the company's QuickBooks Online books, check the link works, and disconnect it.
-- [Correct a pending invoice](despatch-finance/correct-a-pending-invoice.md): Change a To issue invoice's customer PO, notes, each line's price, tax code and PO, and the gaps between its lines, or add a forgotten charge, before it is issued.
+- [Correct a pending invoice](despatch-finance/correct-a-pending-invoice.md): Change a To issue invoice's customer PO, notes, each line's price, tax code and PO, the quantity billed when some goods didn't arrive, and the gaps between its lines, or add a forgotten charge, before it is issued.
 - [Cover for a driver in driver mode](despatch-finance/cover-for-a-driver.md): Shipping staff open any driver's day in driver mode and record deliveries for them, for a driver whose phone is flat.
 - [Create a manual invoice](despatch-finance/raise-a-manual-invoice.md): Invoice something no shipment bills, such as tooling or a one-off charge, from free-text lines, charge items or a customer's parts.
 - [Credit a customer return](despatch-finance/credit-a-return.md): Raise a credit note from a return at the invoiced price, or link one already raised by hand.
 - [Customer pallets](despatch-finance/customer-pallets.md): Empty pallets drivers collected that accounts still has to credit, and each customer's pallets billed, collected and credited.
 - [Customer pickups](despatch-finance/customer-pickup.md): Mark a pickup BOL ready, email the customer or copy a message to them, and have them sign on screen when they collect.
 - [Customer returns](despatch-finance/customer-returns.md): The list of goods customers sent back against a BOL, restocked or scrapped, and whether they are credited yet.
-- [Deliveries with a problem](despatch-finance/deliveries-with-a-problem.md): Find deliveries that were short, damaged or refused, and deal with each: a return, a credit note, or a reason why neither is needed.
+- [Deliveries with a problem](despatch-finance/deliveries-with-a-problem.md): Find deliveries that were short, damaged or refused, and deal with each: a return, a lower invoice, a credit note, or a reason why none is needed.
 - [Delivery board](despatch-finance/delivery-board.md): Plan deliveries by dragging cards between Unscheduled, Hold, Customer pick-up / courier and a lane per weekday with its trips; add trips and courier trips to a day; drag cards up and down to put a lane or trip in order; show only what is ready to deliver; see the week by trip on the Trips tab; tag cards, set appointment times, print BOLs and keep coloured notes anywhere among the cards, trips included; send a trip to Google Maps; add quick pick-ups, drop-offs and PO pickups as stops.
 - [Delivery requirements](despatch-finance/delivery-requirements.md): Open order lines due to ship between two dates, stock or not; reschedule them, note the order, and print or export the list.
 - [Delivery schedule](despatch-finance/delivery-schedule.md): Open order lines due for delivery between two dates, with stock, where the job is, flags and the trip each is planned on.
@@ -329,7 +329,7 @@ README: what the area is for, its screens and its words.
 - [Print a BOL](despatch-finance/print-a-bol.md): Print or reprint the bill of lading for a shipment, or several in one run, with both addresses, the pallets and signature boxes.
 - [Print a trip's pick and drop lists](despatch-finance/trip-pick-and-drop-lists.md): Print or download the loading list (last drop first, with pallets and locations) and the driver's stop list for a trip, each a one-page PDF.
 - [Print invoices](despatch-finance/print-invoices.md): Print one invoice or credit note, a ticked batch, or a range by number, date or customer, marked "Copy" for reprints.
-- [Proof of delivery](despatch-finance/proof-of-delivery.md): Keep the signed BOL or the driver's signed receipt on the shipment, and find BOLs still missing one.
+- [Proof of delivery](despatch-finance/proof-of-delivery.md): Keep the signed BOL or the driver's signed receipt on the shipment, find BOLs still missing one, and clear many at once.
 - [Raise a credit note](despatch-finance/raise-a-credit-note.md): Credit some or all of an issued or posted invoice, by quantity, by percentage, as a price credit or tax only, never more than was invoiced.
 - [Raise a credit on account](despatch-finance/credit-on-account.md): Credit a customer with no invoice in RL One, such as for an old system invoice or goodwill, with typed lines and a reason.
 - [Record a customer return](despatch-finance/record-a-customer-return.md): Take goods back against the BOL they went out on, restock or scrap each line, and reopen the order if they ship again.

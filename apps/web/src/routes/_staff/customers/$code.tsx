@@ -46,6 +46,7 @@ import { LogActivityDialog } from "@/components/customers/log-activity-dialog";
 import { MergeCustomerDialog, MergedNotice } from "@/components/customers/merge-customer-dialog";
 import { ConvertProspectDialog } from "@/components/customers/onboarding";
 import { StandingInstructionsPanel } from "@/components/customers/standing-instructions";
+import { TaxProblemNote } from "@/components/customers/tax-warning";
 import { MapLink } from "@/components/map-link";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -306,6 +307,9 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
     <>
       <RecordHeader customer={customer} actions={addContact} />
       <MergedNotice customer={customer} />
+      {customer.accountType !== "prospect" && customer.mergedInto === null && (
+        <TaxProblemNote customerCode={customer.code} address={null} on="customer" />
+      )}
       <div className="@container grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
         <Highlights orders={orders} invoices={invoices} openTasks={openTasks} />
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">

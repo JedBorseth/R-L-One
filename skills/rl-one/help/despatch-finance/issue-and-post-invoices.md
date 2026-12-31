@@ -21,12 +21,17 @@ Admin).
 1. Open the **To issue** view. Check each invoice (open it; fix it with **Edit** if needed).
 2. Print them ([print invoices](print-invoices.md)) and send them to the customers. Issuing
    emails nothing.
-3. Tick them and click **Issue** in the bar at the bottom.
+3. Tick them and click **Issue** in the bar at the bottom. For one, **Issue** is on its own page
+   too.
 4. **Invoice date**: leave blank to keep each one's own date (a shipment invoice is dated the
    day it shipped), or set one date for all.
-5. If a **Tax warning** names invoices sent to another province but taxed at the customer's code,
+5. If a **Tax warning** names invoices whose tax code may be wrong for where the goods went,
    check those first ([Correct a pending invoice](correct-a-pending-invoice.md)). You can issue
    them all the same.
+   A **Deposit warning** means one takes off a [deposit](deposits.md) the customer hasn't been billed
+   for yet: issue the deposit too.
+   **No payment terms** names customers whose invoices will print no terms and no due date: set the
+   terms on the customer first. **Not set up yet** means the company has no GST number to print.
 6. If an invoice has no PO and its customer wants one on every order (**No PO** in the register),
    the dialog asks **Why issue without the customer's PO?** Add the PO with **Edit** instead if
    you have it. The reason, who gave it and when stay on the invoice.
@@ -45,7 +50,7 @@ Some customers want the signed bill of lading with each invoice (**Signed BOL re
 invoice** on [the customer](../sales/edit-a-customer.md)). Until the BOL has a proof of delivery,
 their invoice shows **Needs signed BOL** and can't be issued; in a batch it is left out and named.
 Upload the signed BOL on the BOL's page ([Proof of delivery](proof-of-delivery.md)), or wait for
-the driver's receipt, then issue it. **With signed BOL** on the invoice's print page puts both in
+the driver's receipt, then issue it. **Signed copy on file** isn't enough, as there is no file to send. **With signed BOL** on the invoice's print page puts both in
 one PDF to send ([Print invoices](print-invoices.md)).
 
 ## Mark sent

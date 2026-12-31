@@ -154,7 +154,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKm019` | Default Delivery Costs | `phase-1` | `e2e` | 4 | The default delivery costs do not feed spec costing (transport per pallet), as the old system's do. |
 | `SOPe018` | Despatch History | `phase-1` | `e2e` | 6 | The Collect action is not built: what it does is undocumented (probably the collected flag on customer-collected notes). |
 | `SOPe017` | Delivery Requirements | `phase-1` | `done` | 8 |  |
-| `PCKt004` | Despatch Order | `phase-1` | `e2e` | 15 | Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14). |
+| `PCKt004` | Despatch Order | `phase-1` | `e2e` | 16 | Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14). |
 | `PCKt009` | Despatch By Customer | `phase-1` | `e2e` | 9 | Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14). |
 | `PCKt027` | Draft Despatch | `phase-1` | `done` | 8 |  |
 | `PCKt028` | Confirm Draft Despatch | `phase-1` | `done` | 4 |  |
@@ -170,7 +170,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKm027` | Maintain Zones | `phase-1` | `done` | 7 |  |
 | `PCKe014` | Delivery Schedule | `phase-1` | `done` | 23 |  |
 | `PCKe016` | Delivery Schedule By Day | `phase-1` | `done` | 2 |  |
-| `PCKm028` | Delivery Trips | `phase-1` | `done` | 27 |  |
+| `PCKm028` | Delivery Trips | `phase-1` | `done` | 28 |  |
 | `PCKm031` | Collection Trips | `phase-1` | `done` | 13 |  |
 
 ## finance

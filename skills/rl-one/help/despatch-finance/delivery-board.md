@@ -22,6 +22,8 @@ for pickup also needs `purchasing.view`.
 Above the lanes, only when there are any, **Came back undelivered** lists the BOLs that came back
 and are on no other trip, with why. **Put on a trip** opens the [day board](trips-day-board.md),
 where they are under **Waiting for a trip** ([Not delivered](not-delivered.md)).
+**Shipped, not on a trip** lists the BOLs taken off a trip after they shipped: **Add to trip** puts
+one on any planned trip from today on, without changing its ship date or invoice.
 
 Lanes, left to right:
 
@@ -120,13 +122,17 @@ courier trip** (its deliveries stay on the day, with no trip).
 **Tags** above the board (or **Add or remove tags…** in a card's tag menu): type a name, pick a
 colour and **Add tag**; change a tag's name or colour and **Save**; or **Remove** it, which takes
 it off every card. Rush, Morning and Blind ship are there to start. Tick **Blind ship** on a tag
-to make a BOL made from a card with that tag start blind.
+to make the delivery's BOL start blind, whether it is made with **Ship**, **Print BOL** or on
+Shipping. Choose **Morning** or **Afternoon** beside the colour for a tag that stands for a part of
+the day: that is then the delivery window. The driver sees a card's tags on the stop and the drop
+list; they are never on the BOL.
 
 **Appointment or delivery window:** click **Appt** under the card. Choose **At a time** (e.g.
 10:30) or **Delivery window** (from–to, e.g. 08:00 to 12:00), or **Appointment, time not set
 yet**, add a short note if you like ("dock 4") and **Save appointment**. **No appointment**
 clears it. When the customer has a usual delivery window (on the customer's delivery terms),
-the dialog says so and a new window starts from it.
+the dialog says so and a new window starts from it. The appointment is on the trip's card, the
+drop list, the driver's phone and the BOL.
 
 **Print BOL:**
 
@@ -135,7 +141,9 @@ the dialog says so and a new window starts from it.
    other deliveries to the same customer and address on the same trip (ours or a courier's), or
    on the same day with no trip, ticked.
    Untick any that aren't going. **Blind (no RL Packaging)** is ticked when a delivery has a
-   blind tag or its address is marked **Always ship blind**; it needs a named delivery address.
+   blind tag or its address is marked **Always ship blind**; it needs a named delivery address,
+   and a delivery tagged blind to one with no name can't be printed until the address is named or
+   the tag comes off.
    **Gross weight (lb)** starts as an estimate from the board when its grade has a weight; type
    over it if you know better. Click **Make BOL and print**.
 3. The BOL's print page opens. Click **Print** and print it. You come straight back to the
@@ -258,7 +266,8 @@ tab too, and its columns scroll sideways with the same pinned scroll bars as the
   invoice; once the line has shipped, its card leaves the board.
 - Cancelling the draft takes the card back to **Print BOL**.
 - **Blind ship** is a tag on the board; what makes the paperwork blind is the BOL's own blind
-  tick ([blind BOL](blind-bol.md)), which the tag sets when the BOL is made here. A card shows
+  tick ([blind BOL](blind-bol.md)), which the tag sets however the BOL is made, and on a draft
+  already made (print it again). A card shows
   "blind" after its BOL when the BOL is blind.
 - Shop floor staff see who each delivery and stop is for and when, but not its address, town,
   contact or phone, and have no **Send to Google Maps** button (`contacts.view`).

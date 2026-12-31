@@ -112,6 +112,15 @@ export const useDeliveryCodeOptions = (keep: string | null = null): Array<CodeOp
   return optionsOf(AsyncResult.isSuccess(result) ? result.value : [], keep);
 };
 
+/**
+ * Under the currency of an account in the US still on another one. It is not changed for them:
+ * plenty of US customers buy in Canadian dollars.
+ */
+export const usCurrencyHint = (country: string, currencyCode: string): string | undefined =>
+  country === "US" && currencyCode !== "USD"
+    ? `In the United States, but quoted and invoiced in ${currencyCode}. Pick USD if they pay in US dollars.`
+    : undefined;
+
 /** The currencies a customer can trade in; CAD while they load. */
 export const useCurrencyOptions = (keep: string) => {
   const result = useAtomValue(currencyChoicesAtom);

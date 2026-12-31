@@ -63,7 +63,10 @@ const lineColumns = (costs: boolean): ReadonlyArray<Column<CustomerReturnLine>> 
     header: "Made again by",
     cell: (l) =>
       l.replacementWoNo !== null ? (
-        <JobLink woNo={l.replacementWoNo} />
+        <span className="whitespace-nowrap">
+          <JobLink woNo={l.replacementWoNo} />{" "}
+          <span className="text-muted-foreground">makes {qty(l.replacementQty)}</span>
+        </span>
       ) : l.toReplace > 0 ? (
         <span className="text-warning-ink">No job yet</span>
       ) : (

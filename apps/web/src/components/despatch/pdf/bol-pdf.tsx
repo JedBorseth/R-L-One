@@ -3,7 +3,7 @@ import {
   type CompanySettings,
   DELIVERY_METHOD_LABELS,
   type DespatchDetail,
-  deliveryWindowLabel,
+  deliveryTimeText,
   FREIGHT_TERMS_LABELS,
 } from "@rl-one/domain";
 import { LINE_INSTRUCTION_LABELS } from "@rl-one/domain/literals";
@@ -458,14 +458,13 @@ function ShippingFacts({
   readonly sc: Scaled;
 }) {
   const { k, s, v } = sc;
+  const time = deliveryTimeText(d);
   const facts: Array<Fact> = [
     ["Delivery", DELIVERY_METHOD_LABELS[d.deliveryMethod]],
     ...(d.haulier ? [["Carrier", d.haulier] as const] : []),
     ["Freight", FREIGHT_TERMS_LABELS[d.freightTerms]],
     ...carrierFacts(d),
-    ...(d.deliveryWindow !== "any"
-      ? [["Window", deliveryWindowLabel(d.deliveryWindow)] as const]
-      : []),
+    ...(time === null ? [] : [["Window", time] as const]),
     ["Pallets", formatInteger(pallets)],
     ...(d.palletGroups.length > 0 ? [["Pallet sizes", palletBreakdown(d)] as const] : []),
     ...(d.grossWeight !== null

@@ -4,6 +4,7 @@ import type {
   CustomerAccountType,
   OnboardingCheck,
   PipelineStage,
+  TaxProblem,
 } from "@rl-one/domain";
 import { pipelineStages } from "@rl-one/domain/literals";
 import * as Cause from "effect/Cause";
@@ -47,6 +48,18 @@ export const creditStatusHint = (
       }`;
 
 export const creditStatuses = Object.keys(creditStatusMeta) as ReadonlyArray<CreditStatus>;
+
+/** The problems a customer's tax code can have (`CustomerSummary.taxProblem`), as a filter. */
+export const taxProblemOptions: ReadonlyArray<{
+  readonly value: TaxProblem;
+  readonly label: string;
+}> = [
+  { value: "wrong_tax", label: "Not its province's" },
+  { value: "no_rate", label: "Has no rate" },
+  { value: "no_code", label: "No tax code" },
+  { value: "no_place_code", label: "Province not in Setup" },
+  { value: "no_pst", label: "PST left off" },
+];
 
 export const creditStatusOptions: ReadonlyArray<FacetOption> = creditStatuses.map((value) => ({
   value,

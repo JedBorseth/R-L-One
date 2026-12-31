@@ -12,6 +12,7 @@ import {
   type StockCategory,
   type WorksOrderSummary,
 } from "@rl-one/domain";
+import { taxProblemOptions } from "@/components/customers/customer-meta";
 import { orderStageLabel } from "@/components/orders/order-stage";
 import { poCategoryLabels, poSendStateLabels, poTypeLabels } from "@/components/purchasing/po-meta";
 import type { PoRow } from "@/components/purchasing/po-table";
@@ -38,7 +39,16 @@ export const customerCsvColumns: ReadonlyArray<CsvColumn<CustomerSummary>> = [
   { header: "Last contact", value: (c) => c.lastContactOn },
   { header: "Next follow-up", value: (c) => c.nextFollowUpOn },
   { header: "Credit", value: (c) => words(c.creditStatus) },
+  { header: "Credit limit", value: (c) => c.creditLimit },
   { header: "Cash account", value: (c) => yesNo(c.cashAccount) },
+  { header: "Payment terms", value: (c) => c.paymentTerms },
+  { header: "Currency", value: (c) => c.currencyCode },
+  { header: "Tax code", value: (c) => c.taxCode },
+  {
+    header: "Tax to check",
+    value: (c) => taxProblemOptions.find((o) => o.value === c.taxProblem)?.label ?? "",
+  },
+  { header: "Tax number", value: (c) => c.taxNumber },
   { header: "Phone", value: (c) => c.phone },
   { header: "Address", value: (c) => c.addressLines.join(", ") },
   { header: "City", value: (c) => c.city },
