@@ -87,7 +87,7 @@ import {
 } from "./model";
 import { BoardCard } from "./op-card";
 import { afterDue, hasLaterSteps, type Shift, ShiftList, usePlanSaved } from "./plan-shifts";
-import { useCardSensors } from "./sensors";
+import { boardAutoScroll, useCardSensors } from "./sensors";
 
 /** The step the legend shows: the first of two, running now. */
 const LEGEND_STEP = new JobStep({ no: 1, of: 2, state: "current", waitsFor: null });
@@ -702,9 +702,7 @@ export function PlanningWorkspace({
         onDragCancel={() => setDragged(null)}
         // The drawer is sticky: measure drop targets as the page scrolls, not once.
         measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
-        // Scroll only near the very edge: a card carried in from the drawer crosses the board's
-        // right edge and should not drag the week sideways on its way.
-        autoScroll={{ threshold: { x: 0.04, y: 0.1 } }}
+        autoScroll={boardAutoScroll}
         accessibility={{
           announcements,
           screenReaderInstructions: {

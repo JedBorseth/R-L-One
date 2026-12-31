@@ -54,7 +54,7 @@ import { createContext, type ReactNode, useContext, useMemo, useState } from "re
 import { toast } from "sonner";
 import { DespatchLink } from "@/components/links";
 import { shownRects } from "@/components/planning/dnd";
-import { grabCard, useCardSensors } from "@/components/planning/sensors";
+import { boardAutoScroll, grabCard, useCardSensors } from "@/components/planning/sensors";
 import { RushTag } from "@/components/rush";
 import {
   AddStopButton,
@@ -1032,7 +1032,7 @@ export function DeliveryBoardView({
         onDragEnd={onDragEnd}
         onDragCancel={() => setDragged(null)}
         measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
-        autoScroll={{ threshold: { x: 0.04, y: 0.1 } }}
+        autoScroll={boardAutoScroll}
         accessibility={{
           announcements,
           screenReaderInstructions: {

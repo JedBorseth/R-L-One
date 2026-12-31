@@ -58,10 +58,20 @@ export function SearchFilter({
 }) {
   const id = useId();
   const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const [last, setLast] = useState(value);
+  /** What this box has just reported: it coming back is no news, and more may be typed by then. */
+  const [reported, setReported] = useState<string | null>(null);
+  if (value !== last) {
+    setLast(value);
+    setReported(null);
+    if (value !== reported) setDraft(value);
+  }
   useEffect(() => {
     if (draft === value) return;
-    const timer = setTimeout(() => onChange(draft), 300);
+    const timer = setTimeout(() => {
+      setReported(draft);
+      onChange(draft);
+    }, 300);
     return () => clearTimeout(timer);
   }, [draft, value, onChange]);
   return (

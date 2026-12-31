@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { PriceInput } from "@/components/price-input";
 import type { PriceTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
@@ -40,7 +40,10 @@ export function NumCell({
   const shown = fmt4(value);
   const [text, setText] = useState(shown);
   const [bad, setBad] = useState(false);
-  useEffect(() => {
+  const [last, setLast] = useState(value);
+  // As it renders, not after: a late value must not land beside what is typed by then.
+  if (!Object.is(value, last)) {
+    setLast(value);
     const n = parsePrice(text);
     const same =
       n === (value ?? null) || (n != null && value != null && Math.abs(n - value) < 1e-9);
@@ -48,7 +51,7 @@ export function NumCell({
       setText(fmt4(value));
       setBad(false);
     }
-  }, [value]);
+  }
   return (
     <PriceInput
       twin={twin}
@@ -141,7 +144,11 @@ export function BlurCell({
   readonly className?: string | undefined;
 }) {
   const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
+  const [last, setLast] = useState(value);
+  if (value !== last) {
+    setLast(value);
+    setText(value);
+  }
   return (
     <input
       type="text"

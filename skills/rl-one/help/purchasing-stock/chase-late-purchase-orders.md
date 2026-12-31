@@ -28,7 +28,7 @@ Purchasing → Tracking → **PO order book**, then the **Chase list** tab. Need
    - If they confirm the order, tick **Ack** on the [PO order book](po-order-book.md).
    - If the date moves, click **New date**, pick the day the supplier gave, tick **Supplier
      confirmed this ETA** if they are sure, add a note and click **Save ETA**. It works on a sent
-     PO, whose due date is locked.
+     PO, whose due date is locked. A day after the job runs says so under the date.
    - If it is a collection, set its status on the [Collection schedule](collection-schedule.md).
 
 ## What a new date changes

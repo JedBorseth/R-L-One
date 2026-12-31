@@ -38,7 +38,10 @@ export interface LineFacts {
    * supplier's work on it is due back, whichever is later; null with neither.
    */
   readonly readyOn: IsoDate | null;
-  /** Finished stock that could ship on it: the job's pallets, or free stock without a job. */
+  /**
+   * Finished stock that could ship on it: the job's pallets, or without a job the free stock that
+   * other lines' earlier deliveries leave it.
+   */
   readonly stockOnHand: number;
   /** The line's call-off schedule; empty when it ships as one. */
   readonly callOffs: ReadonlyArray<CallOffFacts>;

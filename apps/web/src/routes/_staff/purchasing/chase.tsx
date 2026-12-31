@@ -13,6 +13,7 @@ import { SupplierCell } from "@/components/purchasing/cells";
 import { EtaDialog, type EtaLine } from "@/components/purchasing/expected/dialogs";
 import { etaText } from "@/components/purchasing/expected/model";
 import { OrderBookTabs } from "@/components/purchasing/order-book-tabs";
+import { useBoardRunsOn } from "@/components/purchasing/use-board-runs-on";
 import { QueryView } from "@/components/query-view";
 import { SheetPartLink } from "@/components/stock/sheet-part-link";
 import { Button } from "@/components/ui/button";
@@ -55,7 +56,7 @@ const windowLabels: ReadonlyArray<readonly [Window, string]> = [
 ];
 
 /** A line as the ETA dialog names it. */
-const etaLine = (l: PurchaseOrderBookLine): EtaLine => ({
+const etaLine = (l: PurchaseOrderBookLine, jobRunOn: string | null): EtaLine => ({
   poLineId: l.id,
   poNo: l.poNo,
   lineNo: l.lineNo,
@@ -69,6 +70,7 @@ const etaLine = (l: PurchaseOrderBookLine): EtaLine => ({
   etaOn: l.etaOn,
   etaPart: l.etaPart,
   confirmed: l.etaConfirmed,
+  jobRunOn,
 });
 
 function columns(
@@ -196,6 +198,7 @@ function ChaseListPage() {
   const today = todayIso();
   const mayRedate = useAccess().canCall("setExpectedDeliveryEta");
   const [redating, setRedating] = useState<PurchaseOrderBookLine | null>(null);
+  const redatedJobRuns = useBoardRunsOn(redating?.worksOrderNo ?? null);
   const days = search.days === 0 || search.days === 3 || search.days === 14 ? search.days : 7;
   // By the day each line is expected. Overdue is expected before today; "due in N days" takes
   // today and the N days after.
@@ -221,7 +224,7 @@ function ChaseListPage() {
         description="Purchase order lines still to come that are late or due soon, by the date the supplier last gave: who to chase, and for what."
       />
       <EtaDialog
-        lines={redating === null ? [] : [etaLine(redating)]}
+        lines={redating === null ? [] : [etaLine(redating, redatedJobRuns)]}
         onClose={() => setRedating(null)}
       />
       <Panel title="Lines to chase">

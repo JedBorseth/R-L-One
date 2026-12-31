@@ -72,6 +72,9 @@ the shipments made, its call-offs, and when the next delivery is expected.
 | On order | Goods we buy in, not here yet |
 | Ready to ship, Part shipped, Shipped | As it says |
 
+What is sold from stock, with no job, is ready once the free stock covers it after the deliveries due
+before it. Of several call-offs, the first can be ready while the later ones are not.
+
 Each shipment shows its quantity, date and BOL number. Once our driver has confirmed the delivery
 on their phone it also shows the day and who signed for it, with a **Proof of delivery** link that
 opens the signature (never the photo or the driver's note).

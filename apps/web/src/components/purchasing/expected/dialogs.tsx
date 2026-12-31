@@ -35,6 +35,8 @@ import {
   setExpectedDeliveryEtaMutation,
 } from "@/rpc/expected-deliveries";
 import { machinesAtom } from "@/rpc/production";
+import { FieldWarning } from "../field-warning";
+import { afterRunsText } from "../order-checks";
 import { etaText, PART_LABELS, whatText } from "./model";
 
 const errorText = {
@@ -59,7 +61,10 @@ export type EtaLine = Pick<
   | "etaOn"
   | "etaPart"
   | "confirmed"
->;
+> & {
+  /** The day its job runs, to warn of a day after it; null for no job, or none planned. */
+  readonly jobRunOn: string | null;
+};
 
 /**
  * Change the ETA of one line or several at once: the day, morning or afternoon, whether the
@@ -209,6 +214,7 @@ function EtaForm({
             <ToggleGroupItem value="pm">{PART_LABELS.pm}</ToggleGroupItem>
           </ToggleGroup>
         </div>
+        <FieldWarning text={afterRunsText(etaOn, lines)} className="w-full text-sm" />
       </div>
       <div className="flex items-center gap-2">
         <Checkbox

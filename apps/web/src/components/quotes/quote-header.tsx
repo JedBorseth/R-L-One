@@ -3,7 +3,7 @@ import type { CustomerCode, CustomerSummary, DeliveryAddress } from "@rl-one/dom
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { CustomerContactSelect } from "@/components/customers/contact-select";
 import { Button } from "@/components/ui/button";
 import {
@@ -331,9 +331,12 @@ function DaysInput({
   readonly disabled?: boolean | undefined;
 }) {
   const [text, setText] = useState(String(value));
-  useEffect(() => {
-    setText((t) => (Number(t) === value ? t : String(value)));
-  }, [value]);
+  const [last, setLast] = useState(value);
+  // As it renders, not after: a late value must not land beside what is typed by then.
+  if (value !== last) {
+    setLast(value);
+    if (Number(text) !== value) setText(String(value));
+  }
   return (
     <div className="relative flex items-center">
       <Input

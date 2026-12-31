@@ -177,10 +177,36 @@ test("puts a roll price per ton on a sheeter quote, by the stock's weight", asyn
     breaks: [{ quantity: 20, unitCode: "TON" }],
   });
   await rpc(request, "recordSupplierRequestReply", { requestNo, prices: [{ seq: 1, price: 900 }] });
+  const { inputs: before } = await rpc<{ inputs: { weightPerMSF: number } }>(request, "getQuote", {
+    quoteNo: quote.quoteNo,
+  });
 
+  // The quote comes a moment after the dialog, as on a slow line.
+  await page.route("**/rpc", async (route) => {
+    if (route.request().postData()?.includes('"getQuote"')) await page.waitForTimeout(500);
+    await route.continue();
+  });
   await page.goto(`/purchasing/supplier-requests/${requestNo}`);
-  await page.getByRole("button", { name: "Use these prices" }).click({ timeout: 30_000 });
+  const open = page.getByRole("button", { name: "Use these prices" });
+  await expect(open).toBeVisible({ timeout: 30_000 });
+  // What the Weight box holds at the moment it can first be typed in.
+  await page.evaluate(() => {
+    new MutationObserver((changes) => {
+      for (const { target } of changes) {
+        const box = target as HTMLInputElement;
+        if (!box.disabled && box.labels?.[0]?.textContent === "Weight") {
+          document.body.dataset.zzUnlocked ??= box.value;
+        }
+      }
+    }).observe(document.body, { subtree: true, attributeFilter: ["disabled"] });
+  });
+  await open.click();
   const use = page.getByRole("dialog", { name: "Use these prices" });
+  // The quote's own weight, already there: it cannot land beside what is typed next.
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-zz-unlocked",
+    String(before.weightPerMSF),
+  );
   await use.getByLabel("Weight").fill("110");
   await expect(use).toContainText("$49.50");
   await use.getByRole("button", { name: "Use on the quote" }).click();

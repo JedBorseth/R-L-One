@@ -62,6 +62,19 @@ test("a job put on hold says why on the board, drops out of the ready ones, and 
 
   await page.goto("/planning");
   await expect(card(page, next, ready.woNo)).toBeVisible();
+  // The card's details go with its menu: left up over the next card, they took the press meant
+  // to pick that one up.
+  const details = page.locator('[data-slot="tooltip-content"]');
+  await card(page, machineCode, held.woNo).hover();
+  await expect(details).toContainText(`Job ${held.woNo}`);
+  await lane(page, machineCode)
+    .getByRole("button", { name: `Actions: job ${held.woNo}` })
+    .click();
+  await expect(page.getByRole("menuitem", { name: "Put job on hold…" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(details).toHaveCount(0);
+
   await card(page, machineCode, held.woNo).hover();
   await lane(page, machineCode)
     .getByRole("button", { name: `Actions: job ${held.woNo}` })

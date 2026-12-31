@@ -225,8 +225,9 @@ export function UsePricesDialog({
   const quote: Quote | undefined = AsyncResult.isSuccess(quoteResult)
     ? (quoteResult.value ?? undefined)
     : undefined;
-  /** The quote is on its way, and with it what its stock weighs. */
-  const quoteComing = mayQuote && quoteNo > 0 && AsyncResult.isInitial(quoteResult);
+  /** The quote is on its way, or the rates are (a chipboard's weight is there), and with them what its stock weighs. */
+  const quoteComing =
+    mayQuote && quoteNo > 0 && (AsyncResult.isInitial(quoteResult) || AsyncResult.isInitial(setup));
   const roll = quote ? quoteRoll(quote, partitionRates(ctx).chipRoll.lbPerMSF) : null;
   // Pads off a roll keep the board they had, but are not made from it.
   const places = quote && !roll?.pricesTrim ? boardPlaces(quote.inputs) : [];

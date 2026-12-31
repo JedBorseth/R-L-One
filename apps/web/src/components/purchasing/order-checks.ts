@@ -20,6 +20,30 @@ export const afterRunText = (dueOn: string, runsOn: string | null) =>
     ? `The job runs ${formatDate(runsOn)}, before this.`
     : null;
 
+/**
+ * Said under a day set for several deliveries at once, when some come after their job runs: which,
+ * the soonest to run first. Null when all are in time.
+ */
+export const afterRunsText = (
+  day: string,
+  lines: ReadonlyArray<{
+    readonly poNo: number;
+    readonly lineNo: number;
+    readonly jobRunOn?: string | null | undefined;
+  }>,
+) => {
+  if (lines.length === 1) return afterRunText(day, lines[0]?.jobRunOn ?? null);
+  const late = lines
+    .flatMap((l) =>
+      l.jobRunOn && afterRunText(day, l.jobRunOn) !== null ? [{ ...l, runsOn: l.jobRunOn }] : [],
+    )
+    .sort((a, b) => a.runsOn.localeCompare(b.runsOn));
+  if (late.length === 0) return null;
+  const named = late.slice(0, 3).map((l) => `PO ${l.poNo}/${l.lineNo} (${formatDate(l.runsOn)})`);
+  const more = late.length - named.length;
+  return `${late.length === 1 ? "A job runs" : `${late.length} jobs run`} before this: ${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}.`;
+};
+
 /** Said under a number of sheets far past what the job is short of; null when it isn't. */
 export const manyTimesText = (sheets: number | undefined, needed: number) =>
   sheets !== undefined && needed > 0 && sheets >= needed * 3

@@ -22,12 +22,15 @@ Finance → **Sales tax**. Needs `prices.view`.
 3. **Tax to report** has a row for each tax (GST, PST…): **Sales it applies to** and **Tax
    charged**, after credit notes. The last row is all sales, taxed or not.
 4. **By tax code** breaks it down, with invoiced and credited amounts apart. **Export CSV** saves it.
-5. **Tax paid to suppliers** (needs `costs.view`) has the tax on the supplier invoices dated in the
-   period, less their credit notes. It says how many have no tax recorded: open those and **Edit** them.
+5. **Tax paid to suppliers** (needs `costs.view`) has the tax on the supplier invoices that count in
+   the period, less their credit notes. It says how many have no tax recorded: open those and **Edit** them.
 
 ## Good to know
 
-- It counts issued and posted invoices by **invoice date**, not by accounting period or posting date.
+- It counts our issued and posted invoices by **invoice date**, not by accounting period or
+  posting date.
+- A supplier's bill counts by its invoice date too, unless it came in after its own month was
+  closed: then by the **Counted on** date its page shows, so a closed month's figures stay as they were.
 - Everything is in Canadian dollars. A US dollar invoice counts at its own exchange rate; one with no
   rate is named at the top and left out.
 - Each invoice counts once. Don't add up the tax columns of the

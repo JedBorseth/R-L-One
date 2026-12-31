@@ -21,11 +21,10 @@ import { NoSpeedFlag } from "@/components/production/no-speed";
 import { RedoTag } from "@/components/production/redo";
 import { OrderShippedTag } from "@/components/production/status";
 import { RushTag } from "@/components/rush";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
-  CardMenu,
+  CardHover,
   focusRing,
   hiddenTitle,
   hours,
@@ -49,7 +48,7 @@ import {
   type PlanItem,
   sheetText,
 } from "./model";
-import { CardDetails, DoneCard, NoSpeedLine } from "./op-card";
+import { DoneCard, NoSpeedLine, OnStopLine } from "./op-card";
 import { grabCard } from "./sensors";
 
 /**
@@ -286,41 +285,35 @@ function LaneCard({ item, lane }: { readonly item: PlanItem; readonly lane: Lane
       {showLine && (
         <span aria-hidden className="bg-brand absolute inset-x-1 -top-[5px] h-[3px] rounded-full" />
       )}
-      <Tooltip open={dragging ? false : undefined}>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            ref={drag.setNodeRef}
-            {...drag.listeners}
-            {...drag.attributes}
-            aria-label={[
-              `Job ${item.woNo} on ${item.machineCode}${item.plannedOn ? ` ${formatDate(item.plannedOn)}` : ""}`,
-              stepSentence(item.step),
-              item.rush ? "Rush" : "",
-              item.redo ? "Redo" : "",
-              item.hold ? holdText(item.hold) : "",
-            ]
-              .filter(Boolean)
-              .join(". ")}
-            className={cn(
-              "focus-visible:ring-ring/50 block w-full rounded-lg text-left outline-none focus-visible:ring-[3px]",
-              board.canMove && grabCard,
-              drag.isDragging && "opacity-35",
-            )}
-          >
-            <LaneCardBody
-              item={item}
-              today={board.today}
-              showMachine={lane.machines.length > 1 || item.machineCode !== lane.code}
-              className="hover:border-foreground/25 transition-[border-color,box-shadow] hover:shadow-sm"
-            />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="right" className="max-w-64">
-          <CardDetails item={item} today={board.today} />
-        </TooltipContent>
-      </Tooltip>
-      <CardMenu item={item} />
+      <CardHover item={item} dragging={dragging}>
+        <button
+          type="button"
+          ref={drag.setNodeRef}
+          {...drag.listeners}
+          {...drag.attributes}
+          aria-label={[
+            `Job ${item.woNo} on ${item.machineCode}${item.plannedOn ? ` ${formatDate(item.plannedOn)}` : ""}`,
+            stepSentence(item.step),
+            item.rush ? "Rush" : "",
+            item.redo ? "Redo" : "",
+            item.hold ? holdText(item.hold) : "",
+          ]
+            .filter(Boolean)
+            .join(". ")}
+          className={cn(
+            "focus-visible:ring-ring/50 block w-full rounded-lg text-left outline-none focus-visible:ring-[3px]",
+            board.canMove && grabCard,
+            drag.isDragging && "opacity-35",
+          )}
+        >
+          <LaneCardBody
+            item={item}
+            today={board.today}
+            showMachine={lane.machines.length > 1 || item.machineCode !== lane.code}
+            className="hover:border-foreground/25 transition-[border-color,box-shadow] hover:shadow-sm"
+          />
+        </button>
+      </CardHover>
     </div>
   );
 }
@@ -430,6 +423,7 @@ export function LaneCardBody({
       </span>
       <StepLine step={item.step} className="mt-1 text-[11px]" />
       <HoldLine hold={item.hold} className="mt-0.5 text-[11px]" />
+      <OnStopLine item={item} className="mt-0.5 text-[11px]" />
       <CadReadyLine cad={item.cadReady} className="mt-0.5 text-[11px]" />
       <NoSpeedLine item={item} className="mt-0.5 text-[11px]" />
       {boardStatus && (

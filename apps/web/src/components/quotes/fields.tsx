@@ -193,16 +193,18 @@ export function QField({
   );
 }
 
-/** Keeps the typed text while it does not parse, and follows `value` when it changes elsewhere. */
+/**
+ * Keeps the typed text while it does not parse, and follows `value` when it changes elsewhere. It
+ * follows as it renders, not in an effect after: a box unlocked once its value has loaded was
+ * otherwise on screen empty for a moment, and the value landed beside what was typed by then.
+ */
 function useDraft(value: number | null, show: (v: number) => string) {
   const [text, setText] = useState(value === null ? "" : show(value));
   const [last, setLast] = useState(value);
-  useEffect(() => {
-    if (value !== last) {
-      setLast(value);
-      setText(value === null ? "" : show(value));
-    }
-  }, [value, last, show]);
+  if (!Object.is(value, last)) {
+    setLast(value);
+    setText(value === null ? "" : show(value));
+  }
   return [text, setText, setLast] as const;
 }
 
