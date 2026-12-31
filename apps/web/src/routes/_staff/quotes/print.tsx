@@ -24,6 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { onlyParams } from "@/lib/search-params";
 import { customerQuotesQuery } from "@/rpc/quote-workflow";
 
 /**
@@ -50,10 +51,10 @@ const parseNos = (raw: unknown): ReadonlyArray<number> => {
 };
 
 export const Route = createFileRoute("/_staff/quotes/print")({
-  validateSearch: (search: Record<string, unknown>): PrintSearch => {
+  validateSearch: onlyParams((search: Record<string, unknown>): PrintSearch => {
     const nos = parseNos(search.nos);
     return nos.length > 0 ? { nos: nos.join(",") } : {};
-  },
+  }),
   component: QuotesPrintPage,
 });
 

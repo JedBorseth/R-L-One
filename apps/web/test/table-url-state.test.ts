@@ -21,6 +21,9 @@ describe("table search params", () => {
 
   it("reads a numeric search as text", () => {
     expect(tableSearch({ q: 1042 })).toEqual({ q: "1042" });
+    // Anything else is undefined, not left out: the router would pass it on as typed.
+    const typed = { q: [1], sort: true };
+    expect({ ...typed, ...tableSearch(typed) }).toEqual({});
   });
 
   it("round-trips faceted filters, escaping the separators", () => {

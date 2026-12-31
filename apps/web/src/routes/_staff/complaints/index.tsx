@@ -13,7 +13,7 @@ import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
-import { code, literal, searchParams, string } from "@/lib/search-params";
+import { code, day, literal, searchParams, string } from "@/lib/search-params";
 import { complaintReasonsAtom, complaintsList } from "@/rpc/complaints";
 
 const complaintsSearch = searchParams({
@@ -21,8 +21,8 @@ const complaintsSearch = searchParams({
   /** Open complaints unless it says otherwise. */
   status: literal(["closed", "all"] as const),
   reason: code,
-  from: string,
-  to: string,
+  from: day,
+  to: day,
 });
 
 /** What customers complained about, newest first, with what was done about each. */

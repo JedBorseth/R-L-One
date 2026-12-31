@@ -26,6 +26,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { todayIso } from "@/lib/format";
+import { onlyParams } from "@/lib/search-params";
 import { priceIncreaseLettersQuery } from "@/rpc/price-increases";
 
 interface LettersSearch {
@@ -42,10 +43,12 @@ const ALL = "__all__";
  * pick one customer to print, download, email or copy the text of.
  */
 export const Route = createFileRoute("/_staff/price-increases/$id_/letters")({
-  validateSearch: (search: Record<string, unknown>): LettersSearch =>
-    typeof search.customer === "string" && search.customer !== ""
-      ? { customer: search.customer }
-      : {},
+  validateSearch: onlyParams(
+    (search: Record<string, unknown>): LettersSearch =>
+      typeof search.customer === "string" && search.customer !== ""
+        ? { customer: search.customer }
+        : {},
+  ),
   component: LettersPage,
 });
 

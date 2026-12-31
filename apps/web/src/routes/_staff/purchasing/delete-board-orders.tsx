@@ -26,7 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, date, qty, todayIso } from "@/lib/format";
-import { searchParams, string } from "@/lib/search-params";
+import { day, searchParams, string } from "@/lib/search-params";
 import { purchaseLineText, purchaseUnit } from "@/lib/units";
 import {
   cancelPurchaseOrderLinesAtom,
@@ -43,7 +43,7 @@ import {
 
 const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
-const deleteSearch = searchParams({ before: string, from: string, to: string });
+const deleteSearch = searchParams({ before: day, from: string, to: string });
 
 export const Route = createFileRoute("/_staff/purchasing/delete-board-orders")({
   validateSearch: deleteSearch,

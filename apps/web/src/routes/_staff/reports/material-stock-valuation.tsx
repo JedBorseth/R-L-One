@@ -25,12 +25,12 @@ import {
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartNo } from "@/components/stock/part-no";
 import { date, label, qty, todayIso } from "@/lib/format";
-import { boolean, literal, searchParams, string } from "@/lib/search-params";
+import { boolean, day, literal, searchParams, string } from "@/lib/search-params";
 import { stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
 
 const reportSearch = searchParams({
-  asAt: string,
+  asAt: day,
   kind: literal(materialKinds),
   include: literal(materialValuationIncludes),
   detailed: boolean,

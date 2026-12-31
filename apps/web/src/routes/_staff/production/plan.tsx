@@ -28,7 +28,7 @@ import {
 } from "@/components/watching/follow-filters";
 import { addDays, date, formatInteger, todayIso } from "@/lib/format";
 import { everyRow } from "@/lib/paged-list";
-import { code, followSearch, literal, number, searchParams, string } from "@/lib/search-params";
+import { code, day, followSearch, literal, number, searchParams } from "@/lib/search-params";
 import { productionPlanQuery } from "@/rpc/production-plan";
 
 /**
@@ -42,9 +42,9 @@ const boardFilters = ["in_stock", "short"] as const;
 
 const planSearch = searchParams({
   /** Due on or after; omitted, everything still outstanding (late jobs too). */
-  from: string,
+  from: day,
   /** Due on or before; omitted, two weeks from today. */
-  to: string,
+  to: day,
   board: literal(boardFilters),
   /** Only this customer's jobs; an account code that is all digits arrives as a number. */
   customer: code,

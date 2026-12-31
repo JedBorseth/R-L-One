@@ -22,14 +22,14 @@ import { ReportWarning } from "@/components/report/valuation-notes";
 import { followPayload, RepFilter, useRepName } from "@/components/watching/follow-filters";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { jobCostGap } from "@/lib/job-cost-gap";
-import { literal, searchParams, string } from "@/lib/search-params";
+import { day, literal, searchParams, string } from "@/lib/search-params";
 import { jobProfitQuery } from "@/rpc/production-reports";
 
 const groupings = ["customer", "rep"] as const;
 
 const jobProfitSearch = searchParams({
-  from: string,
-  to: string,
+  from: day,
+  to: day,
   customer: string,
   rep: string,
   by: literal(groupings),

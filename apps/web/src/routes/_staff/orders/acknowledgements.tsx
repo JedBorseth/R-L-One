@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
+import { day, onlyParams } from "@/lib/search-params";
 import {
   acknowledgementBatchQuery,
   markAcknowledgementsSentAtom,
@@ -38,14 +39,14 @@ interface AcknowledgementsSearch {
   readonly awaiting?: boolean;
 }
 
-const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const isDate = (v: unknown): v is string => day(v) !== undefined;
 const positive = (v: unknown) => {
   const n = Number(v);
   return Number.isInteger(n) && n > 0 ? n : undefined;
 };
 
 export const Route = createFileRoute("/_staff/orders/acknowledgements")({
-  validateSearch: (search: Record<string, unknown>): AcknowledgementsSearch => {
+  validateSearch: onlyParams((search: Record<string, unknown>): AcknowledgementsSearch => {
     const fromNo = positive(search.fromNo);
     const toNo = positive(search.toNo);
     return {
@@ -57,7 +58,7 @@ export const Route = createFileRoute("/_staff/orders/acknowledgements")({
         ? { awaiting: true }
         : {}),
     };
-  },
+  }),
   component: AcknowledgementsPage,
 });
 

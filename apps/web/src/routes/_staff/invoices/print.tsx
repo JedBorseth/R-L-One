@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { day, onlyParams } from "@/lib/search-params";
 import { invoiceRangeAtom } from "@/rpc/invoices";
 
 /**
@@ -40,7 +41,7 @@ interface InvoicesPrintSearch {
 }
 
 const ticked = (v: unknown) => v === true || v === "1" || v === 1;
-const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const isDate = (v: unknown): v is string => day(v) !== undefined;
 const positive = (v: unknown) => {
   const n = Number(v);
   return Number.isInteger(n) && n > 0 ? n : undefined;
@@ -57,7 +58,7 @@ const accountCode = (v: unknown) => {
 };
 
 export const Route = createFileRoute("/_staff/invoices/print")({
-  validateSearch: (search: Record<string, unknown>): InvoicesPrintSearch => {
+  validateSearch: onlyParams((search: Record<string, unknown>): InvoicesPrintSearch => {
     const fromNo = positive(search.fromNo);
     const toNo = positive(search.toNo);
     const customer = accountCode(search.customer);
@@ -71,7 +72,7 @@ export const Route = createFileRoute("/_staff/invoices/print")({
       ...(ticked(search.copy) ? { copy: true } : {}),
       ...(ticked(search.signedBol) ? { signedBol: true } : {}),
     };
-  },
+  }),
   component: InvoicesPrintPage,
 });
 
