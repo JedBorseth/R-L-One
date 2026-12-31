@@ -46,6 +46,7 @@ import {
 import { type MoveStart, MoveStepsButton } from "@/components/planning/move-steps";
 import { OnOrderCount, OnOrderView } from "@/components/planning/on-order";
 import { useBulkPlanSaved } from "@/components/planning/plan-shifts";
+import { useTogether } from "@/components/planning/together";
 import {
   type HiddenWork,
   type PlanningLayout,
@@ -231,9 +232,14 @@ function PlanningView() {
   const to = (lanes ? addDays(today, LANES_AHEAD_DAYS) : addDays(weekOf, 7 * weeks - 1)) as IsoDate;
   // What is finished stays on the week it was planned in; on the lanes, today's does.
   const doneFrom = (lanes ? today : weekOf) as IsoDate;
-  const scheduleResult = useAtomValue(machineScheduleQuery(from, to, doneFrom));
+  const planLoaded = useAtomValue(machineScheduleQuery(from, to, doneFrom));
   const machinesResult = useAtomValue(machinesAtom);
-  const unplannedResult = useAtomValue(unplannedOperationsAtom);
+  const drawerLoaded = useAtomValue(unplannedOperationsAtom);
+  const [scheduleResult, unplannedResult] = useTogether(
+    `${from}|${to}|${doneFrom}`,
+    planLoaded,
+    drawerLoaded,
+  );
   const crewResult = useAtomValue(weekCrewQuery(weekOf as IsoDate));
   const operatorsResult = useAtomValue(operatorsAtom);
   const suggestionsResult = useAtomValue(allSuggestions);
@@ -747,8 +753,8 @@ function PlanningView() {
               : undefined
         }
         refreshing={
-          scheduleResult.waiting ||
-          unplannedResult.waiting ||
+          planLoaded.waiting ||
+          drawerLoaded.waiting ||
           (whatIf !== null && !AsyncResult.isSuccess(whatIfResult))
         }
         toolbar={

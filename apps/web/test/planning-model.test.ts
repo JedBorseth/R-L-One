@@ -7,6 +7,7 @@ import {
   type ScheduledOperation,
   type UnplannedOperation,
 } from "@rl-one/domain";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { describe, expect, it } from "vitest";
 import { hoursByLine } from "../src/components/planning/hours";
 import {
@@ -29,6 +30,7 @@ import {
   workingDaysLater,
 } from "../src/components/planning/model";
 import { addSeen, isTicked, nothingSeen, seenAs } from "../src/components/planning/seen-steps";
+import { together } from "../src/components/planning/together";
 
 const machine = (code: string, patch: Partial<Machine> = {}): Machine =>
   ({
@@ -574,5 +576,27 @@ describe("a list other people add to", () => {
     ]);
     expect(seenAs(more, at(2, "2033-03-08"))).toBe("new");
     expect(seenAs(more, at(3, "2033-03-15"))).toBe("seen");
+  });
+});
+
+describe("the plan and the drawer, loaded apart", () => {
+  type List = AsyncResult.AsyncResult<string, string>;
+  const loaded = (value: string, waiting = false): List => AsyncResult.success(value, { waiting });
+
+  it("wait for each other, so a step on its way is never in neither", () => {
+    const shown = [loaded("plan 1", true), loaded("drawer 1", true)] as const;
+    expect(together(shown, [loaded("plan 1", true), loaded("drawer 2")])).toBe(shown);
+    expect(together(shown, [loaded("plan 2"), loaded("drawer 1", true)])).toBe(shown);
+    const both = [loaded("plan 2"), loaded("drawer 2")] as const;
+    expect(together(shown, both)).toBe(both);
+  });
+
+  it("are shown as they are when only one had anything new, or one failed", () => {
+    const shown = [loaded("plan 1"), loaded("drawer 1")] as const;
+    const one = [loaded("plan 2"), loaded("drawer 1")] as const;
+    expect(together(shown, one)).toBe(one);
+    const refused: List = AsyncResult.fail("no");
+    const failed = [loaded("plan 1", true), refused] as const;
+    expect(together(shown, failed)).toBe(failed);
   });
 });
