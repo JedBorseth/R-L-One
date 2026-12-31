@@ -19,7 +19,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -97,7 +96,6 @@ function CompleteShippedForm({
   // The jobs there as it opened: one that ships meanwhile comes in unticked.
   const [picked, setPicked] = useState<ReadonlySet<number>>(() => new Set(jobs.map((j) => j.woNo)));
   const [leftover, setLeftover] = useState<LeftoverDisposition>("stock");
-  const [reason, setReason] = useState("The order shipped in full");
   const [refused, setRefused] = useState<ReadonlyMap<number, string>>(new Map());
   const [progress, setProgress] = useState<number | null>(null);
   const chosen = jobs.filter((j) => picked.has(j.woNo));
@@ -110,7 +108,7 @@ function CompleteShippedForm({
       setProgress(i + 1);
       // One at a time: each settles its own stock, and one refused does not hold back the rest.
       const exit = await complete({
-        payload: { woNo: job.woNo, leftover, reason: reason.trim() },
+        payload: { woNo: job.woNo, leftover },
         reactivityKeys: i === chosen.length - 1 ? [productionKey] : [],
       });
       if (Exit.isSuccess(exit)) done += 1;
@@ -127,8 +125,8 @@ function CompleteShippedForm({
       <DialogHeader>
         <DialogTitle>Complete shipped jobs</DialogTitle>
         <DialogDescription>
-          Their orders have nothing left to ship. A complete job takes no more board or production
-          until it is reopened.
+          Their orders have nothing left to ship. Untick any still wanted for stock. A complete job
+          takes no more board or production until it is reopened.
         </DialogDescription>
       </DialogHeader>
       <div className="max-h-[45vh] overflow-y-auto">
@@ -189,7 +187,7 @@ function CompleteShippedForm({
           </TableBody>
         </Table>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="max-w-sm">
         <Field>
           <FieldLabel id="shipped-leftover">Stock left on their pallets</FieldLabel>
           <ToggleGroup
@@ -208,26 +206,12 @@ function CompleteShippedForm({
             </ToggleGroupItem>
           </ToggleGroup>
         </Field>
-        <Field>
-          <FieldLabel htmlFor="shipped-reason">
-            Why, for a job with nothing booked or no board issued
-          </FieldLabel>
-          <Input
-            id="shipped-reason"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            maxLength={300}
-          />
-        </Field>
       </div>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>
-        <Button
-          disabled={progress !== null || chosen.length === 0 || reason.trim() === ""}
-          onClick={() => void submit()}
-        >
+        <Button disabled={progress !== null || chosen.length === 0} onClick={() => void submit()}>
           {progress !== null && <Loader2Icon className="animate-spin" />}
           {progress === null
             ? `Complete ${jobsText(chosen.length)}`

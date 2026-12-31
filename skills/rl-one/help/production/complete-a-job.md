@@ -34,11 +34,9 @@ says how many. They are off the plan already; completing them takes them off Pro
 tablets.
 
 1. Press the button in the note. **Complete shipped jobs** lists them, ticked.
-2. Untick any that still have something to book.
+2. Untick any still wanted for stock, or with something to book.
 3. **Stock left on their pallets**: **Put to stock** or **Write off to waste**.
-4. Say why, for a job with nothing booked or no board issued ("The order shipped in full" is
-   filled in).
-5. Press **Complete 6 jobs**. One that can't be completed is named, and the others still are.
+4. Press **Complete 6 jobs**. One that can't be completed is named, and the others still are.
 
 ## Close out a complete job
 

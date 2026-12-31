@@ -36,8 +36,7 @@ Production / Planning, Manager, Admin) to move anything. Old links to the machin
   the drawer, and the week's crew. A card shows the customer, **PO**, job number, part, the day it
   **runs** and the day it is **due** (red when it's behind or after due), quantity, hours, board grade and
   **Sheet** size, with a red **Rush** on a [rush job](job-page.md#rush-jobs) and **Redo** on one
-  that makes goods again for a return or a complaint. **Shipped** marks a job whose order has
-  already shipped in full: open it to cancel or complete it. Board cut from stock with too few sheets
+  that makes goods again for a return or a complaint. Board cut from stock with too few sheets
   left says how many: "Short 716 sheets of stock board". A job waiting on a new die or plates shows it on the card ("Die on order",
   "Plates to order"; see [Tooling to order](../purchasing-stock/tooling-to-order.md)), or on a
   repair ("Die ZZ-101 needs repair"; see
@@ -149,7 +148,8 @@ step moved to Thursday counts on Thursday. Booked is setup and running, on the d
 ## Jobs already shipped
 
 A job whose order has shipped in full, from stock for example, has nothing left to make. It leaves
-the plan by itself, and the tablets list it last. A note on Planning and Production counts these
+the plan by itself, and the tablets list it last. If the goods are still wanted for stock, raise a
+[stock job](raise-a-stock-job.md) for them. A note on Planning and Production counts these
 jobs: press it to [complete several at once](complete-a-job.md#complete-the-jobs-already-shipped).
 
 ## Good to know

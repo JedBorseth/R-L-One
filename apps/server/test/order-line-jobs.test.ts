@@ -172,7 +172,8 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, ProductionHandlers)))(
         expect(yield* planned).toEqual([false, false]);
         yield* sql`UPDATE sales_order_lines SET despatched_qty = 500 WHERE id = ${line.id}`;
         expect(yield* shipped).toEqual([true, true]);
-        expect(yield* planned).toEqual([true, true]);
+        // Nothing left to make: the planning board has no place for them.
+        expect(yield* planned).toEqual([]);
       }),
     );
 

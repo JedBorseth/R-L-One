@@ -2499,8 +2499,8 @@ unticks every operation. Board bought for the job stays allocated to it after it
 - A job whose order line has shipped in full asks no reason: that is the reason recorded. When the
   line shipped from stock and nobody started its job, the job stays open until somebody cancels it,
   as the goods may still be wanted for stock. Shipping says so first, the BOL and the order offer
-  **Cancel job**, and Board to order and the planning board mark the job (its board is left out of
-  **Tick all**). `job-left-open.tsx`, `ORDER_SHIPPED` in `production/rows.ts`.
+  **Cancel job**, and Board to order marks the job (its board is left out of **Tick all**). It is
+  off the planning board ("A job whose order has shipped is off the plan"). `job-left-open.tsx`, `ORDER_SHIPPED` in `production/rows.ts`.
 - Completing a job by hand, or closing it out, puts board still held for it (on pallets
   allocated to the job) back to free stock, so another job can use it.
 - Cancelling a job, on its own, with its order line, or as a kit's component job nobody
