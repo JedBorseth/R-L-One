@@ -21,7 +21,7 @@ import {
   StockSheet,
   seesQuoteWorkings,
 } from "@rl-one/domain";
-import { DEFAULT_SETTINGS } from "@rl-one/domain/quoting";
+import { DEFAULT_SETTINGS, storedOtherPrice } from "@rl-one/domain/quoting";
 import { redactAiConversion } from "../shared/AiConversions.ts";
 import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
 import { redactPriceHistory } from "../specs/priceHistory.ts";
@@ -68,10 +68,11 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 const redactResults = (results: unknown, sight: Sight): unknown => {
   if (sight.costs && sight.prices) return results;
   if (sight.prices && isRecord(results)) {
+    const otherPrice = storedOtherPrice(results);
     return {
       oneTime: results.oneTime ?? [],
       ...(results.pallet === undefined ? {} : { pallet: results.pallet }),
-      ...(results.otherPrice === undefined ? {} : { otherPrice: results.otherPrice }),
+      ...(otherPrice === null ? {} : { otherPrice }),
       ...(results.piecesPerPallet === undefined
         ? {}
         : { piecesPerPallet: results.piecesPerPallet }),

@@ -37,6 +37,7 @@ import {
   pickedMachines,
   rememberMachines,
   routeOpOf,
+  strippingOperation,
   withMachines,
 } from "./conversionRoute.ts";
 import { placeSteps } from "./placeSteps.ts";
@@ -290,6 +291,7 @@ export class MissingSteps extends Context.Service<
             draft === null
               ? [{ versionId: row.versionId, numberUp: 1, drafts: [] }]
               : yield* madeOf(row, draft);
+          const stripping = yield* strippingOperation(sql);
           const processes = new Set(
             (yield* sql<{ code: string }>`
               SELECT code FROM reference_codes WHERE kind = 'outside_process' AND active
@@ -323,7 +325,12 @@ export class MissingSteps extends Context.Service<
             const steps = [...added].map(([i, seq]) => ({ draft: item.drafts[i]!, seq }));
             const ops = yield* routeOps.resolve(
               steps.map(({ draft: r, seq }) => ({
-                ...routeOpOf({ ...r, machineCode: r.machineCode! }, item.numberUp, processes),
+                ...routeOpOf(
+                  { ...r, machineCode: r.machineCode! },
+                  item.numberUp,
+                  processes,
+                  stripping,
+                ),
                 seq,
               })),
             );

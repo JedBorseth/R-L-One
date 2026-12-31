@@ -1,5 +1,11 @@
 import type { QuoteTypeId } from "../Quote.ts";
-import { applyMinimumPerBreak, emptyResult, num, roundUnitPrice } from "./common.ts";
+import {
+  applyMinimumPerBreak,
+  emptyResult,
+  num,
+  soldOtherPrice,
+  withOtherPrice,
+} from "./common.ts";
 import { withHourlyRate } from "./hourly.ts";
 import { withJobPrint } from "./job-print.ts";
 import { withMsfBands } from "./msf-bands.ts";
@@ -389,32 +395,6 @@ export interface QuoteRun {
 }
 
 /**
- * The second price to the 3 decimals it is sold at, extras and minimum in, so the quote screen, the
- * customer's copy and the order all give the one figure (`otherUnitPrice` adds it to the first).
- */
-const withOtherPriceAsPrinted = (result: CalcResult): CalcResult => {
-  const { otherPrice } = result;
-  if (!otherPrice) return result;
-  const each = result.columns.map((c) => {
-    const other = roundUnitPrice(c.pricePerPc + (otherPrice.addByQty[String(c.qty)] ?? 0));
-    const own = c.values.minApplied === 1 ? c.pricePerPc : roundUnitPrice(c.pricePerPc);
-    return { col: c, other, add: other - own };
-  });
-  return {
-    ...result,
-    columns: each.map(({ col, other }) =>
-      col.values.otherWay === undefined
-        ? col
-        : { ...col, values: { ...col.values, otherWay: other } },
-    ),
-    otherPrice: {
-      ...otherPrice,
-      addByQty: Object.fromEntries(each.map(({ col, add }) => [String(col.qty), add])),
-    },
-  };
-};
-
-/**
  * Normalizes and prices a quote on `engine`. Never throws: an engine bug comes back as a warning
  * on an empty result, so a bad quote can still be opened and fixed. The screen and the server
  * both price with this, so what is saved and printed is what was on the screen.
@@ -441,7 +421,9 @@ export const runEngine = (
   } catch (e) {
     result = emptyResult(`Could not price this quote: ${String(e)}`);
   }
-  result = withOtherPriceAsPrinted(result);
+  if (result.otherPrice) {
+    result = withOtherPrice(result, soldOtherPrice(result.otherPrice, result.columns));
+  }
   let description: QuoteDescription;
   try {
     description = engine.describe(inputs, ctx);

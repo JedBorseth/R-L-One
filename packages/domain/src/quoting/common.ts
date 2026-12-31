@@ -59,16 +59,73 @@ export const otherUnitPrice = (
   const add = other.addByQty[String(quantity)];
   return add === undefined ? null : roundUnitPrice(unitPrice + add);
 };
-/** The stored result's second price for each break, if it has one; reads any JSON. */
+/** What `soldOtherPrice` reads of a column: its quantity, its price, and whether a minimum set it. */
+interface PricedColumn {
+  readonly qty: number;
+  readonly pricePerPc: number;
+  readonly values: CalcColumn["values"];
+}
+/**
+ * A second price as the difference of the two prices as sold: each to 3 decimals, extras and
+ * minimum in, so the quote's screen, the customer's copy and the order all give the one figure
+ * (`otherUnitPrice` adds it to the first). One already worked out comes back the same.
+ */
+export const soldOtherPrice = (
+  other: OtherPrice,
+  columns: ReadonlyArray<PricedColumn>,
+): OtherPrice => ({
+  ...other,
+  addByQty: {
+    ...other.addByQty,
+    ...Object.fromEntries(
+      columns.map((c) => {
+        const own = c.values.minApplied === 1 ? c.pricePerPc : roundUnitPrice(c.pricePerPc);
+        const price = roundUnitPrice(c.pricePerPc + (other.addByQty[String(c.qty)] ?? 0));
+        return [String(c.qty), price - own];
+      }),
+    ),
+  },
+});
+const isPricedColumn = (c: unknown): c is PricedColumn =>
+  isRecord(c) &&
+  typeof c.qty === "number" &&
+  typeof c.pricePerPc === "number" &&
+  isRecord(c.values);
+/**
+ * The stored result's second price for each break, if it has one; reads any JSON. A quote saved
+ * before the difference was kept as sold is worked out here from its columns, so nothing that
+ * reads a stored quote is a tenth of a cent off the others. (`SECOND_PRICE` in
+ * apps/server/src/quoting/secondPrice.ts is the same in SQL.)
+ */
 export const storedOtherPrice = (results: unknown): OtherPrice | null => {
-  const other = isRecord(results) ? results.otherPrice : undefined;
-  return isRecord(other) &&
-    typeof other.label === "string" &&
-    typeof other.ownLabel === "string" &&
-    isRecord(other.addByQty)
-    ? (other as unknown as OtherPrice)
-    : null;
+  if (!isRecord(results)) return null;
+  const other = results.otherPrice;
+  if (
+    !isRecord(other) ||
+    typeof other.label !== "string" ||
+    typeof other.ownLabel !== "string" ||
+    !isRecord(other.addByQty)
+  ) {
+    return null;
+  }
+  const columns = Array.isArray(results.columns) ? results.columns.filter(isPricedColumn) : [];
+  const given = other as unknown as OtherPrice;
+  // Only the quantities it was given for: a column added since has no second price.
+  return soldOtherPrice(
+    given,
+    columns.filter((c) => given.addByQty[String(c.qty)] !== undefined),
+  );
 };
+/** `result` with its second price as `other` has it, in its columns too. */
+export const withOtherPrice = (result: CalcResult, other: OtherPrice): CalcResult => ({
+  ...result,
+  columns: result.columns.map((col) => {
+    const price =
+      col.values.otherWay === undefined ? null : otherUnitPrice(other, col.qty, col.pricePerPc);
+    return price === null ? col : { ...col, values: { ...col.values, otherWay: price } };
+  }),
+  otherPrice: other,
+});
 /** The second price seen from its own side: what was the quote's own is now the other one. */
 export const swapOtherPrice = (other: OtherPrice): OtherPrice => ({
   label: other.ownLabel,

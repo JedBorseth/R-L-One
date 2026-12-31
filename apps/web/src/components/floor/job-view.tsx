@@ -761,6 +761,11 @@ function RouteCard({
                     <>
                       <span className="font-mono">{op.machineCode}</span>{" "}
                       <span className="font-medium">{op.machineDescription}</span>
+                      {/* Two steps on one machine: only what each does tells them apart. */}
+                      {op.operationDescription &&
+                        operations.some((o) => o !== op && o.machineCode === op.machineCode) && (
+                          <span className="font-medium"> · {op.operationDescription}</span>
+                        )}
                     </>
                   )}
                 </span>

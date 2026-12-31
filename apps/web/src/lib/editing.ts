@@ -56,13 +56,12 @@ export function useReportEditing(editing: boolean) {
   }, [counts]);
 }
 
+/** Whether any form on the page holds unsaved changes, asked once. */
+export const anyFormEditing = () => forms.get() > 0;
+
 /** Whether any form on the page holds unsaved changes. */
 export const useEditingHere = () =>
-  useSyncExternalStore(
-    forms.subscribe,
-    () => forms.get() > 0,
-    () => false,
-  );
+  useSyncExternalStore(forms.subscribe, anyFormEditing, () => false);
 
 /** The names of everyone else editing the page. */
 export const useOtherEditors = () =>

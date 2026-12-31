@@ -269,6 +269,7 @@ export type FloorLineMachine = typeof FloorLineMachine.Type;
 
 /** What the machines of a tablet booked today, by every operator and the office. */
 export const FloorOutput = Schema.Struct({
+  /** Boxes made: a job with two of its steps here counts once, at the step that made most. */
   goodQty: Schema.Number,
   scrapQty: Schema.Number,
   setupHours: Schema.Number,

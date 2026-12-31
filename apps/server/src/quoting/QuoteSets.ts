@@ -14,14 +14,13 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { jsonRows } from "../shared/JsonRows.ts";
+import { SECOND_PRICE } from "./secondPrice.ts";
 
 /**
  * What part `pq` sells at break `b`: its second price when the customer's copy gives only that
  * one (a partition shipped the other way), else its own.
  */
-const SOLD_PRICE = `CASE WHEN pq.copy_prices = 'other'
-  THEN round(b.unit_price + coalesce(
-         (pq.results->'otherPrice'->'addByQty'->>(trim_scale(b.quantity)::text))::numeric, 0), 3)
+const SOLD_PRICE = `CASE WHEN pq.copy_prices = 'other' THEN ${SECOND_PRICE("pq", "b")}
   ELSE b.unit_price END`;
 
 /** The parts of set `s`, as a JSON column: `QuoteSetPart`s in order. */

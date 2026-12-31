@@ -19,7 +19,9 @@ import {
   saysChipboardButCorrugated,
   setupRates,
   startingColumns,
+  storedOtherPrice,
   unitPriceText,
+  withOtherPrice,
   withPriceKept,
   withQuoteRates,
   withTypedPrice,
@@ -293,10 +295,12 @@ export function QuoteEditor({
     );
     return movedPrices(saved.breaks, today.result, baseline.priceOverrides);
   }, [saved, baseline, setupCtx]);
-  const result = useMemo(
-    () => (repricing || moved.length === 0 ? run.result : resultAsSaved(run.result, saved.breaks)),
-    [repricing, moved, run.result, saved.breaks],
-  );
+  const result = useMemo(() => {
+    if (repricing) return run.result;
+    const shown = moved.length === 0 ? run.result : resultAsSaved(run.result, saved.breaks);
+    const other = storedOtherPrice(saved.results);
+    return other === null || !shown.otherPrice ? shown : withOtherPrice(shown, other);
+  }, [repricing, moved, run.result, saved.breaks, saved.results]);
   // Refs read by callbacks that outlive a render (keyboard, leave guard, async saves).
   const savedRef = useRef(saved);
   savedRef.current = saved;

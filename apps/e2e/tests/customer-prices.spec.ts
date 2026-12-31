@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
@@ -132,6 +133,46 @@ test("on a phone a price list's buttons fit on the screen", async ({ page, reque
   const edit = page.getByRole("button", { name: `Edit prices for ${partNo}` });
   await edit.scrollIntoViewIfNeeded({ timeout: 30_000 });
   await expect(edit).toBeInViewport({ ratio: 1 });
+});
+
+test("on a phone the prices fit the screen, and the exported file keeps every column", async ({
+  page,
+  request,
+}) => {
+  const { code, partNo } = await newPriceList(request);
+  // A price that waits, with its date, is the longest a band gets.
+  const { id } = await rpc<{ id: number }>(request, "savePriceIncrease", {
+    kind: "customer",
+    name: `ZZ phone ${code}`,
+    effectiveDate: "2098-06-01",
+    defaultPct: 10,
+    customers: [{ customerCode: code, pct: 10, reason: "" }],
+  });
+  await rpc(request, "applyPriceIncrease", { id });
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openPrices(page, code);
+    const row = priceListRow(page, code);
+    await expect(row).toContainText(/from 1,000: \$1\.50+ \(\$1\.650* from 06\/01\/98\)/, {
+      timeout: 30_000,
+    });
+    await expect(row).toContainText(`ZZ Prices ${code}`);
+    await expect(changes(page, "ZZ first prices").first()).toBeVisible();
+    // Neither list has anything off to the side.
+    for (const table of await page.getByRole("table").all()) {
+      expect(
+        await table.evaluate((it) => it.scrollWidth - (it.parentElement?.clientWidth ?? 0)),
+      ).toBeLessThanOrEqual(0);
+    }
+
+    const saving = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export CSV" }).first().click();
+    const file = await readFile(await (await saving).path(), "utf8");
+    expect(file).toContain("Customer code,Customer,Part,Customer part,Deliver to");
+    expect(file).toContain(partNo);
+  } finally {
+    await rpc(request, "undoPriceIncrease", { id });
+  }
 });
 
 test("shows a lot's price per piece to 5 decimals and keeps it exact when another band changes", async ({
