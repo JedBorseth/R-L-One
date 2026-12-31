@@ -31,6 +31,8 @@ Description, Ordered qty, Shipped, Outstanding, Free stock, Value (C$) (with
 
 ## Good to know
 
+- A line in [call-offs](../sales/call-offs.md) is due when its next release still to ship is; **Due
+  from** / **Due to** go by that date too.
 - Values are in Canadian dollars; a US dollar order counts at its own exchange rate.
 - Free stock is the part's finished stock not held for a job or kit, so you can see what
   could ship now.

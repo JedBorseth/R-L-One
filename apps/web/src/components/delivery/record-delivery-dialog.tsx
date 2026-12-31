@@ -18,6 +18,7 @@ import {
 } from "@/components/despatch/proof-customer-tick";
 import { ACCEPT_ATTRIBUTE, useProofUpload } from "@/components/despatch/proof-upload";
 import { drawReceipt } from "@/components/driver/receipt";
+import { goodsLines } from "@/components/driver/receipt-lines";
 import { SignaturePad, type SignaturePadHandle } from "@/components/driver/signature-pad";
 import { Button } from "@/components/ui/button";
 import {
@@ -132,7 +133,8 @@ function RecordDeliveryForm({
                 .join(", "),
               receiverName ? `${receiverLabel(outcome)}: ${receiverName}` : "",
               `Outcome: ${DELIVERY_OUTCOME_LABELS[outcome]}${what ? ` · ${what}` : ""}`,
-              ...countLines(counts, lines, sizes),
+              ...goodsLines(lines, counts.shortLines),
+              ...countLines({ emptyPallets: counts.emptyPallets }, [], sizes),
               `Signed: ${dateTime(capturedAt)}`,
               `Customer pickup · recorded by ${user.name}`,
             ].filter((line) => line !== ""),

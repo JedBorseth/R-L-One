@@ -84,3 +84,15 @@ it("lists each item's pallets under it, before the next item and the charges", (
   expect(text).not.toMatch(/Pallets for line/);
   expect(text).toContain("Pallets are not in the total");
 });
+
+it("says what a line in deliveries still leaves to be called off", () => {
+  const [first, ...rest] = longAck.lines;
+  const release = { seq: 1, dueOn: first!.dueOn, reference: "" };
+  const withReleases = (quantity: number) =>
+    acknowledgementText({
+      ...longAck,
+      lines: [{ ...first!, quantity: 5000, callOffs: [{ ...release, quantity }] }, ...rest],
+    });
+  expect(withReleases(1000)).toContain("4,000 still to be called off");
+  expect(withReleases(5000)).not.toContain("still to be called off");
+});

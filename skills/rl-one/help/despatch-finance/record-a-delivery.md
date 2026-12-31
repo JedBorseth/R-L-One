@@ -38,8 +38,10 @@ Driver mode → the stop → **Deliver**.
 
 - The phone draws everything onto one receipt image, which becomes the BOL's proof of delivery.
   A signed scan already uploaded by the office is kept instead.
-- It also draws a customer's copy: the BOL, PO, when, who received it and the signature, without
-  the photo, the location or the note. A customer switched on to **Email proof of delivery** is
+- Both copies list the goods and quantities, with "Short: 140 of 150" on a line that came short.
+- It also draws a customer's copy: the BOL, PO, where it went, the goods, when, who received it and
+  the signature, without the photo, the location or the note. For a [blind load](blind-bol.md) it is a
+  packing slip's, with no RL Packaging, customer name or item number. A customer switched on to **Email proof of delivery** is
   emailed it when the delivery is **All good**
   ([Email proof of delivery](email-proof-of-delivery.md)).
 - The BOL's page shows who received it, the outcome and the note.

@@ -1056,7 +1056,11 @@ function LineOptions({
           For a line delivered in instalments. The job makes the whole quantity; each instalment
           ships and invoices on its own.
         </p>
-        <CallOffRows rows={line.callOffs} onChange={(callOffs) => onChange({ callOffs })} />
+        <CallOffRows
+          rows={line.callOffs}
+          left={quantity === null ? null : Math.max(quantity - callOffTotal(line.callOffs), 0)}
+          onChange={(callOffs) => onChange({ callOffs })}
+        />
         {line.callOffs.length > 0 && quantity !== null && (
           <p className="text-muted-foreground text-xs tabular">
             {formatInteger(callOffTotal(line.callOffs))} of {formatInteger(quantity)} scheduled

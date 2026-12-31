@@ -1,6 +1,11 @@
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
-import { DeliveryWindow, deliveryWindowLabel, deliveryWindowRange } from "../src/Delivery.ts";
+import {
+  DeliveryWindow,
+  deliveryWindowLabel,
+  deliveryWindowRange,
+  invoiceDeliveryWarning,
+} from "../src/Delivery.ts";
 
 const valid = Schema.is(DeliveryWindow);
 
@@ -24,4 +29,15 @@ describe("delivery windows", () => {
     expect(deliveryWindowLabel("07:00-11:30")).toBe("07:00–11:30");
     expect(deliveryWindowLabel("any")).toBe("Any time");
   });
+});
+
+it("says on an invoice that a load came back and is still to go again", () => {
+  const problem = { despatchNo: 7, outcome: "not_delivered" as const, note: "ZZ closed" };
+  expect(invoiceDeliveryWarning({ deliveryProblem: { ...problem, goesAgain: true } })).toBe(
+    "BOL 7 was not delivered and waits for another trip: ZZ closed",
+  );
+  expect(invoiceDeliveryWarning({ deliveryProblem: problem })).toBe(
+    "BOL 7 was not delivered: ZZ closed",
+  );
+  expect(invoiceDeliveryWarning({ deliveryProblem: null })).toBeNull();
 });

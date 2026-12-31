@@ -59,7 +59,8 @@ at the top switch between **Day board**, **All trips**, **Delivery schedule**, *
 - **Open in Google Maps** (or one link per leg of up to nine stops): directions from the plant
   through the trip's BOLs and stops, then its planned order lines not shipped yet, and back. A
   stop with no address is listed under the buttons as not in Google Maps. **Pick list**, **Drop
-  list** and **Driver view**.
+  list**, **Print … BOLs** (the trip's BOLs in one print, in stop order) and **Driver view**.
+- **Blind** marks a stop that ships [without our name](blind-bol.md).
 - The speech bubble opens the trip's comments; the paperclip its files and history.
 - Status buttons, which say where the truck is: **Truck has left** (the trip goes Out),
   **Truck is back** (Done), **Back to planned** and **Not back yet**; edit and delete. They

@@ -25,7 +25,7 @@ A BOL's page → **Print BOL**. Needs `despatch.view`.
 To reprint a batch (a day's BOLs, a customer's, an order's), open
 [BOLs](bols.md), tick them or filter the list, and click **Print … BOLs**. **By shipped line** has the
 same button for the BOLs its lines are on, and the [trips day board](trips-day-board.md) has one for
-the BOLs on the day's trips. The print page makes one PDF of every BOL in the list, lowest number first, each starting a new page;
+the BOLs on the day's trips, and one on each trip's card. The print page makes one PDF of every BOL in the list, lowest number first (a trip's in stop order), each starting a new page;
 **Print … BOLs** prints it in one run and **Download PDF** saves it. A cancelled BOL is left out
 and named above the PDF. One run takes 100 BOLs at most.
 

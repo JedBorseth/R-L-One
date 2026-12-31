@@ -49,7 +49,10 @@ export class CallOffSchedule extends Schema.Class<CallOffSchedule>("CallOffSched
   remainingQty: Schema.Number,
   /** Total of the instalments. */
   scheduledQty: Schema.Number,
-  /** Not yet in any instalment: quantity less scheduled, never below 0. */
+  /**
+   * Still to be called off: what is left to ship that no instalment covers. An instalment that
+   * shipped over takes the extra from it.
+   */
   unscheduledQty: Schema.Number,
   callOffs: Schema.Array(CallOff),
 }) {}
@@ -68,7 +71,7 @@ export const SetCallOffsInput = Schema.Struct({
   /**
    * The whole schedule: instalments left out are deleted (only if nothing was despatched
    * against them). Together they may not exceed the line's quantity, and an instalment may not
-   * go below what was despatched against it. An empty list removes the schedule.
+   * be lowered below what was despatched against it. An empty list removes the schedule.
    */
   callOffs: Schema.Array(CallOffInput).check(Schema.isMaxLength(200)),
   /**

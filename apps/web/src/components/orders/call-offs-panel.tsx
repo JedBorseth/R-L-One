@@ -9,6 +9,7 @@ import { Code, EmptyMessage, Panel, StatusBadge, type Tone } from "@/components/
 import {
   type CallOffRow,
   CallOffRows,
+  callOffCovered,
   callOffInput,
   callOffProblem,
   callOffRows,
@@ -261,6 +262,11 @@ function ScheduleEditor({
   const [serverError, setServerError] = useState<string | null>(null);
 
   const total = callOffTotal(rows);
+  // What shipped against no instalment covers some of the line too.
+  const shippedLoose = existing
+    ? existing.despatchedQty - existing.callOffs.reduce((sum, c) => sum + c.despatchedQty, 0)
+    : (line?.despatchedQty ?? 0);
+  const left = line ? Math.max(line.quantity - shippedLoose - callOffCovered(rows), 0) : null;
   const problem = line ? callOffProblem(rows, line.quantity) : "Choose the line to call off";
   const submit = async () => {
     setTouched(true);
@@ -335,11 +341,11 @@ function ScheduleEditor({
 
         <fieldset className="grid gap-2">
           <legend className="mb-1 text-sm font-medium">Instalments</legend>
-          <CallOffRows rows={rows} onChange={setRows} />
+          <CallOffRows rows={rows} left={left} onChange={setRows} />
           {line && (
             <p className="text-muted-foreground text-xs tabular">
               {formatInteger(total)} of {formatInteger(line.quantity)} scheduled ·{" "}
-              {formatInteger(Math.max(line.quantity - total, 0))} left to call off later
+              {formatInteger(left ?? 0)} left to call off later
             </p>
           )}
         </fieldset>
