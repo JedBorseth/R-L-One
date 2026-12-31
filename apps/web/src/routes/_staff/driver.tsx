@@ -45,6 +45,7 @@ function DriverPage() {
         account={user.email}
         userId={user.id}
         canCover={user.permissions.includes("despatch.edit")}
+        isHome={!user.permissions.includes("despatch.view")}
         driverParam={search.driver}
         dateParam={search.date}
         stopParam={search.stop}
