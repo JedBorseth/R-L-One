@@ -325,6 +325,37 @@ const LetterItemRow = Schema.Struct({
   priceUnitCode: Schema.String,
 });
 
+type LetterItem = typeof LetterItemRow.Type;
+
+/**
+ * Which of a customer's raised prices their letter lists: the ones their orders are priced at
+ * (docs/sales.md, "How a line is priced"). Every quantity break of an item, since an order for
+ * that quantity takes it whatever the price list says, and the price list where it says something
+ * more. The list a first order starts holds that one break's price for every quantity, so on its
+ * own it would tell the customer the wrong price for the others. An account's own list in US
+ * dollars comes before the breaks, so it replaces those it covers.
+ */
+const lettered = (items: ReadonlyArray<LetterItem>, accountCurrency: string) => {
+  const ownBands = items.filter(
+    (i) =>
+      i.basis === "band" && accountCurrency !== HOME_CURRENCY && i.currencyCode === accountCurrency,
+  );
+  const breaks = items.filter(
+    (i) =>
+      i.basis === "break" &&
+      !ownBands.some((band) => band.specId === i.specId && band.quantity <= i.quantity),
+  );
+  const saysNothingMore = (band: LetterItem) =>
+    breaks.some(
+      (b) =>
+        b.specId === band.specId &&
+        b.currencyCode === band.currencyCode &&
+        b.oldPrice === band.oldPrice &&
+        b.newPrice === band.newPrice,
+    );
+  return items.filter((i) => (i.basis === "break" ? breaks.includes(i) : !saysNothingMore(i)));
+};
+
 export class PriceIncreaseRepo extends Context.Service<
   PriceIncreaseRepo,
   {
@@ -1357,7 +1388,7 @@ export class PriceIncreaseRepo extends Context.Service<
 
       /**
        * Each price the increase changed (approved) or would change now (draft), per
-       * customer: their price bands, then the quoted breaks of their live and approved specs.
+       * customer: the quoted breaks of their live and approved specs, then their price bands.
        * Per piece, bands in their list's currency and breaks in Canadian dollars. A spec shows
        * the version that was on sale when the increase was approved, not a newer one or a copy
        * that carries the increase as well.
@@ -1370,7 +1401,8 @@ export class PriceIncreaseRepo extends Context.Service<
             SELECT * FROM (
               SELECT ch.customer_code AS "customerCode", s.id AS "specId",
                      p.part_no AS "partNo", s.item_no AS "specNo",
-                     coalesce(nullif(cp.description, ''), nullif(p.description, ''), v.description, '') AS description,
+                     coalesce(nullif(cp.description, ''), nullif(p.description, ''), v.description, '')
+                       || coalesce(', delivered to ' || da.name, '') AS description,
                      coalesce(nullif(cp.customer_part_no, ''), v.customer_ref, '') AS "customerRef",
                      'band' AS basis, ch.from_qty::float8 AS quantity,
                      ch.old_price::float8 AS "oldPrice", ch.new_price::float8 AS "newPrice",
@@ -1379,6 +1411,7 @@ export class PriceIncreaseRepo extends Context.Service<
               FROM price_increase_changes ch
               JOIN customer_prices cp ON cp.id = ch.customer_price_id
               JOIN parts p ON p.id = cp.part_id
+              LEFT JOIN delivery_addresses da ON da.id = cp.delivery_address_id
               LEFT JOIN spec_versions v ON v.id = p.spec_version_id
               LEFT JOIN specs s ON s.id = v.spec_id
               WHERE ch.increase_id = ${h.id} AND ch.target = 'customer_band'
@@ -1398,7 +1431,7 @@ export class PriceIncreaseRepo extends Context.Service<
                                       AND ov.spec_id = v.spec_id)
             ) x
             WHERE ${only}
-            ORDER BY x."customerCode", x."partNo", x.basis, x.quantity
+            ORDER BY x."customerCode", x."partNo", x.basis DESC, x.quantity
           `);
         }
         const newBand = sql.literal(raisedSql("bd.price_each", BAND_UNIT, "bd.from_qty"));
@@ -1407,7 +1440,8 @@ export class PriceIncreaseRepo extends Context.Service<
           SELECT * FROM (
             SELECT cp.customer_code AS "customerCode", s.id AS "specId",
                    p.part_no AS "partNo", s.item_no AS "specNo",
-                   coalesce(nullif(cp.description, ''), nullif(p.description, ''), v.description, '') AS description,
+                   coalesce(nullif(cp.description, ''), nullif(p.description, ''), v.description, '')
+                       || coalesce(', delivered to ' || da.name, '') AS description,
                    coalesce(nullif(cp.customer_part_no, ''), v.customer_ref, '') AS "customerRef",
                    'band' AS basis, bd.from_qty::float8 AS quantity,
                    bd.price_each::float8 AS "oldPrice", (${newBand})::float8 AS "newPrice",
@@ -1418,6 +1452,7 @@ export class PriceIncreaseRepo extends Context.Service<
             JOIN price_increase_customers c
               ON c.customer_code = cp.customer_code AND c.increase_id = ${h.id}
             JOIN parts p ON p.id = cp.part_id
+            LEFT JOIN delivery_addresses da ON da.id = cp.delivery_address_id
             LEFT JOIN spec_versions v ON v.id = p.spec_version_id
             LEFT JOIN specs s ON s.id = v.spec_id
             WHERE cp.live AND c.pct <> 0 AND ${bandScope(h)} AND ${newBand} <> bd.price_each
@@ -1434,7 +1469,7 @@ export class PriceIncreaseRepo extends Context.Service<
               AND b.price_each IS NOT NULL AND c.pct <> 0 AND ${newBreak} <> b.price_each
           ) x
           WHERE ${only}
-          ORDER BY x."customerCode", x."partNo", x.basis, x.quantity
+          ORDER BY x."customerCode", x."partNo", x.basis DESC, x.quantity
         `);
       };
 
@@ -1471,8 +1506,6 @@ export class PriceIncreaseRepo extends Context.Service<
             const inCurrency = (price: number, from: string) =>
               from === HOME_CURRENCY ? piecePriceIn(price, currency) : price;
             const mine = items.filter((i) => i.customerCode === head.customerCode);
-            // A spec with a price list shows that (what repeat orders pay); else its quoted breaks.
-            const listed = new Set(mine.filter((i) => i.basis === "band").map((i) => i.specId));
             return new PriceIncreaseLetter({
               increaseId: h.id,
               increaseName: h.name,
@@ -1483,16 +1516,14 @@ export class PriceIncreaseRepo extends Context.Service<
               address: head.address,
               currencyCode: head.currencyCode,
               pct: head.pct,
-              items: mine
-                .filter((i) => i.basis === "band" || !listed.has(i.specId))
-                .map(
-                  ({ customerCode: _c, specId: _s, currencyCode, ...item }) =>
-                    new PriceIncreaseLetterItem({
-                      ...item,
-                      oldPrice: inCurrency(item.oldPrice, currencyCode),
-                      newPrice: inCurrency(item.newPrice, currencyCode),
-                    }),
-                ),
+              items: lettered(mine, head.currencyCode).map(
+                ({ customerCode: _c, specId: _s, currencyCode, ...item }) =>
+                  new PriceIncreaseLetterItem({
+                    ...item,
+                    oldPrice: inCurrency(item.oldPrice, currencyCode),
+                    newPrice: inCurrency(item.newPrice, currencyCode),
+                  }),
+              ),
             });
           }),
         );

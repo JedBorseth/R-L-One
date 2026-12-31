@@ -143,7 +143,7 @@ test("shows a lot's price per piece to 5 decimals and keeps it exact when anothe
   const [list] = await rpc<
     ReadonlyArray<{ bands: ReadonlyArray<{ fromQty: number; priceEach: number }> }>
   >(request, "listCustomerPrices", { customerCode: code });
-  expect(list?.bands).toEqual([
+  expect(list?.bands).toMatchObject([
     { fromQty: 0, priceEach: 0.13333333 },
     { fromQty: 10_000, priceEach: 0.11 },
   ]);

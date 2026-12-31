@@ -73,6 +73,7 @@ import {
 import { ItemNumbers, References, StockLedger } from "../shared/index.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
+import { beforeIncreaseSql } from "../shared/PriceToCome.ts";
 import { VERSION_ORDERED } from "../shared/sampleParts.ts";
 import { followItemChange, IN_USE } from "./itemChanges.ts";
 import { priceHistoryOf } from "./priceHistory.ts";
@@ -399,6 +400,8 @@ const DETAIL_LISTS = `
   ${jsonRows(
     `SELECT qb.seq, qb.quantity, qb.total_cost_per_1000::float8 AS "totalCostPer1000",
             qb.markup_pct::float8 AS "markupPct", qb.price_each::float8 AS "priceEach",
+            ${beforeIncreaseSql("spec_break", "qb.spec_version_id", "qb.seq", "qb.price_each")}
+              AS "beforeIncrease",
             qb.price_fixed AS "priceFixed", qb.min_order_value::float8 AS "minOrderValue"
      FROM spec_qty_breaks qb WHERE qb.spec_version_id = v.id`,
     "x.seq",

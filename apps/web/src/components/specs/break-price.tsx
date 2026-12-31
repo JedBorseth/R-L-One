@@ -1,9 +1,10 @@
-import type { SpecDetail, SpecQtyBreak } from "@rl-one/domain";
+import type { BeforeIncrease, SpecDetail, SpecQtyBreak } from "@rl-one/domain";
 import { PinIcon } from "lucide-react";
 import { type Column, DataTable } from "@/components/data-table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAccess } from "@/lib/access";
 import {
+  formatDate,
   each as formatEach,
   formatExchangeRate,
   formatInteger,
@@ -19,7 +20,10 @@ const breakPriceText = (priceEach: number | null, priceUnitCode: string) =>
       ? formatMoney(priceEach * 1000)
       : `$${formatEach(priceEach)}`;
 
-/** An item's own price at a break, with a pin when a recost keeps it. */
+/**
+ * An item's own price at a break today, with a pin when a recost keeps it. While an approved
+ * increase waits for its date, the raised price is under it with that date.
+ */
 export function BreakPrice({
   of,
   priceUnitCode,
@@ -27,18 +31,42 @@ export function BreakPrice({
   readonly of: SpecQtyBreak;
   readonly priceUnitCode: string;
 }) {
+  const waiting = of.beforeIncrease;
   return (
-    <span className="inline-flex items-center gap-1.5">
-      {of.priceFixed && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <PinIcon className="text-muted-foreground size-3" aria-label="Fixed price" />
-          </TooltipTrigger>
-          <TooltipContent>Fixed: a recost keeps this price</TooltipContent>
-        </Tooltip>
+    <>
+      <span className="inline-flex items-center gap-1.5">
+        {of.priceFixed && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <PinIcon className="text-muted-foreground size-3" aria-label="Fixed price" />
+            </TooltipTrigger>
+            <TooltipContent>Fixed: a recost keeps this price</TooltipContent>
+          </Tooltip>
+        )}
+        {breakPriceText(waiting ? waiting.priceEach : of.priceEach, priceUnitCode)}
+      </span>
+      {waiting && (
+        <span className="text-muted-foreground block text-xs font-normal whitespace-nowrap">
+          {breakPriceText(of.priceEach, priceUnitCode)} from {formatDate(waiting.until)}
+        </span>
       )}
-      {breakPriceText(of.priceEach, priceUnitCode)}
-    </span>
+    </>
+  );
+}
+
+/** Said where prices are edited while a raised one waits for its increase's date. */
+export function RaisedPricesNote({
+  prices,
+}: {
+  readonly prices: ReadonlyArray<{ readonly beforeIncrease: BeforeIncrease | null }>;
+}) {
+  const from = prices.flatMap((p) => p.beforeIncrease?.until ?? []).sort();
+  if (from.length === 0) return null;
+  return (
+    <p className="text-muted-foreground text-sm">
+      An approved increase starts {formatDate(from[0])}: these are the prices after it. A price you
+      change here applies at once, not on that date.
+    </p>
   );
 }
 
