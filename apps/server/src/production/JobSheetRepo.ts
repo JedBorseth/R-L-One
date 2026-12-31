@@ -665,6 +665,20 @@ export class JobSheetRepo extends Context.Service<
         // Chipboard has no flute, whatever the style's is.
         const fluteCode = (runsOn && isChipboard(runsOn.grade)) || named === "NA" ? null : named;
 
+        // Whether a step die cuts, and the machines that might: nothing says what they can do.
+        const dieCutStep = operations.some(
+          (o, i) =>
+            o.outsideProcess !== null ||
+            operationFacts[i]?.capabilities.includes("die_cutter") === true,
+        );
+        const dieCutUnknown = [
+          ...new Set(
+            operations.flatMap((o, i) =>
+              (operationFacts[i]?.capabilities ?? []).length === 0 ? [String(o.machineCode)] : [],
+            ),
+          ),
+        ];
+
         const { versionId: _v, salesOrderLineId: _l, ...fields } = header;
         return yield* decodeJobSheet({
           ...fields,
@@ -675,14 +689,7 @@ export class JobSheetRepo extends Context.Service<
             : {}),
           docketType,
           ...(facts.dieCut
-            ? {
-                dieCutStep: operations.some(
-                  (o, i) =>
-                    o.outsideProcess !== null ||
-                    (operationFacts[i]?.capabilities ?? []).length === 0 ||
-                    operationFacts[i]?.capabilities.includes("die_cutter") === true,
-                ),
-              }
+            ? { dieCutStep, ...(dieCutStep || dieCutUnknown.length === 0 ? {} : { dieCutUnknown }) }
             : {}),
           piecesPerBox,
           secondComponent,

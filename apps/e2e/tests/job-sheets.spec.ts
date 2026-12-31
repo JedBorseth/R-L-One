@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
 import { downloadPdf, pdfSaying, squashed } from "./pdf-text.ts";
 import {
   createTestMachine,
@@ -347,9 +348,61 @@ test("a long job sheet still prints on one page", async ({ page, request }) => {
   const pdf = await downloadPdf(page);
   const sheet = squashed(pdf.text);
   expect(sheet).toContain("DIECUTDOCKET");
-  // Every step of the route, all on the one page.
-  expect(sheet.split(machineCode).length - 1).toBe(12);
+  // Every step of the route, and the check that nobody has said what the machine can do, all
+  // on the one page.
+  expect(sheet).toContain(squashed(`nothing is filled in for what ${machineCode} can do`));
+  expect(sheet.split(machineCode).length - 1).toBe(12 + 1);
   expect(pdf.pages).toHaveLength(1);
 });
 
 const code6 = () => Math.random().toString(36).slice(2, 8).toUpperCase();
+
+test("a die-cut job on a machine nobody has set up is checked before it is made", async ({
+  page,
+  request,
+}) => {
+  const { woNo, machineCode } = await newJob(request, { dieCut: true });
+  const check = page.getByRole("note", { name: `Check job ${woNo}` });
+  for (const path of [`/production/${woNo}`, `/production/${woNo}/print`]) {
+    await page.goto(path);
+    await expect(check).toContainText(
+      `nothing is filled in for what ${machineCode} can do (Setup, Machines)`,
+      { timeout: 30_000 },
+    );
+  }
+  const pdf = await downloadPdf(page);
+  expect(squashed(pdf.text)).toContain(squashed("nothing is filled in for what"));
+  expect(pdf.pages).toHaveLength(1);
+  // A die cutter on the route settles it.
+  const dieCutter = await createTestMachine(request, {
+    description: "ZZ die cutter",
+    capabilities: ["die_cutter"],
+  });
+  await rpc(request, "addJobOperation", { woNo, seq: 20, machineCode: dieCutter });
+  await page.goto(`/production/${woNo}/print`);
+  await pdfSaying(page, dieCutter);
+  await expect(check).toHaveCount(0);
+});
+
+test("a piece bought cut to size has nothing to run, on its sheet and its job", async ({
+  page,
+  request,
+}) => {
+  const { specNo } = await newJob(request, { jobNotes: "Bought cut to size: no machine step" });
+  // Its next job copies the item, which has no steps.
+  const { line } = await rpc<{ line: { worksOrderNo: number } }>(request, "createOrderFromSpec", {
+    specNo,
+    quantity: 500,
+    price: 1.5,
+    dueOn: businessDaysFromToday(10),
+  });
+  const cut = "Nothing to run: it arrives cut to size.";
+  await page.goto(`/production/${line.worksOrderNo}`);
+  await expect(page.getByText(cut)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Set the steps" })).toHaveCount(0);
+  await expect(page.getByText(/no route|no steps/)).toHaveCount(0);
+  await page.goto(`/production/${line.worksOrderNo}/print`);
+  await expect(page.getByRole("note").filter({ hasText: cut })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("link", { name: "Set its steps" })).toHaveCount(0);
+  await pdfSaying(page, cut);
+});

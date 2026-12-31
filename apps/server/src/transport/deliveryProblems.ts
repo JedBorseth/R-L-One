@@ -129,12 +129,12 @@ export const INVOICE_PROBLEM_JSON = `
   ) END`;
 
 /**
- * What order `h` shipped that its customer did not get, a row per BOL line (`OrderUndelivered`):
+ * What the order `orderNo` names shipped that its customer did not get, a row per BOL line (`OrderUndelivered`):
  * loads short, refused or not delivered that nobody has dealt with. A line counted short is out by
  * what did not arrive (null when nobody counted), any other by all of it; goods returned to ship
  * again are the order's to ship once more, so they are not counted twice.
  */
-export const ORDER_UNDELIVERED = `
+export const orderUndelivered = (orderNo: string) => `
   SELECT u.* FROM (
     SELECT d.despatch_no AS "despatchNo", dl.sales_order_line_id AS "salesOrderLineId",
            dp.outcome, dl.quantity::float8 AS shipped,
@@ -155,6 +155,6 @@ export const ORDER_UNDELIVERED = `
     JOIN sales_order_lines ul ON ul.id = dl.sales_order_line_id
     JOIN despatch_notes d ON d.despatch_no = dl.despatch_no
     CROSS JOIN LATERAL ${UNSETTLED} dp
-    WHERE ul.order_no = h.order_no AND dp.outcome IN ('short', 'refused', 'not_delivered')
+    WHERE ul.order_no = ${orderNo} AND dp.outcome IN ('short', 'refused', 'not_delivered')
   ) u
   WHERE u.missing IS NULL OR u.missing > 0`;
