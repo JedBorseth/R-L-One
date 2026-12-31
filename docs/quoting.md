@@ -1865,14 +1865,18 @@ an existing die with no cost, so it doesn't reprice.
 
 **Billed once.** Requoting or duplicating a quote whose item has been ordered marks its die, plates
 and tooling **Already paid** and keeps the order they were paid on (`BaseInputs.toolingPaidOn`,
-`withToolingPaid` in `quoting/paid-tooling.ts`, `paidToolingOf` on the server). A requote may be
+`settleTooling` in `quoting/paid-tooling.ts`, `paidToolingOf` on the server). A requote may be
 started before the version the customer holds is ordered, so it is decided again each time the quote
-is opened, saved, submitted, sent or converted, until it has an item (`chargesPaidSince`,
+is opened, saved, submitted, sent or converted, until it has an item (`toolingSettledNow`,
 `QuoteRepo.lock`): its charges go, its prices stay, and its History says which order paid. The quotes
 counted are kept (`toolingPaidFrom`), so tooling somebody set back to New stays New. A copy is
 only checked when it is made: it may be another item with a die of its own. It is the rule Repeat
-order goes by: one-time charges come with the first order only. A cancelled order paid for nothing,
-another customer's copy is charged afresh, and tooling added since is new. Setting the status back to
+order goes by: one-time charges come with the first order only. An order pays while it carries the charge and is
+not cancelled, or once the charge is invoiced. When it stops, a quote with no item yet bills the
+tooling again at the same check, and says so on the quote and in its History ("order 1234 was
+cancelled, so billed here", `toolingBilledAgain`). A quote already converted is left alone: the
+cancelled order's page names the item whose tooling nobody is billed for and the orders it can be
+added to (`SalesOrder.unbilledTooling`, `unbilledToolingOf`). Another customer's copy is charged afresh, and tooling added since is new. Setting the status back to
 New charges for one that has to be made again.
 
 A charge can belong to some breaks only (`quantities`), as a die does when each break has its own

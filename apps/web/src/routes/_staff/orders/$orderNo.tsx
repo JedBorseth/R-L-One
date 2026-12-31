@@ -98,6 +98,7 @@ import { AddLines } from "@/components/orders/entry/add-lines";
 import {
   OutdatedVersionNotices,
   PriceChangeNotices,
+  UnbilledToolingNotice,
 } from "@/components/orders/item-version-notices";
 import { LineDetailsDialog } from "@/components/orders/line-details-dialog";
 import {
@@ -484,6 +485,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
       <OrderPaymentsPanel order={order} />
       <BilledNotShippedPanel orderNo={order.orderNo} />
       <PriceChangeNotices order={order} />
+      <UnbilledToolingNotice order={order} />
       {order.status === "open" && <OutdatedVersionNotices filter={{ orderNo: order.orderNo }} />}
       {order.status === "open" && <ToolingRepairNotices filter={{ salesOrderNo: order.orderNo }} />}
 

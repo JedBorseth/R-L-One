@@ -510,6 +510,11 @@ export interface BaseInputs {
    */
   readonly toolingPaidFrom?: ReadonlyArray<number>;
   /**
+   * The order that stopped paying for tooling this quote had as already paid (it was cancelled, or
+   * no longer carries the charge), so it is billed here again.
+   */
+  readonly toolingBilledAgain?: { readonly orderNo: number; readonly cancelled: boolean };
+  /**
    * Pieces per pallet typed on a quote type that works out no pallet of its own
    * (`pallet-quantity.ts`). Left out when none is typed.
    */

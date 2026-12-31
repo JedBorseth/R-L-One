@@ -135,7 +135,7 @@ import {
   topTotalSql,
   worthOf,
 } from "./approval.ts";
-import { chargesPaidSince, itemOfQuote, paidToolingOf } from "./paidTooling.ts";
+import { itemOfQuote, paidToolingOf, toolingSettledNow } from "./paidTooling.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
 import { QUOTE_SET_JSON } from "./QuoteSets.ts";
 import { termsToSend } from "./QuoteTerms.ts";
@@ -254,10 +254,10 @@ const toolingToMake = (
   };
 };
 
-/** `row` with what an order has paid for no longer billed, nor made again. */
-const withPaid = (
+/** `row` with its tooling charges settled; a die or plates an order pays for is not made again. */
+const withSettled = (
   row: QuoteRow,
-  paid: {
+  settled: {
     readonly inputs: unknown;
     readonly results: unknown;
     readonly die: boolean;
@@ -265,10 +265,10 @@ const withPaid = (
   },
 ): QuoteRow => ({
   ...row,
-  inputs: paid.inputs as QuoteRow["inputs"],
-  results: paid.results as QuoteRow["results"],
-  newDieNeeded: row.newDieNeeded && !paid.die,
-  newPlateNeeded: row.newPlateNeeded && !paid.plates,
+  inputs: settled.inputs as QuoteRow["inputs"],
+  results: settled.results as QuoteRow["results"],
+  newDieNeeded: row.newDieNeeded && !settled.die,
+  newPlateNeeded: row.newPlateNeeded && !settled.plates,
 });
 
 /** The columns that keep `tooling`. Colours are kept only with new plates. */
@@ -959,7 +959,8 @@ type QuoteEventAction =
   | "ai_reviewed"
   | "sheet_size"
   | "type_changed"
-  | "tooling_paid";
+  | "tooling_paid"
+  | "tooling_billed_again";
 
 /** A quote read from an old quote letter (docs/quote-import.md), for `QuoteRepo.importOld`. */
 export interface OldQuoteInput {
@@ -1314,14 +1315,15 @@ export class QuoteRepo extends Context.Service<
       });
 
       /**
-       * `row`, with what an order has paid for since it was made no longer billed. It is decided
+       * `row`, with the tooling an order pays for not billed, and the rest billed. It is decided
        * whenever the quote is locked to be saved, sent or converted, not when it was started: a
-       * requote begun before the original was ordered must not bill the same die again.
+       * requote begun before the original was ordered must not bill the same die again, and one
+       * whose order was cancelled must.
        */
       const settleTooling = Effect.fn("QuoteRepo.settleTooling")(function* (row: QuoteRow) {
-        const paid = yield* chargesPaidSince(sql, row);
-        if (paid === null) return row;
-        const settled = withPaid(row, paid);
+        const now = yield* toolingSettledNow(sql, row);
+        if (now === null) return row;
+        const settled = withSettled(row, now);
         yield* sql`
           UPDATE quotes
           SET inputs = ${JSON.stringify(settled.inputs)}::jsonb,
@@ -1330,11 +1332,25 @@ export class QuoteRepo extends Context.Service<
               new_plate_needed = ${settled.newPlateNeeded}
           WHERE id = ${row.id}
         `.pipe(Effect.orDie);
-        yield* event(
-          row.id,
-          "tooling_paid",
-          `${paid.labels.join(", ")}: paid on order ${paid.orderNo}, so not billed again`,
-        );
+        const { paid, again } = now;
+        // Another order may have taken over from the one that stopped paying.
+        const back = again?.labels.filter((label) => !paid?.labels.includes(label)) ?? [];
+        if (again !== null && back.length > 0) {
+          yield* event(
+            row.id,
+            "tooling_billed_again",
+            `${back.join(", ")}: order ${again.orderNo} ${
+              again.cancelled ? "was cancelled" : "no longer charges for it"
+            }, so billed here`,
+          );
+        }
+        if (paid !== null) {
+          yield* event(
+            row.id,
+            "tooling_paid",
+            `${paid.labels.join(", ")}: paid on order ${paid.orderNo}, so not billed again`,
+          );
+        }
         return settled;
       });
 
@@ -1379,9 +1395,9 @@ export class QuoteRepo extends Context.Service<
         `.pipe(Effect.orDie);
         if (!found) return yield* new NotFound({ entity: "Quote", key: String(quoteNo) });
         const [stored] = yield* decodeQuoteRows([found]).pipe(Effect.orDie);
-        // What an order has paid for since shows as paid before anyone saves the quote (`lock`).
-        const paid = yield* chargesPaidSince(sql, stored!);
-        const row = paid === null ? stored : withPaid(stored!, paid);
+        // What an order pays for now shows before anyone saves the quote (`lock`).
+        const settled = yield* toolingSettledNow(sql, stored!);
+        const row = settled === null ? stored : withSettled(stored!, settled);
         const rules = yield* rulesFrom(found);
         const breaks = yield* decodeJsonBreaks(found.breaks);
         const events = yield* decodeJsonEvents(found.events);
@@ -2907,7 +2923,7 @@ export class QuoteRepo extends Context.Service<
             // another type keeps which orders were counted.
             const counted = row.inputs as Pick<
               BaseInputs,
-              "toolingPaidOn" | "toolingPaidFrom"
+              "toolingPaidOn" | "toolingPaidFrom" | "toolingBilledAgain"
             > | null;
             const given =
               move === null
@@ -2920,6 +2936,9 @@ export class QuoteRepo extends Context.Service<
                     ...(counted?.toolingPaidFrom === undefined
                       ? {}
                       : { toolingPaidFrom: counted.toolingPaidFrom }),
+                    ...(counted?.toolingBilledAgain === undefined
+                      ? {}
+                      : { toolingBilledAgain: counted.toolingBilledAgain }),
                   };
             const paid =
               given === undefined || customerCode !== row.customerCode

@@ -43,6 +43,10 @@ Only on an open order. Needs `orders.edit` (Sales / CSR, Order desk, Manager, Ad
 ## Good to know
 
 - Cancelling can't be undone.
+- **Tooling it was to bill.** A die, plates or tooling not invoiced yet is paid by nobody. A quote
+  that had it as already paid on this order bills it again. When another order for the item was taken
+  without it, the cancelled order says "Tooling for item … is now unbilled" and which order to add it
+  to, with **Edit charges**.
 - Lines already shipped in full stay as they are, with their invoices. The dialog then says
   **Cancel what is left of order …**, and the order becomes Complete instead of Cancelled.
 

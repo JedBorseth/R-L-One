@@ -59,7 +59,9 @@ it is still a draft (the quote links to it).
 - **Tooling already paid.** When the item has been ordered, its die, plates and tooling are not
   billed again: the new version says "Tooling already paid on order …" and the customer's copy
   "already paid". It doesn't matter which came first: a new version started before the original was
-  ordered drops those charges once the order exists, and its **History** says so. If the job needs a new one (the design changed), set its status back to **New** beside its
+  ordered drops those charges once the order exists, and its **History** says so.
+  If that order is cancelled before it is invoiced, or the charge is taken off it, a quote not yet
+  converted bills the tooling again and says "Order … was cancelled, so the tooling is billed here". If the job needs a new one (the design changed), set its status back to **New** beside its
   cost. [Duplicate](quote-editor.md) for the same customer does the same.
 
 ## Related

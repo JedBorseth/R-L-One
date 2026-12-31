@@ -683,6 +683,9 @@ export function QuoteEditor({
   ].some((t) => t.trim() !== "");
   const extraCharges = draft.inputs.oneTimeCharges?.length ?? 0;
   const paidTooling = result.oneTime.filter((c) => c.paidOnOrder !== undefined);
+  const billedAgain = result.oneTime.some((c) => c.toConfirm || c.amount > 0)
+    ? draft.inputs.toolingBilledAgain
+    : undefined;
   // All on one row at 1440 px wide: what a button says is kept to what the prices beside it don't.
   const more: ReadonlyArray<MoreSection> = [
     ...(Shipping
@@ -1146,6 +1149,18 @@ export function QuoteEditor({
             Tooling already paid on order <OrderLink orderNo={draft.inputs.toolingPaidOn ?? 0} />:{" "}
             {paidTooling.map((c) => c.label.toLowerCase()).join(", ")}. It isn't billed again. If
             this job needs a new one, set its status back to New beside its cost.
+          </span>
+        </Banner>
+      )}
+      {seePrices && saved.specNo === null && saved.status !== "lost" && billedAgain && (
+        <Banner tone="warning">
+          <span className="flex-1">
+            Order <OrderLink orderNo={billedAgain.orderNo} />{" "}
+            {billedAgain.cancelled ? "was cancelled" : "no longer charges for it"}, so the tooling
+            is billed here
+            {saved.status === "draft"
+              ? "."
+              : ". The copy the customer was sent says it is already paid: tell them."}
           </span>
         </Banner>
       )}

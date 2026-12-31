@@ -9,7 +9,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
-import { JobLink, OrderLink } from "@/components/links";
+import { JobLink, OrderLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { type ChangeableLine, ChangeItemDialog } from "@/components/orders/change-item-dialog";
 import { Button } from "@/components/ui/button";
@@ -284,6 +284,37 @@ export function OutdatedLinesPanel({ specNo }: { readonly specNo: string }) {
           would start again and say the line can't be changed to the version it is now on. */}
       <SwitchDialog line={chosen} onClose={() => setChosen(null)} />
     </>
+  );
+}
+
+/**
+ * On a cancelled order: the tooling it was to bill that nobody is billed for now, though the item
+ * is on other orders without it.
+ */
+export function UnbilledToolingNotice({ order }: { readonly order: SalesOrder }) {
+  if (order.unbilledTooling.length === 0) return null;
+  return (
+    <div
+      role="note"
+      aria-label="Tooling not billed"
+      className="bg-warning-soft text-warning-ink grid gap-1 rounded-xl px-4 py-3 text-sm"
+    >
+      {order.unbilledTooling.map((t) => (
+        <p key={t.specNo}>
+          Tooling for item <SpecLink specNo={t.specNo} /> is now unbilled: this order was cancelled
+          before its {t.charges.map((c) => c.toLowerCase()).join(" and ")}{" "}
+          {t.charges.length === 1 ? "was" : "were"} invoiced. Add{" "}
+          {t.charges.length === 1 ? "it" : "them"} with Edit charges on order{" "}
+          {t.orderNos.map((orderNo, i) => (
+            <span key={orderNo}>
+              {i > 0 && " or "}
+              <OrderLink orderNo={orderNo} />
+            </span>
+          ))}
+          , or on a manual invoice once that has shipped.
+        </p>
+      ))}
+    </div>
   );
 }
 

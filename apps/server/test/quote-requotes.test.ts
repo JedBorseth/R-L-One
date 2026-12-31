@@ -146,6 +146,94 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("requotes and approvals", (it
     }).pipe(rolledBack),
   );
 
+  it.effect("bills the tooling again when the order that was to pay is cancelled", () =>
+    Effect.gen(function* () {
+      const client = yield* rpc;
+      yield* client.updateQuotingSettings({ settings: approval("off") });
+      const quote = yield* withTooling(yield* newCustomer);
+      const { quoteNo } = quote;
+      const breakSeq = quote.breaks.find((b) => b.quantity === 500)!.seq;
+      yield* client.setQuoteStatus({ quoteNo, status: "sent" });
+      const { salesOrderNo } = yield* client.convertQuote({ quoteNo, order: { breakSeq } });
+      const orderNo = salesOrderNo!;
+      const requote = yield* client.requoteQuote({ quoteNo, reason: "pricing", prices: "as_sent" });
+      expect(oneTime(requote).map(([, amount]) => amount)).toEqual([0, 0]);
+      yield* client.sendQuote({ quoteNo: requote.quoteNo, method: "phone", recipients: [] });
+
+      yield* client.cancelSalesOrder({ orderNo });
+      const opened = yield* client.getQuote({ quoteNo: requote.quoteNo });
+      expect(oneTime(opened)).toEqual([
+        ["die", 400, undefined],
+        ["plates", 150, undefined],
+      ]);
+      expect(opened.inputs).toMatchObject({ toolingBilledAgain: { orderNo, cancelled: true } });
+      expect(opened.breaks).toEqual(requote.breaks);
+      // Nothing else is on order, so there is nowhere to add it.
+      expect((yield* client.getSalesOrder({ orderNo })).unbilledTooling).toEqual([]);
+
+      const converted = yield* client.convertQuote({
+        quoteNo: requote.quoteNo,
+        order: { breakSeq },
+      });
+      const order = yield* client.getSalesOrder({ orderNo: converted.salesOrderNo! });
+      expect(order.charges.map((c) => c.value)).toEqual([400, 150]);
+      const events = converted.quote.events.filter((e) => e.action === "tooling_billed_again");
+      expect(events.map((e) => e.note)).toEqual([
+        expect.stringContaining(`order ${orderNo} was cancelled, so billed here`),
+      ]);
+      // Billed there now, so the cancelled order has nothing to say.
+      expect((yield* client.getSalesOrder({ orderNo })).unbilledTooling).toEqual([]);
+    }).pipe(rolledBack),
+  );
+
+  it.effect(
+    "leaves a requote already ordered alone, and the cancelled order says who can bill",
+    () =>
+      Effect.gen(function* () {
+        const client = yield* rpc;
+        yield* client.updateQuotingSettings({ settings: approval("off") });
+        const quote = yield* withTooling(yield* newCustomer);
+        const { quoteNo } = quote;
+        const breakSeq = quote.breaks.find((b) => b.quantity === 500)!.seq;
+        yield* client.setQuoteStatus({ quoteNo, status: "sent" });
+        const first = yield* client.convertQuote({ quoteNo, order: { breakSeq } });
+        const requote = yield* client.requoteQuote({
+          quoteNo,
+          reason: "pricing",
+          prices: "as_sent",
+        });
+        const second = yield* client.convertQuote({
+          quoteNo: requote.quoteNo,
+          order: { breakSeq },
+        });
+        const orderNo = first.salesOrderNo!;
+        expect((yield* client.getSalesOrder({ orderNo })).unbilledTooling).toEqual([]);
+
+        const cancelled = yield* client.cancelSalesOrder({ orderNo });
+        expect(cancelled.unbilledTooling).toEqual([
+          {
+            specNo: first.specNo,
+            charges: ["Cutting die", "Print plates"],
+            orderNos: [second.salesOrderNo],
+          },
+        ]);
+        const sold = yield* client.getSalesOrder({ orderNo: second.salesOrderNo! });
+        expect(sold.charges).toEqual([]);
+        expect(oneTime(yield* client.getQuote({ quoteNo: requote.quoteNo }))).toEqual([
+          ["die", 0, "paid"],
+          ["plates", 0, "paid"],
+        ]);
+
+        // The order desk adds the die there: the plates are left.
+        yield* client.setOrderCharges({
+          orderNo: sold.orderNo,
+          charges: [{ description: "Cutting die", value: 400, recurring: false }],
+        });
+        const after = yield* client.getSalesOrder({ orderNo });
+        expect(after.unbilledTooling.map((t) => t.charges)).toEqual([["Print plates"]]);
+      }).pipe(rolledBack),
+  );
+
   it.effect("keeps charging for a die set back to New", () =>
     Effect.gen(function* () {
       const client = yield* rpc;

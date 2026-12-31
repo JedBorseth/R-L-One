@@ -52,6 +52,7 @@ export const QUOTE_EVENT_LABELS: Record<QuoteEventAction, ActionLook> = {
   sheet_size: { label: "Sheet size changed", icon: RulerIcon, tone: "warning" },
   type_changed: { label: "Quote type changed", icon: ShapesIcon, tone: "info" },
   tooling_paid: { label: "Tooling already paid", icon: ReceiptIcon, tone: "info" },
+  tooling_billed_again: { label: "Tooling billed again", icon: ReceiptIcon, tone: "warning" },
 };
 
 const toneDot: Record<Tone, string> = {
