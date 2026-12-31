@@ -168,6 +168,10 @@ export interface SampleActionsFor {
 
 const smallButton = "h-7 compact:h-6 compact:px-2 compact:text-xs";
 
+/** Nobody has raised its job yet, and this user may not: the row says who does. */
+const waitsForOffice = (s: SpecSample, canMake: boolean) =>
+  !canMake && s.making === "to_make" && s.specNo !== null && s.status === "pending";
+
 /** One waiting for a reply, unless its job is still making it; it need not be made on a job. */
 const canBeSent = (s: SpecSample) =>
   s.sentOn === null && s.making !== "being_made" && s.status === "pending";
@@ -192,6 +196,14 @@ function SampleActions({
     <div className="flex items-center justify-end gap-1 max-md:flex-col max-md:items-end">
       {sample.making === "to_make" && sample.specNo !== null && canMake && (
         <MakeSampleButton sample={sample} />
+      )}
+      {waitsForOffice(sample, canMake) && (
+        <span
+          className="text-muted-foreground text-xs whitespace-nowrap"
+          title="Whoever may ask for samples (Sales, Estimating) presses Make sample; the job then shows in Production"
+        >
+          Sales raises its job
+        </span>
       )}
       {onSend && canBeSent(sample) && (
         <Button
@@ -258,6 +270,7 @@ export const sampleReplyColumns = (
     (s) =>
       s.sentOn !== null ||
       (actions.onSend && canBeSent(s)) ||
+      waitsForOffice(s, actions.canMake) ||
       ((actions.onEdit || actions.onReply || actions.canMake) && s.status === "pending"),
   )
     ? [

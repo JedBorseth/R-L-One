@@ -92,6 +92,12 @@ export class ProductionPlanRepo extends Context.Service<
                     WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL) AS "plannedOn",
                    ${sql.literal(ROUTE_TEXT)} AS route,
                    ${sql.literal(NEXT_PLACE)} AS "nextMachineCode",
+                   ARRAY(SELECT o.machine_code::text FROM job_operations o
+                         WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL
+                           AND o.outside_process_code IS NULL
+                           AND coalesce(o.run_speed, 0) <= 0
+                           AND o.planned_qty > o.booked_qty + o.scrapped_qty
+                         ORDER BY o.seq) AS "noSpeedMachines",
                    CASE WHEN v.pallet_qty > 0 THEN ceil(w.quantity / v.pallet_qty)::int END
                      AS pallets,
                    w.job_sheet_printed_at IS NOT NULL AS "jobSheetPrinted",

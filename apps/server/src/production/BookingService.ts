@@ -424,6 +424,16 @@ export class BookingService extends Context.Service<
             ["wasteReasonCode", "waste_reason", input.wasteReasonCode],
           ]);
 
+          // Yesterday's paper may be typed in this morning; tomorrow's can't have been made yet.
+          if (
+            input.bookedAt !== undefined &&
+            businessDate(input.bookedAt) > businessDate(new Date())
+          ) {
+            return yield* new ValidationFailed({
+              message: "the day it was made cannot be in the future",
+            });
+          }
+
           const scrapQty = input.scrapQty ?? 0;
           const setupHours = input.setupHours ?? 0;
           const runHours = input.runHours ?? 0;

@@ -80,6 +80,11 @@ const fixtures: ReadonlyArray<{
   { name: "docket-die-cut-1", expected: 1, make: () => dockets([docketInput(fx.dieCutOneOut)]) },
   { name: "docket-die-cut-pad", expected: 1, make: () => dockets([docketInput(fx.dieCutPad)]) },
   {
+    name: "docket-die-wrong-out",
+    expected: 1,
+    make: () => dockets([docketInput(fx.dieCutWrongOut)]),
+  },
+  {
     name: "docket-laminated-die-cut",
     expected: 2,
     make: () => dockets([docketInput(fx.laminatedDieCut)]),

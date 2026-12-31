@@ -4,6 +4,7 @@ import { Code } from "@/components/app/page";
 import { ItemFlags } from "@/components/item-flags";
 import {
   BoardStatusLine,
+  boardShortText,
   boardStatusText,
   inkStatusText,
   toolingStatusText,
@@ -16,6 +17,7 @@ import { holdText } from "@/components/production/job-hold-text";
 import { sampleText } from "@/components/production/job-sample";
 import { StepLine } from "@/components/production/job-step";
 import { shownStep, stepSentence } from "@/components/production/job-step-text";
+import { RedoTag } from "@/components/production/redo";
 import { RushTag } from "@/components/rush";
 import { formatCompact, formatDate, formatInteger, formatNumber } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
@@ -104,6 +106,7 @@ export function BoardCard({
         <span className="flex min-w-0 items-center gap-1">
           <span className="font-mono text-[11.5px] font-semibold">{item.woNo}</span>
           <RushTag rush={item.rush} />
+          <RedoTag redo={item.redo} />
           {showMachine && (
             <span className="bg-muted text-muted-foreground rounded px-1 font-mono text-[10px] font-medium">
               {item.machineCode}
@@ -128,7 +131,9 @@ export function BoardCard({
       <HoldLine hold={item.hold} className="text-[10px] leading-tight" />
       <CadReadyLine cad={item.cadReady} className="text-[10px] leading-tight" />
       <NoSpeedLine item={item} className="text-[10px] leading-tight" />
-      {board && <BoardStatusLine status={board} className="text-[10px] leading-tight" />}
+      {board && (
+        <BoardStatusLine status={board} board={item.board} className="text-[10px] leading-tight" />
+      )}
       {flags[0] && (
         <span className="text-critical-ink mt-0.5 block text-[10px] font-semibold tracking-wide uppercase">
           {flagLabel[flags[0]]}
@@ -178,6 +183,7 @@ export function DrawerCard({
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="font-mono text-xs font-semibold">{item.woNo}</span>
           <RushTag rush={item.rush} />
+          <RedoTag redo={item.redo} />
           <span className="bg-foreground text-background rounded px-1 font-mono text-[10px] font-semibold">
             {item.machineCode}
           </span>
@@ -220,7 +226,13 @@ export function DrawerCard({
       <HoldLine hold={item.hold} className="mt-1 text-[11px]" />
       <CadReadyLine cad={item.cadReady} className="mt-1 text-[11px]" />
       <NoSpeedLine item={item} className="mt-1 text-[11px]" />
-      {board && <BoardStatusLine status={board} className="mt-1 text-[11px] font-medium" />}
+      {board && (
+        <BoardStatusLine
+          status={board}
+          board={item.board}
+          className="mt-1 text-[11px] font-medium"
+        />
+      )}
       {item.misfits.length > 0 && (
         <span
           className="text-critical-ink mt-1 block text-[11px] font-medium"
@@ -307,7 +319,7 @@ export function CardDetails({ item, today }: { readonly item: PlanItem; readonly
   if (board && board.state !== "not_needed") {
     rows.push(
       <div key="board" className="opacity-90">
-        {boardStatusText(board)}
+        {boardShortText(item.board) ?? boardStatusText(board)}
       </div>,
     );
   }

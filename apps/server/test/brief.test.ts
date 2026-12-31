@@ -25,7 +25,7 @@ const TestLive = testLayer(Layer.mergeAll(BriefHandlers, ProductionHandlers, Que
  * a day no other test's records are near (both are Mondays: one before every record, for what
  * is overdue, one after, for the rest) and is rolled back, which lets it assert whole lists.
  */
-const PAST = "1996-01-01" as IsoDate;
+const PAST = "1900-01-01" as IsoDate;
 const FUTURE = "2401-01-01" as IsoDate;
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
