@@ -376,6 +376,7 @@ export class StockRepo extends Context.Service<
                pl.reference, pl.quantity::float8 AS quantity, pl.unit_cost::float8 AS "unitCost",
                pl.works_order_no AS "worksOrderNo", ${sql.literal(OVERRUN_PALLET)} AS overrun,
                pl.source_grn_line_id AS "sourceGrnLineId", pl.po_ref AS "poRef",
+               pl.not_as_ordered AS "notAsOrdered",
                (CASE WHEN p.kind = 'finished' THEN coalesce(pl.works_order_no,
                   (SELECT jr.wo_no FROM pallets src
                    JOIN job_receipts jr ON jr.id = src.source_job_receipt_id

@@ -432,7 +432,7 @@ const audience = (alert: StaffAlert) => {
 function SentTable({ alerts }: { readonly alerts: ReadonlyArray<StaffAlert> }) {
   const [shown, setShown] = useState<StaffAlert | null>(null);
   const columns: ReadonlyArray<Column<StaffAlert>> = [
-    { header: "Sent", cell: (a) => dateTime(a.sentAt), sort: (a) => a.sentAt.getTime() },
+    { header: "Sent", cell: (a) => dateTime(a.sentAt), sort: (a) => a.sentAt },
     {
       header: "Message",
       cell: (a) => (

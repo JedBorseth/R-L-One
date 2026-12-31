@@ -63,7 +63,7 @@ import { describeCause } from "@/lib/errors";
 import { formatDate, formatNumber, todayIso } from "@/lib/format";
 import { endOn } from "@/lib/sentence";
 import { readTyped } from "@/lib/typed-number";
-import { purchaseUnit } from "@/lib/units";
+import { describePartNo, purchaseLineText, purchaseUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { outworkKeys } from "@/rpc/outwork";
@@ -633,8 +633,11 @@ function ReceiveGoodsBody({
                 >
                   <span className="text-muted-foreground font-mono text-xs">{line.lineNo}</span>
                   <div className="min-w-0">
-                    <div className="truncate text-sm font-medium">{line.description || "—"}</div>
-                    {line.partNo && (
+                    <div className="truncate text-sm font-medium" title={line.partNo ?? undefined}>
+                      {purchaseLineText(line) || "—"}
+                    </div>
+                    {/* Board named by its size already: the part number is in the tooltip. */}
+                    {line.partNo && purchaseLineText(line) !== describePartNo(line.partNo) && (
                       <PartNo
                         partNo={line.partNo}
                         inline

@@ -45,7 +45,7 @@ import {
 } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, DateFilter, FilterBar } from "@/components/filters";
-import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
+import { JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
 import {
@@ -55,6 +55,7 @@ import {
 } from "@/components/purchasing/board-decisions";
 import { BoardPricesButton } from "@/components/purchasing/board-prices-button";
 import { BoughtInLinesToOrder } from "@/components/purchasing/bought-in-to-order";
+import { CustomerCell } from "@/components/purchasing/cells";
 import { KitPartsToOrder } from "@/components/purchasing/kit-parts-to-order";
 import { withMillScoresLabel } from "@/components/purchasing/mill-scores";
 import {
@@ -395,13 +396,7 @@ const itemColumns = <T extends JobOf>(): ReadonlyArray<Column<T>> => [
   {
     header: "Customer",
     priority: 0,
-    cell: (j) => (
-      <OneLine text={j.customerName ?? j.customerCode} className="max-w-36">
-        {j.customerCode && (
-          <CustomerLink code={j.customerCode}>{j.customerName ?? j.customerCode}</CustomerLink>
-        )}
-      </OneLine>
-    ),
+    cell: (j) => <CustomerCell code={j.customerCode} name={j.customerName} />,
     sort: (j) => j.customerName ?? j.customerCode,
   },
   {
@@ -997,9 +992,12 @@ function ProposalTable({
             <SelectTrigger
               aria-label={`Supplier for ${nameOf(p)}`}
               title={p.suppliers.find((s) => s.supplierCode === d.supplierCode)?.supplierName}
-              className="w-40 2xl:w-48"
+              // A long name goes onto a second line instead of being cut off.
+              className="w-40 whitespace-normal text-left leading-tight data-[size=default]:h-auto data-[size=default]:min-h-(--control-h) py-1 *:data-[slot=select-value]:line-clamp-none 2xl:w-48"
             >
-              <SelectValue placeholder="Choose a supplier" />
+              <SelectValue placeholder="Choose a supplier">
+                {p.suppliers.find((s) => s.supplierCode === d.supplierCode)?.supplierName}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               {p.suppliers.map((s) => (

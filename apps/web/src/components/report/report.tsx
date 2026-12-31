@@ -13,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { type CsvValue, downloadCsv, toCsv } from "@/lib/csv";
+import { type CsvValue, cents, downloadCsv, toCsv } from "@/lib/csv";
 import { firstRows } from "@/lib/first-rows";
 import { cn } from "@/lib/utils";
 import type { ReportPrint } from "./report-print";
@@ -45,6 +45,11 @@ export interface ReportColumn<T> {
   readonly value: (row: T) => CsvValue;
   /** What the screen shows; by default `value`, numbers through `format`. */
   readonly cell?: (row: T) => ReactNode;
+  /**
+   * What the column prints when it puts several facts in one cell, a line each; blank ones are
+   * left out. For a printed table of more facts than the page has room for side by side.
+   */
+  readonly lines?: (row: T) => ReadonlyArray<string>;
   /** How numbers in the column and its totals print. */
   readonly format?: (value: number) => string;
   readonly numeric?: boolean;
@@ -299,11 +304,17 @@ export function ReportTable<T>({
   );
 }
 
-/** The rows as CSV: one line per row, a column per report column. */
+/** Whether a column prints dollars and cents, not a unit price, whose decimals the file keeps. */
+const inCents = (format: ReportColumn<unknown>["format"]) => format?.(1.23456).endsWith("$1.23");
+
+/**
+ * The rows as CSV: one line per row, a column per report column. Money goes to the cent, as it
+ * prints.
+ */
 export const reportCsv = <T,>(columns: ReadonlyArray<ReportColumn<T>>, rows: ReadonlyArray<T>) =>
   toCsv(
     columns.map((c) => c.header),
-    rows.map((row) => columns.map((c) => c.value(row))),
+    rows.map((row) => columns.map((c) => (inCents(c.format) ? cents(c.value(row)) : c.value(row)))),
   );
 
 /**

@@ -115,7 +115,7 @@ function CreditOverridesPage() {
     {
       header: "Given",
       priority: 1,
-      sort: (o) => o.createdAt.toISOString(),
+      sort: (o) => o.createdAt,
       cell: (o) => dateTime(o.createdAt),
     },
     {
@@ -140,7 +140,7 @@ function CreditOverridesPage() {
     {
       header: "Cancelled",
       priority: 3,
-      sort: (o) => o.cancelledAt?.toISOString(),
+      sort: (o) => o.cancelledAt,
       cell: (o) => (o.cancelledAt ? dateTime(o.cancelledAt) : "—"),
     },
     {

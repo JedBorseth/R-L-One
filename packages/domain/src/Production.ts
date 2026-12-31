@@ -570,6 +570,11 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
    */
   boardRequiredQty: Schema.NullOr(NonNegativeInt),
   /**
+   * Of `boardRequiredQty`, the sheets of the job's own board that are ordered because the stock
+   * sheets a board decision chose make too few. 0 for any other job. They get no overage.
+   */
+  boardRestQty: NonNegativeInt,
+  /**
    * The job's board is cut from stock sheets (the spec's stock sheet, or a board decision's):
    * the standard overage it is issued with, percent (Setup > Company). Null when its board is bought for
    * it, which is ordered at the sheets it needs, or it needs none.
@@ -581,8 +586,8 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
    */
   boardOveragePct: Schema.Number,
   /**
-   * The sheets to issue in all: `boardRequiredQty` plus `boardOveragePct` (`withOverage`). Null
-   * when the job needs no board. Issued beyond this is over.
+   * The sheets to issue in all: `boardRequiredQty` with `boardOveragePct` on what comes from stock
+   * (`boardToIssue`). Null when the job needs no board. Issued beyond this is over.
    */
   boardTargetQty: Schema.NullOr(NonNegativeInt),
   /** How the job's blanks lie on board, for `boardUse`. Null when the job needs no board. */
@@ -1963,12 +1968,18 @@ export const ListBookingsInput = Schema.Struct({
 });
 export type ListBookingsInput = typeof ListBookingsInput.Type;
 
-/**
- * Sheets with an overage of `pct` percent, rounded up: 400 with 5% is 420, 401 is 422.
- * The server works out `WorksOrder.boardTargetQty` the same way.
- */
+/** Sheets with an overage of `pct` percent, rounded up: 400 with 5% is 420, 401 is 422. */
 export const withOverage = (sheets: number, pct: number): number =>
   pct <= 0 ? sheets : Math.ceil(Math.round(sheets * (100 + pct) * 100) / 10_000 - 1e-9);
+
+/**
+ * Sheets to issue to a job that needs `needed`, `rest` of them its own board ordered beside the
+ * stock sheets chosen for it: the overage is on the stock sheets only, since ordered board comes in
+ * at the sheets ordered. 150 needed with 50 of them ordered is 105 + 50 = 155 at 5%. The server
+ * works out `WorksOrder.boardTargetQty` the same way.
+ */
+export const boardToIssue = (needed: number, rest: number, pct: number): number =>
+  withOverage(needed - rest, pct) + rest;
 
 /**
  * Material to a job. Give `partId` to issue from the part's stock as a whole: the sheets come

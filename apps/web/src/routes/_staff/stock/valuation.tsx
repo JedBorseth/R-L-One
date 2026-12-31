@@ -18,6 +18,7 @@ import { totalValueText, ValuationNotes, valueText } from "@/components/report/v
 import { isBelowMinimum } from "@/components/stock/below-minimum";
 import { PartNo } from "@/components/stock/part-no";
 import { useAccess } from "@/lib/access";
+import { cents } from "@/lib/csv";
 import { date, formatInteger, label, money, price, qty, todayIso } from "@/lib/format";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
@@ -77,6 +78,7 @@ const valuationColumns: ReadonlyArray<Column<StockValuationLine>> = [
     cell: (l) => valueText(l.value, l.noCostQty),
     numeric: true,
     sort: (l) => l.value,
+    csv: (l) => cents(l.value),
   },
   {
     header: "Asset account",

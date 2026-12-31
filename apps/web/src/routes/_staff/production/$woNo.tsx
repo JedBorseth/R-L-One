@@ -163,6 +163,7 @@ import {
   jobSheetQuery,
   markJobSheetPrintedAtom,
   mergeableJobsQuery,
+  planSuggestionsQuery,
   productionKey,
   updateJobOperationAtom,
   updateWorksOrderAtom,
@@ -190,7 +191,16 @@ function JobPage() {
 }
 
 function JobLoader({ woNo }: { readonly woNo: number }) {
+  const { canCall } = useAccess();
   const result = useAtomValue(worksOrderQuery(woNo));
+  // What puts a notice above the steps, read with the job: arriving after it, a notice would push
+  // the steps down from under the pointer, and an open menu or calendar off the screen.
+  const sheet = useAtomValue(queryIf(canCall("getJobSheet"), () => jobSheetQuery(woNo)));
+  const suggestions = useAtomValue(
+    queryIf(canCall("acceptPlanSuggestions"), () => planSuggestionsQuery(woNo)),
+  );
+  const noticesDue = AsyncResult.isInitial(sheet) || AsyncResult.isInitial(suggestions);
+  if (AsyncResult.isSuccess(result) && noticesDue) return <JobSkeleton woNo={String(woNo)} />;
   return AsyncResult.builder(result)
     .onInitial(() => <JobSkeleton woNo={String(woNo)} />)
     .onErrorTag("NotFound", () => <JobNotFound woNo={String(woNo)} />)
@@ -869,7 +879,6 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         }
       >
         <NoSpeedNotice work={noSpeed} className="mb-3" />
-        {job.sample === null && !isKitJob && <StepsToItem job={job} />}
         <JobStatusTable
           job={job}
           onBook={openBook}
@@ -886,6 +895,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           onToggleComplete={canTickSteps ? onToggleStep : undefined}
           outwork={outwork}
         />
+        {job.sample === null && !isKitJob && <StepsToItem job={job} />}
       </Panel>
 
       <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
