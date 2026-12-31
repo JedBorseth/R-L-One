@@ -44,6 +44,7 @@ import {
   laminatedInner,
   outerOperations,
 } from "@/components/production/laminate-inner";
+import { sheetChecks } from "@/components/production/sheet-gaps";
 import { printMethodText, specFacts } from "@/components/production/spec-facts";
 import { packingText } from "@/components/specs/spec-detail";
 import { formatDate, formatInteger, formatNumber } from "@/lib/format";
@@ -268,6 +269,7 @@ function DocketPage({
   const figures = docketFigures(sheet, docket, seeCad, inner);
   const flutes = sheetFluteMismatch(sheet);
   const facts = specFacts(sheet, docket, { tooling: false, hasInner: inner !== null });
+  const checks = sheetChecks(sheet).join(" ");
   return (
     <DocketSheet fit={fit} probe={probe}>
       <DocketHeader
@@ -278,6 +280,7 @@ function DocketPage({
         subtitle={pageSubtitle(sheet, inner ? "Page 1 of 2" : undefined)}
       />
 
+      {checks !== "" && <Band s={s} label="Check first" note={checks} />}
       {docket !== "labour" && <ToolingBands s={s} sheet={sheet} />}
       {sheet.partition ? (
         <PartitionBand s={s} sheet={sheet} />
@@ -752,6 +755,7 @@ function DocketFooter({ s, sheet }: { readonly s: Scale; readonly sheet: JobShee
         fontSize: s(10),
       }}
     >
+      {/* No basis of its own, so a long line wraps in the room the chart leaves. */}
       <Text style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}>
         Job {sheet.woNo} · raised {formatDate(sheet.createdAt)}
         {sheet.jobSheetPrintedAt ? ` · first printed ${formatDate(sheet.jobSheetPrintedAt)}` : ""}
@@ -1131,7 +1135,7 @@ function Band({
   readonly s: Scale;
   readonly label: string;
   readonly note?: string;
-  readonly children: ReactNode;
+  readonly children?: ReactNode;
 }) {
   return (
     <View

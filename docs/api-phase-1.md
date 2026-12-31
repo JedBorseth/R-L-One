@@ -156,7 +156,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `setSpecMinOrderValues` | The minimum order value of each quantity break, in place at any status. |
 | `setSpecPalletPrice` | What each pallet costs the customer (0 for free, null for no pallet charge), in place at any status; orders already entered keep theirs. |
 | `getSpecCosting`, `costSpec` | Cost a spec on the box quote engine: the inputs saved or worked out from its design, and applying them writes the blank, scores and each break's cost and price. An approved or ordered version whose design changed since can be costed again with `prices.edit`; its blank and scores stay. Its own group, `SpecCostingRpcs`. |
-| `setSpecRoute`, `setSpecCharges` | Replace the process route / additional charges of a version. Charges, like breaks, in place at any status with `prices.edit`; an approved or ordered version's route only while a change to its design left it out of date, or while it has no steps. |
+| `setSpecRoute`, `setSpecCharges` | Replace the process route / additional charges of a version. Charges, like breaks, in place at any status with `prices.edit`; a route at any status but archived with `production.edit`; with `estimating.edit` alone an approved or ordered version's only while a change to its design left it out of date, or it has none. |
 | `setSpecCustoms` | Set the item's tariff (HS) code and country of origin, for the commercial invoice of a cross-border shipment (on the spec, every version). |
 | `setSpecOrdering` | Set how the item is ordered: its minimum quantity, lead time in working days and how often the customer orders it (on the spec, every version). Order entry shows them. |
 | `setSpecPotentialValue` | Set or clear the spec's estimated value a year (on the spec, every version). Sales may (`sales.edit`) as well as whoever sets prices. |
@@ -284,6 +284,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `listOrderLineJobs` | The jobs made for a sales order's lines (kit components included): next machine, made quantity, job sheet printed, board state. Needs only `orders.view`. |
 | `getOrderJobSheet` | A job's sheet seen from its sales order, for a job made for one of its lines; needs only `orders.view` and records nothing. |
 | `addJobOperation`, `updateJobOperation`, `deleteJobOperation` | Edit a job's routing (operations with bookings cannot be deleted). A supplier's step needs no machine. |
+| `setJobSteps` | Give jobs with no steps their whole route in one save, planned on their suggested days, and optionally put the same route on their item (`saveToItem`). Refused, all of it, when a job has steps already. |
 | `reorderJobOperations` | Put a job's steps in another order in one call; refused with `JobRouteChanged` when the steps are not the ones the caller saw. |
 | `planOperation` | Set an operation's planned date and run order; snaps to a working day and can push later operations. |
 | `replanWorksOrder`, `previewReplan` | Re-plan a job's steps still to do: back from its due date as a new job is planned, or from a start day, each on its machine's next working day. The preview says which steps would change day and saves nothing. |
@@ -301,7 +302,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `planSuggestions`, `acceptPlanSuggestions` | Suggested days for unplanned operations, worked back from the due date less the planning buffer; plan one job or many on them. A new job is planned on them as it is made. |
 | `workingWeek`, `setWorkingWeekDay`, `clearWorkingWeekDay` | The company's hours per weekday (catch-up days included) and each machine's own weekdays. |
 | `planningSettings`, `updatePlanningSettings` | The planning buffer (working days between a suggested plan's finish and the due date) and the board lead days (working days before the customer's due date an unplanned job needs its board: Board to order's and Board decisions' estimated "Board needed by"). A setting left out stays as it is. |
-| `bookProduction` | Good and scrap quantity, time and operator against a machine operation; or, for hand work, the crew size and who leads it, with no hours. Takes the job's planned rolls off stock at the feet used (`rollUsed`, else the planned feet). |
+| `bookProduction` | Good and scrap quantity, time and operator against a machine operation; or, for hand work, the crew size and who leads it, with no hours. Takes the job's planned rolls off stock at the feet used (`rollUsed`, else the planned feet). `bookedAt` dates work typed in later, never after today; every report counts it on that day. |
 | `bookToStock` | Receive finished stock from a job onto one or more pallets allocated to it, at the order line's cost, with a reason when it is more than the job made. With `final`, it is checked first (close-out checks): any warning needs a reason, kept on the receipt. |
 | `bookProductionToStock` | Book production on a job's step and its finished goods to stock in one transaction (the office's booking dialog on the last step booked complete): both or neither, with every rule `bookProduction` and `bookToStock` apply. |
 | `jobCheckFacts` | What a job's close-out checks read: its board issued and what each sheet gives, the order and its over/under allowance, the item's packing, good and scrap booked, the last-off, and the yield tolerance. |
@@ -324,7 +325,7 @@ Old program: `PCKe026` (Production Plan / Production Planning).
 
 | RPC | What |
 | --- | --- |
-| `productionPlan` | Jobs due in a range with their order line (customer PO and reference), route, next machine and pallets, and their board: grade, supplier, board PO and when it is due, sheets needed, board in stock and where. Filters on whether the board is in stock (the material availability view), and narrows to one customer or one sales order. |
+| `productionPlan` | Jobs due in a range with their order line (customer PO and reference), route, next machine, the machines of steps with no run speed, and pallets, and their board: grade, supplier, board PO and when it is due, sheets needed, board in stock and where. Filters on whether the board is in stock (the material availability view), and narrows to one customer or one sales order. |
 | `pageProductionPlan` | `productionPlan` a page at a time with no cap ([paging](#paged-lists)). |
 
 ### Purchasing: `PurchasingRpcs`

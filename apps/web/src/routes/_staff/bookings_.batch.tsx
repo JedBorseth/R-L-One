@@ -17,6 +17,7 @@ import {
   bookingWarning,
   bookingWarningText,
 } from "@/components/production/booking-warning";
+import { madeOnPayload, madeOnProblem, madeOnText } from "@/components/production/made-on";
 import {
   type ChosenComplete,
   completePayload,
@@ -138,6 +139,7 @@ function BatchBookingsPage() {
   const [through, setThrough] = useState(todayIso());
   const [jobNo, setJobNo] = useState("");
   const [operator, setOperator] = useState("");
+  const [madeOn, setMadeOn] = useState(todayIso());
   const [busy, setBusy] = useState(false);
   const canBook = canCall("bookProductionBatch");
 
@@ -230,6 +232,7 @@ function BatchBookingsPage() {
   const filled = lines.filter(isFilled).sort((a, b) => a.seq - b.seq);
   const missingOperator = filled.some((l) => !l.operatorCode && !operator);
   const invalid = filled.some(badNumber);
+  const wrongDay = madeOnProblem(madeOn);
 
   const submit = async () => {
     const bookings: Array<BookProductionInput> = filled.map((l) => ({
@@ -237,6 +240,7 @@ function BatchBookingsPage() {
       idempotencyKey: l.idempotencyKey,
       goodQty: numberOf(l.good) ?? 0,
       operatorCode: l.operatorCode || operator,
+      ...madeOnPayload(madeOn),
       ...(numberOf(l.scrap) !== undefined ? { scrapQty: numberOf(l.scrap)! } : {}),
       ...(numberOf(l.setup) !== undefined ? { setupHours: numberOf(l.setup)! } : {}),
       ...(numberOf(l.run) !== undefined ? { runHours: numberOf(l.run)! } : {}),
@@ -284,12 +288,12 @@ function BatchBookingsPage() {
     }
     const booked = exit.value.filter((r) => r.booking).length;
     const refused = exit.value.length - booked;
-    if (refused === 0) toast.success(`Booked ${booked} line${booked === 1 ? "" : "s"}`);
-    else {
+    if (refused === 0) {
+      toast.success(`Booked ${booked} line${booked === 1 ? "" : "s"}${madeOnText(madeOn)}`);
+    } else
       toast.warning(`Booked ${booked}, ${refused} refused`, {
         description: "The refused lines are still on the screen with the reason.",
       });
-    }
   };
 
   const operatorItems = operators.map((o) => (
@@ -361,6 +365,17 @@ function BatchBookingsPage() {
             Add job
           </Button>
           <div className="ml-auto grid gap-1.5">
+            <Label htmlFor="batch-made-on">Made on</Label>
+            <Input
+              id="batch-made-on"
+              type="date"
+              className="w-40"
+              max={todayIso()}
+              value={madeOn}
+              onChange={(e) => setMadeOn(e.target.value)}
+            />
+          </div>
+          <div className="grid gap-1.5">
             <Label htmlFor="batch-operator">Operator</Label>
             <Select value={operator} onValueChange={setOperator}>
               <SelectTrigger id="batch-operator" className="w-48">
@@ -386,7 +401,8 @@ function BatchBookingsPage() {
               filled.length === 0 ||
               filled.length > MAX_BATCH_BOOKINGS ||
               missingOperator ||
-              invalid
+              invalid ||
+              wrongDay !== null
             }
             onClick={() => void submit()}
           >
@@ -396,6 +412,11 @@ function BatchBookingsPage() {
           </Button>
         }
       >
+        {wrongDay !== null && (
+          <p role="alert" className="text-critical-ink mb-3 text-sm">
+            {wrongDay}
+          </p>
+        )}
         {(missingOperator || invalid) && (
           <p role="alert" className="text-critical-ink mb-3 text-sm">
             {missingOperator

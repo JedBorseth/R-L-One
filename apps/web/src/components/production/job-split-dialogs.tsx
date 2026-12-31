@@ -49,7 +49,10 @@ function ServerError({ message }: { readonly message: string | null }) {
 
 /** Where the rest of a split job is being made, or where a merged job went. */
 export function JobSplitNotice({ job }: { readonly job: WorksOrder }) {
-  if (job.mergedInto === null && job.splitFrom === null && job.splitJobs.length === 0) return null;
+  // A job raised for goods sent back points at the job that made them, but was never part of it:
+  // `RedoNotice` says what it is.
+  const splitFrom = job.redoFor?.source === "return" ? null : job.splitFrom;
+  if (job.mergedInto === null && splitFrom === null && job.splitJobs.length === 0) return null;
   return (
     <div
       role="status"
@@ -62,9 +65,9 @@ export function JobSplitNotice({ job }: { readonly job: WorksOrder }) {
           <>
             Merged into job <JobLink woNo={job.mergedInto} />, which makes its quantity.
           </>
-        ) : job.splitFrom !== null ? (
+        ) : splitFrom !== null ? (
           <>
-            Split from job <JobLink woNo={job.splitFrom} />.
+            Split from job <JobLink woNo={splitFrom} />.
             {job.orderNo !== null &&
               ` What it makes is held for order ${job.orderNo} with that job's.`}
           </>

@@ -268,6 +268,15 @@ layer(TestLive)("production plan", (it) => {
         inStock: false,
       });
 
+      // A step with no run speed is planned at no run hours: the plan names its machine.
+      expect(mill?.noSpeedMachines).toEqual([mill?.route]);
+      yield* sql`UPDATE job_operations SET run_speed = 1000 WHERE wo_no = ${millJob.woNo}`;
+      const [timed] = yield* plan.productionPlan({
+        dueTo: addDays(today, 30) as IsoDate,
+        customerCode: millJob.customerCode as never,
+      });
+      expect(timed?.noSpeedMachines).toEqual([]);
+
       // Shop floor staff read it too; a range the wrong way round is refused.
       const floor = yield* plan
         .productionPlan({

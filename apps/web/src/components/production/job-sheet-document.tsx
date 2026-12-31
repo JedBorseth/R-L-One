@@ -40,6 +40,7 @@ import {
   laminatedInner,
   outerOperations,
 } from "@/components/production/laminate-inner";
+import { sheetChecks } from "@/components/production/sheet-gaps";
 import { printMethodText, specFacts } from "@/components/production/spec-facts";
 import { packingText } from "@/components/specs/spec-detail";
 import { formatDate, formatInteger, formatNumber } from "@/lib/format";
@@ -156,6 +157,7 @@ function DocketPage({
 }) {
   const style = [sheet.styleNo, sheet.styleDescription].filter(Boolean).join(" ");
   const flutes = sheetFluteMismatch(sheet);
+  const checks = sheetChecks(sheet).join(" ");
   return (
     <PrintSheet
       label={`Job sheet ${sheet.woNo}`}
@@ -169,6 +171,7 @@ function DocketPage({
         subtitle={pageSubtitle(sheet, inner ? "Page 1 of 2" : undefined)}
       />
 
+      {checks !== "" && <Band label="Check first" note={checks} />}
       {docket !== "labour" && <ToolingBands sheet={sheet} />}
       {sheet.partition ? (
         <PartitionBand sheet={sheet} />
@@ -784,7 +787,7 @@ function Band({
 }: {
   readonly label: string;
   readonly note?: string;
-  readonly children: ReactNode;
+  readonly children?: ReactNode;
 }) {
   return (
     <section

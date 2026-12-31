@@ -53,7 +53,8 @@ out from changed, an amber note on the **Costing** or **Route** panel says what 
 
 - **Costing**: **Recost** puts new costs and prices on the breaks and leaves the blank and scores as
   they are. Pinned prices stay.
-- **Route**: **Edit** opens on the Route panel. Jobs already raised keep their own steps: change
+- **Route**: **Edit** opens on the Route panel (staff with `production.edit` can change it at any
+  time). Jobs already raised keep their own steps: change
   those on the job.
 - **Still right**: it was checked and needs no change. The note goes.
 

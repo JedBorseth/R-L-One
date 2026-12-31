@@ -1,5 +1,5 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
@@ -86,9 +86,10 @@ async function setBreaks(page: Page, breaks: ReadonlyArray<readonly [string, str
 
 test("creates an item on screen, completes and approves it, and orders it", async ({
   page,
+  browser,
   request,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const { code, name } = await newCustomer(request);
   const { grade, supplierMaterialId, machine } = await setupData(request);
   const description = `ZZ editor carton ${code}`;
@@ -147,11 +148,20 @@ test("creates an item on screen, completes and approves it, and orders it", asyn
   await expect(charges).toBeHidden();
   await expect(page.getByText("Everything a job needs is on the item.")).toBeVisible();
 
-  // Nothing missing: one click approves it, and its route is fixed.
+  // Nothing missing: one click approves it.
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Approved");
   await expect(readiness(page)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Edit route" })).toHaveCount(0);
+  // Its route stays open to whoever plans production, and to nobody else.
+  await expect(page.getByRole("button", { name: "Edit route" })).toBeVisible();
+  const quoting = await pageAs(browser, ["estimating"]);
+  try {
+    await quoting.goto(`/specs/${specNo}`);
+    await expect(quoting.getByRole("button", { name: "Edit price breaks" })).toBeVisible();
+    await expect(quoting.getByRole("button", { name: "Edit route" })).toHaveCount(0);
+  } finally {
+    await quoting.context().close();
+  }
 
   const saved = await rpc<SpecDetail>(request, "getSpec", { specNo });
   expect(saved).toMatchObject({ status: "approved", supplierMaterialId, palletQty: 250 });

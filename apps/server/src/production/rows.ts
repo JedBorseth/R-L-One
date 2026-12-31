@@ -368,6 +368,16 @@ export const JOB_RUSH = `coalesce((
     ON rl.id = job_line_id(rw.sales_order_line_id, rw.split_from_wo_no)
   WHERE rw.wo_no = coalesce(w.kit_wo_no, w.wo_no)), false)`;
 
+/**
+ * Job `w` makes goods again: raised from a return, or a complaint links it, the job it was split
+ * off or its order as the redo. The rule of `REDO_JOBS`, for one job of a list that has
+ * `WORKS_ORDER_JOINS`.
+ */
+export const JOB_REDO = `(w.customer_return_line_id IS NOT NULL OR coalesce((
+  SELECT true FROM complaint_links rk
+  WHERE rk.wo_no IN (w.wo_no, w.split_from_wo_no) OR rk.order_no = l.order_no
+  LIMIT 1), false))`;
+
 /** The notes of the sample job `w` makes, as they are now; empty for every other job. */
 export const JOB_SAMPLE_NOTES = `coalesce((
   SELECT jsa.notes FROM spec_samples jsa WHERE jsa.id = w.spec_sample_id), '')`;
@@ -505,7 +515,7 @@ export const BOARD_JOB_COLUMNS = `
     AS description,
   ${PREVIOUS_OPERATION_COLUMNS}, ${JOB_STEP_JSON} AS step, ${JOB_SAMPLE_JSON} AS sample,
   ${JOB_HOLD_JSON} AS hold, ${JOB_CAD_READY_JSON} AS "cadReady", ${JOB_RUSH} AS rush,
-  ${SHEET_COLUMNS}, item_flag_ids(s.id) AS "flagIds"`;
+  ${JOB_REDO} AS redo, ${SHEET_COLUMNS}, item_flag_ids(s.id) AS "flagIds"`;
 
 export const PALLET_COLUMNS = `
   pl.id AS "palletId", pp.part_no AS "partNo",

@@ -236,7 +236,9 @@ export const RPC_PERMISSIONS = {
   setSpecQtyBreaks: "estimating.edit",
   setSpecMinOrderValues: "prices.edit",
   setSpecPalletPrice: "prices.edit",
-  setSpecRoute: "estimating.edit",
+  // How an item is made is Planning's to say as much as Quoting's: at any status with
+  // `production.edit` (the handler).
+  setSpecRoute: ["estimating.edit", "production.edit"],
   // A spec's kit components; the kit's costing needs `costs.view` (blanked in the handler).
   getSpecKit: "estimating.view",
   setSpecComponents: "estimating.edit",
@@ -416,6 +418,7 @@ export const RPC_PERMISSIONS = {
   listOrderLineJobs: "orders.view",
   getOrderJobSheet: "orders.view",
   addJobOperation: "production.edit",
+  setJobSteps: "production.edit",
   updateJobOperation: "production.edit",
   deleteJobOperation: "production.edit",
   reorderJobOperations: "production.edit",
@@ -1086,7 +1089,7 @@ export const RPC_PERMISSIONS = {
   deleteQuoteSet: "estimating.edit",
   convertQuote: "estimating.edit",
   getMissingRouteSteps: "estimating.view",
-  addMissingRouteSteps: "estimating.edit",
+  addMissingRouteSteps: ["estimating.edit", "production.edit"],
   getItemRebuild: "estimating.view",
   startItemRebuild: "estimating.edit",
   previewItemRebuild: "estimating.edit",

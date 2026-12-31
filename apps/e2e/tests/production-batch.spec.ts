@@ -76,10 +76,26 @@ test("books several jobs in one batch and keeps the line it refused", async ({ p
   await page.getByRole("combobox", { name: "Operator", exact: true }).click();
   await page.getByRole("option", { name: operator }).click();
 
+  // Yesterday's paper, typed in today: tomorrow's can't have been made yet.
+  const book = page.getByRole("button", { name: "Book 2 lines" });
+  await page.getByLabel("Made on").fill(businessDaysFromToday(1));
+  await expect(book).toBeDisabled();
+  const yesterday = businessDaysFromToday(-1);
+  await page.getByLabel("Made on").fill(yesterday);
+
   // The second job is cancelled before the batch goes in: that line alone is refused.
   await rpc(request, "cancelWorksOrder", { woNo: second.woNo });
-  await page.getByRole("button", { name: "Book 2 lines" }).click();
+  await book.click();
   await expect(page.getByText("Booked 1, 1 refused")).toBeVisible();
+  // It counts on the day it was made.
+  const made = (on: string) =>
+    rpc<ReadonlyArray<{ goodQty: number }>>(request, "listBookings", {
+      woNo: first.woNo,
+      from: on,
+      to: on,
+    });
+  expect((await made(yesterday)).map((b) => b.goodQty)).toEqual([400]);
+  expect(await made(businessToday())).toEqual([]);
   const lines = page.getByRole("table", { name: "Batch lines" });
   await expect(lines.getByRole("textbox", { name: `Good, job ${first.woNo} step 10` })).toHaveCount(
     0,

@@ -1,7 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { createTestMachine, rpc, testCode } from "./print-helpers.ts";
 
 /**
  * Whose turn it is (docs/quote-to-invoice-gaps.md, "Across every step", 2.6, 3.8, 4.1, 4.8,
@@ -291,6 +291,46 @@ test("a job whose quoted step has no machine waits on the planning page for one"
     .filter({ hasText: code });
   await expect(row).toContainText("ZZ hand glue", { timeout: 30_000 });
   await expect(row.getByRole("link", { name: String(line.worksOrderNo) })).toBeVisible();
+});
+
+test("Planning gives a job with no route its steps, and its item too", async ({
+  browser,
+  request,
+}) => {
+  const { code, specNo, line } = await newOrder(request, {}, "Steps");
+  const first = await createTestMachine(request, { description: "ZZ steps press", runSpeed: 1000 });
+  const second = await createTestMachine(request, { description: "ZZ steps gluer" });
+  // As Production / Planning, who may not edit items: the route is theirs to set.
+  const page = await pageAs(browser, ["production"]);
+  try {
+    await page.goto("/planning?layout=calendar");
+    const row = page
+      .getByRole("table", { name: "Jobs with no route" })
+      .getByRole("row")
+      .filter({ hasText: code });
+    await row.getByRole("button", { name: `Set steps of job ${line.worksOrderNo}` }).click();
+    const dialog = page.getByRole("dialog", { name: `Set the steps of job ${line.worksOrderNo}` });
+    for (const machineCode of [first, second]) {
+      await dialog.getByRole("textbox", { name: "Find a machine" }).fill(machineCode);
+      await dialog.getByRole("button", { name: `Add ${machineCode}`, exact: false }).click();
+    }
+    await expect(dialog.getByRole("checkbox", { name: /Save these steps to item/ })).toBeChecked();
+    await dialog.getByRole("button", { name: "Save steps" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(row).toHaveCount(0, { timeout: 30_000 });
+  } finally {
+    await page.context().close();
+  }
+  const steps = await rpc<{ operations: ReadonlyArray<{ machineCode: string }> }>(
+    request,
+    "getWorksOrder",
+    { woNo: line.worksOrderNo },
+  );
+  expect(steps.operations.map((o) => o.machineCode)).toEqual([first, second]);
+  const item = await rpc<{ route: ReadonlyArray<{ machineCode: string }> }>(request, "getSpec", {
+    specNo,
+  });
+  expect(item.route.map((o) => o.machineCode)).toEqual([first, second]);
 });
 
 test("bought-in order lines are ordered from the buyer's list", async ({ page, request }) => {
