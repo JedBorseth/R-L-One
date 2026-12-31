@@ -61,13 +61,13 @@ const recordNouns: Readonly<Record<string, string>> = {
   styleId: "Style",
 };
 
-/** The same for a param several kinds of record use (`id`), by the screen it is under. */
-const idNouns: Readonly<Record<string, string>> = {
-  "/price-increases": "Increase",
-  "/samples": "Sample",
-  "/supplier-invoices": "Supplier invoice",
-  "/customer-requests": "Request",
-};
+/** The same for the routes whose param is only `id`, by where they are. */
+const idNouns: ReadonlyArray<readonly [string, string]> = [
+  ["/price-increases/", "Increase"],
+  ["/customer-requests/", "Request"],
+  ["/samples/", "Sample"],
+  ["/supplier-invoices/", "Supplier invoice"],
+];
 
 // What the current page calls itself once it has loaded (a part number rather than the
 // part's internal id). Set from an effect, so it only ever exists in the browser.
@@ -181,7 +181,10 @@ export function useBreadcrumbs(): {
       const param = Object.keys(params).find((key) => params[key] === segment);
       const last = index === rest.length - 1;
       const named = last && leaf ? subPageNames[leaf.routeId as keyof FileRoutesById] : undefined;
-      const noun = param && (recordNouns[param] ?? idNouns[item.to]);
+      const noun =
+        param === "id"
+          ? idNouns.find(([place]) => path.startsWith(place))?.[1]
+          : param && recordNouns[param];
       const route = router.getMatchedRoutes(path)[2];
       const isPage = route !== undefined && route.id !== notFoundRouteId;
       crumbs.push({
