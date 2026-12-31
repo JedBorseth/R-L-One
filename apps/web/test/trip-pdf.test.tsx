@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { TripPdf } from "@/components/trips/pdf/trip-pdf-doc";
-import { tripPdfFile } from "@/components/trips/pdf/trip-pdf-file";
+import { tripPdfFile, tripsPdfFile } from "@/components/trips/pdf/trip-pdf-file";
 import { registerNodePdfFonts } from "../scripts/pdf/node-fonts.ts";
 import { collectionTrip, longTrip, shortTrip } from "../scripts/pdf/trip-fixtures.ts";
 
@@ -40,4 +40,13 @@ describe("trip sheets", () => {
     },
     30_000,
   );
+
+  it("prints a day's trips in one PDF, a page each, a long one included", async () => {
+    const file = await tripsPdfFile("ZZ day", [
+      { kind: "pick", sheet: shortTrip },
+      { kind: "pick", sheet: longTrip },
+      { kind: "pick", sheet: shortTrip },
+    ]);
+    expect(file.pageCount).toBe(3);
+  });
 });

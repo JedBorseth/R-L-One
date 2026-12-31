@@ -11,6 +11,7 @@ import {
   type SupplierAddress,
   supplierPoRef,
 } from "@rl-one/domain";
+import { gradeLiner, HEX_FLUTE, parseStockGrade } from "@rl-one/domain/quoting";
 import { drawingLabel } from "@/components/app/drawing-badge";
 import type { AddressLike } from "@/components/print/print-page";
 import { formatMoney, formatNumber, price } from "@/lib/format";
@@ -167,6 +168,39 @@ export const priceBasisText = (line: PurchaseOrderLine) =>
       ? "/ ton"
       : (UNIT_WORDS[line.unitCode]?.per ?? `/ ${line.unitCode || "unit"}`);
 
+/**
+ * A line nobody has priced: it is kept at 0. Not one whose price is hidden (null) from staff who
+ * can't see costs.
+ */
+export const isUnpriced = (line: PurchaseOrderLine) =>
+  line.status !== "cancelled" && line.price === 0;
+
+/**
+ * A line's price as the supplier reads it, "$61.255 / MSF". A line with no price says so: at
+ * "$0.00" the supplier may take it as the price agreed.
+ */
+export const linePriceText = (line: PurchaseOrderLine, currency: string) =>
+  isUnpriced(line)
+    ? "Price to be confirmed"
+    : `${formatUnitPrice(line.price, currency)} ${priceBasisText(line)}`;
+
+/** The order's total; an order with nothing priced yet has none to print. */
+export const totalText = (order: PurchaseOrder) =>
+  !order.totalValue && linesToPrint(order).some(isUnpriced)
+    ? "To be confirmed"
+    : formatAmount(order.totalValue, order.currencyCode);
+
+/** Under the total: the lines it leaves out because they have no price; null when it has them all. */
+export const unpricedText = (order: PurchaseOrder): string | null => {
+  const nos = linesToPrint(order)
+    .filter(isUnpriced)
+    .map((l) => l.lineNo);
+  if (nos.length === 0) return null;
+  return nos.length === 1
+    ? `The total excludes line ${nos[0]}, whose price is to be confirmed.`
+    : `The total excludes lines ${nos.join(", ")}, whose prices are to be confirmed.`;
+};
+
 /** A board sheet line's MSF ordered, else null. */
 export const lineMsf = (line: PurchaseOrderLine) =>
   line.priceBasis === "per_msf" && line.sheetFt2 !== null
@@ -195,6 +229,24 @@ export const itemText = (line: PurchaseOrderLine) => {
     title: line.description || line.partNo || "—",
     partNo: line.partNo && line.description ? line.partNo : null,
   };
+};
+
+const LINERS = { kraft: "Kraft liner", white: "White liner", coated: "Coated liner" } as const;
+
+/**
+ * "Kraft liner", "White liner": the outside of the sheets a board line orders, which its grade
+ * says only when it isn't kraft ("ECT 32 C"). Null for a line that is not board, and for a grade
+ * that can't be read and names no liner: better left out than told wrong to the mill.
+ */
+export const linerText = (line: PurchaseOrderLine): string | null => {
+  const board = parseBoardPartNo(line.partNo);
+  if (board === null) return null;
+  const grade = board.grade.replace(/^TRIM\s+/i, "");
+  const named = gradeLiner(grade);
+  if (named !== "kraft") return LINERS[named];
+  const read = parseStockGrade(grade);
+  // Hex board is priced by its thickness and has no liner colour to choose.
+  return read !== null && read.flute !== HEX_FLUTE ? LINERS.kraft : null;
 };
 
 /** A line's quantity as ordered: sheets, pounds (and tons) for rolls, else units. */
@@ -237,9 +289,10 @@ export const toolingLineText = (line: PurchaseOrderLine): string | null => {
     .join(" · ");
 };
 
-/** The small print under a line's item: part number, refs, job, packs, discount, tooling. */
+/** The small print under a line's item: liner, part number, refs, job, packs, discount, tooling. */
 export const lineDetailText = (line: PurchaseOrderLine) =>
   [
+    linerText(line),
     itemText(line).partNo,
     line.supplierRef && `Your ref. ${line.supplierRef}`,
     line.worksOrderNo !== null && `For job ${line.worksOrderNo}`,

@@ -8,6 +8,7 @@ import {
   rebuildTypeOf,
   seedItemRebuild,
 } from "../../src/quoting/item-rebuild.ts";
+import type { BoxesInputs } from "../../src/quoting/types/boxes/inputs.ts";
 import type { PartitionInputs } from "../../src/quoting/types/partition.ts";
 import type { QuotingContext } from "../../src/quoting/types.ts";
 
@@ -145,5 +146,54 @@ describe("a die cut's quote from an old item with only a guillotine step", () =>
     expect((inputs as unknown as { freight: { perPallet: number } }).freight.perPallet).toBe(400);
     expect(notes.join("\n")).toContain("names no machine this quote prices");
     expect(notes.join("\n")).toContain("hand holes");
+  });
+});
+
+describe("the board of an old item", () => {
+  const tray = (patch: Partial<ItemRebuildFacts>) => {
+    const { inputs, notes } = seedItemRebuild(
+      "diecut",
+      facts({
+        description: "ZZ tray",
+        dieCut: true,
+        blankWidthIn: 20,
+        blankLengthIn: 30,
+        ...patch,
+      }),
+      QUOTE_ENGINES,
+      ctx,
+    );
+    return { board: (inputs as unknown as BoxesInputs).board, notes: notes.join("\n") };
+  };
+
+  it("takes the flute from the board, not the style, and says when they disagree", () => {
+    const { board, notes } = tray({ grade: "ECT 48", gradeFlute: "BC", fluteCode: "D" });
+    expect(board).toMatchObject({ flute: "BC", wall: "DW", grade: "ECT48" });
+    expect(notes).toContain("is BC flute but its style is D flute");
+    // The grade's own words name it as well as the material's flute does.
+    expect(tray({ grade: "ECT 32 B", gradeFlute: null, fluteCode: "C" }).board.flute).toBe("B");
+    // A board that names no flute has the style's, and there is nothing to disagree.
+    const plain = tray({ grade: "ECT 32", gradeFlute: null, fluteCode: "B" });
+    expect(plain.board.flute).toBe("B");
+    expect(plain.notes).not.toContain("its style is");
+  });
+
+  it.each([
+    ["ECT 44 C-28.7500 x66.2500", "ECT44", "C"],
+    ["ECT 23 B-48.0000 x80.0000", "ECT23", "B"],
+    ["ECT 32 B White 48 x 80", "ECT32", "B"],
+  ])("reads the grade of %j, a stock sheet named with its size", (grade, key, flute) => {
+    const { board, notes } = tray({ grade, gradeFlute: null, fluteCode: null });
+    expect(board).toMatchObject({ grade: key, flute });
+    expect(notes).not.toContain("does not read");
+  });
+
+  it("names the board it can't read, and says what is filled in is not it", () => {
+    const { board, notes } = tray({ grade: "ECT 44 C WRA", gradeFlute: "C", fluteCode: "B" });
+    expect(board).toMatchObject({ grade: "ECT32", flute: "C" });
+    expect(notes).toContain('"ECT 44 C WRA"');
+    expect(notes).toContain("C flute 32 ECT is filled in and is not the item's");
+    const custom = seedItemRebuild("custom", facts({ grade: "ZZ SBS" }), QUOTE_ENGINES, ctx);
+    expect(custom.notes.join("\n")).toContain('"ZZ SBS"');
   });
 });

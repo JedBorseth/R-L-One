@@ -10,7 +10,10 @@ test.use({ storageState: STAFF_STATE });
  * quote goes on the same item as its next version. Made-up ZZ data only.
  */
 
-/** An old die cut with one made-up machine step, a live order and 500 in stock. */
+/**
+ * An old die cut with one made-up machine step, a live order and 500 in stock, and a correction
+ * somebody began as a new version and never approved.
+ */
 async function oldDieCut(request: APIRequestContext) {
   const { code } = await newCustomer(request);
   const { supplierMaterialId } = await boardOnFile(request);
@@ -49,7 +52,13 @@ async function oldDieCut(request: APIRequestContext) {
     quantityDelta: 500,
     reasonText: "ZZ overrun",
   });
-  return { specNo, next: `${specNo}.1`, machine: `ZZ Guillotine ${machineCode}` };
+  await rpc(request, "raiseSpecVersion", { specNo, versionReason: "ZZ wrong size" });
+  return {
+    specNo,
+    pending: `${specNo}.1`,
+    next: `${specNo}.2`,
+    machine: `ZZ Guillotine ${machineCode}`,
+  };
 }
 
 test("rebuilds an old item from a quote of it, on the same item number", async ({
@@ -57,12 +66,17 @@ test("rebuilds an old item from a quote of it, on the same item number", async (
   request,
 }) => {
   test.setTimeout(90_000);
-  const { specNo, next, machine } = await oldDieCut(request);
+  const { specNo, pending, next, machine } = await oldDieCut(request);
 
   await page.goto(`/specs/${specNo}`);
   await page.getByRole("button", { name: "Rebuild from quote" }).click({ timeout: 15_000 });
   const start = page.getByRole("dialog", { name: `Rebuild item ${specNo}` });
   await expect(start.getByRole("combobox", { name: "Quote it as" })).toHaveText("Die cut");
+  // Which version is right is asked, as a later one waits for approval.
+  await expect(start).toContainText(`${pending} is a later version nobody has approved`);
+  await expect(start.getByRole("button", { name: "Start the quote" })).toBeDisabled();
+  await start.getByRole("radio", { name: `${specNo}, live` }).check();
+  await start.getByRole("checkbox", { name: `Discard ${pending}: mark it dead` }).check();
   await start.getByRole("button", { name: "Start the quote" }).click();
 
   // The quote says whose item it is, and what to check.
@@ -103,6 +117,13 @@ test("rebuilds an old item from a quote of it, on the same item number", async (
   await expect(page.getByRole("heading", { name: next })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId("item-stock")).toHaveText("500");
   await expect(page.getByRole("button", { name: "Rebuild from quote" })).toBeVisible();
-  // Its order is still there, on the old version until somebody switches it.
+  // Its order is still there, on the old version until somebody switches it. The last one to go
+  // takes the list with it, and what the switch did is still said.
   await expect(page.getByText("Open orders still on an older version")).toBeVisible();
+  await page.getByTestId("outdated-lines").getByRole("button", { name: "Switch" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Change item" }).click();
+  const switched = page.getByRole("dialog", { name: `Line 1 is now for ${next}` });
+  await expect(switched).toContainText("Its job moved with it.", { timeout: 15_000 });
+  await switched.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByText("Open orders still on an older version")).toHaveCount(0);
 });
