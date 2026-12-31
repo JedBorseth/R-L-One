@@ -1,8 +1,9 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
-  countryOfRegion,
+  knowsRegionsOf,
   type ReferenceCode,
   regionCountryMismatch,
+  regionToSave,
   type Supplier,
 } from "@rl-one/domain";
 import type * as Cause from "effect/Cause";
@@ -20,6 +21,7 @@ import {
   locationText,
 } from "@/components/delivery/location-field";
 import { useAppForm, useFormDirty, withForm } from "@/components/form";
+import { RegionField, regionCheck } from "@/components/region-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose } from "@/components/ui/dialog";
 import {
@@ -60,10 +62,6 @@ const DECIMAL = /^\s*\d+(\.\d+)?\s*$/;
 const OPTIONAL_DECIMAL = /^\s*(\d+(\.\d+)?)?\s*$/;
 const OPTIONAL_WHOLE = /^\s*\d*\s*$/;
 
-/** Canada or the US (or not yet typed): the countries whose provinces and states we know. */
-export const knowsRegionsOf = (country: string) =>
-  ["", "CA", "US"].includes(country.trim().toUpperCase());
-
 /**
  * Why a province or state cannot go with the country typed, when that country is Canada or
  * the US. A supplier abroad keeps its region as typed: we keep no list of other countries'.
@@ -103,9 +101,7 @@ const SupplierFormValues = Schema.Struct({
     ),
   ),
   city: Schema.String,
-  region: Schema.String.pipe(
-    Schema.check(Schema.isPattern(/^([A-Za-z]{2})?$/, { message: "Two letters, like ON" })),
-  ),
+  region: Schema.String,
   postcode: Schema.String,
   country: Schema.String.pipe(
     Schema.check(Schema.isPattern(/^[A-Za-z]{2}$/, { message: "Two letters, like CA or US" })),
@@ -220,7 +216,7 @@ const fieldsOf = (v: SupplierFormValues) => ({
     .map((l) => l.trim())
     .filter(Boolean),
   city: v.city.trim(),
-  region: v.region.trim().toUpperCase(),
+  region: regionToSave(v.region, v.country),
   postcode: v.postcode.trim().toUpperCase(),
   country: v.country.trim().toUpperCase(),
   location: locationOf(v.location),
@@ -306,7 +302,7 @@ const HELP_SUPPLIER: FormHelp = [
 ];
 const HELP_CONTACT: FormHelp = [
   ["PO email", "where purchase orders are sent."],
-  ["Province", "two letters, like ON. It sets the country, in Canada and the US."],
+  ["Province", "its name or two letters, like ON. It sets the country, in Canada and the US."],
   ["Location on the map", "used to plan trips that stop there to collect."],
 ];
 const HELP_BOARD: FormHelp = [
@@ -461,25 +457,18 @@ const SupplierFields = withForm({
               <AppField name="city">
                 {(f) => <f.TextField label="City" autoComplete="off" />}
               </AppField>
-              <AppField
-                name="region"
-                listeners={{
-                  // A province or state says which country it is in, unless the supplier is
-                  // abroad: another country's region can share its two letters (WA in Australia).
-                  onChange: ({ value }) => {
-                    const country = countryOfRegion(value);
-                    if (country !== null && knowsRegionsOf(form.getFieldValue("country"))) {
-                      form.setFieldValue("country", country);
-                    }
-                  },
-                }}
-              >
-                {(f) => (
-                  <f.TextField
-                    label="Province"
-                    autoComplete="off"
-                    transform={(v) => v.toUpperCase()}
-                  />
+              <AppField name="region" validators={regionCheck("country")}>
+                {() => (
+                  <form.Subscribe selector={(s) => [s.values.country, s.values.postcode] as const}>
+                    {([country, postcode]) => (
+                      <RegionField
+                        label="Province"
+                        country={country}
+                        onCountry={(c) => form.setFieldValue("country", c)}
+                        postcode={postcode}
+                      />
+                    )}
+                  </form.Subscribe>
                 )}
               </AppField>
               <AppField name="postcode">

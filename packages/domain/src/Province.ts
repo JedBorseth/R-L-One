@@ -37,12 +37,65 @@ const provinceAliases: Readonly<Record<string, string>> = {
   "YUKON TERRITORY": "YT",
 };
 
-/** The US states and DC. None shares its two letters with a Canadian province. */
-export const usStates: ReadonlySet<string> = new Set(
-  (
-    "AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ " +
-    "NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC"
-  ).split(" "),
+/** The US states and DC by their two letters. None shares its letters with a Canadian province. */
+const stateNames: Readonly<Record<string, string>> = {
+  AL: "Alabama",
+  AK: "Alaska",
+  AZ: "Arizona",
+  AR: "Arkansas",
+  CA: "California",
+  CO: "Colorado",
+  CT: "Connecticut",
+  DE: "Delaware",
+  FL: "Florida",
+  GA: "Georgia",
+  HI: "Hawaii",
+  ID: "Idaho",
+  IL: "Illinois",
+  IN: "Indiana",
+  IA: "Iowa",
+  KS: "Kansas",
+  KY: "Kentucky",
+  LA: "Louisiana",
+  ME: "Maine",
+  MD: "Maryland",
+  MA: "Massachusetts",
+  MI: "Michigan",
+  MN: "Minnesota",
+  MS: "Mississippi",
+  MO: "Missouri",
+  MT: "Montana",
+  NE: "Nebraska",
+  NV: "Nevada",
+  NH: "New Hampshire",
+  NJ: "New Jersey",
+  NM: "New Mexico",
+  NY: "New York",
+  NC: "North Carolina",
+  ND: "North Dakota",
+  OH: "Ohio",
+  OK: "Oklahoma",
+  OR: "Oregon",
+  PA: "Pennsylvania",
+  RI: "Rhode Island",
+  SC: "South Carolina",
+  SD: "South Dakota",
+  TN: "Tennessee",
+  TX: "Texas",
+  UT: "Utah",
+  VT: "Vermont",
+  VA: "Virginia",
+  WA: "Washington",
+  WV: "West Virginia",
+  WI: "Wisconsin",
+  WY: "Wyoming",
+  DC: "District of Columbia",
+};
+
+export const usStates: ReadonlySet<string> = new Set(Object.keys(stateNames));
+
+const stateCodes: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(stateNames).map(([code, name]) => [name.toUpperCase(), code]),
 );
 
 const canadian = new Set(Object.values(provinceCodes));
@@ -65,7 +118,7 @@ const provinceNames: Readonly<Record<string, string>> = {
 
 /**
  * The two-letter code of a province or state however it was typed ("ON", "Ontario", "ont.",
- * "Québec"); null when it is blank or not one we know.
+ * "Québec", "Washington"); null when it is blank or not one we know.
  */
 export const provinceCode = (text: string): string | null => {
   const word = text
@@ -77,7 +130,7 @@ export const provinceCode = (text: string): string | null => {
     .replace(/\s+/g, " ")
     .trim();
   if (canadian.has(word) || usStates.has(word)) return word;
-  return provinceCodes[word] ?? provinceAliases[word] ?? null;
+  return provinceCodes[word] ?? provinceAliases[word] ?? stateCodes[word] ?? null;
 };
 
 /** The country a province or state is in, "CA" or "US"; null when blank or not one we know. */
@@ -99,6 +152,65 @@ export const regionCountryMismatch = (region: string, country: string): string |
   return within === "US"
     ? `${code} is a US state: the country is US`
     : `${code} is a Canadian province: the country is CA`;
+};
+
+/** Canada or the US (or not said yet): the countries whose provinces and states we know. */
+export const knowsRegionsOf = (country: string): boolean =>
+  ["", "CA", "US"].includes(country.trim().toUpperCase());
+
+/** Every province and state to pick from, ours first, in the order people look for them. */
+export const regionChoices: ReadonlyArray<{
+  readonly code: string;
+  readonly name: string;
+  readonly country: "CA" | "US";
+}> = [
+  ...Object.entries(provinceNames).map(([code, name]) => ({
+    code,
+    name: name.replace(/^the /, ""),
+    country: "CA" as const,
+  })),
+  ...Object.entries(stateNames).map(([code, name]) => ({ code, name, country: "US" as const })),
+];
+
+/** A province or state in full, so a mistyped one shows: "Alberta, Canada". Null when unknown. */
+export const regionInFull = (text: string): string | null => {
+  const code = provinceCode(text);
+  const found = regionChoices.find((r) => r.code === code);
+  return found ? `${found.name}, ${found.country === "CA" ? "Canada" : "United States"}` : null;
+};
+
+/**
+ * What is wrong with an address's province or state as typed; null when nothing is. In Canada
+ * and the US it has to be one there is, by name or by its two letters: "British Columbia" was
+ * once saved as "BR", and "Alberta" as Alabama. Elsewhere we keep no list, only two letters.
+ */
+export const regionProblem = (region: string, country: string): string | null => {
+  const text = region.trim();
+  if (text === "") return null;
+  if (!knowsRegionsOf(country)) return /^[A-Za-z]{2}$/.test(text) ? null : "Two letters, like MI";
+  return provinceCode(text) === null
+    ? `"${text}" isn't a province or state. Type its name or two letters, like ON`
+    : null;
+};
+
+/** A province or state as it is saved: its two letters, however it was typed. */
+export const regionToSave = (region: string, country: string): string =>
+  (knowsRegionsOf(country) ? provinceCode(region) : null) ?? region.trim().toUpperCase();
+
+/**
+ * Says when a postcode is plainly the other country's: a Canadian one in a US state is how an
+ * address meant for Alberta and typed "AL" shows itself. Null when it fits, or cannot be told.
+ */
+export const postcodeCountryDoubt = (region: string, postcode: string): string | null => {
+  const within = countryOfRegion(region);
+  const code = postcode.trim();
+  if (within === "US" && /^[A-Za-z]\d[A-Za-z][ -]?\d[A-Za-z]\d$/.test(code)) {
+    return `${code} is a Canadian postcode, but ${regionInFull(region)} was picked.`;
+  }
+  if (within === "CA" && /^\d{5}(-\d{4})?$/.test(code)) {
+    return `${code} is a US ZIP code, but ${regionInFull(region)} was picked.`;
+  }
+  return null;
 };
 
 /** The part of an address that decides its tax. */
