@@ -25,9 +25,12 @@ once:
 2. Press the machines in the order the work goes through them. When the item or its style has a
    route, use that instead of picking.
 3. Leave **Save these steps to the item too** ticked, so the item's next orders have them.
-4. Tick the item's other jobs with no steps, if there are any, to give them the same.
+4. To give the item's other jobs with no steps the same ones, tick them too. They start unticked.
 5. Save. The steps are planned on their suggested days, with each machine's standard setup, speed
    and crew.
+
+A job that says **Nothing to run: it arrives cut to size** (a layer of a laminated box, bought at its
+size) has no steps on purpose, so there is nothing to set.
 
 ## Add a step
 

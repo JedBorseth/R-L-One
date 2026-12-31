@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { newJob, rpc, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -23,6 +23,31 @@ const cutIn = (page: Page, text: string) =>
     });
 
 /** A list too wide for a laptop narrows a customer's name last, and wraps it before cutting it. */
+test("the delivery schedule shows who an order is for and where it goes in full", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const { code } = await newJob(request);
+  const name = `ZZ Northfield Organic Produce ${code}`;
+  await rpc(request, "updateCustomer", { code, name });
+  const due = businessDaysFromToday(10);
+  for (const width of [1280, 1440]) {
+    await page.setViewportSize({ width, height: 720 });
+    await page.goto(`/trips/schedule?from=${due}&to=${due}`);
+    const names = page.getByRole("row").filter({ hasText: name }).locator("[data-name]");
+    await expect(names).toHaveCount(2, { timeout: 30_000 });
+    await expect
+      .poll(() =>
+        names.evaluateAll((all) =>
+          all.map((n) => Math.max(0, n.scrollHeight - n.clientHeight - 2)),
+        ),
+      )
+      .toEqual([0, 0]);
+    await expect.poll(() => cutIn(page, name)).toEqual({ cut: 0, scroll: 0 });
+  }
+});
+
 test("a customer's name is whole in every list that shows it, and none scrolls sideways", async ({
   page,
   request,

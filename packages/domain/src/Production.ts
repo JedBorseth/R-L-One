@@ -906,10 +906,15 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   dieCut: Schema.Boolean,
   dieRef: Schema.String,
   /**
-   * False when none of the job's steps can die cut: each is here, on a machine set up with what
-   * it does, and none of those is a die cutter. Absent when the item is not die cut.
+   * False when no step of the job is known to die cut: each is here, and none is on a machine set
+   * up as a die cutter. Absent when the item is not die cut.
    */
   dieCutStep: Schema.optionalKey(Schema.Boolean),
+  /**
+   * With `dieCutStep` false, the machines on the route with nothing filled in for what they can
+   * do (Setup, Machines): one of them may die cut, and nobody can tell from here.
+   */
+  dieCutUnknown: Schema.optionalKey(Schema.Array(Schema.String)),
   /**
    * The die's finished size on the item (every piece it cuts, edge to edge, without the trim)
    * and the number out it cuts, width × length; null when the item has no die size. The job may
