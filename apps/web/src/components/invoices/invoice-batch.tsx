@@ -36,6 +36,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
+import { formatInteger } from "@/lib/format";
 import {
   accountingCalendarAtom,
   calendarKey,
@@ -403,7 +404,7 @@ export function ConfirmBatchDialog({
           ))}
           {rows.length > shown.length && (
             <div className="text-muted-foreground px-3 py-2">
-              and {plural(rows.length - shown.length, "more")}
+              and {formatInteger(rows.length - shown.length)} more
             </div>
           )}
           <div className="flex items-center justify-between px-3 py-2 font-medium">

@@ -247,7 +247,7 @@ export class ItemRebuilds extends Context.Service<
             `Item ${old.specNo} is now ${old.customerName}'s, not this quote's customer's`,
           );
         }
-        const { prices, approve, moveStock, ...conversion } = input;
+        const { prices, approve, moveStock, keep = [], keepSteps = [], ...conversion } = input;
         if (prices === "item" && old.qtyBreaks.length === 0) {
           return yield* new ValidationFailed({
             message: "The item has no prices to keep: take the quote's",
@@ -261,6 +261,8 @@ export class ItemRebuilds extends Context.Service<
         const made = yield* converter.convertOnto(conversion, {
           old,
           keepPrices: prices === "item",
+          keep,
+          keepSteps,
         });
         const ref = { specNo: made.specNo, versionNo: made.versionNo };
         if (approve) {

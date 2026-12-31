@@ -223,6 +223,8 @@ export function NumberInput({
   prefix,
   hint,
   min,
+  max,
+  whole = false,
   allowBlank = false,
   disabled,
   className,
@@ -240,6 +242,10 @@ export function NumberInput({
   readonly prefix?: ReactNode | undefined;
   readonly hint?: ReactNode | undefined;
   readonly min?: number | undefined;
+  /** The most it takes: more is refused, not cut down to it. */
+  readonly max?: number | undefined;
+  /** A count: 2.5 is refused, not rounded. */
+  readonly whole?: boolean | undefined;
   readonly allowBlank?: boolean | undefined;
   readonly disabled?: boolean | undefined;
   readonly className?: string | undefined;
@@ -262,12 +268,19 @@ export function NumberInput({
   /** The value when the box was entered: what stays when the text left in it can't be used. */
   const entered = useRef(value);
   const [refused, setRefused] = useState<string | null>(null);
+  const kind = whole ? "whole number" : "number";
   const problem =
     refused !== null && refused === text
       ? min === undefined
-        ? "Enter a number"
-        : `Enter a number, ${showNumber(min)} or more`
+        ? `Enter a ${kind}`
+        : max === undefined
+          ? `Enter a ${kind}, ${showNumber(min)} or more`
+          : `Enter a ${kind} from ${showNumber(min)} to ${showNumber(max)}`
       : null;
+  const fits = (n: number) =>
+    (min === undefined || n >= min) &&
+    (max === undefined || n <= max) &&
+    (!whole || Number.isInteger(n));
   const input = (
     <div className="relative flex items-center">
       {prefix && twin === null && (
@@ -294,6 +307,7 @@ export function NumberInput({
         placeholder={placeholder}
         aria-invalid={problem !== null || undefined}
         title={problem ?? undefined}
+        data-unread={problem ?? undefined}
         value={text}
         onFocus={() => {
           if (problem === null) entered.current = value;
@@ -309,14 +323,14 @@ export function NumberInput({
             return;
           }
           const n = readNumber(t);
-          if (n !== null && (min === undefined || n >= min)) {
+          if (n !== null && fits(n)) {
             setLast(n);
             onChange(n);
           }
         }}
         onBlur={() => {
           const n = readNumber(text);
-          const usable = text.trim() === "" ? allowBlank : n !== null && !(n < (min ?? n));
+          const usable = text.trim() === "" ? allowBlank : n !== null && fits(n);
           if (usable) {
             setText(value === null ? "" : showNumber(value));
             return;
@@ -337,7 +351,18 @@ export function NumberInput({
       )}
     </div>
   );
-  if (label === undefined) return <div className={className}>{input}</div>;
+  if (label === undefined) {
+    return (
+      <div className={className}>
+        {input}
+        {problem && (
+          <span role="alert" className="text-critical-ink block text-[11px] leading-tight">
+            {problem}
+          </span>
+        )}
+      </div>
+    );
+  }
   return (
     <QField
       label={label}

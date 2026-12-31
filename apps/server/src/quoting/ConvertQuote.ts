@@ -17,6 +17,7 @@ import {
   QuoteConversionPreview,
   QuoteNoteBlock,
   type QuoteTypeId,
+  type RebuildKeep,
   rebuiltDesign,
   type SpecChargeInput,
   type SpecComponentInput,
@@ -27,6 +28,7 @@ import {
   sameQuantity,
   type UnknownReference,
   ValidationFailed,
+  withKeptSteps,
 } from "@rl-one/domain";
 import {
   boardMakeText,
@@ -56,6 +58,7 @@ import {
   quotedPriceFor,
   r2,
   r4,
+  rebuildTypeOf,
   repeatedMachines,
   roundUnitPrice,
   type SpecDraft,
@@ -501,6 +504,9 @@ export interface RebuiltItem {
   /** The version the quote was filled in from. */
   readonly old: SpecWithoutHistory;
   readonly keepPrices: boolean;
+  /** What else stays the item's by choice. */
+  readonly keep: ReadonlyArray<RebuildKeep>;
+  readonly keepSteps: ReadonlyArray<string>;
 }
 
 /** The item version a quote became. */
@@ -799,6 +805,7 @@ export class ConvertQuote extends Context.Service<
       });
 
       const styleFor = Effect.fn("ConvertQuote.styleFor")(function* (
+        quoteType: QuoteTypeId,
         draft: SpecDraft | null,
         old: SpecWithoutHistory | null,
       ) {
@@ -807,8 +814,31 @@ export class ConvertQuote extends Context.Service<
         const board = draft?.board ?? draft?.suppliedBoard;
         // A board with no flute picked prices in the wall's default, so that is what it is made in.
         const flute = board ? (board.flute ?? DEFAULT_BOARD_FLUTE[board.wall]) : null;
+        const its = styles.find((st) => st.id === old?.styleId);
         const own =
-          old === null ? null : keptStyle(styles, flutes, old.styleId, draft?.style, flute);
+          old === null || its === undefined
+            ? null
+            : keptStyle(
+                styles,
+                flutes,
+                its.id,
+                draft?.style,
+                flute,
+                // Quoted as the type the item reads as: nobody changed what it is.
+                rebuildTypeOf(
+                  {
+                    partition: old.partitionPieces,
+                    styleNo: its.styleNo,
+                    styleText: its.description,
+                    description: old.description,
+                    innerSleeve: old.innerSleeve,
+                    dieCut: old.dieCut,
+                    dieRef: old.dieRef,
+                    blankLayout: its.blankLayout,
+                  },
+                  null,
+                ) === quoteType,
+              );
         if (own !== null || !draft?.style) return own;
         return chooseStyle(styles, flutes, draft.style, flute);
       });
@@ -844,7 +874,7 @@ export class ConvertQuote extends Context.Service<
           ? yield* specs.getWithoutHistory(saved.rebuild).pipe(Effect.orDie)
           : null;
         const { boards, suggested, rows, rollGrade } = yield* boardsFor(a.draft, priced, old);
-        const style = yield* styleFor(a.draft, old);
+        const style = yield* styleFor(quoteType, a.draft, old);
         const palletSize = palletSizeOf(a.run, quote.copy.palletSize);
         const pieces: Array<ConversionPiece> = [];
         for (const p of piecesOf(a.draft)) {
@@ -1406,7 +1436,8 @@ export class ConvertQuote extends Context.Service<
           }
           // The quote's style unless another was picked, added to Styles when RL One does not
           // have it in the quote's flute.
-          const quotedStyle = input.styleId === undefined ? yield* styleFor(draft, old) : null;
+          const quotedStyle =
+            input.styleId === undefined ? yield* styleFor(quoteType, draft, old) : null;
           const styleId =
             input.styleId ?? (quotedStyle === null ? null : yield* ensureStyle(sql, quotedStyle));
 
@@ -1728,11 +1759,13 @@ export class ConvertQuote extends Context.Service<
               : rebuiltDesign(old, design, {
                   flat: FLAT_TYPES.includes(quoteType),
                   title: row.title,
+                  keep: rebuilt?.keep ?? [],
                 })),
             // Kept prices are for each of the item's own units.
             ...(old !== null && keepPrices ? { priceUnitCode: old.priceUnitCode } : {}),
             palletPrice: old !== null && keepPrices ? old.palletPrice : row.palletPrice,
-            route,
+            route:
+              rebuilt === null ? route : withKeptSteps(route, rebuilt.old.route, rebuilt.keepSteps),
           });
           // Internal to conversion, so not part of the item's design: what the purchase order of
           // each outside step starts from.

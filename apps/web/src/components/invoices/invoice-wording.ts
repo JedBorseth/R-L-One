@@ -5,6 +5,7 @@ import {
   type InvoiceLine,
   type InvoicePriceUnit,
   type InvoiceTax,
+  roundMoney,
 } from "@rl-one/domain";
 import { palletBreakdown } from "@/components/despatch/bol-copy";
 import { fileNameOf, namedInFile } from "@/lib/file-name";
@@ -135,6 +136,35 @@ export const invoiceTaxLabel = (tax: Pick<InvoiceTax, "name" | "ratePct">): stri
     ? tax.name
     : `${tax.name} ${formatRate(tax.ratePct)}%`;
 
+/**
+ * An invoice's taxes as it prints them: GST charged under two tax codes (goods at GST, a die at GST
+ * and PST) is one line, on everything it was charged on, as it is worked out.
+ */
+export const printedTaxes = (
+  taxes: ReadonlyArray<InvoiceTax>,
+): ReadonlyArray<InvoiceTax & { readonly taxCodes: ReadonlyArray<string> }> => {
+  const byTax = new Map<string, InvoiceTax & { readonly taxCodes: ReadonlyArray<string> }>();
+  const add = (a: number | null, b: number | null) =>
+    a === null || b === null ? null : roundMoney(a + b);
+  for (const tax of taxes) {
+    const key = `${tax.name}@${tax.ratePct}@${tax.registrationNo}`;
+    const codes = tax.taxCode === null ? [] : [tax.taxCode];
+    const before = byTax.get(key);
+    byTax.set(
+      key,
+      before === undefined
+        ? { ...tax, taxCodes: codes }
+        : {
+            ...before,
+            taxCodes: [...before.taxCodes, ...codes],
+            goodsValue: add(before.goodsValue, tax.goodsValue),
+            taxValue: add(before.taxValue, tax.taxValue),
+          },
+    );
+  }
+  return [...byTax.values()];
+};
+
 /** What a tax was charged on ("on 200.00"), or null where only tax was credited. */
 export const taxedGoods = (tax: Pick<InvoiceTax, "goodsValue" | "taxValue">): number | null =>
   tax.goodsValue === 0 && tax.taxValue !== 0 ? null : tax.goodsValue;
@@ -169,6 +199,14 @@ export const lineTaxText = (inv: InvoiceDetail, l: InvoiceLine) => {
 };
 
 /**
+ * The pallets a line's goods shipped on are worth printing: they hold what it bills. A line amended
+ * to bill fewer than shipped, or partly billed before, would contradict itself.
+ */
+export const palletsMatch = (l: Pick<InvoiceLine, "palletGroups" | "quantity">) =>
+  l.palletGroups.length > 0 &&
+  roundMoney(l.palletGroups.reduce((held, g) => held + g.pallets * g.quantity, 0)) === l.quantity;
+
+/**
  * The references a line names of its own: theirs, its PO when it differs from the invoice's,
  * its delivery reference, and our order when the invoice covers several; then how the goods sit
  * on their pallets, and where they were made when the lines differ. "" when none.
@@ -179,7 +217,7 @@ export const lineRefText = (inv: InvoiceDetail, l: InvoiceLine) =>
     l.customerPo && l.customerPo !== inv.customerPo && `Your PO ${l.customerPo}`,
     l.deliveryRef && `Your delivery ref ${l.deliveryRef}`,
     inv.salesOrderNo === null && l.orderNo !== null && `Our order ${l.orderNo}`,
-    l.palletGroups.length > 0 && `Pallets: ${palletBreakdown(l)}`,
+    palletsMatch(l) && `Pallets: ${palletBreakdown(l)}`,
     ...(invoiceOriginMarks(inv).length > 0 ? [] : l.originMarks),
   ]
     .filter(Boolean)

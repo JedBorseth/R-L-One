@@ -70,6 +70,8 @@ export interface BoardPickerProps {
   readonly msf?: number | undefined;
   /** The sheet the board is bought in, inches, for the books' small-sheet prices. */
   readonly sheet?: { readonly sheetW: number; readonly sheetL: number } | undefined;
+  /** The customer supplies the board, so no supplier's price or warning is of use. */
+  readonly supplied?: boolean | undefined;
   /** Fewer controls, for a component inside a bigger form. */
   readonly compact?: boolean | undefined;
   /** Shown above the picker, e.g. "Outer board". */
@@ -112,6 +114,7 @@ export function BoardPicker({
   ctx,
   msf,
   sheet,
+  supplied = false,
   compact,
   label,
   readOnly,
@@ -165,6 +168,13 @@ export function BoardPicker({
     onChange(clean(fitted.spec));
   };
 
+  const priceLine = supplied ? (
+    <p className="text-muted-foreground text-sm">
+      The customer supplies it, so it is not in the price.
+    </p>
+  ) : (
+    <PriceLine r={r} msf={msf} />
+  );
   const addLink = listedOnly ? null : (
     <button
       type="button"
@@ -194,7 +204,7 @@ export function BoardPicker({
       <div className="space-y-2">
         {label && <h4 className="text-muted-foreground text-xs font-medium">{label}</h4>}
         <p className="text-sm font-medium">{board.label(s)}</p>
-        <PriceLine r={r} msf={msf} />
+        {priceLine}
         {s.combination && <QuotedCombination combination={s.combination} />}
         {s.custom?.goodUntil && r.warnings.length === 0 && <GoodUntil date={s.custom.goodUntil} />}
       </div>
@@ -222,7 +232,7 @@ export function BoardPicker({
         board={clean(s)}
         offer={hex}
         label={label}
-        price={<PriceLine r={r} msf={msf} />}
+        price={priceLine}
         onChange={onChange}
         onCorrugated={back}
       />
@@ -259,7 +269,7 @@ export function BoardPicker({
             </button>
           </div>
         </div>
-        <PriceLine r={r} msf={msf} />
+        {priceLine}
         {s.combination && (
           <QuotedCombination
             combination={s.combination}
@@ -563,7 +573,7 @@ export function BoardPicker({
           {lowered.join(" ")}
         </p>
       )}
-      <PriceLine r={r} msf={msf} />
+      {priceLine}
       {s.combination && (
         <QuotedCombination
           combination={s.combination}
@@ -863,14 +873,25 @@ export function PriceLine({
       </span>{" "}
       <span className="text-muted-foreground">{r.tier?.label}</span>:{" "}
       {boardMoney(r.basePerMSF, cur)}
-      {r.adders.map((a) => (
-        <span key={`${a.id ?? a.label}`}>
-          {" "}
-          + {n2(a.perMSF)} {shortAdder(a)}
-        </span>
-      ))}
-      {r.surchargePct ? ` + ${r.surchargePct}%` : ""} ={" "}
-      <span className="font-semibold">{boardMoney(r.perMSF, cur)}/MSF</span>
+      {r.adders
+        .filter((a) => !a.size)
+        .map((a) => (
+          <span key={`${a.id ?? a.label}`}>
+            {" "}
+            + {n2(a.perMSF)} {shortAdder(a)}
+          </span>
+        ))}
+      {r.surchargePct ? ` + ${r.surchargePct}%` : ""}
+      {r.adders
+        .filter((a) => a.size)
+        .map((a) => (
+          <span key={`size-${a.label}`}>
+            {" "}
+            + {n2(a.perMSF)} small sheet
+            {/small.?sheet/i.test(a.label) ? "" : ` (${a.label})`}
+          </span>
+        ))}{" "}
+      = <span className="font-semibold">{boardMoney(r.perMSF, cur)}/MSF</span>
       {cur === "USD" && (
         <>
           {" "}

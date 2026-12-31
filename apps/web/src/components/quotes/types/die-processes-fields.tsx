@@ -77,6 +77,7 @@ export function DieProcessesFields({
                 label="From quantity"
                 min={1}
                 value={p.fromQty}
+                whole
                 onChange={(v) => change(i, { ...p, fromQty: Math.max(1, Math.round(v ?? 1)) })}
               />
               <SelectInput
@@ -108,6 +109,7 @@ export function DieProcessesFields({
                 min={0}
                 placeholder="as above"
                 value={p.up ?? null}
+                whole
                 onChange={(v) =>
                   change(i, v && v > 0 ? { ...p, up: Math.round(v) } : without(p, "up"))
                 }

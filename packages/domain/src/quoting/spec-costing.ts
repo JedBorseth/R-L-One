@@ -152,7 +152,7 @@ const DIE_CUTTER_KEYS = ["rotary", "jumbo", "flatbed"] as const;
  * other shared machine takes the first of the type's rows, in the type's order. Rows the type
  * does not use are never ticked, as the engine would charge them.
  */
-const routeMachines = (
+export const routeMachines = (
   type: QuoteTypeId,
   facts: Pick<SpecCostingFacts, "routeMachineCodes" | "printed">,
   rows: ReadonlyArray<{ readonly key: string; readonly machineCode?: string | null | undefined }>,
@@ -190,7 +190,7 @@ const SAME_WORK: ReadonlyArray<ReadonlyArray<string>> = [
  * does the work of on another machine, and the route's own. An old item's route is often short
  * (a guillotine and nothing else), so the route alone would leave steps out.
  */
-const startingMachines = (
+export const startingMachines = (
   usual: Readonly<Record<string, boolean>>,
   routed: Readonly<Record<string, boolean>>,
   printed: boolean,
@@ -211,7 +211,7 @@ const startingMachines = (
  * costed on the sheet it is made on. The trim is what the die leaves on the item's sheet when it
  * records one.
  */
-const dieSheetOfItem = (facts: SpecCostingFacts, up: number): DieSheet => {
+export const dieSheetOfItem = (facts: SpecCostingFacts, up: number): DieSheet => {
   const [across, along] = facts.numberOut ?? [1, up];
   const die = facts.dieSize;
   const sized = die !== undefined && die.widthIn > 0 && die.lengthIn > 0;
@@ -348,7 +348,7 @@ export const scoreParts16ths = (inches: ReadonlyArray<number>): ReadonlyArray<nu
   return out.slice(0, 12);
 };
 
-const sixteenths = (inches: number) =>
+export const sixteenths = (inches: number) =>
   Number.isFinite(inches) && inches > 0 ? Math.round(inches * 16) : 0;
 
 /** The blank, scores and glue flap the engine works out, in sixteenths. */
@@ -499,7 +499,7 @@ const NO_BLANK: SpecBlankCalc = { blank: null, scores: null };
  * The break the geometry is read at. The blank and scores do not depend on the quantity or
  * the board's price, so no costing is run (an unpriced board would not stop the calculation).
  */
-const GEOMETRY_COLUMN: CalcColumn = {
+export const GEOMETRY_COLUMN: CalcColumn = {
   key: "q0",
   label: "1,000",
   qty: 1000,

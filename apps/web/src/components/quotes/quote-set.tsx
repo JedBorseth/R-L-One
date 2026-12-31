@@ -134,7 +134,14 @@ function useSetChanges(set: QuoteSet | null) {
  * as parts A, B, C, priced a part or a set, a part's price included in another's. Each change
  * saves by itself; a part keeps its own page, prices and approval.
  */
-export function QuoteSetPanel({ quote }: { readonly quote: Quote }) {
+export function QuoteSetPanel({
+  quote,
+  picked,
+}: {
+  readonly quote: Quote;
+  /** A customer is picked on the page, saved or not. */
+  readonly picked: boolean;
+}) {
   const id = useId();
   const { canCall } = useAccess();
   const make = useAtomSet(saveQuoteSetAtom, { mode: "promiseExit" });
@@ -153,7 +160,11 @@ export function QuoteSetPanel({ quote }: { readonly quote: Quote }) {
         className="w-full max-w-3xl"
       >
         {quote.customerCode === null ? (
-          <p className="text-muted-foreground text-sm">Pick the quote's customer first.</p>
+          <p className="text-muted-foreground text-sm">
+            {picked
+              ? "Save the quote first: its customer is picked but not saved yet."
+              : "Pick the quote's customer first."}
+          </p>
         ) : !open ? (
           <p className="text-muted-foreground text-sm">
             This quote stands alone.

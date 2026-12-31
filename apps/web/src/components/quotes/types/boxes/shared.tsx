@@ -325,8 +325,7 @@ export function BoardSection({
   result,
   readOnly,
 }: BoxFormProps & { readonly set: SetInputs }) {
-  const firstMsf =
-    result.columns.find((c) => c.key !== "small")?.msf ?? result.columns[0]?.msf ?? undefined;
+  const first = result.columns.find((c) => c.key !== "small") ?? result.columns[0];
   // Pads and die cuts can be cut from hex: a box can't be folded from it.
   const R = ratesFor(ctx);
   const hex: HexOffer | undefined = BOX_STYLES[inputs.style].padSheet
@@ -394,7 +393,9 @@ export function BoardSection({
           value={inputs.board}
           onChange={(board) => set({ board })}
           ctx={ctx}
-          msf={firstMsf ?? undefined}
+          msf={first?.msf ?? undefined}
+          sheet={first?.orderSheets[0]}
+          supplied={inputs.boardSupplied === true}
           compact
           readOnly={readOnly}
           hex={hex}
@@ -656,6 +657,7 @@ export function OrderSheetSection({
                 className={span(2)}
                 min={1}
                 value={line.up}
+                whole
                 onChange={(v) => setLine({ up: Math.max(1, Math.round(v ?? 1)) })}
               />
             )}
@@ -874,6 +876,7 @@ export function BoxShipping({ inputs, onChange, ctx, result, readOnly }: BoxForm
             min={0}
             value={typedBundle}
             placeholder={defaultBundle > 0 ? String(defaultBundle) : "none"}
+            whole
             onChange={(v) =>
               setFreight({ bundleQty: v === null ? null : Math.max(0, Math.round(v)) })
             }

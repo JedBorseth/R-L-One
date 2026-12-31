@@ -119,6 +119,10 @@ with no lines filled.
   shown under **Per**: $50 per 1000 ft² of a 32 ft² sheet is $1,600.00 per 1,000. A unit that is
   not offered is missing that figure on the item: add it there, or price the line each.
 - Prices are kept to 3 decimals; goods are worked out from the price as printed.
+- Tax is worked out on the invoice's total, for each tax (GST, then PST), as QuickBooks does, not line
+  by line.
+- To bill another customer what a credit note took off the wrong one, use
+  [**Bill another customer**](raise-a-credit-note.md#the-wrong-customer-was-billed) on the credit note.
 - Until issued it can be [edited](correct-a-pending-invoice.md) or [voided](void-an-invoice.md).
 
 ## Coming from the old system

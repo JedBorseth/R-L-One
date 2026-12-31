@@ -611,6 +611,10 @@ function BoardLineRow({
             n(top?.values[`board.${i}.sheets`]) * ((line.sheetW * line.sheetL) / 144000) ||
             undefined
           }
+          sheet={{
+            sheetW: Math.min(line.sheetW, line.sheetL),
+            sheetL: Math.max(line.sheetW, line.sheetL),
+          }}
           compact
           readOnly={readOnly}
           hex={{

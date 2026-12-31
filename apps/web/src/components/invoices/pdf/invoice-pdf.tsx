@@ -11,6 +11,7 @@ import {
   lineRefText,
   lineTaxText,
   perText,
+  printedTaxes,
   reprintMark,
   shipmentFacts,
   statusBanner,
@@ -194,9 +195,9 @@ function InvoicePage({
         {/* ml-auto w-72 shrink-0 space-y-1 */}
         <View style={{ marginLeft: "auto", width: u(288), flexShrink: 0 }}>
           <TotalRow first label={<Text>Goods</Text>} value={amount(inv.goodsTotal)} />
-          {inv.taxes.map((tax) => (
+          {printedTaxes(inv.taxes).map((tax) => (
             <TotalRow
-              key={`${tax.taxCode}-${tax.name}-${tax.ratePct}`}
+              key={`${tax.name}-${tax.ratePct}-${tax.registrationNo}`}
               label={
                 <Text>
                   {invoiceTaxLabel(tax)}

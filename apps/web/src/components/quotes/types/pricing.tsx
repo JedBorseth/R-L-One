@@ -21,7 +21,7 @@ export function PricingField({
   readonly note?: ReactNode | undefined;
   readonly allowBlank?: boolean | undefined;
   readonly placeholder?: string | undefined;
-  /** The most it takes; more is capped. */
+  /** The most it takes; more is refused, and says so. */
   readonly max?: number | undefined;
 }) {
   return (
@@ -33,12 +33,13 @@ export function PricingField({
         aria-label={label}
         suffix="%"
         min={0}
+        max={max}
         className="w-20"
         allowBlank={allowBlank}
         placeholder={placeholder}
         value={value}
         onChange={(v) => {
-          if (v !== null) onChange(Math.min(max, v));
+          if (v !== null) onChange(v);
           else if (allowBlank) onChange(null);
         }}
       />

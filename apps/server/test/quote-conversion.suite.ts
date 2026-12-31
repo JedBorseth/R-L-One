@@ -2633,6 +2633,31 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
+      "a one-piece tray goes on a tray style, not the telescope box of the same name",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          const book = yield* priceBook(grade, mill);
+          yield* material(`${grade} C`, [mill]);
+          yield* sql`
+            INSERT INTO styles (style_no, flute_code, description)
+            VALUES ('300', 'C', 'C Telescopic Base & Lid')
+            ON CONFLICT (style_no, flute_code) DO NOTHING
+          `;
+          const { quote } = yield* quoteFor("tray", (d) => ({
+            ...(d as object),
+            board: quoteBoard(grade, book),
+          }));
+          const preview = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
+          expect(preview.suggestedStyle?.styleNo).toBe("TRAY");
+        }).pipe(withQuoting({}), rolledBack),
+      60_000,
+    );
+
+    it.effect(
       "steps left off for want of a machine go on the item and its jobs nobody has started",
       () =>
         Effect.gen(function* () {

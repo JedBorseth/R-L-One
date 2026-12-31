@@ -11,6 +11,7 @@ import {
   type LaminationGluingInputs,
   laminationDieLayout,
   newCustomLaminationLayer,
+  type OrderSheet,
 } from "@rl-one/domain/quoting";
 import { PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -67,6 +68,7 @@ function LayerRow({
   onMove,
   ctx,
   msf,
+  sheet,
   readOnly,
 }: {
   readonly i: number;
@@ -80,6 +82,8 @@ function LayerRow({
   readonly onMove: (to: number) => void;
   readonly ctx: Props["ctx"];
   readonly msf: unknown;
+  /** The layer's sheet at the first quantity. */
+  readonly sheet: OrderSheet | undefined;
   readonly readOnly: boolean;
 }) {
   const label = customLaminationLayerLabel(i);
@@ -138,6 +142,8 @@ function LayerRow({
           onChange={(board) => set({ board })}
           ctx={ctx}
           msf={typeof msf === "number" ? msf : undefined}
+          sheet={sheet}
+          supplied={layer.boardSupplied === true}
           compact
           readOnly={readOnly}
         />
@@ -252,6 +258,7 @@ export function CustomLaminationForm({ inputs, onChange, result, readOnly, ctx }
               onMove={(to) => move(i, to)}
               ctx={ctx}
               msf={first?.values[`layer${i}Msf`]}
+              sheet={first?.orderSheets.find((s) => s.key.startsWith(`layer${i}-`))}
               readOnly={readOnly}
             />
           ))}

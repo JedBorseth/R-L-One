@@ -61,11 +61,11 @@ the order keeps who did.
 
 1. On **Additional charges**, click **Edit**.
 2. For each charge give a **Description** (Print plates, Cutting die…), how it is **Charged**
-   (**Per order** or **Each**) and the **Price**. If the charge changes with quantity, type an
+   (**Once** or **Each**) and the **Price**. If the charge changes with quantity, type an
    amount under a break's column; blank takes the price.
 3. **Add charge** for more; **Save charges**.
 
-Orders for the item carry these charges.
+A **Once** charge that came from a quote is offered on the item's first order only, not on repeats.
 
 ## Good to know
 

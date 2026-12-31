@@ -218,6 +218,10 @@ old system are left out of it.
 
 **Replaced by** on a credit note (`setCreditReplacement`, `invoices.credit`) names the invoice raised in
 place of the one it credits (`invoices.replacement_invoice_id`). Each shows the other. No amount changes.
+An invoice of another customer needs **The wrong customer was billed** ticked (`otherCustomer`).
+
+**Bill another customer** on the credit note starts a manual invoice with the lines it credits, for the
+customer picked, and names it as the replacement once it is created.
 
 ## Undoing a posting
 
@@ -325,7 +329,8 @@ BOL can only go down, for goods that didn't arrive, and asks why: the change is 
 is posted, **Amend** on the invoice changes, as the old system's Maintain Printed/Updated
 Invoices does: the customer PO, notes and invoice date, and each line's price, per, tax code,
 cost, PO and income account, and also its quantity, which the old system only shows. A reason is required.
-Goods, tax and totals are worked out again, and every value that changed is kept with the old
+Goods, tax and totals are worked out again when the money changes, each tax on the total
+it is charged on ([departures.md](departures.md), "Tax on the invoice's total"), and every value that changed is kept with the old
 and new value, the reason, who and when; the invoice page lists them under **Amendments**. It
 needs the `invoices.amend` permission (Accounts, Manager, Admin).
 

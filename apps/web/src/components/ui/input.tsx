@@ -34,6 +34,8 @@ type InputProps = React.ComponentProps<"input"> & {
    * takes "12 1/2" too. A box that reads its own text (a document number, a list) says `"text"`.
    */
   readonly reads?: NumberKind | "text" | undefined;
+  /** For a number box: why it can't have that number ("Enter 0 to 95."), or null when it can. */
+  readonly refuses?: ((value: number) => string | null) | undefined;
 };
 
 const kindOf = ({ reads, type, inputMode, step }: InputProps): NumberKind | null => {
@@ -45,8 +47,12 @@ const kindOf = ({ reads, type, inputMode, step }: InputProps): NumberKind | null
 
 function Input(props: InputProps) {
   const kind = kindOf(props);
-  const { reads: _reads, ...rest } = props;
-  return kind === null ? <PlainInput {...rest} /> : <TypedNumberInput {...rest} kind={kind} />;
+  const { reads: _reads, refuses, ...rest } = props;
+  return kind === null ? (
+    <PlainInput {...rest} />
+  ) : (
+    <TypedNumberInput {...rest} kind={kind} refuses={refuses} />
+  );
 }
 
 function PlainInput({
@@ -128,6 +134,7 @@ const isLive = (draft: Draft, value: unknown) =>
  */
 function TypedNumberInput({
   kind,
+  refuses,
   type,
   value,
   min,
@@ -141,7 +148,12 @@ function TypedNumberInput({
   "aria-invalid": ariaInvalid,
   "aria-describedby": describedBy,
   ...props
-}: React.ComponentProps<"input"> & { readonly kind: NumberKind }) {
+}: Omit<InputProps, "reads"> & { readonly kind: NumberKind }) {
+  const readBox = (text: string): TypedNumber | null => {
+    const now = readTyped(text, kind);
+    const why = now?.problem === null ? refuses?.(now.value) : undefined;
+    return why ? { value: null, text, problem: why } : now;
+  };
   const box = React.useRef<HTMLInputElement | null>(null);
   const setBox = React.useCallback(
     (node: HTMLInputElement | null) => {
@@ -175,7 +187,7 @@ function TypedNumberInput({
   // A number the screen holds needs no reading.
   const read =
     typeof shown === "string"
-      ? readTyped(shown, kind)
+      ? readBox(shown)
       : typeof shown === "number"
         ? ({ value: shown, text: String(shown), problem: null } as const)
         : null;
@@ -226,13 +238,13 @@ function TypedNumberInput({
         }}
         onChange={(event) => {
           const typed = event.currentTarget.value;
-          const seen = asRead(event, readTyped(typed, kind));
+          const seen = asRead(event, readBox(typed));
           setDraft({ typed, given: seen.currentTarget.value, held: NOT_YET });
           onChange?.(seen);
         }}
         onBlur={(event) => {
           const node = event.currentTarget;
-          const now = readTyped(node.value, kind);
+          const now = readBox(node.value);
           // The screen is not told, or one that saves on leaving would put its old number back.
           if (now?.problem) return given ? onBlur?.(event) : setLeft(true);
           onBlur?.(asRead(event, now));
@@ -245,7 +257,7 @@ function TypedNumberInput({
             setLeft(true);
             return;
           }
-          const now = readTyped(event.currentTarget.value, kind);
+          const now = readBox(event.currentTarget.value);
           onKeyDown?.(given && now?.problem ? event : asRead(event, now));
         }}
       />

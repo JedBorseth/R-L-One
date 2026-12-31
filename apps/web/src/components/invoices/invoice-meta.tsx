@@ -89,6 +89,10 @@ export function InvoiceTypeBadge({ type }: { readonly type: InvoiceType }) {
 export const signOf = (invoice: Pick<InvoiceSummary, "type">) =>
   invoice.type === "credit_note" ? -1 : 1;
 
+/** An amount as it counts, less than nothing on a credit note: a file's column adds up. */
+export const signedValue = (invoice: Pick<InvoiceSummary, "type">, value: number | null) =>
+  value === null || value === 0 ? value : signOf(invoice) * value;
+
 /**
  * Money with a credit note's sign applied: "−$1,234.50" in the muted ink. Null (an amount
  * the user may not see) shows a dash.

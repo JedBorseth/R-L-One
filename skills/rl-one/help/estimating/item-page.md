@@ -105,7 +105,7 @@ Under the header are the item's tabs: **Details**, **Order history**, **Jobs**, 
   **Move here** beside one brings its free stock to the version shown
   ([Change an approved item](change-an-approved-item.md)).
 - **Versions**: every version, with what it has in stock; click one to view it.
-- **Additional charges**: plates, dies, set-up, charged **Per order** or **Each**, with **Edit**.
+- **Additional charges**: plates, dies, set-up, charged **Once** or **Each**, with **Edit**.
 
 ### Price breaks for a US dollar customer
 

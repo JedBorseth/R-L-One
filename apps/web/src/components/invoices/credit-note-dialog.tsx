@@ -45,11 +45,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { formatMoneyIn, formatNumber, linePrice, todayIso } from "@/lib/format";
+import { formatDate, formatMoneyIn, formatNumber, linePrice, todayIso } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
-import { createCreditNoteMutation, creditedQuantitiesAtom, invoicesKey } from "@/rpc/invoices";
+import {
+  createCreditNoteMutation,
+  creditedQuantitiesAtom,
+  invoicesKey,
+  invoiceTaxCodesAtom,
+} from "@/rpc/invoices";
 import { stockKey } from "@/rpc/stock";
+import { documentTotals, known } from "./document-totals";
 import { goodsBackLabel, typeMeta } from "./invoice-meta";
 
 /** What credit notes have already taken from a line. */
@@ -62,6 +68,9 @@ interface Credited {
   readonly taxAlone: boolean;
 }
 
+/** The totals while a box can't be used. */
+const UNKNOWN = { goods: Number.NaN, tax: Number.NaN };
+
 /** "All of it" in the tax picker: the line's tax as a whole, not GST or PST alone. */
 const ALL_TAX = "all";
 
@@ -73,10 +82,43 @@ const taxLeft = (line: InvoiceLine, credited: Credited | undefined, name: string
   return Math.max(0, Math.min(whole, toCents(part) - toCents(credited?.taxes[name] ?? 0))) / 100;
 };
 
+/** What a credit takes off one line, in dollars. */
+interface LineCredit {
+  readonly goods: number;
+  /** Set when it is not the tax code's share of the goods; the credit note's total works it out. */
+  readonly tax?: number;
+  /** A credit took tax alone before, so this line's tax is no part of the total's. */
+  readonly byItself?: boolean;
+}
+
+const goodsLeftOf = (line: InvoiceLine, credited: Credited | undefined) =>
+  toCents(line.goodsValue ?? 0) - toCents(credited?.goods ?? 0);
+const taxLeftOf = (line: InvoiceLine, credited: Credited | undefined) =>
+  toCents(line.taxValue ?? 0) - toCents(credited?.tax ?? 0);
+
 /**
- * The goods and tax a credit of `quantity` takes, as the server works them out: pro rata, never
- * more than earlier credits left, and the last of a line's quantity takes all that is left. With
- * its own `price` (a price credit, per the line's unit of `per`), the quantity at that price.
+ * `goods` cents of a line credited: the last of them take the last of its tax, and once a credit
+ * took tax alone a part of them takes its share of what is left of it.
+ */
+const withTax = (
+  line: InvoiceLine,
+  credited: Credited | undefined,
+  goodsCents: number,
+): LineCredit => {
+  const goods = goodsCents / 100;
+  const goodsLeft = goodsLeftOf(line, credited);
+  const left = taxLeftOf(line, credited);
+  const byItself = credited?.taxAlone ?? false;
+  if (goodsCents === goodsLeft) return { goods, tax: left / 100, byItself };
+  return byItself
+    ? { goods, tax: roundCents((left * goodsCents) / goodsLeft) / 100, byItself }
+    : { goods };
+};
+
+/**
+ * What a credit of `quantity` takes, as the server works it out: pro rata, never more than earlier
+ * credits left, and the last of a line's quantity takes all that is left. With its own `price` (a
+ * price credit, per the line's unit of `per`), the quantity at that price.
  */
 const creditValue = (
   line: InvoiceLine,
@@ -84,54 +126,28 @@ const creditValue = (
   quantity: number,
   price?: number,
   per = 1,
-) => {
-  if (!(quantity > 0)) return { goods: 0, tax: 0 };
-  const goodsLeft = toCents(line.goodsValue ?? 0) - toCents(credited?.goods ?? 0);
-  const taxLeft = toCents(line.taxValue ?? 0) - toCents(credited?.tax ?? 0);
-  // The last of the goods takes the last of the tax, and once a credit took tax alone a part of
-  // them takes their share of what is left of it. `usual` is the tax otherwise.
-  const taxWith = (goods: number, usual: () => number) =>
-    toCents(goods) === goodsLeft
-      ? taxLeft / 100
-      : credited?.taxAlone
-        ? roundCents((taxLeft * toCents(goods)) / goodsLeft) / 100
-        : usual();
-  if (price !== undefined && !Number.isNaN(price)) {
+): LineCredit => {
+  if (quantity === 0) return { goods: 0 };
+  if (price !== undefined) {
     // To 3 decimals, as the server saves it; the line's own price stays as billed.
     const at = price === line.price ? price : roundLinePrice(price);
-    const goods = roundMoney(per === 0 ? at : (quantity / per) * at);
-    return {
-      goods,
-      tax: taxWith(goods, () =>
-        Math.min(roundMoney((goods * line.taxRatePct) / 100), taxLeft / 100),
-      ),
-    };
+    return withTax(line, credited, toCents(roundMoney(per === 0 ? at : (quantity / per) * at)));
   }
+  const goodsLeft = goodsLeftOf(line, credited);
   const whole = toCents(quantity) === toCents(line.quantity) - toCents(credited?.quantity ?? 0);
-  const share = (value: number, left: number) =>
-    whole
-      ? left / 100
-      : Math.min(roundCents((toCents(value) * quantity) / line.quantity), left) / 100;
-  const goods = share(line.goodsValue ?? 0, goodsLeft);
-  return {
-    goods,
-    tax: taxWith(goods, () => share(line.taxValue ?? 0, taxLeft)),
-  };
+  const share = roundCents((toCents(line.goodsValue ?? 0) * quantity) / line.quantity);
+  return withTax(line, credited, whole ? goodsLeft : Math.min(share, goodsLeft));
 };
 
-/** The goods and tax a credit of a percentage of the line takes, up to what is left of it. */
-const percentValue = (line: InvoiceLine, credited: Credited | undefined, percent: number) => {
-  const goodsLeft = toCents(line.goodsValue ?? 0) - toCents(credited?.goods ?? 0);
-  const left = toCents(line.taxValue ?? 0) - toCents(credited?.tax ?? 0);
-  const goods = Math.min(roundCents((toCents(line.goodsValue ?? 0) * percent) / 100), goodsLeft);
-  if (!(goods > 0)) return { goods: 0, tax: 0 };
-  const tax =
-    goods === goodsLeft
-      ? left
-      : credited?.taxAlone
-        ? roundCents((left * goods) / goodsLeft)
-        : Math.min(roundCents((goods * line.taxRatePct) / 100), left);
-  return { goods: goods / 100, tax: tax / 100 };
+/** What a credit of a percentage of the line takes, up to what is left of it. */
+const percentValue = (
+  line: InvoiceLine,
+  credited: Credited | undefined,
+  percent: number,
+): LineCredit => {
+  const share = roundCents((toCents(line.goodsValue ?? 0) * percent) / 100);
+  const goods = Math.min(share, goodsLeftOf(line, credited));
+  return goods > 0 ? withTax(line, credited, goods) : { goods: 0 };
 };
 
 /** Quantities, a percentage of what was billed, or tax alone (tax charged by mistake). */
@@ -173,20 +189,31 @@ interface CreditValues {
   customerPo: string;
 }
 
+/** A box that can't be read or used: until it can, the form shows no total and says this. */
+const checkNumbers = (
+  value: Pick<CreditValues, "mode" | "percents" | "taxes" | "quantities" | "prices">,
+) => {
+  const wrong = (n: number | undefined) => n !== undefined && (Number.isNaN(n) || n < 0);
+  if (value.mode === "percent")
+    return value.percents.some((n) => wrong(n) || (n ?? 0) > 100)
+      ? "Percentages to credit must be from 0 to 100."
+      : null;
+  if (value.mode === "tax")
+    return value.taxes.some(wrong) ? "Tax to credit must be 0 or more." : null;
+  if (value.quantities.some(wrong)) return "Quantities to credit must be 0 or more.";
+  return value.prices.some(wrong) ? "Prices must be 0 or more." : null;
+};
+
 /** What stops the credit note being raised, checked when it is submitted. */
 const checkCredit = (value: CreditValues, lines: ReadonlyArray<InvoiceLine>) => {
-  const wrong = (n: number | undefined) => n !== undefined && (Number.isNaN(n) || n < 0);
   const none = (n: number | undefined) => n === undefined || n === 0;
+  const unusable = checkNumbers(value);
+  if (unusable !== null) return unusable;
   if (value.mode === "percent") {
-    if (value.percents.some((n) => wrong(n) || (n ?? 0) > 100))
-      return "Percentages to credit must be from 0 to 100.";
     if (value.percents.every(none)) return "Enter a percentage to credit on at least one line.";
   } else if (value.mode === "tax") {
-    if (value.taxes.some(wrong)) return "Tax to credit must be 0 or more.";
     if (value.taxes.every(none)) return "Enter the tax to credit on at least one line.";
   } else {
-    if (value.quantities.some(wrong)) return "Quantities to credit must be 0 or more.";
-    if (value.prices.some(wrong)) return "Prices must be 0 or more.";
     if (value.quantities.every(none)) return "Enter a quantity to credit on at least one line.";
     if (
       value.goodsBack === null &&
@@ -256,6 +283,7 @@ function CreditNoteBody({
   const creditedResult = useAtomValue(creditedQuantitiesAtom(invoice.invoiceNo));
   const credited = AsyncResult.isSuccess(creditedResult) ? creditedResult.value : undefined;
   const [serverError, setServerError] = useState<string | null>(null);
+  const taxCodes = AsyncResult.getOrElse(useAtomValue(invoiceTaxCodesAtom), () => []);
   // A deposit taken off is not credited: the goods are, and the deposit on its own invoice.
   const lines = invoice.lines.filter((l) => l.depositInvoiceNo === null);
   const usedUp = (line: InvoiceLine) =>
@@ -285,6 +313,37 @@ function CreditNoteBody({
   const taxed = (invoice.taxTotal ?? 0) > 0;
   const inCurrency = (value: number | null) => formatMoneyIn(value, invoice);
 
+  /** A line credited for more than is left of it, in words. */
+  const overCredit = (
+    value: Pick<CreditValues, "mode" | "taxName" | "taxes" | "quantities" | "prices">,
+  ): string | null => {
+    if (credited === undefined || value.mode === "percent") return null;
+    for (const [i, line] of lines.entries()) {
+      const taken = credited.get(line.id);
+      if (value.mode === "tax") {
+        const left = taxLeft(line, taken, value.taxName);
+        if (toCents(value.taxes[i] ?? 0) > toCents(left))
+          return `Line ${line.lineNo} has only ${inCurrency(left)} of ${value.taxName === ALL_TAX ? "tax" : value.taxName} left to credit.`;
+        continue;
+      }
+      // A price credit may cover up to the quantity invoiced; a quantity credit what is left.
+      const quantity = value.quantities[i] ?? 0;
+      const price = value.prices[i];
+      if (price === undefined) {
+        if (toCents(quantity) > toCents(remaining(line)))
+          return `Line ${line.lineNo} has only ${formatNumber(remaining(line))} left to credit.`;
+        continue;
+      }
+      if (toCents(quantity) > toCents(line.quantity))
+        return `Line ${line.lineNo} was invoiced for ${formatNumber(line.quantity)}.`;
+      const { goods } = creditValue(line, taken, quantity, price, perOf(line));
+      const left = goodsLeftOf(line, taken);
+      if (toCents(goods) > left)
+        return `Line ${line.lineNo}: a credit of ${inCurrency(goods)} is more than the ${inCurrency(left / 100)} left to credit.`;
+    }
+    return null;
+  };
+
   const form = useAppForm({
     defaultValues: {
       mode: "goods",
@@ -294,7 +353,8 @@ function CreditNoteBody({
       quantities: lines.map(startAt),
       prices: lines.map(() => undefined),
       narrative: start?.narrative ?? invoiceDeliveryWarning(invoice) ?? "",
-      creditDate: todayIso(),
+      // Never before the invoice, which may be dated ahead.
+      creditDate: [todayIso(), invoice.invoiceDate].toSorted().at(-1),
       goodsBack: null,
       creditRef: "",
       customerPo: invoice.customerPo,
@@ -306,38 +366,18 @@ function CreditNoteBody({
         setServerError(problem);
         return;
       }
+      const over = overCredit(value);
+      if (over !== null) {
+        setServerError(over);
+        return;
+      }
+      if (value.creditDate < invoice.invoiceDate) {
+        setServerError(
+          `Invoice ${invoice.invoiceNo} is dated ${formatDate(invoice.invoiceDate)}: date the credit then or later, so it doesn't count in an earlier tax period than the sale.`,
+        );
+        return;
+      }
       const taxOnly = value.mode === "tax";
-      const overTax = taxOnly
-        ? lines.find(
-            (l, i) =>
-              toCents(value.taxes[i] ?? 0) >
-              toCents(taxLeft(l, credited?.get(l.id), value.taxName)),
-          )
-        : undefined;
-      if (overTax) {
-        setServerError(
-          `Line ${overTax.lineNo} has only ${inCurrency(taxLeft(overTax, credited?.get(overTax.id), value.taxName))} of ${value.taxName === ALL_TAX ? "tax" : value.taxName} left to credit.`,
-        );
-        return;
-      }
-      // A price credit may cover up to the quantity invoiced; a quantity credit what is left.
-      const over =
-        value.mode === "goods"
-          ? lines.find((l, i) =>
-              value.prices[i] === undefined
-                ? toCents(value.quantities[i] ?? 0) > toCents(remaining(l))
-                : toCents(value.quantities[i] ?? 0) > toCents(l.quantity),
-            )
-          : undefined;
-      if (over) {
-        const i = lines.indexOf(over);
-        setServerError(
-          value.prices[i] === undefined
-            ? `Line ${over.lineNo} has only ${formatNumber(remaining(over))} left to credit.`
-            : `Line ${over.lineNo} was invoiced for ${formatNumber(over.quantity)}.`,
-        );
-        return;
-      }
       const goodsBack =
         value.mode === "goods" &&
         lines.some((l, i) => creditsParts(l, value.quantities[i], value.prices[i]))
@@ -381,7 +421,47 @@ function CreditNoteBody({
     },
   });
 
+  /** What the credit note comes to: its tax on its total, as the server works it out. */
+  const totalsOf = (
+    value: Pick<CreditValues, "mode" | "percents" | "taxes" | "quantities" | "prices">,
+  ) => {
+    if (value.mode === "tax") {
+      return {
+        goods: 0,
+        tax: roundMoney(value.taxes.reduce<number>((sum, t) => sum + (t ?? 0), 0)),
+      };
+    }
+    const credits = lines.map((line, i) => {
+      const taken = credited?.get(line.id);
+      return value.mode === "percent"
+        ? percentValue(line, taken, value.percents[i] ?? 0)
+        : creditValue(line, taken, value.quantities[i] ?? 0, value.prices[i], perOf(line));
+    });
+    const alone = credits.filter((credit) => credit.byItself);
+    const rest = documentTotals(
+      taxCodes,
+      lines.flatMap((line, i) => {
+        const credit = credits[i]!;
+        if (credit.byItself || credit.goods === 0) return [];
+        return [
+          {
+            goods: credit.goods,
+            taxCode: line.taxCode,
+            ratePct: line.taxRatePct,
+            fixedTax: credit.tax,
+            mostTax: taxLeftOf(line, credited?.get(line.id)) / 100,
+          },
+        ];
+      }),
+    );
+    return {
+      goods: roundMoney(alone.reduce((sum, credit) => sum + credit.goods, rest.goods)),
+      tax: roundMoney(alone.reduce((sum, credit) => sum + (credit.tax ?? 0), rest.tax)),
+    };
+  };
+
   const fillAll = () => {
+    setServerError(null);
     if (form.getFieldValue("mode") === "tax") {
       const name = form.getFieldValue("taxName");
       for (const [i, line] of lines.entries()) {
@@ -461,7 +541,7 @@ function CreditNoteBody({
               <td className="text-right whitespace-nowrap tabular">
                 <form.Subscribe selector={(s) => s.values.percents[i]}>
                   {(percent) =>
-                    percent
+                    percent && percent > 0 && percent <= 100
                       ? inCurrency(percentValue(line, credited?.get(line.id), percent).goods)
                       : "—"
                   }
@@ -486,7 +566,7 @@ function CreditNoteBody({
             <th className="text-right">Invoiced</th>
             <th className="text-right">Left to credit</th>
             <th className="text-right">Credit</th>
-            <th className="text-right">At price</th>
+            <th className="text-right">Price to take off</th>
             <th className="text-right">Amount</th>
           </tr>
         </thead>
@@ -558,24 +638,40 @@ function CreditNoteBody({
                 <td className="text-right">
                   <form.Field name={`prices[${i}]`}>
                     {(field) => (
-                      <PriceInput
-                        twin={cadTwin(invoice)}
-                        stacked
-                        type="number"
-                        inputMode="decimal"
-                        aria-label={`Price to credit at on line ${line.lineNo}`}
-                        className="h-8 w-24 text-right tabular"
-                        min={0}
-                        step="any"
-                        placeholder={line.price === null ? "" : String(line.price)}
-                        value={field.state.value ?? ""}
-                        onBlur={field.handleBlur}
-                        onChange={(e) =>
-                          field.handleChange(
-                            e.target.value === "" ? undefined : e.target.valueAsNumber,
-                          )
-                        }
-                      />
+                      <>
+                        <PriceInput
+                          twin={cadTwin(invoice)}
+                          stacked
+                          type="number"
+                          inputMode="decimal"
+                          aria-label={`Price to credit at on line ${line.lineNo}`}
+                          className="h-8 w-24 text-right tabular"
+                          min={0}
+                          step="any"
+                          placeholder={line.price === null ? "" : String(line.price)}
+                          value={field.state.value ?? ""}
+                          onBlur={field.handleBlur}
+                          onChange={(e) =>
+                            field.handleChange(
+                              e.target.value === "" ? undefined : e.target.valueAsNumber,
+                            )
+                          }
+                        />
+                        {/* The whole price typed by mistake for the difference shows as 0 here. */}
+                        {field.state.value !== undefined &&
+                          line.price !== null &&
+                          field.state.value >= 0 &&
+                          field.state.value <= line.price && (
+                            <span className="text-muted-foreground block text-xs whitespace-nowrap tabular">
+                              leaves{" "}
+                              {linePrice(
+                                line.price - field.state.value,
+                                line.isCharge ? 0 : perOf(line),
+                              )}
+                              /{line.priceUnitCode}
+                            </span>
+                          )}
+                      </>
                     )}
                   </form.Field>
                 </td>
@@ -584,7 +680,7 @@ function CreditNoteBody({
                     selector={(s) => [s.values.quantities[i], s.values.prices[i]] as const}
                   >
                     {([q, p]) =>
-                      q
+                      q && q > 0 && !(p !== undefined && !(p >= 0))
                         ? inCurrency(
                             creditValue(line, credited?.get(line.id), q, p, perOf(line)).goods,
                           )
@@ -669,6 +765,7 @@ function CreditNoteBody({
   useDirtyDialog(useFormDirty(form));
   return (
     <form
+      onChange={() => setServerError(null)}
       onSubmit={(e) => {
         e.preventDefault();
         void form.handleSubmit();
@@ -679,10 +776,10 @@ function CreditNoteBody({
         <DialogDescription>
           Against {typeMeta[invoice.type].label.toLowerCase()} <Code>{invoice.invoiceNo}</Code> for{" "}
           <span className="text-foreground font-medium">{invoice.customerName}</span>. Lines are
-          credited at the price they were invoiced at, unless you give a price: then that quantity
-          is credited at that price (an overcharge) and stays available to credit. Credit a
-          percentage for an allowance, and tax only for tax charged by mistake: the goods stay
-          billed.
+          credited at the price they were invoiced at. For a price mistake, type what to take off
+          each price, not the right price (billed at 2.50, should be 2.25: take off 0.25): the
+          quantity stays available to credit. Credit a percentage for an allowance, and tax only for
+          tax charged by mistake: the goods stay billed.
         </DialogDescription>
       </DialogHeader>
 
@@ -885,39 +982,38 @@ function CreditNoteBody({
               s.values.mode,
               s.values.taxes,
               s.values.percents,
+              s.values.taxName,
             ] as const
           }
         >
-          {([quantities, prices, mode, taxes, percents]) => {
-            const totals = lines.reduce(
-              (sum, line, i) => {
-                if (mode === "tax") return { goods: 0, tax: sum.tax + (taxes[i] || 0) };
-                const taken = credited?.get(line.id);
-                const v =
-                  mode === "percent"
-                    ? percentValue(line, taken, percents[i] ?? 0)
-                    : creditValue(line, taken, quantities[i] ?? 0, prices[i], perOf(line));
-                return { goods: sum.goods + v.goods, tax: sum.tax + v.tax };
-              },
-              { goods: 0, tax: 0 },
-            );
+          {([quantities, prices, mode, taxes, percents, taxName]) => {
+            const typed = { mode, quantities, prices, taxes, percents, taxName };
+            const unusable = checkNumbers(typed) ?? overCredit(typed);
+            const totals = unusable === null ? totalsOf(typed) : UNKNOWN;
             return (
-              <dl className="bg-muted/40 ml-auto grid w-full max-w-64 gap-1.5 rounded-lg border px-4 py-3 text-sm">
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Goods</dt>
-                  <dd className="tabular">{inCurrency(totals.goods)}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Tax</dt>
-                  <dd className="tabular">{inCurrency(totals.tax)}</dd>
-                </div>
-                <div className="flex justify-between border-t pt-1.5 font-medium">
-                  <dt>Credit total</dt>
-                  <dd className="tabular" data-testid="credit-total">
-                    {inCurrency(totals.goods + totals.tax)}
-                  </dd>
-                </div>
-              </dl>
+              <div className="ml-auto grid w-full max-w-64 gap-2">
+                {unusable !== null && unusable !== serverError && (
+                  <p className="text-warning-ink text-sm" data-testid="credit-unusable">
+                    {unusable}
+                  </p>
+                )}
+                <dl className="bg-muted/40 grid w-full gap-1.5 rounded-lg border px-4 py-3 text-sm">
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">Goods</dt>
+                    <dd className="tabular">{inCurrency(known(totals.goods))}</dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">Tax</dt>
+                    <dd className="tabular">{inCurrency(known(totals.tax))}</dd>
+                  </div>
+                  <div className="flex justify-between border-t pt-1.5 font-medium">
+                    <dt>Credit total</dt>
+                    <dd className="tabular" data-testid="credit-total">
+                      {inCurrency(known(totals.goods + totals.tax))}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
             );
           }}
         </form.Subscribe>

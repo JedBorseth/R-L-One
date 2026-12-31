@@ -133,6 +133,77 @@ test("an issued invoice keeps its terms when the customer's change, until it is 
   await expect(page.getByRole("row").filter({ hasText: "Payment terms" })).toContainText("Net 60");
 });
 
+test("amending shows what the invoice will come to, and an error goes once it is put right", async ({
+  page,
+  request,
+}) => {
+  // 100 at 2.00, and 10% tax.
+  const { invoiceNo } = await pendingInvoice(request, { ratePct: 10 });
+  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
+  await page.goto(`/invoices/${invoiceNo}`);
+  await page.getByRole("button", { name: "Amend", exact: true }).click();
+  const amend = page.getByRole("dialog", { name: `Amend invoice ${invoiceNo}` });
+  const total = amend.getByTestId("amend-total");
+  await expect(total).toHaveText("$220.00");
+  const price = amend.getByLabel("Price, line 1");
+  await price.fill("");
+  await expect(total).toContainText("—");
+  await price.fill("2.5");
+  await expect(total).toContainText("$275.00");
+  await amend.getByRole("button", { name: "Save amendment" }).click();
+  await expect(amend.getByRole("alert")).toBeVisible();
+  await amend.getByLabel("Reason for the amendment").fill("ZZ price agreed");
+  await expect(amend.getByRole("alert")).toHaveCount(0);
+  await amend.getByRole("button", { name: "Save amendment" }).click();
+  await expect(amend).toBeHidden({ timeout: 15_000 });
+  await expect(page.locator("main")).toContainText("275.00");
+});
+
+test("a credit for the wrong customer is billed again to the right one", async ({
+  page,
+  request,
+}) => {
+  const { invoiceNo, lineId } = await pendingInvoice(request, { ratePct: 10 });
+  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
+  const credit = await rpc<Invoice>(request, "createCreditNote", {
+    invoiceNo,
+    narrative: "ZZ wrong account",
+    goodsBack: "not_returned",
+    lines: [{ invoiceLineId: lineId, quantity: 100 }],
+  });
+  // The right customer is taxed at its own rate.
+  const right = testCode();
+  const tax = await newTaxCode(request, 5);
+  await rpc(request, "createCustomer", {
+    code: right,
+    name: `ZZ Right ${right}`,
+    taxCode: tax.code,
+  });
+
+  await page.goto(`/invoices/${credit.invoiceNo}`);
+  await page.getByRole("button", { name: "Bill another customer" }).click();
+  const dialog = page.getByRole("dialog", { name: "Bill another customer" });
+  const search = page.getByPlaceholder("Search customer name or code…");
+  await dialog.getByRole("combobox", { name: "Customer" }).click();
+  await search.fill(right);
+  await page.getByRole("option", { name: new RegExp(right) }).click();
+  await expect(search).toBeHidden();
+  await expect(dialog.getByLabel("Description, line 1")).toHaveValue("ZZ correction boxes");
+  await expect(dialog.getByTestId("manual-invoice-total")).toContainText("$210.00");
+  await dialog.getByRole("button", { name: "Create invoice" }).click();
+
+  // It opens the new invoice, which names the credit note and is named by it.
+  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.locator("main")).toContainText("Raised after credit", { timeout: 15_000 });
+  await expect(page.locator("main")).toContainText(`ZZ Right ${right}`);
+  const { replacementInvoiceNo } = await rpc<{ readonly replacementInvoiceNo: number | null }>(
+    request,
+    "getInvoice",
+    { invoiceNo: credit.invoiceNo },
+  );
+  await expect(page).toHaveURL(new RegExp(`/invoices/${replacementInvoiceNo}$`));
+});
+
 test("a credit shows the full unit price, and only the value earlier credits left", async ({
   page,
   request,
@@ -264,6 +335,10 @@ test("a percentage is credited on every line, and the credit names its replaceme
   await page.getByRole("button", { name: "Raise credit note" }).click();
   const dialog = page.getByRole("dialog", { name: "Raise credit note" });
   await dialog.getByRole("radio", { name: "Percentage" }).click();
+  // No total from a number that can't be used, which would look like the real one.
+  await dialog.getByLabel("Percentage to credit on every line").fill("150");
+  await expect(dialog.getByTestId("credit-total")).toContainText("—");
+  await expect(dialog.getByTestId("credit-unusable")).toContainText("from 0 to 100");
   await dialog.getByLabel("Percentage to credit on every line").fill("15");
   await expect(dialog.getByLabel("Percentage to credit on line 1")).toHaveValue("15");
   await expect(dialog.getByTestId("credit-total")).toContainText("33.00");

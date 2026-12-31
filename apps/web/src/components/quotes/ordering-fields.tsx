@@ -3,8 +3,6 @@ import { useId } from "react";
 import { Input } from "@/components/ui/input";
 import { NumberInput, QField } from "./fields";
 
-const whole = (v: number | null) => (v === null || v < 1 ? null : Math.round(v));
-
 /**
  * How the item is ordered: its minimum, how often and its lead time. On a quote, for the item it
  * becomes, and on the item. Three fields, for a grid.
@@ -28,26 +26,26 @@ export function OrderingFields({
         suffix="pcs"
         value={value.minQty}
         min={1}
+        whole
         allowBlank
         placeholder="none"
         disabled={disabled}
         className={className}
-        onChange={(v) => onChange({ ...value, minQty: whole(v) })}
+        onChange={(minQty) => onChange({ ...value, minQty })}
       />
       <NumberInput
         label="Lead time"
         suffix="working days"
         value={value.leadTimeDays}
         min={1}
+        max={365}
+        whole
         allowBlank
         placeholder="none"
         inputClassName="pr-24"
         disabled={disabled}
         className={className}
-        onChange={(v) => {
-          const days = whole(v);
-          onChange({ ...value, leadTimeDays: days === null ? null : Math.min(days, 365) });
-        }}
+        onChange={(leadTimeDays) => onChange({ ...value, leadTimeDays })}
       />
       <QField label="How often they order" htmlFor={id} className={className}>
         <Input

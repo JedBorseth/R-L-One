@@ -552,7 +552,7 @@ export function SpecCharges({
               <span className="font-medium tabular">
                 {formatCadIn(c.price, currency)}{" "}
                 <span className="text-muted-foreground text-xs font-normal">
-                  {c.unitCode === "LOT" ? "per order" : c.unitCode === "EAC" ? "each" : c.unitCode}
+                  {c.unitCode === "LOT" ? "once" : c.unitCode === "EAC" ? "each" : c.unitCode}
                 </span>
               </span>
             )}

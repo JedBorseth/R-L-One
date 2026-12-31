@@ -1,7 +1,7 @@
 import type { IsoDate, VoidInvoice } from "@rl-one/domain";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
-import { typeMeta } from "@/components/invoices/invoice-meta";
+import { signedValue, typeMeta } from "@/components/invoices/invoice-meta";
 import { CustomerLink, InvoiceLink } from "@/components/links";
 import { Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -44,9 +44,9 @@ const columns: ReadonlyArray<Column<VoidInvoice>> = [
   {
     header: "Amount",
     numeric: true,
-    cell: (row) => formatMoneyIn(row.total, row),
+    cell: (row) => formatMoneyIn(signedValue(row, row.total), row),
     csv: [
-      { header: "Amount", value: (row) => cents(row.total) },
+      { header: "Amount", value: (row) => cents(signedValue(row, row.total)) },
       { header: "Currency", value: (row) => row.currencyCode },
     ],
     priority: 2,
