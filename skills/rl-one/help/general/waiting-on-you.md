@@ -37,7 +37,7 @@ dashboard and Warehouse / Shipping (Warehouse below) on the Purchasing dashboard
 | Board decisions | stock sheets or order: yours to decide | Board decisions, decide | Overview, Production, Purchasing | Purchasing |
 | Board decisions sent back | the decider has a question | Board decisions, returned | Overview, Sales | Sales, Order desk |
 | Board decisions to process | decided: raise the PO or print | Board decisions, process | Overview, Purchasing | Order desk, Purchasing |
-| Jobs needing board | no board ordered yet | Board to order | Overview, Production, Purchasing | Order desk, Purchasing |
+| Jobs needing board | to order, or short of it | Board to order | Overview, Production, Purchasing | Order desk, Purchasing |
 | Stock board below min | sheet sizes to re-order | Board inventory, to re-order | Purchasing | Order desk, Purchasing |
 | Roll stock to order | widths below min or short for jobs | Roll stock to order | Purchasing | Order desk, Purchasing |
 | Ink to order | inks short for open jobs | Ink to order | Purchasing | Order desk, Purchasing |
@@ -55,7 +55,7 @@ dashboard and Warehouse / Shipping (Warehouse below) on the Purchasing dashboard
 | Supplier follow-ups | raised at goods in, not cleared | Goods received, at the follow-ups | Purchasing | Order desk, Purchasing |
 | Board in, not issued | pallets of board waiting for their jobs | Pallets, board to issue | Overview, Production, Shop floor | Production, Shop floor, Purchasing, Warehouse |
 | Jobs to book to stock | made, not all booked in yet (or finished with nothing counted) | Production, to stock | Overview, Production, Shop floor | Production, Shop floor |
-| Lines ready to ship | order lines and call-offs with stock | Shipping | Overview, Production, Purchasing | Order desk, Production, Warehouse |
+| Lines ready to ship | order lines and call-offs with stock that no order due first needs | Shipping | Overview, Production, Purchasing | Order desk, Production, Warehouse |
 | Trips today | planned or on the road | Trips, today | Purchasing | Order desk, Production, Warehouse |
 | Pickups waiting | ready, not collected | BOLs, pickups ready and not collected | Overview, Sales, Purchasing | Sales, Order desk, Production, Warehouse |
 | Proofs of delivery missing | shipped, not signed for | BOLs, proof missing | Overview, Purchasing | Order desk, Production, Warehouse |

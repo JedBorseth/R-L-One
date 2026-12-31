@@ -8,6 +8,7 @@ import {
 } from "@rl-one/domain";
 import * as Schema from "effect/Schema";
 import { describeError } from "@/lib/errors";
+import { handleUnauthorizedSession } from "@/lib/session-cache";
 import { RlOneClient } from "@/rpc-client";
 
 /** Files on records (docs/attachments.md): the Files panel on each record page. */
@@ -54,6 +55,10 @@ export const uploadAttachmentFile = (
         if (attachment._tag === "Some") return resolve({ ok: true, attachment: attachment.value });
       }
       const error = decodeError(request.response);
+      if (request.status === 401) {
+        const back = handleUnauthorizedSession(true);
+        if (back) return resolve(back.then(() => uploadAttachmentFile(params, file, onProgress)));
+      }
       resolve({
         ok: false,
         message: describeError(error._tag === "Some" ? error.value : undefined),

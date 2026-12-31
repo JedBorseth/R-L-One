@@ -7,7 +7,7 @@ import * as Atom from "effect/reactivity/Atom";
 import { BookOpenIcon, LoaderCircleIcon } from "lucide-react";
 import { memo, useCallback, useState } from "react";
 import { toast } from "sonner";
-import { searchHelp, useHelpIndex } from "@/components/help/help-pages";
+import { answersInTitle, searchHelp, useHelpIndex } from "@/components/help/help-pages";
 import { showHelp } from "@/components/help/help-store";
 import { StatusBadge } from "@/components/status-badge";
 import {
@@ -344,6 +344,23 @@ const CommandMenuBody = memo(function CommandMenuBody({
       ? []
       : searchHelp(helpIndex.value, typed, 4);
 
+  // A task named in full comes before the records that only share a word with it.
+  const helpFirst = helpFound[0] !== undefined && answersInTitle(helpFound[0], typed);
+  const helpGroup = helpFound.length > 0 && (
+    <CommandGroup heading="Help">
+      {helpFound.map((page) => (
+        <CommandItem
+          key={page.path}
+          value={`help ${page.path}`}
+          onSelect={() => run(() => showHelp({ at: "page", path: page.path }))}
+        >
+          <BookOpenIcon />
+          {page.title}
+        </CommandItem>
+      ))}
+    </CommandGroup>
+  );
+
   const nothingListed =
     typed !== "" &&
     screens.length === 0 &&
@@ -415,6 +432,7 @@ const CommandMenuBody = memo(function CommandMenuBody({
                 {matchedApp.named.map(appRow)}
               </CommandGroup>
             )}
+            {helpFirst && helpGroup}
             {groups.map(([heading, found]) => (
               <CommandGroup key={heading} heading={heading}>
                 {found.map((hit) => (
@@ -431,20 +449,7 @@ const CommandMenuBody = memo(function CommandMenuBody({
           </>
         )}
         {appRows.length > 0 && <CommandGroup heading="RL One">{appRows.map(appRow)}</CommandGroup>}
-        {helpFound.length > 0 && (
-          <CommandGroup heading="Help">
-            {helpFound.map((page) => (
-              <CommandItem
-                key={page.path}
-                value={`help ${page.path}`}
-                onSelect={() => run(() => showHelp({ at: "page", path: page.path }))}
-              >
-                <BookOpenIcon />
-                {page.title}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        )}
+        {!helpFirst && helpGroup}
       </CommandList>
       <div
         role="status"

@@ -3,6 +3,7 @@ title: Cancel an order
 summary: Cancel every open line of an order in one go, with its jobs, and decide what happens to stock already made and to POs raised for it.
 screens: ["/orders/$orderNo"]
 roles: [sales, manager, admin]
+words: [delete an order]
 ---
 
 # Cancel an order

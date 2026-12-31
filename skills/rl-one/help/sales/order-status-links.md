@@ -60,9 +60,17 @@ link** instead.
 
 A page titled **Order status**: for each order, our order number, their PO and the order date;
 for each line, the description, their own part number (the item's **Customer ref**), quantity
-ordered and shipped, its progress (On order, In production, Ready to ship, Part shipped, Shipped),
-the shipments made, its call-offs, and when the next delivery is expected. **On order** is for
-goods we buy in; **In production** is for goods we make.
+ordered and shipped, its progress (below),
+the shipments made, its call-offs, and when the next delivery is expected. 
+
+| Progress | It means |
+| --- | --- |
+| Order received | We have the order; nothing is planned for it yet |
+| Waiting for materials | We make it, and its board isn't here yet |
+| Scheduled | We make it, and it is planned; nobody has started it |
+| In production | Work on it has started |
+| On order | Goods we buy in, not here yet |
+| Ready to ship, Part shipped, Shipped | As it says |
 
 Each shipment shows its quantity, date and BOL number. Once our driver has confirmed the delivery
 on their phone it also shows the day and who signed for it, with a **Proof of delivery** link that

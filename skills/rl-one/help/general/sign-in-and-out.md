@@ -37,7 +37,10 @@ Or press ⌘K (Ctrl+K on Windows), type `sign out` (or `log out`) and press Ente
 - The very first time you sign in you have no role yet, so you see **Waiting for access**
   until an admin gives you one ([Waiting for access](waiting-for-access.md)).
 - You stay signed in while you use RL One, until you go 7 days without it or 30 days have passed
-  since you signed in. Then you sign in again. On a shared computer, sign out when you finish.
+  since you signed in. Then you sign in again. If that happens while
+  you are typing or saving, **You were signed out** comes up over the page: press **Sign in**, sign
+  in on the window that opens, and come back. What you typed is still there, and a save that was
+  waiting goes through. On a shared computer, sign out when you finish.
 - If "Sign-in isn't available right now. Contact IT." shows instead of the button, Microsoft
   sign-in isn't set up on that copy of RL One: tell an admin.
 - Disabling your Microsoft 365 account stops you signing in to RL One too.

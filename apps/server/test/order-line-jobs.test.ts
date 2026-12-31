@@ -155,6 +155,27 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, ProductionHandlers)))(
       }),
     );
 
+    it.effect("says when a job's order line has shipped in full, a split job's too", () =>
+      Effect.gen(function* () {
+        const { sql, production, order, line, woNo } = yield* orderWithJob;
+        const split = yield* production.splitWorksOrder({ woNo, quantity: 200 });
+        const shipped = Effect.map(
+          production.listOrderLineJobs({ orderNo: order.orderNo, asOf: day("2033-11-01") }),
+          (jobs) => jobs.map((j) => j.orderShipped),
+        );
+        expect(split).toBeDefined();
+        expect(yield* shipped).toEqual([false, false]);
+        const planned = Effect.map(production.unplannedOperations(), (steps) =>
+          steps.filter((s) => s.woNo === woNo).map((s) => s.orderShipped),
+        );
+        yield* sql`UPDATE job_operations SET planned_on = NULL WHERE wo_no = ${woNo}`;
+        expect(yield* planned).toEqual([false, false]);
+        yield* sql`UPDATE sales_order_lines SET despatched_qty = 500 WHERE id = ${line.id}`;
+        expect(yield* shipped).toEqual([true, true]);
+        expect(yield* planned).toEqual([true, true]);
+      }),
+    );
+
     it.effect("needs orders.view", () =>
       Effect.gen(function* () {
         const { production, order, woNo } = yield* orderWithJob;

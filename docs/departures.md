@@ -2474,6 +2474,11 @@ unticks every operation. Board bought for the job stays allocated to it after it
 - A job still completes itself when its last step's good quantity reaches the planned quantity
   (P8). A booking correction that takes that step back below the planned quantity reopens such a
   job; a job completed or closed out by hand stays complete.
+- A job whose order line has shipped in full asks no reason: that is the reason recorded. When the
+  line shipped from stock and nobody started its job, the job stays open until somebody cancels it,
+  as the goods may still be wanted for stock. Shipping says so first, the BOL and the order offer
+  **Cancel job**, and Board to order and the planning board mark the job (its board is left out of
+  **Tick all**). `job-left-open.tsx`, `ORDER_SHIPPED` in `production/rows.ts`.
 - Completing a job by hand, or closing it out, puts board still held for it (on pallets
   allocated to the job) back to free stock, so another job can use it.
 - Cancelling a job, on its own, with its order line, or as a kit's component job nobody
@@ -4628,6 +4633,25 @@ count for one job only:
 A job whose item names the stock sheet is never refused for being short of it: the sheet is
 re-ordered against its minimum. Issuing board is not blocked by another job's promise either: the
 floor may have to run what is there. `apps/server/src/production/boardPromises.ts`.
+
+## Free stock is promised to one delivery at a time
+
+**The old system** shows an item's whole free stock against every order line that wants it, and
+leaves it to whoever ships to see that three lines count on the same boxes.
+
+**RL One** gives an item's free pallets to its open deliveries in due order (then order, line and
+call-off), each taking what its line's own job pallets leave short. A line the supplier ships
+direct takes none. What is **ready** is what a delivery gets that way, so it adds up to what is
+there on Shipping, the dashboard's "Lines ready to ship", the order page, the production stages and
+the Delivery schedule. Nothing is held: a line due later can still ship first. Shipping lists it
+with what is in stock, and the BOL takes any free pallet.
+
+The BOL form starts each line with what the lines above it leave, and a BOL that wants more of an
+item than there is, all its lines together, is refused whole, naming the item, what they want and
+what is there. `apps/server/src/shared/freeStock.ts`; `checkStock` in `DespatchService.ts`.
+
+Why: with 70 in stock and four lines wanting the item, the order said 280 were ready and the form
+filled in 70 four times (staging click-test, 2026-12-31).
 
 ## Gaps between invoice lines
 

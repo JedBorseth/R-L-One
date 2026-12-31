@@ -239,6 +239,62 @@ test("a BOL shows the whole address and its quantity, and refuses an impossible 
   await expect(dialog.getByRole("alert")).toContainText("in the future");
 });
 
+test("gives stock two orders want to the one due first, and never ships more than there is", async ({
+  page,
+}) => {
+  const job = await newJob(page.request);
+  const second = await rpc<{ order: { orderNo: number }; line: { partId: number } }>(
+    page.request,
+    "createOrderFromSpec",
+    {
+      specNo: job.specNo,
+      quantity: 1000,
+      price: 1.5,
+      dueOn: businessDaysFromToday(12),
+      customerPo: `PO2-${job.code}`,
+    },
+  );
+  // Free stock, for neither order's job: enough for part of one.
+  await rpc(page.request, "adjustStock", {
+    partId: second.line.partId,
+    quantityDelta: 700,
+    reasonText: "ZZ e2e opening stock",
+    confirmSharedStock: true,
+  });
+  const a = `${job.orderNo}/1`;
+  const b = `${second.order.orderNo}/1`;
+
+  await page.goto(`/orders/${job.orderNo}`);
+  await expect(page.getByRole("status", { name: "Next step" })).toContainText("700 ready to ship", {
+    timeout: 30_000,
+  });
+
+  // The order due later can still go first, when whoever ships says so.
+  await page.goto("/despatch");
+  await page.getByPlaceholder("Search lines…").fill(job.code);
+  const waiting = page
+    .getByRole("row")
+    .filter({ has: page.getByRole("checkbox", { name: `Select line ${b}` }) });
+  await expect(waiting).toContainText("of 700 in stock", { timeout: 30_000 });
+
+  const dialog = await openDialog(page, job.code, [a, b]);
+  const ofA = dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${a}` });
+  const ofB = dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${b}` });
+  await expect(ofA).toHaveValue("700");
+  await expect(ofB).toHaveValue("");
+  await expect(dialog.getByTestId("despatch-blocked-reason")).toContainText(
+    `is left in stock for line ${b}`,
+  );
+
+  const shipIt = dialog.getByRole("button", { name: "Ship and invoice" });
+  await ofB.fill("300");
+  await shipIt.click();
+  await expect(dialog.getByRole("alert")).toContainText("but only 700 are in stock");
+  await ofA.fill("400");
+  await shipIt.click();
+  await expect(page.getByRole("dialog", { name: /^BOL \d+$/ })).toBeVisible({ timeout: 30_000 });
+});
+
 test("Drafts in a draft note's breadcrumb goes to the draft notes", async ({ page }) => {
   await page.goto("/despatches/drafts");
   await expect(page).toHaveURL(/\/despatch\?tab=/, { timeout: 30_000 });

@@ -162,7 +162,10 @@ function Notice({ title, children }: { readonly title: string; readonly children
 }
 
 const progressLabel: Record<OrderProgress, string> = {
+  received: "Order received",
   on_order: "On order",
+  waiting_materials: "Waiting for materials",
+  scheduled: "Scheduled",
   in_production: "In production",
   ready: "Ready to ship",
   part_shipped: "Part shipped",
@@ -170,7 +173,10 @@ const progressLabel: Record<OrderProgress, string> = {
 };
 
 const progressClass: Record<OrderProgress, string> = {
+  received: "bg-muted text-muted-foreground",
   on_order: "bg-info-soft text-info-ink",
+  waiting_materials: "bg-muted text-muted-foreground",
+  scheduled: "bg-info-soft text-info-ink",
   in_production: "bg-info-soft text-info-ink",
   ready: "bg-brand-soft text-foreground",
   part_shipped: "bg-warning-soft text-warning-ink",

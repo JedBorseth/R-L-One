@@ -101,8 +101,9 @@ layer(
       expect(line!.description).toBe("Test RSC");
       expect(line!.quantity).toBe(1000);
       expect(line!.despatchedQty).toBe(0);
-      expect(line!.progress).toBe("in_production");
-      // Not planned yet: the line's due date.
+      // Its job is planned as it is made, and nobody has started it.
+      expect(line!.progress).toBe("scheduled");
+      // Planned in good time: the line's due date.
       expect(line!.eta).toBe("2033-03-04");
       expect(line!.shipments).toEqual([]);
 
@@ -527,6 +528,32 @@ layer(
     }),
   );
 
+  it.effect("says in production only once work has started", () =>
+    Effect.gen(function* () {
+      const links = yield* RpcTest.makeClient(StatusLinkRpcs);
+      const status = yield* RpcTest.makeClient(OrderStatusRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const { orderNo, line } = yield* orderFor();
+      const { token } = yield* links.createStatusLink({ orderNo });
+      const progress = Effect.map(
+        status.getOrderStatus({ token }),
+        (view) => view.orders[0]!.lines[0]!.progress,
+      );
+      // Its item is cut from a stock sheet there are none of.
+      const board = yield* fixtures.boardPart();
+      yield* sql`
+        UPDATE spec_versions v SET stock_board_part_id = ${board.partId}
+        FROM works_orders w JOIN parts p ON p.id = w.part_id
+        WHERE v.id = p.spec_version_id AND w.wo_no = ${line.worksOrderNo!}`;
+      expect(yield* progress).toBe("waiting_materials");
+      yield* sql`
+        INSERT INTO pallets (part_id, quantity) VALUES (${board.partId}, 5000)`;
+      expect(yield* progress).toBe("scheduled");
+      yield* sql`UPDATE works_orders SET status = 'in_progress' WHERE wo_no = ${line.worksOrderNo!}`;
+      expect(yield* progress).toBe("in_production");
+    }),
+  );
+
   it.effect("shows each call-off with its own progress and date", () =>
     Effect.gen(function* () {
       const links = yield* RpcTest.makeClient(StatusLinkRpcs);
@@ -554,7 +581,7 @@ layer(
           quantity: 400,
           reference: "ZZREL-1",
           despatchedQty: 0,
-          progress: "in_production",
+          progress: "received",
           eta: "2033-02-01",
         },
         {
@@ -563,7 +590,7 @@ layer(
           quantity: 400,
           reference: "ZZREL-2",
           despatchedQty: 0,
-          progress: "in_production",
+          progress: "received",
           eta: "2033-05-03",
         },
       ]);
@@ -577,7 +604,10 @@ describe("order-status progress and ETA", () => {
     despatchedQty: 0,
     status: "open",
     dueOn: day("2033-03-04"),
-    jobStatus: "open",
+    jobStatus: "in_progress",
+    started: true,
+    waitingForMaterials: false,
+    planned: true,
     boughtIn: false,
     readyOn: null,
     stockOnHand: 0,
@@ -614,6 +644,12 @@ describe("order-status progress and ETA", () => {
     expect(progress({ jobStatus: "complete" })).toBe("ready");
     expect(progress({ jobStatus: null, stockOnHand: 1000 })).toBe("ready");
     expect(progress({ stockOnHand: 999 })).toBe("in_production");
+    // Nothing made yet: said as it is, never "in production".
+    const waiting = { jobStatus: "open", started: false };
+    expect(progress({ ...waiting, waitingForMaterials: true })).toBe("waiting_materials");
+    expect(progress(waiting)).toBe("scheduled");
+    expect(progress({ ...waiting, planned: false })).toBe("received");
+    expect(progress({ ...waiting, stockOnHand: 1000 })).toBe("ready");
     // Goods we buy in are never "in production": on order until enough of them are here.
     expect(progress({ boughtIn: true, jobStatus: null, stockOnHand: 999 })).toBe("on_order");
     expect(progress({ boughtIn: true, jobStatus: null, stockOnHand: 1000 })).toBe("ready");

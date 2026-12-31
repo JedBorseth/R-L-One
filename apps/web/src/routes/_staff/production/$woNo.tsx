@@ -795,9 +795,16 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
             {job.orderNo !== null && (
               <OrderRef customerPo={job.customerPo} orderNo={job.orderNo} lineNo={job.lineNo} />
             )}{" "}
-            has shipped in full, but the job is still open. Complete it so it leaves Production and
-            Planning.
+            has shipped in full, but the job is still open.{" "}
+            {canCancel(job)
+              ? "Nobody has started it: cancel it, unless the goods are still wanted for stock. That takes it off Production and Planning, and frees its board."
+              : "Complete it so it leaves Production and Planning."}
           </span>
+          {canCancelJob && (
+            <Button size="sm" variant="outline" onClick={() => setCancelOpen(true)}>
+              Cancel job
+            </Button>
+          )}
           {canComplete && (
             <Button size="sm" variant="outline" onClick={() => setCompleteOpen(true)}>
               Complete job

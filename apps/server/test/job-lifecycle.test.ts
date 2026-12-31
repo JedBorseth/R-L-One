@@ -146,7 +146,9 @@ layer(testLayer(ProductionHandlers))("job lifecycle", (it) => {
       // Shipped from boxes already in stock: the job was never touched.
       yield* sql`UPDATE sales_order_lines SET despatched_qty = 1000 WHERE id = ${lineId}`;
       expect(yield* listed()).toMatchObject({ status: "open", shippedInFull: true });
-      yield* client.completeWorksOrder({ woNo, reason: "ZZ shipped from stock" });
+      // Nothing was made, and no reason is asked for: that its order has shipped is the reason.
+      const done = yield* client.completeWorksOrder({ woNo });
+      expect(done).toMatchObject({ completionReason: "Its order shipped in full" });
       expect(yield* listed()).toMatchObject({ status: "complete", shippedInFull: false });
 
       const stockJob = yield* client.createStockWorksOrder({

@@ -121,8 +121,14 @@ export const DespatchableLine = Schema.Struct({
   worksOrderNo: Schema.NullOr(RowId),
   /** On open pallets of the line's job. */
   allocatedStock: Schema.Number,
-  /** On open pallets of the part not allocated to any job. */
+  /** On open pallets of the part not allocated to any job: other lines may be waiting for it too. */
   freeStock: Schema.Number,
+  /**
+   * What of `outstanding` is ready: its job's pallets, then the free stock the item's deliveries
+   * due before it leave. Added up over any lines it is never more than is there. All of it when
+   * the supplier ships it direct.
+   */
+  readyQty: Schema.Number,
   /**
    * The call-off instalment this row is for. A line with a call-off schedule shows one row
    * per instalment still to deliver, with that instalment's date as `dueOn` and its
@@ -974,7 +980,10 @@ export const DraftDespatchLine = Schema.Struct({
   billedAheadQty: Schema.Number,
   /** What the order line still owes now. */
   outstanding: Schema.Number,
-  /** Stock on the line's job pallets and free pallets of the part now. */
+  /**
+   * Stock on the line's job pallets and free pallets of the part now, less what the lines above it
+   * on an open draft take.
+   */
   inStock: Schema.Number,
   /**
    * The pallets confirming it now would take the goods from, in that order, for the picker; none

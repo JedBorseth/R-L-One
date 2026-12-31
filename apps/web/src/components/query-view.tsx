@@ -2,11 +2,12 @@ import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { ClientOnly, useCanGoBack, useRouter } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import type * as Atom from "effect/reactivity/Atom";
 import { ArrowLeftIcon, CircleAlertIcon, RotateCwIcon } from "lucide-react";
 import { type ComponentProps, isValidElement, type ReactNode } from "react";
-import { EmptyMessage, Panel } from "@/components/app/page";
+import { EmptyMessage, Panel, RecordNotFound } from "@/components/app/page";
 import { ListRows } from "@/components/data-table/export-context";
 import { Page, Section } from "@/components/page";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ export function QueryView<A, E>({
   title,
   description,
   keepShown = false,
+  notFound,
 }: {
   atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>;
   /** `loadingMore`: for a `wholeListAtom`, later pages are still on their way. */
@@ -44,6 +46,8 @@ export function QueryView<A, E>({
    * and the server can't be reached, what it shows stays.
    */
   keepShown?: boolean;
+  /** A record's page: what it is and the list it is in, for a number nobody has given out. */
+  notFound?: ComponentProps<typeof RecordNotFound>;
 }) {
   const fallback = loading === undefined ? <LoadingRows /> : loading;
   const skeleton =
@@ -63,6 +67,7 @@ export function QueryView<A, E>({
         page={page}
         compact={loading === null}
         keepShown={keepShown}
+        notFound={notFound}
       >
         {children}
       </QueryResult>
@@ -77,6 +82,7 @@ function QueryResult<A, E>({
   page,
   compact,
   keepShown,
+  notFound,
 }: {
   atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>;
   children: (data: A, loadingMore: boolean) => ReactNode;
@@ -84,6 +90,7 @@ function QueryResult<A, E>({
   page: { title: ReactNode; description?: ReactNode } | undefined;
   compact: boolean;
   keepShown: boolean;
+  notFound: ComponentProps<typeof RecordNotFound> | undefined;
 }) {
   const result = useAtomValue(atom);
   const refresh = useAtomRefresh(atom);
@@ -94,7 +101,10 @@ function QueryResult<A, E>({
       if (keepShown && saysNothing(result.cause) && Option.isSome(result.previousSuccess)) {
         return children(result.previousSuccess.value.value, false);
       }
-      const message = describeError(Cause.squash(result.cause));
+      const error = Cause.squash(result.cause);
+      if (notFound && Predicate.isTagged(error, "NotFound"))
+        return <RecordNotFound {...notFound} />;
+      const message = describeError(error);
       if (compact) return <ErrorMessage message={message} onRetry={refresh} />;
       if (page) {
         return (

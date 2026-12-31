@@ -14,6 +14,7 @@ import { useCountScreens } from "@/components/app/menu-usage";
 import { navItemFor } from "@/components/app/nav";
 import { isOutsidePage, OutsideShell } from "@/components/app/outside-shell";
 import { PageEditing } from "@/components/app/page-editing";
+import { SignInAgain } from "@/components/app/sign-in-again";
 import { usePwa } from "@/components/app/use-pwa";
 import { showHelp, useHelpView } from "@/components/help/help-store";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -25,7 +26,12 @@ import { CompactView } from "@/lib/compact-view";
 import { useTrackDashboardVisits } from "@/lib/from-dashboard";
 import { useLiveUpdates } from "@/lib/live-updates";
 import { preloadable } from "@/lib/preloadable";
-import { getCachedSessionUser, onAccessRefused, setCachedSessionUser } from "@/lib/session-cache";
+import {
+  askToSignInAgain,
+  getCachedSessionUser,
+  onAccessRefused,
+  setCachedSessionUser,
+} from "@/lib/session-cache";
 import { useSignOut } from "@/lib/use-sign-out";
 import { getSessionUser } from "@/server/session";
 
@@ -49,12 +55,16 @@ export const Route = createFileRoute("/_staff")({
   beforeLoad: ({ location }) => {
     const cached = getCachedSessionUser();
     if (cached) return { user: cached };
-    return getSessionUser().then((user) => {
-      if (!user) {
+    return getSessionUser().then(async (user) => {
+      // Signed out with something typed on the page (moving about it, or from one of its tabs):
+      // they sign in over it, and then go where they were going.
+      if (!user) await askToSignInAgain();
+      const known = user ?? getCachedSessionUser();
+      if (!known) {
         throw redirect({ to: "/sign-in", search: { redirect: location.href, error: undefined } });
       }
-      setCachedSessionUser(user);
-      return { user };
+      setCachedSessionUser(known);
+      return { user: known };
     });
   },
   component: StaffLayout,
@@ -86,6 +96,7 @@ function StaffLayout() {
     <AppRegistryProvider>
       <TooltipProvider delayDuration={300}>
         <StaffShell />
+        <SignInAgain user={Route.useRouteContext().user} />
         <Toaster position="bottom-right" />
       </TooltipProvider>
     </AppRegistryProvider>
@@ -131,6 +142,7 @@ function StaffShell() {
     return (
       <OutsideShell user={user} onSignOut={signOut}>
         {isOutsidePage(pathname) ? <Outlet /> : <NoAccess />}
+        <Help />
       </OutsideShell>
     );
   }

@@ -3,6 +3,7 @@ title: Edit, re-plan or cancel a job
 summary: Change a job's quantity, due date and notes, plan its remaining steps again from its due date or a start day, or cancel a job nobody has started.
 screens: ["/production/$woNo"]
 roles: [production, manager, admin]
+words: [change a job, move a job]
 ---
 
 # Edit, re-plan or cancel a job

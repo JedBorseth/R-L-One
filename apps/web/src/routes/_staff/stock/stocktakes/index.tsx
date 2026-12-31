@@ -3,6 +3,7 @@ import { stocktakeStatuses } from "@rl-one/domain/literals";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
+import { NeedsRole } from "@/components/app/needs-role";
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterBar, SelectFilter } from "@/components/filters";
 import { CustomerLink } from "@/components/links";
@@ -121,11 +122,13 @@ function StocktakesPage() {
       title="Stocktakes"
       description="Freeze a count list, count on phones and tablets, then post the differences in one step."
       actions={
-        canCall("createStocktake") && (
+        canCall("createStocktake") ? (
           <Button onClick={() => setCreating(true)}>
             <PlusIcon />
             New stocktake
           </Button>
+        ) : (
+          <NeedsRole what="Starting a stocktake" permission="stock.edit" />
         )
       }
     >
