@@ -20,6 +20,8 @@ import { settleReturnsTakenOff } from "../despatch/returnsToCredit.ts";
 import {
   type CreditableLine,
   creditableLines,
+  creditDatedEarly,
+  creditTooEarly,
   lotBilledAgain,
   priceCredit,
   quantityCredit,
@@ -484,9 +486,20 @@ export class InvoiceAmendments extends Context.Service<
                 WHERE id = ${invoice.id}
               `.pipe(Effect.orDie);
               if (changes.some((c) => c.field === "invoiceDate")) {
+                // A credit is never dated before its invoice (`createCreditNote`).
+                const [early] = yield* creditDatedEarly(sql, [invoice.id]);
+                if (early) {
+                  return yield* new ValidationFailed({
+                    message: creditTooEarly(early.creditDate, early.invoiceNo, early.invoiceDate),
+                  });
+                }
                 yield* assignPeriods(sql, [invoice.id]);
               }
-              yield* store.refreshTotals(invoice.id);
+              // Its tax is worked out again only when an amendment changed what is taxed: figures
+              // it was issued with otherwise stay.
+              yield* store.refreshTotals(invoice.id, {
+                retax: changes.some((c) => MONEY_FIELDS.has(c.field)),
+              });
               if (lines.some((line) => line.takesDeposit)) {
                 const [short] = yield* sql`
                   SELECT id FROM invoices WHERE id = ${invoice.id} AND total < 0

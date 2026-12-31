@@ -67,8 +67,12 @@ export const InvoiceHandlers = InvoiceRpcs.toLayer(
           return prices ? rows : rows.map((row) => ({ ...row, goodsValue: null }));
         }),
       markInvoicesSent: (input) => visibleAll(followUps.markSent(input)),
-      setCreditReplacement: ({ creditNoteNo, replacementInvoiceNo }) =>
-        visible(followUps.setReplacement(creditNoteNo, replacementInvoiceNo)),
+      setCreditReplacement: ({ creditNoteNo, replacementInvoiceNo, otherCustomer }) =>
+        visible(
+          followUps.setReplacement(creditNoteNo, replacementInvoiceNo, {
+            otherCustomer: otherCustomer ?? false,
+          }),
+        ),
       issueInvoices: ({ invoiceNos, invoiceDate, withoutPoReason }) =>
         visibleAll(invoices.issue(invoiceNos, invoiceDate, withoutPoReason)),
       setInvoicePriceHold: ({ invoiceNo, reason }) =>

@@ -26,7 +26,7 @@ import {
   InvoiceStatusBadge,
   InvoiceTypeBadge,
   SignedMoney,
-  signOf,
+  signedValue,
   statusOptions,
   typeOptions,
 } from "./invoice-meta";
@@ -57,11 +57,7 @@ const header =
     <DataTableColumnHeader column={column as never} title={title} />
   );
 
-/** An amount as it counts, less than nothing on a credit note, so the columns sort by it. */
-const signed = (row: InvoiceSummary, value: number | null) =>
-  value === null ? null : signOf(row) * value;
-
-/** A `signed` amount, drawn with its minus sign. */
+/** A `signedValue` amount, drawn with its minus sign. */
 const ColumnMoney = ({
   row,
   value,
@@ -72,7 +68,7 @@ const ColumnMoney = ({
   readonly className?: string;
 }) => (
   <SignedMoney
-    value={signed(row, value)}
+    value={signedValue(row, value)}
     credit={row.type === "credit_note"}
     currency={row}
     {...(className === undefined ? {} : { className })}
@@ -239,7 +235,7 @@ const columns = helper.columns([
     (row) =>
       row.goodsTotal === null || row.chargesTotal === null
         ? null
-        : signed(row, row.goodsTotal - row.chargesTotal),
+        : signedValue(row, row.goodsTotal - row.chargesTotal),
     {
       id: "goodsOnly",
       header: header("Goods excl. charges"),
@@ -252,19 +248,19 @@ const columns = helper.columns([
       },
     },
   ),
-  helper.accessor((row) => signed(row, row.chargesTotal), {
+  helper.accessor((row) => signedValue(row, row.chargesTotal), {
     id: "chargesTotal",
     header: header("Charges"),
     cell: (info) => <ColumnMoney row={info.row.original} value={info.getValue()} />,
     meta: { priority: 3, label: "Charges", align: "right", cellClassName: "text-muted-foreground" },
   }),
-  helper.accessor((row) => signed(row, row.goodsTotal), {
+  helper.accessor((row) => signedValue(row, row.goodsTotal), {
     id: "goodsTotal",
     header: header("Goods"),
     cell: (info) => <ColumnMoney row={info.row.original} value={info.getValue()} />,
     meta: { priority: 2, label: "Goods", align: "right", cellClassName: "text-muted-foreground" },
   }),
-  helper.accessor((row) => signed(row, row.taxTotal), {
+  helper.accessor((row) => signedValue(row, row.taxTotal), {
     id: "taxTotal",
     header: header("Tax"),
     cell: (info) => (
@@ -276,7 +272,7 @@ const columns = helper.columns([
     ),
     meta: { priority: 2, label: "Tax", align: "right" },
   }),
-  helper.accessor((row) => signed(row, row.total), {
+  helper.accessor((row) => signedValue(row, row.total), {
     id: "total",
     header: header("Total"),
     cell: (info) => (

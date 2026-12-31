@@ -823,6 +823,9 @@ export const OrderDeposit = Schema.Struct({
   left: Schema.NullOr(Schema.Number),
   /** The tax left with it. */
   leftTax: Schema.NullOr(Schema.Number),
+  /** The code and rate it was taxed at, which the line taking it off keeps. */
+  taxCode: Schema.NullOr(Schema.String),
+  taxRatePct: Schema.Number,
 });
 export type OrderDeposit = typeof OrderDeposit.Type;
 
@@ -1060,9 +1063,16 @@ export class InvoiceRpcs extends RpcGroup.make(
     success: Schema.Array(InvoiceSummary),
     error: Schema.Union([NotFound, InvalidState]),
   }),
-  /** Name the invoice raised in place of the one a credit note credits; null takes it off. */
+  /**
+   * Name the invoice raised in place of the one a credit note credits; null takes it off. One for
+   * another customer is refused unless `otherCustomer` says the wrong customer was billed.
+   */
   Rpc.make("setCreditReplacement", {
-    payload: { creditNoteNo: InvoiceNo, replacementInvoiceNo: Schema.NullOr(InvoiceNo) },
+    payload: {
+      creditNoteNo: InvoiceNo,
+      replacementInvoiceNo: Schema.NullOr(InvoiceNo),
+      otherCustomer: Schema.optionalKey(Schema.Boolean),
+    },
     success: InvoiceDetail,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),

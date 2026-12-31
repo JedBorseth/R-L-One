@@ -13,6 +13,7 @@ import {
   type WorksOrderSummary,
 } from "@rl-one/domain";
 import { taxProblemOptions } from "@/components/customers/customer-meta";
+import { signedValue } from "@/components/invoices/invoice-meta";
 import { orderStageLabel } from "@/components/orders/order-stage";
 import { poCategoryLabels, poSendStateLabels, poTypeLabels } from "@/components/purchasing/po-meta";
 import type { PoRow } from "@/components/purchasing/po-table";
@@ -265,10 +266,10 @@ export const invoiceCsvColumns: ReadonlyArray<CsvColumn<InvoiceSummary>> = [
   { header: "Old invoice no.", value: (i) => i.oldInvoiceNo },
   { header: "Customer PO", value: (i) => i.customerPo },
   { header: "Items", value: (i) => i.itemCount },
-  { header: "Goods and charges", value: (i) => i.goodsTotal },
-  { header: "Charges", value: (i) => i.chargesTotal },
-  { header: "Tax", value: (i) => i.taxTotal },
-  { header: "Total", value: (i) => i.total },
+  { header: "Goods and charges", value: (i) => signedValue(i, i.goodsTotal) },
+  { header: "Charges", value: (i) => signedValue(i, i.chargesTotal) },
+  { header: "Tax", value: (i) => signedValue(i, i.taxTotal) },
+  { header: "Total", value: (i) => signedValue(i, i.total) },
   { header: "Currency", value: (i) => i.currencyCode },
   { header: "Exchange rate", value: (i) => i.exchangeRate },
   { header: "Issued", value: (i) => i.issuedAt && dateTimeForCsv(i.issuedAt) },

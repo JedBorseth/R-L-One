@@ -31,6 +31,7 @@ import { ADDRESS_COUNTRY } from "../shared/lineShipTo.ts";
 import { INVOICE_PROBLEM_JSON } from "../transport/deliveryProblems.ts";
 import { applyDeposits as takeDepositsOff } from "./applyDeposits.ts";
 import { dueDate } from "./dueDate.ts";
+import { settleTax } from "./settleTax.ts";
 import { lineTaxParts, type TaxCodeInfo, type TaxPart, taxBreakdown } from "./taxBreakdown.ts";
 
 export interface InvoiceHeaderInput {
@@ -107,7 +108,8 @@ export interface InvoiceLineInput {
   /**
    * Fixed values (charges, credit notes). Omitted: goods = round(quantity / per * price
    * x (1 + plussage/100) x (1 - discount/100), 2) with the unit's per-value (0 = a lot
-   * price; missing = 1), tax = round(goods * rate / 100, 2).
+   * price; missing = 1), tax = round(goods * rate / 100, 2) until `refreshTotals` works it out
+   * on the document's total.
    */
   readonly goodsValue?: number;
   readonly taxValue?: number;
@@ -483,8 +485,15 @@ export class InvoiceStore extends Context.Service<
     /** Insert a header; returns the invoice id. */
     readonly insertHeader: (input: InvoiceHeaderInput) => Effect.Effect<number, never, CurrentUser>;
     readonly insertLine: (input: InvoiceLineInput) => Effect.Effect<number>;
-    /** Recompute goods, tax and total from the lines. */
-    readonly refreshTotals: (invoiceId: number) => Effect.Effect<void>;
+    /**
+     * Recompute goods, tax and total from the lines. A pending document's tax is worked out for
+     * each tax on its total first (`settleTax`); an issued one keeps its lines' tax, unless
+     * `retax` says an amendment changed what it charges.
+     */
+    readonly refreshTotals: (
+      invoiceId: number,
+      options?: { readonly retax: boolean },
+    ) => Effect.Effect<void>;
     /**
      * Take the deposits of the orders a pending invoice bills off it, then recompute its totals.
      * After anything that changes what a pending invoice bills (`applyDeposits.ts`).
@@ -672,17 +681,29 @@ export class InvoiceStore extends Context.Service<
         return rows[0]!.id;
       });
 
-      const refreshTotals = (invoiceId: number) =>
+      const sumLines = (invoiceId: number) =>
         sql`
           UPDATE invoices
           SET goods_total = s.goods, tax_total = s.tax, total = s.goods + s.tax
           FROM (SELECT coalesce(sum(goods_value), 0) AS goods, coalesce(sum(tax_value), 0) AS tax
                 FROM invoice_lines WHERE invoice_id = ${invoiceId}) s
           WHERE id = ${invoiceId}
-        `.pipe(Effect.asVoid, Effect.orDie, Effect.withSpan("InvoiceStore.refreshTotals"));
+        `.pipe(Effect.asVoid, Effect.orDie);
+
+      const refreshTotals = Effect.fn("InvoiceStore.refreshTotals")(function* (
+        invoiceId: number,
+        { retax }: { readonly retax: boolean } = { retax: false },
+      ) {
+        const [pending] = yield* sql`
+          SELECT id FROM invoices WHERE id = ${invoiceId} AND status = 'pending'
+        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        if (pending || retax) yield* settleTax(sql, invoiceId);
+        yield* sumLines(invoiceId);
+      });
 
       const applyDeposits = (invoiceId: number) =>
-        takeDepositsOff(sql, insertLine, invoiceId).pipe(
+        settleTax(sql, invoiceId, { deposits: false }).pipe(
+          Effect.andThen(takeDepositsOff(sql, insertLine, invoiceId)),
           Effect.andThen(refreshTotals(invoiceId)),
           Effect.withSpan("InvoiceStore.applyDeposits"),
         );

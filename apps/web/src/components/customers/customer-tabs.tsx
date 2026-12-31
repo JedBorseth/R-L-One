@@ -44,6 +44,7 @@ import {
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { signedValue } from "@/components/invoices/invoice-meta";
 import { OrderLink } from "@/components/links";
 import { MapLink } from "@/components/map-link";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -316,7 +317,8 @@ const invoiceColumns = invoiceColumnHelper.columns([
     meta: { label: "Order", priority: 1 },
     sortFn: "basic",
   }),
-  invoiceColumnHelper.accessor("goodsTotal", {
+  invoiceColumnHelper.accessor((row) => signedValue(row, row.goodsTotal), {
+    id: "goodsTotal",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Goods" />,
     cell: (info) => (
       <span className="text-muted-foreground">
@@ -326,18 +328,15 @@ const invoiceColumns = invoiceColumnHelper.columns([
     meta: { label: "Goods", align: "right", priority: 3 },
     sortFn: "basic",
   }),
-  invoiceColumnHelper.accessor(
-    (row) => (row.total === null ? null : row.type === "credit_note" ? -row.total : row.total),
-    {
-      id: "total",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Total" />,
-      cell: (info) => (
-        <span className="font-medium">{formatMoneyIn(info.getValue(), info.row.original)}</span>
-      ),
-      meta: { align: "right" },
-      sortFn: "basic",
-    },
-  ),
+  invoiceColumnHelper.accessor((row) => signedValue(row, row.total), {
+    id: "total",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Total" />,
+    cell: (info) => (
+      <span className="font-medium">{formatMoneyIn(info.getValue(), info.row.original)}</span>
+    ),
+    meta: { align: "right" },
+    sortFn: "basic",
+  }),
 ]);
 
 /** Invoice columns hidden from users without `prices.view` (the server sends them null). */

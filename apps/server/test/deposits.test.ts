@@ -1,5 +1,5 @@
 import { expect, layer } from "@effect/vitest";
-import { DespatchRpcs, depositsOff, FinanceRpcs, InvoiceRpcs } from "@rl-one/domain";
+import { DespatchRpcs, depositsOff, FinanceRpcs, InvoiceRpcs, IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
@@ -21,6 +21,8 @@ const taxed = Effect.gen(function* () {
   const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
   return yield* fixtures.customer(zz("C"), { taxCode });
 });
+
+const day = Schema.decodeUnknownSync(IsoDate);
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
@@ -341,7 +343,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))(
   },
 );
 
-layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))(
+layer(testLayer(Layer.mergeAll(DespatchHandlers, FinanceHandlers, InvoiceHandlers)))(
   "crediting and sending invoices",
   (it) => {
     it.effect("asks what became of goods credited, and scraps them without moving stock", () =>
@@ -387,11 +389,11 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))(
               { invoiceLineId: plates!.id, percent },
             ],
           });
-        // 12.5% of 9.99 and of 50.00.
+        // 12.5% of 9.99 and of 50.00; 5% of the 7.50 is 0.38.
         const credit = yield* by(12.5);
         expect(credit.lines).toMatchObject([
           { goodsValue: 1.25, taxValue: 0.06, priceCredit: true },
-          { goodsValue: 6.25, taxValue: 0.31, priceCredit: true },
+          { goodsValue: 6.25, taxValue: 0.32, priceCredit: true },
         ]);
         expect(credit.goodsBack).toBeNull();
         // The whole of both lines' quantity is still there to credit, for the value left.
@@ -405,6 +407,81 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))(
         });
         expect(credit.total! + rest.total!).toBeCloseTo(invoice.total!, 2);
         expect((yield* by(1).pipe(Effect.flip))._tag).toBe("ValidationFailed");
+      }),
+    );
+
+    it.effect("dates no credit before the invoice it credits", () =>
+      Effect.gen(function* () {
+        const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+        const finance = yield* RpcTest.makeClient(FinanceRpcs);
+        const invoice = yield* invoices.createManualInvoice({
+          customerCode: yield* taxed,
+          invoiceDate: day("2026-11-10"),
+          lines: [{ description: "ZZ tooling", quantity: 2, price: 50 }],
+        });
+        yield* invoices.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
+        const credit = (creditDate: string) =>
+          invoices.createCreditNote({
+            invoiceNo: invoice.invoiceNo,
+            narrative: "ZZ allowance",
+            creditDate: day(creditDate),
+            lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 1 }],
+          });
+        expect(yield* credit("2026-11-09").pipe(Effect.flip)).toMatchObject({
+          _tag: "ValidationFailed",
+          message: expect.stringContaining("11/10/26"),
+        });
+        expect((yield* credit("2026-11-10")).invoiceDate).toBe("2026-11-10");
+        // Nor can the invoice move past a credit it already has.
+        const moved = yield* finance
+          .amendIssuedInvoice({
+            invoiceNo: invoice.invoiceNo,
+            reason: "ZZ later",
+            invoiceDate: day("2026-11-20"),
+          })
+          .pipe(Effect.flip);
+        expect(moved._tag).toBe("ValidationFailed");
+      }),
+    );
+
+    it.effect("keeps the tax an invoice was issued with until an amendment changes its money", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+        const finance = yield* RpcTest.makeClient(FinanceRpcs);
+        const invoice = yield* invoices.createManualInvoice({
+          customerCode: yield* taxed,
+          lines: [
+            { description: "ZZ boxes", quantity: 1, price: 10.3 },
+            { description: "ZZ trays", quantity: 1, price: 10.3 },
+          ],
+        });
+        // 5% of 20.60, where each line alone would round to 0.52.
+        expect(invoice.taxTotal).toBe(1.03);
+        yield* invoices.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
+        // As one was issued when each line's tax was rounded by itself.
+        yield* sql`
+          UPDATE invoice_lines SET tax_value = 0.52
+          WHERE invoice_id = (SELECT id FROM invoices WHERE invoice_no = ${invoice.invoiceNo})
+        `;
+        yield* sql`
+          UPDATE invoices SET tax_total = 1.04, total = 21.64
+          WHERE invoice_no = ${invoice.invoiceNo}
+        `;
+        const amend = (change: { customerPo: string } | { price: number }) =>
+          finance.amendIssuedInvoice({
+            invoiceNo: invoice.invoiceNo,
+            reason: "ZZ correction",
+            ...("price" in change
+              ? { lines: [{ invoiceLineId: invoice.lines[0]!.id, price: change.price }] }
+              : change),
+          });
+        expect(yield* amend({ customerPo: "ZZ-PO-9" })).toMatchObject({
+          taxTotal: 1.04,
+          total: 21.64,
+        });
+        expect(yield* amend({ price: 10.5 })).toMatchObject({ taxTotal: 1.04, total: 21.84 });
+        expect(yield* amend({ price: 10.3 })).toMatchObject({ taxTotal: 1.03, total: 21.63 });
       }),
     );
 
@@ -468,6 +545,14 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))(
         for (const no of [wrong.invoiceNo, other.invoiceNo, credit.invoiceNo]) {
           expect((yield* link(no).pipe(Effect.flip))._tag).toBe("ValidationFailed");
         }
+
+        // The wrong customer was billed: said so, the other customer's invoice is the right one.
+        const elsewhere = yield* invoices.setCreditReplacement({
+          creditNoteNo: credit.invoiceNo,
+          replacementInvoiceNo: other.invoiceNo,
+          otherCustomer: true,
+        });
+        expect(elsewhere.replacementInvoiceNo).toBe(other.invoiceNo);
 
         const right = yield* bill(customerCode);
         expect((yield* link(right.invoiceNo)).replacementInvoiceNo).toBe(right.invoiceNo);

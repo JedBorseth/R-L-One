@@ -86,6 +86,7 @@ Shown only where they apply:
 | **Email invoice** / **Email credit note** | Issued or Posted | `invoicing.edit`, `prices.view`, `contacts.view` |
 | **Mark sent** | Issued or Posted | `invoices.issue` |
 | **Replaced by** | A credit note, not void | `invoices.credit` |
+| **[Bill another customer](raise-a-credit-note.md#the-wrong-customer-was-billed)** | A credit note against an invoice, not void, that names no replacement yet | `invoices.credit`, `invoicing.edit`, `prices.view` |
 | **Undo posting** | Posted | `invoices.issue` |
 | **Print invoice** / **Print credit note** | Always | `invoicing.view` |
 

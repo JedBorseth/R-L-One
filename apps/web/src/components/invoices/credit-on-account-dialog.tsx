@@ -10,6 +10,7 @@ import { useDirtyDialog } from "@/components/confirm";
 import { CountedInput } from "@/components/counted-input";
 import { condensedTable } from "@/components/data-table/condensed";
 import { useAppForm, useFormDirty } from "@/components/form";
+import { documentTotals } from "@/components/invoices/document-totals";
 import {
   defaultAccountOf,
   IncomeAccountSelect,
@@ -88,9 +89,8 @@ const piecesPer = (units: ReadonlyArray<ReferenceCode>, code: string) => {
 
 /** A line's goods value, priced the way the server prices it. */
 const lineGoods = (units: ReadonlyArray<ReferenceCode>, line: LineValues) => {
-  const price = line.price === undefined || Number.isNaN(line.price) ? 0 : line.price;
   const per = piecesPer(units, line.priceUnitCode);
-  return roundMoney(roundLinePrice(price) * (per === 0 ? 1 : (line.quantity || 0) / per));
+  return roundMoney(roundLinePrice(line.price ?? 0) * (per === 0 ? 1 : (line.quantity ?? 0) / per));
 };
 
 /** What stops the credit note being raised, checked when it is submitted. */
@@ -196,6 +196,7 @@ function CreditBody({
   useDirtyDialog(useFormDirty(form));
   return (
     <form
+      onChange={() => setError(null)}
       onSubmit={(e) => {
         e.preventDefault();
         void form.handleSubmit();
@@ -341,11 +342,17 @@ function Lines({ code, form }: { readonly code: string; readonly form: CreditFor
       .filter((t) => t.active && t.code !== defaultTax)
       .map((t) => ({ value: t.code, label: taxCodeLabel(taxCodes, t.code) })),
   ];
-  const taxOf = (line: LineValues) =>
-    roundMoney(
-      (lineGoods(units, line) *
-        (taxCodeRate(taxCodes, line.taxCode === DEFAULT_TAX ? defaultTax : line.taxCode) ?? 0)) /
-        100,
+  const totalsOf = (lines: ReadonlyArray<LineValues>) =>
+    documentTotals(
+      taxCodes,
+      lines.map((line) => {
+        const taxCode = line.taxCode === DEFAULT_TAX ? defaultTax : line.taxCode;
+        return {
+          goods: lineGoods(units, line),
+          taxCode,
+          ratePct: taxCodeRate(taxCodes, taxCode) ?? 0,
+        };
+      }),
     );
 
   return (
@@ -516,8 +523,7 @@ function Lines({ code, form }: { readonly code: string; readonly form: CreditFor
       </form.Field>
       <form.Subscribe selector={(s) => s.values.lines}>
         {(lines) => {
-          const goods = lines.reduce((sum, line) => sum + lineGoods(units, line), 0);
-          const tax = lines.reduce((sum, line) => sum + taxOf(line), 0);
+          const { goods, tax } = totalsOf(lines);
           return (
             <dl className="bg-muted/40 ml-auto grid w-full max-w-64 gap-1.5 rounded-lg border px-4 py-3 text-sm">
               <div className="flex justify-between">
