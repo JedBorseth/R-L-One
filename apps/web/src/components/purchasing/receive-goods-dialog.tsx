@@ -61,6 +61,7 @@ import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { formatDate, formatNumber, todayIso } from "@/lib/format";
+import { endOn } from "@/lib/sentence";
 import { readTyped } from "@/lib/typed-number";
 import { purchaseUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -540,10 +541,10 @@ function ReceiveGoodsBody({
       <DialogHeader>
         <DialogTitle>Receive goods</DialogTitle>
         <DialogDescription>
-          PO <span className="font-mono">{order.poNo}</span> from {order.supplierName}. Enter what
-          arrived, or press “Receive all” if everything did; tick “Close” to finish a line that came
-          in short. Up to {tolerancePct}% over the ordered quantity can be received; whole rolls can
-          go over once you confirm.
+          PO <span className="font-mono">{order.poNo}</span> from {endOn(order.supplierName)} Enter
+          what arrived, or press “Receive all” if everything did; tick “Close” to finish a line that
+          came in short. Up to {tolerancePct}% over the ordered quantity can be received; whole
+          rolls can go over once you confirm.
           {formLines.some((l) => l.shown && splits(l.line)) &&
             " An item goes in on pallets of its usual quantity, anything else stocked as one pallet; you can change that under the line."}
         </DialogDescription>

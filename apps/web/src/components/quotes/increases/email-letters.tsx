@@ -12,6 +12,7 @@ import { useLetterhead } from "@/components/pdf/use-letterhead";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { todayIso } from "@/lib/format";
+import { endOn } from "@/lib/sentence";
 import { documentEmailKeys, emailPriceLetterMutation } from "@/rpc/document-emails";
 import { letterHeading, longDate } from "./letter-wording";
 import { makeLettersPdf } from "./pdf/use-letter-pdf";
@@ -89,7 +90,7 @@ function EmailLetter({
       open
       onOpenChange={(next) => !next && onClose()}
       title={`Email ${customerName}`}
-      description={`Their letter for ${letter.increaseName}. Look it over: nothing goes until you press Send email.`}
+      description={`Their letter for ${endOn(letter.increaseName)} Look it over: nothing goes until you press Send email.`}
       document="price_increase"
       numbers={[increaseId]}
       customerCode={customerCode}

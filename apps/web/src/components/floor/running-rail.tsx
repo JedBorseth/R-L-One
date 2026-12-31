@@ -657,11 +657,12 @@ function TimerPanel({
       </div>
       <div className="space-y-3">
         <div className="flex items-center gap-3">
-          <div className="min-w-0 flex-1 max-sm:flex max-sm:items-baseline max-sm:gap-3 short:wide:flex short:wide:items-baseline short:wide:gap-3">
+          <div className="min-w-0 flex-1 max-sm:flex max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-3 short:wide:flex short:wide:flex-wrap short:wide:items-baseline short:wide:gap-x-3">
             <p className="text-xl font-semibold whitespace-nowrap">
               Job <span className="font-mono">{timer.woNo}</span>
             </p>
-            <p className="min-w-0 truncate text-lg opacity-90">
+            {/* Under the job where the button leaves too little room beside it for a name. */}
+            <p className="max-w-full min-w-0 truncate text-lg opacity-90">
               {[timer.operatorName, ...timer.helpers.map((h) => h.name)].join(" + ")}
             </p>
           </div>

@@ -35,6 +35,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
+import { endOn } from "@/lib/sentence";
 import { deliveryRecordKeys, recordDeliveryWithoutTripMutation } from "@/rpc/trips";
 import {
   countLines,
@@ -178,7 +179,7 @@ function RecordDeliveryForm({
         <DialogDescription>
           {pickup
             ? `${d.customerName} picked it up. They can sign here on the screen.`
-            : `${d.haulier || "A carrier"} took it to ${d.customerName}.`}{" "}
+            : `${d.haulier || "A carrier"} took it to ${endOn(d.customerName)}`}{" "}
           Nobody is emailed.
         </DialogDescription>
       </DialogHeader>
