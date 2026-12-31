@@ -54,6 +54,8 @@ with **Show them**.
 - Editable: **Supplier** (the item's supplier is marked "(item's supplier)", the grade's
   [preferred supplier](../estimating/board-grades.md) "(preferred supplier)"), **Sheets**,
   **$ / MSF** (blank = the supplier's price) and **Due**. The MSF and value update as you type.
+  A due date after the day the job is planned to run is marked **Due after the job runs**, with
+  that day under the date: ask for an earlier one, or have Planning move the job.
   The price is the supplier's own for the grade, else the one in the
   [price book](../estimating/board-price-books.md) linked to that supplier. With neither, the last price
   paid that supplier for the grade is filled in, marked **Last price paid**, and the details name its PO.

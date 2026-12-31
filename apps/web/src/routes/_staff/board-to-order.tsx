@@ -60,6 +60,7 @@ import { CustomerCell } from "@/components/purchasing/cells";
 import { KitPartsToOrder } from "@/components/purchasing/kit-parts-to-order";
 import { withMillScoresLabel } from "@/components/purchasing/mill-scores";
 import {
+  afterRunText,
   badPriceText,
   dayPassedText,
   isBadPrice,
@@ -845,6 +846,7 @@ function DueField({ line: { proposal: p, draft: d }, onChange }: FieldProps) {
         onChange={(e) => onChange({ dueOn: e.target.value })}
       />
       <FieldWarning text={dayPassedText(d.dueOn)} />
+      <FieldWarning text={afterRunText(d.dueOn, p.runsOn)} />
     </>
   );
 }
@@ -1208,6 +1210,9 @@ function Checks({
           {b.text}
         </StatusBadge>
       ))}
+      {canOrder(p) && afterRunText(d.dueOn, p.runsOn) !== null && (
+        <StatusBadge tone="critical">Due after the job runs</StatusBadge>
+      )}
       {canOrder(p) && lastPaid && <StatusBadge tone="info">Last price paid</StatusBadge>}
       {p.millScores16ths.length > 0 && !d.withMillScores && (
         <StatusBadge tone="neutral">No mill scores</StatusBadge>

@@ -383,6 +383,12 @@ const purchaseOrderLineFields = {
    * the day our collection trip fetches it, else `dueOn`.
    */
   expectedOn: Schema.NullOr(IsoDate),
+  /**
+   * On an order read whole, board still to come for a job that waits for it: the day the job's
+   * first step still to do is planned (`arrivesAfterRun` with `expectedOn`: it comes too late).
+   * Null or absent on every other line.
+   */
+  runsOn: Schema.optionalKey(Schema.NullOr(IsoDate)),
   worksOrderNo: Schema.NullOr(Schema.Int),
   salesOrderLineId: Schema.NullOr(RowId),
   /** Subcontract lines (Outwork.ts): the job step the line pays for, and its sequence. */
@@ -1223,6 +1229,8 @@ export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")(
   requiredBy: IsoDate,
   /** `requiredBy` is the estimate: the job has no board required date and nothing planned. */
   requiredByEstimated: Schema.Boolean,
+  /** The day the job's first step still to do is planned; null when none is (`arrivesAfterRun`). */
+  runsOn: Schema.NullOr(IsoDate),
   materialId: RowId,
   grade: Schema.String,
   fluteCode: Schema.NullOr(Schema.String),

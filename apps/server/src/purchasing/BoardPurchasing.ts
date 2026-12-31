@@ -62,6 +62,7 @@ import {
   BOUGHT_WHOLE,
   CUSTOMER_DUE_ON,
   DECIDED_STOCK_PART,
+  JOB_RUNS_ON,
   ROLL_FOR_JOB,
 } from "../queues/boardSql.ts";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
@@ -125,6 +126,7 @@ const JobRow = Schema.Struct({
   orderShipped: Schema.Boolean,
   requiredBy: Schema.String,
   requiredByEstimated: Schema.Boolean,
+  runsOn: Schema.NullOr(Schema.String),
   customerDueOn: Schema.String,
   /** The outer's board is mill board to propose: the item names its grade, not a stock sheet. */
   outerOnMill: Schema.Boolean,
@@ -786,6 +788,7 @@ export class BoardPurchasing extends Context.Service<
                  ${sql.literal(ORDER_SHIPPED)} AS "orderShipped",
                  ${sql.literal(BOARD_NEEDED_BY)}::text AS "requiredBy",
                  ${sql.literal(BOARD_NEEDED_ESTIMATED)} AS "requiredByEstimated",
+                 ${sql.literal(JOB_RUNS_ON)}::text AS "runsOn",
                  ${sql.literal(CUSTOMER_DUE_ON)}::text AS "customerDueOn",
                  ${outerOnMill} AS "outerOnMill", ${firstOnStock} AS "firstOnStock",
                  m.id AS "materialId", m.grade, m.flute_code AS "fluteCode",
@@ -1158,6 +1161,7 @@ export class BoardPurchasing extends Context.Service<
               orderShipped: job.orderShipped,
               requiredBy: job.requiredBy as IsoDate,
               requiredByEstimated: job.requiredByEstimated,
+              runsOn: job.runsOn as IsoDate | null,
               customerDueOn: job.customerDueOn as IsoDate,
               materialId: c.materialId,
               grade: c.grade,

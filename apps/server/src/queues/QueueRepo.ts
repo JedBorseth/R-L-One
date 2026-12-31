@@ -47,6 +47,7 @@ import {
   BOARD_PO_NOS,
   BOARD_TO_ISSUE,
   boardState,
+  JOB_RUNS_ON,
 } from "./boardSql.ts";
 
 /**
@@ -334,9 +335,7 @@ export class QueueRepo extends Context.Service<
                  CASE WHEN b.on_order > 0 THEN b.due_on::text END AS "dueOn",
                  CASE WHEN b.on_order > 0
                       THEN ${sql.literal(BOARD_LAST_DUE_ON)}::text END AS "lastDueOn",
-                 (SELECT min(o.planned_on)::text FROM job_operations o
-                  WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL
-                    AND o.outside_process_code IS NULL) AS "runsOn",
+                 ${sql.literal(JOB_RUNS_ON)}::text AS "runsOn",
                  (${sql.literal(BOARD_REQUIRED)} - ${sql.literal(INNER_SLEEVE_SHEETS)})::float8
                    AS "neededQty",
                  b.on_order AS "onOrderQty", b.held AS "heldQty", b.issued AS "issuedQty",

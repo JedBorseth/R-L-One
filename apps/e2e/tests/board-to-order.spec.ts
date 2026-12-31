@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday } from "./dates.ts";
+import { addDays, businessDaysFromToday, shownDate } from "./dates.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newStyle } from "./print-helpers.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
@@ -156,6 +156,55 @@ test("proposes a job's board with hints and raises the PO the buyer confirms", a
   await page.getByRole("tab", { name: "Notes, 1" }).click({ timeout: 30_000 });
   await expect(page.getByText(`Board for job ${woNo}.`)).toBeVisible();
   await expect(page.getByText(/the supplier may ship ±10%/)).toBeVisible();
+});
+
+test("warns that a job's board is due after the job runs, before and after it is ordered", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const { woNo } = await jobNeedingBoard(request);
+  const machineCode = testCode(6);
+  await rpc(request, "createMachine", { code: machineCode, description: "ZZ late board press" });
+  const operation = await rpc<{ id: number }>(request, "addJobOperation", {
+    woNo,
+    seq: 10,
+    machineCode,
+  });
+  const operations = await rpc<ReadonlyArray<{ id: number; plannedOn: string | null }>>(
+    request,
+    "planOperation",
+    { operationId: operation.id, plannedOn: businessDaysFromToday(3) },
+  );
+  // The day the machine works, which a weekend can move.
+  const runsOn = operations.find((o) => o.id === operation.id)?.plannedOn;
+  if (!runsOn) throw new Error("the step was not planned");
+
+  // Wanted by the day it runs, which is in time; a day later is not.
+  await page.goto("/board-to-order");
+  const line = proposal(page, woNo);
+  const due = line.getByLabel(`Due date for job ${woNo}`);
+  await expect(due).toHaveValue(runsOn, { timeout: 30_000 });
+  const checks = page.getByTestId(`check-${woNo}`);
+  await expect(checks).not.toContainText("Due after the job runs");
+  const late = addDays(runsOn, 1);
+  await due.fill(late);
+  await expect(checks).toContainText("Due after the job runs");
+  await expect(line).toContainText(`The job runs ${shownDate(runsOn)}, before this.`);
+
+  await line.getByRole("checkbox", { name: `Order board for job ${woNo}` }).click();
+  await page.getByRole("button", { name: "Raise board PO" }).click();
+  const raised = page.getByRole("status").filter({ hasText: "Raised:" });
+  await raised.getByRole("link", { name: /^PO \d+$/ }).click({ timeout: 30_000 });
+  await expect(page.getByRole("columnheader", { name: "Job runs" })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(
+    page
+      .getByRole("row")
+      .filter({ hasText: String(woNo) })
+      .first(),
+  ).toContainText(`${shownDate(runsOn)}, before it is in`);
 });
 
 test("starts with the grade's preferred supplier instead of the item's own", async ({

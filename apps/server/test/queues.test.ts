@@ -123,7 +123,7 @@ layer(TestLive)("queues", (it) => {
 
       // On a board PO due in a week: ordered; a week later it is late.
       const dueOn = addDays(today, 7) as IsoDate;
-      yield* purchasing.createPurchaseOrder({
+      const { poNo } = yield* purchasing.createPurchaseOrder({
         type: "board",
         supplierCode: supplierCode as never,
         lines: [
@@ -157,6 +157,19 @@ layer(TestLive)("queues", (it) => {
       expect(boardLateForRun(yield* plannedFor(dueOn))).toBe(false);
       // With all its sheets here, more on order is nothing to wait for.
       expect(boardLateForRun({ ...early, neededQty: 600, heldQty: 600 })).toBe(false);
+      // Its PO and Board to order say the same day, to warn whoever buys the board.
+      yield* plannedFor(addDays(today, 6));
+      const poLine = purchasing.getPurchaseOrder({ poNo }).pipe(Effect.map((po) => po.lines[0]!));
+      expect(yield* poLine).toMatchObject({ expectedOn: dueOn, runsOn: addDays(today, 6) });
+      const unordered = yield* boardJob({ supplierCode, machine });
+      const proposalOf = purchasing
+        .listJobBoardProposals({})
+        .pipe(Effect.map((all) => all.find((p) => p.worksOrderNo === unordered.woNo)));
+      expect((yield* proposalOf)?.runsOn).toBe(null);
+      yield* sql`
+        UPDATE job_operations SET planned_on = ${dueOn}::date WHERE wo_no = ${unordered.woNo}
+      `.pipe(Effect.orDie);
+      expect(yield* proposalOf).toMatchObject({ runsOn: dueOn, requiredBy: dueOn });
 
       // Board in and held for the job: received; once some is issued: issued.
       const palletId = yield* firstId(sql`

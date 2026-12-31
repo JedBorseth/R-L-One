@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  arrivesAfterRun,
   type GoodsReceiptSummary,
   HOME_CURRENCY,
   LB_PER_TON,
@@ -897,6 +898,7 @@ function LinesTable({
   const followUpsOf = (line: PurchaseOrderLine) =>
     openFollowUps.filter((id) => id === line.id).length;
   /** `column`, when any line has something in it. */
+  const boardTooLate = (l: PurchaseOrderLine) => arrivesAfterRun(l.expectedOn, l.runsOn);
   const when = (
     has: (line: PurchaseOrderLine) => boolean,
     column: Column<PurchaseOrderLine>,
@@ -1065,6 +1067,19 @@ function LinesTable({
           </span>
         ),
       sort: (l) => l.expectedOn,
+    }),
+    // Board that comes after the day its job is planned to run: move the job or chase the supplier.
+    ...when(boardTooLate, {
+      header: "Job runs",
+      cell: (l) =>
+        boardTooLate(l) ? (
+          <span className="text-critical-ink font-medium">
+            {formatDate(l.runsOn)}, before it is in
+          </span>
+        ) : (
+          ""
+        ),
+      sort: (l) => l.runsOn ?? null,
     }),
     ...when((l) => l.expectedOn !== null && !isSettled(l), {
       header: "When",

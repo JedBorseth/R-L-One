@@ -95,6 +95,7 @@ import { toCollectSql } from "../transport/collectionSql.ts";
 import { SHIP_TO_ADDRESS } from "../transport/planningSql.ts";
 import { boardLineItemNo } from "./boardLineItem.ts";
 import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "./boardOrderKind.ts";
+import { BOARD_LINE_RUNS_ON } from "./boardRunsOn.ts";
 import { bandsIn, buyingRates } from "./buyingRate.ts";
 import { EXPECTED_ON } from "./expectedOn.ts";
 import { settleShortFollowUps, syncBilledAhead } from "./followUpSync.ts";
@@ -970,7 +971,8 @@ export class PurchasingRepo extends Context.Service<
         const rows = yield* sql`
           SELECT h.*,
                  coalesce((SELECT json_agg(x ORDER BY x."lineNo") FROM (
-                   SELECT ${lineColumns} ${lineFrom} WHERE l.po_no = h."poNo"
+                   SELECT ${lineColumns}, ${sql.literal(BOARD_LINE_RUNS_ON)}::text AS "runsOn"
+                   ${lineFrom} WHERE l.po_no = h."poNo"
                  ) x), '[]'::json) AS lines,
                  coalesce((SELECT json_agg(x ORDER BY x."grnNo") FROM (
                    ${receiptSelect} WHERE g.po_no = h."poNo"

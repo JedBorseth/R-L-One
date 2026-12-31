@@ -1399,7 +1399,9 @@ has touched its steps since. The old system has no undo.
 
 **Goods due after the run.** A step planned before its board is due in, or before work is back from
 a supplier, is red on the board and listed in At risk, and Production is told when a PO's new date
-causes it ([notifications.md](notifications.md)). Nothing is moved: the planner decides whether to
+causes it ([notifications.md](notifications.md)). Whoever buys the board is told too: Board to order
+warns under a due date after the day the job runs, and the PO's line names that day until the board
+is in. Nothing is moved: the planner decides whether to
 wait, chase the supplier or run from other stock.
 
 **Finished steps and hours.** A step done this week stays on the board, marked done, after the ones

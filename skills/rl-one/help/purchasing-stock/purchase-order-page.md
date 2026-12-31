@@ -51,7 +51,9 @@ On **Details**:
   them: **Job** (and its step, for outwork), **For order**, **Customer** and **Item** (what the
   goods are for, all links), **Supplier's PO**, **Mill scores**, **Supplier ref**, **Pack**,
   **Charge to** (expense coding), **Weight and length** and **Per MSF** (rolls), **Sent out**,
-  **Discount**, **Value in CAD** (foreign POs) and **Follow-ups**. On a narrow screen some are
+  **Discount**, **Value in CAD** (foreign POs), **Follow-ups** and, in red, **Job runs** (the board
+  is expected after the day its job is planned to run: chase the supplier or have Planning move the
+  job). On a narrow screen some are
   left out; the note under the table brings them back.
   A tooling line also says what it buys: **Tool** is the die or plates (a link to the register),
   or a new one's number ("number to come" until the maker gives it), then **For items**,
