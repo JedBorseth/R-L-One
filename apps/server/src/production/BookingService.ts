@@ -37,7 +37,7 @@ import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { markRollUsed, rollsToUse } from "../stock/jobRolls.ts";
 import { readJobCheckFacts } from "./checkFacts.ts";
-import { JOB_STOCK_UNIT_COST } from "./jobBoardCosting.ts";
+import { JOB_STOCK_UNIT_COST, STOCK_SHEET_COST } from "./jobBoardCosting.ts";
 import { completeJob, reopenJob, startJob } from "./jobCompletion.ts";
 import { WHOLE_ITEM_PO } from "./outworkSql.ts";
 import {
@@ -858,6 +858,13 @@ export class BookingService extends Context.Service<
             });
           }
 
+          // A pallet with no cost of its own is charged to the job at what the part costs, as the
+          // stock board was offered for it (`STOCK_SHEET_COST`).
+          const [register] = yield* sql<{ cost: number }>`
+            SELECT ${sql.literal(STOCK_SHEET_COST("p"))}::float8 AS cost
+            FROM parts p WHERE p.id = ${partId}
+          `;
+          const fallbackCost = register?.cost ?? 0;
           const createdBy = yield* actorId;
           const ids: Array<number> = [];
           for (const [n, take] of takes.entries()) {
@@ -875,7 +882,7 @@ export class BookingService extends Context.Service<
                 pallet_id: pallet.id,
                 part_id: pallet.partId,
                 quantity: take.quantity,
-                unit_cost: pallet.unitCost,
+                unit_cost: pallet.unitCost > 0 ? pallet.unitCost : fallbackCost,
                 damaged_qty: first ? (input.damagedQty ?? 0) : 0,
                 short_qty: first ? (input.shortQty ?? 0) : 0,
                 notes: first ? (input.notes?.trim() ?? "") : "",

@@ -9,7 +9,7 @@ roles: [sales, estimating, manager, admin]
 
 The quote the customer gets, as a PDF on letter paper: our logo with RL Packaging's name, address, phone and email
 under it (from Setup → [Company](../general/company-details.md)), bill-to and ship-to, an
-account block (date, quote number, account, the customer's phone and email, valid until), **Your
+account block (date, quote number, account, the customer's phone, the quote's contact's email, valid until), **Your
 contact at RL Packaging** (the customer's rep, with their phone and email), **Prepared by** (who
 wrote the quote, with their email; left out when that is the rep), then each item with
 its prices by quantity, the

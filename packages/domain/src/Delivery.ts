@@ -131,6 +131,16 @@ export const CarrierDefaults = Schema.Struct({
 });
 export type CarrierDefaults = typeof CarrierDefaults.Type;
 
+/**
+ * The carrier an order's last BOL went by, to the same address: its next one starts with it, not
+ * the customer's usual one (docs/transport.md, "Carrier BOLs").
+ */
+export const LastCarrier = Schema.Struct({
+  ...CarrierDefaults.fields,
+  freightTerms: FreightTerms,
+});
+export type LastCarrier = typeof LastCarrier.Type;
+
 /** The same fields, each optional, to set some of them. */
 export const CarrierDefaultsInput = {
   carrierName: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),

@@ -52,9 +52,10 @@ test("emails a quote from orders@, and says so when email isn't set up here", as
   await expect(send.getByRole("button", { name: "Copy quote text" })).toHaveCount(0);
   await expect(send).toContainText("It goes from orders@rlpackaging.ca");
   await expect(send).toContainText("replies come to you");
-  // No contact is picked: it starts with the customer's own email.
+  // No contact is picked: the customer's own email is often accounts payable, so it is not used.
   const to = send.getByRole("textbox", { name: "To", exact: true });
-  await expect(to).toHaveValue("zz.office@example.com");
+  await expect(to).toHaveValue("");
+  await expect(send.getByRole("note").filter({ hasText: "No contact is picked" })).toBeVisible();
   await to.fill("zz.buyer@example.com");
   await expect(send.getByRole("textbox", { name: "Subject" })).toHaveValue(
     `Quote ${quote.reference}`,

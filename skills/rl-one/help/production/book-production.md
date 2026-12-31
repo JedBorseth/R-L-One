@@ -17,7 +17,9 @@ On the job → **Book production**, or **Book** on a step of the route. Needs `p
 
 ## Steps
 
-1. **Operation**: the step (machine) you are booking.
+1. **Operation**: the step (machine) you are booking. If earlier steps were run together with it, pick
+   the last of them and tick the others under **Run together with it**: each is booked with the same
+   operator and good quantity. Scrap, hours and the roll go on the step picked here.
 2. **Operator**: who ran it. For hand work: **Crew lead** and **Crew size**.
 3. **Good** (0 for time only) and **Scrap**.
 4. **Waste reason** (optional): why it was scrapped.
@@ -71,6 +73,9 @@ don't add up, a check needs a reason), neither is.
   printed**) when you can.
 - If the good booked so far is short of the plan, the form says so, for example "400 short of
   the 1,000 planned. Untick if you are running the rest later." You can still book it complete.
+- **Run together with it** offers the earlier steps still to do for the same quantity. They are booked
+  first, in order. If one is refused, the dialog says which and why, and neither it nor the step you
+  picked is booked; press **Book** again once it is put right, and nothing is booked twice.
 - Good and scrap are whole numbers.
 - A count that looks wrong (the job's own number, or far more than planned) is warned about above
   **Book**. You can still book it.

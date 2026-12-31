@@ -1248,6 +1248,11 @@ to pay, so the customer can see what won't be made. It is emailed and marked sen
 If the customer had one before the order was cancelled, the order says **Changed since sent** until
 that one goes.
 
+An order changed after its acknowledgement went lists what changed, and the next acknowledgement is
+headed **Revised** and lists it for the customer: the old system prints the new one as if it were the
+first. What the last one said is kept as it is marked sent (`sales_orders.ack_sent_snapshot`, domain
+`acknowledgementChanges`). Migration `20270213180710_outside_steps_and_stock_decisions.sql`.
+
 ## Customer papers print only for roles that see prices
 
 **The old system** prints an acknowledgement or invoice for whoever can open the program.
@@ -2340,6 +2345,9 @@ each of which may hold several press sheets.
 - Each receipt keeps the cost it went in at: board issued or returned later changes stock booked
   after, not stock already booked. Leftover stock written off to the order when the job is
   completed (P11) goes at the cost its pallets carry, so it is charged with the same board.
+- Stock board with no cost on its pallet is issued at what the stock board picker showed: the average
+  of the sheet's free pallets that have a cost, else its register cost (`STOCK_SHEET_COST`). Only a
+  sheet with neither is issued at $0.00, and the job says so. Trim stays at $0.
 - Labour and other conversion costs stay in the cost price; a laminated job's inner-sleeve board
   is not counted, as it is costed with the outer's cost price. Nor is a second component's board
   when it is cut from a sheet of another size than the first's (a tray and lid on two sheets):
@@ -2375,6 +2383,10 @@ many pallets it sits on.
   PO chosen on the line (a line can be split across two POs). Lots held for another job or at a
   customer's location are not used. Short of stock, the issue is refused with what there is. A
   lot can still be named through the API (the demo seed does).
+- Board bought for a job can be issued to it as it is received (**Issue the board to its job now** on
+  Receive goods). It is a choice, off until somebody ticks it and then kept on that computer: board
+  issued is no longer in stock or on the lists of board to issue, and its receipt can't be cancelled
+  until it is put back. Whether it should be the rule is the owner's to say.
 - A line whose board is not the job's is a substitute, marked on the line with what it means
   (the job is costed with it); there is no separate substitute switch or Replace Material step.
 - The issue is recorded per pallet it came off, so a return still goes back onto the pallet it
@@ -3442,6 +3454,12 @@ product has its own back-to-back PO (40xxx), raised with its sales order line.
   a job, the job comes off the plan. It is refused once the job has started, has board on order,
   or is a kit: send its remaining steps out instead. Cancelling the PO puts the job back on the
   plan.
+- **From the quote.** Outside work priced on a quote is a step of the item converted from it, and the
+  step's PO starts with the quote's supplier, price and shipping (`spec_versions.outside_work`,
+  `quoting.md`, "Outside work and bought-in parts"). Shipping is a charge of its own on the PO.
+- **Its board.** The board of a job is wanted the board lead days before the work of a supplier's step
+  is due back (or before our next planned step, while it is not on order), not only before our own
+  first step (`FIRST_PLANNED_ON`).
 - **Out and back.** Each send-out is recorded against the PO line (a negative quantity corrects),
   for the record only: it is not capped, and neither board nor earlier steps are checked first.
   Coming back is the PO's ordinary goods receipt. Received work books the step (damaged pieces
@@ -4501,8 +4519,10 @@ an order raises the board PO for the job through the same path as Board to order
 if the job's board is covered by then, so it is never ordered twice), and a stock decision
 opens the job sheet, which prints the stock sheet, its size, number up and sheets. Each step
 is kept with who and when on the job's page. A job on a stock decision leaves Board to order
-at once (not when its board is issued) and shows as from stock. Cancelling or completing the
-job cancels its open decision.
+at once (not when its board is issued) and shows as from stock. Cancelling the job cancels its open
+decision. Completing it cancels one still waiting for an answer or for its board to be ordered, but
+keeps a decision for stock sheets as processed: it is what the job was cut from, so its docket,
+number up and costs go on saying so.
 
 Board to order offers the same choice on each job's line: "Use stock board" opens the stock
 board picker, and saving it sends the job for a decision (or takes its open one) and decides

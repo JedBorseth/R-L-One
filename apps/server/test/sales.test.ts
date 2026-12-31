@@ -481,6 +481,38 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
     }),
   );
 
+  it.effect("says on a revised acknowledgement what changed since the one sent", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const { specNo } = yield* setup();
+      const { order, line } = yield* client.createOrderFromSpec({
+        specNo,
+        quantity: 1000,
+        dueOn: day("2033-03-04"),
+        price: 1.5,
+      });
+      const { orderNo } = order;
+      const ack = client.getOrderAcknowledgement({ orderNo });
+      expect(yield* ack).toMatchObject({ revision: 0, changes: [] });
+      yield* client.markOrderAcknowledgementSent({ orderNo });
+      expect(yield* ack).toMatchObject({ revision: 0, changes: [] });
+
+      yield* client.updateOrderLine({ lineId: line.id, price: 1.75 });
+      const revised = yield* ack;
+      expect(revised.revision).toBe(1);
+      expect(revised.changes).toMatchObject([{ lineNo: 1, field: "price", from: 1.5, to: 1.75 }]);
+      expect((yield* ack.pipe(asRoles(["readonly"]))).changes).toMatchObject([
+        { field: "price", from: null, to: null },
+      ]);
+
+      // Sent again, it stays the revised one, still saying what it changed, until the next change.
+      yield* client.markOrderAcknowledgementSent({ orderNo });
+      expect(yield* ack).toMatchObject({ revision: 1, changes: [{ from: 1.5, to: 1.75 }] });
+      yield* client.updateOrderLine({ lineId: line.id, price: 2 });
+      expect(yield* ack).toMatchObject({ revision: 2, changes: [{ from: 1.75, to: 2 }] });
+    }),
+  );
+
   it.effect("keeps customer contact details, terms and credit from the shop floor", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

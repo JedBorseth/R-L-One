@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import { createTestMachine, newJob, rpc } from "./print-helpers.ts";
 
 /**
  * The old system's Booking screen, as staff's printed instructions describe it: the booked
@@ -108,4 +108,44 @@ test("books the last step and its goods into stock in one go, on a two-line pall
   );
   expect(inStock).toHaveLength(5);
   expect(inStock.every((p) => p.warehouseCode === warehouseCode)).toBe(true);
+});
+
+test("books the steps run together with the last one in the same go", async ({ page, request }) => {
+  const { code, woNo } = await newJob(request);
+  const second = await createTestMachine(request, { description: "ZZ in-line gluer" });
+  await rpc(request, "addJobOperation", { woNo, seq: 20, machineCode: second });
+  const operator = `ZZ Operator ${code}`;
+  await rpc(request, "upsertReferenceCode", {
+    kind: "operator",
+    code: `ZZOP${code.slice(-4)}`,
+    description: operator,
+  });
+  await page.goto(`/production/${woNo}`);
+  await page.getByRole("button", { name: "Book production" }).first().click({ timeout: 30_000 });
+  const book = page.getByRole("dialog", { name: "Book production" });
+  // The first step has none before it to run with.
+  const together = book.getByRole("group", { name: "Run together with it" });
+  await expect(together).toHaveCount(0);
+  await book.getByRole("combobox", { name: "Operation" }).click();
+  await page.getByRole("option", { name: new RegExp(`20 · ${second}`) }).click();
+  await together.getByRole("checkbox", { name: /^10 · / }).click();
+  await book.getByRole("combobox", { name: "Operator" }).click();
+  await page.getByRole("option", { name: operator }).click();
+  await book.getByRole("spinbutton", { name: "Good" }).fill("1000");
+  // The last step's goods go into stock with it: a new item's last-off has no photo, so say why.
+  const stock = book.getByRole("region", { name: "Into stock" });
+  await stock.getByRole("textbox", { name: "Last-off checked by" }).fill("ZZ");
+  await stock.getByRole("textbox", { name: "Reason" }).fill("ZZ photo to follow");
+  await book.getByRole("button", { name: "Book", exact: true }).click();
+  await expect(book).toBeHidden({ timeout: 30_000 });
+
+  const job = await rpc<{
+    status: string;
+    operations: ReadonlyArray<{ seq: number; bookedQty: number; completedAt: unknown }>;
+  }>(request, "getWorksOrder", { woNo });
+  expect(job.operations.map((o) => [o.seq, o.bookedQty])).toEqual([
+    [10, 1000],
+    [20, 1000],
+  ]);
+  expect(job.operations.every((o) => o.completedAt !== null)).toBe(true);
 });

@@ -2,15 +2,16 @@ import { useAtomValue } from "@effect/atom-react";
 import type { SalesOrder } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { FileCheckIcon, PrinterIcon, ReceiptTextIcon } from "lucide-react";
+import { FileCheckIcon, FileWarningIcon, PrinterIcon, ReceiptTextIcon } from "lucide-react";
 import { NextStep } from "@/components/app/next-step";
 import { ReadyToShipStep, useReadyToShip } from "@/components/despatch/ready-to-ship";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { daysBetween, todayIso } from "@/lib/format";
 import { queryIf } from "@/rpc/allowed";
-import { orderInvoicesQuery } from "@/rpc/orders";
+import { orderAcknowledgementQuery, orderInvoicesQuery } from "@/rpc/orders";
 import { orderLineJobsQuery } from "@/rpc/production";
+import { changeTexts } from "./acknowledgement-wording";
 
 /**
  * How long after an order is entered its acknowledgement and job sheets are offered. An older
@@ -23,6 +24,52 @@ const NEW_FOR_DAYS = 14;
  * acknowledgement, print its job sheets, or issue the invoice its shipping raised.
  */
 export function OrderNextStep({ order }: { readonly order: SalesOrder }) {
+  return (
+    <>
+      {order.status === "open" && order.ackChangedSinceSent && <ChangedSinceSent order={order} />}
+      <UsualNextStep order={order} />
+    </>
+  );
+}
+
+/** The customer holds an acknowledgement that no longer says what the order does. */
+function ChangedSinceSent({ order }: { readonly order: SalesOrder }) {
+  const { canCall } = useAccess();
+  const result = useAtomValue(
+    queryIf(canCall("getOrderAcknowledgement"), () => orderAcknowledgementQuery(order.orderNo)),
+  );
+  const ack = AsyncResult.isSuccess(result) ? result.value : null;
+  const changes = ack ? changeTexts(ack) : [];
+  return (
+    <section
+      aria-label="Changed since the acknowledgement"
+      className="bg-warning-soft text-warning-ink flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm"
+    >
+      <FileWarningIcon className="size-4 shrink-0" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <p>
+          The order changed after its acknowledgement was sent, so the customer has the old one.
+        </p>
+        {changes.length > 0 && (
+          <ul className="list-disc pl-5">
+            {changes.map((change) => (
+              <li key={change}>{change}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {canCall("markOrderAcknowledgementSent") && (
+        <Button size="sm" asChild>
+          <Link to="/orders/$orderNo/acknowledgement" params={{ orderNo: String(order.orderNo) }}>
+            Send revised acknowledgement
+          </Link>
+        </Button>
+      )}
+    </section>
+  );
+}
+
+function UsualNextStep({ order }: { readonly order: SalesOrder }) {
   const { canCall } = useAccess();
   const today = todayIso();
   const open = order.status === "open";

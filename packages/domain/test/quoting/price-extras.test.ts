@@ -5,6 +5,7 @@ import {
   extraTicks,
   type LaminationInputs,
   makeQuotingContext,
+  outsideProcessOf,
   priceBreaks,
   quoteEngine,
   quoteEngines,
@@ -150,9 +151,23 @@ describe("outside work and bought-in parts", () => {
       ctx,
     );
     expect(slotted.toSpec(run.inputs, run.result.columns[0]!, ctx).outsideWork).toEqual([
-      { kind: "outside", label: "ZZ coating" },
+      {
+        kind: "outside",
+        label: "ZZ coating",
+        step: expect.objectContaining({ process: "OTHER", label: "ZZ coating" }),
+      },
       { kind: "bought_in", label: "Bought-in part" },
     ]);
+  });
+
+  it("read the outside process from the label, unless one is picked", () => {
+    expect(
+      ["ZZ litho print 4c", "Laminating", "Steel rule die-cutting", "Freight in", "ZZ coating"].map(
+        (label) => outsideProcessOf({ kind: "outside", label }),
+      ),
+    ).toEqual(["PRINT", "LAMINATE", "DIECUT", "", "OTHER"]);
+    expect(outsideProcessOf({ ...coating, label: "ZZ litho print", process: "GLUE" })).toBe("GLUE");
+    expect(outsideProcessOf({ ...coating, label: "ZZ litho print", process: "" })).toBe("");
   });
 });
 

@@ -25,16 +25,18 @@ import { dateTime, formatPlace, qty } from "@/lib/format";
 import { despatchKey, setReadyForPickupAtom } from "@/rpc/despatch";
 import { documentEmailKeys, emailPickupReadyMutation } from "@/rpc/document-emails";
 import { companySettingsAtom } from "@/rpc/invoices";
+import { palletCount } from "./bol-copy";
 
 /** What to tell the customer, to paste into an email or a text, or read out. */
 export const pickupMessage = (d: DespatchDetail, company: CompanySettings | null): string => {
   const pos = [...new Set(d.lines.map((l) => l.customerPo).filter((po) => po !== ""))];
+  const pallets = palletCount(d);
   return [
     `Your order${pos.length === 0 ? "" : ` (PO ${pos.join(", ")})`} is ready for pickup.`,
     "",
     ...d.lines.map((l) => `- ${qty(l.quantity)} × ${l.customerRef || l.partNo} ${l.description}`),
     "",
-    ...(d.palletCount === null ? [] : [`${d.palletCount} pallet${d.palletCount === 1 ? "" : "s"}`]),
+    ...(pallets === 0 ? [] : [`${pallets} pallet${pallets === 1 ? "" : "s"}`]),
     ...(d.grossWeight === null ? [] : [`About ${qty(Math.round(d.grossWeight))} lb`]),
     `Please quote BOL ${d.despatchNo}.`,
     ...(company === null

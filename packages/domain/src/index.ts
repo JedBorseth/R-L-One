@@ -1,4 +1,5 @@
 export * from "./Access.ts";
+export * from "./AcknowledgementChanges.ts";
 export * from "./AiConversion.ts";
 export * from "./Attachment.ts";
 export * from "./Auth.ts";

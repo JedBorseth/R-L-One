@@ -54,6 +54,22 @@ export class OutworkSend extends Schema.Class<OutworkSend>("OutworkSend")({
   createdAt: Schema.Date,
 }) {}
 
+/** What the quote a job came from priced a step's outside work at. */
+export const QuotedOutwork = Schema.Struct({
+  /** What it is, as the quote named it: "Litho print, 4 colours". */
+  label: Schema.String,
+  /** Who it was priced with, as typed on the quote; empty when it did not say. */
+  supplier: Schema.String,
+  currencyCode: Schema.String,
+  /** What `price` is for: each piece, or the whole order. */
+  per: Schema.Literals(["piece", "order"]),
+  /** At the step's quantity. Null without `costs.view`, or when the quote had no cost for it. */
+  price: Schema.NullOr(Schema.Number),
+  /** Shipping it in, for the order; null for none, or without `costs.view`. */
+  shipping: Schema.NullOr(Schema.Number),
+});
+export type QuotedOutwork = typeof QuotedOutwork.Type;
+
 /** A job step or order line a supplier is doing, with its purchase order line if it has one. */
 export class OutworkItem extends Schema.Class<OutworkItem>("OutworkItem")({
   kind: OutworkKind,
@@ -92,6 +108,8 @@ export class OutworkItem extends Schema.Class<OutworkItem>("OutworkItem")({
   dueBackOn: Schema.NullOr(IsoDate),
   /** Every send-out, oldest first. */
   sends: Schema.Array(OutworkSend),
+  /** What the quote priced the step at; null for a step no quote priced, and for a whole item. */
+  quoted: Schema.NullOr(QuotedOutwork),
 }) {}
 
 export const ListOutworkInput = Schema.Struct({
@@ -134,6 +152,13 @@ export const RaiseOutworkOrderInput = Schema.Struct({
    * line then says so by default, with the sheet's size, how many come out of it and its board.
    */
   inSheets: Schema.optionalKey(Schema.Boolean),
+  /**
+   * `quantity` counts pieces, and the supplier gets them as this many sheets: the default
+   * description says both.
+   */
+  onSheets: Schema.optionalKey(PositiveInt),
+  /** What the supplier ships it for, put on the PO as a charge of its own. */
+  shipping: Schema.optionalKey(NonNegative),
   ...OrderFields,
 });
 export type RaiseOutworkOrderInput = typeof RaiseOutworkOrderInput.Type;

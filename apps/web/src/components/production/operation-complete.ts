@@ -48,3 +48,22 @@ export const completePayload = (
   if (goodQty <= 0 || (op.last && op.plannedQty > 0 && shortBy(op, goodQty) <= EPSILON)) return {};
   return { completeOperation: true };
 };
+
+/**
+ * The steps before `op` that could have been run together with it: still open, for the same
+ * quantity (the same good count fits each), and booked the same way (a crew's work asks how many
+ * people, a machine's doesn't).
+ */
+export const runTogetherWith = <
+  Op extends { readonly seq: number; readonly plannedQty: number; readonly handWork: boolean },
+>(
+  op: Op | undefined,
+  bookable: ReadonlyArray<Op>,
+): ReadonlyArray<Op> =>
+  op === undefined
+    ? []
+    : bookable
+        .filter(
+          (o) => o.seq < op.seq && o.plannedQty === op.plannedQty && o.handWork === op.handWork,
+        )
+        .sort((a, b) => a.seq - b.seq);

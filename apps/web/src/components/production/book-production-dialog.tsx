@@ -11,6 +11,7 @@ import { countDoubt } from "@/components/floor/count-check";
 import { useAppForm } from "@/components/form";
 import { formatLinFt, formatRollWidth } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -25,6 +26,7 @@ import { formatInteger, formatNumber, todayIso } from "@/lib/format";
 import { queryIf } from "@/rpc/allowed";
 import {
   bookProductionAtom,
+  bookProductionBatchAtom,
   bookProductionToStockAtom,
   downtimeReasonsAtom,
   operatorsAtom,
@@ -41,7 +43,7 @@ import {
 } from "./book-to-stock-dialog";
 import { bookingWarning, bookingWarningText } from "./booking-warning";
 import { madeOnPayload, madeOnProblem, madeOnText } from "./made-on";
-import { completePayload, isComplete, shortOfPlan } from "./operation-complete";
+import { completePayload, isComplete, runTogetherWith, shortOfPlan } from "./operation-complete";
 import { describeFailure } from "./status";
 
 /**
@@ -165,6 +167,10 @@ function BookProductionForm({
   readonly onDone: (finishedLast?: boolean) => void;
 }) {
   const book = useAtomSet(bookProductionAtom, { mode: "promiseExit" });
+  const bookTogether = useAtomSet(bookProductionBatchAtom, { mode: "promiseExit" });
+  const canBookTogether = useAccess().canCall("bookProductionBatch");
+  /** Earlier steps ticked as run together with the one booked. */
+  const [together, setTogether] = useState<ReadonlySet<number>>(new Set());
   const bookWithStock = useAtomSet(bookProductionToStockAtom, { mode: "promiseExit" });
   const stockBooked = useStockBooked();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -264,6 +270,41 @@ function BookProductionForm({
         ...(!crew && value.downHours ? { downHours: value.downHours } : {}),
         ...(value.notes.trim() ? { notes: value.notes.trim() } : {}),
       };
+      // The steps run together with it go first, in their order: each loads the next.
+      const also = runTogetherWith(op, bookable).filter((o) => together.has(o.id));
+      const [firstAlso, ...restAlso] = also.map((o) => ({
+        operationId: o.id,
+        goodQty: good,
+        operatorCode: value.operatorCode,
+        idempotencyKey: `${idempotencyKey}:${o.id}`,
+        ...madeOnPayload(value.madeOn),
+        ...completePayload(value.completeOperation, good, { ...o, last: false }),
+        ...(crew && value.crewSize !== undefined ? { crewSize: value.crewSize } : {}),
+      }));
+      if (firstAlso !== undefined) {
+        if (good <= 0) {
+          setServerError("Enter the good quantity: it is booked on every step ticked.");
+          return;
+        }
+        const earlier = await bookTogether({
+          payload: { bookings: [firstAlso, ...restAlso] },
+          reactivityKeys: [productionKey],
+        });
+        if (Exit.isFailure(earlier)) {
+          setServerError(describeFailure(earlier));
+          return;
+        }
+        const refused = earlier.value.find((result) => result.error !== null);
+        if (refused) {
+          const step = also[refused.index];
+          setServerError(
+            `Step ${step?.seq} (${step?.machineCode}) wasn't booked: ${refused.error}. ${op?.machineCode ?? "This step"} wasn't booked either. Untick it, or put it right and press Book again: what did book isn't booked twice.`,
+          );
+          return;
+        }
+      }
+      const alsoText =
+        also.length === 0 ? "" : ` · also ${also.map((o) => o.machineCode).join(", ")}`;
       if (withStock && stock.qty > 0) {
         // The last step and its goods into stock, in one transaction: both or neither.
         const both = await bookWithStock({
@@ -280,7 +321,7 @@ function BookProductionForm({
         onDone(false);
         stockBooked(stock, both.value.receipt.palletIds, {
           title: `Booked ${formatInteger(good)} good on ${op?.machineCode ?? "the operation"} and ${formatInteger(stock.qty)} to stock${madeOnText(value.madeOn)}`,
-          description: `Job ${job.woNo} · ${palletCount(stock.split.quantities.length)}`,
+          description: `Job ${job.woNo}${alsoText} · ${palletCount(stock.split.quantities.length)}`,
         });
         return;
       }
@@ -294,7 +335,7 @@ function BookProductionForm({
       if (Exit.isSuccess(exit)) {
         toast.success(
           `Booked ${formatInteger(good)} good on ${op?.machineCode ?? "the operation"}${madeOnText(value.madeOn)}`,
-          { description: `Job ${job.woNo}` },
+          { description: `Job ${job.woNo}${alsoText}` },
         );
         const finishedLast =
           op !== undefined &&
@@ -419,6 +460,39 @@ function BookProductionForm({
               );
             }}
           </form.Subscribe>
+          {canBookTogether && runTogetherWith(chosenOp, bookable).length > 0 && (
+            <fieldset className="grid gap-2 rounded-lg border px-3 py-2.5">
+              <legend className="px-1 text-sm font-medium">Run together with it</legend>
+              {runTogetherWith(chosenOp, bookable).map((o) => (
+                <label
+                  key={o.id}
+                  htmlFor={`together-${o.id}`}
+                  className="flex items-center gap-2 text-sm"
+                >
+                  <Checkbox
+                    id={`together-${o.id}`}
+                    checked={together.has(o.id)}
+                    onCheckedChange={(on) =>
+                      setTogether((was) => {
+                        const next = new Set(was);
+                        if (on === true) next.add(o.id);
+                        else next.delete(o.id);
+                        return next;
+                      })
+                    }
+                  />
+                  {o.seq} · {o.machineCode}
+                  {o.operationCode && o.operationCode !== o.machineCode
+                    ? ` (${o.operationCode})`
+                    : ""}
+                </label>
+              ))}
+              <p className="text-muted-foreground text-xs">
+                Each step ticked gets the same operator and good quantity. Scrap and hours go on the
+                step chosen above.
+              </p>
+            </fieldset>
+          )}
           <form.Subscribe selector={(s) => handWorkOf(s.values.operationId)}>
             {(crew) => (
               <div className={crew ? "grid grid-cols-[1fr_8rem] gap-4" : undefined}>

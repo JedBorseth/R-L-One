@@ -190,6 +190,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       sheet2_deckle_16ths sheet2_chop_16ths partition_pieces inner_pieces
     `),
     price: fields("pallet_price"),
+    cost: fields("outside_work"),
     contact: fields("contact_id"),
   },
   quotes: {
@@ -243,7 +244,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     `),
     price: fields("price_hold_reason"),
     contact: fields("contact_id"),
-    never: fields("ack_sent_digest"),
+    never: fields("ack_sent_digest ack_sent_snapshot"),
   },
   order_line_price_changes: {
     open: fields(`

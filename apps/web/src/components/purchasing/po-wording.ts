@@ -267,7 +267,8 @@ export const makerFacts = (line: PurchaseOrderLine): ReadonlyArray<string> => {
     t.kind === "die" && t.numberUp > 0 ? `${t.numberUp} up` : null,
     size ? `${t.kind === "die" ? "Die size" : "Print size"} ${size}` : null,
     t.kind === "die" && sheet ? `Press sheet ${sheet}` : null,
-    t.kind === "die" && t.board ? `Board ${t.board}` : null,
+    // A line made while the flute was added to a grade that names it already has it twice.
+    t.kind === "die" && t.board ? `Board ${t.board.replace(/ (\S+) \1$/, " $1")}` : null,
   ].filter((f): f is string => f !== null);
 };
 

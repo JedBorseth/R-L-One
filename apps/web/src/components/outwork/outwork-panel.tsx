@@ -144,8 +144,12 @@ export function OutworkPanel({
     },
     {
       header: "Supplier",
-      sort: (item) => item.supplierName,
-      cell: (item) => <OneLine className="max-w-36 2xl:max-w-56">{item.supplierName}</OneLine>,
+      sort: (item) => item.supplierName ?? item.quoted?.supplier,
+      cell: (item) => (
+        <OneLine className="max-w-36 2xl:max-w-56">
+          {item.supplierName ?? (item.quoted?.supplier ? `Quoted: ${item.quoted.supplier}` : null)}
+        </OneLine>
+      ),
     },
     {
       header: "PO",

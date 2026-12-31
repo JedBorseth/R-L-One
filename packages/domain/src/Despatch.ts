@@ -34,6 +34,7 @@ import {
   DeliveryTermsInput,
   DeliveryWindow,
   DriverNoteInput,
+  LastCarrier,
   OrderInstructions,
   PastDelivery,
   RECEIPT_NOTE_MAX,
@@ -191,6 +192,8 @@ export const DespatchableLine = Schema.Struct({
   dropShipPoNo: Schema.NullOr(RowId),
   /** The planned trip the order line is on, if any (`planOrderLines`). */
   tripNo: Schema.NullOr(RowId),
+  /** The carrier the order's last BOL to this address went by; null when none did. */
+  lastCarrier: Schema.NullOr(LastCarrier),
   /** The customer, or where the line goes, must be told before it ships (`shippingRulesFor`). */
   notifyBeforeShipping: Schema.Boolean,
   /** They need the invoice before it ships. */

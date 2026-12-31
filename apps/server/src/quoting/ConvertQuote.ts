@@ -105,6 +105,7 @@ import {
   rememberMachines,
   routeOpOf,
   withMachines,
+  withOutsideSteps,
 } from "./conversionRoute.ts";
 import { chooseStyle, ensureStyle, keptStyle, readStyles } from "./conversionStyle.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
@@ -399,7 +400,10 @@ const DRAWING_TYPES = ["ai", "eps", "ard", "cf2"]
 const DRAWING_FILE = `(a.drawing IS NOT NULL OR a.content_type LIKE 'image/%'
   OR a.content_type IN (${DRAWING_TYPES}))`;
 
-/** What a supplier does and what is bought in, for the job notes: the route can't show either. */
+/**
+ * What a supplier does and what is bought in, for the job notes: the route has the supplier's
+ * step, and these say what it is in the quote's words.
+ */
 const outsideNotes = (work: NonNullable<SpecDraft["outsideWork"]>): ReadonlyArray<string> => {
   const named = (kind: (typeof work)[number]["kind"]) =>
     work
@@ -695,6 +699,9 @@ export class ConvertQuote extends Context.Service<
           book?.supplierCode
             ? r.supplierCode === book.supplierCode
             : r.supplierName === from.supplier;
+        // A price book that names no supplier on file may be of the board's own under another
+        // name, so only a known supplier, or one typed as not on file, is said to be another.
+        const known = Boolean(book?.supplierCode) || board.custom !== undefined;
         const supplier = rows.filter((r) => r.kind === "supplier" && matches(r));
         const pick =
           stock ??
@@ -710,6 +717,7 @@ export class ConvertQuote extends Context.Service<
                 pick.id !== kept?.id &&
                 from.ok &&
                 from.supplier !== "" &&
+                known &&
                 !isQuoted(pick)
                   ? from.supplier
                   : null,
@@ -1463,20 +1471,22 @@ export class ConvertQuote extends Context.Service<
           // Route: rows on an active RL One machine; the rest go to the job notes. A
           // bought-in product has no route. A kit of pieces keeps the unit's own steps
           // (assembly); each piece takes the steps that cut it.
+          const quotedWork = (draft?.outsideWork ?? []).flatMap((w) => w.step ?? []);
           const processes = new Set(
-            routeDrafts.some((r) => r.outsideProcessCode)
+            quotedWork.length > 0 || routeDrafts.some((r) => r.outsideProcessCode)
               ? (yield* activeCodes("outside_process")).map((p) => p.code)
               : [],
           );
-          const routeOf = (drafts: ReadonlyArray<SpecRouteDraft>, numberUp: number) => {
-            const route: Array<SpecRouteOpInput> = [];
-            for (const r of drafts) {
-              if (!isRouted(r, known)) continue;
-              const op = routeOpOf({ ...r, machineCode: r.machineCode! }, numberUp, processes);
-              route.push({ seq: (route.length + 1) * 10, ...op });
-            }
-            return route;
-          };
+          // Outside work is a step of its own; one whose process is not in Codes stays a note.
+          const outsideWork =
+            boughtIn === undefined ? quotedWork.filter((w) => processes.has(w.process)) : [];
+          const routeOf = (drafts: ReadonlyArray<SpecRouteDraft>, numberUp: number) =>
+            drafts
+              .filter((r) => isRouted(r, known))
+              .map((r) => ({
+                label: r.label,
+                op: routeOpOf({ ...r, machineCode: r.machineCode! }, numberUp, processes),
+              }));
           const runsOf = (drafts: ReadonlyArray<SpecRouteDraft>) =>
             repeatedMachines(
               drafts.flatMap((r) =>
@@ -1490,8 +1500,12 @@ export class ConvertQuote extends Context.Service<
             Number.isFinite(draft?.numberUp) ? Math.round(draft!.numberUp) : 1,
           );
           const made = boughtIn === undefined;
-          const route = made
-            ? routeOf(kitPieces ? (draft?.kit?.route ?? []) : routeDrafts, numberUp)
+          const route: ReadonlyArray<SpecRouteOpInput> = made
+            ? yield* withOutsideSteps(
+                sql,
+                routeOf(kitPieces ? (draft?.kit?.route ?? []) : routeDrafts, numberUp),
+                outsideWork,
+              )
             : [];
           const unrouted: Array<string> = [];
           const unroutedLabels: Array<string> = [];
@@ -1753,6 +1767,15 @@ export class ConvertQuote extends Context.Service<
             route:
               rebuilt === null ? route : withKeptSteps(route, rebuilt.old.route, rebuilt.keepSteps),
           });
+          // Internal to conversion, so not part of the item's design: what the purchase order of
+          // each outside step starts from.
+          if (outsideWork.length > 0) {
+            yield* sql`
+              UPDATE spec_versions v SET outside_work = ${JSON.stringify(outsideWork)}::jsonb
+              FROM specs s
+              WHERE v.spec_id = s.id AND s.item_no = ${spec.specNo} AND v.version_no = ${spec.versionNo}
+            `.pipe(Effect.orDie);
+          }
           if (made) {
             const { ratesKey } = engines.engine(quoteType);
             yield* rememberMachines(sql, engines, ctx, ratesKey, picked, known);
@@ -1869,7 +1892,7 @@ export class ConvertQuote extends Context.Service<
                 ...(typedBoard(pieceBoards[i]!, p.board, p.boardLabel ?? p.label, false) ?? []),
                 ...(waiting.length > 0 ? [unroutedNote(waiting)] : []),
               ].join("\n"),
-              route: routeOf(p.route, up),
+              route: routeOf(p.route, up).map((s, i) => ({ seq: (i + 1) * 10, ...s.op })),
             });
             const ref = { specNo: created.specNo, versionNo: created.versionNo };
             const quantities = [

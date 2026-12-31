@@ -234,6 +234,44 @@ layer(testLayer(handlers))("draft despatch notes", (it) => {
     }),
   );
 
+  it.effect("starts an order's next BOL with the carrier its last one went by", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const line = yield* orderLine(100);
+      yield* stock(line.partId, 100);
+      yield* client.createDespatch({
+        customerCode: line.customerCode as never,
+        deliveryMethod: "carrier",
+        haulier: "ZZ Freight",
+        freightBillTo: "ZZ Freight payables",
+        freightClass: "125",
+        freightTerms: "third_party",
+        lines: [{ salesOrderLineId: line.lineId, quantity: 40 }],
+      });
+      const went = {
+        freightBillTo: "ZZ Freight payables",
+        freightClass: "125",
+        freightTerms: "third_party",
+      };
+      const [open] = yield* client.listDespatchableLines({ orderNo: line.orderNo });
+      expect(open?.lastCarrier).toEqual({ carrierName: "ZZ Freight", ...went });
+      const rest = [{ salesOrderLineId: line.lineId, quantity: 30 }];
+      const draft = yield* client.createDraftDespatch({
+        customerCode: line.customerCode as never,
+        lines: rest,
+      });
+      const second = yield* client.confirmDraftDespatch({ draftNo: draft.draftNo });
+      expect(second).toMatchObject({ deliveryMethod: "carrier", haulier: "ZZ Freight", ...went });
+      // Said to go another way, it does.
+      const own = yield* client.createDespatch({
+        customerCode: line.customerCode as never,
+        deliveryMethod: "own_truck",
+        lines: rest,
+      });
+      expect(own).toMatchObject({ deliveryMethod: "own_truck", haulier: "" });
+    }),
+  );
+
   it.effect("cancels a draft and refuses more than the line may take", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(DespatchRpcs);

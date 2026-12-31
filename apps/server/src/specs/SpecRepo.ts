@@ -711,12 +711,13 @@ export class SpecRepo extends Context.Service<
       const decodeSpecNos = decodeRows(Schema.Struct({ id: Schema.Int, specNo: ItemNo }));
 
       const designSelect = sql.literal(selectList("v", designColumns));
-      // What a new version or a copy takes from the one before: the design, the pallet price and
-      // what its costing and route, copied too, are out of date for.
+      // What a new version or a copy takes from the one before: the design, the pallet price, what
+      // its outside work was quoted at, and what its costing and route, copied too, are out of date for.
       const designColumnList = sql.literal(
         [
           ...Object.values(designColumns),
           "pallet_price",
+          "outside_work",
           "costing_outdated",
           "route_outdated",
         ].join(", "),
