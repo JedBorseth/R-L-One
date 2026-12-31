@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { ItemBox } from "./item-picker";
 import { CELL, CELL_FIELD, Labelled, LINE_COLUMNS } from "./line-card";
-import type { EntryLines } from "./use-entry-lines";
+import type { EntryLines, PendingItem } from "./use-entry-lines";
 
 /**
  * The empty line at the foot of the lines, ready to type: its item, quantity and due date, in any
@@ -20,6 +20,7 @@ export function BlankLineRow({
   taken,
   focus,
   onPick,
+  onWait,
 }: {
   readonly entry: EntryLines;
   readonly number: number;
@@ -29,6 +30,8 @@ export function BlankLineRow({
   /** Counts the presses of "Add line" (`ItemBox`). */
   readonly focus: number;
   readonly onPick: (item: OrderItem) => void;
+  /** An item not approved yet was picked, by someone who can't approve it. */
+  readonly onWait: (item: PendingItem) => void;
 }) {
   const id = useId();
   const { blank, blankProblem: problem } = entry;
@@ -52,6 +55,7 @@ export function BlankLineRow({
           focus={focus}
           invalid={problem !== null}
           onPick={onPick}
+          onWait={onWait}
         />
       </div>
       <div className="order-last col-span-full grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-4 lg:contents">

@@ -27,7 +27,7 @@ dashboard and Warehouse / Shipping (Warehouse below) on the Purchasing dashboard
 | Quotes out | sent, waiting for the customer | Quotes, sent | Sales, Quoting | Sales, Order desk, Quoting |
 | Quotes to convert | won, waiting for an item and order | Quotes, to convert | Overview, Sales, Quoting | Sales, Order desk, Quoting |
 | Quotes to approve | waiting for your approval | Quotes, approval | Overview, Sales, Quoting | Quoting |
-| Items to approve | pending or unapproved | Items, awaiting | Overview, Sales, Quoting | Sales, Order desk, Quoting |
+| Items to approve | pending or unapproved | Items, awaiting | Overview, Sales, Quoting | Quoting |
 | Samples to make | asked for, no job yet | Samples, pending and to make | Quoting | Sales, Order desk, Quoting |
 | Samples to send | made, not sent to the customer | Samples, pending and made | Quoting | Sales, Order desk, Quoting |
 | Samples out | sent, waiting for the customer's verdict | Samples, pending and sent | Quoting | Sales, Order desk, Quoting |
@@ -35,7 +35,7 @@ dashboard and Warehouse / Shipping (Warehouse below) on the Purchasing dashboard
 | Overdue steps | steps planned before today, not done | Planning | Production | Order desk, Production |
 | Jobs with no route | on no machine's plan | Planning | Production | Order desk, Production |
 | Board decisions | stock sheets or order: yours to decide | Board decisions, decide | Overview, Production, Purchasing | Purchasing |
-| Board decisions sent back | the decider has a question | Board decisions, returned | Overview, Sales, Purchasing | Sales, Order desk |
+| Board decisions sent back | the decider has a question | Board decisions, returned | Overview, Sales | Sales, Order desk |
 | Board decisions to process | decided: raise the PO or print | Board decisions, process | Overview, Purchasing | Order desk, Purchasing |
 | Jobs needing board | no board ordered yet | Board to order | Overview, Production, Purchasing | Order desk, Purchasing |
 | Stock board below min | sheet sizes to re-order | Board inventory, to re-order | Purchasing | Order desk, Purchasing |
@@ -70,6 +70,8 @@ dashboard and Warehouse / Shipping (Warehouse below) on the Purchasing dashboard
 
 ## Good to know
 
+- What colleagues asked your role for is in **Asked of you**, above this panel
+  ([Ask a colleague](ask-a-colleague.md)).
 - **Deliveries with a problem** counts a BOL until it has a credit note, a customer return that is credited
   or needs no credit, or a reason why nothing is needed
   ([Deliveries with a problem](../despatch-finance/deliveries-with-a-problem.md)).

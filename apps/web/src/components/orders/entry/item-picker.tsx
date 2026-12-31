@@ -24,6 +24,8 @@ import { sizeInches } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
 import { orderItemsQuery, unapprovedItemsQuery } from "@/rpc/order-entry";
 
+import type { PendingItem } from "./use-entry-lines";
+
 const PAGE = 50;
 
 export const itemSize = (item: OrderItem) =>
@@ -39,7 +41,8 @@ export function StockItemBadge() {
  * stock items (the house account's, which any customer orders), last ordered first, the
  * customer's own before stock items. A part already on the order says so but can be picked again:
  * the same item on another date is another line, with a job of its own. Matches with no approved
- * version are listed below, to open and approve.
+ * version are listed below: to open and approve, or, for someone who can't approve them, to keep on
+ * a line of their own while they ask for it (`WaitingLineRow`).
  */
 export function ItemBox({
   customerCode,
@@ -48,6 +51,7 @@ export function ItemBox({
   focus,
   invalid,
   onPick,
+  onWait,
 }: {
   readonly customerCode: string;
   /** The saved order the line is for; none on a new one. */
@@ -58,6 +62,7 @@ export function ItemBox({
   readonly focus: number;
   readonly invalid: boolean;
   readonly onPick: (item: OrderItem) => void;
+  readonly onWait: (item: PendingItem) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -105,6 +110,11 @@ export function ItemBox({
             onPick={(item) => {
               setOpen(false);
               onPick(item);
+            }}
+            onWait={(item) => {
+              setOpen(false);
+              setSearch("");
+              onWait(item);
             }}
           />
         </PopoverContent>
@@ -170,12 +180,14 @@ function ItemList({
   taken,
   search,
   onPick,
+  onWait,
 }: {
   readonly customerCode: string;
   readonly orderNo: number | undefined;
   readonly taken: ReadonlySet<string>;
   readonly search: string;
   readonly onPick: (item: OrderItem) => void;
+  readonly onWait: (item: PendingItem) => void;
 }) {
   const settled = useSettled(search.trim());
   const result = useAtomValue(
@@ -187,7 +199,9 @@ function ItemList({
     }),
   );
   const items = AsyncResult.isSuccess(result) ? result.value : [];
-  const canSeeItems = useAccess().canCall("pageSpecs");
+  const { can, canCall } = useAccess();
+  const canSeeItems = canCall("pageSpecs");
+  const canApprove = can("quotes.approve");
   const waitingResult = useAtomValue(
     queryIf(canSeeItems && settled !== "", () => unapprovedItemsQuery(customerCode, settled)),
   );
@@ -215,7 +229,9 @@ function ItemList({
             ? "Loading items…"
             : settled
               ? "No approved or live item matches."
-              : "This customer has no approved or live item. Approve one first."}
+              : canApprove
+                ? "This customer has no approved or live item. Approve one first."
+                : "This customer has no approved or live item. Type part of one to ask for its approval."}
       </CommandEmpty>
       <CommandGroup>
         {items.map((item) => {
@@ -263,7 +279,15 @@ function ItemList({
               key={spec.specNo}
               value={`unapproved ${spec.specNo}`}
               // In a tab of its own: the order being typed here isn't saved yet.
-              onSelect={() => window.open(`/specs/${encodeURIComponent(spec.specNo)}`, "_blank")}
+              onSelect={() =>
+                canApprove
+                  ? window.open(`/specs/${encodeURIComponent(spec.specNo)}`, "_blank")
+                  : onWait({
+                      specNo: spec.specNo,
+                      number: itemNumber(spec.specNo, spec.versionNo),
+                      description: spec.description,
+                    })
+              }
               className="items-start gap-3 py-2"
             >
               <span className="grid min-w-0 flex-1 gap-0.5 leading-tight">
@@ -279,8 +303,14 @@ function ItemList({
                 <span className="truncate">{spec.description || "No description"}</span>
               </span>
               <span className="text-muted-foreground flex shrink-0 items-center gap-1 text-xs">
-                Open to approve
-                <ExternalLinkIcon className="size-3.5" aria-hidden />
+                {canApprove ? (
+                  <>
+                    Open to approve
+                    <ExternalLinkIcon className="size-3.5" aria-hidden />
+                  </>
+                ) : (
+                  "Add, and ask for approval"
+                )}
               </span>
             </CommandItem>
           ))}

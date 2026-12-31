@@ -14,6 +14,7 @@ import {
   makeAcknowledgementPdf,
 } from "@/components/orders/pdf/make-acknowledgement-pdf";
 import { PdfView, usePdf } from "@/components/pdf/document-view";
+import { CustomerCopyOnly } from "@/components/print/customer-copy";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -28,7 +29,7 @@ import {
 /**
  * The order acknowledgement for a sales order as the customer's PDF, made in the browser, to
  * email from orders@ (which marks it sent), print or download, or as text to copy into an email of
- * one's own, with "Mark sent" to record when it went to the customer. Staff without `prices.view` get it without prices.
+ * one's own, with "Mark sent" to record when it went to the customer. Refused without `prices.view`.
  */
 export const Route = createFileRoute("/_staff/orders/$orderNo_/acknowledgement")({
   component: AcknowledgementPage,
@@ -61,15 +62,17 @@ function AcknowledgementPage() {
     );
   }
   return (
-    <ClientOnly
-      fallback={
-        <PrintShell title={`Order acknowledgement ${no}`} back={<BackToOrder orderNo={no} />}>
-          <DocumentSkeleton />
-        </PrintShell>
-      }
-    >
-      <AcknowledgementPrint orderNo={no} />
-    </ClientOnly>
+    <CustomerCopyOnly title={`Order acknowledgement ${no}`} back={<BackToOrder orderNo={no} />}>
+      <ClientOnly
+        fallback={
+          <PrintShell title={`Order acknowledgement ${no}`} back={<BackToOrder orderNo={no} />}>
+            <DocumentSkeleton />
+          </PrintShell>
+        }
+      >
+        <AcknowledgementPrint orderNo={no} />
+      </ClientOnly>
+    </CustomerCopyOnly>
   );
 }
 

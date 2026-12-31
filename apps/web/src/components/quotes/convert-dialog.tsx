@@ -77,6 +77,7 @@ import { foreignTwin } from "@/lib/price-twin";
 import { useProposedDueDate } from "@/lib/proposed-due-date";
 import { parseWholeQuantity, WHOLE_QUANTITY } from "@/lib/quantity";
 import { cn } from "@/lib/utils";
+import { whoCan } from "@/lib/who-can";
 import { customerAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { stylesAtom } from "@/rpc/estimating";
 import { orderBookFirstPage } from "@/rpc/orders";
@@ -596,7 +597,11 @@ function ConvertForm({
                 {addTo === null ? "Order" : "Added to order"} {r.salesOrderNo}
               </Link>
             ) : (
-              <span>waits for approval before it can be ordered</span>
+              <span>
+                {access.can("quotes.approve")
+                  ? "is pending: open it and press Approve, then it can be ordered"
+                  : `waits for ${whoCan("quotes.approve")} to approve it before it can be ordered`}
+              </span>
             )}
           </span>
         ),
@@ -1472,10 +1477,16 @@ function RollGradeNote({
 
 /** Converting without an order leaves a pending spec: say who picks it up (1.3). */
 function WaitsForApproval({ pieces }: { readonly pieces: number }) {
+  const { can } = useAccess();
   return (
     <p className="text-muted-foreground text-sm">
-      The item starts pending. It waits for Quoting or a manager to approve it on the item page;
-      then the order can be entered from the item.
+      The item starts pending.{" "}
+      {can("quotes.approve")
+        ? "You can approve it: open it when it is made and press Approve."
+        : `${whoCan("quotes.approve")} approves it on the item page.`}{" "}
+      {can("orders.edit")
+        ? "Then the order can be entered from the item."
+        : `Then ${whoCan("orders.edit")} enters the order.`}
       {pieces > 0 ? " Approve its piece items too: a kit orders only approved components." : ""}
     </p>
   );

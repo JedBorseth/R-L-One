@@ -8,11 +8,14 @@ import {
   type DespatchSummary,
   type DraftDespatch,
   Forbidden,
+  ShippingCustomer,
   type StaffUser,
   ValidationFailed,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { CustomerRepo } from "../customers/CustomerRepo.ts";
+import { DeliveryAddressRepo } from "../customers/DeliveryAddressRepo.ts";
 import { FreightService } from "../freight/FreightService.ts";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { JobFactory } from "../production/JobFactory.ts";
@@ -215,6 +218,8 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
     const drafts = yield* DraftDespatches;
     const proofEmails = yield* ProofEmails;
     const followUps = yield* DeliveryFollowUps;
+    const customers = yield* CustomerRepo;
+    const addresses = yield* DeliveryAddressRepo;
     /** A BOL just written to, so there. */
     const found = (despatchNo: number) => despatches.get(despatchNo).pipe(Effect.orDie);
     return {
@@ -225,6 +230,37 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
           visibleLines,
         ),
       createDespatch: (input) => visible(despatches.create(input)),
+      previewDespatchInvoice: (input) =>
+        Effect.gen(function* () {
+          const preview = yield* despatches.previewInvoice(input);
+          return (yield* CurrentUser).can("prices.view")
+            ? preview
+            : { ...preview, goodsTotal: null, palletTotal: 0 };
+        }),
+      getShippingCustomer: ({ customerCode }) =>
+        Effect.gen(function* () {
+          const customer = yield* customers.get(customerCode);
+          const deliveryAddresses = yield* addresses.list({ customerCode });
+          return new ShippingCustomer({
+            code: customer.code,
+            name: customer.name,
+            creditStatus: customer.creditStatus,
+            poRequired: customer.poRequired,
+            deliveryInstructions: customer.deliveryInstructions,
+            deliveryMethod: customer.deliveryMethod,
+            deliveryWindow: customer.deliveryWindow,
+            freightTerms: customer.freightTerms,
+            callAhead: customer.callAhead,
+            callAheadNote: customer.callAheadNote,
+            carrierName: customer.carrierName,
+            freightBillTo: customer.freightBillTo,
+            freightClass: customer.freightClass,
+            notifyBeforeShipping: customer.notifyBeforeShipping,
+            invoiceBeforeShipping: customer.invoiceBeforeShipping,
+            driverNote: customer.driverNote,
+            deliveryAddresses,
+          });
+        }),
       cancelDespatch: ({ despatchNo, reason }) => visible(despatches.cancel(despatchNo, reason)),
       listDespatches: (input) => visibleAll(despatches.list(input)),
       pageDespatches: (input) => onRows(despatches.page(input), visibleAll),
@@ -302,6 +338,7 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
           ),
         ),
       ),
+      DeliveryAddressRepo.layer.pipe(Layer.provideMerge(CustomerRepo.layer)),
       ProofOfDeliveryStore.layer,
       ProofEmails.layer,
       DeliveryFollowUps.layer,

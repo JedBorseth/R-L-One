@@ -11,6 +11,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { NeedsRole } from "@/components/app/needs-role";
 import { invoiceIn } from "@/components/despatch/model";
 import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
@@ -135,6 +136,7 @@ export function DespatchFreightField({
             <p className={quiet ? "text-muted-foreground" : undefined}>{proposed.reason}</p>
           )}
         </div>
+        {!prices && <NeedsRole what="Changing freight" permission="prices.view" />}
         {prices && (
           <div className="flex gap-2">
             {value.kind !== "custom" && (

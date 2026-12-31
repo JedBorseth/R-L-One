@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { AskStaff } from "@/components/asks/ask-staff";
 import { NONE, ServerError } from "@/components/estimating/dialog-parts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -130,6 +131,11 @@ export function SpecStatusActions({
           Approve
         </Button>
       )}
+      {!can("quotes.approve") &&
+        (canSetStatus || can("orders.edit")) &&
+        (spec.status === "pending" || spec.status === "unapproved") && (
+          <AskStaff kind="approveItem" recordKey={spec.specNo} says="Approving it" />
+        )}
       {canRaise && (
         <Button size="sm" variant="outline" onClick={() => setOpen("version")}>
           <GitBranchPlusIcon />

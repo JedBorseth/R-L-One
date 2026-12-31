@@ -59,7 +59,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKe021` | Forme List | `phase-1` | `done` | 24 |  |
 | `PCKe022` | Stereo List | `phase-1` | `done` | 16 |  |
 | `PCKe023` | Samples List | `phase-1` | `done` | 8 |  |
-| `PCKt015` | Approve Prices | `phase-1` | `done` | 4 |  |
+| `PCKt015` | Approve Prices | `phase-1` | `done` | 6 |  |
 | `PCKp004` | Quotations | `phase-1` | `e2e` | 44 | A quotation can be printed only from a quote: an item with approved prices but no quote of its own (brought over from the old system, entered on the Items screen, or a house stock item) cannot be printed as a quotation, as PCKp004 does for any of a customer's specs; staff key it again as a new quote. |
 | `PCKp031` | Approved Quotations (Batch) | `phase-1` | `e2e` | 4 | Batch-printed quotations cannot be emailed from RL One.; Approved quotations cannot be printed for several customers in one run, as the old batch prints them for all approved specs: a print holds one customer's quotes, at most 20, so each customer's are ticked and printed separately. |
 | `PCKs005` | Material Prices - Global Change | `phase-1` | `done` | 7 |  |
@@ -108,7 +108,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKe007` | P/Orders by Supplier | `phase-1` | `done` | 6 |  |
 | `PCKe009` | Board Shortages | `phase-1` | `done` | 19 |  |
 | `PCKe011` | PO Progress Chase List | `phase-1` | `done` | 3 |  |
-| `PCKt018` | Back to Back Order | `phase-1` | `done` | 21 |  |
+| `PCKt018` | Back to Back Order | `phase-1` | `done` | 23 |  |
 | `PCKt005` | Board Stock Orders | `phase-1` | `e2e` | 21 | Extra board for a job that already has its sheets (a remake) cannot be ordered for the job, as the old system's Job Board lines are: a board PO line entered by hand names no job, and Board to order and board decisions refuse a job that is not short, counting issued sheets, so the extra sheets come in as free stock and are allocated to the job on receipt.; A job's board PO cannot be delivered to the customer's delivery address or to an outwork supplier's address: Create Order's board section (PCKt001eb) offers both (docs/screens/PCKt001-subscreens.md). The stock board order header (PCKt005) is recorded as company or blank, with one unlabelled option in its dump (docs/screens/PCKt005.md). Whether RL has board delivered anywhere but its own works is a question for the owner. |
 | `PCKt016` | Stocked Products Purchase Orders | `phase-1` | `done` | 15 |  |
 | `POPt001` | Sundry Purchase Orders | `phase-1` | `e2e` | 19 | A sundry PO line entered by hand is free text only, where the old system's order type also offers Stocked Parts: a stocked item other than ink, a kit part or a bought-in product (tape, pallets) cannot be picked, so receiving it adds no stock.; A sundry PO raised by hand names a sales order but not a job: the old Manual Order box is unchecked and is read as either, and RL One numbers jobs apart from orders; whether a sundry PO should name a job is a question for the owner. |
@@ -257,6 +257,6 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | --- | --- | --- | --- | ---: | --- |
 | `PCKs014` | Lead Times | `phase-1` | `done` | 5 |  |
 | `PCKs001` | Maintain Parameters | `phase-1` | `done` | 16 |  |
-| `UTLm001` | Users | `phase-1` | `e2e` | 24 | Language and default printer are not kept: RL One is in English only, and the browser's print dialog picks the printer. |
+| `UTLm001` | Users | `phase-1` | `e2e` | 28 | Language and default printer are not kept: RL One is in English only, and the browser's print dialog picks the printer. |
 | `UTLm002` | Programs | `phase-1` | `done` | 2 |  |
 | `PCKs026` | Spec Pricing Access | `phase-1` | `done` | 5 |  |

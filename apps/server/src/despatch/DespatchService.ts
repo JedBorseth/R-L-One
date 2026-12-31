@@ -12,6 +12,7 @@ import {
   DespatchAddress,
   DespatchableLine,
   type DespatchDetail,
+  DespatchInvoicePreview,
   DespatchLine,
   DespatchSummary,
   dateText,
@@ -41,7 +42,9 @@ import {
   ValidationFailed,
 } from "@rl-one/domain";
 import { quotingSettings } from "@rl-one/domain/quoting";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -60,6 +63,7 @@ import { hasSchedule, outstandingDeliveries, shipmentDueOn } from "../sales/deli
 import { OpenOrderIncreases } from "../sales/OpenOrderIncreases.ts";
 import { PREPAYMENT_DUE } from "../sales/prepayment.ts";
 import { actorId } from "../shared/Actor.ts";
+import { holdAfterCommit } from "../shared/afterCommit.ts";
 import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
@@ -295,6 +299,18 @@ const decodePrinted = Schema.decodeUnknownEffect(
 const decodeSettings = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ value: Schema.Unknown })),
 );
+const decodePreviews = Schema.decodeUnknownEffect(Schema.Array(DespatchInvoicePreview));
+const NO_PREVIEW: DespatchInvoicePreview = {
+  goodsTotal: null,
+  palletTotal: 0,
+  currencyCode: "CAD",
+  exchangeRate: null,
+};
+/** Carries a preview out of the transaction it was worked out in, which it undoes. */
+class PreviewUndone extends Data.TaggedError("PreviewUndone")<{
+  readonly preview: DespatchInvoicePreview;
+}> {}
+
 const decodeNos = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ despatchNo: Schema.Int })),
 );
@@ -505,6 +521,13 @@ export class DespatchService extends Context.Service<
     readonly listDespatchable: (
       input: ListDespatchableLinesPayload & Followed,
     ) => Effect.Effect<ReadonlyArray<DespatchableLine>>;
+    /**
+     * What the invoice of `create(input)` would come to, worked out by making the shipment and
+     * undoing it, so it is the figure the invoice will show. Null when it could not be made.
+     */
+    readonly previewInvoice: (
+      input: CreateDespatchPayload,
+    ) => Effect.Effect<DespatchInvoicePreview, never, CurrentUser>;
     readonly create: (
       input: CreateDespatchPayload,
     ) => Effect.Effect<
@@ -1758,6 +1781,40 @@ export class DespatchService extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      const previewInvoice = Effect.fn("DespatchService.previewInvoice")(
+        function* (input: CreateDespatchPayload) {
+          // Never waits behind a real shipment: with no answer, the screen shows no figure.
+          yield* sql`SET LOCAL lock_timeout = '1500ms'`;
+          const { idempotencyKey: _, despatchNo: __, tripNo: ___, ...shipment } = input;
+          const made = yield* create({
+            ...shipment,
+            // Whether they were told yet doesn't change what is billed.
+            customerNotified: true,
+            invoiceSentFirst: true,
+          });
+          const [invoice] = yield* sql`
+            SELECT i.goods_total::float8 AS "goodsTotal", i.currency_code AS "currencyCode",
+                   i.exchange_rate::float8 AS "exchangeRate",
+                   coalesce((SELECT sum(il.goods_value) FROM invoice_lines il
+                             WHERE il.invoice_id = i.id AND il.charge_for = 'pallets'), 0)::float8
+                     AS "palletTotal"
+            FROM invoices i WHERE i.despatch_no = ${made.despatchNo} AND i.type = 'invoice'
+          `.pipe(Effect.flatMap(decodePreviews));
+          // Undoes it all: nothing shipped, no number used, no one told.
+          return yield* new PreviewUndone({ preview: invoice ?? NO_PREVIEW });
+        },
+        sql.withTransaction,
+        holdAfterCommit,
+        Effect.as(NO_PREVIEW),
+        Effect.catchTag("PreviewUndone", ({ preview }) => Effect.succeed(preview)),
+        // The lines can't ship as entered: the dialog says why when it is asked to ship them.
+        Effect.catchCause((cause) =>
+          Cause.hasDies(cause)
+            ? Effect.logWarning("Invoice not previewed", cause).pipe(Effect.as(NO_PREVIEW))
+            : Effect.succeed(NO_PREVIEW),
+        ),
+      );
+
       /**
        * Lot prices billed on invoice `voidedId`, now void, move to the earliest invoice of the
        * same order line still pending, so cancelling a first delivery does not lose them. With
@@ -2330,6 +2387,7 @@ export class DespatchService extends Context.Service<
       return DespatchService.of({
         listDespatchable,
         create,
+        previewInvoice,
         cancel,
         list,
         page,

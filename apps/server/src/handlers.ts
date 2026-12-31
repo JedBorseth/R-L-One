@@ -1,6 +1,7 @@
 import * as Layer from "effect/Layer";
 import { AuthenticationLive } from "./Authentication.ts";
 import { AccessHandlers } from "./access/handlers.ts";
+import { StaffAskHandlers } from "./asks/handlers.ts";
 import { AttachmentHandlers } from "./attachments/handlers.ts";
 import { BriefHandlers } from "./brief/handlers.ts";
 import { CommentHandlers } from "./comments/handlers.ts";
@@ -78,6 +79,7 @@ import { WatchHandlers } from "./watching/handlers.ts";
 export const RpcHandlers = Layer.mergeAll(
   ChangeHistoryHandlers,
   CommentHandlers,
+  StaffAskHandlers,
   RecordTabsHandlers,
   PageEditingHandlers,
   NotificationHandlers,

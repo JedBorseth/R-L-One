@@ -116,7 +116,7 @@ function InvoiceView({
   readonly onOpenInvoice: (invoiceNo: number) => void;
 }) {
   const [action, setAction] = useState<"issue" | "post" | null>(null);
-  const { canCall } = useAccess();
+  const { can, canCall } = useAccess();
   const credit = invoice.type === "credit_note";
   const originMarks = invoiceOriginMarks(invoice);
   const docLabel = typeMeta[invoice.type].label;
@@ -159,15 +159,17 @@ function InvoiceView({
                 Open full page
               </Link>
             </Button>
-            <Button size="sm" variant="outline" asChild>
-              <Link
-                to="/invoices/$invoiceNo/print"
-                params={{ invoiceNo: String(invoice.invoiceNo) }}
-              >
-                <PrinterIcon />
-                Print
-              </Link>
-            </Button>
+            {can("prices.view") && (
+              <Button size="sm" variant="outline" asChild>
+                <Link
+                  to="/invoices/$invoiceNo/print"
+                  params={{ invoiceNo: String(invoice.invoiceNo) }}
+                >
+                  <PrinterIcon />
+                  Print
+                </Link>
+              </Button>
+            )}
             {invoice.status === "pending" &&
               !waitsForSignedBol(invoice) &&
               canCall("issueInvoices") && (

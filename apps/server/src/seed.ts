@@ -23,6 +23,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { devDatabaseUrl } from "../../../infra/dev-database.ts";
 import { AccessHandlers } from "./access/handlers.ts";
+import { StaffAskHandlers } from "./asks/handlers.ts";
 import { AttachmentHandlers } from "./attachments/handlers.ts";
 import { BriefHandlers } from "./brief/handlers.ts";
 import { CommentHandlers } from "./comments/handlers.ts";
@@ -117,6 +118,7 @@ const seedUser = staffUserWithRoles(
 const SeedHandlers = Layer.mergeAll(
   ReferenceHandlers,
   CommentHandlers,
+  StaffAskHandlers,
   RecordTabsHandlers,
   PageEditingHandlers,
   NotificationHandlers,

@@ -131,7 +131,7 @@ function InvoicesPage() {
       replace: true,
     });
   const [creating, setCreating] = useState<"invoice" | "credit" | null>(null);
-  const { canCall } = useAccess();
+  const { can, canCall } = useAccess();
   const canCreate = canCall("createManualInvoice");
   const canCredit = canCall("createCreditOnAccount");
 
@@ -142,12 +142,14 @@ function InvoicesPage() {
         description="Invoices and credit notes, and what accounting still has to issue or post to QuickBooks."
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" asChild>
-              <Link to="/invoices/print">
-                <PrinterIcon />
-                Print a range
-              </Link>
-            </Button>
+            {can("prices.view") && (
+              <Button variant="outline" asChild>
+                <Link to="/invoices/print">
+                  <PrinterIcon />
+                  Print a range
+                </Link>
+              </Button>
+            )}
             {canCredit && (
               <Button variant="outline" onClick={() => setCreating("credit")}>
                 <FileMinusIcon />

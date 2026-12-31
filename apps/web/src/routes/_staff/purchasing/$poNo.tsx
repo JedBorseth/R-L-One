@@ -35,6 +35,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
+import { AskStaff } from "@/components/asks/ask-staff";
 import { type Column, DataTable } from "@/components/data-table";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { CustomerLink, JobLink, OrderLink, SpecLink } from "@/components/links";
@@ -104,6 +105,7 @@ import {
 } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
+import { whoCan } from "@/lib/who-can";
 import {
   goodsReceiptAtom,
   goodsReceiptsAtom,
@@ -340,11 +342,20 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
               ? `Line ${needingItem[0]!.lineNo} has no item`
               : `Lines ${needingItem.map((l) => l.lineNo).join(", ")} have no item`}
             , so the supplier gets the plain PO number for{" "}
-            {needingItem.length === 1 ? "it" : "them"}. {locked ? "Unlock the PO, edit" : "Edit"}{" "}
+            {needingItem.length === 1 ? "it" : "them"}.
+            {!locked
+              ? "Edit"
+              : canUnlock
+                ? "Unlock the PO, edit"
+                : `${whoCan("purchasing.edit")} can unlock the PO: then edit`}{" "}
             the line and give it the job its board is for: the PO then prints the item code after
             the PO number, for the load tag.
           </span>
         </div>
+      )}
+
+      {!canReceive && notCancelled && outstanding.length > 0 && (
+        <AskStaff kind="receiveGoods" recordKey={String(order.poNo)} says="Receiving goods" />
       )}
 
       {locked && notCancelled && (
@@ -356,8 +367,11 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
           <LockIcon className="text-muted-foreground size-4 shrink-0" />
           <span className="min-w-0 flex-1">
             Printed {order.printedAt && dateTime(order.printedAt)}
-            {order.printedByName ? ` by ${order.printedByName}` : ""}, so it is locked: unlock it to
-            change the order or its lines. Goods can still be received.
+            {order.printedByName ? ` by ${order.printedByName}` : ""}, so it is locked:{" "}
+            {canUnlock
+              ? "unlock it to change the order or its lines."
+              : `${whoCan("purchasing.edit")} can unlock it to change the order or its lines.`}{" "}
+            Goods can still be received.
           </span>
           {canUnlock && (
             <Button variant="outline" size="sm" onClick={() => setUnlocking(true)}>

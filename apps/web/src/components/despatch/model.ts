@@ -279,6 +279,12 @@ export const startOfWeek = (iso: string) => {
   return date.toISOString().slice(0, 10);
 };
 
+/** What to say of the invoice a new BOL raised: who issues it, or that the reader can. */
+export const invoiceRaised = (invoiceNo: number, mayIssue: boolean) =>
+  mayIssue
+    ? `Invoice ${invoiceNo} is raised: issue it from the BOL or Invoices when it is right.`
+    : `Invoice ${invoiceNo} is raised: the order desk or accounts issues it.`;
+
 /** A draft despatch note's number as staff see it: "D12". */
 export const draftLabel = (draftNo: number) => `D${draftNo}`;
 

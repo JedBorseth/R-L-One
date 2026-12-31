@@ -142,6 +142,7 @@ import { JobSection, type QuoteHeaderValue } from "./quote-header";
 import { QuoteSamples } from "./quote-samples";
 import { QuoteSetPanel } from "./quote-set";
 import {
+  convertLabel,
   mayConvert,
   type QuoteStatusAction,
   QuoteStatusMenu,
@@ -1452,7 +1453,7 @@ function EditorActions({
           title={gateTitle}
           onClick={onConvert}
         >
-          Convert to order
+          {convertLabel(access)}
         </ActionButton>
       )}
       {canRequote && s !== "draft" && quote.replacedBy === null && (

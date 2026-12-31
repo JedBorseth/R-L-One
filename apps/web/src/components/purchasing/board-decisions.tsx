@@ -1630,24 +1630,41 @@ function DecideForm({
  * A job's board decisions on its page: the open one with what can be done next, and the
  * history of every decision, oldest first. Hidden while the job has none.
  */
-export function JobBoardDecisions({ woNo }: { readonly woNo: number }) {
+export function JobBoardDecisions({
+  woNo,
+  canSend = false,
+}: {
+  readonly woNo: number;
+  /** The job still needs board, and the user may send it for a decision. */
+  readonly canSend?: boolean;
+}) {
   const result = useAtomValue(jobBoardDecisionsAtom(woNo));
   if (!AsyncResult.isSuccess(result) || result.value.length === 0) return null;
   const decisions = [...result.value].reverse();
-  return <JobDecisions decisions={decisions} />;
+  return <JobDecisions decisions={decisions} canSend={canSend} />;
 }
 
-function JobDecisions({ decisions }: { readonly decisions: ReadonlyArray<BoardDecision> }) {
+function JobDecisions({
+  decisions,
+  canSend,
+}: {
+  readonly decisions: ReadonlyArray<BoardDecision>;
+  readonly canSend: boolean;
+}) {
   const acting = useDecisionActing(decisions);
+  const latest = decisions[0];
   return (
     <Panel
       title="Board decision"
       description="Where this job's board comes from: stock sheets on hand, or board ordered for it"
       contentClassName="grid gap-5"
       action={
-        <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
-          <Link to="/board-decisions">All board decisions</Link>
-        </Button>
+        <div className="flex flex-wrap gap-1">
+          {canSend && latest?.status === "processed" && <DecideAgainButton woNo={latest.woNo} />}
+          <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
+            <Link to="/board-decisions">All board decisions</Link>
+          </Button>
+        </div>
       }
     >
       {decisions.map((d, i) => (
@@ -1660,15 +1677,28 @@ function JobDecisions({ decisions }: { readonly decisions: ReadonlyArray<BoardDe
   );
 }
 
-/** "Send for board decision" on a job's page, while it has no decision waiting on someone. */
+/** A processed decision that no longer holds (the sheets are spoiled, say) is asked for again here. */
+function DecideAgainButton({ woNo }: { readonly woNo: number }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setOpen(true)}>
+        Ask for another decision
+      </Button>
+      <SendForBoardDecisionDialog woNo={woNo} open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
+
+/**
+ * "Send for board decision" on a job's page, while it has no decision waiting on someone and none
+ * processed: after that the board is to issue or on its way, not to decide.
+ */
 export function SendForBoardDecisionButton({ woNo }: { readonly woNo: number }) {
   const [open, setOpen] = useState(false);
   const result = useAtomValue(jobBoardDecisionsAtom(woNo));
   if (!AsyncResult.isSuccess(result)) return null;
-  const waiting = result.value.some(
-    (d) => d.status === "awaiting_decision" || d.status === "decided" || d.status === "returned",
-  );
-  if (waiting) return null;
+  if (result.value.some((d) => d.status !== "cancelled")) return null;
   return (
     <>
       <Button size="sm" variant="outline" onClick={() => setOpen(true)}>

@@ -47,7 +47,11 @@ Value, Last ordered.
    and the **Stock items** ("Item, part number, their reference or description…"), last ordered
    first, the customer's own before stock items. A match with no approved version is listed under
    **Not approved yet, so can't be ordered**: pick it to open the item in a new tab, approve it
-   there, and it joins the list here.
+   there, and it joins the list here. If you can't approve items, picking it puts it on a line of
+   its own: type the quantity and due date, and click **Ask for approval**
+   ([Ask a colleague](../general/ask-a-colleague.md)). The line says who was asked and when, and becomes
+   an ordinary line by itself once the item is approved. The order can't be entered while a line
+   waits: remove the line to enter the rest now, and add it later.
 7. On the line, type the **Quantity**. The **Due date** follows **Required by** at the
    top until you type a date of its own. The price fills in (see
    [How an order line is priced](how-a-line-is-priced.md)); type over it if you agreed another
@@ -98,7 +102,7 @@ lines.
 **New item** beside **Add line** makes a new item for this customer without leaving the order:
 a description, their reference, style and flute, and sizes, then **Create item**. The item
 starts **Pending**, so it can't go on the order yet: a note under the lines links to it (it opens
-in a new tab). Add its board, route and prices there and approve it
+in a new tab). Add its board, route and prices there and approve it, or ask for its approval
 ([Approve an item](../estimating/approve-an-item.md)); then **Add line** finds it. Needs
 permission to create items.
 

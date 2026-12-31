@@ -2,6 +2,7 @@ import type { PriceCurrency } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import { ExternalLinkIcon, PackagePlusIcon, PlusIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { NewSpecDialog } from "@/components/specs/new-spec-dialog";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ import { ChargesEditor } from "./charges-editor";
 import { CELL, LINE_COLUMNS, LineCard } from "./line-card";
 import { quantityOnOthers } from "./line-draft";
 import type { EntryLines } from "./use-entry-lines";
+import { WaitingLineRow } from "./waiting-line";
 
 /**
  * The lines, charges, totals and save button a new order and lines added to a saved one share.
@@ -66,6 +68,7 @@ export function LinesEditor({
 }) {
   const used = new Set([...taken, ...entry.lines.map((l) => l.item.partNo)]);
   const count = entry.lines.length;
+  const canApprove = useAccess().can("quotes.approve");
   /** Items made here this visit: pending, so they can't go on an order until approved. */
   const [created, setCreated] = useState<ReadonlyArray<string>>([]);
   /** Presses of "Add line": each puts the cursor on the empty line. */
@@ -91,7 +94,7 @@ export function LinesEditor({
             ),
           )}
         </div>
-        {count === 0 && entry.blank === null ? (
+        {count === 0 && entry.waiting.length === 0 && entry.blank === null ? (
           <p className="text-muted-foreground flex items-center gap-2 border-t px-(--panel-p) py-2 text-sm lg:border-t-0">
             <PackagePlusIcon className="size-4 shrink-0" aria-hidden />
             No lines yet: add the customer's approved or live items.
@@ -116,14 +119,29 @@ export function LinesEditor({
                 onPriced={entry.priced}
               />
             ))}
+            {entry.waiting.map((line, i) => (
+              <WaitingLineRow
+                key={line.key}
+                entry={entry}
+                line={line}
+                number={firstNumber + count + i}
+                customerCode={customerCode}
+                orderNo={orderNo}
+                onReady={(item) => {
+                  entry.approved(line, item);
+                  toast.success(`Item ${line.number} is approved: its line is ready`);
+                }}
+              />
+            ))}
             <BlankLineRow
               entry={entry}
-              number={firstNumber + count}
+              number={firstNumber + count + entry.waiting.length}
               customerCode={customerCode}
               orderNo={orderNo}
               taken={used}
               focus={presses}
               onPick={(item) => setPicked(entry.fillBlank(item))}
+              onWait={entry.wait}
             />
           </div>
         )}
@@ -153,8 +171,10 @@ export function LinesEditor({
                 className="text-muted-foreground flex flex-wrap items-center gap-x-2"
               >
                 <span>
-                  Item <Code>{specNo}</Code> created, pending: add its board, route and prices and
-                  approve it, then add it with Add line.
+                  Item <Code>{specNo}</Code> created, pending: add its board, route and prices
+                  {canApprove
+                    ? " and approve it, then add it with Add line."
+                    : ", then add it with Add line and ask for its approval there."}
                 </span>
                 <Link
                   to="/specs/$specNo"

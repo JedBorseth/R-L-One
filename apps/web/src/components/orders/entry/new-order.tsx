@@ -22,7 +22,7 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { Code, Page, PageHeader, Panel } from "@/components/app/page";
 import { fileRefusal, RecordFiles } from "@/components/app/record-files";
 import { CustomerContactSelect } from "@/components/customers/contact-select";
@@ -63,7 +63,7 @@ import { Labelled } from "./line-card";
 import { isDate } from "./line-draft";
 import { LinesEditor } from "./lines-editor";
 import { RepeatLines } from "./repeat-lines";
-import { useEntryLines } from "./use-entry-lines";
+import { type PendingItem, useEntryLines } from "./use-entry-lines";
 
 /** The earlier order a new one starts from, and which of its lines ("1,3"; all when left out). */
 export interface RepeatOf {
@@ -150,8 +150,9 @@ function OrderForm({
     requiredBy,
     startBlank: specNo === undefined && repeat === undefined,
   });
+  const hasLines = entry.lines.length + entry.waiting.length > 0;
   const customerField = (
-    <div title={entry.lines.length > 0 ? "Remove the lines to pick another customer" : undefined}>
+    <div title={hasLines ? "Remove the lines to pick another customer" : undefined}>
       <Labelled label="Customer" id={`${id}-customer`} className="w-60">
         <CustomerPicker
           id={`${id}-customer`}
@@ -160,7 +161,7 @@ function OrderForm({
           allowNone={false}
           buyersOnly
           placeholder="Pick a customer"
-          disabled={entry.lines.length > 0}
+          disabled={hasLines}
         />
       </Labelled>
     </div>
@@ -509,7 +510,9 @@ function OrderDetails({
           </Labelled>
         </div>
       </Panel>
-      {specNo !== undefined && <FirstSpec code={code} specNo={specNo} onItem={entry.add} />}
+      {specNo !== undefined && (
+        <FirstSpec code={code} specNo={specNo} onItem={entry.add} onWait={entry.wait} />
+      )}
       {repeat !== undefined && (
         <RepeatLines
           code={code}
@@ -603,11 +606,15 @@ function FirstSpec({
   code,
   specNo,
   onItem,
+  onWait,
 }: {
   readonly code: string;
   readonly specNo: string;
   readonly onItem: (item: OrderItem) => void;
+  /** Its item isn't approved, and the user can't approve it: a line waits for whoever can. */
+  readonly onWait: (item: PendingItem) => void;
 }) {
+  const canApprove = useAccess().can("quotes.approve");
   const result = useAtomValue(orderItemsQuery({ customerCode: code, specNo }));
   const done = useRef(false);
   const item = AsyncResult.isSuccess(result) ? result.value[0] : undefined;
@@ -616,7 +623,14 @@ function FirstSpec({
     done.current = true;
     onItem(item);
   }, [item, onItem]);
-  if (!AsyncResult.isSuccess(result) || item || done.current) return null;
+  const missing = AsyncResult.isSuccess(result) && result.value.length === 0;
+  const wait = useEffectEvent(() => onWait({ specNo, number: specNo, description: "" }));
+  useEffect(() => {
+    if (!missing || canApprove || done.current) return;
+    done.current = true;
+    wait();
+  }, [missing, canApprove]);
+  if (!missing || !canApprove || done.current) return null;
   return (
     <p role="note" className="text-warning-ink text-sm">
       Item <SpecLink specNo={specNo} /> has no approved or live version for this customer, so it

@@ -1,4 +1,5 @@
 import type {
+  CreateDespatchPayload,
   CustomerCode,
   DespatchableLine,
   DespatchSummary,
@@ -78,13 +79,20 @@ export const createDespatchAtom = RlOneClient.mutation("createDespatch");
 export const rescheduleDeliveriesAtom = RlOneClient.mutation("rescheduleDeliveries");
 export const cancelDespatchAtom = RlOneClient.mutation("cancelDespatch");
 
-/** The customer being despatched to, for its credit status (on stop is refused). */
-export const despatchCustomerAtom = (code: string) =>
+/** The customer being despatched to, as a shipper sees it: terms, instructions, addresses. */
+export const shippingCustomerAtom = (code: string) =>
   RlOneClient.query(
-    "getCustomer",
-    { code: code as CustomerCode },
+    "getShippingCustomer",
+    { customerCode: code as CustomerCode },
     { reactivityKeys: [despatchKey], timeToLive: "1 minute" },
   );
+
+/** What the invoice of a shipment about to be made comes to. */
+export const despatchInvoicePreviewAtom = (shipment: CreateDespatchPayload) =>
+  RlOneClient.query("previewDespatchInvoice", shipment, {
+    reactivityKeys: [despatchKey],
+    timeToLive: "1 minute",
+  });
 
 /** The customer's active delivery addresses, to despatch somewhere else than the order says. */
 export const despatchAddressesAtom = (code: string) =>

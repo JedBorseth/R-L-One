@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  type CreateDespatchPayload,
   type Customer,
   carrierDefaultsFor,
   type DeliveryAddress,
@@ -11,7 +12,6 @@ import {
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
 import {
   AlertCircleIcon,
@@ -75,20 +75,22 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatMoneyIn, formatNumber, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
 import {
   createDespatchAtom,
   createDraftDespatchAtom,
-  despatchAddressesAtom,
+  despatchInvoicePreviewAtom,
   despatchKey,
 } from "@/rpc/despatch";
 import { stockKey } from "@/rpc/stock";
 import { tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
 import { BilledAheadShort } from "./billed-ahead-short";
-import { canShipBlind, deliverToLabel, draftLabel, type ReadyRow } from "./model";
+import { canShipBlind, deliverToLabel, draftLabel, invoiceRaised, type ReadyRow } from "./model";
 import {
   despatchPalletCount,
   grossWeightEstimate,
@@ -230,11 +232,11 @@ export function CreateDespatchBody({
   const [customerPos, setCustomerPos] = useState<Readonly<Record<string, string>>>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const first = rows.find((r) => !gone.has(r.id)) ?? rows[0];
-  const customer = useDespatchCustomer(first?.customerCode);
+  const { customer, failed: customerFailed } = useDespatchCustomer(first?.customerCode);
   const creditStatus = customer?.creditStatus ?? null;
   const stopped = creditStatus === "on_stop";
   // A credit override (PCKs017) lets one despatch through; the server uses it up.
-  const override = useOpenCreditOverride(first?.customerCode, "despatch", stopped);
+  const override = useDespatchOverride(first, stopped);
   const onStop = stopped && override === null;
   // Orders their customer pays for before they ship; the server refuses them until it has.
   const unpaid = [
@@ -250,7 +252,7 @@ export function CreateDespatchBody({
   const idempotencyKey = useMemo(() => crypto.randomUUID(), []);
   const mixedAddresses = new Set(rows.map((r) => r.line.deliveryAddressId)).size > 1;
   const deliveryAddressId = first?.line.deliveryAddressId ?? null;
-  const addresses = useDespatchAddresses(first?.customerCode);
+  const addresses = customer?.deliveryAddresses ?? noAddresses;
   // Where the goods go: the lines' address unless staff pick another, which moves the order.
   const [shipTo, setShipTo] = useState<number | null>(deliveryAddressId);
   const [moveOrders, setMoveOrders] = useState(false);
@@ -377,7 +379,7 @@ export function CreateDespatchBody({
       if (Exit.isSuccess(exit)) {
         toast.success(`BOL ${exit.value.despatchNo} created`, {
           description: exit.value.invoiceNo
-            ? `Invoice ${exit.value.invoiceNo} is waiting for accounting to issue.`
+            ? invoiceRaised(exit.value.invoiceNo, canCall("issueInvoices"))
             : undefined,
         });
         onCreated(exit.value.despatchNo);
@@ -623,7 +625,8 @@ export function CreateDespatchBody({
                 {first?.customerName} is on stop: a credit override lets this shipment through
               </p>
               <p className="opacity-90">
-                Given by {override.createdBy || "accounts"}: {override.reason}
+                Given by {override.createdBy || "accounts"}
+                {override.reason && `: ${override.reason}`}
               </p>
             </div>
           </div>
@@ -974,7 +977,13 @@ export function CreateDespatchBody({
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3.5 py-2.5 text-sm">
                 <div>
                   <p className="text-muted-foreground text-xs">Delivery</p>
-                  <p>{customer ? deliveryTermsText(customer) : "The customer's usual terms"}</p>
+                  <p>
+                    {customer
+                      ? deliveryTermsText(customer)
+                      : customerFailed
+                        ? "The customer's usual terms (they couldn't be loaded: close this and try again to see or change them)"
+                        : "Loading the customer's terms…"}
+                  </p>
                   {customer?.callAhead && (
                     <p className="text-muted-foreground text-xs">
                       Call ahead{customer.callAheadNote ? `: ${customer.callAheadNote}` : ""}
@@ -1301,36 +1310,16 @@ export function CreateDespatchBody({
           )}
         </div>
 
-        <form.Subscribe selector={(s) => s.values.quantities}>
-          {(quantities) => {
-            const value = rows.reduce(
-              (sum, r, i) =>
-                gone.has(r.id)
-                  ? sum
-                  : sum + (r.lotValue ?? (r.unitPrice ?? 0) * (quantities[i] ?? 0)),
-              0,
-            );
-            const priced = rows.every((r) => r.unitPrice !== null);
-            return (
-              <div className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-lg px-3.5 py-3 text-sm">
-                <ReceiptTextIcon className="mt-0.5 size-4 shrink-0" />
-                <div>
-                  <p className="font-medium">
-                    This also raises the invoice
-                    {priced && value > 0
-                      ? `: about ${formatMoneyIn(value, rows[0]!)} for the goods. Any pallet charge, freight and tax come on top`
-                      : ""}
-                    .
-                  </p>
-                  <p className="opacity-90">
-                    The stock comes off its pallets now. Until the invoice is issued the shipment
-                    can be cancelled from its BOL; after that only a credit note reverses the
-                    invoice.
-                  </p>
-                </div>
-              </div>
-            );
-          }}
+        <form.Subscribe selector={(state) => state.values}>
+          {(value) => (
+            <InvoiceNotice
+              shipment={
+                first && canDo("prices.view") && problemWith(value) === null
+                  ? { ...payloadOf(value, first.customerCode), ...freightPayload(freight) }
+                  : null
+              }
+            />
+          )}
         </form.Subscribe>
       </div>
 
@@ -1404,16 +1393,58 @@ const shipsShort = (r: ReadyRow, quantity: number | undefined) =>
 const onStopMessage = (name: string | undefined) =>
   `${name ?? "The customer"} is on stop: nothing can be shipped to it.`;
 
-const noAddresses: Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<DeliveryAddress>, unknown>> =
-  Atom.make(AsyncResult.success([]));
+const noAddresses: ReadonlyArray<DeliveryAddress> = [];
 
-/** The customer's active delivery addresses, to ship somewhere else; empty without access. */
-function useDespatchAddresses(customerCode: string | undefined): ReadonlyArray<DeliveryAddress> {
-  const allowed = useAccess().canCall("listDeliveryAddresses");
+/**
+ * The credit override that lets this shipment through, for an account on stop. The line names who
+ * gave it, for a shipper who may not read the overrides themselves.
+ */
+function useDespatchOverride(
+  first: ReadyRow | undefined,
+  stopped: boolean,
+): { readonly createdBy: string; readonly reason: string } | null {
+  const listed = useOpenCreditOverride(first?.customerCode, "despatch", stopped);
+  if (!stopped || listed !== null) return listed;
+  const by = first?.line.stopOverriddenBy;
+  return by == null ? null : { createdBy: by, reason: "" };
+}
+
+/**
+ * Says that shipping raises the invoice, and what it comes to: the server makes the shipment as
+ * entered and undoes it, so pallets, freight, charges and what was billed ahead all count.
+ * `shipment` is null while it can't ship as entered, or for someone who may not see prices.
+ */
+function InvoiceNotice({ shipment }: { readonly shipment: CreateDespatchPayload | null }) {
+  // One string: Object identity changes on every keystroke elsewhere in the form.
+  const settled = useSettled(shipment ?? undefined, 600);
   const result = useAtomValue(
-    customerCode && allowed ? despatchAddressesAtom(customerCode) : noAddresses,
+    queryIf(settled !== undefined, () => despatchInvoicePreviewAtom(settled!)),
   );
-  return AsyncResult.getOrElse(result, () => []);
+  const current = JSON.stringify(settled) === JSON.stringify(shipment ?? undefined);
+  const invoice = current && AsyncResult.isSuccess(result) ? result.value : null;
+  const total = invoice?.goodsTotal ?? null;
+  return (
+    <div className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-lg px-3.5 py-3 text-sm">
+      <ReceiptTextIcon className="mt-0.5 size-4 shrink-0" />
+      <div>
+        <p className="font-medium" data-testid="invoice-preview">
+          This also raises the invoice
+          {invoice !== null && total !== null
+            ? `: ${formatMoneyIn(total, invoice)} before tax${
+                invoice.palletTotal > 0
+                  ? `, with ${formatMoneyIn(invoice.palletTotal, invoice)} for pallets`
+                  : ""
+              }`
+            : ""}
+          .
+        </p>
+        <p className="opacity-90">
+          The stock comes off its pallets now. Until the invoice is issued the shipment can be
+          cancelled from its BOL; after that only a credit note reverses the invoice.
+        </p>
+      </div>
+    </div>
+  );
 }
 
 /** Why a line's quantity is refused: more than the order plus its over/under allowance. */

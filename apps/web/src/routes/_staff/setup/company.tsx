@@ -9,6 +9,7 @@ import * as Exit from "effect/Exit";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { NeedsRole } from "@/components/app/needs-role";
 import { useAppForm } from "@/components/form";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -193,6 +194,7 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
     >
       <SavedFormGuard form={form} values={values} what="The company details have" />
       {/* Read-only for staff who can't change setup (`updateCompanySettings`). */}
+      {!canEdit && <NeedsRole what="Changing company details" permission="users.manage" />}
       <fieldset disabled={!canEdit} className="space-y-6">
         <Section title="Name and address" description="Printed under the logo.">
           <div className="grid max-w-2xl gap-4 sm:grid-cols-2">

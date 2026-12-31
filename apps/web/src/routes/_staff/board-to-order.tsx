@@ -99,6 +99,7 @@ import { cadTwin } from "@/lib/price-twin";
 import { searchParams, string } from "@/lib/search-params";
 import { sheetSizeText } from "@/lib/units";
 import { cn } from "@/lib/utils";
+import { whoCan } from "@/lib/who-can";
 import {
   boardDecisionKeys,
   openBoardDecisionsAtom,
@@ -343,6 +344,7 @@ function JobsWithoutBoardPanel() {
 }
 
 function JobsWithoutBoardList() {
+  const canSetBoard = useAccess().can("estimating.edit");
   const jobs = AsyncResult.getOrElse(
     useAtomValue(jobsWithoutBoardInRangeAtom(useDueRange())),
     () => [] as ReadonlyArray<JobWithoutBoard>,
@@ -351,7 +353,11 @@ function JobsWithoutBoardList() {
   return (
     <Panel
       title="Jobs with no board on the item"
-      description="These jobs need board, but their item names no grade or stock sheet, so none can be proposed here. Set the board on the item, or order it by hand."
+      description={`These jobs need board, but their item names no grade or stock sheet, so none can be proposed here. ${
+        canSetBoard
+          ? "Set the board on the item"
+          : `${whoCan("estimating.edit")} can set the board on the item`
+      }, or order it by hand.`}
     >
       <DataTable
         rows={jobs}

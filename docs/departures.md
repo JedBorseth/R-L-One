@@ -954,6 +954,12 @@ entered; order entry does not offer the others.
 
 Why: "only live and approved specs should be ordered" (go-live questionnaire Q5, 2026-12-14).
 
+Someone who may not approve items (the order desk) puts such an item on the order as a line that
+waits, and asks for its approval from there; the line fills in once it is approved, and the order
+can't be entered before. Who approves is not widened. The same goes for the other steps one role
+owns: receiving goods, issuing board, crediting a return, setting a customer's terms.
+[notifications.md](notifications.md), "Asking for something only another role can do".
+
 ## Job sheets come in five dockets, in inches and millimetres
 
 **The old system** prints one job sheet layout for every job (`PCKt001ej` Print). Its spec keeps
@@ -1177,6 +1183,14 @@ A cancelled order's acknowledgement still lists the lines it had, marked cancell
 to pay, so the customer can see what won't be made. It is emailed and marked sent like any other.
 If the customer had one before the order was cancelled, the order says **Changed since sent** until
 that one goes.
+
+## Customer papers print only for roles that see prices
+
+**The old system** prints an acknowledgement or invoice for whoever can open the program.
+
+**RL One** refuses acknowledgements, invoices and the customer's copy of a quote to roles without
+`prices.view`, and says who can print them. Without prices every amount would print as a dash, and
+the paper could still reach the customer. `CustomerCopyOnly`.
 
 ## A changed job's printed sheet is void
 

@@ -653,6 +653,8 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | --- | --- |
 | `listDespatchableLines` | Open order lines with their job's stock, the part's free stock and the customer's credit status (delivery requirements); a line with a call-off schedule shows one row per instalment still to deliver, on its date, and one for the quantity no instalment calls off. Filters by customer, due-from and due-to dates and delivery address; each row gives the post code, customer reference, pallets required, its value (with `prices.view`) and how many notes its order has. Each row names the open draft note it is on (`draftNo`; `onDraft` filters on it for the report types "despatch note not printed" and "despatch not confirmed"), the back-to-back PO that delivers it straight to the customer (`dropShipPoNo`, listed even with no stock) and the trip it is planned on (`tripNo`, also a filter). `notifyBeforeShipping` and `invoiceBeforeShipping` say what whoever ships must do first. |
 | `pageDespatchableLines` | `listDespatchableLines` a page at a time with no cap ([paging](#paged-lists)). |
+| `getShippingCustomer` | The customer as whoever ships to it needs it: delivery terms, carrier, standing instructions, what comes first, credit status and other addresses. For roles that can't open the customer. |
+| `previewDespatchInvoice` | What the invoice of a shipment not made yet comes to before tax, and the pallets in it: it makes the shipment and undoes it. No figure for callers without `prices.view`, or when the lines can't ship. |
 | `createDespatch` | Ship lines of one customer on one note; takes stock from pallets, closes lines, puts lines at a price increase in effect by its date (docs/sales.md, "Increases on open orders"), invoices goods and order charges with tax (the delivery address's tax code, else its province's, else the account's), each invoice line with its order and customer PO, all in one transaction; make-only (`works_only`) lines get no invoice line, and a despatch with nothing to bill raises none. On-stop customers are refused, and so is an order its pro forma customer has not paid for ([sales.md](sales.md), "Prepayment"). A line with a call-off schedule records the instalment delivered (the one named, else its earliest outstanding). A line may ship over its order quantity by up to the over/under % (quoting settings), no more (`OverShipment`); `listDespatchableLines` gives each line's `maxQuantity`. Records the pallet count, the pallets by size (which must hold what ships) and each line's pallets; takes a BOL number keyed by hand (unused, below the series); `moveOrdersToAddress` ships to another delivery address and moves the orders there. A line bought on a back-to-back PO delivered to the customer can ship direct from the supplier (`dropShip`), taking no stock. `tripNo` puts the new BOL on a planned trip as its last stop (despatching the trip's drops for one customer). A customer or ship-to that must be told or invoiced first is refused without `customerNotified` or `invoiceSentFirst` ([transport.md](transport.md), "Before it ships"); `driverNote` is for the driver alone, never printed; a line can give its pallets by size. |
 | `cancelDespatch` | Undo a despatch whose invoice is still pending, with a reason: stock back on its pallets, each order line's despatched quantity worked out again from its other live despatches less what came back on returns that reopened it (reopened while anything is left to ship), one-off charges back on the order, invoice void. Refused once the invoice is issued or goods have come back against it (credit it instead), unless every return on it is cancelled. |
 | `recordCustomerReturn` | Goods a customer sent back against a BOL (docs/quote-to-invoice-gaps.md 5.10): lines and quantities (never more than is left of each), a reason from a list and notes. Each line goes back into stock on a new pallet at what it cost when despatched (`customer_return` movement, WHSE unless another location is given) or is scrapped (no stock, a loss at that cost). `reopenLines` takes the quantity off the order lines' despatched quantity, reopening them and their order to ship it again. A line's `toReplace` is what a job could make again. |
@@ -1086,6 +1088,19 @@ send staff alerts.
 | `sendTestPush` | Sends a test notification to this browser. |
 | `listStaffAlerts` | The latest 100 staff alerts, newest first: who each showed as from, who sent it, who it was for (everyone, or the roles and people picked), exactly who got it and which of them have read it, and its pictures. Admins only (`users.manage`). |
 | `sendStaffAlert` | Sends an alert, from SYSTEM or from the admin by name, to everyone with a role who isn't disabled, or only to the roles and people in `to`; with up to 4 pictures (JPEG, PNG or WebP, 5 MB together). Refused when nobody would get it. Admins only. It can't be taken back. |
+
+### Asking a colleague: `StaffAskRpcs`
+
+Asking for a step only another role may do
+([notifications.md](notifications.md#asking-for-something-only-another-role-can-do)). Asking needs the
+permission that opens the record.
+
+| RPC | What |
+| --- | --- |
+| `askStaff` | Asks everyone who can approve an item, receive a PO's goods, issue a job's board, credit a return or change a customer's terms (which needs a note). While one waits it answers with that one and tells nobody twice. Refused when there is nothing to do. |
+| `getStaffAsk` | The request waiting on a record: who asked, when and who was told. |
+| `listStaffAsks` | What waits on the signed-in user, oldest first. |
+| `closeStaffAsk` | Takes a request off the list without the work: by who it is asked of, or who asked it. |
 
 ### Watching: `WatchRpcs`
 

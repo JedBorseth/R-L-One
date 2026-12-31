@@ -15,7 +15,8 @@ works to, and can raise the customer's order in the same step. Quotes a colleagu
 
 On the quote, **Convert to order**. Or without opening it: on the [Quotes list](quotes-list.md)
 click the quote's [status](change-a-quotes-status.md) and pick **Convert to order**. Needs
-`estimating.edit`; raising the order also needs `orders.edit`. Not offered on a lost quote, a quote
+`estimating.edit`; raising the order also needs `orders.edit`. Without that (Quoting) the button
+says **Convert to item**: it makes the item, and says who enters the order. Not offered on a lost quote, a quote
 already converted, or one replaced by a requote. Greyed while the quote still needs approval or AI
 checking.
 

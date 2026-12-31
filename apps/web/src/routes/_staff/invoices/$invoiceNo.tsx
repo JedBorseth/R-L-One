@@ -7,7 +7,8 @@ import type {
   PriceCurrency,
 } from "@rl-one/domain";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { PrinterIcon } from "lucide-react";
+import { PrinterIcon, SendIcon } from "lucide-react";
+import { useState } from "react";
 import { LinePrice } from "@/components/app/line-price";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
@@ -17,6 +18,7 @@ import { ChangedSinceExportNote } from "@/components/invoices/changed-since-expo
 import { EmailInvoiceButton, InvoiceEmails } from "@/components/invoices/email-invoice";
 import { IncomeAccount } from "@/components/invoices/income-account";
 import { InvoiceActions } from "@/components/invoices/invoice-actions";
+import { ConfirmBatchDialog } from "@/components/invoices/invoice-batch";
 import { InvoiceChecks } from "@/components/invoices/invoice-checks";
 import { InvoiceDeliveryWarning } from "@/components/invoices/invoice-delivery-warning";
 import {
@@ -29,7 +31,7 @@ import {
 } from "@/components/invoices/invoice-meta";
 import { InvoiceTaxWarning } from "@/components/invoices/invoice-tax-warning";
 import { sendText } from "@/components/invoices/mark-sent";
-import { SignedBolNote } from "@/components/invoices/signed-bol";
+import { SignedBolNote, waitsForSignedBol } from "@/components/invoices/signed-bol";
 import { CustomerLink, DespatchLink, InvoiceLink, ItemLink, OrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
@@ -257,7 +259,9 @@ function InvoicePage() {
 function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
   const atom = invoiceAtom(invoiceNo);
   const navigate = useNavigate();
-  const prices = useAccess().can("prices.view");
+  const { can, canCall } = useAccess();
+  const prices = can("prices.view");
+  const [issuing, setIssuing] = useState(false);
   return (
     <QueryView
       atom={atom}
@@ -283,6 +287,12 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
           description={inv.customerName}
           actions={
             <div className="flex flex-wrap gap-2">
+              {inv.status === "pending" && !waitsForSignedBol(inv) && canCall("issueInvoices") && (
+                <Button onClick={() => setIssuing(true)}>
+                  <SendIcon />
+                  Issue
+                </Button>
+              )}
               <InvoiceActions
                 invoice={inv}
                 onCredited={(no) =>
@@ -290,15 +300,26 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                 }
               />
               <EmailInvoiceButton invoice={inv} />
-              <Button asChild>
-                <Link to="/invoices/$invoiceNo/print" params={{ invoiceNo: String(inv.invoiceNo) }}>
-                  <PrinterIcon />
-                  Print {label(inv.type).toLowerCase()}
-                </Link>
-              </Button>
+              {prices && (
+                <Button variant={inv.status === "pending" ? "outline" : "default"} asChild>
+                  <Link
+                    to="/invoices/$invoiceNo/print"
+                    params={{ invoiceNo: String(inv.invoiceNo) }}
+                  >
+                    <PrinterIcon />
+                    Print {label(inv.type).toLowerCase()}
+                  </Link>
+                </Button>
+              )}
             </div>
           }
         >
+          <ConfirmBatchDialog
+            action={issuing ? "issue" : null}
+            rows={issuing ? [inv] : []}
+            onClose={() => setIssuing(false)}
+            onDone={() => undefined}
+          />
           <ChangedSinceExportNote invoice={inv} />
           <InvoiceChecks invoice={inv} />
           <SignedBolNote invoice={inv} />

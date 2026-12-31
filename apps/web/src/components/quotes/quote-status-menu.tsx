@@ -34,6 +34,10 @@ export type QuoteStatusAction =
 
 type Access = ReturnType<typeof useAccess>;
 
+/** What converting makes for this person: the order too only with `orders.edit`. */
+export const convertLabel = (access: Access) =>
+  access.can("orders.edit") ? "Convert to order" : "Convert to item";
+
 /** Whether a quote can become an item and order, by this user. */
 export const mayConvert = (access: Access, quote: QuoteSummary) =>
   access.canCall("convertQuote") &&
@@ -81,7 +85,13 @@ export const quoteStatusChoices = (
   const open = quote.status === "draft" || quote.status === "sent";
 
   if (mayConvert(access, quote)) {
-    add("convert", "Convert to order", "Makes the item and the order", held ?? noCustomer);
+    const order = access.can("orders.edit");
+    add(
+      "convert",
+      convertLabel(access),
+      order ? "Makes the item and the order" : "Makes the item, to approve and then order",
+      held ?? noCustomer,
+    );
   }
   if (open) {
     if (

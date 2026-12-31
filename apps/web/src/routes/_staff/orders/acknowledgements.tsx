@@ -12,6 +12,7 @@ import {
   makeAcknowledgementPdf,
 } from "@/components/orders/pdf/make-acknowledgement-pdf";
 import { PdfView, usePdf } from "@/components/pdf/document-view";
+import { CustomerCopyOnly } from "@/components/print/customer-copy";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -84,21 +85,23 @@ function AcknowledgementsPage() {
     search.from !== undefined ||
     search.to !== undefined;
   return (
-    <ClientOnly
-      fallback={
-        <PrintShell title={TITLE} back={<BackToOrders />}>
-          <DocumentSkeleton />
-        </PrintShell>
-      }
-    >
-      {ranged ? (
-        <BatchPrint search={search} />
-      ) : (
-        <PrintShell title={TITLE} back={<BackToOrders />}>
-          <RangeForm search={search} />
-        </PrintShell>
-      )}
-    </ClientOnly>
+    <CustomerCopyOnly title={TITLE} back={<BackToOrders />}>
+      <ClientOnly
+        fallback={
+          <PrintShell title={TITLE} back={<BackToOrders />}>
+            <DocumentSkeleton />
+          </PrintShell>
+        }
+      >
+        {ranged ? (
+          <BatchPrint search={search} />
+        ) : (
+          <PrintShell title={TITLE} back={<BackToOrders />}>
+            <RangeForm search={search} />
+          </PrintShell>
+        )}
+      </ClientOnly>
+    </CustomerCopyOnly>
   );
 }
 

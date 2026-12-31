@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_staff/orders/new")({
 
 function NewOrderPage() {
   const { customer, spec, repeat, lines } = Route.useSearch();
-  if (!useAccess().canCall("enterSalesOrder")) return <NoAccess />;
+  if (!useAccess().canCall("enterSalesOrder")) return <NoAccess needs="orders.edit" />;
   return (
     <ClientOnly
       fallback={

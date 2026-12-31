@@ -58,6 +58,7 @@ import { SheetSizeRpcs } from "./SheetSize.ts";
 import { SpecRpcs } from "./Spec.ts";
 import { SpecCostingRpcs } from "./SpecCosting.ts";
 import { SpecialExportRpcs } from "./SpecialExports.ts";
+import { StaffAskRpcs } from "./StaffAsk.ts";
 import { OrderStatusRpcs, StatusLinkRpcs } from "./StatusLink.ts";
 import { StockRpcs } from "./Stock.ts";
 import { StockBoardRpcs } from "./StockBoard.ts";
@@ -84,6 +85,7 @@ import { WatchRpcs } from "./Watch.ts";
 export const RlOneRpcs = ReferenceRpcs.merge(
   ChangeHistoryRpcs,
   CommentRpcs,
+  StaffAskRpcs,
   RecordTabsRpcs,
   PageEditingRpcs,
   NotificationRpcs,

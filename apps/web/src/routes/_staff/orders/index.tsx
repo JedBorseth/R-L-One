@@ -169,7 +169,7 @@ export const Route = createFileRoute("/_staff/orders/")({
 });
 
 function OrdersPage() {
-  const { canCall } = useAccess();
+  const { can, canCall } = useAccess();
   return (
     <Page>
       <PageHeader
@@ -177,7 +177,7 @@ function OrdersPage() {
         description="The order book: every customer order, what it is worth and what is left to ship."
         actions={
           <>
-            {canCall("listOrderAcknowledgements") && (
+            {can("prices.view") && canCall("listOrderAcknowledgements") && (
               <Button size="sm" variant="outline" asChild>
                 <Link to="/orders/acknowledgements">
                   <PrinterIcon />

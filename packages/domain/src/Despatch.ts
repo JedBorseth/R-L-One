@@ -21,9 +21,10 @@ import {
   RowId,
   ValidationFailed,
 } from "./Common.ts";
-import { CreditStatus } from "./Customer.ts";
+import { CreditStatus, CustomerCode, CustomerNotFound, DeliveryAddress } from "./Customer.ts";
 import { DespatchCustoms } from "./Customs.ts";
 import {
+  CarrierDefaults,
   CarrierDetails,
   CarrierDetailsInput,
   DeliveryMethod,
@@ -35,6 +36,7 @@ import {
   PastDelivery,
   RECEIPT_NOTE_MAX,
   ShippingAnswers,
+  ShippingRules,
   StopDelivery,
 } from "./Delivery.ts";
 import { FreightLine, FreightLineInput } from "./Freight.ts";
@@ -1010,6 +1012,42 @@ export const ConfirmDraftDespatchPayload = Schema.Struct({
 export type ConfirmDraftDespatchPayload = typeof ConfirmDraftDespatchPayload.Type;
 
 /**
+ * What whoever ships needs to know of the customer (Create BOL): how its goods go and when it
+ * takes them, its standing instructions, what has to happen first, its credit status, and its
+ * other addresses. Not its account: a shipper may not open the customer (`sales.view`).
+ */
+export class ShippingCustomer extends Schema.Class<ShippingCustomer>("ShippingCustomer")({
+  code: CustomerCode,
+  name: Schema.String,
+  creditStatus: CreditStatus,
+  /** Its orders need a PO, and its invoices can't be issued without one. */
+  poRequired: Schema.Boolean,
+  /** Printed on every BOL: its receiving hours, the dock to use. */
+  deliveryInstructions: Schema.String,
+  ...DeliveryTerms.fields,
+  ...CarrierDefaults.fields,
+  ...ShippingRules.fields,
+  /** Its active delivery addresses, by number. */
+  deliveryAddresses: Schema.Array(DeliveryAddress),
+}) {}
+
+/** What the invoice of a shipment not made yet would come to (`previewDespatchInvoice`). */
+export const DespatchInvoicePreview = Schema.Struct({
+  /**
+   * Before tax, as the invoice shows it: goods, pallets, freight and the order's charges, less
+   * what was billed ahead. Null when it can't be told: the lines can't ship as entered, there is
+   * nothing to bill, or the user may not see prices.
+   */
+  goodsTotal: Schema.NullOr(Schema.Number),
+  /** Of it, the pallets the goods go on. */
+  palletTotal: Schema.Number,
+  /** The invoice's currency, and its rate when that is not Canadian dollars. */
+  currencyCode: Schema.String,
+  exchangeRate: Schema.NullOr(Schema.Number),
+});
+export type DespatchInvoicePreview = typeof DespatchInvoicePreview.Type;
+
+/**
  * Despatch notes: what can ship, shipping it (with its invoice), cancelling, printing blind,
  * and the signed proof of delivery; draft notes prepared for picking, then confirmed; the despatch history line by line; and from the delivery
  * requirements, moving due dates and noting orders.
@@ -1033,6 +1071,17 @@ export class DespatchRpcs extends RpcGroup.make(
       InsufficientStock,
       OverShipment,
     ]),
+  }),
+  /** The customer as whoever ships to it needs it (Create BOL, confirming a draft). */
+  Rpc.make("getShippingCustomer", {
+    payload: { customerCode: CustomerCode },
+    success: ShippingCustomer,
+    error: CustomerNotFound,
+  }),
+  /** What the invoice `createDespatch` would raise comes to. Saves nothing. */
+  Rpc.make("previewDespatchInvoice", {
+    payload: CreateDespatchPayload,
+    success: DespatchInvoicePreview,
   }),
   Rpc.make("cancelDespatch", {
     payload: { despatchNo: DespatchNo, reason: Schema.NonEmptyString },

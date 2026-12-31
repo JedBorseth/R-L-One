@@ -131,6 +131,8 @@ const calls: {
   getBoardDecisionOptions: (client, s) =>
     client.getBoardDecisionOptions({ id: s.decisionId }).pipe(Effect.map((r) => r.proposal)),
   getStaffPreferences: (client) => client.getStaffPreferences({ userId: testUser.id }),
+  getShippingCustomer: (client, s) =>
+    client.getShippingCustomer({ customerCode: s.customerCode }).pipe(Effect.map((c) => c.name)),
   invoiceableOrders: (client, s) =>
     client
       .invoiceableOrders({ customerCode: s.customerCode })
@@ -159,6 +161,14 @@ const calls: {
     client
       .previewCustomerMerge({ code: s.customerCode, intoCode: s.otherCustomerCode })
       .pipe(Effect.map((preview) => preview.moves.length)),
+  // 40 of the 50 held for the job: goods with a price, so an invoice was made and undone.
+  previewDespatchInvoice: (client, s) =>
+    client
+      .previewDespatchInvoice({
+        customerCode: s.customerCode,
+        lines: [{ salesOrderLineId: s.line.id, quantity: 40 }],
+      })
+      .pipe(Effect.map((r) => (r.goodsTotal ?? 0) > 0)),
   previewOrderLine: (client, s) =>
     client
       .previewOrderLine({
@@ -198,10 +208,11 @@ const calls: {
 };
 
 /**
- * The two that Postgres would refuse in a read-only transaction though they save nothing: one
- * locks rows, the other writes and rolls back. They are compared row by row instead.
+ * The three that Postgres would refuse in a read-only transaction though they save nothing: one
+ * locks rows, the others write and roll back. They are compared row by row instead.
  */
 const NOT_PLAIN_READS: ReadonlyArray<Lookup> = [
+  "previewDespatchInvoice",
   "previewOrderLineAmendment",
   "previewOrderLineItemChange",
 ];
@@ -298,7 +309,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("lookups only those who may s
     }),
   );
 
-  it.effect("send no transaction, but for the trial change that rolls itself back", () =>
+  it.effect("send no transaction, but for the trials that roll themselves back", () =>
     Effect.gen(function* () {
       const s = yield* setUp;
       const sent: Record<string, ReadonlyArray<string>> = {};
@@ -314,6 +325,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("lookups only those who may s
       }
       expect(sent).toEqual({
         ...Object.fromEntries(READS_ON_WRITE_PERMISSION.map((name) => [name, []])),
+        previewDespatchInvoice: ["BEGIN", "ROLLBACK"],
         previewOrderLineItemChange: ["BEGIN", "ROLLBACK"],
       });
     }),

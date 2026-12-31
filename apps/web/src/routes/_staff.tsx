@@ -141,7 +141,7 @@ function StaffShell() {
         {user.previewRole && <PreviewBanner role={user.previewRole} />}
         <PageEditing />
         <AppHeader onSearch={openSearch} />
-        <div className="flex-1">{allowed ? <Outlet /> : <NoAccess />}</div>
+        <div className="flex-1">{allowed ? <Outlet /> : <NoAccess needs={required} />}</div>
       </SidebarInset>
       <CommandMenu handle={searchMenu} user={user} onSignOut={signOut} />
     </SidebarProvider>

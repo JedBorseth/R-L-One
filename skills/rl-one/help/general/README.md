@@ -60,6 +60,7 @@ sidebar, see [Roles and permissions](roles-and-permissions.md).
 - [Roles and permissions](roles-and-permissions.md)
 - [Who sees prices, costs and contact details](prices-costs-and-contact-details.md)
 - [Getting more access](getting-access.md)
+- [Ask a colleague for a step your role can't do](ask-a-colleague.md)
 
 ## Overview screens
 

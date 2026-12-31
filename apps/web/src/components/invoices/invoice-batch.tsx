@@ -88,7 +88,7 @@ export function InvoiceBatchBar({
   const [emailing, setEmailing] = useState(false);
   const mayEmail = useMayEmail("invoice");
   const [sending, setSending] = useState(false);
-  const { canCall } = useAccess();
+  const { can, canCall } = useAccess();
   const toIssue = selected.filter((r) => r.status === "pending");
   const toPost = selected.filter((r) => r.status === "issued");
   const toEmail = selected.filter(isEmailable);
@@ -183,12 +183,14 @@ export function InvoiceBatchBar({
             )}
           </Button>
         )}
-        <Button size="sm" variant="ghost" asChild>
-          <Link to="/invoices/print" search={{ nos: selected.map((r) => r.invoiceNo).join(",") }}>
-            <PrinterIcon />
-            Print
-          </Link>
-        </Button>
+        {can("prices.view") && (
+          <Button size="sm" variant="ghost" asChild>
+            <Link to="/invoices/print" search={{ nos: selected.map((r) => r.invoiceNo).join(",") }}>
+              <PrinterIcon />
+              Print
+            </Link>
+          </Button>
+        )}
         <Separator orientation="vertical" className="mx-1 h-5" />
         <Button
           size="icon"

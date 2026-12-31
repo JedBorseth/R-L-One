@@ -296,15 +296,17 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
         actions={
           <>
             <RecordNav list="pageSalesOrders" current={String(order.orderNo)} />
-            <Button variant="outline" size="sm" asChild>
-              <Link
-                to="/orders/$orderNo/acknowledgement"
-                params={{ orderNo: String(order.orderNo) }}
-              >
-                <FileCheckIcon />
-                {order.ackSentAt ? "Acknowledgement" : "Order acknowledgement"}
-              </Link>
-            </Button>
+            {can("prices.view") && (
+              <Button variant="outline" size="sm" asChild>
+                <Link
+                  to="/orders/$orderNo/acknowledgement"
+                  params={{ orderNo: String(order.orderNo) }}
+                >
+                  <FileCheckIcon />
+                  {order.ackSentAt ? "Acknowledgement" : "Order acknowledgement"}
+                </Link>
+              </Button>
+            )}
             <PrintAllJobSheets order={order} />
             <RepeatOrderButton order={order} />
             <OrderActions order={order} />

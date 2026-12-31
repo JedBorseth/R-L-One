@@ -71,6 +71,7 @@ Shown only where they apply:
 
 | Button | When | Needs |
 | --- | --- | --- |
+| **Issue** | To issue, not waiting for a signed BOL | `invoices.issue` |
 | **Edit** | To issue | `invoicing.edit`, `prices.view` |
 | **Price hold** | To issue, not a credit note, not held already | `invoicing.edit` |
 | **Amend** | Issued | `invoices.amend`, `prices.view` |

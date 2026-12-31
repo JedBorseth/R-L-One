@@ -1,5 +1,6 @@
 import type { CustomerPrice, CustomerPriceChange } from "@rl-one/domain";
 import { Fragment, useState } from "react";
+import { NeedsRole } from "@/components/app/needs-role";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, PartLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -138,6 +139,7 @@ export function CustomerPriceTable({
   const [editing, setEditing] = useState<CustomerPrice | null>(null);
   return (
     <>
+      {!canEdit && <NeedsRole what="Changing customer prices" permission="prices.edit" />}
       <DataTable
         rows={rows}
         exportAs={exportAs}

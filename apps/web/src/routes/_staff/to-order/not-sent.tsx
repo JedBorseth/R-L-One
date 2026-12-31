@@ -47,7 +47,8 @@ const PRINT_RUN = 100;
 
 function PosNotSentPage() {
   // The To order page needs only `stock.view`; this tab needs `purchasing.view`.
-  if (!useAccess().canCall("listPurchaseOrdersNotSent")) return <NoAccess />;
+  if (!useAccess().canCall("listPurchaseOrdersNotSent"))
+    return <NoAccess needs="purchasing.view" />;
   return (
     <Page>
       <ToOrderTabs current="notSent" />
