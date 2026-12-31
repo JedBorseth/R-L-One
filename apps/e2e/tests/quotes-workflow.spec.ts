@@ -347,21 +347,24 @@ test.describe("approval", () => {
         quoteType: "custom",
         customerCode: customer.code,
       });
-      await openQuote(authorPage, uncosted);
-      await expect(marginOf(authorPage, "1,000")).toHaveValue("no cost");
-      const title = authorPage.getByRole("textbox", { name: "Title: what is it?" });
+      const uncostedPage = await author.newPage();
+      const uncostedBar = uncostedPage.getByRole("region", { name: "Approval" });
+      await openQuote(uncostedPage, uncosted);
+      await expect(marginOf(uncostedPage, "1,000")).toHaveValue("no cost");
+      const title = uncostedPage.getByRole("textbox", { name: "Title: what is it?" });
       await title.fill("ZZ no cost yet");
-      await authorPage.getByRole("button", { name: /^Save\b/ }).click();
-      await expect(authorPage.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
+      await uncostedPage.getByRole("button", { name: /^Save\b/ }).click();
+      await expect(uncostedPage.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
       await title.fill("ZZ still no cost");
-      await bar.getByRole("button", { name: "Submit for approval" }).click();
-      const uncostedDialog = authorPage.getByRole("dialog", {
+      await uncostedBar.getByRole("button", { name: "Submit for approval" }).click();
+      const uncostedDialog = uncostedPage.getByRole("dialog", {
         name: `Submit quote ${uncosted.reference} for approval`,
       });
-      await expect(authorPage.getByText("Unsaved changes")).toHaveCount(0);
+      await expect(uncostedPage.getByText("Unsaved changes")).toHaveCount(0);
       await uncostedDialog.getByRole("button", { name: "Submit for approval" }).click();
-      await expect(bar).toContainText("Waiting for approval");
-      await expect(marginOf(authorPage, "1,000")).toHaveValue("no cost");
+      await expect(uncostedBar).toContainText("Waiting for approval");
+      await expect(marginOf(uncostedPage, "1,000")).toHaveValue("no cost");
+      await uncostedPage.close();
 
       // An approver's own quote needs no approval, but can be submitted for it.
       const own = await newQuote(request, {

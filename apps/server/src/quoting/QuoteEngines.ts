@@ -1,15 +1,13 @@
 import type { QuoteTypeId } from "@rl-one/domain";
 import {
-  applyMinimumPerBreak,
   atTodaysRates,
   type BaseInputs,
   type CalcColumn,
-  type CalcResult,
-  emptyResult,
   QUOTE_ENGINES,
-  type QuoteDescription,
   type QuoteEngine,
+  type QuoteRun,
   type QuotingContext,
+  runEngine,
   type SpecDraft,
 } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
@@ -17,21 +15,6 @@ import * as Layer from "effect/Layer";
 
 // biome-ignore lint/suspicious/noExplicitAny: each engine has its own inputs type.
 export type EngineRegistry = Readonly<Record<QuoteTypeId, QuoteEngine<any>>>;
-
-/** A quote run: normalized inputs, the engine's result and its description. */
-export interface EngineRun {
-  readonly inputs: BaseInputs;
-  readonly result: CalcResult;
-  readonly description: QuoteDescription;
-}
-
-const fallbackDescription = (engine: QuoteEngine<BaseInputs>): QuoteDescription => ({
-  title: engine.title,
-  dims: null,
-  dimsAre: null,
-  lines: [],
-  boardLabel: null,
-});
 
 /**
  * The quote engines the server prices with. The live layer is the real registry
@@ -46,7 +29,7 @@ export class QuoteEngines extends Context.Service<
     /** The rate table `ratesKey` in use: saved values merged over its engine's defaults. */
     readonly ratesOf: (ratesKey: string, ctx: QuotingContext) => unknown;
     /** Normalizes, prices and describes; never throws (as `runQuote`). */
-    readonly run: (id: QuoteTypeId, raw: unknown, ctx: QuotingContext) => EngineRun;
+    readonly run: (id: QuoteTypeId, raw: unknown, ctx: QuotingContext) => QuoteRun;
     /** Stored inputs with the rates they copied from Setup at today's (`copied-rates.ts`). */
     readonly atTodaysRates: (id: QuoteTypeId, raw: unknown, ctx: QuotingContext) => unknown;
     /** The spec a won quote becomes, for one column; null when the engine fails. */
@@ -60,32 +43,8 @@ export class QuoteEngines extends Context.Service<
 >()("rl-one/quoting/QuoteEngines") {
   static readonly make = (registry: EngineRegistry) => {
     const engine = (id: QuoteTypeId): QuoteEngine<BaseInputs> => registry[id];
-    const run = (id: QuoteTypeId, raw: unknown, ctx: QuotingContext): EngineRun => {
-      const e = engine(id);
-      let inputs: BaseInputs;
-      try {
-        inputs = e.normalize(raw, ctx);
-      } catch (error) {
-        return {
-          inputs: e.defaults(ctx),
-          result: emptyResult(`Could not read the quote's inputs: ${String(error)}`),
-          description: fallbackDescription(e),
-        };
-      }
-      let result: CalcResult;
-      try {
-        result = applyMinimumPerBreak(e.calc(inputs, ctx), ctx.settings.minBreakValue);
-      } catch (error) {
-        result = emptyResult(`Could not price this quote: ${String(error)}`);
-      }
-      let description: QuoteDescription;
-      try {
-        description = e.describe(inputs, ctx);
-      } catch {
-        description = fallbackDescription(e);
-      }
-      return { inputs, result, description };
-    };
+    const run = (id: QuoteTypeId, raw: unknown, ctx: QuotingContext) =>
+      runEngine(engine(id), raw, ctx);
     const toSpec = (
       id: QuoteTypeId,
       inputs: BaseInputs,
