@@ -909,6 +909,7 @@ export function QuoteEditor({
           )}
           <QuoteFacts
             result={result}
+            overrides={draft.priceOverrides}
             showPrices={seePrices}
             showCosts={seeCosts}
             quoteDate={draft.header.quoteDate}
