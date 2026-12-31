@@ -224,8 +224,11 @@ been ordered (`SpecRepo.findEditable`), so nobody changes an approval they could
   worked out from says so on the item ("The size changed since the costing and prices were worked
   out") until someone costs it, changes the route or presses **Still right** (`markSpecChecked`).
   Recosting an approved item puts new prices on its breaks and leaves its blank and scores. An
-  approved item's route is open to change only while it says so; a job already raised keeps its
-  own steps.
+  approved item's route is open to change while it says so, or at any time to staff with
+  `production.edit`: the route says how the plant makes the item, not what the customer signed
+  for, and an item brought over with none gives every repeat a job nobody can plan. A change on
+  an ordered item is kept in its history; a job already raised keeps its own steps
+  (`setSpecRoute`, `setJobSteps`).
 - Opening an ordered item to change its packing never moves its blank: the window works the blank,
   scores and sheet out again only once something they come from is changed there.
 

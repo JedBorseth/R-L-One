@@ -1385,6 +1385,8 @@ export const quoteConversionSuite = () =>
           const other = storedOtherPrice(quote.results)!;
           const flat = otherUnitPrice(other, 2000, own.unitPrice!)!;
           expect(flat).toBeLessThan(own.unitPrice!);
+          // Saved as the difference of the two prices as sold, so the copy says what the screen did.
+          expect(other.addByQty["2000"]).toBeCloseTo(flat - own.unitPrice!, 9);
 
           // The copy gives the unassembled price only: it is what was sent, and what converts.
           yield* quotes.saveQuote({ quoteNo: quote.quoteNo, copy: { prices: "other" } });

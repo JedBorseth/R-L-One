@@ -16,6 +16,19 @@ On the job, the **Job status** table. **Add step**, and the **…** menu at the 
 row. Changing the route
 needs `production.edit`; ticking a step complete needs `production.book`.
 
+## Give a job with no steps its route
+
+A job with no steps can't be planned, and its job sheet tells the floor nothing. Set them all at
+once:
+
+1. On the job press **Set the steps**; or on Planning, under **Jobs with no route**, **Set steps**.
+2. Press the machines in the order the work goes through them. When the item or its style has a
+   route, use that instead of picking.
+3. Leave **Save these steps to the item too** ticked, so the item's next orders have them.
+4. Tick the item's other jobs with no steps, if there are any, to give them the same.
+5. Save. The steps are planned on their suggested days, with each machine's standard setup, speed
+   and crew.
+
 ## Add a step
 
 1. Press **Add step**.
@@ -46,6 +59,10 @@ It saves straight away. What goes with it:
 ## Move a step to another machine
 
 Step menu → **Change machine** → pick the **New machine** → **Change machine**.
+
+When the new machine does other work than the one the step is on, RL One says so before you save.
+It still lets you: the step then takes the new machine's work. Planning's drag and **Move steps**
+refuse such a move, and send you here.
 
 ## Change a step's operation, setup, speed or crew
 
@@ -95,7 +112,9 @@ date.
   can still go ahead.
 - "Behind plan" or "After due date" on a step means it is late against its plan or the job's due
   date.
-- Changing the job's route does not change the item's route. Change the item for its repeats.
+- Changing the job's route does not change the item's route by itself. When they differ, the job
+  says so and offers **Save these steps to the item too**, for its next orders. Jobs already
+  raised keep their own steps.
 
 ## Coming from the old system
 

@@ -9,6 +9,7 @@ import {
   openMore,
   openQuote,
   openQuoteTab,
+  priceOf,
   rpc,
 } from "./quotes-helpers.ts";
 
@@ -267,6 +268,13 @@ test("sells a partition at its second price, on the copy and when converted", as
     },
   });
   await openQuote(page, quote);
+  // The second price follows one typed over the first, and is the one on the customer's copy.
+  const unassembled = page.getByText(/^1,000: \$[\d.]+ each$/);
+  const calculated = (await unassembled.textContent()) ?? "";
+  await priceOf(page, "1,000").fill("9");
+  await priceOf(page, "1,000").blur();
+  await expect(unassembled).not.toHaveText(calculated);
+  const second = /\$[\d.]+/.exec((await unassembled.textContent()) ?? "")?.[0] ?? "no price";
   const copy = await openMore(page, "Customer's copy");
   await copy.getByRole("combobox", { name: "Prices on the copy" }).click();
   await page.getByRole("option", { name: "Shipped unassembled only" }).click();
@@ -276,6 +284,7 @@ test("sells a partition at its second price, on the copy and when converted", as
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   const { text } = await downloadPdf(page);
   expect(text).toContain("knocked down");
+  expect(text).toContain(second);
   expect(text).not.toContain("Shipped unassembled");
 
   await openQuote(page, quote);

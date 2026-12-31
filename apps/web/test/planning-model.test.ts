@@ -233,7 +233,10 @@ describe("checkDrop", () => {
 
   it("refuses another operation, and a machine change once booked", () => {
     const glue = fromUnplanned(unplanned(1, "GL1", { operationCode: "GLU" }));
-    expect(checkDrop(glue, row("JSP"), byCode)).toMatchObject({ ok: false });
+    expect(checkDrop(glue, row("JSP"), byCode)).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("press Change machine on the step"),
+    });
     const started = fromUnplanned(unplanned(1, "ROT", { operationCode: "DIE", bookedQty: 10 }));
     expect(checkDrop(started, row("PFB"), byCode)).toMatchObject({ ok: false });
   });
@@ -414,6 +417,9 @@ describe("readiness and speeds", () => {
     expect(readyToRun(item({ board: { inStock: true } }), nothing)).toBe(true);
     expect(readyToRun(item({ board: { inStock: false } }), nothing)).toBe(false);
     expect(readyToRun(item({ hold: { reason: "ZZ" } }), nothing)).toBe(false);
+    // The gluer waits for the press: only the job's current step can start.
+    expect(readyToRun(item({ step: { state: "later" } }), nothing)).toBe(false);
+    expect(readyToRun(item({ step: { state: "current" } }), nothing)).toBe(true);
     const die = { ...nothing, tooling: [{ kind: "die", state: "on_order" }] };
     expect(readyToRun(item(), die as unknown as JobBoardStatus)).toBe(false);
   });

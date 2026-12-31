@@ -449,6 +449,16 @@ const SizeMatchRow = Schema.Struct({
   difference16ths: Schema.Int,
 });
 
+/**
+ * When a route may change beyond the latest version nobody has approved or ordered. `inPlace`
+ * (who may change an approved item): while it is out of date with the design, or has no steps.
+ * `anyTime` (who plans jobs): at any status, since a job already raised keeps its own steps.
+ */
+export interface RouteAccess {
+  readonly inPlace?: boolean;
+  readonly anyTime?: boolean;
+}
+
 /** Specs, their versions, prices, routes, charges, status and samples. */
 export class SpecRepo extends Context.Service<
   SpecRepo,
@@ -556,8 +566,12 @@ export class SpecRepo extends Context.Service<
     readonly setRoute: (
       ref: SpecRef & Seen,
       route: ReadonlyArray<SpecRouteOpInput>,
-      inPlace?: boolean,
-    ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference | ValidationFailed>;
+      allowed?: RouteAccess,
+    ) => Effect.Effect<
+      SpecDetail,
+      NotFound | InvalidState | UnknownReference | ValidationFailed,
+      CurrentUser
+    >;
     /** Replaces a version's additional charges; `inPlace` as for `setQtyBreaks`. */
     readonly setCharges: (
       ref: SpecRef & Seen,
@@ -1908,26 +1922,35 @@ export class SpecRepo extends Context.Service<
       const setRoute = Effect.fn("SpecRepo.setRoute")(function* (
         ref: SpecRef & Seen,
         route: ReadonlyArray<SpecRouteOpInput>,
-        inPlace = false,
+        allowed: RouteAccess = {},
       ) {
         const versionId = yield* transaction(
           Effect.gen(function* () {
-            const [stale] = inPlace
-              ? yield* sql<{ outdated: boolean }>`
-                  SELECT (cardinality(v.route_outdated) > 0
-                          OR NOT EXISTS (SELECT 1 FROM spec_route_ops o
-                                         WHERE o.spec_version_id = v.id)) AS outdated
-                  FROM spec_versions v
-                  WHERE v.id = ${(yield* findVersion(ref, true)).versionId}
-                `.pipe(Effect.orDie)
-              : [];
-            const found = yield* stale?.outdated === true ? findUnarchived(ref) : findEditable(ref);
+            const now = yield* findVersion(ref, true);
+            const [was] = yield* sql<{ outdated: boolean; machines: ReadonlyArray<string> }>`
+              SELECT cardinality(route_outdated) > 0 AS outdated,
+                     ARRAY(SELECT machine_code FROM spec_route_ops
+                           WHERE spec_version_id = v.id ORDER BY seq) AS machines
+              FROM spec_versions v WHERE v.id = ${now.versionId}
+            `.pipe(Effect.orDie);
+            const before = was?.machines ?? [];
+            const open =
+              allowed.anyTime === true ||
+              (allowed.inPlace === true && (was?.outdated === true || before.length === 0));
+            const found = yield* open ? findUnarchived(ref) : findEditable(ref);
             yield* checkSeen(found, "route", ref.seen);
             yield* writeRoute(found.versionId, route);
             yield* sql`
               UPDATE spec_versions SET route_outdated = '{}'
               WHERE id = ${found.versionId} AND route_outdated <> '{}'
             `.pipe(Effect.orDie);
+            const after = [...route].sort((a, b) => a.seq - b.seq).map((op) => op.machineCode);
+            if (found.ordered && before.join() !== after.join()) {
+              const steps = (codes: ReadonlyArray<string>) => codes.join(", ") || "no steps";
+              yield* recordEvent(found.specId, "design_changed", {
+                note: `${itemNumber(found.specNo, found.versionNo)}, route: ${steps(before)} to ${steps(after)}`,
+              });
+            }
             yield* touch(found.versionId);
             return found.versionId;
           }),

@@ -2,11 +2,14 @@ import { useAtomValue } from "@effect/atom-react";
 import type { JobWithoutRoute } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { useState } from "react";
 import { Anchor } from "@/components/app/anchor";
 import { Code, Panel } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
 import { CustomerLink, JobLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { JobStepsDialog } from "@/components/production/job-steps-dialog";
+import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -22,8 +25,8 @@ import { jobsWithoutRouteAtom } from "@/rpc/queues";
 
 /**
  * Outstanding jobs with no operations, so on no machine's plan (docs/quote-to-invoice-gaps.md
- * 4.1), and those with quoted steps nobody chose a machine for. Steps are added on the job; the
- * spec's route gives every repeat its steps. Hidden while there are none.
+ * 4.1), and those with quoted steps nobody chose a machine for. A job with none is given its
+ * steps here, and its item with it, so every repeat has them. Hidden while there are none.
  */
 export function JobsWithoutRoute() {
   if (!useAccess().canCall("listJobsWithoutRoute")) return null;
@@ -31,6 +34,7 @@ export function JobsWithoutRoute() {
 }
 
 function JobsWithoutRouteList() {
+  const [setting, setSetting] = useState<JobWithoutRoute | null>(null);
   const result = useAtomValue(jobsWithoutRouteAtom);
   if (!AsyncResult.isSuccess(result)) return null;
   const toChoose = result.value.filter((job) => job.machineToChoose !== "");
@@ -39,16 +43,19 @@ function JobsWithoutRouteList() {
       <JobsOffThePlan
         anchor="no-route"
         name="Machine to choose"
-        description="The quote had these steps, but nobody picked a machine for them, so the board above can't show them. Open the job and pick each step's machine."
+        description="The quote had these steps, but nobody picked a machine for them, so the board above can't show them. Open the job and add each step on its machine."
         jobs={toChoose}
+        onSet={setSetting}
         steps
       />
       <JobsOffThePlan
         anchor={toChoose.length > 0 ? "steps-missing" : "no-route"}
         name="Jobs with no route"
-        description="These jobs have no steps, so they are on no machine and the board above can't show them. Add the steps on the job; set the item's route so its repeats have them too."
+        description="These jobs have no steps, so they are on no machine and the board above can't show them. Set the steps here, and save them to the item so its repeats have them too."
         jobs={result.value.filter((job) => !job.hasRoute && job.machineToChoose === "")}
+        onSet={setSetting}
       />
+      <JobStepsDialog job={setting} onClose={() => setSetting(null)} />
     </>
   );
 }
@@ -58,6 +65,7 @@ function JobsOffThePlan({
   name,
   description,
   jobs,
+  onSet,
   steps = false,
 }: {
   /** `no-route`, which the dashboard's count opens on, is the first of the two on the page. */
@@ -65,10 +73,13 @@ function JobsOffThePlan({
   readonly name: string;
   readonly description: string;
   readonly jobs: ReadonlyArray<JobWithoutRoute>;
+  /** Opens the steps of a job that has none. */
+  readonly onSet: (job: JobWithoutRoute) => void;
   /** Whether to say which steps wait for a machine. */
   readonly steps?: boolean;
 }) {
   const today = todayIso();
+  const canSet = useAccess().canCall("setJobSteps") && jobs.some((job) => !job.hasRoute);
   if (jobs.length === 0) return null;
   return (
     <Anchor id={anchor}>
@@ -88,6 +99,11 @@ function JobsOffThePlan({
               <TableHead>Item</TableHead>
               <TableHead className="text-right">Quantity</TableHead>
               <TableHead>Due</TableHead>
+              {canSet && (
+                <TableHead>
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              )}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -147,6 +163,20 @@ function JobsOffThePlan({
                     </span>
                   </span>
                 </TableCell>
+                {canSet && (
+                  <TableCell className="text-right">
+                    {!job.hasRoute && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        aria-label={`Set steps of job ${job.woNo}`}
+                        onClick={() => onSet(job)}
+                      >
+                        Set steps
+                      </Button>
+                    )}
+                  </TableCell>
+                )}
               </TableRow>
             ))}
           </TableBody>

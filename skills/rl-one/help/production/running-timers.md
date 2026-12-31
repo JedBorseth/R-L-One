@@ -12,7 +12,7 @@ somebody forgot to press Stop or pressed the wrong thing.
 
 ## Where
 
-**Running now** at the top of Production → **Planning** (every timer), and on a job's page (that
+**Running now** under the board on Production → **Planning** (every timer), and on a job's page (that
 job's timers). It shows only when something is running.
 
 Stop and Discard need `production.book`; Correct needs `production.edit`.

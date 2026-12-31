@@ -34,7 +34,10 @@ On the job → **Book production**, or **Book** on a step of the route. Needs `p
    then shows no board still to issue ("issue complete"). Only on a job that needs board, until
    it is ticked once.
 10. On the last step with **Operation complete** ticked, **Into stock** opens below (see next).
-11. **Notes** (optional), then **Book**.
+11. **Made on**: the day the work was done, today unless you change it. Typing in yesterday's
+    paper this morning? Pick yesterday, and every report counts it on that day. A day in the
+    future is refused.
+12. **Notes** (optional), then **Book**.
 
 ## Booking the last step into stock
 
@@ -59,6 +62,7 @@ don't add up, a check needs a reason), neither is.
 
 - Board must be issued first, or the booking is refused. A job with a roll planned is the
   exception: booking issues the roll.
+- **Made on** dates the booking only: goods booked to stock with it go into stock now.
 - Every booking needs an operator. Operators come from Setup → Code tables → Operators.
 - When the job sheet has not been printed, the dialog warns in amber above **Book**: "Job sheet
   not printed: book anyway?". When nothing has reached the step from the one before it yet, it

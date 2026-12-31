@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { STAFF_STATE, signIn, TEST_EMAIL } from "./auth.ts";
 import {
   acquireQuotingSettingsLock,
+  marginOf,
   newCustomer,
   newQuote,
   newTaxCode,
@@ -342,6 +343,30 @@ test.describe("approval", () => {
       await page.keyboard.press("Escape");
       await expect(drawer).toBeHidden();
       await expect(waiting).toHaveCount(0);
+
+      // One with no cost yet: the words in its margin box stop neither a save nor a submit.
+      const uncosted = await newQuote(author.request, {
+        quoteType: "custom",
+        customerCode: customer.code,
+      });
+      const uncostedPage = await author.newPage();
+      const uncostedBar = uncostedPage.getByRole("region", { name: "Approval" });
+      await openQuote(uncostedPage, uncosted);
+      await expect(marginOf(uncostedPage, "1,000")).toHaveValue("no cost");
+      const title = uncostedPage.getByRole("textbox", { name: "Title: what is it?" });
+      await title.fill("ZZ no cost yet");
+      await uncostedPage.getByRole("button", { name: /^Save\b/ }).click();
+      await expect(uncostedPage.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
+      await title.fill("ZZ still no cost");
+      await uncostedBar.getByRole("button", { name: "Submit for approval" }).click();
+      const uncostedDialog = uncostedPage.getByRole("dialog", {
+        name: `Submit quote ${uncosted.reference} for approval`,
+      });
+      await expect(uncostedPage.getByText("Unsaved changes")).toHaveCount(0);
+      await uncostedDialog.getByRole("button", { name: "Submit for approval" }).click();
+      await expect(uncostedBar).toContainText("Waiting for approval");
+      await expect(marginOf(uncostedPage, "1,000")).toHaveValue("no cost");
+      await uncostedPage.close();
 
       // An approver's own quote needs no approval, but can be submitted for it.
       const own = await newQuote(request, {

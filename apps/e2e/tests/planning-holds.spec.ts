@@ -49,8 +49,19 @@ test("a job put on hold says why on the board, drops out of the ready ones, and 
   });
   const held = await plannedJob(request, machineCode);
   const ready = await plannedJob(request, machineCode);
+  // Its second step waits for the first, so it can't run yet.
+  const next = await createTestMachine(request, { description: "ZZ hold gluer", runSpeed: 1000 });
+  await rpc(request, "addJobOperation", { woNo: ready.woNo, seq: 20, machineCode: next });
+  const job = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(request, "getWorksOrder", {
+    woNo: ready.woNo,
+  });
+  await rpc(request, "planOperation", {
+    operationId: job.operations[1]!.id,
+    plannedOn: businessDaysFromToday(4),
+  });
 
   await page.goto("/planning");
+  await expect(card(page, next, ready.woNo)).toBeVisible();
   await card(page, machineCode, held.woNo).hover();
   await lane(page, machineCode)
     .getByRole("button", { name: `Actions: job ${held.woNo}` })
@@ -71,6 +82,7 @@ test("a job put on hold says why on the board, drops out of the ready ones, and 
   await expect(page).toHaveURL(/ready=true/);
   await expect(card(page, machineCode, held.woNo)).toHaveCount(0, CATCH_UP);
   await expect(card(page, machineCode, ready.woNo)).toBeVisible();
+  await expect(card(page, next, ready.woNo)).toHaveCount(0);
   await page
     .getByRole("status", { name: "Jobs hidden" })
     .getByRole("button", { name: "Show every job" })

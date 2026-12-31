@@ -793,14 +793,21 @@ layer(
       for (const bad of [
         { operationId: machine, goodQty: 10, crewSize: 3, operatorCode },
         { operationId: hand, goodQty: 10, crewSize: 3, runHours: 1, operatorCode },
+        // Nothing has been made tomorrow yet.
+        {
+          operationId: machine,
+          goodQty: 10,
+          operatorCode,
+          bookedAt: new Date(Date.now() + 2 * 86_400_000),
+        },
       ]) {
         expect((yield* t.production.bookProduction(bad).pipe(Effect.flip))._tag).toBe(
           "ValidationFailed",
         );
       }
 
-      // A fresh year, so the reports see only this test's bookings.
-      const year = 2200 + Math.floor(Math.random() * 7000);
+      // A year of its own, past as a booking's must be, so the reports see only these bookings.
+      const year = 1980;
       const bookedAt = new Date(`${year}-03-12T18:00:00Z`);
       yield* t.production.bookProduction({
         operationId: machine,

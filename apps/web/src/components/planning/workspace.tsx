@@ -25,13 +25,13 @@ import {
   ClockIcon,
   GaugeIcon,
   InboxIcon,
+  type LucideIcon,
   PanelRightCloseIcon,
   PanelRightOpenIcon,
   UsersIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { StatCard } from "@/components/app/page";
 import { useSetCadReady } from "@/components/production/cad-ready";
 import { HoldJobDialog, useReleaseJob } from "@/components/production/job-hold";
 import { StepLine } from "@/components/production/job-step";
@@ -58,7 +58,13 @@ import {
   setMachineCrewAtom,
   unplanOperationAtom,
 } from "@/rpc/production";
-import { BoardContext, type BoardContextValue, PlanningBoard, type PlanningFocus } from "./board";
+import {
+  BoardContext,
+  type BoardContextValue,
+  type IsHidden,
+  PlanningBoard,
+  type PlanningFocus,
+} from "./board";
 import { type DayChoice, DayDialog, type DayRequest } from "./day-dialog";
 import { type DragData, type DropData, planningCollisions } from "./dnd";
 import { OperatorBadge, PlanningDrawer } from "./drawer";
@@ -108,19 +114,19 @@ interface Pending extends PendingMove {
   readonly version: number;
 }
 
-const noJobs: ReadonlySet<number> = new Set();
+const nothingHidden: IsHidden = () => false;
 
-/** How much `hiddenJobs` leaves out of the weeks shown, Behind and the drawer. */
+/** How much `isHidden` leaves out of the weeks shown, Behind and the drawer. */
 export interface HiddenWork {
   readonly jobs: number;
   readonly steps: number;
 }
 
-const hiddenWork = (board: Board, hiddenJobs: ReadonlySet<number>): HiddenWork => {
+const hiddenWork = (board: Board, isHidden: IsHidden): HiddenWork => {
   const items = [
     ...board.unplanned,
     ...board.rows.flatMap((r) => [...r.behind, ...r.cells.flatMap((c) => c.items)]),
-  ].filter((i) => hiddenJobs.has(i.woNo));
+  ].filter(isHidden);
   return { jobs: new Set(items.map((i) => i.woNo)).size, steps: items.length };
 };
 
@@ -139,7 +145,7 @@ export function PlanningWorkspace({
   refreshing,
   toolbar,
   whatIf = null,
-  hiddenJobs = noJobs,
+  isHidden = nothingHidden,
   hiddenWhy = "waiting for stock on order",
   notice,
   focus = null,
@@ -161,21 +167,21 @@ export function PlanningWorkspace({
   /** The schedule or the drawer is being fetched again. */
   readonly refreshing: boolean;
   /** Week navigation and view switches, shown on the board panel. */
-  readonly toolbar: React.ReactNode;
+  readonly toolbar: ReactNode;
   /**
    * What-if mode: drops become moves handed to `onMove` (the page works out the plan they
    * make) instead of being saved. Null when the board saves each drop.
    */
   readonly whatIf?: { readonly onMove: (move: PlanMove) => void } | null;
   /**
-   * Jobs left off the board and out of the drawer (they wait for stock on order, or are not
-   * ready to run). Hours, load and run order still count them.
+   * Which steps are left off the board and out of the drawer (their job waits for stock on
+   * order, or they are not ready to run). Hours, load and run order still count them.
    */
-  readonly hiddenJobs?: ReadonlySet<number>;
+  readonly isHidden?: IsHidden;
   /** Why they are left out, as the end of a sentence. */
   readonly hiddenWhy?: string;
   /** Says above the board what is left out, given how much that is. */
-  readonly notice?: ((hidden: HiddenWork) => React.ReactNode) | undefined;
+  readonly notice?: ((hidden: HiddenWork) => ReactNode) | undefined;
   /** A job to pick out, and the machine and day to scroll to (Open in Planning). */
   readonly focus?: PlanningFocus | null;
 }) {
@@ -193,7 +199,8 @@ export function PlanningWorkspace({
   const [pending, setPending] = useState<ReadonlyMap<number, Pending>>(new Map());
   const [crewBusy, setCrewBusy] = useState(false);
   const [dragged, setDragged] = useState<DragData | null>(null);
-  const [drawerOpen, setDrawerOpen] = useState(true);
+  // An empty drawer starts closed: its width is two days of the calendar.
+  const [drawerOpen, setDrawerOpen] = useState(unplanned.length > 0);
   const [askedDay, setAskedDay] = useState<AskedDay | null>(null);
   const [askedFollowers, setAskedFollowers] = useState<AskedFollowers | null>(null);
   const lookupMoves = useAtomSet(lookupPlanMovesAtom, { mode: "promiseExit" });
@@ -250,8 +257,8 @@ export function PlanningWorkspace({
   );
 
   const shownUnplanned = useMemo(
-    () => board.unplanned.filter((i) => !hiddenJobs.has(i.woNo)),
-    [board, hiddenJobs],
+    () => board.unplanned.filter((i) => !isHidden(i)),
+    [board, isHidden],
   );
 
   const sensors = useCardSensors();
@@ -620,7 +627,7 @@ export function PlanningWorkspace({
     crew,
     operators,
     crewBusy,
-    hiddenJobs,
+    isHidden,
     hiddenWhy,
     onHold:
       canCall("holdWorksOrder") && canCall("releaseWorksOrder")
@@ -653,7 +660,7 @@ export function PlanningWorkspace({
           },
         }}
       >
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-4">
           <PlanningStats board={board} crew={crew} today={today} />
           <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
             <section
@@ -695,7 +702,7 @@ export function PlanningWorkspace({
                   </Button>
                 </div>
               </div>
-              {notice?.(hiddenWork(board, hiddenJobs))}
+              {notice?.(hiddenWork(board, isHidden))}
               <div className="p-5 pt-3">
                 {layout === "lanes" ? (
                   <LanesBoard lanes={lanes} />
@@ -870,8 +877,8 @@ function PlanningStats({
   const people = new Set(crew.map((c) => c.operatorCode)).size;
 
   return (
-    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-      <StatCard
+    <div className="bg-card shadow-card flex flex-wrap items-center gap-x-8 gap-y-1.5 rounded-xl px-5 py-2.5">
+      <Figure
         label="Unscheduled"
         icon={InboxIcon}
         value={formatInteger(board.unplanned.length)}
@@ -881,7 +888,7 @@ function PlanningStats({
           </span>
         }
       />
-      <StatCard
+      <Figure
         label="Planned this week"
         icon={ClockIcon}
         value={`${formatNumber(Math.round(stats.planned))}h`}
@@ -892,7 +899,7 @@ function PlanningStats({
           </span>
         }
       />
-      <StatCard
+      <Figure
         label="Utilisation"
         icon={GaugeIcon}
         value={formatPercent(utilisation)}
@@ -904,7 +911,7 @@ function PlanningStats({
           </span>
         }
       />
-      <StatCard
+      <Figure
         label="Crew"
         icon={UsersIcon}
         value={formatInteger(people)}
@@ -916,6 +923,28 @@ function PlanningStats({
           </span>
         }
       />
+    </div>
+  );
+}
+
+/** One figure on the line above the board: the board itself needs the height a tile would take. */
+function Figure({
+  label,
+  icon: Icon,
+  value,
+  footer,
+}: {
+  readonly label: string;
+  readonly icon: LucideIcon;
+  readonly value: string;
+  readonly footer: ReactNode;
+}) {
+  return (
+    <div className="flex items-baseline gap-2 text-xs">
+      <Icon className="text-muted-foreground size-3.5 self-center" aria-hidden />
+      <span className="text-muted-foreground font-medium">{label}</span>
+      <span className="text-sm font-semibold tabular">{value}</span>
+      <span className="text-muted-foreground">{footer}</span>
     </div>
   );
 }
