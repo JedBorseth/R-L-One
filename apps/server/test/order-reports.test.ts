@@ -166,6 +166,36 @@ layer(TestLive)("order reports", (it) => {
     }),
   );
 
+  it.effect("dates a line in call-offs by its next release still to ship", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const reports = yield* RpcTest.makeClient(OrderReportRpcs);
+      const customerCode = yield* fixtures.customer(zz("C"));
+      const { specVersionId } = yield* fixtures.spec(customerCode);
+      const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+      const plain = yield* salesOrder(customerCode, "2033-02-01");
+      yield* orderLine(plain, 1, partId, "2033-05-10");
+      // Entered for March; its releases are for June and July.
+      const calledOff = yield* salesOrder(customerCode, "2033-02-01");
+      const lineId = yield* orderLine(calledOff, 1, partId, "2033-03-01");
+      yield* sql`
+        INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
+        VALUES (${lineId}, 1, '2033-06-01', 400), (${lineId}, 2, '2033-07-01', 300)
+      `.pipe(Effect.orDie);
+      const mine = { customerFrom: customerCode, customerTo: customerCode };
+      const rows = yield* reports.outstandingOrdersReport({ ...mine, sortBy: "due" });
+      expect(rows.map((l) => [l.orderNo, l.dueOn])).toEqual([
+        [plain, "2033-05-10"],
+        [calledOff, "2033-06-01"],
+      ]);
+      const march = yield* reports.outstandingOrdersReport({
+        ...mine,
+        dueTo: "2033-03-31" as IsoDate,
+      });
+      expect(march).toEqual([]);
+    }),
+  );
+
   it.effect("counts US dollar orders in Canadian dollars at their own rate", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

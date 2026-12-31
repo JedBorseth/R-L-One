@@ -832,7 +832,11 @@ layer(
           rpc.getTrip({ tripNo: first.tripNo }),
           (trip) => trip.stops.find((s) => s.despatchNo === back)?.wentAgain,
         );
-        expect(yield* wentAgain).toEqual({ tripNo: second.tripNo, delivered: false });
+        expect(yield* wentAgain).toEqual({
+          tripNo: second.tripNo,
+          delivered: false,
+          outcome: null,
+        });
         const afterAll = yield* drive
           .recordDelivery({
             ...signed,
@@ -862,7 +866,11 @@ layer(
           idempotencyKey: `${key}-again`,
         });
         expect(delivered.status).toBe("done");
-        expect(yield* wentAgain).toEqual({ tripNo: second.tripNo, delivered: true });
+        expect(yield* wentAgain).toEqual({
+          tripNo: second.tripNo,
+          delivered: true,
+          outcome: "delivered",
+        });
         const firstAgain = yield* rpc.getTrip({ tripNo: first.tripNo });
         expect(firstAgain.stops.map((s) => s.delivery?.outcome)).toEqual([
           "not_delivered",

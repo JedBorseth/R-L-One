@@ -51,7 +51,10 @@ export function InvoiceDeliveryWarning({ invoice }: { readonly invoice: InvoiceS
           {warning}.{" "}
           {back.length === 0 && problem !== null && (
             <>
-              Nothing has been returned or credited yet. Open{" "}
+              {problem.goesAgain
+                ? "The customer hasn't had these goods yet."
+                : "Nothing has been returned or credited yet."}{" "}
+              Open{" "}
               <DespatchLink despatchNo={problem.despatchNo}>BOL {problem.despatchNo}</DespatchLink>{" "}
               to deal with it.
             </>
@@ -83,11 +86,20 @@ export function BatchDeliveryWarning({ rows }: { readonly rows: ReadonlyArray<In
   return (
     <DeliveryNote>
       {problems.length > 0 && (
-        <p>
-          {problems.length === 1 ? "One bills" : `${problems.length} bill`} a delivery that was
-          short, damaged, refused or not delivered, with nothing returned or credited yet:{" "}
-          <InvoiceNumbers rows={problems} />.
-        </p>
+        <>
+          <p>
+            {problems.length === 1 ? "One bills" : `${problems.length} bill`} a delivery that went
+            wrong, with nothing returned or credited yet:
+          </p>
+          <ul className="list-disc pl-4">
+            {problems.map((r) => (
+              <li key={r.invoiceNo}>
+                <strong className="font-semibold">{r.invoiceNo}</strong>:{" "}
+                {invoiceDeliveryWarning(r)}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       {returned.length > 0 && (
         <p>

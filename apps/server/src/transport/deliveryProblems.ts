@@ -97,11 +97,64 @@ export const DELIVERY_PROBLEM_JSON = `
        'by', (SELECT ru.name FROM auth_user ru WHERE ru.id = dp.resolved_by)) END)
    FROM ${DELIVERY_PROBLEM} dp)`;
 
+/**
+ * BOL `d` came back on our own truck and is still to go again. No problem for the queue, as it
+ * waits on the delivery board for another trip, but its invoice bills goods nobody has: whoever
+ * issues it must see that. Settled like any other once it is delivered, returned or credited.
+ */
+const WAITS_TO_GO_AGAIN = `
+  (SELECT o.outcome, o.note, o.short_lines
+   FROM ${cameBackSql("d.despatch_no")} o
+   LEFT JOIN delivery_problem_resolutions pr ON pr.despatch_no = d.despatch_no
+   WHERE d.status = 'confirmed' AND d.delivery_method = 'own_truck' AND ${HANDLED} IS NULL)`;
+
+/**
+ * What went wrong with BOL `d` that nobody has dealt with, a load waiting to go again included, as
+ * a FROM item of at most one row: `outcome`, `note`, `short_lines`, `goes_again`.
+ */
+const UNSETTLED = `
+  (SELECT q.outcome, q.note, q.short_lines, false AS goes_again
+   FROM ${DELIVERY_PROBLEM} q WHERE q.handled IS NULL
+   UNION ALL
+   SELECT w.outcome, w.note, w.short_lines, true FROM ${WAITS_TO_GO_AGAIN} w)`;
+
 /** `InvoiceSummary.deliveryProblem` of invoice `i`: only while it is open. */
 export const INVOICE_PROBLEM_JSON = `
   CASE WHEN i.type = 'invoice' AND i.status <> 'void' AND i.despatch_no IS NOT NULL THEN (
-    SELECT json_build_object('despatchNo', d.despatch_no, 'outcome', dp.outcome, 'note', dp.note,
-                             'shortLines', dp.short_lines)
-    FROM despatch_notes d CROSS JOIN LATERAL ${DELIVERY_PROBLEM} dp
-    WHERE d.despatch_no = i.despatch_no AND dp.handled IS NULL
+    SELECT jsonb_build_object('despatchNo', d.despatch_no, 'outcome', dp.outcome, 'note', dp.note,
+                              'shortLines', dp.short_lines)
+           || CASE WHEN dp.goes_again THEN '{"goesAgain": true}'::jsonb ELSE '{}'::jsonb END
+    FROM despatch_notes d CROSS JOIN LATERAL ${UNSETTLED} dp
+    WHERE d.despatch_no = i.despatch_no
   ) END`;
+
+/**
+ * What order `h` shipped that its customer did not get, a row per BOL line (`OrderUndelivered`):
+ * loads short, refused or not delivered that nobody has dealt with. A line counted short is out by
+ * what did not arrive (null when nobody counted), any other by all of it; goods returned to ship
+ * again are the order's to ship once more, so they are not counted twice.
+ */
+export const ORDER_UNDELIVERED = `
+  SELECT u.* FROM (
+    SELECT d.despatch_no AS "despatchNo", dl.sales_order_line_id AS "salesOrderLineId",
+           dp.outcome, dl.quantity::float8 AS shipped,
+           CASE WHEN dp.outcome = 'short' AND jsonb_array_length(dp.short_lines) = 0 THEN NULL
+                ELSE greatest(
+                  dl.quantity
+                  - CASE WHEN dp.outcome = 'short'
+                         THEN coalesce((SELECT (s ->> 'delivered')::numeric
+                                        FROM jsonb_array_elements(dp.short_lines) s
+                                        WHERE (s ->> 'despatchLineId')::int = dl.id), dl.quantity)
+                         ELSE 0 END
+                  - coalesce((SELECT sum(rl.quantity) FROM customer_return_lines rl
+                              JOIN customer_returns cr ON cr.id = rl.return_id
+                              WHERE rl.despatch_line_id = dl.id AND cr.reopen_lines
+                                AND cr.cancelled_at IS NULL), 0), 0)
+           END::float8 AS missing
+    FROM despatch_lines dl
+    JOIN sales_order_lines ul ON ul.id = dl.sales_order_line_id
+    JOIN despatch_notes d ON d.despatch_no = dl.despatch_no
+    CROSS JOIN LATERAL ${UNSETTLED} dp
+    WHERE ul.order_no = h.order_no AND dp.outcome IN ('short', 'refused', 'not_delivered')
+  ) u
+  WHERE u.missing IS NULL OR u.missing > 0`;

@@ -12,6 +12,7 @@ import {
   MAX_SHIPMENT_MEASURE,
   type PalletGroup,
   partBoxText,
+  plannedPallets,
   shippingRulesFor,
   shippingStop,
   startsBlind,
@@ -126,13 +127,13 @@ const wholeOrBlank = (value: number | undefined) =>
 
 /** What is wrong with the pallets, weights or volume typed, naming the box; null when nothing. */
 const figuresProblem = (value: {
-  readonly linePallets: ReadonlyArray<number | undefined>;
+  readonly linePallets: ReadonlyArray<number | null | undefined>;
   readonly palletCount: number | undefined;
   readonly grossWeight: number | undefined;
   readonly netWeight: number | undefined;
   readonly volume: number | undefined;
 }): string | null =>
-  ![value.palletCount, ...value.linePallets].every(wholeOrBlank)
+  ![value.palletCount, ...value.linePallets.map((n) => n ?? undefined)].every(wholeOrBlank)
     ? "Pallets must be a whole number, 0 or more"
     : [value.grossWeight, value.netWeight, value.volume].some(
           (v) => v !== undefined && (Number.isNaN(v) || v < 0 || v > MAX_SHIPMENT_MEASURE),
@@ -318,13 +319,34 @@ export function CreateDespatchBody({
       (g): g is PalletGroup & { line: string } =>
         g.line === line && (g.pallets ?? 0) > 0 && (g.quantity ?? 0) > 0,
     );
-  /** Each line's pallets: the count typed, else its own breakdown's. */
-  const palletsByLine = (typed: ReadonlyArray<number | undefined>) =>
-    rows.map((r, i) => {
-      if (typed[i] !== undefined) return typed[i];
+  /**
+   * Each line's pallets: the count typed (null: cleared), else its own breakdown's, else what it
+   * was planned on when its stock is one lump. Planned counts give way to a count or breakdown of
+   * the whole shipment that they don't add up to.
+   */
+  const palletsByLine = (
+    value: Pick<FormValues, "quantities" | "linePallets" | "palletCount">,
+  ): ReadonlyArray<number | undefined> => {
+    const given = rows.map((r, i) => {
+      const count = value.linePallets[i];
+      if (count !== undefined) return { count: count ?? undefined };
       const own = groupsFor(r.id);
-      return own.length > 0 ? own.reduce((n, g) => n + g.pallets, 0) : undefined;
+      return own.length > 0 ? { count: own.reduce((n, g) => n + g.pallets, 0) } : null;
     });
+    const planned = rows.map((r, i) => {
+      const line = given[i];
+      if (line) return line.count;
+      return dropShips[i] ? undefined : plannedPallets(r.line, value.quantities[i]);
+    });
+    const shared = groupsFor("");
+    const total =
+      value.palletCount ??
+      (shared.length > 0 ? shared.reduce((n, g) => n + g.pallets, 0) : undefined);
+    const agrees =
+      total === undefined ||
+      (planned.every((n) => n !== undefined) && planned.reduce((n, p) => n + p, 0) === total);
+    return agrees ? planned : given.map((line) => line?.count);
+  };
   const today = todayIso();
   const palletTypes = AsyncResult.getOrElse(useAtomValue(palletTypeCodesAtom), () => []);
   // The gross weight box follows the estimate until someone types in it, or clears it.
@@ -340,7 +362,8 @@ export function CreateDespatchBody({
       dateConfirmed: false,
       despatchNo: undefined as number | undefined,
       palletCount: undefined as number | undefined,
-      linePallets: rows.map(() => undefined) as Array<number | undefined>,
+      /** Undefined until typed: the box shows the pallets planned. Null once cleared. */
+      linePallets: rows.map(() => undefined) as Array<number | null | undefined>,
       /** Null until typed: the box shows the customer's usual carrier. */
       haulier: null as string | null,
       narrative: "",
@@ -435,7 +458,7 @@ export function CreateDespatchBody({
       despatchPalletCount(
         value.palletCount,
         groupsFor(""),
-        palletsByLine(value.linePallets).filter((_, i) => !gone.has(rows[i]!.id)),
+        palletsByLine(value).filter((_, i) => !gone.has(rows[i]!.id)),
       ),
       palletTypes,
     );
@@ -527,6 +550,7 @@ export function CreateDespatchBody({
     const plain = (groups: ReadonlyArray<PalletGroup>) =>
       groups.map(({ pallets, quantity }) => ({ pallets, quantity }));
     const groups = plain(groupsFor(""));
+    const pallets = palletsByLine(value);
     return {
       customerCode: customerCode as Customer["code"],
       despatchDate: value.despatchDate as IsoDate,
@@ -542,9 +566,7 @@ export function CreateDespatchBody({
                 ...(r.line.callOffId !== null || r.line.unscheduled
                   ? { callOffId: r.line.callOffId }
                   : {}),
-                ...(value.linePallets[i] !== undefined
-                  ? { palletCount: value.linePallets[i] }
-                  : {}),
+                ...(pallets[i] !== undefined ? { palletCount: pallets[i] } : {}),
                 ...(groupsFor(r.id).length > 0 ? { palletGroups: plain(groupsFor(r.id)) } : {}),
                 ...(dropShips[i] ? { dropShip: true } : {}),
                 ...(closeShort[r.id] && shipsShort(r, value.quantities[i])
@@ -875,22 +897,26 @@ export function CreateDespatchBody({
                     <td className="text-right">
                       <form.Field name={`linePallets[${i}]`}>
                         {(field) => (
-                          <Input
-                            type="number"
-                            inputMode="numeric"
-                            aria-label={`Pallets for line ${r.orderRef}`}
-                            className="h-8 text-right tabular sm:w-16"
-                            min={0}
-                            step={1}
-                            placeholder="—"
-                            value={field.state.value ?? ""}
-                            onBlur={field.handleBlur}
-                            onChange={(e) =>
-                              field.handleChange(
-                                e.target.value === "" ? undefined : e.target.valueAsNumber,
-                              )
-                            }
-                          />
+                          <form.Subscribe selector={(state) => palletsByLine(state.values)[i]}>
+                            {(count) => (
+                              <Input
+                                type="number"
+                                inputMode="numeric"
+                                aria-label={`Pallets for line ${r.orderRef}`}
+                                className="h-8 text-right tabular sm:w-16"
+                                min={0}
+                                step={1}
+                                placeholder="—"
+                                value={count ?? ""}
+                                onBlur={field.handleBlur}
+                                onChange={(e) =>
+                                  field.handleChange(
+                                    e.target.value === "" ? null : e.target.valueAsNumber,
+                                  )
+                                }
+                              />
+                            )}
+                          </form.Subscribe>
                         )}
                       </form.Field>
                     </td>
@@ -1083,7 +1109,11 @@ export function CreateDespatchBody({
               const estimate = estimatedGross({ palletCount, linePallets, quantities });
               // With no estimate, say what the empty pallets weigh; never add it.
               const hint = palletWeightHint(
-                despatchPalletCount(palletCount, groupsFor(""), palletsByLine(linePallets)),
+                despatchPalletCount(
+                  palletCount,
+                  groupsFor(""),
+                  palletsByLine({ palletCount, linePallets, quantities }),
+                ),
                 rows.map((r) => r.line.palletTypeCode),
                 palletTypes,
               );
@@ -1267,6 +1297,7 @@ export function CreateDespatchBody({
             }
           >
             {([quantities, linePallets, palletCount, typedWeight, volume]) => {
+              const pallets = palletsByLine({ quantities, linePallets, palletCount });
               const grossWeight = grossTyped
                 ? typedWeight
                 : (estimatedGross({ quantities, linePallets, palletCount }) ?? undefined);
@@ -1286,8 +1317,8 @@ export function CreateDespatchBody({
                             {
                               salesOrderLineId: r.line.salesOrderLineId,
                               quantity: Math.max(quantities[i] ?? 0, 0.01),
-                              ...(linePallets[i] !== undefined && linePallets[i]! >= 0
-                                ? { palletCount: Math.round(linePallets[i]!) }
+                              ...(pallets[i] !== undefined && pallets[i]! >= 0
+                                ? { palletCount: Math.round(pallets[i]!) }
                                 : {}),
                             },
                           ],

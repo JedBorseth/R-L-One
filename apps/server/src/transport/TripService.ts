@@ -217,7 +217,7 @@ const stopSelect = (stops: "every" | "open") => `
           JOIN trips ptr ON ptr.trip_no = tol.trip_no AND ptr.status = 'planned'
           WHERE pdl.despatch_no = d.despatch_no) AS "plannedTripNo",
          ${CAME_BACK_JSON} AS "cameBack",
-         ${WENT_AGAIN} AS "wentAgain",
+         ${WENT_AGAIN} AS "wentAgain", d.blind,
          ${jsonRows(STOP_LINES, 'x."despatchLineId"')} AS lines,
          ${DELIVERY_COLUMNS}
   FROM despatch_notes d
@@ -260,6 +260,7 @@ const toStop = (row: StopRow): TripStop => ({
   delivery: deliveryOf(row),
   cameBack: row.cameBack,
   wentAgain: row.wentAgain ?? null,
+  blind: row.blind ?? false,
   restrictions: row.restrictions,
   plannedTripNo: row.plannedTripNo,
   ...(row.lines === undefined ? {} : { lines: row.lines }),

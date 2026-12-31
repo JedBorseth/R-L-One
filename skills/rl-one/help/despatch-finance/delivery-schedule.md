@@ -19,7 +19,7 @@ planning lines onto trips needs `despatch.edit`.
 ## What's on it
 
 **Orders due for delivery**: a row per delivery still owed (a call-off line has one per
-instalment). Columns: Due (red, with **Overdue** under it, once its day has passed), Order, Customer, Deliver to (name and town), Post code, Zone, Customer
+instalment; what is [still to be called off](../sales/call-offs.md) has no day, so it isn't here). Columns: Due (red, with **Overdue** under it, once its day has passed), Order, Customer, Deliver to (name and town), Post code, Zone, Customer
 PO, Customer ref (what the customer calls the item), Item (its description under the number), Quantity, Pallets, Stock (the job's and the free stock earlier orders leave it; red when they don't cover it),
 Where (the job's last machine with goods booked, "Not started", "Done", "Stock" or "No job"),
 Flags (Late, Board to order, Board on order, Board late), Trip and **Ship**. The order, customer, item

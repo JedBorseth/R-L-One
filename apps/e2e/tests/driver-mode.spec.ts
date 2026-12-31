@@ -169,6 +169,15 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
       contentType: "image/jpeg",
     });
 
+    // The trip's BOLs print together, in the order of its stops.
+    await office.goto(`/trips?date=${today()}`);
+    await office
+      .getByRole("article", { name: `RT-${trip.tripNo}` })
+      .getByRole("link", { name: "Print 2 BOLs" })
+      .click({ timeout: 30_000 });
+    await expect(office.getByRole("heading", { level: 1 })).toHaveText("2 BOLs to print");
+    await expect(office).toHaveURL(new RegExp(`${first.despatchNo}(%2C|,)${second.despatchNo}`));
+
     // The office is told it was signed for before cancelling it.
     await office.goto(`/despatches/${first.despatchNo}`);
     await office.getByRole("button", { name: "Cancel BOL" }).click({ timeout: 30_000 });

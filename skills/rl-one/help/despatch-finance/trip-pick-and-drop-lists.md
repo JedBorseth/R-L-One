@@ -24,13 +24,15 @@ order lines planned on the trip (not shipped yet) with the pallets to pick: the 
 then free stock, oldest first. Stock already at the customer is left out. When two lines
 share a pallet, the second lists what the first leaves on it.
 
+The foot adds up the drops and their pallets, then the planned lines and theirs.
+
 A [collection stop](collection-stops.md) shows as **PICK-UP** in its place, with what to
 collect and how many pallets to leave room for.
 
 ## Drop list
 
 The stops in driving order: estimated arrival, address, appointment or window, tags from the
-[delivery board](delivery-board.md), call-ahead, delivery restrictions, the orders' special instructions, the **Driver only** note, PO and BOL, pallets, weight, and a column for who received it. A collection
+[delivery board](delivery-board.md), **Blind load** when it ships without our name, call-ahead, delivery restrictions, the orders' special instructions, the **Driver only** note, PO and BOL, pallets, weight, and a column for who received it. A collection
 stop is a **PICK-UP** row: the supplier, its address, the PO lines and pallets to collect.
 Order lines planned on the trip that have no BOL yet follow, with address, PO and pallets.
 
@@ -47,8 +49,8 @@ Order lines planned on the trip that have no BOL yet follow, with address, PO an
    day, a page each. A trip with no stops yet is left out and named above the PDF.
 3. Click **Print**, then **Drop lists** (or **Pick lists**) at the top for the other set.
 
-**Print … BOLs** beside them prints the BOLs on the day's trips the same way
-([print a BOL](print-a-bol.md)).
+**Print … BOLs** beside them prints the BOLs on the day's trips the same way, trip by trip in stop
+order ([print a BOL](print-a-bol.md)). The same button on a trip's card prints that trip's.
 
 ## Good to know
 

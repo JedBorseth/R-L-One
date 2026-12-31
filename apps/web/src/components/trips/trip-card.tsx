@@ -23,6 +23,7 @@ import {
   PackagePlusIcon,
   PencilIcon,
   PhoneIcon,
+  PrinterIcon,
   SmartphoneIcon,
   Trash2Icon,
   TriangleAlertIcon,
@@ -49,7 +50,7 @@ import {
 } from "@/components/trips/collection-stop";
 import { MoveStopMenu } from "@/components/trips/move-stop-menu";
 import { leaveProblems, TripLeaveCheck } from "@/components/trips/trip-leave-check";
-import { unweighedText, weightText } from "@/components/trips/trip-rows";
+import { stopBols, unweighedText, weightText } from "@/components/trips/trip-rows";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -117,6 +118,7 @@ export function StopSummary({
         {stop.customerPos.length > 0 && <span>PO {stop.customerPos.join(", ")}</span>}
         <DespatchLink despatchNo={stop.despatchNo}>BOL {stop.despatchNo}</DespatchLink>
         {stopPlace(stop) && <span>{stopPlace(stop)}</span>}
+        {stop.blind && <Badge variant="outline">Blind</Badge>}
         <DeliveryTime of={stop} />
         <span className="tabular">
           {stop.spots} spot{stop.spots === 1 ? "" : "s"}
@@ -332,6 +334,8 @@ export function TripCard({
     setChanged(null);
   }, [trip]);
   const [pickupTarget, setPickupTarget] = useState<PickupTarget | null>(null);
+  const bolNos = stopBols(trip.stops);
+  const canPrintBols = useAccess().canCall("getDespatch");
   const move = (from: number, to: number) => {
     const next = rows.slice();
     const [moved] = next.splice(from, 1);
@@ -678,6 +682,14 @@ export function TripCard({
             Drop list
           </Link>
         </Button>
+        {canPrintBols && bolNos.length > 0 && (
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/despatches/print" search={{ nos: bolNos.join(",") }}>
+              <PrinterIcon />
+              Print {bolNos.length === 1 ? "BOL" : `${bolNos.length} BOLs`}
+            </Link>
+          </Button>
+        )}
         {canEdit && trip.driverCode && (
           <Button variant="outline" size="sm" asChild>
             <Link to="/driver" search={{ driver: trip.driverCode, date: trip.tripDate }}>
