@@ -16,6 +16,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { settleReturnsTakenOff } from "../despatch/returnsToCredit.ts";
 import {
   type CreditableLine,
   creditableLines,
@@ -517,6 +518,9 @@ export class InvoiceAmendments extends Context.Service<
                   VALUES (${invoice.id}, ${change.lineId}, ${change.field}, ${change.oldValue},
                           ${change.newValue}, ${input.reason}, ${amendedBy})
                 `.pipe(Effect.orDie);
+              }
+              if (changes.some((c) => c.field === "quantity")) {
+                yield* settleReturnsTakenOff(sql, invoice, true);
               }
             }),
           );

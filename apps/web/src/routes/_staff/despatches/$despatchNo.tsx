@@ -96,9 +96,7 @@ const lineColumns: ReadonlyArray<Column<DespatchLine>> = [
  */
 function PartPallets({ lines }: { readonly lines: ReadonlyArray<DespatchLine> }) {
   const part = lines.flatMap((l) =>
-    l.pallets
-      .filter((p) => (p.leftOnPallet ?? 0) > 0)
-      .map((p) => ({ ...p, woNo: l.woNo, partNo: l.partNo })),
+    l.pallets.filter((p) => (p.leftOnPallet ?? 0) > 0).map((p) => ({ ...p, partNo: l.partNo })),
   );
   if (part.length === 0) return null;
   return (
@@ -108,10 +106,19 @@ function PartPallets({ lines }: { readonly lines: ReadonlyArray<DespatchLine> })
         <p key={p.palletId} className="text-muted-foreground">
           Pallet <span className="font-mono">#{p.palletId}</span> ({p.partNo}): {qty(p.quantity)}{" "}
           shipped, {qty(p.leftOnPallet ?? 0)} still on it in stock.{" "}
-          {p.woNo !== null && (
+          {/* A job's labels are only of the pallets it booked in; any other has a tag of its own. */}
+          {p.madeByWoNo ? (
             <Link
               to="/production/$woNo/labels"
-              params={{ woNo: String(p.woNo) }}
+              params={{ woNo: String(p.madeByWoNo) }}
+              search={{ pallets: String(p.palletId) }}
+              className="text-primary underline-offset-4 hover:underline"
+            >
+              Print its new load tag
+            </Link>
+          ) : (
+            <Link
+              to="/stock/load-tags"
               search={{ pallets: String(p.palletId) }}
               className="text-primary underline-offset-4 hover:underline"
             >

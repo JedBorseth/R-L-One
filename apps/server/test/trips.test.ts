@@ -7,6 +7,7 @@ import {
   staffUserWithRoles,
   TransportSetupRpcs,
   TripRpcs,
+  type TripStop,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -76,6 +77,7 @@ const despatch = (
     grossWeight?: number;
     deliveryWindow?: string;
     deliveryMethod?: "own_truck" | "carrier" | "pickup";
+    deliveryAddressId?: number;
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -111,6 +113,9 @@ const despatch = (
       despatchDate: date,
       deliveryMethod: options.deliveryMethod ?? "own_truck",
       ...(options.deliveryWindow ? { deliveryWindow: options.deliveryWindow } : {}),
+      ...(options.deliveryAddressId === undefined
+        ? {}
+        : { deliveryAddressId: options.deliveryAddressId }),
       ...(options.grossWeight === undefined ? {} : { grossWeight: options.grossWeight }),
       lines: [
         {
@@ -314,6 +319,41 @@ layer(
       yield* rpc.deleteTrip({ tripNo: trip.tripNo });
       expect((yield* rpc.getTrip({ tripNo: trip.tripNo }).pipe(Effect.flip))._tag).toBe("NotFound");
     }),
+  );
+
+  // Plan the day keeps a pasted place on it: without it the place went on the customer's own.
+  it.effect("says which delivery address a stop goes to, on a trip or waiting for one", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        yield* takeNumbers;
+        const rpc = yield* RpcTest.makeClient(TripRpcs);
+        const sql = yield* SqlClient.SqlClient;
+        const date = testDate();
+        const c = yield* customer(null);
+        const [site] = yield* sql`
+          INSERT INTO delivery_addresses (customer_code, number, name, address_lines, city)
+          VALUES (${c.customerCode}, 1, 'ZZ Yard', ${["9 ZZ Yard Road"]}, 'Othertown')
+          RETURNING id
+        `.pipe(Effect.flatMap(decodeIds));
+        const toSite = yield* despatch(c, date, { deliveryAddressId: site!.id });
+        const toAccount = yield* despatch(c, date);
+        const goesTo = (stops: ReadonlyArray<TripStop>) =>
+          new Map(stops.map((s) => [s.despatchNo, s.deliveryAddressId]));
+        const expected = new Map([
+          [toSite, site!.id],
+          [toAccount, null],
+        ]);
+
+        expect(goesTo((yield* rpc.getTripBoard({ date })).waiting)).toEqual(expected);
+        const lorry = yield* truck(4, 5000);
+        const trip = yield* rpc.createTrip({
+          tripDate: date,
+          truckCode: lorry.code,
+          despatchNos: [toSite, toAccount],
+        });
+        expect(goesTo(trip.stops)).toEqual(expected);
+      }),
+    ),
   );
 
   it.effect("plans the day into the fewest trips, morning stops first", () =>

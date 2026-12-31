@@ -197,6 +197,36 @@ test("opens from the menu, and puts a waiting delivery on a far-off trip from it
   await waiting.scrollIntoViewIfNeeded();
   await expect(waiting).toBeInViewport();
   const onto = page.locator(`[data-trip="${trip.tripNo}"]`);
+
+  // Held at the screen's edge below where the days between end, the card still slides the board.
+  const strip = page.locator('[data-scroll-x="delivery-board"]:not([data-scroll-bar])');
+  await strip.evaluate((el) => {
+    el.scrollLeft = 0;
+  });
+  await expect(onto).not.toBeInViewport();
+  const from = await waiting.boundingBox();
+  if (!from) throw new Error("the waiting delivery is not visible");
+  await page.mouse.move(from.x + 40, from.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 60, from.y + 30, { steps: 4 });
+  await page.mouse.move(1340, 640, { steps: 12 });
+  let nudge = 0;
+  await expect
+    .poll(
+      async () => {
+        nudge = 1 - nudge;
+        await page.mouse.move(1340 + nudge, 640);
+        return strip.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft);
+      },
+      { timeout: 20_000 },
+    )
+    .toBeLessThan(2);
+  await expect(onto).toBeInViewport();
+  // Put back where it was: the trip is picked from the card below.
+  await page.keyboard.press("Escape");
+  await drop(page);
+  await expect(waiting).toBeVisible();
+
   await onto.scrollIntoViewIfNeeded();
   await expect(onto).toBeInViewport();
   await expect(waiting).toBeInViewport();
@@ -295,11 +325,27 @@ test("tags a delivery, sets its delivery window, and prints its BOL back on the 
   });
   await expect(card).toBeVisible();
 
-  // A tag from the list.
+  // Tags from the list, ticked one right after another: each is saved, none lost to the next.
   await card.getByRole("button", { name: `Tags: order ${order}` }).click();
-  await page.getByRole("menuitemcheckbox", { name: "Morning" }).click();
+  const tick = (name: string) => page.getByRole("menuitemcheckbox", { name, exact: true });
+  await tick("Morning").click();
+  await tick("Blind ship").click();
+  await tick("Rush").click();
+  await tick("Rush").click();
+  await expect(tick("Morning")).toBeChecked();
+  await expect(tick("Blind ship")).toBeChecked();
+  await expect(tick("Rush")).not.toBeChecked();
   await page.keyboard.press("Escape");
   await expect(card).toContainText("Morning");
+  await expect(card).toContainText("Blind ship");
+  await page.reload();
+  await expect(card).toContainText("Morning");
+  await expect(card).toContainText("Blind ship");
+  await expect(card).not.toContainText("Rush");
+  await card.getByRole("button", { name: `Tags: order ${order}` }).click();
+  await tick("Blind ship").click();
+  await page.keyboard.press("Escape");
+  await expect(card).not.toContainText("Blind ship");
 
   // A tag of our own: added to the list, put on the card, then removed from the list.
   const tagName = `ZZ Dock ${testCode()}`;

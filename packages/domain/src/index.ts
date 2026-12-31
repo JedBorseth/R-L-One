@@ -57,6 +57,7 @@ export * from "./JobBoard.ts";
 export * from "./Kit.ts";
 export * from "./Lamination.ts";
 export * from "./LastOrder.ts";
+export * from "./Money.ts";
 export * from "./Notification.ts";
 export * from "./OrderDates.ts";
 export * from "./OrderEntry.ts";

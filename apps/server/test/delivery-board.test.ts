@@ -187,7 +187,7 @@ layer(
 
         // Tags stay with the card; back in Unscheduled it keeps them.
         const rush = first.tags.find((t) => t.name === "Rush")!;
-        yield* board.setDeliveryCardTags({ ...key, tagIds: [rush.tagId, rush.tagId] });
+        yield* board.setDeliveryCardTags({ ...key, add: [rush.tagId, rush.tagId], remove: [] });
         yield* board.moveDeliveryCard({ ...key, lane: "unscheduled" });
         expect(card(yield* board.deliveryBoard({ weekOf: monday }))).toMatchObject({
           lane: "unscheduled",
@@ -766,7 +766,14 @@ layer(
         ).toBe("ValidationFailed");
 
         // On the card, in the list's order; the board lists every tag.
-        yield* board.setDeliveryCardTags({ ...key, tagIds: [dock.tagId, morning.tagId] });
+        // Ticked by two people at once, each from a look at the card before the other's: both stay,
+        // and one ticked again is no second.
+        yield* Effect.all(
+          [dock, morning, dock].map((tag) =>
+            board.setDeliveryCardTags({ ...key, add: [tag.tagId], remove: [] }),
+          ),
+          { concurrency: "unbounded" },
+        );
         const tagged = yield* board.deliveryBoard({ weekOf: monday });
         expect(card(tagged)?.tagIds).toEqual([morning.tagId, dock.tagId]);
         expect(tagged.tags.map((t) => t.tagId)).toContain(dock.tagId);
@@ -791,8 +798,9 @@ layer(
           "NotFound",
         );
         expect(
-          (yield* board.setDeliveryCardTags({ ...key, tagIds: [dock.tagId] }).pipe(Effect.flip))
-            ._tag,
+          (yield* board
+            .setDeliveryCardTags({ ...key, add: [dock.tagId], remove: [] })
+            .pipe(Effect.flip))._tag,
         ).toBe("NotFound");
         expect(
           (yield* board
@@ -801,7 +809,7 @@ layer(
         ).toBe("NotFound");
 
         // Untagged: none left.
-        yield* board.setDeliveryCardTags({ ...key, tagIds: [] });
+        yield* board.setDeliveryCardTags({ ...key, add: [], remove: [morning.tagId] });
         expect(card(yield* board.deliveryBoard({ weekOf: monday }))?.tagIds).toEqual([]);
 
         // Changing the list needs despatch.edit.

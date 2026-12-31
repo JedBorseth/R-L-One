@@ -32,13 +32,14 @@ const BILLED_LESS = `
 
 /**
  * Nobody accepted BOL `d`'s load, and its invoice still bills some of it once its credits are
- * taken off: the pallets, usually. A return marked as needing no credit settles it as it stands.
+ * taken off: the pallets, usually. A return marked as needing no credit settles it as it stands;
+ * one whose goods came off the invoice does not, as nobody has said the rest stays billed.
  */
 const STILL_BILLED = `
   (o.outcome IN ('refused', 'not_delivered')
    AND NOT EXISTS (SELECT 1 FROM customer_returns cr
                    WHERE cr.despatch_no = d.despatch_no AND cr.cancelled_at IS NULL
-                     AND cr.no_credit_at IS NOT NULL)
+                     AND cr.no_credit_at IS NOT NULL AND cr.taken_off_invoice_id IS NULL)
    AND EXISTS (SELECT 1 FROM invoices bi
                WHERE bi.despatch_no = d.despatch_no AND bi.status <> 'void'
                  AND bi.goods_total > (SELECT coalesce(sum(cn.goods_total), 0) FROM invoices cn
