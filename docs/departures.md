@@ -1509,7 +1509,9 @@ filling the label from top to bottom, on a 4 x 6 inch label.
 **RL One** prints each label on a US Letter page from a regular office printer, one to a page:
 the label is laid out at 4 x 6 inches (as the screen shows it) and printed 1.7 times larger,
 6.8 x 10.2 inches. Its top quarter (about 2.5 inches on paper) is left blank, with a dashed
-fold line, and it prints no barcode. A regular label carries R&L Packaging's logo; a blind
+fold line, and it prints no barcode. A pallet in stock has its pallet number in large plain
+figures, to type into Move a pallet on the Forklift screen; a label printed ahead of production
+has no number yet. A regular label carries R&L Packaging's logo; a blind
 label carries none, nor a "Customer" heading over the customer's name. Everything prints
 large and bold, to read from a forklift and through shrink wrap: the pallet count ("1 of 4"),
 the customer and the customer PO, and in a box at the bottom the product with its size and
@@ -2547,6 +2549,17 @@ Stop books the hours, the operator is picked each time and downtime must have a 
   with a button for all that is left (or all that came, when the step before is finished and
   made fewer), and a run ends as "Done, send to" the next machine (or
 "Done: the last step") or "Part done".
+- A count that can't be right is asked about, with the figures: more than the machine before sent,
+  more than the sheets issued make, or over the order on an exact-quantity line or a job whose
+  notes say no overruns. It is never refused: the operator picks why it is right, and the reason is
+  kept in the booking's notes. Who may say so is the owner's decision; today it is any operator.
+- A clock that looks forgotten (over three times what was planned and over two hours; a run with
+  no speed over eight hours; any clock over twelve hours, or on since an earlier day) shows the
+  time it is about to book and takes a correction, never above what it counted
+  (`stopTimer.workedMinutes`, `apps/web/src/components/floor/long-clock.ts`). The next timer still
+  starts when the button is pressed, so the time between is booked to nobody.
+- A job whose order has shipped in full is listed after the day's work and is nobody's next job.
+  It can still be run.
 - A running clock is handed to the next operator with two presses: the time so far is booked to
   who ran it and a new timer of the same kind starts under the new name at the same moment. An
   account linked to an operator can take a clock over only as itself.

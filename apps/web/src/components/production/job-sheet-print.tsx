@@ -85,9 +85,9 @@ export function BackToFloor() {
   return (
     <Link
       to="/floor"
-      className="text-muted-foreground hover:text-foreground inline-flex min-h-10 items-center gap-1 text-base"
+      className="bg-card hover:bg-muted inline-flex min-h-14 items-center gap-2 rounded-xl border px-5 text-lg font-semibold"
     >
-      <ArrowLeftIcon className="size-4" />
+      <ArrowLeftIcon className="size-5" />
       Back to the machine
     </Link>
   );

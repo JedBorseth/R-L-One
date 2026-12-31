@@ -1734,6 +1734,7 @@
       ],
       "e2e": [
         "apps/e2e/tests/floor.spec.ts",
+        "apps/e2e/tests/floor-questions.spec.ts",
         "apps/e2e/tests/production.spec.ts",
         "apps/e2e/tests/booking-rules.spec.ts",
         "apps/e2e/tests/production-stock.spec.ts",
@@ -3039,7 +3040,7 @@
         "apps/e2e/tests/shop-floor-loading.spec.ts",
         "apps/e2e/tests/office-follow-ups.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of the old system and the Excel dockets. Labels print one to a US Letter page on regular office printers, not a label printer (go-live questionnaire E6, 2026-12-14; docs/departures.md). A supplier label names a supplier's PO for the job (outwork or the whole item bought in) and the supplier; a blank address leaves a ruled line to write the delivery address in (`supplierOrders` on the job sheet). Two layouts, as the owner asked (go-live questionnaire E5, 2026-12-14): RL Packaging's own label and a blind (generic) one without RL's name; the old system's customer-specific label formats are not built (docs/departures.md, \"Pallet labels fold into the pallet and carry no barcode\"). Any other pallet (bought in, counted, adjusted, split, or typed by hand) prints the same label as a load tag, with a barcode when ticked."
+      "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of the old system and the Excel dockets. Labels print one to a US Letter page on regular office printers, not a label printer (go-live questionnaire E6, 2026-12-14; docs/departures.md). A supplier label names a supplier's PO for the job (outwork or the whole item bought in) and the supplier; a blank address leaves a ruled line to write the delivery address in (`supplierOrders` on the job sheet). Two layouts, as the owner asked (go-live questionnaire E5, 2026-12-14): RL Packaging's own label and a blind (generic) one without RL's name; the old system's customer-specific label formats are not built (docs/departures.md, \"Pallet labels fold into the pallet and carry no barcode\"). A label for a pallet in stock carries its pallet number, for Move a pallet. Any other pallet (bought in, counted, adjusted, split, or typed by hand) prints the same label as a load tag, with a barcode when ticked."
     },
     "SOPp043": {
       "area": "finance",

@@ -46,6 +46,9 @@ Typing a tag moves no stock and nothing is kept: put the pallet into stock with
 - The tag shows the customer order the goods were made or bought for. Stock for nobody in particular
   names the customer its item is made for, if any.
 - The quantity is what is on the pallet now. A pallet with nothing left on it prints no tag.
+- The pallet number prints in large figures, to type into **Move a pallet**, barcode or not.
+- A job's pallet says its place among all the job's pallets ("2 of 5"), as on the job's own labels,
+  also after a split and when you print one tag at a time.
 - The barcode of a pallet holds its pallet number; a typed one holds the item, up to 24 letters,
   digits and signs.
 

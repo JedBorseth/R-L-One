@@ -8,6 +8,7 @@ import { SelectFilter } from "@/components/filters";
 import { JobLink } from "@/components/links";
 import { MachineSetupLink } from "@/components/production/no-speed";
 import { QueryView } from "@/components/query-view";
+import { actualHours, efficiencyOf, noSpeed, sumOf } from "@/components/report/efficiency";
 import {
   ProductionReportFilters,
   type ProductionReportSearch,
@@ -44,25 +45,6 @@ export const Route = createFileRoute("/_staff/reports/production-efficiency")({
 });
 
 type Line = EfficiencyLine;
-
-const sumOf = (rows: ReadonlyArray<Line>, pick: (l: Line) => number) =>
-  rows.reduce((total, l) => total + pick(l), 0);
-
-const stdHours = (l: Line) => l.stdSetupHours + l.stdRunHours;
-const actualHours = (l: Line) => l.setupHours + l.runHours;
-
-/** Something was made on a step with no run speed: there is no standard to set its time against. */
-const noSpeed = (l: Line) => l.goodQty > 0 && l.stdRunHours === 0;
-
-/**
- * Standard time over time booked (setup and run), percent, of the lines that have a standard;
- * null when none has, or nothing was booked on them.
- */
-const efficiencyOf = (rows: ReadonlyArray<Line>) => {
-  const measured = rows.filter((l) => !noSpeed(l));
-  const actual = sumOf(measured, actualHours);
-  return actual > 0 ? roundTo((sumOf(measured, stdHours) / actual) * 100, 1) : null;
-};
 
 const operatorText = (l: Line) =>
   l.operatorCode ? `${l.operatorCode}${l.operatorName ? ` ${l.operatorName}` : ""}` : "";
@@ -143,7 +125,7 @@ const groupBy = (
       };
 
 const DESCRIPTION =
-  "Standard time from each job's route against the time booked, and how much of each machine's working hours were used. Hand work booked by crew has no hours, so it is left out. A step with no run speed shows a dash.";
+  "Standard time from each job's route against the time booked, job by job, and how much of each machine's working hours were used. A job counted with no time booked is left out of the percentages. Hand work booked by crew has no hours, so it is left out. A step with no run speed shows a dash.";
 
 const lineKey = (l: Line) => `${l.machineCode}-${l.day}-${l.operatorCode}-${l.woNo}-${l.seq}`;
 

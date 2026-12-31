@@ -127,7 +127,11 @@ function Actions({ job, kitJob }: { readonly job: WorksOrder; readonly kitJob: b
         )}
         {labels && (
           <Button variant="outline" className={bigButton} asChild>
-            <Link to="/production/$woNo/labels" params={{ woNo: String(job.woNo) }}>
+            <Link
+              to="/production/$woNo/labels"
+              params={{ woNo: String(job.woNo) }}
+              search={{ from: "floor" }}
+            >
               <TagIcon />
               Print labels
             </Link>
@@ -146,6 +150,7 @@ function Actions({ job, kitJob }: { readonly job: WorksOrder; readonly kitJob: b
         open={stockOpen}
         onOpenChange={setStockOpen}
         className={touchDialog}
+        floor
       />
     </section>
   );

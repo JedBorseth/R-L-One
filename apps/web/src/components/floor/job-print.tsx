@@ -218,7 +218,8 @@ export function TagDialog({
         {total !== null && (
           <p className="text-muted-foreground text-lg tabular">
             {formatInteger(total)} in all
-            {total > job.remainingQty && job.remainingQty > 0 && (
+            {/* Tags for a count just booked are for work already done, not for what is left. */}
+            {quantity === undefined && total > job.remainingQty && job.remainingQty > 0 && (
               <span className="text-warning-ink font-medium">
                 {" "}
                 · more than the {formatInteger(job.remainingQty)} left to run here

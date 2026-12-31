@@ -165,7 +165,7 @@ function JobLine({
       <span>
         Job <span className="font-mono font-semibold">{woNo}</span>
       </span>
-      <span className="truncate">{customerName ?? "Stock job"}</span>
+      <span className="min-w-0 truncate">{customerName ?? "Stock job"}</span>
       {partNo && <span className="text-muted-foreground font-mono">{partNo}</span>}
       <ItemFlags ids={flagIds} variant="touch" />
     </span>
@@ -438,8 +438,9 @@ function JobTable({
   if (rows.length === 0) return <p className="text-muted-foreground">{empty}</p>;
   return (
     <div className="overflow-hidden rounded-xl border">
-      <table className="w-full text-left">
-        <thead className="bg-muted/50 text-muted-foreground text-base">
+      {/* On a phone each job is a block of its own lines, inside the screen. */}
+      <table className="w-full text-left max-sm:block">
+        <thead className="bg-muted/50 text-muted-foreground text-base max-sm:hidden">
           <tr>
             <th className="px-3 py-2 font-medium">Machine</th>
             <th className="px-3 py-2 font-medium">Job</th>
@@ -447,11 +448,14 @@ function JobTable({
             <th className="px-3 py-2 font-medium">{eta ? "Expected" : "Runs"}</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="max-sm:block">
           {rows.map(({ machine, job }) => (
-            <tr key={job.operationId} className="border-t align-top">
+            <tr
+              key={job.operationId}
+              className="border-t align-top max-sm:flex max-sm:flex-wrap max-sm:gap-x-4 max-sm:gap-y-1 max-sm:p-3 max-sm:first:border-t-0 max-sm:*:p-0"
+            >
               <td className="px-3 py-3 font-mono text-xl font-semibold">{machine}</td>
-              <td className="px-3 py-3">
+              <td className="px-3 py-3 max-sm:w-full max-sm:min-w-0">
                 <JobLine
                   woNo={job.woNo}
                   customerName={job.customerName}

@@ -28,6 +28,7 @@ import {
   REMAINING_QTY,
   WORKS_ORDER_JOINS,
 } from "../production/rows.ts";
+import { shippedOut } from "../production/shippedOut.ts";
 import { PREVIOUS_OPERATION_JOIN } from "../production/stepSql.ts";
 import { heldSecondsOn, netSecondsOf, pausedSecondsOf } from "./timerSql.ts";
 
@@ -79,6 +80,15 @@ export const NOTICE_COLUMNS = `n.id, n.message, n.machine_codes AS "machineCodes
  */
 const plantDay = (column: string) => `(${column} AT TIME ZONE '${BUSINESS_TIME_ZONE}')::date`;
 
+/**
+ * The jobs whose order has shipped in full after the rest: nobody waits for them, so none is the
+ * machine's next job.
+ */
+const shippedLast = (jobs: ReadonlyArray<FloorJob>) => [
+  ...jobs.filter((j) => !j.shippedInFull),
+  ...jobs.filter((j) => j.shippedInFull),
+];
+
 /** How far ahead of today a machine's tablet shows planned work. */
 const UPCOMING_DAYS = 14;
 
@@ -91,7 +101,7 @@ const FLOOR_JOB_COLUMNS = `
   ${REMAINING_QTY} AS "remainingQty", o.setup_hours::float8 AS "setupHours",
   o.run_hours::float8 AS "runHours", o.down_hours::float8 AS "downHours",
   o.setup_minutes AS "setupMinutes", o.run_speed::float8 AS "runSpeed",
-  ${BOARD_JOB_COLUMNS},
+  ${BOARD_JOB_COLUMNS}, ${shippedOut("w")} AS "shippedInFull",
   CASE WHEN coalesce(v.die_cut, false) THEN coalesce(v.die_ref, '') ELSE '' END AS "dieRef",
   coalesce(v.print_ref, '') AS "printRef", coalesce(v.colours, '{}') AS colours,
   w.job_notes AS "jobNotes", w.special_requirements AS "specialRequirements",
@@ -306,8 +316,8 @@ export class FloorRepo extends Context.Service<
           timedJob: timer === null ? null : (timedJobs[0] ?? null),
           timers: running,
           timedJobs,
-          jobs: planned.filter((j) => j.plannedOn! <= today),
-          upcoming: planned.filter((j) => j.plannedOn! > today),
+          jobs: shippedLast(planned.filter((j) => j.plannedOn! <= today)),
+          upcoming: shippedLast(planned.filter((j) => j.plannedOn! > today)),
           output: output!,
           notices,
         });

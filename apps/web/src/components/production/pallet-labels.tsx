@@ -10,7 +10,7 @@ import {
   PrintNotice,
   PrintShell,
 } from "@/components/print/print-page";
-import { BackToJob } from "@/components/production/job-sheet-print";
+import { BackToFloor, BackToJob } from "@/components/production/job-sheet-print";
 import {
   aheadDefaults,
   aheadPallets,
@@ -54,17 +54,20 @@ export function PalletLabelsPrint({
   woNo,
   options,
   palletIds,
+  floor = false,
   onOptionsChange,
 }: {
   readonly woNo: number;
   readonly options: LabelOptions;
   /** Label only these pallets (a booking's); null for every pallet with stock on it. */
   readonly palletIds: ReadonlyArray<number> | null;
+  /** Opened from a machine's tablet: goes back to the machine. */
+  readonly floor?: boolean;
   readonly onOptionsChange: (options: LabelOptions) => void;
 }) {
   const result = useAtomValue(jobSheetQuery(woNo));
   const companyResult = useAtomValue(companySettingsAtom);
-  const back = <BackToJob woNo={woNo} />;
+  const back = floor ? <BackToFloor /> : <BackToJob woNo={woNo} />;
   const title = `Pallet labels for job ${woNo}`;
   if (AsyncResult.isFailure(result)) {
     return (

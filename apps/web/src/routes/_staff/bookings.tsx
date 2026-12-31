@@ -65,7 +65,13 @@ const columns: ReadonlyArray<Column<ProductionBooking>> = [
   { header: "Setup h", sort: (b) => b.setupHours, cell: (b) => qty(b.setupHours), numeric: true },
   { header: "Run h", sort: (b) => b.runHours, cell: (b) => qty(b.runHours), numeric: true },
   { header: "Down h", sort: (b) => b.downHours, cell: (b) => qty(b.downHours), numeric: true },
-  { header: "Operator", sort: (b) => b.operatorCode, cell: (b) => text(b.operatorCode) },
+  {
+    header: "Operator",
+    sort: (b) => b.operatorCode,
+    // Whoever worked it with them is named too, though the hours are the operator's.
+    cell: (b) => text([b.operatorCode, ...b.helperNames].filter(Boolean).join(" + ")),
+    csv: (b) => [b.operatorCode, ...b.helperNames].filter(Boolean).join(" + "),
+  },
   {
     header: "Crew",
     priority: 3,

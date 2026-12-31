@@ -54,7 +54,8 @@ const sheetOf = (tag: LoadTag): LabelSheet => ({
 
 /**
  * Pallets that carry the same goods for the same order count together ("1 of 3"): pallets of
- * other goods in the same run are another load.
+ * other goods in the same run are another load. A job's pallet counts among all its job's, as on
+ * the job's own labels, so tags printed one at a time or after a split still tell them apart.
  */
 const tagsOf = (rows: ReadonlyArray<LoadTag>, barcode: boolean): ReadonlyArray<Tag> => {
   const load = (t: LoadTag) => JSON.stringify([t.partNo, t.orderNo, t.lineNo, t.customerPo]);
@@ -69,8 +70,8 @@ const tagsOf = (rows: ReadonlyArray<LoadTag>, barcode: boolean): ReadonlyArray<T
         createdAt: row.createdAt,
         barcode: barcode ? String(row.palletId) : undefined,
       },
-      index: together.indexOf(row) + 1,
-      count: together.length,
+      index: row.jobPallet?.no ?? together.indexOf(row) + 1,
+      count: row.jobPallet?.of ?? together.length,
     };
   });
 };

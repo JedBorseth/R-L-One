@@ -211,6 +211,11 @@ export const LoadTag = Schema.Struct({
   depth16ths: Schema.Int,
   bundled: Schema.Boolean,
   bundleQty: Schema.Int,
+  /**
+   * Its place among the pallets of the job that booked it, those split off them included, as the
+   * job's own labels number them: "2 of 5". Null for a pallet no job booked.
+   */
+  jobPallet: Schema.optionalKey(Schema.NullOr(Schema.Struct({ no: Schema.Int, of: Schema.Int }))),
 });
 export type LoadTag = typeof LoadTag.Type;
 

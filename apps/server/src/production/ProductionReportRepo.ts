@@ -360,6 +360,16 @@ export class ProductionReportRepo extends Context.Service<
             FROM tree t JOIN production_bookings pb ON pb.id = t.id
             GROUP BY t.day, t.operator_code, t.crew_size, pb.job_operation_id
           ),
+          helped AS (
+            SELECT day, operator_code, crew_size, op_id, array_agg(name ORDER BY name, code) AS names
+            FROM (
+              SELECT DISTINCT t.day, t.operator_code, t.crew_size, pt.job_operation_id AS op_id,
+                     h.code, coalesce(nullif(h.description, ''), h.code) AS name
+              FROM tree t
+              JOIN production_timers pt ON pt.booking_id = t.id
+              JOIN reference_codes h ON h.kind = 'operator' AND h.code = ANY(pt.helper_codes)) people
+            GROUP BY day, operator_code, crew_size, op_id
+          ),
           op_tree AS (
             SELECT pb.id AS root_id, pb.id
             FROM production_bookings pb
@@ -384,7 +394,7 @@ export class ProductionReportRepo extends Context.Service<
           SELECT l.day::text AS day, o.machine_code AS "machineCode",
                  m.description AS "machineDescription", m.cost_centre_code AS "costCentreCode",
                  l.operator_code AS "operatorCode", op.description AS "operatorName",
-                 l.crew_size AS "crewSize",
+                 coalesce(hp.names, '{}') AS "helperNames", l.crew_size AS "crewSize",
                  o.wo_no AS "woNo", o.seq, o.operation_code AS "operationCode",
                  so.order_no AS "orderNo", sol.line_no AS "lineNo", p.part_no AS "partNo",
                  coalesce(nullif(sol.customer_po, ''), so.customer_po, '') AS "customerPo",
@@ -418,6 +428,9 @@ export class ProductionReportRepo extends Context.Service<
                                                      s.customer_code)
           LEFT JOIN reference_codes op ON op.kind = 'operator' AND op.code = l.operator_code
           LEFT JOIN first_booking fb ON fb.op_id = l.op_id
+          LEFT JOIN helped hp ON hp.op_id = l.op_id AND hp.day = l.day
+            AND hp.operator_code IS NOT DISTINCT FROM l.operator_code
+            AND hp.crew_size IS NOT DISTINCT FROM l.crew_size
           WHERE ${sql.and(filters)}
             AND (l.good_qty <> 0 OR l.scrap_qty <> 0 OR l.setup_hours <> 0
                  OR l.run_hours <> 0 OR l.down_hours <> 0)

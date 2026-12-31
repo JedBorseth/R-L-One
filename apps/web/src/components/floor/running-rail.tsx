@@ -1,10 +1,10 @@
-import { useAtomSet } from "@effect/atom-react";
-import type {
-  FloorJob,
-  PauseReason,
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import {
+  type FloorJob,
+  type PauseReason,
   ProductionTimer,
-  ReferenceCode,
-  TimerKind,
+  type ReferenceCode,
+  type TimerKind,
 } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
 import {
   discardTimerAtom,
   holdTimerAtom,
@@ -35,12 +36,16 @@ import {
   stopTimerAtom,
   timerKeys,
 } from "@/rpc/floor";
+import { worksOrderQuery } from "@/rpc/production";
+import { bookedElsewhere } from "./booked-elsewhere";
 import { kindLabel, kindSolid, pauseLabel, timerLabel } from "./kinds";
-import { formatClock, serverNow, useTimerClock } from "./live";
+import { formatClock, lastKnown, serverNow, timerClock, useTimerClock } from "./live";
+import { longClock } from "./long-clock";
 import { minutesText, runPace, setupPace } from "./pace";
 import { BookedHours, Rail, RailButtons } from "./rail";
 import {
   AddCountDialog,
+  ClockTimeDialog,
   DowntimeDialog,
   HandOverDialog,
   HelpersDialog,
@@ -90,12 +95,27 @@ interface Ask {
     | "handover"
     | "discard"
     | "pause"
-    | "helpers";
+    | "helpers"
+    | "time";
   /** When the button was pressed: typing the quantities does not add run time. */
   readonly stoppedAt: Date;
   /** One per press: a retry after a lost answer stops and books once. */
   readonly idempotencyKey: string;
+  /** The clock looked forgotten (`dialog: "time"`): what it says, and what was pressed. */
+  readonly clock?: {
+    readonly seconds: number;
+    readonly plannedMinutes: number | null;
+    /** The next question, the kind to start, or null to just stop. */
+    readonly then:
+      | { readonly dialog: "stop" | "count" | "down" | "stopped" | "handover" }
+      | { readonly kind: TimerKind }
+      | null;
+  };
+  /** The minutes it really ran, when the clock was put right. */
+  readonly workedMinutes?: number;
 }
+
+type Counts = Omit<Ask, "dialog">;
 
 /** What a button did, for the spinner on it while the server answers. */
 type Action = TimerKind | "stop" | "handover" | "pause" | "resume" | "hold";
@@ -179,17 +199,54 @@ export function RunningRail({
   const moved = ask !== null && !busy && !unanswered && current?.id !== timer.id;
   /** What a typed count can still be booked on: the same run, on its new timer. */
   const bookable = !moved ? timer : current?.kind === timer.kind ? current : null;
+  const ended = moved && bookable === null;
+  const record = lastKnown(
+    useAtomValue(queryIf(ended && canCall("getWorksOrder"), () => worksOrderQuery(timer.woNo))),
+  )?.value;
   const movedText = !moved
     ? null
     : bookable
       ? `This run was changed from another screen: ${formatInteger(bookable.bookedQty)} are booked now, and what is typed here is not. Check it, then press again to book it.`
-      : "This run was ended from another screen, and what is typed here is not booked. Note the count, close this, and start the run again to book it.";
+      : bookedElsewhere(
+          timer,
+          record?.bookings ?? null,
+          (code) => everyone.find((o) => o.code === code)?.description || code,
+        );
+  /** The timer the dialogs show; ended, with what is booked on the step now. */
+  const shown =
+    bookable ??
+    new ProductionTimer({
+      ...timer,
+      bookedQty:
+        record?.operations.find((o) => o.id === timer.operationId)?.bookedQty ?? timer.bookedQty,
+    });
+  /** What the dialogs say went wrong: that the run is over matters more than a refused press. */
+  const problem = ended ? movedText : (error ?? movedText);
 
-  const press = (): Omit<Ask, "dialog"> => ({
+  const press = (): Counts => ({
     stoppedAt: serverNow(timer, fetchedAt),
     idempotencyKey: crypto.randomUUID(),
   });
+  /** A press that books the clock's time: a clock that looks forgotten is asked about first. */
+  const pressBooking = (then: NonNullable<Ask["clock"]>["then"]) => {
+    setError(null);
+    const at = press();
+    const { seconds, pausedFor } = timerClock(timer, fetchedAt);
+    const long = longClock({ timer, job, seconds, pausedFor, now: at.stoppedAt });
+    if (long) setAsk({ dialog: "time", ...at, clock: { ...long, seconds, then } });
+    else if (then !== null && "dialog" in then) setAsk({ dialog: then.dialog, ...at });
+    else void send(at, then ? { next: { kind: then.kind } } : {});
+  };
   const open = (dialog: Ask["dialog"]) => {
+    if (
+      dialog === "stop" ||
+      dialog === "count" ||
+      dialog === "down" ||
+      dialog === "stopped" ||
+      dialog === "handover"
+    ) {
+      return pressBooking({ dialog });
+    }
     setError(null);
     setAsk({ dialog, ...press() });
   };
@@ -201,7 +258,7 @@ export function RunningRail({
   }, [request]);
 
   const send = async (
-    at: Omit<Ask, "dialog">,
+    at: Counts,
     options: {
       readonly quantities?: RunQuantities | null;
       readonly finished?: boolean;
@@ -223,6 +280,9 @@ export function RunningRail({
         timerId: bookable.id,
         stoppedAt: moved ? serverNow(bookable, fetchedAt) : at.stoppedAt,
         idempotencyKey: at.idempotencyKey,
+        // Said of the clock it was asked about, not of one another screen started since.
+        ...(at.workedMinutes !== undefined && !moved ? { workedMinutes: at.workedMinutes } : {}),
+        ...(q?.note ? { notes: q.note } : {}),
         ...(q ? { goodQty: q.goodQty } : {}),
         ...(q && q.scrapQty > 0 ? { scrapQty: q.scrapQty } : {}),
         ...(q?.wasteReasonCode ? { wasteReasonCode: q.wasteReasonCode } : {}),
@@ -301,7 +361,7 @@ export function RunningRail({
       resumeTimer({ payload: { timerId: timer.id }, reactivityKeys: timerKeys }),
     );
   /** At the press of Pause when it was asked there, or now. */
-  const hold = (at: Omit<Ask, "dialog"> = press()) => {
+  const hold = (at: Counts = press()) => {
     return change("hold", () =>
       holdTimer({
         payload: { timerId: timer.id, stoppedAt: at.stoppedAt, idempotencyKey: at.idempotencyKey },
@@ -337,7 +397,8 @@ export function RunningRail({
   };
 
   const spinning = busy || locked ? pressed : null;
-  const carryOn = (kind: TimerKind) => void send(press(), { next: { kind } });
+  const carryOn = (kind: TimerKind) => pressBooking({ kind });
+  const stopNow = () => pressBooking(timer.kind === "run" ? { dialog: "stop" } : null);
   const downtime = (
     <ControlButton
       icon={PauseIcon}
@@ -357,9 +418,11 @@ export function RunningRail({
       busy={spinning === "stop"}
       disabled={disabled}
       className={cn(timer.kind === "run" && "col-span-2 min-h-24 short:min-h-18")}
-      onClick={() => (timer.kind === "run" ? open("stop") : void send(press(), {}))}
+      onClick={stopNow}
     />
   );
+
+  const clock = ask?.dialog === "time" ? (ask.clock ?? null) : null;
 
   return (
     <Rail>
@@ -404,7 +467,7 @@ export function RunningRail({
                 detail={timer.kind === "run" ? "Count and book the run" : "Book the time"}
                 busy={spinning === "stop"}
                 disabled={disabled}
-                onClick={() => (timer.kind === "run" ? open("stop") : void send(press(), {}))}
+                onClick={stopNow}
               />
               <ControlButton
                 icon={CirclePauseIcon}
@@ -463,22 +526,49 @@ export function RunningRail({
         </RailButtons>
       </div>
 
+      {ask !== null && clock !== null && (
+        <ClockTimeDialog
+          timer={timer}
+          seconds={clock.seconds}
+          plannedMinutes={clock.plannedMinutes}
+          goesOn={clock.then !== null && "dialog" in clock.then}
+          busy={busy}
+          ended={moved}
+          error={
+            ended
+              ? movedText
+              : moved
+                ? "This clock was changed from another screen. Close this to see what is running now."
+                : error
+          }
+          onClose={() => setAsk(null)}
+          onAnswer={(minutes) => {
+            const { clock: _, dialog: __, ...at } = ask;
+            const answered = minutes === null ? at : { ...at, workedMinutes: minutes };
+            const { then } = clock;
+            if (then !== null && "dialog" in then) setAsk({ dialog: then.dialog, ...answered });
+            else void send(answered, then ? { next: { kind: then.kind } } : {});
+          }}
+        />
+      )}
       {ask?.dialog === "stop" && (
         <StopRunDialog
-          timer={bookable ?? timer}
+          timer={shown}
           job={job}
           busy={busy}
-          error={error ?? movedText}
+          error={problem}
+          ended={ended}
           onClose={() => setAsk(null)}
           onStop={(quantities, finished) => send(ask, { quantities, finished })}
         />
       )}
       {ask?.dialog === "count" && (
         <AddCountDialog
-          timer={bookable ?? timer}
+          timer={shown}
           job={job}
           busy={busy}
-          error={error ?? movedText}
+          error={problem}
+          ended={ended}
           onClose={() => setAsk(null)}
           onAdd={(quantities) => send(ask, { quantities, next: { kind: "run" } })}
         />
@@ -495,18 +585,24 @@ export function RunningRail({
       )}
       {ask?.dialog === "handover" && (
         <HandOverDialog
-          timer={bookable ?? timer}
+          timer={shown}
           job={job}
-          operators={takers.filter((o) => o.code !== (bookable ?? timer).operatorCode)}
+          operators={takers.filter((o) => o.code !== shown.operatorCode)}
           busy={busy}
-          error={error ?? movedText}
+          error={problem}
+          ended={ended}
           onClose={() => setAsk(null)}
           onHandOver={(operator, quantities) =>
             send(ask, {
               // A run has to say what it made; what is not counted now is counted at its end.
               quantities:
                 timer.kind === "run"
-                  ? (quantities ?? { goodQty: 0, scrapQty: 0, wasteReasonCode: null })
+                  ? (quantities ?? {
+                      goodQty: 0,
+                      scrapQty: 0,
+                      wasteReasonCode: null,
+                      note: null,
+                    })
                   : null,
               next: { kind: timer.kind, reason: timer.downtimeReasonCode, operator },
             })
@@ -516,10 +612,11 @@ export function RunningRail({
       {(ask?.dialog === "down" || ask?.dialog === "stopped") && (
         <DowntimeDialog
           reported={ask.dialog === "stopped"}
-          timer={bookable ?? timer}
+          timer={shown}
           job={job}
           busy={busy}
-          error={error ?? movedText}
+          error={problem}
+          ended={ended}
           onClose={() => setAsk(null)}
           onStart={(reason, quantities) =>
             send(ask, { quantities, next: { kind: "down", reason } })
@@ -662,7 +759,7 @@ function TimerPanel({
               Job <span className="font-mono">{timer.woNo}</span>
             </p>
             {/* Under the job where the button leaves too little room beside it for a name. */}
-            <p className="max-w-full min-w-0 truncate text-lg opacity-90">
+            <p className="line-clamp-2 max-w-full min-w-0 text-lg leading-tight opacity-90">
               {[timer.operatorName, ...timer.helpers.map((h) => h.name)].join(" + ")}
             </p>
           </div>

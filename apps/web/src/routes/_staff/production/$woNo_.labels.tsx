@@ -1,6 +1,6 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
-import { BackToJob } from "@/components/production/job-sheet-print";
+import { BackToFloor, BackToJob } from "@/components/production/job-sheet-print";
 import type { LabelAddress, LabelOptions } from "@/components/production/pallet-label-run";
 import { PalletLabelsPrint } from "@/components/production/pallet-labels";
 
@@ -11,7 +11,7 @@ import { PalletLabelsPrint } from "@/components/production/pallet-labels";
  * or the customer's (`customer`) address; `ahead=1` prints labels before production from a
  * number of labels and a pallet quantity; `pallets` picks the pallets to label (a booking's);
  * `blankAddress=1` leaves a line to write the delivery address in; `supplier` is the purchase
- * order of a supplier label.
+ * order of a supplier label. `from=floor` comes from a machine's tablet, and goes back to it.
  */
 interface PalletLabelsSearch {
   readonly blind?: boolean;
@@ -22,6 +22,7 @@ interface PalletLabelsSearch {
   readonly blankAddress?: boolean;
   /** The PO number of a supplier label. */
   readonly supplier?: number;
+  readonly from?: "floor";
 }
 
 const yes = (value: unknown) => value === true || value === 1 || value === "1" || value === "true";
@@ -42,6 +43,7 @@ export const Route = createFileRoute("/_staff/production/$woNo_/labels")({
       : typeof search.pallets === "number"
         ? { pallets: String(search.pallets) }
         : {}),
+    ...(search.from === "floor" ? { from: "floor" as const } : {}),
   }),
   component: PalletLabelsPage,
 });
@@ -58,6 +60,7 @@ function PalletLabelsPage() {
       </PrintShell>
     );
   }
+  const floor = search.from === "floor";
   const options: LabelOptions = {
     blind: search.blind ?? false,
     ahead: search.ahead ?? false,
@@ -68,7 +71,10 @@ function PalletLabelsPage() {
   return (
     <ClientOnly
       fallback={
-        <PrintShell title={`Pallet labels for job ${no}`} back={<BackToJob woNo={no} />}>
+        <PrintShell
+          title={`Pallet labels for job ${no}`}
+          back={floor ? <BackToFloor /> : <BackToJob woNo={no} />}
+        >
           <DocumentSkeleton />
         </PrintShell>
       }
@@ -76,11 +82,13 @@ function PalletLabelsPage() {
       <PalletLabelsPrint
         woNo={no}
         options={options}
+        floor={floor}
         palletIds={search.pallets?.split(",").map(Number) ?? null}
         onOptionsChange={(next) =>
           void navigate({
             search: (prev) => ({
               ...(prev.pallets !== undefined && !next.ahead ? { pallets: prev.pallets } : {}),
+              ...(prev.from !== undefined ? { from: prev.from } : {}),
               ...(next.blind ? { blind: true } : {}),
               ...(next.ahead ? { ahead: true } : {}),
               ...(next.address !== null ? { address: next.address } : {}),
