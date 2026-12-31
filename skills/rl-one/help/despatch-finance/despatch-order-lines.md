@@ -53,10 +53,11 @@ that order alone with its lines ticked, so go straight to step 2.
    The gross weight starts as an estimate from the items' blanks, their board grade's weight and
    their pallets, and follows the quantities; type over it if you weighed the load, or clear it.
    What the box holds goes on the BOL. It starts empty when a board grade has no weight
-   (Setup → Board grades) or an item is laminated; then, when every item names the same pallet
-   type, the dialog says what the empty pallets weigh.
+   (Setup → Board grades), an item has no board or blank size, or an item is laminated. The dialog
+   then names the board or item to put right, and what the empty pallets weigh when every item
+   names the same pallet type.
    A line whose pallets are left blank counts the stock pallets it is taken from, on the BOL and
-   in the pallet charge.
+   in the pallet charge. When every line has a count, they can't make fewer than the BOL's total.
 9. **Notes**: anything particular to this BOL. The customer's standing instructions are shown
    above it and print on every BOL anyway. The order's own **special instructions** are shown too,
    and print on this BOL. **Driver only** is a note for whoever drives it, on the trip sheet and in

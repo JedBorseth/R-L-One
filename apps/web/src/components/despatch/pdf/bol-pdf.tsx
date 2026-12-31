@@ -284,7 +284,7 @@ function StandardBol({
           {
             header: "Pallets",
             align: "right",
-            cells: d.lines.map((l) => [piece(sc, formatInteger(linePallets(l)), TABULAR)]),
+            cells: palletCells(sc, d),
             footer: piece(sc, formatInteger(pallets), { weight: 600, tnum: true }),
           },
         ]}
@@ -380,7 +380,7 @@ function BlindBol({
           {
             header: "Pallets",
             align: "right",
-            cells: d.lines.map((l) => [piece(sc, formatInteger(linePallets(l)), TABULAR)]),
+            cells: palletCells(sc, d),
             footer: piece(sc, formatInteger(pallets), { weight: 600, tnum: true }),
           },
         ]}
@@ -405,6 +405,19 @@ const onPallets = (sc: Scaled, l: Line) =>
   piece(sc, l.palletGroups.length > 0 ? `Pallets: ${palletBreakdown(l)}` : "", {
     size: sc.s(11),
   });
+
+/**
+ * The Pallets column: it adds up to the total under it. A line whose pallets are all counted on
+ * another says "Shared"; one nobody counted, on a BOL that only knows its total, says nothing.
+ */
+const palletCells = (sc: Scaled, d: DespatchDetail) =>
+  linePallets(d).map(({ count, shared }) => [
+    piece(sc, count === null || (count === 0 && shared > 0) ? "" : formatInteger(count), TABULAR),
+    piece(sc, shared === 0 ? "" : count === 0 ? "Shared" : `+ ${formatInteger(shared)} shared`, {
+      size: sc.s(10),
+      color: COLORS.muted,
+    }),
+  ]);
 
 /** What is still to come of the order line after this BOL; nothing once it is complete. */
 const toFollow = (sc: Scaled, l: Line) =>

@@ -137,6 +137,9 @@ export function DraftBolPdf({
 
 type Line = DraftDespatch["lines"][number];
 
+/** The pallets named on a line: a load of dozens would shrink its one page past reading. */
+const PICKS_SHOWN = 8;
+
 /** A line of a cell: its text, and whether it is muted, semibold, monospace or tabular. */
 interface DraftPiece {
   readonly text: string;
@@ -195,6 +198,18 @@ function DraftLines({
         { text: timesSigns(l.description) },
         ...(l.palletGroups.length > 0 ? [{ text: `Pallets: ${palletBreakdown(l)}` }] : []),
         ...(l.dropShip ? [{ text: "Ships direct from the supplier", semibold: true }] : []),
+      ],
+    },
+    {
+      header: "Pick from",
+      cell: (l) => [
+        ...l.picks.slice(0, PICKS_SHOWN).map((p) => ({
+          // The number and count stay together, and so do the words of a place.
+          text: `#${p.palletId}\u00a0×\u00a0${qty(p.quantity)} ${(p.locationCode || "No location").replaceAll(" ", "\u00a0")}`,
+        })),
+        ...(l.picks.length > PICKS_SHOWN
+          ? [{ text: `and ${l.picks.length - PICKS_SHOWN} more pallets`, muted: true }]
+          : []),
       ],
     },
     {

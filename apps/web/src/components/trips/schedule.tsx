@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/select";
 import { StarButton } from "@/components/watching/stars";
 import { describeExit } from "@/lib/errors";
-import { formatDate, qty } from "@/lib/format";
+import { formatDate, qty, todayIso } from "@/lib/format";
 import { planOrderLinesMutation, tripsKey } from "@/rpc/trips";
 
 /**
@@ -194,6 +194,14 @@ function ShipCell({ row }: { readonly row: ScheduleRow }) {
 /** Customer and Deliver to are cut short to the room the rest leaves, before a column is left out. */
 const SHARES_ROOM = "w-1/2";
 
+/** Its day has passed and it hasn't shipped. */
+export const isOverdue = (r: ScheduleRow) => r.dueOn < todayIso();
+
+const DESCRIPTION = "Description";
+/** The columns for a screen, where the description is under the item; paper and CSV have both. */
+export const onScreen = (columns: ReadonlyArray<ReportColumn<ScheduleRow>>) =>
+  columns.filter((c) => c.header !== DESCRIPTION);
+
 const deliverToText = (r: ScheduleRow) => [r.deliverToName, r.city].filter(Boolean).join(", ");
 
 /**
@@ -207,7 +215,19 @@ export const scheduleColumns = (
   comments: ((orderNo: number) => number) | null = null,
   ship = false,
 ): ReadonlyArray<ReportColumn<ScheduleRow>> => [
-  { header: "Due", value: (r) => r.dueOn, cell: (r) => formatDate(r.dueOn) },
+  {
+    header: "Due",
+    value: (r) => r.dueOn,
+    cell: (r) =>
+      isOverdue(r) ? (
+        <span className="text-critical-ink font-medium whitespace-nowrap">
+          {formatDate(r.dueOn)}
+          <span className="block text-xs">Overdue</span>
+        </span>
+      ) : (
+        formatDate(r.dueOn)
+      ),
+  },
   {
     header: "Order",
     value: orderText,
@@ -248,12 +268,21 @@ export const scheduleColumns = (
   {
     header: "Item",
     value: (r) => r.partNo,
+    // What it is, under its number: every row is two lines high as it is.
     cell: (r) => (
-      <ItemLink specNo={r.specNo} versionNo={r.versionNo} partId={r.partId}>
-        {r.partNo}
-      </ItemLink>
+      <>
+        <ItemLink specNo={r.specNo} versionNo={r.versionNo} partId={r.partId}>
+          {r.partNo}
+        </ItemLink>
+        {r.description && (
+          <OneLine fill className="text-muted-foreground min-w-24 text-xs">
+            {r.description}
+          </OneLine>
+        )}
+      </>
     ),
   },
+  { header: DESCRIPTION, value: (r) => r.description },
   { header: "Quantity", value: (r) => r.quantity, numeric: true, format: qty, total: "sum" },
   // Left out only when leaving out Stock isn't enough (long item numbers at 1280 px).
   { header: "Pallets", priority: 1, value: (r) => r.pallets, numeric: true, total: "sum" },

@@ -1,0 +1,31 @@
+import { createRequire } from "node:module";
+import { extractText, getDocumentProxy } from "unpdf";
+import { beforeAll, expect, it, vi } from "vitest";
+import { registerExtraBold } from "@/components/pdf/kit/extrabold";
+import { palletLabelsPdfFile } from "@/components/production/pdf/production-pdf-files";
+import { registerNodePdfFonts } from "../scripts/pdf/node-fonts.ts";
+import { labelPallets, labelSheet } from "../scripts/pdf/production-fixtures.ts";
+
+vi.setConfig({ testTimeout: 30_000 });
+
+beforeAll(() => {
+  registerNodePdfFonts();
+  registerExtraBold((file) => createRequire(import.meta.url).resolve(file));
+});
+
+it("prints a long size and customer ref in full, with no dash of its own", async () => {
+  const sheet = {
+    ...labelSheet,
+    customerRef: "23-004418 - ZZWIDE",
+    length16ths: 218,
+    width16ths: 182,
+    depth16ths: 133,
+  };
+  const pallets = labelPallets.slice(0, 1);
+  const file = await palletLabelsPdfFile(sheet, { pallets, all: pallets, copies: 1 }, {});
+  const pdf = await getDocumentProxy(new Uint8Array(await file.blob.arrayBuffer()));
+  const { text } = await extractText(pdf, { mergePages: true });
+  expect(text).toContain("23-004418 - ZZWIDE");
+  expect(text).toContain("8.3125");
+  expect(text).not.toMatch(/8\.3125\S?-/);
+});

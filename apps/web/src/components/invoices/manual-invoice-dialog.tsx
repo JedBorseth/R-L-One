@@ -436,7 +436,7 @@ function ManualInvoiceBody({
         </DialogDescription>
       </DialogHeader>
 
-      <div className="grid max-h-[70vh] gap-5 overflow-y-auto px-6 py-5">
+      <div className="relative grid max-h-[70vh] gap-5 overflow-y-auto px-6 py-5">
         <div className="grid gap-5 sm:grid-cols-[2fr_1fr_1fr]">
           <form.Field name="customerCode">
             {(field) => (

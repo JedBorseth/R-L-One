@@ -36,13 +36,13 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
       "most; today to 7 days on if left out), each with its stock, job (lastMachine is how far " +
       "it has got, board where its board is) and trip. For deliveries at risk pass " +
       "stock: \"insufficient\" (covered false: the pallets of the line's job plus the item's " +
-      "unallocated pallets, which count for every order of the item, are fewer than the whole " +
+      "unallocated pallets left by its orders due earlier are fewer than the whole " +
       'line still owes) or planned: "unplanned" (on no trip). Only deliveryMethod own_truck ' +
       "needs a trip: for carrier and pickup, unplanned is not a problem. A line its supplier " +
       "delivers direct needs no stock or trip either, but only listDespatchableLines marks it " +
       "(dropShipPoNo). late means the due date has passed, or stock is short and the job's last " +
       "unfinished operation is planned after the due date; a tripDate after dueOn is not " +
-      "counted, so compare them. For deliveries already overdue pass an earlier from. There is " +
+      "counted, so compare them. overdue: true adds what was due before from and has not shipped. There is " +
       "no limit to pass: if the result is too large, use fewer days or a filter. A line with " +
       "call-offs has a row per instalment (callOffSeq).",
     defaults: nextWeek,
