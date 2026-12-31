@@ -29,6 +29,7 @@ import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { DateInput } from "@/components/date-input";
 import { useMayEmail } from "@/components/email/email-access";
 import { invoiceCsvColumns } from "@/components/exports/list-columns";
+import { SetupGaps } from "@/components/finance/setup-gaps";
 import { BilledNotShippedPanel } from "@/components/invoices/billed-not-shipped";
 import { CreditOnAccountDialog } from "@/components/invoices/credit-on-account-dialog";
 import { InvoiceBatchBar } from "@/components/invoices/invoice-batch";
@@ -203,6 +204,7 @@ function Register() {
   const today = todayIso();
   return (
     <>
+      <SetupGaps show={["gst", "howToPay", "incomeAccounts", "calendar"]} />
       <PageFigures page="/invoices">
         <RegisterFigures today={today} />
       </PageFigures>

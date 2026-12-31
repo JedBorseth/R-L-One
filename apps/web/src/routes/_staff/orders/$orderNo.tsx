@@ -56,6 +56,7 @@ import {
   CustomerStandingInstructions,
   useStandingInstructions,
 } from "@/components/customers/standing-instructions";
+import { TaxProblemNote } from "@/components/customers/tax-warning";
 import { type Column, DataTable as PlainTable } from "@/components/data-table";
 import { cellWithNote } from "@/components/data-table/condensed";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
@@ -357,6 +358,10 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
       />
       <OrderPrepaymentNotice order={order} />
       <OrderPriceHoldNotice order={order} />
+      {/* Once its address is known, so an order going elsewhere isn't judged by the account's. */}
+      {order.status === "open" && (order.deliveryAddressId === null || address !== undefined) && (
+        <TaxProblemNote customerCode={order.customerCode} address={address ?? null} on="order" />
+      )}
       <OrderNextStep order={order} />
     </>
   );

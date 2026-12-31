@@ -37,6 +37,16 @@ away when no line is on the customer's code any more, or when the delivery addre
 same code by name because it is right. See [Which tax code is
 used](../sales/delivery-addresses.md#which-tax-code-is-used).
 
+It also asks you to check a **PST** that the province's code added and the customer's own code leaves
+off, such as goods for a US customer delivered in BC. RL One charges it because of where the goods go;
+if the customer is PST exempt, change the lines here. **Why this tax**, under the totals, says for each
+code whether it is the customer's, the delivery address's or the province's.
+
+It also shows when the customer's own code looks wrong where it is billed: an Ontario customer on GST
+5% where Setup has HST, a US customer on a Canadian tax, a code with no rate, or no code at all. RL One
+never changes a tax code by itself: change the lines here, and the customer's code for next time
+([a customer's tax code](../sales/edit-a-customer.md#good-to-know)).
+
 ## Good to know
 
 - A line added with **Add charge** has a **Take off line …** button (×) at its end until the invoice is issued.

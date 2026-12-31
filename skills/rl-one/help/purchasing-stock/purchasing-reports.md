@@ -61,7 +61,9 @@ from [matched supplier invoices](match-a-supplier-invoice.md). Needs `costs.view
 - Columns: **Invoiced**, **Supplier**, **Invoice**, **PO / line**, **Job** (when the line was bought
   for one), **Part**, **Description**, **Quantity**, **At PO price**, **Invoiced value**,
   **Difference** (above zero, they billed more), **Currency** and **Difference (CAD)** at the PO's
-  exchange rate, blank when there is none.
+  exchange rate, blank when there is none. A note above the list counts those: they aren't in the totals.
+- Each group has a **Subtotal**, and the report a **Total**. **Difference (CAD)** always has one; the
+  others only when every line in it is in one currency.
 - A charge is on a PO only when it was entered for one: a supplier can bill one delivery for several.
   One that bills a charge already on the PO shows only when the amount differs.
 - A supplier's credit note shows below zero.
@@ -75,12 +77,15 @@ Needs `costs.view`.
 
 - **Ordered from** (the last 90 days to start) / **Ordered to** and **Supplier**.
 - Columns: **Ordered**, **PO**, **Jobs**, **Charges** (each with who billed it, or "to be billed"),
-  **Goods received** (at the PO price), **To be billed**, **Billed**, **Landed** (the three together) and
-  **Added** (the charges as a share of the goods). In Canadian dollars, before tax.
+  **Goods received** (at the PO price), **Price difference** (what suppliers billed for those goods over or
+  under the PO price), **To be billed**, **Billed** (both are charges), **Landed** (the four together) and
+  **Added** (what it came to over the PO price, as a share of the goods). In Canadian dollars, before tax.
+- Goods not billed yet count at the PO price, so **Landed** settles once every invoice is matched.
 - **No rate**: the PO is in another currency, or a charge on it is, with no exchange rate, so it isn't in
   the C$ totals or its jobs' costs. A note above the list counts them. Enter the rate on the purchase order.
 - A charge is on a PO when it is on the PO's own **Charges**, or a supplier's invoice names the PO.
-- The jobs a PO buys for share its charges by value, in their **Cost so far**.
+- The jobs a PO buys for share its charges by value, in their **Cost so far**. A price difference isn't in
+  a job's cost, or in what stock is worth: both keep the PO price.
 
 ## Supplier returns
 

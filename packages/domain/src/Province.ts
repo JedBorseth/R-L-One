@@ -293,6 +293,19 @@ export const taxPlaceName = (place: TaxPlaceKey): string =>
         : (provinceNames[place] ?? place);
 
 /**
+ * What can be wrong with the tax code goods to a place are charged at. The database's
+ * `tax_code_problem` works it out:
+ *
+ * - `no_code`: there is none, so an invoice can't be issued.
+ * - `no_rate`: the code has no rate, so an invoice can't be issued at it.
+ * - `wrong_tax`: Setup > Tax by province has a code for the place that charges another tax.
+ * - `no_place_code`: Setup has none for the place, so nothing says what is right there.
+ * - `no_pst`: only the place's PST is left off, which is right for a PST-exempt customer.
+ */
+export const taxProblems = ["no_code", "no_rate", "wrong_tax", "no_place_code", "no_pst"] as const;
+export type TaxProblem = (typeof taxProblems)[number];
+
+/**
  * Goods going to an address are not simply taxed at the customer's code: it is not in the
  * customer's billing province and has no tax code of its own, so the province's decides
  * (`taxForShipTo`).

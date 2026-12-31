@@ -210,13 +210,16 @@ export const InvoiceSummaryInput = Schema.Struct({
 export type InvoiceSummaryInput = typeof InvoiceSummaryInput.Type;
 
 export const InvoiceRegisterSummary = Schema.Struct({
-  /** Oldest month first, ending with the month of `asOf`. Void documents never count. */
+  /**
+   * Oldest month first, ending with the month of `asOf`. Only issued and posted documents count,
+   * here and in every figure but the two queues, as in the finance reports.
+   */
   months: Schema.Array(InvoiceMonth),
   /** Net goods of last month up to the same day of the month as `asOf`. */
   lastMonthToDate: Schema.Number,
   toIssue: InvoiceQueue,
   awaitingPosting: InvoiceQueue,
-  /** The month of `asOf` by document type (void excluded); tax of credit notes positive. */
+  /** The month of `asOf` by document type; tax of credit notes positive. */
   thisMonthByType: Schema.Array(InvoiceTypeMonth),
   /** Highest net goods first, customers with net sales above zero only. */
   topCustomers: Schema.Array(CustomerSales),

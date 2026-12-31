@@ -15,7 +15,12 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { VALUE_LEFT_TO_INVOICE } from "../shared/BilledAhead.ts";
-import { DEPOSIT_CREDITED, DEPOSIT_LEFT, DEPOSIT_USED } from "../shared/DepositValue.ts";
+import {
+  DEPOSIT_CREDITED,
+  DEPOSIT_LEFT,
+  DEPOSIT_LEFT_TAX,
+  DEPOSIT_USED,
+} from "../shared/DepositValue.ts";
 import { LINE_VALUE } from "../shared/LineValue.ts";
 import { References } from "../shared/References.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
@@ -48,6 +53,7 @@ const decodeDeposits = Schema.decodeUnknownEffect(
       used: Schema.Number,
       credited: Schema.Number,
       left: Schema.Number,
+      leftTax: Schema.Number,
     }),
   ),
 );
@@ -256,7 +262,8 @@ export class Deposits extends Context.Service<
                  d.currency_code AS "currencyCode", d.goods_total::float8 AS amount,
                  ${sql.literal(DEPOSIT_USED("d.id"))}::float8 AS used,
                  ${sql.literal(DEPOSIT_CREDITED("d.id"))}::float8 AS credited,
-                 ${sql.literal(DEPOSIT_LEFT("d"))}::float8 AS left
+                 ${sql.literal(DEPOSIT_LEFT("d"))}::float8 AS left,
+                 ${sql.literal(DEPOSIT_LEFT_TAX("d"))}::float8 AS "leftTax"
           FROM invoices d
           WHERE d.deposit_order_no IS NOT NULL AND d.status <> 'void'
             AND (d.deposit_order_no = ${salesOrderNo} OR d.sales_order_no = ${salesOrderNo})
