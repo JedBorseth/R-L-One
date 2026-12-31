@@ -146,7 +146,7 @@ test("a shipper sees the customer's hours and sets terms before shipping; accoun
     await dialog.getByRole("button", { name: "Change", exact: true }).click();
     await expect(dialog.getByLabel("Freight terms")).toBeVisible();
     // No selling prices for this role.
-    await expect(dialog.getByTestId("invoice-preview")).toHaveText("This also raises the invoice");
+    await expect(dialog.getByTestId("invoice-preview")).toHaveText("This also raises the invoice.");
   } finally {
     await warehouse.context().close();
   }

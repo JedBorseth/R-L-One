@@ -234,7 +234,10 @@ export function LinesEditor({
             </Button>
             <Button
               type="submit"
-              disabled={pending || entry.pricing || count === 0 || Boolean(blocked)}
+              // With only lines waiting for approval, pressing it says what they wait for.
+              disabled={
+                pending || entry.pricing || count + entry.waiting.length === 0 || Boolean(blocked)
+              }
             >
               {pending ? "Saving…" : saveLabel}
             </Button>
