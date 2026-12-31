@@ -6,7 +6,13 @@ import type {
   InvoiceLine,
   IsoDate,
 } from "@rl-one/domain";
-import { invoiceDeliveryWarning, roundLinePrice } from "@rl-one/domain";
+import {
+  invoiceDeliveryWarning,
+  roundCents,
+  roundLinePrice,
+  roundMoney,
+  toCents,
+} from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon } from "lucide-react";
@@ -46,10 +52,6 @@ import { createCreditNoteMutation, creditedQuantitiesAtom, invoicesKey } from "@
 import { stockKey } from "@/rpc/stock";
 import { goodsBackLabel, typeMeta } from "./invoice-meta";
 
-/** Quantities and money are kept to two decimals, as the server does. */
-const cents = (value: number) => Math.round(value * 100);
-const round2 = (value: number) => Math.round(value * 100) / 100;
-
 /** What credit notes have already taken from a line. */
 interface Credited {
   readonly quantity: number;
@@ -65,10 +67,10 @@ const ALL_TAX = "all";
 
 /** What is left to credit of a line's tax: of one by name, or of all of it. */
 const taxLeft = (line: InvoiceLine, credited: Credited | undefined, name: string) => {
-  const whole = cents(line.taxValue ?? 0) - cents(credited?.tax ?? 0);
+  const whole = toCents(line.taxValue ?? 0) - toCents(credited?.tax ?? 0);
   if (name === ALL_TAX) return Math.max(0, whole) / 100;
   const part = line.taxParts.find((p) => p.name === name)?.taxValue ?? 0;
-  return Math.max(0, Math.min(whole, cents(part) - cents(credited?.taxes[name] ?? 0))) / 100;
+  return Math.max(0, Math.min(whole, toCents(part) - toCents(credited?.taxes[name] ?? 0))) / 100;
 };
 
 /**
@@ -84,48 +86,51 @@ const creditValue = (
   per = 1,
 ) => {
   if (!(quantity > 0)) return { goods: 0, tax: 0 };
-  const goodsLeft = cents(line.goodsValue ?? 0) - cents(credited?.goods ?? 0);
-  const taxLeft = cents(line.taxValue ?? 0) - cents(credited?.tax ?? 0);
-  // The goods' share of the tax left, once a credit took tax alone.
-  const shareOfTaxLeft = (goods: number) =>
-    cents(goods) === goodsLeft
+  const goodsLeft = toCents(line.goodsValue ?? 0) - toCents(credited?.goods ?? 0);
+  const taxLeft = toCents(line.taxValue ?? 0) - toCents(credited?.tax ?? 0);
+  // The last of the goods takes the last of the tax, and once a credit took tax alone a part of
+  // them takes their share of what is left of it. `usual` is the tax otherwise.
+  const taxWith = (goods: number, usual: () => number) =>
+    toCents(goods) === goodsLeft
       ? taxLeft / 100
-      : Math.round((taxLeft * cents(goods)) / goodsLeft) / 100;
+      : credited?.taxAlone
+        ? roundCents((taxLeft * toCents(goods)) / goodsLeft) / 100
+        : usual();
   if (price !== undefined && !Number.isNaN(price)) {
     // To 3 decimals, as the server saves it; the line's own price stays as billed.
     const at = price === line.price ? price : roundLinePrice(price);
-    const goods = round2(per === 0 ? at : (quantity / per) * at);
+    const goods = roundMoney(per === 0 ? at : (quantity / per) * at);
     return {
       goods,
-      tax: credited?.taxAlone
-        ? shareOfTaxLeft(goods)
-        : Math.min(round2((goods * line.taxRatePct) / 100), taxLeft / 100),
+      tax: taxWith(goods, () =>
+        Math.min(roundMoney((goods * line.taxRatePct) / 100), taxLeft / 100),
+      ),
     };
   }
-  const whole = cents(quantity) === cents(line.quantity) - cents(credited?.quantity ?? 0);
+  const whole = toCents(quantity) === toCents(line.quantity) - toCents(credited?.quantity ?? 0);
   const share = (value: number, left: number) =>
     whole
       ? left / 100
-      : Math.min(Math.round((cents(value) * quantity) / line.quantity), left) / 100;
+      : Math.min(roundCents((toCents(value) * quantity) / line.quantity), left) / 100;
   const goods = share(line.goodsValue ?? 0, goodsLeft);
   return {
     goods,
-    tax: credited?.taxAlone ? shareOfTaxLeft(goods) : share(line.taxValue ?? 0, taxLeft),
+    tax: taxWith(goods, () => share(line.taxValue ?? 0, taxLeft)),
   };
 };
 
 /** The goods and tax a credit of a percentage of the line takes, up to what is left of it. */
 const percentValue = (line: InvoiceLine, credited: Credited | undefined, percent: number) => {
-  const goodsLeft = cents(line.goodsValue ?? 0) - cents(credited?.goods ?? 0);
-  const left = cents(line.taxValue ?? 0) - cents(credited?.tax ?? 0);
-  const goods = Math.min(Math.round((cents(line.goodsValue ?? 0) * percent) / 100), goodsLeft);
+  const goodsLeft = toCents(line.goodsValue ?? 0) - toCents(credited?.goods ?? 0);
+  const left = toCents(line.taxValue ?? 0) - toCents(credited?.tax ?? 0);
+  const goods = Math.min(roundCents((toCents(line.goodsValue ?? 0) * percent) / 100), goodsLeft);
   if (!(goods > 0)) return { goods: 0, tax: 0 };
   const tax =
     goods === goodsLeft
       ? left
       : credited?.taxAlone
-        ? Math.round((left * goods) / goodsLeft)
-        : Math.min(Math.round((goods * line.taxRatePct) / 100), left);
+        ? roundCents((left * goods) / goodsLeft)
+        : Math.min(roundCents((goods * line.taxRatePct) / 100), left);
   return { goods: goods / 100, tax: tax / 100 };
 };
 
@@ -255,11 +260,11 @@ function CreditNoteBody({
   const lines = invoice.lines.filter((l) => l.depositInvoiceNo === null);
   const usedUp = (line: InvoiceLine) =>
     invoice.deposit !== null &&
-    cents(line.goodsValue ?? 0) <= cents(credited?.get(line.id)?.goods ?? 0);
+    toCents(line.goodsValue ?? 0) <= toCents(credited?.get(line.id)?.goods ?? 0);
   const remaining = (line: InvoiceLine) =>
     usedUp(line)
       ? 0
-      : Math.max(0, cents(line.quantity) - cents(credited?.get(line.id)?.quantity ?? 0)) / 100;
+      : Math.max(0, toCents(line.quantity) - toCents(credited?.get(line.id)?.quantity ?? 0)) / 100;
   const nothingLeft = credited !== undefined && lines.every((l) => remaining(l) === 0);
   const delivered = new Map(
     (invoice.deliveryProblem?.shortLines ?? []).map((l) => [l.despatchLineId, l.delivered]),
@@ -270,7 +275,7 @@ function CreditNoteBody({
     const count = line.despatchLineId === null ? undefined : delivered.get(line.despatchLineId);
     return line.isCharge || count === undefined || count >= line.quantity
       ? undefined
-      : (cents(line.quantity) - cents(count)) / 100;
+      : (toCents(line.quantity) - toCents(count)) / 100;
   };
   const perOf = (line: InvoiceLine) =>
     invoice.priceUnits.find((u) => u.code === line.priceUnitCode)?.perValue ?? 1;
@@ -305,7 +310,8 @@ function CreditNoteBody({
       const overTax = taxOnly
         ? lines.find(
             (l, i) =>
-              cents(value.taxes[i] ?? 0) > cents(taxLeft(l, credited?.get(l.id), value.taxName)),
+              toCents(value.taxes[i] ?? 0) >
+              toCents(taxLeft(l, credited?.get(l.id), value.taxName)),
           )
         : undefined;
       if (overTax) {
@@ -319,8 +325,8 @@ function CreditNoteBody({
         value.mode === "goods"
           ? lines.find((l, i) =>
               value.prices[i] === undefined
-                ? cents(value.quantities[i] ?? 0) > cents(remaining(l))
-                : cents(value.quantities[i] ?? 0) > cents(l.quantity),
+                ? toCents(value.quantities[i] ?? 0) > toCents(remaining(l))
+                : toCents(value.quantities[i] ?? 0) > toCents(l.quantity),
             )
           : undefined;
       if (over) {
@@ -393,7 +399,7 @@ function CreditNoteBody({
   /** "Credit __ %": the same percentage on every line with something left. */
   const fillPercent = (percent: number | undefined) => {
     for (const [i, line] of lines.entries()) {
-      const left = cents(line.goodsValue ?? 0) > cents(credited?.get(line.id)?.goods ?? 0);
+      const left = toCents(line.goodsValue ?? 0) > toCents(credited?.get(line.id)?.goods ?? 0);
       form.setFieldValue(`percents[${i}]`, left ? percent : undefined);
     }
   };
@@ -425,7 +431,7 @@ function CreditNoteBody({
                 {credited === undefined
                   ? "…"
                   : inCurrency(
-                      (cents(line.goodsValue ?? 0) - cents(credited.get(line.id)?.goods ?? 0)) /
+                      (toCents(line.goodsValue ?? 0) - toCents(credited.get(line.id)?.goods ?? 0)) /
                         100,
                     )}
               </td>
@@ -517,7 +523,8 @@ function CreditNoteBody({
                           const cap = priced ? line.quantity : left;
                           const invalid =
                             value !== undefined &&
-                            (value < 0 || (credited !== undefined && cents(value) > cents(cap)));
+                            (value < 0 ||
+                              (credited !== undefined && toCents(value) > toCents(cap)));
                           return (
                             <Input
                               type="number"

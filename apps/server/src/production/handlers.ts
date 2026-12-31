@@ -1,8 +1,11 @@
 import { CurrentUser, ProductionRpcs, ProductionToStock, type StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
+import { RouteOps } from "../estimating/RouteOps.ts";
 import { forViewer } from "../shared/followFilters.ts";
 import { offsetPage } from "../shared/Paging.ts";
+import { SpecRepo } from "../specs/SpecRepo.ts";
 import { BookingService } from "./BookingService.ts";
 import { ProductionCalendar } from "./Calendar.ts";
 import { CrewRepo } from "./CrewRepo.ts";
@@ -26,11 +29,14 @@ export const ProductionLive = Layer.mergeAll(
   PlanSuggestions.layer,
   StockReceipts.layer,
   JobSplits.layer,
+  SpecRepo.layer.pipe(Layer.provide(RouteOps.layer)),
   OrderLineJobs.layer.pipe(Layer.provide(JobSheetRepo.layer)),
 ).pipe(Layer.provideMerge(JobFactory.layer), Layer.provideMerge(ProductionCalendar.layer));
 
 export const ProductionHandlers = ProductionRpcs.toLayer(
   Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const specs = yield* SpecRepo;
     const jobs = yield* WorksOrderRepo;
     const bookings = yield* BookingService;
     const sheets = yield* JobSheetRepo;
@@ -65,6 +71,13 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
       getOrderJobSheet: ({ orderNo, woNo }) =>
         orderJobs.sheet(orderNo, woNo).pipe(visible(redactJobSheet)),
       addJobOperation: (input) => jobs.addOperation(input),
+      // The item first: an item change locks the item, then its jobs.
+      setJobSteps: ({ woNos, steps, saveToItem }) =>
+        Effect.gen(function* () {
+          const item = yield* jobs.itemOf(woNos);
+          if (saveToItem) yield* specs.setRoute(item, steps, { anyTime: true });
+          yield* jobs.setSteps({ woNos, steps });
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die)),
       updateJobOperation: (input) => jobs.updateOperation(input),
       deleteJobOperation: ({ operationId }) => jobs.deleteOperation(operationId),
       reorderJobOperations: (input) => jobs.reorder(input),

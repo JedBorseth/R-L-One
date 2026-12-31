@@ -60,6 +60,7 @@ import { queryIf } from "@/rpc/allowed";
 import { closeOutJobAtom, jobCheckFactsQuery, jobCloseOutsQuery } from "@/rpc/close-out";
 import { operatorsAtom, productionKey } from "@/rpc/production";
 import { partsOfKindAtom, stockKey, trimSettingsAtom } from "@/rpc/stock";
+import { plannedAndBookedHours } from "./job-hours";
 import { jobBoardPos } from "./job-trim-panel";
 import { CheckWarnings, LastOffCheck } from "./last-off-check";
 import { describeFailure } from "./status";
@@ -110,6 +111,29 @@ function ReconcileLoader({
     return <p className="text-destructive text-sm">Couldn't read the job's figures.</p>;
   }
   return <p className="text-muted-foreground text-sm">Reading the job's figures…</p>;
+}
+
+/**
+ * The hours the steps were planned to take against the hours booked. Only read here: an hour is put right on its booking. Hand work is booked by
+ * crew, without hours, and a supplier's step has none, so both are left out.
+ */
+function HoursRow({ job }: { readonly job: WorksOrder }) {
+  const steps = job.operations.filter((o) => !o.handWork && o.outsideProcessCode === null);
+  if (steps.length === 0) return null;
+  const { planned, booked, noSpeed } = plannedAndBookedHours(steps);
+  return (
+    <Row
+      label="Machine hours"
+      planned={formatNumber(planned)}
+      sofar={`${formatNumber(booked)} booked`}
+    >
+      <span className="text-muted-foreground text-xs" data-testid="reconcile-hours">
+        {noSpeed.length > 0
+          ? `Planned is setup only on ${noSpeed.join(", ")}: no run speed set.`
+          : "Put an hour right on its booking, on the job's Bookings tab."}
+      </span>
+    </Row>
+  );
 }
 
 /** A board the job could have run on, with its sheet size and grade. */
@@ -496,6 +520,7 @@ function ReconcileForm({
               onChange={(e) => setPalletsText(e.target.value)}
             />
           </Row>
+          <HoursRow job={job} />
           <Row label="Unaccounted" planned={dash} sofar={null}>
             <span
               data-testid="unaccounted"

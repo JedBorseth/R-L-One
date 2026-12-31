@@ -22,7 +22,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { LINE_PALLET_GROUPS } from "../despatch/palletGroups.ts";
-import { INVOICE_RETURNS_JSON } from "../despatch/returnsToCredit.ts";
+import { INVOICE_RETURNS_JSON, KEPT_QUANTITY } from "../despatch/returnsToCredit.ts";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { actorId } from "../shared/Actor.ts";
 import { DEPOSIT_LEFT, DEPOSIT_USED, DEPOSIT_USED_TAX } from "../shared/DepositValue.ts";
@@ -365,6 +365,16 @@ export const SUMMARY_FROM = `
   ) il ON true`;
 
 /**
+ * SQL: how many invoice line `l` was raised for, before anyone changed what it bills: of a BOL's
+ * goods, what shipped. The most a pending invoice can bill of them.
+ */
+export const RAISED_QUANTITY = (l: string) => `
+  coalesce((SELECT a.old_value::numeric FROM invoice_amendments a
+            WHERE a.invoice_id = ${l}.invoice_id AND a.invoice_line_id = ${l}.id
+              AND a.field = 'quantity'
+            ORDER BY a.id LIMIT 1), ${l}.quantity)`;
+
+/**
  * An invoice's lists as JSON columns, for the invoice `h.id`: its lines, the credit notes
  * against it, and the tax and price-unit codes its lines use.
  */
@@ -381,6 +391,8 @@ const DETAIL_LISTS = `
             v.version_no AS "versionNo",
             coalesce(l.kept_item ->> 'customerRef', v.customer_ref, '') AS "customerRef",
             l.delivery_ref AS "deliveryRef", l.description, l.quantity::float8 AS quantity,
+            ${RAISED_QUANTITY("l")}::float8 AS "raisedQuantity",
+            ${KEPT_QUANTITY("l")}::float8 AS "keptQuantity",
             l.price::float8 AS price, l.price_unit_code AS "priceUnitCode",
             l.goods_value::float8 AS "goodsValue", l.tax_code AS "taxCode",
             l.tax_rate_pct::float8 AS "taxRatePct", l.tax_value::float8 AS "taxValue",

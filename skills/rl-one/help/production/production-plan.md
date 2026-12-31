@@ -48,6 +48,9 @@ every step is done.
   is listed under that account, so use **Sales order** to see a whole kit.
 - The printed plan says which customer or order it was narrowed to.
 - Sheets count every component of a two-piece box.
+- An amber note above the list counts the steps on it with **no run speed** and names their
+  machines: those steps are planned at their setup hours only. Set the speed in Setup →
+  [Machines](machines.md).
 - **Board in** says Yes for a job cut from stock sheets only when enough are left after the jobs
   promised them first: the same free sheets never show as in stock for two jobs. See
   [Decide where a job's board comes from](../purchasing-stock/decide-where-board-comes-from.md).

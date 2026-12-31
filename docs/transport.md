@@ -638,7 +638,8 @@ our own truck is not one: it waits on the delivery board for another trip.
 
 - **Dealt with** by a customer return on the BOL that is credited or marked as needing no credit
   (below), by a credit note on its invoice raised after the delivery, by lowering what its pending
-  invoice bills (`updatePendingInvoice`, with why), or by **Nothing more needed** on the BOL with a reason (`resolveDeliveryProblem`,
+  invoice bills (`updatePendingInvoice`, with why; it can be corrected until it is issued, up to what
+  shipped), or by **Nothing more needed** on the BOL with a reason (`resolveDeliveryProblem`,
   `delivery_problem_resolutions`), which can be opened again. Voiding the credit note or
   cancelling the return opens it again too, and so does correcting the outcome or the quantities
   after someone closed it.
@@ -679,6 +680,13 @@ with `invoices.credit` says why it needs none (`setCustomerReturnNoCredit`), a r
 
 Recording one tells the Accounts role (or, with nobody in it, everyone who can credit) as a
 **Problems** notice. Voiding the credit note brings the return back.
+
+Taking a return's goods off the BOL's invoice while it is pending settles the return without anyone
+saying so (`settleReturnsTakenOff`, `customer_returns.taken_off_invoice_id`), and it can't be credited
+as well. Oldest return first, and only a return whose goods are all off; what the invoice was lowered by
+before the return was recorded doesn't count. Raising the quantity again puts the return back, before
+issue or, on an amended invoice, after. A refused load settled this way stays a problem while its
+invoice still bills anything, such as the pallets.
 
 With **Ship them again** the order line reopens and the next BOL bills the goods a second time. The
 invoices of later BOLs for that line then warn that they bill the goods again, naming the return,

@@ -267,6 +267,78 @@ layer(TestLive)("customer returns", (it) => {
     }),
   );
 
+  it.effect("settles returns taken off a pending invoice, until it bills them again", () =>
+    Effect.gen(function* () {
+      const returns = yield* RpcTest.makeClient(CustomerReturnRpcs);
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const d = yield* despatched;
+      const goods = Effect.map(
+        invoices.getInvoice({ invoiceNo: d.invoiceNo }),
+        (i) => i.lines.find((l) => l.despatchLineId === d.despatchLineId)!,
+      );
+      const back = (quantity: number) =>
+        returns
+          .recordCustomerReturn({
+            despatchNo: d.despatchNo,
+            reason: "damaged",
+            lines: [{ despatchLineId: d.despatchLineId, quantity, disposition: "restock" }],
+          })
+          .pipe(Effect.map((r) => r.returnNo));
+      const bill = (quantity: number) =>
+        Effect.flatMap(goods, (line) =>
+          invoices.updatePendingInvoice({
+            invoiceNo: d.invoiceNo,
+            lines: [{ invoiceLineId: line.id, quantity }],
+            quantityReason: "ZZ",
+          }),
+        );
+      const toCredit = Effect.map(
+        returns.listCustomerReturns({ despatchNo: d.despatchNo, credited: false }),
+        (rows) => rows.map((r) => r.returnNo).sort((x, y) => x - y),
+      );
+      expect(yield* goods).toMatchObject({
+        quantity: 400,
+        raisedQuantity: 400,
+        keptQuantity: null,
+      });
+
+      // Lowered for something else first: that is not the goods that come back later.
+      yield* bill(390);
+      const first = yield* back(40);
+      const second = yield* back(10);
+      expect(yield* goods).toMatchObject({ raisedQuantity: 400, keptQuantity: 340 });
+
+      // Only a return whose goods are all off is settled, the oldest first.
+      yield* bill(360);
+      expect(yield* toCredit).toEqual([first, second]);
+      yield* bill(345);
+      expect(yield* toCredit).toEqual([second]);
+      expect((yield* returns.getCustomerReturn({ returnNo: first })).noCredit).toMatchObject({
+        reason: `Taken off invoice ${d.invoiceNo} before issue`,
+        takenOffInvoiceNo: d.invoiceNo,
+      });
+      yield* bill(340);
+      expect(yield* toCredit).toEqual([]);
+
+      // One recorded after that comes off what the invoice bills now.
+      const third = yield* back(5);
+      expect((yield* goods).keptQuantity).toBe(335);
+      yield* bill(335);
+      expect(yield* toCredit).toEqual([]);
+
+      // Billed again: they wait for a credit again.
+      yield* bill(350);
+      expect(yield* toCredit).toEqual([second, third]);
+
+      // Once issued, one still off it can't be credited as well, and one billed can.
+      yield* invoices.issueInvoices({ invoiceNos: [d.invoiceNo] });
+      const twice = yield* returns.creditCustomerReturn({ returnNo: first }).pipe(Effect.flip);
+      expect(twice).toMatchObject({ _tag: "InvalidState" });
+      yield* returns.creditCustomerReturn({ returnNo: second });
+      expect(yield* toCredit).toEqual([third]);
+    }),
+  );
+
   it.effect("raises a credit note from the return, once the invoice is issued", () =>
     Effect.gen(function* () {
       const returns = yield* RpcTest.makeClient(CustomerReturnRpcs);

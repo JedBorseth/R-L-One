@@ -1,4 +1,4 @@
-import { ValidationFailed } from "@rl-one/domain";
+import { roundCents, roundTo, toCents, ValidationFailed } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
@@ -13,7 +13,7 @@ import { lineTaxParts, shareOut, type TaxPart } from "./taxBreakdown.ts";
  */
 
 /** Money and quantities in integer hundredths, to compare and split without float drift. */
-export const cents = (value: number) => Math.round(value * 100);
+export const cents = toCents;
 
 const CreditableLine = Schema.Struct({
   id: Schema.Int,
@@ -168,7 +168,7 @@ const taxWith = (
   if (!line.taxAlone) return { taxValue: usual / 100, taxSplit: null };
   const goodsLeft = cents(line.goodsValue) - cents(line.creditedGoods);
   const taxLeft = cents(line.taxValue) - cents(line.creditedTax);
-  const tax = goods === goodsLeft ? taxLeft : Math.round((taxLeft * goods) / goodsLeft);
+  const tax = goods === goodsLeft ? taxLeft : roundCents((taxLeft * goods) / goodsLeft);
   return { taxValue: tax / 100, taxSplit: splitLeft(line, tax) };
 };
 
@@ -223,7 +223,7 @@ export const quantityCredit = (line: CreditableLine, creditQuantity: number) =>
     const share = (value: number, left: number) =>
       whole
         ? left / 100
-        : Math.min(Math.round((cents(value) * quantity) / cents(line.quantity)), left) / 100;
+        : Math.min(roundCents((cents(value) * quantity) / cents(line.quantity)), left) / 100;
     const goodsValue = share(line.goodsValue, goodsLeft);
     const tax = cents(goodsValue) === goodsLeft ? taxLeft : cents(share(line.taxValue, taxLeft));
     return { goodsValue, ...taxWith(line, cents(goodsValue), tax) } satisfies CreditValue;
@@ -262,7 +262,7 @@ export const priceCredit = (
     const tax =
       goods === goodsLeft
         ? taxLeft
-        : Math.min(Math.round((goods * line.taxRatePct) / 100), taxLeft);
+        : Math.min(roundCents((goods * line.taxRatePct) / 100), taxLeft);
     return { goodsValue: goods / 100, ...taxWith(line, goods, tax) } satisfies CreditValue;
   });
 
@@ -275,7 +275,7 @@ export const percentCredit = (line: CreditableLine, percent: number) =>
   Effect.gen(function* () {
     const goodsLeft = cents(line.goodsValue) - cents(line.creditedGoods);
     const taxLeft = cents(line.taxValue) - cents(line.creditedTax);
-    const goods = Math.min(Math.round((cents(line.goodsValue) * percent) / 100), goodsLeft);
+    const goods = Math.min(roundCents((cents(line.goodsValue) * percent) / 100), goodsLeft);
     if (goods <= 0) {
       return yield* new ValidationFailed({
         message:
@@ -287,9 +287,9 @@ export const percentCredit = (line: CreditableLine, percent: number) =>
     const tax =
       goods === goodsLeft
         ? taxLeft
-        : Math.min(Math.round((goods * line.taxRatePct) / 100), taxLeft);
+        : Math.min(roundCents((goods * line.taxRatePct) / 100), taxLeft);
     return {
-      price: Math.round(line.price * percent * 100) / 10_000,
+      price: roundTo((line.price * percent) / 100, 4),
       goodsValue: goods / 100,
       ...taxWith(line, goods, tax),
     };

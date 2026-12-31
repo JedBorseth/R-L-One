@@ -1611,6 +1611,7 @@
         "createStockWorksOrder",
         "updateWorksOrder",
         "addJobOperation",
+        "setJobSteps",
         "updateJobOperation",
         "deleteJobOperation",
         "reorderJobOperations",

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
-import { newJob } from "./print-helpers.ts";
+import { newJob, rpc } from "./print-helpers.ts";
 
 /**
  * A job marked rush says so wherever it is worked on, and a date we move keeps the day first
@@ -18,7 +18,7 @@ test("a job marked rush shows it on its order, the plan and its job sheet", asyn
   request,
 }) => {
   test.slow();
-  const { woNo, orderNo } = await newJob(request);
+  const { woNo, orderNo, machineCode } = await newJob(request);
 
   await page.goto(`/production/${woNo}`);
   await page.getByRole("button", { name: "More actions" }).click();
@@ -35,6 +35,19 @@ test("a job marked rush shows it on its order, the plan and its job sheet", asyn
   await expect(
     drawer.getByRole("button", { name: `Unscheduled job ${woNo}`, exact: false }),
   ).toContainText("Rush", CATCH_UP);
+
+  // And on the lanes, the layout Planning opens in.
+  const job = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(request, "getWorksOrder", {
+    woNo,
+  });
+  const operationId = job.operations[0]!.id;
+  await rpc(request, "planOperation", { operationId, plannedOn: businessDaysFromToday(3) });
+  await page.goto("/planning");
+  await expect(
+    page
+      .locator(`section[data-lane="${machineCode}"]`)
+      .locator(`[data-operation="${operationId}"] [data-rush]`),
+  ).toBeVisible(CATCH_UP);
 
   await page.goto(`/production/${woNo}/print`);
   // The sheet prints its headings in capitals.

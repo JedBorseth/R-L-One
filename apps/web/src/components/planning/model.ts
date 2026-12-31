@@ -61,6 +61,8 @@ export interface PlanItem {
   readonly cadReady?: JobCadReady | null | undefined;
   /** The job is rush. */
   readonly rush?: boolean | undefined;
+  /** The job makes goods again: a return's or a complaint's. */
+  readonly redo?: boolean | undefined;
   /** Blanks per hour the step is planned at; 0 when none is set. */
   readonly runSpeed?: number | undefined;
   /** The job's board sheet; null when the spec does not say. */
@@ -164,6 +166,7 @@ export const fromScheduled = (op: ScheduledOperation): PlanItem => ({
   hold: op.hold,
   cadReady: op.cadReady,
   rush: op.rush,
+  redo: op.redo,
   runSpeed: op.runSpeed,
   step: op.step,
   sheet: sheetOf(op),
@@ -203,6 +206,7 @@ export const fromUnplanned = (op: UnplannedOperation): PlanItem => ({
   hold: op.hold,
   cadReady: op.cadReady,
   rush: op.rush,
+  redo: op.redo,
   runSpeed: op.runSpeed,
   step: op.step,
   sheet: sheetOf(op),
@@ -631,6 +635,12 @@ export type DropCheck =
   | { readonly ok: true; readonly machineCode: string }
   | { readonly ok: false; readonly reason: string };
 
+/** "GUL (Guillotine)": a machine by the name people know it by. */
+const machineWords = (code: string, byCode: ReadonlyMap<string, Machine>) => {
+  const description = byCode.get(code)?.description;
+  return description ? `${code} (${description})` : code;
+};
+
 /**
  * Where an operation would run if dropped on a row: its own machine when the row carries it,
  * else the row's machine for the same operation (a die cut moves from ROT to PFB). Mirrors
@@ -654,7 +664,7 @@ export function checkDrop(
   if (!same) {
     return {
       ok: false,
-      reason: `${row.code} does not run ${item.operationCode ?? `${item.machineCode} work`}`,
+      reason: `${machineWords(row.code, byCode)} does not do the work of ${machineWords(item.machineCode, byCode)}. To run it there anyway, open the job and press Change machine on the step`,
     };
   }
   if (item.bookedQty > 0) {
@@ -776,15 +786,17 @@ export function noSpeedWork(
 /* Ready to run                                                                                */
 
 /**
- * Whether a job could run now, as far as RL One knows: not on hold, its board issued, held or
+ * Whether a step could run now, as far as RL One knows: every step before it is done, and its job
+ * is not on hold, its board issued, held or
  * free in stock (or it needs none), and no die, plates or ink still to come or to repair. CAD
  * not marked ready doesn't hold a job back: the card says when it is.
  * `status` is absent for a job with nothing to watch.
  */
 export const readyToRun = (
-  job: Pick<PlanItem, "hold" | "board">,
+  job: Pick<PlanItem, "hold" | "board" | "step">,
   status: Pick<JobBoardStatus, "tooling" | "ink"> | undefined,
 ): boolean =>
+  job.step?.state !== "later" &&
   !job.hold &&
   (job.board == null || job.board.inStock) &&
   (status === undefined || (status.tooling.length === 0 && status.ink.length === 0));
