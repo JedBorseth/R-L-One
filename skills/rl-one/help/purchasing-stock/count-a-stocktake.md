@@ -23,17 +23,21 @@ Inventory → Stocktakes → the stocktake → **Count**. Needs `stock.edit`.
    For a part number on the list, the screen names it under the field: its description, the
    customer's reference for a finished item, its location and its book quantity. A pallet number
    is looked up when you save.
-   Without the number, type the size ("36 x 48"), the customer's own number or part of the
-   description: the lines like it show underneath. Tap the one you are counting.
+   Without the number, type the size ("36 x 48" or "36 48"), the customer's name or their own
+   number, or part of the description: the lines like it show underneath. Tap the one you are
+   counting. Working down the list, it goes on from the line you counted last; **Start from the
+   top** shows it from the beginning again.
 3. Type the **Quantity counted** (`1,044` is fine) and press Enter (or click **Add count**).
 4. Carry on with the next one straight away, even while the last one is still saving: counts are
    saved one by one, in the order you typed them. **Clear** empties the fields.
 
-A green box names what was just saved: the quantity, the part and the location. Until then the
+A green box above the fields names what was just saved: the quantity, the part and the location. Until then the
 screen says **Saving**. A count that isn't saved shows in red as "Not saved", with the quantity,
 the part and why, and stays until you press **OK**.
 
-It asks before saving, with nothing saved until you answer, when:
+Sometimes it has to ask. The question takes the place of the fields and says **Your count of 104 is
+NOT saved yet**. Nothing else can be scanned or typed until you answer, and a next count you had
+started is cleared: enter it again after. It asks when:
 
 - **the part is on the list at another location** than the one you tapped, or at several and you
   tapped none: pick where you counted it, or say it is at this location too;
@@ -42,7 +46,7 @@ It asks before saving, with nothing saved until you answer, when:
   Press **Replace 140 with 104** if yours is the right count, or **Add 104 more** if it is stock
   that wasn't in the first one: another place, or another pallet.
 
-You can carry on counting while a question waits. **Don't save this count** drops it.
+**Don't save this count** drops it.
 
 ## When the connection drops
 
@@ -68,6 +72,7 @@ or to not counted.
 - A part spread over several pallets is counted pallet by pallet, and several people can count at
   once. When two count the same thing, the second is asked.
 - Stock you find that isn't on the list gets a line of its own, with a book of 0.
+- A job number isn't looked up here: the number on a load tag's barcode is its pallet number.
 - The supervisor sees counts arrive live on the stocktake's page.
 
 ## Related

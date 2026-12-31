@@ -398,7 +398,7 @@ export class StocktakeRepo extends Context.Service<
         SELECT l.id, l.part_id AS "partId", p.part_no AS "partNo", p.kind, p.description,
                p.deckle_16ths AS "width16ths", p.chop_16ths AS "length16ths",
                p.unit_code AS "unitCode", p.customer_code AS "customerCode",
-               nullif(sv.customer_ref, '') AS "customerRef",
+               cust.name AS "customerName", nullif(sv.customer_ref, '') AS "customerRef",
                l.location_code AS "locationCode", l.sheet_no AS "sheetNo",
                l.book_qty::float8 AS "bookQty",
                ${stockNow}::float8 AS "currentQty",
@@ -420,6 +420,7 @@ export class StocktakeRepo extends Context.Service<
         FROM stocktake_lines l
         JOIN stocktakes s ON s.id = l.stocktake_id
         JOIN parts p ON p.id = l.part_id
+        LEFT JOIN customers cust ON cust.code = p.customer_code
         LEFT JOIN spec_versions sv ON sv.id = p.spec_version_id
         ${countsJoin}
         ${movedJoin}
@@ -770,20 +771,31 @@ export class StocktakeRepo extends Context.Service<
         const overlaps = new Map<number, InvalidState>();
         let added: ReadonlyArray<number> = [];
         if (missing.size > 0) {
-          const rows = [...missing.values()].map(({ partId, locationCode }) => ({
-            part_id: partId,
-            location_code: locationCode,
+          const scanned = new Map(
+            places.flatMap((place) =>
+              "_tag" in place || place.palletId === null
+                ? []
+                : [[keyOf(place), place.palletId] as const],
+            ),
+          );
+          const rows = [...missing.values()].map((place) => ({
+            part_id: place.partId,
+            location_code: place.locationCode,
+            pallet_id: scanned.get(keyOf(place)) ?? null,
           }));
           added = (yield* sql`
             INSERT INTO stocktake_lines (stocktake_id, part_id, location_code, book_qty, unit_cost,
                                          added_during_count)
             SELECT ${header.id}, p.id, i.location_code, 0,
-                   coalesce((SELECT round(sum(pl.quantity * pl.unit_cost) / sum(pl.quantity), 8)
-                             FROM pallets pl WHERE pl.part_id = p.id AND pl.quantity > 0),
-                            p.sheet_cost),
+                   coalesce(nullif((SELECT round(sum(pl.quantity * pl.unit_cost) / sum(pl.quantity), 8)
+                                    FROM pallets pl WHERE pl.part_id = p.id AND pl.quantity > 0), 0),
+                            nullif(p.sheet_cost, 0),
+                            -- A pallet the books have as empty: posting fills it at its own cost.
+                            (SELECT ep.unit_cost FROM pallets ep WHERE ep.id = i.pallet_id),
+                            0),
                    true
             FROM json_to_recordset(${JSON.stringify(rows)}::json)
-                   AS i(part_id int, location_code text)
+                   AS i(part_id int, location_code text, pallet_id int)
             JOIN parts p ON p.id = i.part_id
             ORDER BY p.id, i.location_code
             ON CONFLICT DO NOTHING
