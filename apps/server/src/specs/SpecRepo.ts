@@ -88,6 +88,8 @@ export interface QuotedItem {
   readonly versionNo: number;
   /** The quote's number as shown (CPP1001.1). */
   readonly reference: string;
+  /** Why the version was raised, in place of "Quote CPP1001.1". */
+  readonly reason?: string;
 }
 
 export interface SpecRef {
@@ -499,6 +501,11 @@ export class SpecRepo extends Context.Service<
       CurrentUser
     >;
     /** A new pending version copied from the latest, with `design` changed on it. */
+    /** Gives a version the approved price increases of the version its breaks were copied from. */
+    readonly copyIncreases: (
+      from: { readonly specNo: string; readonly versionNo: number },
+      to: { readonly specNo: string; readonly versionNo: number },
+    ) => Effect.Effect<void, NotFound>;
     readonly raiseVersion: (
       input: Seen & {
         readonly specNo: string;
@@ -1462,7 +1469,9 @@ export class SpecRepo extends Context.Service<
                 version_no: versionNo,
                 status: "pending",
                 version_reason:
-                  input.quoted && versionNo > 1 ? `Quote ${input.quoted.reference}` : "",
+                  input.quoted && versionNo > 1
+                    ? (input.quoted.reason ?? `Quote ${input.quoted.reference}`)
+                    : "",
                 created_by: createdBy,
                 pallet_price: input.palletPrice ?? before?.price ?? null,
                 ...designRow(input),
@@ -2730,6 +2739,11 @@ export class SpecRepo extends Context.Service<
         findUnarchived,
         create,
         update,
+        copyIncreases: (from, to) =>
+          Effect.gen(function* () {
+            const [a, b] = [yield* findVersion(from), yield* findVersion(to)];
+            yield* copyIncreases(a.versionId, b.versionId, false);
+          }),
         raiseVersion,
         markChecked,
         moveStock,
