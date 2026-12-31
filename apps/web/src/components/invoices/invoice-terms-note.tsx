@@ -1,6 +1,7 @@
 import type { InvoiceDetail, InvoiceSummary } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import { ReportWarning } from "@/components/report/valuation-notes";
+import { fullStop } from "@/lib/sentence";
 
 /** Which of the invoices will print no payment terms and no due date: their customers have none. */
 export function TermsMissing({ rows }: { readonly rows: ReadonlyArray<InvoiceSummary> }) {
@@ -24,7 +25,9 @@ export function TermsMissing({ rows }: { readonly rows: ReadonlyArray<InvoiceSum
           </Link>
         </span>
       ))}
-      {customers.length > 3 && ` and ${customers.length - 3} more`}.
+      {customers.length > 3
+        ? ` and ${customers.length - 3} more.`
+        : fullStop(customers.at(-1)?.[1])}
     </ReportWarning>
   );
 }

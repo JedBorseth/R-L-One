@@ -172,6 +172,8 @@ export interface PurchaseOrderLineToRaise extends NewPurchaseOrderLine {
     readonly id: number;
     /** How much of the step one unit of the line covers. */
     readonly qtyEach: number;
+    /** The line counts sheets, not pieces. */
+    readonly inSheets?: boolean;
   };
 }
 
@@ -732,7 +734,8 @@ export class PurchasingRepo extends Context.Service<
       const lineColumns = sql`
         l.id, l.po_no AS "poNo", l.line_no AS "lineNo", l.part_id AS "partId",
         pt.part_no AS "partNo", l.description, l.quantity::float8 AS quantity,
-        l.unit_code AS "unitCode", l.price::float8 AS price, l.price_basis AS "priceBasis",
+        l.unit_code AS "unitCode", l.in_sheets AS "inSheets",
+        l.price::float8 AS price, l.price_basis AS "priceBasis",
         l.sheet_ft2::float8 AS "sheetFt2", pt.roll_width_in::float8 AS "rollWidthIn",
         pt.lb_per_msf::float8 AS "lbPerMsf", l.discount_pct::float8 AS "discountPct",
         l.due_on::text AS "dueOn", ${sql.literal(EXPECTED_ON("l"))}::text AS "expectedOn",
@@ -1812,6 +1815,7 @@ export class PurchasingRepo extends Context.Service<
             supplier_ref: supplierRef.trim(),
             job_operation_id: line.jobOperation?.id ?? null,
             step_qty_each: line.jobOperation?.qtyEach ?? 1,
+            in_sheets: line.jobOperation?.inSheets ?? false,
             mill_scores_16ths: [...millScores16ths],
             with_mill_scores: line.withMillScores ?? true,
           },

@@ -27,6 +27,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { describeExit } from "@/lib/errors";
+import { endOn } from "@/lib/sentence";
 import {
   createSupplierContactAtom,
   deleteSupplierContactAtom,
@@ -86,7 +87,7 @@ export function AddSupplierContactDialog({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Add contact</DialogTitle>
-          <DialogDescription>A person at {supplierName}.</DialogDescription>
+          <DialogDescription>A person at {endOn(supplierName)}</DialogDescription>
         </DialogHeader>
         {open && (
           <ContactFields

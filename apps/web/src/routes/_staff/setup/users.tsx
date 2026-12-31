@@ -23,6 +23,7 @@ import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { MoreRowsToCome } from "@/components/data-table/growing";
+import { FilterBar, SearchFilter } from "@/components/filters";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -87,6 +88,9 @@ function UsersPage() {
   const [editing, setEditing] = useState<StaffMember | null>(null);
   const [toggling, setToggling] = useState<StaffMember | null>(null);
   const [preferring, setPreferring] = useState<StaffMember | null>(null);
+  // `null`: closed; "new": adding someone; else the person being changed.
+  const [expecting, setExpecting] = useState<ExpectedStaff | "new" | null>(null);
+  const [search, setSearch] = useState("");
   const { user } = useAccess();
 
   return (
@@ -102,6 +106,7 @@ function UsersPage() {
         isSelf={preferring?.id === user.id}
         onClose={() => setPreferring(null)}
       />
+      <ExpectedStaffDialog person={expecting} onClose={() => setExpecting(null)} />
       <Tabs defaultValue="users">
         <TabsList>
           <TabsTrigger value="users">Users</TabsTrigger>
@@ -109,17 +114,45 @@ function UsersPage() {
           <TabsTrigger value="activity">Activity</TabsTrigger>
         </TabsList>
         <TabsContent value="users" className="mt-4 space-y-4">
+          <Section
+            title="Add someone new"
+            description={`Nobody is made an account here: each person signs in to RL One with their own work Microsoft account (@${STAFF_EMAIL_DOMAIN}). Do either of these first.`}
+            actions={
+              <Button size="sm" onClick={() => setExpecting("new")}>
+                <PlusIcon /> Add someone
+              </Button>
+            }
+          >
+            <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm">
+              <li>
+                Press Add someone and give them their roles now. They get in the first time they
+                sign in.
+              </li>
+              <li>
+                Or ask them to sign in. They show in the list below, waiting: press Give a role.
+              </li>
+            </ul>
+          </Section>
+          <FilterBar frozen={false}>
+            <SearchFilter
+              label="Search"
+              placeholder="Name, email or role"
+              value={search}
+              onChange={setSearch}
+            />
+          </FilterBar>
           <QueryView atom={staffMembersAtom}>
             {(members) => (
               <UsersTable
                 members={members}
+                search={search}
                 onEdit={setEditing}
                 onToggle={setToggling}
                 onPreferences={setPreferring}
               />
             )}
           </QueryView>
-          <ExpectedStaffSection />
+          <ExpectedStaffSection search={search} onEdit={setExpecting} />
         </TabsContent>
         <TabsContent value="roles" className="mt-4">
           <RolesReference />
@@ -139,13 +172,27 @@ function UsersPage() {
   );
 }
 
+/** Whether a person's name, email or roles hold every word searched for. */
+const matches = (
+  search: string,
+  person: { readonly name?: string; readonly email: string; readonly roles: ReadonlyArray<Role> },
+) => {
+  const text = `${person.name ?? ""} ${person.email} ${rolesText(person.roles)}`.toLowerCase();
+  return search
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => text.includes(word));
+};
+
 function UsersTable({
   members,
+  search,
   onEdit,
   onToggle,
   onPreferences,
 }: {
   readonly members: ReadonlyArray<StaffMember>;
+  readonly search: string;
   readonly onEdit: (member: StaffMember) => void;
   readonly onToggle: (member: StaffMember) => void;
   readonly onPreferences: (member: StaffMember) => void;
@@ -247,11 +294,15 @@ function UsersTable({
       )}
       <Section title="Users">
         <DataTable
-          rows={members}
+          rows={members.filter((m) => matches(search, m))}
           columns={columns}
           rowKey={(m) => m.id}
           onRowClick={onEdit}
-          empty="Nobody has signed in yet."
+          empty={
+            members.length === 0
+              ? "Nobody has signed in yet."
+              : "Nobody who has signed in matches the search."
+          }
         />
       </Section>
     </div>
@@ -395,10 +446,31 @@ function RolePicker({
   );
 }
 
-/** People given roles before they first sign in, with a way to add, change and remove them. */
-function ExpectedStaffSection() {
-  // `null`: closed; "new": adding someone; else the person being changed.
-  const [editing, setEditing] = useState<ExpectedStaff | "new" | null>(null);
+function ExpectedStaffDialog({
+  person,
+  onClose,
+}: {
+  /** `null`: closed; "new": adding someone; else the person being changed. */
+  readonly person: ExpectedStaff | "new" | null;
+  readonly onClose: () => void;
+}) {
+  return (
+    <Dialog open={person !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="gap-0 p-0 sm:max-w-xl">
+        {person && <ExpectedStaffForm person={person === "new" ? null : person} onDone={onClose} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** People given roles before they first sign in, with a way to change and remove them. */
+function ExpectedStaffSection({
+  search,
+  onEdit,
+}: {
+  readonly search: string;
+  readonly onEdit: (person: ExpectedStaff) => void;
+}) {
   const columns: ReadonlyArray<Column<ExpectedStaff>> = [
     {
       header: "Email",
@@ -418,7 +490,7 @@ function ExpectedStaffSection() {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => setEditing(e)}
+          onClick={() => onEdit(e)}
           aria-label={`Edit roles for ${e.email}`}
         >
           Edit roles
@@ -430,30 +502,19 @@ function ExpectedStaffSection() {
     <Section
       title="Not signed in yet"
       description="They get these roles the first time they sign in, with no wait for access."
-      actions={
-        <Button variant="outline" size="sm" onClick={() => setEditing("new")}>
-          <PlusIcon /> Add someone
-        </Button>
-      }
     >
-      <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-        <DialogContent className="gap-0 p-0 sm:max-w-xl">
-          {editing && (
-            <ExpectedStaffForm
-              person={editing === "new" ? null : editing}
-              onDone={() => setEditing(null)}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
       <QueryView atom={expectedStaffAtom}>
         {(people) => (
           <DataTable
-            rows={people}
+            rows={people.filter((e) => matches(search, e))}
             columns={columns}
             rowKey={(e) => e.email}
-            onRowClick={setEditing}
-            empty="Nobody is waiting to sign in for the first time."
+            onRowClick={onEdit}
+            empty={
+              people.length === 0
+                ? "Nobody is waiting to sign in for the first time."
+                : "Nobody still to sign in matches the search."
+            }
           />
         )}
       </QueryView>

@@ -196,7 +196,16 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
     >
       <SavedFormGuard form={form} values={values} what="The company details have" />
       {/* Read-only for staff who can't change them (`updateCompanySettings`). */}
-      {!canEdit && <NeedsRole what="Changing company details" permission="users.manage" />}
+      {!canEdit && (
+        <NeedsRole
+          what={
+            canEditTax
+              ? "You can change the tax registrations below. Changing anything else"
+              : "Changing company details"
+          }
+          permission="users.manage"
+        />
+      )}
       <fieldset disabled={!canEdit} className="space-y-6">
         <Section title="Name and address" description="Printed under the logo.">
           <div className="grid max-w-2xl gap-4 sm:grid-cols-2">

@@ -128,9 +128,16 @@ export const purchaseLineGrade = (line: {
   return board ? board.grade : line.description;
 };
 
-/** What a purchase line is counted in: board in sheets, whatever its unit code, else "pcs". */
-export const purchaseUnit = (line: { readonly unitCode: string; readonly priceBasis: string }) =>
-  line.priceBasis === "per_msf" ? "sheets" : countWord(line.unitCode);
+/**
+ * What a purchase line is counted in: sheets for board, and for a supplier's step done before the
+ * job is cut, whatever the unit code, else "pcs".
+ */
+export const purchaseUnit = (line: {
+  readonly unitCode: string;
+  readonly priceBasis: string;
+  readonly inSheets?: boolean;
+}) =>
+  line.priceBasis === "per_msf" || line.inSheets === true ? "sheets" : countWord(line.unitCode);
 
 /** What goods sent back to a supplier are counted in: board, known by its part number, in sheets. */
 export const returnUnit = (ret: { readonly unitCode: string; readonly partNo: string | null }) =>

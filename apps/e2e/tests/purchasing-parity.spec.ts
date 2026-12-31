@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
@@ -255,6 +255,13 @@ test("books one delivery note over two POs from Receive by supplier", async ({ p
   // The first PO is in full and drops off; the second still has 2 to come.
   await expect(page.getByLabel(`Quantity received for PO ${first.poNo} line 1`)).toBeHidden();
   await expect(page.getByLabel(`Quantity received for PO ${second.poNo} line 1`)).toBeVisible();
+});
+
+test("Receive by supplier says who receives before a supplier is chosen", async ({ browser }) => {
+  const page = await pageAs(browser, ["readonly"]);
+  await page.goto("/goods-in/by-supplier");
+  await expect(page.getByText(/^Receiving goods needs/)).toBeVisible({ timeout: 30_000 });
+  await page.context().close();
 });
 
 test("changes a line's pallets on Receive by supplier", async ({ page, request }) => {
