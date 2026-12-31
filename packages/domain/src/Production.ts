@@ -26,6 +26,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { BoardOveragePct } from "./Company.ts";
+import { ItemGap } from "./ItemGaps.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { JobBoard, JobBoardState } from "./JobBoard.ts";
 import { docketTypes } from "./literals.ts";
@@ -923,6 +924,11 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   }),
   /** Hand holes in the blank: none, full cut, cut and creased, or slits. */
   handHoles: Schema.Literals(["none", "full_cut", "cut_and_creased", "slits"]),
+  /**
+   * What the item has no record of. Without its `pieces` the sheets a partition needs are not
+   * known, so `board` counts none (0) unless a board decision chose them.
+   */
+  gaps: Schema.Array(ItemGap),
   board: Schema.NullOr(JobSheetBoard),
   /**
    * The overage, percent, the job's stock board is issued with on top of `board.sheetsRequired`

@@ -64,6 +64,7 @@ import {
   type StockSheetUse,
   StockShortfall,
 } from "@/components/purchasing/stock-board-picker";
+import { lacksPieces } from "@/components/specs/item-gaps-note";
 import { PartitionWorking } from "@/components/specs/spec-partition";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -1082,14 +1083,35 @@ function NoteDialog({
   );
 }
 
-function ErrorLine({ message }: { readonly message: string }) {
+function ErrorLine({
+  message,
+  itemNo,
+}: {
+  readonly message: string;
+  /** The item to put it right on. */
+  readonly itemNo?: string;
+}) {
   return (
     <div
       role="alert"
       className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
     >
       <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
-      <span>{message}</span>
+      <span>
+        {message}
+        {itemNo !== undefined && (
+          <>
+            {" "}
+            <Link
+              to="/specs/$specNo"
+              params={{ specNo: itemNo }}
+              className="font-medium underline underline-offset-2"
+            >
+              Open the item
+            </Link>
+          </>
+        )}
+      </span>
     </div>
   );
 }
@@ -1396,8 +1418,10 @@ function DecideForm({
           </span>
           {p.sheetDeckle16ths > 0 && (
             <span>
-              Item's sheet {sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)} ({p.numberUp} up):{" "}
-              {qty(p.neededSheets)} sheets
+              Item's sheet {sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)}
+              {lacksPieces(p)
+                ? ": sheets not known"
+                : ` (${p.numberUp} up): ${qty(p.neededSheets)} sheets`}
             </span>
           )}
         </div>
@@ -1499,7 +1523,7 @@ function DecideForm({
           />
         </div>
       ) : p.problem !== null ? (
-        <ErrorLine message={p.problem} />
+        <ErrorLine message={p.problem} itemNo={p.specNo} />
       ) : (
         <div className="grid gap-3">
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1.6fr)_7rem_8rem_10rem]">

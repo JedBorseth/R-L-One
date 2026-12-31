@@ -23,7 +23,8 @@ the customer calls it, BOX32) when it has one, the customer, the old
 old-system number if it came from there, "From quote …" if it was converted from a quote, and
 **Go to latest** when you are looking at an older version. Beside the status are the item's
 [item flags](item-flags.md) by name; **Flags** (needs `estimating.edit`) adds or takes off flags
-of the item's own.
+of the item's own. An amber note under it names what the item lacks (a blank, a board, a route):
+see [Complete an item with something missing](complete-an-old-item.md).
 
 | Button | When | Does |
 | --- | --- | --- |
@@ -81,13 +82,16 @@ Under the header are the item's tabs: **Details**, **Order history**, **Jobs**, 
   They belong to the item, so they can be set at any time, whatever its versions' status
   (`estimating.edit`).
 - **Route**: how the job runs through the factory ([Set an item's route](set-an-item-route.md)).
-- **Partition pieces** (partitions converted from a quote): how the partition is cut (slotted or
+- **Partition pieces** (partitions): how the partition is cut (slotted or
   die cut, pieces together or separately), each piece with how many a partition takes, its size
   and slots, and each sheet with its number up, its die and the sheets the first price break
   takes, with the working ("6 partitions a sheet (3 rows of 2 long + 4 short)"). RL One works the
   number up out from the pieces when the pieces or the sheet change, with the strips along the
-  sheet's length; a number out typed on the item stands if that many can be cut. The design shows the long pieces as the blank and the short pieces under it, with how
-  many a partition takes. Requote the item to change how it is cut.
+  sheet's length; a number out typed on the item stands if that many can be cut. The design shows
+  the long pieces as the blank and the short pieces under it, with how many a partition takes.
+  **Put the pieces on file** gives a partition from the old system its pieces
+  ([Complete an item with something missing](complete-an-old-item.md)), and **Edit pieces** changes
+  them when they are all slotted from one sheet; otherwise requote the item.
 - **Lamination** ([Add an inner sleeve](add-an-inner-sleeve.md)).
 - **Costing**: costed on the quote engine or not, with **Cost it** / **Recost**
   ([Cost an item](cost-an-item.md)). An amber note here or on **Route** says the design changed

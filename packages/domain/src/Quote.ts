@@ -1695,7 +1695,8 @@ export const ConvertQuoteInput = Schema.Struct({
   ),
   /**
    * The spec's (and the order's) delivery address; omit for the quote's Ship to, else the
-   * customer's default. null for none.
+   * customer's default, else their only one. null for none: it ships to the customer's own
+   * address. An order for a customer with several and no default is refused until one is picked.
    */
   deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
   /**
@@ -1730,6 +1731,13 @@ export const ConvertQuoteInput = Schema.Struct({
    * refused when there is no increase.
    */
   withIncrease: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Convert at the prices typed on the quote though the material behind them has no price
+   * (`QuoteConversionPreview.unpriced`): the item's cost then leaves its board out. Without it
+   * such a quote is refused, unless it is bought in (nothing is made from that board). A price
+   * nobody typed is always refused.
+   */
+  acceptNoCost: Schema.optionalKey(Schema.Boolean),
   /** Also order one break: on a new sales order, or as a line of an open one. */
   order: Schema.optionalKey(
     Schema.Struct({
@@ -1748,7 +1756,7 @@ export const ConvertQuoteInput = Schema.Struct({
        * between breaks is refused.
        */
       priceBreakSeq: Schema.optionalKey(PositiveInt),
-      /** Omit for today plus the sales lead time (System parameters), as order entry fills in. */
+      /** Omit for today plus the quote's lead time, else the sales lead time (System parameters). */
       requiredDate: Schema.optionalKey(IsoDate),
       /** The customer's PO; omit when adding to an order for that order's own. */
       customerOrderRef: Schema.optionalKey(Schema.String),
@@ -1757,6 +1765,12 @@ export const ConvertQuoteInput = Schema.Struct({
        * decisions), as order entry's tick does. Omit to leave them on Board to order.
        */
       sendForBoardDecision: Schema.optionalKey(Schema.Boolean),
+      /**
+       * Bill the truck freight the quote works out beside its price
+       * (`QuoteConversionPreview.freight`) as a charge on the order. Omit for what the customer's
+       * copy says: charged when it shows the price delivered.
+       */
+      chargeFreight: Schema.optionalKey(Schema.Boolean),
     }),
   ),
 });
@@ -1978,6 +1992,17 @@ export class QuoteConversionPreview extends Schema.Class<QuoteConversionPreview>
   pieces: Schema.Array(ConversionPiece),
   /** A laminated box's inner sleeve board; null otherwise. */
   innerBoard: Schema.NullOr(ConversionInnerBoard),
+  /**
+   * The breaks whose material has no price, and why: their cost leaves it out. One whose price
+   * somebody typed can still be converted (`acceptNoCost`); the others need the quote put right.
+   */
+  unpriced: Schema.Array(
+    Schema.Struct({ seq: PositiveInt, why: Schema.String, typed: Schema.Boolean }),
+  ),
+  /** What the quote's size is missing ("The box has no depth"): it can't be converted until then. */
+  missingSize: Schema.NullOr(Schema.String),
+  /** Truck freight the quote works out beside its price, per piece in C$, by break. */
+  freight: Schema.Array(Schema.Struct({ seq: PositiveInt, each: NonNegative })),
 }) {}
 
 // ---------------------------------------------------------------------------------------

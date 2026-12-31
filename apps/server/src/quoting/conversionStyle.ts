@@ -120,8 +120,10 @@ const isSameFlute = (flutes: ReadonlyArray<FluteRow>, code: string, wanted: stri
 };
 
 /**
- * The style for a quote's style words in the flute it is quoted in (null: no corrugated board).
- * Null only when the quote names no style.
+ * The style for a quote's style words in the flute it is quoted in (null: no corrugated board, as
+ * a chipboard partition or a kit has). Without a flute it is never a style of some flute: the
+ * item and its job sheet would name one the job is not made in. Null only when the quote names
+ * no style.
  */
 export const chooseStyle = (
   styles: ReadonlyArray<StyleRow>,
@@ -142,8 +144,8 @@ export const chooseStyle = (
     copyOf: null,
   });
   if (wanted === null) {
-    const any = siblings.find((st) => st.nonCorrugated) ?? siblings[0];
-    if (any) return use(any);
+    const plain = siblings.find((st) => st.nonCorrugated);
+    if (plain) return use(plain);
   }
   const fluteCode = wanted ?? NO_FLUTE;
   const styleNo = siblings[0]?.styleNo ?? word.own[0];
@@ -167,7 +169,9 @@ export const chooseStyle = (
     id: null,
     styleNo,
     fluteCode,
-    description: named ? [fluteCode, ...rest].join(" ") : from.description,
+    description: named
+      ? [...(wanted === null ? [] : [fluteCode]), ...rest].join(" ")
+      : from.description,
     copyOf: from.id,
   };
 };
@@ -247,7 +251,12 @@ export const ensureStyle = Effect.fn("ensureStyle")(function* (
     ON CONFLICT (code) DO NOTHING
   `;
   const copied = style.copyOf === null ? null : yield* copyStyle(sql, style.copyOf, style);
-  if (copied !== null) return copied;
+  if (copied !== null) {
+    if (fluteCode === NO_FLUTE) {
+      yield* sql`UPDATE styles SET non_corrugated = true WHERE id = ${copied}`;
+    }
+    return copied;
+  }
   // Its sizes are typed: the engine has no blank layout for a style RL One did not know.
   yield* sql`
     INSERT INTO styles (style_no, flute_code, description, dims_mode, manual_dimensions,

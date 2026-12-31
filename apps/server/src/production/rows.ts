@@ -15,6 +15,7 @@ import { WHOLE_ITEM_PO } from "./outworkSql.ts";
 import {
   HAS_SECOND_COMPONENT,
   INNER_SLEEVE_SHEETS,
+  PARTITION_WITHOUT_PIECES,
   PIECES_PER_BOX,
   SECOND_COMPONENT_SHEETS,
   SECOND_SHEET_CHOP,
@@ -257,12 +258,13 @@ const OTHER_SHEETS = `(${SECOND_COMPONENT_SHEETS} + ${INNER_SLEEVE_SHEETS})`;
 /**
  * Order sheets of its own board job `w` (spec version `v`) still needs when the stock sheets a
  * board decision chose for it make too few: what they leave, over the item's number up. 0 when
- * no stock sheets were chosen, when how many blanks they give is not known, and when they leave
- * no more than the receipt tolerance short, as board counts everywhere. Those sheets stay on
+ * no stock sheets were chosen, when how many blanks they give is not known, for a partition with no
+ * pieces on file (its own number out is not known), and when they leave no more than the receipt tolerance short, as board counts everywhere. Those sheets stay on
  * Board to order, print on the job sheet and count in the job's board.
  */
 export const DECIDED_REST_SHEETS = `(CASE
     WHEN v.stock_board_part_id IS NULL AND v.supplier_material_id IS NOT NULL
+      AND NOT ${PARTITION_WITHOUT_PIECES}
       AND ${DECIDED_STOCK_SHEETS} * ${DECIDED_STOCK_UP}
           < w.quantity * ${PIECES_PER_BOX} * ${(100 - RECEIPT_TOLERANCE_PCT) / 100}
     THEN ceil((w.quantity * ${PIECES_PER_BOX} - ${DECIDED_STOCK_SHEETS} * ${DECIDED_STOCK_UP})
@@ -278,13 +280,15 @@ export const DECIDED_REST_SHEETS = `(CASE
  * (`INNER_SLEEVE_SHEETS`), as the job sheet works them out (`JobSheetRepo`, `PIECES_PER_BOX`,
  * `SECOND_COMPONENT_SHEETS`). A job a board decision put on stock sheets needs the sheets
  * decided for its first component, as its job sheet prints, and its own board for whatever they
- * leave short (`DECIDED_REST_SHEETS`). Null when the job needs no board.
+ * leave short (`DECIDED_REST_SHEETS`). Null when the job needs no board, or is for a partition with
+ * no pieces on file: its sheets are then what a board decision says.
  */
 export const BOARD_REQUIRED = `(CASE WHEN ${NEEDS_BOARD} THEN
-    coalesce(${DECIDED_STOCK_SHEETS} + ${DECIDED_REST_SHEETS}, ceil(w.quantity
+    coalesce(${DECIDED_STOCK_SHEETS} + ${DECIDED_REST_SHEETS},
+      CASE WHEN NOT ${PARTITION_WITHOUT_PIECES} THEN ceil(w.quantity
          * ${PIECES_PER_BOX}
          / (greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1)
-            * ${PRESS_PER_ORDER_SHEET})))
+            * ${PRESS_PER_ORDER_SHEET})) END)
     + ${OTHER_SHEETS}
   END)::int`;
 

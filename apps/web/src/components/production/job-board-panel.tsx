@@ -99,6 +99,8 @@ function LoadedJobBoardPanel({ woNo }: { readonly woNo: number }) {
   if (!AsyncResult.isSuccess(result)) return null;
   const lines = jobBoardLines(result.value);
   if (lines.length === 0) return null;
+  // A partition with no pieces on file: nothing says how many sheets, unless someone chose them.
+  if (result.value.gaps.includes("pieces") && lines.every((l) => l.sheets === 0)) return null;
   const total = lines.reduce((sum, l) => sum + l.msf, 0);
   return (
     <Panel

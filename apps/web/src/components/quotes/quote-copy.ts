@@ -156,14 +156,18 @@ export const addressParty = (customerName: string, a: DeliveryAddress): Party =>
   lines: [...a.addressLines.filter((l) => l.trim() !== ""), placeLine(a)].filter(Boolean),
 });
 
-/** Ship to: the chosen delivery address, else the default one. */
+/** Ship to: the chosen delivery address, else the default one, else the only one in use. */
 export const shipToAddress = (
   addresses: ReadonlyArray<DeliveryAddress>,
   shipToId: number | null,
-): DeliveryAddress | null =>
-  (shipToId === null ? undefined : addresses.find((a) => a.id === shipToId)) ??
-  addresses.find((a) => a.isDefault) ??
-  null;
+): DeliveryAddress | null => {
+  const active = addresses.filter((a) => a.active);
+  return (
+    (shipToId === null ? undefined : addresses.find((a) => a.id === shipToId)) ??
+    addresses.find((a) => a.isDefault) ??
+    (active.length === 1 ? active[0]! : null)
+  );
+};
 
 /**
  * An item's heading and the lines under it. Every type's first line is its title written out in

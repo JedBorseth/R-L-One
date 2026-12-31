@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import {
   HAS_SECOND_COMPONENT,
+  PARTITION_WITHOUT_PIECES,
   PIECES_PER_BOX,
   SECOND_COMPONENT_SHEETS,
   SECOND_SHEET_CHOP,
@@ -98,8 +99,9 @@ export const BOARD_NEEDS = `
   ) c
   CROSS JOIN LATERAL (
     SELECT coalesce(${DECIDED_STOCK_SHEETS},
-                    ceil(w.quantity * ${PIECES_PER_BOX}
-                         / (v.number_out_deckle * v.number_out_chop))) AS first,
+                    CASE WHEN ${PARTITION_WITHOUT_PIECES} THEN 0
+                         ELSE ceil(w.quantity * ${PIECES_PER_BOX}
+                                   / (v.number_out_deckle * v.number_out_chop)) END) AS first,
            ${SECOND_COMPONENT_SHEETS} AS second
   ) n
   CROSS JOIN LATERAL (

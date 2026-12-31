@@ -42,7 +42,7 @@ import { staffWhere } from "../notifications/recipients.ts";
 import { BookingService } from "../production/BookingService.ts";
 import { promisedToOthers, stockPromises } from "../production/boardPromises.ts";
 import { voidJobSheet } from "../production/jobChanges.ts";
-import { PIECES_PER_BOX } from "../production/pieces.ts";
+import { PARTITION_WITHOUT_PIECES, PIECES_PER_BOX } from "../production/pieces.ts";
 import { BOARD_ISSUED, DECIDED_STOCK_PART, DECIDED_STOCK_SHEETS } from "../production/rows.ts";
 import {
   BOARD_HELD,
@@ -538,11 +538,17 @@ export class BoardDecisions extends Context.Service<
           return result;
         });
 
-      /** The job's blank, whether it may turn, and the blanks it takes. */
+      /**
+       * The job's blank, whether it may turn, and the blanks it takes. No blank for a partition
+       * with no pieces on file: the one its item has is no piece of it, so nothing is fitted.
+       */
       const jobFacts = Effect.fn("BoardDecisions.jobFacts")(function* (woNo: number) {
         const [job] = yield* sql`
-          SELECT w.status, coalesce(v.blank_width_16ths, 0) AS "blankWidth16ths",
-                 coalesce(v.blank_length_16ths, 0) AS "blankLength16ths",
+          SELECT w.status,
+                 CASE WHEN ${sql.literal(PARTITION_WITHOUT_PIECES)} THEN 0
+                      ELSE coalesce(v.blank_width_16ths, 0) END AS "blankWidth16ths",
+                 CASE WHEN ${sql.literal(PARTITION_WITHOUT_PIECES)} THEN 0
+                      ELSE coalesce(v.blank_length_16ths, 0) END AS "blankLength16ths",
                  coalesce(v.die_cut, false) AS "dieCut", v.partition_pieces AS partition,
                  (w.quantity * ${sql.literal(PIECES_PER_BOX)})::float8 AS blanks
           FROM works_orders w JOIN parts p ON p.id = w.part_id

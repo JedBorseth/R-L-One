@@ -15,6 +15,7 @@ import {
   Sixteenths,
   ValidationFailed,
 } from "./Common.ts";
+import { ItemGap } from "./ItemGaps.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { ItemOrdering } from "./ItemOrdering.ts";
 import { LastOrder } from "./LastOrder.ts";
@@ -89,6 +90,8 @@ export class OrderItem extends Schema.Class<OrderItem>("OrderItem")({
   boughtIn: Schema.Boolean,
   /** A kit: its line raises a job for the kit and one for each component to make. */
   kit: Schema.Boolean,
+  /** What its job sheet and board need and the item has no record of: warned of on the line. */
+  gaps: Schema.Array(ItemGap),
   /** A stock item: RL's own generic box, an item of the house account, not the customer's. */
   stockItem: Schema.Boolean,
   /** Where the spec is usually delivered; null for a stock item. */

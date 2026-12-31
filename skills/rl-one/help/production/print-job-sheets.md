@@ -72,6 +72,10 @@ straight to the tablet's default printer.
 - The item's [item flags](../estimating/item-flags.md), by name with their colour dots (flags
   can share a colour, and the sheet may print in black and white).
 - A to-scale drawing of the finished product and its flat blank, with scores, in inches.
+  A half-slotted box is drawn with its open top and flaps on one side. When the item has no blank,
+  or a partition no pieces, a dashed box says **No blank on file** or **This partition has no pieces
+  on file** and the sheets say **Not known**: ask the office before cutting
+  ([Complete an item with something missing](../estimating/complete-an-old-item.md)).
 - A **DIE CUT** band with the die number, how many it cuts ("4 out"), where
   it is kept, the **Die size** (all the pieces together: the **Finished size** on the quote and the
   item) and the **Sheet size** with its trim. The drawing shows the die on its sheet: the pieces,
@@ -80,7 +84,9 @@ straight to the tablet's default printer.
 - A **PRINTED** band with the
   plate, where it is kept and the inks, and "See the CAD for the print". A printed box has
   PRINTED across its flat blank.
-- The board: grade, sheet size (width × length), number up, sheets needed. When the board is
+- The board: grade, sheet size (width × length), number up, sheets needed. **Number out (W × L)**
+  gives the pieces across and along when they are known to fit the sheet that way; an old item that
+  only says how many shows "30 from a sheet", with no layout drawn. When the board is
   bought as an **order sheet** holding several press sheets, it shows the **Press sheet** and
   **Press sheets**, then the **Order sheet** (with how many press sheets across × along) and
   the **Order sheets**, cut down first ([Die-cut sheet sizes](../estimating/die-cut-sheet-sizes.md)).

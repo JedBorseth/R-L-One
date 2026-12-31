@@ -46,6 +46,20 @@ export const restBoardText = (rest: NonNullable<NonNullable<JobSheet["board"]>["
 
 export { docketTypes } from "@rl-one/domain/literals";
 
+/**
+ * The order's instructions as a job's notes give them; empty when the item's special
+ * requirements say the same already (an item and an order made from one quote).
+ */
+export const orderNote = (sheet: Pick<JobSheet, "orderInstructions" | "specialRequirements">) => {
+  const said = new Set(sheet.specialRequirements.split("\n").map((line) => line.trim()));
+  const rest = sheet.orderInstructions
+    .split("\n")
+    .filter((line) => !said.has(line.trim()))
+    .join("\n")
+    .trim();
+  return rest === "" ? "" : `Order: ${rest}`;
+};
+
 /** Where a kit's component comes from: "Job 1002 · 500 in stock at A1". */
 export const componentSource = (c: JobSheetKitComponent) =>
   [
@@ -58,8 +72,31 @@ export const componentSource = (c: JobSheetKitComponent) =>
     .filter((text) => text !== "")
     .join(" · ") || (c.boughtIn ? "To buy" : "Used, or not started");
 
-/** The docket's title: a die-cut job says so whichever docket it prints on. */
-export const docketTitle = (docket: DocketType, sheet: Pick<JobSheet, "dieCut">) => {
+/** A kit: it lists its parts, or its style is the old system's kit style ("100 KIT"). */
+export const isKit = (sheet: JobSheet) =>
+  (sheet.kitComponents?.length ?? 0) > 0 || /\bkit\b/i.test(sheet.styleDescription);
+
+/** Chipboard has no flutes, whatever flute its style was filed under in the old system. */
+export const isChipboard = (sheet: JobSheet) =>
+  /\bchip(board)?\b/i.test(sheet.board?.grade ?? `${sheet.styleDescription} ${sheet.description}`);
+
+/** What the board is, after the product's name: its flute, or that it is chipboard. */
+export const fluteText = (sheet: JobSheet) =>
+  isKit(sheet)
+    ? ""
+    : isChipboard(sheet)
+      ? "Chipboard, no flutes"
+      : sheet.fluteCode
+        ? `${sheet.fluteCode} flute`
+        : "";
+
+/**
+ * The docket's title: a die-cut job says so whichever docket it prints on. A kit is put together,
+ * not cut, and one layer of a laminated kit is not a laminated box.
+ */
+export const docketTitle = (docket: DocketType, sheet: JobSheet) => {
+  if (docket === "pad_die_cut" && isKit(sheet)) return "Kit docket";
+  if (docket === "laminated" && sheet.kitOf) return "Laminated · One layer";
   if (!sheet.dieCut) return docket === "pad_die_cut" ? "Pad docket" : docketLabel[docket];
   return docket === "pad_die_cut" ? "Die cut docket" : `Die cut · ${docketLabel[docket]}`;
 };
@@ -75,3 +112,14 @@ export const glueTabOnLength = (sheet: JobSheet) => {
   const [tab = 0, first = 0, second = 0] = cross;
   return tab < Math.min(...cross.slice(1)) && first > second;
 };
+
+/** What the route says when the job has no steps. */
+export const NO_STEPS_TEXT =
+  "No steps on file: the job can't be planned or booked. Ask the office before making it.";
+
+/** What the Board box says when the item has no board. */
+export const noBoardText = (sheet: JobSheet) =>
+  isKit(sheet) ? "A kit has no board of its own: its parts do." : "No board on the item.";
+
+export const NO_KIT_PARTS_TEXT = "No parts on file: ask the office what goes in this kit.";
+export const NOT_KNOWN_SHEETS_TEXT = "Not known: no pieces on file";
