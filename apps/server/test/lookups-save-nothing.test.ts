@@ -54,6 +54,11 @@ const setUp = Effect.gen(function* () {
     INSERT INTO staff_alerts (message, from_system, sent_by)
     VALUES ('ZZ alert', true, ${testUser.id})`;
 
+  // Something given to accounting, older than any other test's: they read the newest first.
+  yield* sql`
+    INSERT INTO accounting_exports (kind, reason, made_by, made_at)
+    VALUES ('invoices', 'file', ${testUser.id}, '2000-01-01')`;
+
   const customerCode = (yield* fixtures.customer()) as CustomerCode;
   const otherCustomerCode = (yield* fixtures.customer()) as CustomerCode;
   yield* sql`UPDATE customers SET apply_delivery_charge = true WHERE code = ${customerCode}`;
