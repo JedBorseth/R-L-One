@@ -51,7 +51,7 @@ beside it. It counts **orders**, not lines, each once.
 | Waiting for materials | The job's board isn't here (or there are no free stock sheets of its size), or the goods are bought in or sold from stock and there aren't enough in stock |
 | Waiting for production | The board is here, or the job needs none, and the job hasn't started |
 | In production | The job has started and isn't all in stock |
-| Ready to ship | Stock covers what is left to ship, or the job is finished and some is in stock; nothing has shipped |
+| Ready to ship | Stock (less what orders due first need) covers what is left to ship, or the job is finished and some is in stock; nothing has shipped |
 | Part shipped | Something has shipped and the order is still open |
 
 - An order with lines at different stages counts where its **furthest-behind** line is. One that

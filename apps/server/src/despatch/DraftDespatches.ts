@@ -36,6 +36,7 @@ import { nextDueOn, outstandingDeliveries, shipmentDueOn } from "../sales/delive
 import { actorId } from "../shared/Actor.ts";
 import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
+import { DROP_SHIP_PO } from "../shared/freeStock.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { orderInstructionsSql } from "../shared/orderInstructions.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
@@ -43,7 +44,6 @@ import { appointmentFor, blindOf, boardPlan } from "../transport/boardMarks.ts";
 import {
   cents,
   DespatchService,
-  DROP_SHIP_PO,
   maxQuantityFor,
   PICK_JOINS,
   PICK_ORDER,
@@ -117,14 +117,17 @@ const decodePickable = Schema.decodeUnknownEffect(
 
 /**
  * The pallets each line would be picked from, taking stock line by line as a BOL does: what one
- * line takes is not offered to the next.
+ * line takes is not offered to the next. `inStock` is what the lines above leave it.
  */
 const picksFor = (
   lines: ReadonlyArray<{ readonly salesOrderLineId: number; readonly quantity: number }>,
   pickable: ReadonlyArray<DraftPick & { readonly salesOrderLineId: number }>,
-): ReadonlyArray<ReadonlyArray<DraftPick>> => {
+): ReadonlyArray<{ readonly picks: ReadonlyArray<DraftPick>; readonly inStock: number }> => {
   const taken = new Map<number, number>();
   return lines.map((line) => {
+    const inStock = pickable
+      .filter((p) => p.salesOrderLineId === line.salesOrderLineId)
+      .reduce((sum, p) => sum + cents(p.quantity) - (taken.get(p.palletId) ?? 0), 0);
     let left = cents(line.quantity);
     const picks: Array<DraftPick> = [];
     for (const p of pickable) {
@@ -136,7 +139,7 @@ const picksFor = (
       left -= take;
       picks.push({ palletId: p.palletId, quantity: take / 100, locationCode: p.locationCode });
     }
-    return picks;
+    return { picks, inStock: inStock / 100 };
   });
 };
 
@@ -415,7 +418,15 @@ export class DraftDespatches extends Context.Service<
         const picks = picksFor(lines, pickable);
         return {
           ...draft,
-          lines: lines.map((line, i) => ({ ...line, picks: picks[i]! })),
+          lines: lines.map((line, i) => ({
+            ...line,
+            // A closed draft or line has nothing to pick: it keeps what is there now.
+            inStock:
+              head.status !== "open" || line.closed || line.dropShip
+                ? line.inStock
+                : picks[i]!.inStock,
+            picks: picks[i]!.picks,
+          })),
           deliveryWindow: keyed ?? plan.deliveryWindow,
           appointment: appointmentFor(plan, keyed),
         } satisfies DraftDespatch;

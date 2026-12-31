@@ -4718,6 +4718,25 @@ A job whose item names the stock sheet is never refused for being short of it: t
 re-ordered against its minimum. Issuing board is not blocked by another job's promise either: the
 floor may have to run what is there. `apps/server/src/production/boardPromises.ts`.
 
+## Free stock is promised to one delivery at a time
+
+**The old system** shows an item's whole free stock against every order line that wants it, and
+leaves it to whoever ships to see that three lines count on the same boxes.
+
+**RL One** gives an item's free pallets to its open deliveries in due order (then order, line and
+call-off), each taking what its line's own job pallets leave short. A line the supplier ships
+direct takes none. What is **ready** is what a delivery gets that way, so it adds up to what is
+there on Shipping, the dashboard's "Lines ready to ship", the order page, the production stages and
+the Delivery schedule. Nothing is held: a line due later can still ship first. Shipping lists it
+with what is in stock, and the BOL takes any free pallet.
+
+The BOL form starts each line with what the lines above it leave, and a BOL that wants more of an
+item than there is, all its lines together, is refused whole, naming the item, what they want and
+what is there. `apps/server/src/shared/freeStock.ts`; `checkStock` in `DespatchService.ts`.
+
+Why: with 70 in stock and four lines wanting the item, the order said 280 were ready and the form
+filled in 70 four times (staging click-test, 2026-12-31).
+
 ## Gaps between invoice lines
 
 **The old system**'s printed invoice, as staff marked one up, leaves a blank gap between the

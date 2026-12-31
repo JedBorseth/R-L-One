@@ -69,8 +69,9 @@ import { PART_PAID, PREPAYMENT_DUE } from "../sales/prepayment.ts";
 import { actorId } from "../shared/Actor.ts";
 import { holdAfterCommit } from "../shared/afterCommit.ts";
 import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
-import { AT_CUSTOMER_LOCATION, atCustomerLocation } from "../shared/customerLocations.ts";
+import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
+import { DROP_SHIP_PO, FREE_STOCK, FREE_STOCK_CLAIMS } from "../shared/freeStock.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { IS_LOT_UNIT, KEPT_QTY, VALUE_TO_SHIP } from "../shared/LineValue.ts";
 
@@ -201,29 +202,12 @@ const despatchSortKeys: Record<
 };
 
 /**
- * The back-to-back PO (not cancelled) whose supplier delivers order line `lineId` straight to
- * the customer, so the line may ship with no stock (a drop-ship); null when there is none.
- */
-export const DROP_SHIP_PO = (lineId: string) => `
-  SELECT min(po.po_no) FROM purchase_order_lines pol
-  JOIN purchase_orders po ON po.po_no = pol.po_no
-  WHERE pol.sales_order_line_id = ${lineId} AND po.type = 'back_to_back'
-    AND po.deliver_to = 'customer' AND po.status <> 'cancelled' AND pol.status <> 'cancelled'`;
-
-/**
- * How many rows "Ready to ship" lists (`listDespatchable` with no filter): open order lines, or
- * each call-off of them, with stock that can ship, or that a supplier delivers direct.
+ * How many deliveries Shipping's "Ready to ship" counts: open order lines, or each call-off of
+ * them, with stock left for them by those due first, or that a supplier delivers direct.
  */
 export const READY_TO_SHIP_COUNT = `(
-  SELECT count(*)::int FROM sales_order_lines sol
-  LEFT JOIN works_orders wo ON wo.sales_order_line_id = sol.id
-  LEFT JOIN LATERAL (${outstandingDeliveries("sol")}) d ON true
-  WHERE sol.status = 'open'
-    AND (EXISTS (SELECT 1 FROM pallets pa
-                 WHERE pa.part_id = sol.part_id AND pa.quantity > 0
-                   AND (pa.works_order_no IS NULL OR pa.works_order_no = wo.wo_no)
-                   AND NOT ${AT_CUSTOMER_LOCATION("pa")})
-         OR (${DROP_SHIP_PO("sol.id")}) IS NOT NULL))`;
+  WITH ${FREE_STOCK_CLAIMS()}
+  SELECT count(*)::int FROM claims WHERE claims.ready > 0)`;
 
 /** A despatch line with its order line, part and pallets (`dl`). */
 const LINE_SELECT = `
@@ -471,6 +455,10 @@ interface ShippedLine {
 }
 
 const PalletCandidate = Schema.Struct({ id: Schema.Int, quantity: Schema.Number });
+/** What an order line could ship from: its job's pallets, and its item's free ones. */
+const decodeLineStock = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ id: Schema.Int, own: Schema.Number, free: Schema.Number })),
+);
 const decodeCandidates = Schema.decodeUnknownEffect(Schema.Array(PalletCandidate));
 
 const ChargeRow = Schema.Struct({
@@ -637,6 +625,13 @@ export class DespatchService extends Context.Service<
                               AND tol.trip_no = ${input.tripNo})`,
               ]),
         ];
+        // One order's lines need only the claims on their own parts.
+        const claims = FREE_STOCK_CLAIMS(
+          input.orderNo === undefined
+            ? undefined
+            : `ol.part_id IN (SELECT own.part_id FROM sales_order_lines own
+                              WHERE own.order_no = ${Number(input.orderNo)})`,
+        );
         const stockFilter =
           input.includeWithoutStock === true
             ? sql`true`
@@ -648,6 +643,7 @@ export class DespatchService extends Context.Service<
               ? sql`l."draftNo" IS NOT NULL`
               : sql`l."draftNo" IS NULL`;
         return sql`
+          WITH ${sql.literal(claims)}
           SELECT * FROM (
             SELECT sol.id AS "salesOrderLineId", so.order_no AS "orderNo", sol.line_no AS "lineNo",
                    so.customer_code AS "customerCode", c.name AS "customerName",
@@ -675,11 +671,8 @@ export class DespatchService extends Context.Service<
                                AND pa.quantity > 0
                                AND NOT ${atCustomerLocation(sql, "pa")}), 0)::float8
                      AS "allocatedStock",
-                   coalesce((SELECT sum(pa.quantity) FROM pallets pa
-                             WHERE pa.part_id = sol.part_id AND pa.works_order_no IS NULL
-                               AND pa.quantity > 0
-                               AND NOT ${atCustomerLocation(sql, "pa")}), 0)::float8
-                     AS "freeStock",
+                   (${sql.literal(FREE_STOCK("sol.part_id"))})::float8 AS "freeStock",
+                   coalesce(claims.ready, 0)::float8 AS "readyQty",
                    da.name AS "deliveryAddressName", da.number AS "deliveryAddressNumber",
                    da.city AS "deliveryAddressCity",
                    d.call_off_id AS "callOffId", d.seq AS "callOffSeq",
@@ -726,6 +719,7 @@ export class DespatchService extends Context.Service<
             LEFT JOIN works_orders wo ON wo.sales_order_line_id = sol.id
             LEFT JOIN LATERAL (${sql.literal(pieceMeasures("sol.part_id"))}) pm ON true
             LEFT JOIN LATERAL (${sql.literal(outstandingDeliveries("sol"))}) d ON true
+            LEFT JOIN claims ON claims.line_id = sol.id AND claims.seq IS NOT DISTINCT FROM d.seq
             WHERE ${sql.and(filters)}
           ) l
           WHERE ${stockFilter} AND ${draftFilter}
@@ -961,6 +955,54 @@ export class DespatchService extends Context.Service<
           invoiceSentFirst: proof.invoiceSentFirst,
         };
         return detail;
+      });
+
+      /**
+       * Refuses lines that together want more of an item than there is, saying how much they want
+       * and how much they could have. Taken line by line, the first would get it all and the next
+       * be told there is none. Lines with their pallets named are checked against those.
+       */
+      const checkStock = Effect.fn("DespatchService.checkStock")(function* (
+        lines: ReadonlyArray<{ readonly line: OrderLineRow; readonly quantity: number }>,
+      ) {
+        if (lines.length === 0) return;
+        const stock = yield* sql`
+          SELECT sol.id,
+                 (${sql.literal(FREE_STOCK("sol.part_id"))})::float8 AS free,
+                 coalesce((SELECT sum(pa.quantity) FROM pallets pa
+                           JOIN works_orders wo ON wo.wo_no = pa.works_order_no
+                           WHERE wo.sales_order_line_id = sol.id AND pa.part_id = sol.part_id
+                             AND pa.quantity > 0
+                             AND NOT ${atCustomerLocation(sql, "pa")}), 0)::float8 AS own
+          FROM sales_order_lines sol
+          WHERE sol.id IN ${sql.in(lines.map(({ line }) => line.id))}
+        `.pipe(Effect.flatMap(decodeLineStock), Effect.orDie);
+        const stockOf = new Map(stock.map((row) => [row.id, row]));
+        const items = new Map<
+          number,
+          { partNo: string; wanted: number; own: number; free: number }
+        >();
+        for (const { line, quantity } of lines) {
+          const { own, free } = stockOf.get(line.id)!;
+          const item = items.get(line.partId) ?? {
+            partNo: line.partNo,
+            wanted: 0,
+            own: 0,
+            free: cents(free),
+          };
+          item.wanted += cents(quantity);
+          item.own += Math.min(cents(own), cents(quantity));
+          items.set(line.partId, item);
+        }
+        for (const { partNo, wanted, own, free } of items.values()) {
+          if (wanted > own + free) {
+            return yield* new InsufficientStock({
+              partNo,
+              requested: wanted / 100,
+              available: (own + free) / 100,
+            });
+          }
+        }
       });
 
       /** Take `line`'s quantity from pallets and record them on the despatch line. */
@@ -1593,6 +1635,12 @@ export class DespatchService extends Context.Service<
                   });
                 }
               }
+
+              yield* checkStock(
+                input.lines
+                  .filter((l) => l.dropShip !== true && l.pallets === undefined)
+                  .map((l) => ({ line: byId.get(l.salesOrderLineId)!, quantity: l.quantity })),
+              );
 
               // Closing a line short ends it, so not while other call-offs are still to deliver.
               for (const request of input.lines) {
