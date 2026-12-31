@@ -1,4 +1,5 @@
 import { handWorkCapabilities } from "@rl-one/domain/literals";
+import { BOUGHT_TO_SIZE } from "@rl-one/domain/quoting";
 import { PARTITION_WITHOUT_PIECES } from "../production/pieces.ts";
 
 /** Everything on spec version `v`'s route is hand work, so it needs no blank and no board. */
@@ -11,7 +12,7 @@ const HAND_WORK_ONLY = `(SELECT count(*) > 0 AND bool_and(coalesce(
 
 /**
  * What spec version `v` has no record of (domain `ItemGap`), as a text array in that order; empty
- * for a kit and a bought-in item.
+ * for a kit and a bought-in item. A piece bought cut to size has no route on purpose.
  */
 export const ITEM_GAPS = `(
   SELECT CASE
@@ -24,6 +25,7 @@ export const ITEM_GAPS = `(
            THEN 'blank' END,
       CASE WHEN NOT g.hand AND v.supplier_material_id IS NULL AND v.stock_board_part_id IS NULL
            THEN 'board' END,
-      CASE WHEN NOT EXISTS (SELECT 1 FROM spec_route_ops gr WHERE gr.spec_version_id = v.id)
+      CASE WHEN position('${BOUGHT_TO_SIZE}' IN v.job_notes) = 0
+                AND NOT EXISTS (SELECT 1 FROM spec_route_ops gr WHERE gr.spec_version_id = v.id)
            THEN 'route' END], NULL) END
   FROM (SELECT ${PARTITION_WITHOUT_PIECES} AS pieces, ${HAND_WORK_ONLY} AS hand) g)`;

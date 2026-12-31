@@ -1,4 +1,5 @@
 import { fluteMismatch, type SpecDetail } from "@rl-one/domain";
+import { BOUGHT_TO_SIZE } from "@rl-one/domain/quoting";
 import { CheckCircle2Icon, CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { Panel } from "@/components/app/page";
 import { formatInteger, priceEach } from "@/lib/format";
@@ -134,7 +135,8 @@ export const specReadiness = (
       {
         key: "route",
         label: "Route",
-        ok: spec.route.length > 0,
+        // A piece bought cut to size has none on purpose.
+        ok: spec.route.length > 0 || spec.jobNotes.includes(BOUGHT_TO_SIZE),
         blocks: false,
         why: "No route: its jobs have no steps, so Planning never sees them.",
       },
