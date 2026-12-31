@@ -5,7 +5,7 @@ import {
   type JobSheet,
   type JobSheetKitComponent,
 } from "@rl-one/domain";
-import { type BoardLiner, gradeLiner } from "@rl-one/domain/quoting";
+import { BOUGHT_TO_SIZE, type BoardLiner, gradeLiner } from "@rl-one/domain/quoting";
 import { formatInteger } from "@/lib/format";
 import { sizeInches } from "@/lib/units";
 
@@ -177,9 +177,11 @@ export const glueTabOnLength = (sheet: JobSheet) => {
   return tab < Math.min(...cross.slice(1)) && first > second;
 };
 
-/** What the route says when the job has no steps. */
-export const NO_STEPS_TEXT =
-  "No steps on file: the job can't be planned or booked. Ask the office before making it.";
+/** What the route says when the job has no steps: a layer bought cut to size needs none. */
+export const noStepsText = (sheet: Pick<JobSheet, "jobNotes">) =>
+  sheet.jobNotes.includes(BOUGHT_TO_SIZE)
+    ? "Nothing to run: it arrives cut to size."
+    : "No steps on file: the job can't be planned or booked. Ask the office before making it.";
 
 /** What the Board box says when the item has no board. */
 export const noBoardText = (sheet: JobSheet) =>

@@ -437,7 +437,7 @@ function ConvertForm({
   // The board list has no such grade from the supplier the quote priced it at.
   const otherSupplier =
     board !== null && boardPicked === undefined && preview?.quotedSupplier != null
-      ? `The quote was priced on ${preview.quotedSupplier}'s board, which the board list doesn't have in this grade. ${board.supplierName ?? "Another supplier"} may charge more: check before you order.`
+      ? `The quote was priced on ${preview.quotedSupplier}'s price list. The board list has this grade from ${board.supplierName ?? "another supplier"}: if that is another company, check its price before you order.`
       : null;
   // A job cut from a roll takes the roll grade the quote's roll stock matches.
   const roll = preview?.rollGrade ?? null;
@@ -502,7 +502,9 @@ function ConvertForm({
     ...(nameless === 0
       ? []
       : [
-          `${nameless === 1 ? "A step on the quote has" : `${nameless} steps on the quote have`} no name, so nobody can tell which machine it is for. Name it on the quote first, or the job sheet says only "Step 1".`,
+          nameless === 1
+            ? 'A step on the quote has no name, so nobody can tell which machine it is for. Name it on the quote first, or the job sheet says only "Step 1".'
+            : `${nameless} steps on the quote have no name, so nobody can tell which machines they are for. Name them on the quote first, or the job sheet says only "Step 1".`,
         ]),
   ];
   const pickedMachines = unrouted.flatMap(({ step }) => {
