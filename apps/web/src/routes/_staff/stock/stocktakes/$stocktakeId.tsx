@@ -832,11 +832,11 @@ function MovedLine({
         <span className="block">
           {l.countedQty === null
             ? "Not counted, so posted as 0."
-            : `Counted ${qty(l.countedQty)}${l.lastCountedAt ? `, ${dateTime(l.lastCountedAt)}` : ""}.`}{" "}
+            : `Counted ${qty(l.countedQty)}${l.lastCountedAt ? ` (${dateTime(l.lastCountedAt)})` : ""}.`}{" "}
           {net === 0
-            ? `Its pallets changed after that, last ${dateTime(l.movedSince.at)}; stock is still ${qty(l.currentQty)}.`
-            : `Stock went from ${qty(l.movedSince.before)} to ${qty(l.currentQty)} (${signed(net)}), last ${dateTime(l.movedSince.at)}.`}{" "}
-          Posting makes it {qty(becomes)}.
+            ? `Its pallets changed after that, last ${dateTime(l.movedSince.at)}; stock is still ${qty(l.currentQty)}`
+            : `Stock went from ${qty(l.movedSince.before)} to ${qty(l.currentQty)} (${signed(net)}); last moved ${dateTime(l.movedSince.at)}`}
+          ; posting makes it {qty(becomes)}.
         </span>
       </Label>
     </li>

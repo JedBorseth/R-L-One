@@ -329,9 +329,10 @@ test("posts a line whose stock moved after it was counted only once it is ticked
   const postButton = post.getByRole("button", { name: /^Post \d+ adjustments/ });
   await expect(post.getByRole("checkbox", { name: `${still.partNo} at` })).toHaveCount(0);
   const tick = post.getByRole("checkbox", { name: `${shipped.partNo} at ${location}` });
-  await expect(post.getByRole("listitem").filter({ hasText: shipped.partNo })).toContainText(
-    "Stock went from 100 to 60 (-40)",
-  );
+  // The warning about parts with no cost lists the part too, without its location.
+  await expect(
+    post.getByRole("listitem").filter({ hasText: `${shipped.partNo} at ${location}` }),
+  ).toContainText("Stock went from 100 to 60 (-40)");
   await expect(postButton).toBeDisabled();
   await tick.check();
   // Each line has its own.
