@@ -46,7 +46,9 @@ Delivery and invoicing → **Invoices** → **New manual invoice**. Needs `invoi
    delivery ref". Left empty on an order's line, the order line's own delivery reference prints.
 6. **Notes**: printed on the invoice.
    A **Tax warning** under the lines means the customer's code looks wrong for where the goods go:
-   pick the right one on each line.
+   pick the right one on each line. The grey line above the totals says why each tax is charged: the
+   customer's code, the delivery address's own, or its province's in place of the customer's. A PST
+   that only the province's code adds is a warning: check that it is due.
 7. Check Goods, Tax and Total (in the order's currency when you picked **Our order no.**;
    prices are kept to 3 decimals). An order with a [deposit](deposits.md) shows it as **Less deposit** and click **Create invoice**. It waits as **To issue**.
 

@@ -45,6 +45,7 @@ import {
   IncomeAccountSelect,
   useIncomeAccounts,
 } from "@/components/invoices/income-account";
+import { TaxReasons } from "@/components/invoices/invoice-tax-reasons";
 import { type LineItem, LineItemPicker } from "@/components/invoices/line-item-picker";
 import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
 import { PriceInput } from "@/components/price-input";
@@ -873,14 +874,22 @@ function LinesAndTotals({
             tax += round2((value * taxRate(taxCodes, code)) / 100);
           }
           return (
-            <InvoiceTotals
-              form={form}
-              code={code}
-              customer={customer}
-              goods={goods}
-              tax={tax}
-              deposits={deposits}
-            />
+            <>
+              <TaxReasons
+                customerCode={code}
+                address={address}
+                lineCodes={lines.map((l) => (l.taxCode === DEFAULT_TAX ? defaultTax : l.taxCode))}
+                warnPst
+              />
+              <InvoiceTotals
+                form={form}
+                code={code}
+                customer={customer}
+                goods={goods}
+                tax={tax}
+                deposits={deposits}
+              />
+            </>
           );
         }}
       </form.Subscribe>

@@ -163,6 +163,7 @@ const base = (
     taxCheck: null,
     taxProblem: null,
     depositsNotIssued: [],
+    termsMissing: false,
     poMissing: false,
     poWaived: null,
     priceHold: null,

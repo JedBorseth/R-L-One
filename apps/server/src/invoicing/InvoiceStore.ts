@@ -248,6 +248,12 @@ export const NOT_SENT = `
   (i.status IN ('issued', 'posted') AND i.created_by IS DISTINCT FROM '${IMPORT_USER.id}'
    AND NOT EXISTS (SELECT 1 FROM invoice_sends s WHERE s.invoice_id = i.id))`;
 
+/** SQL: the tax code `alias` charges PST, as one of its parts. */
+const CHARGES_PST = (alias: string) => `
+  EXISTS (SELECT 1
+          FROM jsonb_array_elements(coalesce(${alias}.attributes->'components', '[]'::jsonb)) part
+          WHERE upper(part->>'name') = 'PST')`;
+
 /**
  * An invoice's summary columns over `SUMMARY_FROM`. The invoice register
  * (`SummaryRepo.invoiceRegister`) selects the same, so it matches `listInvoices`.
@@ -281,6 +287,12 @@ export const SUMMARY_COLUMNS = `
       'addressTaxCode', coalesce(ta.tax_code, (
         SELECT CASE WHEN pt.basis <> 'none' THEN pt.code END
         FROM tax_for_place(c.code, ta.region, ta.country) pt)),
+      'addsPst', ta.tax_code IS NULL AND EXISTS (
+        SELECT 1
+        FROM tax_for_place(c.code, ta.region, ta.country) pt
+        JOIN reference_codes pc ON pc.kind = 'tax_code' AND pc.code = pt.code
+        JOIN reference_codes cc ON cc.kind = 'tax_code' AND cc.code = c.tax_code
+        WHERE pt.basis = 'province' AND ${CHARGES_PST("pc")} AND NOT ${CHARGES_PST("cc")}),
       'lineTaxCodes', (SELECT coalesce(json_agg(DISTINCT tl.tax_code), '[]'::json)
                        FROM invoice_lines tl WHERE tl.invoice_id = i.id))
     FROM delivery_addresses ta
@@ -312,6 +324,8 @@ export const SUMMARY_COLUMNS = `
     FROM invoice_lines dl JOIN invoices dd ON dd.id = dl.deposit_invoice_id
     WHERE dl.invoice_id = i.id AND dd.status = 'pending'
   ) ELSE '[]'::json END AS "depositsNotIssued",
+  (i.status = 'pending' AND i.type <> 'credit_note' AND btrim(c.payment_terms) = '')
+    AS "termsMissing",
   (i.status = 'pending' AND i.type <> 'credit_note' AND c.po_required
    AND btrim(i.customer_po) = ''
    AND EXISTS (SELECT 1 FROM invoice_lines nl

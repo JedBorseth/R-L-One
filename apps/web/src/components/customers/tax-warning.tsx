@@ -3,6 +3,7 @@ import {
   type CustomerCode,
   type InvoiceTaxCheck,
   type InvoiceTaxProblem,
+  type invoiceTaxWarning,
   provinceLabel,
   type ShipToTax,
   type TaxPlace,
@@ -134,7 +135,11 @@ export function taxProblemText(
 export function useShipToTax(
   customerCode: string,
   address: (TaxPlace & { readonly taxCode: string | null }) | null,
-): { readonly tax: ShipToTax; readonly place: TaxPlace } | null {
+): {
+  readonly tax: ShipToTax;
+  readonly place: TaxPlace;
+  readonly customerTaxCode: string | null;
+} | null {
   const allowed = useAccess().canCall("taxForShipTo") && customerCode !== "";
   const account = useAtomValue(queryIf(allowed, () => customerAtom(customerCode as CustomerCode)));
   const customer = AsyncResult.isSuccess(account) ? account.value : null;
@@ -150,7 +155,9 @@ export function useShipToTax(
     ),
   );
   const tax = AsyncResult.isSuccess(found) ? found.value : null;
-  return tax === null || place === null ? null : { tax, place };
+  return tax === null || place === null || customer === null
+    ? null
+    : { tax, place, customerTaxCode: customer.taxCode };
 }
 
 /**
@@ -207,11 +214,14 @@ export const invoiceProblemText = (found: InvoiceTaxProblem): string =>
 /** Why a pending invoice's tax needs a look (`invoiceTaxWarning`), and what to do about it. */
 export function invoiceTaxText(
   check: InvoiceTaxCheck,
-  warning: "no_address_code" | "raised_at_customers_code",
+  warning: NonNullable<ReturnType<typeof invoiceTaxWarning>>,
 ): string {
   const { addressNumber, addressTaxCode, customerTaxCode, ownTaxCode } = check;
   const place = provinceLabel(check.address);
   const where = `Delivery address ${addressNumber} is in ${place}, but the customer is billed in ${provinceLabel(check.customer)}.`;
+  if (warning === "pst_added") {
+    return `${where} Setup > Tax by province has ${addressTaxCode} for ${place}, which charges PST; the customer's own code, ${customerTaxCode}, doesn't. Check that PST is due. If the customer is PST exempt, change the lines' tax code with Edit before issuing, and set the address's code for next time.`;
+  }
   if (warning === "raised_at_customers_code") {
     const whose = ownTaxCode
       ? `The address has its own tax code, ${addressTaxCode}`

@@ -29,6 +29,8 @@ Admin).
    them all the same.
    A **Deposit warning** means one takes off a [deposit](deposits.md) the customer hasn't been billed
    for yet: issue the deposit too.
+   **No payment terms** names customers whose invoices will print no terms and no due date: set the
+   terms on the customer first. **Not set up yet** means the company has no GST number to print.
 6. If an invoice has no PO and its customer wants one on every order (**No PO** in the register),
    the dialog asks **Why issue without the customer's PO?** Add the PO with **Edit** instead if
    you have it. The reason, who gave it and when stay on the invoice.

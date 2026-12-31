@@ -211,6 +211,30 @@ layer(
       }),
   );
 
+  it.effect("says when the province's code adds a PST that the customer's leaves off", () =>
+    Effect.gen(function* () {
+      const { invoices } = yield* clients;
+      const sql = yield* SqlClient.SqlClient;
+      const { customerCode } = yield* customer("WA", 5, "US");
+      yield* sql`UPDATE customers SET tax_code = 'GE', payment_terms = 'Net 30'
+                 WHERE code = ${customerCode}`.pipe(Effect.orDie);
+      const bc = yield* address(customerCode, 1, "BC");
+      const chosen = yield* address(customerCode, 2, "BC", { taxCode: "GP" });
+
+      const raised = yield* invoiceTo(customerCode, bc);
+      expect(raised).toMatchObject({ taxTotal: 12, termsMissing: false });
+      expect(invoiceTaxWarning(raised.taxCheck)).toBe("pst_added");
+      // An address's own code was chosen for it.
+      expect(invoiceTaxWarning((yield* invoiceTo(customerCode, chosen)).taxCheck)).toBeNull();
+
+      yield* sql`UPDATE customers SET payment_terms = ' ' WHERE code = ${customerCode}`.pipe(
+        Effect.orDie,
+      );
+      const again = yield* invoices.getInvoice({ invoiceNo: raised.invoiceNo });
+      expect(again).toMatchObject({ termsMissing: true, dueOn: null });
+    }),
+  );
+
   it.effect("keeps an address's tax when its customer is merged into another", () =>
     Effect.gen(function* () {
       const { customers } = yield* clients;

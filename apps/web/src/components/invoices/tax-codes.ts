@@ -1,5 +1,9 @@
-import type { ReferenceCode } from "@rl-one/domain";
+import { type ReferenceCode, TaxCodeAttributes, type TaxComponent } from "@rl-one/domain";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { formatRate } from "@/lib/format";
+
+const decodeAttributes = Schema.decodeUnknownOption(TaxCodeAttributes);
 
 /**
  * A tax code's rate, or null when it has none: a code imported from OrderlineBOX can arrive
@@ -25,3 +29,21 @@ export const taxCodeLabel = (codes: ReadonlyArray<ReferenceCode>, code: string):
   if (rate === null) return named ? `${code} · ${named} (no rate set)` : `${code} · no rate set`;
   return named ? `${code} · ${named}` : `${code} · ${formatRate(rate)}%`;
 };
+
+const partsOf = (code: ReferenceCode | undefined): ReadonlyArray<TaxComponent> =>
+  Option.match(decodeAttributes(code?.attributes), {
+    onNone: () => [],
+    onSome: (attributes) => attributes.components ?? [],
+  });
+
+/** The tax code charges PST, as one of its parts. */
+export const chargesPst = (codes: ReadonlyArray<ReferenceCode>, code: string | null): boolean =>
+  partsOf(codes.find((c) => c.code === code)).some((part) => part.name.toUpperCase() === "PST");
+
+/** Some active tax code carries a registration number of its own, which prints under its tax. */
+export const numbersOnCodes = (codes: ReadonlyArray<ReferenceCode>): boolean =>
+  codes.some(
+    (c) =>
+      c.active &&
+      (Boolean(c.attributes.registrationNo) || partsOf(c).some((part) => part.registrationNo)),
+  );

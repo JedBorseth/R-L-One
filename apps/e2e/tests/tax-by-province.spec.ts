@@ -89,6 +89,65 @@ test("the tax code set for a province is the one goods delivered there take", as
   await expect(page.getByRole("note", { name: "Tax warning" })).toHaveCount(0);
 });
 
+test("an invoice says why each tax is charged, and what it will print without", async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  const code = testCode();
+  await rpc(request, "createCustomer", {
+    code,
+    name: `ZZ Border ${code}`,
+    region: "WA",
+    country: "US",
+    taxCode: "GE",
+  });
+  const site = await rpc<{ id: number }>(request, "createDeliveryAddress", {
+    customerCode: code,
+    name: "ZZ BC Yard",
+    region: "BC",
+  });
+
+  await page.goto("/invoices");
+  await page.getByRole("button", { name: "New manual invoice" }).click();
+  const dialog = page.getByRole("dialog", { name: "New manual invoice" });
+  await chooseInvoiceCustomer(page, dialog, code);
+  await expect(dialog.getByRole("list", { name: "Why this tax" })).toContainText(
+    "the customer's tax code",
+  );
+  await dialog.getByRole("combobox", { name: "Delivered to" }).click();
+  await page.getByRole("option", { name: /ZZ BC Yard/ }).click();
+  await expect(dialog.getByRole("list", { name: "Why this tax" })).toContainText(
+    "the tax code for British Columbia, where the goods go, in place of the customer's, GE",
+  );
+  await expect(dialog.getByRole("note", { name: "Tax warning" })).toContainText("PST is charged");
+
+  const { invoiceNo } = await rpc<{ invoiceNo: number }>(request, "createManualInvoice", {
+    customerCode: code,
+    deliveryAddressId: site.id,
+    lines: [{ description: "ZZ boxes", quantity: 1, price: 100 }],
+  });
+  await page.goto(`/invoices/${invoiceNo}`);
+  await expect(page.getByRole("note", { name: "Tax warning" })).toContainText(
+    "Check that PST is due",
+    { timeout: 30_000 },
+  );
+  await expect(page.getByRole("list", { name: "Why this tax" })).toContainText(
+    "in place of the customer's, GE",
+  );
+  await expect(page.getByText("No payment terms, so this prints no terms")).toBeVisible();
+
+  await page.goto(`/invoices?q=${code}`);
+  await page
+    .getByRole("row")
+    .filter({ hasText: String(invoiceNo) })
+    .click();
+  await page.getByRole("button", { name: "Issue", exact: true }).click();
+  const issue = page.getByRole("dialog", { name: "Issue 1 document?" });
+  await expect(issue).toContainText("Check that PST is due");
+  await expect(issue).toContainText("No payment terms, so this prints no terms and no due date");
+});
+
 test("a customer's tax code that isn't its province's warns wherever it would be charged", async ({
   page,
   request,

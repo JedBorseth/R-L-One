@@ -8,7 +8,7 @@ import { queryIf } from "@/rpc/allowed";
 import { accountingCalendarAtom } from "@/rpc/finance";
 import { companySettingsAtom, incomeAccountsAtom } from "@/rpc/invoices";
 
-export type SetupGap = "gst" | "howToPay" | "incomeAccounts" | "calendar";
+export type SetupGap = "gst" | "postcode" | "howToPay" | "incomeAccounts" | "calendar";
 
 const link = "font-medium underline underline-offset-2";
 
@@ -20,6 +20,14 @@ const gapText: Record<SetupGap, ReactNode> = {
         GST number
       </Link>
       : invoices print without it, and customers need it to claim the tax back.
+    </>
+  ),
+  postcode: (
+    <>
+      <Link to="/setup/company" className={link}>
+        Our postal code
+      </Link>
+      : the address customers send payment to prints without it. An Admin sets it.
     </>
   ),
   howToPay: (
@@ -67,7 +75,9 @@ export function SetupGaps({
   const invoicing = can("invoicing.edit");
   const wants = (gap: SetupGap) => invoicing && show.includes(gap);
   const company = AsyncResult.getOrElse(
-    useAtomValue(queryIf(wants("gst") || wants("howToPay"), () => companySettingsAtom)),
+    useAtomValue(
+      queryIf(wants("gst") || wants("postcode") || wants("howToPay"), () => companySettingsAtom),
+    ),
     () => null,
   );
   const accounts = AsyncResult.getOrElse(
@@ -82,6 +92,7 @@ export function SetupGaps({
   );
   const missing: Record<SetupGap, boolean> = {
     gst: !gstPrinted && company !== null && !company.taxRegistrations.some((r) => isGst(r.name)),
+    postcode: company !== null && company.postcode.trim() === "",
     howToPay: company !== null && company.paymentInstructions.trim() === "",
     incomeAccounts: accounts !== null && !accounts.some((a) => a.active),
     calendar: calendar !== null && calendar.years.length === 0,

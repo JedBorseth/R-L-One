@@ -171,6 +171,8 @@ export const InvoiceTaxCheck = Schema.Struct({
   addressNumber: Schema.Int,
   addressTaxCode: Schema.NullOr(Schema.String),
   ownTaxCode: Schema.Boolean,
+  /** The province's code replaces the customer's and charges a PST that the customer's leaves off. */
+  addsPst: Schema.Boolean,
   /** The different tax codes on the lines; null for a line that has none yet. */
   lineTaxCodes: Schema.Array(Schema.NullOr(Schema.String)),
 });
@@ -201,11 +203,14 @@ export type InvoiceTaxProblem = typeof InvoiceTaxProblem.Type;
  * - `raised_at_customers_code`: goods delivered there take another code, but these lines do not
  *   use it (it was set after the invoice was raised, which does not change the invoice).
  *
+ * Or they are at the province's code, which charges PST where the customer's does not
+ * (`pst_added`): right unless the customer is PST exempt, which its code may be saying.
+ *
  * Lines staff gave another code are theirs: they warn about nothing.
  */
 export const invoiceTaxWarning = (
   check: InvoiceTaxCheck | null,
-): "no_address_code" | "raised_at_customers_code" | null => {
+): "no_address_code" | "raised_at_customers_code" | "pst_added" | null => {
   if (check === null || !inDifferentProvinces(check.customer, check.address)) return null;
   const { customerTaxCode, addressTaxCode, lineTaxCodes } = check;
   if (addressTaxCode === null) {
@@ -214,11 +219,14 @@ export const invoiceTaxWarning = (
       ? "no_address_code"
       : null;
   }
-  return addressTaxCode !== customerTaxCode &&
+  if (
+    addressTaxCode !== customerTaxCode &&
     customerTaxCode !== null &&
     lineTaxCodes.includes(customerTaxCode)
-    ? "raised_at_customers_code"
-    : null;
+  ) {
+    return "raised_at_customers_code";
+  }
+  return check.addsPst && lineTaxCodes.includes(addressTaxCode) ? "pst_added" : null;
 };
 
 /** How an invoice went to its customer. */
@@ -328,6 +336,10 @@ export const InvoiceSummary = Schema.Struct({
    * would be credited with money nobody has asked them for.
    */
   depositsNotIssued: Schema.Array(RowId),
+  /**
+   * A pending invoice whose customer has no payment terms: it prints neither terms nor a due date.
+   */
+  termsMissing: Schema.Boolean,
   /**
    * A pending invoice whose customer asks for a PO on every order, with goods that have none
    * (neither the invoice nor the line). Issuing it needs `withoutPoReason`.

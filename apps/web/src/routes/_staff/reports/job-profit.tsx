@@ -72,6 +72,8 @@ const marginOf = (cost: (l: Line) => number | null) => (l: Line) => {
   return margin === null ? null : roundTo(margin, 1);
 };
 
+const checkOf = (l: Line) => (l.actualCost === null ? "No costs recorded" : jobCostGap(l));
+
 const money = { numeric: true, format: formatMoney, total: "sum" } as const;
 
 const columns: ReadonlyArray<ReportColumn<Line>> = [
@@ -120,10 +122,23 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
   },
   {
     header: "Check",
-    value: (l) => jobCostGap(l) ?? "",
-    cell: (l) => <span className="text-warning-ink">{jobCostGap(l)}</span>,
+    value: (l) => checkOf(l) ?? "",
+    cell: (l) => <span className="text-warning-ink">{checkOf(l)}</span>,
   },
 ];
+
+/** Jobs with nothing booked to them: their profit is not known, and no $0.00. */
+function NoCostNote({ rows }: { readonly rows: ReadonlyArray<Line> }) {
+  const none = rows.filter((l) => l.actualCost === null).length;
+  if (none === 0) return null;
+  return (
+    <ReportWarning>
+      {none === rows.length
+        ? "No costs recorded: nothing was booked to these jobs, so their profit isn't known."
+        : `${none === 1 ? "1 job has" : `${formatInteger(none)} jobs have`} no costs recorded. The actual cost and gross profit totals leave ${none === 1 ? "it" : "them"} out; the sales total doesn't.`}
+    </ReportWarning>
+  );
+}
 
 /** Jobs whose cost looks short: their margin, and the totals with them in, read too high. */
 function CostGapNote({ rows }: { readonly rows: ReadonlyArray<Line> }) {
@@ -234,6 +249,7 @@ function JobProfitPage() {
         <QueryView atom={atom}>
           {(rows) => (
             <>
+              <NoCostNote rows={rows} />
               <CostGapNote rows={rows} />
               <ReportTable
                 label={title}

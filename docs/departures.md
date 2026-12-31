@@ -1143,6 +1143,10 @@ they start blank. What decides, first to last (`ship_to_tax_code`, `tax_for_plac
 - The customer's code, with a warning on the address and on the pending invoice, when Setup has
   none for the province or its code is retired.
 
+When the province's code replaces the customer's and charges a PST that the customer's leaves off,
+the invoice is still raised at the province's, and warns that the PST needs checking: the customer's
+code may be saying it is PST exempt. A manual invoice and a pending one say why each code is charged.
+
 The customer form suggests the same table's code for the customer's own province or country, so
 there is one place to change what the United States is taxed at.
 
