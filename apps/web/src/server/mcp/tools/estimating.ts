@@ -59,7 +59,9 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
     title: "Get a spec",
     description:
       "One spec by its number (the latest version unless versionNo is given): design (style, " +
-      "flute, grade, sizes), print, tooling, process route, quantities and status. Prices " +
+      "flute, grade, sizes), print, tooling, process route, quantities and status. A " +
+      "quantity break with beforeIncrease has an approved increase to come: today's price is " +
+      "beforeIncrease.priceEach, and its own priceEach starts on the until date. Prices " +
       "and costs are left out if the signed-in person may not see them.",
   }),
   readTool("listSpecSamples", {
@@ -161,7 +163,9 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
     title: "List customer prices",
     description:
       "What a customer pays for each part on repeat orders: one price list per part, with its " +
-      "currency and bands (from a quantity, price each). Pass customerCode. A list with a " +
+      "currency and bands (from a quantity, price each). A band with beforeIncrease has an " +
+      "approved increase to come: today's price is beforeIncrease.priceEach, and its own " +
+      "priceEach starts on the until date. Pass customerCode. A list with a " +
       "deliveryAddressNumber is only for orders delivered there and comes before the default " +
       "one. Lists no longer live are left out unless includeInactive is true. An item not " +
       "ordered yet usually has no list: its quoted prices are in getSpec. Why a price changed is " +
