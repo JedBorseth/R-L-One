@@ -485,7 +485,7 @@ The service worker keeps nothing but driver mode, which opens with no signal
 | Quote requests | `apps/server/src/quote-requests/QuoteRequestNotices.ts`, reminders on the same morning run |
 | Design requests | `apps/server/src/design-requests/DesignRequestNotices.ts` |
 | Supplier quote requests | `apps/server/src/purchasing/SupplierRequestNotices.ts`, reminders on the same morning run |
-| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270114600000_watching_and_notification_settings.sql`, `20270116400000_order_following.sql`, `20270210033243_quote_approval_notices.sql`, `20270211014032_customer_merge_and_notices.sql`, `20270211080012_staff_alerts.sql`, `20270211125306_alert_audience_and_pictures.sql`, `20270212113648_quote_flow_gaps.sql`, `20270213000332_staff_asks.sql` |
+| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270114600000_watching_and_notification_settings.sql`, `20270116400000_order_following.sql`, `20270210033243_quote_approval_notices.sql`, `20270211014032_customer_merge_and_notices.sql`, `20270211080012_staff_alerts.sql`, `20270211125306_alert_audience_and_pictures.sql`, `20270212113648_quote_flow_gaps.sql`, `20270213035354_staff_asks.sql` |
 | Comment thread, mention box, buttons | `apps/web/src/components/comments/` |
 | Watch button, stars on lists, settings | `apps/web/src/components/watching/`, `components/app/notification-settings.tsx` |
 | Bell, PWA start-up | `apps/web/src/components/app/notification-bell.tsx`, `use-pwa.ts` |
