@@ -162,8 +162,8 @@ export function ConvertQuoteDialog({
               Apply quote {quote.reference} to item {quote.rebuild.specNo}
             </DialogTitle>
             <DialogDescription>
-              The item gets a new version from the quote. Its number, orders, history, stock and
-              files stay where they are.
+              The item gets a new version from the quote and keeps its number, orders, history and
+              files.
             </DialogDescription>
           </DialogHeader>
           {open && (
