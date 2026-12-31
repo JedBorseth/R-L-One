@@ -40,8 +40,10 @@ away.
 | To convert | [Won](mark-a-quote-won.md), waiting for somebody to make the item and the order. |
 | Drafts, Sent, Won, Lost | By status. Drafts leaves out the AI ones not checked. |
 
-Beside the tabs, two switches narrow any tab:
+Beside the tabs, a pair of dates and two switches narrow any tab:
 
+- **Dated … to …**: quotes with a quote date between the two days; fill in one to leave the other
+  end open. **×** clears them.
 - **Mine**: quotes you started, and old ones the import brought in that you were the first to work
   on. **Mine** with **Sent** is what you are waiting to hear about.
 - **Expired**: drafts and sent quotes past their valid-to date. Not on **To convert**, **Won** or **Lost**.
@@ -57,7 +59,7 @@ On **Lost**, chips under the tabs count lost quotes by reason; click one to see 
 | Customer | Or "No customer" for a draft without one. |
 | Title | What the quote is for and how many prices it has ("3 prices"). |
 | Customer ref | What the customer calls the item (BOX32), when the quote has one. On a narrower screen it is left out; **View** brings it back. |
-| Min qty, Unit price, Margin, Total | The price at the quote's smallest quantity, read across as one price. Unit price and Total need `prices.view`; Margin needs `margins.view` too (Sales / CSR, Order desk, Quoting, Accounts, Manager, Admin), and is red under the minimum margin, amber within 5 points of it. |
+| Min qty, Unit price, Margin, Total | The price at the quote's smallest quantity, read across as one price. Unit price and Total need `prices.view`; Margin needs `margins.view` too (Sales / CSR, Order desk, Quoting, Accounts, Manager, Admin), and is red under the minimum margin, amber within 5 points of it. "No cost" instead of a margin means nothing on the quote has a cost yet, so it says nothing about the profit. On a narrower screen Total is left out first. |
 | Win | The win chance set on the quote. |
 | Status | Where the quote stands: Draft, needs approval; Awaiting approval; Approved; Sent; Won, to convert; Won; Lost. Click it to [change it](change-a-quotes-status.md). |
 | Date | Quote date, and "expired" once an open quote is past its valid-to date (hold the pointer over it for that date). |
@@ -81,7 +83,8 @@ as columns of their own.
 
 Search with **Search quotes, customers, refs, dies, notes…**: it matches the quote number, customer,
 title and the customer's name for the item, so typing what the customer calls the item
-("box32") finds its quotes. It also finds a die number on the quote, words in the customer or
+("box32") finds its quotes. A size finds quotes however it is typed: `14.75x11.375x50`,
+`14.75 × 11.375 × 50`, `14 3/4 X 11 3/8`. It also finds a die number on the quote, words in the customer or
 internal notes, and the contact it is for (if you may see contacts). The filters narrow by customer, rep, type, status, approval and author,
 and a column heading sorts. The **Type** filter also finds Custom quotes by their style: **Trays**
 lists a Custom quote whose style is Tray too. All of them cover every quote on file, however old: the list has no

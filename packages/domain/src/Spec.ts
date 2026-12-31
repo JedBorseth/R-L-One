@@ -900,6 +900,7 @@ export class CustomerPriceBand extends Schema.Class<CustomerPriceBand>("Customer
 export class CustomerPrice extends Schema.Class<CustomerPrice>("CustomerPrice")({
   id: RowId,
   customerCode: AccountCode,
+  customerName: Schema.String,
   partId: RowId,
   partNo: Schema.String,
   customerPartNo: Schema.String,
@@ -925,6 +926,7 @@ export class CustomerPriceChange extends Schema.Class<CustomerPriceChange>("Cust
   id: RowId,
   customerPriceId: RowId,
   customerCode: AccountCode,
+  customerName: Schema.String,
   partNo: Schema.String,
   customerPartNo: Schema.String,
   /** The delivery address number of a deliver-to price. */
@@ -992,6 +994,8 @@ const listCustomerPricesFilters = {
   deliveryAddressId: Schema.optionalKey(RowId),
   /** Include price lists that are no longer live. */
   includeInactive: Schema.optionalKey(Schema.Boolean),
+  /** The customer's code or name, the part, the customer's part or the description. */
+  search: Schema.optionalKey(Schema.String),
 };
 
 /** What `listCustomerPriceHistory` and `pageCustomerPriceHistory` filter by. */
@@ -999,6 +1003,8 @@ const listCustomerPriceHistoryFilters = {
   customerPriceId: Schema.optionalKey(RowId),
   customerCode: Schema.optionalKey(AccountCode),
   partId: Schema.optionalKey(RowId),
+  /** As the price lists' own search. */
+  search: Schema.optionalKey(Schema.String),
 };
 
 export class SpecRpcs extends RpcGroup.make(

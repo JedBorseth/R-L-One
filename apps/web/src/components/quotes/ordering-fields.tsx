@@ -40,7 +40,7 @@ export function OrderingFields({
         value={value.leadTimeDays}
         min={1}
         allowBlank
-        placeholder="not set"
+        placeholder="–"
         disabled={disabled}
         className={className}
         onChange={(v) => {

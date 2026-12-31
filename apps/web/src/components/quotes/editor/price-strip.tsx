@@ -1,5 +1,12 @@
-import { type CalcResult, intText, priceBreaks, unitPriceText } from "@rl-one/domain/quoting";
+import {
+  type CalcResult,
+  hasNoCost,
+  intText,
+  priceBreaks,
+  unitPriceText,
+} from "@rl-one/domain/quoting";
 import { cn } from "@/lib/utils";
+import { marginText } from "../price-cautions";
 import { marginTone } from "../price-table";
 
 /**
@@ -62,10 +69,10 @@ export function PriceStrip({
               <span
                 className={cn(
                   "ml-1.5 text-[11px] font-medium",
-                  marginTone(b.marginPct, minMarginPct),
+                  hasNoCost(b) ? "text-warning-ink" : marginTone(b.marginPct, minMarginPct),
                 )}
               >
-                {b.marginPct.toFixed(1)}%
+                {marginText(b)}
               </span>
             )}
           </span>

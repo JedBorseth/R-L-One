@@ -190,6 +190,16 @@ export const itemTitleLines = (
 };
 
 /**
+ * The terms as a copy with US$ prices on it prints them. Setup's own words say the prices are in
+ * Canadian dollars, which beside a US$ column is only half of it.
+ */
+export const termsForUsd = (terms: string) =>
+  terms.replace(
+    /\b(prices are in) canadian dollars\b/i,
+    "$1 Canadian dollars and US dollars, as marked",
+  );
+
+/**
  * The lines the copy adds after the terms: how long the prices hold, and what the US$ prices
  * mean.
  */
@@ -204,7 +214,7 @@ export const quoteTermsExtra = (o: {
   ...(o.showUsd
     ? [
         o.accountInUsd
-          ? `Your account is in US dollars: orders are priced and invoiced at the US$ prices (the Canadian dollar price ÷ ${o.usdRateText}).`
+          ? `Orders on your account are priced and invoiced at the US$ prices (the Canadian dollar price ÷ ${o.usdRateText}).`
           : `US$ prices are for reference: the Canadian dollar price ÷ ${o.usdRateText}. Invoices follow your account's currency.`,
       ]
     : []),

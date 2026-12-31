@@ -48,7 +48,7 @@ never copy their numbers into this repo.
 
 - **No live business data in the repo** (AGENTS.md). Supplier prices, machine rates, wages,
   margins and customer names from rl-erp stay out of code, tests, docs and commits. Default
-  rate tables use made-up round numbers and say in the UI that they are placeholders to be
+  rate tables use made-up round numbers and say in the UI that they are starting figures to be
   replaced; tests use made-up books and inputs (codes starting `ZZ`). Real price books and
   rates are loaded into the database by `pnpm import:rl-erp` (reads a local rl-erp clone).
   Formulas, allowance tables by flute, layouts and the shape of a rate table are not business
@@ -112,8 +112,8 @@ tabs, so moving between them keeps unsaved changes and the leave guard lets it t
   over the calculated one, which shows under it with a reset. The margin shown is always the real
   one. Where the engine adds something after the gross profit (the printing add-on, banding, a
   discount, a minimum) or rounding moves it, the gross profit it was set at shows under it. A
-  quantity that is typed over keeps its own margin and Send tick (`editor/breaks.ts`); manual
-  prices still follow the quantity.
+  quantity that is typed over keeps its own margin, Send tick and typed price (`editor/breaks.ts`);
+  the price then says which quantity it was typed for ("Typed prices that went stale").
 - **Send ticks.** A quote goes out at the quantities ticked: they are `copy.hiddenQuantities`, the
   ones *not* sent, keyed by quantity like manual prices and empty (all sent) on a new quote. The
   customer's copy, the send dialog, "Copy quote text", the sent log (`quote_sends.prices`) and each
@@ -1102,6 +1102,33 @@ The hand-off to the order follows rl-erp's CONTRACT-10 round 22:
   over/under % (`overUnderPct`). Copy text pastes it into an email; Mark sent records when and by
   whom (`markOrderAcknowledgementSent`).
 
+### Typed prices that went stale
+
+A typed price, or one a requote carried over, never changes by itself. So the quote keeps what each
+was typed against and says when that has moved (`quoting/typed-prices.ts`). The marks sit in
+`price_overrides` beside the price, by the same quantity:
+
+| Key | What it is |
+| --- | --- |
+| `1000` | the typed price each |
+| `worked:1000` | the price the quote worked out when it was typed |
+| `for:1000` | the quantity it was typed for, once its row's quantity was typed over |
+| `sent:1000` | 1 when a requote carried it over from the prices sent |
+| `held:s20000:…` | a sq ft bracket's marks while a size being typed leaves it no quantity |
+
+A price is stale when the worked-out price has moved from `worked:`, whatever moved it (a size, the
+board, a rate, a price book), or when it has a `for:`. The editor marks the row and offers
+**Recalculate** (the calculated price) and **Keep the price** (good for the quote as it is now).
+Nothing recalculates without being asked. The server fills in a missing `worked:` when a quote is
+saved, from the last save for a price it already had, so an older quote is covered from its next
+save. The marks are not prices: they never clear an approval (`priceSignature`). **Duplicate**
+drops typed prices, as rl-erp did, and History names the ones that stayed on the original.
+
+`priceCautions` is the one list of what is odd about the prices: stale ones, a bigger quantity that
+costs more each than a smaller one, and a price with no cost behind it, whose margin reads "no
+cost" and never 100%. The editor, the send, approval, won and convert dialogs all show it. It warns
+and never refuses; what a quote can't be sent without is still the server's to say.
+
 ### Changing a quote's type
 
 A quote made or imported as Custom that is really a tray, a slotted box, a pad or die cut can be
@@ -1718,7 +1745,9 @@ with g the line's gross profit, or the break's:
 
 A US$ line is converted at the quote's buying rate (`settings.fxUSDCAD`) first.
 
-The rows show in the cost breakdown, never on the customer's copy. Converting names them in the
+The rows show in the cost breakdown. The customer's copy names a line only when it is ticked
+(`printed`: "Includes: …"), never its cost; a Custom quote with no board, only a bought-in part, is
+called by that part's name. Converting names them in the
 item's job notes, with their costs in the internal notes; a Custom quote's extras and a Kitted
 one's other costs are named there too ("Extras: …"). Nothing is bought for them. Left out when
 empty, so an older quote reads back as it was saved.

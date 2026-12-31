@@ -18,9 +18,26 @@ import {
 
 const customerColumn: Column<CustomerPrice> = {
   header: "Customer",
-  cell: (p) => <CustomerLink code={p.customerCode} />,
-  sort: (p) => p.customerCode,
+  cell: (p) => <CustomerName of={p} />,
+  sort: (p) => p.customerName,
+  csv: (p) => p.customerCode,
 };
+
+/** The customer by name, its code in the tooltip. */
+function CustomerName({
+  of: { customerCode, customerName },
+}: {
+  readonly of: { readonly customerCode: string; readonly customerName: string };
+}) {
+  return (
+    <OneLine text={`${customerName} (${customerCode})`} className="max-w-36">
+      <CustomerLink code={customerCode}>{customerName}</CustomerLink>
+    </OneLine>
+  );
+}
+
+/** One price from the first piece on: there is no quantity to say. */
+const anyQuantity = (p: CustomerPrice) => p.bands.length === 1 && p.bands[0]?.fromQty === 0;
 
 /** A price per piece in its list's currency, with what a US$ one is in Canadian dollars. */
 function EachPrice({
@@ -31,7 +48,7 @@ function EachPrice({
   readonly list: { readonly currencyCode: string; readonly priceUnitPer: number };
 }) {
   const { selling } = useCadRates();
-  return formatMoneyIn(value, selling(list), (v) => priceEach(v, list.priceUnitPer));
+  return formatMoneyIn(value, selling(list), (v) => `$${priceEach(v, list.priceUnitPer)}`);
 }
 
 const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
@@ -46,7 +63,7 @@ const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
   },
   {
     header: "Customer part",
-    priority: 1,
+    priority: 2,
     cell: (p) => <OneLine>{p.customerPartNo}</OneLine>,
     sort: (p) => p.customerPartNo,
   },
@@ -86,15 +103,20 @@ const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
       ) : p.bands.length ? (
         p.bands.map((b, i) => (
           <Fragment key={b.fromQty}>
-            <span data-whole="" className="tabular whitespace-nowrap">
-              from {qty(b.fromQty)}:{" "}
-              <EachPrice value={b.beforeIncrease?.priceEach ?? b.priceEach} list={p} />
+            <span className="tabular">
+              <span data-whole="" className="whitespace-nowrap">
+                {!anyQuantity(p) && `from ${qty(b.fromQty)}: `}
+                <EachPrice value={b.beforeIncrease?.priceEach ?? b.priceEach} list={p} />
+                {anyQuantity(p) && " at any quantity"}
+              </span>
               {b.beforeIncrease && (
-                <span className="text-muted-foreground">
+                <>
                   {" "}
-                  (<EachPrice value={b.priceEach} list={p} /> from{" "}
-                  {formatDate(b.beforeIncrease.until)})
-                </span>
+                  <span data-whole="" className="text-muted-foreground whitespace-nowrap">
+                    (<EachPrice value={b.priceEach} list={p} /> from{" "}
+                    {formatDate(b.beforeIncrease.until)})
+                  </span>
+                </>
               )}
               {i < p.bands.length - 1 && " ·"}
             </span>{" "}
@@ -116,6 +138,7 @@ const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
   },
   {
     header: "Live",
+    priority: 1,
     cell: (p) => <StatusBadge status={p.live ? "live" : "inactive"} />,
     sort: (p) => (p.live ? "live" : "inactive"),
     csv: (p) => yesNo(p.live),
@@ -183,8 +206,9 @@ const historyColumns: ReadonlyArray<Column<CustomerPriceChange>> = [
   },
   {
     header: "Customer",
-    cell: (c) => <CustomerLink code={c.customerCode} />,
-    sort: (c) => c.customerCode,
+    cell: (c) => <CustomerName of={c} />,
+    sort: (c) => c.customerName,
+    csv: (c) => c.customerCode,
   },
   {
     header: "Part",
