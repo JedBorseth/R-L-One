@@ -52,7 +52,7 @@ test("edits a customer's price bands and records why in the history", async ({ p
   await openPrices(page, code);
 
   const row = priceListRow(page, code);
-  await expect(row).toContainText("from 1,000: 1.50", { timeout: 30_000 });
+  await expect(row).toContainText("from 1,000: $1.50", { timeout: 30_000 });
   await row.getByRole("button", { name: `Edit prices for ${partNo}` }).click();
 
   const dialog = page.getByRole("dialog", { name: `Edit prices for ${partNo}` });
@@ -76,8 +76,8 @@ test("edits a customer's price bands and records why in the history", async ({ p
   await expect(page.getByText(`Prices saved for ${partNo}`)).toBeVisible();
 
   // The list shows the new bands at once.
-  await expect(row).toContainText("from 1,000: 1.35");
-  await expect(row).toContainText("from 5,000: 1.20");
+  await expect(row).toContainText("from 1,000: $1.35");
+  await expect(row).toContainText("from 5,000: $1.20");
 
   // Each changed band is in the history with the reason.
   const changed = changes(page, "ZZ annual review");
@@ -94,7 +94,7 @@ test("edits prices from the customer's record", async ({ page, request }) => {
   await page.getByRole("tab", { name: "Prices" }).click({ timeout: 30_000 });
 
   const row = priceListRow(page, code);
-  await expect(row).toContainText("from 0: 2.00");
+  await expect(row).toContainText("from 0: $2.00");
   await row.getByRole("button", { name: `Edit prices for ${partNo}` }).click();
 
   const dialog = page.getByRole("dialog", { name: `Edit prices for ${partNo}` });
@@ -128,7 +128,7 @@ test("shows a lot's price per piece to 5 decimals and keeps it exact when anothe
   });
   await openPrices(page, code);
   const row = priceListRow(page, code);
-  await expect(row).toContainText("from 0: 0.13333 ·", { timeout: 30_000 });
+  await expect(row).toContainText("from 0: $0.13333 ·", { timeout: 30_000 });
   await row.getByRole("button", { name: `Edit prices for ${partNo}` }).click();
 
   const dialog = page.getByRole("dialog", { name: `Edit prices for ${partNo}` });

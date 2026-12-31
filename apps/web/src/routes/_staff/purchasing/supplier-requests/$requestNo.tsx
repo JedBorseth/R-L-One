@@ -80,7 +80,7 @@ import { useAccess } from "@/lib/access";
 import { useSupplierCurrency } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatDate, formatNumber, todayIso } from "@/lib/format";
-import { cadTwin } from "@/lib/price-twin";
+import { cadTwin, currencySign } from "@/lib/price-twin";
 import { unitQuantity, unitWord } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
 import { attachmentsKey, attachmentsQuery, copyAttachmentsMutation } from "@/rpc/attachments";
@@ -700,7 +700,7 @@ function ReplyForm({ request }: { readonly request: SupplierRequest }) {
             {breaks.map((b) => (
               <div key={b.seq} className="grid gap-1.5">
                 <Label htmlFor={`${id}-${b.seq}`}>
-                  Price at {formatNumber(b.quantity)}, {currency.currencyCode}{" "}
+                  Price at {formatNumber(b.quantity)}, {currencySign(currency.currencyCode)}{" "}
                   {unitWord(b.unitCode)}
                 </Label>
                 <PriceInput

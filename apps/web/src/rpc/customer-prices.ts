@@ -16,11 +16,13 @@ interface CustomerPricesFilter {
   /** Only the deliver-to prices of this delivery address. */
   readonly deliveryAddressId?: number;
   readonly includeInactive?: boolean;
+  readonly search?: string;
 }
 const payloadOf = (input: CustomerPricesFilter) => ({
   ...(input.customerCode ? { customerCode: input.customerCode } : {}),
   ...(input.deliveryAddressId === undefined ? {} : { deliveryAddressId: input.deliveryAddressId }),
   ...(input.includeInactive ? { includeInactive: true } : {}),
+  ...(input.search ? { search: input.search } : {}),
 });
 
 /**
@@ -34,13 +36,10 @@ export const customerPricesList = (input: CustomerPricesFilter) =>
 export const customerPricesAtom = (input: CustomerPricesFilter) =>
   wholeListAtom("pageCustomerPrices", payloadOf(input), paging);
 
-/** Band changes, newest first, optionally for one customer. */
-export const customerPriceHistoryList = (input: { readonly customerCode?: string }) =>
-  pagedQuery(
-    "pageCustomerPriceHistory",
-    input.customerCode ? { customerCode: input.customerCode } : {},
-    paging,
-  );
+/** Band changes, newest first, optionally for one customer or what was typed. */
+export const customerPriceHistoryList = (
+  input: Pick<CustomerPricesFilter, "customerCode" | "search">,
+) => pagedQuery("pageCustomerPriceHistory", payloadOf(input), paging);
 
 /** Currency codes a price list can be in. */
 export const priceCurrenciesAtom = RlOneClient.query("listReferenceCodes", { kind: "currency" });

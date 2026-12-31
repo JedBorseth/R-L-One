@@ -284,7 +284,8 @@ export function NumberInput({
         className={cn(
           "h-9 text-right tabular-nums",
           prefix && "pl-6",
-          suffix && "pr-10",
+          // A unit in words takes more room than "%" or "/hr".
+          suffix && (typeof suffix === "string" && suffix.length > 6 ? "pr-24" : "pr-10"),
           inputClassName,
         )}
         placeholder={placeholder}

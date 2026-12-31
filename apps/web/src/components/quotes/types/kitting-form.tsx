@@ -30,8 +30,8 @@ import {
 import { withOptional } from "./flags.ts";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { fedHint, MachineCodeField, useMachineFedRates } from "./machine-code-field.tsx";
-import { StartingRate } from "./starting-rate.tsx";
 import { GpField } from "./pricing.tsx";
+import { StartingRate } from "./starting-rate.tsx";
 
 /**
  * Kitted quote form (rl-erp laminate.js 'kitting', round 19): labour lines priced by kits per
@@ -283,9 +283,11 @@ export function KittingRates({ value, onChange }: RatesEditorProps) {
           onChange={(v) => set({ ratePerPerson: v ?? 0 })}
           hint={
             fedHint(bench) ??
-            (R.ratePerPerson === KITTING_DEFAULT_RATES.ratePerPerson
-              ? (<StartingRate>New labour lines start here</StartingRate>)
-              : "New labour lines start here")
+            (R.ratePerPerson === KITTING_DEFAULT_RATES.ratePerPerson ? (
+              <StartingRate>New labour lines start here</StartingRate>
+            ) : (
+              "New labour lines start here"
+            ))
           }
         />
         <NumberInput

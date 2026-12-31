@@ -50,9 +50,9 @@ import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { LaminationDieCutSection } from "./lamination-die-cut-section.tsx";
 import { LaminationGluingSection } from "./lamination-gluing-section.tsx";
 import { fedBy, fedHint, MachineCodeField, useMachineFedRates } from "./machine-code-field.tsx";
-import { StartingRate } from "./starting-rate.tsx";
 import { PieceStockSheetField } from "./piece-stock-sheet.tsx";
 import { GpField } from "./pricing.tsx";
+import { StartingRate } from "./starting-rate.tsx";
 
 /**
  * Laminated quote form (engine: @rl-one/domain quoting/types/lamination.ts, a port of rl-erp's
@@ -569,11 +569,11 @@ export function LaminationRates({ value, onChange }: RatesEditorProps) {
         disabled={fed}
         onChange={(v) => set({ [key]: v ?? 0 })}
         hint={
-          fed
-            ? fedHint(laminator)
-            : R[key] === LAMINATION_DEFAULT_RATES[key]
-              ? <StartingRate />
-              : undefined
+          fed ? (
+            fedHint(laminator)
+          ) : R[key] === LAMINATION_DEFAULT_RATES[key] ? (
+            <StartingRate />
+          ) : undefined
         }
       />
     );

@@ -687,6 +687,9 @@ export class QuotingMachine extends Schema.Class<QuotingMachine>("QuotingMachine
   /** $ an hour for the machine. */
   variableRate: Schema.Number,
   fixedRate: Schema.Number,
+  /** The largest sheet it takes, sixteenths; null or left out while Setup has none. */
+  maxSheetWidth16ths: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+  maxSheetLength16ths: Schema.optionalKey(Schema.NullOr(Schema.Int)),
 }) {}
 
 /**

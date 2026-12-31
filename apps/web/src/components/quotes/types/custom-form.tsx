@@ -70,8 +70,8 @@ import { DieSheetFields } from "./die-sheet-fields.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { InksSection } from "./job-print-section.tsx";
 import { fedBy, fedHint, MachineCodeField, useMachineFedRates } from "./machine-code-field.tsx";
-import { StartingRate } from "./starting-rate.tsx";
 import { PricingField } from "./pricing.tsx";
+import { StartingRate } from "./starting-rate.tsx";
 
 /**
  * Custom (free-form) quote form: rl-erp's custom quote editor (legacy/js/modules/quotes.js).
@@ -1136,8 +1136,8 @@ export function CustomRates({ value, onChange }: RatesEditorProps) {
         hint="Burdened labour + machine $/hr for the standard crew"
       >
         <QuoteHint>
-          A work centre that names an RL One machine takes its rate, crew, set-up and speed from Setup ›
-          Machines, and a won quote's route lands on it.
+          A work centre that names an RL One machine takes its rate, crew, set-up and speed from
+          Setup › Machines, and a won quote's route lands on it.
         </QuoteHint>
         {shown.workcenters.map((w, i) => {
           const from = w.kind === "outside" ? null : machineOf(w.machineCode);

@@ -23,7 +23,6 @@ import {
   InchInput,
   NumberInput,
   QuoteForm,
-  QuoteHint,
   QuoteSection,
   TextInput,
 } from "../fields.tsx";
@@ -31,8 +30,8 @@ import { RollPriceLinks } from "../price-book-link.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { JobPrintSection } from "./job-print-section.tsx";
 import { fedBy, fedHint, MachineCodeField, useMachineFedRates } from "./machine-code-field.tsx";
-import { startingHint } from "./starting-rate.tsx";
 import { PricingField } from "./pricing.tsx";
+import { startingHint } from "./starting-rate.tsx";
 
 /**
  * Sheeter & laminating (rl-erp legacy/js/templates/sheeter.js): sheets cut from roll stock

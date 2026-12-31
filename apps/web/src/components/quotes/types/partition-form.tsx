@@ -63,8 +63,8 @@ import { withFlag, withOptional } from "./flags.ts";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { JobPrintSection } from "./job-print-section.tsx";
 import { fedBy, fedHint, MachineCodeField, useMachineFedRates } from "./machine-code-field.tsx";
-import { startingHint } from "./starting-rate.tsx";
 import { GpField, PricingField } from "./pricing.tsx";
+import { startingHint } from "./starting-rate.tsx";
 
 /**
  * Partitions (rl-erp legacy/js/templates/partition.js): cells from the box size, 40pt
@@ -1325,7 +1325,9 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
                 />
                 <NumberInput
                   label="Set-up hours"
-                  hint={fedBy(from, "setup") ? fedHint(from) : startingHint(mc.setupHrs, dm.setupHrs)}
+                  hint={
+                    fedBy(from, "setup") ? fedHint(from) : startingHint(mc.setupHrs, dm.setupHrs)
+                  }
                   disabled={fedBy(from, "setup")}
                   value={mc.setupHrs}
                   min={0}
@@ -1333,7 +1335,9 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
                 />
                 <NumberInput
                   label="Set-up $/hr"
-                  hint={from ? "the wages" : startingHint(mc.setupRate, dm.setupRate, "blank = wages")}
+                  hint={
+                    from ? "the wages" : startingHint(mc.setupRate, dm.setupRate, "blank = wages")
+                  }
                   disabled={from !== null}
                   value={mc.setupRate}
                   prefix="$"

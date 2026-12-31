@@ -10,6 +10,7 @@ import { Panel, StatusBadge } from "@/components/app/page";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { refusedBox } from "@/components/quotes/fields";
 import { RATES_EDITORS } from "@/components/quotes/types";
+import { StartingRates } from "@/components/quotes/types/starting-rate";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { useReportEditing } from "@/lib/editing";
