@@ -182,8 +182,7 @@ export function useBreadcrumbs(): {
       const param = Object.keys(params).find((key) => params[key] === segment);
       const last = index === rest.length - 1;
       const named = last && leaf ? subPageNames[leaf.routeId as keyof FileRoutesById] : undefined;
-      const noun =
-        param === "id" ? idNouns[item.to] : param ? recordNouns[param] : undefined;
+      const noun = param === "id" ? idNouns[item.to] : param ? recordNouns[param] : undefined;
       const route = router.getMatchedRoutes(path)[2];
       const isPage = route !== undefined && route.id !== notFoundRouteId;
       crumbs.push({

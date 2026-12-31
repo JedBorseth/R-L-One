@@ -53,7 +53,9 @@ Press a row to open the job.
 
 - The coloured dots after a job's item are its [item flags](../estimating/item-flags.md) (Box, Pad, Die Cut…); hover over one for its name.
 - A job stays on the list until it is complete or cancelled. A job whose order has shipped in
-  full but is still open says so on its page: complete it so it leaves Production and Planning.
+  full but is still open, because the order shipped from boxes already in stock for example, says
+  **Order shipped** after its status, here and on its item's **Jobs**, and its job sheet is not
+  marked to print. There is nothing to make: complete it so it leaves Production and Planning.
 
 - **Current machine** is where the job is now: the machine of its first step not done. A job not
   started yet shows its first machine; a supplier's step shows **Outwork**; a job with every step

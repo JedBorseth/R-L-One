@@ -41,6 +41,18 @@ export function WorksOrderStatusBadge({ status }: { readonly status: WorksOrderS
   );
 }
 
+/**
+ * An unfinished job whose order line has shipped in full, from stock or another job: there is
+ * nothing to make, only to complete.
+ */
+export function ShippedBadge() {
+  return (
+    <span title="Its order has shipped in full. Open the job and complete it, so it leaves Production.">
+      <StatusBadge tone="info">Order shipped</StatusBadge>
+    </span>
+  );
+}
+
 /** Late jobs are critical, jobs due within two days a warning; finished jobs are quiet. */
 export const dueTone = (dueOn: string, status: WorksOrderStatus, today = todayIso()) => {
   if (!isOutstanding(status)) return "neutral" as const;

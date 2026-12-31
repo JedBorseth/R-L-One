@@ -14,6 +14,7 @@ import { Loader2Icon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import type { ComplaintAbout } from "@/components/complaints/complaints";
+import { OrderPicker } from "@/components/orders/number-pickers";
 import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Button } from "@/components/ui/button";
@@ -45,7 +46,7 @@ import {
   updateComplaintAtom,
 } from "@/rpc/complaints";
 
-/** A typed order, BOL or return number: null when blank, undefined when it isn't one. */
+/** A typed BOL or record number: null when blank, undefined when it isn't one. */
 const numberOf = (typed: string): number | null | undefined => {
   if (typed.trim() === "") return null;
   const no = Number(typed);
@@ -54,7 +55,7 @@ const numberOf = (typed: string): number | null | undefined => {
 
 interface Draft {
   readonly customerCode: string | null;
-  readonly orderNo: string;
+  readonly orderNo: number | null;
   readonly despatchNo: string;
   readonly reasonCode: string;
   readonly raisedOn: string;
@@ -63,7 +64,7 @@ interface Draft {
 
 const draftOf = (about: ComplaintAbout | undefined, complaint: Complaint | undefined): Draft => ({
   customerCode: complaint?.customerCode ?? about?.customerCode ?? null,
-  orderNo: String(complaint ? (complaint.orderNo ?? "") : (about?.orderNo ?? "")),
+  orderNo: complaint ? complaint.orderNo : (about?.orderNo ?? null),
   despatchNo: String(complaint ? (complaint.despatchNo ?? "") : (about?.despatchNo ?? "")),
   reasonCode: complaint?.reasonCode ?? "",
   raisedOn: complaint?.raisedOn ?? todayIso(),
@@ -112,10 +113,9 @@ export function ComplaintDialog({
 
   const run = async () => {
     const { customerCode, reasonCode, raisedOn } = draft;
-    const orderNo = numberOf(draft.orderNo);
+    const { orderNo } = draft;
     const despatchNo = numberOf(draft.despatchNo);
     if (customerCode === null) return setError("Pick the customer.");
-    if (orderNo === undefined) return setError("Enter the order number, or leave it blank.");
     if (despatchNo === undefined) return setError("Enter the BOL number, or leave it blank.");
     if (!reasonCode) return setError("Pick what the complaint is about.");
     if (raisedOn > todayIso()) return setError("The complaint date can't be in the future.");
@@ -190,7 +190,13 @@ export function ComplaintDialog({
               <CustomerPicker
                 id={`${id}-customer`}
                 value={draft.customerCode}
-                onChange={(customerCode) => set({ customerCode })}
+                // Another customer has other orders.
+                onChange={(customerCode) =>
+                  set({
+                    customerCode,
+                    ...(customerCode === draft.customerCode ? {} : { orderNo: null }),
+                  })
+                }
                 placeholder="Pick a customer"
                 allowNone={false}
               />
@@ -223,14 +229,18 @@ export function ComplaintDialog({
               />
             </Field>
             <Field>
-              <FieldLabel htmlFor={`${id}-order`}>Order</FieldLabel>
-              <Input
+              <FieldLabel htmlFor={`${id}-order`}>Order or their PO</FieldLabel>
+              <OrderPicker
                 id={`${id}-order`}
-                inputMode="numeric"
-                autoComplete="off"
-                placeholder="Optional"
+                customerCode={draft.customerCode}
                 value={draft.orderNo}
-                onChange={(e) => set({ orderNo: e.target.value })}
+                onChange={(order) =>
+                  set(
+                    order === null
+                      ? { orderNo: null }
+                      : { orderNo: order.orderNo, customerCode: order.customerCode },
+                  )
+                }
               />
             </Field>
             <Field>

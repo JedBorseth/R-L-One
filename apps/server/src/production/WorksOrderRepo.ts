@@ -109,6 +109,7 @@ import {
   JOB_SAMPLE_NOTES,
   LABOUR_COST,
   LEFTOVER_COLUMNS,
+  LINE_OUTSTANDING,
   LOADED_QTY,
   MADE_QTY,
   NEEDS_BOARD,
@@ -170,13 +171,6 @@ const NOTHING_BOOKED = `(w.created_by IS DISTINCT FROM '${IMPORT_USER.id}'
                          OR o.setup_hours + o.run_hours + o.down_hours <> 0))
   AND NOT EXISTS (SELECT 1 FROM job_receipts r WHERE r.wo_no = w.wo_no)
   AND ${ON_HAND_QTY} <= 0)`;
-
-/**
- * What order line `l` still has to despatch, its unshipped call-offs included (a schedule is
- * never more than the line). Nothing once the line is closed.
- */
-const LINE_OUTSTANDING = `
-  (CASE WHEN l.status = 'open' THEN greatest(l.quantity - l.despatched_qty, 0) ELSE 0 END)`;
 
 /** A job's lists as JSON columns, for `works_orders w`. */
 const DETAIL_LISTS = `

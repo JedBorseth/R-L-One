@@ -33,6 +33,7 @@ import {
   Undo2Icon,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { NeedsRole } from "@/components/app/needs-role";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
@@ -326,6 +327,10 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
           </>
         }
       />
+
+      {!canReceive && notCancelled && receivable && canCall("updatePurchaseOrder") && (
+        <NeedsRole what="Receiving these goods" permission="goods.receive" />
+      )}
 
       {anyReceived && <MatchInvoiceStep supplierCode={order.supplierCode} poNo={order.poNo} />}
 

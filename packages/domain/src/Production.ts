@@ -325,6 +325,8 @@ const WorksOrderSummaryFields = {
   quantity: Schema.Number,
   dueOn: IsoDate,
   status: WorksOrderStatus,
+  /** Not finished, but its order line has nothing left to ship: only completing it is left. */
+  shippedInFull: Schema.optionalKey(Schema.Boolean),
   jobSheetPrintedAt: Schema.NullOr(Schema.Date),
   completedAt: Schema.NullOr(Schema.Date),
   /** Machine of the first operation not done (`JobStep`); "outwork" when a supplier does it. */

@@ -37,6 +37,7 @@ Elsewhere:
 2. Each entry says what happened ("Changed order", "Added line 3", "Removed contact"), who did it
    and when, and lists each field changed with its old and new value. "via AI MCP" after a name
    means that person had an AI such as Claude make the change ([Connect Claude](connect-claude.md)).
+   Who printed, sent or approved something shows by name, and dates and times as on other screens.
 3. Click **Show older changes** at the bottom for more.
 
 ## Good to know
