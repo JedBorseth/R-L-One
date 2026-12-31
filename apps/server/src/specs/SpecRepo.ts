@@ -931,7 +931,9 @@ export class SpecRepo extends Context.Service<
         SELECT s.item_no AS "specNo", v.version_no AS "versionNo",
                s.customer_code AS "customerCode", c.name AS "customerName",
                v.customer_ref AS "customerRef", v.alt_ref AS "altRef", v.description, v.status,
-               st.style_no AS "styleNo", st.flute_code AS "fluteCode",
+               st.style_no AS "styleNo",
+               -- The board's flute: a style's names a group ("D" is any double wall).
+               coalesce(m.flute_code, bm.flute_code, st.flute_code) AS "fluteCode",
                v.length_16ths AS "length16ths", v.width_16ths AS "width16ths",
                v.depth_16ths AS "depth16ths", coalesce(m.grade, bm.grade) AS grade,
                v.blank_width_16ths AS "blankWidth16ths",

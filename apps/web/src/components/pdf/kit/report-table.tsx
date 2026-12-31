@@ -1,7 +1,9 @@
 import { Path, Svg, Text, View } from "@react-pdf/renderer";
 import { MIN_SCALE, READABLE_PT } from "./fit";
 import { measureText } from "./measure";
+import { plainSpaces } from "./text";
 import { COLORS, FONT, type FontWeight, LEADING, type PdfStyle, px } from "./theme";
+import { breakable, WRAP_ANYWHERE } from "./wrap";
 
 /**
  * The one table every printed report and list draws with: column headers repeated at the top
@@ -174,12 +176,14 @@ export const listLook: TableLook = {
   rowBorder: "#dedcda",
 };
 
+/** A line's runs, with plain spaces: text pasted with no-break ones would run over its column. */
 const runsOf = (line: Line): ReadonlyArray<Run> =>
-  typeof line === "string"
+  (typeof line === "string"
     ? [{ text: line }]
     : "text" in line
       ? [line as Run]
-      : (line as ReadonlyArray<Run>);
+      : (line as ReadonlyArray<Run>)
+  ).map((run) => ({ ...run, text: plainSpaces(run.text) }));
 
 const linesOf = (cell: Cell): ReadonlyArray<Line> => (typeof cell === "string" ? [cell] : cell);
 
@@ -208,10 +212,24 @@ const wordWidth = (cell: Cell, base: number, weight: FontWeight) =>
     0,
     ...linesOf(cell).flatMap((line) =>
       runsOf(line).flatMap((r) =>
-        r.text.split(/\s+/).map((word) => runWidth({ ...r, text: word }, base, weight)),
+        breakable(r.text).map((word) => runWidth({ ...r, text: word }, base, weight)),
       ),
     ),
   );
+
+/** How many lines a cell takes in `width` px. */
+const cellLines = (words: ReadonlyArray<ReadonlyArray<number>>, space: number, width: number) =>
+  words.reduce((count, line) => {
+    let lines = 1;
+    let used = 0;
+    for (const word of line) {
+      if (used > 0 && used + space + word > width) {
+        lines += 1;
+        used = word;
+      } else used += (used > 0 ? space : 0) + word;
+    }
+    return count + lines;
+  }, 0);
 
 /** The smallest scale a table may be set at: its text no smaller than `READABLE_PT`. */
 export const tableFloor = (look: TableLook) =>
@@ -269,7 +287,9 @@ export function layoutColumns<T>(
         );
       }
       if (column.wrap === "truncate" && column.maxWidth !== undefined) {
-        max = Math.min(max, column.maxWidth - pad);
+        // Never narrower than its longest word, which would run over the next column.
+        const word = Math.max(0, ...own.map((c) => wordWidth(c, look.fontSize, 400)));
+        max = Math.max(Math.min(max, column.maxWidth - pad), word);
         min = freedom === "asGiven" ? max : Math.min(max, min);
       }
       if (column.minWidth !== undefined) {
@@ -288,9 +308,66 @@ export function layoutColumns<T>(
       const share = flexible.reduce((s, w) => s + w, 0);
       return b.map((x, i) => x.max + ((room - sumMax) * (flexible[i] ?? 0)) / (share || 1));
     }
-    const least = sumMin(b);
-    const k = sumMax === least ? 0 : Math.max(0, (room - least) / (sumMax - least));
-    return b.map((x) => x.min + (x.max - x.min) * k);
+    return shareLines(b, room);
+  };
+  /**
+   * Text wraps: the room goes where it saves lines. Each column is as narrow as it can be with
+   * nearly all (`MOST`) of its cells on `lines` lines, for the fewest lines that fit, so one long
+   * PO number doesn't take the room every description needs. What is left goes to the columns
+   * that would still like more.
+   */
+  const shareLines = (b: ReadonlyArray<{ min: number; max: number }>, room: number) => {
+    const step = Math.max(1, Math.ceil(rows.length / SAMPLE));
+    const texts = columns.map((column, i) => {
+      const { min = 0, max = 0 } = b[i] ?? {};
+      if (max <= min || column.align === "right") return [];
+      return (cells[i] ?? [])
+        .filter((_, at) => at % step === 0)
+        .map((cell) =>
+          linesOf(cell).map((line) =>
+            runsOf(line).flatMap((run) =>
+              breakable(run.text).map((word) =>
+                runWidth({ ...run, text: word }, look.fontSize, 400),
+              ),
+            ),
+          ),
+        );
+    });
+    const space = runWidth({ text: " " }, look.fontSize, 400);
+    const widthsFor = (lines: number) =>
+      b.map(({ min, max }, i) => {
+        const own = texts[i] ?? [];
+        if (own.length === 0) return min;
+        const pad =
+          (i === 0 ? look.firstPadLeft : look.padLeft) +
+          (i === columns.length - 1 ? look.lastPadRight : look.padRight) +
+          1;
+        // A cell of stacked lines can't take fewer than it has.
+        const fits = (width: number) =>
+          own.filter(
+            (words) => cellLines(words, space, width - pad) <= Math.max(lines, words.length),
+          ).length >=
+          own.length * MOST;
+        let [low, high] = [min, max];
+        if (fits(low)) return low;
+        while (high - low > 1) {
+          const middle = (low + high) / 2;
+          if (fits(middle)) high = middle;
+          else low = middle;
+        }
+        return high;
+      });
+    const total = (w: ReadonlyArray<number>) => w.reduce((sum, x) => sum + x, 0);
+    let widths = b.map((x) => x.min);
+    for (let lines = 1; lines <= MOST_LINES; lines++) {
+      const next = widthsFor(lines);
+      if (total(next) > room) continue;
+      widths = next;
+      break;
+    }
+    const wanted = b.map((x, i) => x.max - (widths[i] ?? 0));
+    const k = Math.max(0, room - total(widths)) / (total(wanted) || 1);
+    return widths.map((w, i) => w + (wanted[i] ?? 0) * Math.min(1, k));
   };
   const asGiven = bounds("asGiven");
   if (sumMin(asGiven) <= available) return { widths: spread(asGiven, available), scale: 1 };
@@ -310,6 +387,11 @@ export function layoutColumns<T>(
 
 /** The share of its wanted width a wrapping column keeps before the table is set smaller. */
 const ROOM = 0.4;
+/** Rows looked at to share the room between wrapping columns. */
+const SAMPLE = 200;
+/** The share of a column's cells that must fit the lines it is given. */
+const MOST = 0.95;
+const MOST_LINES = 12;
 
 /** A tick or a cross, about an em high, in the text's colour. */
 function Icon({
@@ -358,7 +440,11 @@ function CellText({
         const runs = runsOf(line);
         const icon = runs.find((run) => run.icon)?.icon;
         const text = (
-          <Text key={i} style={{ textAlign: align, ...(muted ? { color: COLORS.muted } : {}) }}>
+          <Text
+            key={i}
+            {...WRAP_ANYWHERE}
+            style={{ textAlign: align, ...(muted ? { color: COLORS.muted } : {}) }}
+          >
             {runs.map((run, j) => (
               <Text
                 key={j}

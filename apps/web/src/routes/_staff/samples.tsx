@@ -71,7 +71,7 @@ const sampleColumns: ReadonlyArray<Column<SpecSample>> = [
     cell: (s) => <OneLine className="max-w-32">{s.grade}</OneLine>,
     sort: (s) => s.grade,
   },
-  { ...sampleNotesColumn, priority: 2 },
+  { ...sampleNotesColumn, priority: 1 },
 ];
 
 function SamplesPage() {

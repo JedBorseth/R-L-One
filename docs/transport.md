@@ -308,7 +308,8 @@ delivery still owed (a call-off line has one per instalment). Each row shows the
 where it goes (name, town, post code and zone: the delivery address's, else the account's),
 the customer PO, the customer ref (what the customer calls the item, from the spec), the item,
 the quantity, the pallets it should take, the job's and the free
-stock (red when they don't cover the line), where the job is (its last machine with goods
+stock (red when they don't cover the line; free stock goes to the part's open deliveries in due
+order, whichever dates are shown, so a row has what the ones before it leave), where the job is (its last machine with goods
 booked), late and board flags, and the trip it is planned on. It filters by planned or
 unplanned and by sufficient or insufficient stock, sorts by due date, customer, zone or trip,
 prints landscape and downloads as CSV. Staff who build trips (`despatch.edit`) plan a line
@@ -318,10 +319,13 @@ A line is **late** when its day has passed, or when stock doesn't cover it and i
 step is planned after the due date. The board flag is the board status's (to order, on
 order, late).
 
+Both views open with the **overdue** lines first: everything still owed that was due before
+today (`overdue` in the payload, the *Overdue too* filter). Picking a date leaves them out.
+
 **By day** (`/trips/by-day`, `deliveryScheduleByDay`) is the old system's Delivery Schedule By
 Day (PCKe016): ten of the plant's working days from a date (a day works when the plant
-calendar, else the company's week, gives it hours), a table a day with the order, customer,
-zone, quantity and the late and board flags; a line stock covers is shaded. A line due on a
+calendar, else the company's week, gives it hours), one table with a heading and totals a day: due date,
+order, customer, zone, customer PO, item, quantity, pallets, where the job is and the late and board flags; a line stock covers is shaded. A line due on a
 day the plant is shut shows on the working day before.
 
 Code: `packages/domain/src/DeliverySchedule.ts`, `apps/server/src/transport/ScheduleRepo.ts`,

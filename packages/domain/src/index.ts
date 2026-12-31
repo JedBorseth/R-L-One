@@ -62,6 +62,7 @@ export * from "./PartitionPieces.ts";
 export * from "./PartitionSheets.ts";
 export * from "./PaymentTerms.ts";
 export * from "./Permissions.ts";
+export * from "./Phone.ts";
 export * from "./PoItemCode.ts";
 export * from "./PortalRequest.ts";
 export * from "./PostingTotals.ts";

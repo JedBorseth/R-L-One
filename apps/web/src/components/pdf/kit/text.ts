@@ -24,3 +24,9 @@ export const timesSigns = (text: string) => text.replace(/(\d)( ?)x( ?)(?=\d)/g,
  * written as spaces that never break.
  */
 export const INLINE_GAP = "\u00a0\u00a0";
+
+/**
+ * Plain spaces for no-break ones. A name pasted from a web page or a letterhead can have them,
+ * and in a table it would then never wrap and print over the columns after it.
+ */
+export const plainSpaces = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");

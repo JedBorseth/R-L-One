@@ -20,6 +20,7 @@ import {
   type RecordOnboardingCheckInput,
   type RenameCustomerInput,
   regionCountryMismatch,
+  regionProblem,
   type UnknownReference,
   type UpdateCustomerInput,
   ValidationFailed,
@@ -116,6 +117,15 @@ const customerSortKeys: Record<
     codeKey,
   ],
 };
+/** The order the list starts in: customers before prospects, the newest of each first. */
+const customersFirst: ReadonlyArray<SortKey<CustomerSummary>> = [
+  {
+    sql: "(account_type = 'prospect')",
+    type: "boolean",
+    value: (c) => c.accountType === "prospect",
+  },
+  ...customerSortKeys.createdAt.map((key) => ({ ...key, desc: true })),
+];
 const decodeProspects = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
@@ -337,13 +347,16 @@ export class CustomerRepo extends Context.Service<
       /**
        * A province or state and the country it is in go together: a new account in a US state
        * with no country given is in the US (not the CA default), and a state given with the
-       * other country is refused rather than taxed as the wrong one.
+       * other country is refused rather than taxed as the wrong one. So are two letters that are
+       * no province or state ("BR", from a name cut short).
        */
       const placeCountry = (
         input: { readonly region?: string | undefined; readonly country?: string | undefined },
         creating: boolean,
       ) => {
         const region = input.region ?? "";
+        const unknown = regionProblem(region, input.country ?? "");
+        if (unknown !== null) return Effect.fail(new ValidationFailed({ message: unknown }));
         if (input.country === undefined) {
           return Effect.succeed(
             creating && countryOfRegion(region) === "US" ? { country: "US" } : {},
@@ -413,12 +426,11 @@ export class CustomerRepo extends Context.Service<
           where.push(sql`coalesce(pipeline_stage, '') IN ${sql.in(input.pipelineStages)}`);
         }
         if (input.inactive !== undefined) where.push(sql`inactive = ${input.inactive}`);
-        const sort = input.sort ?? { by: "createdAt", desc: true };
-        const paging = keysetPage(sql, customerSortKeys[sort.by], {
-          after: input.after,
-          limit: input.limit,
-          flip: sort.desc,
-        });
+        const paging = keysetPage(
+          sql,
+          input.sort ? customerSortKeys[input.sort.by] : customersFirst,
+          { after: input.after, limit: input.limit, flip: input.sort?.desc ?? false },
+        );
         if (paging.where) where.push(paging.where);
         const rows = yield* sql`
           ${summarySelect}

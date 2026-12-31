@@ -129,6 +129,30 @@ test("lists where a customer is, finds it by street or city, and says it is on s
   await expect(rows).toContainText(near);
 });
 
+test("lists customers before prospects, and either on its own", async ({ page }) => {
+  const [customer, prospect] = [testCode(), testCode()];
+  const tag = `ZZTABS${customer.slice(2)}`;
+  await rpc(page.request, "createCustomer", { code: customer, name: `${tag} buys` });
+  // Added last, so newest first would put it on top.
+  await rpc(page.request, "createCustomer", {
+    code: prospect,
+    name: `${tag} might`,
+    accountType: "prospect",
+  });
+  await page.goto(`/customers?q=${tag}`);
+  const rows = page.getByRole("row").filter({ hasText: tag });
+  await expect(rows).toHaveCount(2, { timeout: 30_000 });
+  await expect(rows.first()).toContainText(customer);
+  await page.getByRole("tab", { name: "Prospects", exact: true }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(prospect);
+  await page.getByRole("tab", { name: "Customers", exact: true }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(customer);
+  await page.getByRole("tab", { name: "Everyone", exact: true }).click();
+  await expect(rows).toHaveCount(2);
+});
+
 test("rejects a duplicate account code", async ({ page }) => {
   const code = testCode();
   await openCustomers(page);

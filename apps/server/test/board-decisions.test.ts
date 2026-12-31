@@ -295,6 +295,46 @@ layer(TestLive)("board sourcing decisions", (it) => {
     }).pipe(rolledBack),
   );
 
+  it.effect("prints the flute of the board the job runs on, not its style's", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const c = yield* clients;
+      const s = yield* setup;
+      yield* sql`
+        INSERT INTO flutes (code, description, board_flutes, thickness_16ths)
+        VALUES ('C', 'C flute', '{C}', 3), ('BC', 'BC flute', '{B,C}', 5),
+               ('D', 'BC double wall', '{B,C}', 5)
+        ON CONFLICT (code) DO NOTHING`.pipe(Effect.orDie);
+      const styleId = yield* firstId(sql`
+        INSERT INTO styles (style_no, flute_code, description)
+        VALUES (${zz("S")}, 'D', 'ZZ double wall') RETURNING id`);
+      yield* sql`
+        UPDATE spec_versions SET style_id = ${styleId}
+        WHERE id = (SELECT p.spec_version_id FROM works_orders w JOIN parts p ON p.id = w.part_id
+                    WHERE w.wo_no = ${s.woNo})`.pipe(Effect.orDie);
+      yield* sql`
+        UPDATE materials SET flute_code = 'BC'
+        WHERE id = (SELECT material_id FROM parts WHERE id = ${s.stockPartId})`.pipe(Effect.orDie);
+      const sheet = yield* c.production.getJobSheet({ woNo: s.woNo });
+      expect([sheet.fluteCode, sheet.board?.fluteCode]).toEqual(["BC", "BC"]);
+
+      // Moved to a stock sheet of another flute, it prints that one's.
+      const other = yield* firstId(sql`
+        INSERT INTO materials (grade, flute_code, description)
+        VALUES (${`${zz("G")} C`}, 'C', 'ZZ other board') RETURNING id`);
+      yield* sql`UPDATE parts SET material_id = ${other} WHERE id = ${s.stockPartId}`.pipe(
+        Effect.orDie,
+      );
+      yield* c.decisions.useStockBoardForJob({
+        woNo: s.woNo,
+        stockPartId: s.stockPartId,
+        sheets: 175,
+      });
+      const moved = yield* c.production.getJobSheet({ woNo: s.woNo });
+      expect(moved.fluteCode).toBe("C");
+    }),
+  );
+
   it.effect("issues a stock decision's sheets as it is processed, oldest PO first", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

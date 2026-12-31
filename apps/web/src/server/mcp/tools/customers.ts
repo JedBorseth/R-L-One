@@ -175,7 +175,7 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
       "Opens an account. code is new, up to 10 capital letters and digits, and hard to change " +
       "later: propose one like those listCustomers shows and let the person choose. accountType " +
       "is customer (the default) or prospect, for somebody only asking for prices. Give the " +
-      "address in addressLines, city, region (province or state) and postcode, with phone and " +
+      "address in addressLines, city, region (province or state, two letters: AB, WA) and postcode, with phone and " +
       "email. shipTo adds a delivery address when goods go elsewhere, buyer the first contact. " +
       "repCode, taxCode, deliveryCode and other codes are from listReferenceCodes. Search " +
       "listCustomers by name first, so no account is opened twice. Leave credit limit, credit " +
@@ -201,7 +201,7 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
     title: "Add a delivery address",
     description:
       "Adds a delivery address to a customer (customerCode), with the next free number: name (the " +
-      "site or who receives it), addressLines, city, region, postcode, phone, contactName and " +
+      "site or who receives it), addressLines, city, region (two letters: AB, WA), postcode, phone, contactName and " +
       "contactEmail. isDefault true makes it where new orders go, instead of the present one. " +
       "taxCode overrides the account's for goods sent there. Check listDeliveryAddresses first." +
       CONFIRM,

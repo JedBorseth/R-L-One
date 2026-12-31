@@ -15,6 +15,7 @@ import {
   sheetFt2Of,
 } from "@rl-one/domain";
 import { isHandWork } from "@rl-one/domain/literals";
+import { parseStockGrade } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -233,7 +234,7 @@ export class JobSheetRepo extends Context.Service<
                           p.description, '') AS description,
                  coalesce(v.customer_ref, '') AS "customerRef",
                  st.style_no AS "styleNo", coalesce(st.description, '') AS "styleDescription",
-                 coalesce(st.flute_code, m.flute_code, bm.flute_code) AS "fluteCode",
+                 st.flute_code AS "fluteCode",
                  coalesce(v.length_16ths, 0) AS "length16ths",
                  coalesce(v.width_16ths, 0) AS "width16ths",
                  coalesce(v.depth_16ths, 0) AS "depth16ths",
@@ -637,9 +638,17 @@ export class JobSheetRepo extends Context.Service<
           ? sheetFt2Of(stockDecision.deckle16ths, stockDecision.chop16ths)
           : 0;
 
+        // The board's flute, not the style's: a style names a group of flutes ("D" is any double
+        // wall), and the floor would take it for the board.
+        const runsOn = stockDecision ?? board;
+        const fluteCode =
+          (runsOn && (runsOn.fluteCode ?? parseStockGrade(runsOn.grade)?.flute)) ??
+          header.fluteCode;
+
         const { versionId: _v, salesOrderLineId: _l, ...fields } = header;
         return yield* decodeJobSheet({
           ...fields,
+          fluteCode,
           ...(decidedFit && !decidedFit.turned && decidedFit.up > 0
             ? { numberOutDeckle: decidedFit.across, numberOutChop: decidedFit.down }
             : {}),

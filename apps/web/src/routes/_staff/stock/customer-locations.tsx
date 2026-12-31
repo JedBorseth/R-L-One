@@ -116,6 +116,9 @@ const reportColumns: ReadonlyArray<Column<CustomerLocationStockLine>> = [
   { header: "Free", cell: (l) => qty(l.free), numeric: true, sort: (l) => l.free },
 ];
 
+/** A quantity on paper: right-aligned, with commas. The CSV has the plain number. */
+const figure = { numeric: true, format: qty } as const;
+
 /** The report as a CSV: the columns on screen as plain values, and the customer's name. */
 const csvColumns: ReadonlyArray<ReportColumn<CustomerLocationStockLine>> = [
   { header: "Customer", value: (l) => l.customerCode },
@@ -126,10 +129,10 @@ const csvColumns: ReadonlyArray<ReportColumn<CustomerLocationStockLine>> = [
   { header: "Customer ref", value: (l) => l.customerRef },
   { header: "Location", value: (l) => l.locationCode },
   { header: "At customer", value: (l) => yesNo(l.locationCustomerCode !== null) },
-  { header: "Pallets", value: (l) => l.pallets },
-  { header: "Stock", value: (l) => l.physical },
-  { header: "Allocated", value: (l) => l.allocated },
-  { header: "Free", value: (l) => l.free },
+  { header: "Pallets", value: (l) => l.pallets, ...figure },
+  { header: "Stock", value: (l) => l.physical, ...figure },
+  { header: "Allocated", value: (l) => l.allocated, ...figure },
+  { header: "Free", value: (l) => l.free, ...figure },
 ];
 
 /** "A to B", "from A" or "up to B": a From/To pair as the line over the report says it. */
@@ -258,7 +261,6 @@ function CustomerLocationStockPage() {
                   <ClientOnly
                     fallback={
                       <DataTable
-                        exportAs="customer-stock"
                         rows={lines}
                         columns={reportColumns}
                         rowKey={rowKey}
@@ -271,7 +273,6 @@ function CustomerLocationStockPage() {
                   </ClientOnly>
                 ) : (
                   <DataTable
-                    exportAs="customer-stock"
                     rows={lines}
                     columns={reportColumns}
                     rowKey={rowKey}

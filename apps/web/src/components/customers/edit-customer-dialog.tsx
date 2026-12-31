@@ -2,10 +2,10 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   type CreditStatus,
   type Customer,
-  countryOfRegion,
   type HomeOrExport,
   type PipelineStage,
   regionCountryMismatch,
+  regionToSave,
   UpdateCustomerInput,
 } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -26,6 +26,7 @@ import {
   locationText,
 } from "@/components/delivery/location-field";
 import { useAppForm } from "@/components/form";
+import { RegionField, regionCheck } from "@/components/region-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import {
@@ -97,9 +98,7 @@ const EditCustomerForm = Schema.Struct({
     }),
   ),
   city: Schema.String,
-  region: Schema.String.pipe(
-    Schema.check(Schema.isPattern(/^([A-Za-z]{2})?$/, { message: "Two letters, like ON" })),
-  ),
+  region: Schema.String,
   country: Schema.String,
   postcode: Schema.String,
   phone: Schema.String,
@@ -181,7 +180,7 @@ const HELP = {
       "Billing address",
       "invoices and quotes are addressed here. Goods ship here too, unless the customer has a default delivery address.",
     ],
-    ["Province / state", "two letters, like ON. It sets the country."],
+    ["Province / state", "its name or two letters, like ON. It sets the country."],
     ["On the map", "used to plan trips that deliver here."],
   ],
   trading: [
@@ -415,7 +414,7 @@ function EditCustomerFields({
       .map((l) => l.trim())
       .filter(Boolean),
     city: value.city.trim(),
-    region: value.region.trim().toUpperCase(),
+    region: regionToSave(value.region, value.country),
     country: value.country,
     postcode: value.postcode.trim().toUpperCase(),
     phone: value.phone.trim(),
@@ -613,17 +612,18 @@ function EditCustomerFields({
             </form.AppField>
             <div className={THIRDS}>
               <form.AppField name="city">{(f) => <f.TextField label="City" />}</form.AppField>
-              <form.AppField
-                name="region"
-                listeners={{
-                  // A province or state is in its country: picking one sets it.
-                  onChange: ({ value }) => {
-                    const country = countryOfRegion(value);
-                    if (country !== null) form.setFieldValue("country", country);
-                  },
-                }}
-              >
-                {(f) => <f.TextField label="Province / state" transform={(v) => v.toUpperCase()} />}
+              <form.AppField name="region" validators={regionCheck("country")}>
+                {() => (
+                  <form.Subscribe selector={(s) => [s.values.country, s.values.postcode] as const}>
+                    {([country, postcode]) => (
+                      <RegionField
+                        country={country}
+                        onCountry={(c) => form.setFieldValue("country", c)}
+                        postcode={postcode}
+                      />
+                    )}
+                  </form.Subscribe>
+                )}
               </form.AppField>
               <form.AppField name="postcode">
                 {(f) => <f.TextField label="Postcode" transform={(v) => v.toUpperCase()} />}
