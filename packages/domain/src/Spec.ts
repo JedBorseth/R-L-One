@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { AiConversion, AiConversionInput } from "./AiConversion.ts";
 import { Authentication, Forbidden } from "./Auth.ts";
 import { BoardCombination } from "./BoardCombination.ts";
+import { ItemFlutes } from "./BoardGrades.ts";
 import {
   AccountCode,
   Code,
@@ -557,6 +558,8 @@ export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
    * board's grade), shown when the item has none of its own; null when the grade has none.
    */
   gradeBoardCombination: Schema.NullOr(BoardCombination),
+  /** The style's flute and the board's, which should be the same (`fluteMismatch`). */
+  flutes: ItemFlutes,
   qtyBreaks: Schema.Array(SpecQtyBreak),
   /** Null unless the customer is billed in US dollars, and for callers without `prices.view`. */
   usdPrices: Schema.NullOr(SpecUsdPrices),

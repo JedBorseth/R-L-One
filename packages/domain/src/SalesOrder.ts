@@ -554,6 +554,11 @@ export class OrderLineAmendmentPreview extends Schema.Class<OrderLineAmendmentPr
   /** Why the job cannot follow, or what to check if it does (a board PO raised for it). */
   jobNotes: Schema.Array(Schema.String),
   /**
+   * The job's steps still planned after the new due date, and who is told; null when none is.
+   * Null too while the due date stays.
+   */
+  jobPlannedLate: Schema.NullOr(Schema.String),
+  /**
    * Something has been booked, issued or received on the job: cancelling the line completes
    * it as it stands rather than cancelling it.
    */

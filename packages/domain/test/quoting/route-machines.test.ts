@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  floorNotes,
   machineSlotOf,
   unroutedNote,
   unroutedSteps,
@@ -63,5 +64,23 @@ describe("the note of steps off the route", () => {
     const notes = `ZZ first line\n${unroutedNote(["AOpack", "Gluing"])}\nZZ last line`;
     expect(unroutedText(withUnrouted(notes, ["Gluing"]))).toBe("Gluing");
     expect(withUnrouted(notes, [])).toBe("ZZ first line\nZZ last line");
+  });
+
+  it("leaves off for the floor the work a machine on the route does after all", () => {
+    const step = (machineDescription: string, ...capabilities: ReadonlyArray<string>) => ({
+      machineDescription,
+      capabilities,
+    });
+    const strip = "Hand strip waste (difficulty 1)";
+    const notes = `ZZ first line\n${unroutedNote(["Flatbed die cut", strip, "Gluing"])}`;
+    expect(floorNotes(notes, [step("ZZ press")])).toBe(notes);
+    expect(floorNotes(notes, [step("ZZ bench", "die_cutter")])).toBe(
+      `ZZ first line\n${unroutedNote([strip, "Gluing"])}`,
+    );
+    const both = [step("Hand Die Cutter"), step("Stripping Easy")];
+    expect(floorNotes(unroutedNote(["Flatbed die cut", strip]), both)).toBe("");
+    // A step's words after a comma are not dropped with the step.
+    const cut = unroutedNote(["Flatbed die cut, 2 out"]);
+    expect(floorNotes(cut, both)).toBe(cut);
   });
 });

@@ -70,6 +70,7 @@ import {
   withoutAiColumns,
 } from "../shared/AiConversions.ts";
 import { ItemNumbers, References, StockLedger } from "../shared/index.ts";
+import { itemFlutes } from "../shared/itemFlutes.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { beforeIncreaseSql } from "../shared/PriceToCome.ts";
@@ -750,21 +751,21 @@ export class SpecRepo extends Context.Service<
           return yield* new InvalidState({
             entity: "Spec",
             key,
-            message: `Version ${found.versionNo} is not the latest (${found.latestVersion}); raise a new version to change it`,
+            message: `Item ${key} is not the latest version (${itemNumber(found.specNo, found.latestVersion)} is); raise a new version to change it`,
           });
         }
         if (found.ordered) {
           return yield* new InvalidState({
             entity: "Spec",
             key,
-            message: `Version ${found.versionNo} has been ordered; raise a new version to change it`,
+            message: `Item ${itemNumber(found.specNo, found.versionNo)} has been ordered; raise a new version to change it`,
           });
         }
         if (found.status === "approved" || found.status === "live") {
           return yield* new InvalidState({
             entity: "Spec",
             key,
-            message: `Version ${found.versionNo} is ${found.status}; make it unapproved or raise a new version to change it`,
+            message: `Item ${itemNumber(found.specNo, found.versionNo)} is ${found.status}; make it unapproved or raise a new version to change it`,
           });
         }
         return found;
@@ -843,6 +844,7 @@ export class SpecRepo extends Context.Service<
                        WHERE sm.id = v.supplier_material_id),
                       (SELECT bp.material_id FROM parts bp WHERE bp.id = v.stock_board_part_id)))
                      AS "gradeBoardCombination",
+                   ${sql.literal(itemFlutes("v"))} AS flutes,
                    ${sql.literal(REVISIONS)} AS revisions,
                    ${sql.literal(IN_USE(VERSION_ORDERED("v")))} AS "inUse",
                    json_build_object('costing', v.costing_outdated, 'route', v.route_outdated)
@@ -1505,7 +1507,7 @@ export class SpecRepo extends Context.Service<
             return yield* new InvalidState({
               entity: "Spec",
               key: itemNumber(found.specNo, found.versionNo),
-              message: `Version ${found.versionNo} is being made as a sample on job ${job.woNo}; finish or cancel that job to change it`,
+              message: `Item ${itemNumber(found.specNo, found.versionNo)} is being made as a sample on job ${job.woNo}; finish or cancel that job to change it`,
             });
           }
         },
@@ -1994,7 +1996,7 @@ export class SpecRepo extends Context.Service<
               return yield* new InvalidState({
                 entity: "Spec",
                 key,
-                message: `Version ${found.versionNo} has been ordered and cannot be reopened; raise a new version`,
+                message: `Item ${itemNumber(found.specNo, found.versionNo)} has been ordered and cannot be reopened; raise a new version`,
               });
             }
             if ((input.status === "approved" || input.status === "live") && found.aiUnreviewed) {
@@ -2068,7 +2070,7 @@ export class SpecRepo extends Context.Service<
               return yield* new InvalidState({
                 entity: "Spec",
                 key: itemNumber(to.specNo, to.versionNo),
-                message: `Version ${to.versionNo} is ${to.status}: approve it before stock is moved to it`,
+                message: `Item ${itemNumber(to.specNo, to.versionNo)} is ${to.status}: approve it before stock is moved to it`,
               });
             }
             const moved = yield* moveVersionStock({ sql, ledger }, from.versionId, to.versionId);

@@ -273,7 +273,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
                   search={({ tab }) => (tab === undefined ? {} : { tab })}
                   className="text-brand font-medium hover:underline"
                 >
-                  Go to latest (v{spec.latestVersion})
+                  Go to latest ({itemNumber(spec.specNo, spec.latestVersion)})
                 </Link>
               </>
             )}
@@ -496,13 +496,13 @@ const historyColumns = lineHelper.columns([
     meta: { priority: 3, label: "Ordered" },
   }),
   lineHelper.accessor("versionNo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Ver." />,
-    cell: (info) => (
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Item" />,
+    cell: ({ row: { original: l } }) => (
       <span className="text-muted-foreground font-mono text-xs">
-        {info.getValue() !== null ? `v${info.getValue()}` : "—"}
+        {l.specNo !== null ? itemNumber(l.specNo, l.versionNo) : "—"}
       </span>
     ),
-    meta: { priority: 2, label: "Version" },
+    meta: { priority: 2, label: "Item" },
   }),
   lineHelper.accessor("quantity", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Qty" />,

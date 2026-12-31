@@ -21,6 +21,8 @@ import {
   componentSource,
   docketTitle,
   glueTabOnLength,
+  operationTexts,
+  sheetFluteMismatch,
 } from "@/components/production/docket-facts";
 import {
   type LaminatedInner,
@@ -142,6 +144,7 @@ function DocketPage({
   readonly inner?: LaminatedInner;
 }) {
   const style = [sheet.styleNo, sheet.styleDescription].filter(Boolean).join(" ");
+  const flutes = sheetFluteMismatch(sheet);
   return (
     <PrintSheet
       label={`Job sheet ${sheet.woNo}`}
@@ -179,6 +182,11 @@ function DocketPage({
         <div className="mt-1.5">
           <DocketDrawings sheet={sheet} docket={docket} seeCad={seeCad} inner={inner ?? null} />
         </div>
+        {flutes !== null && (
+          <p className="mt-1 rounded-sm border-2 border-black px-2 py-0.5 text-[12px] font-bold">
+            Check the flute: {flutes}
+          </p>
+        )}
         {glueTabOnLength(sheet) && (
           <p className="mt-1 rounded-sm border-2 border-black px-2 py-0.5 text-[12px] font-bold">
             Check the item: its glue tab is on a length panel. RL Packaging puts the glue tab on the
@@ -197,7 +205,7 @@ function DocketPage({
       )}
 
       <Box title={docket === "labour" ? "Steps" : inner ? "Outer route" : "Machine route"}>
-        <RouteTable operations={outerOperations(sheet)} />
+        <RouteTable operations={outerOperations(sheet)} does={operationTexts(sheet)} />
       </Box>
 
       <div className="grid flex-1 grid-cols-2 gap-2.5">
@@ -306,7 +314,7 @@ function InnerSleevePage({
       <Notes sheet={sheet} />
 
       <Box title="Inner route">
-        <RouteTable operations={inner.operations} />
+        <RouteTable operations={inner.operations} does={operationTexts(sheet)} />
       </Box>
 
       <div className="grid flex-1 grid-cols-2 gap-2.5">
@@ -1002,7 +1010,14 @@ function KitComponents({
   );
 }
 
-function RouteTable({ operations }: { readonly operations: JobSheet["operations"] }) {
+function RouteTable({
+  operations,
+  does,
+}: {
+  readonly operations: JobSheet["operations"];
+  /** `operationTexts` of the sheet. */
+  readonly does: ReadonlyMap<number, string>;
+}) {
   if (operations.length === 0) {
     return <p className="text-muted-foreground">No operations on this job.</p>;
   }
@@ -1035,7 +1050,7 @@ function RouteTable({ operations }: { readonly operations: JobSheet["operations"
                 </>
               )}
             </td>
-            <td>{op.operationDescription || op.operationCode || "—"}</td>
+            <td>{does.get(op.seq)}</td>
             <td className="text-right whitespace-nowrap">{formatDate(op.plannedOn)}</td>
             <td className="text-right tabular">{formatInteger(op.plannedQty)}</td>
             {op.completedAt ? (

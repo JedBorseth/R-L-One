@@ -1434,19 +1434,12 @@ function SheetFacts({ job }: { readonly job: WorksOrder }) {
 
 function ItemRef({ job }: { readonly job: WorksOrder }) {
   const { canCall } = useAccess();
-  return (
-    <>
-      {job.specNo !== null && canCall("getSpec") ? (
-        <SpecLink specNo={job.specNo} versionNo={job.versionNo}>
-          {job.partNo}
-        </SpecLink>
-      ) : (
-        <span className="font-mono">{job.partNo}</span>
-      )}
-      {job.versionNo !== null && (
-        <span className="text-muted-foreground ml-1.5 text-xs">v{job.versionNo}</span>
-      )}
-    </>
+  return job.specNo !== null && canCall("getSpec") ? (
+    <SpecLink specNo={job.specNo} versionNo={job.versionNo}>
+      {job.partNo}
+    </SpecLink>
+  ) : (
+    <span className="font-mono">{job.partNo}</span>
   );
 }
 

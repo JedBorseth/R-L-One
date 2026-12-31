@@ -54,6 +54,43 @@ export const withUnrouted = (notes: string, left: ReadonlyArray<string>): string
   return [...kept, ...(left.length > 0 ? [unroutedNote(left)] : [])].join("\n");
 };
 
+/** Work a quoted step's label names that a machine on the route can be seen to do. */
+const WORK = [
+  { label: /^[\w .-]*\bdie[ -]?cut(ter)?$/i, capability: "die_cutter", machine: /die[ -]?cut/i },
+  { label: /^hand strip waste( \(.*\))?$/i, capability: "stripper", machine: /strip/i },
+];
+
+/**
+ * The notes for the floor: without the unrouted steps whose work the route has after all, on
+ * a machine put there by hand ("Flatbed die cut" beside a hand die cutter step), as the sheet
+ * would tell the crew both that it is and that it isn't. The item keeps its note for the office.
+ */
+export const floorNotes = (
+  notes: string,
+  route: ReadonlyArray<{
+    readonly machineDescription: string;
+    readonly capabilities: ReadonlyArray<string>;
+  }>,
+): string => {
+  const text = unroutedText(notes);
+  if (text === null) return notes;
+  // A label can hold commas itself ("Slotter, 2/partition"): what follows one is then not a
+  // label, and it is left whole.
+  const parts = text.split(", ");
+  const left = parts.filter((part, i) => {
+    if (/^[\da-z]/.test(parts[i + 1] ?? "")) return true;
+    const work = WORK.find((w) => w.label.test(part));
+    return !(
+      work &&
+      route.some(
+        (op) =>
+          op.capabilities.includes(work.capability) || work.machine.test(op.machineDescription),
+      )
+    );
+  });
+  return left.length === parts.length ? notes : withUnrouted(notes, left);
+};
+
 /** The internal notes without the times of the steps now on the route. */
 export const withoutUnroutedTimes = (notes: string, left: ReadonlyArray<string>): string => {
   const all = lines(notes);

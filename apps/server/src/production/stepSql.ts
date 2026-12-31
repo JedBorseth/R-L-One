@@ -64,6 +64,18 @@ export const JOB_STEP_JSON = `(
   FROM (SELECT 1) one ${PREVIOUS_OPERATION_JOIN})`;
 
 /**
+ * The step `NEXT_PLACE` names, as a condition on it: work has begun on it, or for a supplier's,
+ * goods went out. False with no step left.
+ */
+export const NEXT_STARTED = `coalesce((
+  SELECT ${stepStarted("nx")} OR EXISTS (
+    SELECT 1 FROM purchase_order_lines sl JOIN outwork_sends os ON os.po_line_id = sl.id
+    WHERE sl.job_operation_id = nx.id AND sl.status <> 'cancelled')
+  FROM job_operations nx
+  WHERE nx.wo_no = w.wo_no AND nx.completed_at IS NULL
+  ORDER BY ${stepDone("nx")}, nx.seq LIMIT 1), false)`;
+
+/**
  * Where job `w` is now: the machine of its first step not done ("outwork" for a supplier's), or
  * of one fully booked but not ticked when there is no other. Null once every step is ticked.
  */

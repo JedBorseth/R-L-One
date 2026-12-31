@@ -21,7 +21,7 @@ Admin).
 The item number with version (`ZZ1001.1`) and status, the description, **Customer ref** (what
 the customer calls it, BOX32) when it has one, the customer, the old
 old-system number if it came from there, "From quote …" if it was converted from a quote, and
-**Go to latest** when you are looking at an older version. Beside the status are the item's
+**Go to latest (ZZ1001.2)** when you are looking at an older version. Beside the status are the item's
 [item flags](item-flags.md) by name; **Flags** (needs `estimating.edit`) adds or takes off flags
 of the item's own.
 
@@ -137,7 +137,7 @@ the step still has to be done. A job's page shows the same notice.
 
 - **Order history**: every order line for the item, however many, newest order first (needs
   `orders.view`); more load as you scroll. Each line has its
-  order, the date it was ordered, the version, the quantity, how much has shipped, and its
+  order, the date it was ordered, the item number with its version (`ZZ1001.1`), the quantity, how much has shipped, and its
   status; click a line to open the order. With `prices.view`, **Value** is the line's value
   and **Price** what it sold at ("$1.50 ea", "$1,500.00 / 1,000"); with `costs.view`, **Cost** is
   the line's cost and **Cost each** the cost of one. Use **Price** and **Cost each** to compare
@@ -146,7 +146,7 @@ the step still has to be done. A job's page shows the same notice.
   The heading counts the lines and totals what was ordered and what it cost, leaving out
   cancelled lines from the totals, and gives the date of the last order.
 - **Jobs**: the item's latest 100 jobs, sample jobs included, each with its order (or Sample or
-  Stock job), the version it was made to, quantity, due date and status (needs `production.view`).
+  Stock job), the item number it was made to, quantity, due date and status (needs `production.view`).
 - **Samples**: sample requests and the customer's replies, with **New sample**
   ([Request a sample](request-a-sample.md)); an archived item takes no new ones.
 - **Documents**: links to artwork, drawings and instructions kept elsewhere (a web address or a

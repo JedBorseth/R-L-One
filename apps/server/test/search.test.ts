@@ -130,6 +130,10 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
       const orderNo = yield* order(customer, { customerPo: "4471", orderDate: "2026-03-02" });
       yield* orderLine(orderNo, partId, "Printed RSC");
       yield* orderLine(orderNo, partId, "Pad", { lineNo: 2 });
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`UPDATE sales_order_lines SET due_on = date '2026-04-01' + line_no
+                 WHERE order_no = ${orderNo}`;
+      const soonest = "2026-04-02";
 
       const { hits, approximate } = yield* rpc.globalSearch({ query: String(orderNo) });
       expect(approximate).toBe(false);
@@ -143,6 +147,7 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
         status: "open",
         isOpen: true,
         date: "2026-03-02",
+        dueOn: soonest,
       });
     }),
   );

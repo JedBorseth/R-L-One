@@ -93,7 +93,10 @@ straight to the tablet's default printer.
   it is cut, each piece with how many the job makes, and each sheet with its number up, its die
   and the sheets the job takes. A laminated box's inner sleeve page shows the
   sleeve board's MSF.
-- The machine route with write-ins for good quantity and initials; packing with pallet tallies;
+- **Check the flute**, in a black border, when the item's style is for one flute and the board is
+  another: ask the office before running it.
+- The machine route with write-ins for good quantity and initials (a partition's two steps on one
+  machine say which cuts the long pieces and which the short); packing with pallet tallies;
   notes only when there are any, in a black border (the item's internal notes never print).
 - In the footer, bottom right, a small chart of sixteenths as decimals (1/16 = .0625 to
   15/16 = .9375), for reading a tape measure against the docket's decimal inches.

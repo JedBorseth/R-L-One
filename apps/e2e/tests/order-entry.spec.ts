@@ -1,7 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { downloadPdf } from "./pdf-text.ts";
+import { downloadPdf, squashed } from "./pdf-text.ts";
 import { newTaxCode, rpc, testCode } from "./quotes-helpers.ts";
 
 /**
@@ -848,4 +848,52 @@ test("takes an item with Enter, and ships it from free stock instead of making i
   await expect(stock).toContainText("no job, no board");
   const { order } = await enterOrder(page, request);
   expect(order.lines[0]?.worksOrderNo).toBeNull();
+});
+
+test("warns of an item whose style is one flute and its board another, to the job sheet", async ({
+  page,
+  request,
+}) => {
+  const { code } = await newAccount(request);
+  for (const flute of ["B", "C"]) await rpc(request, "upsertFlute", { code: flute });
+  const style = await rpc<{ id: number }>(request, "createStyle", {
+    styleNo: testCode(),
+    fluteCode: "C",
+    description: "ZZ shipper",
+  });
+  const mill = testCode();
+  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
+  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+    grade: `ZZ ${testCode()} B`,
+    description: "ZZ e2e board",
+    fluteCode: "B",
+  });
+  const board = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+    materialId: grade.id,
+    supplierCode: mill,
+    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
+  });
+  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: code,
+    description: "ZZ two flute carton",
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+    styleId: style.id,
+    supplierMaterialId: board.id,
+  });
+  await rpc(request, "setSpecQtyBreaks", { specNo, breaks: [{ quantity: 500, priceEach: 2 }] });
+  const says = "The style is for C flute and the board is B flute.";
+
+  // Before it is approved, on the order, and on the job sheet the floor gets.
+  await page.goto(`/specs/${specNo}`);
+  await expect(page.getByRole("list", { name: "Before approval" })).toContainText(says);
+  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  await page.goto(`/orders/new?customer=${code}`);
+  await addLine(page, "ZZ two flute carton");
+  await fillLine(page, 1, 1000, businessDaysFromToday(10));
+  await expect(line(page, 1).getByRole("note").filter({ hasText: says })).toBeVisible();
+  const { order } = await enterOrder(page, request);
+  await page.goto(`/production/${order.lines[0]?.worksOrderNo}/print`);
+  expect(squashed((await downloadPdf(page)).text)).toContain(squashed(`Check the flute: ${says}`));
 });

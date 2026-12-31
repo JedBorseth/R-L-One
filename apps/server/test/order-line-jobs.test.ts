@@ -59,6 +59,7 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, ProductionHandlers)))(
           jobSheetPrintedAt: null,
           nextMachineCode: m1,
           nextMachineName: "ZZ Jumbo",
+          nextStarted: false,
           hasRoute: true,
           madeQty: 0,
           bookedToStockQty: 0,
@@ -77,7 +78,7 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, ProductionHandlers)))(
           orderNo: order.orderNo,
           asOf: day("2033-12-01"),
         });
-        expect(moved).toMatchObject({ nextMachineCode: m2, madeQty: 200 });
+        expect(moved).toMatchObject({ nextMachineCode: m2, nextStarted: true, madeQty: 200 });
         expect(moved!.jobSheetPrintedAt).not.toBeNull();
 
         // Another order's lines have none of these jobs.

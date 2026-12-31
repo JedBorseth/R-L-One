@@ -8,12 +8,12 @@ import type {
   PreviewOrderLineInput,
   SalesOrderEntryType,
 } from "@rl-one/domain";
-import { palletEstimate } from "@rl-one/domain";
+import { fluteMismatch, palletEstimate } from "@rl-one/domain";
 import { itemNumber, LINE_INSTRUCTION_LABELS } from "@rl-one/domain/literals";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { ChevronDownIcon, Trash2Icon, Undo2Icon } from "lucide-react";
+import { ChevronDownIcon, Trash2Icon, TriangleAlertIcon, Undo2Icon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
 import { CallOffRows, callOffTotal } from "@/components/orders/call-off-rows";
@@ -553,6 +553,12 @@ export function LineCard({
             canEdit={canEditPrices}
             onChange={change}
           />
+        )}
+        {makesJob(line) && fluteMismatch(item.flutes) !== null && (
+          <p role="note" className="text-warning-ink flex gap-2 text-sm">
+            <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+            {fluteMismatch(item.flutes)} Check the item before a job is made for it.
+          </p>
         )}
         <ItemOrderingNote ordering={item.ordering} quantity={quantity} />
         <FreeStockNote line={line} quantity={quantity} onChange={change} />

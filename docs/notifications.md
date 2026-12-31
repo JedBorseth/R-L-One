@@ -259,6 +259,10 @@ told to everyone with the **Production** role, except whoever made it:
 - the line was cancelled, or cut to what had shipped with its job closed: "Take its job sheet off
   the floor."
 
+When a due date moves and steps of the job are still planned after it, the notice names them: "A step
+is planned after 01/08/27: Guillotine on 01/14/27" (`plannedAfterDue`). The plan itself does not
+move, and whoever amends the line sees the same words before saving.
+
 "Reprint its job sheet: the printed copy is out of date." follows when the change voided a printed
 copy. `voidJobSheet` does that: the job then has `job_sheet_void_note` and no
 `job_sheet_printed_at`, which the job page, the plan and the tablets show as **Reprint needed**

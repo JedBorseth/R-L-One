@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { WorksOrderSummary } from "@rl-one/domain";
+import { itemNumber } from "@rl-one/domain/literals";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { FactoryIcon } from "lucide-react";
 import { EmptyMessage, Panel } from "@/components/app/page";
@@ -71,11 +72,11 @@ const jobColumns: ReadonlyArray<Column<WorksOrderSummary>> = [
     className: "w-full",
   },
   {
-    header: "Version",
+    header: "Item",
     cell: (job) =>
       job.specNo !== null && job.versionNo !== null ? (
         <SpecLink specNo={job.specNo} versionNo={job.versionNo}>
-          v{job.versionNo}
+          {itemNumber(job.specNo, job.versionNo)}
         </SpecLink>
       ) : (
         "—"

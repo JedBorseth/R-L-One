@@ -14,7 +14,7 @@ import {
   sheetFt2Of,
 } from "@rl-one/domain";
 import { isHandWork } from "@rl-one/domain/literals";
-import { parseStockGrade } from "@rl-one/domain/quoting";
+import { floorNotes, parseStockGrade } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -231,6 +231,7 @@ export class JobSheetRepo extends Context.Service<
                  coalesce(v.customer_ref, '') AS "customerRef",
                  st.style_no AS "styleNo", coalesce(st.description, '') AS "styleDescription",
                  st.flute_code AS "fluteCode",
+                 CASE WHEN NOT st.non_corrugated THEN st.flute_code END AS "styleFluteCode",
                  coalesce(v.length_16ths, 0) AS "length16ths",
                  coalesce(v.width_16ths, 0) AS "width16ths",
                  coalesce(v.depth_16ths, 0) AS "depth16ths",
@@ -619,6 +620,7 @@ export class JobSheetRepo extends Context.Service<
         return yield* decodeJobSheet({
           ...fields,
           fluteCode,
+          jobNotes: floorNotes(String(header.jobNotes), operationFacts),
           ...(decidedFit && !decidedFit.turned && decidedFit.up > 0
             ? { numberOutDeckle: decidedFit.across, numberOutChop: decidedFit.down }
             : {}),

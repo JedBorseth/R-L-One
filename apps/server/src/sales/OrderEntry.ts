@@ -32,6 +32,7 @@ import { BoughtInPurchasing } from "../queues/BoughtInPurchasing.ts";
 import { QueueRepo } from "../queues/QueueRepo.ts";
 import { quoteChargeItems } from "../quoting/quoteChargeItems.ts";
 import { HOUSE_SPEC } from "../shared/houseAccount.ts";
+import { itemFlutes } from "../shared/itemFlutes.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
@@ -229,6 +230,8 @@ export class OrderEntry extends Context.Service<
                       coalesce((SELECT sum(pl.quantity) FROM pallets pl
                                 WHERE pl.part_id = i."partId" AND pl.works_order_no IS NULL
                                   AND pl.quantity > 0), 0)::float8 AS "freeStockQty",
+                      (SELECT ${itemFlutes("fv")} FROM spec_versions fv
+                       WHERE fv.id = i.version_id) AS flutes,
                       ${jsonRows(
                         `SELECT b.quantity, t.price::float8 AS price,
                                 b.min_order_value::float8 AS "minOrderValue"

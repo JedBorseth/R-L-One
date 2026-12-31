@@ -25,7 +25,8 @@ test("an order line shows its job's progress and job sheet, and prints it like t
   // Where the job has got, whether its sheet has gone to the floor, and its board.
   const row = lineRow(page);
   const job = row.getByTestId(`line-job-${woNo}`);
-  await expect(job).toContainText("On ZZ test press");
+  // Nothing has been done on it: the press is where it goes, not where it is.
+  await expect(job).toHaveText("Next: ZZ test press");
   await expect(row.locator('td[data-col="made"]')).toHaveText("0 of 1,000");
   const jobSheet = row.locator('td[data-col="jobSheet"]');
   await expect(jobSheet).toHaveText("To print");

@@ -1,4 +1,9 @@
-import type { DocketType, JobSheet, JobSheetKitComponent } from "@rl-one/domain";
+import {
+  type DocketType,
+  fluteMismatch,
+  type JobSheet,
+  type JobSheetKitComponent,
+} from "@rl-one/domain";
 import { type BoardLiner, gradeLiner } from "@rl-one/domain/quoting";
 import { formatInteger } from "@/lib/format";
 
@@ -49,6 +54,34 @@ export const docketTitle = (docket: DocketType, sheet: Pick<JobSheet, "dieCut">)
   if (!sheet.dieCut) return docket === "pad_die_cut" ? "Pad docket" : docketLabel[docket];
   return docket === "pad_die_cut" ? "Die cut docket" : `Die cut · ${docketLabel[docket]}`;
 };
+
+/**
+ * What each step of the route does, by its number. A partition's long and short pieces are cut
+ * in two steps on one machine, long first (the quote's order), and the machine's operation is
+ * the same for both or blank: they are told apart by the pieces.
+ */
+export const operationTexts = (
+  sheet: Pick<JobSheet, "operations" | "partition">,
+): ReadonlyMap<number, string> => {
+  const pieces = sheet.partition?.pieces ?? [];
+  return new Map(
+    sheet.operations.map((op) => {
+      const does = op.operationDescription || op.operationCode || "";
+      const same = sheet.operations.filter(
+        (o) => o.outsideProcess === null && o.machineCode === op.machineCode,
+      );
+      const piece =
+        pieces.length === 2 && same.length === 2 && op.outsideProcess === null
+          ? pieces[same.indexOf(op)]?.label
+          : undefined;
+      return [op.seq, [does, piece].filter(Boolean).join(" · ") || "—"];
+    }),
+  );
+};
+
+/** The item's style is one flute and the board the job runs on another; null when they agree. */
+export const sheetFluteMismatch = (sheet: Pick<JobSheet, "fluteCode" | "styleFluteCode">) =>
+  fluteMismatch({ style: sheet.styleFluteCode, board: sheet.fluteCode });
 
 /**
  * A slotted box whose glue tab joins a length panel: RL Packaging puts it on the smaller

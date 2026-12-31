@@ -960,7 +960,8 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
 - **Steps with no machine.** The dialog asks for the machine of each route step whose rate row
   names none ("Machines for quoted steps" below). One left blank stays off the route: the job
   notes name it ("Not on the route (no RL One machine): …"), so the job sheet tells the floor,
-  and the internal notes keep its rates.
+  and the internal notes keep its rates. The sheet leaves out die cutting and stripping once a
+  machine on the route does them, though the note is still on the item (`floorNotes`).
 - **Notes.** The requirements page becomes the spec's special requirements, which print on the
   job sheet. Everything else the quote worked out goes in the spec's internal notes, never
   printed: where it came from, style, board, print and which inks are custom, the engine's job
