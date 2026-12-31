@@ -43,7 +43,7 @@ Buttons, each only when it applies and your role allows it:
 | The status (**Draft ▾**, **Approved ▾**, **Sent ▾**…) | Every change the quote can take: convert, approve, sent, won, lost, or undo one ([Change a quote's status](change-a-quotes-status.md)). |
 | **Requote** | New version of a sent, won or lost quote ([Requote](requote.md)). |
 | **Print** | The [customer's copy](quote-customers-copy.md). Needs `prices.view`. |
-| **⋯** More actions | **Duplicate** (a copy as a new quote and number, at the quoting settings' exchange rates; **Duplicate at this quote's exchange rates** keeps the quote's own, offered when they differ; the files come with it; **Duplicate for quote request 12**, on a quote that answers a [quote request](../sales/quote-requests.md), makes the copy another answer to it), **Change quote type** (a Custom draft: [below](#change-a-custom-quote-to-its-right-type)), **Log another send** (sent quotes), **Submit for approval** (a draft that needs no approval, such as an approver's own: [holds it until it is approved](approve-a-quote.md#submit-a-quote-that-needs-no-approval)), **Ask a supplier for prices** ([Supplier quote requests](../purchasing-stock/supplier-quote-requests.md)), **Delete draft** (a draft never sent or converted; can't be undone). |
+| **⋯** More actions | **Duplicate** (a copy as a new quote and number, at the quoting settings' exchange rates; its prices are worked out afresh, so typed prices stay on the original; **Duplicate at this quote's exchange rates** keeps the quote's own, offered when they differ; the files come with it; **Duplicate for quote request 12**, on a quote that answers a [quote request](../sales/quote-requests.md), makes the copy another answer to it), **Change quote type** (a Custom draft: [below](#change-a-custom-quote-to-its-right-type)), **Log another send** (sent quotes), **Submit for approval** (a draft that needs no approval, such as an approver's own: [holds it until it is approved](approve-a-quote.md#submit-a-quote-that-needs-no-approval)), **Ask a supplier for prices** ([Supplier quote requests](../purchasing-stock/supplier-quote-requests.md)), **Delete draft** (a draft never sent or converted; can't be undone). |
 
 Send, Convert to order and Print are greyed with a tooltip while the quote needs approval
 ("Needs approval first") or was converted by AI and not checked.
@@ -362,6 +362,12 @@ On the right, always in view. One row per quantity:
   - type a margin and the price follows. It is the quantity's gross profit, from 0 to 95%.
   - type a price and the margin follows. The calculated price shows under it; the arrow beside it
     goes back to it, and so does typing a margin.
+  - A price somebody typed says **typed** under it (**as last sent** when a requote carried it over).
+    It never changes by itself. When the size, board, quantity or a rate changes after it, it turns
+    amber and says **old**: click **Recalculate** for the calculated price, or **Keep the price** if
+    it is still right. A price whose quantity you typed over says which quantity it was typed for.
+  - **no cost** instead of a margin means nothing is costed at that quantity yet: add the board,
+    labour or bought-in cost.
   - The margin shown is always the real one. When something is added after the gross profit
     (printing adds a share of the material, for one), what you set shows under it: "set at 30%".
   - Enter goes to the next row down.
@@ -392,6 +398,10 @@ On the right, always in view. One row per quantity:
   board out. It can't be sent, marked won or converted until you type **Your $/MSF** (or pick a
   board a book sells). A chipboard partition with no chipboard price, and a sheeter quote or a pad on
   roll stock with no cost per ton or weight, are the same: type the price.
+
+**Check the prices**, in amber under the rows, names old typed prices, a bigger quantity that costs
+more each than a smaller one, and quantities with no cost. The same box shows when you send the
+quote, submit or approve it, mark it won or convert it. It warns; it doesn't stop you.
 
 Below them: warnings; **Items of this size exist** when any customer has an item with the same
 length, width and depth, this customer's first (open one, or **See same size items** for them all:

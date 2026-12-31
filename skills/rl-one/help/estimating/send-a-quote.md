@@ -24,7 +24,9 @@ CSR, Order desk, Quoting, Manager, Admin).
 2. In **Quantities and prices**, leave **Send** ticked on the quantities the customer should get.
    The others stay on the quote but are not sent.
 3. Click **Send 4 prices**. The **Send quote …** dialog shows the prices going out (it names any
-   quantity not sent). Then either:
+   quantity not sent). **Check the prices** there names typed prices older than the job, a bigger
+   quantity that costs more each, and quantities with no cost: go back and fix them, or send if they
+   are right. Then either:
 
 ### Email it from orders@
 

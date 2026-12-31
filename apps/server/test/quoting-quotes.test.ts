@@ -25,6 +25,7 @@ import {
   DEFAULT_SETTINGS,
   emptyResult,
   marginOf,
+  priceCautions,
   priceFromMargin,
   QUOTE_ENGINES,
   type QuoteEngine,
@@ -1616,7 +1617,10 @@ layer(TestLayer)("quote RPCs", (it) => {
         [1000, 2, 2000],
       ]);
       expect(copy.events.map((e) => [e.action, e.note])).toEqual([
-        ["duplicated", `Copied from quote ${source.reference}`],
+        [
+          "duplicated",
+          `Copied from quote ${source.reference}. Prices are worked out afresh: the one typed at 500 stayed on ${source.reference}`,
+        ],
       ]);
 
       const forOther = yield* rpc.duplicateQuote({ quoteNo: source.quoteNo, customerCode: other });
@@ -2907,6 +2911,26 @@ layer(TestLayer)("quote RPCs", (it) => {
       // The prices sent come across as typed prices, ready to adjust.
       expect(prices(v2)).toEqual(prices(sent));
       expect(v2.breaks.every((b) => b.quantity === 0 || b.priceOverride)).toBe(true);
+      // Each says it was carried over, against what the quote worked out when it went.
+      expect(v2.priceOverrides).toEqual({
+        "500": 2,
+        "worked:500": 2,
+        "sent:500": 1,
+        "1000": 2,
+        "worked:1000": 2,
+        "sent:1000": 1,
+      });
+      expect(priceCautions(v2.breaks, v2.priceOverrides)).toEqual([]);
+      // A dearer job leaves the prices alone and says they are old, saved again or not.
+      yield* rpc.saveQuote({
+        quoteNo: v2.quoteNo,
+        inputs: { ...(v2.inputs as object), unitCost: 1.5 },
+      });
+      const dearer = yield* rpc.saveQuote({ quoteNo: v2.quoteNo, title: "ZZ bigger trays" });
+      expect(prices(dearer)).toEqual(prices(sent));
+      expect(priceCautions(dearer.breaks, dearer.priceOverrides)).toMatchObject([
+        { kind: "stale", quantities: [500, 1000] },
+      ]);
       expect(v2.versions.map((v) => v.quoteNo)).toEqual([sent.quoteNo, v2.quoteNo]);
       expect(v2.versions[1]!.reason).toContain("ZZ wants it sharper");
 
@@ -4047,7 +4071,7 @@ layer(TestLayer)("quote RPCs", (it) => {
         .saveQuote({ ...q, title: "ZZ edited", priceOverrides: {} })
         .pipe(as(noPrices));
       expect(saved).toMatchObject({ title: "ZZ edited", priceOverrides: {} });
-      expect((yield* rpc.getQuote(q)).priceOverrides).toEqual({ "500": 1.9 });
+      expect((yield* rpc.getQuote(q)).priceOverrides).toEqual({ "500": 1.9, "worked:500": 2 });
 
       // Raising the order with the spec needs orders.edit.
       const refused = yield* rpc
