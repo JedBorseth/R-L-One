@@ -1,13 +1,15 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   IsoDate,
+  isSizeSearched,
   type PurchasablePart,
   type PurchaseOrder,
   type PurchaseOrderLine,
   type ReferenceCode,
   type StockPart,
   sheetFt2Of,
-  sizeSpellings,
+  sizeSearch,
+  sizeSearchText,
   type Tooling,
   type ToolingLineInput,
 } from "@rl-one/domain";
@@ -63,7 +65,7 @@ import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { cadTwin } from "@/lib/price-twin";
-import { boardSheetOf, describePart, isSizeSearched, sizeSearch } from "@/lib/units";
+import { boardSheetOf, describePart } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { productionKey } from "@/rpc/production";
 import {
@@ -1252,9 +1254,9 @@ function BoardPicker({
   const id = useId();
   const [search, setSearch] = useState("");
   const result = useAtomValue(partsOfKindAtom("board"));
-  // A size typed as a fraction finds the decimals shown.
-  const needles = sizeSpellings(search.trim().toLowerCase());
-  const found = (text: string) => needles.some((n) => text.toLowerCase().includes(n));
+  // A size typed as a fraction, or with any x, finds the size shown.
+  const needle = sizeSearchText(search.trim());
+  const found = (text: string) => sizeSearchText(text).includes(needle);
   const size = sizeSearch(search);
   // "48 x 96", with or without the grade.
   const ofSize = (p: StockPart) => {

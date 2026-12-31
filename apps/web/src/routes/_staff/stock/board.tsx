@@ -7,12 +7,14 @@ import {
   boardTestLabel,
   HOME_PRICE_CURRENCY,
   IsoDate,
+  isSizeSearched,
   type PriceCurrency,
   type PurchaseOrder,
   type StockBoardLevel,
   type StockBoardLine,
   type StockBoardOrderReviewLine,
-  sizeSpellings,
+  sizeSearch,
+  sizeSearchText,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -294,14 +296,23 @@ function BoardStockLoaded({
   const [raised, setRaised] = useState<ReadonlyArray<PurchaseOrder>>([]);
 
   const shown = useMemo(() => {
-    // By the size as shown, or the same size typed as a fraction.
-    const needles = sizeSpellings(q.trim().toUpperCase());
-    const found = (text: string) => needles.some((n) => text.toUpperCase().includes(n));
+    // By the size as shown, however it is typed: "48x96", "48 X 96", a fraction, or with a grade.
+    const needle = sizeSearchText(q.trim());
+    const found = (text: string) => sizeSearchText(text).includes(needle);
+    const size = sizeSearch(q);
+    const ofSize = (l: StockBoardLine) =>
+      size !== null &&
+      isSizeSearched(size, { deckle16ths: l.width16ths, chop16ths: l.length16ths }) &&
+      l.grade.toLowerCase().includes(size.rest.toLowerCase());
     return lines.filter(
       (l) =>
         (!onHandOnly || l.onHand > 0) &&
         (!reorderOnly || l.level !== "ok") &&
-        (found(l.grade) || found(l.partNo) || found(l.description) || found(sizeText(l))),
+        (ofSize(l) ||
+          found(l.grade) ||
+          found(l.partNo) ||
+          found(l.description) ||
+          found(sizeText(l))),
     );
   }, [lines, q, onHandOnly, reorderOnly]);
   // With sizes ticked, Re-order is under the table: more rows then wait for Load more.

@@ -1,4 +1,4 @@
-import { sizeSpellings } from "@rl-one/domain";
+import { sizeSearch, sizeSearchSpellings } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
@@ -19,12 +19,41 @@ export const startsPattern = (text: string) => `${escapeLike(text)}%`;
 
 /**
  * Whether a column (a name, never input) contains `text`, with a size in it matched in decimals
- * or in fractions: descriptions saved before sizes were shown in decimals hold "12 1/4".
+ * or in fractions (descriptions saved before sizes were shown in decimals hold "12 1/4"), and
+ * with its sides joined any way: "48x96", "48 × 96".
  */
 export const containsSized = (sql: SqlClient.SqlClient, column: string, text: string) =>
   sql.or(
-    sizeSpellings(text.trim()).map((t) => sql`${sql.literal(column)} ILIKE ${containsPattern(t)}`),
+    sizeSearchSpellings(text.trim()).map(
+      (t) => sql`${sql.literal(column)} ILIKE ${containsPattern(t)}`,
+    ),
   );
+
+/**
+ * Whether part `p` (a row of `parts`) is what `text` looks for: in its number, its description or
+ * `columns` (names, never input), or, for board, by its sheet size with any grade typed beside it.
+ * Older part numbers hold the size in sixteenths, so the text alone would miss it.
+ */
+export const partFound = (
+  sql: SqlClient.SqlClient,
+  text: string,
+  columns: ReadonlyArray<string> = [],
+) => {
+  const size = sizeSearch(text);
+  return sql.or([
+    ...["p.part_no", "p.description", ...columns].map((c) => containsSized(sql, c, text)),
+    ...(size !== null && size.width16ths <= MAX_16THS
+      ? [
+          sql`(p.deckle_16ths = ${size.width16ths}
+               AND trim_scale(p.chop_16ths / 16.0)::text LIKE ${startsPattern(size.length)}
+               AND p.part_no ILIKE ${containsPattern(size.rest)})`,
+        ]
+      : []),
+  ]);
+};
+
+/** Wider than any sheet, and well inside an integer: a longer number typed is no size. */
+const MAX_16THS = 100_000;
 
 /**
  * Whether `column` (a name, never input) holds the code of a customer whose code or name matches

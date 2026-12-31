@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { fractionsToDecimals, inchesText, sizeSpellings } from "../src/Inches.ts";
+import {
+  fractionsToDecimals,
+  inchesText,
+  sizeSearchSpellings,
+  sizeSearchText,
+  sizeSpellings,
+} from "../src/Inches.ts";
 import { dimsText, parseInches } from "../src/quoting/index.ts";
 
 describe("inchesText", () => {
@@ -61,5 +67,26 @@ describe("sizeSpellings", () => {
       expect(sizeSpellings(text), text).toEqual([text]);
     }
     expect(fractionsToDecimals("12/3/4")).toBe("12/3/4");
+  });
+});
+
+describe("searching for a size", () => {
+  it("finds it however the sides are joined, on either side", () => {
+    const written = ["48 × 96 in", "ZZ 48x96 pad", "48 X 96", '48" x 96"', "Sheet 48 x 96"];
+    for (const typed of ["48 x 96", "48x96", "48 X 96", "48×96", " 48  x  96", "48 x 9", "48 x"]) {
+      for (const text of written) {
+        expect(sizeSearchText(text), `${typed} in ${text}`).toContain(sizeSearchText(typed.trim()));
+      }
+    }
+    expect(sizeSearchText("48 1/2 X 96")).toBe("48.5x96");
+    expect(sizeSearchText("ZZ Box Co")).toBe("zz box co");
+    expect(sizeSearchText("12 x 10 x 8")).toBe("12x10x8");
+  });
+
+  it("spells it every way for SQL, and other text one way", () => {
+    expect([...sizeSearchSpellings("48 X 96")].sort()).toEqual(
+      ["48 X 96", "48x96", "48 x 96", "48×96", "48 × 96"].sort(),
+    );
+    expect(sizeSearchSpellings("ZZ box 12")).toEqual(["ZZ box 12"]);
   });
 });

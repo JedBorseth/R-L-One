@@ -51,3 +51,76 @@ export const sizeSpellings = (text: string): ReadonlyArray<string> => {
     ...new Set([text, decimal, respellDecimals(decimal, " "), respellDecimals(decimal, "-")]),
   ];
 };
+
+/** Between two sizes: "48 x 96", "48x96", "48 X 96", `48" × 96"`. */
+const TIMES = /(\d)[ \t]*["″]?[ \t]*[x×][ \t]*(?=\d)/gi;
+
+/**
+ * `text` with its sizes written one way, for finding one text in another: lower case, decimals,
+ * and "48x96" however the sides were joined. "48 x", still being typed, is "48x".
+ */
+export const sizeSearchText = (text: string): string =>
+  respellDecimals(fractionsToDecimals(text))
+    .toLowerCase()
+    .replace(TIMES, "$1x")
+    .replace(/(\d)\s*["″]?\s*[x×]\s*$/, "$1x");
+
+/**
+ * `sizeSpellings`, with each way of joining the sides too ("48x96", "48 x 96", "48×96",
+ * "48 × 96"), for a search in SQL, which can't rewrite what it looks through.
+ */
+export const sizeSearchSpellings = (text: string): ReadonlyArray<string> => [
+  ...new Set(
+    sizeSpellings(text).flatMap((t) => [
+      t,
+      ...["x", " x ", "×", " × "].map((times) => t.replace(TIMES, `$1${times}`)),
+    ]),
+  ),
+];
+
+/** One size in a board part number: four or more digits are sixteenths, else inches. */
+export const partNoSize = (s: string) =>
+  /^\d{4,}$/.test(s) ? Number(s) : Math.round(Number(s) * 16);
+
+/** A sheet size typed in a search, and what was typed around it. */
+export interface SizeSearch {
+  readonly width16ths: number;
+  /** The length as far as it is typed, in inches; "" for none yet. */
+  readonly length: string;
+  /** The rest of the search: a grade, say. */
+  readonly rest: string;
+}
+
+const TYPED_SIZE =
+  /(?<![\d.])(\d+(?:\.\d+)?)\s*(?:"|″|in)?\s*[x×*]\s*(?:(\d+(?:\.\d*)?)\s*(?:"|″|in\b)?|$)/i;
+
+/**
+ * The sheet size in a search: "48 x 96", "48x96", "48 × 96", "48 1/2 x 96" or, still being
+ * typed, "48 x". Four or more digits are sixteenths, as in a board part number. Null when no
+ * size is typed.
+ */
+export const sizeSearch = (search: string): SizeSearch | null => {
+  const typed = fractionsToDecimals(search);
+  const m = TYPED_SIZE.exec(typed);
+  if (!m?.[1]) return null;
+  const length = m[2] ?? "";
+  return {
+    width16ths: partNoSize(m[1]),
+    length: /^\d{4,}$/.test(length)
+      ? inchesText(Number(length) / 16)
+      : length.includes(".")
+        ? length.replace(/\.?0*$/, "")
+        : length,
+    rest: `${typed.slice(0, m.index)} ${typed.slice(m.index + m[0].length)}`.replace(
+      /^[\s·,-]+|[\s·,-]+$/g,
+      "",
+    ),
+  };
+};
+
+/** The sheet is the size searched for, width × length, or starts with what is typed of it. */
+export const isSizeSearched = (
+  size: SizeSearch,
+  sheet: { readonly deckle16ths: number; readonly chop16ths: number },
+) =>
+  sheet.deckle16ths === size.width16ths && inchesText(sheet.chop16ths / 16).startsWith(size.length);
