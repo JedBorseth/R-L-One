@@ -79,11 +79,13 @@ One rule (`OrderPricing.price`) prices a line everywhere: order entry and its pr
 (go-live questionnaire Q2 and S6, 2026-12-14). A price typed on the line wins. Otherwise:
 
 1. The spec's quantity break quoted for **exactly** the quantity.
-2. Else the customer's price list: the live deliver-to list of the order's delivery address if it
+2. Else the customer's price list, once staff have set it: the live deliver-to list of the order's delivery address if it
    has a band at or below the quantity, else the default list's band.
 3. Else the nearest price on file: the highest break below the quantity, or below them all the first
    break's or band's, whichever starts nearer. The proposal's `fromQuantity` is then above
-   `orderQuantity`, and the line says "Below the first break of 240: check the price".
+   `orderQuantity`, and the line says "Below the first break of 240: check the price". An item with no
+   break takes the list its first order started (`customer_prices.started_by_order`), which prices
+   nothing else until staff save it.
 4. Else nothing: the item has no price on file, and the line needs a typed one.
 
 Step 3 is left out (`quotedOnly`) for manual invoice lines and for an order moved to another

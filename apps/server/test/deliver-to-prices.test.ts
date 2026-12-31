@@ -132,9 +132,9 @@ layer(testLayer(Layer.mergeAll(SpecHandlers, SalesOrderHandlers, IncreaseHandler
             .pipe(Effect.map((r) => r.line.price));
         expect(yield* repeatAt(yield* repeatOrder(depot), 6000)).toBe(1.6);
         expect(yield* repeatAt(yield* repeatOrder(elsewhere), 6000)).toBe(1.5);
-        expect(yield* repeatAt(yield* repeatOrder(), 200)).toBe(1.5);
+        expect(yield* repeatAt(yield* repeatOrder(), 200)).toBe(2);
 
-        // A deliver-to list that is not live, or has no band low enough, falls back.
+        // A deliver-to list that is not live, or has no band low enough, falls back to the breaks.
         yield* prices.setCustomerPriceBands({
           customerCode,
           partId,
@@ -142,7 +142,7 @@ layer(testLayer(Layer.mergeAll(SpecHandlers, SalesOrderHandlers, IncreaseHandler
           bands: [{ fromQty: 500, priceEach: 1.8 }],
           reason: "ZZ minimum",
         });
-        expect(yield* repeatAt(yield* repeatOrder(depot), 200)).toBe(1.5);
+        expect(yield* repeatAt(yield* repeatOrder(depot), 200)).toBe(2);
         yield* prices.setCustomerPriceBands({
           customerCode,
           partId,
@@ -151,7 +151,7 @@ layer(testLayer(Layer.mergeAll(SpecHandlers, SalesOrderHandlers, IncreaseHandler
           bands: [{ fromQty: 0, priceEach: 1.8 }],
           reason: "ZZ withdrawn",
         });
-        expect(yield* repeatAt(yield* repeatOrder(depot), 600)).toBe(1.5);
+        expect(yield* repeatAt(yield* repeatOrder(depot), 600)).toBe(2);
 
         // An address of another customer is refused.
         const stranger = yield* fixtures.customer();

@@ -8,11 +8,12 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CopyIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
+import { ConfirmDialog, useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { ServerError } from "@/components/estimating/dialog-parts";
 import { type RouteOp, RouteOpsEditor } from "@/components/estimating/route-ops-editor";
 import { PriceInput } from "@/components/price-input";
 import { CadPricesNote, RaisedPricesNote } from "@/components/specs/break-price";
+import { belowCostText, breaksBelowCost } from "@/components/specs/spec-readiness";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -124,7 +125,10 @@ function QtyBreaksForm({
   const change = (key: number, patch: Partial<BreakRow>) =>
     setRows((current) => current.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
-  const submit = async () => {
+  /** The breaks typed that sell for less than they cost, while asking whether to save them. */
+  const [asking, setAsking] = useState<ReadonlyArray<SpecQtyBreakInput>>([]);
+
+  const submit = async (belowCostAccepted = false) => {
     const breaks: Array<SpecQtyBreakInput> = [];
     for (const [i, row] of rows.entries()) {
       const label = `Break ${i + 1}`;
@@ -158,6 +162,11 @@ function QtyBreaksForm({
     if (new Set(breaks.map((b) => b.quantity)).size !== breaks.length) {
       return setError("Two breaks have the same quantity.");
     }
+    const belowCost = breaksBelowCost(breaks);
+    if (belowCost.length > 0 && !belowCostAccepted) {
+      setError(null);
+      return setAsking(belowCost);
+    }
     setPending(true);
     setError(null);
     const exit = await save({
@@ -182,8 +191,8 @@ function QtyBreaksForm({
       <DialogHeader>
         <DialogTitle>Price breaks</DialogTitle>
         <DialogDescription>
-          The price at each quantity, up to 10 breaks. An order for exactly that quantity takes its
-          price.
+          The price at each quantity, up to 10 breaks. An order takes the price of the highest break
+          at or below its quantity.
         </DialogDescription>
       </DialogHeader>
       <CadPricesNote spec={spec} />
@@ -285,6 +294,15 @@ function QtyBreaksForm({
           </Button>
         </div>
       </DialogFooter>
+      <ConfirmDialog
+        open={asking.length > 0}
+        onOpenChange={(open) => !open && setAsking([])}
+        title="Sell below cost?"
+        description={belowCostText(asking)}
+        confirmLabel="Save below cost"
+        cancelLabel="Change the price"
+        onConfirm={() => submit(true)}
+      />
     </form>
   );
 }
@@ -293,8 +311,7 @@ function QtyBreaksForm({
 function OnSaleNote({ spec }: { readonly spec: SpecDetail }) {
   return (
     <p className="text-muted-foreground text-sm">
-      New orders take these prices; orders already entered keep theirs. Other quantities are priced
-      from the{" "}
+      New orders take these prices; orders already entered keep theirs. A price agreed on the{" "}
       <Link
         to="/customers/$code"
         params={{ code: spec.customerCode }}
@@ -303,7 +320,7 @@ function OnSaleNote({ spec }: { readonly spec: SpecDetail }) {
       >
         customer's price list
       </Link>
-      , which this does not change.
+      goes before them, except at exactly a break's quantity.
       {spec.versionNo < spec.latestVersion &&
         ` Version ${itemNumber(spec.specNo, spec.latestVersion)} keeps its own prices.`}
     </p>

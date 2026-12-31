@@ -24,7 +24,7 @@ rate, which is only for buying US$ board.
   converting a quote takes the quote's own divisor instead. The order shows
   **In USD** beside its status, and Details shows **Currency**: "USD at C$1.32 = US$1".
 - **Each line's price** comes from, in order:
-  1. the customer's price list in US dollars, as it is;
+  1. the customer's price list in US dollars, once one is set, as it is;
   2. the quote's US$ price, when the order comes from converting a quote;
   3. otherwise the Canadian break or price list ÷ the divisor.
 
@@ -50,7 +50,9 @@ rate, which is only for buying US$ board.
 - **Lines added later, amendments and freight** use the order's own rate, not today's.
 - **Changing the divisor** affects orders entered after the change only. **Changing the
   account's currency** affects new orders only; orders already entered keep theirs.
-- **The first order of an item** starts the customer's price list in US dollars.
+- **The first order of an item** starts the customer's price list in US dollars, for reference: later
+  orders are priced from the breaks at their own day's divisor until that list is saved as the agreed
+  price. **Use $…** beside the last order repeats the price it paid.
 
 ## US and Canadian dollars side by side
 

@@ -155,8 +155,8 @@ price choice to make. It shows:
   invoices](../despatch-finance/issue-and-post-invoices.md)).
 - A **Stock item** badge marks RL's own generic boxes, the items of the
   [house account](edit-a-customer.md#the-house-account). Any customer can order them. The
-  first time a customer orders one it is priced from the item's quoted breaks, and that price
-  starts the customer's own price list for it; other customers' prices are not used. Free stock
+  first time a customer orders one it is priced from the item's quoted breaks; other customers'
+  prices are not used. Free stock
   of it shows on the line ("… in stock"); use **Sell from stock** to sell that stock.
 - **Already in stock**: when some of the item is in stock and held for no job, the line says how many
   ("750 in stock, held for no job"). If that covers the quantity, **Sell from stock** sells it and
