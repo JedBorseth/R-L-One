@@ -4,6 +4,7 @@ import {
   PalletAlreadyCounted,
   type StocktakeDetail,
   type StocktakeLine,
+  sizeSearchText,
 } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
@@ -52,6 +53,17 @@ function CountPage() {
 const isPalletCode = (code: string) => /^(?:P|PAL|PALLET)?\s*#?\s*\d{1,9}$/i.test(code);
 
 const sizeOf = (line: StocktakeLine) => boardSize(line.partNo, line.width16ths, line.length16ths);
+
+/** The lines with the typed text in their number, size, description or customer's number. */
+const linesLike = (lines: ReadonlyArray<StocktakeLine>, typed: string) => {
+  const wanted = sizeSearchText(typed.trim());
+  if (wanted.length < 2) return [];
+  return lines.filter((l) =>
+    [l.partNo, sizeOf(l), l.description, l.customerRef].some(
+      (text) => text != null && sizeSearchText(text).includes(wanted),
+    ),
+  );
+};
 
 const isAlreadyCounted = Schema.is(PalletAlreadyCounted);
 
@@ -148,6 +160,15 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
   const uncountedHere = stocktake.lines.filter(
     (l) => (location === null || l.locationCode === location) && l.countedQty === null,
   );
+
+  /** What a size or the customer's number typed in place of a part number may mean. */
+  const alike =
+    picked || matches.length > 0
+      ? []
+      : linesLike(stocktake.lines, trimmed).filter(
+          (l) => location === null || l.locationCode === location,
+        );
+  const offered = alike.length > 0 ? alike : uncountedHere;
 
   const reset = () => {
     setCode("");
@@ -343,7 +364,9 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
                   ? ""
                   : isPallet
                     ? "Pallet number: sets that pallet to the count."
-                    : "Not on the list here: saving adds it as stock found."}
+                    : alike.length > 0
+                      ? "Not a part number on the list. If it's one of the lines below, tap it."
+                      : "Not on the list here: saving adds it as stock found."}
           </p>
         </div>
         <div className="grid gap-2">
@@ -402,13 +425,14 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
         </div>
       )}
 
-      {uncountedHere.length > 0 && (
+      {offered.length > 0 && (
         <section className="space-y-2">
           <h2 className="text-base font-semibold">
-            Still to count{location === null ? "" : ` at ${location}`} ({qty(uncountedHere.length)})
+            {alike.length > 0 ? `Lines like “${trimmed}”` : "Still to count"}
+            {location === null ? "" : ` at ${location}`} ({qty(offered.length)})
           </h2>
           <ul className="divide-y rounded-xl border">
-            {uncountedHere.slice(0, 50).map((line) => (
+            {offered.slice(0, 50).map((line) => (
               <li key={line.id}>
                 <button
                   type="button"
@@ -440,6 +464,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
                   </span>
                   <span className="text-muted-foreground shrink-0 text-sm tabular-nums">
                     book {qty(line.bookQty)} {line.unitCode}
+                    {line.countedQty !== null && ` · counted ${qty(line.countedQty)}`}
                   </span>
                 </button>
               </li>

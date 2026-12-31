@@ -23,6 +23,8 @@ Inventory → Stocktakes → the stocktake → **Count**. Needs `stock.edit`.
    For a part number on the list, the screen names it under the field: its description, the
    customer's reference for a finished item, its location and its book quantity. A pallet number
    is looked up when you save.
+   Without the number, type the size ("36 x 48"), the customer's own number or part of the
+   description: the lines like it show underneath. Tap the one you are counting.
 3. Type the **Quantity counted** (`1,044` is fine) and press Enter (or click **Add count**).
 4. Carry on with the next one. **Clear** empties the fields.
 

@@ -299,6 +299,12 @@ test("shows the customer's reference for finished stock on the count list", asyn
   await expect(code).toBeFocused();
   await code.fill(specNo);
   await expect(page.getByText(`${customerRef} · ${location} · book 40`)).toBeVisible();
+
+  // The customer's own number is no part number, and finds the line all the same.
+  await code.fill(customerRef);
+  await page.getByRole("button", { name: new RegExp(customerRef) }).click();
+  await expect(code).toHaveValue(new RegExp(specNo));
+  await expect(page.getByLabel("Quantity counted")).toBeFocused();
 });
 
 test("lists on a part's page the stocktakes it was counted on", async ({ page, request }) => {

@@ -114,4 +114,11 @@ test("shows only the sizes with sheets on hand", async ({ page, request }) => {
 
   await page.getByLabel("On hand only").uncheck();
   await expect(none).toBeVisible();
+
+  // A size finds its sheets with or without the spaces.
+  for (const size of ["48x80.5", "48 x 80 1/2"]) {
+    await page.getByLabel("Search", { exact: true }).fill(`${size} ${grade}`);
+    await expect(none).toBeHidden();
+    await expect(stocked).toBeVisible();
+  }
 });

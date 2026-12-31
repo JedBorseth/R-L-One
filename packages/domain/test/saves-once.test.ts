@@ -20,6 +20,8 @@ const SAFE_TO_REPEAT: ReadonlyArray<string> = [
   "sendSpecSample",
   "sendTestPush",
   "startQuickBooksConnection",
+  // A pallet already at the location is left as it is.
+  "movePallets",
 ];
 
 const ADDS =
