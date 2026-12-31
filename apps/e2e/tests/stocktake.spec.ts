@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { testCode } from "./test-codes.ts";
@@ -119,7 +119,7 @@ test("asks before counting an item a second time, whoever counted it first", asy
   await enterCount(page, typed, 104);
   const again = page.getByRole("region", { name: `${typed} at` });
   await expect(again).toContainText("140 by");
-  await expect(again).toContainText("You entered 104. Nothing is saved yet.");
+  await expect(again).toContainText("Your count of 104 is NOT saved yet.");
   await again.getByRole("button", { name: "Replace 140 with 104" }).click();
   await expect(status.filter({ hasText: "Counted 104 ×" })).toContainText("Line total 104");
   await enterCount(page, typed, 6);
@@ -139,6 +139,69 @@ test("asks before counting an item a second time, whoever counted it first", asy
   } finally {
     await other.context().close();
   }
+  await rpc(request, "cancelStocktake", { id });
+});
+
+/** On the screen, whole, and not under the page's own bar. */
+async function inSight(page: Page, what: Locator) {
+  await expect(what).toBeInViewport({ ratio: 1 });
+  const bar = await page.locator("header.sticky").boundingBox();
+  await expect
+    .poll(async () => (await what.boundingBox())?.y ?? 0)
+    .toBeGreaterThanOrEqual((bar?.y ?? 0) + (bar?.height ?? 0));
+}
+
+test("shows a question and what was saved above a phone's keyboard, and takes no count until it is answered", async ({
+  page,
+  request,
+}) => {
+  const { id, parts, counts } = await openCount(request, [140, 20, 30, 40, 50, 60]);
+  const [first, next] = parts.map((part) => part.partNo) as [string, string];
+  // A phone with its keyboard up. The save is slow enough to start the next count meanwhile.
+  await page.setViewportSize({ width: 390, height: 420 });
+  await openCountScreen(page, id);
+  const status = page.getByRole("status");
+  await enterCount(page, first, 140);
+  await inSight(page, status.filter({ hasText: "Counted 140 ×" }));
+
+  await page.route(COUNT_CALL, async (route) => {
+    if (route.request().postData()?.includes('"recordStocktakeCount"')) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+    await route.continue();
+  });
+  await enterCount(page, first, 104);
+  await page.getByLabel("Part or pallet number").fill(next);
+  await page.getByLabel("Quantity counted").fill("1");
+  const again = page.getByRole("region", { name: `${first} at` });
+  await inSight(page, again.getByText("Your count of 104 is NOT saved yet."));
+  await inSight(page, again.getByRole("button", { name: "Replace 140 with 104" }));
+  await expect(again).toContainText("The next count you had started is cleared");
+  // Nothing else can be counted: no boxes, no list to tap, and a scan is refused out loud.
+  await expect(page.getByLabel("Part or pallet number")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /^Still to count/ })).toHaveCount(0);
+  await page.keyboard.type(next);
+  await page.keyboard.press("Enter");
+  await expect(again.getByRole("alert")).toContainText("Answer this first");
+  expect((await counts()).map((c) => c.quantity)).toEqual([140]);
+
+  await again.getByRole("button", { name: "Replace 140 with 104" }).click();
+  await expect(page.getByLabel("Part or pallet number")).toBeFocused();
+  await expect(page.getByLabel("Part or pallet number")).toHaveValue("");
+  await inSight(page, status.filter({ hasText: "Counted 104 ×" }));
+  expect((await counts()).map((c) => c.quantity)).toEqual([104]);
+
+  // Down the list: tapped and counted, it goes on from the line after.
+  const toCount = page.getByRole("listitem").filter({ hasText: "book " });
+  await expect(toCount).toHaveCount(5);
+  const listed = await toCount.allInnerTexts();
+  await toCount.nth(2).getByRole("button").click();
+  await page.keyboard.type("7");
+  await page.keyboard.press("Enter");
+  await inSight(page, status.filter({ hasText: "Counted 7 ×" }));
+  await expect(toCount).toContainText(
+    [3, 4, 0, 1].map((n) => (listed[n] ?? "").split("\n")[0] ?? ""),
+  );
   await rpc(request, "cancelStocktake", { id });
 });
 
@@ -692,6 +755,10 @@ test("leaves nothing of a refused count behind, and asks about the wrong locatio
     "false",
   );
 
+  // Found by the customer's name, as well as by number and size.
+  await code.fill(`counts ${customerCode}`);
+  await expect(page.getByRole("heading", { name: /^Lines like/ })).toContainText("(2)");
+
   // Refused: the 10 goes, so the 0 typed next is 0 and not 100.
   await code.fill("P999999999");
   await code.press("Enter");
@@ -713,7 +780,7 @@ test("leaves nothing of a refused count behind, and asks about the wrong locatio
   await quantity.pressSequentially("1,190");
   await quantity.press("Enter");
   const again = page.getByRole("region", { name: /is already counted/ });
-  await expect(again).toContainText("You entered 1,190");
+  await expect(again).toContainText("Your count of 1,190 is NOT saved yet");
   await again.getByRole("button", { name: "Replace 0 with 1,190" }).click();
   await expect(saved.filter({ hasText: "Counted 1,190" })).toContainText("Line total 1,190");
 

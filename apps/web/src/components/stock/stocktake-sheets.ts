@@ -30,17 +30,20 @@ export const countSheets = (lines: ReadonlyArray<StocktakeLine>) => {
 };
 
 /**
- * A quantity (2 decimals) times a unit cost (4 decimals) in whole millionths of a dollar, so a
- * sheet's sum is exact and rounds to the same cent as the server's figures above it.
+ * A quantity (2 decimals) times a unit cost (8 decimals, as `stocktake_lines.unit_cost` keeps an
+ * average) in whole ten-billionths of a dollar, so a sheet's sum is exact and rounds to the same
+ * cent as the server's figures above it.
  */
-const micros = (quantity: number, unitCost: number) =>
-  Math.round(quantity * 100) * Math.round(unitCost * 10_000);
+const exact = (quantity: number, unitCost: number) =>
+  BigInt(Math.round(quantity * 100)) * BigInt(Math.round(unitCost * 100_000_000));
 
-/** Millionths of a dollar to the cent, half away from zero as the server rounds; never a negative zero. */
-const cents = (value: number) => {
-  const abs = Math.abs(value);
-  const whole = (abs - (abs % 10_000)) / 10_000 + (abs % 10_000 >= 5_000 ? 1 : 0);
-  return (Math.sign(value) * whole) / 100 + 0;
+const CENT = 100_000_000n;
+
+/** `exact` sums to the cent, half away from zero as the server rounds. */
+const cents = (value: bigint) => {
+  const abs = value < 0n ? -value : value;
+  const whole = Number((abs + CENT / 2n) / CENT) / 100;
+  return value < 0n && whole !== 0 ? -whole : whole;
 };
 
 export interface SheetValue {
@@ -60,13 +63,13 @@ export interface SheetValue {
 export const sheetValues = (lines: ReadonlyArray<StocktakeLine>) => {
   const sums = new Map<
     number | null,
-    { book: number; counted: number | null /** In cents. */; variance: number }
+    { book: bigint; counted: bigint | null /** In cents. */; variance: number }
   >();
   for (const line of lines) {
-    const sum = sums.get(line.sheetNo) ?? { book: 0, counted: null, variance: 0 };
-    sum.book += micros(line.bookQty, line.unitCost);
+    const sum = sums.get(line.sheetNo) ?? { book: 0n, counted: null, variance: 0 };
+    sum.book += exact(line.bookQty, line.unitCost);
     if (line.countedQty !== null) {
-      sum.counted = (sum.counted ?? 0) + micros(line.countedQty, line.unitCost);
+      sum.counted = (sum.counted ?? 0n) + exact(line.countedQty, line.unitCost);
     }
     sum.variance += Math.round((line.varianceValue ?? 0) * 100);
     sums.set(line.sheetNo, sum);
