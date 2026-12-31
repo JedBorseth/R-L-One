@@ -5,6 +5,7 @@ import {
   KitRpcs,
   ProductionRpcs,
   PurchasingRpcs,
+  QueueRpcs,
   type Quote,
   QuoteRpcs,
   type QuoteTypeId,
@@ -14,7 +15,12 @@ import {
   SpecRpcs,
   StockRpcs,
 } from "@rl-one/domain";
-import { otherUnitPrice, roundUnitPrice, storedOtherPrice } from "@rl-one/domain/quoting";
+import {
+  BOUGHT_TO_SIZE,
+  otherUnitPrice,
+  roundUnitPrice,
+  storedOtherPrice,
+} from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
@@ -23,6 +29,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { KitHandlers } from "../src/kits/handlers.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
+import { QueueHandlers } from "../src/queues/handlers.ts";
 import { QuoteHandlers } from "../src/quoting/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SpecCostingHandlers } from "../src/specs/costing-handlers.ts";
@@ -53,6 +60,7 @@ const TestLive = testLayer(
     SpecCostingHandlers,
     SalesOrderHandlers,
     PurchasingHandlers,
+    QueueHandlers,
     KitHandlers,
     ProductionHandlers,
     StockHandlers,
@@ -2022,21 +2030,23 @@ export const quoteConversionSuite = () =>
           const preview = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
           expect(preview.pieces.map((p) => [p.label, p.perUnit])).toEqual([
             ["Layer 1", 1],
-            ["Layer 2", 1],
-            ["Layer 3", 1],
+            ["Layers 2 and 3", 2],
           ]);
           const result = yield* quotes.convertQuote({ quoteNo: quote.quoteNo });
-          expect(result.pieceSpecNos).toHaveLength(3);
+          expect(result.pieceSpecNos).toHaveLength(2);
+          const whole = yield* specs.getSpec({ specNo: result.specNo });
+          expect([whole.length16ths, whole.width16ths]).toEqual([768, 640]);
           for (const specNo of result.pieceSpecNos) {
             const item = yield* specs.getSpec({ specNo });
             expect(item.supplierMaterialId).toBe(board.supplierMaterialIds[0]);
             expect([item.blankWidth16ths, item.blankLength16ths]).toEqual([640, 768]);
+            expect(item.jobNotes.includes(BOUGHT_TO_SIZE)).toBe(specNo !== result.pieceSpecNos[0]);
             // Only the outside layer is printed.
             expect(item.colours).toHaveLength(specNo === result.pieceSpecNos[0] ? 2 : 0);
           }
           const kit = yield* kits.getSpecKit({ specNo: result.specNo });
           expect(kit.components.map((c) => [c.specNo, c.qtyPerKit])).toEqual(
-            result.pieceSpecNos.map((n) => [n, 1]),
+            result.pieceSpecNos.map((n, i) => [n, i + 1]),
           );
         }).pipe(withQuoting({})),
       60_000,
@@ -2560,6 +2570,7 @@ export const quoteConversionSuite = () =>
           const quotes = yield* RpcTest.makeClient(QuoteRpcs);
           const specs = yield* RpcTest.makeClient(SpecRpcs);
           const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+          const queues = yield* RpcTest.makeClient(QueueRpcs);
           const production = yield* RpcTest.makeClient(ProductionRpcs);
           const grade = freshGrade();
           const mill = yield* fixtures.supplier();
@@ -2609,6 +2620,14 @@ export const quoteConversionSuite = () =>
           const started = again.line.worksOrderNo!;
           yield* sql`UPDATE works_orders SET status = 'in_progress' WHERE wo_no = ${started}`;
           yield* sql`UPDATE works_orders SET job_sheet_printed_at = now() WHERE wo_no = ${waiting}`;
+
+          // Planning lists the job nobody has started, with the steps to choose a machine for.
+          const toChoose = (yield* queues.listJobsWithoutRoute({})).filter((j) =>
+            [waiting, started].includes(j.woNo),
+          );
+          expect(toChoose.map((j) => [j.woNo, j.hasRoute, j.machineToChoose])).toEqual([
+            [waiting, true, `${gluing}, ${tbd}`],
+          ]);
 
           const left = yield* quotes.getMissingRouteSteps({ specNo, versionNo: 1 });
           expect(left.steps.map((st) => st.label)).toEqual([gluing, tbd]);

@@ -24,6 +24,8 @@ checking.
 
 1. Click **Convert to order**. The quote was already checked, so the dialog asks only for what the
    order needs:
+   - What they said yes to, when the quote was [marked won](mark-a-quote-won.md) with it: the
+     quantity, PO and date noted then are filled in, and the rest of the note shows at the top.
    - **Quantity**: type it, or click a quoted quantity (**1,000 @ $1.20**). A quoted quantity takes
      its quoted price. Between two breaks there is no quoted price, as in order entry: for 2,000 on
      a quote for 1,000 and 5,000, click **Use quoted break of 1,000** or requote. A quantity under
@@ -64,15 +66,25 @@ checking.
      board of each piece of a kit.
    - **Pallet type**, when none on Setup › Code tables matches the quote's pallet size: without it
      the item's jobs are left out of [Pallets to order](../purchasing-stock/empty-pallets.md).
-   - **Kit components** (kitted quotes): list the items and bought-in parts in one kit. In a
-     [multi-part quote](multi-part-quotes.md) the list starts from the items the other parts became.
+   - **Supply**, when the quote has no board and no steps: say whether it is made here or bought in.
+     Bought in, its line on **To order** says what the quote counted on it costing.
+   - **Kit components** (kitted quotes): list the items and bought-in parts in one kit. Type part of
+     an item's number, name or customer ref and pick it from the list. In a
+     [multi-part quote](multi-part-quotes.md) the list starts from the items the other parts became,
+     and names the parts that are not items yet. A piece has to be an item before the kit is ordered:
+     convert its own quote first with the order unticked, approve the item, then come back.
+   - **Check before converting**: the title says chipboard but the board is corrugated, or a step has
+     no name. Put it right on the quote first; it still converts.
+   - **Prospect**: a quote for a prospect can't raise an order. **Convert to customer** is in the
+     dialog; then carry on.
    - **Charges to be confirmed**: plates or tooling quoted without an amount. Type what each costs
      the customer, or leave it blank: it isn't charged until someone adds it to the order's charges,
      and the item's internal notes say so.
    - **Machines to pick**: a quoted step's rate names no machine. Pick where each step runs and it
      goes on the route. "Kept on the rate, so the next quote won't ask" steps are asked once; "For
      this job only" ones (to be decided, hand stripping, hand assembly) every time. You can leave one
-     blank: it stays off the route, planning won't see it and the job sheet names it. Add it later
+     blank: it stays off the route, the job sheet names it, and the job waits under **Machine to
+     choose** on [Planning](../production/planning-board.md). Add it later
      from the item ([Item page](item-page.md#steps-not-on-the-route)).
 3. **From the quote** says on one line what the quote fills in: the board, style, pallets, tooling,
    price breaks and delivery address. If something is wrong or different this time, click **Change**

@@ -87,6 +87,8 @@ export interface NewWorksOrder {
   readonly partId: number;
   readonly quantity: number;
   readonly dueOn: IsoDate;
+  /** The kit it makes a part of: it is planned to be made before the kit's first step. */
+  readonly kitWoNo?: number | undefined;
   /** Default to the spec version's job notes and special requirements. */
   readonly jobNotes?: string | undefined;
   readonly specialRequirements?: string | undefined;
@@ -110,6 +112,8 @@ export class JobFactory extends Context.Service<
   JobFactory,
   {
     readonly create: (input: NewWorksOrder) => Effect.Effect<void, never, CurrentUser>;
+    /** Plans a new kit after its parts' jobs, once they are made (`PlanSuggestions`). */
+    readonly planAfterParts: (kitWoNo: number) => Effect.Effect<void>;
     /** The job of a sales order line, locked for the caller's transaction; none if it has none. */
     readonly progressOfLine: (lineId: number) => Effect.Effect<JobProgress | undefined>;
     /** Any one job, locked likewise. */
@@ -204,6 +208,7 @@ export class JobFactory extends Context.Service<
               sales_order_line_id: input.salesOrderLineId,
               spec_sample_id: input.specSampleId ?? null,
               split_from_wo_no: input.splitFrom ?? null,
+              kit_wo_no: input.kitWoNo ?? null,
               customer_return_line_id: input.customerReturnLineId ?? null,
               part_id: input.partId,
               quantity: input.quantity,
@@ -404,6 +409,7 @@ export class JobFactory extends Context.Service<
 
       return JobFactory.of({
         create,
+        planAfterParts: suggestions.planAfterParts,
         progressOfLine,
         progressOfJob,
         progressOfSample,

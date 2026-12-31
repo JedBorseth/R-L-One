@@ -14,6 +14,8 @@ import {
   customSuggestBlank,
   newCustomBoardLine,
   newCustomOp,
+  readyMadeRoutings,
+  readyMadeSteps,
 } from "../../src/quoting/types/custom.ts";
 import type { CalcColumn, QuotingContext } from "../../src/quoting/types.ts";
 
@@ -768,5 +770,45 @@ describe("outside work centres", () => {
       expect.stringContaining("no RL One machine"),
     ]);
     expect(warned({ machineCode: "ZZM", outsideProcessCode: "ZZCOAT" })).toEqual([]);
+  });
+});
+
+describe("ready-made steps", () => {
+  const all = customRates({
+    settings: DEFAULT_SETTINGS,
+    savedRates: () => undefined,
+    board: fakePricer().pricer,
+    today: "2026-12-12",
+  });
+  const off = (...keys: ReadonlyArray<string>) => ({
+    ...all,
+    workcenters: [
+      ...all.workcenters.map((w) => (keys.includes(w.key) ? { ...w, active: false } : w)),
+      ...["box:jumboprint", "box:gluing"].map((key) => ({
+        ...all.workcenters[0]!,
+        key,
+        name: `ZZ ${key}`,
+        active: true,
+      })),
+    ],
+  });
+
+  it("start on their own work centre while it is in use", () => {
+    expect(readyMadeSteps(off(), "wc_ffg", "Print, fold & glue")).toMatchObject([
+      { workcenterId: "wc_ffg", desc: "Print, fold & glue" },
+    ]);
+  });
+
+  it("move to the machines that do the work once it is switched off, or are not offered", () => {
+    const rates = off("wc_ffg", "wc_pack");
+    expect(readyMadeSteps(rates, "wc_ffg", "Print, fold & glue")).toMatchObject([
+      { workcenterId: "box:jumboprint", desc: "Print & slot" },
+      { workcenterId: "box:gluing", desc: "Glue" },
+    ]);
+    expect(readyMadeSteps(rates, "wc_pack", "Bundle & pallet")).toEqual([]);
+    const active = new Set(rates.workcenters.filter((w) => w.active).map((w) => w.key));
+    const steps = readyMadeRoutings(rates).flatMap((r) => r.ops);
+    expect(steps.length).toBeGreaterThan(0);
+    expect(steps.every((op) => active.has(op.workcenterId))).toBe(true);
   });
 });

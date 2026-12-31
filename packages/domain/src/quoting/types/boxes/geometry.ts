@@ -456,6 +456,8 @@ export interface Blank {
     readonly closeShort: number;
   } | null;
   readonly kind: "slotted" | "tray" | "wrap" | "dieCut" | "formula";
+  /** A box laid out by formula that is still scored and slotted: its parts (`formulaParts`). */
+  readonly parts?: FormulaParts;
   /**
    * The size was set by hand on the quote (`BoxesInputs.blankOverride`): the worked-out
    * `w` and `l` it replaced. Absent when the blank is worked out.
@@ -463,11 +465,71 @@ export interface Blank {
   readonly manual?: { readonly w: number; readonly l: number };
 }
 
+/** The parts of a scored box whose blank is a formula, inches. */
+export interface FormulaParts {
+  readonly corrugator: ReadonlyArray<number>;
+  readonly panels: ReadonlyArray<number>;
+  readonly panelsAre: string;
+}
+
+/** The glue tab on each piece in the two-piece formula (its "+ 1.5" and half its "+ 2.875"). */
+const TWO_PIECE_TAB = 1.5;
+
+/**
+ * Scores and panels of the specialty boxes the formulas size: the two piece box (both pieces on
+ * its one blank) and FOL top RSC bottom. The formula says only how big the blank is, so the
+ * width panels and flaps carry the flute's allowance, as a slotted box's do, and the depth and
+ * the closing length panel take what is left: the parts always add up to the blank quoted.
+ * Undefined for a type that has none, or when the sizes leave no room for them.
+ */
+const formulaParts = (inp: BoxesInputs, R: BoxesRates, w: number, l: number) => {
+  const half = blanksPerBox(inp) === 2;
+  const a = allowanceOf(inp, R);
+  const Wp = num(inp.W) + num(a.w);
+  const Lp = num(inp.L) + num(a.l);
+  const make = (
+    top: number,
+    bottom: number,
+    around: ReadonlyArray<number>,
+    panelsAre: string,
+  ): FormulaParts | undefined => {
+    const corrugator = [top, w - top - bottom, bottom];
+    const panels = [...around, l - around.reduce((x, y) => x + y, 0)];
+    return num(inp.L) > 0 && num(inp.W) > 0 && [...corrugator, ...panels].every((p) => p > 0)
+      ? { corrugator, panels, panelsAre }
+      : undefined;
+  };
+  if (inp.boxType === "two-piece") {
+    const piece = [TWO_PIECE_TAB, Wp];
+    return half
+      ? make(Wp / 2, Wp / 2, piece, "glue tab | W | L, two to a box")
+      : make(
+          Wp / 2,
+          Wp / 2,
+          [...piece, l / 2 - TWO_PIECE_TAB - Wp, ...piece],
+          "glue tab | W | L, then the second piece the same",
+        );
+  }
+  if (inp.boxType === "dw-fol-rsc") {
+    const tab = num(inp.glueTab);
+    return half
+      ? make(Wp, Wp / 2, [tab, Wp], "glue tab | W | L, two to a box")
+      : make(Wp, Wp / 2, [tab, Wp, Lp, Wp], "glue tab | W | L | W | L");
+  }
+  return undefined;
+};
+
 /**
  * The blank: from inside sizes and allowances where the style uses them, else the type's formula.
  * A box of two sheets has a blank half way round: one glue tab, one width and one length panel.
  */
 export const blankOf = (inp: BoxesInputs, R: BoxesRates): Blank => {
+  const blank = blankSize(inp, R);
+  const parts = blank.kind === "formula" ? formulaParts(inp, R, blank.w, blank.l) : undefined;
+  return parts ? { ...blank, parts } : blank;
+};
+
+const blankSize = (inp: BoxesInputs, R: BoxesRates): Blank => {
   const whole = wholeBlank(inp, R);
   if (blanksPerBox(inp) === 1) return whole;
   const tab = hasJoint(inp, whole) ? num(inp.glueTab) : 0;
@@ -598,16 +660,16 @@ export interface ScoreLayout {
 }
 
 /**
- * The blank is laid out from allowances, so its scores are worked out (and the quote's score
- * editor can change them, and its size).
+ * The blank is laid out from allowances, or is a scored box sized by formula (`FormulaParts`),
+ * so its scores are worked out (and the quote's score editor can change them, and its size).
  */
 export const hasScoreLayout = (inp: BoxesInputs, blank: Blank): boolean =>
-  usesAllow(inp) && blank.panels !== null && blank.kind !== "dieCut";
+  blank.parts !== undefined || (usesAllow(inp) && blank.panels !== null && blank.kind !== "dieCut");
 
 /**
  * Round 11: where the corrugator scores and slotter panels go, for the order only (never the
  * quote). Positions are rounded on the running total to 1/16", so the parts add up to the blank.
- * Only for blanks from allowances; die cuts have none (the die makes the scores).
+ * Die cuts have none (the die makes the scores).
  */
 export const scoreLayout = (inp: BoxesInputs, blank: Blank): ScoreLayout | null => {
   if (!hasScoreLayout(inp, blank)) return null;
@@ -622,11 +684,19 @@ export const scoreLayout = (inp: BoxesInputs, blank: Blank): ScoreLayout | null 
       return out;
     });
   };
-  const P = blank.panels;
-  if (P === null) return null;
   const width = round16(blank.w);
   const length = round16(blank.l);
   const worked = { width, length, reverse: [], manual: false, blankManual: false } as const;
+  if (blank.parts) {
+    return {
+      corrugator: parts(blank.parts.corrugator),
+      panels: parts(blank.parts.panels),
+      panelsAre: blank.parts.panelsAre,
+      ...worked,
+    };
+  }
+  const P = blank.panels;
+  if (P === null) return null;
   if (blank.kind === "tray") {
     return {
       corrugator: parts([P.D, P.W, P.D]),

@@ -21,7 +21,9 @@ Order lines for products bought from a supplier, less what is already on order o
 
 Each line shows the product, the order and customer it is for, **Ships** (straight to the
 customer, when the supplier delivers there), what the order needs, what is on order and free in
-stock, when the order is due, and the **Price on file**.
+stock, when the order is due, and the **Price on file**. With no
+price on file it shows what the item's quote counted on it costing, to check a supplier's price
+against (staff who see costs).
 
 1. Each line starts with the cheapest supplier that has a price on file for the item, and that
    price. Cheapest is for the quantity to order, in Canadian dollars: $900 a thousand is less than

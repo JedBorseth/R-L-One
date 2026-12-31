@@ -122,7 +122,9 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
     description:
       "Outstanding jobs with no steps at all, earliest due first, so they are on no machine's " +
       "plan and nobody sees them on the planning board. Items bought whole from a supplier are " +
-      "left out. Someone has to add the steps on the job's page.",
+      "left out. Someone has to add the steps on the job's page. Jobs with machineToChoose have " +
+      "quoted steps nobody picked a machine for: those are on no plan until someone does, on the " +
+      "job's page. hasRoute says whether the job has any other steps.",
   }),
   readTool("planWhatIf", {
     title: "Try plan moves without saving",

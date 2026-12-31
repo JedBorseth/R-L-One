@@ -37,7 +37,9 @@ kitted). Needs `estimating.edit` (Sales / CSR, Order desk, Quoting, Manager, Adm
 
 Each piece's section shows its own sheet information under its sizes: its inside size, its
 blank, and the sheet it is cut from with the number up and the sheets needed at the first
-quantity. Each piece is priced, and its board worked out, from its own size.
+quantity. Each piece is priced, and its board worked out, from its own size. While the inner is
+the outer's size, the line also says the job cuts it to the outer's blank, which is a little
+bigger than the blank it is priced on: the item and the job sheet show that size.
 
 ### Quoting by the blank size (octagons)
 

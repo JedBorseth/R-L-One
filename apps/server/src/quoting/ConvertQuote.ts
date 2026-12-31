@@ -55,6 +55,7 @@ import {
   quotedPriceFor,
   r2,
   r4,
+  repeatedMachines,
   roundUnitPrice,
   type SpecDraft,
   type SpecPieceDraft,
@@ -408,6 +409,25 @@ const outsideNotes = (work: NonNullable<SpecDraft["outsideWork"]>): ReadonlyArra
     ...(parts === "" ? [] : [`Bought-in parts: ${parts}`]),
     ...(extras === "" ? [] : [`Extras: ${extras}`]),
   ];
+};
+
+/** What a quoted board is called when the item has none on file, for its job sheet. */
+const typedBoard = (
+  picked: { readonly supplierMaterialId: number | null; readonly stockBoardPartId: number | null },
+  board: BoardSpec | null,
+  name: string | null | undefined,
+  kit: boolean,
+): ReadonlyArray<string> | null => {
+  const said = withoutMoney(name ?? "");
+  return kit ||
+    board !== null ||
+    said === "" ||
+    // The engine's own name for the line, when nobody typed what it is.
+    /^(Board line \d+|Blank|Stock sheet)$/.test(said) ||
+    picked.supplierMaterialId !== null ||
+    picked.stockBoardPartId !== null
+    ? null
+    : [`Board as quoted: ${said} (not picked from the board list)`];
 };
 
 /** The board an item already has. */
@@ -1369,6 +1389,14 @@ export class ConvertQuote extends Context.Service<
             }
             return route;
           };
+          const runsOf = (drafts: ReadonlyArray<SpecRouteDraft>) =>
+            repeatedMachines(
+              drafts.flatMap((r) =>
+                isRouted(r, known) && r.machineCode !== null && !r.piece
+                  ? [{ machineCode: r.machineCode, label: r.label }]
+                  : [],
+              ),
+            );
           const numberUp = Math.max(
             1,
             Number.isFinite(draft?.numberUp) ? Math.round(draft!.numberUp) : 1,
@@ -1388,6 +1416,10 @@ export class ConvertQuote extends Context.Service<
                 `${r.operators} operator${r.operators === 1 ? "" : "s"}`,
             );
           }
+
+          // A step that cuts a piece is that piece's job's to say.
+          const onPieces = new Set(pieces.flatMap((p) => p.route.map((r) => r.label)));
+          const unitUnrouted = unroutedLabels.filter((label) => !onPieces.has(label));
 
           // What the quote worked out goes in the item's internal notes, for the office: the
           // item holds the style, board, print, sheet and scores itself, so the job sheet
@@ -1585,7 +1617,15 @@ export class ConvertQuote extends Context.Service<
                 ? [`Board: ${draft.rollGrade} (not on the board list)`]
                 : []),
               ...outsideNotes(draft?.outsideWork ?? []),
-              ...(unroutedLabels.length > 0 ? [unroutedNote(unroutedLabels)] : []),
+              ...(made ? runsOf(kitPieces ? (draft?.kit?.route ?? []) : routeDrafts) : []),
+              ...(typedBoard(
+                mainBoard,
+                draft?.board ?? null,
+                // Only a custom quote's board lines carry a board in somebody's own words.
+                quoteType === "custom" ? draft?.sheets[0]?.label : null,
+                kitPieces,
+              ) ?? []),
+              ...(unitUnrouted.length > 0 ? [unroutedNote(unitUnrouted)] : []),
             ].join("\n"),
             internalNotes: notes.join("\n"),
             // What the customer's copy asked for prints on every job sheet of the item.
@@ -1693,6 +1733,8 @@ export class ConvertQuote extends Context.Service<
               (c) => c.notes.toLowerCase() === p.label.toLowerCase(),
             )?.specNo;
             const up = Math.max(1, Math.round(p.numberUp));
+            // The piece's own job is the one waiting for the machine, so its sheet says so.
+            const waiting = p.route.filter((r) => !isRouted(r, known)).map((r) => r.label);
             const pieceBlank = layOut({
               blankW: p.blankWidthIn,
               blankL: p.blankLengthIn,
@@ -1730,6 +1772,12 @@ export class ConvertQuote extends Context.Service<
               internalNotes: [
                 `From quote ${row.reference}: ${p.perUnit} in each ${description || "unit"} (item ${spec.specNo})`,
                 ...p.jobNotes,
+              ].join("\n"),
+              jobNotes: [
+                ...(p.floorNotes ?? []),
+                ...runsOf(p.route),
+                ...(typedBoard(pieceBoards[i]!, p.board, p.boardLabel ?? p.label, false) ?? []),
+                ...(waiting.length > 0 ? [unroutedNote(waiting)] : []),
               ].join("\n"),
               route: routeOf(p.route, up),
             });

@@ -384,10 +384,8 @@ export class KitJobs extends Context.Service<
           partId: input.partId,
           quantity: input.quantity,
           dueOn: input.dueOn,
+          kitWoNo: input.kitWoNo,
         });
-        yield* sql`UPDATE works_orders SET kit_wo_no = ${input.kitWoNo} WHERE wo_no = ${woNo}`.pipe(
-          Effect.orDie,
-        );
         yield* setUnitCost(woNo, input.breaks, input.quantity);
         return woNo;
       });
@@ -485,6 +483,8 @@ export class KitJobs extends Context.Service<
             });
           }
         }
+        // Its own steps wait for the parts just planned.
+        yield* jobs.planAfterParts(input.kitWoNo);
       });
 
       const steps = Effect.fn("KitJobs.steps")(function* (input: AmendKit) {

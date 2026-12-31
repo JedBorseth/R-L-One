@@ -11,11 +11,16 @@ import {
   sameQuantity,
 } from "@rl-one/domain";
 import {
+  type BaseInputs,
+  CHIPBOARD_DOUBT,
   coloursText,
   inchesText,
+  isNamelessStep,
   otherWayBreak,
   quotedPriceFor,
+  readWonNote,
   roundUnitPrice,
+  saysChipboardButCorrugated,
   storedOtherPrice,
   unitPriceText,
 } from "@rl-one/domain/quoting";
@@ -80,6 +85,7 @@ import {
   componentsOf,
   KitComponentsField,
   kitRowsOf,
+  PiecesNotMade,
 } from "./convert-kit-components";
 import {
   BoardPicker,
@@ -249,15 +255,24 @@ function ConvertForm({
   const [chosen, setChosen] = useState<ReadonlySet<number>>(
     () => new Set(breaks.slice(0, MAX_SPEC_BREAKS).map((b) => b.seq)),
   );
+  // What the customer said yes to, noted when the quote was marked won.
+  const said = readWonNote(quote.events.findLast((e) => e.action === "won")?.note ?? "");
+  const saidBreak =
+    said.quantity === null
+      ? undefined
+      : (({ exact, below }) => exact ?? below)(quotedPriceFor(breaks, said.quantity));
   // Whoever may enter orders raises it with the spec unless they untick it (1.3).
   const [withOrderPicked, setWithOrder] = useState(canOrder);
-  const [orderSeq, setOrderSeq] = useState<number | null>(breaks[0]?.seq ?? null);
-  const [orderQty, setOrderQty] = useState(String(breaks[0]?.quantity ?? ""));
+  const [orderSeq, setOrderSeq] = useState<number | null>((saidBreak ?? breaks[0])?.seq ?? null);
+  const [orderQty, setOrderQty] = useState(String(said.quantity ?? breaks[0]?.quantity ?? ""));
   // The quantity between two breaks that takes the price of the break below it, when chosen.
   const [belowFor, setBelowFor] = useState<number | null>(null);
-  // Follows the lead time until a date is typed.
+  // The date they asked for while it can still be met, else the lead time, until one is typed.
   const [datePicked, setDate] = useState<string | undefined>(undefined);
-  const requiredDate = datePicked ?? proposedDue ?? "";
+  const requiredDate =
+    datePicked ??
+    (said.wantedBy !== null && said.wantedBy >= todayIso() ? said.wantedBy : proposedDue) ??
+    "";
   // The customer's price increases since the quote date: only when asked for.
   const increase = quote.priceIncreaseSince;
   const [increasePicked, setWithIncrease] = useState(false);
@@ -269,7 +284,7 @@ function ConvertForm({
   // An open order of the customer's the item goes on; null raises a new one.
   const [addToPicked, setAddTo] = useState<SalesOrderSummary | null>(null);
   const [pending, setPending] = useState(false);
-  const [supply, setSupply] = useState<Supply>("make");
+  const [supplyPicked, setSupply] = useState<Supply | undefined>(undefined);
   // Each of these follows the preview's suggestion until the user changes it.
   const [boardPicked, setBoard] = useState<string | null | undefined>(undefined);
   const [stylePicked, setStyle] = useState<number | null | undefined>(undefined);
@@ -326,7 +341,7 @@ function ConvertForm({
   const onStop = stopped && override === null;
   const withOrder = canOrder && withOrderPicked && !onStop;
   const addTo = withOrder ? addToPicked : null;
-  const poRef = poPicked ?? addTo?.customerPo ?? "";
+  const poRef = poPicked ?? (said.customerPo || (addTo?.customerPo ?? ""));
   /** What the order is billed in: an existing one keeps the currency it was entered in. */
   const orderCurrency = addTo?.currencyCode ?? customer?.currencyCode ?? "CAD";
   /** Billed in another currency: the order takes the quote's C$ prices converted. */
@@ -364,7 +379,27 @@ function ConvertForm({
     freight: useId(),
   };
 
+  // A custom quote of plain costs: nothing on it says whether it is made or bought.
+  const askSupply =
+    quote.quoteType === "custom" &&
+    preview !== null &&
+    preview.steps.length === 0 &&
+    preview.boardLabel === null &&
+    !preview.boardRequired &&
+    preview.pieces.length === 0 &&
+    !preview.kit &&
+    preview.rollGrade === null;
+  const supply = supplyPicked ?? "make";
   const making = supply === "make";
+  /** The item an earlier version of this quote became: this one adds a version to it. */
+  const earlierItem =
+    quote.versions
+      .flatMap((v) =>
+        v.quoteNo !== quote.quoteNo && v.specNo !== null
+          ? [{ specNo: String(v.specNo), reference: v.reference }]
+          : [],
+      )
+      .at(-1) ?? null;
   const seesCosts = access.can("costs.view");
   const pieces = making ? (preview?.pieces ?? []) : [];
   const kitted = making && preview?.kit === true;
@@ -452,6 +487,18 @@ function ConvertForm({
   const boardDecision = boardDecisionPicked ?? boardDecisionDefault;
   // Steps whose rate names no machine: whoever converts picks one, once for each rate.
   const unrouted = making ? stepsWithoutMachine(preview?.steps ?? []) : [];
+  const nameless = unrouted.flatMap((s) => s.labels).filter(isNamelessStep).length;
+  /** What on the quote looks wrong, though it converts. */
+  const doubts = [
+    ...(saysChipboardButCorrugated(quote.title, quote.quoteType, quote.inputs as BaseInputs)
+      ? [CHIPBOARD_DOUBT]
+      : []),
+    ...(nameless === 0
+      ? []
+      : [
+          `${nameless === 1 ? "A step on the quote has" : `${nameless} steps on the quote have`} no name, so nobody can tell which machine it is for. Name it on the quote first, or the job sheet says only "Step 1".`,
+        ]),
+  ];
   const pickedMachines = unrouted.flatMap(({ step }) => {
     const machineCode = machinePicked[step];
     return machineCode ? [{ step, machineCode }] : [];
@@ -534,27 +581,29 @@ function ConvertForm({
             ? `${prospect.name} is a prospect: convert it to a customer first, or untick the order.`
             : boardMissing || pieceMissing
               ? "Pick the board the job is cut from."
-              : askAddress && addressPicked === undefined
-                ? "Pick where the order ships."
-                : innerMissing
-                  ? "Pick the inner sleeve's board."
-                  : componentError !== null
-                    ? componentError
-                    : withOrder && componentsMissing
-                      ? "List the kit's components to raise its order, or untick the order."
-                      : making && !palletOk
-                        ? `Pallet quantity: ${WHOLE_QUANTITY.toLowerCase()}.`
-                        : amounts.some(([, amount]) => !(Number.isFinite(amount) && amount >= 0))
-                          ? "Type the charges to be confirmed as amounts, or leave them blank."
-                          : !withOrder
-                            ? null
-                            : !qtyOk
-                              ? "Type the order's quantity as a whole number."
-                              : priceBreak
-                                ? null
-                                : below
-                                  ? `The quote has no price for ${formatInteger(qty)}, so the order can't be raised. Use the price for ${formatInteger(below.quantity)}, or requote for this quantity.`
-                                  : `The quote has no price for ${formatInteger(qty)}, so the order can't be raised. Order at least ${formatInteger(smallest)}, its smallest break, or requote for this quantity.`;
+              : askSupply && supplyPicked === undefined
+                ? "Say whether it is made here or bought in: the quote has no board and no steps."
+                : askAddress && addressPicked === undefined
+                  ? "Pick where the order ships."
+                  : innerMissing
+                    ? "Pick the inner sleeve's board."
+                    : componentError !== null
+                      ? componentError
+                      : withOrder && componentsMissing
+                        ? "List the kit's components to raise its order, or untick the order."
+                        : making && !palletOk
+                          ? `Pallet quantity: ${WHOLE_QUANTITY.toLowerCase()}.`
+                          : amounts.some(([, amount]) => !(Number.isFinite(amount) && amount >= 0))
+                            ? "Type the charges to be confirmed as amounts, or leave them blank."
+                            : !withOrder
+                              ? null
+                              : !qtyOk
+                                ? "Type the order's quantity as a whole number."
+                                : priceBreak
+                                  ? null
+                                  : below
+                                    ? `The quote has no price for ${formatInteger(qty)}, so the order can't be raised. Use the price for ${formatInteger(below.quantity)}, or requote for this quantity.`
+                                    : `The quote has no price for ${formatInteger(qty)}, so the order can't be raised. Order at least ${formatInteger(smallest)}, its smallest break, or requote for this quantity.`;
 
   const go = async () => {
     // The reason is beside the button; Enter in a field gets here with it showing.
@@ -790,6 +839,40 @@ function ConvertForm({
       )}
     </div>
   );
+  const supplyField = (
+    <div className="grid gap-1.5 sm:col-span-2">
+      <Label htmlFor={ids.supply}>Supply</Label>
+      <Select
+        value={askSupply ? (supplyPicked ?? "") : supply}
+        onValueChange={(v) => {
+          if (v !== "") setSupply(v as Supply);
+        }}
+      >
+        <SelectTrigger id={ids.supply} className="w-full">
+          <SelectValue placeholder="Made here, or bought in?" />
+        </SelectTrigger>
+        <SelectContent>
+          {(Object.keys(supplyLabels) as Array<Supply>).map((k) => (
+            <SelectItem key={k} value={k}>
+              {supplyLabels[k]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {making ? (
+        askSupply && (
+          <p className="text-muted-foreground text-xs">
+            The quote has no board and no steps. Made here, its job waits for a route on Planning.
+          </p>
+        )
+      ) : (
+        <p className="text-muted-foreground text-xs">
+          A bought-in item raises no job: its order line goes to purchasing, with the cost it was
+          quoted on. It gets no board or route.
+        </p>
+      )}
+    </div>
+  );
   const addressField = AsyncResult.isSuccess(addressesResult) && (
     <div className="grid gap-1.5">
       <Label htmlFor={ids.address}>Delivery address</Label>
@@ -896,6 +979,40 @@ function ConvertForm({
         </p>
       )}
 
+      {quote.specNo === null && earlierItem !== null && (
+        <p className="bg-info-soft text-info-ink rounded-md px-3 py-2 text-sm">
+          This makes a new version of{" "}
+          <Link
+            to="/specs/$specNo"
+            params={{ specNo: earlierItem.specNo }}
+            className="font-medium underline underline-offset-4"
+          >
+            item {earlierItem.specNo}
+          </Link>
+          , already made from quote {earlierItem.reference}. The version before it stays as it is.
+        </p>
+      )}
+      {said.note !== "" && (
+        <p
+          role="note"
+          aria-label="What they said yes to"
+          className="bg-info-soft text-info-ink rounded-md px-3 py-2 text-sm whitespace-pre-wrap"
+        >
+          <span className="font-medium">They said yes to:</span> {said.note}
+        </p>
+      )}
+
+      {doubts.length > 0 && (
+        <div
+          role="note"
+          aria-label="Check before converting"
+          className="bg-warning-soft text-warning-ink grid gap-1 rounded-md px-3 py-2 text-sm"
+        >
+          {doubts.map((text) => (
+            <p key={text}>{text}</p>
+          ))}
+        </div>
+      )}
       {quoteProblem.length > 0 && (
         <div
           role="note"
@@ -1148,6 +1265,7 @@ function ConvertForm({
           Couldn't read what the quote holds. Converting picks the board and style that match it.
         </p>
       )}
+      {askSupply && supplyField}
       {asked.board && boardField}
       {asked.inner && innerField}
       {asked.pieces && piecesField}
@@ -1161,8 +1279,10 @@ function ConvertForm({
             bought-in parts to the buyer. Set a part's supplier and buying terms on the item
             afterwards.
           </p>
+          <PiecesNotMade quote={quote} onLeave={onClose} />
           <KitComponentsField
             rows={componentRows}
+            customerCode={quote.customerCode}
             onChange={setComponentRows}
             seesCosts={seesCosts}
           />
@@ -1277,27 +1397,7 @@ function ConvertForm({
               </div>
             </fieldset>
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="grid gap-1.5 sm:col-span-2">
-                <Label htmlFor={ids.supply}>Supply</Label>
-                <Select value={supply} onValueChange={(v) => setSupply(v as Supply)}>
-                  <SelectTrigger id={ids.supply} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(Object.keys(supplyLabels) as Array<Supply>).map((k) => (
-                      <SelectItem key={k} value={k}>
-                        {supplyLabels[k]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {!making && (
-                  <p className="text-muted-foreground text-xs">
-                    A bought-in item raises no job: its order line goes to purchasing. It gets no
-                    board or route.
-                  </p>
-                )}
-              </div>
+              {!askSupply && supplyField}
               {!asked.board && boardField}
               {!asked.inner && innerField}
               {preview !== null && (

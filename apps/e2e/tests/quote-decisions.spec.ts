@@ -50,11 +50,25 @@ test("a quote marked won waits to be converted, with the sample asked for before
   await openQuote(page, quote);
   await pickStatus(page, quote.reference, "Won");
   const won = page.getByRole("dialog", { name: `Mark quote ${quote.reference} won` });
+  await won.getByLabel("Quantity").fill("500");
+  await won.getByLabel("Their PO").fill("ZZ-PO-77");
   await won.getByLabel(/What they said yes to/).fill("ZZ 500 by the end of the month");
   await won.getByRole("button", { name: "Mark won" }).click();
   await expect(won).toHaveCount(0);
   await expect(page.getByText(/waiting to be converted to an item and order/)).toBeVisible();
   await expect(page.getByText("ZZ 500 by the end of the month").first()).toBeVisible();
+
+  // Whoever makes the order starts from what they said.
+  await page.getByRole("button", { name: "Convert to order" }).click();
+  const convert = page.getByRole("dialog", {
+    name: `Convert quote ${quote.reference} to an order`,
+  });
+  await expect(convert.getByRole("note", { name: "What they said yes to" })).toContainText(
+    "ZZ 500 by the end of the month",
+  );
+  await expect(convert.getByRole("textbox", { name: "Customer PO" })).toHaveValue("ZZ-PO-77");
+  await convert.getByRole("button", { name: "Cancel" }).click();
+  await expect(convert).toHaveCount(0);
 
   const samples = await openQuoteTab(page, "Samples");
   await samples.getByRole("button", { name: "Ask for a sample" }).click();

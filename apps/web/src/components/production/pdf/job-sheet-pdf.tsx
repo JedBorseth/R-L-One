@@ -26,11 +26,13 @@ import {
   fluteText,
   glueTabOnLength,
   isKit,
+  isSolidBoard,
   NO_KIT_PARTS_TEXT,
   NO_STEPS_TEXT,
   NOT_KNOWN_SHEETS_TEXT,
   noBoardText,
   orderNote,
+  ourOrderText,
   restBoardText,
 } from "@/components/production/docket-facts";
 import { sampleText } from "@/components/production/job-sample";
@@ -653,11 +655,7 @@ function DocketHeader({
             <Text>{specRef || sheet.partNo}</Text>
           </Fact>
           <Fact s={s} label="Our order" mono>
-            <Text>
-              {sheet.orderNo !== null
-                ? `${sheet.orderNo}/${sheet.lineNo}`
-                : (sampleText(sheet.sample) ?? "Stock")}
-            </Text>
+            <Text>{ourOrderText(sheet)}</Text>
           </Fact>
           <Fact s={s} label="Customer ref" grow>
             <Text>{sheet.customerRef || "—"}</Text>
@@ -1224,15 +1222,17 @@ function BoardBlock({
   if (board.boardCombination) {
     rows.push(["Combination", combinationText(board.boardCombination)]);
   }
-  rows.push([
-    "Liner",
-    <Text
-      key="liner"
-      style={{ fontWeight: 800, letterSpacing: s(12 * 0.06), textTransform: "uppercase" }}
-    >
-      {linerText[boardLiner(board) ?? "kraft"]}
-    </Text>,
-  ]);
+  if (!isSolidBoard(board)) {
+    rows.push([
+      "Liner",
+      <Text
+        key="liner"
+        style={{ fontWeight: 800, letterSpacing: s(12 * 0.06), textTransform: "uppercase" }}
+      >
+        {linerText[boardLiner(board) ?? "kraft"]}
+      </Text>,
+    ]);
+  }
   rows.push([
     board.source === "stock" ? "Stock sheet" : "From",
     board.source === "stock"
@@ -1393,7 +1393,8 @@ const linerText: Record<BoardLiner, string> = {
 
 const linerTagText = (board: JobSheet["board"]) => {
   const liner = boardLiner(board);
-  return liner === null ? "Kraft or white not on the item" : linerText[liner];
+  if (liner === null || board === null) return "Kraft or white not on the item";
+  return isSolidBoard(board) ? board.grade : linerText[liner];
 };
 
 /** Room for the floor to write in by hand. */

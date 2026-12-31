@@ -1,4 +1,4 @@
-import type { DocketType, JobSheet, JobSheetKitComponent } from "@rl-one/domain";
+import type { BoardCombination, DocketType, JobSheet, JobSheetKitComponent } from "@rl-one/domain";
 import { type BoardLiner, gradeLiner } from "@rl-one/domain/quoting";
 import { formatInteger } from "@/lib/format";
 import { sizeInches } from "@/lib/units";
@@ -20,8 +20,28 @@ export const productShape = (sheet: JobSheet, docket: DocketType): ProductShape 
   return "box";
 };
 
-export const boardLiner = (board: { readonly grade: string } | null): BoardLiner | null =>
-  board ? gradeLiner(board.grade) : null;
+/**
+ * The liner a job's board has outside: as its own linerboard combination says (a white top
+ * ordered on a grade that names none), else as its grade's words do.
+ */
+export const boardLiner = (
+  board: {
+    readonly grade: string;
+    readonly boardCombination?: BoardCombination | null | undefined;
+  } | null,
+): BoardLiner | null => {
+  if (!board) return null;
+  const outside = board.boardCombination?.plies[0]?.paper;
+  if (outside === "white" || outside === "mottled") return "white";
+  if (outside === "coated") return "coated";
+  return gradeLiner(board.grade);
+};
+
+/** Chipboard and other solid board: no flute, so no liner either ("40pt chipboard"). */
+export const isSolidBoard = (board: {
+  readonly grade: string;
+  readonly fluteCode: string | null;
+}): boolean => !board.fluteCode && /chip|\d\s*pt\b|\bpoint\b/i.test(board.grade);
 
 export const docketLabel: Record<DocketType, string> = {
   box: "Box docket",
@@ -72,6 +92,16 @@ export const componentSource = (c: JobSheetKitComponent) =>
     .filter((text) => text !== "")
     .join(" · ") || (c.boughtIn ? "To buy" : "Used, or not started");
 
+/** The order the job is for: its line's, its kit's, else what it is made for. */
+export const ourOrderText = (sheet: JobSheet) =>
+  sheet.orderNo !== null
+    ? `${sheet.orderNo}/${sheet.lineNo}`
+    : sheet.kitOf?.orderNo
+      ? `${sheet.kitOf.orderNo}/${sheet.kitOf.lineNo ?? ""}`
+      : sheet.sample
+        ? `Sample ${sheet.sample.sampleNo}`
+        : "Stock";
+
 /** A kit: it lists its parts, or its style is the old system's kit style ("100 KIT"). */
 export const isKit = (sheet: JobSheet) =>
   (sheet.kitComponents?.length ?? 0) > 0 || /\bkit\b/i.test(sheet.styleDescription);
@@ -119,7 +149,9 @@ export const NO_STEPS_TEXT =
 
 /** What the Board box says when the item has no board. */
 export const noBoardText = (sheet: JobSheet) =>
-  isKit(sheet) ? "A kit has no board of its own: its parts do." : "No board on the item.";
+  isKit(sheet)
+    ? "Made from its components: each has its own board and job sheet."
+    : "No board on the item.";
 
 export const NO_KIT_PARTS_TEXT = "No parts on file: ask the office what goes in this kit.";
 export const NOT_KNOWN_SHEETS_TEXT = "Not known: no pieces on file";

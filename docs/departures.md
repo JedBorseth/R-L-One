@@ -1012,7 +1012,7 @@ read as another die). A die cut one out with no die size on the item keeps the o
 perimeter all round, shaded and labelled, with the size inside it. Every docket says whether
 the board is kraft or white, as text after the style and flute beside the product's name and
 on the board box ("Liner"), read from the board grade's words (White, KW, Coated; none means
-kraft), and draws white board white. The
+kraft) or, when the item has a linerboard combination of its own, from its outside liner, and draws white board white. The
 flat blank of a printed box or tray has PRINTED across it under the scores (only the blank:
 the finished box beside it says printed in its caption). Before printing, the print page can replace the
 drawing of the finished box or tray with SEE CAD, for jobs where the CAD is the drawing to

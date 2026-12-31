@@ -5,7 +5,6 @@ import {
   CUSTOM_COST_SOURCE_TEXT,
   CUSTOM_DEFAULT_RATES,
   CUSTOM_QUICK_OPS,
-  CUSTOM_STARTERS,
   CUSTOM_STYLES,
   type CustomBoardLine,
   type CustomCostSource,
@@ -34,6 +33,8 @@ import {
   newDieSheet,
   noCentreRate,
   outText,
+  readyMadeRoutings,
+  readyMadeSteps,
   stockSheetOnLine,
   unitPriceText,
   withCustomDie,
@@ -664,7 +665,6 @@ function OpsSection({
   top,
 }: SectionProps & { readonly R: CustomRateTable; readonly top: CalcColumn | null }) {
   const wcs = R.workcenters.filter((w) => w.active);
-  const has = (key: string) => R.workcenters.some((w) => w.key === key);
   const setOps = (ops: ReadonlyArray<CustomOp>) => set({ ops });
   const add = (ops: ReadonlyArray<CustomOp>) => setOps([...inputs.ops, ...ops]);
   const setWc = (i: number, key: string) => {
@@ -708,15 +708,13 @@ function OpsSection({
             start from a typical routing.
           </QuoteHint>
           <ChipRow>
-            {CUSTOM_STARTERS.filter((s) => s.ops.some(([k]) => has(k))).map((s) => (
+            {readyMadeRoutings(R).map((s) => (
               <Button
                 key={s.label}
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() =>
-                  add(s.ops.filter(([k]) => has(k)).map(([k, label]) => newCustomOp(R, k, label)))
-                }
+                onClick={() => add(s.ops)}
               >
                 {s.label}
               </Button>
@@ -741,17 +739,13 @@ function OpsSection({
         />
       ))}
       <ChipRow>
-        {CUSTOM_QUICK_OPS.filter(([k]) => has(k)).map(([k, label]) => (
-          <Button
-            key={label}
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() => add([newCustomOp(R, k, label)])}
-          >
-            + {label}
-          </Button>
-        ))}
+        {CUSTOM_QUICK_OPS.map(([k, label]) => ({ label, ops: readyMadeSteps(R, k, label) }))
+          .filter(({ ops }) => ops.length > 0)
+          .map(({ label, ops }) => (
+            <Button key={label} type="button" size="sm" variant="ghost" onClick={() => add(ops)}>
+              + {label}
+            </Button>
+          ))}
         <Button
           type="button"
           size="sm"

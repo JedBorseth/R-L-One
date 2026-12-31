@@ -446,6 +446,8 @@ export interface SpecPieceDraft {
   readonly boardLabel: string | null;
   readonly route: ReadonlyArray<SpecRouteDraft>;
   readonly jobNotes: ReadonlyArray<string>;
+  /** Notes for its job sheet, as `SpecDraft.floorNotes`. */
+  readonly floorNotes?: ReadonlyArray<string>;
 }
 
 /** Everything an engine reads besides its inputs. Built by `makeQuotingContext`. */

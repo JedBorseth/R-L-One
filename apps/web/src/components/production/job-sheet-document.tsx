@@ -24,11 +24,13 @@ import {
   fluteText,
   glueTabOnLength,
   isKit,
+  isSolidBoard,
   NO_KIT_PARTS_TEXT,
   NO_STEPS_TEXT,
   NOT_KNOWN_SHEETS_TEXT,
   noBoardText,
   orderNote,
+  ourOrderText,
   restBoardText,
 } from "@/components/production/docket-facts";
 import {
@@ -414,9 +416,7 @@ function DocketHeader({
             {specRef || sheet.partNo}
           </Fact>
           <Fact label="Our order" mono>
-            {sheet.orderNo !== null
-              ? `${sheet.orderNo}/${sheet.lineNo}`
-              : (sampleText(sheet.sample) ?? "Stock")}
+            {ourOrderText(sheet)}
           </Fact>
           <Fact label="Customer ref">{sheet.customerRef || "—"}</Fact>
         </div>
@@ -843,11 +843,13 @@ function BoardBlock({
             </span>
           </Row>
         )}
-        <Row label="Liner">
-          <span className="font-extrabold tracking-[0.06em] uppercase">
-            {linerText[boardLiner(board) ?? "kraft"]}
-          </span>
-        </Row>
+        {!isSolidBoard(board) && (
+          <Row label="Liner">
+            <span className="font-extrabold tracking-[0.06em] uppercase">
+              {linerText[boardLiner(board) ?? "kraft"]}
+            </span>
+          </Row>
+        )}
         <Row label={board.source === "stock" ? "Stock sheet" : "From"}>
           {board.source === "stock"
             ? (board.partNo ?? "—")
@@ -980,7 +982,11 @@ function LinerTag({ board }: { readonly board: JobSheet["board"] }) {
   const liner = boardLiner(board);
   return (
     <span className="text-foreground font-semibold">
-      {liner === null ? "Kraft or white not on the item" : linerText[liner]}
+      {liner === null || board === null
+        ? "Kraft or white not on the item"
+        : isSolidBoard(board)
+          ? board.grade
+          : linerText[liner]}
     </span>
   );
 }

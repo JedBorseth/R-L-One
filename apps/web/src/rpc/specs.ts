@@ -1,4 +1,10 @@
-import type { SpecSampleMaking, SpecSampleStatus, SpecStatus, SpecSummary } from "@rl-one/domain";
+import type {
+  CustomerCode,
+  SpecSampleMaking,
+  SpecSampleStatus,
+  SpecStatus,
+  SpecSummary,
+} from "@rl-one/domain";
 import { pagedQuery, wholeListAtom } from "@/lib/paged-list";
 import { RlOneClient } from "@/rpc-client";
 import { customerPricesKey } from "./customer-prices";
@@ -37,6 +43,14 @@ export const specSummaryQuery = (specNo: string, archived: boolean) =>
   RlOneClient.query(
     "listSpecs",
     { search: String(specNo), archived, limit: 20 },
+    { reactivityKeys: [specsKey] },
+  );
+
+/** Items whose number, customer ref, alternate ref or description holds `search`. */
+export const itemSearchQuery = (search: string, customerCode: CustomerCode | null) =>
+  RlOneClient.query(
+    "listSpecs",
+    { search, limit: 20, ...(customerCode === null ? {} : { customerCode }) },
     { reactivityKeys: [specsKey] },
   );
 

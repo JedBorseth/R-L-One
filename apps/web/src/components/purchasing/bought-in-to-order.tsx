@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
-import { date, formatMoneyIn, qty } from "@/lib/format";
+import { date, formatMoney, formatMoneyIn, qty } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
 import { cadTwin } from "@/lib/price-twin";
 import { perWord } from "@/lib/units";
@@ -269,11 +269,14 @@ function BoughtInLinesList() {
       ? [
           {
             header: "Price on file",
-            priority: 2 as const,
+            priority: 1 as const,
             cell: (l: BoughtInLineToOrder) =>
               l.suppliers.length === 0 ? (
                 <span className="text-warning-ink" title="No supplier price on file for this item">
                   None
+                  {l.quotedCostEach === null
+                    ? ""
+                    : ` · quoted on ${formatMoney(l.quotedCostEach)} each`}
                 </span>
               ) : (
                 "Yes"

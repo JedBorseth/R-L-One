@@ -83,7 +83,7 @@ export const jobLabel = (job: OrderLineJob) =>
 export const jobStateText = (job: OrderLineJob): string => {
   if (job.status === "cancelled") return "Job cancelled";
   if (job.status === "complete") return "Complete";
-  if (!job.hasRoute) return "No route yet";
+  if (!job.hasRoute) return job.boughtToSize ? "Bought cut to size" : "No route yet";
   if (job.nextMachineCode === null) return "Every step done";
   if (job.nextMachineCode === "outwork") return "At a supplier";
   return `On ${job.nextMachineName ?? job.nextMachineCode}`;

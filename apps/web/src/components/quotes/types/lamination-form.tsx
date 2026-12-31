@@ -67,6 +67,8 @@ type Props = QuoteFormProps<LaminationInputs>;
 const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const money = (v: number) => `$${v.toFixed(2)}`;
 const sqftText = (v: number) => v.toLocaleString("en-CA", { maximumFractionDigits: 3 });
+/** The size at the start of a blank's summary: "8 × 46 in · 2.556 sq ft". */
+const sizeOf = (blank: string | null) => blank?.split(" · ")[0] ?? null;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 /** The most colours offered on a laminated box's outer. */
 const MAX_COLOURS = 4;
@@ -134,6 +136,9 @@ function PieceSection({
   // Die cut out of a sheet: the board is that size, not the piece's.
   const die = laminationDieLayout(laminationSheetType, inputs, inputs.dieCut?.sheet, ctx);
   const blank = summary(result, `${title} ${die ? "sheet" : "blank"}`);
+  // A sleeve the outer's size is priced on its own blank, but the job cuts it to the outer's.
+  const outerBlank =
+    inner && !innerOwn && !die ? sizeOf(summary(result, "Outer piece blank")) : null;
   const first = firstColumn(result.columns);
   const msf = first?.values[`${which}Msf`];
   const machines: ReadonlyArray<{ value: LaminationMachine; label: string }> = [
@@ -283,6 +288,12 @@ function PieceSection({
                 <>
                   <br />
                   Blank <b>{blank}</b>
+                  {outerBlank && outerBlank !== sizeOf(blank) && (
+                    <>
+                      {" "}
+                      to price it. The job cuts it to the outer&apos;s, <b>{outerBlank}</b>
+                    </>
+                  )}
                 </>
               )}
             </>

@@ -1070,10 +1070,33 @@ its own). So:
   quote priced it on (`innerBoard`, matched like the outer's; the dialog asks when nothing
   matches). The job sheet prints it and Board to order proposes its sheets, one a box. An inner
   of its own size gives the sleeve its own blank and panels (`innerSize`); otherwise the sleeve
-  is cut to the outer's. Quoted by its blank size, the item takes the outer's blank and no
+  is cut to the outer's, which is a little bigger than the blank it is priced on, and the quote
+  form says so. Quoted by its blank size, the item takes the outer's blank and no
   scores, and the sleeve keeps the inner's blank.
-- **A custom laminated quote** becomes a kit of an item per layer, each with the blank, its
-  board and any machine step; the laminator passes are the kit's own steps.
+- **A custom laminated quote** becomes a kit of an item per kind of layer, each with the blank,
+  its board and any machine step; the laminator passes are the kit's own steps. Layers bought and
+  cut the same way are one item, several to a unit ("Layers 2 and 3"), so they are one job. The
+  finished item is as big as its blank. A layer with no machine arrives cut to size: its job note
+  says so (`BOUGHT_TO_SIZE`), so it is not counted as a job with no route.
+- **A piece's own notes** (`SpecPieceDraft.floorNotes`, plus what conversion adds) go on its job:
+  a step left with no machine is said on the job of the piece it cuts, not on the kit's.
+
+**Job notes a conversion writes** (`route-notes.ts`), all without money: count and band, a step with
+no machine, outside work, the board in somebody's own words when none was picked, and what each run
+is when a job goes over one machine more than once (`repeatedMachines`: a route line names only its
+machine).
+
+**Two piece and FOL top RSC bottom** are sized by formula (`FormulaParts`). Their scores and slots
+are worked out from that blank: width panels and flaps carry the flute's allowance as a slotted
+box's do, and the depth and closing length panel take what is left, so the parts always add up to
+the blank quoted. A two piece box quoted on one sheet has both pieces on its blank, so the item says
+one blank a box (`pieces_per_unit`) whatever its style's component count.
+
+**What the customer said yes to.** Marking a quote won keeps their quantity, PO and date as the first
+lines of the won event's note (`won-note.ts`); the convert dialog reads them back.
+
+**Doubts** (`quote-doubts.ts`) are said on the quote and in the convert dialog, and stop nothing: the
+title says chipboard while every board is corrugated, or a step has no name.
 
 This follows the old system, where a spec has one board and Create Order offers component orders
 for a multi-component product; the departure is that RL One makes each piece an item of its own

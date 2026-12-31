@@ -844,6 +844,9 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
         /** Kits the kit job makes. */
         quantity: Schema.Number,
         dueOn: IsoDate,
+        /** The order line the kit is for; null for a kit made for stock. */
+        orderNo: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+        lineNo: Schema.optionalKey(Schema.NullOr(Schema.Int)),
       }),
     ),
   ),
@@ -995,6 +998,8 @@ export class OrderLineJob extends Schema.Class<OrderLineJob>("OrderLineJob")({
   nextMachineName: Schema.NullOr(Schema.String),
   /** The job has a route (at least one step). */
   hasRoute: Schema.Boolean,
+  /** With no route on purpose: a piece bought cut to size, ready for the next job. */
+  boughtToSize: Schema.Boolean,
   /** Good quantity booked on the job's last step: what it has made. */
   madeQty: Schema.Number,
   /** Quantity booked to stock, net of reversals. */

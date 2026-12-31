@@ -216,7 +216,14 @@ test("a kitted quote converts to a kit of the components the dialog names (1.4)"
   await expect(components).toBeVisible();
   // The order waits for the components.
   await expect(dialog.getByRole("button", { name: "Create order" })).toBeDisabled();
-  await components.getByRole("textbox", { name: "Component 1 item" }).fill(componentNo);
+  // Found by its description, for whoever doesn't know its number.
+  const item = components.getByRole("textbox", { name: "Component 1 item" });
+  await item.fill("ZZ kit insert");
+  await components
+    .getByRole("list", { name: "Component 1 item matches" })
+    .getByRole("button", { name: componentNo })
+    .click();
+  await expect(item).toHaveValue(componentNo);
   await components.getByRole("spinbutton", { name: "Component 1 per kit" }).fill("2");
   await dialog.getByRole("button", { name: "Create order" }).click();
   await expect(dialog).toHaveCount(0);
