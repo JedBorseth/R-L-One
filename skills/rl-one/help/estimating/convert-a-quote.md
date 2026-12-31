@@ -172,8 +172,8 @@ It also gets:
 - **The quote's files**: artwork, CAD and pictures under **Files**, for the job too. Other documents
   (the customer's PO, letters, emails) are under **Quote documents**, hidden from the shop floor
   because they can show prices.
-- **Hand holes**, the **Join** as the item's closure, and an **outside** step of a custom quote as
-  outwork on the route.
+- **Hand holes**, the **Join** as the item's closure, and **outside work** as
+  a supplier's step on the route.
 - **A minimum order value** on each break: the quoting settings' minimum for a break, never more
   than the break itself comes to.
 - **The price unit**: a quote priced per 1,000 makes an item priced per 1,000.
@@ -197,7 +197,10 @@ original quote files and the note of where it was read from and who checked it.
   delivery address, is billed in that order's currency, and takes its PO unless you type another.
 - **Outside work and bought-in parts** priced on the quote are named in the item's job notes, so
   the job sheet shows them; so are **Count & band**, a custom quote's cost lines and a kitted quote's other costs. Money
-  typed in their words is left off. Nothing is bought for them: raise the PO as usual.
+  typed in their words is left off. Outside work is also a step of the job: printing and laminating
+  first, die cutting before gluing, the rest before packing (move it if it goes elsewhere). Press
+  **Raise PO** on it and the supplier, price and shipping of the quote are filled in
+  ([Outwork](../production/outwork.md)). Bought-in parts are ordered as usual.
 - Overs are never carried to the job: board is ordered for quantity ÷ number up.
 - A quote whose material has no price at a chosen break (or the ordered one), or with a size
   missing, can't be converted: type it on the quote first. Typed selling prices can go ahead with a

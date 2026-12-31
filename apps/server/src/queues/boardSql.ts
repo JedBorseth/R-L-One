@@ -1,3 +1,4 @@
+import { dueBack } from "../production/outworkSql.ts";
 import {
   BOARD_KINDS,
   DECIDED_REST_SHEETS,
@@ -103,9 +104,24 @@ export const BOARD_TO_ISSUE = (alias: string) => `(
     WHERE w.wo_no = ${alias}.works_order_no AND w.status IN ('open', 'in_progress')
       AND ${OUTER_BOARD_ISSUED} <= 0))`;
 
-/** The day of job `w`'s first planned step not done yet; null when none is planned. */
-const FIRST_PLANNED_ON = `(SELECT min(o.planned_on) FROM job_operations o
-    WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL)`;
+/** How many of the plant's working days before it is used board is wanted in. */
+const BOARD_LEAD_DAYS = `coalesce((SELECT ps.board_lead_days FROM planning_settings ps
+    WHERE ps.id = 1), 3)`;
+
+/**
+ * The day of job `w`'s first step not done yet that has a date; null when none has one. A step a
+ * supplier does has no planned day: its board is wanted `BOARD_LEAD_DAYS` before the work is due
+ * back or, while it is not on order, before our first planned step after it.
+ */
+const FIRST_PLANNED_ON = `(SELECT min(CASE
+      WHEN o.outside_process_code IS NULL THEN o.planned_on
+      ELSE plant_working_days_before(
+        coalesce(${dueBack("o")},
+                 (SELECT min(n.planned_on) FROM job_operations n
+                  WHERE n.wo_no = o.wo_no AND n.seq > o.seq AND n.completed_at IS NULL
+                    AND n.outside_process_code IS NULL)),
+        ${BOARD_LEAD_DAYS}) END)
+    FROM job_operations o WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL)`;
 
 /**
  * The customer's due date for job `w`: its order line's (`l`, `sales_order_lines`, joined on
@@ -115,14 +131,14 @@ export const CUSTOMER_DUE_ON = `coalesce(l.due_on, w.due_on)`;
 
 /**
  * When job `w`'s board is needed, one rule for Board to order and Board decisions (Trello card
- * 112): the board required date the order was entered with, else the day of its first planned
- * step not done yet, else an estimate: `planning_settings.board_lead_days` of the plant's
+ * 112): the board required date the order was entered with, else the day of its first step with
+ * a date, outside work included (`FIRST_PLANNED_ON`), else an estimate: `planning_settings.board_lead_days` of the plant's
  * working days before the customer's due date (`plant_working_days_before`, migration
  * `20270209171303`). Needs `l` joined, as `CUSTOMER_DUE_ON` does.
  */
 export const BOARD_NEEDED_BY = `coalesce(w.board_required_on, ${FIRST_PLANNED_ON},
     plant_working_days_before(${CUSTOMER_DUE_ON},
-      coalesce((SELECT ps.board_lead_days FROM planning_settings ps WHERE ps.id = 1), 3)))`;
+      ${BOARD_LEAD_DAYS}))`;
 
 /** True when `BOARD_NEEDED_BY` is the estimate: no board required date, and nothing planned. */
 export const BOARD_NEEDED_ESTIMATED = `(w.board_required_on IS NULL AND ${FIRST_PLANNED_ON} IS NULL)`;

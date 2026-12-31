@@ -1157,6 +1157,30 @@ imported invoices to show its rate and is left as it is, with no rate, for accou
 or replace on Setup > Codes. Invoice screens name each code by its description ("G · GST 5%")
 and show a code with no rate as "no rate set", never as 0%.
 
+Two codes that charge the same tax (GST on goods at G and on a die at GP) print it once, with both
+codes' goods under it, so the printed GST is 5% of the amount printed beside it.
+
+## Tax on the invoice's total
+
+**The old system** works VAT out line by line, rounds each to the cent, and prints the sum. RL One
+did the same until 2026-12-31. No document said that was meant: it was copied with the figures.
+
+**RL One** works each tax out on the total it is charged on, over the whole invoice or credit note:
+GST at 5% of everything that carries GST, then PST by itself (`taxOnTotal` in `packages/domain`,
+`settleTax` on the server). The lines still carry their own tax, for credits and the export, and the
+odd cent goes on the largest line so they add up. The forms show the same figure before saving.
+
+- A document already issued keeps its figures. Amending what is taxed on it (a quantity, price, per
+  or tax code) works its tax out this way; a PO, note, date or cost does not.
+- A line that has been credited keeps its tax, and the last credit of a line takes exactly what is
+  left of it, so credits come to what was billed. A deposit comes off with the tax it was billed at.
+- Migration `20270213170441_tax_on_invoice_total.sql` brought what was still waiting to be issued in
+  line.
+
+Why: accounting keys these invoices into QuickBooks Online, which works tax out by rate on the
+taxable total. Rounded line by line, an invoice of several lines came out a cent or two apart from
+QuickBooks and from the rate printed on it.
+
 ## Tax codes come from a table by province
 
 **The old system** taxes an invoice at the customer's tax code wherever the goods go.
@@ -1223,6 +1247,11 @@ A cancelled order's acknowledgement still lists the lines it had, marked cancell
 to pay, so the customer can see what won't be made. It is emailed and marked sent like any other.
 If the customer had one before the order was cancelled, the order says **Changed since sent** until
 that one goes.
+
+An order changed after its acknowledgement went lists what changed, and the next acknowledgement is
+headed **Revised** and lists it for the customer: the old system prints the new one as if it were the
+first. What the last one said is kept as it is marked sent (`sales_orders.ack_sent_snapshot`, domain
+`acknowledgementChanges`). Migration `20270213180710_outside_steps_and_stock_decisions.sql`.
 
 ## Customer papers print only for roles that see prices
 
@@ -2316,6 +2345,9 @@ each of which may hold several press sheets.
 - Each receipt keeps the cost it went in at: board issued or returned later changes stock booked
   after, not stock already booked. Leftover stock written off to the order when the job is
   completed (P11) goes at the cost its pallets carry, so it is charged with the same board.
+- Stock board with no cost on its pallet is issued at what the stock board picker showed: the average
+  of the sheet's free pallets that have a cost, else its register cost (`STOCK_SHEET_COST`). Only a
+  sheet with neither is issued at $0.00, and the job says so. Trim stays at $0.
 - Labour and other conversion costs stay in the cost price; a laminated job's inner-sleeve board
   is not counted, as it is costed with the outer's cost price. Nor is a second component's board
   when it is cut from a sheet of another size than the first's (a tray and lid on two sheets):
@@ -2351,6 +2383,10 @@ many pallets it sits on.
   PO chosen on the line (a line can be split across two POs). Lots held for another job or at a
   customer's location are not used. Short of stock, the issue is refused with what there is. A
   lot can still be named through the API (the demo seed does).
+- Board bought for a job can be issued to it as it is received (**Issue the board to its job now** on
+  Receive goods). It is a choice, off until somebody ticks it and then kept on that computer: board
+  issued is no longer in stock or on the lists of board to issue, and its receipt can't be cancelled
+  until it is put back. Whether it should be the rule is the owner's to say.
 - A line whose board is not the job's is a substitute, marked on the line with what it means
   (the job is costed with it); there is no separate substitute switch or Replace Material step.
 - The issue is recorded per pallet it came off, so a return still goes back onto the pallet it
@@ -2667,27 +2703,30 @@ flag) or from an imported file (`PCKs028`), and values each sheet (`PCKp029`, `P
 material or both; one location; one customer), then takes counts on phones and tablets: a
 counter scans or types a part number or pallet number and the quantity, and each entry adds
 to its line, so several people count at once without overwriting each other and a part spread
-over several pallets is counted pallet by pallet. Stock found off the list gets a line with a
+over several pallets is counted pallet by pallet. Counts save one after another while the next is
+typed, each under its own key, so a lost connection neither loses nor doubles one. Stock found off the list gets a line with a
 book of 0. The supervisor sees every line's variance as counts come in and posts all the
 adjustments in one step, as `stocktake` movements in the stock audit with the stocktake as their
 reference; until then nothing changes stock. A part and location is on one open stocktake at a
 time. Posting sets each line's stock to its count from the stock there now (counted − now, not
 counted − the frozen book), so stock despatched or received during the count is not moved
 twice. A count taken before such a movement would undo it, though, so a line whose stock moved
-since the freeze is flagged ("Now" differs from "Book", and the "Moved" filter) and posting
-refuses until the supervisor confirms the moved lines were counted, or recounted, after the
-movement. Counts from a scanner that stores them, or a spreadsheet, are imported as rows of code,
+after its first count (after the freeze, for a line not counted) is flagged (the "Moved" filter)
+and posting refuses until it is counted again, or the supervisor ticks that very line, shown the
+count, the stock before and after the movement and what posting makes it. Counts from a scanner that stores them, or a spreadsheet, are imported as rows of code,
 quantity and location. The count list is split into numbered count sheets, as the old system's
 are (each location starts a sheet, optionally of at most so many lines), so a supervisor can
-print a sheet for each counter or area; the counts still come in by scan or import, not sheet
-by sheet.
+print a sheet for each counter or area, with a blank per pallet and no costs; the counts still
+come in by scan or import, not sheet by sheet.
 
 A pallet counted by its number is set to that count, whatever the line's other pallets do. Stock
 counted by part number is what is on the line's other pallets: a shortage there comes off free
 pallets first, smallest first, and a surplus joins the oldest free one. The variance value on the
 screen is worked out from the same pallet changes posting makes, each at its pallet's own cost
-(`movesOf` in `StocktakeRepo`), so what is shown is what the stock value moves by. A pallet is
-counted once: a second count asks whether it replaces the first or adds to it. A part on the list
+(`movesOf` in `StocktakeRepo`), so what is shown is what the stock value moves by. Nothing
+is counted twice unasked: a second count of a pallet, of a part by its number, or of a part whose
+pallets were counted (or the other way round) shows who counted how many and when, and asks whether
+it replaces those or adds to them. So does a file imported a second time. A part on the list
 only at another location is not counted at the chosen one until the counter says it is there too.
 An import lists every row it leaves out, with the reason, and reads the count list RL One exports.
 
@@ -3088,6 +3127,20 @@ export file would miss them. Keeping it apart leaves the check on every credit t
 (audit gaps B-1 and D2-1, 2026-12-30). Migration
 `20270212093319_credit_on_account_and_posting_undo.sql`.
 
+## The wrong customer was billed
+
+**The old system** credits the invoice and keys a new one by hand (`PCKt013`, `PCKt007`), and nothing
+ties the two.
+
+**RL One** bills it again from the credit note (**Bill another customer**): a manual invoice starts
+with the lines the credit note credits, their quantities, prices and accounts, and the customer is
+picked. The parts, order and tax code stay behind, being the wrong customer's. The credit note then
+names that invoice as what replaces it. **Replaced by** takes an invoice of another customer only when
+"The wrong customer was billed" is ticked (`setCreditReplacement`, `otherCustomer`), so a mistyped
+number is still refused.
+
+Why: a correction for another customer was refused as a mistake, and its lines had to be typed again.
+
 ## A credit note can take tax alone
 
 **The old system** credits tax only with the goods it was charged on; accounting credits the line
@@ -3127,6 +3180,16 @@ or the line may be opened again.
 
 Why: the only sign was a column on the order, so the customer stayed over-billed (audit gap OE-1,
 2026-12-30).
+
+## A credit is never dated before its invoice
+
+**The old system** takes any date on a credit (`PCKt013`).
+
+**RL One** refuses a credit note dated before the invoice it credits, and a change of either date that
+would leave it so. A credit starts at today, or at the invoice's date when that is later.
+
+Why: dated earlier, the credit can fall in a tax period and an accounting period before the sale it
+takes back.
 
 ## A credit note says whether the goods came back
 
@@ -3391,6 +3454,12 @@ product has its own back-to-back PO (40xxx), raised with its sales order line.
   a job, the job comes off the plan. It is refused once the job has started, has board on order,
   or is a kit: send its remaining steps out instead. Cancelling the PO puts the job back on the
   plan.
+- **From the quote.** Outside work priced on a quote is a step of the item converted from it, and the
+  step's PO starts with the quote's supplier, price and shipping (`spec_versions.outside_work`,
+  `quoting.md`, "Outside work and bought-in parts"). Shipping is a charge of its own on the PO.
+- **Its board.** The board of a job is wanted the board lead days before the work of a supplier's step
+  is due back (or before our next planned step, while it is not on order), not only before our own
+  first step (`FIRST_PLANNED_ON`).
 - **Out and back.** Each send-out is recorded against the PO line (a negative quantity corrects),
   for the record only: it is not capped, and neither board nor earlier steps are checked first.
   Coming back is the PO's ordinary goods receipt. Received work books the step (damaged pieces
@@ -4450,8 +4519,10 @@ an order raises the board PO for the job through the same path as Board to order
 if the job's board is covered by then, so it is never ordered twice), and a stock decision
 opens the job sheet, which prints the stock sheet, its size, number up and sheets. Each step
 is kept with who and when on the job's page. A job on a stock decision leaves Board to order
-at once (not when its board is issued) and shows as from stock. Cancelling or completing the
-job cancels its open decision.
+at once (not when its board is issued) and shows as from stock. Cancelling the job cancels its open
+decision. Completing it cancels one still waiting for an answer or for its board to be ordered, but
+keeps a decision for stock sheets as processed: it is what the job was cut from, so its docket,
+number up and costs go on saying so.
 
 Board to order offers the same choice on each job's line: "Use stock board" opens the stock
 board picker, and saving it sends the job for a decision (or takes its open one) and decides

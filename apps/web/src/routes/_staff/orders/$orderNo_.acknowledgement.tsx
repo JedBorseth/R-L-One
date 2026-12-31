@@ -7,7 +7,7 @@ import { ArrowLeftIcon, CheckIcon, CopyIcon, PlusIcon, SendIcon } from "lucide-r
 import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
-import { acknowledgementText } from "@/components/orders/acknowledgement-wording";
+import { acknowledgementText, changeTexts } from "@/components/orders/acknowledgement-wording";
 import { EmailAcknowledgementsButton } from "@/components/orders/email-acknowledgement";
 import { acknowledgementsTitle } from "@/components/orders/pdf/make-acknowledgement-pdf";
 import { useAcknowledgementPdf } from "@/components/orders/pdf/use-acknowledgement-pdf";
@@ -132,6 +132,13 @@ function AcknowledgementLoaded({
         {ack.changedSinceSent && " The order has changed since: send the customer this one."}
         {!ack.customerPo && " The customer's PO is missing: it asks them for it."}
       </p>
+      {ack.changedSinceSent && changeTexts(ack).length > 0 && (
+        <ul aria-label="Changed since sent" className="list-disc pl-5 text-sm">
+          {changeTexts(ack).map((change) => (
+            <li key={change}>{change}</li>
+          ))}
+        </ul>
+      )}
       {ack.ackSentAt && !ack.changedSinceSent && <AfterSent orderNo={ack.orderNo} />}
       <SendWithIt ack={ack} />
       {emails.length > 0 && <EmailLog emails={emails} />}

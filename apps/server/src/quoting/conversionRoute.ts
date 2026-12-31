@@ -7,6 +7,7 @@ import {
 import {
   type MachineSlot,
   machineSlotOf,
+  type QuotedOutsideWork,
   type QuotingContext,
   r2,
   type SpecDraft,
@@ -15,6 +16,7 @@ import {
 } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { outsideMachine } from "../production/outsideMachine.ts";
 import { actorId } from "../shared/Actor.ts";
 import type { QuoteEngines } from "./QuoteEngines.ts";
 
@@ -102,6 +104,52 @@ export const routeOpOf = (
   // An item's run speed is blanks per hour; a sheet makes `numberUp` blanks.
   runSpeed: r2(finiteNonNeg(r.basis === "sheets" ? r.runPerHour * numberUp : r.runPerHour)),
   operators: Math.round(finiteNonNeg(r.operators)),
+});
+
+/** Work done on the sheet before anything of ours. */
+const FIRST: ReadonlyArray<string> = ["PRINT", "LAMINATE"];
+/** What a cut blank goes on to, and what a finished box does: a step of either comes after. */
+const AFTER_CUTTING = /glu|stitch|tap(e|ing)|assembl|strip|insert|fold/i;
+const PACKING = /pack|band|bundl|pallet|wrap|ship/i;
+
+/**
+ * A quote's route with its outside work in it, as steps a supplier does (docs/quoting.md, "Outside
+ * work and bought-in parts"): printing and laminating before ours, die cutting before the blanks
+ * are glued or assembled, the rest before the boxes are packed. The planner can move them.
+ */
+export const withOutsideSteps = Effect.fn("conversionRoute.withOutsideSteps")(function* (
+  sql: SqlClient.SqlClient,
+  steps: ReadonlyArray<{ readonly label: string; readonly op: Omit<SpecRouteOpInput, "seq"> }>,
+  work: ReadonlyArray<QuotedOutsideWork>,
+) {
+  const first: Array<Omit<SpecRouteOpInput, "seq">> = [];
+  const route: Array<{ readonly label: string; readonly op: Omit<SpecRouteOpInput, "seq"> }> = [
+    ...steps,
+  ];
+  const ours = steps.map((s) => s.op.machineCode);
+  for (const w of work) {
+    const machine = yield* outsideMachine(
+      sql,
+      w.process,
+      ours.length === 0 ? sql`NULL::int` : sql`(CASE WHEN m.code IN ${sql.in(ours)} THEN 1 END)`,
+    ).pipe(Effect.orDie);
+    if (machine === null) continue;
+    // A machine only standing in for a supplier's work does not say what the work is.
+    const op = {
+      machineCode: machine.code,
+      outsideProcessCode: w.process,
+      ...(machine.does ? {} : { operationCode: null }),
+    } as Omit<SpecRouteOpInput, "seq">;
+    if (FIRST.includes(w.process)) {
+      first.push(op);
+      continue;
+    }
+    const at = route.findIndex(
+      (s) => PACKING.test(s.label) || (w.process === "DIECUT" && AFTER_CUTTING.test(s.label)),
+    );
+    route.splice(at < 0 ? route.length : at, 0, { label: "", op });
+  }
+  return [...first, ...route.map((s) => s.op)].map((op, i) => ({ seq: (i + 1) * 10, ...op }));
 });
 
 export const conversionSteps = (

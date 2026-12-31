@@ -15,6 +15,7 @@ const withFonts =
   };
 
 export const renderReportPdf = withFonts(files.reportPdfFile);
+export const renderCountSheetsPdf = withFonts(files.countSheetsPdfFile);
 export const renderStocktakePdf = withFonts(files.stocktakePdfFile);
 export const renderMachineJobsPdf = withFonts(files.machineJobsPdfFile);
 export const renderWorkToPdf = withFonts(files.workToPdfFile);

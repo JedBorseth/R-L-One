@@ -1,6 +1,7 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { ClientOnly, useCanGoBack, useRouter } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
+import * as Option from "effect/Option";
 import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import type * as Atom from "effect/reactivity/Atom";
 import { ArrowLeftIcon, CircleAlertIcon, RotateCwIcon } from "lucide-react";
@@ -13,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { describeError } from "@/lib/errors";
 import { wholeListFirstPage } from "@/lib/paged-list";
 import { cn } from "@/lib/utils";
+import { saysNothing } from "@/rpc-client";
 
 /**
  * Renders an AtomRpc query: a placeholder while it loads, the error with a Try again button if
@@ -28,6 +30,7 @@ export function QueryView<A, E>({
   loading,
   title,
   description,
+  keepShown = false,
 }: {
   atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>;
   /** `loadingMore`: for a `wholeListAtom`, later pages are still on their way. */
@@ -36,6 +39,11 @@ export function QueryView<A, E>({
   /** The page title to keep when the query fails; taken from a `DetailPageSkeleton` `loading`. */
   title?: ReactNode;
   description?: ReactNode;
+  /**
+   * For a screen people type on where the connection comes and goes: when it is fetched again
+   * and the server can't be reached, what it shows stays.
+   */
+  keepShown?: boolean;
 }) {
   const fallback = loading === undefined ? <LoadingRows /> : loading;
   const skeleton =
@@ -49,7 +57,13 @@ export function QueryView<A, E>({
       : skeleton && { title: skeleton.title, description: skeleton.description };
   return (
     <ClientOnly fallback={fallback}>
-      <QueryResult atom={atom} fallback={fallback} page={page} compact={loading === null}>
+      <QueryResult
+        atom={atom}
+        fallback={fallback}
+        page={page}
+        compact={loading === null}
+        keepShown={keepShown}
+      >
         {children}
       </QueryResult>
     </ClientOnly>
@@ -62,12 +76,14 @@ function QueryResult<A, E>({
   fallback,
   page,
   compact,
+  keepShown,
 }: {
   atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>;
   children: (data: A, loadingMore: boolean) => ReactNode;
   fallback: ReactNode;
   page: { title: ReactNode; description?: ReactNode } | undefined;
   compact: boolean;
+  keepShown: boolean;
 }) {
   const result = useAtomValue(atom);
   const refresh = useAtomRefresh(atom);
@@ -75,6 +91,9 @@ function QueryResult<A, E>({
     case "Initial":
       return fallback;
     case "Failure": {
+      if (keepShown && saysNothing(result.cause) && Option.isSome(result.previousSuccess)) {
+        return children(result.previousSuccess.value.value, false);
+      }
       const message = describeError(Cause.squash(result.cause));
       if (compact) return <ErrorMessage message={message} onRetry={refresh} />;
       if (page) {

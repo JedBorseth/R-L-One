@@ -1018,7 +1018,11 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
 - **Price unit.** A quote that shows its prices per 1,000 makes an item sold by the thousand
   (`THO`), and an order at the price per 1,000.
 - **Outside work.** A custom quote's step on a work centre of kind Outside goes on the route as
-  outwork, with the outside process and machine named on its Quoting rates row.
+  outwork, with the outside process and machine named on its Quoting rates row. So does outside work
+  under **Extras** ("Outside work and bought-in parts"), wherever `withOutsideSteps` puts it.
+- **A supplier the quote named.** The dialog says that the board is another supplier's than the quote
+  priced only when it knows: a price book with a supplier on file, or a board typed as not listed. A
+  book with none may be the same company under another name.
 - **Print and die on a custom quote.** Its **Ink colours** section (`CustomInputs.print`) says how many
   colours and which: they print on the customer's copy and go on the item. The cost stays where
   it was, in operations, extras and tooling. A custom or partition quote can also name the
@@ -1861,6 +1865,13 @@ A US$ line is converted at the quote's buying rate (`settings.fxUSDCAD`) first.
 A supplier's prices by quantity stay by quantity (`PriceExtra.costs`, smallest first): a break takes
 the price of the largest quantity it reaches. The quote warns when a break is under the smallest one
 priced, or when a price for the lot is used at another quantity.
+
+Outside work is a step of the job, too. `PriceExtra.process` is the outside process (Setup › Codes);
+left out, it is read from the label (`outsideProcessOf`: "Litho print" is `PRINT`, freight and duty are
+no step, anything unknown is `OTHER`). Converting puts printing and laminating before our own steps,
+die cutting before gluing and assembly, and the rest before packing, and keeps what each was priced
+at on the item (`spec_versions.outside_work`, `QuotedOutsideWork`), which its purchase order starts
+from at the job's quantity (`listOutwork`'s `quoted`). A quote converted before this has job notes only.
 
 The rows show in the cost breakdown. The customer's copy names a line only when it is ticked
 (`printed`: "Includes: …"), never its cost; a Custom quote with no board, only a bought-in part, is

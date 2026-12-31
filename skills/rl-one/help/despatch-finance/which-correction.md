@@ -19,6 +19,7 @@ What you do depends on what is wrong and how far the invoice has got.
 | The customer is given a percentage off, invoice **Issued** or **Posted** | [Credit note, percentage](raise-a-credit-note.md#a-percentage) | `invoices.credit` |
 | Goods were billed ahead and won't ship, or a deposit is left over | [Billed, not shipped](invoices.md#billed-not-shipped): **Credit the difference**, or [move the deposit](deposits.md#what-is-left-over) | `invoices.credit` |
 | Credit owed on an invoice from the old system, or for goodwill | [Credit on account](credit-on-account.md) | `invoices.credit` |
+| The wrong customer was billed, invoice **Issued** or **Posted** | [Credit it, then bill the right customer](raise-a-credit-note.md#the-wrong-customer-was-billed) | `invoices.credit`, `invoicing.edit` |
 | Anything else wrong, invoice **Posted** | [Credit note](raise-a-credit-note.md), and a manual invoice if more is owed | `invoices.credit` |
 | The driver couldn't deliver and brought the load back, to go again | [Not delivered](not-delivered.md), then put the BOL on another trip | `despatch.edit` |
 | Fewer goods arrived than were billed, invoice **To issue** | [Edit](correct-a-pending-invoice.md#bill-only-what-arrived) the quantity billed, with why | `invoicing.edit` |

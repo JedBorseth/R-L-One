@@ -374,12 +374,14 @@ export interface SpecDraft {
   };
   /**
    * Work a supplier does and parts bought in that the price includes (`price-extras.ts`): the
-   * floor has to see to them and the route cannot show them, so they go in the job notes.
+   * floor has to see to them, so they go in the job notes. Outside work is a step as well.
    */
   readonly outsideWork?: ReadonlyArray<{
     /** "extra": a Custom or Kitted quote's, which do not say whether it is work or a part. */
     readonly kind: PriceExtra["kind"] | "extra";
     readonly label: string;
+    /** Outside work that is a step of the route: conversion adds the step. */
+    readonly step?: QuotedOutsideWork;
   }>;
   /**
    * Pieces of the blank one unit takes, when the quote says (a partition's long pieces);
@@ -551,6 +553,28 @@ export interface PriceExtra {
   readonly shipping?: number;
   /** The customer's copy names it; left out, only staff see it. */
   readonly printed?: true;
+  /**
+   * Outside work's process (Setup > Codes, Outside processes), "" for no step of its own; left
+   * out, it is read from the label (`outsideProcessOf`).
+   */
+  readonly process?: string;
+}
+
+/**
+ * What outside work was quoted at, kept on the item (`spec_versions.outside_work`): the job's
+ * step and its purchase order start from it.
+ */
+export interface QuotedOutsideWork {
+  readonly process: string;
+  /** What it is, as the quote named it. */
+  readonly label: string;
+  readonly supplier: string;
+  readonly currency: "CAD" | "USD";
+  readonly per: PriceExtra["per"];
+  readonly cost: number;
+  readonly costs?: PriceExtra["costs"];
+  /** Per order, 0 for none. */
+  readonly shipping: number;
 }
 
 /** What a job with no print prices of its own is printed in (`job-print.ts`). */

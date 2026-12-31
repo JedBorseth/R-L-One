@@ -27,6 +27,10 @@ export const myCountsAtom = (stocktakeId: number) =>
 export const stocktakeCountsAtom = (stocktakeId: number) =>
   RlOneClient.query("listStocktakeCounts", { stocktakeId, limit: 50 }, keys);
 
+/** Every count on one line, whoever made it. */
+export const lineCountsAtom = (stocktakeId: number, lineId: number) =>
+  RlOneClient.query("listStocktakeCounts", { stocktakeId, lineId, limit: 500 }, keys);
+
 /**
  * The stocktakes one part was counted on, newest first, for the part's page. A stock movement
  * changes an open stocktake's variance, so it follows the stock key too.
@@ -34,9 +38,13 @@ export const stocktakeCountsAtom = (stocktakeId: number) =>
 export const partStocktakesAtom = (partId: number, limit = 50) =>
   RlOneClient.query("listPartStocktakes", { partId, limit }, stocktakeAndStock);
 
+/** The pallets on a stocktake's lines, read when its count sheets are printed. */
+export const stocktakePalletsAtom = RlOneClient.lookup("listStocktakePallets");
+
 export const createStocktakeAtom = RlOneClient.mutation("createStocktake");
 export const recordCountAtom = RlOneClient.mutation("recordStocktakeCount");
 export const importCountsAtom = RlOneClient.mutation("importStocktakeCounts");
+export const changeCountAtom = RlOneClient.mutation("changeStocktakeCount");
 export const deleteCountAtom = RlOneClient.mutation("deleteStocktakeCount");
 export const postStocktakeAtom = RlOneClient.mutation("postStocktake");
 export const cancelStocktakeAtom = RlOneClient.mutation("cancelStocktake");

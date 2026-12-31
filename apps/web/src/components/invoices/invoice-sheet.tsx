@@ -47,7 +47,7 @@ import {
 } from "./invoice-meta";
 import { InvoiceTaxWarning } from "./invoice-tax-warning";
 import { TermsMissing } from "./invoice-terms-note";
-import { invoiceOriginMarks } from "./invoice-wording";
+import { invoiceOriginMarks, palletsMatch, printedTaxes } from "./invoice-wording";
 import { sendText } from "./mark-sent";
 import { SignedBolNote } from "./signed-bol";
 
@@ -451,7 +451,7 @@ function LineDescription({ line }: { readonly line: InvoiceLine }) {
     lineAdjustments(line),
     linePallets(line),
     line.deliveryRef ? `delivery ref ${line.deliveryRef}` : null,
-    line.palletGroups.length > 0 ? `Pallets: ${palletBreakdown(line)}` : null,
+    palletsMatch(line) ? `Pallets: ${palletBreakdown(line)}` : null,
   ].filter((note) => note !== null);
   const description = line.description || "—";
   return (
@@ -476,7 +476,7 @@ function Totals({ invoice }: { readonly invoice: InvoiceDetail }) {
   const credit = invoice.type === "credit_note";
   // Staff without prices.view get no amounts: the tax lines would only be dashes. Each tax
   // reads as the printed invoice does: GST and PST apart, with what it was charged on.
-  const taxes = invoice.taxTotal === null ? [] : invoice.taxes;
+  const taxes = invoice.taxTotal === null ? [] : printedTaxes(invoice.taxes);
   return (
     <section>
       <SectionTitle>Summary</SectionTitle>
@@ -486,12 +486,14 @@ function Totals({ invoice }: { readonly invoice: InvoiceDetail }) {
         </Row>
         {taxes.map((t) => (
           <Row
-            key={`${t.taxCode}-${t.name}-${t.ratePct}`}
+            key={`${t.name}-${t.ratePct}-${t.registrationNo}`}
             label={
               <span>
                 {invoiceTaxLabel(t)}
-                {t.taxCode && (
-                  <span className="text-muted-foreground/70 ml-1.5 text-xs">{t.taxCode}</span>
+                {t.taxCodes.length > 0 && (
+                  <span className="text-muted-foreground/70 ml-1.5 text-xs">
+                    {t.taxCodes.join(", ")}
+                  </span>
                 )}
                 {taxedGoods(t) !== null && (
                   <span className="text-muted-foreground/70 ml-1.5 text-xs">

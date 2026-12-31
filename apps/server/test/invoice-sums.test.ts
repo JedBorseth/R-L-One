@@ -60,14 +60,23 @@ const taxCode = (rates: ReadonlyArray<number>) =>
       : {}),
   });
 
-/** The totals are the lines', each line its price and tax rounded once, and the taxes the tax. */
+/**
+ * The totals are the lines', each line its price rounded once. Each tax is its rate on the total it
+ * is charged on, whichever codes charge it, and a line's share of it is its own to a cent or two.
+ */
 const expectAddsUp = (invoice: InvoiceDetail) => {
   const halfCent = 0.005 + 1e-6;
   for (const line of invoice.lines) {
     const goods = worth(line.quantity, line.price!, line.priceUnitCode as Unit);
     expect(Math.abs(line.goodsValue! - goods)).toBeLessThanOrEqual(halfCent);
     const tax = (line.goodsValue! * line.taxRatePct) / 100;
-    expect(Math.abs(line.taxValue! - tax)).toBeLessThanOrEqual(halfCent);
+    expect(Math.abs(line.taxValue! - tax)).toBeLessThanOrEqual(0.02);
+  }
+  for (const { name, ratePct } of invoice.taxes) {
+    const charged = invoice.taxes.filter((t) => t.name === name && t.ratePct === ratePct);
+    const on = sum(charged.map((t) => cents(t.goodsValue!))) / 100;
+    const tax = sum(charged.map((t) => cents(t.taxValue!))) / 100;
+    expect(Math.abs(tax - (on * ratePct) / 100)).toBeLessThanOrEqual(halfCent);
   }
   const goodsTotal = sum(invoice.lines.map((l) => cents(l.goodsValue!)));
   const taxTotal = sum(invoice.lines.map((l) => cents(l.taxValue!)));

@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { copyFilesSql } from "../attachments/drawingSql.ts";
+import { boardNameSql } from "../shared/boardName.ts";
 import { checkDieType } from "./DieTypeRepo.ts";
 import { NEED_STATE } from "./toolingSql.ts";
 
@@ -226,8 +227,7 @@ export const resolveToolingLine = Effect.fn("toolingLines.resolve")(function* (
       SELECT v.number_out_deckle * v.number_out_chop AS "numberUp",
              v.die_width_16ths AS "width16ths", v.die_length_16ths AS "length16ths",
              v.sheet_deckle_16ths AS "sheetWidth16ths", v.sheet_chop_16ths AS "sheetLength16ths",
-             concat_ws(' ', coalesce(m.grade, bm.grade),
-                       coalesce(m.flute_code, bm.flute_code)) AS board
+             ${sql.literal(boardNameSql("coalesce(m.grade, bm.grade)", "coalesce(m.flute_code, bm.flute_code)"))} AS board
       FROM specs s
       JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
       LEFT JOIN supplier_materials sm ON sm.id = v.supplier_material_id

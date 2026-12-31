@@ -27,6 +27,7 @@ const line = (over: Partial<DespatchableLine>): DespatchableLine =>
     unscheduled: false,
     draftNo: null,
     dropShipPoNo: null,
+    lastCarrier: null,
     creditStatus: "clear",
     prepaymentDue: false,
     ...over,

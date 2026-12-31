@@ -132,29 +132,33 @@ export class SalesTaxRepo extends Context.Service<
         const creditNotes = new Set<number>();
         const withoutRate = new Set<number>();
         let sales = 0;
+        // A document's codes are split together, so each tax is what the document prints.
+        const documents = new Map<number, Array<(typeof groups)[number]>>();
         for (const group of groups) {
-          if (group.rate === null) {
-            withoutRate.add(group.invoiceNo);
+          const document = documents.get(group.invoiceNo) ?? [];
+          document.push(group);
+          documents.set(group.invoiceNo, document);
+        }
+        for (const [invoiceNo, document] of documents) {
+          const { rate, isCredit } = document[0]!;
+          if (rate === null) {
+            withoutRate.add(invoiceNo);
             continue;
           }
-          (group.isCredit ? creditNotes : invoices).add(group.invoiceNo);
+          (isCredit ? creditNotes : invoices).add(invoiceNo);
           // To Canadian cents before the split, so its parts add up to the tax as converted.
-          const { rate, isCredit } = group;
           const inHome = (value: number) => Math.round(value * rate * 100) / 100;
-          const goods = inHome(group.goodsValue);
-          sales += (isCredit ? -1 : 1) * Math.round(goods * 100);
-          for (const tax of taxBreakdown(
-            [
-              {
-                ...group,
-                goodsValue: goods,
-                taxValue: inHome(group.taxValue),
-                taxSplit:
-                  group.taxSplit?.map((part) => ({ ...part, value: inHome(part.value) })) ?? null,
-              },
-            ],
-            codes,
-          )) {
+          const converted = document.map((group) => ({
+            ...group,
+            goodsValue: inHome(group.goodsValue),
+            taxValue: inHome(group.taxValue),
+            taxSplit:
+              group.taxSplit?.map((part) => ({ ...part, value: inHome(part.value) })) ?? null,
+          }));
+          for (const { goodsValue } of converted) {
+            sales += (isCredit ? -1 : 1) * Math.round(goodsValue * 100);
+          }
+          for (const tax of taxBreakdown(converted, codes)) {
             const taxCode = tax.taxCode ?? "";
             const key = `${taxCode}|${tax.name}|${tax.ratePct}`;
             const sum = sums.get(key) ?? {

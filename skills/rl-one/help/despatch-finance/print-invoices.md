@@ -70,7 +70,7 @@ Credit notes and manual invoices don't print them.
   the totals, and each page says "Invoice … · Page 2 of 3".
 - Printing doesn't issue: a printed invoice stays To issue until accounts
   [issue it](issue-and-post-invoices.md).
-- Each tax prints on its own line (GST and PST apart).
+- Each tax prints on its own line (GST and PST apart), as its rate on everything it is charged on.
 - The Tax column spells out each line's tax ("GST 5%", or "GST 5% + PST 7%"). Lines can have
   different tax codes: change one while the invoice is pending.
 - A blank gap sets the charges apart from the goods. Move or remove gaps before the invoice is

@@ -1,9 +1,11 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { QuoteTypeId } from "@rl-one/domain";
 import {
   type BaseInputs,
   extraTicks,
   intText,
   MAX_PRICE_EXTRAS,
+  outsideProcessOf,
   PRICE_EXTRA_CHOICES,
   PRICE_EXTRA_LABEL_MAX,
   PRICE_EXTRA_SUPPLIER_MAX,
@@ -12,7 +14,9 @@ import {
   type QuotingContext,
   withExtraTick,
 } from "@rl-one/domain/quoting";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ChevronDownIcon, PlusIcon, XIcon } from "lucide-react";
+import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -21,7 +25,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { useAccess } from "@/lib/access";
 import { cadTwin } from "@/lib/price-twin";
+import { queryIf } from "@/rpc/allowed";
+import { outsideProcessesAtom } from "@/rpc/outwork";
+import { suppliersAtom } from "@/rpc/suppliers";
 import { CheckChip, NumberInput, QuoteForm, QuoteSection, Segmented } from "../fields";
 import { withOptional } from "../types/flags";
 
@@ -62,6 +70,16 @@ export function ExtrasFields({
 }) {
   const ticks = extraTicks(quoteType, inputs, ctx);
   const list = inputs.priceExtras ?? [];
+  const { canCall } = useAccess();
+  const processes = AsyncResult.getOrElse(
+    useAtomValue(queryIf(canCall("listReferenceCodes"), () => outsideProcessesAtom)),
+    () => null,
+  );
+  const suppliers = AsyncResult.getOrElse(
+    useAtomValue(queryIf(canCall("listSuppliers"), () => suppliersAtom)),
+    () => null,
+  );
+  const suppliersId = useId();
   const set = (next: ReadonlyArray<PriceExtra>) => {
     const { priceExtras: _, ...rest } = inputs;
     onChange(next.length === 0 ? rest : { ...rest, priceExtras: next });
@@ -92,7 +110,8 @@ export function ExtrasFields({
               at cost, the customer pays what we pay. A US$ cost is converted at the quote's buying
               rate, and shipping is spread over the order. The customer sees one unit price, and
               reads what is in it for the lines ticked On the customer's copy. What is billed once,
-              such as a die, goes under Tooling.
+              such as a die, goes under Tooling. Outside work becomes a step of the job, and its
+              purchase order starts with the supplier, price and shipping typed here.
             </p>
           </>
         }
@@ -136,6 +155,13 @@ export function ExtrasFields({
             </DropdownMenu>
           )}
         </div>
+        <datalist id={suppliersId}>
+          {(suppliers ?? [])
+            .filter((s) => !s.inactive && s.isOutworker)
+            .map((s) => (
+              <option key={s.code} value={s.name} />
+            ))}
+        </datalist>
         {list.length > 0 && (
           <ul aria-label="Outside work and bought-in parts" className="space-y-2">
             {list.map((x, i) => {
@@ -218,8 +244,25 @@ export function ExtrasFields({
                     <XIcon />
                   </Button>
                   <div className="flex basis-full flex-wrap items-center gap-x-2.5 gap-y-1 pl-3 text-xs">
+                    {x.kind === "outside" && processes && (
+                      <select
+                        aria-label={`${what} step`}
+                        title="The step the job gets for it"
+                        className="border-input bg-background focus-visible:ring-ring/50 h-9 rounded-md border px-2 text-sm shadow-xs outline-none focus-visible:ring-[3px]"
+                        value={outsideProcessOf(x)}
+                        onChange={(e) => change(i, { process: e.target.value })}
+                      >
+                        {processes.map((p) => (
+                          <option key={p.code} value={p.code}>
+                            {p.description || p.code}
+                          </option>
+                        ))}
+                        <option value="">No step, only a job note</option>
+                      </select>
+                    )}
                     <Input
                       aria-label={`${what} supplier`}
+                      list={x.kind === "outside" ? suppliersId : undefined}
                       autoComplete="off"
                       maxLength={PRICE_EXTRA_SUPPLIER_MAX}
                       placeholder="Supplier"

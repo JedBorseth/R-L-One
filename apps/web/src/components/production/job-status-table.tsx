@@ -68,6 +68,7 @@ import {
   productionKey,
 } from "@/rpc/production";
 import { isBookable } from "./book-production-dialog";
+import { bookingWarning, bookingWarningShort } from "./booking-warning";
 import { BoardRequirement, boardRequirement } from "./issue-material-dialog";
 import { StepLine } from "./job-step";
 import { shownStep, stepSentence } from "./job-step-text";
@@ -94,6 +95,12 @@ const stateLabel: Record<OpState, { label: string; tone: Tone }> = {
   planned: { label: "Planned", tone: "neutral" },
   unplanned: { label: "Not planned", tone: "warning" },
   outside: { label: "Outwork", tone: "info" },
+};
+
+/** Why the old system would not take a booking on the step yet; RL One warns and takes it. */
+const notBookable = (job: WorksOrder, op: JobOperation) => {
+  const warning = bookingWarning(job.jobSheetPrintedAt !== null, op.loadedQty);
+  return warning === null ? "Job not open" : bookingWarningShort(warning);
 };
 
 interface StatusColumn {
@@ -549,7 +556,7 @@ export function JobStatusTable({
                           "text-right tabular",
                           !outside && !done && !op.bookable && "text-warning-ink",
                         )}
-                        title={!outside && !done && !op.bookable ? "Not bookable" : undefined}
+                        title={!outside && !done && !op.bookable ? notBookable(job, op) : undefined}
                       >
                         {inHouse(formatInteger(op.loadedQty))}
                       </Cell>
@@ -560,7 +567,9 @@ export function JobStatusTable({
                           ) : op.bookable ? (
                             <span className="text-muted-foreground">Yes</span>
                           ) : (
-                            <span className="text-warning-ink">No</span>
+                            <span className="text-warning-ink">
+                              No: {notBookable(job, op).toLowerCase()}
+                            </span>
                           ),
                         )}
                       </Cell>
@@ -638,7 +647,7 @@ export function JobStatusTable({
                                   variant="ghost"
                                   size="icon"
                                   className="size-7 compact:size-6"
-                                  aria-label={`Change step ${op.seq} (${op.machineCode})`}
+                                  aria-label={`Change step ${op.seq} (${op.outsideProcess ?? op.machineCode})`}
                                 >
                                   <MoreHorizontalIcon />
                                 </Button>

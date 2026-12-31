@@ -35,6 +35,7 @@ export class InvoiceFollowUps extends Context.Service<
     readonly setReplacement: (
       creditNoteNo: number,
       replacementInvoiceNo: number | null,
+      options: { readonly otherCustomer: boolean },
     ) => Effect.Effect<InvoiceDetail, NotFound | InvalidState | ValidationFailed>;
   }
 >()("rl-one/invoicing/InvoiceFollowUps") {
@@ -100,7 +101,11 @@ export class InvoiceFollowUps extends Context.Service<
       );
 
       const setReplacement = Effect.fn("InvoiceFollowUps.setReplacement")(
-        function* (creditNoteNo: number, replacementInvoiceNo: number | null) {
+        function* (
+          creditNoteNo: number,
+          replacementInvoiceNo: number | null,
+          { otherCustomer }: { readonly otherCustomer: boolean },
+        ) {
           yield* sql.withTransaction(
             Effect.gen(function* () {
               const locked = yield* store.lockMany(
@@ -132,8 +137,14 @@ export class InvoiceFollowUps extends Context.Service<
                 if (invoice.type === "credit_note") {
                   return yield* fail(`${replacementInvoiceNo} is a credit note, not an invoice`);
                 }
-                if (invoice.customerCode !== credit.customerCode) {
-                  return yield* fail(`Invoice ${replacementInvoiceNo} is for another customer`);
+                // Right when the wrong customer was billed, so it is asked for by name.
+                if (invoice.customerCode !== credit.customerCode && !otherCustomer) {
+                  const [customer] = yield* sql<{ name: string }>`
+                    SELECT name FROM customers WHERE code = ${invoice.customerCode}
+                  `.pipe(Effect.orDie);
+                  return yield* fail(
+                    `Invoice ${replacementInvoiceNo} is for another customer, ${customer!.name}. If the wrong customer was billed, tick "The wrong customer was billed" and save again`,
+                  );
                 }
                 if (invoice.status === "void") {
                   return yield* fail(`Invoice ${replacementInvoiceNo} is void`);

@@ -55,6 +55,8 @@ const decodeDeposits = Schema.decodeUnknownEffect(
       credited: Schema.Number,
       left: Schema.Number,
       leftTax: Schema.Number,
+      taxCode: Schema.NullOr(Schema.String),
+      taxRatePct: Schema.Number,
     }),
   ),
 );
@@ -264,8 +266,9 @@ export class Deposits extends Context.Service<
                  ${sql.literal(DEPOSIT_USED("d.id"))}::float8 AS used,
                  ${sql.literal(DEPOSIT_CREDITED("d.id"))}::float8 AS credited,
                  ${sql.literal(DEPOSIT_LEFT("d"))}::float8 AS left,
-                 ${sql.literal(DEPOSIT_LEFT_TAX("d"))}::float8 AS "leftTax"
-          FROM invoices d
+                 ${sql.literal(DEPOSIT_LEFT_TAX("d"))}::float8 AS "leftTax",
+                 l.tax_code AS "taxCode", l.tax_rate_pct::float8 AS "taxRatePct"
+          FROM invoices d JOIN invoice_lines l ON l.invoice_id = d.id AND l.line_no = 1
           WHERE d.deposit_order_no IS NOT NULL AND d.status <> 'void'
             AND (d.deposit_order_no = ${salesOrderNo} OR d.sales_order_no = ${salesOrderNo})
           ORDER BY d.id

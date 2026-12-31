@@ -1,4 +1,5 @@
 export * from "./Access.ts";
+export * from "./AcknowledgementChanges.ts";
 export * from "./AiConversion.ts";
 export * from "./Attachment.ts";
 export * from "./Auth.ts";
@@ -117,6 +118,7 @@ export * from "./Summary.ts";
 export * from "./Supplier.ts";
 export * from "./SupplierRequest.ts";
 export * from "./SupplierReturn.ts";
+export * from "./TaxOnTotal.ts";
 export * from "./Tooling.ts";
 export * from "./Transport.ts";
 export * from "./Trip.ts";

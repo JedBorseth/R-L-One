@@ -15,6 +15,7 @@ import { CreditReplacementButton } from "./credit-replacement";
 import { canEditInvoice, EditInvoiceDialog } from "./edit-invoice-dialog";
 import { canHold, InvoiceHoldDialog } from "./invoice-checks";
 import { MarkSentButton } from "./mark-sent";
+import { RebillButton } from "./rebill-button";
 import { UndoInvoicePosted } from "./undo-posted";
 import { VoidInvoiceDialog } from "./void-invoice-dialog";
 
@@ -32,8 +33,9 @@ export const canVoid = (invoice: InvoiceSummary) =>
 
 /**
  * "Edit" and "Price hold" (pending), "Amend" (issued, not posted), "Raise credit note", "Undo
- * posting" (posted), "Mark sent", "Replaced by" (credit notes) and "Void" for one document, shown only where they apply.
- * `onCredited` gets the new credit note's number.
+ * posting" (posted), "Mark sent", "Replaced by" and "Bill another customer" (credit notes) and
+ * "Void" for one document, shown only where they apply. `onCredited` gets the number of the credit
+ * note, or of the invoice billed again, to open.
  */
 export function InvoiceActions({
   invoice,
@@ -81,6 +83,7 @@ export function InvoiceActions({
       )}
       <MarkSentButton invoice={invoice} size={size} />
       <CreditReplacementButton invoice={invoice} size={size} />
+      <RebillButton invoice={invoice} size={size} onCreated={onCredited} />
       <UndoInvoicePosted invoice={invoice} size={size} />
       {voidable && (
         <Button size={size} variant="outline" onClick={() => setDialog("void")}>

@@ -18,7 +18,12 @@ press gives the first one's answer and saves nothing.
    arrives while the first is still saving waits for it.
 3. **Clearing up.** Answers more than a day old are deleted as new ones are kept.
 
-Reloading the page forgets the keys, along with what was typed: look for the record before
+A screen that keeps what it sends until it is answered makes the key itself and passes it in the
+save's `headers`, which wins over the one above. The stocktake count screen does
+(`apps/web/src/components/stock/count-queue.ts`): each typed count has a key, kept with the count in
+the browser's storage, so it is sent again by itself, after a reload too.
+
+Anywhere else, reloading the page forgets the keys, along with what was typed: look for the record before
 entering it again.
 
 ## When you add an RPC

@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { InvoiceDetail, IsoDate } from "@rl-one/domain";
-import { isPieceUnit, measureOf, priceUnitOf } from "@rl-one/domain";
+import type { InvoiceDetail, InvoiceLine, IsoDate } from "@rl-one/domain";
+import { isPieceUnit, measureOf, priceUnitOf, roundLinePrice, roundMoney } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Loader2Icon } from "lucide-react";
@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
 import { IncomeAccountSelect, useIncomeAccounts } from "@/components/invoices/income-account";
-import { taxCodeLabel } from "@/components/invoices/tax-codes";
+import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
 import { FormAlert } from "@/components/stock/form-alert";
@@ -38,8 +38,15 @@ import { formatMoneyIn } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 import { amendIssuedInvoiceMutation, amendmentsKey } from "@/rpc/finance";
-import { invoiceKey, invoicesKey, invoiceTaxCodesAtom, priceUnitsAtom } from "@/rpc/invoices";
+import {
+  creditedQuantitiesAtom,
+  invoiceKey,
+  invoicesKey,
+  invoiceTaxCodesAtom,
+  priceUnitsAtom,
+} from "@/rpc/invoices";
 import { DepositRow } from "./deposit-row";
+import { billedGoods, documentTotals, known } from "./document-totals";
 
 /**
  * An issued invoice or credit note that accounting has not posted yet can be amended in place
@@ -73,6 +80,8 @@ interface LineDraft {
 }
 
 const NO_TAX = "__none__";
+/** A box's number; NaN while it is blank or can't be read. */
+const readNumber = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
 const numberText = (n: number | null) => (n === null ? "" : String(n));
 
 export function AmendInvoiceDialog({
@@ -150,6 +159,10 @@ function AmendForm({
   const [error, setError] = useState<string | null>(null);
   const setLine = (id: number, change: Partial<LineDraft>) =>
     setLines((current) => ({ ...current, [id]: { ...current[id]!, ...change } }));
+  const credited = AsyncResult.getOrElse(
+    useAtomValue(creditedQuantitiesAtom(invoice.invoiceNo)),
+    () => null,
+  );
 
   useDirtyDialog(
     reason !== "" ||
@@ -173,6 +186,57 @@ function AmendForm({
         (line.partId !== null && measureOf(unit) !== null)
       );
     });
+
+  /** Whether a line's quantity, price, per or tax code changed: its goods or tax come out new. */
+  const revalued = (line: InvoiceLine, draft: LineDraft) =>
+    Number(draft.quantity) !== line.quantity ||
+    Number(draft.price) !== line.price ||
+    draft.priceUnitCode !== line.priceUnitCode ||
+    draft.taxCode !== (line.taxCode ?? NO_TAX);
+
+  /**
+   * What the document comes to as amended, as the server will work it out; NaN, a dash, while a
+   * box can't be read, or for what only the server knows: a price per area or weight, and what a
+   * credit note's line has left of the invoice line it credits.
+   */
+  const goodsOf = (line: InvoiceLine, draft: LineDraft) => {
+    const quantity = roundMoney(readNumber(draft.quantity));
+    const typed = readNumber(draft.price);
+    const price = typed === line.price ? typed : roundLinePrice(typed);
+    const repriced =
+      quantity !== line.quantity ||
+      price !== line.price ||
+      draft.priceUnitCode !== line.priceUnitCode;
+    if (!repriced) return line.goodsValue ?? Number.NaN;
+    if (line.creditedLineId !== null || quantity < 0 || price < 0) return Number.NaN;
+    const unit = units.find((u) => u.code === draft.priceUnitCode);
+    const perValue =
+      (unit && priceUnitOf(unit).perValue) ??
+      invoice.priceUnits.find((u) => u.code === draft.priceUnitCode)?.perValue;
+    if (perValue === undefined || (unit && !isPieceUnit(priceUnitOf(unit)))) return Number.NaN;
+    return billedGoods(line, quantity, price, perValue);
+  };
+  const changed = invoice.lines.some(
+    (line) => line.depositInvoiceNo === null && revalued(line, lines[line.id]!),
+  );
+  const totals = changed
+    ? documentTotals(
+        taxCodes,
+        invoice.lines.map((line) => {
+          const draft = lines[line.id]!;
+          const keeps = line.depositInvoiceNo !== null || credited?.has(line.id);
+          return {
+            goods: goodsOf(line, draft),
+            taxCode: draft.taxCode === NO_TAX ? null : draft.taxCode,
+            ratePct:
+              draft.taxCode === (line.taxCode ?? NO_TAX)
+                ? line.taxRatePct
+                : (taxCodeRate(taxCodes, draft.taxCode) ?? 0),
+            fixedTax: keeps ? (line.taxValue ?? 0) : undefined,
+          };
+        }),
+      )
+    : { goods: invoice.goodsTotal ?? Number.NaN, tax: invoice.taxTotal ?? Number.NaN };
 
   const submit = async () => {
     setError(null);
@@ -258,6 +322,7 @@ function AmendForm({
     <form
       noValidate
       className="grid gap-4"
+      onChange={() => setError(null)}
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
@@ -477,6 +542,33 @@ function AmendForm({
           </tbody>
         </table>
       </div>
+
+      <dl className="ml-auto grid min-w-64 gap-1 text-sm">
+        {(
+          [
+            ["Goods", totals.goods, invoice.goodsTotal],
+            ["Tax", totals.tax, invoice.taxTotal],
+            ["Total", roundMoney(totals.goods + totals.tax), invoice.total],
+          ] as const
+        ).map(([label, value, before]) => (
+          <div key={label} className="flex justify-between gap-6 last:font-medium">
+            <dt className="not-last:text-muted-foreground">{label}</dt>
+            <dd className="tabular" data-testid={`amend-${label.toLowerCase()}`}>
+              {changed && value !== before && (
+                <span className="text-muted-foreground mr-2 font-normal line-through">
+                  {formatMoneyIn(before, invoice)}
+                </span>
+              )}
+              {formatMoneyIn(known(value), invoice)}
+            </dd>
+          </div>
+        ))}
+        {Number.isNaN(totals.goods) && (
+          <p className="text-muted-foreground text-xs">
+            A dash is worked out when you save, or waits for a number that can be read.
+          </p>
+        )}
+      </dl>
 
       <div className="flex items-start gap-2">
         <Checkbox

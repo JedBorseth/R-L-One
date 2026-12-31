@@ -8,6 +8,7 @@ import type {
   InvoiceDetail,
   InvoiceStatus,
   InvoiceSummary,
+  IsoDate,
   ManualInvoiceLineDefaults,
   ManualInvoiceLineDefaultsPayload,
   PendingInvoiceNewLine,
@@ -54,6 +55,8 @@ import { specCostEach } from "../shared/specCost.ts";
 import {
   cents,
   creditableLines,
+  creditDatedEarly,
+  creditTooEarly,
   lotBilledAgain,
   percentCredit,
   priceCredit,
@@ -67,6 +70,9 @@ import {
   RAISED_QUANTITY,
 } from "./InvoiceStore.ts";
 
+const decodeDated = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ invoiceDate: Schema.String, usual: Schema.String })),
+);
 const decodeFreePallets = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, quantity: Schema.Number })),
 );
@@ -1127,6 +1133,24 @@ export class InvoiceService extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /** The date of a credit against `invoice`: the one given, else today; never before the invoice's. */
+      const creditDateFor = Effect.fn("InvoiceService.creditDateFor")(function* (
+        invoice: LockedInvoice,
+        given: IsoDate | undefined,
+      ) {
+        const [dated] = yield* sql`
+          SELECT invoice_date::text AS "invoiceDate",
+                 greatest(invoice_date, current_date)::text AS usual
+          FROM invoices WHERE id = ${invoice.id}
+        `.pipe(Effect.flatMap(decodeDated), Effect.orDie);
+        if (given !== undefined && given < dated!.invoiceDate) {
+          return yield* new ValidationFailed({
+            message: creditTooEarly(given, invoice.invoiceNo, dated!.invoiceDate),
+          });
+        }
+        return given ?? dated!.usual;
+      });
+
       const createCreditNote = Effect.fn("InvoiceService.createCreditNote")(
         function* (
           input: CreateCreditNotePayload,
@@ -1165,6 +1189,9 @@ export class InvoiceService extends Context.Service<
                   message: "The invoice is void",
                 });
               }
+
+              // Dated before its invoice, a credit would land in an earlier tax period than the sale.
+              const creditDate = yield* creditDateFor(invoice, input.creditDate);
 
               const byId = yield* creditableLines(sql, invoice.id);
 
@@ -1368,7 +1395,7 @@ export class InvoiceService extends Context.Service<
                 despatchNo: null,
                 salesOrderNo: invoice.salesOrderNo,
                 creditedInvoiceId: invoice.id,
-                invoiceDate: input.creditDate ?? null,
+                invoiceDate: creditDate,
                 customerPo: input.customerPo?.trim() ?? invoice.customerPo,
                 narrative: input.narrative,
                 currencyCode: invoice.currencyCode,
@@ -1604,6 +1631,16 @@ export class InvoiceService extends Context.Service<
                   invoice_date = coalesce(${invoiceDate ?? null}::date, invoice_date)
               WHERE id IN ${sql.in(locked.map((row) => row.id))}
             `.pipe(Effect.asVoid, Effect.orDie);
+            const [early] = yield* creditDatedEarly(
+              sql,
+              locked.map((row) => row.id),
+            );
+            if (early) {
+              return yield* refuse(
+                early.creditNo,
+                creditTooEarly(early.creditDate, early.invoiceNo, early.invoiceDate),
+              );
+            }
             yield* assignPeriods(
               sql,
               locked.map((row) => row.id),

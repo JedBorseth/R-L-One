@@ -36,7 +36,10 @@ has the button only on a PO that delivers to the customer
 7. Under a stocked line RL One says how it goes in, for example "Goes in as 3 pallets of 300 and 1 of
    100", from the item's pallet quantity. If it came differently, click **Change pallets** and type
    the breakdown ([Pallets](#pallets) below).
-8. Click **Book receipt**. A message shows the new GRN number, with **Match invoice** if you match
+8. On board bought for a job, tick **Issue the board to its job now** if it goes straight to the job
+   (needs `production.book` or `stock.edit`). The tick stays as you left it for the next PO on this
+   computer. Damaged board and board that isn't what was ordered is not issued.
+9. Click **Book receipt**. A message shows the new GRN number, with **Match invoice** if you match
    supplier invoices, otherwise **Open receipt**. To label the pallets or stacks of board, open the receipt
    and press **Load tags** ([Goods received](goods-received.md#load-tags)).
 
@@ -106,6 +109,11 @@ the PO they came in on, so a size on two POs is one total in stock with the shee
 underneath, and [Trace a board PO](trace-a-board-po.md) finds every job that used them. A
 board line for a customer's item shows **Load tag 70158-Z1014A**, the PO number as the
 supplier's tag gives it ([Item codes on board POs](board-po-item-codes.md)).
+
+Board bought for a job waits on the job as **to issue** until somebody issues it, or it is issued as
+it is received with **Issue the board to its job now**. If the receipt books but the issue doesn't, a
+message says why: [issue it](../production/issue-board.md) from the job. To cancel a receipt whose
+board was issued, put the board back first.
 
 ## Board that is not what was ordered
 

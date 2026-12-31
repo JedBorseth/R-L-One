@@ -689,6 +689,64 @@ layer(
     }),
   );
 
+  it.effect("orders outside work at what the item's quote priced it at, with its shipping", () =>
+    Effect.gen(function* () {
+      const t = yield* newJob();
+      const step = yield* t.opId(t.m1);
+      yield* t.sql`UPDATE job_operations SET outside_process_code = 'PRINT' WHERE id = ${step}`;
+      const work = [
+        {
+          process: "PRINT",
+          label: "ZZ litho print",
+          supplier: "ZZ Printer",
+          currency: "CAD",
+          per: "piece",
+          cost: 0.5,
+          costs: [{ quantity: 1000, cost: 0.36 }],
+          shipping: 150,
+        },
+      ];
+      yield* t.sql`
+        UPDATE spec_versions v SET outside_work = ${JSON.stringify(work)}::jsonb, colours = '{ZZ Red}'
+        FROM parts p WHERE p.spec_version_id = v.id AND p.id = ${t.partId}
+      `;
+      const listed = t.outwork
+        .listOutwork({ woNo: t.woNo })
+        .pipe(Effect.map((all) => all.find((o) => o.operationId === step)?.quoted));
+      expect(yield* listed).toEqual({
+        label: "ZZ litho print",
+        supplier: "ZZ Printer",
+        currencyCode: "CAD",
+        per: "piece",
+        price: 0.36,
+        shipping: 150,
+      });
+      // Staff who don't see costs are told what it is, not what it costs.
+      expect(yield* listed.pipe(asRoles(["shopfloor"]))).toMatchObject({
+        label: "ZZ litho print",
+        price: null,
+        shipping: null,
+      });
+
+      const po = yield* t.outwork.raiseOutworkOrder({
+        operationId: step,
+        supplierCode: t.supplierCode,
+        quantity: 1000,
+        onSheets: 500,
+        unitCode: "EAC",
+        price: 0.36,
+        shipping: 150,
+        dueOn: day("2033-03-10"),
+      });
+      expect(po.charges.map((c) => [c.description, c.value])).toEqual([
+        [`Shipping, job ${t.woNo}`, 150],
+      ]);
+      expect(po.lines[0]).toMatchObject({ quantity: 1000, price: 0.36 });
+      expect(po.lines[0]!.description).toContain("(ZZ litho print; prints ZZ Red)");
+      expect(po.lines[0]!.description).toContain("on 500 sheets");
+    }),
+  );
+
   it.effect("ships goods bought for a line before other free stock of the part", () =>
     Effect.gen(function* () {
       const t = yield* newJob({ job: false });

@@ -43,6 +43,7 @@ import { quotesText } from "./quote-text";
 import {
   LoadQuoteContact,
   NO_CONTACT,
+  NoRecipient,
   recipientsOf,
   SentHowFields,
   sentHowProblem,
@@ -335,6 +336,7 @@ function SendForm({
             Email addresses, separated by commas. It goes from {ORDERS_MAILBOX}. You get a copy at{" "}
             {user.email}, and replies come to you.
           </p>
+          {emailTo === "" && <NoRecipient contact={contact} />}
         </div>
       ) : (
         <SentHowFields how={how} contact={contact} onChange={setHow} />

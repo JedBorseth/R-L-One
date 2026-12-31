@@ -1987,7 +1987,8 @@ export const loadSeed = Effect.gen(function* () {
     yield* client.createCreditNote({
       invoiceNo: invoice.invoiceNo,
       narrative: reason,
-      creditDate: iso(weekdayOnOrBefore(creditOn)),
+      // A weekend steps back a day or two, never to before the invoice.
+      creditDate: iso(laterDay(weekdayOnOrBefore(creditOn), invoice.invoiceDate)),
       goodsBack: i % 3 === 0 ? "restocked" : i % 3 === 1 ? "scrapped" : "not_returned",
       lines: [
         {

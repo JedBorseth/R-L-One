@@ -95,6 +95,7 @@ import { JOB_MARGIN_JSON, LANDED_COST, MATERIAL_COST } from "./jobProfitSql.ts";
 import { liveSplits } from "./jobSplitSql.ts";
 import { freeHeldComponents } from "./kitLeftovers.ts";
 import { operationFlags, outsideProcessOf } from "./operationFlags.ts";
+import { outsideMachine } from "./outsideMachine.ts";
 import { dueBack, IN_HOUSE, OUTWORK_COST, OUTWORK_PO_NOS, WHOLE_ITEM_PO } from "./outworkSql.ts";
 import { PlanSuggestions } from "./PlanSuggestions.ts";
 import { type NewMachine, type PlanStep, planBoard, pushedLater } from "./planMoves.ts";
@@ -973,28 +974,12 @@ export class WorksOrderRepo extends Context.Service<
         seq: number,
         process: string,
       ) {
-        const [found] = yield* sql<{ code: string; does: boolean }>`
-          WITH work AS (
-            SELECT code, lower(code || ' ' || coalesce(description, '')) AS words
-            FROM reference_codes WHERE kind = 'outside_process' AND code = ${process}
-          )
-          SELECT code, does FROM (
-            SELECT m.code,
-                   coalesce(m.code = w.code OR m.operation_code = w.code
-                     OR (w.words LIKE '%lamin%' AND m.description ILIKE '%lamin%')
-                     OR (w.words ~ 'die ?cut' AND 'die_cutter' = ANY (m.capabilities))
-                     OR (w.words LIKE '%glu%' AND 'gluer' = ANY (m.capabilities))
-                     OR (w.words LIKE '%print%' AND 'printer' = ANY (m.capabilities))
-                     OR (w.words LIKE '%assembl%' AND 'assembler' = ANY (m.capabilities)),
-                     false) AS does,
-                   (SELECT max(o.seq) FROM job_operations o
-                    WHERE o.wo_no = ${woNo} AND o.machine_code = m.code AND o.seq < ${seq}) AS before
-            FROM machines m LEFT JOIN work w ON true
-            WHERE m.active
-          ) x
-          ORDER BY does DESC, before DESC NULLS LAST, code LIMIT 1
-        `;
-        return found ?? null;
+        return yield* outsideMachine(
+          sql,
+          process,
+          sql`(SELECT max(o.seq) FROM job_operations o
+               WHERE o.wo_no = ${woNo} AND o.machine_code = m.code AND o.seq < ${seq})`,
+        );
       });
 
       const createStock = Effect.fn("WorksOrderRepo.createStock")(function* (

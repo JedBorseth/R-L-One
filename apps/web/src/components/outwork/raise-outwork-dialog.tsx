@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { IsoDate } from "@rl-one/domain";
+import { IsoDate, type QuotedOutwork } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -23,18 +23,22 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { formatInteger } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
+import { queryIf } from "@/rpc/allowed";
 import {
   outsideProcessContractsAtom,
   outsideProcessesAtom,
   outworkKeys,
+  outworkQuery,
   raiseLineOrderAtom,
   raiseOutworkOrderAtom,
 } from "@/rpc/outwork";
 import { machinesAtom, worksOrderQuery } from "@/rpc/production";
 import { suppliersAtom } from "@/rpc/suppliers";
+import { quotedStart } from "./quoted-start";
 import { type StepSheets, stepSheets } from "./step-sheets";
 
 /** What the purchase order is for: one step of a job, or an order line's whole item. */
@@ -77,6 +81,11 @@ const RaiseForm = Schema.Struct({
   dueOn: Schema.String.check(
     Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: "Pick the day it is due back" }),
   ),
+  shipping: Schema.UndefinedOr(
+    Schema.Number.check(
+      Schema.isGreaterThanOrEqualTo(0, { message: "A charge can't be negative" }),
+    ),
+  ),
   notes: Schema.String,
 });
 
@@ -115,7 +124,7 @@ export function RaiseOutworkDialog({
       <DialogContent className="sm:max-w-[560px]">
         {target?.kind === "step" && <RaiseStepForm target={target} onDone={onClose} />}
         {target?.kind === "line" && (
-          <RaiseOutworkForm target={target} sheets={null} onDone={onClose} />
+          <RaiseOutworkForm target={target} sheets={null} quoted={null} onDone={onClose} />
         )}
       </DialogContent>
     </Dialog>
@@ -132,6 +141,11 @@ function RaiseStepForm({
 }) {
   const job = useAtomValue(worksOrderQuery(target.woNo));
   const machines = useAtomValue(machinesAtom);
+  const { canCall } = useAccess();
+  const outwork = useAtomValue(
+    queryIf(canCall("listOutwork"), () => outworkQuery({ woNo: target.woNo })),
+  );
+  const suppliers = useAtomValue(suppliersAtom);
   // Worked out once: a colleague's booking must not change the form under somebody typing.
   const [sheets, setSheets] = useState<StepSheets | null | undefined>(undefined);
   useEffect(() => {
@@ -144,7 +158,8 @@ function RaiseStepForm({
         : null,
     );
   }, [sheets, job, machines, target.operationId]);
-  if (sheets === undefined) {
+  // What the quote priced it at fills the form, so it waits for that and for the suppliers.
+  if (sheets === undefined || AsyncResult.isInitial(outwork) || AsyncResult.isInitial(suppliers)) {
     return (
       <div role="status" aria-busy="true" aria-label="Loading">
         <DialogTitle className="sr-only">Purchase order for outwork</DialogTitle>
@@ -153,7 +168,11 @@ function RaiseStepForm({
       </div>
     );
   }
-  return <RaiseOutworkForm target={target} sheets={sheets} onDone={onDone} />;
+  const quoted =
+    (AsyncResult.isSuccess(outwork) ? (outwork.value ?? []) : []).find(
+      (item) => item.operationId === target.operationId && item.quoted !== null,
+    )?.quoted ?? null;
+  return <RaiseOutworkForm target={target} sheets={sheets} quoted={quoted} onDone={onDone} />;
 }
 
 interface RaiseValues {
@@ -165,17 +184,21 @@ interface RaiseValues {
   unitCode: string;
   price: number | undefined;
   dueOn: string;
+  shipping: number | undefined;
   notes: string;
 }
 
 function RaiseOutworkForm({
   target,
   sheets,
+  quoted,
   onDone,
 }: {
   readonly target: OutworkTarget;
   /** The sheets the supplier works on, for a step before the job is cut; else null. */
   readonly sheets: StepSheets | null;
+  /** What the job's quote priced the work at, for a step it did. */
+  readonly quoted: QuotedOutwork | null;
   readonly onDone: () => void;
 }) {
   const navigate = useNavigate();
@@ -185,7 +208,13 @@ function RaiseOutworkForm({
   const { buying } = useCadRates();
   const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => [])
     .filter((s) => !s.inactive)
-    .sort((a, b) => a.name.localeCompare(b.name));
+    // Those who do work for us first.
+    .sort((a, b) => Number(b.isOutworker) - Number(a.isOutworker) || a.name.localeCompare(b.name));
+  const [start] = useState(() =>
+    quoted === null ? null : quotedStart(quoted, target.quantity, sheets, suppliers),
+  );
+  // Priced for each piece on the quote, so ordered in pieces though they go out as sheets.
+  const inPieces = start !== null && start.unitCode === "EAC";
   const contracts = AsyncResult.getOrElse(useAtomValue(outsideProcessContractsAtom), () => []);
   const [serverError, setServerError] = useState<string | null>(null);
   const step = target.kind === "step";
@@ -205,13 +234,15 @@ function RaiseOutworkForm({
 
   const defaultValues: RaiseValues = {
     processCode: target.kind === "step" ? (target.processCode ?? "") : "",
-    supplierCode: "",
+    supplierCode: start?.supplierCode ?? "",
     description: "",
     supplierRef: "",
-    quantity: sheets?.sheets ?? (target.quantity > 0 ? target.quantity : undefined),
-    unitCode: "EAC",
-    price: undefined,
+    quantity:
+      start?.quantity ?? sheets?.sheets ?? (target.quantity > 0 ? target.quantity : undefined),
+    unitCode: start?.unitCode ?? "EAC",
+    price: start?.price,
     dueOn: "",
+    shipping: start?.shipping,
     notes: "",
   };
   const form = useAppForm({
@@ -237,7 +268,12 @@ function RaiseOutworkForm({
                 ...(value.processCode ? { outsideProcessCode: value.processCode } : {}),
                 ...(blanketPoNo === null ? {} : { blanketPoNo }),
                 // One lot is not a count of sheets, but the work is still on sheets.
-                ...(sheets !== null ? { inSheets: true } : {}),
+                ...(sheets === null
+                  ? {}
+                  : inPieces
+                    ? { onSheets: sheets.sheets }
+                    : { inSheets: true }),
+                ...(value.shipping ? { shipping: value.shipping } : {}),
                 ...order,
               },
               reactivityKeys: outworkKeys,
@@ -287,7 +323,8 @@ function RaiseOutworkForm({
   // A step that already names its process starts from its contract, once they have loaded.
   const filled = useRef(false);
   useEffect(() => {
-    if (filled.current || contracts.length === 0) return;
+    // The quote's own supplier and price come before the usual contract's.
+    if (filled.current || start !== null || contracts.length === 0) return;
     filled.current = true;
     if (form.getFieldValue("supplierCode") === "") {
       fillFromContract(form.getFieldValue("processCode"));
@@ -329,6 +366,13 @@ function RaiseOutworkForm({
       </DialogHeader>
 
       <div className="grid gap-4">
+        {quoted !== null && (
+          <p role="note" className="bg-muted/60 rounded-lg px-3 py-2 text-sm">
+            Filled in from the quote: {quoted.label}
+            {quoted.supplier === "" ? "" : `, ${quoted.supplier}`}.
+            {start?.check ? ` ${start.check}` : ""}
+          </p>
+        )}
         {step && (
           <form.AppField
             name="processCode"
@@ -403,7 +447,13 @@ function RaiseOutworkForm({
           <form.AppField name="quantity">
             {(f) => (
               <f.NumberField
-                label={sheets === null ? "Quantity" : "Quantity (sheets)"}
+                label={
+                  sheets === null
+                    ? "Quantity"
+                    : inPieces
+                      ? "Quantity (pieces)"
+                      : "Quantity (sheets)"
+                }
                 min={0}
                 step="any"
               />
@@ -441,9 +491,16 @@ function RaiseOutworkForm({
             {formatInteger(target.quantity)} still to do.
           </p>
         )}
-        <form.AppField name="dueOn">
-          {(f) => <f.TextField label="Due back" type="date" className="max-w-48" />}
-        </form.AppField>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+          <form.AppField name="dueOn">
+            {(f) => <f.TextField label="Due back" type="date" />}
+          </form.AppField>
+          {step && (
+            <form.AppField name="shipping">
+              {(f) => <f.NumberField label="Shipping" min={0} step="any" placeholder="none" />}
+            </form.AppField>
+          )}
+        </div>
         <form.Subscribe selector={(s) => dayPassedText(s.values.dueOn)}>
           {(text) =>
             text !== null && (

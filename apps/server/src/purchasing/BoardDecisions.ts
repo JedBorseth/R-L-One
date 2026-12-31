@@ -41,6 +41,7 @@ import { excerptOf, NotificationRepo } from "../notifications/NotificationRepo.t
 import { staffWhere } from "../notifications/recipients.ts";
 import { BookingService } from "../production/BookingService.ts";
 import { promisedToOthers, stockPromises } from "../production/boardPromises.ts";
+import { STOCK_SHEET_COST } from "../production/jobBoardCosting.ts";
 import { voidJobSheet } from "../production/jobChanges.ts";
 import { PARTITION_WITHOUT_PIECES, PIECES_PER_BOX } from "../production/pieces.ts";
 import { BOARD_ISSUED, DECIDED_STOCK_PART, DECIDED_STOCK_SHEETS } from "../production/rows.ts";
@@ -903,15 +904,12 @@ export class BoardDecisions extends Context.Service<
           SELECT p.id AS "partId", p.part_no AS "partNo", coalesce(p.description, '') AS description,
                  m.grade, m.flute_code AS "fluteCode", p.deckle_16ths AS "deckle16ths",
                  p.chop_16ths AS "chop16ths", f.free::float8 AS free,
-                 (CASE WHEN p.trim_tracked THEN 0
-                       WHEN f.free > 0 AND f.cost > 0 THEN f.cost / f.free
-                       ELSE coalesce(p.sheet_cost, 0) END)::float8 AS "unitCost",
+                 ${sql.literal(STOCK_SHEET_COST("p"))}::float8 AS "unitCost",
                  p.trim_tracked AS "isTrim"
           FROM parts p
           JOIN materials m ON m.id = p.material_id
           CROSS JOIN LATERAL (
-            SELECT coalesce(sum(pl.quantity), 0) AS free,
-                   coalesce(sum(pl.quantity * pl.unit_cost), 0) AS cost
+            SELECT coalesce(sum(pl.quantity), 0) AS free
             FROM pallets pl
             WHERE pl.part_id = p.id AND pl.quantity > 0 AND pl.works_order_no IS NULL
               AND pl.not_as_ordered IS NULL

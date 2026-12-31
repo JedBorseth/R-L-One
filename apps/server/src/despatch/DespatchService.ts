@@ -101,6 +101,7 @@ import {
   PAST_DELIVERIES_COLUMN,
 } from "../transport/stopDeliveries.ts";
 import { fillCustomerPo } from "./fillCustomerPo.ts";
+import { LAST_CARRIER, lastCarrierFor } from "./lastCarrierSql.ts";
 import { notOpenMessage } from "./notOpenMessage.ts";
 import { PROOF_EMAILING_COLUMNS, proofEmailingOf } from "./ProofEmails.ts";
 import {
@@ -708,6 +709,7 @@ export class DespatchService extends Context.Service<
                    (${sql.literal(DROP_SHIP_PO("sol.id"))}) AS "dropShipPoNo",
                    (SELECT tol.trip_no FROM trip_order_lines tol
                     WHERE tol.sales_order_line_id = sol.id) AS "tripNo",
+                   ${sql.literal(LAST_CARRIER("sol.order_no", LINE_SHIP_TO()))} AS "lastCarrier",
                    (c.notify_before_shipping OR coalesce(da.notify_before_shipping, false))
                      AS "notifyBeforeShipping",
                    (c.invoice_before_shipping OR coalesce(da.invoice_before_shipping, false))
@@ -1690,16 +1692,26 @@ export class DespatchService extends Context.Service<
                 }
               }
               const createdBy = yield* actorId;
+              const last = yield* lastCarrierFor(
+                sql,
+                orderLines.map((l) => l.orderNo),
+                deliveryAddressId,
+                input.deliveryMethod,
+              );
               const terms: DeliveryTerms = {
-                deliveryMethod: input.deliveryMethod ?? customer.deliveryMethod,
+                deliveryMethod:
+                  input.deliveryMethod ?? (last === null ? customer.deliveryMethod : "carrier"),
                 deliveryWindow: input.deliveryWindow ?? plan.deliveryWindow,
-                freightTerms: input.freightTerms ?? customer.freightTerms,
+                freightTerms: input.freightTerms ?? last?.freightTerms ?? customer.freightTerms,
                 callAhead: input.callAhead ?? customer.callAhead,
                 callAheadNote: input.callAheadNote ?? customer.callAheadNote,
               };
-              // A carrier BOL starts with the ship-to's usual carrier details, else the customer's.
+              // A carrier BOL starts with the carrier the order's last one went by, else the
+              // ship-to's usual carrier details, else the customer's.
               const usual =
-                terms.deliveryMethod === "carrier" ? carrierDefaultsFor(customer, shipTo) : null;
+                terms.deliveryMethod === "carrier"
+                  ? (last ?? carrierDefaultsFor(customer, shipTo))
+                  : null;
               const [head] = yield* sql`
                 INSERT INTO despatch_notes (despatch_no, customer_code, delivery_address_id,
                                             despatch_date, narrative, haulier, idempotency_key,

@@ -14,6 +14,7 @@ import type {
   CalcRow,
   PriceExtra,
   QuoteDescription,
+  QuotedOutsideWork,
   QuoteEngine,
   QuotingContext,
   SpecDraft,
@@ -52,6 +53,40 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 export const priceExtraLabel = (extra: Pick<PriceExtra, "kind" | "label">): string =>
   extra.label.trim() || (extra.kind === "outside" ? "Outside work" : "Bought-in part");
 
+/** The words that say which of the outside processes RL One starts with a label is. */
+const PROCESS_WORDS: ReadonlyArray<readonly [RegExp, string]> = [
+  // Carriage and duty are money, not a step.
+  [/freight|deliver|shipping|courier|broker|dut(y|ies)\b|customs/i, ""],
+  [/lamin|mount/i, "LAMINATE"],
+  [/die[ -]?cut/i, "DIECUT"],
+  [/print|litho|label/i, "PRINT"],
+  [/glu(e|ing)/i, "GLUE"],
+  [/assembl|hand work/i, "ASSY"],
+];
+
+/** The outside process an extra is a step of: as picked, else as its name reads; "" for none. */
+export const outsideProcessOf = (x: Pick<PriceExtra, "kind" | "label" | "process">): string =>
+  x.kind !== "outside"
+    ? ""
+    : (x.process ?? PROCESS_WORDS.find(([words]) => words.test(x.label))?.[1] ?? "OTHER");
+
+/** The step an outside extra is, with what it was quoted at. */
+const stepOf = (x: PriceExtra): QuotedOutsideWork | undefined => {
+  const process = outsideProcessOf(x);
+  return process === ""
+    ? undefined
+    : {
+        process,
+        label: priceExtraLabel(x),
+        supplier: x.supplier?.trim() ?? "",
+        currency: x.currency ?? "CAD",
+        per: x.per,
+        cost: x.cost,
+        ...(x.costs ? { costs: x.costs } : {}),
+        shipping: num(x.shipping),
+      };
+};
+
 /** With who it comes from: "Foam insert, from ZZ Foam". */
 const labelFrom = (x: PriceExtra): string =>
   `${priceExtraLabel(x)}${x.supplier?.trim() ? `, from ${x.supplier.trim()}` : ""}`;
@@ -86,6 +121,7 @@ const readExtras = (raw: unknown): ReadonlyArray<PriceExtra> =>
           ...(numOr(x.gpPct, -1) >= 0 ? { gpPct: Math.min(95, numOr(x.gpPct, 0)) } : {}),
           ...(num(x.shipping) > 0 ? { shipping: num(x.shipping) } : {}),
           ...(x.printed === true ? { printed: true as const } : {}),
+          ...(typeof x.process === "string" ? { process: x.process.slice(0, 20) } : {}),
         }))
     : [];
 
@@ -101,7 +137,7 @@ const inCad = (x: PriceExtra, ctx: QuotingContext): PriceExtra => {
 };
 
 /** An extra's cost for a run of `qty`: the supplier's price at the largest quantity it reaches. */
-const costAt = (x: PriceExtra, qty: number): number =>
+export const costAt = (x: Pick<PriceExtra, "cost" | "costs">, qty: number): number =>
   (x.costs?.findLast((c) => c.quantity <= qty) ?? x.costs?.[0] ?? x).cost;
 
 /** The breaks a supplier's prices by quantity don't cover, and the price each is given. */
@@ -311,7 +347,10 @@ export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): Q
         ? {
             outsideWork: [
               ...(draft.outsideWork ?? []),
-              ...extras.map((x) => ({ kind: x.kind, label: labelFrom(x) })),
+              ...extras.map((x) => {
+                const step = stepOf(x);
+                return { kind: x.kind, label: labelFrom(x), ...(step ? { step } : {}) };
+              }),
             ],
           }
         : {}),

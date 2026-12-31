@@ -104,7 +104,7 @@ describe("the exported count list, imported", () => {
     expect(left.rows.map((r) => r.row)).toEqual([4]);
     expect(left.skipped.map((r) => r.reason)).toEqual([
       "Already counted",
-      "Already counted as 5: correct it on the count screen",
+      "Already counted as 5: click its Counted figure to correct it",
     ]);
     expect(left.total).toBe(3);
     // A scanner's rows add up: the same part twice is two stacks.

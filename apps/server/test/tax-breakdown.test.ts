@@ -73,6 +73,32 @@ describe("taxBreakdown", () => {
     ]);
   });
 
+  it("comes to each tax's rate when two combined codes share it, and leaves each code's tax", () => {
+    const [gst, pst] = [
+      { name: "GST", ratePct: 5 },
+      { name: "PST", ratePct: 7 },
+    ];
+    const combined = {
+      description: "GST 5% + PST 7%",
+      attributes: { ratePct: 12, components: [gst!, pst!] },
+    };
+    const two = new Map([
+      ["ZZA", { code: "ZZA", ...combined }],
+      ["ZZB", { code: "ZZB", ...combined }],
+    ]);
+    // GST on 1,014,249.70 is 50,712.49 and PST 70,997.48. Split code by code, a cent of the GST
+    // was printed as PST.
+    const taxes = taxBreakdown(
+      [line("ZZA", 12, 36.68, 4.4), line("ZZB", 12, 1014213.02, 121705.57)],
+      two,
+    );
+    const of = (key: "name" | "taxCode", is: string) =>
+      taxes.filter((t) => t[key] === is).reduce((sum, t) => sum + t.taxValue! * 100, 0) / 100;
+    expect(of("name", "GST")).toBeCloseTo(50712.49, 5);
+    expect(of("name", "PST")).toBeCloseTo(70997.48, 5);
+    expect(of("taxCode", "ZZB")).toBeCloseTo(121705.57, 5);
+  });
+
   it("does not split a line charged at an older rate", () => {
     const [only, ...rest] = taxBreakdown([line("GP12", 11, 100, 11)], codes);
     expect(rest).toEqual([]);

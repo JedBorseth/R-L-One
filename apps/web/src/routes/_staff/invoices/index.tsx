@@ -129,7 +129,8 @@ function InvoicesPage() {
     navigate({
       search: ({ invoice: _open, ...rest }) =>
         invoiceNo === undefined ? rest : { ...rest, invoice: invoiceNo },
-      replace: true,
+      // Opening one from the list is a step Back undoes; another one, or closing it, is not.
+      replace: invoice !== undefined,
     });
   const [creating, setCreating] = useState<"invoice" | "credit" | null>(null);
   const { can, canCall } = useAccess();
@@ -795,7 +796,7 @@ function RegisterTable({
         getRowLink={(row) => ({
           to: "/invoices",
           search: { ...search, invoice: row.invoiceNo },
-          replace: true,
+          replace: search.invoice !== undefined,
         })}
         emptyState={
           <EmptyMessage

@@ -7,6 +7,7 @@ import {
 } from "../scripts/pdf/acknowledgement-fixtures.ts";
 import {
   acknowledgementText,
+  changeTexts,
   overUnderText,
 } from "../src/components/orders/acknowledgement-wording.ts";
 
@@ -83,6 +84,30 @@ it("lists each item's pallets under it, before the next item and the charges", (
   });
   expect(text).not.toMatch(/Pallets for line/);
   expect(text).toContain("Pallets are not in the total");
+});
+
+it("says it is revised, and what changed, in the customer's words", () => {
+  const revised = {
+    ...fullAck,
+    revision: 1,
+    changes: [
+      { lineNo: 1, field: "price", what: "ZZ box", from: 1.5, to: 1.75 },
+      { lineNo: 1, field: "due", what: "ZZ box", from: "2033-03-04", to: "2033-03-11" },
+      { lineNo: 2, field: "line_added", what: "ZZ lid", from: null, to: 500 },
+      { lineNo: null, field: "charge", what: "ZZ die", from: 250, to: null },
+    ],
+  } as const;
+  expect(acknowledgementText(revised)).toMatch(/ACKNOWLEDGEMENT \d+ - REVISED$/m);
+  expect(changeTexts(revised)).toEqual([
+    "Line 1 price: 1.750, was 1.500",
+    "Line 1 ship date: 03/11/33, was 03/04/33",
+    "Line 2 added: ZZ lid, 500",
+    "Charge, ZZ die taken off",
+  ]);
+  // Somebody who may not see prices is told that one changed.
+  const hidden = { ...revised, changes: [{ ...revised.changes[0], from: null, to: null }] };
+  expect(changeTexts(hidden)).toEqual(["Line 1 price changed"]);
+  expect(acknowledgementText(fullAck)).not.toMatch(/REVISED|replaces/);
 });
 
 it("says what a line in deliveries still leaves to be called off", () => {

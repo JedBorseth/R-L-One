@@ -7,12 +7,14 @@ import {
   OutworkItem,
   OutworkSend,
   type PurchaseOrder,
+  type QuotedOutwork,
   type RaiseLineOrderInput,
   type RaiseOutworkOrderInput,
   type RecordOutworkSendInput,
   type UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
+import { costAt } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -24,6 +26,7 @@ import { OUTSIDE_PROCESS, REMAINING_QTY, SHEET_COLUMNS } from "../production/row
 import { requireNoTimer } from "../production/runningTimers.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { actorId } from "../shared/Actor.ts";
+import { boardNameSql } from "../shared/boardName.ts";
 import { jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
@@ -33,7 +36,26 @@ const SendRow = Schema.Struct({
   ...OutworkSend.fields,
   createdAt: Schema.DateFromString,
 });
-const ItemRow = Schema.Struct({ ...OutworkItem.fields, sends: Schema.Array(SendRow) });
+const { quoted: _quoted, ...itemFields } = OutworkItem.fields;
+/** What conversion kept of a quote's outside work on the item (quoting `QuotedOutsideWork`). */
+const QuotedWork = Schema.Struct({
+  process: Schema.String,
+  label: Schema.String,
+  supplier: Schema.String,
+  currency: Schema.String,
+  per: Schema.Literals(["piece", "order"]),
+  cost: Schema.Number,
+  costs: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ quantity: Schema.Number, cost: Schema.Number })),
+  ),
+  shipping: Schema.Number,
+});
+const ItemRow = Schema.Struct({
+  ...itemFields,
+  sends: Schema.Array(SendRow),
+  quotedWork: Schema.NullOr(QuotedWork),
+  jobQty: Schema.NullOr(Schema.Number),
+});
 const decodeItems = Schema.decodeUnknownEffect(Schema.Array(ItemRow));
 
 const StepRow = Schema.Struct({
@@ -54,6 +76,8 @@ const StepRow = Schema.Struct({
   sheetLength16ths: Schema.NullOr(Schema.Number),
   numberUp: Schema.Int,
   board: Schema.String,
+  colours: Schema.Array(Schema.String),
+  quotedLabel: Schema.NullOr(Schema.String),
 });
 const decodeSteps = Schema.decodeUnknownEffect(Schema.Array(StepRow));
 
@@ -106,6 +130,19 @@ const PO_JOINS = `
     SELECT coalesce(sum(s.quantity), 0) AS qty FROM outwork_sends s WHERE s.po_line_id = pol.id
   ) sent`;
 
+/** Quoted outside work at a job's quantity. Work nobody had priced yet has no price. */
+const quotedAt = (work: typeof QuotedWork.Type, quantity: number): QuotedOutwork => {
+  const price = costAt(work, quantity);
+  return {
+    label: work.label,
+    supplier: work.supplier,
+    currencyCode: work.currency,
+    per: work.per,
+    price: price > 0 ? price : null,
+    shipping: work.shipping > 0 ? work.shipping : null,
+  };
+};
+
 /** Who and what a step of job `w` is for, with `JOB_JOINS`. */
 const JOB_COLUMNS = `
   w.wo_no AS "woNo", l.order_no AS "orderNo", l.line_no AS "lineNo",
@@ -114,11 +151,25 @@ const JOB_COLUMNS = `
   coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
     AS description,
   w.due_on::text AS "jobDueOn"`;
+/**
+ * What the quote priced outside step `o` of job `w` at: the item's outside work of its process,
+ * the first of them for the job's first such step, the second for the next.
+ */
+const QUOTED_WORK = `(
+  SELECT q.work FROM spec_versions qv
+  CROSS JOIN LATERAL (
+    SELECT x.work, row_number() OVER (ORDER BY x.n) AS nth
+    FROM jsonb_array_elements(qv.outside_work) WITH ORDINALITY x (work, n)
+    WHERE x.work ->> 'process' = o.outside_process_code) q
+  WHERE qv.id = p.spec_version_id
+    AND q.nth = 1 + (SELECT count(*) FROM job_operations qo
+                     WHERE qo.wo_no = o.wo_no AND qo.seq < o.seq
+                       AND qo.outside_process_code = o.outside_process_code))`;
 const STEP_COLUMNS = `
   o.id AS "operationId", o.seq, o.outside_process_code AS "processCode",
   ${OUTSIDE_PROCESS} AS process,
   (CASE WHEN o.completed_at IS NULL THEN ${REMAINING_QTY} ELSE 0 END)::float8
-    AS "stepRemainingQty"`;
+    AS "stepRemainingQty", ${QUOTED_WORK} AS "quotedWork", w.quantity::float8 AS "jobQty"`;
 const JOB_JOINS = `
   JOIN works_orders w ON w.wo_no = o.wo_no
   JOIN parts p ON p.id = w.part_id
@@ -201,7 +252,7 @@ export class OutworkRepo extends Context.Service<
                    coalesce(nullif(l.customer_po, ''), so.customer_po, ''),
                    c.code, c.name, p.part_no,
                    coalesce(nullif(l.description, ''), p.description, ''),
-                   l.due_on::text, NULL, NULL, NULL, NULL, NULL
+                   l.due_on::text, NULL, NULL, NULL, NULL, NULL, NULL::jsonb, NULL
             FROM purchase_order_lines pol
             ${sql.literal(PO_JOINS)}
             JOIN sales_order_lines l ON l.id = pol.sales_order_line_id
@@ -220,8 +271,12 @@ export class OutworkRepo extends Context.Service<
           LIMIT 500
         `.pipe(Effect.flatMap(decodeItems), Effect.orDie);
         return rows.map(
-          (row) =>
-            new OutworkItem({ ...row, sends: row.sends.map((send) => new OutworkSend(send)) }),
+          ({ quotedWork, jobQty, ...row }) =>
+            new OutworkItem({
+              ...row,
+              sends: row.sends.map((send) => new OutworkSend(send)),
+              quoted: quotedWork === null ? null : quotedAt(quotedWork, jobQty ?? 0),
+            }),
         );
       });
 
@@ -255,7 +310,9 @@ export class OutworkRepo extends Context.Service<
                      AS item,
                    ${sql.literal(SHEET_COLUMNS)},
                    greatest(coalesce(v.number_out_deckle * v.number_out_chop, 1), 1) AS "numberUp",
-                   coalesce((SELECT m.description FROM materials m WHERE m.id = coalesce(
+                   coalesce(v.colours, '{}') AS colours, ${sql.literal(QUOTED_WORK)} ->> 'label' AS "quotedLabel",
+                   coalesce((SELECT ${sql.literal(boardNameSql("m.grade", "m.flute_code"))}
+                             FROM materials m WHERE m.id = coalesce(
                      (SELECT bp.material_id FROM parts bp WHERE bp.id = v.stock_board_part_id),
                      (SELECT sm.material_id FROM supplier_materials sm
                       WHERE sm.id = v.supplier_material_id))), '') AS board
@@ -314,17 +371,32 @@ export class OutworkRepo extends Context.Service<
           // make two boxes each, or one LOT.
           const covers = step.remainingQty > 0 ? step.remainingQty : step.plannedQty;
           const sheets = [
+            input.onSheets === undefined ? "" : `on ${input.onSheets.toLocaleString("en-CA")}`,
             step.sheetWidth16ths && step.sheetLength16ths
               ? `sheets ${inchesText(step.sheetWidth16ths / 16)} × ${inchesText(step.sheetLength16ths / 16)} in`
               : "sheets",
             step.board,
             step.numberUp > 1 ? `${step.numberUp} up` : "",
           ].filter(Boolean);
+          const processName = process?.description ?? processCode;
+          // A printer is told what to print; whoever else, what the quote called the work.
+          const colours = step.colours.map((c) => c.trim()).filter(Boolean);
+          const detail = [
+            step.quotedLabel !== null &&
+            step.quotedLabel.toLowerCase() !== processName.toLowerCase()
+              ? step.quotedLabel
+              : "",
+            /print/i.test(`${processCode} ${processName}`) && colours.length > 0
+              ? `prints ${colours.join(", ")}`
+              : "",
+          ].filter(Boolean);
           const line = {
             description:
               input.description?.trim() ||
-              `${process?.description ?? processCode}: ${step.item}${
-                input.inSheets ? ` (${sheets.join(", ")})` : ""
+              `${processName}${detail.length > 0 ? ` (${detail.join("; ")})` : ""}: ${step.item}${
+                input.inSheets || input.onSheets !== undefined
+                  ? ` (${sheets.join(", ").replace(/^(on [\d,]+), sheets/, "$1 sheets")})`
+                  : ""
               }`,
             quantity: input.quantity,
             unitCode: input.unitCode ?? "EAC",
@@ -337,21 +409,35 @@ export class OutworkRepo extends Context.Service<
               inSheets: input.inSheets ?? false,
             },
           };
+          const withShipping = Effect.fnUntraced(function* (order: PurchaseOrder) {
+            if (!input.shipping) return order;
+            return yield* purchasing.setPurchaseOrderCharges(order.poNo, [
+              ...order.charges.map((c) => ({
+                id: c.id,
+                ...(c.chargeType === null ? {} : { chargeType: c.chargeType }),
+                description: c.description,
+                value: c.value ?? 0,
+              })),
+              { description: `Shipping, job ${step.woNo}`, value: input.shipping },
+            ]);
+          });
           // Called off against the supplier's blanket PO: a new line on it (WIPm007).
           if (input.blanketPoNo !== undefined) {
-            return yield* purchasing.addCallOffLine({
+            const called = yield* purchasing.addCallOffLine({
               poNo: input.blanketPoNo,
               supplierCode: input.supplierCode,
               line,
             });
+            return yield* withShipping(called);
           }
-          return yield* purchasing.createPurchaseOrder({
+          const raised = yield* purchasing.createPurchaseOrder({
             type: "sundry",
             category: "out_work",
             supplierCode: input.supplierCode,
             ...(input.notes === undefined ? {} : { notes: input.notes }),
             lines: [line],
           });
+          return yield* withShipping(raised);
         },
         sql.withTransaction,
         // Only stocked-product lines are checked for their spec's latest version.
