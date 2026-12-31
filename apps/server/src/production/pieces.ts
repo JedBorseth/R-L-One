@@ -17,6 +17,27 @@ export const PIECES2_PER_BOX = `coalesce(nullif(v.pieces2_per_unit, 0), (
     SELECT sc.quantity FROM style_components sc
     WHERE sc.style_id = v.style_id AND sc.component_no = 2), 1)`;
 
+/**
+ * Spec version `v` is a partition whose pieces nobody has put on file, most often one brought over
+ * from the old system: its size is a cell's, its number out may count cells or pieces, and it has
+ * no slots, so neither its drawing nor its sheets can be worked out from it. What makes a
+ * partition is `docketTypeOf`'s rule. One whose words give its cells ("Partition 4 × 3",
+ * "4 × 3 cells") with a full size, one with a second component, and a flat strip with its slots
+ * recorded are known.
+ */
+export const PARTITION_WITHOUT_PIECES = `coalesce((
+  SELECT x.words ~* 'partition'
+         OR (x.words ~* 'divider' AND x.words !~* '\\y(pads?|sheets?)\\y')
+  FROM (SELECT coalesce((SELECT ps.description FROM styles ps WHERE ps.id = v.style_id), '')
+               || ' ' || coalesce(v.description, '') AS words) x
+  WHERE v.partition_pieces IS NULL AND NOT v.bought_in AND NOT coalesce(v.inner_sleeve, false)
+    AND coalesce(v.blank2_width_16ths, 0) = 0
+    AND (v.depth_16ths > 0
+         OR (cardinality(v.mill_scores_16ths) = 0 AND x.words ~* 'partition'))
+    AND NOT (v.length_16ths > 0 AND v.width_16ths > 0 AND v.depth_16ths > 0
+             AND x.words ~* '(partition\\s+\\d+\\s*[×x]\\s*\\d+|\\d+\\s*[×x]\\s*\\d+\\s*cells?)')
+    AND NOT EXISTS (SELECT 1 FROM spec_components pc WHERE pc.spec_version_id = v.id)), false)`;
+
 /** Inner sleeves glued in one laminated box: 2 when it is joined from two sheets. */
 export const SLEEVES_PER_BOX = "greatest(coalesce(v.inner_pieces, 1), 1)";
 

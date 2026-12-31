@@ -20,6 +20,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
+import { ITEM_GAPS } from "../specs/itemGaps.ts";
 import { HELD_PALLETS, HELD_QTY, PURCHASE_LINES } from "./kitRows.ts";
 import { isSundryLine } from "./outworkSql.ts";
 import { PIECES_PER_BOX, PIECES2_PER_BOX, secondSheetOf } from "./pieces.ts";
@@ -286,6 +287,7 @@ export class JobSheetRepo extends Context.Service<
                  w.job_notes AS "jobNotes", w.special_requirements AS "specialRequirements",
                  ${sql.literal(JOB_SAMPLE_JSON)} AS sample,
                  ${sql.literal(JOB_SAMPLE_NOTES)} AS "sampleNotes",
+                 ${sql.literal(ITEM_GAPS)} AS gaps,
                  v.id AS "versionId", l.id AS "salesOrderLineId"
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
@@ -482,7 +484,11 @@ export class JobSheetRepo extends Context.Service<
         const numberUp = Math.max(1, facts.numberOutDeckle * facts.numberOutChop);
         // Blanks a box takes: its style's first component quantity (2 for a two-piece box).
         const piecesPerBox = Math.max(1, facts.piecesPerBox);
-        const sheetsRequired = Math.ceil((facts.quantity * piecesPerBox) / numberUp);
+        // A partition with no pieces on file: how many sheets it takes is not known.
+        const piecesUnknown = (header.gaps as ReadonlyArray<string>).includes("pieces");
+        const sheetsRequired = piecesUnknown
+          ? 0
+          : Math.ceil((facts.quantity * piecesPerBox) / numberUp);
         const board = boards[0];
         // The sheet ordered for the job (carried from the quote), else the stock board's,
         // else the blank times the number out plus trim.
@@ -509,6 +515,7 @@ export class JobSheetRepo extends Context.Service<
           trimLength16ths: facts.orderTrimLength16ths,
         };
         const orderSheet =
+          !piecesUnknown &&
           board?.source === "mill" &&
           deckle > 0 &&
           chop > 0 &&

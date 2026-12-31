@@ -1,7 +1,7 @@
 import { BOARD_FIGURES, boardState, OPEN_BOARD_LINES } from "../queues/boardSql.ts";
 import { PROMISED_AHEAD } from "./boardPromises.ts";
 import { placeOf } from "./outworkSql.ts";
-import { PIECES_PER_BOX, SECOND_COMPONENT_SHEETS } from "./pieces.ts";
+import { PARTITION_WITHOUT_PIECES, PIECES_PER_BOX, SECOND_COMPONENT_SHEETS } from "./pieces.ts";
 import {
   BOARD_KINDS,
   innerBoard,
@@ -23,10 +23,12 @@ import {
 /**
  * Sheets job `w`'s main blank needs, as they are bought, held and issued (order sheets):
  * quantity x pieces per box / (number up x press sheets on an order sheet), rounded up, no overs.
+ * 0 for a partition with no pieces on file, whose sheets are not known.
  */
-export const FIRST_SHEETS = `ceil(w.quantity * ${PIECES_PER_BOX}
+export const FIRST_SHEETS = `(CASE WHEN ${PARTITION_WITHOUT_PIECES} THEN 0 ELSE
+  ceil(w.quantity * ${PIECES_PER_BOX}
     / (greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1)
-       * ${PRESS_PER_ORDER_SHEET}))`;
+       * ${PRESS_PER_ORDER_SHEET})) END)`;
 
 /** The spec `v` names a board: a stock sheet or a grade bought from a supplier. */
 const NAMES_BOARD = `(v.id IS NOT NULL AND NOT v.bought_in

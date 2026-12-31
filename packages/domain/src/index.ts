@@ -44,6 +44,7 @@ export * from "./Inches.ts";
 export * from "./Ink.ts";
 export * from "./Invoice.ts";
 export * from "./ItemFlag.ts";
+export * from "./ItemGaps.ts";
 export * from "./ItemNumber.ts";
 export * from "./ItemOrdering.ts";
 export * from "./JobBoard.ts";

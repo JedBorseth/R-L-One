@@ -20,6 +20,7 @@ import {
   innerSleeveOf,
   isShortBeyondTolerance,
   JobWithoutBoard,
+  NO_PIECES_TEXT,
   NotFound,
   orderSheetOf,
   orderSheetsNeeded,
@@ -39,6 +40,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { promisedToOthers, type StockPromise, stockPromises } from "../production/boardPromises.ts";
 import {
+  PARTITION_WITHOUT_PIECES,
   PIECES_PER_BOX,
   PIECES2_PER_BOX,
   SECOND_SHEET_CHOP,
@@ -130,6 +132,8 @@ const JobRow = Schema.Struct({
       issued: Schema.Number,
     }),
   ),
+  /** A partition with no pieces on file: its sheets can't be worked out. */
+  piecesUnknown: Schema.Boolean,
   blankWidth16ths: Schema.Int,
   blankLength16ths: Schema.Int,
   numberOutDeckle: Schema.Int,
@@ -269,6 +273,8 @@ interface ComponentNeed {
   readonly preferredSupplierCode: string;
   readonly rotate: boolean;
   readonly noSize: string;
+  /** The sheets can't be worked out (a partition with no pieces on file): `noSize` says why. */
+  readonly unknown: boolean;
   readonly blankWidth16ths: number;
   readonly blankLength16ths: number;
   readonly numberOutDeckle: number;
@@ -340,6 +346,7 @@ const sleeveOf = (job: JobRow) => {
     preferredSupplierCode: job.innerSupplierCode,
     rotate: false,
     noSize: `Item ${job.specNo}'s inner sleeve has no size: give it its own size on the item's Lamination panel, or set the outer's mill and cross scores to work out the sleeve's sheet.`,
+    unknown: false,
     blankWidth16ths: deckle,
     blankLength16ths: chop,
     numberOutDeckle: 1,
@@ -377,7 +384,10 @@ const outerOf = (
     fluteCode: job.fluteCode,
     preferredSupplierCode: job.preferredSupplierCode,
     rotate: job.dieCut,
-    noSize: `Item ${job.specNo} has no blank size: set it on the item to work out the sheet.`,
+    noSize: job.piecesUnknown
+      ? `${NO_PIECES_TEXT}, so its sheets can't be worked out: put them on item ${job.specNo}, or have stock sheets chosen for the job.`
+      : `Item ${job.specNo} has no blank size: set it on the item to work out the sheet.`,
+    unknown: job.piecesUnknown,
   };
   const hasBlank = job.blankWidth16ths > 0 && job.blankLength16ths > 0;
   const recorded = job.sheetDeckle16ths > 0 && job.sheetChop16ths > 0;
@@ -408,11 +418,13 @@ const outerOf = (
   const perOrderSheet = pressSheetsPerOrderSheet(layout);
   // Blanks the boxes take (two a box for a two-piece box) over the number up and the press
   // sheets on each order sheet, no overs.
-  const neededSheets = orderSheetsNeeded(
-    job.jobQuantity * Math.max(1, job.piecesPerBox),
-    job.numberOutDeckle * job.numberOutChop,
-    perOrderSheet,
-  );
+  const neededSheets = job.piecesUnknown
+    ? 0
+    : orderSheetsNeeded(
+        job.jobQuantity * Math.max(1, job.piecesPerBox),
+        job.numberOutDeckle * job.numberOutChop,
+        perOrderSheet,
+      );
   // The item's mill scores are across one press sheet: an order sheet of more than one across,
   // or with extra width trim, is ordered plain.
   const scoresFit = layout.across === 1 && layout.trimWidth16ths === 0;
@@ -423,8 +435,9 @@ const outerOf = (
   const first = {
     ...board,
     component: 1 as const,
-    blankWidth16ths: job.blankWidth16ths,
-    blankLength16ths: job.blankLength16ths,
+    // A partition's blank on file is no piece of it: nothing is laid out on a sheet from it.
+    blankWidth16ths: job.piecesUnknown ? 0 : job.blankWidth16ths,
+    blankLength16ths: job.piecesUnknown ? 0 : job.blankLength16ths,
     // Blanks across and along the order sheet.
     numberOutDeckle: job.numberOutDeckle * layout.across,
     numberOutChop: job.numberOutChop * layout.along,
@@ -713,6 +726,7 @@ export class BoardPurchasing extends Context.Service<
                  coalesce(v.inner_cross_scores_16ths, '{}') AS "innerCrossScores16ths",
                  coalesce(v.inner_pieces, 1) AS "innerPieces",
                  (CASE WHEN im.id IS NULL THEN '[]'::json ELSE ${boardCover} END) AS "boardCover",
+                 ${sql.literal(PARTITION_WITHOUT_PIECES)} AS "piecesUnknown",
                  v.blank_width_16ths AS "blankWidth16ths",
                  v.blank_length_16ths AS "blankLength16ths",
                  v.number_out_deckle AS "numberOutDeckle", v.number_out_chop AS "numberOutChop",
@@ -847,7 +861,7 @@ export class BoardPurchasing extends Context.Service<
 
         return needs.flatMap(({ job, components }) =>
           components.flatMap((c) => {
-            const numberUp = Math.max(1, c.numberOutDeckle * c.numberOutChop);
+            const numberUp = c.unknown ? 1 : Math.max(1, c.numberOutDeckle * c.numberOutChop);
             // Blanks the boxes take (two a box for a two-piece box) over the number up, no overs.
             // A sleeve's blank is its whole sheet.
             const blanks =
@@ -876,12 +890,13 @@ export class BoardPurchasing extends Context.Service<
             if (
               !includeCovered &&
               covered > 0 &&
-              !isShortBeyondTolerance(neededSheets, covered, tolerancePct)
+              (c.unknown || !isShortBeyondTolerance(neededSheets, covered, tolerancePct))
             ) {
               return [];
             }
             const short = Math.max(Math.ceil(neededSheets - covered - 1e-6), 0);
-            if (short <= 0 && !includeCovered) return [];
+            // One whose sheets are not known stays on the list until board is ordered for it.
+            if (short <= 0 && !includeCovered && !c.unknown) return [];
             let freeSheets = 0;
             for (const r of ownSizeRows) {
               if (

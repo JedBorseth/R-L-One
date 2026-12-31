@@ -35,6 +35,7 @@ import { HOUSE_SPEC } from "../shared/houseAccount.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
+import { ITEM_GAPS } from "../specs/itemGaps.ts";
 import { CallOffRepo } from "./CallOffRepo.ts";
 import {
   amountIn,
@@ -194,7 +195,8 @@ export class OrderEntry extends Context.Service<
                    v.status, v.description, v.customer_ref AS "customerRef",
                    v.length_16ths AS "length16ths", v.width_16ths AS "width16ths",
                    v.depth_16ths AS "depth16ths", v.price_unit_code AS "priceUnitCode",
-                   v.bought_in AS "boughtIn", s.customer_code <> ${input.customerCode} AS house,
+                   v.bought_in AS "boughtIn", ${sql.literal(ITEM_GAPS)} AS gaps,
+                   s.customer_code <> ${input.customerCode} AS house,
                    -- A stock item's usual address is the house account's, not this customer's.
                    CASE WHEN s.customer_code = ${input.customerCode}
                         THEN v.delivery_address_id END AS "deliveryAddressId",
@@ -217,7 +219,8 @@ export class OrderEntry extends Context.Service<
             jsonRows(
               `SELECT i."specNo", i."versionNo", i."latestVersion", i."partId", i."partNo",
                       i.status, i.description, i."customerRef", i."length16ths", i."width16ths",
-                      i."depth16ths", i."priceUnitCode", i."boughtIn", i."deliveryAddressId",
+                      i."depth16ths", i."priceUnitCode", i."boughtIn", i.gaps,
+                      i."deliveryAddressId",
                       i.house AS "stockItem", i.ordered_on AS "lastOrderedOn",
                       json_build_object('minQty', i.min_qty,
                                         'reorderFrequency', i.reorder_frequency,

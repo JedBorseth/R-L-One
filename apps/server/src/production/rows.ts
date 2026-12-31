@@ -14,6 +14,7 @@ import { WHOLE_ITEM_PO } from "./outworkSql.ts";
 import {
   HAS_SECOND_COMPONENT,
   INNER_SLEEVE_SHEETS,
+  PARTITION_WITHOUT_PIECES,
   PIECES_PER_BOX,
   SECOND_COMPONENT_SHEETS,
   SECOND_SHEET_CHOP,
@@ -257,13 +258,14 @@ const OTHER_SHEETS = `(${SECOND_COMPONENT_SHEETS} + ${INNER_SLEEVE_SHEETS})`;
  * second component's sheets when the spec has one, plus a laminated job's inner-sleeve sheets
  * (`INNER_SLEEVE_SHEETS`), as the job sheet works them out (`JobSheetRepo`, `PIECES_PER_BOX`,
  * `SECOND_COMPONENT_SHEETS`). A job a board decision put on stock sheets needs the sheets
- * decided for its first component, as its job sheet prints. Null when the job needs no board.
+ * decided for its first component, as its job sheet prints. Null when the job needs no board, or
+ * is for a partition with no pieces on file: its sheets are then what a board decision says.
  */
 export const BOARD_REQUIRED = `(CASE WHEN ${NEEDS_BOARD} THEN
-    coalesce(${DECIDED_STOCK_SHEETS}, ceil(w.quantity
+    coalesce(${DECIDED_STOCK_SHEETS}, CASE WHEN NOT ${PARTITION_WITHOUT_PIECES} THEN ceil(w.quantity
          * ${PIECES_PER_BOX}
          / (greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1)
-            * ${PRESS_PER_ORDER_SHEET})))
+            * ${PRESS_PER_ORDER_SHEET})) END)
     + ${OTHER_SHEETS}
   END)::int`;
 
