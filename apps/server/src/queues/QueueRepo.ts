@@ -17,6 +17,8 @@ import { PROOF_MISSING } from "../despatch/proofStatus.ts";
 import { RETURN_TO_CREDIT } from "../despatch/returnsToCredit.ts";
 import { PALLETS_TO_CREDIT_COUNT } from "../finance/PalletBalances.ts";
 import { IN_HOUSE } from "../production/outworkSql.ts";
+import { INNER_SLEEVE_SHEETS } from "../production/pieces.ts";
+import { BOARD_REQUIRED } from "../production/rows.ts";
 import { TO_BOOK_TO_STOCK } from "../production/WorksOrderRepo.ts";
 import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "../purchasing/boardOrderKind.ts";
 import { buyingRates } from "../purchasing/buyingRate.ts";
@@ -40,6 +42,7 @@ import { OPEN_PROBLEM } from "../transport/deliveryProblems.ts";
 import { PICKUP_WAITING } from "../transport/pickups.ts";
 import {
   BOARD_JOBS_FROM,
+  BOARD_LAST_DUE_ON,
   BOARD_PO_NOS,
   BOARD_TO_ISSUE,
   BOUGHT_WHOLE,
@@ -339,6 +342,13 @@ export class QueueRepo extends Context.Service<
           SELECT w.wo_no AS "woNo",
                  ${sql.literal(boardState("today.d"))} AS state,
                  CASE WHEN b.on_order > 0 THEN b.due_on::text END AS "dueOn",
+                 CASE WHEN b.on_order > 0
+                      THEN ${sql.literal(BOARD_LAST_DUE_ON)}::text END AS "lastDueOn",
+                 (SELECT min(o.planned_on)::text FROM job_operations o
+                  WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL
+                    AND o.outside_process_code IS NULL) AS "runsOn",
+                 (${sql.literal(BOARD_REQUIRED)} - ${sql.literal(INNER_SLEEVE_SHEETS)})::float8
+                   AS "neededQty",
                  b.on_order AS "onOrderQty", b.held AS "heldQty", b.issued AS "issuedQty",
                  ${sql.literal(BOARD_PO_NOS)} AS "poNos",
                  ${sql.literal(jobTooling("today.d"))} AS tooling,

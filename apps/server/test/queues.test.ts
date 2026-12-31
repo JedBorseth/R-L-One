@@ -1,5 +1,6 @@
 import { expect, layer } from "@effect/vitest";
 import {
+  boardLateForRun,
   type IsoDate,
   PurchasingRpcs,
   QueueRpcs,
@@ -138,6 +139,22 @@ layer(TestLive)("queues", (it) => {
       });
       expect(yield* stateOf()).toMatchObject({ state: "ordered", dueOn, onOrderQty: 600 });
       expect((yield* stateOf(addDays(today, 8) as IsoDate)).state).toBe("late");
+
+      // Planned to run before its board is due in: late for its run, though not late yet.
+      const machine = yield* fixtures.machine();
+      const plannedFor = (day: string) =>
+        sql`
+          UPDATE job_operations SET planned_on = ${day}::date WHERE wo_no = ${job.woNo}
+        `.pipe(Effect.orDie, Effect.andThen(stateOf()));
+      yield* sql`
+        INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty)
+        VALUES (${job.woNo}, 10, ${machine}, 1000)
+      `.pipe(Effect.orDie);
+      expect(boardLateForRun(yield* stateOf())).toBe(false);
+      const early = yield* plannedFor(addDays(today, 6));
+      expect(early).toMatchObject({ lastDueOn: dueOn, runsOn: addDays(today, 6) });
+      expect(boardLateForRun(early)).toBe(true);
+      expect(boardLateForRun(yield* plannedFor(dueOn))).toBe(false);
 
       // Board in and held for the job: received; once some is issued: issued.
       const palletId = yield* firstId(sql`

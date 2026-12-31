@@ -3,6 +3,7 @@ import {
   businessDate,
   PurchaseInvoiceRpcs,
   PurchasingRpcs,
+  StockReportRpcs,
   SupplierReturnRpcs,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
@@ -14,6 +15,7 @@ import {
   PurchaseInvoiceHandlers,
   SupplierReturnHandlers,
 } from "../src/purchasing/invoiceHandlers.ts";
+import { StockReportHandlers } from "../src/stock/handlers.ts";
 import { asRoles, fixtures, testLayer, zz } from "./support.ts";
 
 /**
@@ -23,7 +25,12 @@ import { asRoles, fixtures, testLayer, zz } from "./support.ts";
  */
 
 const TestLive = testLayer(
-  Layer.mergeAll(PurchasingHandlers, SupplierReturnHandlers, PurchaseInvoiceHandlers),
+  Layer.mergeAll(
+    PurchasingHandlers,
+    SupplierReturnHandlers,
+    PurchaseInvoiceHandlers,
+    StockReportHandlers,
+  ),
 );
 
 const TODAY = businessDate();
@@ -339,6 +346,66 @@ layer(TestLive, { timeout: "60 seconds" })("a week of buying", (it) => {
       }
       const none = yield* purchasing.pagePurchaseOrders({ supplierCode, search: "38.25 x 50" });
       expect(none.rows).toEqual([]);
+    }),
+  );
+
+  it.effect("counts what jobs need of a sheet bought for them, and no sheets set aside", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const reports = yield* RpcTest.makeClient(StockReportRpcs);
+      const { purchasing } = yield* clients;
+      const supplierCode = yield* fixtures.supplier();
+      const customer = yield* fixtures.customer();
+      // The sheet the item's blank is ordered as.
+      const board = yield* fixtures.boardPart(zz("G"), 293, 736);
+      const supplierMaterialId = yield* fixtures.supplies(supplierCode, board.materialId);
+      const { specVersionId } = yield* fixtures.spec(customer);
+      yield* sql`
+        UPDATE spec_versions SET supplier_material_id = ${supplierMaterialId}
+        WHERE id = ${specVersionId}
+      `.pipe(Effect.orDie);
+      const partId = yield* fixtures.finishedPart(specVersionId, customer);
+      const [job] = yield* sql<{ woNo: number }>`
+        INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+        VALUES (next_number('sales_order'), ${partId}, 1000, current_date + 14)
+        RETURNING wo_no AS "woNo"
+      `.pipe(Effect.orDie);
+      const line = () =>
+        reports
+          .materialStockList({ kind: "board", show: "all" })
+          .pipe(Effect.map((rows) => rows.find((r) => r.partId === board.partId)!));
+      expect(yield* line()).toMatchObject({ required: 1000, available: -1000 });
+
+      const po = yield* purchasing.createPurchaseOrder({
+        type: "board",
+        supplierCode,
+        lines: [
+          { partId: board.partId, quantity: 1000, price: 98.25, worksOrderNo: job!.woNo as never },
+        ],
+      });
+      expect(yield* line()).toMatchObject({ onOrder: 1000, required: 1000, available: 0 });
+      yield* purchasing.receiveGoods({
+        poNo: po.poNo,
+        lines: [{ poLineId: po.lines[0]!.id, quantity: 400, notAsOrdered: "ZZ wrong size" }],
+      });
+      expect(yield* line()).toMatchObject({
+        physical: 400,
+        setAside: 400,
+        free: 0,
+        onOrder: 600,
+        available: -400,
+      });
+
+      // Short again, and the supplier has no price on file: the top-up is offered what it was
+      // last paid.
+      yield* purchasing.completePurchaseOrderLine({ id: po.lines[0]!.id, askForRest: false });
+      const proposal = (yield* purchasing.listJobBoardProposals({})).find(
+        (p) => p.worksOrderNo === job!.woNo,
+      );
+      expect(proposal?.suppliers[0]).toMatchObject({
+        pricePerMsf: null,
+        lastPaid: { pricePerMsf: 98.25, poNo: po.poNo },
+      });
     }),
   );
 });

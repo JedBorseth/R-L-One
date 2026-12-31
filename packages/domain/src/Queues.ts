@@ -284,6 +284,12 @@ export const JobBoardStatus = Schema.Struct({
   state: JobBoardState,
   /** Earliest due date of the board still on order; null when none is. */
   dueOn: Schema.NullOr(IsoDate),
+  /** The day the last of the board on order is expected; null when none is. */
+  lastDueOn: Schema.NullOr(IsoDate),
+  /** The day of the first of our own steps not done yet that is planned; null when none is. */
+  runsOn: Schema.NullOr(IsoDate),
+  /** Sheets the job needs in all, a laminated one's inner sleeves aside; null when it needs none, or how many isn't known. */
+  neededQty: Schema.NullOr(Schema.Number),
   /** Sheets on open PO lines for the job, not yet received. */
   onOrderQty: Schema.Number,
   /** Sheets on pallets held for the job. */
@@ -301,6 +307,17 @@ export const JobBoardStatus = Schema.Struct({
   ink: Schema.Array(JobInkStatus),
 });
 export type JobBoardStatus = typeof JobBoardStatus.Type;
+
+/** The board on order is expected after the day the job is planned to run. */
+export const boardLateForRun = (
+  status: Pick<JobBoardStatus, "state" | "lastDueOn" | "runsOn" | "onOrderQty">,
+): boolean =>
+  status.state !== "issued" &&
+  status.state !== "not_needed" &&
+  status.onOrderQty > 0 &&
+  status.lastDueOn !== null &&
+  status.runsOn !== null &&
+  status.lastDueOn > status.runsOn;
 
 export const JobBoardStatusInput = Schema.Struct({
   asOf: IsoDate,

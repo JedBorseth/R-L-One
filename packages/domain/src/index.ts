@@ -94,6 +94,7 @@ export * from "./RecordTabs.ts";
 export * from "./Reference.ts";
 export * from "./Roll.ts";
 export * from "./RollStock.ts";
+export * from "./RequestPricing.ts";
 export * from "./RpcPermissions.ts";
 export * from "./Rpcs.ts";
 export * from "./SalesByRep.ts";

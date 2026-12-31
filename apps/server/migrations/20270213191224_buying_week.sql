@@ -276,6 +276,9 @@ ALTER TABLE supplier_request_items
   ADD COLUMN length_16ths integer CHECK (length_16ths > 0),
   ADD CONSTRAINT supplier_request_items_board_check
     CHECK (num_nonnulls(material_id, width_16ths, length_16ths) IN (0, 3));
+-- What the price is per, when it is not what the quantity is counted in: 5,000 sheets, priced per
+-- MSF.
+ALTER TABLE supplier_request_breaks ADD COLUMN price_unit_code text;
 -- The request a PO was raised from.
 ALTER TABLE purchase_orders
   ADD COLUMN supplier_request_no integer REFERENCES supplier_requests (request_no);

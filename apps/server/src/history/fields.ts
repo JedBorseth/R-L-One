@@ -338,7 +338,8 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     open: fields(`
       po_no type category supplier_code supplier_address_id deliver_to
       customer_delivery_address_id sales_order_no order_date currency_code notes status
-      created_by exchange_rate printed_at printed_by unlocked_at unlocked_by
+      created_by exchange_rate printed_at printed_by unlocked_at unlocked_by supplier_order_no
+      supplier_request_no
     `),
   },
   purchase_order_lines: {
@@ -427,7 +428,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   purchase_invoice_lines: {
     open: fields(`
       id invoice_id grn_line_id quantity description nominal po_charge_id charge_po_no
-      charge_wo_no follow_up_id
+      charge_wo_no follow_up_id po_line_id
     `),
     cost: fields("value receipt_value"),
   },
@@ -451,7 +452,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   supplier_returns: {
     open: fields(`
       id grn_line_id quantity retain_stock expect_replacement reason returned_on created_by
-      cancelled_at cancelled_by cancel_reason billed_quantity
+      cancelled_at cancelled_by cancel_reason billed_quantity credited_quantity
     `),
   },
   pallet_credits: {
@@ -523,13 +524,15 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   supplier_requests: {
     open: fields(`
       supplier_code spec_id description notes reply_by sent_at sent_method replied_on reply_note
-      cancelled_at quote_id reminded_reply_by
+      cancelled_at quote_id reminded_reply_by group_no
     `),
     contact: fields("sent_to"),
   },
-  supplier_request_items: { open: fields("spec_id description") },
+  supplier_request_items: {
+    open: fields("spec_id description material_id width_16ths length_16ths"),
+  },
   supplier_request_breaks: {
-    open: fields("quantity unit_code item_seq"),
+    open: fields("quantity unit_code item_seq price_unit_code"),
     cost: fields("price"),
   },
   delivery_board_places: { open: fields("call_off_seq lane plan_date courier_trip_id") },

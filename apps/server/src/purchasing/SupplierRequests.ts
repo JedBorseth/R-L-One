@@ -1,7 +1,10 @@
 import {
+  Code,
   type CurrentUser,
   InvalidState,
   type IsoDate,
+  inchesText,
+  MAX_REQUEST_SUPPLIERS,
   NotFound,
   type PurchaseOrderSendMethod,
   SupplierRequest,
@@ -26,6 +29,15 @@ const decodeRequests = Schema.decodeUnknownEffect(Schema.Array(SupplierRequest))
 const decodeSpecs = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, description: Schema.String })),
 );
+const decodeGrades = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ grade: Schema.String })),
+);
+const decodeSuppliers = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ code: Schema.String, inactive: Schema.Boolean })),
+);
+const decodeRequestNos = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ requestNo: Schema.Int })),
+);
 const decodeState = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
@@ -40,12 +52,14 @@ export interface ListSupplierRequestsInput {
   readonly supplierCode?: string;
   readonly specNo?: string;
   readonly quoteNo?: number;
+  readonly groupNo?: number;
   readonly status?: SupplierRequestStatus;
   readonly includeClosed?: boolean;
 }
 
 export interface CreateSupplierRequestInput {
   readonly supplierCode: string;
+  readonly otherSuppliers?: ReadonlyArray<string>;
   readonly specNo?: string;
   readonly description?: string;
   readonly notes?: string;
@@ -62,14 +76,24 @@ export interface UpdateSupplierRequestInput {
   readonly replyBy?: IsoDate | null;
   readonly breaks?: ReadonlyArray<SupplierRequestBreakInput>;
   readonly items?: ReadonlyArray<SupplierRequestItemInput>;
+  readonly otherDrafts?: boolean;
 }
 
 /** A kit list line checked against the specs: what goes in the table. */
 interface ResolvedItem {
   readonly specId: number | null;
   readonly description: string;
+  readonly board: NonNullable<SupplierRequestItemInput["board"]> | null;
   readonly breaks: ReadonlyArray<SupplierRequestBreakInput>;
 }
+
+const BOARD_PRICE_UNIT = Schema.decodeUnknownSync(Code)("MSF");
+
+/** The unit a price is in, kept only when it isn't the quantity's own. */
+const priceUnitOf = (b: SupplierRequestBreakInput) =>
+  b.priceUnitCode === undefined || b.priceUnitCode === (b.unitCode ?? "EAC")
+    ? null
+    : b.priceUnitCode;
 
 type Errors = NotFound | UnknownReference | InvalidState | ValidationFailed;
 
@@ -94,6 +118,15 @@ export class SupplierRequests extends Context.Service<
       input: CreateSupplierRequestInput,
     ) => Effect.Effect<SupplierRequest, Errors, CurrentUser>;
     readonly update: (input: UpdateSupplierRequestInput) => Effect.Effect<SupplierRequest, Errors>;
+    /** Asks more suppliers for the same things: a draft for each, in the same group. */
+    readonly askOthers: (
+      requestNo: number,
+      supplierCodes: ReadonlyArray<string>,
+    ) => Effect.Effect<
+      ReadonlyArray<SupplierRequest>,
+      NotFound | InvalidState | ValidationFailed,
+      CurrentUser
+    >;
     readonly recordSent: (input: {
       readonly requestNo: number;
       readonly method: PurchaseOrderSendMethod;
@@ -119,6 +152,9 @@ export class SupplierRequests extends Context.Service<
         SELECT r.request_no AS "requestNo", ${sql.literal(STATUS)} AS status,
                r.supplier_code AS "supplierCode", s.name AS "supplierName",
                coalesce(s.po_email, '') AS "supplierEmail",
+               s.currency_code AS "currencyCode", r.group_no AS "groupNo",
+               ARRAY(SELECT po.po_no FROM purchase_orders po
+                     WHERE po.supplier_request_no = r.request_no ORDER BY po.po_no) AS orders,
                sp.item_no AS "specNo", sp.customer_code AS "customerCode",
                q.quote_no AS "quoteNo", q.reference AS "quoteReference",
                r.description, r.notes, r.reply_by::text AS "replyBy",
@@ -129,19 +165,25 @@ export class SupplierRequests extends Context.Service<
                             'length16ths', v.length_16ths, 'width16ths', v.width_16ths,
                             'depth16ths', v.depth_16ths, 'grade', m.grade,
                             'fluteCode', m.flute_code, 'dieCut', v.die_cut,
-                            'printed', v.printed, 'colours', v.colours) END) ORDER BY i.seq)
+                            'printed', v.printed, 'colours', v.colours) END,
+                          'board', CASE WHEN bm.id IS NOT NULL THEN json_build_object(
+                            'materialId', bm.id, 'grade', bm.grade,
+                            'width16ths', i.width_16ths, 'length16ths', i.length_16ths) END)
+                          ORDER BY i.seq)
                         FROM supplier_request_items i LEFT JOIN specs x ON x.id = i.spec_id
                         LEFT JOIN spec_versions v
                           ON v.spec_id = x.id AND v.version_no = x.latest_version
                         LEFT JOIN supplier_materials sm ON sm.id = v.supplier_material_id
                         LEFT JOIN parts bp ON bp.id = v.stock_board_part_id
+                        LEFT JOIN materials bm ON bm.id = i.material_id
                         LEFT JOIN materials m
                           ON m.id = coalesce(sm.material_id, bp.material_id)
                         WHERE i.request_no = r.request_no),
                         '[]'::json) AS items,
                coalesce((SELECT json_agg(json_build_object(
                           'seq', b.seq, 'itemSeq', b.item_seq, 'quantity', b.quantity::float8,
-                          'unitCode', b.unit_code, 'price', b.price::float8) ORDER BY b.seq)
+                          'unitCode', b.unit_code,
+                          'priceUnitCode', coalesce(b.price_unit_code, b.unit_code), 'price', b.price::float8) ORDER BY b.seq)
                         FROM supplier_request_breaks b WHERE b.request_no = r.request_no),
                         '[]'::json) AS breaks,
                r.created_at AS "createdAt",
@@ -178,6 +220,9 @@ export class SupplierRequests extends Context.Service<
               ]
             : []),
           ...(input.quoteNo ? [sql`q.quote_no = ${input.quoteNo}`] : []),
+          ...(input.groupNo
+            ? [sql`(r.group_no = ${input.groupNo} OR r.request_no = ${input.groupNo})`]
+            : []),
           ...(input.status ? [sql`${sql.literal(STATUS)} = ${input.status}`] : []),
           ...(input.includeClosed || input.status
             ? []
@@ -233,7 +278,24 @@ export class SupplierRequests extends Context.Service<
             `.pipe(Effect.flatMap(decodeSpecs), Effect.orDie);
             if (!spec) return yield* new NotFound({ entity: "Spec", key: item.specNo });
           }
-          const description = (item.description ?? "").trim() || spec?.description || "";
+          const { board } = item;
+          let boardText = "";
+          if (board !== undefined) {
+            if (spec) {
+              return yield* new ValidationFailed({
+                message: "Ask for an item or for board sheets on one line, not both",
+              });
+            }
+            const [material] = yield* sql`
+              SELECT grade FROM materials WHERE id = ${board.materialId}
+            `.pipe(Effect.flatMap(decodeGrades), Effect.orDie);
+            if (!material) {
+              return yield* new NotFound({ entity: "Material", key: String(board.materialId) });
+            }
+            boardText = `${material.grade} sheets, ${inchesText(board.width16ths / 16)}″ × ${inchesText(board.length16ths / 16)}″`;
+          }
+          const description =
+            (item.description ?? "").trim() || spec?.description || boardText;
           if (description === "") {
             return yield* new ValidationFailed({
               message:
@@ -244,8 +306,19 @@ export class SupplierRequests extends Context.Service<
           }
           for (const b of item.breaks) {
             yield* references.check("unitCode", "unit", b.unitCode ?? "EAC");
+            yield* references.check("priceUnitCode", "unit", b.priceUnitCode);
           }
-          resolved.push({ specId: spec?.id ?? null, description, breaks: item.breaks });
+          resolved.push({
+            specId: spec?.id ?? null,
+            description,
+            board: board ?? null,
+            // Board is bought per MSF, however many sheets are asked for.
+            breaks: item.breaks.map((b) =>
+              board && b.priceUnitCode === undefined && b.unitCode === undefined
+                ? { ...b, priceUnitCode: BOARD_PRICE_UNIT }
+                : b,
+            ),
+          });
         }
         return resolved;
       });
@@ -264,15 +337,23 @@ export class SupplierRequests extends Context.Service<
         let seq = 0;
         for (const [index, item] of items.entries()) {
           yield* sql`
-            INSERT INTO supplier_request_items (request_no, seq, spec_id, description)
-            VALUES (${requestNo}, ${index + 1}, ${item.specId}, ${item.description})
+            INSERT INTO supplier_request_items ${sql.insert({
+              request_no: requestNo,
+              seq: index + 1,
+              spec_id: item.specId,
+              description: item.description,
+              material_id: item.board?.materialId ?? null,
+              width_16ths: item.board?.width16ths ?? null,
+              length_16ths: item.board?.length16ths ?? null,
+            })}
           `.pipe(Effect.orDie);
           for (const b of item.breaks) {
             seq += 1;
             yield* sql`
               INSERT INTO supplier_request_breaks
-                (request_no, seq, item_seq, quantity, unit_code)
-              VALUES (${requestNo}, ${seq}, ${index + 1}, ${b.quantity}, ${b.unitCode ?? "EAC"})
+                (request_no, seq, item_seq, quantity, unit_code, price_unit_code)
+              VALUES (${requestNo}, ${seq}, ${index + 1}, ${b.quantity}, ${b.unitCode ?? "EAC"},
+                      ${priceUnitOf(b)})
             `.pipe(Effect.orDie);
           }
         }
@@ -316,25 +397,105 @@ export class SupplierRequests extends Context.Service<
         ]);
       };
 
-      const create = Effect.fn("SupplierRequests.create")(
-        function* (input: CreateSupplierRequestInput) {
-          const [supplier] = yield* sql`
-            SELECT inactive FROM suppliers WHERE code = ${input.supplierCode}
-          `.pipe(
-            Effect.flatMap(
-              Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ inactive: Schema.Boolean }))),
-            ),
-            Effect.orDie,
-          );
-          if (!supplier)
-            return yield* new NotFound({ entity: "Supplier", key: input.supplierCode });
+      /** Every supplier is there, still bought from, and named once. */
+      const checkSuppliers = Effect.fn("SupplierRequests.checkSuppliers")(function* (
+        codes: ReadonlyArray<string>,
+      ) {
+        const twice = codes.find((code, i) => codes.indexOf(code) !== i);
+        if (twice !== undefined) {
+          return yield* new ValidationFailed({ message: `Supplier ${twice} is named twice` });
+        }
+        const known = yield* sql`
+          SELECT code, inactive FROM suppliers WHERE code IN ${sql.in(codes)}
+        `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
+        for (const code of codes) {
+          const supplier = known.find((k) => k.code === code);
+          if (!supplier) return yield* new NotFound({ entity: "Supplier", key: code });
           if (supplier.inactive) {
             return yield* new InvalidState({
               entity: "Supplier",
-              key: input.supplierCode,
-              message: "The supplier is inactive",
+              key: code,
+              message: codes.length > 1 ? `${code} is inactive` : "The supplier is inactive",
             });
           }
+        }
+      });
+
+      const insertRequest = Effect.fn("SupplierRequests.insertRequest")(function* (
+        row: Record<string, unknown>,
+        items: ReadonlyArray<ResolvedItem>,
+      ) {
+        const [made] = yield* sql`
+          INSERT INTO supplier_requests ${sql.insert(row)} RETURNING request_no AS "requestNo"
+        `.pipe(Effect.flatMap(decodeRequestNos), Effect.orDie);
+        yield* writeItems(made!.requestNo, items);
+        return made!.requestNo;
+      });
+
+      const askOthers = Effect.fn("SupplierRequests.askOthers")(
+        function* (requestNo: number, supplierCodes: ReadonlyArray<string>) {
+          // The whole group, so two people adding to it don't ask a supplier twice.
+          const from = yield* get(requestNo);
+          const groupNo = from.groupNo ?? requestNo;
+          yield* lock(groupNo);
+          if (from.status === "cancelled") {
+            return yield* refuse(requestNo, `Request ${requestNo} is cancelled`);
+          }
+          yield* checkSuppliers(supplierCodes);
+          const asked = yield* list({ groupNo, includeClosed: true });
+          const again = asked.find(
+            (r) => r.status !== "cancelled" && supplierCodes.includes(r.supplierCode),
+          );
+          if (again) {
+            return yield* new ValidationFailed({
+              message: `${again.supplierName} has already been asked, on request ${again.requestNo}`,
+            });
+          }
+          const open = asked.filter((r) => r.status !== "cancelled").length;
+          if (open + supplierCodes.length > MAX_REQUEST_SUPPLIERS) {
+            return yield* new ValidationFailed({
+              message: `At most ${MAX_REQUEST_SUPPLIERS} suppliers can be asked for the same prices`,
+            });
+          }
+          yield* sql`
+            UPDATE supplier_requests SET group_no = ${groupNo} WHERE request_no = ${groupNo}
+          `.pipe(Effect.orDie);
+          const made: Array<SupplierRequest> = [];
+          for (const supplierCode of supplierCodes) {
+            const [row] = yield* sql`
+              INSERT INTO supplier_requests
+                (supplier_code, spec_id, description, notes, reply_by, quote_id, created_by, group_no)
+              SELECT ${supplierCode}, spec_id, description, notes,
+                     CASE WHEN reply_by >= current_date THEN reply_by END, quote_id,
+                     ${yield* actorId}, ${groupNo}
+              FROM supplier_requests WHERE request_no = ${requestNo}
+              RETURNING request_no AS "requestNo"
+            `.pipe(Effect.flatMap(decodeRequestNos), Effect.orDie);
+            yield* sql`
+              INSERT INTO supplier_request_items
+                (request_no, seq, spec_id, description, material_id, width_16ths, length_16ths)
+              SELECT ${row!.requestNo}, seq, spec_id, description, material_id, width_16ths,
+                     length_16ths
+              FROM supplier_request_items WHERE request_no = ${requestNo}
+            `.pipe(Effect.orDie);
+            yield* sql`
+              INSERT INTO supplier_request_breaks
+                (request_no, seq, item_seq, quantity, unit_code, price_unit_code)
+              SELECT ${row!.requestNo}, seq, item_seq, quantity, unit_code, price_unit_code
+              FROM supplier_request_breaks WHERE request_no = ${requestNo}
+            `.pipe(Effect.orDie);
+            made.push(yield* get(row!.requestNo).pipe(Effect.orDie));
+          }
+          return made;
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      const create = Effect.fn("SupplierRequests.create")(
+        function* (input: CreateSupplierRequestInput) {
+          const suppliers = [input.supplierCode, ...(input.otherSuppliers ?? [])];
+          yield* checkSuppliers(suppliers);
           const { quoteNo } = input;
           const [quote] =
             quoteNo === undefined
@@ -349,32 +510,36 @@ export class SupplierRequests extends Context.Service<
             return yield* new NotFound({ entity: "Quote", key: String(quoteNo) });
           }
           const items = yield* resolveItems(yield* itemsOf(input));
-          const [row] = yield* sql`
-            INSERT INTO supplier_requests ${sql.insert({
-              supplier_code: input.supplierCode,
-              spec_id: items[0]!.specId,
-              description: items[0]!.description,
-              notes: (input.notes ?? "").trim(),
-              reply_by: input.replyBy ?? null,
-              quote_id: quote?.id ?? null,
-              created_by: yield* actorId,
-            })}
-            RETURNING request_no AS "requestNo"
-          `.pipe(
-            Effect.flatMap(
-              Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ requestNo: Schema.Int }))),
-            ),
-            Effect.orDie,
-          );
-          yield* writeItems(row!.requestNo, items);
-          return yield* get(row!.requestNo).pipe(Effect.orDie);
+          const made: Array<number> = [];
+          for (const supplierCode of suppliers) {
+            const requestNo = yield* insertRequest(
+              {
+                supplier_code: supplierCode,
+                spec_id: items[0]!.specId,
+                description: items[0]!.description,
+                notes: (input.notes ?? "").trim(),
+                reply_by: input.replyBy ?? null,
+                quote_id: quote?.id ?? null,
+                created_by: yield* actorId,
+              },
+              items,
+            );
+            made.push(requestNo);
+          }
+          if (suppliers.length > 1) {
+            yield* sql`
+              UPDATE supplier_requests SET group_no = ${made[0]!}
+              WHERE request_no IN ${sql.in(made)}
+            `.pipe(Effect.orDie);
+          }
+          return yield* get(made[0]!).pipe(Effect.orDie);
         },
         sql.withTransaction,
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      const update = Effect.fn("SupplierRequests.update")(
-        function* (input: UpdateSupplierRequestInput) {
+      const updateOne = Effect.fn("SupplierRequests.updateOne")(
+        function* (input: Omit<UpdateSupplierRequestInput, "otherDrafts">) {
           const state = yield* lock(input.requestNo);
           if (state.status !== "draft") {
             return yield* refuse(
@@ -423,6 +588,7 @@ export class SupplierRequests extends Context.Service<
           if (input.breaks !== undefined) {
             for (const b of input.breaks) {
               yield* references.check("unitCode", "unit", b.unitCode ?? "EAC");
+              yield* references.check("priceUnitCode", "unit", b.priceUnitCode);
             }
             yield* sql`DELETE FROM supplier_request_breaks WHERE request_no = ${input.requestNo}`.pipe(
               Effect.orDie,
@@ -430,12 +596,28 @@ export class SupplierRequests extends Context.Service<
             for (const [index, b] of input.breaks.entries()) {
               yield* sql`
                 INSERT INTO supplier_request_breaks
-                  (request_no, seq, item_seq, quantity, unit_code)
-                VALUES (${input.requestNo}, ${index + 1}, 1, ${b.quantity}, ${b.unitCode ?? "EAC"})
+                  (request_no, seq, item_seq, quantity, unit_code, price_unit_code)
+                VALUES (${input.requestNo}, ${index + 1}, 1, ${b.quantity}, ${b.unitCode ?? "EAC"},
+                        ${priceUnitOf(b)})
               `.pipe(Effect.orDie);
             }
           }
           return yield* get(input.requestNo).pipe(Effect.orDie);
+        },
+      );
+
+      const update = Effect.fn("SupplierRequests.update")(
+        function* ({ otherDrafts, ...input }: UpdateSupplierRequestInput) {
+          const saved = yield* updateOne(input);
+          if (otherDrafts && saved.groupNo !== null) {
+            const drafts = yield* list({ groupNo: saved.groupNo, status: "draft" });
+            for (const draft of drafts) {
+              if (draft.requestNo !== input.requestNo) {
+                yield* updateOne({ ...input, requestNo: draft.requestNo });
+              }
+            }
+          }
+          return saved;
         },
         sql.withTransaction,
         Effect.catchTag("SqlError", Effect.die),
@@ -527,7 +709,16 @@ export class SupplierRequests extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return SupplierRequests.of({ list, get, create, update, recordSent, recordReply, cancel });
+      return SupplierRequests.of({
+        list,
+        get,
+        create,
+        update,
+        askOthers,
+        recordSent,
+        recordReply,
+        cancel,
+      });
     }),
   ).pipe(Layer.provide(SupplierRequestNotices.layer));
 }

@@ -1146,6 +1146,10 @@ export class BoardSupplierOption extends Schema.Class<BoardSupplierOption>("Boar
   priceBook: Schema.optionalKey(Schema.String),
   /** The active price book linked to the supplier (Setup > Board prices), if one is. */
   priceBookCode: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /** With no price on file for the grade: what was last paid for it, per MSF. */
+  lastPaid: Schema.optionalKey(
+    Schema.Struct({ pricePerMsf: Schema.Number, poNo: PositiveInt, on: IsoDate }),
+  ),
 }) {}
 
 /** A stock sheet of the job's grade with free stock, for the stock-sheet hint. */

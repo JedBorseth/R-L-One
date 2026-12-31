@@ -334,6 +334,9 @@ export class StockRepo extends Context.Service<
         CROSS JOIN LATERAL (
           SELECT coalesce(sum(pl.quantity), 0) AS physical,
                  coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NOT NULL), 0) AS allocated,
+                 -- Sheets set aside as not what was ordered are free for nothing until accepted.
+                 coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NULL
+                                                     AND pl.not_as_ordered IS NULL), 0) AS free,
                  coalesce(sum(pl.quantity) FILTER (WHERE ${sql.literal(OVERRUN_PALLET)}), 0) AS overrun,
                  coalesce(sum(pl.quantity) FILTER (
                    WHERE pl.works_order_no IS NOT NULL AND ${sql.literal(OVERRUN_PALLET)}), 0
@@ -361,7 +364,7 @@ export class StockRepo extends Context.Service<
                p.sheet_cost::float8 AS "sheetCost", p.min_stock::float8 AS "minStock",
                p.reorder_level::float8 AS "reorderLevel", p.max_stock::float8 AS "maxStock", p.active, p.created_at AS "createdAt",
                s.physical::float8 AS physical, s.allocated::float8 AS allocated,
-               (s.physical - s.allocated)::float8 AS free, o.on_order::float8 AS "onOrder",
+               s.free::float8 AS free, o.on_order::float8 AS "onOrder",
                o.on_order_stock::float8 AS "onOrderForStock",
                s.overrun::float8 AS overrun, s.overrun_allocated::float8 AS "overrunAllocated"
         ${partFrom}
@@ -1246,10 +1249,10 @@ export class StockRepo extends Context.Service<
       ) {
         // The figure each mode compares with the minimum. Stock held or on order for a job is
         // that job's: it is not free, and it meets that job's need, not the minimum.
-        const available = sql`(s.physical - s.allocated) + o.on_order_stock`;
+        const available = sql`s.free + o.on_order_stock`;
         const measure = {
           all: available,
-          physical: sql`s.physical`,
+          physical: sql`(s.physical - s.set_aside)`,
           available,
           availableLessOrders: sql`${available} - r.uncovered`,
         }[input.mode ?? "available"];
@@ -1274,7 +1277,7 @@ export class StockRepo extends Context.Service<
                  (SELECT cn.name FROM customers cn WHERE cn.code = p.customer_code) AS "customerName",
                  p.unit_code AS "unitCode",
                  p.min_stock::float8 AS "minStock", p.reorder_level::float8 AS "reorderLevel",
-                 s.physical::float8 AS physical, (s.physical - s.allocated)::float8 AS free,
+                 s.physical::float8 AS physical, s.free::float8 AS free,
                  o.on_order_stock::float8 AS "onOrder", r.required::float8 AS required,
                  (p.min_stock - (${measure}))::float8 AS shortfall,
                  ${toReorder} AS "toReorder"

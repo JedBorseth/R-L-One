@@ -579,6 +579,12 @@ export const RPC_PERMISSIONS = {
   updateSupplierRequest: ["purchasing.edit", "estimating.edit"],
   recordSupplierRequestSent: ["purchasing.edit", "estimating.edit"],
   recordSupplierRequestReply: ["purchasing.edit", "estimating.edit"],
+  askOtherSuppliers: ["purchasing.edit", "estimating.edit"],
+  // The three that show or use a supplier's prices need `costs.view` too, in the handler.
+  supplierRequestChoices: "purchasing.view",
+  // The price others buy and quote at: whoever decides on suppliers, or keeps the price lists.
+  keepSupplierRequestPrices: ["purchasing.decide", "rates.edit"],
+  raiseSupplierRequestOrder: "purchasing.edit",
   cancelSupplierRequest: ["purchasing.edit", "estimating.edit"],
   // Supplier prices for bought-in products are costs: handlers blank them without `costs.view`.
   listPurchasableParts: "purchasing.view",
