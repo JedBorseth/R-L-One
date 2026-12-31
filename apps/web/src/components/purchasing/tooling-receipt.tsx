@@ -39,20 +39,19 @@ export const toolCheckOf = (line: PurchaseOrderLine): ToolCheck => ({
 
 const drawingOf = (line: PurchaseOrderLine) => (line.tooling?.kind === "die" ? "CAD" : "artwork");
 
-/** What is missing from a line's check before it can be received; null when nothing. */
+/** All that is missing from a line's check before it can be received; null when nothing. */
 export const toolCheckProblem = (line: PurchaseOrderLine, check: ToolCheck): string | null => {
   const t = line.tooling;
   if (!t) return null;
-  if (t.toolingId === null && check.number.trim() === "") {
-    return `Line ${line.lineNo}: enter the ${t.kind === "die" ? "die" : "plate"} number marked on it.`;
-  }
-  if (!t.repair && check.location.trim() === "") {
-    return `Line ${line.lineNo}: enter the shelf it goes on.`;
-  }
-  if (check.matches === "") {
-    return `Line ${line.lineNo}: say whether it matches the ${drawingOf(line)}.`;
-  }
-  return null;
+  const missing = [
+    ...(t.toolingId === null && check.number.trim() === ""
+      ? [`enter the ${t.kind === "die" ? "die" : "plate"} number marked on it`]
+      : []),
+    ...(!t.repair && check.location.trim() === "" ? ["enter the shelf it goes on"] : []),
+    ...(check.matches === "" ? [`say whether it matches the ${drawingOf(line)}`] : []),
+  ];
+  if (missing.length === 0) return null;
+  return `Line ${line.lineNo}: ${missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}`}.`;
 };
 
 /** The check as the receipt sends it. */
@@ -71,6 +70,9 @@ const conditionLabels: Record<InUseCondition, string> = {
   worn: "Worn",
   damaged: "Damaged",
 };
+
+/** Said beside a field the receipt can't be saved without. */
+const Needed = () => <span className="text-muted-foreground font-normal">(needed)</span>;
 
 export function ToolingReceiptFields({
   poNo,
@@ -118,9 +120,12 @@ export function ToolingReceiptFields({
     >
       {t.toolingId === null ? (
         <label className="grid gap-1 text-xs font-medium" htmlFor={ids.number}>
-          {what} number
+          <span>
+            {what} number <Needed />
+          </span>
           <Input
             id={ids.number}
+            required
             autoComplete="off"
             maxLength={30}
             value={check.number}
@@ -141,9 +146,12 @@ export function ToolingReceiptFields({
         </div>
       ) : (
         <label className="grid gap-1 text-xs font-medium" htmlFor={ids.location}>
-          Shelf location
+          <span>
+            Shelf location <Needed />
+          </span>
           <Input
             id={ids.location}
+            required
             autoComplete="off"
             maxLength={60}
             placeholder="e.g. Shelf 12 B"
@@ -154,7 +162,9 @@ export function ToolingReceiptFields({
         </label>
       )}
       <fieldset className="grid gap-1 text-xs font-medium">
-        <legend className="mb-1">Matches the {drawing}?</legend>
+        <legend className="mb-1">
+          Matches the {drawing}? <Needed />
+        </legend>
         <div className="flex gap-1">
           {(["yes", "no"] as const).map((answer) => (
             <button

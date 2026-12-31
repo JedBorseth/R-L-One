@@ -600,6 +600,11 @@ named user whose roles lack it can neither decide, edit or withdraw a submitted 
 the "awaiting my approval" queue. (They still need no approval for their own quotes.) The
 settings warn beside each named approver who can't approve (`StaffDirectoryEntry.approvesQuotes`).
 
+- **A cost that is missing is never a margin.** A material with no price, a kit part with no
+  cost and so on make `costMissingWhy`. With approval on, such a quote needs it at
+  any size, the approver sees why in place of "at or above the minimum", and `decideQuote`
+  refuses to approve it without `acceptNoCost`. The quote then says it was approved without knowing
+  the margin, until its prices or inputs change, and can be sent and converted at those prices.
 - **Nobody is left waiting for someone who can't answer.** When none of the named approvers can
   approve (their roles, a disabled account, never signed in), anyone holding `quotes.approve`
   may, and they are the ones told (`ApprovalRules.anyoneMayApprove`). As soon as one named
@@ -663,6 +668,9 @@ prices sent (as manual prices, to adjust from) or at today's costs (which picks 
 increases). It takes the original's files with it, as a duplicate for the same customer does
 ([attachments.md](attachments.md#a-quotes-files-on-its-next-version)). The original records "Requoted as …" and shows "Replaced by …"; every version lists
 the family with each version's reason and prices, and the quotes list shows "Version n of m".
+Starting a requote closes nothing: until the new version is **sent**, the customer holds the original,
+which can still be won, lost or converted (`replaced.ts`). It says which version is being made from
+it, and a second requote is not offered meanwhile.
 A won or lost quote is requoted the same way instead of being reopened (`setQuoteStatus` still
 accepts `draft` for the API).
 
@@ -813,7 +821,8 @@ chance and potential value").
   `quote_breaks_quantity_idx` keeps the sorts by that price fast over every quote. The tab counts
   and figures come from `summarizeQuotes`, so they cover quotes not loaded yet; its values stay at
   each quote's largest break total. **Mine** and **Expired** are switches beside the tabs, so they
-  combine with any of them (`?mine=true&tab=sent`; an old `?tab=mine` link still works). Expired is
+  combine with any of them (`?mine=true&tab=sent`; an old `?tab=mine` link still works). Mine holds the
+  quotes someone wrote and those priced for a quote request they logged. Expired is
   a draft or sent quote past its valid-until day. The customer's rep is a filter (`repCodes`). The
   quotes ticked in the list can be marked lost together, one `setQuoteStatus` each, and the ones
   refused are named.
@@ -884,7 +893,10 @@ not refuse, since staff agree short runs.
 
 **Quote request intake.** A request can hold what the call gave (`quote_requests.intake`, domain
 `QuoteIntake`), every field optional. A quote started from it takes the size (the depth is a
-partition's height), the quantities where its type's form has them, and the print on the customer's copy; all of it goes in its internal notes.
+partition's height) and the quantities where its type's form has them. Die cut work with a depth
+opens as a roll-over tray, or as a mailer when the request's words name one, never as a flat sheet.
+All of it goes in the internal notes, and the quote and its approval show what was **asked for**, the
+board and print included, beside what is priced (`Quote.asked`); none of it prints for the customer.
 
 **Minimum order value.** `minBreakValue` in the quoting settings ("Minimum order value", 0 for
 none) is the least any quantity break is billed: a break whose total, at its rounded unit price,
@@ -1054,8 +1066,10 @@ one blank that Board to order and the job sheet count (a second component's blan
 on the same board and a sheet of its own size, and a laminated box's inner sleeve has a board of
 its own). So:
 
-- **A kitted quote** prices the kitting labour only. The convert dialog asks for the kit's
-  components (`components`): existing items, or bought-in parts (parts of kind `other`), each
+- **A kitted quote** prices what goes in one kit (`KittingInputs.parts`: items at their own costing,
+  bought-in parts at what they cost in stock, or a cost typed; `getKitPartCosts`) plus the kitting
+  labour. With nothing in it yet it warns that the price is the labour alone. The convert dialog
+  starts from those parts as the kit's components (`components`): existing items, or bought-in parts (parts of kind `other`), each
   with how many go in one kit. The spec becomes a kit of them (`setSpecComponents`), so the order
   raises the kit job and a job (or a buyer's proposal) for each component, and `assembleKits`
   puts the kits into stock ([Kits](departures.md#kits)). An order needs at least one
@@ -1176,14 +1190,19 @@ saved, from the last save for a price it already had, so an older quote is cover
 save. The marks are not prices: they never clear an approval (`priceSignature`). **Duplicate**
 drops typed prices, as rl-erp did, and History names the ones that stayed on the original.
 
-`priceCautions` is the one list of what is odd about the prices: stale ones, a bigger quantity that
-costs more each than a smaller one, and a price with no cost behind it, whose margin reads "no
+`priceCautions` is the one list of what is odd about the prices: stale ones, a price lower than the
+version the customer has, a bigger quantity that costs more each than a smaller one, and a price with no cost behind it, whose margin reads "no
 cost" and never 100%. The editor, the send, approval, won and convert dialogs all show it. It warns
 and never refuses; what a quote can't be sent without is still the server's to say.
 
 A number box never changes what was typed. Half a box, a margin over 95% or coverage over 100% is
 refused beside the box, stays as typed, stops the save, and the quote goes back to what it had when
 the box was entered, so the "2" on the way to "2.5" is not left as the quantity.
+
+**The old price beside the new one.** A requote knows the prices of the version it was made from
+(`EarlierPrices`): the editor's price table and the approver's margins show each quantity's old price
+and the change ("was $3.000, 12% less"), at the same quantity or the break that priced it. A lower
+price is always a caution, so a requote at today's costs can't drop one unnoticed.
 
 ### Prices as saved, and at today's costs
 
@@ -1824,6 +1843,7 @@ Each can also say what it is (`status`, `TOOLING_STATUSES`), printed after its n
 | --- | --- | --- |
 | Estimated | estimated | the amount |
 | On file | on file | never |
+| Already paid | already paid on order 1234 | never |
 | Customer supplies it | supplied by you | never |
 | Shared cost | your share | the amount, which is the customer's share |
 | One-time | nothing more: every one of them prints as one-time | the amount |
@@ -1842,6 +1862,13 @@ the customer's own, says what is billed, whether or not there is a number (`isEx
 It is the same on die cut boxes, each break's own process, laminated boxes, partitions and custom
 quotes. A quote saved before kept the number as `existingId` and hid any cost under it: it reads as
 an existing die with no cost, so it doesn't reprice.
+
+**Billed once.** Requoting or duplicating a quote whose item has been ordered marks its die, plates
+and tooling **Already paid** and keeps the order they were paid on (`BaseInputs.toolingPaidOn`,
+`withToolingPaid` in `quoting/paid-tooling.ts`, `paidToolingOf` on the server). It is the rule Repeat
+order goes by: one-time charges come with the first order only. A cancelled order paid for nothing,
+another customer's copy is charged afresh, and tooling added since is new. Setting the status back to
+New charges for one that has to be made again.
 
 A charge can belong to some breaks only (`quantities`), as a die does when each break has its own
 process. `oneTimeForQty` is what an order at one break pays: converting bills those and lists the

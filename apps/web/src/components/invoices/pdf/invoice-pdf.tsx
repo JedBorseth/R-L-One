@@ -329,9 +329,14 @@ function InvoicePage({
             <Text style={[muted, { marginTop: u(4) }]}>Your tax no. {inv.customerTaxNumber}</Text>
           ) : null}
         </View>
+        {/* A deposit is billed before anything ships. */}
         <View style={{ flex: 1, marginLeft: u(24) }}>
-          <PdfSectionHeading u={u}>Shipped to</PdfSectionHeading>
-          <PdfAddressBlock address={inv.deliveryAddress ?? inv.invoiceAddress} />
+          {inv.depositOrderNo === null ? (
+            <>
+              <PdfSectionHeading u={u}>Shipped to</PdfSectionHeading>
+              <PdfAddressBlock address={inv.deliveryAddress ?? inv.invoiceAddress} />
+            </>
+          ) : null}
         </View>
       </View>
 

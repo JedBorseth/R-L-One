@@ -38,7 +38,13 @@ export function CrewSummary({
   readonly week: ReadonlyArray<CrewAssignment>;
   readonly operators: ReadonlyArray<ReferenceCode>;
   /** Null when the user can't change the crew: the count shows without the picker. */
-  readonly onChange: ((operatorCodes: ReadonlyArray<string>) => Promise<boolean>) | null;
+  readonly onChange:
+    | ((
+        operatorCodes: ReadonlyArray<string>,
+        /** The crew it was picked from, to notice one somebody else has changed. */
+        was: ReadonlyArray<string>,
+      ) => Promise<boolean>)
+    | null;
   readonly busy: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -75,7 +81,7 @@ export function CrewSummary({
     setPicked(next);
     // One after the other: each sends the whole crew, so the last one picked must land last.
     saves.current = saves.current.then(async () => {
-      const saved = await onChange(next);
+      const saved = await onChange(next, now);
       if (!saved) {
         wanted.current = null;
         setPicked(null);

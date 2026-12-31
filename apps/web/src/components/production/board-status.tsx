@@ -1,10 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import type {
-  JobBoard,
-  JobBoardState,
-  JobBoardStatus,
-  JobInkStatus,
-  JobToolingStatus,
+import {
+  boardLateForRun,
+  type JobBoard,
+  type JobBoardState,
+  type JobBoardStatus,
+  type JobInkStatus,
+  type JobToolingStatus,
 } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
@@ -34,8 +35,35 @@ export const boardStateTone: Record<JobBoardState, Tone> = {
   issued: "success",
 };
 
+/** "Board late for this run, due 01/28/27": it is expected after the job is planned to run. */
+const lateForRunText = (status: JobBoardStatus): string | null =>
+  boardLateForRun(status) && status.lastDueOn !== null
+    ? `Board late for this run, due ${formatDate(status.lastDueOn)}`
+    : null;
+
+/** "300 of 350 board in" while some of a job's board has come and the rest has not. */
+const partInText = (status: JobBoardStatus): string | null => {
+  const here = status.heldQty + status.issuedQty;
+  return status.state === "received" && status.neededQty !== null && here < status.neededQty
+    ? `Board ${formatInteger(here)} of ${formatInteger(status.neededQty)} in`
+    : null;
+};
+
+/** The tone of a job's board: its state's, or a warning when it comes too late for the run. */
+export const boardStatusTone = (status: JobBoardStatus): Tone =>
+  boardLateForRun(status) ? "critical" : boardStateTone[status.state];
+
 /** "Board due 12 Dec", "Board late (due 3 Dec)", "Board in, not issued". */
-export const boardStatusText = (status: Pick<JobBoardStatus, "state" | "dueOn">): string => {
+export const boardStatusText = (status: JobBoardStatus): string =>
+  [partInText(status), lateForRunText(status)].filter((t) => t !== null).join(". ") ||
+  boardStateText(status);
+
+/** The same on the plan, where the card's own flag says that it comes after the day it runs. */
+export const boardPlanText = (status: JobBoardStatus): string =>
+  partInText(status) ?? boardStateText(status);
+
+/** What a board state says by itself, for a list that knows no more than that. */
+export const boardStateText = (status: Pick<JobBoardStatus, "state" | "dueOn">): string => {
   switch (status.state) {
     case "not_needed":
       return "No board needed";
@@ -121,8 +149,12 @@ export const inkStateTone: Record<JobInkStatus["state"], Tone> = {
 
 /** Board still to buy, or on order: what a job waits for besides its die, plates and ink. */
 const boardWait = (status: JobBoardStatus) =>
-  status.state === "to_order" || status.state === "late" || status.state === "ordered"
-    ? [{ key: "board", text: boardStatusText(status), tone: boardStateTone[status.state] }]
+  status.state === "to_order" ||
+  status.state === "late" ||
+  status.state === "ordered" ||
+  (partInText(status) !== null && status.onOrderQty > 0) ||
+  boardLateForRun(status)
+    ? [{ key: "board", text: boardStatusText(status), tone: boardStatusTone(status) }]
     : [];
 
 /** What the board status says about a job's die, plates and inks, as text and tone. */
@@ -160,7 +192,7 @@ export function BoardStatusBadge({
   readonly className?: string;
 }) {
   return (
-    <StatusBadge tone={boardStateTone[status.state]} {...(className ? { className } : {})}>
+    <StatusBadge tone={boardStatusTone(status)} {...(className ? { className } : {})}>
       {boardStatusText(status)}
     </StatusBadge>
   );
@@ -168,15 +200,18 @@ export function BoardStatusBadge({
 
 /**
  * One line of small text in the state's colour, for cards too small for a badge. Given the
- * job's `board`, stock board that is short says how many sheets.
+ * job's `board`, stock board that is short says how many sheets. `late` is for a card on the plan:
+ * whether the board comes after the day of that very step, which the card's flag says in words.
  */
 export function BoardStatusLine({
   status,
   board,
+  late,
   className,
 }: {
   readonly status: JobBoardStatus;
   readonly board?: JobBoard | null | undefined;
+  readonly late?: boolean;
   readonly className?: string;
 }) {
   const ink: Record<Tone, string> = {
@@ -189,17 +224,17 @@ export function BoardStatusLine({
     brand: "text-foreground",
   };
   const short = boardShortText(board);
+  const tone =
+    short !== null || late
+      ? "critical"
+      : late === undefined
+        ? boardStatusTone(status)
+        : boardStateTone[status.state];
   return (
     <>
       {status.state !== "not_needed" && (
-        <span
-          className={cn(
-            "block truncate",
-            ink[short === null ? boardStateTone[status.state] : "critical"],
-            className,
-          )}
-        >
-          {short ?? boardStatusText(status)}
+        <span className={cn("block truncate", ink[tone], className)}>
+          {short ?? (late === undefined ? boardStatusText(status) : boardPlanText(status))}
         </span>
       )}
       {waitsFor(status).map((w) => (

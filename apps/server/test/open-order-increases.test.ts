@@ -63,7 +63,7 @@ const order = (
       dueOn: DUE,
       orderDate: options.orderDate ?? BEFORE,
       orderType: "sales_only",
-      ...(options.price === undefined ? {} : { price: options.price }),
+      ...(options.price === undefined ? {} : { price: options.price, priceReason: "ZZ agreed" }),
     });
     yield* (yield* StockLedger)
       .receive({

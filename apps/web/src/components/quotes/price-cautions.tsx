@@ -3,6 +3,7 @@ import { hasNoCost, type PriceCaution, priceCautions } from "@rl-one/domain/quot
 import { TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { earlierPricesOf } from "./earlier-prices";
 import { copyBreaks } from "./quote-copy";
 
 /** What is odd about the prices, one line each, with what can be done about it under them. */
@@ -52,9 +53,11 @@ export function QuotePriceCautions({
 }) {
   return (
     <PriceCautionList
-      cautions={priceCautions(sent ? copyBreaks(quote) : quote.breaks, quote.priceOverrides).map(
-        (c) => (named ? { ...c, message: `${quote.reference}: ${c.message}` } : c),
-      )}
+      cautions={priceCautions(
+        sent ? copyBreaks(quote) : quote.breaks,
+        quote.priceOverrides,
+        earlierPricesOf(quote),
+      ).map((c) => (named ? { ...c, message: `${quote.reference}: ${c.message}` } : c))}
     />
   );
 }

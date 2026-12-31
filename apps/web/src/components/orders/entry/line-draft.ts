@@ -25,6 +25,8 @@ export interface LineDraft {
   /** Take the price before the increase the break or band carries, with the reason. */
   readonly rollBack: { readonly source: PriceSource; readonly reason: string } | null;
   readonly acceptBelowMinimum: boolean;
+  /** Why a price typed below the one on file is; kept on the order. */
+  readonly priceReason: string;
   /**
    * The price per pallet staff typed, in the order's currency ("" for no pallet charge); null
    * follows the item's.
@@ -65,6 +67,7 @@ export const newLine = (key: number, item: OrderItem, sendForBoardDecision = fal
   priceText: null,
   rollBack: null,
   acceptBelowMinimum: false,
+  priceReason: "",
   palletText: null,
   orderType: "sales_and_works",
   planOn: "",
@@ -217,6 +220,9 @@ export function lineProblem(line: LineDraft, preview: OrderLinePreview | null): 
   if (rollBackOf(line, preview) && line.rollBack?.reason.trim() === "") {
     return "Say why the price increase is rolled back";
   }
+  if (preview.priceCut && line.priceReason.trim() === "") {
+    return "Say why the price is below the one on file";
+  }
   if (preview.belowMinimum && !line.acceptBelowMinimum) {
     return "The line is below its minimum order value: accept that, or change the line";
   }
@@ -246,6 +252,7 @@ export const lineInput = (line: LineDraft, preview: OrderLinePreview): NewOrderL
   ...(line.rollBack && rollBackOf(line, preview)
     ? { rollBackReason: line.rollBack.reason.trim() }
     : {}),
+  ...(preview.priceCut ? { priceReason: line.priceReason.trim() } : {}),
   ...(preview.belowMinimum ? { acceptBelowMinimum: true } : {}),
   ...(line.palletText === null ? {} : { palletPrice: readPalletPrice(line.palletText) ?? null }),
   ...(line.item.boughtIn ? {} : { orderType: line.orderType }),

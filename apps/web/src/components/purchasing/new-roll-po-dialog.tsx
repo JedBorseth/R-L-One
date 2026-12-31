@@ -22,6 +22,7 @@ import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { PriceInput } from "@/components/price-input";
+import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import {
   formatRollWidth,
   isRoll,
@@ -201,18 +202,7 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_11rem]">
         <Field>
           <FieldLabel htmlFor={ids.supplier}>Supplier</FieldLabel>
-          <Select value={supplierCode} onValueChange={setSupplierCode}>
-            <SelectTrigger id={ids.supplier} className="w-full">
-              <SelectValue placeholder="Choose a supplier" />
-            </SelectTrigger>
-            <SelectContent>
-              {suppliers.map((s) => (
-                <SelectItem key={s.code} value={s.code}>
-                  {s.name} ({s.code})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <SupplierSelect id={ids.supplier} value={supplierCode} onChange={setSupplierCode} />
         </Field>
         <Field>
           <FieldLabel htmlFor={ids.due}>Due</FieldLabel>

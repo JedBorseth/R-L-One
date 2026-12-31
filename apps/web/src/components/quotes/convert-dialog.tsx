@@ -16,6 +16,7 @@ import {
   coloursText,
   inchesText,
   isNamelessStep,
+  oneTimeForQty,
   otherWayBreak,
   quotedPriceFor,
   readWonNote,
@@ -101,7 +102,7 @@ import {
 import { convertedItem } from "./converted-spec";
 import { ExpiredNotice } from "./expired-notice";
 import { QuotePriceCautions } from "./price-cautions";
-import { shipToAddress } from "./quote-copy";
+import { shipToAddress, storedOneTime } from "./quote-copy";
 import { ApplyRebuildForm } from "./rebuild-apply";
 import { increasePctText } from "./requote-dialog";
 import { StepMachines, stepsWithoutMachine } from "./step-machines";
@@ -347,8 +348,14 @@ function ConvertForm({
   const orderCurrency = addTo?.currencyCode ?? customer?.currencyCode ?? "CAD";
   /** Billed in another currency: the order takes the quote's C$ prices converted. */
   const usd = orderCurrency !== "CAD";
-  /** The prices in both, at the rate the order takes: its own, or Setup's for a new one. */
-  const currency = useCadRates().selling(addTo ?? customer);
+  /** The prices in both, at the rate the order takes: its own, or the quote's for a new one. */
+  const currency = useCadRates().selling(
+    addTo ??
+      (customer && {
+        currencyCode: customer.currencyCode,
+        exchangeRate: customer.currencyCode === "USD" ? quote.usdSell : null,
+      }),
+  );
   const shownPrice = (v: number | null) => formatCadIn(v, currency, unitPriceText);
   const [converted, setConverted] = useState(false);
   // A prospect becomes a customer at its first PO (go-live questionnaire S3): before the order.
@@ -576,6 +583,14 @@ function ConvertForm({
     const clean = text.replace(/[$,\s]/g, "");
     return clean === "" ? [] : [[key, Number(clean)] as const];
   });
+  /** What the order is billed once: the die, the plates and the other one-time charges. */
+  const once = oneTimeForQty(storedOneTime(quote.results) ?? [], priceBreak?.quantity).flatMap(
+    (c) => {
+      const amount = c.toConfirm ? (amounts.find(([key]) => key === c.key)?.[1] ?? 0) : c.amount;
+      return amount > 0 ? [{ label: c.label.trim() || c.kind, amount }] : [];
+    },
+  );
+  const onceTotal = once.reduce((sum, c) => sum + c.amount, 0);
   const smallest = Math.min(...breaks.map((b) => b.quantity));
   /** Why it can't be converted as the form stands; said beside the button. */
   const problem =
@@ -584,7 +599,7 @@ function ConvertForm({
       : quoteProblem.length > 0
         ? "Put the quote right first: what it is missing is at the top."
         : askNoCost && !acceptNoCost
-          ? "The quote's material has no price: tick to convert at the typed prices, or put the quote right."
+          ? "The quote's material has no price: tick to convert at its prices, or put the quote right."
           : prospect !== null
             ? `${prospect.name} is a prospect: convert it to a customer first, or untick the order.`
             : boardMissing || pieceMissing
@@ -790,7 +805,9 @@ function ConvertForm({
               : ""}
       </p>
       {roll && board === null && <RollGradeNote roll={roll} />}
-      {boardMissing && preview.board && <MissingBoard board={preview.board} onAdded={setBoard} />}
+      {boardMissing && preview.board && (
+        <MissingBoard board={preview.board} named={preview.boardLabel} onAdded={setBoard} />
+      )}
     </div>
   );
   const innerField = making && preview?.innerBoard != null && (
@@ -812,7 +829,11 @@ function ConvertForm({
           : " The job sheet prints it with the sleeve."}
       </p>
       {innerMissing && preview.innerBoard.board && (
-        <MissingBoard board={preview.innerBoard.board} onAdded={setInner} />
+        <MissingBoard
+          board={preview.innerBoard.board}
+          named={preview.innerBoard.boardLabel}
+          onAdded={setInner}
+        />
       )}
     </div>
   );
@@ -955,6 +976,7 @@ function ConvertForm({
             {missing && piece.board && (
               <MissingBoard
                 board={piece.board}
+                named={piece.boardLabel}
                 onAdded={(v) => setPiece((current) => ({ ...current, [piece.key]: v }))}
               />
             )}
@@ -1054,7 +1076,7 @@ function ConvertForm({
         >
           <p>
             The quote's material has no price ({unpricedWhy}), so the item's cost leaves it out. Its
-            selling prices were typed.{" "}
+            selling prices were {quote.approvedWithoutCost ? "approved without it" : "typed"}.{" "}
             <Link
               to="/quotes/$quoteNo"
               params={{ quoteNo: String(quote.quoteNo) }}
@@ -1072,7 +1094,7 @@ function ConvertForm({
               onCheckedChange={(v) => setAcceptNoCost(v === true)}
             />
             <Label htmlFor={ids.noCost} className="cursor-pointer">
-              Convert at the typed prices
+              Convert at the {quote.approvedWithoutCost ? "approved" : "typed"} prices
             </Label>
           </div>
         </div>
@@ -1250,10 +1272,12 @@ function ConvertForm({
               at {shownPrice(orderPrice)} each
               {quoted?.exact === undefined &&
                 ` (the ${formatInteger(priceBreak.quantity)} break's price)`}
+              {onceTotal > 0 &&
+                `, + ${formatCadIn(onceTotal, currency)} once (${once.map((c) => c.label).join(", ")})`}
               .
               {usd &&
                 (addTo === null
-                  ? ` The order will be in ${orderCurrency}: these Canadian prices are converted at the rate on Setup.`
+                  ? ` The order will be in ${orderCurrency}: these Canadian prices are converted at ${quote.usdSell === null ? "the rate on Setup" : `the quote's rate (÷ ${quote.usdSell})`}.`
                   : ` The order is in ${orderCurrency}: these Canadian prices are converted.`)}
             </p>
           )}
@@ -1286,10 +1310,9 @@ function ConvertForm({
         <fieldset className="grid gap-2 rounded-md border p-3">
           <legend className="px-1 text-sm font-medium">Kit components</legend>
           <p className="text-muted-foreground text-xs">
-            The quote prices the kitting labour. List the items and bought-in parts that go into one
-            kit and how many of each: ordering the kit makes or takes each item and proposes the
-            bought-in parts to the buyer. Set a part's supplier and buying terms on the item
-            afterwards.
+            Check the items and bought-in parts that go into one kit and how many of each, as the
+            quote has them: ordering the kit makes or takes each item and proposes the bought-in
+            parts to the buyer. Set a part's supplier and buying terms on the item afterwards.
           </p>
           <PiecesNotMade quote={quote} onLeave={onClose} />
           <KitComponentsField

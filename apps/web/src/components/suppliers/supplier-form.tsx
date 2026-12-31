@@ -39,6 +39,7 @@ import {
 import { useCadRates } from "@/lib/cad-rates";
 import { describeCause } from "@/lib/errors";
 import { cadTwin } from "@/lib/price-twin";
+import { termsHint } from "@/lib/terms-hint";
 import {
   buyersAtom,
   createSupplierAtom,
@@ -332,7 +333,10 @@ const SupplierFields = withForm({
     return (
       <WideFormBody>
         <FormColumn>
-          <FormSection title="Supplier" help={mode === "edit" ? HELP_SUPPLIER : undefined}>
+          <FormSection
+            title="Supplier"
+            help={mode === "edit" ? HELP_SUPPLIER : HELP_SUPPLIER.slice(1)}
+          >
             <div className={THIRDS}>
               <AppField name="code">
                 {(f) => (
@@ -389,27 +393,27 @@ const SupplierFields = withForm({
                   />
                 )}
               </AppField>
+              <AppField name="taxCode">
+                {(f) => (
+                  <f.SelectField
+                    label="Purchase tax code"
+                    options={[
+                      { value: NO_TAX, label: "None" },
+                      ...(retired
+                        ? [
+                            {
+                              value: carried,
+                              label: `${carried} · no longer used, pick another`,
+                            },
+                          ]
+                        : []),
+                      ...taxCodes,
+                    ]}
+                  />
+                )}
+              </AppField>
               {mode === "edit" && (
                 <>
-                  <AppField name="taxCode">
-                    {(f) => (
-                      <f.SelectField
-                        label="Purchase tax code"
-                        options={[
-                          { value: NO_TAX, label: "None" },
-                          ...(retired
-                            ? [
-                                {
-                                  value: carried,
-                                  label: `${carried} · no longer used, pick another`,
-                                },
-                              ]
-                            : []),
-                          ...taxCodes,
-                        ]}
-                      />
-                    )}
-                  </AppField>
                   <AppField name="homeImport">
                     {(f) => (
                       <f.SelectField
@@ -429,20 +433,21 @@ const SupplierFields = withForm({
                       />
                     )}
                   </AppField>
-                  <AppField name="defaultNominal">
-                    {(f) => <f.TextField label="Default nominal code" autoComplete="off" />}
-                  </AppField>
-                  <AppField name="paymentTerms">
-                    {(f) => (
-                      <f.TextField
-                        label="Payment terms"
-                        autoComplete="off"
-                        placeholder="e.g. Net 30"
-                      />
-                    )}
-                  </AppField>
                 </>
               )}
+              <AppField name="defaultNominal">
+                {(f) => <f.TextField label="Default nominal code" autoComplete="off" />}
+              </AppField>
+              <AppField name="paymentTerms">
+                {(f) => (
+                  <f.TextField
+                    label="Payment terms"
+                    autoComplete="off"
+                    placeholder="e.g. Net 30"
+                    description={termsHint(f.state.value)}
+                  />
+                )}
+              </AppField>
             </div>
             {mode === "edit" && (
               <AppField name="notes">{(f) => <f.TextareaField label="Notes" />}</AppField>

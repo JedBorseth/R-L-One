@@ -40,6 +40,7 @@ const COLUMNS: ReadonlyArray<CsvColumn<PurchaseInvoiceExportRow>> = [
   { header: "Supplier", value: (r) => r.supplierCode },
   { header: "Supplier Name", value: (r) => r.supplierName },
   { header: "Invoice Date", value: (r) => r.invoiceDate },
+  { header: "Counted On", value: (r) => r.accountingDate },
   { header: "Due Date", value: (r) => r.dueDate },
   { header: "Posting Date", value: (r) => r.postedOn },
   { header: "Posting Ref", value: (r) => r.postingRef },

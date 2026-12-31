@@ -43,6 +43,8 @@ owes a credit note:
   [follow-up](supplier-follow-ups.md) asks for the credit. When it comes, click **Credit note** on the
   return, or **Record credit note** on [Supplier invoices](match-a-supplier-invoice.md) and press
   **Credited**. **Billed on** then says **settled**.
+- Goods the supplier has credited already, as damaged say, are not asked for again: only what is billed
+  and not credited is.
 - Goods from the receipt that aren't billed yet count as going back first.
 - With **The supplier sends them again** the credit is still asked for: the replacement is received
   and billed on its own.

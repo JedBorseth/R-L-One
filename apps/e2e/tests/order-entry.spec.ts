@@ -232,10 +232,10 @@ test("fills the price below the first break and says so, until one is typed", as
   await quantity.fill("1000");
   await expect(price).toHaveValue("1.5");
   await expect(note).toHaveCount(0);
-  await price.fill("1.9");
+  await price.fill("2.1");
   await quantity.fill("140");
-  await expect(line(page, 1)).toContainText("$266.00");
-  await expect(price).toHaveValue("1.9");
+  await expect(line(page, 1)).toContainText("$294.00");
+  await expect(price).toHaveValue("2.1");
 
   // An item with no price at all says that, and needs one typed.
   await addLine(page, "ZZ unpriced carton");
@@ -248,7 +248,7 @@ test("fills the price below the first break and says so, until one is typed", as
   await line(page, 2).getByLabel("Price each").fill("3");
   const { order } = await enterOrder(page, request);
   expect(order.lines.map((l) => [l.quantity, l.price, l.priceSource])).toEqual([
-    [140, 1.9, "manual"],
+    [140, 2.1, "manual"],
     [132, 3, "manual"],
   ]);
 });

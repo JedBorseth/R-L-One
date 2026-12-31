@@ -34,6 +34,7 @@ export const TOOLING_STATUSES: ReadonlyArray<{
 }> = [
   { value: "estimated", label: "Estimated", printed: "estimated" },
   { value: "on_file", label: "On file", printed: "on file" },
+  { value: "paid", label: "Already paid", printed: "already paid" },
   { value: "customer", label: "Customer supplies it", printed: "supplied by you" },
   { value: "shared", label: "Shared cost", printed: "your share" },
   { value: "one_time", label: "One-time", printed: "one-time charge" },
@@ -47,21 +48,25 @@ export const toolingStatusIf = (v: unknown): { readonly status?: ToolingStatus }
 
 /** Tooling that exists already, RL's or the customer's: nothing to charge or have made. */
 export const isFreeTooling = (status: ToolingStatus | undefined): boolean =>
-  status === "on_file" || status === "customer";
+  status === "on_file" || status === "paid" || status === "customer";
 
 /**
  * A charge's name as the customer's copy prints it: "Cutting die (estimated)". The copy says every
  * one of them is one-time.
  */
-export const oneTimePrintedLabel = (c: Pick<OneTimeCharge, "label" | "status">): string => {
+export const oneTimePrintedLabel = (
+  c: Pick<OneTimeCharge, "label" | "status" | "paidOnOrder">,
+): string => {
   const said = TOOLING_STATUSES.find((s) => s.value === c.status);
+  if (c.paidOnOrder !== undefined) return `${c.label} (already paid on order ${c.paidOnOrder})`;
   return said && said.value !== "one_time" ? `${c.label} (${said.printed})` : c.label;
 };
 
 /** What a charge comes to, for staff: "$250.00 one-time, estimated", "to be confirmed". */
 export const oneTimeAmountText = (
-  c: Pick<OneTimeCharge, "amount" | "toConfirm" | "status">,
+  c: Pick<OneTimeCharge, "amount" | "toConfirm" | "status" | "paidOnOrder">,
 ): string => {
+  if (c.paidOnOrder !== undefined) return `already paid on order ${c.paidOnOrder}: no charge`;
   const said = TOOLING_STATUSES.find((s) => s.value === c.status);
   if (said && isFreeTooling(said.value)) return `${said.label.toLowerCase()}: no charge`;
   const amount = c.toConfirm ? "to be confirmed" : `$${r2(c.amount).toFixed(2)} one-time`;
@@ -128,6 +133,15 @@ const asCharges = (list: ReadonlyArray<OneTimeInput>): ReadonlyArray<OneTimeChar
     );
   });
 
+/** `charges` naming the order that paid for the ones already paid (`paid-tooling.ts`). */
+const namingOrder = (
+  charges: ReadonlyArray<OneTimeCharge>,
+  orderNo: number | undefined,
+): ReadonlyArray<OneTimeCharge> =>
+  orderNo === undefined
+    ? charges
+    : charges.map((c) => (c.status === "paid" ? { ...c, paidOnOrder: orderNo } : c));
+
 /** `engine` with the list of one-time charges every quote type takes. */
 export const withOneTimeCharges = <I extends BaseInputs>(
   engine: QuoteEngine<I>,
@@ -135,13 +149,21 @@ export const withOneTimeCharges = <I extends BaseInputs>(
   ...engine,
   normalize: (raw, ctx) => {
     const inputs = engine.normalize(raw, ctx);
-    const list = readOneTime(isRecord(raw) ? raw.oneTimeCharges : undefined);
-    return list.length === 0 ? inputs : { ...inputs, oneTimeCharges: list };
+    const { oneTimeCharges, toolingPaidOn } = isRecord(raw) ? raw : {};
+    const list = readOneTime(oneTimeCharges);
+    return {
+      ...inputs,
+      ...(list.length === 0 ? {} : { oneTimeCharges: list }),
+      ...(typeof toolingPaidOn === "number" && toolingPaidOn > 0 ? { toolingPaidOn } : {}),
+    };
   },
   calc: (inputs, ctx) => {
     const result = engine.calc(inputs, ctx);
     const extra = asCharges(inputs.oneTimeCharges ?? []);
-    return extra.length === 0 ? result : { ...result, oneTime: [...result.oneTime, ...extra] };
+    return {
+      ...result,
+      oneTime: namingOrder([...result.oneTime, ...extra], inputs.toolingPaidOn),
+    };
   },
 });
 

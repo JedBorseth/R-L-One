@@ -3,6 +3,7 @@ import type { CrewAssignment, Machine, ReferenceCode } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import {
   AlertTriangleIcon,
+  ArrowUpToLineIcon,
   CalendarClockIcon,
   CalendarDaysIcon,
   CirclePauseIcon,
@@ -10,12 +11,13 @@ import {
   DraftingCompassIcon,
   ExternalLinkIcon,
   InboxIcon,
+  ListChecksIcon,
   LockIcon,
   LockOpenIcon,
   MoreHorizontalIcon,
   PrinterIcon,
 } from "lucide-react";
-import { createContext, useContext } from "react";
+import { createContext, type ReactNode, useContext } from "react";
 import { EmptyMessage } from "@/components/app/page";
 import { holdText } from "@/components/production/job-hold-text";
 import { stepSentence } from "@/components/production/job-step-text";
@@ -41,7 +43,7 @@ import {
   machinesWithoutSpeed,
   type PlanItem,
 } from "./model";
-import { BoardCard, CardDetails } from "./op-card";
+import { BoardCard, CardDetails, DoneCard } from "./op-card";
 import { grabCard } from "./sensors";
 
 /** A job picked out from its page (Open in Planning), and the step's machine and day. */
@@ -66,6 +68,10 @@ export interface BoardContextValue {
   readonly onToggleLock: ((item: PlanItem) => void) | null;
   /** Asks for a day to plan the operation on; null when the user can't move it. */
   readonly onPickDate: ((item: PlanItem) => void) | null;
+  /** Puts a planned step first on its machine's day; null when the user can't move it. */
+  readonly onRunFirst: ((item: PlanItem) => void) | null;
+  /** Opens Move steps on a machine's day; null when the user can't move many, or in a what-if. */
+  readonly onMoveDay: ((line: string, day: string) => void) | null;
   /** The user can drag operations to plan them (`moveOperation`). */
   readonly canMove: boolean;
   /** This week's crew. */
@@ -86,7 +92,11 @@ export interface BoardContextValue {
   readonly onCadReady: ((item: PlanItem) => void) | null;
   /** Resolves true once saved. Null when the user can't change a crew (`setMachineCrew`). */
   readonly onCrewChange:
-    | ((machineCode: string, operatorCodes: ReadonlyArray<string>) => Promise<boolean>)
+    | ((
+        machineCode: string,
+        operatorCodes: ReadonlyArray<string>,
+        was: ReadonlyArray<string>,
+      ) => Promise<boolean>)
     | null;
 }
 
@@ -115,6 +125,10 @@ const weekday = new Intl.DateTimeFormat("en-CA", { weekday: "short", timeZone: "
 export const weekdayOf = (iso: string) => weekday.format(new Date(`${iso}T00:00:00Z`));
 export const hours = (value: number) => formatNumber(Math.round(value * 10) / 10);
 
+/** Narrow enough that Monday to Friday, and Behind, fit a 1440 screen beside the drawer. */
+const MACHINE_REM = 10.5;
+const DAY_REM = 6.25;
+
 export function PlanningBoard({ board }: { readonly board: Board }) {
   const { today } = useBoard();
   if (board.rows.length === 0) {
@@ -130,9 +144,18 @@ export function PlanningBoard({ board }: { readonly board: Board }) {
   const behindCount = board.rows.reduce((s, r) => s + r.behind.length, 0);
 
   return (
-    // The week's days run past a laptop's width: the board scrolls, its machines stay put.
-    <div data-scroll-x="planning-board" className="relative -mx-5 overflow-x-auto px-5 pb-1">
-      <table className="w-full min-w-max border-separate border-spacing-0 text-sm">
+    // The board scrolls in its own box, sideways past a laptop's width and down past its height,
+    // so the day headings and the machines stay in view, also while a card is dragged.
+    <div
+      data-scroll-x="planning-board"
+      className="relative -mx-5 max-h-[max(26rem,calc(100svh-9rem))] overflow-auto px-5 pb-1"
+    >
+      <table
+        className="w-full table-fixed border-separate border-spacing-0 text-sm"
+        style={{
+          minWidth: `${MACHINE_REM + DAY_REM * (board.days.length + (showBehind ? 1 : 0))}rem`,
+        }}
+      >
         <caption className="sr-only">
           Planning board: operations by machine and day. Drag a card to another day or machine, onto
           another card to run before it, or into the drawer to unschedule it.
@@ -141,14 +164,14 @@ export function PlanningBoard({ board }: { readonly board: Board }) {
           <tr>
             <th
               scope="col"
-              className="bg-card text-muted-foreground sticky left-0 z-20 w-52 min-w-48 border-b pr-3 pb-2 text-left align-bottom text-xs font-medium shadow-[-1.25rem_0_0_0_var(--color-card)]"
+              className="bg-card text-muted-foreground sticky top-0 left-0 z-30 w-42 border-b pr-3 pb-2 2xl:w-52 text-left align-bottom text-xs font-medium shadow-[-1.25rem_0_0_0_var(--color-card)]"
             >
               Machine and crew
             </th>
             {showBehind && (
               <th
                 scope="col"
-                className="bg-serious-soft/50 w-36 min-w-34 rounded-tl-md border-b px-2 pt-1 pb-2 text-left align-bottom text-xs font-normal"
+                className="bg-serious-soft sticky top-0 z-20 rounded-tl-md border-b px-2 pt-1 pb-2 text-left align-bottom text-xs font-normal"
               >
                 <div className="text-serious-ink flex items-center gap-1 font-medium">
                   <AlertTriangleIcon className="size-3.5" />
@@ -197,8 +220,8 @@ function DayHeader({
     <th
       scope="col"
       className={cn(
-        "min-w-36 border-b px-2 pt-1 pb-2 text-left align-bottom text-xs font-normal",
-        isToday && "bg-brand-soft/60 rounded-t-md",
+        "sticky top-0 z-20 border-b px-2 pt-1 pb-2 text-left align-bottom text-xs font-normal",
+        isToday ? "bg-brand-soft rounded-t-md" : "bg-card",
       )}
     >
       <div className="flex items-center justify-between gap-2">
@@ -220,7 +243,7 @@ function DayHeader({
           )
         )}
       </div>
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
         <span className="flex items-center gap-1">
           <span className="text-foreground text-[13px] font-semibold tracking-[-0.01em]">
             {formatDate(day)}
@@ -316,7 +339,7 @@ function BoardRowView({
             week={board.crew}
             operators={board.operators}
             busy={board.crewBusy}
-            onChange={onCrewChange && ((codes) => onCrewChange(row.code, codes))}
+            onChange={onCrewChange && ((codes, was) => onCrewChange(row.code, codes, was))}
           />
         </div>
       </th>
@@ -346,7 +369,7 @@ function DayCell({
   readonly cell: BoardCell;
   readonly check: DropCheck | null;
 }) {
-  const { today, focus } = useBoard();
+  const { today, focus, onMoveDay } = useBoard();
   const closed = cell.capacityHours <= 0;
   const focused =
     focus != null &&
@@ -384,15 +407,46 @@ function DayCell({
     >
       <div className="flex flex-col gap-1">
         {closed ? (
-          cell.items.length === 0 && (
+          cell.items.length === 0 &&
+          cell.done.length === 0 && (
             <span className="text-muted-foreground pt-6 text-center text-[11px]">Closed</span>
           )
         ) : (
-          <CellLoad planned={cell.plannedHours} capacity={cell.capacityHours} />
+          <CellLoad planned={cell.plannedHours} capacity={cell.capacityHours}>
+            {onMoveDay && cell.items.length > 0 && (
+              <MoveDayButton line={row.code} day={cell.day} onMoveDay={onMoveDay} />
+            )}
+          </CellLoad>
         )}
         <CellCards items={cell.items} row={row} day={cell.day} />
+        {cell.done.map((item) => (
+          <DoneCard key={item.operationId} item={item} />
+        ))}
       </div>
     </td>
+  );
+}
+
+/** Opens Move steps on a machine's day: for when it is down, or the day has to be cleared. */
+export function MoveDayButton({
+  line,
+  day,
+  onMoveDay,
+}: {
+  readonly line: string;
+  readonly day: string;
+  readonly onMoveDay: (line: string, day: string) => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={`Move ${line}'s steps on ${formatDate(day)}`}
+      title={`Move ${line}'s steps on ${formatDate(day)} (machine down, or to make room)`}
+      onClick={() => onMoveDay(line, day)}
+      className="text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:ring-ring/50 inline-flex size-5 shrink-0 items-center justify-center rounded outline-none focus-visible:ring-[3px]"
+    >
+      <ListChecksIcon className="size-3.5" />
+    </button>
   );
 }
 
@@ -519,7 +573,7 @@ function DraggableCard({
 }
 
 export function CardMenu({ item }: { readonly item: PlanItem }) {
-  const { onToggleLock, onUnplan, onPickDate, onHold, onCadReady } = useBoard();
+  const { today, onToggleLock, onUnplan, onPickDate, onRunFirst, onHold, onCadReady } = useBoard();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -542,6 +596,12 @@ export function CardMenu({ item }: { readonly item: PlanItem }) {
           <DropdownMenuItem onSelect={() => onPickDate(item)}>
             <CalendarDaysIcon />
             {item.plannedOn === null ? "Plan on a day…" : "Change day…"}
+          </DropdownMenuItem>
+        )}
+        {onRunFirst && item.plannedOn !== null && (
+          <DropdownMenuItem onSelect={() => onRunFirst(item)}>
+            <ArrowUpToLineIcon />
+            {item.plannedOn < today ? "Run first today" : "Run first"}
           </DropdownMenuItem>
         )}
         {onToggleLock && item.plannedOn !== null && (
@@ -577,12 +637,22 @@ export function CardMenu({ item }: { readonly item: PlanItem }) {
 }
 
 /** Planned against available hours for one machine-day: a hairline bar plus the numbers. */
-function CellLoad({ planned, capacity }: { readonly planned: number; readonly capacity: number }) {
+function CellLoad({
+  planned,
+  capacity,
+  children,
+}: {
+  readonly planned: number;
+  readonly capacity: number;
+  /** What can be done with the day, at the end of the line. */
+  readonly children?: ReactNode;
+}) {
   const ratio = capacity > 0 ? planned / capacity : 0;
   if (planned <= 0) {
     return (
-      <div className="text-muted-foreground/70 px-0.5 text-right text-[10.5px] tabular">
+      <div className="text-muted-foreground/70 flex items-center justify-end gap-1 px-0.5 text-right text-[10.5px] tabular">
         {formatNumber(capacity)}h free
+        {children}
       </div>
     );
   }
@@ -597,6 +667,7 @@ function CellLoad({ planned, capacity }: { readonly planned: number; readonly ca
       >
         {hours(planned)}/{formatNumber(capacity)}h
       </span>
+      {children}
     </div>
   );
 }

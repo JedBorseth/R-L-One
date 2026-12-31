@@ -22,4 +22,26 @@ describe("itemsToSend", () => {
     expect(send("1000, -5")).toContain("can't be read");
     expect(send(" ")).toContain("at least one quantity");
   });
+
+  it("asks for board by its grade and size, priced per MSF", () => {
+    const sheet = {
+      ...blankItem(),
+      isBoard: true,
+      materialId: "7",
+      width: "48",
+      length: "96 1/2",
+      quantities: "500",
+      priceUnitCode: "MSF",
+    };
+    expect(itemsToSend([sheet])).toEqual({
+      items: [
+        {
+          board: { materialId: 7, width16ths: 768, length16ths: 1544 },
+          breaks: [{ quantity: 500, unitCode: "EAC", priceUnitCode: "MSF" }],
+        },
+      ],
+    });
+    expect(itemsToSend([{ ...sheet, materialId: "" }])).toHaveProperty("error");
+    expect(itemsToSend([{ ...sheet, length: "" }])).toHaveProperty("error");
+  });
 });

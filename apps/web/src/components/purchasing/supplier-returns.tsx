@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { RowRecordButtons } from "@/components/app/record-sheet";
 import { useCommentCounts } from "@/components/comments/comments-button";
 import { type Column, DataTable } from "@/components/data-table";
+import { ClosedDateNote } from "@/components/finance/closed-date";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
@@ -155,6 +156,7 @@ export function ReturnToSupplierDialog({
                 value={returnedOn}
                 onChange={(e) => setReturnedOn(e.target.value)}
               />
+              <ClosedDateNote date={returnedOn} />
             </Field>
           </div>
           <Field>

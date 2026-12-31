@@ -1,4 +1,4 @@
-import { dueBack } from "../production/outworkSql.ts";
+import { dueBack, IN_HOUSE } from "../production/outworkSql.ts";
 import {
   BOARD_KINDS,
   DECIDED_REST_SHEETS,
@@ -8,6 +8,7 @@ import {
   OUTER_BOARD_ISSUED,
   RACK_TRIM,
 } from "../production/rows.ts";
+import { stepDone } from "../production/stepSql.ts";
 import { EXPECTED_ON } from "../purchasing/expectedOn.ts";
 
 export { DECIDED_STOCK_PART };
@@ -122,6 +123,13 @@ const FIRST_PLANNED_ON = `(SELECT min(CASE
                     AND n.outside_process_code IS NULL)),
         ${BOARD_LEAD_DAYS}) END)
     FROM job_operations o WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL)`;
+
+/**
+ * The day job `w` runs: its first step of ours still to do that is planned; null when none is.
+ * What domain `arrivesAfterRun` compares its board's due date with.
+ */
+export const JOB_RUNS_ON = `(SELECT min(o.planned_on) FROM job_operations o
+    WHERE o.wo_no = w.wo_no AND ${IN_HOUSE} AND NOT ${stepDone("o")})`;
 
 /**
  * The customer's due date for job `w`: its order line's (`l`, `sales_order_lines`, joined on

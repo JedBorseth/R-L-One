@@ -3,6 +3,9 @@ import {
   type CalcColumn,
   type CalcResult,
   type ColumnsInput,
+  changeFrom,
+  type EarlierPrices,
+  earlierPriceAt,
   hasNoCost,
   intText,
   priceCautions,
@@ -55,6 +58,7 @@ export function PricePanel({
   gpByCol,
   result,
   overrides,
+  earlier = null,
   unsent,
   modes,
   unit,
@@ -84,6 +88,8 @@ export function PricePanel({
   readonly result: CalcResult;
   /** Manual prices by quantity (`overrideKey`). */
   readonly overrides: Readonly<Record<string, number>>;
+  /** On a requote, the version the customer has: its price shows beside each new one. */
+  readonly earlier?: EarlierPrices | null;
   /** Column keys of the breaks not sent to the customer. */
   readonly unsent: ReadonlyArray<string>;
   /** The engine's `columnModes`. */
@@ -131,6 +137,7 @@ export function PricePanel({
           r.priced ? [showCosts ? r.priced : { ...r.priced, unitCost: null }] : [],
         ),
         overrides,
+        earlier,
       ).filter((c) => c.kind !== "no_cost" || showMargins)
     : [];
   const stale = rows.flatMap((r) => (r.typed?.stale && r.column ? [r.column] : []));
@@ -283,6 +290,7 @@ export function PricePanel({
                 {...{
                   unit,
                   sqft,
+                  earlier,
                   minMarginPct,
                   readOnly,
                   showPrices,
@@ -381,6 +389,7 @@ function PriceRow({
   only,
   unit,
   sqft,
+  earlier,
   minMarginPct,
   readOnly,
   showPrices,
@@ -400,6 +409,7 @@ function PriceRow({
   readonly only: boolean;
   readonly unit: string;
   readonly sqft: boolean;
+  readonly earlier: EarlierPrices | null;
   readonly minMarginPct: number;
   readonly readOnly: boolean;
   readonly showPrices: boolean;
@@ -429,6 +439,8 @@ function PriceRow({
       : null;
   const costed = p === undefined ? undefined : { ...p, unitCost: costs ? p.unitCost : null };
   const noCost = costed !== undefined && hasNoCost(costed);
+  const was = showPrices && c ? earlierPriceAt(earlier, c.qty) : null;
+  const change = was === null || !p ? null : changeFrom(was, p.unitPrice);
   const minimum = c?.values.minApplied === 1 && !p?.priceOverride;
   const cell = "border-b px-1 py-1 align-top compact:py-0.5";
   const plain = "leading-8 compact:leading-7";
@@ -510,7 +522,13 @@ function PriceRow({
             <CellInput
               cell="margin"
               label={`${realMargin ? "Margin" : "Gross profit"}, ${label}`}
-              shown={realMargin ? marginText(costed ?? p) : `${gpText(c.gpPct)}%`}
+              shown={
+                realMargin
+                  ? c.unpriced !== undefined && !noCost
+                    ? "unknown"
+                    : marginText(costed ?? p)
+                  : `${gpText(c.gpPct)}%`
+              }
               editing={realMargin && p.priceOverride ? p.marginPct.toFixed(1) : gpText(c.gpPct)}
               disabled={readOnly}
               className={cn(
@@ -519,7 +537,7 @@ function PriceRow({
                   "font-medium",
                   // With no cost, or a cost that leaves the board out, a margin says nothing good.
                   noCost || c.unpriced !== undefined
-                    ? ["text-warning-ink", noCost && "px-1 text-xs md:text-xs"]
+                    ? "text-warning-ink px-1 text-xs md:text-xs"
                     : marginTone(p.marginPct, minMarginPct),
                 ],
               )}
@@ -605,6 +623,17 @@ function PriceRow({
                   </span>
                 )}
               </span>
+              {was !== null && change !== null && (
+                <span
+                  className={cn(
+                    note,
+                    p.unitPrice < was && "text-warning-ink font-medium whitespace-normal",
+                  )}
+                  title={`Quote ${earlier?.reference}, which the customer has`}
+                >
+                  was {formatCadIn(was, currency, unitPriceText)}, {change}
+                </span>
+              )}
               {typed && (
                 <span
                   className={cn(note, typed.stale && "text-warning-ink font-medium")}

@@ -9,7 +9,8 @@ roles: [purchasing, manager, admin, estimating]
 
 Ask a supplier to price an item (bought-in work, a product) at up to eight quantities, or a
 list of up to twenty items on one request (a kit: a box, its inserts, its tape), each at its
-own quantities. Email it from RL One, or print it, save it as PDF, or copy the text into an email
+own quantities. Ask several suppliers at once, see their answers side by side, and raise the PO from the
+one you pick. Email it from RL One, or print it, save it as PDF, or copy the text into an email
 of your own.
 
 ## Where
@@ -23,6 +24,12 @@ Manager, Admin). Entering or seeing the prices that come back needs `costs.view`
 1. Click **New request**.
 2. Choose the **Supplier** (type part of the name or code). Give an **Item number** (optional) and/or a **Description** (the
    item's own if left blank).
+   - For board, tick **Board sheets** and give the **Grade**, **Width** and **Length** in inches: a board
+     PO can then be raised at the price.
+   - **Price per** says what the price is to be for: each, 1,000, MSF, a pound, a ton or the lot. Board
+     starts on MSF, with its quantities in sheets.
+   - **Ask others too**: pick up to seven more suppliers. Each gets a request of its own for the same
+     things, to send to them.
 3. **Quantities**: one to eight, like `1000, 5000, 10000` or `1,000, 5,000`. Anything
    that can't be read as a quantity is refused.
    For an item number the request prints what the supplier needs to price it: its
@@ -31,7 +38,7 @@ Manager, Admin). Entering or seeing the prices that come back needs `costs.view`
 4. To ask for more items on the same request, click **Add item** and fill in its item number
    or description and its quantities. **Remove** takes an item off.
 5. Optional **Reply by** and **Notes for the supplier**.
-6. Click **Make request**. Open it from the list.
+6. Click **Make request** (**Make 3 requests**, say). It opens.
 7. Click **Email supplier**. **To** has the supplier's contact marked **Gets quote requests**
    ([contacts](supplier-contacts-and-addresses.md)), else the supplier's PO email, else its own.
    Check the message, which lists every item with its quantities and names the files that go
@@ -44,6 +51,35 @@ Manager, Admin). Entering or seeing the prices that come back needs `costs.view`
    items), **Replied on** and a **Note**, and click **Save reply**. A price
    that can't be read stops the save and says which one. Leave a price blank if they
    did not quote it.
+
+## Compare suppliers
+
+**Suppliers side by side**, on each of the requests, has a row for each item and quantity and a column for
+each supplier, with **Lowest** on the best price, compared in Canadian dollars and in the same unit. Prices
+show as each reply is entered. To ask one more later, click **Ask other suppliers** on any of them.
+
+A change made to one request (**Edit**) can go on the others still not sent: leave the tick on.
+
+## Raise the PO
+
+Needs `purchasing.edit` and `costs.view`.
+
+1. Click **Raise PO** under the supplier you pick, or at the top of its own request.
+2. For each item, pick the **Price** (which quantity's) and, for another quantity than the one priced,
+   type it under **Order**. What it comes to shows. **Leave it out** skips an item.
+3. Give a **Due** date if you have one.
+4. **Keep this price as …'s from now on** is ticked: see below. It takes `purchasing.decide` or
+   `rates.edit`; without them the price is for this order only.
+5. Click **Raise PO**. The PO opens, with a link back to the request.
+
+One PO takes one kind of thing: board, bought-in products, or things described in words.
+
+## Keep the price
+
+A kept price is what the buyer and the estimator then start from. For board it changes the supplier's
+price for orders of that size, and the same tier of its price list; for a bought-in product, the
+supplier's price on file. The form shows both now and after. Where the supplier's printed list is
+cheaper, quotes stay at the list and the form says so. **Keep prices** does it without a PO.
 
 ## Drawings and files
 

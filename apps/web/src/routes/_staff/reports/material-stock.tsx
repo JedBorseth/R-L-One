@@ -59,6 +59,7 @@ const columns: ReadonlyArray<StockReportColumn<MaterialStockLine>> = [
   { header: "Stock", value: (l) => l.physical, format: "qty" },
   { header: "Allocated", priority: 2, value: (l) => l.allocated, format: "qty" },
   { header: "Free", value: (l) => l.free, format: "qty" },
+  { header: "Set aside", priority: 2, value: (l) => l.setAside, format: "qty" },
   { header: "On order", value: (l) => l.onOrder, format: "qty" },
   { header: "Required", priority: 2, value: (l) => l.required, format: "qty" },
   { header: "Available", value: (l) => l.available, format: "qty" },
@@ -94,7 +95,7 @@ function MaterialStockPage() {
     <StockReportPage
       title="Material stock list"
       actions={<AdjustStockAction quiet />}
-      description="Stock, on order and what open jobs still need. Available = stock + on order − required; below zero is short."
+      description="Stock, on order and what open jobs still need. Set aside is board that came other than ordered and is not accepted. Available = stock − set aside + on order − required; below zero is short."
       filters={
         <FilterBar>
           <SelectFilter

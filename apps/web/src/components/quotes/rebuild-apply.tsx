@@ -276,7 +276,7 @@ function ApplyForm({
               <p className="text-muted-foreground text-xs">Quoted on {about.boardLabel}.</p>
             )}
             {about.boardRequired && board === null && about.board && (
-              <MissingBoard board={about.board} onAdded={setBoard} />
+              <MissingBoard board={about.board} named={about.boardLabel} onAdded={setBoard} />
             )}
           </div>
         )}

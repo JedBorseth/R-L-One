@@ -243,20 +243,44 @@ export const hasNoCost = (b: Pick<CautionBreak, "unitPrice" | "unitCost" | "marg
 
 /** Something to look at before a quote's prices go anywhere. Nothing is refused for one. */
 export interface PriceCaution {
-  readonly kind: "stale" | "dearer" | "no_cost";
+  readonly kind: "stale" | "lower" | "dearer" | "no_cost";
   readonly quantities: ReadonlyArray<number>;
   readonly message: string;
 }
 
+/** The version of a quote the customer already has, and the prices it gave them. */
+export interface EarlierPrices {
+  readonly reference: string;
+  readonly prices: ReadonlyArray<{ readonly quantity: number; readonly unitPrice: number }>;
+}
+
+/** What the customer was quoted before at the same quantity; null when it was not quoted. */
+export const earlierPriceAt = (
+  earlier: EarlierPrices | null | undefined,
+  quantity: number,
+): number | null =>
+  earlier?.prices.find((p) => overrideKey({ qty: p.quantity }) === overrideKey({ qty: quantity }))
+    ?.unitPrice ?? null;
+
+/** "8.3% less" or "4% more" against an earlier price; null when it is the same to 3 decimals. */
+export const changeFrom = (earlier: number, now: number): string | null => {
+  if (round(earlier, 3) === round(now, 3) || !(earlier > 0)) return null;
+  const pct = Math.abs(((now - earlier) / earlier) * 100);
+  const text = pct < 0.1 ? "under 0.1" : String(round(pct, 1));
+  return `${text}% ${now < earlier ? "less" : "more"}`;
+};
+
 const listed = (quantities: ReadonlyArray<number>) => quantities.map(intText).join(", ");
 
 /**
- * What is odd about a quote's prices: typed prices older than the job they price, a bigger
- * quantity that costs more each than a smaller one, and prices with no cost behind them.
+ * What is odd about a quote's prices: typed prices older than the job they price, prices lower
+ * than the version the customer has (`earlier`), a bigger quantity that costs more each than a
+ * smaller one, and prices with no cost behind them.
  */
 export const priceCautions = (
   all: ReadonlyArray<CautionBreak>,
   overrides: PriceOverrides,
+  earlier: EarlierPrices | null = null,
 ): ReadonlyArray<PriceCaution> => {
   const breaks = all
     .filter((b) => b.quantity > 0 && b.unitPrice !== null && b.unitPrice > 0)
@@ -281,6 +305,24 @@ export const priceCautions = (
       kind: "stale",
       quantities: stale.map(({ b }) => b.quantity),
       message: `The quote changed after ${one ? "this price was" : "these prices were"} set, and ${one ? "it is" : "they are"} still the old ${one ? "one" : "ones"}: ${how.join("; ")}.`,
+    });
+  }
+
+  const lower = breaks.flatMap((b) => {
+    const was = earlierPriceAt(earlier, b.quantity);
+    const now = b.unitPrice ?? 0;
+    return was !== null && round(now, 3) < round(was, 3) ? [{ b, was, now }] : [];
+  });
+  if (earlier !== null && lower.length > 0) {
+    out.push({
+      kind: "lower",
+      quantities: lower.map(({ b }) => b.quantity),
+      message: `Lower than quote ${earlier.reference}, which the customer has: ${lower
+        .map(
+          ({ b, was, now }) =>
+            `${intText(b.quantity)} at ${unitPriceText(now)}, was ${unitPriceText(was)} (${changeFrom(was, now)})`,
+        )
+        .join("; ")}.`,
     });
   }
 

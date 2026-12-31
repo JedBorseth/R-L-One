@@ -407,7 +407,7 @@ describe("the planning write tools", () => {
       to: THU,
       operationIds: [agreed.steps[0]],
     });
-    expect(woNos(moved)).toEqual([agreed.woNo]);
+    expect(woNos(moved.moved)).toEqual([agreed.woNo]);
     expect(await readDays(agreed.woNo)).toEqual([THU, FRI]);
     expect(await readDays(left.woNo)).toEqual(["1999-01-05"]);
   });

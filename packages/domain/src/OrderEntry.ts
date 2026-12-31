@@ -25,6 +25,7 @@ import {
   ExchangeRate,
   OrderLineFlagsInput,
   OtherLinePrice,
+  PriceReason,
   PriceSource,
   RepriceOtherLines,
   SalesOrder,
@@ -211,6 +212,14 @@ export class OrderLinePreview extends Schema.Class<OrderLinePreview>("OrderLineP
     Schema.Struct({ breakQuantity: Schema.Number, minOrderValue: Schema.Number }),
   ),
   belowMinimum: Schema.Boolean,
+  /**
+   * `price` is typed below the one on file: the line then needs a `priceReason`. `needsApproval`
+   * says why an approver must agree first; null when the line takes the price at once. Its margin
+   * is only shown with `margins.view`.
+   */
+  priceCut: Schema.NullOr(
+    Schema.Struct({ from: Schema.Number, needsApproval: Schema.NullOr(Schema.String) }),
+  ),
   /** `lineValue` is under what that many cost to make; null when not costed (or not seen). */
   belowCost: Schema.NullOr(Schema.Boolean),
   /** What the line would charge per pallet unless another is given, from `palletPriceFrom`. */
@@ -275,6 +284,7 @@ export const NewOrderLineInput = Schema.Struct({
    * price. Never changes the customer's price list (go-live questionnaire Q3).
    */
   price: Schema.optionalKey(NonNegative),
+  priceReason: PriceReason,
   /**
    * Take the price before the customer price increase it carries, as an exception, with the
    * reason kept on the line (as `rollBackOrderLinePrices` does afterwards).

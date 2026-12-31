@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDefaultLocation } from "@/components/app/use-my-defaults";
+import { ClosedDateNote } from "@/components/finance/closed-date";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -378,6 +379,7 @@ function AdjustPalletsBody({
             value={movedOn}
             onChange={(e) => setMovedOn(e.target.value)}
           />
+          <ClosedDateNote date={movedOn} />
           <FieldDescription>{STOCK_DATE_HINT}</FieldDescription>
         </Field>
 

@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { IsoDate, type QuotedOutwork } from "@rl-one/domain";
+import { IsoDate, type QuotedOutwork, type Supplier } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -8,9 +8,10 @@ import { AlertCircleIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
-import { useAppForm, useFormDirty } from "@/components/form";
+import { FieldShell, useAppForm, useFieldContext, useFormDirty } from "@/components/form";
 import { describeFailure } from "@/components/production/status";
 import { dayPassedText } from "@/components/purchasing/order-checks";
+import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -206,10 +207,9 @@ function RaiseOutworkForm({
   const raiseLine = useAtomSet(raiseLineOrderAtom, { mode: "promiseExit" });
   const processes = AsyncResult.getOrElse(useAtomValue(outsideProcessesAtom), () => []);
   const { buying } = useCadRates();
-  const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => [])
-    .filter((s) => !s.inactive)
-    // Those who do work for us first.
-    .sort((a, b) => Number(b.isOutworker) - Number(a.isOutworker) || a.name.localeCompare(b.name));
+  const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []).filter(
+    (s) => !s.inactive,
+  );
   const [start] = useState(() =>
     quoted === null ? null : quotedStart(quoted, target.quantity, sheets, suppliers),
   );
@@ -393,13 +393,7 @@ function RaiseOutworkForm({
             onChange: ({ value }) => fillFromContract(form.getFieldValue("processCode"), value),
           }}
         >
-          {(f) => (
-            <f.SelectField
-              label="Supplier"
-              placeholder="Choose a supplier"
-              options={suppliers.map((s) => ({ value: s.code, label: `${s.name} (${s.code})` }))}
-            />
-          )}
+          {() => <SupplierField />}
         </form.AppField>
         {step && (
           <form.Subscribe
@@ -552,3 +546,23 @@ function RaiseOutworkForm({
     </form>
   );
 }
+
+/** Who does the work: outworkers first, then every other supplier. */
+function SupplierField() {
+  const field = useFieldContext<string>();
+  return (
+    <FieldShell label="Supplier">
+      <SupplierSelect
+        id={field.name}
+        value={field.state.value}
+        first={isOutworker}
+        onChange={(code) => {
+          field.handleChange(code);
+          field.handleBlur();
+        }}
+      />
+    </FieldShell>
+  );
+}
+
+const isOutworker = (s: Supplier) => s.isOutworker;

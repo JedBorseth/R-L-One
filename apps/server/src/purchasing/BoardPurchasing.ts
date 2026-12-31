@@ -62,6 +62,7 @@ import {
   BOUGHT_WHOLE,
   CUSTOMER_DUE_ON,
   DECIDED_STOCK_PART,
+  JOB_RUNS_ON,
   ROLL_FOR_JOB,
 } from "../queues/boardSql.ts";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
@@ -92,6 +93,17 @@ export interface RaiseJobBoardInput {
   readonly addToPoNo?: number;
 }
 
+const decodePaid = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      materialId: Schema.Int,
+      supplierCode: Schema.String,
+      pricePerMsf: Schema.Number,
+      poNo: Schema.Int,
+      on: Schema.String,
+    }),
+  ),
+);
 const decodeUnsent = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({ poNo: Schema.Int, supplierCode: Schema.String, unsent: Schema.Boolean }),
@@ -114,6 +126,7 @@ const JobRow = Schema.Struct({
   orderShipped: Schema.Boolean,
   requiredBy: Schema.String,
   requiredByEstimated: Schema.Boolean,
+  runsOn: Schema.NullOr(Schema.String),
   customerDueOn: Schema.String,
   /** The outer's board is mill board to propose: the item names its grade, not a stock sheet. */
   outerOnMill: Schema.Boolean,
@@ -775,6 +788,7 @@ export class BoardPurchasing extends Context.Service<
                  ${sql.literal(ORDER_SHIPPED)} AS "orderShipped",
                  ${sql.literal(BOARD_NEEDED_BY)}::text AS "requiredBy",
                  ${sql.literal(BOARD_NEEDED_ESTIMATED)} AS "requiredByEstimated",
+                 ${sql.literal(JOB_RUNS_ON)}::text AS "runsOn",
                  ${sql.literal(CUSTOMER_DUE_ON)}::text AS "customerDueOn",
                  ${outerOnMill} AS "outerOnMill", ${firstOnStock} AS "firstOnStock",
                  m.id AS "materialId", m.grade, m.flute_code AS "fluteCode",
@@ -893,6 +907,20 @@ export class BoardPurchasing extends Context.Service<
         // (Setup › Board prices), as a stock sheet and a line added to the PO are.
         const fromBooks = suppliers.some((s) => s.bands.length === 0 && s.priceBookCode !== null);
         const bookBands = fromBooks ? priceBookBands(yield* quotingSetup.get()) : null;
+        const lastPaidTo = (supplierCode: string, materialId: number, price: number | null) => {
+          const last = paid.find(
+            (x) => x.supplierCode === supplierCode && x.materialId === materialId,
+          );
+          return price === null && last
+            ? {
+                lastPaid: {
+                  pricePerMsf: last.pricePerMsf,
+                  poNo: last.poNo,
+                  on: last.on as IsoDate,
+                },
+              }
+            : {};
+        };
         /** Supplier `s`'s terms for component `c`'s sheet. */
         const termsFor = (s: (typeof suppliers)[number], c: ComponentNeed) => {
           if (s.bands.length > 0 || s.priceBookCode === null || bookBands === null) return s;
@@ -910,6 +938,22 @@ export class BoardPurchasing extends Context.Service<
           );
           return bands.length === 0 ? s : { ...s, bands, priceBook: s.priceBookCode };
         };
+
+        /** What each supplier was last paid for a grade, for one with no price on file. */
+        const paid = yield* sql`
+          SELECT DISTINCT ON (bp.material_id, po.supplier_code)
+                 bp.material_id AS "materialId", po.supplier_code AS "supplierCode",
+                 ol.price::float8 AS "pricePerMsf", po.po_no AS "poNo",
+                 po.order_date::text AS "on"
+          FROM purchase_order_lines ol
+          JOIN purchase_orders po ON po.po_no = ol.po_no
+          JOIN suppliers su ON su.code = po.supplier_code
+          JOIN parts bp ON bp.id = ol.part_id
+          WHERE bp.material_id IN ${sql.in(materialIds)} AND ol.price_basis = 'per_msf'
+            AND ol.status <> 'cancelled' AND ol.price > 0
+            AND po.currency_code = su.currency_code
+          ORDER BY bp.material_id, po.supplier_code, po.order_date DESC, po.po_no DESC, ol.id DESC
+        `.pipe(Effect.flatMap(decodePaid), Effect.orDie);
 
         const boardParts = yield* sql`
           SELECT id, part_no AS "partNo", material_id AS "materialId",
@@ -1117,6 +1161,7 @@ export class BoardPurchasing extends Context.Service<
               orderShipped: job.orderShipped,
               requiredBy: job.requiredBy as IsoDate,
               requiredByEstimated: job.requiredByEstimated,
+              runsOn: job.runsOn as IsoDate | null,
               customerDueOn: job.customerDueOn as IsoDate,
               materialId: c.materialId,
               grade: c.grade,
@@ -1157,6 +1202,7 @@ export class BoardPurchasing extends Context.Service<
                     value: p.value,
                     ...(p.terms.priceBook ? { priceBook: p.terms.priceBook } : {}),
                     priceBookCode: p.terms.priceBookCode,
+                    ...lastPaidTo(p.terms.supplierCode, c.materialId, p.pricePerMsf),
                   }),
               ),
               stockSheets,

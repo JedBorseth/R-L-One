@@ -135,6 +135,7 @@ layer(testLayer(handlers))("order line amendments and multi-line orders", (it) =
         lineId: line.id,
         priceOption: "set",
         price: 1.25,
+        note: "ZZ agreed",
       });
       expect(set.lines[0]).toMatchObject({
         price: 1.25,
@@ -200,7 +201,12 @@ layer(testLayer(handlers))("order line amendments and multi-line orders", (it) =
       });
 
       // The plain line edit records its change too, and leaves the started job alone.
-      yield* client.updateOrderLine({ lineId: line.id, quantity: 1400, price: 1.4 });
+      yield* client.updateOrderLine({
+        lineId: line.id,
+        quantity: 1400,
+        price: 1.4,
+        priceReason: "ZZ agreed",
+      });
       const order2 = yield* client.getSalesOrder({ orderNo: order.orderNo });
       expect(order2.amendments[0]).toMatchObject({
         oldQuantity: 1500,
@@ -254,6 +260,7 @@ layer(testLayer(handlers))("order line amendments and multi-line orders", (it) =
         quantity: 1000,
         priceUnitCode: "LOT",
         price: 900,
+        priceReason: "ZZ agreed",
         dueOn: day("2033-06-01"),
       });
       yield* sql`UPDATE sales_order_lines SET despatched_qty = 800 WHERE id = ${line.id}`;

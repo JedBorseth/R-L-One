@@ -58,13 +58,14 @@ import {
   claimCreditOverride,
   OPEN_OVERRIDE_BY,
 } from "../finance/CreditOverrides.ts";
+import { closedMessage, openPeriodStart, requireOpenDay } from "../finance/periods.ts";
 import { FreightService } from "../freight/FreightService.ts";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { pieceMeasures } from "../production/pieceMeasures.ts";
 import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
 import { hasSchedule, outstandingDeliveries, shipmentDueOn } from "../sales/deliveries.ts";
 import { OpenOrderIncreases } from "../sales/OpenOrderIncreases.ts";
-import { PREPAYMENT_DUE } from "../sales/prepayment.ts";
+import { PART_PAID, PREPAYMENT_DUE } from "../sales/prepayment.ts";
 import { actorId } from "../shared/Actor.ts";
 import { holdAfterCommit } from "../shared/afterCommit.ts";
 import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
@@ -483,8 +484,8 @@ const CancelLine = Schema.Struct({
   quantity: Schema.Number,
 });
 const decodeCancelLines = Schema.decodeUnknownEffect(Schema.Array(CancelLine));
-const decodeOrderNos = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ orderNo: Schema.Int })),
+const decodeUnpaidOrders = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ orderNo: Schema.Int, partPaid: Schema.Boolean })),
 );
 const decodeCancelPallets = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ palletId: Schema.Int, quantity: Schema.Number })),
@@ -648,6 +649,7 @@ export class DespatchService extends Context.Service<
                    so.customer_code AS "customerCode", c.name AS "customerName",
                    c.credit_status AS "creditStatus",
                    ${sql.literal(PREPAYMENT_DUE("so"))} AS "prepaymentDue",
+                   ${sql.literal(PART_PAID("so"))} AS "partPaid",
                    CASE WHEN c.credit_status = 'on_stop'
                         THEN (${sql.literal(OPEN_OVERRIDE_BY("c.code", "despatch"))})
                    END AS "stopOverriddenBy",
@@ -1353,6 +1355,10 @@ export class DespatchService extends Context.Service<
                 if (existing) return existing.despatchNo;
               }
 
+              yield* requireOpenDay(sql, input.despatchDate, "The shipment", {
+                entity: "Customer",
+                key: input.customerCode,
+              });
               const [customer] = yield* sql`
                 SELECT code, credit_status AS "creditStatus", tax_code AS "taxCode",
                        currency_code AS "currencyCode", delivery_method AS "deliveryMethod",
@@ -1414,17 +1420,20 @@ export class DespatchService extends Context.Service<
 
               // Paid for before it ships (docs/sales.md, "Prepayment").
               const [unpaid] = yield* sql`
-                SELECT so.order_no AS "orderNo" FROM sales_orders so
+                SELECT so.order_no AS "orderNo", ${sql.literal(PART_PAID("so"))} AS "partPaid"
+                FROM sales_orders so
                 WHERE so.order_no IN (SELECT order_no FROM sales_order_lines
                                       WHERE id IN ${sql.in(ids)})
                   AND ${sql.literal(PREPAYMENT_DUE("so"))}
                 ORDER BY so.order_no
-              `.pipe(Effect.flatMap(decodeOrderNos), Effect.orDie);
+              `.pipe(Effect.flatMap(decodeUnpaidOrders), Effect.orDie);
               if (unpaid) {
                 return yield* new InvalidState({
                   entity: "SalesOrder",
                   key: String(unpaid.orderNo),
-                  message: `The customer pays for order ${unpaid.orderNo} before it ships: nothing can go out until the payment is recorded on the order`,
+                  message: unpaid.partPaid
+                    ? `Order ${unpaid.orderNo} is only part paid, and the customer pays before it ships: nothing can go out until the rest is recorded on the order, or it is let go there with a reason`
+                    : `The customer pays for order ${unpaid.orderNo} before it ships: nothing can go out until the payment is recorded on the order`,
                 });
               }
 
@@ -2310,6 +2319,19 @@ export class DespatchService extends Context.Service<
                 return yield* refuse(
                   `Invoice ${invoice.invoiceNo} is issued with this ship date: the date can't change now`,
                 );
+              }
+              if (redated) {
+                // Either way stock would leave, or no longer leave, in a period since closed.
+                yield* requireOpenDay(sql, input.despatchDate, "The new ship date", {
+                  entity: "Despatch",
+                  key: String(despatchNo),
+                });
+                const start = yield* openPeriodStart(sql);
+                if (start !== null && head.despatchDate < start) {
+                  return yield* refuse(
+                    closedMessage(`BOL ${despatchNo}`, head.despatchDate, "its ship date stays"),
+                  );
+                }
               }
               // The goods bill at the price of the day they ship, which only shipping them works out.
               if (redated && pending !== null) {

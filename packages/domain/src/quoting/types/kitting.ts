@@ -26,8 +26,9 @@ import type {
 } from "../types.ts";
 
 /**
- * Kitted (rl-erp `legacy/js/templates/laminate.js`, type 'kitting', CONTRACT-10 round 19):
- * labour only, "super variable". Any number of labour lines (task, people, $/hr each, set-up
+ * Kitted (rl-erp `legacy/js/templates/laminate.js`, type 'kitting', CONTRACT-10 round 19), and
+ * what goes in the kit, which rl-erp left out: each item or bought-in part at how many a kit takes
+ * × what one costs at the quantity the kits need. Any number of labour lines (task, people, $/hr each, set-up
  * minutes), each by kits per hour (crew), labour minutes per kit, or fixed hours per person;
  * other costs per kit or per job; price = cost ÷ (1 − margin). Quantity columns only.
  *
@@ -68,9 +69,28 @@ export interface KittingCost {
   readonly per: "kit" | "job";
 }
 
+/** An item made here or a part bought in, and how many of it go in one kit. */
+export interface KittingPart {
+  readonly id: string;
+  readonly kind: "item" | "part";
+  /** The item's number; "" until one is picked, and for a bought-in part. */
+  readonly itemNo: string;
+  /** The bought-in part; 0 until one is picked, and for an item. */
+  readonly partId: number;
+  /** What it is, for the costing rows and the customer's requirements. */
+  readonly name: string;
+  readonly per: number;
+  /** What one costs, typed; null takes `costs`. */
+  readonly cost: number | null;
+  /** What one costs at each quantity, as RL One had it when the part was picked. */
+  readonly costs: ReadonlyArray<{ readonly qty: number; readonly cost: number }>;
+}
+
 export interface KittingInputs extends BaseInputs {
   /** What goes in the kit. */
   readonly desc: string;
+  /** Left out on a quote from before a kit had parts: its price stays the labour alone. */
+  readonly parts?: ReadonlyArray<KittingPart>;
   readonly lines: ReadonlyArray<KittingLine>;
   readonly costs: ReadonlyArray<KittingCost>;
   /** Sq ft of board in one kit, so breaks can be by MSF; left out when it is not said. */
@@ -136,6 +156,41 @@ export const newKittingCost = (taken: ReadonlyArray<{ readonly id: string }>): K
   per: "kit",
 });
 
+export const newKittingPart = (
+  kind: KittingPart["kind"],
+  taken: ReadonlyArray<{ readonly id: string }>,
+): KittingPart => ({
+  id: nextKittingId("p", taken),
+  kind,
+  itemNo: "",
+  partId: 0,
+  name: "",
+  per: 1,
+  cost: null,
+  costs: [],
+});
+
+/** Whether a row names something yet; one that doesn't costs nothing and is not converted. */
+export const isPickedPart = (p: KittingPart) =>
+  p.kind === "item" ? p.itemNo.trim() !== "" : p.partId > 0;
+
+const partName = (p: KittingPart) =>
+  p.kind === "item"
+    ? [p.itemNo.trim(), p.name].filter((s) => s !== "").join(" · ")
+    : p.name || "Bought-in part";
+
+/**
+ * What one of a part costs when `kits` are made: the cost typed, else the item's at the quantity
+ * they need, which is its break at or below that (a smaller run than any takes the smallest
+ * break). Null when nothing says.
+ */
+export const kittingPartCost = (p: KittingPart, kits: number): number | null => {
+  if (p.cost !== null) return p.cost;
+  const breaks = [...p.costs].sort((a, b) => a.qty - b.qty);
+  const need = kits * p.per;
+  return (breaks.filter((b) => b.qty <= need).at(-1) ?? breaks[0])?.cost ?? null;
+};
+
 const div = (a: number, b: number) => (b && Number.isFinite(b) ? a / b : 0);
 
 /** One labour line for q kits: cost, person-hours and elapsed hours. */
@@ -167,6 +222,13 @@ const marginFraction = (I: KittingInputs, colKey: string) =>
 
 const calc = (I: KittingInputs, _ctx: QuotingContext): CalcResult => {
   const warnings: Array<string> = [];
+  const parts = (I.parts ?? []).filter(isPickedPart);
+  if (I.parts !== undefined && parts.length === 0) {
+    warnings.push(
+      "Nothing is in the kit yet, so the price is the labour alone. Add the items and bought-in parts, unless the customer supplies them all.",
+    );
+  }
+  const noCost = parts.filter((p) => p.cost === null && p.costs.length === 0).map(partName);
   if (!I.lines.length && !I.costs.length && !I.priceExtras?.length && !I.rateExtras?.length)
     warnings.push("Add a labour line to price the kitting.");
   for (const l of I.lines) {
@@ -178,6 +240,11 @@ const calc = (I: KittingInputs, _ctx: QuotingContext): CalcResult => {
     const values: Record<string, number | string | null> = {};
     let cost = 0;
     let hrs = 0;
+    for (const p of parts) {
+      const each = (kittingPartCost(p, q) ?? 0) * Math.max(0, p.per);
+      values[`p_${p.id}`] = each;
+      cost += each * q;
+    }
     for (const l of I.lines) {
       const r = kittingLineCost(l, q);
       values[`l_${l.id}`] = div(r.cost, q);
@@ -214,9 +281,18 @@ const calc = (I: KittingInputs, _ctx: QuotingContext): CalcResult => {
       labourHrs: hrs,
       values,
       orderSheets: [],
+      ...(noCost.length > 0 ? { unpriced: `no cost for ${noCost.join(", ")}` } : {}),
     };
   });
   const rows: Array<CalcRow> = [
+    ...parts.map(
+      (p, i): CalcRow => ({
+        key: `p_${p.id}`,
+        label: `${partName(p)} × ${num(p.per)}`,
+        fmt: "money4",
+        ...(i === 0 ? { section: "What goes in the kit" } : {}),
+      }),
+    ),
     ...I.lines.map(
       (l, i): CalcRow => ({
         key: `l_${l.id}`,
@@ -241,6 +317,7 @@ const calc = (I: KittingInputs, _ctx: QuotingContext): CalcResult => {
   ];
   const summary = [
     ...(I.desc ? [{ label: "Kit", value: I.desc }] : []),
+    ...parts.map((p) => ({ label: `${num(p.per)} per kit`, value: partName(p) })),
     ...I.lines.map((l) => ({
       label: l.task || "Labour",
       value: `${num(l.people)} people × ${money(l.rate)}/hr · ${
@@ -313,6 +390,7 @@ const toSpec = (I: KittingInputs, column: CalcColumn, ctx: QuotingContext): Spec
     jobNotes: [
       `Kitting${I.desc ? `: ${I.desc}` : ""}`,
       `${intText(q)} kits`,
+      ...(I.parts ?? []).filter(isPickedPart).map((p) => `· ${num(p.per)} × ${partName(p)}`),
       ...I.lines.map((l) => `· ${l.task || "Labour"}, ${num(l.people)} people`),
       ...I.costs.filter((c) => c.desc).map((c) => `· ${c.desc}`),
     ],
@@ -328,6 +406,7 @@ const defaults = (ctx: QuotingContext): KittingInputs => {
   return {
     columns: { mode: "qty", values: [...R.columns] },
     desc: "",
+    parts: [],
     lines: [newKittingLine(R, [])],
     costs: [],
     marginPct: R.marginPct,
@@ -370,6 +449,25 @@ const normalize = (raw: unknown, ctx: QuotingContext): KittingInputs => {
       setupMin: num(o.setupMin),
     });
   }
+  const parts: Array<KittingPart> = [];
+  for (const v of Array.isArray(raw.parts) ? raw.parts : []) {
+    const o = isRecord(v) ? v : {};
+    const id = str(o.id);
+    parts.push({
+      id: id && !parts.some((x) => x.id === id) ? id : nextKittingId("p", parts),
+      kind: o.kind === "part" ? "part" : "item",
+      itemNo: str(o.itemNo),
+      partId: Math.max(0, Math.round(num(o.partId))),
+      name: str(o.name),
+      per: Math.max(0, num(o.per)),
+      cost: typeof o.cost === "number" && o.cost >= 0 ? o.cost : null,
+      costs: (Array.isArray(o.costs) ? o.costs : []).flatMap((c) =>
+        isRecord(c) && num(c.qty) > 0 && typeof c.cost === "number" && c.cost >= 0
+          ? [{ qty: num(c.qty), cost: c.cost }]
+          : [],
+      ),
+    });
+  }
   const costs: Array<KittingCost> = [];
   for (const v of Array.isArray(raw.costs) ? raw.costs : []) {
     const o = isRecord(v) ? v : {};
@@ -385,6 +483,7 @@ const normalize = (raw: unknown, ctx: QuotingContext): KittingInputs => {
   return {
     columns: { mode: "qty", values: columns.values },
     desc: str(raw.desc),
+    ...(Array.isArray(raw.parts) ? { parts } : {}),
     lines: Array.isArray(raw.lines) ? lines : d.lines,
     costs,
     // rl-erp: a blank margin is 35% (the owner's); here, the rate table's margin.
@@ -397,7 +496,7 @@ const normalize = (raw: unknown, ctx: QuotingContext): KittingInputs => {
 export const kittingEngine: QuoteEngine<KittingInputs> = {
   id: "kitting",
   title: "Kitted",
-  sub: "Labour only: any tasks, people and rates, plus other costs per kit or per job",
+  sub: "Items and bought-in parts packed together: what goes in one, and the labour",
   group: "Laminated & kitted",
   order: 100,
   ratesKey: "kitting",

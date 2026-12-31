@@ -25,7 +25,11 @@ Only on an open order. Needs `orders.edit` (Sales / CSR, Order desk, Manager, Ad
    One answer covers every line.
 3. Check what is on order for the lines (bought-in goods, board for the jobs) and whether it is
    cancelled too.
-4. Press **Cancel order** (or **Cancel order and PO lines**, or **Cancel order, keep board**).
+4. If the customer paid ahead or was billed a deposit, a box says what is owed back. RL One doesn't pay
+   it. After cancelling, credit the deposit or move it to another order
+   ([What is left over](../despatch-finance/deposits.md#what-is-left-over)), and have accounts refund what
+   was paid. A deposit still **To issue** is [voided](../despatch-finance/void-an-invoice.md) instead.
+5. Press **Cancel order** (or **Cancel order and PO lines**, or **Cancel order, keep board**).
    **Keep order** backs out.
 
 ## When it can't be cancelled

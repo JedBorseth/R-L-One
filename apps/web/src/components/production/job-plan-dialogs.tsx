@@ -103,6 +103,14 @@ function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone
   const [from, setFrom] = useState<"due" | "start">("due");
   const [startOn, setStartOn] = useState<string>(first !== null && first > today ? first : today);
 
+  const places = steps.map((o) => ({
+    operationId: o.id,
+    plannedOn: o.plannedOn,
+    machineCode: o.machineCode,
+  }));
+  /** Where the steps were when the form opened, or when the planner last looked. */
+  const [seen, setSeen] = useState(places);
+  const movedSince = JSON.stringify(seen) !== JSON.stringify(places);
   const startValid = /^\d{4}-\d{2}-\d{2}$/.test(startOn);
   const valid = from === "due" || startValid;
   const payload =
@@ -123,7 +131,10 @@ function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone
   const submit = async () => {
     setServerError(null);
     setBusy(true);
-    const exit = await replan({ payload, reactivityKeys: [productionKey] });
+    const exit = await replan({
+      payload: { ...payload, was: seen },
+      reactivityKeys: [productionKey],
+    });
     setBusy(false);
     if (Exit.isFailure(exit)) {
       setServerError(describeFailure(exit));
@@ -138,7 +149,8 @@ function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid && shifts !== undefined && shifts.length > 0 && !busy) void submit();
+        if (valid && shifts !== undefined && shifts.length > 0 && !busy && !movedSince)
+          void submit();
       }}
       className="grid gap-5"
     >
@@ -193,6 +205,30 @@ function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone
             and stay{locked === 1 ? "s" : ""} where {locked === 1 ? "it is" : "they are"}.
           </p>
         )}
+        {movedSince && (
+          <div
+            role="alert"
+            className="bg-warning-soft text-warning-ink grid gap-2 rounded-lg px-3 py-2.5"
+          >
+            <p>
+              Someone else changed this job's steps while you had this open. They are now on{" "}
+              {steps
+                .map(
+                  (o) => `${o.machineCode} ${o.plannedOn ? formatDate(o.plannedOn) : "(no day)"}`,
+                )
+                .join(", ")}
+              . What moves from there is below.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => setSeen(places)}>
+                Re-plan from there
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={onDone}>
+                Leave them there
+              </Button>
+            </div>
+          </div>
+        )}
         <div
           role="status"
           aria-label="What moves"
@@ -222,7 +258,7 @@ function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" disabled={!shifts || shifts.length === 0 || busy}>
+        <Button type="submit" disabled={!shifts || shifts.length === 0 || busy || movedSince}>
           {busy && <Loader2Icon className="animate-spin" />}
           Re-plan
         </Button>

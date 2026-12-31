@@ -18,16 +18,10 @@ import { CustomerLink, JobLink, OrderRef, PartLink, PurchaseOrderLink } from "@/
 import { fillColumn, OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
 import { describeFailure } from "@/components/production/status";
+import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { date, formatMoney, formatMoneyIn, qty } from "@/lib/format";
@@ -246,21 +240,12 @@ export function KitPartsToOrder() {
     {
       header: "Supplier",
       cell: (p) => (
-        <Select
+        <SupplierSelect
+          label={`Supplier for ${what(p)}`}
+          className="w-40 2xl:w-52"
           value={draft(p).supplierCode}
-          onValueChange={(supplierCode) => setDraft(p, { supplierCode })}
-        >
-          <SelectTrigger aria-label={`Supplier for ${what(p)}`} className="w-40 2xl:w-52">
-            <SelectValue placeholder="Choose a supplier" />
-          </SelectTrigger>
-          <SelectContent>
-            {suppliers.map((s) => (
-              <SelectItem key={s.code} value={s.code}>
-                {s.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          onChange={(supplierCode) => setDraft(p, { supplierCode })}
+        />
       ),
     },
     {

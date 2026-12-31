@@ -264,9 +264,15 @@ const readyColumns = readyHelper.columns([
           {info.row.original.line.prepaymentDue && (
             <span
               className="shrink-0"
-              title="The customer pays for this order before it ships: record the payment on the order"
+              title={
+                info.row.original.line.partPaid
+                  ? "The customer has paid part of this order, which is paid for before it ships: record the rest on the order"
+                  : "The customer pays for this order before it ships: record the payment on the order"
+              }
             >
-              <StatusBadge tone="warning">To be paid</StatusBadge>
+              <StatusBadge tone="warning">
+                {info.row.original.line.partPaid ? "Part paid" : "To be paid"}
+              </StatusBadge>
             </span>
           )}
           {/* Null for staff without contacts.view (the shop floor). */}

@@ -221,6 +221,9 @@ function PlanForm({
   const [locked, setLocked] = useState(op.dateLocked);
   const [asking, setAsking] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** Where the step was when the picker opened, or when the planner last looked. */
+  const [seen, setSeen] = useState({ plannedOn: op.plannedOn, machineCode: op.machineCode });
+  const movedSince = seen.plannedOn !== op.plannedOn || seen.machineCode !== op.machineCode;
 
   // The machine's days around the month shown: closed and full days, and the day picked.
   const first = toIso(new Date(month.getFullYear(), month.getMonth(), 1));
@@ -259,7 +262,7 @@ function PlanForm({
     }
   };
 
-  const changed = day !== null && (day !== op.plannedOn || locked !== op.dateLocked);
+  const changed = !movedSince && day !== null && (day !== op.plannedOn || locked !== op.dateLocked);
   const later = day === null ? { toMove: [], locked: [] } : laterSteps(ops, op, day);
   const warnings =
     day === null ? [] : dayWarnings({ job, op, day, today, load: loadOf.get(day), board });
@@ -278,7 +281,13 @@ function PlanForm({
     if (day === null) return;
     setSaving(true);
     const exit = await plan({
-      payload: { operationId: op.id, plannedOn: day as IsoDate, lock: locked, pushLater },
+      payload: {
+        operationId: op.id,
+        plannedOn: day as IsoDate,
+        lock: locked,
+        pushLater,
+        was: seen,
+      },
       reactivityKeys: [productionKey],
     });
     setSaving(false);
@@ -307,7 +316,7 @@ function PlanForm({
   const onClear = async () => {
     setSaving(true);
     const exit = await unplan({
-      payload: { operationId: op.id },
+      payload: { operationId: op.id, was: seen },
       reactivityKeys: [productionKey],
     });
     setSaving(false);
@@ -381,6 +390,30 @@ function PlanForm({
             (earlier steps moving won't move it)
           </span>
         </label>
+        {movedSince && (
+          <div
+            role="alert"
+            className="bg-warning-soft text-warning-ink flex flex-col gap-2 rounded-md p-2.5 text-xs"
+          >
+            <p>
+              Someone else moved this step while you had this open: it is now on {op.machineCode},{" "}
+              {op.plannedOn ? formatDate(op.plannedOn) : "with no day"}.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7"
+                onClick={() => setSeen({ plannedOn: op.plannedOn, machineCode: op.machineCode })}
+              >
+                Keep what I picked
+              </Button>
+              <Button size="sm" variant="outline" className="h-7" onClick={onDone}>
+                Leave it there
+              </Button>
+            </div>
+          </div>
+        )}
         {warnings.length > 0 && (
           <ul aria-label="Warnings" className="flex flex-col gap-1">
             {warnings.map((w) => (
@@ -396,7 +429,7 @@ function PlanForm({
             </Note>
           </ul>
         )}
-        {asking ? (
+        {asking && !movedSince ? (
           <div
             role="alertdialog"
             aria-label="Move later steps?"
@@ -441,7 +474,7 @@ function PlanForm({
                 size="sm"
                 variant="outline"
                 className="h-8"
-                disabled={saving}
+                disabled={saving || movedSince}
                 onClick={() => void onClear()}
               >
                 Clear date

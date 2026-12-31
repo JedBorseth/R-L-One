@@ -18,7 +18,8 @@ On the quote, **Convert to order**. Or without opening it: on the [Quotes list](
 click the quote's [status](change-a-quotes-status.md) and pick **Convert to order**. Needs
 `estimating.edit`; raising the order also needs `orders.edit`. Without that (Quoting) the button
 says **Convert to item**: it makes the item, and says who enters the order. Not offered on a lost quote, a quote
-already converted, or one replaced by a requote. Greyed while the quote still needs approval or AI
+already converted, or one replaced by a requote that was sent (while the requote is a draft, the
+original can still be converted). Greyed while the quote still needs approval or AI
 checking.
 
 ## Steps
@@ -46,8 +47,8 @@ checking.
    - **This quote can't be converted yet**: a size is missing, or its material has no price. Click
      **Put it right on the quote**, fix it, save, and convert again.
    - **The quote's material has no price**, but its selling prices were typed (an old quote, say): put
-     the material right on the quote, or tick **Convert at the typed prices**. The item's cost then
-     leaves the material out.
+     the material right on the quote, or tick **Convert at the typed prices** (**approved prices**, when
+     an approver approved it without that cost). The item's cost then leaves the material out.
    - **Delivery address**, when the customer has several and none is the default: pick where the
      order ships.
    - **Charge the quote's truck freight**, when the quote works out freight beside its price. Ticked, it goes on the
@@ -63,7 +64,8 @@ checking.
    - **Board**, when "No RL One board matches it": pick one, or the job can't reach Board to order.
      For a board [typed on the quote](use-a-board-that-isnt-listed.md), **Add it to the board list**
      (Quoting, Manager, Admin) opens filled in from the quote and then picks it. The quote's price
-     doesn't change. The same goes for the **Inner sleeve board** of a laminated quote and for the
+     doesn't change. Can't add boards? The dialog says who to ask and what for. Mark the quote
+     **Won** meanwhile: it waits under **To convert**. The same goes for the **Inner sleeve board** of a laminated quote and for the
      board of each piece of a kit.
      The board starts as the one from the supplier the quote was priced on, the one **Auto** took
      included. When the board list doesn't have the grade from that supplier, a note under **From
@@ -72,7 +74,8 @@ checking.
      the item's jobs are left out of [Pallets to order](../purchasing-stock/empty-pallets.md).
    - **Supply**, when the quote has no board and no steps: say whether it is made here or bought in.
      Bought in, its line on **To order** says what the quote counted on it costing.
-   - **Kit components** (kitted quotes): list the items and bought-in parts in one kit. Type part of
+   - **Kit components** (kitted quotes): the items and bought-in parts in one kit, starting from those
+     the quote was priced on. Type part of
      an item's number, name or customer ref and pick it from the list. In a
      [multi-part quote](multi-part-quotes.md) the list starts from the items the other parts became,
      and names the parts that are not items yet. A piece has to be an item before the kit is ordered:
@@ -139,8 +142,11 @@ Staff who can't enter orders get the same dialog without the order's details, an
   sheets or a supplier; unticked, they go to Board to order. It starts as
   [Document numbers](../general/document-numbers.md) says.
 
-For a customer billed in US dollars the dialog shows the quote's C$ prices and says they will be
-converted.
+For a customer billed in US dollars the dialog shows the quote's C$ prices with the US$ beside them, at
+the quote's own rate when it has one, which is the rate the order gets.
+
+What the order is worth includes what is billed once: "$1,200.00, + $550.00 once (Cutting die,
+Printing plates)".
 
 ## Once it is converted
 

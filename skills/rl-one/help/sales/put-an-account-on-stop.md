@@ -50,7 +50,8 @@ shipment uses it up and is recorded with it. Order entry says when an override i
   Refer; use the **Credit** filter to find them. An account on stop has an **On stop** tag by its
   name in the list.
 - An order already entered is not cancelled when the account goes on stop, but nothing on it
-  can be shipped until the stop is lifted or an override is given.
+  can be shipped until the stop is lifted or an override is given. Its jobs say **Customer on stop** on
+  the job page and on the planning cards, so nobody makes boxes that can't go out.
 - A customer request for a repeat order can't be turned into an order while the account is on
   stop ([Handle a customer request](handle-a-customer-request.md)).
 - Payment terms and the credit limit are shown on the record and in order entry; RL One holds no

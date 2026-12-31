@@ -1,6 +1,14 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { ApprovalStatus, Quote, QuoteBreak, QuoteEvent } from "@rl-one/domain";
-import { hasNoCost, unitPriceText } from "@rl-one/domain/quoting";
+import {
+  changeFrom,
+  type EarlierPrices,
+  earlierPriceAt,
+  hasNoCost,
+  type QuotingContext,
+  quoteEngine,
+  unitPriceText,
+} from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertTriangleIcon, CheckIcon, SendIcon, Undo2Icon, XIcon } from "lucide-react";
@@ -10,6 +18,7 @@ import { StatusBadge, type Tone } from "@/components/app/page";
 import { cellWithNote, condensedTable } from "@/components/data-table/condensed";
 import { formatBreakTotalIn } from "@/components/quotes/break-total";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -34,7 +43,10 @@ import {
   withdrawQuoteAtom,
 } from "@/rpc/quote-workflow";
 import { type QuoteApprovers, useQuoteApprovers } from "./approvers";
+import { AskedFor } from "./asked-for";
+import { earlierPricesOf } from "./earlier-prices";
 import { approvalKey } from "./editor/badges";
+import { Warnings } from "./editor/result-panels";
 import { NotesEditor, notesFilled } from "./notes-editor";
 import {
   type PriceAnswers,
@@ -44,6 +56,7 @@ import {
 } from "./price-answers";
 import { marginText, QuotePriceCautions } from "./price-cautions";
 import { marginTone } from "./price-table";
+import { useQuotingContext } from "./use-quoting";
 
 /**
  * Approval state and actions on a quote: submit with a note (author), approve / send back /
@@ -140,6 +153,11 @@ export function ApprovalBar({
         <>
           {last?.action === "approved" && <When event={last} />}
           {last?.action === "approved" && <Note text={last.note} />}
+          {quote.approvedWithoutCost && quote.costMissingWhy !== null && (
+            <p className="text-warning-ink text-sm">
+              Approved without knowing the margin: {quote.costMissingWhy}.
+            </p>
+          )}
           <PriceApprovals quote={quote} />
           {isOpen && !quote.canApprove && !viewerIsApprover && (
             <p className="text-muted-foreground text-xs">
@@ -516,6 +534,12 @@ function SubmitForm({
           </table>
         </div>
       )}
+      {quote.costMissingWhy !== null && (
+        <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
+          The margin can't be worked out: {quote.costMissingWhy}. The approver sees this and has to
+          accept it.
+        </p>
+      )}
       <QuotePriceCautions quote={quote} />
       {!notesFilled(quote.notesDoc) && (
         <p className="text-muted-foreground text-sm">
@@ -585,13 +609,15 @@ function WhyApproval({ quote }: { readonly quote: Quote }) {
   const low =
     minMarginPct > 0 && priced.some((b) => b.marginPct !== null && b.marginPct < minMarginPct);
   const why =
-    autoApproveUnder <= 0
-      ? "every quote that an approver didn't price needs approval"
-      : top >= autoApproveUnder
-        ? `its largest price, ${formatMoney(top)}, isn't under the ${formatMoney(autoApproveUnder)} that goes through without approval`
-        : low
-          ? "a margin is under the minimum, whatever the quote is worth"
-          : "it was sent for approval";
+    quote.costMissingWhy !== null
+      ? "its margin can't be worked out"
+      : autoApproveUnder <= 0
+        ? "every quote that an approver didn't price needs approval"
+        : top >= autoApproveUnder
+          ? `its largest price, ${formatMoney(top)}, isn't under the ${formatMoney(autoApproveUnder)} that goes through without approval`
+          : low
+            ? "a margin is under the minimum, whatever the quote is worth"
+            : "it was sent for approval";
   return (
     <p className="text-sm">
       <span className="font-medium">Why it needs approval:</span> {why}.{" "}
@@ -758,6 +784,24 @@ export function TakeBackDialog({
 // ---------------------------------------------------------------------------------------
 // Approver: decide
 
+/** What the engine warned of when the quote was saved; none for staff who don't see the results. */
+const savedWarnings = (results: unknown): ReadonlyArray<string> => {
+  const warnings = (results as { readonly warnings?: unknown } | null)?.warnings;
+  return Array.isArray(warnings) ? warnings.filter((w) => typeof w === "string") : [];
+};
+
+/** The board the quote is on, as its engine names it; null for staff who don't see the inputs. */
+const boardOf = (quote: Quote, ctx: QuotingContext): string | null => {
+  if (quote.inputs === null) return null;
+  try {
+    const engine = quoteEngine(quote.quoteType);
+    return engine.describe(engine.normalize(quote.inputs, ctx), ctx).boardLabel;
+  } catch {
+    // Inputs saved by an older version of the type: the calculator says what is wrong.
+    return null;
+  }
+};
+
 function ApproverPanel({
   quote,
   onChanged,
@@ -775,8 +819,13 @@ function ApproverPanel({
   const [answers, setAnswers] = useState<PriceAnswers>({});
   const [pending, setPending] = useState<null | "approved" | "changes" | "rejected">(null);
   const [missing, setMissing] = useState(false);
+  const [acceptNoCost, setAcceptNoCost] = useState(false);
+  const [unticked, setUnticked] = useState(false);
   const commentId = useId();
+  const acceptId = useId();
+  const ctx = useQuotingContext();
   const submitted = quote.approvalStatus === "submitted";
+  const warnings = savedWarnings(quote.results);
 
   const act = async (decision: "approved" | "changes" | "rejected") => {
     const note = comment.trim();
@@ -786,6 +835,11 @@ function ApproverPanel({
       return;
     }
     setMissing(false);
+    if (decision === "approved" && quote.costMissingWhy !== null && !acceptNoCost) {
+      setUnticked(true);
+      document.getElementById(acceptId)?.focus();
+      return;
+    }
     const each = decision === "approved" ? priceDecisions(quote, answers) : { prices: [] };
     if (each.prices === undefined) {
       toast.error("Couldn't record the decision", { description: each.problem });
@@ -802,6 +856,7 @@ function ApproverPanel({
         decision,
         ...(note === "" ? {} : { note }),
         ...(each.prices.length === 0 ? {} : { prices: each.prices }),
+        ...(decision === "approved" && acceptNoCost ? { acceptNoCost: true } : {}),
       },
       reactivityKeys: quoteWorkflowKeys(quote.quoteNo),
     });
@@ -825,8 +880,46 @@ function ApproverPanel({
   return (
     <div className="mt-4 space-y-4 border-t pt-4">
       {seeMargins && <WhyApproval quote={quote} />}
+      {quote.costMissingWhy !== null && (
+        <div
+          role="alert"
+          aria-label="Cost missing"
+          className="bg-critical-soft text-critical-ink grid gap-2 rounded-md px-3 py-2 text-sm"
+        >
+          <p className="flex items-start gap-2">
+            <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span>
+              <b>The margin can't be worked out:</b> {quote.costMissingWhy}. The cost and price
+              below are short of it. Price the board and save, or send it back.
+            </span>
+          </p>
+          <div className="flex items-start gap-2">
+            <Checkbox
+              id={acceptId}
+              className="bg-background mt-0.5"
+              checked={acceptNoCost}
+              aria-invalid={unticked || undefined}
+              onCheckedChange={(v) => {
+                setAcceptNoCost(v === true);
+                setUnticked(false);
+              }}
+            />
+            <Label htmlFor={acceptId} className="font-medium">
+              Approve it anyway: I know its margin isn't known
+            </Label>
+          </div>
+          {unticked && <p className="text-xs">Tick this to approve the quote without that cost.</p>}
+        </div>
+      )}
       {seeMargins && <MarginTable quote={quote} />}
       <QuotePriceCautions quote={quote} />
+      <AskedFor asked={quote.asked} board={boardOf(quote, ctx)} />
+      {warnings.length > 0 && (
+        <div role="note" aria-label="Warnings on the quote" className="space-y-1">
+          <h3 className="text-xs font-semibold">Warnings on the quote</h3>
+          <Warnings warnings={warnings} />
+        </div>
+      )}
       {quote.breaks.length > 0 && (
         <details className="group rounded-md border px-3 py-2">
           <summary className="cursor-pointer text-sm font-medium">
@@ -907,6 +1000,29 @@ function ApproverPanel({
   );
 }
 
+/** How a requote's price differs from the one the customer has, under the price. */
+function PriceChange({
+  earlier,
+  of,
+}: {
+  readonly earlier: EarlierPrices | null;
+  readonly of: QuoteBreak;
+}) {
+  const was = earlierPriceAt(earlier, of.quantity);
+  const change = was === null || of.unitPrice === null ? null : changeFrom(was, of.unitPrice);
+  if (was === null || change === null) return null;
+  return (
+    <span
+      className={cn(
+        "text-xs",
+        (of.unitPrice ?? 0) < was ? "text-warning-ink font-medium" : "text-muted-foreground",
+      )}
+    >
+      {change}
+    </span>
+  );
+}
+
 /** Each break's cost, price and margin, against the minimum margin in the settings. */
 function MarginTable({ quote, compact }: { readonly quote: Quote; readonly compact?: boolean }) {
   const setup = useAtomValue(quotingSetupAtom);
@@ -919,6 +1035,8 @@ function MarginTable({ quote, compact }: { readonly quote: Quote; readonly compa
   const below = (b: QuoteBreak) =>
     b.unitPrice !== null && b.unitCost !== null && b.unitPrice < b.unitCost;
   const low = (b: QuoteBreak) => minMargin > 0 && b.marginPct !== null && b.marginPct < minMargin;
+  const unknown = quote.costMissingWhy !== null || quote.costMissing;
+  const earlier = earlierPricesOf(quote);
   const belowCost = breaks.filter(below);
   const lowMargin = breaks.filter(low);
   const bad = (b: QuoteBreak) => below(b) || low(b);
@@ -931,6 +1049,7 @@ function MarginTable({ quote, compact }: { readonly quote: Quote; readonly compa
             <tr>
               <th className="px-3 py-2 text-right font-medium">Quantity</th>
               <th className="px-3 py-2 text-right font-medium">Cost / pc</th>
+              {earlier && <th className="px-3 py-2 text-right font-medium">{earlier.reference}</th>}
               <th className="px-3 py-2 text-right font-medium">Price / pc</th>
               <th className="px-3 py-2 text-right font-medium">Total cost</th>
               <th className="px-3 py-2 text-right font-medium">Total price</th>
@@ -945,19 +1064,27 @@ function MarginTable({ quote, compact }: { readonly quote: Quote; readonly compa
               >
                 <td className="px-3 py-1.5 text-right">{formatInteger(b.quantity)}</td>
                 <td className="px-3 py-1.5 text-right">{unitPrice(b.unitCost)}</td>
+                {earlier && (
+                  <td className="text-muted-foreground px-3 py-1.5 text-right">
+                    {formatCadIn(earlierPriceAt(earlier, b.quantity), currency, unitPriceText)}
+                  </td>
+                )}
                 <td className="px-3 py-1.5 text-right">
                   <span className={cn(cellWithNote, "items-end compact:justify-end")}>
                     {formatCadIn(b.unitPrice, currency, unitPriceText)}
                     {b.priceOverride && (
                       <span className="text-muted-foreground text-xs">typed price</span>
                     )}
+                    <PriceChange earlier={earlier} of={b} />
                   </span>
                 </td>
                 <td className="px-3 py-1.5 text-right">
                   {formatMoney(b.unitCost === null ? null : b.unitCost * b.quantity)}
                 </td>
                 <td className="px-3 py-1.5 text-right">{formatBreakTotalIn(b, currency)}</td>
-                <td className="px-3 py-1.5 text-right font-semibold">{marginText(b)}</td>
+                <td className="px-3 py-1.5 text-right font-semibold">
+                  {unknown && b.marginPct === null ? "not known" : marginText(b)}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -988,6 +1115,7 @@ function MarginTable({ quote, compact }: { readonly quote: Quote; readonly compa
         </div>
       ) : (
         minMargin > 0 &&
+        !unknown &&
         !breaks.some(hasNoCost) && (
           <p className="text-success-ink text-xs">
             Every break is at or above the {pct(minMargin)} minimum margin.

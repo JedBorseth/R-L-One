@@ -1045,7 +1045,11 @@ layer(TestLayer)("quote RPCs", (it) => {
           reason: "pricing",
           prices: "today",
         });
-        expect((yield* rpc.searchQuotesBySize(big)).map((m) => m.quoteNo)).toEqual([again.quoteNo]);
+        const found = Effect.map(rpc.searchQuotesBySize(big), (all) => all.map((m) => m.quoteNo));
+        // Until the new version goes out, the customer holds the first: both are live.
+        expect(yield* found).toEqual([again.quoteNo, first.quoteNo]);
+        yield* rpc.sendQuote({ quoteNo: again.quoteNo, recipients: ["zz@example.com"] });
+        expect(yield* found).toEqual([again.quoteNo]);
         const converted = yield* rpc.convertQuote({ quoteNo: again.quoteNo });
         expect(yield* rpc.searchQuotesBySize(big)).toEqual([]);
         const items = yield* specs.searchSpecsBySize(big);
@@ -2980,23 +2984,23 @@ layer(TestLayer)("quote RPCs", (it) => {
       expect(v2.versions.map((v) => v.quoteNo)).toEqual([sent.quoteNo, v2.quoteNo]);
       expect(v2.versions[1]!.reason).toContain("ZZ wants it sharper");
 
-      // The original stays as sent and points at its replacement.
+      // The original stays as sent, and is what the customer holds until the new one goes out.
       const original = yield* rpc.getQuote({ quoteNo: sent.quoteNo });
       expect(original).toMatchObject({
         status: "sent",
         versionNo: 1,
         versionCount: 2,
-        replacedBy: v2.reference,
+        replacedBy: null,
       });
       expect(prices(original)).toEqual(prices(sent));
       expect(original.events.at(-1)).toMatchObject({ action: "requoted" });
+      yield* rpc.sendQuote({ quoteNo: v2.quoteNo, recipients: ["zz@example.com"] });
       const listed = (yield* rpc.listQuotes({ customerCode })).find(
         (q) => q.quoteNo === sent.quoteNo,
       );
       expect(listed).toMatchObject({ versionCount: 2, replacedBy: v2.reference });
 
-      // Requoting the newer version once sent, at today's costs, extends the same family.
-      yield* rpc.sendQuote({ quoteNo: v2.quoteNo, recipients: ["zz@example.com"] });
+      // Requoting the newer version, at today's costs, extends the same family.
       const v3 = yield* rpc.requoteQuote({
         quoteNo: v2.quoteNo,
         reason: "expired",

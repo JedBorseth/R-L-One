@@ -9,7 +9,7 @@ import {
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlertIcon, DownloadIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { drawingLabel } from "@/components/app/drawing-badge";
 import { useDirtyDialog } from "@/components/confirm";
@@ -24,6 +24,8 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Select,
   SelectContent,
@@ -35,6 +37,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { endOn } from "@/lib/sentence";
+import { whoCan } from "@/lib/who-can";
 import { attachmentsQuery } from "@/rpc/attachments";
 import {
   cancelGoodsReceiptAtom,
@@ -361,49 +364,125 @@ export function CancelPoDialog({
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        {open && <CancelPoBody order={order} onDone={() => onOpenChange(false)} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CancelPoBody({
+  order,
+  onDone,
+}: {
+  readonly order: PurchaseOrder;
+  readonly onDone: () => void;
+}) {
+  const ids = { keep: useId(), undo: useId() };
   const cancel = useAtomSet(cancelPurchaseOrderAtom, { mode: "promiseExit" });
+  const mayUndo = useCanCancelReceipt();
+  const receipts = order.receipts.filter((r) => r.cancelledAt === null);
+  // Nothing still to come: only taking the goods back out would cancel anything.
+  const canKeep = order.lines.some((l) => l.status === "open" || l.status === "part_received");
+  const canUndo = receipts.every(mayUndo);
+  const [received, setReceived] = useState<"keep" | "cancel_receipts">(
+    canKeep ? "keep" : "cancel_receipts",
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const grns = `GRN ${receipts.map((r) => r.grnNo).join(", ")}`;
   const run = async () => {
     setBusy(true);
     setError(null);
-    const exit = await cancel({ payload: { poNo: order.poNo }, reactivityKeys: [purchasingKey] });
+    const exit = await cancel({
+      payload: { poNo: order.poNo, ...(receipts.length > 0 ? { received } : {}) },
+      reactivityKeys: [purchasingKey, ...(received === "cancel_receipts" ? [stockKey] : [])],
+    });
     setBusy(false);
     if (Exit.isSuccess(exit)) {
-      toast.success(`PO ${order.poNo} cancelled`);
-      onOpenChange(false);
+      toast.success(
+        receipts.length === 0
+          ? `PO ${order.poNo} cancelled`
+          : received === "keep"
+            ? `The rest of PO ${order.poNo} is cancelled; what came is kept`
+            : `PO ${order.poNo} and ${grns} cancelled`,
+      );
+      onDone();
       return;
     }
     setError(describeExit(exit));
   };
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setError(null);
-        onOpenChange(next);
-      }}
-    >
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Cancel PO {order.poNo}?</DialogTitle>
-          <DialogDescription>
-            Every line is struck off the order and nothing more is expected from{" "}
-            {endOn(order.supplierName)} Tell the supplier if the order has gone to them.
-          </DialogDescription>
-        </DialogHeader>
-        <ErrorNote message={error} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Keep PO
-          </Button>
-          <Button type="button" variant="destructive" disabled={busy} onClick={run}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            Cancel PO
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <>
+      <DialogHeader>
+        <DialogTitle>Cancel PO {order.poNo}?</DialogTitle>
+        <DialogDescription>
+          {receipts.length === 0
+            ? "Every line is struck off the order and nothing more is expected from "
+            : `Goods have already come in on this PO (${grns}). Nothing more is expected from `}
+          {endOn(order.supplierName)} Tell the supplier if the order has gone to them.
+        </DialogDescription>
+      </DialogHeader>
+      {receipts.length > 0 && (
+        <RadioGroup
+          aria-label="The goods that came"
+          value={received}
+          onValueChange={(v) => setReceived(v as "keep" | "cancel_receipts")}
+        >
+          {canKeep && (
+            <Choice id={ids.keep} value="keep" title="Keep the goods that came">
+              Their lines close at what was received, to pay for as usual. The rest is cancelled.
+            </Choice>
+          )}
+          <Choice
+            id={ids.undo}
+            value="cancel_receipts"
+            title={`Cancel ${receipts.length === 1 ? "the receipt" : "the receipts"} too`}
+            disabled={!canUndo}
+          >
+            {canUndo
+              ? "For goods booked in by mistake: they come out of stock again and every line is cancelled. To send goods back, keep them here and use Return to supplier."
+              : `${whoCan("goods.receive")} can cancel a receipt.`}
+          </Choice>
+        </RadioGroup>
+      )}
+      <ErrorNote message={error} />
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onDone}>
+          Keep PO
+        </Button>
+        <Button type="button" variant="destructive" disabled={busy} onClick={run}>
+          {busy && <Loader2Icon className="animate-spin" />}
+          Cancel PO
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+function Choice({
+  id,
+  value,
+  title,
+  disabled = false,
+  children,
+}: {
+  readonly id: string;
+  readonly value: string;
+  readonly title: string;
+  readonly disabled?: boolean;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="flex items-start gap-3">
+      <RadioGroupItem id={id} value={value} disabled={disabled} className="mt-0.5" />
+      <div className="grid gap-0.5">
+        <Label htmlFor={id}>{title}</Label>
+        <p className="text-muted-foreground text-sm">{children}</p>
+      </div>
+    </div>
   );
 }
 

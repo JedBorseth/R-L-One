@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import { AlertCircleIcon, CirclePauseIcon, Loader2Icon } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
+import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -117,11 +118,20 @@ export function HoldJobDialog({
   );
 }
 
+const heldFor = (job: HoldableJob) => ({ reason: job.hold?.reason ?? "" });
+
 function HoldForm({ job, onClose }: { readonly job: HoldableJob; readonly onClose: () => void }) {
   const holdJob = useAtomSet(holdWorksOrderAtom, { mode: "promiseExit" });
   const [reason, setReason] = useState(job.hold?.reason ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const shared = useSharedEdit({
+    record: job,
+    valuesOf: heldFor,
+    values: { reason },
+    onValues: (theirs) => theirs.reason !== undefined && setReason(theirs.reason),
+    fields: { reason: { name: "Reason", show: (text) => text } },
+  });
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -129,7 +139,11 @@ function HoldForm({ job, onClose }: { readonly job: HoldableJob; readonly onClos
     setBusy(true);
     setError(null);
     const exit = await holdJob({
-      payload: { woNo: job.woNo, reason: reason.trim() },
+      payload: {
+        woNo: job.woNo,
+        reason: reason.trim(),
+        opened: { reason: shared.opened.hold?.reason ?? null },
+      },
       reactivityKeys: [productionKey],
     });
     setBusy(false);
@@ -138,6 +152,7 @@ function HoldForm({ job, onClose }: { readonly job: HoldableJob; readonly onClos
       onClose();
     } else {
       setError(describeFailure(exit));
+      shared.refused();
     }
   };
 
@@ -165,6 +180,7 @@ function HoldForm({ job, onClose }: { readonly job: HoldableJob; readonly onClos
           placeholder="What it waits for. The tablets show this."
         />
       </Field>
+      {shared.notice}
       {error && (
         <div
           role="alert"

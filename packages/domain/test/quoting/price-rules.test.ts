@@ -64,6 +64,16 @@ it("starts a partition at the height asked for, not the worked example's", () =>
   expect(started).toMatchObject({ L: 12, W: 10, H: 8 });
 });
 
+it("opens die cut work with a depth as a tray or mailer at its three sizes, else flat", () => {
+  const start = quoteEngine("diecut").defaults(ctx);
+  const size = { length: 9, width: 7, depth: 3 };
+  const asked = (depth: boolean, words: string) =>
+    withIntake(start, depth ? size : { length: 9, width: 7 }, [], words);
+  expect(asked(true, "ZZ display tray")).toMatchObject({ dcShape: "rotray", L: 9, W: 7, D: 3 });
+  expect(asked(true, "ZZ mailer for jars")).toMatchObject({ dcShape: "mailer", D: 3 });
+  expect(asked(false, "ZZ pad")).toMatchObject({ dcShape: "flat", L: 9, W: 7 });
+});
+
 it("gives one second price for a partition: the screen's is the copy's", () => {
   const inputs = {
     ...quoteEngine("partition").defaults(ctx),

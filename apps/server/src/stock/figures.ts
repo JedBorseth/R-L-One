@@ -18,7 +18,8 @@ const KIT_NEEDS = `
  * SQL for a part `p`'s stock figures, shared by the stock lists and reports:
  * `s.physical` and `s.allocated` from open pallets (allocated: held for a job, i.e. an
  * order's or a kit's job or board bought for a job; stock made on a stock job is free, as
- * booking it to stock leaves the pallet unallocated), `o.on_order` from open PO lines and
+ * booking it to stock leaves the pallet unallocated). Sheets that came in other than ordered are
+ * `s.set_aside`: there, but neither allocated nor in `s.free` until somebody accepts them. `o.on_order` from open PO lines and
  * `o.on_order_stock` from those not for a job, and `r.required`: the open requirement, which
  * for a finished part is the outstanding quantity of its open order lines and for a board part
  * the sheets open jobs still need (`BOARD_NEEDS`). For an ink it is what open jobs still to
@@ -30,7 +31,11 @@ const KIT_NEEDS = `
 export const partFigures = (sql: SqlClient.SqlClient, rolls: ReadonlyArray<RollNeed>) => sql`
   CROSS JOIN LATERAL (
     SELECT coalesce(sum(pl.quantity), 0) AS physical,
-           coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NOT NULL), 0) AS allocated
+           coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NOT NULL
+                                               AND pl.not_as_ordered IS NULL), 0) AS allocated,
+           coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NULL
+                                               AND pl.not_as_ordered IS NULL), 0) AS free,
+           coalesce(sum(pl.quantity) FILTER (WHERE pl.not_as_ordered IS NOT NULL), 0) AS set_aside
     FROM pallets pl WHERE pl.part_id = p.id AND pl.quantity > 0
   ) s
   CROSS JOIN LATERAL (

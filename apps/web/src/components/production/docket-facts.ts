@@ -179,7 +179,9 @@ export const operationTexts = (
         pieces.length === 2 && same.length === 2 && op.outsideProcess === null
           ? pieces[same.indexOf(op)]?.label
           : undefined;
-      return [op.seq, [does, piece].filter(Boolean).join(" · ") || "—"];
+      // A machine with no operation of its own (a packing table) says what it is.
+      const text = [does, piece].filter(Boolean).join(" · ") || op.machineDescription;
+      return [op.seq, text || "—"];
     }),
   );
 };

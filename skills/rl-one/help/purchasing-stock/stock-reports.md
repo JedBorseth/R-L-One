@@ -13,10 +13,11 @@ downloads CSV.
 ## Material stock list
 
 Board, rolls and other material: stock, on order and what open jobs still need. **Available =
-stock + on order − required**; below zero is short.
+stock − set aside + on order − required**; below zero is short. **Set aside** is board that came as
+another size or grade than was ordered and that nobody has accepted.
 
-**Required** is the sheets open jobs still need: of the item's stock sheet, or the sheet a board
-decision put the job on. A job stops counting once it has its sheets (a substitute board counts),
+**Required** is the sheets open jobs still need: of the item's stock sheet, the sheet a board
+decision put the job on, or the sheet bought for the job. A job stops counting once it has its sheets (a substitute board counts),
 ran on rack trim, or its material issue is marked complete. For rolls it is the pounds open jobs
 still take off that width, and for a bought-in part what open kits have not used yet.
 

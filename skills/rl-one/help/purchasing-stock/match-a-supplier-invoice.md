@@ -1,6 +1,6 @@
 ---
 title: Match a supplier invoice
-summary: Allocate a supplier's invoice to the goods received it bills, with its charges, duty, tax and due date, record a supplier's credit note, check control totals, and mark one or several posted.
+summary: Allocate a supplier's invoice to the goods received it bills, or to more than came, with its charges, duty, tax and due date, record a supplier's credit note, check control totals, and mark one or several posted.
 screens: ["/supplier-invoices", "/supplier-invoices/new", "/supplier-invoices/$id"]
 roles: [purchasing, accounts, manager, admin]
 ---
@@ -24,7 +24,9 @@ desk, Accounts, Manager, Admin).
    **Invoice date** (today to start with), and optionally an **Internal ref**. The **Due date**
    fills in from the supplier's payment terms; type another, or clear it for none.
 3. **Receipts not yet invoiced** lists the supplier's receipt lines with something still to
-   match (**To match**, **Unit cost**, **PO value**). Tick each receipt the invoice bills.
+   match (**To match**, **PO price**, **PO value**); board shows its sheet in inches and its price per
+   MSF, and one marked **Not what was ordered** came as another size or grade. A long list has
+   **Find a receipt** (a GRN, PO, delivery note, item or size). Tick each receipt the invoice bills.
 4. To bill only part of one, type a **Quantity** (a split). Where the supplier charged a
    different amount, type the **Invoiced value**; the **Variance** shows.
 5. **Expense account** on each ticked receipt is what accounting keys the line to. It starts with
@@ -40,9 +42,24 @@ desk, Accounts, Manager, Admin).
    amount if the bill says otherwise, or **Add tax** for a second code. When the supplier still has a code that
    is no longer used or has no rate, nothing is filled in and a note says so: choose the tax on the bill, or
    remove the line if there is none, and correct **Purchase tax code** on the supplier.
-8. Check **Allocate**: Receipts, Charges, **Before tax**, **Tax**, **Invoice total** and **Variance
+8. Check **Allocate**: Goods, Charges, **Before tax**, **Tax**, **Invoice total** and **Variance
    from PO prices**. If there is a variance, tick **Accept the difference from the PO prices**.
 9. Click **Allocate invoice**.
+
+## Billed for more than came
+
+Enter what the bill says, so it can be paid or queried, and RL One keeps the extra apart:
+
+1. On the receipt, type the **Quantity** on the invoice. Under it shows how many more that is than came.
+2. For goods of which nothing has come yet, use **Billed before it came**: **Bill goods still to come**
+   lists the supplier's PO lines still to come. Tick the line, and type the quantity and value billed.
+3. **Billed and not received** in the **Allocate** box says how much that is. Tick **Yes, the supplier
+   billed goods that have not come**, then **Allocate invoice**.
+
+A [follow-up](supplier-follow-ups.md) asks the supplier for a credit. If the goods come later they are
+on this invoice already: they aren't asked for again, and the follow-up goes by itself. If the supplier
+credits them instead, record its credit note as below. Until then they are in **Invoiced, not received**
+in [Purchasing reports](purchasing-reports.md).
 
 ## Duty and a broker's bill
 
@@ -56,7 +73,7 @@ on. The jobs that PO bought for share it by value, and
 1. On **Supplier invoices** click **Record credit note**, or open the invoice it corrects and click it
    there.
 2. Enter the **Credit note no.** and date as the supplier printed them.
-3. **Waiting for credit from …** lists goods sent back, damaged or over-delivered that the supplier
+3. **Waiting for credit from …** lists goods sent back, damaged, over-delivered or billed and not received that the supplier
    owes a credit for: press **Credited** on each one this note covers. For goods
    [returned after they were billed](return-goods-to-supplier.md) the amount fills in with what they were
    billed at. Saving clears it from [Supplier follow-ups](supplier-follow-ups.md).
@@ -127,8 +144,11 @@ QuickBooks, then click **Corrected in QuickBooks** on its page. Exporting it aga
 
 ## Good to know
 
-- An invoice or credit note can't be dated in a [closed accounting
-  period](../despatch-finance/close-a-period.md): RL One says the first date it can have.
+- An invoice or credit note dated in a [closed
+  month](../despatch-finance/close-a-period.md#after-it-is-closed) can still be entered. It keeps the
+  supplier's own date, which its due date goes by, and counts from the first day of the current period:
+  the form says so, and its page shows **Counted on**. One already counted in a closed month keeps its
+  lines and tax: enter the difference as a supplier credit or another invoice.
 - Allocating more lines to an entered invoice with the same number adds them to it. Case and
   spaces in the number don't matter ("inv-77" is INV-77). Once you stop typing in the **Supplier
   invoice no.** box, the page says if that invoice is already entered, so a re-keyed invoice is caught.
@@ -143,7 +163,8 @@ QuickBooks, then click **Corrected in QuickBooks** on its page. Exporting it aga
 - A receipt on an invoice can't be cancelled until it is cleared from it.
 - Every difference and charge, by supplier, PO or job: **Supplier price differences** in
   [Purchasing reports](purchasing-reports.md).
-- What is still waiting: [Unallocated purchase receipts](purchasing-reports.md).
+- What is still waiting, received or invoiced: [Unmatched receipts and supplier
+  invoices](purchasing-reports.md).
 
 ## Coming from the old system
 

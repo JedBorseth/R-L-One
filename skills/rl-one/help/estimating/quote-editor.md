@@ -63,7 +63,7 @@ much. Moving between tabs keeps your unsaved changes; **Save** works on any of t
 
 On the left, in labelled rows. A "?" beside a row's name explains it.
 
-- **Job**: Customer, Contact, **Customer's name for it**, Title and **Ship to** (one of the
+- **Job**: Customer, Contact (picked for you when the customer has only one), **Customer's name for it**, Title and **Ship to** (one of the
   customer's delivery addresses, each listed with its street and town, which the field shows too once chosen; needs `contacts.view`). **Customer's name for it** is what the
   customer calls the item, their part number or name (BOX32). It prints as "Your ref" on their
   copy, shows as "Customer ref" in the quotes list, finds the quote in search, and becomes the
@@ -310,9 +310,15 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     list): charges billed once that the quote has no field for. Add **Cutting die**,
     **Printing plates** or **Tooling**, type its amount, or tick **To be confirmed**.
     The list beside each plate, die or tooling charge says what it is: **New**, **Estimated**,
-    **On file**, **Customer supplies it**, **Shared cost** (type the customer's share) or
-    **One-time**. It prints beside the charge on the customer's copy. On file and customer supplied
-    are never charged.
+    **On file**, **Already paid**, **Customer supplies it**, **Shared cost** (type the customer's share)
+    or **One-time**. It prints beside the charge on the customer's copy. On file, already paid and
+    customer supplied are never charged. A requote or duplicate of an item that has been ordered
+    starts its tooling at **Already paid**, with the order's number; set it back to **New** when the
+    job needs another.
+  - **Items and parts in one kit** (Kitted): add each item or bought-in part that goes in the kit and
+    how many. **Cost each** fills in from the item's costing, or what the part cost in stock; type over it if you
+    know better. The kit is priced at its parts plus the **Labour** and other costs, and the parts
+    become the kit's components when it is converted.
   - **Pallets and freight** (laminated, sheeter, kitted and custom quotes): **Pieces per pallet**. It says how many
     pallets each quantity takes and what a price per pallet comes to, and goes on
     the item for pallet tickets and Pallets to order. It doesn't change the price each.

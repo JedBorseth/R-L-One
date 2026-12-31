@@ -436,6 +436,8 @@ export const RPC_PERMISSIONS = {
   previewPlanMoves: "production.view",
   previewReplan: "production.view",
   applyPlanMoves: "production.edit",
+  undoPlanMoves: "production.edit",
+  planHours: "production.view",
   planArrears: "production.view",
   rescheduleArrears: "production.edit",
   // Suggested days and the working week: planning is production work.
@@ -561,7 +563,9 @@ export const RPC_PERMISSIONS = {
   updatePurchaseOrderLine: "purchasing.edit",
   completePurchaseOrderLine: "purchasing.edit",
   cancelPurchaseOrderLine: "purchasing.edit",
+  // With goods in, cancelling their receipts too also needs `goods.receive` (the handler).
   cancelPurchaseOrder: "purchasing.edit",
+  setPurchaseOrderSupplierNo: "purchasing.edit",
   recordPurchaseOrderSent: "purchasing.edit",
   listPurchaseOrdersToPrint: "purchasing.view",
   listBoardOrdersToPrint: "purchasing.view",
@@ -577,6 +581,12 @@ export const RPC_PERMISSIONS = {
   updateSupplierRequest: ["purchasing.edit", "estimating.edit"],
   recordSupplierRequestSent: ["purchasing.edit", "estimating.edit"],
   recordSupplierRequestReply: ["purchasing.edit", "estimating.edit"],
+  askOtherSuppliers: ["purchasing.edit", "estimating.edit"],
+  // The three that show or use a supplier's prices need `costs.view` too, in the handler.
+  supplierRequestChoices: "purchasing.view",
+  // The price others buy and quote at: whoever decides on suppliers, or keeps the price lists.
+  keepSupplierRequestPrices: ["purchasing.decide", "rates.edit"],
+  raiseSupplierRequestOrder: "purchasing.edit",
   cancelSupplierRequest: ["purchasing.edit", "estimating.edit"],
   // Supplier prices for bought-in products are costs: handlers blank them without `costs.view`.
   listPurchasableParts: "purchasing.view",
@@ -619,6 +629,7 @@ export const RPC_PERMISSIONS = {
   // sales invoices.
   listUnallocatedReceipts: "purchasing.view",
   receivedNotInvoiced: "purchasing.view",
+  billedNotReceived: "purchasing.view",
   listPurchaseVariances: "purchasing.view",
   listUnbilledPurchaseCharges: "purchasing.view",
   listLandedCosts: "purchasing.view",
@@ -989,6 +1000,7 @@ export const RPC_PERMISSIONS = {
   updateAccountingYear: "periods.close",
   createNextAccountingYear: "periods.close",
   closeAccountingPeriod: "periods.close",
+  reopenAccountingPeriod: "periods.reopen",
   // The accounting feed: prices and costs are blanked as everywhere else.
   exportInvoiceLines: "invoicing.view",
   // Selling values through and through (the tax paid to suppliers also needs `costs.view`).
@@ -1087,6 +1099,8 @@ export const RPC_PERMISSIONS = {
   decideQuote: "quotes.approve",
   takeBackQuoteApproval: "quotes.approve",
   previewQuoteConversion: "estimating.edit",
+  // Costs only to staff with `costs.view` or the workings.
+  getKitPartCosts: "estimating.view",
   saveQuoteSet: "estimating.edit",
   deleteQuoteSet: "estimating.edit",
   convertQuote: "estimating.edit",

@@ -187,6 +187,7 @@ layer(TestLive)("buying with the order", (it) => {
             specNo: s.made.specNo,
             quantity: 600,
             price: 1.5,
+            priceReason: "ZZ agreed",
             dueOn: DUE,
             boardRequiredOn: BOARD_ON,
           },

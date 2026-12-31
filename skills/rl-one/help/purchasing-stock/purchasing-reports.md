@@ -1,6 +1,6 @@
 ---
 title: Purchasing reports
-summary: Outstanding POs, POs by supplier, unallocated purchase receipts, supplier price differences, landed costs (freight, duty, tariffs) and supplier returns, to filter, print and download.
+summary: Outstanding POs, POs by supplier, unmatched receipts and supplier invoices, supplier price differences, landed costs (freight, duty, tariffs) and supplier returns, to filter, print and download.
 screens: ["/reports/outstanding-purchase-orders", "/reports/purchase-orders-by-supplier", "/reports/unallocated-purchase-receipts", "/reports/supplier-price-differences", "/reports/landed-costs", "/reports/supplier-returns"]
 roles: [purchasing, accounts, manager, admin, estimating, sales, production, readonly]
 ---
@@ -34,18 +34,23 @@ PO lines placed over a date range, per supplier with a subtotal. Needs `purchasi
   rolls, else the line's unit), its **Disc %** and its **Value**. Price is before the
   discount; Value is after it.
 
-## Unallocated purchase receipts
+## Unmatched receipts and supplier invoices
 
-Goods received that no supplier invoice covers yet, as at a day, valued at the PO price: the
-goods-received-not-invoiced accrual. Needs `costs.view`.
+Both ways goods and bills can disagree, as at a day. Needs `costs.view`.
 
-- **As at** a date and **Supplier**.
-- Columns: **Received**, **GRN**, **PO / line**, **Advice no.**, **Part**, **Received qty**,
-  **Invoiced qty**, **Not invoiced**, **Unit**, **Value**, **Home value** (in CAD at the PO's
-  exchange rate).
+- **Received, not invoiced**: goods that no supplier invoice covers yet, valued at the PO price: the
+  goods-received-not-invoiced accrual (the old Unallocated Purchase Receipts).
+- **Invoiced, not received**: goods suppliers billed that have not come, or that went back and are not
+  credited yet, as they were billed.
+- **As at** a date, **Supplier** and **Show** (both, or one of them). Rows are grouped by which it is
+  and by supplier, each with its subtotal. The two are never added together.
+- Columns: **Received**, **GRN**, **PO / line**, **Supplier invoice**, **Advice no.**, **Part**,
+  **Description**, **Received qty**, **Invoiced qty**, **Not invoiced**, **Not received**, **Unit**,
+  **Value**, **Home value** (in CAD at the PO's exchange rate).
 - A charge on a PO that has come in, and that no invoice bills yet, is a row of its own (**Charge: …**).
-- **Not invoiced (C$)** and **Receipt lines** at the top cover every line; the C$ total has the charges in it too. At most 5,000 are listed,
-  oldest first; the page says so when there are more.
+- **Received, not invoiced (C$)** and **Invoiced, not received (C$)** at the top cover every line; the
+  first has the charges in it too. At most 5,000 of each are listed, oldest first; the page says so when
+  there are more.
 - **No rate** under Home value is a PO in US dollars, say, saved with no exchange rate. The page counts
   them, and the C$ total leaves them out: set the rate on the PO
   ([purchase order](purchase-order-page.md)).
@@ -66,6 +71,9 @@ from [matched supplier invoices](match-a-supplier-invoice.md). Needs `costs.view
   others only when every line in it is in one currency.
 - A charge is on a PO only when it was entered for one: a supplier can bill one delivery for several.
   One that bills a charge already on the PO shows only when the amount differs.
+- **Kind** says what a row is: a price, a charge, a credit, or a credit for goods returned, damaged or not
+  received. The last is not a change of price, so the figures at the top add it up apart: **Prices and
+  charges** and **Credits for goods returned, damaged or not received**.
 - A supplier's credit note shows below zero.
 - Stock stays at the PO price: the report is where to see the difference. A charge for a PO or a job is
   in that job's cost.

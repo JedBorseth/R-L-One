@@ -52,6 +52,20 @@ export const ESTIMATED_HOURS = `(CASE WHEN o.completed_at IS NOT NULL
        + CASE WHEN o.run_speed > 0 THEN ${REMAINING} / o.run_speed * o.operators ELSE 0 END
   END)::float8`;
 
+/** Crew-hours of the whole of operation `o`, whatever is booked on it: what the day was planned for. */
+export const WHOLE_HOURS = `(CASE WHEN o.outside_process_code IS NOT NULL THEN 0
+  ELSE o.setup_minutes / 60.0
+       + CASE WHEN o.run_speed > 0 THEN o.planned_qty / o.run_speed * o.operators ELSE 0 END
+  END)::float8`;
+
+/**
+ * Crew-hours of setup and running on booking `b` of operation `o`, counted as `ESTIMATED_HOURS`
+ * counts the plan's: a crew booking at its standard hours, the others at the time booked.
+ */
+export const BOOKED_HOURS = `(CASE WHEN b.crew_size IS NOT NULL
+    THEN CASE WHEN o.run_speed > 0 THEN b.crew_size * b.good_qty / o.run_speed ELSE 0 END
+  ELSE b.setup_hours + b.run_hours * greatest(o.operators, 1) END)`;
+
 /**
  * What has reached operation `o` to run (OrderlineBOX's loaded quantity): nothing until its
  * job's sheet is printed, then the planned quantity on the piece's first step and, on a later
@@ -112,9 +126,7 @@ const CREW_HOURS = `(CASE WHEN o.run_speed > 0 THEN b.crew_size * b.good_qty / o
  * hours, the others at the hours booked (setup one person, running the operation's crew).
  */
 export const LABOUR_COST = `coalesce((
-  SELECT sum((CASE WHEN b.crew_size IS NOT NULL THEN ${CREW_HOURS}
-                   ELSE b.setup_hours + b.run_hours * greatest(o.operators, 1) END)
-             * lm.labour_rate)
+  SELECT sum(${BOOKED_HOURS} * lm.labour_rate)
   FROM production_bookings b
   JOIN job_operations o ON o.id = b.job_operation_id
   JOIN machines lm ON lm.code = o.machine_code
@@ -516,6 +528,10 @@ export const BOARD_LAYOUT_JSON = `(CASE WHEN ${NEEDS_BOARD} THEN json_build_obje
                           * ${PRESS_PER_ORDER_SHEET}
                      ELSE ${DECIDED_STOCK("number_up")} END,
     'otherSheets', (${OTHER_SHEETS} + ${DECIDED_REST_SHEETS})::int) END)`;
+
+/** Whether an open job's customer is on stop, with `WORKS_ORDER_JOINS`: ask before making it. */
+export const CUSTOMER_ON_STOP = `
+  (w.status IN ('open', 'in_progress') AND coalesce(c.credit_status = 'on_stop', false))`;
 
 /**
  * The job, order and part columns of the planning board, for an operation `o` of job `w`

@@ -20,6 +20,8 @@ export interface PlanStep {
   readonly sequenceOnDay: number | null;
   readonly dateLocked: boolean;
   readonly complete: boolean;
+  /** Its job's order has all shipped, so it is off the plan and holds no place in a day. */
+  readonly shippedOut: boolean;
   /** A supplier does it. */
   readonly outside: boolean;
   /** Set once it has changed machine: the standards it takes from the new one. */
@@ -193,7 +195,12 @@ export function planBoard(steps: ReadonlyArray<PlanStep>, view: CalendarView): P
       const resource = machine?.resourceCode ?? now.get(id)!.resourceCode;
       const others = [...now.values()]
         .filter(
-          (s) => s.id !== id && s.plannedOn === day && s.resourceCode === resource && !s.complete,
+          (s) =>
+            s.id !== id &&
+            s.plannedOn === day &&
+            s.resourceCode === resource &&
+            !s.complete &&
+            !s.shippedOut,
         )
         .sort(byRunOrder);
       const at = Math.min(position ?? others.length, others.length);

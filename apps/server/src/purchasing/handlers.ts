@@ -109,11 +109,22 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
         repo.addPurchaseOrderLine(poNo, line).pipe(withCosts(blankLine)),
       updatePurchaseOrderLine: (input) =>
         repo.updatePurchaseOrderLine(input).pipe(withCosts(blankLine)),
-      completePurchaseOrderLine: ({ id }) =>
-        repo.completePurchaseOrderLine(id).pipe(withCosts(blankLine)),
+      completePurchaseOrderLine: ({ id, askForRest }) =>
+        repo.completePurchaseOrderLine(id, askForRest).pipe(withCosts(blankLine)),
       cancelPurchaseOrderLine: ({ id }) =>
         repo.cancelPurchaseOrderLine(id).pipe(withCosts(blankLine)),
-      cancelPurchaseOrder: ({ poNo }) => repo.cancelPurchaseOrder(poNo).pipe(visibleOrder),
+      cancelPurchaseOrder: ({ poNo, received }) =>
+        Effect.gen(function* () {
+          // Taking the goods out of stock again is for whoever may cancel their receipts.
+          if (received === "cancel_receipts" && !(yield* CurrentUser).can("goods.receive")) {
+            const order = yield* repo.getPurchaseOrder(poNo);
+            if (order.receipts.some((r) => r.cancelledAt === null && !r.directToCustomer)) {
+              return yield* new Forbidden({ permission: "goods.receive" });
+            }
+          }
+          return yield* repo.cancelPurchaseOrder(poNo, received);
+        }).pipe(visibleOrder),
+      setPurchaseOrderSupplierNo: (input) => repo.setSupplierOrderNo(input).pipe(visibleOrder),
       recordPurchaseOrderSent: (input) => repo.recordSent(input).pipe(visibleOrder),
       listPurchaseOrdersToPrint: (input) => repo.listToPrint(input).pipe(visibleOrders),
       listBoardOrdersToPrint: (input) => repo.listBoardOrdersToPrint(input),

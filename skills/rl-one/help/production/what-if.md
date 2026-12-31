@@ -25,6 +25,8 @@ Production → **Planning** → **What if**. Anyone who can see production can t
 
 Leaving Planning with moves not saved asks first.
 
+After saving, **Undo** in the message puts every step back.
+
 ## Good to know
 
 - A move RL One can't make is dropped at once, with the reason ("Can't plan it there").

@@ -65,13 +65,15 @@ export class MaterialStockLine extends Schema.Class<MaterialStockLine>("Material
   physical: Schema.Number,
   allocated: Schema.Number,
   free: Schema.Number,
+  /** Sheets that came in other than ordered: in stock, but not counted for any job. */
+  setAside: Schema.Number,
   onOrder: Schema.Number,
   /**
-   * What open jobs still need, less what was issued: sheets of board, pounds of a roll, or the
+   * What open jobs still need, less what was issued: sheets of board, bought for the job too, pounds of a roll, or the
    * components of kits.
    */
   required: Schema.Number,
-  /** `physical + onOrder - required`; negative = short. */
+  /** `physical - setAside + onOrder - required`; negative = short. */
   available: Schema.Number,
   minStock: Schema.Number,
 }) {}

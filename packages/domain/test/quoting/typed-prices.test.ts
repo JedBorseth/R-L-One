@@ -32,6 +32,22 @@ const cautions = (columns: ReadonlyArray<CalcColumn>, overrides: Record<string, 
   priceCautions(priceBreaks({ ...emptyResult(), columns }, overrides), overrides);
 
 describe("typed prices", () => {
+  it("says which prices are lower than the version the customer has, and by how much", () => {
+    const breaks = priceBreaks({ ...emptyResult(), columns: [col(500, 2), col(1000, 1.8)] }, {});
+    const earlier = {
+      reference: "ZZ1001",
+      prices: [
+        { quantity: 500, unitPrice: 2.5 },
+        { quantity: 1000, unitPrice: 1.8 },
+      ],
+    };
+    const [lower, ...rest] = priceCautions(breaks, {}, earlier);
+    expect(rest).toEqual([]);
+    expect(lower).toMatchObject({ kind: "lower", quantities: [500] });
+    expect(lower!.message).toContain("ZZ1001");
+    expect(lower!.message).toContain("20% less");
+  });
+
   it("a typed price is old once the job works out at another, until it is kept or taken back", () => {
     const typed = withTypedPrice({}, col(1000, 2.1), 2.4);
     expect(cautions([col(1000, 2.1)], typed)).toEqual([]);

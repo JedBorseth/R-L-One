@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type {
   BriefFinishingLate,
+  BriefLateArrival,
   BriefLateLine,
   BriefOverdueJob,
   JobsAtRisk,
@@ -53,7 +54,7 @@ interface RiskRow {
 }
 
 const jobRow = (
-  job: BriefFinishingLate | BriefOverdueJob,
+  job: BriefFinishingLate | BriefLateArrival | BriefOverdueJob,
   where: ReactNode,
   daysLate: number,
 ): RiskRow => ({
@@ -70,6 +71,19 @@ const jobRow = (
 
 const machineText = (code: string | null) =>
   code === null ? "Steps done" : code === "outwork" ? "Outwork" : code;
+
+/** What a job waits for that comes in after the day it runs: "PO 5012, 01/08/27; runs JLP 01/07/27". */
+const arrivalWhere = (job: BriefLateArrival): ReactNode => (
+  <>
+    {job.waitsFor === "board" ? "Board" : "Outside work"}
+    {job.poNo !== null && (
+      <>
+        , <PurchaseOrderLink poNo={job.poNo}>PO {job.poNo}</PurchaseOrderLink>
+      </>
+    )}
+    , {formatDate(job.expectedOn)}; runs {job.machineCode} {formatDate(job.plannedOn)}
+  </>
+);
 
 /** Where a line without a job stands: its goods made, on a PO, or neither. */
 const lineWhere = (line: BriefLateLine): ReactNode =>
@@ -113,6 +127,7 @@ const listOf = (
 /**
  * Jobs that will be late as planned, while there is time to do something, and those that already
  * are, each with the order lines nobody is making (bought, or made and not shipped), then every
+ * job planned to run before its board or outside work is in, then every
  * order line due later than promised, made here or not: the operations brief's own lists
  * (`jobsAtRisk`), so the screen and Claude agree.
  * `quiet` shows nothing while there are none (Planning).
@@ -149,13 +164,24 @@ export function AtRiskPanel({
       jobs.overdue.rows.map((job) => jobRow(job, machineText(job.nextMachineCode), job.daysLate)),
       jobs.overdueLines,
     );
-  if (quiet && (willBeLate?.count ?? 0) + (overdue?.count ?? 0) + (moved?.count ?? 0) === 0) {
+  const arrivesLate = jobs?.arrivesLate && {
+    count: jobs.arrivesLate.count,
+    rows: jobs.arrivesLate.rows.map((job) => jobRow(job, arrivalWhere(job), job.daysLate)),
+  };
+  if (
+    quiet &&
+    (willBeLate?.count ?? 0) +
+      (overdue?.count ?? 0) +
+      (arrivesLate?.count ?? 0) +
+      (moved?.count ?? 0) ===
+      0
+  ) {
     return null;
   }
   return (
     <Panel
       title="At risk"
-      description="Jobs and orders that will miss their date, those already late, and orders given a later date than promised"
+      description="Jobs and orders that will miss their date, those already late, jobs planned before their board or outside work is in, and orders given a later date than promised"
     >
       {AsyncResult.isFailure(result) ? (
         <p className="text-critical-ink py-6 text-center text-sm">
@@ -175,6 +201,14 @@ export function AtRiskPanel({
             list={overdue}
             heading="Now at"
           />
+          {arrivesLate && arrivesLate.count > 0 && (
+            <RiskList
+              title="Runs before its goods are in"
+              empty=""
+              list={arrivesLate}
+              heading="Waits for"
+            />
+          )}
           {moved && moved.rows.length > 0 && <MovedLines list={moved} />}
         </div>
       ) : (

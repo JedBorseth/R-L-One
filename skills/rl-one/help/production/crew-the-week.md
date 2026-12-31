@@ -25,6 +25,8 @@ name. Changing it needs `production.edit`.
 
 ## Good to know
 
+- If somebody else changed a machine's crew while you had it open, your change is not saved over
+  theirs: RL One says so, and you pick again.
 - "2/3" means two on a crew that needs three; it shows as short.
 - The [daily tasks](morning-plan.md) sheet starts from this crew.
 - Operators come from Setup → Code tables → Operators.

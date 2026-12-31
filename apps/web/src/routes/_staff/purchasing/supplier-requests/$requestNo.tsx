@@ -6,6 +6,7 @@ import {
   canEditAttachments,
   canViewAttachments,
   type IsoDate,
+  MAX_REQUEST_SUPPLIERS,
   type PurchaseOrderSendMethod,
   printedDescription,
   type SupplierRequest,
@@ -13,6 +14,7 @@ import {
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import {
   ArrowLeftIcon,
   BanIcon,
@@ -22,8 +24,11 @@ import {
   MailCheckIcon,
   MailIcon,
   PencilIcon,
+  ShoppingCartIcon,
+  TagIcon,
+  UsersIcon,
 } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { RecordFiles } from "@/components/app/record-files";
@@ -48,8 +53,15 @@ import {
 } from "@/components/print/print-page";
 import { sendMethodLabels } from "@/components/purchasing/po-actions";
 import { filesToSend } from "@/components/purchasing/po-wording";
-import { requestItemDetails, requestItemName } from "@/components/purchasing/request-item";
+import { OrdersRaised, RequestComparison } from "@/components/purchasing/request-comparison";
+import {
+  requestItemDetails,
+  requestItemName,
+  requestQuantity,
+} from "@/components/purchasing/request-item";
+import { RequestOrderDialog } from "@/components/purchasing/request-order-dialog";
 import { SupplierDetails } from "@/components/purchasing/supplier-details";
+import { SupplierList } from "@/components/purchasing/supplier-list";
 import {
   draftsOf,
   type ItemDraft,
@@ -59,6 +71,7 @@ import {
 import { UsePricesDialog } from "@/components/purchasing/use-prices-dialog";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -83,15 +96,17 @@ import { describeExit } from "@/lib/errors";
 import { dateTime, formatDate, formatNumber, todayIso } from "@/lib/format";
 import { cadTwin, currencySign } from "@/lib/price-twin";
 import { endOn } from "@/lib/sentence";
-import { unitQuantity, unitWord } from "@/lib/units";
+import { pricedPerWords } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
 import { attachmentsKey, attachmentsQuery, copyAttachmentsMutation } from "@/rpc/attachments";
 import { documentEmailKeys, emailSupplierRequestMutation } from "@/rpc/document-emails";
 import { companySettingsAtom } from "@/rpc/invoices";
 import {
+  askOtherSuppliersAtom,
   cancelSupplierRequestAtom,
   recordSupplierRequestReplyAtom,
   recordSupplierRequestSentAtom,
+  requestGroupAtom,
   supplierRequestAtom,
   supplierRequestsKey,
   updateSupplierRequestAtom,
@@ -146,6 +161,14 @@ function SupplierRequestPage() {
 const itemsWithBreaks = (r: SupplierRequest) =>
   r.items.map((item) => ({ item, breaks: r.breaks.filter((b) => b.itemSeq === item.seq) }));
 
+/** What the price is to be per, when it isn't simply each: the supplier can't guess it. */
+const pricedPerLine = (breaks: SupplierRequest["breaks"]): ReadonlyArray<string> => {
+  const units = [...new Set(breaks.map((b) => b.priceUnitCode))];
+  return units.length === 1 && units[0] !== "EAC"
+    ? [`Please give your price ${pricedPerWords(units[0]!)}.`]
+    : [];
+};
+
 /**
  * The request as plain text, for an email: every item, each with its quantities, the files that
  * go with it, then `end`.
@@ -158,7 +181,8 @@ const requestText = (r: SupplierRequest, files: ReadonlyArray<string>, end: stri
       ? [
           `Please quote for: ${requestItemName(r.items[0]!)}`,
           ...requestItemDetails(r.items[0]!),
-          ...r.breaks.map((b) => `- ${unitQuantity(b.quantity, b.unitCode)}`),
+          ...r.breaks.map((b) => `- ${requestQuantity(r.items[0], b)}`),
+          ...pricedPerLine(r.breaks),
         ]
       : [
           `Please quote for these ${r.items.length} items:`,
@@ -166,7 +190,8 @@ const requestText = (r: SupplierRequest, files: ReadonlyArray<string>, end: stri
             "",
             `${item.seq}. ${requestItemName(item)}`,
             ...requestItemDetails(item).map((line) => `   ${line}`),
-            ...breaks.map((b) => `   - ${unitQuantity(b.quantity, b.unitCode)}`),
+            ...breaks.map((b) => `   - ${requestQuantity(item, b)}`),
+            ...pricedPerLine(breaks).map((line) => `   ${line}`),
           ]),
         ]),
     ...(files.length > 0 ? ["", `Drawings and files with this request: ${files.join(", ")}.`] : []),
@@ -186,7 +211,13 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
     ),
   );
   const files = filesToSend(AsyncResult.isSuccess(attached) ? (attached.value ?? []) : []);
-  const [dialog, setDialog] = useState<"sent" | "edit" | "cancel" | "use" | null>(null);
+  const [dialog, setDialog] = useState<
+    "sent" | "edit" | "cancel" | "use" | "keep" | "others" | null
+  >(null);
+  /** The supplier's answer being bought at: this request's, or another's beside it. */
+  const [ordering, setOrdering] = useState<SupplierRequest | null>(null);
+  const groupNo = AsyncResult.isSuccess(result) ? result.value.groupNo : null;
+  const grouped = useAtomValue(queryIf(groupNo !== null, () => requestGroupAtom(groupNo!)));
   const title = `Quote request ${requestNo}`;
   const back = <BackToRequests />;
   if (AsyncResult.isFailure(result)) {
@@ -204,6 +235,11 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
     );
   }
   const request = result.value;
+  const group = (AsyncResult.isSuccess(grouped) ? grouped.value : null) ?? [];
+  const others = group.filter((r) => r.requestNo !== requestNo);
+  const priced = request.status !== "cancelled" && request.breaks.some((b) => b.price !== null);
+  const canOrder = canCall("raiseSupplierRequestOrder") && canCall("supplierRequestChoices");
+  const canKeep = canCall("keepSupplierRequestPrices") && canCall("supplierRequestChoices");
   const open = request.status === "draft" || request.status === "sent";
   const close = () => setDialog(null);
   // Without `costs.view` the prices come blank, so there is nothing to use.
@@ -254,10 +290,28 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
                   {request.sentAt ? "Mark as sent again" : "Mark as sent"}
                 </Button>
               )}
+              {canCall("askOtherSuppliers") && (
+                <Button variant="outline" onClick={() => setDialog("others")}>
+                  <UsersIcon />
+                  Ask other suppliers
+                </Button>
+              )}
               {canUse && (
-                <Button onClick={() => setDialog("use")}>
+                <Button variant="outline" onClick={() => setDialog("use")}>
                   <CalculatorIcon />
                   Use these prices
+                </Button>
+              )}
+              {priced && canKeep && (
+                <Button variant="outline" onClick={() => setDialog("keep")}>
+                  <TagIcon />
+                  Keep prices
+                </Button>
+              )}
+              {priced && canOrder && (
+                <Button onClick={() => setOrdering(request)}>
+                  <ShoppingCartIcon />
+                  Raise PO
                 </Button>
               )}
               <PrintButton printOnOpen={false} />
@@ -267,8 +321,14 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
       }
     >
       <RequestStatus request={request} onCancel={() => setDialog("cancel")} />
+      <RequestComparison
+        requests={group}
+        current={requestNo}
+        canOrder={canOrder}
+        onOrder={setOrdering}
+      />
       <RequestEmails requestNo={requestNo} />
-      <RequestFiles request={request} />
+      <RequestFiles request={request} others={others} />
       <SupplierDetails supplierCode={request.supplierCode}>
         {(supplier) => (
           <RequestDocument
@@ -290,7 +350,24 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
         )}
       </SupplierDetails>
       {dialog === "sent" && <MarkSentDialog request={request} onClose={close} />}
-      {dialog === "edit" && <EditDialog request={request} onClose={close} />}
+      {dialog === "edit" && (
+        <EditDialog
+          request={request}
+          otherDrafts={others.filter((r) => r.status === "draft").length}
+          onClose={close}
+        />
+      )}
+      {dialog === "others" && (
+        <AskOthersDialog
+          request={request}
+          asked={group.length === 0 ? [request] : group}
+          onClose={close}
+        />
+      )}
+      {dialog === "keep" && <RequestOrderDialog request={request} mode="keep" onClose={close} />}
+      {ordering && (
+        <RequestOrderDialog request={ordering} mode="order" onClose={() => setOrdering(null)} />
+      )}
       {dialog === "use" && <UsePricesDialog request={request} onClose={close} />}
       {dialog === "cancel" && <CancelDialog request={request} onClose={close} />}
     </PrintShell>
@@ -366,7 +443,14 @@ const fileName = (file: Attachment) =>
   file.revision ? `${file.fileName} (revision ${file.revision})` : file.fileName;
 
 /** The drawings and samples that go with the request, and the quote's to take from. */
-function RequestFiles({ request }: { readonly request: SupplierRequest }) {
+function RequestFiles({
+  request,
+  others,
+}: {
+  readonly request: SupplierRequest;
+  /** The same request to other suppliers. */
+  readonly others: ReadonlyArray<SupplierRequest>;
+}) {
   const { can } = useAccess();
   const key = String(request.requestNo);
   const canAdd = canEditAttachments("supplierRequest", can);
@@ -379,35 +463,57 @@ function RequestFiles({ request }: { readonly request: SupplierRequest }) {
         description="Drawings and photos that go with the request. The request names them, and Email supplier attaches them."
       />
       {canAdd && request.quoteNo !== null && canViewAttachments("quote", can) && (
-        <QuoteFiles requestKey={key} quoteNo={request.quoteNo} />
+        <FilesToTake
+          requestKey={key}
+          title="Files on the quote"
+          from={[{ kind: "quote", key: String(request.quoteNo) }]}
+        />
+      )}
+      {canAdd && others.length > 0 && (
+        <FilesToTake
+          requestKey={key}
+          title="Files on the other suppliers' requests"
+          from={others.map((r) => ({ kind: "supplierRequest", key: String(r.requestNo) }))}
+        />
       )}
     </div>
   );
 }
 
-/** The quote's files not on the request yet, each with a button that copies it over. */
-function QuoteFiles({
+/** Files kept elsewhere and not on the request yet, each with a button that copies it over. */
+function FilesToTake({
   requestKey,
-  quoteNo,
+  title,
+  from,
 }: {
   readonly requestKey: string;
-  readonly quoteNo: number;
+  readonly title: string;
+  readonly from: ReadonlyArray<{
+    readonly kind: "quote" | "supplierRequest";
+    readonly key: string;
+  }>;
 }) {
   const copy = useAtomSet(copyAttachmentsMutation, { mode: "promiseExit" });
   const [busy, setBusy] = useState<number | null>(null);
   const none = () => [] as ReadonlyArray<Attachment>;
-  const onQuote = AsyncResult.getOrElse(
-    useAtomValue(attachmentsQuery("quote", String(quoteNo))),
-    none,
+  const places = from.map((f) => `${f.kind} ${f.key}`).join(", ");
+  const elsewhere = useMemo(
+    () =>
+      Atom.make((get) =>
+        from.flatMap((f) => AsyncResult.getOrElse(get(attachmentsQuery(f.kind, f.key)), none)),
+      ),
+    [places],
   );
+  const files = useAtomValue(elsewhere);
   const onRequest = AsyncResult.getOrElse(
     useAtomValue(attachmentsQuery("supplierRequest", requestKey)),
     none,
   );
   // Original quote files show costs and addresses: they never go to a supplier.
-  const left = onQuote.filter(
-    (f) =>
+  const left = files.filter(
+    (f, i) =>
       !f.originalQuote &&
+      files.findIndex((o) => o.fileName === f.fileName && o.revision === f.revision) === i &&
       !onRequest.some((r) => r.fileName === f.fileName && r.revision === f.revision),
   );
   if (left.length === 0) return null;
@@ -422,11 +528,11 @@ function QuoteFiles({
     else toast.error(describeExit(exit));
   };
   return (
-    <Panel title="Files on the quote" description="Add the ones the supplier needs.">
+    <Panel title={title} description="Add the ones the supplier needs.">
       <DataTable
         rows={left}
         rowKey={(f) => f.id}
-        label="Files on the quote"
+        label={title}
         columns={[
           {
             header: "File",
@@ -542,10 +648,10 @@ function RequestDocument({
               {breaks.map((b) => (
                 <tr key={b.seq} className="border-foreground/20 border-b">
                   <td className="py-3 pr-2 font-mono">{b.seq}</td>
-                  <td className="py-3 pr-2 text-right tabular">
-                    {unitQuantity(b.quantity, b.unitCode)}
+                  <td className="py-3 pr-2 text-right tabular">{requestQuantity(item, b)}</td>
+                  <td className="py-3 text-right">
+                    ______________ {pricedPerWords(b.priceUnitCode)}
                   </td>
-                  <td className="py-3 text-right">______________ {unitWord(b.unitCode)}</td>
                 </tr>
               ))}
             </tbody>
@@ -615,6 +721,11 @@ function RequestStatus({
             >
               {request.quoteReference}
             </Link>
+          </p>
+        )}
+        {request.orders.length > 0 && (
+          <p className="mb-3 text-sm">
+            Ordered at these prices: <OrdersRaised orders={request.orders} />
           </p>
         )}
         {canReply ? (
@@ -708,7 +819,7 @@ function ReplyForm({ request }: { readonly request: SupplierRequest }) {
               <div key={b.seq} className="grid gap-1.5">
                 <Label htmlFor={`${id}-${b.seq}`}>
                   Price at {formatNumber(b.quantity)}, {currencySign(currency.currencyCode)}{" "}
-                  {unitWord(b.unitCode)}
+                  {pricedPerWords(b.priceUnitCode)}
                 </Label>
                 <PriceInput
                   twin={cadTwin(currency)}
@@ -853,11 +964,91 @@ function MarkSentDialog({
   );
 }
 
-function EditDialog({
+/** The same request to more suppliers, each a draft of its own to send. */
+function AskOthersDialog({
   request,
+  asked,
   onClose,
 }: {
   readonly request: SupplierRequest;
+  readonly asked: ReadonlyArray<SupplierRequest>;
+  readonly onClose: () => void;
+}) {
+  const id = useId();
+  const ask = useAtomSet(askOtherSuppliersAtom, { mode: "promiseExit" });
+  const without = asked.filter((r) => r.status !== "cancelled").map((r) => r.supplierCode);
+  const [codes, setCodes] = useState<ReadonlyArray<string>>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <DialogShell
+      title="Ask other suppliers"
+      description={`Each gets a request of its own for the same things as ${request.requestNo}, to look over and send. Their prices are compared side by side.`}
+      onClose={onClose}
+    >
+      <form
+        className="grid gap-4"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (codes.length === 0) return setError("Choose at least one supplier.");
+          setBusy(true);
+          setError(null);
+          const exit = await ask({
+            payload: { requestNo: request.requestNo, supplierCodes: [...codes] },
+            reactivityKeys: [supplierRequestsKey],
+          });
+          setBusy(false);
+          if (Exit.isFailure(exit)) return setError(describeExit(exit));
+          toast.success(
+            exit.value.length === 1
+              ? `Request ${exit.value[0]!.requestNo} made`
+              : `Requests ${exit.value.map((r) => r.requestNo).join(", ")} made`,
+            { description: "Open each one to send it." },
+          );
+          onClose();
+        }}
+      >
+        <div className="grid gap-1.5">
+          <Label htmlFor={`${id}-others`}>Suppliers to ask</Label>
+          <SupplierList
+            id={`${id}-others`}
+            value={codes}
+            onChange={setCodes}
+            without={without}
+            most={Math.max(MAX_REQUEST_SUPPLIERS - without.length, 0)}
+            placeholder={codes.length === 0 ? "Choose a supplier" : "Add another supplier"}
+          />
+        </div>
+        {error && (
+          <p
+            role="alert"
+            className="bg-critical-soft text-critical-ink rounded-lg px-3 py-2 text-sm"
+          >
+            {error}
+          </p>
+        )}
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={busy}>
+            {busy && <Loader2Icon className="animate-spin" />}
+            Make {codes.length > 1 ? `${codes.length} requests` : "request"}
+          </Button>
+        </DialogFooter>
+      </form>
+    </DialogShell>
+  );
+}
+
+function EditDialog({
+  request,
+  otherDrafts,
+  onClose,
+}: {
+  readonly request: SupplierRequest;
+  /** How many other suppliers' requests for the same things can still be changed. */
+  readonly otherDrafts: number;
   readonly onClose: () => void;
 }) {
   const id = useId();
@@ -865,6 +1056,7 @@ function EditDialog({
   const [items, setItems] = useState<Array<ItemDraft>>(() => draftsOf(request));
   const [replyBy, setReplyBy] = useState(request.replyBy ?? "");
   const [notes, setNotes] = useState(request.notes);
+  const [changeOthers, setChangeOthers] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -887,6 +1079,7 @@ function EditDialog({
               notes: notes.trim(),
               replyBy: replyBy ? (replyBy as IsoDate) : null,
               items: checked.items,
+              ...(otherDrafts > 0 && changeOthers ? { otherDrafts: true } : {}),
             },
             reactivityKeys: [supplierRequestsKey],
           });
@@ -918,6 +1111,22 @@ function EditDialog({
             onChange={(e) => setNotes(e.target.value)}
           />
         </div>
+        {otherDrafts > 0 && (
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id={`${id}-others`}
+              checked={changeOthers}
+              onCheckedChange={(checked) => setChangeOthers(checked === true)}
+            />
+            <Label htmlFor={`${id}-others`} className="font-normal">
+              Change the{" "}
+              {otherDrafts === 1
+                ? "other supplier's request"
+                : `${otherDrafts} other suppliers' requests`}{" "}
+              not sent yet too
+            </Label>
+          </div>
+        )}
         {error && (
           <p
             role="alert"

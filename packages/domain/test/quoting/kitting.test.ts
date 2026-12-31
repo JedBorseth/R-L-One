@@ -8,6 +8,7 @@ import {
   kittingLineCost,
   newKittingCost,
   newKittingLine,
+  newKittingPart,
 } from "../../src/quoting/types/kitting.ts";
 import type { CalcColumn } from "../../src/quoting/types.ts";
 
@@ -199,8 +200,30 @@ describe("kitting engine", () => {
     ]);
   });
 
-  it("runs through runQuote with the placeholder rates", () => {
+  it("asks for the parts of a new quote, and warns while its price is the labour alone", () => {
     const run = runQuote("kitting", undefined, ctxWith());
-    expect(run.result.warnings).toEqual([]);
+    expect(run.result.warnings).toEqual([expect.stringContaining("labour")]);
+  });
+
+  it("prices the items and bought-in parts in the kit with the labour", () => {
+    const item = {
+      ...newKittingPart("item", []),
+      itemNo: "ZZ1001",
+      name: "ZZ tray",
+      per: 2,
+      costs: [
+        { qty: 500, cost: 0.9 },
+        { qty: 1000, cost: 0.7 },
+      ],
+    };
+    const bought = { ...newKittingPart("part", [item]), partId: 7, name: "ZZ foam", cost: 0.25 };
+    const cost = (parts: KittingInputs["parts"]) =>
+      kittingEngine.calc(quote({ ...(parts === undefined ? {} : { parts }) }), ctx).columns[0]!;
+    // 600 kits take 1,200 trays, so each is 0.70: 2 x 0.70 + 0.25 more than the labour alone.
+    const labourOnly = cost(undefined);
+    expect(cost([item, bought]).costPerPc - labourOnly.costPerPc).toBeCloseTo(1.65, 3);
+    expect(labourOnly.unpriced).toBeUndefined();
+    // Nobody knows what this one costs, so the kit's margin can't be worked out.
+    expect(cost([{ ...item, costs: [] }]).unpriced).toContain("ZZ1001");
   });
 });

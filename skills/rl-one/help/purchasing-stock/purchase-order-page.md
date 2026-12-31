@@ -51,7 +51,9 @@ On **Details**:
   them: **Job** (and its step, for outwork), **For order**, **Customer** and **Item** (what the
   goods are for, all links), **Supplier's PO**, **Mill scores**, **Supplier ref**, **Pack**,
   **Charge to** (expense coding), **Weight and length** and **Per MSF** (rolls), **Sent out**,
-  **Discount**, **Value in CAD** (foreign POs) and **Follow-ups**. On a narrow screen some are
+  **Discount**, **Value in CAD** (foreign POs), **Follow-ups** and, in red, **Job runs** (the board
+  is expected after the day its job is planned to run: chase the supplier or have Planning move the
+  job). On a narrow screen some are
   left out; the note under the table brings them back.
   A tooling line also says what it buys: **Tool** is the die or plates (a link to the register),
   or a new one's number ("number to come" until the maker gives it), then **For items**,
@@ -69,7 +71,9 @@ On **Details**:
 - **Goods received**: every GRN booked against the PO, a row each, with
   [**Cancel receipt**](cancel-a-goods-receipt.md) on each you may cancel. The arrow at the start of
   a row opens the lines it booked.
-- **Summary**: value (with its charges), **Received**, **Outstanding**, **Charges**, currency (costs only; others see lines
+- **Summary**: **Supplier's order no.** (type the supplier's own number from its confirmation and press
+  **Save**, printed or not: the PO list finds the PO by it, and it is on nothing the supplier gets), the
+  **Price request** it was raised from, value (with its charges), **Received**, **Outstanding**, **Charges**, currency (costs only; others see lines
   received and to come).
 - **Cost vs charge** (tooling POs, costs only): each line's cost next to the charge billed to
   the customer for it, and the difference.

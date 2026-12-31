@@ -440,7 +440,10 @@ function Highlights({
       ? formatMoneyCompact(openOrders.reduce((s, o) => s + inCad(o.outstandingValue, o), 0))
       : formatInteger(openOrders.length)
     : undefined;
-  const invoices12 = invoiceRows?.filter((i) => i.status !== "void" && i.invoiceDate >= since);
+  // Issued and posted, as the Invoices page counts them: one not issued yet is not billed.
+  const invoices12 = invoiceRows?.filter(
+    (i) => (i.status === "issued" || i.status === "posted") && i.invoiceDate >= since,
+  );
   const invoiced12 = invoices12
     ? showMoney
       ? formatMoneyCompact(

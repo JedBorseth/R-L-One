@@ -6,13 +6,15 @@ import {
   standardCrew,
   type WorksOrder,
 } from "@rl-one/domain";
+import { useStore } from "@tanstack/react-form";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { AlertCircleIcon, TriangleAlertIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
+import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -486,6 +488,9 @@ function ChangeMachineForm({
   const update = useAtomSet(updateJobOperationAtom, { mode: "promiseExit" });
   const { machines, loading, failed } = useMachines();
   const [serverError, setServerError] = useState<string | null>(null);
+  // The machine it was being moved off; someone else may move it meanwhile.
+  const [opened, setOpened] = useState(operation);
+  const nowOn = operation.machineCode === opened.machineCode ? null : operation.machineCode;
   const others = machines.filter((m) => m.code !== operation.machineCode);
   const current = machines.find((m) => m.code === operation.machineCode);
   const { fitsOn: fitsHere } = machineCheck(
@@ -501,7 +506,11 @@ function ChangeMachineForm({
     onSubmit: async ({ value }) => {
       setServerError(null);
       const exit = await update({
-        payload: { operationId: operation.id, machineCode: value.machineCode },
+        payload: {
+          operationId: operation.id,
+          machineCode: value.machineCode,
+          opened: { machineCode: opened.machineCode },
+        },
         reactivityKeys: [productionKey],
       });
       if (Exit.isSuccess(exit)) {
@@ -570,13 +579,24 @@ function ChangeMachineForm({
         </>
       )}
 
+      {nowOn !== null && (
+        <SomeoneMovedIt from={opened.machineCode} to={nowOn}>
+          <Button type="button" size="sm" variant="outline" onClick={() => setOpened(operation)}>
+            Change it anyway
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={onDone}>
+            Leave it on {nowOn}
+          </Button>
+        </SomeoneMovedIt>
+      )}
+
       <ServerError message={serverError} />
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>
-        {others.length > 0 && (
+        {others.length > 0 && nowOn === null && (
           <form.AppForm>
             <form.SubmitButton>Change machine</form.SubmitButton>
           </form.AppForm>
@@ -646,6 +666,36 @@ interface EditStepValues {
   operators: number | undefined;
 }
 
+const stepValues = (step: JobOperation): EditStepValues => ({
+  operationCode: step.operationCode ?? NO_OPERATION,
+  setupMinutes: step.setupMinutes,
+  runSpeed: step.runSpeed,
+  operators: step.operators,
+});
+
+/** Someone moved the step to another machine while a form was open for the first one. */
+function SomeoneMovedIt({
+  from,
+  to,
+  children,
+}: {
+  readonly from: string;
+  readonly to: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div
+      role="alert"
+      className="bg-warning-soft text-warning-ink grid gap-2.5 rounded-lg px-3 py-2.5 text-sm"
+    >
+      <p>
+        Someone else moved this step from {from} to {to} while you had this open.
+      </p>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </div>
+  );
+}
+
 /**
  * A step's own operation code, setup, run speed and crew (OrderlineBOX's Maintain Works
  * Operation, PCKt001ejx). Planned days stay where they are; the hours follow the new figures.
@@ -671,13 +721,42 @@ export function EditStepDialog({
   );
 }
 
-function EditStepForm({
+/** Started again when the step turns out to be on another machine, with what was typed or not. */
+function EditStepForm(props: {
+  readonly job: WorksOrder;
+  readonly operation: JobOperation;
+  readonly onDone: () => void;
+}) {
+  const [typed, setTyped] = useState<{ readonly try: number; readonly values: TypedStep }>({
+    try: 0,
+    values: {},
+  });
+  return (
+    <EditStepFields
+      key={typed.try}
+      {...props}
+      typed={typed.values}
+      onRestart={(values) => setTyped((last) => ({ try: last.try + 1, values }))}
+    />
+  );
+}
+
+type TypedStep = { readonly [K in keyof EditStepValues]?: EditStepValues[K] };
+
+function EditStepFields({
   job,
   operation,
+  typed,
+  onRestart,
   onDone,
 }: {
   readonly job: WorksOrder;
+  /** The step as the job has it now. */
   readonly operation: JobOperation;
+  /** Typed already, over the step's own figures. */
+  readonly typed: TypedStep;
+  /** Begins again on the machine the step is on now, with these typed over its figures. */
+  readonly onRestart: (typed: TypedStep) => void;
   readonly onDone: () => void;
 }) {
   const update = useAtomSet(updateJobOperationAtom, { mode: "promiseExit" });
@@ -685,7 +764,6 @@ function EditStepForm({
   const codes = AsyncResult.getOrElse(useAtomValue(operationCodesAtom), () => []);
   const [serverError, setServerError] = useState<string | null>(null);
   const machine = machines.find((m) => m.code === operation.machineCode);
-  const current = operation.operationCode ?? NO_OPERATION;
   // A supplier's operation is set with "Send to a supplier": choosing one here would send the
   // step out. The step's own code stays in the list whatever it is.
   const operationOptions = [
@@ -704,36 +782,28 @@ function EditStepForm({
       })),
   ];
 
-  const initial: EditStepValues = {
-    operationCode: current,
-    setupMinutes: operation.setupMinutes,
-    runSpeed: operation.runSpeed,
-    operators: operation.operators,
-  };
   const form = useAppForm({
-    defaultValues: initial,
+    defaultValues: { ...stepValues(operation), ...typed },
     validators: { onChange: Schema.toStandardSchemaV1(EditStepSchema) },
-    onSubmit: async ({ value }) => {
+    onSubmit: async () => {
       setServerError(null);
-      const operationChanged = value.operationCode !== current;
-      // Only what changed is sent, so a save never undoes someone else's change to the rest.
-      const changes = {
-        ...(operationChanged
-          ? { operationCode: value.operationCode === NO_OPERATION ? null : value.operationCode }
-          : {}),
-        ...(value.setupMinutes !== undefined && value.setupMinutes !== operation.setupMinutes
-          ? { setupMinutes: value.setupMinutes }
-          : {}),
-        ...(value.runSpeed !== undefined && value.runSpeed !== operation.runSpeed
-          ? { runSpeed: value.runSpeed }
-          : {}),
-        ...(value.operators !== undefined && value.operators !== operation.operators
-          ? { operators: value.operators }
-          : {}),
-      };
+      // What was typed was for the machine the form opened on: the notice asks first.
+      if (nowOn !== null) return;
+      const { opened, ...changes } = shared.changes((v: EditStepValues) => ({
+        operationCode: v.operationCode === NO_OPERATION ? null : v.operationCode,
+        setupMinutes: Number(v.setupMinutes),
+        runSpeed: Number(v.runSpeed),
+        operators: Number(v.operators),
+      }));
       if (Object.keys(changes).length === 0) return onDone();
+      const operationChanged = "operationCode" in changes;
       const exit = await update({
-        payload: { operationId: operation.id, ...changes },
+        payload: {
+          operationId: operation.id,
+          ...changes,
+          // Always the machine: a setup time belongs to the one it was typed for.
+          opened: { ...opened, machineCode: shared.opened.machineCode },
+        },
         reactivityKeys: [productionKey],
       });
       if (Exit.isSuccess(exit)) {
@@ -746,7 +816,31 @@ function EditStepForm({
         onDone();
       } else {
         setServerError(describeFailure(exit));
+        shared.refused();
       }
+    },
+  });
+  const values = useStore(form.store, (s) => s.values);
+  const [machineOpened] = useState(operation.machineCode);
+  const nowOn = operation.machineCode === machineOpened ? null : operation.machineCode;
+  // Held on the step as it was while it is on another machine: that one's own setup and speed are
+  // not a change someone made to these.
+  const [record, setRecord] = useState(operation);
+  if (nowOn === null && record !== operation) setRecord(operation);
+  const shared = useSharedEdit({
+    record,
+    valuesOf: stepValues,
+    values,
+    onValues: (changed) => {
+      for (const [name, value] of Object.entries(changed)) {
+        form.setFieldValue(name as keyof EditStepValues, value as never);
+      }
+    },
+    fields: {
+      operationCode: { name: "Operation", show: (v) => (v === NO_OPERATION ? "none" : v) },
+      setupMinutes: { name: "Setup", show: (v) => `${v ?? ""} min` },
+      runSpeed: { name: "Run speed", show: (v) => `${v ?? ""}/h` },
+      operators: { name: "Crew", show: (v) => String(v ?? "") },
     },
   });
 
@@ -789,15 +883,43 @@ function EditStepForm({
         )}
       </div>
 
+      {nowOn !== null ? (
+        <SomeoneMovedIt from={machineOpened} to={nowOn}>
+          <Button type="button" size="sm" variant="outline" onClick={() => onRestart({})}>
+            Start again from {nowOn}'s figures
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              const base = stepValues(record);
+              onRestart(
+                Object.fromEntries(
+                  Object.entries(values).filter(
+                    ([name, value]) => value !== base[name as keyof EditStepValues],
+                  ),
+                ),
+              );
+            }}
+          >
+            Use what I typed on {nowOn}
+          </Button>
+        </SomeoneMovedIt>
+      ) : (
+        shared.notice
+      )}
       <ServerError message={serverError} />
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>
-        <form.AppForm>
-          <form.SubmitButton>Save step</form.SubmitButton>
-        </form.AppForm>
+        {nowOn === null && shared.notice === null && (
+          <form.AppForm>
+            <form.SubmitButton>Save step</form.SubmitButton>
+          </form.AppForm>
+        )}
       </DialogFooter>
     </form>
   );

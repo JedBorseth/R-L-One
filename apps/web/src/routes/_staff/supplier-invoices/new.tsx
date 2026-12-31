@@ -3,6 +3,7 @@ import {
   dueDate as dueDateFor,
   type IsoDate,
   type PurchaseInvoiceSummary,
+  type PurchaseOrderBookLine,
   type ReferenceCode,
   type UnallocatedReceipt,
   type UnbilledPurchaseCharge,
@@ -13,7 +14,10 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import { StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { FilterBar, SearchFilter } from "@/components/filters";
+import { ClosedDateNote } from "@/components/finance/closed-date";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
@@ -40,6 +44,7 @@ import { SupplierPicker } from "@/components/purchasing/supplier-picker";
 import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { QueryView } from "@/components/query-view";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
+import { boardSize } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -57,8 +62,9 @@ import { describeExit } from "@/lib/errors";
 import { date, formatMoneyIn, price, qty, todayIso } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
 import { searchParams, string } from "@/lib/search-params";
+import { perWord, purchaseLineGrade, purchaseLineText, purchaseUnit } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
-import { purchasingKey } from "@/rpc/purchasing";
+import { purchasingKey, supplierLinesToComeAtom } from "@/rpc/purchasing";
 import {
   allocatePurchaseInvoiceAtom,
   purchaseInvoicesAtom,
@@ -68,7 +74,8 @@ import {
 } from "@/rpc/supplier-invoices";
 import { suppliersAtom } from "@/rpc/suppliers";
 
-const newSearch = searchParams({ supplier: string });
+/** `find` lists only the receipts of a PO or GRN at first, for someone who came from one. */
+const newSearch = searchParams({ supplier: string, find: string });
 
 export const Route = createFileRoute("/_staff/supplier-invoices/new")({
   validateSearch: newSearch,
@@ -93,6 +100,8 @@ interface Charge extends ChargeFor {
   /** The purchase order's own charge it bills. */
   readonly poCharge?: UnbilledPurchaseCharge;
 }
+
+const round4 = (value: number) => Math.round(value * 10_000) / 10_000;
 
 const nominalOf = (code: ReferenceCode | undefined) =>
   typeof code?.attributes.nominal === "string" ? code.attributes.nominal : "";
@@ -126,6 +135,63 @@ const pickProblem = (r: UnallocatedReceipt, pick: Pick) => {
 /** The quantity's value at the PO price. */
 const poValueOf = (r: UnallocatedReceipt, quantity: number) =>
   Math.abs(quantity - r.unallocatedQty) < 1e-9 ? r.unallocatedValue : round2(quantity * r.unitCost);
+
+/** How many more than came the supplier billed: kept as billed and not received. */
+const excessOf = (r: UnallocatedReceipt, pick: Pick) =>
+  Math.max(0, round2(quantityOf(r, pick) - r.unallocatedQty));
+
+/** "5 sheets", "95 pcs": a quantity as the goods are counted. */
+const countText = (
+  line: { readonly unitCode: string; readonly priceBasis: string },
+  quantity: number,
+) => `${qty(quantity)} ${purchaseUnit(line)}`;
+
+/** Whether a receipt has what was typed in its PO, GRN, advice note, part, size or description. */
+const receiptMatches = (r: UnallocatedReceipt, find: string) => {
+  const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+  const text = [
+    r.poNo,
+    r.grnNo,
+    r.supplierAdviceNo,
+    r.partNo ?? "",
+    boardSize(r.partNo) ?? "",
+    purchaseLineText(r),
+  ]
+    .join(" ")
+    .toLowerCase();
+  return words.every((word) => text.includes(word));
+};
+
+/** A PO line billed before its goods came: the quantity and value as typed, "" for the usual. */
+interface AheadPick {
+  readonly quantity: string;
+  readonly value: string;
+}
+
+/** On order, less what an earlier invoice billed ahead: what a bill for it is usually for. */
+const stillToBill = (l: PurchaseOrderBookLine) =>
+  Math.max(0, round2(l.outstandingQty - l.billedNotReceivedQty));
+const aheadQuantity = (l: PurchaseOrderBookLine, pick: AheadPick) => {
+  const typed = typedNumber(pick.quantity);
+  return typed === null ? stillToBill(l) : Number.isFinite(typed) && typed > 0 ? typed : 0;
+};
+const aheadPoValue = (l: PurchaseOrderBookLine, quantity: number) =>
+  l.value !== null && l.quantity > 0 ? round2((l.value * quantity) / l.quantity) : 0;
+const aheadInvoiced = (l: PurchaseOrderBookLine, pick: AheadPick) => {
+  const typed = typedNumber(pick.value);
+  if (typed === null) return aheadPoValue(l, aheadQuantity(l, pick));
+  return Number.isFinite(typed) ? round2(typed) : 0;
+};
+/** Why goods billed ahead cannot be saved as typed, or null. */
+const aheadProblem = (l: PurchaseOrderBookLine, pick: AheadPick) => {
+  const value = typedNumber(pick.value);
+  if (aheadQuantity(l, pick) <= 0) {
+    return `Type how many of PO ${l.poNo} line ${l.lineNo} the supplier billed.`;
+  }
+  return value !== null && !Number.isFinite(value)
+    ? `Type the invoiced value for PO ${l.poNo} line ${l.lineNo} as a number, or leave it blank.`
+    : null;
+};
 
 /** What the supplier invoiced for a pick: what was typed, else the PO value. */
 const invoicedOf = (r: UnallocatedReceipt, pick: Pick) => {
@@ -188,6 +254,12 @@ function AllocateInvoicePage() {
       () => null,
     ) ?? [];
   const [acceptVariance, setAcceptVariance] = useState(false);
+  const [acceptNotReceived, setAcceptNotReceived] = useState(false);
+  const [find, setFind] = useState(search.find ?? "");
+  /** PO lines billed before their goods came, by line, with the line as it was when ticked. */
+  const [ahead, setAhead] = useState<
+    ReadonlyMap<number, AheadPick & { readonly line: PurchaseOrderBookLine }>
+  >(new Map());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -199,6 +271,7 @@ function AllocateInvoicePage() {
     typedDue !== null ||
     typedTaxes !== null ||
     picks.size > 0 ||
+    ahead.size > 0 ||
     charges.length > 0;
 
   const setPick = (grnLineId: number, pick: Pick | null) =>
@@ -231,13 +304,25 @@ function AllocateInvoicePage() {
       return setError("The due date is before the invoice date: check them both.");
     }
     const picked = rows.filter((r) => picks.has(r.grnLineId));
+    const aheadLines = [...ahead.values()];
     const chargeLines = charges.filter((c) => c.description.trim() || c.value.trim());
-    if (picked.length === 0 && chargeLines.length === 0) {
+    if (picked.length === 0 && chargeLines.length === 0 && aheadLines.length === 0) {
       return setError("Tick at least one receipt, or add a charge.");
     }
     for (const r of picked) {
       const problem = pickProblem(r, picks.get(r.grnLineId)!);
       if (problem) return setError(problem);
+    }
+    for (const pick of aheadLines) {
+      const problem = aheadProblem(pick.line, pick);
+      if (problem) return setError(problem);
+    }
+    const notReceived =
+      aheadLines.length > 0 || picked.some((r) => excessOf(r, picks.get(r.grnLineId)!) > 0);
+    if (notReceived && !acceptNotReceived) {
+      return setError(
+        "The supplier billed goods that have not come. Tick that it is right, or lower the quantity.",
+      );
     }
     const chargesToSave = [];
     for (const c of chargeLines) {
@@ -256,6 +341,7 @@ function AllocateInvoicePage() {
     }
     const net = round2(
       picked.reduce((total, r) => total + invoicedOf(r, picks.get(r.grnLineId)!), 0) +
+        aheadLines.reduce((total, pick) => total + aheadInvoiced(pick.line, pick), 0) +
         chargesToSave.reduce((total, c) => total + c.value, 0),
     );
     if (typedTaxes === null && starting.old !== null) return setError(TAX_NOT_CHOSEN);
@@ -286,8 +372,20 @@ function AllocateInvoicePage() {
           };
         }),
         charges: chargesToSave,
+        ...(aheadLines.length > 0
+          ? {
+              orderLines: aheadLines.map((pick) => ({
+                poLineId: pick.line.id,
+                quantity: aheadQuantity(pick.line, pick),
+                ...(typedNumber(pick.value) === null
+                  ? {}
+                  : { value: aheadInvoiced(pick.line, pick) }),
+              })),
+            }
+          : {}),
         ...(taxesSaved.length > 0 ? { taxes: taxesSaved } : {}),
         ...(acceptVariance ? { acceptVariance: true } : {}),
+        ...(notReceived ? { acceptNotReceived: true } : {}),
       },
       reactivityKeys: [purchasingKey],
     });
@@ -341,7 +439,9 @@ function AllocateInvoicePage() {
       header: "Part",
       cell: (r) => (
         <OneLine text={r.partNo ?? (r.partId === null ? null : String(r.partId))}>
-          {r.partId !== null && <PartLink partId={r.partId}>{r.partNo ?? r.partId}</PartLink>}
+          {r.partId !== null && (
+            <PartLink partId={r.partId}>{boardSize(r.partNo) ?? r.partNo ?? r.partId}</PartLink>
+          )}
         </OneLine>
       ),
       sort: (r) => r.partNo,
@@ -349,19 +449,40 @@ function AllocateInvoicePage() {
     {
       header: "Description",
       className: fillColumn,
-      cell: (r) => <OneLine fill text={r.description} />,
-      sort: (r) => r.description,
+      cell: (r) => (
+        <span className="flex min-w-0 items-center gap-2">
+          {r.notAsOrdered !== null && (
+            <span title={r.notAsOrdered}>
+              <StatusBadge tone="warning">Not what was ordered</StatusBadge>
+            </span>
+          )}
+          <OneLine fill text={purchaseLineGrade(r)} />
+        </span>
+      ),
+      sort: purchaseLineGrade,
     },
     {
       header: "To match",
-      cell: (r) => `${qty(r.unallocatedQty)} ${r.unitCode}`,
+      cell: (r) => countText(r, r.unallocatedQty),
       numeric: true,
       sort: (r) => r.unallocatedQty,
     },
     {
-      header: "Unit cost",
+      // Board is billed per MSF, so that is what the supplier's paper has beside it.
+      header: "PO price",
       priority: 1,
-      cell: (r) => formatMoneyIn(r.unitCost, buying(r), price),
+      cell: (r) => (
+        <>
+          {formatMoneyIn(
+            r.sheetFt2 ? round4((r.unitCost / r.sheetFt2) * 1000) : r.unitCost,
+            buying(r),
+            price,
+          )}{" "}
+          <span className="text-muted-foreground">
+            {r.sheetFt2 ? "/ MSF" : `/ ${perWord(r.unitCode)}`}
+          </span>
+        </>
+      ),
       numeric: true,
       sort: (r) => r.unitCost,
     },
@@ -375,16 +496,24 @@ function AllocateInvoicePage() {
       header: "Quantity",
       cell: (r) => {
         const pick = picks.get(r.grnLineId);
+        const excess = pick ? excessOf(r, pick) : 0;
         return (
-          <Input
-            aria-label={`Quantity to allocate, ${what(r)}`}
-            className="h-8 w-24 text-right"
-            inputMode="decimal"
-            disabled={!pick}
-            placeholder={qty(r.unallocatedQty)}
-            value={pick?.quantity ?? ""}
-            onChange={(e) => pick && setPick(r.grnLineId, { ...pick, quantity: e.target.value })}
-          />
+          <span className="inline-flex flex-col">
+            <Input
+              aria-label={`Quantity to allocate, ${what(r)}`}
+              className="h-8 w-24 text-right"
+              inputMode="decimal"
+              disabled={!pick}
+              placeholder={qty(r.unallocatedQty)}
+              value={pick?.quantity ?? ""}
+              onChange={(e) => pick && setPick(r.grnLineId, { ...pick, quantity: e.target.value })}
+            />
+            {excess > 0 && (
+              <span className="text-warning-ink text-right text-xs">
+                {qty(excess)} more than came
+              </span>
+            )}
+          </span>
         );
       },
     },
@@ -484,6 +613,7 @@ function AllocateInvoicePage() {
               value={invoiceDate}
               onChange={(e) => setInvoiceDate(e.target.value)}
             />
+            <ClosedDateNote date={invoiceDate} supplier />
           </Field>
           <Field>
             <FieldLabel htmlFor={`${id}-due`}>Due date</FieldLabel>
@@ -504,9 +634,31 @@ function AllocateInvoicePage() {
         <QueryView atom={unallocatedReceiptsAtom({ supplierCode })}>
           {(rows) => {
             const picked = rows.filter((r) => picks.has(r.grnLineId));
+            const aheadLines = [...ahead.values()];
             const goods = round2(
-              picked.reduce((total, r) => total + invoicedOf(r, picks.get(r.grnLineId)!), 0),
+              picked.reduce((total, r) => total + invoicedOf(r, picks.get(r.grnLineId)!), 0) +
+                aheadLines.reduce((total, pick) => total + aheadInvoiced(pick.line, pick), 0),
             );
+            // What the supplier billed and did not send, as it will be kept.
+            const notReceived = [
+              ...picked.flatMap((r) => {
+                const excess = excessOf(r, picks.get(r.grnLineId)!);
+                return excess === 0
+                  ? []
+                  : [
+                      {
+                        key: `r${r.grnLineId}`,
+                        text: `${countText(r, excess)} on PO ${r.poNo} line ${r.lineNo}`,
+                        value: poValueOf(r, excess),
+                      },
+                    ];
+              }),
+              ...aheadLines.map((pick) => ({
+                key: `l${pick.line.id}`,
+                text: `${countText(pick.line, aheadQuantity(pick.line, pick))} on PO ${pick.line.poNo} line ${pick.line.lineNo}`,
+                value: aheadInvoiced(pick.line, pick),
+              })),
+            ];
             const extra = round2(
               charges.reduce((total, c) => total + (typedNumber(c.value) || 0), 0),
             );
@@ -515,8 +667,18 @@ function AllocateInvoicePage() {
                 const pick = picks.get(r.grnLineId)!;
                 return round2(invoicedOf(r, pick) - poValueOf(r, quantityOf(r, pick)));
               }),
+              ...aheadLines.map((pick) =>
+                round2(
+                  aheadInvoiced(pick.line, pick) -
+                    aheadPoValue(pick.line, aheadQuantity(pick.line, pick)),
+                ),
+              ),
               ...charges.map(chargeVariance),
             ];
+            const listed =
+              find.trim() === ""
+                ? rows
+                : rows.filter((r) => picks.has(r.grnLineId) || receiptMatches(r, find));
             const variance = round2(variances.reduce((total, v) => total + v, 0));
             const varied = variances.some((v) => Math.abs(v) >= 0.005);
             const tax = taxTotal(taxes, round2(goods + extra), taxCodes);
@@ -529,15 +691,35 @@ function AllocateInvoicePage() {
               <>
                 <Section
                   title="Receipts not yet invoiced"
-                  description={`Goods received from ${supplierCode} that no supplier invoice covers yet.`}
+                  description={`Goods received from ${supplierCode} that no supplier invoice covers yet. Billed for more than came? Type the quantity on the invoice.`}
                 >
+                  {(rows.length > 5 || find !== "") && (
+                    <FilterBar>
+                      <SearchFilter
+                        label="Find a receipt"
+                        placeholder="PO, GRN, advice no., size…"
+                        value={find}
+                        onChange={setFind}
+                      />
+                    </FilterBar>
+                  )}
                   <DataTable
-                    rows={rows}
+                    rows={listed}
                     columns={receiptColumns()}
                     rowKey={(r) => r.grnLineId}
-                    empty={`Nothing received from ${supplierCode} is waiting for an invoice.`}
+                    empty={
+                      find.trim() === ""
+                        ? `Nothing received from ${supplierCode} is waiting for an invoice.`
+                        : `No receipt waiting for an invoice matches "${find.trim()}".`
+                    }
                   />
                 </Section>
+                <BilledAhead
+                  key={supplierCode}
+                  supplierCode={supplierCode}
+                  picks={ahead}
+                  onChange={setAhead}
+                />
                 <Section
                   title="Charges"
                   description="Delivery, duty and other charges with no receipt behind them. One for a PO or a job is added to what that job cost."
@@ -717,7 +899,7 @@ function AllocateInvoicePage() {
                       className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-4"
                       data-testid="allocation-totals"
                     >
-                      <dt className="text-muted-foreground">Receipts</dt>
+                      <dt className="text-muted-foreground">Goods</dt>
                       <dd className="tabular-nums">{formatMoneyIn(goods, currency)}</dd>
                       <dt className="text-muted-foreground">Charges</dt>
                       <dd className="tabular-nums">{formatMoneyIn(extra, currency)}</dd>
@@ -734,6 +916,42 @@ function AllocateInvoicePage() {
                       <dt className="text-muted-foreground">Variance from PO prices</dt>
                       <dd className="tabular-nums">{formatMoneyIn(variance, currency)}</dd>
                     </dl>
+                    {notReceived.length > 0 && (
+                      <div
+                        role="status"
+                        aria-label="Billed and not received"
+                        className="bg-warning-soft text-warning-ink space-y-2 rounded-xl px-4 py-3 text-sm"
+                      >
+                        <p className="font-medium">
+                          Billed and not received:{" "}
+                          {formatMoneyIn(
+                            round2(notReceived.reduce((total, n) => total + n.value, 0)),
+                            currency,
+                          )}
+                        </p>
+                        <ul className="list-disc pl-5">
+                          {notReceived.map((n) => (
+                            <li key={n.key}>
+                              {n.text}, {formatMoneyIn(n.value, currency)}
+                            </li>
+                          ))}
+                        </ul>
+                        <p>
+                          It is kept apart from the goods that came. If they come later they are not
+                          billed again; until then a follow-up asks the supplier for a credit.
+                        </p>
+                        <div className="flex items-center gap-2">
+                          <Checkbox
+                            id={`${id}-not-received`}
+                            checked={acceptNotReceived}
+                            onCheckedChange={(checked) => setAcceptNotReceived(checked === true)}
+                          />
+                          <Label htmlFor={`${id}-not-received`} className="font-normal">
+                            Yes, the supplier billed goods that have not come
+                          </Label>
+                        </div>
+                      </div>
+                    )}
                     {varied ? (
                       <div className="flex items-center gap-2 text-sm">
                         <Checkbox
@@ -765,6 +983,137 @@ function AllocateInvoicePage() {
         </Section>
       )}
     </Page>
+  );
+}
+
+type AheadPicks = ReadonlyMap<number, AheadPick & { readonly line: PurchaseOrderBookLine }>;
+
+/**
+ * Goods on order the supplier billed before any of them came (paid with the order, or an invoice
+ * ahead of the truck): their PO lines to tick, shown when asked for.
+ */
+function BilledAhead({
+  supplierCode,
+  picks,
+  onChange,
+}: {
+  readonly supplierCode: string;
+  readonly picks: AheadPicks;
+  readonly onChange: (picks: AheadPicks) => void;
+}) {
+  const { buying } = useCadRates();
+  const [open, setOpen] = useState(false);
+  const set = (line: PurchaseOrderBookLine, pick: AheadPick | null) => {
+    const next = new Map(picks);
+    if (pick === null) next.delete(line.id);
+    else next.set(line.id, { ...pick, line });
+    onChange(next);
+  };
+  const name = (l: PurchaseOrderBookLine) => `PO ${l.poNo} line ${l.lineNo}`;
+  return (
+    <Section
+      title="Billed before it came"
+      description="Goods on the invoice that have not been received at all."
+      actions={
+        !open && (
+          <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+            <PlusIcon />
+            Bill goods still to come
+          </Button>
+        )
+      }
+    >
+      {open && (
+        <QueryView atom={supplierLinesToComeAtom(supplierCode)}>
+          {(lines) => (
+            <DataTable
+              rows={lines.filter((l) => picks.has(l.id) || stillToBill(l) > 0)}
+              rowKey={(l) => l.id}
+              label="Goods still to come"
+              empty={`Nothing on order from ${supplierCode} is still to come and unbilled.`}
+              columns={[
+                {
+                  header: <span className="sr-only">Billed</span>,
+                  cell: (l) => (
+                    <Checkbox
+                      aria-label={`Billed, ${name(l)}`}
+                      checked={picks.has(l.id)}
+                      onCheckedChange={(checked) =>
+                        set(l, checked === true ? { quantity: "", value: "" } : null)
+                      }
+                    />
+                  ),
+                },
+                {
+                  header: "PO / line",
+                  cell: (l) => (
+                    <PurchaseOrderLink poNo={l.poNo}>
+                      {l.poNo}/{l.lineNo}
+                    </PurchaseOrderLink>
+                  ),
+                  sort: (l) => `${l.poNo}/${l.lineNo}`,
+                },
+                {
+                  header: "Description",
+                  className: fillColumn,
+                  cell: (l) => <OneLine fill text={purchaseLineText(l)} />,
+                  sort: purchaseLineText,
+                },
+                { header: "Due", priority: 1, cell: (l) => date(l.dueOn), sort: (l) => l.dueOn },
+                {
+                  header: "Still to come",
+                  numeric: true,
+                  cell: (l) => countText(l, l.outstandingQty),
+                  sort: (l) => l.outstandingQty,
+                },
+                {
+                  header: "Quantity",
+                  cell: (l) => {
+                    const pick = picks.get(l.id);
+                    return (
+                      <Input
+                        aria-label={`Quantity billed, ${name(l)}`}
+                        className="h-8 w-24 text-right"
+                        inputMode="decimal"
+                        disabled={!pick}
+                        placeholder={qty(stillToBill(l))}
+                        value={pick?.quantity ?? ""}
+                        onChange={(e) =>
+                          pick && set(l, { value: pick.value, quantity: e.target.value })
+                        }
+                      />
+                    );
+                  },
+                },
+                {
+                  header: "Invoiced value",
+                  cell: (l) => {
+                    const pick = picks.get(l.id);
+                    const quantity = pick ? aheadQuantity(l, pick) : stillToBill(l);
+                    return (
+                      <PriceInput
+                        twin={cadTwin(buying(l))}
+                        stacked
+                        decimals={2}
+                        aria-label={`Value billed, ${name(l)}`}
+                        className="h-8 w-28 text-right"
+                        inputMode="decimal"
+                        disabled={!pick}
+                        placeholder={aheadPoValue(l, quantity).toFixed(2)}
+                        value={pick?.value ?? ""}
+                        onChange={(e) =>
+                          pick && set(l, { quantity: pick.quantity, value: e.target.value })
+                        }
+                      />
+                    );
+                  },
+                },
+              ]}
+            />
+          )}
+        </QueryView>
+      )}
+    </Section>
   );
 }
 

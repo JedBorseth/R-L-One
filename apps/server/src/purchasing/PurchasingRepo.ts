@@ -65,7 +65,8 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { drawingStatusSql, lineDrawingSql } from "../attachments/drawingSql.ts";
-import { containsPattern } from "../customers/sqlHelpers.ts";
+import { containsPattern, partFound } from "../customers/sqlHelpers.ts";
+import { requireOpenDay } from "../finance/periods.ts";
 import { postCodeEntry } from "../freight/postCodeSql.ts";
 import {
   closedWholeItemJob,
@@ -73,6 +74,7 @@ import {
   returnWork,
   takeBackWork,
 } from "../outwork/returns.ts";
+import { tellingLateArrivals } from "../production/lateArrivals.ts";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { actorId } from "../shared/Actor.ts";
@@ -93,8 +95,10 @@ import { toCollectSql } from "../transport/collectionSql.ts";
 import { SHIP_TO_ADDRESS } from "../transport/planningSql.ts";
 import { boardLineItemNo } from "./boardLineItem.ts";
 import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "./boardOrderKind.ts";
+import { BOARD_LINE_RUNS_ON } from "./boardRunsOn.ts";
 import { bandsIn, buyingRates } from "./buyingRate.ts";
 import { EXPECTED_ON } from "./expectedOn.ts";
+import { settleShortFollowUps, syncBilledAhead } from "./followUpSync.ts";
 import { palletEstimateSql } from "./palletEstimate.ts";
 import { PRICE_BOOK_CODE, priceBookBands } from "./priceBookBands.ts";
 import { boardFt2OnOrder, purchaseValueSql } from "./purchaseValues.ts";
@@ -432,6 +436,7 @@ const GrnPalletRow = Schema.Struct({
 });
 const LinePoRow = Schema.Struct({ id: Schema.Int, poNo: Schema.Int, supplierCode: Schema.String });
 const PoLineStateRow = Schema.Struct({
+  id: Schema.Int,
   lineNo: Schema.Int,
   status: Schema.String,
   receivedQty: Schema.Number,
@@ -585,14 +590,22 @@ export class PurchasingRepo extends Context.Service<
     ) => Effect.Effect<PurchaseOrderLine, Errors>;
     readonly completePurchaseOrderLine: (
       id: number,
+      /** Ask the supplier for what is missing when it closes well short. Default true. */
+      askForRest?: boolean,
     ) => Effect.Effect<PurchaseOrderLine, NotFound | InvalidState, CurrentUser>;
     readonly cancelPurchaseOrderLine: (
       id: number,
     ) => Effect.Effect<PurchaseOrderLine, NotFound | InvalidState>;
-    /** Cancels every line of a PO nothing has been received on. */
+    /** Cancels every line of a PO; with goods in, `goods` says what becomes of them. */
     readonly cancelPurchaseOrder: (
       poNo: number,
-    ) => Effect.Effect<PurchaseOrder, NotFound | InvalidState>;
+      goods?: "keep" | "cancel_receipts",
+    ) => Effect.Effect<PurchaseOrder, NotFound | InvalidState, CurrentUser>;
+    /** The supplier's own number for the order: on no document, and it locks nothing. */
+    readonly setSupplierOrderNo: (input: {
+      readonly poNo: number;
+      readonly supplierOrderNo: string;
+    }) => Effect.Effect<PurchaseOrder, NotFound>;
     /** Logs that the PO went to the supplier. */
     readonly listToPrint: (
       input: ListPurchaseOrdersToPrintInput,
@@ -685,7 +698,7 @@ export class PurchasingRepo extends Context.Service<
               WHEN l.price_basis = 'per_ton' THEN l.price / ${LB_PER_TON}::numeric
               WHEN ${perValue} = 0 THEN l.price / l.quantity
               ELSE l.price / ${perValue} END) * (1 - l.discount_pct / 100), 8)`;
-      const { isLot, creditedQty, receivedValue } = purchaseValueSql(sql);
+      const { isLot, creditedQty, receivedValue, receiptWorth } = purchaseValueSql(sql);
       const unitJoin = sql`LEFT JOIN reference_codes u ON u.kind = 'unit' AND u.code = l.unit_code`;
       const outstanding = sql`(CASE WHEN l.status IN ('open', 'part_received')
                                     THEN greatest(l.quantity - l.received_qty, 0) ELSE 0 END)`;
@@ -771,7 +784,8 @@ export class PurchasingRepo extends Context.Service<
                s.name AS "supplierName", po.supplier_address_id AS "supplierAddressId",
                po.deliver_to AS "deliverTo",
                po.customer_delivery_address_id AS "customerDeliveryAddressId",
-               po.sales_order_no AS "salesOrderNo", po.order_date::text AS "orderDate",
+               po.sales_order_no AS "salesOrderNo", po.supplier_order_no AS "supplierOrderNo",
+               po.supplier_request_no AS "supplierRequestNo", po.order_date::text AS "orderDate",
                po.currency_code AS "currencyCode",
                po.exchange_rate::float8 AS "exchangeRate", po.notes, po.status,
                po.created_at AS "createdAt",
@@ -832,8 +846,13 @@ export class PurchasingRepo extends Context.Service<
                (CASE WHEN f.reason = 'short' THEN 'ask_to_send_rest'
                      ELSE 'ask_for_credit' END) AS action,
                f.quantity::float8 AS quantity,
-               (SELECT sum(b.value)::float8 FROM supplier_return_billing b
-                WHERE b.return_id = f.supplier_return_id) AS "creditValue",
+               (CASE WHEN f.reason = 'billed_not_received' THEN (
+                  SELECT round(sum(ail.value) * f.quantity / sum(ail.quantity), 2)
+                  FROM purchase_invoice_lines ail WHERE ail.po_line_id = f.po_line_id)
+                -- Part of a return may have been credited already: the rest's share.
+                ELSE (SELECT round(sum(b.value) * least(f.quantity / sum(b.quantity), 1), 2)
+                      FROM supplier_return_billing b
+                      WHERE b.return_id = f.supplier_return_id) END)::float8 AS "creditValue",
                f.note, f.raised_at AS "raisedAt",
                (SELECT u.name FROM auth_user u WHERE u.id = f.raised_by) AS "raisedBy",
                f.cleared_at AS "clearedAt",
@@ -952,7 +971,8 @@ export class PurchasingRepo extends Context.Service<
         const rows = yield* sql`
           SELECT h.*,
                  coalesce((SELECT json_agg(x ORDER BY x."lineNo") FROM (
-                   SELECT ${lineColumns} ${lineFrom} WHERE l.po_no = h."poNo"
+                   SELECT ${lineColumns}, ${sql.literal(BOARD_LINE_RUNS_ON)}::text AS "runsOn"
+                   ${lineFrom} WHERE l.po_no = h."poNo"
                  ) x), '[]'::json) AS lines,
                  coalesce((SELECT json_agg(x ORDER BY x."grnNo") FROM (
                    ${receiptSelect} WHERE g.po_no = h."poNo"
@@ -1107,7 +1127,21 @@ export class PurchasingRepo extends Context.Service<
                      OR po.supplier_code IN (
                        SELECT ms.code FROM suppliers ms
                        WHERE ms.code ILIKE ${containsPattern(search)}
-                          OR ms.name ILIKE ${containsPattern(search)}))`,
+                          OR ms.name ILIKE ${containsPattern(search)})
+                     OR po.supplier_order_no ILIKE ${containsPattern(search)}
+                     OR po.sales_order_no::text = ${search}
+                     -- What it buys: a job, a grade, a size or a description.
+                     OR po.po_no IN (
+                       SELECT sl.po_no FROM purchase_order_lines sl
+                       LEFT JOIN parts p ON p.id = sl.part_id
+                       LEFT JOIN materials sm ON sm.id = p.material_id
+                       WHERE sl.works_order_no::text = ${search}
+                          OR sl.supplier_ref ILIKE ${containsPattern(search)}
+                          OR ${partFound(sql, search, ["sl.description", "sm.grade"])})
+                     -- The delivery note it came in with.
+                     OR po.po_no IN (
+                       SELECT sg.po_no FROM goods_receipts sg
+                       WHERE sg.supplier_advice_no ILIKE ${containsPattern(search)}))`,
               ]
             : []),
           ...(paging.where ? [paging.where] : []),
@@ -1120,6 +1154,31 @@ export class PurchasingRepo extends Context.Service<
       });
 
       const expectedOn = sql.literal(EXPECTED_ON("l"));
+
+      /**
+       * The supplier invoice lines that bill PO line `l`, by its receipts or ahead of them, and
+       * the credit note lines against it: those settling a follow-up of it, or naming its PO when
+       * it is the only line there.
+       */
+      const billingLines = sql`
+        SELECT il.invoice_id, il.quantity, il.value, false AS credit
+        FROM purchase_invoice_lines il JOIN goods_receipt_lines igl ON igl.id = il.grn_line_id
+        WHERE igl.po_line_id = l.id
+        UNION ALL
+        SELECT il.invoice_id, il.quantity, il.value, false FROM purchase_invoice_lines il
+        WHERE il.po_line_id = l.id
+        UNION ALL
+        SELECT il.invoice_id, 0, il.value, true
+        FROM purchase_invoice_lines il JOIN purchase_follow_ups cf ON cf.id = il.follow_up_id
+        WHERE cf.po_line_id = l.id
+        UNION ALL
+        SELECT il.invoice_id, 0, il.value, true
+        FROM purchase_invoice_lines il JOIN purchase_invoices ci ON ci.id = il.invoice_id
+        WHERE il.charge_po_no = l.po_no AND il.follow_up_id IS NULL AND ci.type = 'credit_note'
+          AND l.status <> 'cancelled'
+          AND NOT EXISTS (SELECT 1 FROM purchase_order_lines ol
+                          WHERE ol.po_no = l.po_no AND ol.id <> l.id AND ol.status <> 'cancelled')
+      `;
 
       const listPurchaseOrderLines = Effect.fn("PurchasingRepo.listPurchaseOrderLines")(function* (
         input: ListPurchaseOrderLinesInput,
@@ -1190,12 +1249,14 @@ export class PurchasingRepo extends Context.Service<
                      SELECT json_agg(json_build_object('id', pi.id, 'invoiceNo', pi.invoice_no)
                                      ORDER BY pi.invoice_date, pi.id)
                      FROM purchase_invoices pi
-                     WHERE EXISTS (SELECT 1 FROM purchase_invoice_lines il
-                                   JOIN goods_receipt_lines igl ON igl.id = il.grn_line_id
-                                   WHERE il.invoice_id = pi.id AND igl.po_line_id = l.id)
+                     WHERE pi.id IN (SELECT bl.invoice_id FROM (${billingLines}) bl)
                    ), '[]'::json) AS invoices,
                    iv.qty::float8 AS "invoicedQty", iv.value::float8 AS "invoicedValue",
-                   (l.status = 'complete' AND l.received_qty > 0 AND iv.qty >= l.received_qty)
+                   iv.credited::float8 AS "creditedValue",
+                   ub.qty::float8 AS "unbilledQty", ub.value::float8 AS "unbilledValue",
+                   (ah.qty + rt.qty)::float8 AS "billedNotReceivedQty",
+                   (ah.value + rt.value)::float8 AS "billedNotReceivedValue",
+                   (l.status = 'complete' AND l.received_qty > 0 AND ub.qty = 0)
                      AS "invoiceComplete",
                    lc.code AS "customerCode", lc.name AS "customerName",
                    ls.item_no AS "specNo", lv.version_no AS "specVersionNo",
@@ -1244,13 +1305,41 @@ export class PurchasingRepo extends Context.Service<
               ORDER BY tc.collected_qty IS NULL DESC, ct.trip_date DESC, ct.trip_no DESC
               LIMIT 1
             ) ctr ON true
-            -- What supplier invoices have billed for the line's receipts.
+            -- What the supplier has billed and credited for the line.
             CROSS JOIN LATERAL (
-              SELECT coalesce(sum(il.quantity), 0) AS qty, coalesce(sum(il.value), 0) AS value
-              FROM purchase_invoice_lines il
-              JOIN goods_receipt_lines igl ON igl.id = il.grn_line_id
-              WHERE igl.po_line_id = l.id
+              SELECT coalesce(sum(bl.quantity), 0) AS qty,
+                     coalesce(sum(bl.value) FILTER (WHERE NOT bl.credit), 0) AS value,
+                     coalesce(-sum(bl.value) FILTER (WHERE bl.credit), 0) AS credited
+              FROM (${billingLines}) bl
             ) iv
+            -- What of its receipts no invoice bills.
+            CROSS JOIN LATERAL (
+              SELECT coalesce(sum(rb.unbilled), 0) AS qty,
+                     coalesce(sum(${receiptWorth(
+                       sql`rb.grn_line_id`,
+                       sql`(rb.received - rb.unbilled)`,
+                       sql`rb.received`,
+                     )}), 0) AS value
+              FROM purchase_receipt_billing(NULL) rb
+              WHERE rb.po_line_id = l.id AND rb.unbilled > 0
+            ) ub
+            -- Billed and not come, and billed, sent back and not credited.
+            CROSS JOIN LATERAL (
+              SELECT coalesce(sum(ba.waiting), 0) AS qty,
+                     coalesce(sum(round(ba.value * ba.waiting / ba.quantity, 2)), 0) AS value
+              FROM purchase_billed_ahead(NULL) ba WHERE ba.po_line_id = l.id
+            ) ah
+            CROSS JOIN LATERAL (
+              SELECT coalesce(sum(x.qty), 0) AS qty, coalesce(sum(x.value), 0) AS value
+              FROM (
+                SELECT least(rf.quantity, rr.billed_quantity) AS qty,
+                       (SELECT round(sum(b.value) * least(rf.quantity / sum(b.quantity), 1), 2)
+                        FROM supplier_return_billing b WHERE b.return_id = rr.id) AS value
+                FROM purchase_follow_ups rf JOIN supplier_returns rr ON rr.id = rf.supplier_return_id
+                WHERE rf.po_line_id = l.id AND rf.reason = 'returned' AND rf.cleared_at IS NULL
+                  AND rr.cancelled_at IS NULL AND NOT rr.retain_stock AND rr.billed_quantity > 0
+              ) x
+            ) rt
             LEFT JOIN sales_order_lines sol ON sol.id = l.sales_order_line_id
             LEFT JOIN works_orders lw ON lw.wo_no = l.works_order_no
             LEFT JOIN sales_order_lines wsol ON wsol.id = job_line_id(lw.sales_order_line_id, lw.split_from_wo_no)
@@ -1310,7 +1399,10 @@ export class PurchasingRepo extends Context.Service<
         },
       );
 
-      /** Recompute a PO's status from its lines. */
+      /**
+       * Recompute a PO's status from its lines, and stop asking the supplier for the rest of any
+       * that were cancelled, opened again or have come in full.
+       */
       const refreshStatus = (poNo: number) =>
         sql`
           UPDATE purchase_orders po SET updated_at = now(), status = (
@@ -1321,7 +1413,7 @@ export class PurchasingRepo extends Context.Service<
               ELSE 'open' END
             FROM purchase_order_lines l WHERE l.po_no = po.po_no)
           WHERE po.po_no = ${poNo}
-        `.pipe(Effect.asVoid, Effect.orDie);
+        `.pipe(Effect.orDie, Effect.andThen(settleShortFollowUps(sql, poNo)));
 
       const checkWorksOrder = Effect.fn("PurchasingRepo.checkWorksOrder")(function* (
         woNo: number | null | undefined,
@@ -2069,7 +2161,8 @@ export class PurchasingRepo extends Context.Service<
         if (
           order.receipts.length > 0 ||
           lines.some((l) => l.receivedQty > 0 || l.sentQty > 0) ||
-          order.charges.some((c) => c.invoiceId !== null)
+          order.charges.some((c) => c.invoiceId !== null) ||
+          order.followUps.some((f) => f.reason === "billed_not_received")
         ) {
           return yield* refuse(
             `PO ${header.poNo} has goods or an invoice against it: its supplier stays`,
@@ -2151,6 +2244,26 @@ export class PurchasingRepo extends Context.Service<
               });
             }
             patch.exchange_rate = input.exchangeRate;
+          }
+          // A supplier's invoice counts in Canadian dollars at its PO's rate.
+          if ("exchange_rate" in patch && patch.exchange_rate !== header.exchangeRate) {
+            const [counted] = yield* sql<{ invoiceNo: string }>`
+              SELECT pi.invoice_no AS "invoiceNo"
+              FROM purchase_invoices pi
+              JOIN purchase_invoice_lines il ON il.invoice_id = pi.id
+              LEFT JOIN goods_receipt_lines gl ON gl.id = il.grn_line_id
+              LEFT JOIN purchase_order_lines l ON l.id = gl.po_line_id
+              WHERE coalesce(l.po_no, il.charge_po_no) = ${input.poNo}
+                AND pi.accounting_date < open_period_start()
+              ORDER BY pi.id LIMIT 1
+            `.pipe(Effect.orDie);
+            if (counted) {
+              return yield* new InvalidState({
+                entity: "PurchaseOrder",
+                key: String(input.poNo),
+                message: `Supplier invoice ${counted.invoiceNo} counts at PO ${input.poNo}'s exchange rate in a closed accounting period, so the rate stays`,
+              });
+            }
           }
           if (Object.keys(patch).length > 0) {
             yield* sql`
@@ -2489,7 +2602,10 @@ export class PurchasingRepo extends Context.Service<
           if (Object.keys(patch).length > 0) {
             yield* sql`
               UPDATE purchase_order_lines SET ${sql.update(patch)} WHERE id = ${line.id}
-            `.pipe(Effect.orDie);
+            `.pipe(
+              Effect.orDie,
+              tellingLateArrivals(sql, input.dueOn === undefined ? [] : [line.id]),
+            );
             yield* refreshStatus(line.poNo);
             // Cut down to what has already come back: the line, and its step, are done.
             if (patch.status === "complete") {
@@ -2503,7 +2619,7 @@ export class PurchasingRepo extends Context.Service<
       );
 
       const completePurchaseOrderLine = Effect.fn("PurchasingRepo.completePurchaseOrderLine")(
-        function* (id: number) {
+        function* (id: number, askForRest = true) {
           const line = yield* lockLine(id);
           if (line.status === "cancelled") {
             return yield* new InvalidState({
@@ -2517,11 +2633,13 @@ export class PurchasingRepo extends Context.Service<
               UPDATE purchase_order_lines SET status = 'complete', completed_at = now()
               WHERE id = ${id}
             `.pipe(Effect.orDie);
-            yield* flagIfShort({
-              ...line,
-              receivedQty: Math.max(line.receivedQty, yield* deliveredDirect(id)),
-              grnLineId: null,
-            });
+            if (askForRest) {
+              yield* flagIfShort({
+                ...line,
+                receivedQty: Math.max(line.receivedQty, yield* deliveredDirect(id)),
+                grnLineId: null,
+              });
+            }
             yield* refreshStatus(line.poNo);
             if (line.receivedQty > 0) {
               yield* passOnReturn(line, { good: 0, damaged: 0, complete: true });
@@ -2674,6 +2792,10 @@ export class PurchasingRepo extends Context.Service<
             message: "Goods can't be received on a date still to come",
           });
         }
+        yield* requireOpenDay(sql, input.receivedOn, "The receipt", {
+          entity: "PurchaseOrder",
+          key: String(input.poNo),
+        });
         const receivedOn = input.receivedOn ?? businessDate();
         const locked = yield* lockLines(ids);
         const byId = new Map(locked.map((l) => [l.id, l]));
@@ -2955,6 +3077,8 @@ export class PurchasingRepo extends Context.Service<
         }
         yield* writeArrived;
         yield* refreshStatus(input.poNo);
+        // Goods a supplier invoice billed ahead of their coming are no longer waited for.
+        yield* syncBilledAhead(sql, ids);
         return yield* getGoodsReceipt(grnNo).pipe(Effect.orDie);
       });
 
@@ -3141,46 +3265,6 @@ export class PurchasingRepo extends Context.Service<
             sheets: sum(pallets.map((p) => p.quantity)),
             worksOrderNo: pallets[0]!.worksOrderNo,
           };
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
-
-      const cancelPurchaseOrder = Effect.fn("PurchasingRepo.cancelPurchaseOrder")(
-        function* (poNo: number) {
-          yield* lockHeader(poNo);
-          const lines = yield* sql`
-            SELECT line_no AS "lineNo", status, received_qty::float8 AS "receivedQty"
-            FROM purchase_order_lines WHERE po_no = ${poNo} ORDER BY line_no FOR UPDATE
-          `.pipe(Effect.flatMap(decodePoLineStates), Effect.orDie);
-          const key = String(poNo);
-          if (lines.length > 0 && lines.every((l) => l.status === "cancelled")) {
-            return yield* new InvalidState({
-              entity: "PurchaseOrder",
-              key,
-              message: `PO ${poNo} is already cancelled`,
-            });
-          }
-          const received = lines.filter((l) => l.receivedQty > 0).map((l) => l.lineNo);
-          if (received.length > 0) {
-            return yield* new InvalidState({
-              entity: "PurchaseOrder",
-              key,
-              message:
-                `Goods have been received on ${received.length === 1 ? "line" : "lines"} ` +
-                `${received.join(", ")} of PO ${poNo}: cancel the lines still to come one by ` +
-                "one, or cancel the receipt first",
-            });
-          }
-          yield* sql`
-            UPDATE purchase_order_lines SET status = 'cancelled', completed_at = now()
-            WHERE po_no = ${poNo} AND status <> 'cancelled'
-          `.pipe(Effect.orDie);
-          yield* sql`
-            UPDATE purchase_orders SET status = 'cancelled', updated_at = now()
-            WHERE po_no = ${poNo}
-          `.pipe(Effect.orDie);
-          return yield* getPurchaseOrder(poNo).pipe(Effect.orDie);
         },
         sql.withTransaction,
         Effect.catchTag("SqlError", Effect.die),
@@ -3405,11 +3489,96 @@ export class PurchasingRepo extends Context.Service<
             WHERE grn_no = ${grnNo}
           `.pipe(Effect.orDie);
           yield* refreshStatus(grn.poNo);
+          yield* syncBilledAhead(
+            sql,
+            grnLines.map((l) => l.poLineId),
+          );
           return yield* getGoodsReceipt(grnNo).pipe(Effect.orDie);
         },
         sql.withTransaction,
         Effect.catchTag("SqlError", Effect.die),
       );
+
+      const cancelPurchaseOrder = Effect.fn("PurchasingRepo.cancelPurchaseOrder")(
+        function* (poNo: number, goods?: "keep" | "cancel_receipts") {
+          const key = String(poNo);
+          const refuse = (message: string) =>
+            new InvalidState({ entity: "PurchaseOrder", key, message });
+          // Receipts first, as cancelling one locks it, then the order.
+          const receipts = yield* sql`
+            SELECT grn_no AS id FROM goods_receipts
+            WHERE po_no = ${poNo} AND cancelled_at IS NULL ORDER BY grn_no FOR UPDATE
+          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+          yield* lockHeader(poNo);
+          const readLines = sql`
+            SELECT id, line_no AS "lineNo", status, received_qty::float8 AS "receivedQty"
+            FROM purchase_order_lines WHERE po_no = ${poNo} ORDER BY line_no FOR UPDATE
+          `.pipe(Effect.flatMap(decodePoLineStates), Effect.orDie);
+          let lines = yield* readLines;
+          if (lines.length > 0 && lines.every((l) => l.status === "cancelled")) {
+            return yield* refuse(`PO ${poNo} is already cancelled`);
+          }
+          const received = lines.filter((l) => l.receivedQty > 0).map((l) => l.lineNo);
+          if (received.length > 0 && goods === undefined) {
+            return yield* refuse(
+              `Goods have been received on ${received.length === 1 ? "line" : "lines"} ` +
+                `${received.join(", ")} of PO ${poNo} (GRN ${receipts.map((r) => r.id).join(", ")}): ` +
+                "say whether to keep them or cancel their receipts too",
+            );
+          }
+          if (received.length > 0 && goods === "cancel_receipts") {
+            for (const receipt of receipts) {
+              yield* cancelGoodsReceipt({
+                grnNo: receipt.id,
+                reason: `PO ${poNo} cancelled`,
+              }).pipe(Effect.catchTag(["NotFound", "ValidationFailed"], Effect.die));
+            }
+            lines = yield* readLines;
+          }
+          // What came and is kept closes its line; everything else is cancelled.
+          for (const line of lines) {
+            if (line.status === "cancelled") continue;
+            yield* (
+              line.receivedQty > 0
+                ? completePurchaseOrderLine(line.id, false)
+                : cancelPurchaseOrderLine(line.id)
+            ).pipe(Effect.catchTag("NotFound", Effect.die));
+          }
+          yield* sql`
+            UPDATE purchase_follow_ups f
+            SET cleared_at = now(), cleared_by = ${yield* actorId},
+                clear_note = ${`PO ${poNo} cancelled`}
+            FROM purchase_order_lines l
+            WHERE l.id = f.po_line_id AND l.po_no = ${poNo} AND f.reason = 'short'
+              AND f.cleared_at IS NULL
+          `.pipe(Effect.orDie);
+          if (lines.length === 0) {
+            yield* sql`
+              UPDATE purchase_orders SET status = 'cancelled', updated_at = now()
+              WHERE po_no = ${poNo}
+            `.pipe(Effect.orDie);
+          }
+          return yield* getPurchaseOrder(poNo).pipe(Effect.orDie);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      const setSupplierOrderNo = Effect.fn("PurchasingRepo.setSupplierOrderNo")(function* (input: {
+        readonly poNo: number;
+        readonly supplierOrderNo: string;
+      }) {
+        const rows = yield* sql`
+          UPDATE purchase_orders SET supplier_order_no = ${input.supplierOrderNo.trim()},
+                                     updated_at = now()
+          WHERE po_no = ${input.poNo}
+          RETURNING po_no AS id
+        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        if (rows.length === 0) {
+          return yield* new NotFound({ entity: "PurchaseOrder", key: String(input.poNo) });
+        }
+        return yield* getPurchaseOrder(input.poNo).pipe(Effect.orDie);
+      });
 
       const listToPrint = Effect.fn("PurchasingRepo.listToPrint")(function* (
         input: ListPurchaseOrdersToPrintInput,
@@ -3613,6 +3782,7 @@ export class PurchasingRepo extends Context.Service<
         completePurchaseOrderLine,
         cancelPurchaseOrderLine,
         cancelPurchaseOrder,
+        setSupplierOrderNo,
         recordSent,
         cancelGoodsReceipt,
         receiveGoods,

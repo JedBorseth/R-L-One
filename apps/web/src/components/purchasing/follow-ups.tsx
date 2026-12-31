@@ -49,6 +49,7 @@ const reasonLabels: Record<PurchaseFollowUpReason, string> = {
   short: "Short",
   returned: "Returned",
   wrong_goods: "Not what was ordered",
+  billed_not_received: "Billed, not received",
 };
 
 /** The quantity a follow-up is about, in the line's unit (tons for a roll line). */

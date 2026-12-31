@@ -70,6 +70,14 @@ what was typed.
 - **The quote editor** recalculates as a whole, so it compares versions instead: `saveQuote` takes
   `seenUpdatedAt`. A refused save names what they changed and offers **Add their changes to mine**
   or **Drop mine and load theirs**.
+- **The plan** is saved a step at a time and compares where the step was: a move, a change of day,
+  an unschedule, a re-plan or a crew change sends `was`, and is refused when somebody has moved it
+  since. The dialogs follow the plan while they are open and say so when it moves.
+- **Figures typed for a machine** (setup, speed, crew on a job's step) are sent with that machine
+  as `opened.machineCode`, and never saved on another: moving the step meanwhile refuses them.
+- **A list with ticks** (Move steps, Overdue steps) sends the ids ticked, never "everything on
+  that day". A step that arrives while it is open is unticked and marked **New**
+  (`components/planning/seen-steps.ts`).
 
 A new edit form on a record two people may open uses the same two halves.
 

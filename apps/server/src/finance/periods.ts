@@ -1,13 +1,14 @@
-import { InvalidState, type IsoDate } from "@rl-one/domain";
+import { businessDate, dateText, InvalidState, IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 
 /**
  * Give invoices the accounting period they are issued in: the open period (current or later)
- * their date falls in, else the current period (a date in a closed period, or past the last
- * year made). No calendar yet leaves them without one. Joins the caller's transaction, and
- * holds the current period still until it commits, so a period end waits for it.
+ * their date falls in, else the current period (a date past the last year made; one in a closed
+ * period is moved first, `InvoiceService.issue`). No calendar yet leaves them without one. Joins
+ * the caller's transaction, and holds the current period still until it commits, so a period end
+ * waits for it.
  */
 export const assignPeriods = (sql: SqlClient.SqlClient, invoiceIds: ReadonlyArray<number>) =>
   invoiceIds.length === 0
@@ -32,34 +33,59 @@ export const assignPeriods = (sql: SqlClient.SqlClient, invoiceIds: ReadonlyArra
       }).pipe(Effect.orDie, Effect.withSpan("finance.assignPeriods"));
 
 const decodeStarts = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ startsOn: Schema.String })),
+  Schema.Array(Schema.Struct({ startsOn: Schema.NullOr(IsoDate) })),
 );
-const longDate = new Intl.DateTimeFormat("en-CA", { dateStyle: "long", timeZone: "UTC" });
 
 /**
- * Refuses a supplier's document dated before the open period starts. It keeps no period of its
- * own, as a sales invoice does: its date says which one it is in, so a date in a closed period
- * would change what was reported when the period closed. Any date will do with no calendar. Joins
- * the caller's transaction and, as `assignPeriods`, holds the current period until it commits.
+ * The first day of the open period, every day before it being closed; null with no calendar.
+ * Joins the caller's transaction and, as `assignPeriods`, holds the current period still until it
+ * commits.
  */
-export const requireOpenPeriod = Effect.fn("finance.requireOpenPeriod")(function* (
+export const openPeriodStart = (sql: SqlClient.SqlClient) =>
+  Effect.gen(function* () {
+    yield* sql`SELECT 1 FROM accounting_current_period FOR SHARE`;
+    const [row] = yield* sql`SELECT open_period_start()::text AS "startsOn"`.pipe(
+      Effect.flatMap(decodeStarts),
+    );
+    return row?.startsOn ?? null;
+  }).pipe(Effect.orDie, Effect.withSpan("finance.openPeriodStart"));
+
+/** The date of issued invoice `id` when that is in a closed period, else null. */
+export const closedDay = (sql: SqlClient.SqlClient, id: number) =>
+  Effect.gen(function* () {
+    const start = yield* openPeriodStart(sql);
+    if (start === null) return null;
+    const [row] = yield* sql`
+      SELECT invoice_date::text AS "startsOn" FROM invoices
+      WHERE id = ${id} AND invoice_date < ${start}::date
+    `.pipe(Effect.flatMap(decodeStarts));
+    return row?.startsOn ?? null;
+  }).pipe(Effect.orDie);
+
+/** The message of a refusal for `what` dated `on`, with `instead` the way round it. */
+export const closedMessage = (what: string, on: string, instead: string) =>
+  `${what} is dated ${dateText(on)}, in a closed accounting period: ${instead}`;
+
+/**
+ * Refuses to date a record (`what`) in a closed period, whose figures it would change: use the
+ * first open day or later. Today will always do, so closing a period before it ends stops
+ * nobody's work. Any day will do with no calendar.
+ */
+export const requireOpenDay = Effect.fn("finance.requireOpenDay")(function* (
   sql: SqlClient.SqlClient,
-  on: IsoDate | string,
+  on: IsoDate | string | undefined,
+  what: string,
   record: { readonly entity: string; readonly key: string },
 ) {
-  yield* sql`SELECT 1 FROM accounting_current_period FOR SHARE`.pipe(Effect.orDie);
-  const [open] = yield* sql`
-    SELECT p.starts_on::text AS "startsOn"
-    FROM accounting_current_period c
-    JOIN accounting_periods p ON p.year_no = c.year_no AND p.period_no = c.period_no
-  `.pipe(Effect.flatMap(decodeStarts), Effect.orDie);
-  if (open && on < open.startsOn) {
-    const day = (iso: string) => longDate.format(new Date(`${iso}T00:00:00Z`));
-    return yield* new InvalidState({
-      ...record,
-      message: `${day(on)} is in a closed accounting period: use ${day(open.startsOn)} or later`,
-    });
-  }
+  if (on === undefined || on >= businessDate()) return;
+  const start = yield* openPeriodStart(sql);
+  if (start === null || on >= start) return;
+  const today = businessDate();
+  const first = start < today ? start : today;
+  return yield* new InvalidState({
+    ...record,
+    message: closedMessage(what, on, `use ${dateText(first)} or later`),
+  });
 });
 
 /** "04/2627", as OrderlineBOX writes a period. */

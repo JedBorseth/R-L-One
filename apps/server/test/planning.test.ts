@@ -328,7 +328,7 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
           ] as const;
           if (batch) {
             const whatIf = yield* client.planWhatIf({ from: week, to: on(13), moves });
-            expect(yield* client.applyPlanMoves({ moves })).toBe(moves.length);
+            expect((yield* client.applyPlanMoves({ moves })).moved).toBe(moves.length);
             const { operations } = yield* client.machineSchedule({ from: week, to: on(13) });
             expect(whatIf.schedule.operations).toEqual(operations);
           } else {

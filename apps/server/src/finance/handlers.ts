@@ -36,6 +36,8 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
       updateAccountingYear: (input) => calendar.update(input),
       createNextAccountingYear: ({ yearNo }) => calendar.createNext(yearNo),
       closeAccountingPeriod: ({ yearNo, periodNo }) => calendar.close(yearNo, periodNo),
+      reopenAccountingPeriod: ({ yearNo, periodNo, reason }) =>
+        calendar.reopen(yearNo, periodNo, reason),
       exportInvoiceLines: (input) =>
         Effect.gen(function* () {
           const rows = yield* exports.rows(input);
