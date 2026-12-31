@@ -464,7 +464,7 @@ export { customerSorts };
 
 /**
  * One page of the customer list (`pageCustomers`), searched, filtered and sorted on the
- * server. Newest first unless `sort` says otherwise.
+ * server. Customers before prospects, the newest first, unless `sort` says otherwise.
  */
 export const PageCustomersInput = Schema.Struct({
   /** Matches code, name or address: street, city, province, postcode (any case, contains). */

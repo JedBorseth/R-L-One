@@ -2,6 +2,7 @@ import type { IsoDate, PurchaseOrderBookLine } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { Page, PageHeader, Panel } from "@/components/app/page";
+import { PhoneNumber } from "@/components/app/phone";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, JobLink, PartLink, PurchaseOrderLink } from "@/components/links";
@@ -124,17 +125,7 @@ function columns(
     {
       header: "Phone",
       priority: 1,
-      cell: (l) =>
-        l.supplierPhone ? (
-          <a
-            className="whitespace-nowrap underline-offset-4 hover:underline"
-            href={`tel:${l.supplierPhone}`}
-          >
-            {l.supplierPhone}
-          </a>
-        ) : (
-          "—"
-        ),
+      cell: (l) => (l.supplierPhone ? <PhoneNumber value={l.supplierPhone} /> : "—"),
       csv: (l) => l.supplierPhone,
     },
     {

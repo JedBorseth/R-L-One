@@ -48,10 +48,11 @@ On a narrow screen the list leaves out **Type** first, then **Phone**, **Last co
 **Tax code**, **Currency**, **Terms** and **Credit limit** are hidden columns: tick them under **View**.
 **Export CSV** has them all, with **Tax to check** and the tax number.
 
-The newest accounts come first until you sort.
+Customers come before prospects, and the newest of each first, until you sort.
 
 ## Finding an account
 
+- Press **Customers** or **Prospects** above the list for one or the other, or **Everyone** for both.
 - Type in **Search code, name, street, city…**. It finds a code, a name, or any part of the address
   (street, city, province or postcode).
 - Filter by **Type**, **Stage** (including "No stage"), **Rep** (including "No rep"), **Credit**,

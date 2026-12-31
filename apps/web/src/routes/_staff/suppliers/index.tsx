@@ -14,6 +14,7 @@ import {
   StatusBadge,
 } from "@/components/app/page";
 import { PageFigures } from "@/components/app/page-figures";
+import { PhoneNumber } from "@/components/app/phone";
 import {
   DataTable,
   DataTableColumnHeader,
@@ -118,7 +119,7 @@ const columns = columnHelper.columns([
   }),
   columnHelper.accessor("phone", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Phone" />,
-    cell: (info) => <span className="tabular">{info.getValue() || <Dash />}</span>,
+    cell: (info) => (info.getValue() ? <PhoneNumber value={info.getValue()} /> : <Dash />),
     enableSorting: false,
     meta: { label: "Phone" },
   }),

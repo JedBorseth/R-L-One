@@ -23,7 +23,7 @@ Admin).
      (another code the account is known by, such as its code in accounting), **Item letters (2 to
      5)** (the start of the customer's item and quote numbers: `ZZA` gives `ZZA1000`), Phone, Fax
      and Email.
-   - **Billing address**: Street address (one line per row, up to 4), City, Province / state (two
+   - **Billing address**: Street address (one line per row, up to 4), City, Province / state (its name or two
      letters, like ON or WA), Postcode, Country and **Billing address on the map** (paste a Google
      Maps link or coordinates; used to plan trips that deliver there). A US state sets the country
      to US; a state with the wrong country is refused. Invoices and quotes are addressed here;

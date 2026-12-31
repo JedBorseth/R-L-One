@@ -5,6 +5,7 @@ import {
   countryOfRegion,
   type PipelineStage,
   regionCountryMismatch,
+  regionToSave,
 } from "@rl-one/domain";
 import { pipelineStages } from "@rl-one/domain/literals";
 import { useStore } from "@tanstack/react-form";
@@ -14,6 +15,7 @@ import { PlusIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
+import { RegionField, regionCheck } from "@/components/region-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -54,9 +56,6 @@ const AddressText = Schema.String.check(
     message: "At most 4 lines",
   }),
 );
-const RegionText = Schema.String.check(
-  Schema.isPattern(/^([A-Za-z]{2})?$/, { message: "Two letters, like ON" }),
-);
 
 /** What the dialog checks before it calls `createCustomer` (the server checks again). */
 const NewCustomerForm = Schema.Struct({
@@ -77,7 +76,7 @@ const NewCustomerForm = Schema.Struct({
   buyerPhone: Schema.String,
   address: AddressText,
   city: Schema.String,
-  region: RegionText,
+  region: Schema.String,
   country: Schema.String,
   postcode: Schema.String,
   /** Goods go to the billing address; unticked, the ship-to fields make a delivery address. */
@@ -85,7 +84,7 @@ const NewCustomerForm = Schema.Struct({
   shipName: Schema.String,
   shipAddress: AddressText,
   shipCity: Schema.String,
-  shipRegion: RegionText,
+  shipRegion: Schema.String,
   shipPostcode: Schema.String,
   taxCode: Schema.String,
   currencyCode: Schema.String,
@@ -128,7 +127,7 @@ const addressPayload = (a: {
   return {
     ...(lines.length > 0 ? { addressLines: lines } : {}),
     ...(a.city.trim() ? { city: a.city.trim() } : {}),
-    ...(a.region.trim() ? { region: a.region.trim().toUpperCase() } : {}),
+    ...(a.region.trim() ? { region: regionToSave(a.region, "") } : {}),
     // A US state is in the US, never the CA every address used to be saved with.
     ...(countryOfRegion(a.region) === "US" ? { country: "US" } : {}),
     ...(a.postcode.trim() ? { postcode: a.postcode.trim().toUpperCase() } : {}),
@@ -330,10 +329,6 @@ function NewCustomerFields({
   }, [form, suggestedNow]);
   /** A US account (a US state, or trading in US dollars): its country is US. */
   const followUs = () => form.setFieldValue("country", "US");
-  const followRegion = (region: string) => {
-    const country = countryOfRegion(region);
-    if (country !== null) form.setFieldValue("country", country);
-  };
 
   /** Street lines, city, province and postcode of the billing address or the ship-to. */
   const addressInputs = (label: string, names: AddressNames) => (
@@ -362,8 +357,8 @@ function NewCustomerFields({
       <div
         className={
           names === BILLING
-            ? "grid gap-4 sm:grid-cols-[1fr_7rem_9rem_8rem]"
-            : "grid gap-4 sm:grid-cols-[1fr_7rem_9rem]"
+            ? "grid gap-4 sm:grid-cols-2"
+            : "grid gap-4 sm:grid-cols-[1fr_13rem_9rem]"
         }
       >
         <form.AppField name={names.city}>
@@ -371,15 +366,22 @@ function NewCustomerFields({
         </form.AppField>
         <form.AppField
           name={names.region}
-          listeners={{ onChange: ({ value }) => names === BILLING && followRegion(value) }}
+          validators={regionCheck(names === BILLING ? "country" : null)}
         >
-          {(field) => (
-            <field.TextField
-              label="Province / state"
-              autoComplete="off"
-              maxLength={2}
-              transform={(v) => v.toUpperCase()}
-            />
+          {() => (
+            <form.Subscribe selector={(s) => [s.values.country, s.values[names.postcode]] as const}>
+              {([country, postcode]) =>
+                names === BILLING ? (
+                  <RegionField
+                    country={country}
+                    onCountry={(c) => form.setFieldValue("country", c)}
+                    postcode={postcode}
+                  />
+                ) : (
+                  <RegionField postcode={postcode} />
+                )
+              }
+            </form.Subscribe>
           )}
         </form.AppField>
         <form.AppField name={names.postcode}>

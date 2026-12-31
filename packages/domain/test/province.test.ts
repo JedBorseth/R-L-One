@@ -2,8 +2,13 @@ import { describe, expect, it } from "vitest";
 import { type InvoiceTaxCheck, invoiceTaxWarning } from "../src/Invoice.ts";
 import {
   inDifferentProvinces,
+  postcodeCountryDoubt,
   provinceCode,
   provinceLabel,
+  regionChoices,
+  regionInFull,
+  regionProblem,
+  regionToSave,
   taxedByProvince,
   taxPlaceOf,
 } from "../src/Province.ts";
@@ -35,6 +40,37 @@ describe("provinces", () => {
 
   it("knows no province in blank or unknown text", () => {
     for (const none of ["", "  ", ".", "O", "ZZ", "Zedland"]) expect(provinceCode(none)).toBeNull();
+  });
+
+  it("saves every province and state by its two letters, typed as its name or its letters", () => {
+    expect(regionChoices).toHaveLength(13 + 51);
+    for (const { code, name, country } of regionChoices) {
+      for (const typed of [name, name.toLowerCase(), code, code.toLowerCase(), ` ${name} `]) {
+        expect(regionToSave(typed, country)).toBe(code);
+        expect(regionProblem(typed, country)).toBeNull();
+      }
+    }
+    // The name cut to two letters is Alabama, Massachusetts and nowhere at all.
+    expect(regionInFull("Alberta")).toBe("Alberta, Canada");
+    expect(regionInFull("AL")).toBe("Alabama, United States");
+    expect(regionProblem("BR", "CA")).toContain("isn't a province or state");
+    // Abroad we keep no list: two letters, as typed.
+    expect(regionToSave("mi", "IT")).toBe("MI");
+    expect(regionProblem("Milano", "IT")).toBe("Two letters, like MI");
+    expect(regionProblem("", "CA")).toBeNull();
+  });
+
+  it("doubts a state with a Canadian postcode, and a province with a ZIP code", () => {
+    expect(postcodeCountryDoubt("AL", "T0Z 2B2")).toContain("Canadian postcode");
+    expect(postcodeCountryDoubt("BC", "98000")).toContain("US ZIP code");
+    for (const [region, postcode] of [
+      ["AB", "T0Z 2B2"],
+      ["WA", "98000"],
+      ["", "T0Z 2B2"],
+      ["AL", ""],
+    ] as const) {
+      expect(postcodeCountryDoubt(region, postcode)).toBeNull();
+    }
   });
 
   it("compares provinces, not spellings", () => {

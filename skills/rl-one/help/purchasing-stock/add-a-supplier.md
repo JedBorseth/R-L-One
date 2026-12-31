@@ -34,7 +34,7 @@ Purchasing → Suppliers → **New supplier**; on a supplier's page, **Edit**. N
    - **Stock sheets: weeks to order** (blank for 4) and **Stock sheets: most weeks** of cover
      (blank for 8): what [re-ordering stock sheets](reorder-stock-sheets.md) suggests and
      flags. A sheet size can have its own.
-6. **Address** (one line per row, up to 6), **City**, **Province** (two letters, like ON),
+6. **Address** (one line per row, up to 6), **City**, **Province** (its name or two letters, like ON),
    **Postal code** and **Country** (two letters; it starts on CA, and typing a US state
    changes it to US).
    Optional: **Location on the map (for collection stops)**: paste a Google Maps link or

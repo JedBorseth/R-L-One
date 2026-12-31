@@ -35,8 +35,8 @@ Accounts, Manager, Admin).
 8. **Buyer**: who orders from us, with **Buyer's name**, **Buyer's email** and **Buyer's
    phone**. Optional, but an email or phone needs a name with it. They are saved as the
    account's first [contact](customer-contacts.md), job title Buyer.
-9. **Billing address (bill-to)**: street (one line per row, up to 4), City, **Province / state** (two
-   letters), **Country** and **Billing postcode**. A US state (WA, NY…) sets the country to US;
+9. **Billing address (bill-to)**: street (one line per row, up to 4), City, **Province / state** (type
+   its name or two letters, or pick it from the list; the full name shows under the box), **Country** and **Billing postcode**. A US state (WA, NY…) sets the country to US;
    a state with the wrong country is refused. Until you pick a tax code yourself, it follows the
    province or country: the code [Tax by province](../general/tax-by-province.md) has for it. Invoices and quotes are addressed here. All optional.
 10. **Ships to the billing address** is ticked: the goods go to the billing address. If they go
