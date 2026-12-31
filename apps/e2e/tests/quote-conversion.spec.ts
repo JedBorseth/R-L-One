@@ -164,7 +164,7 @@ test("estimating converts without an order: the item is marked as waiting for ap
   const page = await pageAs(browser, ["estimating"]);
   try {
     await openQuote(page, quote);
-    await page.getByRole("button", { name: "Convert to order" }).click();
+    await page.getByRole("button", { name: "Convert to item" }).click();
     const dialog = page.getByRole("dialog", {
       name: `Convert quote ${quote.reference} to an item`,
     });

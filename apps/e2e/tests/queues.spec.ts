@@ -122,7 +122,8 @@ test("the dashboard leads to the orders waiting for an acknowledgement", async (
   await openDashboard(page);
 
   await page.getByRole("link", { name: /^Orders to acknowledge: [1-9]/ }).click();
-  await expect(page).toHaveURL(/\/orders\?view=acknowledge$/);
+  // Everyone's orders, as the count has: not only the user's own accounts.
+  await expect(page).toHaveURL(/\/orders\?view=acknowledge&rep=all$/);
   await expect(page.getByRole("tab", { name: "To acknowledge" })).toHaveAttribute(
     "aria-selected",
     "true",
