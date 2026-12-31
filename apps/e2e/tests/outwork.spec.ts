@@ -195,7 +195,7 @@ test("buys an order line whole from a supplier and completes its job on receipt"
   await page.goto(`/orders/${orderNo}`);
   await page.getByRole("button", { name: "Actions for line 1" }).click();
   await page.getByRole("menuitem", { name: "Buy from a supplier" }).click();
-  const buy = page.getByRole("dialog", { name: "Purchase order for outwork" });
+  const buy = page.getByRole("dialog", { name: "Buy the whole item from a supplier" });
   await buy.getByRole("combobox", { name: "Supplier" }).click();
   await page.getByRole("option", { name: supplier }).click();
   await expect(buy.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("1000");
