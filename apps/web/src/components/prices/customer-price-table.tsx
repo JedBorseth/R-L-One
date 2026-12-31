@@ -73,7 +73,7 @@ const bandsColumn: Column<CustomerPrice> = {
     ) : (
       "—"
     ),
-  className: "w-full min-w-60 whitespace-normal max-md:min-w-36",
+  className: "w-full min-w-60 whitespace-normal max-md:min-w-0",
   csv: (p) =>
     p.bands
       .map((b) => {
@@ -156,19 +156,40 @@ const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
   },
 ];
 
+function PriceButtons({ price }: { readonly price: CustomerPrice }) {
+  return (
+    <>
+      <EditPricesButton price={price} />
+      {price.deliveryAddressId === null ? (
+        <DeliverToPriceButton price={price} />
+      ) : (
+        <DeliverToPricingButton price={price} />
+      )}
+    </>
+  );
+}
+
 const editColumn: Column<CustomerPrice> = {
   header: <span className="sr-only">Actions</span>,
   cell: (p) => (
     <div className="flex justify-end gap-1 max-md:flex-col max-md:items-end">
-      <EditPricesButton price={p} />
-      {p.deliveryAddressId === null ? (
-        <DeliverToPriceButton price={p} />
-      ) : (
-        <DeliverToPricingButton price={p} />
-      )}
+      <PriceButtons price={p} />
     </div>
   ),
   className: "w-0 text-right",
+};
+
+/** On a phone the buttons go under the prices: a column of their own ends off the screen. */
+const phoneBandsColumn: Column<CustomerPrice> = {
+  ...bandsColumn,
+  cell: (p) => (
+    <div className="grid gap-1">
+      <div>{bandsColumn.cell(p)}</div>
+      <div className="flex flex-wrap gap-1">
+        <PriceButtons price={p} />
+      </div>
+    </div>
+  ),
 };
 
 const columnSets = {
@@ -207,9 +228,8 @@ export function CustomerPriceTable({
           phone
             ? [
                 phoneItemColumn,
-                ...columns.filter(
-                  (c) => c === customerColumn || c === bandsColumn || c === editColumn,
-                ),
+                ...(showCustomer ? [customerColumn] : []),
+                canEdit ? phoneBandsColumn : bandsColumn,
               ]
             : columns
         }
