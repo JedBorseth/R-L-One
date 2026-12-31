@@ -58,7 +58,13 @@ import {
   setMachineCrewAtom,
   unplanOperationAtom,
 } from "@/rpc/production";
-import { BoardContext, type BoardContextValue, PlanningBoard, type PlanningFocus } from "./board";
+import {
+  BoardContext,
+  type BoardContextValue,
+  type IsHidden,
+  PlanningBoard,
+  type PlanningFocus,
+} from "./board";
 import { type DayChoice, DayDialog, type DayRequest } from "./day-dialog";
 import { type DragData, type DropData, planningCollisions } from "./dnd";
 import { OperatorBadge, PlanningDrawer } from "./drawer";
@@ -108,19 +114,19 @@ interface Pending extends PendingMove {
   readonly version: number;
 }
 
-const noJobs: ReadonlySet<number> = new Set();
+const nothingHidden: IsHidden = () => false;
 
-/** How much `hiddenJobs` leaves out of the weeks shown, Behind and the drawer. */
+/** How much `isHidden` leaves out of the weeks shown, Behind and the drawer. */
 export interface HiddenWork {
   readonly jobs: number;
   readonly steps: number;
 }
 
-const hiddenWork = (board: Board, hiddenJobs: ReadonlySet<number>): HiddenWork => {
+const hiddenWork = (board: Board, isHidden: IsHidden): HiddenWork => {
   const items = [
     ...board.unplanned,
     ...board.rows.flatMap((r) => [...r.behind, ...r.cells.flatMap((c) => c.items)]),
-  ].filter((i) => hiddenJobs.has(i.woNo));
+  ].filter(isHidden);
   return { jobs: new Set(items.map((i) => i.woNo)).size, steps: items.length };
 };
 
@@ -139,7 +145,7 @@ export function PlanningWorkspace({
   refreshing,
   toolbar,
   whatIf = null,
-  hiddenJobs = noJobs,
+  isHidden = nothingHidden,
   hiddenWhy = "waiting for stock on order",
   notice,
   focus = null,
@@ -168,10 +174,10 @@ export function PlanningWorkspace({
    */
   readonly whatIf?: { readonly onMove: (move: PlanMove) => void } | null;
   /**
-   * Jobs left off the board and out of the drawer (they wait for stock on order, or are not
-   * ready to run). Hours, load and run order still count them.
+   * Which steps are left off the board and out of the drawer (their job waits for stock on
+   * order, or they are not ready to run). Hours, load and run order still count them.
    */
-  readonly hiddenJobs?: ReadonlySet<number>;
+  readonly isHidden?: IsHidden;
   /** Why they are left out, as the end of a sentence. */
   readonly hiddenWhy?: string;
   /** Says above the board what is left out, given how much that is. */
@@ -193,7 +199,8 @@ export function PlanningWorkspace({
   const [pending, setPending] = useState<ReadonlyMap<number, Pending>>(new Map());
   const [crewBusy, setCrewBusy] = useState(false);
   const [dragged, setDragged] = useState<DragData | null>(null);
-  const [drawerOpen, setDrawerOpen] = useState(true);
+  // An empty drawer starts closed: its width is two days of the calendar.
+  const [drawerOpen, setDrawerOpen] = useState(unplanned.length > 0);
   const [askedDay, setAskedDay] = useState<AskedDay | null>(null);
   const [askedFollowers, setAskedFollowers] = useState<AskedFollowers | null>(null);
   const lookupMoves = useAtomSet(lookupPlanMovesAtom, { mode: "promiseExit" });
@@ -250,8 +257,8 @@ export function PlanningWorkspace({
   );
 
   const shownUnplanned = useMemo(
-    () => board.unplanned.filter((i) => !hiddenJobs.has(i.woNo)),
-    [board, hiddenJobs],
+    () => board.unplanned.filter((i) => !isHidden(i)),
+    [board, isHidden],
   );
 
   const sensors = useCardSensors();
@@ -620,7 +627,7 @@ export function PlanningWorkspace({
     crew,
     operators,
     crewBusy,
-    hiddenJobs,
+    isHidden,
     hiddenWhy,
     onHold:
       canCall("holdWorksOrder") && canCall("releaseWorksOrder")
@@ -695,7 +702,7 @@ export function PlanningWorkspace({
                   </Button>
                 </div>
               </div>
-              {notice?.(hiddenWork(board, hiddenJobs))}
+              {notice?.(hiddenWork(board, isHidden))}
               <div className="p-5 pt-3">
                 {layout === "lanes" ? (
                   <LanesBoard lanes={lanes} />

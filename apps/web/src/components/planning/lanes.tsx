@@ -18,6 +18,8 @@ import { sampleText } from "@/components/production/job-sample";
 import { StepLine } from "@/components/production/job-step";
 import { shownStep, stepSentence } from "@/components/production/job-step-text";
 import { NoSpeedFlag } from "@/components/production/no-speed";
+import { RedoTag } from "@/components/production/redo";
+import { RushTag } from "@/components/rush";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -93,8 +95,8 @@ function LaneView({ lane }: { readonly lane: Lane }) {
   const refused = dragKind === "op" && check !== null && !check.ok;
   const crew = board.crew.filter((c) => c.machineCode === lane.code);
   const onCrewChange = board.onCrewChange;
-  const shown = lane.items.filter((i) => !board.hiddenJobs.has(i.woNo));
-  const hidden = lane.items.filter((i) => board.hiddenJobs.has(i.woNo));
+  const shown = lane.items.filter((i) => !board.isHidden(i));
+  const hidden = lane.items.filter((i) => board.isHidden(i));
   const behind = shown.filter((i) => (i.plannedOn ?? "") < board.today).length;
 
   return (
@@ -270,6 +272,7 @@ function LaneCard({ item, lane }: { readonly item: PlanItem; readonly lane: Lane
               `Job ${item.woNo} on ${item.machineCode}${item.plannedOn ? ` ${formatDate(item.plannedOn)}` : ""}`,
               stepSentence(item.step),
               item.rush ? "Rush" : "",
+              item.redo ? "Redo" : "",
               item.hold ? holdText(item.hold) : "",
             ]
               .filter(Boolean)
@@ -348,6 +351,8 @@ export function LaneCardBody({
       )}
       <span className="mt-1 flex items-center gap-1.5">
         <span className="font-mono text-[11.5px] font-semibold">Job {item.woNo}</span>
+        <RushTag rush={item.rush} />
+        <RedoTag redo={item.redo} />
         {showMachine && (
           <span className="bg-muted text-muted-foreground rounded px-1 font-mono text-[10px] font-medium">
             {item.machineCode}
@@ -402,7 +407,9 @@ export function LaneCardBody({
       <HoldLine hold={item.hold} className="mt-0.5 text-[11px]" />
       <CadReadyLine cad={item.cadReady} className="mt-0.5 text-[11px]" />
       <NoSpeedLine item={item} className="mt-0.5 text-[11px]" />
-      {boardStatus && <BoardStatusLine status={boardStatus} className="mt-0.5 text-[11px]" />}
+      {boardStatus && (
+        <BoardStatusLine status={boardStatus} board={item.board} className="mt-0.5 text-[11px]" />
+      )}
       {flags[0] && (
         <span className="text-critical-ink mt-1 block text-[10px] font-semibold tracking-wide uppercase">
           {flags.map((f) => flagLabel[f]).join(" · ")}

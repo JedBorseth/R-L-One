@@ -29,21 +29,24 @@ Planning, Manager, Admin). Not on a cancelled job or a kit job.
 4. **Good boxes**: what really went to stock (made, for a sample job).
 5. **Scrap**: scrap on all the job's steps.
 6. **Pallets**: the pallets really made up.
-7. **Unaccounted** works itself out: what the board gives, less good and scrap, with its
+7. **Machine hours**: the hours the steps were planned to take against the hours booked, to read
+   only. Put an hour right on its booking ([Correct a booking](correct-a-booking.md)). A step with
+   no run speed is planned at its setup only, and the row says so.
+8. **Unaccounted** works itself out: what the board gives, less good and scrap, with its
    percent.
-8. **Trim** (a job that needs board): **Leftovers to trim**, with the trimmed sheets' **Width
+9. **Trim** (a job that needs board): **Leftovers to trim**, with the trimmed sheets' **Width
    (in)** and **Length (in)** (and **From PO** when the job's board came on more than one),
    moves leftover sheets to trim at $0 instead of returning them: they come off the sheets
    returned and the job keeps their cost. Under the trim cut-off it asks you to tick **Track it
    anyway**. Tick **Ran on rack trim** (with the PO, blank if unknown) when the job used
    uncounted rack trim. See [Trim](../purchasing-stock/trim.md).
-9. **On save** lists the moves saving will make. Check them.
-10. **Run by**: asked when nothing was booked on the last step yet (booked on paper).
-11. **Last-off checked by**: initials; a sample job or a new item also wants a photo.
-12. **Reason**: needed when a check warns: unaccounted over the yield tolerance (Setup →
+10. **On save** lists the moves saving will make. Check them.
+11. **Run by**: asked when nothing was booked on the last step yet (booked on paper).
+12. **Last-off checked by**: initials; a sample job or a new item also wants a photo.
+13. **Reason**: needed when a check warns: unaccounted over the yield tolerance (Setup →
     Company, 5% unless changed), a board switch, good against the order, pallets against the
     item, or the last-off check.
-13. **Save reconciliation**.
+14. **Save reconciliation**.
 
 ## Good to know
 

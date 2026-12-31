@@ -2,7 +2,7 @@
 title: Set an item's route
 summary: List the machine steps an item's jobs run through, with set-up, speed and crew, and steps a supplier does.
 screens: ["/specs/$specNo"]
-roles: [estimating, sales, manager, admin]
+roles: [estimating, sales, production, manager, admin]
 ---
 
 # Set an item's route
@@ -13,8 +13,10 @@ gives jobs with no steps, which Planning never sees.
 
 ## Where
 
-On the item page, the **Route** panel ("How the job runs through the factory") → **Edit**.
-Needs `estimating.edit`, on the latest version while pending or unapproved.
+On the item page, the **Route** panel ("How the job runs through the factory") → **Edit**
+(**Set route** when it has none). With `production.edit` (Production / Planning, Order desk,
+Manager, Admin) at any status except archived. With only `estimating.edit`, on the latest version
+while pending or unapproved.
 
 ## Steps
 
@@ -40,10 +42,13 @@ Needs `estimating.edit`, on the latest version while pending or unapproved.
   rates' machine rows.
 - A laminated item's route marks which steps make the inner sleeve
   ([Add an inner sleeve](add-an-inner-sleeve.md)). A step keeps its mark when you move it.
-- An approved item's route has **Edit** when it has no steps yet (an item from the old system), or
-  after a change to its design that affects the route
-  ([Change an approved item](change-an-approved-item.md#costing-and-route)); otherwise raise a new
-  version. Jobs already raised keep their own steps.
+- Changing the route of an item that has been ordered is kept on its **History**, with the machines
+  before and after. Jobs already raised keep their own steps. The costing isn't worked out again:
+  **Recost** it if the machines changed ([Change an approved item](change-an-approved-item.md#costing-and-route)).
+- Without `production.edit`, an approved item's route opens only while it has no steps (an item
+  from the old system) or after a change to its design left it out of date.
+- Planning can also set it from a job: [Give a job with no steps its
+  route](../production/change-a-job-route.md#give-a-job-with-no-steps-its-route).
 
 ## Related
 

@@ -607,7 +607,7 @@ function DailyTasksEditor({
               >
                 <thead className="max-md:not-print:hidden">
                   <tr className="bg-muted/70 text-muted-foreground text-left text-xs font-semibold print:text-[10px]">
-                    <th className="w-[11.5rem] rounded-l-md px-2 py-1.5 print:w-[7rem]">
+                    <th className="w-[11.5rem] rounded-l-md px-2 py-1.5 print:w-[9rem]">
                       Employee
                     </th>
                     <th className="w-[7.5rem] px-2 py-1.5 print:w-[6rem]">Machine</th>

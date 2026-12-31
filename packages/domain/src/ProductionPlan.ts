@@ -81,6 +81,11 @@ export class ProductionPlanRow extends Schema.Class<ProductionPlanRow>("Producti
    * does it); null once every step is done.
    */
   nextMachineCode: Schema.NullOr(Schema.String),
+  /**
+   * The machines of its steps still to run in-house that have no run speed, once a step: those
+   * steps are planned at their setup hours only.
+   */
+  noSpeedMachines: Schema.Array(Schema.String),
   /** Pallets the quantity fills at the spec's pallet quantity; null when the spec has none. */
   pallets: Schema.NullOr(Schema.Int),
   jobSheetPrinted: Schema.Boolean,

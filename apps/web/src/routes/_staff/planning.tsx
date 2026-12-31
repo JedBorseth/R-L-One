@@ -30,6 +30,7 @@ import { ConfirmDialog } from "@/components/confirm";
 import { AreaHistoryButton } from "@/components/history/history-sheet";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { ArrearsButton } from "@/components/planning/arrears";
+import type { IsHidden } from "@/components/planning/board";
 import { boardCsv } from "@/components/planning/export";
 import { FloorNoticesButton } from "@/components/planning/floor-notices";
 import { JobsWithoutRoute } from "@/components/planning/jobs-without-route";
@@ -127,7 +128,6 @@ const LANES_AHEAD_DAYS = 92 - LOOKBACK_DAYS;
 
 const noCrew: ReadonlyArray<CrewAssignment> = [];
 const noOperators: ReadonlyArray<ReferenceCode> = [];
-const noJobs: ReadonlySet<number> = new Set();
 const noSuggestions: ReadonlyArray<PlanSuggestion> = [];
 const allSuggestions = planSuggestionsQuery();
 const noWhatIf: Atom.Atom<AsyncResult.AsyncResult<PlanWhatIf, unknown>> = Atom.make(
@@ -250,15 +250,13 @@ function PlanningView() {
     ],
     [scheduleResult, unplannedResult],
   );
-  const hiddenJobs = useMemo(() => {
-    const notReady =
-      readyOnly && boardStatuses.state === "ready"
-        ? items.filter((i) => !readyToRun(i, boardStatuses.byJob.get(i.woNo))).map((i) => i.woNo)
-        : [];
-    return waitingJobs || notReady.length > 0
-      ? new Set([...(waitingJobs ?? []), ...notReady])
-      : noJobs;
-  }, [waitingJobs, readyOnly, boardStatuses, items]);
+  const isHidden = useMemo((): IsHidden => {
+    const waiting = new Set(waitingJobs ?? []);
+    const byReadiness = readyOnly && boardStatuses.state === "ready";
+    return (item) =>
+      waiting.has(item.woNo) ||
+      (byReadiness && !readyToRun(item, boardStatuses.byJob.get(item.woNo)));
+  }, [waitingJobs, readyOnly, boardStatuses]);
   const noSpeed = useMemo(() => noSpeedWork(items), [items]);
   const applyMoves = useAtomSet(applyPlanMovesAtom, { mode: "promiseExit" });
   // What-if (OrderlineBOX's What If): moves are kept here and the board shows the plan they
@@ -430,7 +428,7 @@ function PlanningView() {
       {boardStatuses.state !== "off" && (
         <label
           htmlFor="planning-ready"
-          title="Not on hold, board in stock or issued, and no die, plates or ink still to come. CAD ready is shown on the cards and hides nothing"
+          title="The job's next step, not on hold, board in stock or issued, and no die, plates or ink still to come. CAD ready is shown on the cards and hides nothing"
           className="text-muted-foreground hidden items-center gap-2 text-xs font-medium sm:flex"
         >
           <Checkbox
@@ -675,7 +673,7 @@ function PlanningView() {
         showAllMachines={showAll}
         weeks={weeks}
         layout={layout}
-        hiddenJobs={hiddenJobs}
+        isHidden={isHidden}
         hiddenWhy={
           !readyOnly
             ? "waiting for stock on order"
@@ -769,8 +767,8 @@ function ReadyNotice({
               {hidden.jobs} job{hidden.jobs === 1 ? "" : "s"} hidden ({hidden.steps} step
               {hidden.steps === 1 ? "" : "s"}), not ready to run:
             </span>{" "}
-            on hold, short of board, or waiting for a die, plates or ink. Their hours still count in
-            every total.
+            an earlier step to run first, on hold, short of board, or waiting for a die, plates or
+            ink. Their hours still count in every total.
           </>
         )}
       </span>

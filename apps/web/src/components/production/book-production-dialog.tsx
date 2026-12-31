@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
-import { formatInteger, formatNumber } from "@/lib/format";
+import { formatInteger, formatNumber, todayIso } from "@/lib/format";
 import { queryIf } from "@/rpc/allowed";
 import {
   bookProductionAtom,
@@ -40,6 +40,7 @@ import {
   useStockBooking,
 } from "./book-to-stock-dialog";
 import { bookingWarning, bookingWarningText } from "./booking-warning";
+import { madeOnPayload, madeOnProblem, madeOnText } from "./made-on";
 import { completePayload, isComplete, shortOfPlan } from "./operation-complete";
 import { describeFailure } from "./status";
 
@@ -87,6 +88,7 @@ const BookFormSchema = Schema.Struct({
   setupHours: optionalHours,
   runHours: optionalHours,
   downHours: optionalHours,
+  madeOn: Schema.String.check(Schema.isMinLength(1, { message: "Enter the day it was made" })),
   notes: Schema.String,
 });
 
@@ -103,6 +105,8 @@ interface BookValues {
   setupHours: number | undefined;
   runHours: number | undefined;
   downHours: number | undefined;
+  /** The day the work was done, today unless changed. */
+  madeOn: string;
   notes: string;
 }
 
@@ -201,6 +205,7 @@ function BookProductionForm({
     setupHours: undefined,
     runHours: undefined,
     downHours: undefined,
+    madeOn: todayIso(),
     notes: "",
   };
 
@@ -213,6 +218,11 @@ function BookProductionForm({
       const crew = op?.handWork ?? false;
       if (crew && value.crewSize === undefined) {
         setServerError("Enter how many people are on the crew.");
+        return;
+      }
+      const wrongDay = madeOnProblem(value.madeOn);
+      if (wrongDay !== null) {
+        setServerError(wrongDay);
         return;
       }
       const good = value.goodQty ?? 0;
@@ -238,6 +248,7 @@ function BookProductionForm({
         ...(rollUsed.length > 0 ? { rollUsed } : {}),
         operatorCode: value.operatorCode,
         idempotencyKey,
+        ...madeOnPayload(value.madeOn),
         ...(value.materialIssueComplete ? { materialIssueComplete: true } : {}),
         ...(op ? completePayload(value.completeOperation, good, { ...op, last: isLast(op) }) : {}),
         ...(crew && value.crewSize !== undefined ? { crewSize: value.crewSize } : {}),
@@ -268,7 +279,7 @@ function BookProductionForm({
         }
         onDone(false);
         stockBooked(stock, both.value.receipt.palletIds, {
-          title: `Booked ${formatInteger(good)} good on ${op?.machineCode ?? "the operation"} and ${formatInteger(stock.qty)} to stock`,
+          title: `Booked ${formatInteger(good)} good on ${op?.machineCode ?? "the operation"} and ${formatInteger(stock.qty)} to stock${madeOnText(value.madeOn)}`,
           description: `Job ${job.woNo} · ${palletCount(stock.split.quantities.length)}`,
         });
         return;
@@ -282,7 +293,7 @@ function BookProductionForm({
       });
       if (Exit.isSuccess(exit)) {
         toast.success(
-          `Booked ${formatInteger(good)} good on ${op?.machineCode ?? "the operation"}`,
+          `Booked ${formatInteger(good)} good on ${op?.machineCode ?? "the operation"}${madeOnText(value.madeOn)}`,
           { description: `Job ${job.woNo}` },
         );
         const finishedLast =
@@ -612,6 +623,17 @@ function BookProductionForm({
               <StockBookingFields stock={stock} quantityLabel="Quantity to stock" />
             </section>
           )}
+          <form.AppField name="madeOn">
+            {(f) => (
+              <f.TextField
+                label="Made on"
+                type="date"
+                max={todayIso()}
+                className="w-44"
+                description="Reports count the work on this day."
+              />
+            )}
+          </form.AppField>
           <form.AppField name="notes">
             {(f) => <f.TextareaField label="Notes" rows={2} placeholder="Optional" />}
           </form.AppField>

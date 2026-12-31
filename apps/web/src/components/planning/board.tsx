@@ -73,10 +73,11 @@ export interface BoardContextValue {
   readonly operators: ReadonlyArray<ReferenceCode>;
   readonly crewBusy: boolean;
   /**
-   * Jobs whose cards are left off the board (they wait for stock on order, or are not ready to
-   * run). Their steps stay in the plan's hours and run order; each cell says how many it leaves out.
+   * Whether a step's card is left off the board (its job waits for stock on order, or the step
+   * is not ready to run). It stays in the plan's hours and run order; each cell says how many
+   * it leaves out.
    */
-  readonly hiddenJobs: ReadonlySet<number>;
+  readonly isHidden: IsHidden;
   /** Why they are left off: "waiting for stock on order". */
   readonly hiddenWhy: string;
   /** Asks why a job is held, or releases one that is; null when the user may not. */
@@ -88,6 +89,9 @@ export interface BoardContextValue {
     | ((machineCode: string, operatorCodes: ReadonlyArray<string>) => Promise<boolean>)
     | null;
 }
+
+/** Whether a step is left off the board and out of the drawer. */
+export type IsHidden = (item: PlanItem) => boolean;
 
 /** A reason as the start of a tooltip: "Waiting for stock on order". */
 export const hiddenTitle = (why: string) => why.charAt(0).toUpperCase() + why.slice(1);
@@ -402,12 +406,12 @@ function CellCards({
   readonly row: BoardRow;
   readonly day: string | null;
 }) {
-  const { hiddenJobs, hiddenWhy } = useBoard();
-  const hidden = items.filter((i) => hiddenJobs.has(i.woNo));
+  const { isHidden, hiddenWhy } = useBoard();
+  const hidden = items.filter(isHidden);
   return (
     <>
       {items
-        .filter((i) => !hiddenJobs.has(i.woNo))
+        .filter((i) => !isHidden(i))
         .map((item) => (
           <DraggableCard key={item.operationId} item={item} row={row} day={day} />
         ))}

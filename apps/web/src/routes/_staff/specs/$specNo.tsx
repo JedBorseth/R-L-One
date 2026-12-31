@@ -182,15 +182,17 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
   const seesPrices = can("prices.view");
   const checks = specReadiness(spec, { seesPrices });
   // The design and the prices change in place at any status, for staff who may change prices
-  // (docs/departures.md, "An item is edited in place"). The route is the latest pending or
-  // unapproved version's, or one a change to the design left out of date.
+  // (docs/departures.md, "An item is edited in place"). The route is Planning's at any status;
+  // for others the latest pending or unapproved version's, or one that is empty or out of date.
   const editable = isSpecEditable(spec);
   const repriceable = editable || (!spec.archived && can("prices.edit"));
   const canEditDesign = useCanEditDesign()(spec);
   const canEditBreaks = repriceable && seesPrices && canCall("setSpecQtyBreaks");
   const canEditRoute =
-    (editable || (canEditDesign && (spec.outdated.route.length > 0 || spec.route.length === 0))) &&
-    canCall("setSpecRoute");
+    canCall("setSpecRoute") &&
+    ((editable && can("estimating.edit")) ||
+      (!spec.archived && can("production.edit")) ||
+      (canEditDesign && (spec.outdated.route.length > 0 || spec.route.length === 0)));
   const canEditCharges = repriceable && seesPrices && canCall("setSpecCharges");
   const closeEditor = (open: boolean) => {
     if (!open) setEditing(null);
@@ -363,7 +365,12 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
             title="Route"
             description="How the job runs through the factory"
             action={
-              canEditRoute && <EditButton label="Edit route" onClick={() => setEditing("route")} />
+              canEditRoute && (
+                <EditButton
+                  label={spec.route.length === 0 ? "Set route" : "Edit route"}
+                  onClick={() => setEditing("route")}
+                />
+              )
             }
           >
             <div className="space-y-4">
