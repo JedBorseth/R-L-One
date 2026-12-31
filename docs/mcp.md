@@ -295,6 +295,7 @@ They need `rlone:write`.
 | `rescheduleDeliveries` | `despatch.edit`; a reason is required without `orders.edit` | due dates of order lines (their live jobs follow) or call-off instalments, with why and whether the customer was told |
 | `planOrderLines` | `despatch.edit` | puts order lines on a planned trip, or takes them off |
 | `createTrip` / `updateTrip` / `setTripStops` | `despatch.edit` | adds a trip; its truck, driver, time or notes; its stops and their order |
+| `moveTripStop` | `despatch.edit` | puts a shipped BOL on another planned trip, or takes it off its trip |
 | `setStopCalled` | `despatch.edit` | ticks or clears a call-ahead |
 | `recordCustomerReturn` | `despatch.edit` | books goods a customer sent back into stock, or scraps them |
 | `setReadyForPickup` | `despatch.edit` | says a pickup is packed and waiting, or not |

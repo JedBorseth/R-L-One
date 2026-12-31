@@ -25,6 +25,7 @@ import { useCadRates, useSupplierCurrency } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { formatMoneyIn } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
+import { perWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import {
   contractsKey,
@@ -110,7 +111,7 @@ export function OutsideProcessContracts() {
       header: "Cost",
       numeric: true,
       cell: (c) =>
-        c.cost === null ? "—" : `${formatMoneyIn(c.cost, buying(c))} per ${c.unitCode}`,
+        c.cost === null ? "—" : `${formatMoneyIn(c.cost, buying(c))} / ${perWord(c.unitCode)}`,
     },
     { header: "Blanket PO", cell: (c) => c.blanketPo || "—", sort: (c) => c.blanketPo },
     {

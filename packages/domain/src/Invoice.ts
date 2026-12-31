@@ -20,11 +20,11 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
-import { DeliveryOutcome } from "./Delivery.ts";
+import { DeliveryOutcome, ShortLine } from "./Delivery.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { PriceHold, PriceHoldReason } from "./PriceHold.ts";
 import { PieceMeasures } from "./PriceUnit.ts";
-import { inDifferentProvinces } from "./Province.ts";
+import { inDifferentProvinces, taxProblems } from "./Province.ts";
 
 /**
  * Sales invoices and credit notes. A despatch raises an invoice (500000+, not the
@@ -171,10 +171,28 @@ export const InvoiceTaxCheck = Schema.Struct({
   addressNumber: Schema.Int,
   addressTaxCode: Schema.NullOr(Schema.String),
   ownTaxCode: Schema.Boolean,
+  /** The province's code replaces the customer's and charges a PST that the customer's leaves off. */
+  addsPst: Schema.Boolean,
   /** The different tax codes on the lines; null for a line that has none yet. */
   lineTaxCodes: Schema.Array(Schema.NullOr(Schema.String)),
 });
 export type InvoiceTaxCheck = typeof InvoiceTaxCheck.Type;
+
+/**
+ * The first thing wrong with the tax codes on a pending invoice's lines (`taxProblems`, but
+ * `no_pst`: a PST-exempt customer's invoices are right). A code is only judged against the place
+ * when it is the customer's: one staff or the address chose is theirs.
+ */
+export const InvoiceTaxProblem = Schema.Struct({
+  problem: Schema.Literals(taxProblems),
+  taxCode: Schema.NullOr(Schema.String),
+  /** Where it is taxed, and the code Setup > Tax by province has for it. */
+  place: InvoiceTaxPlace,
+  placeTaxCode: Schema.NullOr(Schema.String),
+  /** The delivery address, when the goods don't go to the account's own. */
+  addressNumber: Schema.NullOr(Schema.Int),
+});
+export type InvoiceTaxProblem = typeof InvoiceTaxProblem.Type;
 
 /**
  * Why a pending invoice's tax should be looked at before it is issued, or null. The goods went
@@ -185,11 +203,14 @@ export type InvoiceTaxCheck = typeof InvoiceTaxCheck.Type;
  * - `raised_at_customers_code`: goods delivered there take another code, but these lines do not
  *   use it (it was set after the invoice was raised, which does not change the invoice).
  *
+ * Or they are at the province's code, which charges PST where the customer's does not
+ * (`pst_added`): right unless the customer is PST exempt, which its code may be saying.
+ *
  * Lines staff gave another code are theirs: they warn about nothing.
  */
 export const invoiceTaxWarning = (
   check: InvoiceTaxCheck | null,
-): "no_address_code" | "raised_at_customers_code" | null => {
+): "no_address_code" | "raised_at_customers_code" | "pst_added" | null => {
   if (check === null || !inDifferentProvinces(check.customer, check.address)) return null;
   const { customerTaxCode, addressTaxCode, lineTaxCodes } = check;
   if (addressTaxCode === null) {
@@ -198,11 +219,14 @@ export const invoiceTaxWarning = (
       ? "no_address_code"
       : null;
   }
-  return addressTaxCode !== customerTaxCode &&
+  if (
+    addressTaxCode !== customerTaxCode &&
     customerTaxCode !== null &&
     lineTaxCodes.includes(customerTaxCode)
-    ? "raised_at_customers_code"
-    : null;
+  ) {
+    return "raised_at_customers_code";
+  }
+  return check.addsPst && lineTaxCodes.includes(addressTaxCode) ? "pst_added" : null;
 };
 
 /** How an invoice went to its customer. */
@@ -303,6 +327,20 @@ export const InvoiceSummary = Schema.Struct({
    */
   taxCheck: Schema.NullOr(InvoiceTaxCheck),
   /**
+   * A pending invoice with lines whose tax code does not fit where the goods go, or where the
+   * customer is billed when they go to the account's address; null on every other.
+   */
+  taxProblem: Schema.NullOr(InvoiceTaxProblem),
+  /**
+   * A pending invoice that takes off deposits not issued themselves: their invoices. The customer
+   * would be credited with money nobody has asked them for.
+   */
+  depositsNotIssued: Schema.Array(RowId),
+  /**
+   * A pending invoice whose customer has no payment terms: it prints neither terms nor a due date.
+   */
+  termsMissing: Schema.Boolean,
+  /**
    * A pending invoice whose customer asks for a PO on every order, with goods that have none
    * (neither the invoice nor the line). Issuing it needs `withoutPoReason`.
    */
@@ -329,6 +367,8 @@ export const InvoiceSummary = Schema.Struct({
       despatchNo: RowId,
       outcome: DeliveryOutcome,
       note: Schema.String,
+      /** What was counted at the door of the lines that came up short; empty when nobody counted. */
+      shortLines: Schema.Array(ShortLine),
     }),
   ),
   /**
@@ -771,6 +811,8 @@ export const OrderDeposit = Schema.Struct({
   used: Schema.NullOr(Schema.Number),
   credited: Schema.NullOr(Schema.Number),
   left: Schema.NullOr(Schema.Number),
+  /** The tax left with it. */
+  leftTax: Schema.NullOr(Schema.Number),
 });
 export type OrderDeposit = typeof OrderDeposit.Type;
 
@@ -815,8 +857,9 @@ const InvoiceNos = Schema.Array(InvoiceNo).check(Schema.isMinLength(1));
 export const PendingInvoiceLineChange = Schema.Struct({
   invoiceLineId: RowId,
   /**
-   * A charge's quantity, such as the number of pallets. Refused on a line of goods, which bills
-   * what was despatched.
+   * A charge's quantity, such as the number of pallets, or fewer of a BOL's goods than were
+   * shipped (a short delivery), which needs a `quantityReason`. More than was shipped is refused,
+   * and so is a line of goods that is on no BOL.
    */
   quantity: Schema.optionalKey(NonNegative),
   /** Per the line's price unit; the goods and tax are worked out again. */
@@ -854,7 +897,7 @@ export type PendingInvoiceNewLine = typeof PendingInvoiceNewLine.Type;
 /**
  * Correct a pending (not yet issued) invoice or manual invoice: the customer's PO and notes
  * on the header, each line's price, tax code, PO, income account and the gap printed above it,
- * and a charge's quantity (the pallets). A forgotten charge can be added, and a line added
+ * a charge's quantity (the pallets), and a lower quantity of goods that did not all arrive. A forgotten charge can be added, and a line added
  * that way taken off again. The totals are worked out again.
  * Once issued, an invoice is corrected only by a credit note.
  */
@@ -864,6 +907,10 @@ export const UpdatePendingInvoicePayload = Schema.Struct({
   /** The notes printed on the invoice. */
   narrative: Schema.optionalKey(Schema.String),
   lines: Schema.optionalKey(Schema.Array(PendingInvoiceLineChange)),
+  /** Why goods are billed for another quantity than before; kept with the invoice's amendments. */
+  quantityReason: Schema.optionalKey(
+    Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(500)),
+  ),
   /** Lines to add after the last one. */
   addLines: Schema.optionalKey(Schema.Array(PendingInvoiceNewLine).check(Schema.isMaxLength(100))),
   /** Lines to take off: only ones added this way (`addedByHand`). */

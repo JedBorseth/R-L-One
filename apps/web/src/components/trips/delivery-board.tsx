@@ -29,6 +29,7 @@ import {
   type DeliveryTag,
   dayTripName,
   type IsoDate,
+  type OffTripBol,
   type RouteStop,
   type ScheduleStock,
   TRIP_STATUS_LABELS,
@@ -80,6 +81,7 @@ import {
   TagChip,
   tagsOf,
 } from "@/components/trips/delivery-card-tags";
+import { MoveStopMenu } from "@/components/trips/move-stop-menu";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -349,6 +351,8 @@ interface BoardContextValue {
   readonly cards: ReadonlyArray<DeliveryCard>;
   readonly tags: ReadonlyArray<DeliveryTag>;
   readonly courierTrips: ReadonlyArray<CourierTrip>;
+  /** BOLs already shipped, on their trips: no longer cards. */
+  readonly shipped: DeliveryBoard["shipped"];
   readonly canEdit: boolean;
   /** Where a card shows, counting moves the board has not caught up with. */
   readonly placeOfCard: (card: DeliveryCard) => Place;
@@ -935,6 +939,7 @@ export function DeliveryBoardView({
     cards: board.cards,
     tags: board.tags,
     courierTrips: board.courierTrips,
+    shipped: board.shipped,
     canEdit,
     placeOfCard: shownPlace,
     shown: (cards) =>
@@ -1022,6 +1027,7 @@ export function DeliveryBoardView({
         }}
       >
         <CameBackSection bols={board.cameBack} canEdit={canEdit} />
+        <OffTripSection bols={board.offTrip} />
         {layout ? (
           layout()
         ) : (
@@ -1149,6 +1155,70 @@ function CameBackSection({
         ))}
       </ul>
     </section>
+  );
+}
+
+/**
+ * BOLs taken off a trip after they shipped, on no other yet (docs/transport.md, "Shipped, not on
+ * a trip"): they stay in sight, and go on another trip without touching the BOL or its invoice.
+ */
+function OffTripSection({ bols }: { readonly bols: ReadonlyArray<OffTripBol> }) {
+  if (bols.length === 0) return null;
+  return (
+    <section
+      aria-label="Shipped, not on a trip"
+      className="bg-warning-soft mb-3 rounded-lg px-3.5 py-3 text-sm"
+    >
+      <h2 className="font-medium">
+        Shipped, not on a trip: {bols.length === 1 ? "1 BOL needs" : `${bols.length} BOLs need`} a
+        trip
+      </h2>
+      <ul className="mt-1 space-y-1">
+        {bols.map((b) => (
+          <li key={b.despatchNo} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>
+              <DespatchLink despatchNo={b.despatchNo}>BOL {b.despatchNo}</DespatchLink> ·{" "}
+              {b.customerName}
+              <span className="text-muted-foreground">
+                {" "}
+                · taken off {tripLabel(b.tripNo)}
+                {b.tripDate !== null && `, ${formatDate(b.tripDate)}`}
+              </span>
+            </span>
+            <MoveStopMenu despatchNo={b.despatchNo} tripNo={null} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The BOLs on a trip that have shipped: no longer cards, but still what the truck carries. */
+export function ShippedOnTrip({ trip }: { readonly trip: DeliveryBoardTrip }) {
+  const board = useBoard();
+  const bols = board.shipped.filter((b) => b.tripNo === trip.tripNo);
+  if (bols.length === 0) return null;
+  return (
+    <ul aria-label={`Shipped on ${tripLabel(trip.tripNo)}`} className="flex flex-col gap-1">
+      {bols.map((b) => (
+        <li
+          key={b.despatchNo}
+          className="bg-success-soft/60 flex flex-wrap items-center gap-x-1.5 rounded-md px-2 py-1 text-[11px]"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium">{b.customerName}</span>
+            <span className="text-muted-foreground">
+              <DespatchLink despatchNo={b.despatchNo}>BOL {b.despatchNo}</DespatchLink>
+              {b.customerPos.length > 0 && ` · PO ${b.customerPos.join(", ")}`} · {b.pallets} plt ·
+              shipped
+            </span>
+          </span>
+          {trip.status === "planned" && !b.done && (
+            <MoveStopMenu despatchNo={b.despatchNo} tripNo={trip.tripNo} from={trip.tripDate} />
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -1390,6 +1460,7 @@ function TripSection({ trip }: { readonly trip: DeliveryBoardTrip }) {
       )}
       <TripEntries laneKey={`day:${trip.tripDate}:${trip.tripNo}`} />
       <StopsAt laneKey={`day:${trip.tripDate}:${trip.tripNo}`} />
+      <ShippedOnTrip trip={trip} />
       {board.canEdit && trip.status === "planned" && (
         <AddStopAt place={{ lane: "day", date: trip.tripDate, tripNo: trip.tripNo }} />
       )}

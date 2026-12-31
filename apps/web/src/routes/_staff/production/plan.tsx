@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { IsoDate, ProductionPlanRow } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
-import { useId } from "react";
+import { CustomerFilter } from "@/components/account-filter";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { ListHead } from "@/components/data-table/frozen";
 import { positive } from "@/components/despatch/bols-search";
@@ -15,18 +15,14 @@ import {
 import { BoardStockFlag, boardGradeText, boardWhereText } from "@/components/production/job-board";
 import { sampleText } from "@/components/production/job-sample";
 import { QueryView } from "@/components/query-view";
-import { CustomerPicker } from "@/components/quotes/quote-header";
 import { codeOf } from "@/components/report/order-report";
 import { ReportActions, type ReportColumn, ReportTable } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
-import { CustomerCodeFilter } from "@/components/report/stock-filters";
-import { Label } from "@/components/ui/label";
 import {
   FollowFilterFields,
   followPayload,
   useRepName,
 } from "@/components/watching/follow-filters";
-import { useAccess } from "@/lib/access";
 import { addDays, date, formatInteger, todayIso } from "@/lib/format";
 import { everyRow } from "@/lib/paged-list";
 import { code, followSearch, literal, number, searchParams, string } from "@/lib/search-params";
@@ -244,8 +240,7 @@ function ProductionPlanPage() {
               }
             >
               <CustomerFilter
-                value={customerCode}
-                typed={search.customer}
+                value={search.customer}
                 onChange={(customer) => setSearch({ customer })}
               />
             </ClientOnly>
@@ -298,38 +293,6 @@ function ProductionPlanPage() {
         </QueryView>
       </Panel>
     </Page>
-  );
-}
-
-/**
- * One customer's jobs: picked by name where the account list may be read (`sales.view`), typed
- * as an account code otherwise (the shop floor).
- */
-function CustomerFilter({
-  value,
-  typed,
-  onChange,
-}: {
-  /** The account code the plan is narrowed to. */
-  readonly value: string | undefined;
-  /** What the address holds, a code or not: what the typed box shows. */
-  readonly typed: string | undefined;
-  readonly onChange: (value: string | undefined) => void;
-}) {
-  const id = useId();
-  const { canCall } = useAccess();
-  if (!canCall("pageCustomers")) return <CustomerCodeFilter value={typed} onChange={onChange} />;
-  return (
-    <div className="grid w-full gap-1.5 sm:w-64">
-      <Label htmlFor={id}>Customer</Label>
-      <CustomerPicker
-        id={id}
-        value={value ?? null}
-        onChange={(customer) => onChange(customer ?? undefined)}
-        placeholder="All customers"
-        noneLabel="All customers"
-      />
-    </div>
   );
 }
 

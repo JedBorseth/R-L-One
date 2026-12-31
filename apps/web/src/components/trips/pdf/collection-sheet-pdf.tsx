@@ -2,6 +2,7 @@ import { Text, View } from "@react-pdf/renderer";
 import { type CollectionTrip, TRIP_STATUS_LABELS, tripLabel } from "@rl-one/domain";
 import { TNUM } from "@/components/pdf/kit/text";
 import { formatDate, qty } from "@/lib/format";
+import { countWord } from "@/lib/units";
 import { sheetCalls, sheetSupplierName } from "./trip-pdf-doc";
 import {
   AddressBlock,
@@ -110,7 +111,7 @@ export function CollectionSheet({
               </Cell>
               <Cell s={s} width={w.quantity} right style={TNUM}>
                 <Text>
-                  {qty(l.tripQty)} {l.unitCode}
+                  {qty(l.tripQty)} {countWord(l.unitCode)}
                 </Text>
                 {l.tripQty < l.quantity && <Text style={s.muted}>of {qty(l.quantity)}</Text>}
               </Cell>

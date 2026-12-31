@@ -26,7 +26,7 @@ import {
 import { type ReactNode, useContext, useMemo, useState } from "react";
 import { AiUncheckedBadge } from "@/components/app/ai-conversion";
 import { Code, EmptyMessage, Panel, StatCard } from "@/components/app/page";
-import { RepLabel } from "@/components/customers/rep-label";
+import { RepLabel, useRepNames } from "@/components/customers/rep-label";
 import { besideStatus } from "@/components/data-table/condensed";
 import {
   DataTable,
@@ -41,7 +41,7 @@ import { createDataTableColumns, type FacetOption } from "@/components/data-tabl
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { DateInput } from "@/components/date-input";
-import { quoteCsvColumns } from "@/components/exports/list-columns";
+import { quoteCsvColumns, withRepNames } from "@/components/exports/list-columns";
 import { ItemFlags } from "@/components/item-flags";
 import { OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
@@ -437,6 +437,7 @@ export function QuoteList({
   /** Opens a quote for an approver to look over, from its status. */
   readonly onReview?: (quoteNo: number) => void;
 }) {
+  const repNames = useRepNames();
   const access = useAccess();
   const seePrices = access.can("prices.view");
   const seeMargins = seePrices && access.can("margins.view");
@@ -621,7 +622,7 @@ export function QuoteList({
           >
             <ExportCsvButton
               table={table}
-              columns={quoteCsvColumns}
+              columns={(quotes) => withRepNames(quoteCsvColumns(quotes), repNames)}
               filename="quotes"
               fetchAll={list.fetchAll}
             />

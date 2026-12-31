@@ -405,6 +405,9 @@ const plannedLines: Array<TripLine> = [
     specialInstructions: "",
     restrictions: [],
     location: null,
+    deliveryWindow: "am",
+    appointment: null,
+    tags: ["Morning"],
   },
   {
     salesOrderLineId: 9902,
@@ -424,6 +427,9 @@ const plannedLines: Array<TripLine> = [
     specialInstructions: "",
     restrictions: [],
     location: null,
+    deliveryWindow: "any",
+    appointment: null,
+    tags: [],
   },
 ];
 

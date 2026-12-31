@@ -162,6 +162,37 @@ test("POs not sent lists every kind of PO until it is printed or marked as sent"
   await expect(page).toHaveURL(new RegExp(`/purchasing/print\\?nos=(%22)?${board.poNo}`));
 });
 
+test("marks the POs ticked as sent together, and prints them together", async ({
+  page,
+  request,
+}) => {
+  const supplier = await newSupplier(request);
+  const [first, second, third] = await Promise.all(
+    ["ZZ tape", "ZZ glue", "ZZ wrap"].map((description) =>
+      rpc<{ poNo: number }>(request, "createPurchaseOrder", {
+        type: "sundry",
+        supplierCode: supplier.code,
+        lines: [{ description, quantity: 2, price: 5 }],
+      }),
+    ),
+  );
+  if (!first || !second || !third) throw new Error("no POs");
+  await page.goto(`/to-order/not-sent?q=${supplier.code}`);
+  const tick = (poNo: number) => page.getByRole("checkbox", { name: `Tick PO ${poNo}` });
+  await expect(tick(first.poNo)).toBeVisible({ timeout: 30_000 });
+  await tick(first.poNo).check();
+  await tick(second.poNo).check();
+  await expect(page.getByRole("link", { name: "Print ticked (2)" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Mark 2 as sent" }).click();
+  const dialog = page.getByRole("dialog", { name: "Mark 2 POs as sent" });
+  await dialog.getByRole("button", { name: "Mark as sent" }).click();
+  await expect(page.getByText("2 POs marked as sent")).toBeVisible();
+  await expect(tick(first.poNo)).toHaveCount(0);
+  await expect(tick(second.poNo)).toHaveCount(0);
+  await expect(tick(third.poNo)).toBeVisible();
+});
+
 test("the shop floor sees only the To order tabs it could open before", async ({ browser }) => {
   const page = await pageAs(browser, ["shopfloor"]);
   await page.goto("/to-order");

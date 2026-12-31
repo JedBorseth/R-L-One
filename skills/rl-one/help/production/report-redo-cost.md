@@ -17,7 +17,7 @@ Purchasing, Accounts). **Redo material** on the dashboard opens it for this week
 ## Steps
 
 1. Set **Issued from** and **Issued to**. They start at the first of this month to today.
-2. Narrow it to one **Customer** (the account code) if you like.
+2. Narrow it to one **Customer** (by name) if you like.
 3. Read the total for each week, and the total at the bottom.
 4. **Download CSV** opens the same rows in Excel. **Print** opens a landscape PDF.
 

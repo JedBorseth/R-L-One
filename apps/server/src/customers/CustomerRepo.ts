@@ -62,6 +62,10 @@ const NEXT_FOLLOW_UP_ON = `(SELECT min(t.due_on) FROM crm_tasks t
 const NEVER = "0001-01-01";
 const NOTHING_DUE = "9999-12-31";
 
+/** What is wrong with a customer's tax code where it is billed (`CustomerSummary.taxProblem`). */
+const TAX_PROBLEM = `(CASE WHEN customers.account_type <> 'prospect' THEN
+  (tax_code_problem(customers.tax_code, customers.region, customers.country)).problem END)`;
+
 /** How `pageCustomers` orders each sort; the code makes every account unique. */
 const codeKey: SortKey<CustomerSummary> = { sql: "code", type: "text", value: (c) => c.code };
 const customerSortKeys: Record<
@@ -285,6 +289,9 @@ export class CustomerRepo extends Context.Service<
                classification_code AS "classificationCode", market_code AS "marketCode",
                sector_code AS "sectorCode",
                cash_account AS "cashAccount", house_account AS "houseAccount", inactive,
+               tax_code AS "taxCode", ${sql.literal(TAX_PROBLEM)} AS "taxProblem",
+               tax_number AS "taxNumber", currency_code AS "currencyCode",
+               payment_terms AS "paymentTerms", credit_limit::float8 AS "creditLimit",
                ${sql.literal(LAST_CONTACT_ON)}::text AS "lastContactOn",
                ${sql.literal(NEXT_FOLLOW_UP_ON)}::text AS "nextFollowUpOn",
                created_at AS "createdAt"
@@ -424,6 +431,9 @@ export class CustomerRepo extends Context.Service<
         }
         if (input.pipelineStages?.length) {
           where.push(sql`coalesce(pipeline_stage, '') IN ${sql.in(input.pipelineStages)}`);
+        }
+        if (input.taxProblems?.length) {
+          where.push(sql`${sql.literal(TAX_PROBLEM)} IN ${sql.in(input.taxProblems)}`);
         }
         if (input.inactive !== undefined) where.push(sql`inactive = ${input.inactive}`);
         const paging = keysetPage(

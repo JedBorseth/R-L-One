@@ -81,7 +81,12 @@ export const quoteStatusChoices = (
   const open = quote.status === "draft" || quote.status === "sent";
 
   if (mayConvert(access, quote)) {
-    add("convert", "Convert to order", "Makes the item and the order", held ?? noCustomer);
+    // One that rebuilds an item may keep the item's prices, which nobody has to approve.
+    if (quote.rebuild !== null) {
+      add("convert", `Apply to item ${quote.rebuild.specNo}…`, "Shows old against new first");
+    } else {
+      add("convert", "Convert to order", "Makes the item and the order", held ?? noCustomer);
+    }
   }
   if (open) {
     if (

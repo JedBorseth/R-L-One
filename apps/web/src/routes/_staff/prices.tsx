@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { CustomerFilter } from "@/components/account-filter";
 import { CustomerCodeQuery, typedCustomerCode } from "@/components/customer-code-query";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
@@ -53,11 +54,9 @@ function PricesPage() {
               value={search.q ?? ""}
               onChange={(value) => setSearch({ q: value || undefined })}
             />
-            <SearchFilter
-              label="Customer code"
-              className="grid w-full gap-1.5 sm:w-40"
-              value={search.customer ?? ""}
-              onChange={(value) => setSearch({ customer: value || undefined })}
+            <CustomerFilter
+              value={search.customer}
+              onChange={(customer) => setSearch({ customer })}
             />
             <CheckboxFilter
               label="Include inactive"

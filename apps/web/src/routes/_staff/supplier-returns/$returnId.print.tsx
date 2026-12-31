@@ -18,6 +18,7 @@ import {
 import { companyAddress, orderAddress } from "@/components/purchasing/po-wording";
 import { SupplierDetails } from "@/components/purchasing/supplier-details";
 import { formatDate, formatNumber } from "@/lib/format";
+import { countWord } from "@/lib/units";
 import { companySettingsAtom } from "@/rpc/invoices";
 import { purchaseOrderAtom, purchasingKey } from "@/rpc/purchasing";
 import { RlOneClient } from "@/rpc-client";
@@ -205,7 +206,7 @@ function ReturnsNoteDocument({
             <td className="py-1.5 pr-2 font-mono">{ret.partNo ?? "—"}</td>
             <td className="py-1.5 pr-2">{ret.description}</td>
             <td className="py-1.5 text-right tabular-nums">
-              {formatNumber(ret.quantity)} {ret.unitCode}
+              {formatNumber(ret.quantity)} {countWord(ret.unitCode)}
             </td>
           </tr>
         </tbody>

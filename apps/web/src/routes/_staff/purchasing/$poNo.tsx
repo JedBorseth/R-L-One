@@ -52,6 +52,7 @@ import {
   MarkSentDialog,
   sendMethodLabels,
   UnlockPoDialog,
+  UnpricedLines,
   useCanCancelReceipt,
 } from "@/components/purchasing/po-actions";
 import { PoChargesPanel } from "@/components/purchasing/po-charges";
@@ -104,6 +105,7 @@ import {
   formatPercent,
 } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
+import { countWord, perWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import {
   goodsReceiptAtom,
@@ -332,6 +334,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
         <NeedsRole what="Receiving these goods" permission="goods.receive" />
       )}
 
+      {notCancelled && !anyReceived && <UnpricedLines orders={[order]} />}
       {anyReceived && <MatchInvoiceStep supplierCode={order.supplierCode} poNo={order.poNo} />}
 
       {needingItem.length > 0 && (
@@ -742,7 +745,7 @@ const perText = (line: PurchaseOrderLine) =>
     ? "/ MSF"
     : line.priceBasis === "per_ton"
       ? "/ t"
-      : `/ ${line.unitCode || "unit"}`;
+      : `/ ${perWord(line.unitCode) || "unit"}`;
 
 /** A roll line's price per ton as a price per MSF; null for any other line. */
 const rollPricePerMsf = (line: PurchaseOrderLine) =>
@@ -988,7 +991,7 @@ function LinesTable({
               /{" "}
               {isRoll(l)
                 ? formatTons(l.quantity / LB_PER_TON)
-                : `${formatNumber(l.quantity)} ${l.unitCode}`}
+                : `${formatNumber(l.quantity)} ${countWord(l.unitCode)}`}
             </span>
           </span>
         </span>

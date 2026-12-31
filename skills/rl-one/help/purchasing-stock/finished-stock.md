@@ -36,7 +36,7 @@ in, not issued** queue.
 ## Filters
 
 - **Location** (a location code) and **Job** (a job number).
-- **Part**.
+- **Customer** (by name) and **Part**.
 - **Stock**: Finished boxes (the start), Board and material, or All stock.
 - **Free only**: pallets not allocated to a job.
 - **Board to issue**: board held for an outstanding job that has had none issued yet (the
@@ -45,9 +45,14 @@ in, not issued** queue.
 
 ## Columns
 
-**Pallet**, **Part**, **Description**, **Kind**, **Location**, **Warehouse**, **Type**,
+**Pallet**, **Part**, **Description**, **Customer**, **Kind**, **Location**, **Warehouse**, **Type**,
 **Reference**, **PO** (board only), **Quantity**, **Job** (or Free), **Created**, **Closed**. With
 costs: **Unit cost** and **Value**.
+
+## Print several load tags
+
+Tick the pallets (the box in the heading ticks every one shown), then press **Print N load tags**
+above the list: one tag for each, up to 200 at a time. Board has no load tag, so it can't be ticked.
 
 ## Split a pallet
 

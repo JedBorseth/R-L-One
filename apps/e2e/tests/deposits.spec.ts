@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { chooseInvoiceCustomer } from "./invoice-helpers.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 
@@ -85,4 +86,44 @@ test("a deposit is raised on an order, sent, and credited when the order is canc
   await page.goto(`/orders/${orderNo}`);
   await expect(page.getByTestId("order-deposits")).toContainText("600.00 credited");
   await expect(page.getByTestId("billed-not-shipped")).toHaveCount(0);
+});
+
+test("a new invoice shows the deposit it takes off, and says while that is still to issue", async ({
+  page,
+  request,
+}) => {
+  const { code, orderNo } = await newOrder(request);
+  const deposit = await rpc<{ invoiceNo: number }>(request, "createDeposit", {
+    salesOrderNo: orderNo,
+    of: { percent: 25 },
+  });
+
+  await page.goto("/invoices");
+  await page.getByRole("button", { name: "New manual invoice" }).click();
+  const dialog = page.getByRole("dialog", { name: "New manual invoice" });
+  await chooseInvoiceCustomer(page, dialog, code);
+  await dialog.getByRole("combobox", { name: "Our order no." }).click();
+  await page.getByRole("option", { name: new RegExp(`^${orderNo}`) }).click();
+  await expect(dialog).toContainText(`Less deposit, invoice ${deposit.invoiceNo}`);
+  // 1,000 at 2.00, less a quarter: what the server then makes it.
+  await expect(dialog.getByTestId("manual-invoice-total")).toContainText("$1,500.00");
+  await expect(dialog.getByRole("note", { name: "Deposit warning" })).toContainText(
+    String(deposit.invoiceNo),
+  );
+  await dialog.getByRole("button", { name: "Create invoice" }).click();
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+
+  const [final] = await rpc<ReadonlyArray<{ invoiceNo: number; total: number }>>(
+    request,
+    "listInvoices",
+    { salesOrderNo: orderNo, limit: 10 },
+  ).then((rows) => rows.filter((r) => r.invoiceNo !== deposit.invoiceNo));
+  expect(final?.total).toBe(1500);
+  await page.goto(`/invoices/${final?.invoiceNo}`);
+  const warning = page.getByRole("note", { name: "Deposit warning" });
+  await expect(warning).toContainText(`deposit invoice ${deposit.invoiceNo}`, { timeout: 30_000 });
+  await rpc(request, "issueInvoices", { invoiceNos: [deposit.invoiceNo] });
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(String(final?.invoiceNo));
+  await expect(warning).toHaveCount(0);
 });

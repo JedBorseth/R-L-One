@@ -44,6 +44,7 @@ export const ToolingHandlers = ToolingRpcs.toLayer(
       restoreToolingNeed: ({ id }) => repo.restoreNeed(id).pipe(withCosts(blankNeed)),
       flagToolingRepair: (input) => repo.flagRepair(input).pipe(withCosts(blankTooling)),
       markToolingRepaired: (input) => repo.markRepaired(input).pipe(withCosts(blankTooling)),
+      listToolingGaps: ({ kind }) => repo.listGaps(kind),
       listToolingRepairs: (query) => repo.listRepairs(query),
     };
   }),

@@ -30,11 +30,11 @@ Each line shows:
 | Value | In the order's currency: US dollars are marked USD. Hidden without `prices.view`. |
 | Due | The next date to ship (the next call-off's, for a line with call-offs). |
 | Job | Its works order. |
-| Status | Open, Complete or Cancelled. |
+| Status | Open, Late (still to ship and past its date), Complete or Cancelled. |
 
 ## Filters
 
-- **Customer code**: the code, like ZZACME, not the name.
+- **Customer**: type any part of the name or the code and pick it.
 - **Status**: Open, Complete, Cancelled.
 - **Due from** / **Due to**.
 - **Ordered from** / **Ordered to**.

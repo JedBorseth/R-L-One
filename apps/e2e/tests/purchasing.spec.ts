@@ -136,16 +136,16 @@ test("warns about over-receipts, refuses beyond 10% and flags follow-ups", async
 
   // 11 is within it: a warning first, then it books once confirmed.
   await line1.fill("11");
-  await expect(dialog.getByText(/1 EAC over the order\. Allowed up to 10% over/)).toBeVisible();
+  await expect(dialog.getByText(/1 pcs over the order\. Allowed up to 10% over/)).toBeVisible();
   await book.click();
   const warning = dialog.getByRole("alert").filter({ hasText: "More than ordered" });
-  await expect(warning).toContainText("Line 1: 1 EAC over the order");
+  await expect(warning).toContainText("Line 1: 1 pcs over the order");
   await warning.getByRole("button", { name: "Receive the extra" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText(/Goods received · GRN \d+/)).toBeVisible();
 
   const followUps = page.getByRole("table", { name: "Supplier follow-ups" });
-  const credit = followUps.getByRole("row").filter({ hasText: /Over-received\s*1 EAC/ });
+  const credit = followUps.getByRole("row").filter({ hasText: /Over-received\s*1 pcs/ });
   await expect(credit).toContainText("Ask supplier for credit");
 
   // Line 2 closed half short with some damage: two more flags.
@@ -155,14 +155,14 @@ test("warns about over-receipts, refuses beyond 10% and flags follow-ups", async
   await dialog.getByLabel("Close line 2").click();
   await dialog.getByLabel("Damaged quantity on line 2").fill("1");
   await dialog.getByLabel("Damage note for line 2").fill("ZZ torn labels");
-  await expect(dialog.getByText(/Closing 2 EAC short/)).toBeVisible();
+  await expect(dialog.getByText(/Closing 2 pcs short/)).toBeVisible();
   await dialog.getByRole("button", { name: "Book receipt" }).click();
   await expect(dialog).toBeHidden();
 
-  const sendRest = followUps.getByRole("row").filter({ hasText: /Short\s*2 EAC/ });
+  const sendRest = followUps.getByRole("row").filter({ hasText: /Short\s*2 pcs/ });
   await expect(sendRest).toContainText("Ask supplier to send the rest");
   await expect(followUps.getByRole("row").filter({ hasText: "ZZ torn labels" })).toContainText(
-    /Damaged\s*1 EAC/,
+    /Damaged\s*1 pcs/,
   );
   await expect(page.getByText("3 follow-ups")).toBeVisible();
 

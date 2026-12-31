@@ -3,12 +3,12 @@ import { stockMovementTypes } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
-import { PartLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartFilter } from "@/components/stock/part-filter";
+import { SheetPartLink } from "@/components/stock/sheet-part-link";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, label, price, qty, text } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
@@ -36,11 +36,7 @@ const columns: ReadonlyArray<Column<StockMovement>> = [
   },
   {
     header: "Part",
-    cell: (m) => (
-      <OneLine text={m.partNo}>
-        <PartLink partId={m.partId}>{m.partNo}</PartLink>
-      </OneLine>
-    ),
+    cell: (m) => <SheetPartLink part={m} />,
     sort: (m) => m.partNo,
   },
   {

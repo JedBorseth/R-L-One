@@ -1,6 +1,6 @@
 ---
 title: Correct a pending invoice
-summary: Change a To issue invoice's customer PO, notes, each line's price, tax code and PO, and the gaps between its lines, or add a forgotten charge, before it is issued.
+summary: Change a To issue invoice's customer PO, notes, each line's price, tax code and PO, the quantity billed when some goods didn't arrive, and the gaps between its lines, or add a forgotten charge, before it is issued.
 screens: ["/invoices/$invoiceNo", "/invoices"]
 roles: [accounts, manager, admin]
 ---
@@ -28,6 +28,23 @@ The invoice (page or side sheet) → **Edit**. Shown on an invoice or manual inv
 5. Check Goods, Tax and Total at the bottom.
 6. Click **Save invoice**. RL One says "Invoice … saved" with the new total.
 
+## Bill only what arrived
+
+When a delivery was short or refused and the invoice is still **To issue**, change the invoice
+rather than crediting it later:
+
+1. Click **Edit**. If the delivery record counted what arrived, a note at the top says so: click
+   **Bill what arrived** to fill in the quantities. For a load nobody took it is **Bill none of the
+   goods**.
+2. Or type the **Quantity** yourself on a line that shipped on the BOL. It can go down, to 0 if none
+   arrived, never above what shipped.
+3. **Why the quantity billed changed** starts with what the delivery record says. It is needed, and
+   is kept under **Amendments** with who and when.
+4. Change the **Pallets** line too if those shouldn't be billed, then **Save invoice**.
+
+Only the bill changes: the BOL, the order and stock stay as they were. To send the rest, ship it on
+another BOL; the order line has to be open for that.
+
 ## The tax warning
 
 A **Tax warning** at the top of a To issue invoice means its goods went to another province or
@@ -36,6 +53,16 @@ province's, or Setup has no code for it ([Tax by province](../general/tax-by-pro
 away when no line is on the customer's code any more, or when the delivery address is given that
 same code by name because it is right. See [Which tax code is
 used](../sales/delivery-addresses.md#which-tax-code-is-used).
+
+It also asks you to check a **PST** that the province's code added and the customer's own code leaves
+off, such as goods for a US customer delivered in BC. RL One charges it because of where the goods go;
+if the customer is PST exempt, change the lines here. **Why this tax**, under the totals, says for each
+code whether it is the customer's, the delivery address's or the province's.
+
+It also shows when the customer's own code looks wrong where it is billed: an Ontario customer on GST
+5% where Setup has HST, a US customer on a Canadian tax, a code with no rate, or no code at all. RL One
+never changes a tax code by itself: change the lines here, and the customer's code for next time
+([a customer's tax code](../sales/edit-a-customer.md#good-to-know)).
 
 ## Good to know
 
@@ -52,8 +79,8 @@ used](../sales/delivery-addresses.md#which-tax-code-is-used).
 - The **Pallets** line bills the pallets on the BOL's lines (else the stock pallets they came from)
   at the order line's price per pallet. A pallet two lines share is billed once. A drop-ship BOL
   with no pallet count has no Pallets line.
-- Goods quantities come from the BOL: to change what shipped, [cancel the BOL](cancel-a-bol.md) and
-  ship again.
+- Goods quantities come from the BOL. Bill fewer as [above](#bill-only-what-arrived); if the BOL
+  itself is wrong, [cancel it](cancel-a-bol.md) and ship again.
 - The invoice date is set when it is issued.
 - A new price works the line's goods and tax out again, and a new tax code its tax; a PO or
   gap alone leaves the values as they were.

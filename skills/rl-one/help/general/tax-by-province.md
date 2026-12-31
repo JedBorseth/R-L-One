@@ -39,6 +39,15 @@ tax code is **By province**. These come first:
 A new customer's own tax code starts as the code here for its province or country
 ([Add a customer](../sales/add-a-customer.md)).
 
+## When a customer's code doesn't match
+
+A customer's own code is used in its own province even when it is not the one here. So that a wrong one
+is seen, a **Tax warning** shows on the customer, its orders, a new manual invoice and its invoices
+waiting to issue when the code charges another tax than this table's, has no rate, or is missing.
+Nothing is changed for you. A code that only leaves off PST is a note beside the customer's **Tax code**
+instead, since that is right for a PST-exempt customer. To list them all, filter
+[Customers](../sales/customers.md) by **Tax to check**.
+
 The full order is in
 [Which tax code is used](../sales/delivery-addresses.md#which-tax-code-is-used).
 

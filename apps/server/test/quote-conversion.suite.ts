@@ -61,7 +61,7 @@ const TestLive = testLayer(
 );
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
+export const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
   rows.pipe(
     Effect.flatMap(decodeIds),
     Effect.map((r) => r[0]!.id),
@@ -69,10 +69,10 @@ const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
   );
 
 /** A grade key no other run quotes: "ECT" and six random digits. */
-const freshGrade = () => `ECT${100000 + Math.floor(Math.random() * 899999)}`;
+export const freshGrade = () => `ECT${100000 + Math.floor(Math.random() * 899999)}`;
 
 /** A price book for `grade` (single and double wall, every flute) sold by `supplierCode`. */
-const priceBook = (grade: string, supplierCode: string) =>
+export const priceBook = (grade: string, supplierCode: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const code = zz("B");
@@ -116,7 +116,7 @@ const priceBook = (grade: string, supplierCode: string) =>
   });
 
 /** A board material named `text` and the supplier materials for it. */
-const material = (text: string, supplierCodes: ReadonlyArray<string>) =>
+export const material = (text: string, supplierCodes: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const materialId = yield* firstId(sql`
@@ -167,7 +167,7 @@ const withBoard = (inputs: unknown, board: object): unknown => {
  * Runs `effect` with quoting approval off and the boxes rate table's `machines` rows linked to
  * RL One machines, then puts both back: the rows are shared by everything on this database.
  */
-const withQuoting =
+export const withQuoting =
   (machines: Readonly<Record<string, string>>) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.gen(function* () {

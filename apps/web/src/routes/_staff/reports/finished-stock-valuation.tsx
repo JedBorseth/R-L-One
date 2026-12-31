@@ -1,11 +1,11 @@
 import type { FinishedValuationLine, IsoDate } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
+import { CustomerFilter } from "@/components/account-filter";
 import { CheckboxFilter, DateFilter, FilterBar } from "@/components/filters";
 import { CustomerLink, PartLink, SpecLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
 import {
   accountCode,
-  CustomerCodeFilter,
   LocationFilter,
   PartRangeFilter,
   partRangeCriteria,
@@ -106,7 +106,7 @@ function FinishedValuationPage() {
       filters={
         <FilterBar>
           <DateFilter label="As at" value={asAt} onChange={(value) => setSearch({ asAt: value })} />
-          <CustomerCodeFilter
+          <CustomerFilter
             value={search.customer}
             onChange={(value) => setSearch({ customer: value })}
           />

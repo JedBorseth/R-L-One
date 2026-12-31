@@ -6,7 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { bolsFileName, canPrintBlind } from "@/components/despatch/bol-copy";
+import { bolsFileName, canPrintBlind, needsWeight } from "@/components/despatch/bol-copy";
 import { BolsPdfView, useBolsPdfInput } from "@/components/despatch/pdf/bol-pdf-view";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
@@ -153,6 +153,13 @@ function DespatchNotePrint({ despatchNo }: { readonly despatchNo: number }) {
         </>
       }
     >
+      {needsWeight(despatch) && (
+        <p className="text-warning-ink text-sm" role="note">
+          This BOL has no gross weight, and a freight company charges by it: the paper leaves a
+          blank to write it in. Correct BOL on the shipment sets it. The items' weights come from
+          their board's lb/MSF (Setup &gt; Board grades).
+        </p>
+      )}
       {despatch.customs !== null && (
         <CustomsNote
           noPrices={!hasCustomsPage(despatch)}

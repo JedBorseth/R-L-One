@@ -60,6 +60,7 @@ import { redactQuote, redactQuoteListSummary } from "../src/quoting/redact.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SharedLive } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
+import { itemRebuildSuite } from "./item-rebuild.suite.ts";
 import { palletChargeSuite } from "./pallet-charge.suite.ts";
 import { quoteConversionSuite } from "./quote-conversion.suite.ts";
 import { quoteNumbersSuite } from "./quote-numbers.suite.ts";
@@ -4115,5 +4116,6 @@ layer(TestLayer)("quote RPCs", (it) => {
 // Converting each quote type with the real engines: run here, after the tests above, because
 // they change the shared quoting settings and rate tables (see quote-conversion.suite.ts).
 quoteConversionSuite();
+itemRebuildSuite();
 palletChargeSuite();
 quoteNumbersSuite();

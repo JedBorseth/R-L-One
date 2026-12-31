@@ -60,8 +60,9 @@ export const RPC_PERMISSIONS = {
   // The company's own details print on every document (invoices, despatch notes, quotes).
   getCompanySettings: "signedIn",
   // Only admins change the company's legal details and tax numbers; `users.manage` is the
-  // admin-only permission (managers hold every other one).
-  updateCompanySettings: "users.manage",
+  // admin-only permission. Accounts (`company.tax`) keeps the tax registration numbers alone:
+  // the handler refuses any other field.
+  updateCompanySettings: ["users.manage", "company.tax"],
   // QuickBooks Online (docs/quickbooks.md). Anyone who sees setup sees whether it is
   // connected and can check it; only admins connect or disconnect the company's books.
   getQuickBooksStatus: "setup.view",
@@ -399,6 +400,7 @@ export const RPC_PERMISSIONS = {
   // every role that sees those screens holds the register's `production.view`.
   flagToolingRepair: "tooling.edit",
   markToolingRepaired: "tooling.edit",
+  listToolingGaps: "tooling.view",
   listToolingRepairs: "tooling.view",
   getWorksOrder: "production.view",
   createStockWorksOrder: "production.edit",
@@ -845,6 +847,7 @@ export const RPC_PERMISSIONS = {
   createTrip: "despatch.edit",
   updateTrip: "despatch.edit",
   setTripStops: "despatch.edit",
+  moveTripStop: "despatch.edit",
   setTripStatus: "despatch.edit",
   setStopCalled: "despatch.edit",
   deleteTrip: "despatch.edit",
@@ -906,6 +909,7 @@ export const RPC_PERMISSIONS = {
   markQuickStopDone: "signedIn",
   // A signed proof of delivery: the drivers' paperwork, filed by despatch staff.
   uploadProofOfDelivery: "despatch.edit",
+  setProofOnFile: "despatch.edit",
   setProofForCustomer: "despatch.edit",
   emailProofOfDelivery: "despatch.edit",
   // Documents staff email (docs/email.md). The handlers also need the sender to see what the
@@ -1065,6 +1069,10 @@ export const RPC_PERMISSIONS = {
   convertQuote: "estimating.edit",
   getMissingRouteSteps: "estimating.view",
   addMissingRouteSteps: "estimating.edit",
+  getItemRebuild: "estimating.view",
+  startItemRebuild: "estimating.edit",
+  previewItemRebuild: "estimating.edit",
+  applyItemRebuild: "estimating.edit",
   listStockSheets: "estimating.view",
   listPriceIncreases: "prices.view",
   savePriceIncrease: "prices.edit",
@@ -1272,6 +1280,7 @@ export const READS_ON_WRITE_PERMISSION = [
   "listStaffMembers",
   "manualInvoiceLineDefaults",
   "previewCustomerMerge",
+  "previewItemRebuild",
   "previewOrderLine",
   "previewOrderLineAmendment",
   "previewOrderLineItemChange",

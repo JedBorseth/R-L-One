@@ -2,12 +2,13 @@ import { useAtomValue } from "@effect/atom-react";
 import { type JobProfitLine, marginPctOf } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { CustomerFilter } from "@/components/account-filter";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { ListHead } from "@/components/data-table/frozen";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { JobLink, OrderLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
-import { CodeFilter, codeOf } from "@/components/report/order-report";
+import { codeOf } from "@/components/report/order-report";
 import { rangeText, reportRange } from "@/components/report/production-filters";
 import {
   ReportActions,
@@ -72,6 +73,8 @@ const marginOf = (cost: (l: Line) => number | null) => (l: Line) => {
   return margin === null ? null : roundTo(margin, 1);
 };
 
+const checkOf = (l: Line) => (l.actualCost === null ? "No costs recorded" : jobCostGap(l));
+
 const money = { numeric: true, format: formatMoney, total: "sum" } as const;
 
 const columns: ReadonlyArray<ReportColumn<Line>> = [
@@ -120,10 +123,23 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
   },
   {
     header: "Check",
-    value: (l) => jobCostGap(l) ?? "",
-    cell: (l) => <span className="text-warning-ink">{jobCostGap(l)}</span>,
+    value: (l) => checkOf(l) ?? "",
+    cell: (l) => <span className="text-warning-ink">{checkOf(l)}</span>,
   },
 ];
+
+/** Jobs with nothing booked to them: their profit is not known, and no $0.00. */
+function NoCostNote({ rows }: { readonly rows: ReadonlyArray<Line> }) {
+  const none = rows.filter((l) => l.actualCost === null).length;
+  if (none === 0) return null;
+  return (
+    <ReportWarning>
+      {none === rows.length
+        ? "No costs recorded: nothing was booked to these jobs, so their profit isn't known."
+        : `${none === 1 ? "1 job has" : `${formatInteger(none)} jobs have`} no costs recorded. The actual cost and gross profit totals leave ${none === 1 ? "it" : "them"} out; the sales total doesn't.`}
+    </ReportWarning>
+  );
+}
 
 /** Jobs whose cost looks short: their margin, and the totals with them in, read too high. */
 function CostGapNote({ rows }: { readonly rows: ReadonlyArray<Line> }) {
@@ -207,8 +223,7 @@ function JobProfitPage() {
               value={to}
               onChange={(value) => setSearch({ to: value })}
             />
-            <CodeFilter
-              label="Customer"
+            <CustomerFilter
               value={search.customer}
               onChange={(customer) => setSearch({ customer })}
             />
@@ -234,6 +249,7 @@ function JobProfitPage() {
         <QueryView atom={atom}>
           {(rows) => (
             <>
+              <NoCostNote rows={rows} />
               <CostGapNote rows={rows} />
               <ReportTable
                 label={title}

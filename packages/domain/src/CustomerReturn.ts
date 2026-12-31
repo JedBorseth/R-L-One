@@ -68,6 +68,8 @@ export const CustomerReturnLine = Schema.Struct({
   value: Schema.NullOr(Schema.Number),
   /** The job making a scrapped line's goods again, unless cancelled. */
   replacementWoNo: Schema.NullOr(Schema.Int),
+  /** How many that job makes: what the order still wanted, which can be fewer than came back. */
+  replacementQty: Schema.NullOr(Schema.Number),
   /**
    * How many a job could make again now (`makeReturnReplacements`): the scrapped quantity of a
    * line that is to ship again, up to what its order line still wants. 0 once a job makes them,
@@ -213,11 +215,16 @@ export class CustomerReturnRpcs extends RpcGroup.make(
       creditDate: Schema.optionalKey(IsoDate),
       /** Defaults to "Return <n>". */
       creditRef: Schema.optionalKey(Schema.String),
+      /** Charges of the invoice to credit with the goods, such as the pallets they went on. */
+      charges: Schema.optionalKey(
+        Schema.Array(Schema.Struct({ invoiceLineId: RowId, quantity: Positive })),
+      ),
     },
     success: CustomerReturn,
     /**
      * Raises a credit note against the despatch's invoice for every line of the return, at
-     * the invoiced price, without taking the goods back again (the return did).
+     * the invoiced price, without taking the goods back again (the return did), and for the
+     * `charges` asked for. ValidationFailed: one is not a charge on that invoice.
      * InvalidState: the return already has a credit note, the despatch has no invoice, the
      * invoice is not issued (or is void), or more is credited than is left to credit.
      */

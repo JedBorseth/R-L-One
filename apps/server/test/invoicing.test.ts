@@ -186,6 +186,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
         addressNumber: 2,
         addressTaxCode: null,
         ownTaxCode: false,
+        addsPst: false,
         lineTaxCodes: [taxCode],
       };
       expect(far.taxCheck).toEqual(check);

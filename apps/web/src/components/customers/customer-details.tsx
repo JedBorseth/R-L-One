@@ -1,11 +1,12 @@
 import type { Customer } from "@rl-one/domain";
 import type { ReactNode } from "react";
 import { Panel } from "@/components/app/page";
-import { useDeliveryCodeOptions } from "@/components/customers/code-choices";
+import { useDeliveryCodeOptions, useTaxCodeOptions } from "@/components/customers/code-choices";
 import { pipelineStageMeta } from "@/components/customers/customer-meta";
 import { restrictionLabels } from "@/components/customers/delivery-address-dialog";
 import { OnboardingPanel, showOnboarding } from "@/components/customers/onboarding";
 import { RepLabel } from "@/components/customers/rep-label";
+import { taxProblemText, useShipToTax } from "@/components/customers/tax-warning";
 import { deliveryTermsText } from "@/components/delivery/delivery-terms";
 import { StatusLinksPanel } from "@/components/status-links/status-links-panel";
 import { formatDate, formatMoney } from "@/lib/format";
@@ -164,10 +165,20 @@ function DeliveryPanel({ customer: c }: { readonly customer: Customer }) {
 }
 
 function BillingPanel({ customer: c }: { readonly customer: Customer }) {
+  const taxed = useShipToTax(c.code, null);
+  const taxCodes = useTaxCodeOptions(c.taxCode);
   return (
     <Panel title="Billing">
       <Facts>
-        <Fact label="Payment terms">{c.paymentTerms}</Fact>
+        <Fact label="Payment terms">
+          {c.paymentTerms.trim() === "" ? (
+            <span className="text-warning-ink">
+              None set: invoices print no terms and no due date
+            </span>
+          ) : (
+            c.paymentTerms
+          )}
+        </Fact>
         <Fact label="Credit limit">
           {c.creditLimit > 0 ? (
             <span className="tabular">
@@ -189,6 +200,19 @@ function BillingPanel({ customer: c }: { readonly customer: Customer }) {
         <Fact label="Tax code" mono>
           {c.taxCode ?? (
             <span className="text-warning-ink font-sans">Not set: invoices can't be issued</span>
+          )}
+          {taxed?.tax.problem === "no_pst" && c.taxNumber.trim() === "" && (
+            <span className="text-muted-foreground block font-sans">
+              {taxProblemText(
+                {
+                  problem: "no_pst",
+                  taxCode: c.taxCode,
+                  placeTaxCode: taxed.tax.placeTaxCode,
+                  place: c,
+                },
+                taxCodes.options,
+              )}
+            </span>
           )}
         </Fact>
         <Fact label="Tax number" mono>

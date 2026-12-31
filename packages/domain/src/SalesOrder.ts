@@ -267,6 +267,7 @@ export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine
   orderNo: Schema.Int,
   lineNo: Schema.Int,
   customerCode: AccountCode,
+  customerName: Schema.String,
   partId: RowId,
   partNo: Schema.String,
   /** The spec and version the part was made from; null for non-finished parts. */

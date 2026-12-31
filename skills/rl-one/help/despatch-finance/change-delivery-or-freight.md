@@ -21,7 +21,8 @@ needs `prices.view`.
 2. Set the delivery method (Our truck, Carrier, Customer pickup), the window, the freight terms
    (Prepaid, Collect, Third party), call ahead and **Carrier** (the freight company). For a
    carrier, also the **PRO number**, **Freight class**, **Declared value ($)** and **Bill freight
-   to**, which print on the BOL.
+   to**, which print on the BOL. A note says so when no carrier is named, or when the freight is
+   Third party and nobody is named to bill: the BOL would print without them.
 3. **Save**. RL One says "Delivery saved". Reprint the BOL if it already went out.
 
 Only this BOL changes; the customer's usual terms stay as they are. A carrier, freight class or

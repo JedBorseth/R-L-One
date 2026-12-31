@@ -43,6 +43,10 @@ and has a line **Less deposit, invoice 500123** under them, with its tax. The fi
 it until it is used up, never below nothing: a 600.00 deposit on a 400.00 shipment takes 400.00
 now and 200.00 off the next one.
 
+**New manual invoice** shows what the deposit will take off before you create it. Issue the deposit
+before the invoices that take it off, or with them: a **Deposit warning** says when it is still
+**To issue**.
+
 **Deposits** on the order shows what was taken off, what is left on each, and **Left to take off**.
 The deposit's own [invoice page](invoice-page.md) names the invoices that took it.
 

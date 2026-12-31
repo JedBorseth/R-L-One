@@ -108,7 +108,9 @@ test("starts a trip by hand from a waiting despatch, with the truck's usual driv
   page,
   request,
 }) => {
-  const date = testDate();
+  // Its trip is deleted at the end, and a shipped BOL off its trip waits on every day after: later
+  // than any day another test plans.
+  const date = testDate().replace(/^\d{4}/, "2097");
   const driverCode = testCode().slice(0, 8);
   const truckCode = testCode().slice(0, 8);
   await rpc(request, "saveDriver", { code: driverCode, name: `ZZ Driver ${driverCode}` });

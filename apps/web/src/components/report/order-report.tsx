@@ -7,7 +7,6 @@ import type * as Atom from "effect/reactivity/Atom";
 import type { ReactNode } from "react";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { ListHead } from "@/components/data-table/frozen";
-import { SearchFilter } from "@/components/filters";
 import {
   CustomerLink,
   JobLink,
@@ -143,27 +142,6 @@ export const codeOf = (value: string | undefined) => {
   const code = value?.trim().toUpperCase();
   return code && /^[A-Z0-9]{1,10}$/.test(code) ? code : undefined;
 };
-
-/** A customer or supplier code filter (upper-cased as typed). */
-export function CodeFilter({
-  label: name,
-  value,
-  onChange,
-}: {
-  readonly label: string;
-  readonly value: string | undefined;
-  readonly onChange: (value: string | undefined) => void;
-}) {
-  return (
-    <SearchFilter
-      label={name}
-      value={value ?? ""}
-      placeholder="Account code"
-      className="grid w-full gap-1.5 sm:w-36"
-      onChange={(next) => onChange(next.trim().toUpperCase() || undefined)}
-    />
-  );
-}
 
 /** "12/01/26 to 12/14/26", "from 12/01/26", or "Any". */
 export const rangeText = (from: string | undefined, to: string | undefined) => {

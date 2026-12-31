@@ -1,9 +1,10 @@
 import type { IsoDate, SupplierReturn } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { SupplierFilter } from "@/components/account-filter";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { GoodsReceiptLink, PurchaseOrderLink } from "@/components/links";
 import { returnKind } from "@/components/purchasing/supplier-returns";
-import { CodeFilter, codeOf, OrderReportPage, rangeText } from "@/components/report/order-report";
+import { codeOf, OrderReportPage, rangeText } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
 import { useAccess } from "@/lib/access";
 import { date, formatMoneyIn, formatNumber, todayIso } from "@/lib/format";
@@ -114,8 +115,7 @@ function SupplierReturnsReportPage() {
             onChange={(next) => setSearch({ from: next })}
           />
           <DateFilter label="Returned to" value={to} onChange={(next) => setSearch({ to: next })} />
-          <CodeFilter
-            label="Supplier"
+          <SupplierFilter
             value={search.supplier}
             onChange={(supplier) => setSearch({ supplier })}
           />

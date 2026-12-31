@@ -15,12 +15,17 @@ Click an invoice number anywhere, or **Open full page** in the register's side s
 ## What's on it
 
 - **Tax warning**: on a To issue invoice for goods sent to another province but taxed at the
-  customer's code instead of that province's. It stays above the tabs. See [Correct a pending invoice](correct-a-pending-invoice.md).
+  customer's code instead of that province's, or whose tax code has no rate or is not the one for the
+  place it is charged in. It stays above the tabs. See [Correct a pending invoice](correct-a-pending-invoice.md).
+- **Deposit warning**: a To issue invoice takes off a [deposit](deposits.md) that is still to issue
+  itself. Issue the deposit first, or both together.
 - **On hold for a price dispute**: the invoice, or an order it bills, is held, so it can't be
   issued. **Clear hold** releases the invoice; an order's hold is cleared on the order. See
   [Hold an order or invoice for a price dispute](../sales/hold-for-a-price-dispute.md).
 - **No PO**: the customer wants a PO on every order and this invoice has goods without one. Add it
   with **Edit**, or give a reason when issuing. The reason then shows here.
+- **No payment terms**: the customer has none, so the invoice prints no terms and no due date. Set
+  them on the customer.
 - **Delivery warning**: the goods it bills were short, damaged, refused or not delivered, and nothing
   has been returned or credited yet. Open the BOL it names to
   [deal with it](deliveries-with-a-problem.md). You can still issue and post the invoice. It warns the same way
@@ -72,6 +77,7 @@ Shown only where they apply:
 | Button | When | Needs |
 | --- | --- | --- |
 | **Edit** | To issue | `invoicing.edit`, `prices.view` |
+| **Issue**, then **Mark posted** | To issue, then Issued | `invoices.issue` |
 | **Price hold** | To issue, not a credit note, not held already | `invoicing.edit` |
 | **Amend** | Issued | `invoices.amend`, `prices.view` |
 | **Raise credit note** | Issued or Posted, not a credit note | `invoices.credit` |
@@ -104,8 +110,6 @@ send it from your own mailbox.
 
 To email several at once, tick them in the
 [register](invoices.md#email-several-invoices).
-
-The side sheet also has **Issue** and **Mark posted** for one document.
 
 ## Related
 

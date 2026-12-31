@@ -63,6 +63,7 @@ export const CustomerContactRow = Schema.Struct({
   customerName: Schema.String,
   accountType: Schema.String,
   repCode: Schema.NullOr(Schema.String),
+  repName: Schema.NullOr(Schema.String),
   sectorCode: Schema.NullOr(Schema.String),
   lapsedReasonCode: Schema.NullOr(Schema.String),
   inactive: Schema.Boolean,
@@ -199,6 +200,8 @@ export class SpecialExportRepo extends Context.Service<
         sql`
           SELECT a.code AS "customerCode", a.name AS "customerName",
                  a.account_type AS "accountType", a.rep_code AS "repCode",
+                 (SELECT nullif(rc.description, '') FROM reference_codes rc
+                   WHERE rc.kind = 'rep' AND rc.code = a.rep_code) AS "repName",
                  a.sector_code AS "sectorCode", a.lapsed_reason_code AS "lapsedReasonCode",
                  a.inactive, a.address_lines AS "addressLines", a.city, a.region, a.postcode,
                  a.country, a.phone AS "accountPhone", a.email AS "accountEmail",

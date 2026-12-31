@@ -37,6 +37,7 @@ import {
   COUNTRY_OPTIONS,
   taxCodeHint,
   taxSuggestionHint,
+  usCurrencyHint,
   useCurrencyOptions,
   useTaxCodeOptions,
   useTaxSuggestion,
@@ -551,15 +552,19 @@ function NewCustomerFields({
           }}
         >
           {(field) => (
-            <field.SelectField
-              label="Currency"
-              options={currencies}
-              description={
-                field.state.value === "USD"
-                  ? "Ordered and invoiced in US dollars, at the US$ selling divisor on Setup."
-                  : undefined
-              }
-            />
+            <form.Subscribe selector={(s) => s.values.country}>
+              {(country) => (
+                <field.SelectField
+                  label="Currency"
+                  options={currencies}
+                  description={
+                    field.state.value === "USD"
+                      ? "Ordered and invoiced in US dollars, at the US$ selling divisor on Setup."
+                      : usCurrencyHint(country, field.state.value)
+                  }
+                />
+              )}
+            </form.Subscribe>
           )}
         </form.AppField>
       </div>

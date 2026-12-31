@@ -30,6 +30,7 @@ import { FreightRpcs } from "./Freight.ts";
 import { InkRpcs } from "./Ink.ts";
 import { InvoiceRpcs } from "./Invoice.ts";
 import { ItemFlagRpcs } from "./ItemFlag.ts";
+import { ItemRebuildRpcs } from "./ItemRebuild.ts";
 import { KitRpcs } from "./Kit.ts";
 import { NotificationRpcs } from "./Notification.ts";
 import { OrderEntryRpcs } from "./OrderEntry.ts";
@@ -119,6 +120,7 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   InvoiceRpcs,
   CompanyRpcs,
   QuoteRpcs,
+  ItemRebuildRpcs,
   QuoteRequestRpcs,
   DesignRequestRpcs,
   ToolingRpcs,

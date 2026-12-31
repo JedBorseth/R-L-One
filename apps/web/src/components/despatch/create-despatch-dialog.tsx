@@ -1,8 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  BLIND_TAG_NEEDS_ADDRESS,
   type Customer,
   carrierDefaultsFor,
   type DeliveryAddress,
+  deliveryPlanOf,
+  deliveryTimeText,
   type IsoDate,
   isWholeEnough,
   MAX_SHIPMENT_MEASURE,
@@ -10,6 +13,7 @@ import {
   partBoxText,
   shippingRulesFor,
   shippingStop,
+  startsBlind,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -36,6 +40,7 @@ import {
   NO_CARRIER_DETAILS,
   typedCarrierDetails,
 } from "@/components/delivery/carrier-details";
+import { type CarrierFacts, CarrierGapsWarning } from "@/components/delivery/carrier-gaps";
 import {
   type DeliveryTermsDraft,
   DeliveryTermsDraftSchema,
@@ -272,14 +277,31 @@ export function CreateDespatchBody({
       : {}),
   };
   const [answers, setAnswers] = useState(NOT_ANSWERED);
-  // What the shipper ticked; until then, the address's "Always ship blind".
+  /** What the delivery board says of the lines: when they are to arrive, and whether blind. */
+  const plan = deliveryPlanOf(
+    customer?.deliveryWindow ?? "any",
+    rows.filter((r) => !gone.has(r.id)).map((r) => r.line.marks),
+  );
+  /** The board's own appointment or part of the day; null when it only has the customer's usual. */
+  const plannedTime =
+    plan.appointment !== null || plan.deliveryWindow !== (customer?.deliveryWindow ?? "any")
+      ? deliveryTimeText(plan)
+      : null;
+  // What the shipper ticked; until then, the rule every BOL starts from (`startsBlind`).
   const [blindTicked, setBlindTicked] = useState<boolean | null>(null);
-  const blind = blindTicked ?? shipToAddress?.alwaysBlind ?? false;
   const instructions = instructionsOf(rows.filter((r) => !gone.has(r.id)).map((r) => r.line));
   // A blind note names only the consignee, so it needs a delivery address with a name.
   const blindAllowed = elsewhere
     ? (shipToAddress?.name.trim() ?? "") !== ""
     : first !== undefined && canShipBlind(first.line);
+  const blindRule = startsBlind({
+    tagged: plan.blind,
+    alwaysBlind: shipToAddress?.alwaysBlind ?? false,
+    addressNamed: blindAllowed,
+  });
+  /** Tagged to ship blind with no named address: nobody may miss it, so the BOL can't be made. */
+  const blindStop = blindTicked === null && blindRule === "address_needs_name";
+  const blind = blindTicked ?? blindRule === true;
   const [palletGroups, setPalletGroups] = useState<
     Array<{
       pallets: number | undefined;
@@ -450,6 +472,7 @@ export function CreateDespatchBody({
     );
     if (over)
       return `Line ${over.orderRef} has only ${formatNumber(over.available)} in stock to ship.`;
+    if (blindStop) return `${BLIND_TAG_NEEDS_ADDRESS}.`;
     // A row left wholly empty is ignored; half of one is a slip, not an answer.
     const half = palletGroups.findIndex((g) => (g.pallets ?? 0) > 0 !== (g.quantity ?? 0) > 0);
     if (half >= 0) {
@@ -483,6 +506,19 @@ export function CreateDespatchBody({
   const goesByCarrier = (delivery: DeliveryTermsDraft | null) =>
     (delivery ?? customer)?.deliveryMethod === "carrier";
 
+  /** How it would go if saved now; null until the customer's usual terms are known. */
+  const carrierFactsOf = (value: FormValues): CarrierFacts | null => {
+    const terms = value.delivery ?? customer;
+    return terms === null
+      ? null
+      : {
+          deliveryMethod: terms.deliveryMethod,
+          freightTerms: terms.freightTerms,
+          haulier: value.haulier ?? (goesByCarrier(value.delivery) ? usual.carrierName : ""),
+          freightBillTo: value.carrier.freightBillTo ?? usual.freightBillTo,
+        };
+  };
+
   /** The despatch as entered, for `createDespatch` or `createDraftDespatch`. */
   const payloadOf = (value: FormValues, customerCode: ReadyRow["line"]["customerCode"]) => {
     const grossWeight = grossOf(value);
@@ -492,10 +528,8 @@ export function CreateDespatchBody({
     return {
       customerCode: customerCode as Customer["code"],
       despatchDate: value.despatchDate as IsoDate,
-      // Left to the server only while the address, and so its default, has not loaded.
-      ...(blindTicked === null && shipTo !== null && shipToAddress === null
-        ? {}
-        : { blind: blind && blindAllowed }),
+      // Left to the server until someone ticks it: the same rule, on the board's tags as they are.
+      ...(blindTicked === null ? {} : { blind: blindTicked && blindAllowed }),
       lines: rows.flatMap((r, i) =>
         gone.has(r.id)
           ? []
@@ -981,7 +1015,16 @@ export function CreateDespatchBody({
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3.5 py-2.5 text-sm">
                 <div>
                   <p className="text-muted-foreground text-xs">Delivery</p>
-                  <p>{customer ? deliveryTermsText(customer) : "The customer's usual terms"}</p>
+                  <p>
+                    {customer
+                      ? deliveryTermsText({ ...customer, deliveryWindow: plan.deliveryWindow })
+                      : "The customer's usual terms"}
+                  </p>
+                  {plannedTime !== null && (
+                    <p className="text-muted-foreground text-xs">
+                      From the delivery board: {plannedTime}
+                    </p>
+                  )}
                   {customer?.callAhead && (
                     <p className="text-muted-foreground text-xs">
                       Call ahead{customer.callAheadNote ? `: ${customer.callAheadNote}` : ""}
@@ -993,7 +1036,10 @@ export function CreateDespatchBody({
                   variant="outline"
                   size="sm"
                   disabled={customer === null}
-                  onClick={() => customer && f.handleChange(draftOf(customer))}
+                  onClick={() =>
+                    customer &&
+                    f.handleChange(draftOf({ ...customer, deliveryWindow: plan.deliveryWindow }))
+                  }
                 >
                   Change
                 </Button>
@@ -1299,9 +1345,18 @@ export function CreateDespatchBody({
             Blind BOL (no RL Packaging name, logo or address)
           </Label>
           {blindAllowed && blindTicked === null && blind && (
-            <p className="text-muted-foreground text-xs">This address always ships blind.</p>
+            <p className="text-muted-foreground text-xs">
+              {plan.blind
+                ? "Tagged to ship blind on the delivery board."
+                : "This address always ships blind."}
+            </p>
           )}
-          {!blindAllowed && (
+          {blindStop && (
+            <p role="alert" className="text-critical-ink text-xs">
+              {BLIND_TAG_NEEDS_ADDRESS}.
+            </p>
+          )}
+          {!blindAllowed && !blindStop && (
             <p className="text-muted-foreground text-xs">
               Only for an order delivered to a named delivery address: a blind note never shows the
               customer's own name or address.
@@ -1341,6 +1396,15 @@ export function CreateDespatchBody({
           }}
         </form.Subscribe>
       </div>
+
+      {/* Outside the scrolling part too, so it is read before either button is pressed. */}
+      <form.Subscribe selector={(s) => s.values}>
+        {(values) => (
+          <div className="px-6 pb-4 empty:hidden">
+            <CarrierGapsWarning facts={carrierFactsOf(values)} />
+          </div>
+        )}
+      </form.Subscribe>
 
       {/* Outside the scrolling part, so it is in view from the button that caused it. */}
       {serverError && (

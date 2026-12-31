@@ -175,3 +175,9 @@ export const isSizeSearched = (
   size: SizeSearch,
   sheet: Pick<BoardSheet, "deckle16ths" | "chop16ths">,
 ) => sheet.deckle16ths === size.width16ths && inchText(sheet.chop16ths).startsWith(size.length);
+
+/** A unit code after a price and a slash: "$0.50 / each", not "/ EAC". */
+export const perWord = (code: string) => (code === "EAC" ? "each" : code);
+
+/** A unit code as said after a quantity: "10 pcs", not "10 EAC". */
+export const countWord = (code: string) => (code === "EAC" ? "pcs" : code);

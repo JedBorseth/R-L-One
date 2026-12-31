@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
+import { countWord } from "@/lib/units";
 
 /**
  * PO lines bought for an order line (quote-to-invoice: changes to back-to-back lines did not
@@ -18,7 +19,7 @@ const NOTHING: ReadonlyArray<LinkedPurchaseLine> = [];
 const label = (line: LinkedPurchaseLine) => `PO ${line.poNo} line ${line.lineNo}`;
 
 const what = (line: LinkedPurchaseLine) =>
-  `${formatInteger(line.quantity)} ${line.kind === "board" ? "sheets" : line.unitCode} from ${line.supplierName}`;
+  `${formatInteger(line.quantity)} ${line.kind === "board" ? "sheets" : countWord(line.unitCode)} from ${line.supplierName}`;
 
 function Note({ children }: { readonly children: ReactNode }) {
   return (
