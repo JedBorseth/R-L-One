@@ -254,8 +254,9 @@ export function StopRunDialog({
   // Asked once, so a blank count is never booked as nothing by a stray press.
   const [blankAsked, setBlankAsked] = useState(false);
   const blank = q.good === "";
+  // Scrap uses up what there is to run, the same as good boxes do.
   const reached =
-    timer.bookedQty + q.goodQty >= timer.plannedQty || (left > 0 && q.goodQty >= left);
+    timer.bookedQty + q.goodQty >= timer.plannedQty || (left > 0 && q.goodQty + q.scrapQty >= left);
   // Follows the quantity until somebody says otherwise.
   const [chosen, setChosen] = useState<boolean | null>(null);
   const finished = chosen ?? reached;

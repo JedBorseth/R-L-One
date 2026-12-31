@@ -49,7 +49,6 @@ import {
   jobPrintText,
   MAX_PRINT_COLOURS,
   missingQuoteSize,
-  type OtherPrice,
   oneTimeForQty,
   palletTypeOfSize,
   parseStockGrade,
@@ -68,6 +67,7 @@ import {
   sheetText,
   stockBoardMatches,
   stockBoardQuery,
+  storedOtherPrice,
   unpricedBoardMessage,
   unpricedBreaks,
   unroutedNote,
@@ -104,6 +104,7 @@ import {
   pickedMachines,
   rememberMachines,
   routeOpOf,
+  strippingOperation,
   withMachines,
   withOutsideSteps,
 } from "./conversionRoute.ts";
@@ -204,6 +205,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 const storedResult = (v: unknown): CalcResult => {
   const r = isRecord(v) ? v : {};
   const arr = <T>(x: unknown) => (Array.isArray(x) ? (x as ReadonlyArray<T>) : []);
+  const otherPrice = storedOtherPrice(r);
   return {
     columns: arr(r.columns),
     rows: arr(r.rows),
@@ -212,7 +214,7 @@ const storedResult = (v: unknown): CalcResult => {
     nearBreaks: arr(r.nearBreaks),
     oneTime: arr(r.oneTime),
     alternatives: arr(r.alternatives),
-    ...(isRecord(r.otherPrice) ? { otherPrice: r.otherPrice as unknown as OtherPrice } : {}),
+    ...(otherPrice === null ? {} : { otherPrice }),
   };
 };
 
@@ -1480,12 +1482,18 @@ export class ConvertQuote extends Context.Service<
           // Outside work is a step of its own; one whose process is not in Codes stays a note.
           const outsideWork =
             boughtIn === undefined ? quotedWork.filter((w) => processes.has(w.process)) : [];
+          const stripping = yield* strippingOperation(sql);
           const routeOf = (drafts: ReadonlyArray<SpecRouteDraft>, numberUp: number) =>
             drafts
               .filter((r) => isRouted(r, known))
               .map((r) => ({
                 label: r.label,
-                op: routeOpOf({ ...r, machineCode: r.machineCode! }, numberUp, processes),
+                op: routeOpOf(
+                  { ...r, machineCode: r.machineCode! },
+                  numberUp,
+                  processes,
+                  stripping,
+                ),
               }));
           const runsOf = (drafts: ReadonlyArray<SpecRouteDraft>) =>
             repeatedMachines(

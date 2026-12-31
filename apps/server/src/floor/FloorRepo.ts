@@ -265,21 +265,30 @@ export class FloorRepo extends Context.Service<
               ]),
             ),
             sql`
-              SELECT coalesce(sum(b.good_qty), 0)::float8 AS "goodQty",
-                     coalesce(sum(b.scrap_qty), 0)::float8 AS "scrapQty",
-                     coalesce(sum(b.setup_hours), 0)::float8 AS "setupHours",
-                     coalesce(sum(b.run_hours), 0)::float8 AS "runHours",
-                     coalesce(sum(b.down_hours), 0)::float8 AS "downHours",
-                     count(DISTINCT o.wo_no)::int AS jobs,
+              WITH steps AS (
+                SELECT o.wo_no, sum(b.good_qty) AS good, sum(b.scrap_qty) AS scrap,
+                       sum(b.setup_hours) AS setup, sum(b.run_hours) AS run, sum(b.down_hours) AS down
+                FROM production_bookings b
+                JOIN job_operations o ON o.id = b.job_operation_id
+                WHERE o.machine_code IN ${codesOf(found)}
+                  AND ${sql.literal(plantDay("b.booked_at"))} = ${today}::date
+                GROUP BY o.wo_no, o.id
+              )
+              -- A job with two steps here (cut, then stripped) makes its boxes once.
+              SELECT (SELECT coalesce(sum(made.good), 0) FROM
+                        (SELECT max(s.good) AS good FROM steps s GROUP BY s.wo_no) made
+                     )::float8 AS "goodQty",
+                     coalesce(sum(scrap), 0)::float8 AS "scrapQty",
+                     coalesce(sum(setup), 0)::float8 AS "setupHours",
+                     coalesce(sum(run), 0)::float8 AS "runHours",
+                     coalesce(sum(down), 0)::float8 AS "downHours",
+                     count(DISTINCT wo_no)::int AS jobs,
                      (SELECT count(*) FROM job_operations f
                       WHERE f.machine_code IN ${codesOf(found)}
                         AND f.completed_at IS NOT NULL
                         AND ${sql.literal(plantDay("f.completed_at"))} = ${today}::date
                      )::int AS finished
-              FROM production_bookings b
-              JOIN job_operations o ON o.id = b.job_operation_id
-              WHERE o.machine_code IN ${codesOf(found)}
-                AND ${sql.literal(plantDay("b.booked_at"))} = ${today}::date
+              FROM steps
             `.pipe(Effect.flatMap(decodeOutput), Effect.orDie),
             sql`
               SELECT ${sql.literal(NOTICE_COLUMNS)}

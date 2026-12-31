@@ -39,7 +39,8 @@ Nothing more to count (you booked it all with **Add count**)? Leave **Good** emp
 **Stop and book**. It asks once; press it again to stop with 0 good.
 
 If the machine before yours is finished and made fewer than planned, the button says **All 235 that
-came** instead of the planned number, and booking them all counts as done.
+came** instead of the planned number, and booking them all counts as done. Scrap counts too: good
+and scrap that together come to all there was picks **Done** for you.
 
 When the run made good boxes, the tablet then offers **Print tag** for 30 seconds: press it to
 print [production tags](production-tags.md) for the pallets you just made. Missed it? **Print

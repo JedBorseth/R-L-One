@@ -115,7 +115,9 @@ without it, one changed word renamed nearly every file. For a developer:
   its own file (97 kB). Updating a library fetches the libraries again (219 kB).
 - A tab left open across a deploy still asks for the old build's files, which are gone.
   A screen whose file didn't change opens as usual; for one that did, the router reloads the page
-  once.
+  once. A form, panel or chart loaded on demand (`preloadable`) reloads the page once too, unless
+  something on it may not be saved: then the page stays, and a message says to save and reload
+  (`apps/web/src/lib/missing-chunk.ts`).
 
 `deploy-cache.spec.ts` checks the files a page loads for what would bring the renaming back. The
 map comes from Vite's `build.chunkImportMap`, which is still marked experimental: run that test

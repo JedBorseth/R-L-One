@@ -1,4 +1,15 @@
-import { type ComponentType, type ReactNode, useEffect, useState } from "react";
+import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react";
+import { handleMissingChunk, isMissingChunk } from "./missing-chunk";
+
+/** Whether a dialog's props ask for it (`open`, or a `mode` that is null while closed). */
+const askedFor = (props: object): boolean =>
+  "open" in props ? Boolean(props.open) : "mode" in props ? props.mode !== null : true;
+
+const close = (props: object) => {
+  if ("onOpenChange" in props && typeof props.onOpenChange === "function") {
+    props.onOpenChange(false);
+  }
+};
 
 /**
  * A component in its own chunk, like `React.lazy`, that never suspends.
@@ -9,6 +20,10 @@ import { type ComponentType, type ReactNode, useEffect, useState } from "react";
  * however fast the network was. This renders the component directly once its module is in,
  * and `fallback` until then; `preload()` fetches it early (when the browser is idle, or on
  * hover or focus) so the first open is instant too.
+ *
+ * A chunk that is gone (a deploy while the tab was open) never takes the page with it: a dialog
+ * is told to close, `fallback` stays, and `handleMissingChunk` reloads the page or says to.
+ * Opening the dialog again tries again.
  */
 export function preloadable<P extends object>(
   load: () => Promise<ComponentType<P>>,
@@ -33,26 +48,33 @@ export function preloadable<P extends object>(
   };
 
   function Preloadable(props: P) {
-    const [state, setState] = useState<
-      { readonly component: ComponentType<P> } | { readonly error: unknown } | undefined
-    >(() => (loaded ? { component: loaded } : undefined));
+    const [component, setComponent] = useState<ComponentType<P> | undefined>(() => loaded);
+    const [failure, setFailure] = useState<{ readonly error: unknown }>();
+    const asked = askedFor(props);
+    const latest = useRef(props);
+    latest.current = props;
 
     useEffect(() => {
-      if (state) return;
+      if (component || !asked) return;
       let live = true;
       preload().then(
-        (component) => live && setState({ component }),
-        (error: unknown) => live && setState({ error }),
+        (it) => live && setComponent(() => it),
+        (error: unknown) => {
+          if (!live) return;
+          if (!isMissingChunk(error)) return setFailure({ error });
+          close(latest.current);
+          void handleMissingChunk(error);
+        },
       );
       return () => {
         live = false;
       };
-    }, [state]);
+    }, [component, asked]);
 
-    // A chunk that failed to load goes to the error boundary, as it would with React.lazy.
-    if (state && "error" in state) throw state.error;
-    if (!state) return fallback(props);
-    const Component = state.component;
+    // One that loaded but failed to start goes to the error boundary, as with React.lazy.
+    if (failure) throw failure.error;
+    if (!component) return fallback(props);
+    const Component = component;
     return <Component {...props} />;
   }
 
