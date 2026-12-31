@@ -36,6 +36,7 @@ import { grabCard } from "@/components/planning/sensors";
 import { poTypeLabels } from "@/components/purchasing/po-meta";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { pickupItemText, pickupQtyText } from "@/components/trips/trip-rows";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -66,8 +67,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { formatDate, formatPlace, qty } from "@/lib/format";
-import { countWord } from "@/lib/units";
+import { formatDate, formatPlace } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { customerAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { purchasingKey } from "@/rpc/purchasing";
@@ -191,7 +191,7 @@ export function StopBody({
             </span>
             <span className="text-muted-foreground">
               {" "}
-              · {poTypeLabels[l.poType]} · {l.partNo ? `${l.partNo} ` : ""}
+              · {poTypeLabels[l.poType]} · {l.partNo ? `${pickupItemText(l)} ` : ""}
               {l.description}
             </span>
             {l.collected && <span className="text-success-ink"> · collected</span>}
@@ -957,11 +957,13 @@ function PoLinePicker({
                     {poTypeLabels[l.poType]} · {l.supplierName}
                   </span>
                   <span className="block">
-                    {l.partNo && <span className="font-mono text-[0.93em]">{l.partNo} </span>}
+                    {l.partNo && (
+                      <span className="font-mono text-[0.93em]">{pickupItemText(l)} </span>
+                    )}
                     <span className="text-muted-foreground">{l.description}</span>
                   </span>
                   <span className="text-muted-foreground block text-xs">
-                    {qty(l.toCollectQty)} {countWord(l.unitCode)} to collect
+                    {pickupQtyText(l.toCollectQty, l)} to collect
                     {l.pallets !== null && ` · ${l.pallets} pallet${l.pallets === 1 ? "" : "s"}`}
                     {l.dueOn && ` · due ${formatDate(l.dueOn)}`}
                     {away(l) && ` · on ${tripLabel(l.collectionTripNo!)}: moves here`}

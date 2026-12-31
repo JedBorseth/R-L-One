@@ -98,6 +98,8 @@ const planningSearch = searchParams({
   /** With `day`: the machine and day of the step opened from the job page, scrolled to. */
   machine: code,
   day: string,
+  /** The overdue steps, open over the board (the dashboard's tile). */
+  overdue: boolean,
 });
 
 /** Saved over whatever the plan has now, once the planner has seen that it changed. */
@@ -439,7 +441,16 @@ function PlanningView() {
           Ready to run only
         </label>
       )}
-      <ArrearsButton today={today} />
+      <ArrearsButton
+        today={today}
+        open={search.overdue === true}
+        onOpenChange={(open) =>
+          void navigate({
+            search: (prev) => ({ ...prev, overdue: open || undefined }),
+            replace: true,
+          })
+        }
+      />
       {AsyncResult.isSuccess(machinesResult) && (
         <MoveStepsButton today={today} machines={machinesResult.value} disabled={whatIf !== null} />
       )}

@@ -1,6 +1,7 @@
 import { PERMISSIONS } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
-import { navRows, navSections, visibleNavSections } from "../src/components/app/nav.ts";
+import { navItemFor, navRows, navSections, visibleNavSections } from "../src/components/app/nav.ts";
+import { sidebarActiveTo } from "../src/components/app/nav-pins.ts";
 
 describe("visibleNavSections", () => {
   it("leaves Connect Claude out on staging only", () => {
@@ -46,6 +47,16 @@ describe("navRows", () => {
       "Production reports",
       "Inventory reports",
     ]);
+  });
+
+  it("leads delivery with the delivery schedule, above Shipping", () => {
+    // Trello card 141: one click to it, not a tab to find on Trips.
+    expect(shape(section("Delivery and invoicing")).slice(0, 2)).toEqual([
+      "Delivery schedule",
+      "Shipping",
+    ]);
+    expect(sidebarActiveTo(navItemFor("/trips/schedule"), [])).toBe("/trips/schedule");
+    expect(sidebarActiveTo(navItemFor("/trips/collections"), [])).toBe("/trips");
   });
 
   it("lists a sub-group of one screen as that screen", () => {

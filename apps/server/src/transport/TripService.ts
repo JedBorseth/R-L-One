@@ -193,7 +193,7 @@ const stopSelect = (stops: "every" | "open") => `
             JOIN sales_orders so ON so.order_no = sol.order_no
             WHERE dl.despatch_no = d.despatch_no
           ) pos WHERE po <> '') AS "customerPos",
-         ${SHIP_TO_ADDRESS} AS "deliverTo",
+         ${SHIP_TO_ADDRESS} AS "deliverTo", d.delivery_address_id AS "deliveryAddressId",
          CASE WHEN da.id IS NOT NULL AND da.latitude IS NOT NULL
                 THEN json_build_object('lat', da.latitude::float8, 'lng', da.longitude::float8)
               WHEN da.id IS NULL AND c.latitude IS NOT NULL
@@ -499,7 +499,8 @@ const buildTrip = (
     linesWithoutWeight: [...lines, ...collected].filter((l) => l.weightLb === null).length,
     restrictionProblems: restrictionProblems(row, stops, lines),
     estimate:
-      timeline && calls.length > 0
+      // With none of its places on the map there is nothing to reckon times or distance from.
+      timeline && calls.some((c) => c.location !== null)
         ? {
             leavesAt: timeOfDay(timeline.startMin),
             backAt: timeOfDay(timeline.endMin),
@@ -1140,7 +1141,8 @@ export class TripService extends Context.Service<
         for (const trip of day.trips) {
           if (planned.includes(trip)) continue;
           // One it keeps with nothing on the map still has its truck when it leaves.
-          if (!trip.estimate && !kept.includes(trip)) continue;
+          const empty = trip.stops.length + trip.lines.length + trip.pickups.length === 0;
+          if (empty && !kept.includes(trip)) continue;
           const back = minutesOfDay(trip.estimate?.backAt ?? trip.departAt ?? settings.departAt);
           freeAt[trip.truckCode] = Math.max(
             freeAt[trip.truckCode] ?? 0,

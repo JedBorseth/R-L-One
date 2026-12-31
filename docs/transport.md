@@ -277,7 +277,10 @@ it prints on the BOL, and freight by weight charges on it.
 **Plan the day** packs the day's waiting despatches and those on planned trips into the
 fewest trips, the way rl-erp's planner does (`packages/domain/src/TripPlanner.ts`):
 
-1. Stops not on the map, or bigger than every truck, are left out and listed.
+1. Stops not on the map, or bigger than every truck, are left out and listed. The dialog counts the
+   addresses with no location and takes a pasted Google Maps link for each, saved on the address
+   (`updateDeliveryAddress`, or `updateCustomer` for the account's own). RL One calls no geocoder:
+   customer addresses go to nobody unless staff open the link.
 2. Many packings are tried: biggest first, and every rotation of the stops by their bearing
    from the plant, packed one trip after another and first-fit. A trip goes on a truck that
    can carry it, within that truck's floor spots and weight: of those, the one with the fewest
@@ -356,7 +359,12 @@ whatever its place says. `moveDeliveryCard` moves one: onto a trip it plans the 
 (`TripService.planLines`, so the whole line goes, every instalment); anywhere else it takes the
 line off its trip. A line on a trip that has left can't move. The browser asks which trip when a
 card is dropped on a day that has planned trips (or makes a new one with `createTrip`); a drop
-on a trip or on "No trip yet" says which already. Each card also has **Move to…**.
+on a trip or on "No trip yet" says which already. Each card also has **Move to…**, and **Add to
+trip…**, which lists every trip still to go out on the days shown.
+
+Unscheduled is beside the strip of lanes, not in it, and each lane scrolls on its own
+(`LANE_LIST`), so a card and the trip it goes on are on screen together however many cards wait and
+however far the day is. The strip opens on today (`useOpenOnToday`).
 
 A card whose order has other lines still to ship says "Line 1 of 3 on the order"
 (`orderLineIndex`, `orderLineCount`: open lines with something left to ship, by line number,

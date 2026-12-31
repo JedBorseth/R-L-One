@@ -37,7 +37,7 @@ import {
   followPayload,
   isFollowing,
 } from "@/components/watching/follow-filters";
-import { addDays, formatInteger, todayIso } from "@/lib/format";
+import { formatInteger, todayIso } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { jobListPaging, worksOrderCountsQuery, worksOrdersQuery } from "@/rpc/production";
 import { BoardStatusProvider } from "./board-status";
@@ -81,7 +81,7 @@ const viewFilter = (view: JobListView, today: string): PagedPayload<"pageWorksOr
     case "to-stock":
       return { toBookToStock: true };
     case "late":
-      return { outstandingOnly: true, dueTo: addDays(today, -1) as IsoDate };
+      return { outstandingOnly: true, lateOn: today as IsoDate };
     case "open":
     case "in_progress":
       return { status: view };

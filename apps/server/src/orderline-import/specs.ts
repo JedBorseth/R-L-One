@@ -352,6 +352,25 @@ const writeRoute = (run: Run, versionId: number, routing: string | null | undefi
     }
   });
 
+/**
+ * A price's markup. The old system's field holds three digits, so 1,269% came over as 269%: the
+ * cost and price beside it say what it is. Otherwise its own figure stands, as staff typed it.
+ */
+export const markupOf = (p: {
+  readonly total_cost_per_1000?: number | null | undefined;
+  readonly markup_pct?: number | null | undefined;
+  readonly sell_price_each?: number | null | undefined;
+}): number | null => {
+  const given = p.markup_pct ?? null;
+  const cost = p.total_cost_per_1000 ?? 0;
+  if (given === null || cost <= 0 || p.sell_price_each == null) return given;
+  const real = Math.round((p.sell_price_each / (cost / 1000) - 1) * 10_000) / 100;
+  // Short by whole thousands, give or take the rounding of the price and the markup.
+  const lost = real - given;
+  const off = Math.abs(lost - Math.round(lost / 1000) * 1000);
+  return lost >= 970 && off <= 30 ? real : given;
+};
+
 const writeQtyBreaks = (run: Run, versionId: number, r: SpecRecord) =>
   Effect.gen(function* () {
     const priced = (r.prices?.prices ?? []).filter((p) => num(p.quantity) > 0);
@@ -360,7 +379,7 @@ const writeQtyBreaks = (run: Run, versionId: number, r: SpecRecord) =>
         ? priced.map((p) => ({
             quantity: Math.round(num(p.quantity)),
             total_cost_per_1000: p.total_cost_per_1000 ?? null,
-            markup_pct: p.markup_pct ?? null,
+            markup_pct: markupOf(p),
             price_each:
               p.sell_price_each != null && p.sell_price_each >= 0 ? p.sell_price_each : null,
           }))

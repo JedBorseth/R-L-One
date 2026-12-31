@@ -40,9 +40,17 @@ import { planArrearsQuery, productionKey, rescheduleArrearsAtom } from "@/rpc/pr
  * that were planned before today. The button says how many; its dialog lists them and moves
  * the ones ticked to one day, each on its machine's working day, the jobs' later steps after.
  */
-export function ArrearsButton({ today }: { readonly today: string }) {
+export function ArrearsButton({
+  today,
+  open,
+  onOpenChange: setOpen,
+}: {
+  readonly today: string;
+  /** The dialog, open: the dashboard's "Overdue steps" opens Planning on it. */
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
   const result = useAtomValue(planArrearsQuery(today as IsoDate));
-  const [open, setOpen] = useState(false);
   const rows = AsyncResult.isSuccess(result) ? result.value : [];
   if (rows.length === 0) return null;
   return (

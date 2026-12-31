@@ -83,11 +83,17 @@ export const WorkQueues = Schema.Struct({
    * (`purchasing.edit`).
    */
   latePurchaseOrderLines: Schema.NullOr(Schema.Int),
-  /** Outstanding jobs with board held for them and none issued yet (`production.book`). */
+  /** Pallets of board held for outstanding jobs with none issued yet (`production.book`). */
   boardToIssue: Schema.NullOr(Schema.Int),
-  /** Finished jobs with nothing booked to stock (`production.book`). */
+  /**
+   * Jobs with goods made and not all booked to stock, or finished with nothing counted
+   * (`production.book`): `pageWorksOrders` with `toBookToStock`.
+   */
   jobsToBookToStock: Schema.NullOr(Schema.Int),
-  /** Open order lines with something left to ship and stock to ship it (`despatch.edit`). */
+  /**
+   * Deliveries with something left to ship and stock to ship it, each call-off its own
+   * (`despatch.edit`): the rows of `pageDespatchableLines`.
+   */
   linesReadyToShip: Schema.NullOr(Schema.Int),
   /** Confirmed despatches without their signed proof of delivery (`despatch.edit`). */
   despatchesMissingProof: Schema.NullOr(Schema.Int),
@@ -125,7 +131,10 @@ export const WorkQueues = Schema.Struct({
   planArrears: Schema.NullOr(Schema.Int),
   /** Open jobs with no operations, so on no machine's plan (`production.edit`). */
   jobsWithoutRoute: Schema.NullOr(Schema.Int),
-  /** Open PO lines expected on `asOf`: what goods in expects today (`purchasing.edit`). */
+  /**
+   * Open PO lines expected here on `asOf`, by the supplier's last date, else the due date: that
+   * day's rows of `listExpectedDeliveries` (`goods.receive`).
+   */
   goodsDueToday: Schema.NullOr(Schema.Int),
   /** Supplier follow-ups raised at goods in and not cleared (`purchasing.edit`). */
   supplierFollowUps: Schema.NullOr(Schema.Int),

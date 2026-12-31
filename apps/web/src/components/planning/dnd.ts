@@ -52,33 +52,38 @@ const rank = (drop: DropData["kind"] | undefined) =>
   drop === "before" || drop === "lane-before" ? 0 : 1;
 
 /**
- * The part of each target that shows. A lane or day scrolled out of the board's sideways strip
- * is still measured at full size, under the drawer or past the board's edge: it must not catch
- * a card the person is holding over something else, nor start the strip scrolling.
+ * The part of each target that shows. A lane or day scrolled out of the board's sideways strip,
+ * or a card out of its lane's own list, is still measured at full size, under the drawer or past
+ * the board's edge: it must not catch a card the person is holding over something else, nor start
+ * the strip scrolling.
  */
 export const shownRects = (
   rects: ReadonlyMap<UniqueIdentifier, ClientRect>,
   containers: ReadonlyArray<DroppableContainer>,
 ) => {
-  const strips = new Map<Element, DOMRect>();
+  const boxes = new Map<Element, DOMRect>();
+  const boxOf = (el: Element) => {
+    const known = boxes.get(el);
+    if (known) return known;
+    const box = el.getBoundingClientRect();
+    boxes.set(el, box);
+    return box;
+  };
   const shown = new Map<UniqueIdentifier, ClientRect>();
   for (const container of containers) {
     const rect = rects.get(container.id);
     if (!rect) continue;
-    const strip = container.node.current?.closest("[data-scroll-x]");
-    if (!strip) {
-      shown.set(container.id, rect);
-      continue;
+    let { left, right, top, bottom } = rect;
+    const scrollers = "[data-scroll-x], [data-scroll-y]";
+    let scroller = container.node.current?.closest(scrollers);
+    while (scroller) {
+      const clip = boxOf(scroller);
+      left = Math.max(left, clip.left);
+      right = Math.min(right, clip.right);
+      top = Math.max(top, clip.top);
+      bottom = Math.min(bottom, clip.bottom);
+      scroller = scroller.parentElement?.closest(scrollers);
     }
-    let clip = strips.get(strip);
-    if (!clip) {
-      clip = strip.getBoundingClientRect();
-      strips.set(strip, clip);
-    }
-    const left = Math.max(rect.left, clip.left);
-    const right = Math.min(rect.right, clip.right);
-    const top = Math.max(rect.top, clip.top);
-    const bottom = Math.min(rect.bottom, clip.bottom);
     if (right <= left || bottom <= top) continue;
     shown.set(container.id, {
       left,

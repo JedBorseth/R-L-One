@@ -12,13 +12,15 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { READY_TO_SHIP_COUNT } from "../despatch/DespatchService.ts";
 import { PROOF_MISSING } from "../despatch/proofStatus.ts";
 import { RETURN_TO_CREDIT } from "../despatch/returnsToCredit.ts";
 import { PALLETS_TO_CREDIT_COUNT } from "../finance/PalletBalances.ts";
-import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { IN_HOUSE } from "../production/outworkSql.ts";
+import { TO_BOOK_TO_STOCK } from "../production/WorksOrderRepo.ts";
 import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "../purchasing/boardOrderKind.ts";
 import { buyingRates } from "../purchasing/buyingRate.ts";
+import { EXPECTED_HERE } from "../purchasing/ExpectedDeliveries.ts";
 import { EXPECTED_ON } from "../purchasing/expectedOn.ts";
 import { SUNDRY_POS_NOT_SENT_WHERE } from "../purchasing/sendState.ts";
 import { QUOTE_REQUEST_STATUS } from "../quote-requests/QuoteRequestNotices.ts";
@@ -26,7 +28,6 @@ import { AWAITS_CONVERSION } from "../quoting/QuoteRepo.ts";
 import { ACK_CHANGED } from "../sales/ackChanged.ts";
 import { PREPAYMENT_DUE } from "../sales/prepayment.ts";
 import { BILLED_NOT_SHIPPED } from "../shared/BilledNotShipped.ts";
-import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { SAMPLE_MAKING } from "../specs/sampleSql.ts";
 import { INK_BELOW_MIN_COUNT, INK_TO_ORDER_COUNT, jobInk } from "../stock/inkSql.ts";
 import {
@@ -235,32 +236,12 @@ export class QueueRepo extends Context.Service<
              WHERE pol.status IN ('open', 'part_received') AND po.status = 'open'
                AND ${sql.literal(EXPECTED_ON("pol"))} < ${asOf}::date)
               AS "latePurchaseOrderLines",
-            (SELECT count(DISTINCT pl.works_order_no)::int FROM pallets pl
+            (SELECT count(*)::int FROM pallets pl
              WHERE ${sql.literal(BOARD_TO_ISSUE("pl"))})
               AS "boardToIssue",
-            (SELECT count(*)::int FROM works_orders w
-             WHERE w.status = 'complete'
-               -- A sample's boxes never go into stock.
-               AND w.spec_sample_id IS NULL
-               AND w.created_by IS DISTINCT FROM ${IMPORT_USER.id}
-               AND EXISTS (SELECT 1 FROM job_operations o
-                           WHERE o.wo_no = w.wo_no AND o.booked_qty > 0)
-               AND NOT EXISTS (SELECT 1 FROM job_receipts r WHERE r.wo_no = w.wo_no)
-               -- Bought whole from a supplier: goods in put it on pallets instead.
-               AND NOT EXISTS (SELECT 1 FROM pallets fp
-                               WHERE fp.works_order_no = w.wo_no AND fp.part_id = w.part_id))
+            (SELECT count(*)::int FROM (${sql.literal(TO_BOOK_TO_STOCK)}) b)
               AS "jobsToBookToStock",
-            (SELECT count(*)::int FROM sales_order_lines l
-             JOIN sales_orders so ON so.order_no = l.order_no
-             WHERE l.status = 'open' AND so.status = 'open' AND l.quantity > l.despatched_qty
-               AND EXISTS (
-                 SELECT 1 FROM pallets pa
-                 WHERE pa.part_id = l.part_id AND pa.quantity > 0
-                   AND (pa.works_order_no IS NULL
-                        OR pa.works_order_no IN (SELECT wo.wo_no FROM works_orders wo
-                                                 WHERE wo.sales_order_line_id = l.id))
-                   AND NOT ${atCustomerLocation(sql, "pa")}))
-              AS "linesReadyToShip",
+            ${sql.literal(READY_TO_SHIP_COUNT)} AS "linesReadyToShip",
             (SELECT count(*)::int FROM despatch_notes d WHERE ${sql.literal(PROOF_MISSING)})
               AS "despatchesMissingProof",
             (SELECT count(*)::int FROM despatch_notes d
@@ -291,10 +272,8 @@ export class QueueRepo extends Context.Service<
               AS "planArrears",
             (SELECT count(*)::int FROM works_orders w WHERE ${sql.literal(NO_ROUTE_WHERE)})
               AS "jobsWithoutRoute",
-            (SELECT count(*)::int FROM purchase_order_lines pol
-             JOIN purchase_orders po ON po.po_no = pol.po_no
-             WHERE pol.status IN ('open', 'part_received') AND po.status = 'open'
-               AND ${sql.literal(EXPECTED_ON("pol"))} = ${asOf}::date)
+            (SELECT count(*)::int FROM (${sql.literal(EXPECTED_HERE)}) d
+             WHERE d.eta_on = ${asOf}::date)
               AS "goodsDueToday",
             (SELECT count(*)::int FROM purchase_follow_ups f WHERE f.cleared_at IS NULL)
               AS "supplierFollowUps",

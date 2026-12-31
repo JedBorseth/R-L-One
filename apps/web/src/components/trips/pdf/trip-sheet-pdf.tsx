@@ -9,9 +9,13 @@ import {
 } from "@rl-one/domain";
 import { restrictionLabels } from "@/components/customers/delivery-restrictions";
 import { TNUM } from "@/components/pdf/kit/text";
-import { tripRows, tripWeightText } from "@/components/trips/trip-rows";
+import {
+  pickupItemText,
+  pickupQtyText,
+  tripRows,
+  tripWeightText,
+} from "@/components/trips/trip-rows";
 import { formatDate, qty } from "@/lib/format";
-import { countWord } from "@/lib/units";
 import {
   AddressBlock,
   Cell,
@@ -58,8 +62,8 @@ function PickupLines({
     <>
       {pickup.collections.map((c) => (
         <Text key={c.poLineId} style={muted ? s.muted : {}}>
-          PO {c.poNo}/{c.lineNo} · {c.partNo ? `${c.partNo} ` : ""}
-          {c.description} · {qty(c.tripQty)} {countWord(c.unitCode)} · {plural(c.pallets, "pallet")}
+          PO {c.poNo}/{c.lineNo} · {c.partNo ? `${pickupItemText(c)} ` : ""}
+          {c.description} · {pickupQtyText(c.tripQty, c)} · {plural(c.pallets, "pallet")}
         </Text>
       ))}
     </>

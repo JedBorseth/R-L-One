@@ -58,8 +58,7 @@ beside it. It counts **orders**, not lines, each once.
   has shipped anything counts as Part shipped, whatever its other lines are waiting for.
 - A kit has started once any of its component jobs has.
 - Jobs brought over from the old system count as having their board.
-- Click a stage for the list it is worked from: Board to order, the open or running jobs on
-  Production, or Shipping. Those list jobs and lines, so their counts differ from the orders here.
+- Click a stage for its orders on Sales orders, everyone's: as many as the stage counts.
   Part shipped has no list of its own.
 
 ## Supplier on-time

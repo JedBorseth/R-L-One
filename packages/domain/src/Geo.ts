@@ -84,6 +84,10 @@ const place = (p: MapStop) =>
 export const mapsStopUrl = (stop: MapStop): string =>
   `https://www.google.com/maps/dir/?api=1&destination=${place(stop)}&travelmode=driving`;
 
+/** An address looked up on Google Maps, to copy its place back as a location. */
+export const mapsSearchUrl = (address: string): string =>
+  `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+
 /** The most waypoints one Google Maps directions link takes. */
 export const MAPS_MAX_WAYPOINTS = 9;
 

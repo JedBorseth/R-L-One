@@ -160,7 +160,10 @@ test("ships from the delivery schedule table, prints the BOL and comes back", as
   await expect(page.locator("main tr").filter({ hasText: ref })).toHaveCount(0);
   await sheet.getByRole("link", { name: "Print BOL" }).click();
   await expect(page).toHaveURL(/\/despatches\/\d+\/print\?back=/);
-  await page.getByRole("link", { name: "Delivery schedule" }).click();
+  await page
+    .getByRole("navigation", { name: "Transport views" })
+    .getByRole("link", { name: "Delivery schedule" })
+    .click();
   await expect(page).toHaveURL(new RegExp(`/trips/schedule\\?from=${line.dueOn}`));
 });
 

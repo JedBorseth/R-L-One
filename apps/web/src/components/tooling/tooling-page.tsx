@@ -457,7 +457,7 @@ export function ToolingPage({
         <FilterBar>
           <SearchFilter
             label="Search"
-            placeholder="Number, description, location"
+            placeholder="Number, item, customer, location"
             value={search.q ?? ""}
             onChange={(q) => setSearch({ q: q || undefined })}
           />

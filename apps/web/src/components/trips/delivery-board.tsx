@@ -94,6 +94,7 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -115,6 +116,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger } from "@/lib/format";
+import { useOpenOnToday } from "@/lib/planning-back";
 import { cn } from "@/lib/utils";
 import { driversAtom, trucksAtom } from "@/rpc/transport";
 import {
@@ -186,8 +188,8 @@ export type DropData =
       readonly label: string;
     };
 
-const HOLDING: ReadonlyArray<{ lane: "unscheduled" | "hold" | "pickup"; title: string }> = [
-  { lane: "unscheduled", title: "Unscheduled" },
+/** The holding lanes that lead the days; Unscheduled stays beside them all. */
+const HOLDING: ReadonlyArray<{ lane: "hold" | "pickup"; title: string }> = [
   { lane: "hold", title: "Hold" },
   { lane: "pickup", title: "Customer pick-up / courier" },
 ];
@@ -460,6 +462,7 @@ export function DeliveryBoardView({
   const [asked, setAsked] = useState<MoveRequest | null>(null);
   const [noteAsked, setNoteAsked] = useState<NoteRequest | null>(null);
   const [tagsOpen, setTagsOpen] = useState(false);
+  useOpenOnToday(board.days, today);
   useRestoreBoardScroll();
   /** Where cards were just put, and lanes just put in order, shown until the board catches up. */
   const [pending, setPending] = useState<Pending>({ board, places: new Map(), orders: new Map() });
@@ -1032,12 +1035,19 @@ export function DeliveryBoardView({
           layout()
         ) : (
           <section aria-label="Delivery board">
-            {/* The lanes run on past the screen, like the planning board's, with the strip's
-                scroll bar pinned at the top and bottom of the screen (Trello card 73). */}
-            <PinnedScrollStrip
+            {/* What waits to be planned stays put beside the days, so a delivery and the trip it
+                goes on are on screen together however far the day is. The other lanes run on past
+                the screen, like the planning board's, with the strip's scroll bar pinned at the
+                top and bottom of the screen (Trello card 73). */}
+            <BesideStrip
+              fixed={
+                <HoldingLane
+                  lane="unscheduled"
+                  title={LANE_TITLES.unscheduled}
+                  cards={cardsIn("unscheduled")}
+                />
+              }
               name="delivery-board"
-              className="-mx-5 px-5 pb-2"
-              barClassName="-mx-5"
             >
               <div className="flex min-w-max items-start gap-3">
                 {HOLDING.map((h) => (
@@ -1055,7 +1065,7 @@ export function DeliveryBoardView({
                   />
                 ))}
               </div>
-            </PinnedScrollStrip>
+            </BesideStrip>
           </section>
         )}
         <DragOverlay dropAnimation={null}>
@@ -1222,6 +1232,43 @@ export function ShippedOnTrip({ trip }: { readonly trip: DeliveryBoardTrip }) {
   );
 }
 
+/**
+ * How tall a lane's own list gets before it scrolls: about the screen, less the page's top bar and
+ * the lane's heading. A long lane then never carries the days' trips off the screen.
+ */
+export const LANE_LIST =
+  "max-h-[calc(100dvh-var(--app-header-h)-8.5rem)] overflow-x-hidden overflow-y-auto overscroll-y-auto pt-1";
+
+/**
+ * The board's strip of lanes with one lane fixed at its left, on screen with whichever day the
+ * strip is scrolled to: a card dragged out of it always has the trips beside it. On a phone the
+ * fixed lane is above the strip, and shorter.
+ */
+export function BesideStrip({
+  name,
+  fixed,
+  children,
+}: {
+  readonly name: string;
+  readonly fixed: ReactNode;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-3 md:flex-row md:items-start">
+      <div className="max-md:[&_[data-scroll-y]]:max-h-[45dvh] md:pt-3">{fixed}</div>
+      <div className="min-w-0 md:flex-1">
+        <PinnedScrollStrip
+          name={name}
+          className="-mx-5 px-5 pb-2 md:ml-0 md:pl-0"
+          barClassName="-mx-5 md:ml-0"
+        >
+          {children}
+        </PinnedScrollStrip>
+      </div>
+    </div>
+  );
+}
+
 /** Highlights a drop target while something it takes is held over it. */
 export function useTarget(id: string, data: DropData) {
   const board = useBoard();
@@ -1265,7 +1312,12 @@ function LaneShell({
         <h3 className="text-[13px] leading-snug font-semibold">{title}</h3>
         {header}
       </header>
-      <div className="flex min-h-16 flex-1 flex-col gap-2 px-2 pb-2">{children}</div>
+      <div
+        data-scroll-y={laneKey}
+        className={cn("flex min-h-16 flex-1 flex-col gap-2 px-2 pb-2 [&>*]:shrink-0", LANE_LIST)}
+      >
+        {children}
+      </div>
     </section>
   );
 }
@@ -1867,6 +1919,101 @@ function TripPicker({ card }: { readonly card: DeliveryCard }) {
   );
 }
 
+/**
+ * Add to trip… on a card: every trip still to go out on the days shown, by day, so a delivery
+ * goes on one without dragging it there. Another day, or a trip not made yet, is the move dialog.
+ */
+function AddToTripButton({ card }: { readonly card: DeliveryCard }) {
+  const board = useBoard();
+  const [open, setOpen] = useState(false);
+  const place = board.placeOfCard(card);
+  const at = place.lane === "day" ? place : null;
+  const on = at !== null && (at.tripNo !== null || at.courierTripId != null);
+  const days = board.days
+    .filter((date) => date >= board.today)
+    .map((date) => ({
+      date,
+      trips: board.trips.filter((t) => t.tripDate === date && t.status === "planned"),
+      couriers: board.courierTrips.filter((t) => t.tripDate === date),
+    }))
+    .filter((d) => d.trips.length + d.couriers.length > 0);
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-label={`${on ? "Change trip" : "Add to trip"}: order ${orderText(card)}`}
+          className="text-muted-foreground h-6 gap-1 px-1.5 text-[11px] has-[>svg]:px-1.5"
+        >
+          <TruckIcon className="size-3" />
+          {on ? "Change trip…" : "Add to trip…"}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-64">
+        {days.length === 0 && (
+          <DropdownMenuItem disabled>No trips made yet on the days shown</DropdownMenuItem>
+        )}
+        {days.map(({ date, trips, couriers }) => (
+          <DropdownMenuGroup key={date} aria-label={dayText(date)}>
+            <DropdownMenuLabel className="text-muted-foreground text-xs">
+              {dayText(date)}
+              {date === board.today ? " · Today" : ""}
+            </DropdownMenuLabel>
+            {trips.map((t) => (
+              <DropdownMenuItem
+                key={t.tripNo}
+                disabled={at?.tripNo === t.tripNo}
+                onSelect={() => board.onPlaceCard(card, { lane: "day", date, tripNo: t.tripNo })}
+              >
+                <TruckIcon />
+                <span className="min-w-0 flex-1 truncate">
+                  {ourTripName(t)} · {t.truckName}
+                </span>
+                <span
+                  className={cn(
+                    "text-xs tabular",
+                    t.spotsUsed > t.spots ? "text-critical-ink" : "text-muted-foreground",
+                  )}
+                  title="Pallet spaces used of the truck's"
+                >
+                  {t.spotsUsed}/{t.spots}
+                </span>
+              </DropdownMenuItem>
+            ))}
+            {couriers.map((t) => (
+              <DropdownMenuItem
+                key={`c${t.courierTripId}`}
+                disabled={at?.courierTripId === t.courierTripId}
+                onSelect={() =>
+                  board.onPlaceCard(card, {
+                    lane: "day",
+                    date,
+                    tripNo: null,
+                    courierTripId: t.courierTripId,
+                  })
+                }
+              >
+                <PackageIcon />
+                <span className="min-w-0 flex-1 truncate">
+                  {dayTripName(t)}
+                  {t.carrier ? ` · ${t.carrier}` : ""}
+                </span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuGroup>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => board.onMoveCard(card)}>
+          <PlusIcon />
+          Another day, or a new trip…
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export function AddStopAt({ place }: { readonly place: Place }) {
   const board = useBoard();
   return (
@@ -1975,6 +2122,7 @@ function CardFooter({ card }: { readonly card: DeliveryCard }) {
           <>
             <CardTagsMenu card={card} tags={board.tags} onManage={board.onManageTags} />
             <AppointmentButton card={card} />
+            {!locked(card) && <AddToTripButton card={card} />}
           </>
         )}
         <CardBolHint card={card} />
@@ -2052,6 +2200,11 @@ function CardBody({
         <span className="font-mono font-semibold">{orderText(card)}</span>
         <span className="text-muted-foreground"> · {card.partNo}</span>
       </span>
+      {card.customerPo !== "" && (
+        <span className="text-muted-foreground block truncate text-[11px]">
+          PO {card.customerPo}
+        </span>
+      )}
       {card.orderLineCount > 1 && (
         <span className="text-info-ink block text-[11px] font-medium">
           Line {card.orderLineIndex} of {card.orderLineCount} on the order

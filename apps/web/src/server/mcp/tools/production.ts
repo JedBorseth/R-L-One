@@ -15,7 +15,7 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
       "planned day of a step still to do, quantity made and booked to stock, and when the job " +
       "sheet was printed. For work still to do always pass outstandingOnly: true (open and in " +
       "progress); without it complete and cancelled jobs come too. Overdue jobs: " +
-      "outstandingOnly with dueTo set to yesterday (dueFrom and dueTo include their day). Job " +
+      "outstandingOnly with lateOn set to today (dueFrom and dueTo include their day). Job " +
       "sheets still to print: outstandingOnly with jobSheetPrinted: false. machineCode keeps " +
       "jobs with a step not complete on that machine; toBookToStock those with goods made but " +
       "not in stock; a job with sample set makes that sample of its item for the customer, never " +

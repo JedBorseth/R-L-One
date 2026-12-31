@@ -46,8 +46,8 @@ export const Route = createFileRoute("/_staff/reports/finished-stock-valuation")
   component: FinishedValuationPage,
 });
 
-/** `whole`: every part is listed and has its value, so the lines add up to a total worth showing. */
-const columnsOf = (whole: boolean): ReadonlyArray<StockReportColumn<FinishedValuationLine>> => [
+/** `totalValue` covers every part, listed or not. */
+const columns = (totalValue: number): ReadonlyArray<StockReportColumn<FinishedValuationLine>> => [
   {
     header: "Customer",
     value: (l) => l.customerCode,
@@ -72,7 +72,7 @@ const columnsOf = (whole: boolean): ReadonlyArray<StockReportColumn<FinishedValu
     header: "Value",
     value: (l) => l.value,
     format: "money",
-    total: whole,
+    total: totalValue > 0 && totalValue,
     cell: (l) => valueText(l.value, l.noCostQty),
   },
   { header: "Last movement", value: (l) => l.lastMovementOn, format: "date" },
@@ -129,9 +129,7 @@ function FinishedValuationPage() {
           <StockReportResult
             name="finished-stock-valuation"
             rows={valuation.lines}
-            columns={columnsOf(
-              valuation.lines.length === valuation.lineCount && valuation.totalValue > 0,
-            )}
+            columns={columns(valuation.totalValue)}
             rowKey={(l) => l.partId}
             criteria={[
               `As at ${date(valuation.asAt)}`,

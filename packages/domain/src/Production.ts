@@ -1439,6 +1439,11 @@ const worksOrderFilters = {
   currentMachineCode: Schema.optionalKey(CurrentMachineFilter),
   dueFrom: Schema.optionalKey(IsoDate),
   dueTo: Schema.optionalKey(IsoDate),
+  /**
+   * Late on this day: needed before it, by the job's due date or, for a line called off in
+   * instalments, the next of them. As the dashboard's late jobs count.
+   */
+  lateOn: Schema.optionalKey(IsoDate),
   /** Jobs making this item (any version), sample jobs included. */
   specNo: Schema.optionalKey(ItemNo),
   /** Outstanding job sheets: `false`. */

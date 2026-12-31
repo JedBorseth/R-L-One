@@ -175,8 +175,12 @@ function OrderForm({
   /** A customer was just picked: the cursor goes on to the PO. */
   const pickedHere = useRef(false);
   const customerField = (
-    <div title={hasLines ? "Remove the lines to pick another customer" : undefined}>
-      <Labelled label="Customer" id={`${id}-customer`} className="w-60">
+    // `min-w-0`: a long name is cut in its own box, not run under Customer PO.
+    <div
+      className="w-60 min-w-0"
+      title={hasLines ? "Remove the lines to pick another customer" : undefined}
+    >
+      <Labelled label="Customer" id={`${id}-customer`} className="grid-cols-1">
         <CustomerPicker
           id={`${id}-customer`}
           value={code}
@@ -191,6 +195,7 @@ function OrderForm({
             event.preventDefault();
             poRef.current.focus();
           }}
+          className="w-full min-w-0"
           allowNone={false}
           buyersOnly
           placeholder="Pick a customer"

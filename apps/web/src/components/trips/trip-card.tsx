@@ -342,6 +342,8 @@ export function TripCard({
   // Its BOLs, stops and the order lines planned on it, from the plant and back (Trello card
   // 82: a trip planned on the delivery board has no BOLs yet, and the link showed the plant only).
   const route = routeLinks(plant, tripRoute(trip));
+  /** Stops RL One has no location for: they are in no time or distance (Plan the day asks). */
+  const unmapped = tripRoute(trip).filter((s) => s.location === null).length;
 
   return (
     <article
@@ -367,6 +369,15 @@ export function TripCard({
                 {" "}
                 · {trip.estimate.leavesAt}–{trip.estimate.backAt} · about{" "}
                 {qty(trip.estimate.totalKm)} km
+              </span>
+            )}
+            {plant && unmapped > 0 && (
+              <span className="text-warning-ink">
+                {" "}
+                ·{" "}
+                {trip.estimate
+                  ? `not counting ${unmapped} ${unmapped === 1 ? "stop" : "stops"} not on the map`
+                  : "no times or distance: its addresses aren't on the map"}
               </span>
             )}
           </p>

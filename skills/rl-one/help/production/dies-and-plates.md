@@ -18,7 +18,8 @@ Manager, Admin) to add, edit or retire.
 
 ## Find a die or plate
 
-1. Type in **Search**: number, description or location.
+1. Type in **Search**: number, description or location, or an item number or customer whose items
+   use it.
 2. Pick a **Condition** (Good, Worn, Damaged, Retired), tick **Needs repair** for the ones
    flagged for repair, or tick **Include retired**.
 3. To find one by size, type it in **Size (in)**: `12 x 8` finds a die of about that size, and the

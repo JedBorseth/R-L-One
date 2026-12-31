@@ -32,8 +32,8 @@ dashboard and Warehouse / Shipping (Warehouse below) on the Purchasing dashboard
 | Samples to send | made, not sent to the customer | Samples, pending and made | Quoting | Sales, Order desk, Quoting |
 | Samples out | sent, waiting for the customer's verdict | Samples, pending and sent | Quoting | Sales, Order desk, Quoting |
 | Orders to acknowledge | not sent, or changed since | Sales orders, to acknowledge | Overview, Sales | Sales, Order desk |
-| Overdue steps | steps planned before today, not done | Planning | Production | Order desk, Production |
-| Jobs with no route | on no machine's plan | Planning | Production | Order desk, Production |
+| Overdue steps | steps planned before today, not done | Planning, the overdue steps | Production | Order desk, Production |
+| Jobs with no route | on no machine's plan | Planning, at the jobs with no route | Production | Order desk, Production |
 | Board decisions | stock sheets or order: yours to decide | Board decisions, decide | Overview, Production, Purchasing | Purchasing |
 | Board decisions sent back | the decider has a question | Board decisions, returned | Overview, Sales | Sales, Order desk |
 | Board decisions to process | decided: raise the PO or print | Board decisions, process | Overview, Purchasing | Order desk, Purchasing |
@@ -50,12 +50,12 @@ dashboard and Warehouse / Shipping (Warehouse below) on the Purchasing dashboard
 | Shop floor problems | reported from the tablets, not fixed | Shop floor problems | Overview, Production, Shop floor, Purchasing | Order desk, Production, Shop floor, Purchasing |
 | Tooling to repair | dies and plates needing repair that orders need, no repair PO yet | Tooling to order, Repairs | Overview, Production, Purchasing | Order desk, Purchasing |
 | Sundry POs not sent | raised, not marked as sent | Purchase orders, open sundry POs not sent | Purchasing | Order desk, Purchasing |
-| Goods due in today | PO lines expected today | Expected deliveries | Purchasing | Purchasing, Warehouse |
+| Goods due in today | PO lines expected today, still to come in here | Expected deliveries, today's | Purchasing | Purchasing, Warehouse |
 | PO lines overdue | expected before today (the supplier's last date, else the due date), not received | PO chase list, overdue | Overview, Purchasing | Order desk, Purchasing |
-| Supplier follow-ups | raised at goods in, not cleared | Goods received | Purchasing | Order desk, Purchasing |
-| Board in, not issued | jobs with board waiting for them | Pallets, board to issue | Overview, Production, Shop floor | Production, Shop floor, Purchasing, Warehouse |
-| Jobs to book to stock | finished, nothing in stock yet | Production, to stock | Overview, Production, Shop floor | Production, Shop floor |
-| Lines ready to ship | open order lines with stock | Shipping | Overview, Production, Purchasing | Order desk, Production, Warehouse |
+| Supplier follow-ups | raised at goods in, not cleared | Goods received, at the follow-ups | Purchasing | Order desk, Purchasing |
+| Board in, not issued | pallets of board waiting for their jobs | Pallets, board to issue | Overview, Production, Shop floor | Production, Shop floor, Purchasing, Warehouse |
+| Jobs to book to stock | made, not all booked in yet (or finished with nothing counted) | Production, to stock | Overview, Production, Shop floor | Production, Shop floor |
+| Lines ready to ship | order lines and call-offs with stock | Shipping | Overview, Production, Purchasing | Order desk, Production, Warehouse |
 | Trips today | planned or on the road | Trips, today | Purchasing | Order desk, Production, Warehouse |
 | Pickups waiting | ready, not collected | BOLs, pickups ready and not collected | Overview, Sales, Purchasing | Sales, Order desk, Production, Warehouse |
 | Proofs of delivery missing | shipped, not signed for | BOLs, proof missing | Overview, Purchasing | Order desk, Production, Warehouse |
@@ -65,7 +65,7 @@ dashboard and Warehouse / Shipping (Warehouse below) on the Purchasing dashboard
 | Collected pallets to credit | BOLs with empty pallets brought back | Customer pallets | Accounts | Accounts |
 | Invoices to issue | raised, not issued yet | Invoices, to issue | Accounts | Order desk, Accounts |
 | Invoices to post | issued, not in QuickBooks yet | Invoices, to post | Accounts | Order desk, Accounts |
-| Billed, not shipped | goods or deposits to credit on closed orders | Invoices | Accounts | Accounts |
+| Billed, not shipped | goods or deposits to credit on closed orders | Invoices, at the billed, not shipped list | Accounts | Accounts |
 | Supplier invoices to post | entered, not posted yet | Supplier invoices, entered | Accounts | Order desk, Accounts |
 
 ## Good to know
@@ -82,6 +82,8 @@ dashboard and Warehouse / Shipping (Warehouse below) on the Purchasing dashboard
   drops off once it is [marked as sent](../purchasing-stock/send-a-purchase-order.md). POs
   brought over from the old system are left out: they were sent from there.
 - The panel is hidden when none of its queues apply to you.
+- A count and the list it opens are worked out the same way, so they agree. Filters you add in
+  the list make it shorter than the count.
 - Counts update by themselves as work moves on.
 
 ## Related
