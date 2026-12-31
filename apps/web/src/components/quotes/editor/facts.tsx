@@ -7,6 +7,7 @@ import {
   oneTimePrintedLabel,
   otherUnitPrice,
   perPalletOfResult,
+  priceBreaks,
   unitPriceText,
 } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
@@ -85,6 +86,7 @@ const blankFacts = (result: CalcResult): ReadonlyArray<readonly [string, string]
 
 export function QuoteFacts({
   result,
+  overrides,
   showPrices,
   showCosts,
   quoteDate,
@@ -96,6 +98,8 @@ export function QuoteFacts({
   onEditTerms,
 }: {
   readonly result: CalcResult;
+  /** The prices typed over the calculated ones, by quantity. */
+  readonly overrides: Readonly<Record<string, number>>;
   readonly showPrices: boolean;
   readonly showCosts: boolean;
   readonly quoteDate: string;
@@ -171,13 +175,14 @@ export function QuoteFacts({
       )}
       {showPrices && other && (
         <Fact label={other.label}>
-          {result.columns.flatMap((c) => {
-            const price = otherUnitPrice(other, c.qty, c.pricePerPc);
-            return price === null || !(c.qty > 0)
+          {/* From the price it goes out at, typed or rounded, as on the customer's copy. */}
+          {priceBreaks(result, overrides).flatMap((b) => {
+            const price = otherUnitPrice(other, b.quantity, b.unitPrice);
+            return price === null || !(b.quantity > 0)
               ? []
               : [
-                  <span key={c.key} className="block">
-                    {intText(c.qty)}: {unitPriceText(price)} each
+                  <span key={b.seq} className="block">
+                    {intText(b.quantity)}: {unitPriceText(price)} each
                   </span>,
                 ];
           })}

@@ -1385,6 +1385,8 @@ export const quoteConversionSuite = () =>
           const other = storedOtherPrice(quote.results)!;
           const flat = otherUnitPrice(other, 2000, own.unitPrice!)!;
           expect(flat).toBeLessThan(own.unitPrice!);
+          // Saved as the difference of the two prices as sold, so the copy says what the screen did.
+          expect(other.addByQty["2000"]).toBeCloseTo(flat - own.unitPrice!, 9);
 
           // The copy gives the unassembled price only: it is what was sent, and what converts.
           yield* quotes.saveQuote({ quoteNo: quote.quoteNo, copy: { prices: "other" } });
@@ -1573,6 +1575,8 @@ export const quoteConversionSuite = () =>
           // Chipboard with no roll grade set up, but on the board list under its own name.
           const name = zz("G");
           const listed = yield* material(`${name} 40PT CHIP`, [yield* fixtures.supplier()]);
+          // The old system files a solid board under some flute; it still prints with none.
+          yield* sql`UPDATE materials SET flute_code = 'C' WHERE id = ${listed.materialId}`;
           const { quote: pad, customerCode } = yield* quoteFor("partition", (d) => ({
             ...(d as object),
             material: "chip",
@@ -1612,6 +1616,7 @@ export const quoteConversionSuite = () =>
           expect(order.lines[0]!.dueOn).toBe(due!.day);
           const sheet = yield* sheetOf(divided.salesOrderNo);
           expect(sheet.fluteCode).toBeNull();
+          expect(sheet.board).toMatchObject({ grade: `${name} 40PT CHIP`, fluteCode: null });
           expect(sheet.specialRequirements).toContain("ZZ deliver before noon");
           expect(sheet.jobNotes).toContain("ZZ insert at 500/h");
           expect(sheet.jobNotes).not.toContain("$");

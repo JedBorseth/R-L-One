@@ -117,10 +117,7 @@ export function QuotingSettingsCard({
 
   const card = useRef<HTMLFieldSetElement>(null);
   const onSave = async () => {
-    if (refusedBox(card.current)) {
-      toast.error("Put the marked box right first.");
-      return;
-    }
+    if (refusedBox(card.current)) return;
     setSaving(true);
     const cleaned = withCleanNames(draft);
     // Only the settings changed here: the rest keep following the defaults until set.

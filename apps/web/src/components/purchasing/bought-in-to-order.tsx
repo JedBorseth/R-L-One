@@ -274,9 +274,6 @@ function BoughtInLinesList() {
               l.suppliers.length === 0 ? (
                 <span className="text-warning-ink" title="No supplier price on file for this item">
                   None
-                  {l.quotedCostEach === null
-                    ? ""
-                    : ` · quoted on ${formatMoney(l.quotedCostEach)} each`}
                 </span>
               ) : (
                 "Yes"
@@ -333,20 +330,28 @@ function BoughtInLinesList() {
     {
       header: "Price",
       cell: (l) => (
-        <span className="flex items-center gap-1.5">
-          <PriceInput
-            twin={cadTwin(currencyOf(l))}
-            stacked
-            type="number"
-            min={0}
-            step="any"
-            aria-label={`Price of ${what(l)}`}
-            placeholder="No price"
-            className="w-24 tabular"
-            value={draft(l).price}
-            onChange={(e) => setDraft(l, { price: e.target.value })}
-          />
-          <span className="text-muted-foreground text-xs">/ {perWord(draft(l).unitCode)}</span>
+        <span className="grid gap-1">
+          <span className="flex items-center gap-1.5">
+            <PriceInput
+              twin={cadTwin(currencyOf(l))}
+              stacked
+              type="number"
+              min={0}
+              step="any"
+              aria-label={`Price of ${what(l)}`}
+              placeholder="No price"
+              className="w-24 tabular"
+              value={draft(l).price}
+              onChange={(e) => setDraft(l, { price: e.target.value })}
+            />
+            <span className="text-muted-foreground text-xs">/ {perWord(draft(l).unitCode)}</span>
+          </span>
+          {/* Here, not under Price on file: a narrow screen leaves that column out. */}
+          {l.quotedCostEach !== null && (
+            <span className="text-muted-foreground text-xs">
+              Quoted on {formatMoney(l.quotedCostEach)} each
+            </span>
+          )}
         </span>
       ),
     },
