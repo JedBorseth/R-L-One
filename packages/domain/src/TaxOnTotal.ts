@@ -54,8 +54,8 @@ export const taxOnTotal = (lines: ReadonlyArray<TaxedLine>): ReadonlyArray<numbe
     const goods = goodsOf(at);
     return { taxes, at, goods, tax: sum(taxes.map((t) => on(goods, t.ratePct))) };
   });
-  // A tax two codes share (GST, of G and of GP) is one rate on both. The code that charges it alone
-  // takes the odd cent, so the other still splits into its own taxes.
+  // A tax two codes share (GST, of G and of GP) is one rate on both. The code with the most goods
+  // takes the odd cent, as a line of a few cents has no tax to give one up.
   const shared = new Map<string, { ratePct: number; groups: Array<(typeof totals)[number]> }>();
   for (const group of totals) {
     for (const tax of group.taxes) {
@@ -68,7 +68,7 @@ export const taxOnTotal = (lines: ReadonlyArray<TaxedLine>): ReadonlyArray<numbe
   for (const { ratePct, groups: of } of shared.values()) {
     if (of.length < 2) continue;
     const odd = on(sum(of.map((g) => g.goods)), ratePct) - sum(of.map((g) => on(g.goods, ratePct)));
-    const [takes] = of.toSorted((a, b) => a.taxes.length - b.taxes.length || b.goods - a.goods);
+    const [takes] = of.toSorted((a, b) => b.goods - a.goods);
     takes!.tax += odd;
   }
 

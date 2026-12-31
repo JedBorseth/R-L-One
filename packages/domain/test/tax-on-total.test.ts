@@ -30,6 +30,17 @@ describe("taxOnTotal", () => {
     expect(total(taxOnTotal([line(110), both(110)]))).toBe(11 + 8);
   });
 
+  it("gives the odd cent of a shared tax to a code that can take it", () => {
+    // GST on 10,390.51 is 519.53, on 780.78 is 39.04: 558.57, and on both together 558.56. The
+    // line of a cent has no tax to give one up.
+    const taxes = taxOnTotal([
+      line(78078, { taxCode: "GPS", ratePct: 11, taxes: [GST, { name: "PST", ratePct: 6 }] }),
+      line(1),
+      both(1_039_050),
+    ]);
+    expect(total(taxes)).toBe(55_856 + 4685 + 72_734);
+  });
+
   it("leaves a settled tax alone and never goes past the most a line can take", () => {
     expect(taxOnTotal([line(1030, { fixedTax: 52 }), line(1030), line(1030)])).toEqual([
       52, 51, 52,
