@@ -27,6 +27,7 @@ import {
   NoteCard,
   noteKey,
   palletsOf,
+  ShippedOnTrip,
   StopsAt,
   TripEntries,
   TripMenu,
@@ -307,6 +308,7 @@ function OurTripColumn({ trip }: { readonly trip: DeliveryBoardTrip }) {
       )}
       <TripEntries laneKey={stopsKey} />
       <StopsAt laneKey={stopsKey} />
+      <ShippedOnTrip trip={trip} />
       {ctx.canEdit && (
         <span className="flex flex-wrap">
           <AddNoteButton place={{ lane: "day", date: trip.tripDate, tripNo: trip.tripNo }} />

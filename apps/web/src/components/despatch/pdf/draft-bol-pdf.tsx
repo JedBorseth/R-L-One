@@ -1,5 +1,5 @@
 import { Text, View } from "@react-pdf/renderer";
-import { type DraftDespatch, tripLabel } from "@rl-one/domain";
+import { type DraftDespatch, deliveryTimeText, tripLabel } from "@rl-one/domain";
 import { draftBolFileName, palletBreakdown } from "@/components/despatch/bol-copy";
 import { draftLabel } from "@/components/despatch/model";
 import type { Fit } from "@/components/pdf/kit/fit";
@@ -33,9 +33,11 @@ export function DraftBolPdf({
   /** Vertical slack, down to 40% when tight. */
   const v = (n: number) => z(n, k) * (fit.tight ? 0.4 : 1);
   const address = draft.deliveryAddress;
+  const time = deliveryTimeText(draft);
   const facts: Array<Fact> = [
     ["Draft", draftLabel(draft.draftNo), { mono: true }],
     ["To go", formatDate(draft.despatchDate)],
+    ...(time === null ? [] : [["Window", time] as const]),
     ["Customer", draft.customerCode],
     ...(draft.tripNo === null ? [] : [["Trip", tripLabel(draft.tripNo), { mono: true }] as const]),
     ...(draft.haulier ? [["Carrier", draft.haulier] as const] : []),

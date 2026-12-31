@@ -42,7 +42,7 @@ until it is on a trip.
   [cancel the BOL](cancel-a-bol.md) (invoice still To issue) or
   [record a return](record-a-customer-return.md).
 - Delivered after all, the same day? Tap **Deliver after all** on the stop, as long as the BOL isn't
-  on another trip.
+  on another trip. Once it is, the stop says "It is on RT-… now: deliver it there." instead.
 - Marked by mistake? See [Change a delivery record](change-a-delivery-record.md).
 - If someone was there and turned the load away, [record the delivery](record-a-delivery.md) as
   **Refused** instead.

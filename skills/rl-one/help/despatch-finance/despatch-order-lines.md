@@ -64,7 +64,8 @@ that order alone with its lines ticked, so go straight to step 2.
    driver mode but never on the BOL or the invoice. It starts with the address's note, else the
    customer's.
 10. Tick **Blind BOL** if it ships without our name ([blind BOL](blind-bol.md)). It is ticked
-    already when the address is marked **Always ship blind**; untick it to ship this one with our
+    already when the address is marked **Always ship blind** or the delivery is tagged blind on the
+    delivery board; untick it to ship this one with our
     name.
 11. If freight is set up, check the freight line (**Change freight**, **Remove freight**).
 12. If the dialog says **Notify first** or **Invoice before shipping**, do it, then tick

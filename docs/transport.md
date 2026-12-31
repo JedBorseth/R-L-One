@@ -126,7 +126,8 @@ someone ticks it.
   driver mode, and print on the BOL, the draft note and the drop list. Contact details in them
   are hidden without `contacts.view`, as in the delivery instructions.
 - **Always ship blind** on a delivery address (`delivery_addresses.always_blind`; the address
-  needs a name): a BOL or draft to it starts blind unless staff say otherwise (`blind` left out
+  needs a name): a BOL or draft to it starts blind, as one with a delivery
+  [tagged blind](#from-the-board-to-the-driver) does, unless staff say otherwise (`blind` left out
   of `createDespatch` or `createDraftDespatch`).
 - The line's **Delivery reference** prints under its item.
 - What earlier BOLs shipped of the line and what is still to follow (`shippedBefore`,
@@ -170,7 +171,8 @@ of at most nine waypoints.
 
 Delivery and invoicing > Trips (`/trips`) shows one day at a time: the day's trips, and the
 despatches of that date going on our own truck that are on none ("Waiting for a trip"), with any
-that came back undelivered by then.
+that came back undelivered by then and any [taken off a trip](#shipped-not-on-a-trip) after they
+shipped.
 Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
 
 - **A trip** is numbered RT-101 on and has a truck, a driver (the truck's usual one unless
@@ -424,7 +426,7 @@ Stops with no address are listed as skipped. Stops that are not deliveries (quic
 drop-offs, PO pickups) are cards too: see "Board stops" below.
 
 **Tags** (Trello card 78): staff keep the list (`delivery_board_tags`: name, colour, and
-whether it means a blind shipment; `listDeliveryTags`, `saveDeliveryTag`, `deleteDeliveryTag`)
+whether it means a blind shipment or a part of the day; `listDeliveryTags`, `saveDeliveryTag`, `deleteDeliveryTag`)
 from **Tags** above the board or a card's tag menu. Rush, Morning and Blind ship to start;
 removing a tag takes it off every card. `setDeliveryCardTags` sets a card's
 (`delivery_board_card_tags`, per line and instalment). Cards labelled Rush before tags kept
@@ -441,8 +443,7 @@ editor shows the customer's usual delivery window as a hint and starts a window 
 last printed. A card on no draft has **Print BOL**: a short dialog makes the draft with
 `createDraftDespatch` (the card's quantity and pallets, its day or today, its trip if planned,
 and the other deliveries to the same customer and address on the same trip or day ticked to go
-too; blind when a ticked card has a blind tag or the address always ships blind, and the address
-is named), then opens the draft
+too; blind by the [one rule](#from-the-board-to-the-driver)), then opens the draft
 note's print page. A card on a draft has **Print BOL**, or **Reprint BOL** once printed. The
 print page's `back` search param holds the board's address: **Print** records the print
 (`markDraftDespatchPrinted`, `draft_despatches.printed_at` / `printed_by`; needs
@@ -453,7 +454,43 @@ draft is confirmed on Shipping, and the card leaves the board once the line has 
 Code: `packages/domain/src/DeliveryBoard.ts`, `apps/server/src/transport/DeliveryBoardService.ts`,
 `apps/web/src/components/trips/delivery-board.tsx`, `apps/web/src/components/trips/delivery-trips-tab.tsx`
 (tags, appointments and Print BOL in `delivery-card-tags.tsx`, `delivery-card-appointment.tsx`,
-`delivery-card-bol.tsx`).
+`delivery-card-bol.tsx`; the menu that moves a shipped BOL in `move-stop-menu.tsx`).
+
+### From the board to the driver
+
+What the board says of a delivery reaches whoever makes its BOL, the truck and the driver, by one
+rule in `packages/domain/src/DeliveryPlan.ts` (server and browser use the same functions):
+
+- **When.** `deliveryPlanOf` takes the customer's usual window and the marks of the deliveries
+  going together: an appointment's window wins, else the part of the day a tag stands for (a tag's
+  **Morning** or **Afternoon**, `delivery_board_tags.delivery_window`), else the usual window,
+  which also stays when it already falls inside the tag's. With several appointments the earliest
+  counts, with every note.
+- **Blind.** `startsBlind`: a delivery tagged blind, or an address that always ships blind, starts
+  the BOL blind, whether it is made with Ship, Print BOL, on Shipping, from a trip or by an
+  assistant. Staff can still untick it. A delivery tagged blind to an address with no name is
+  refused (`BLIND_TAG_NEEDS_ADDRESS`), since its BOL would carry our name. Tagging a card blind
+  after its draft was made makes the draft blind, and to be printed again.
+- **Kept on the BOL.** `despatch_notes.delivery_window`, `appointment` and `board_tags` hold it as
+  the BOL was made, since its card leaves the board. A window changed on the BOL by hand drops the
+  appointment. An order line planned on a trip with no BOL yet reads the board as it is now.
+- **Where it shows.** The trip's card, the drop list, the pick list's planned lines and driver mode
+  show the time and the tags; the BOL and draft BOL print the time only, since the receiver keeps
+  them. The estimated arrival counts as late against the same window.
+
+### Shipped, not on a trip
+
+A BOL that comes off a trip after it shipped (taken off, moved with `moveTripStop`, its trip
+deleted, or replaced by Plan the day) keeps the trip's number and day
+(`despatch_notes.off_trip_no`, `off_trip_date`). Until it is on another trip, delivered, or has a
+proof of delivery, it waits under Waiting for a trip on every day from its ship date or that trip's
+day, whichever is first, and in "Shipped, not on a trip" above the delivery board. Before this it
+showed only on its ship date, so one planned for tomorrow vanished from both days.
+
+**Add to trip** and **Move** put it on any planned trip from today on (`moveTripStop`), as its last
+stop. Nothing on the BOL or its invoice changes, so nobody has to change the ship date, which is
+also the invoice date, to get goods onto another day's truck. The board lists the BOLs already
+shipped on each trip, with the same menu.
 
 ## Driver mode
 
@@ -489,8 +526,13 @@ phone (375 px wide) first.
   kept on the phone and shows as "waiting to send". It goes by itself when the phone is back
   online (and every 30 seconds), or with "Send now". Each delivery carries a key, so one that
   arrives twice is recorded once. One the server refuses (the stop came off the trip, say)
-  stays on the phone with the reason, for the office to sort out. The day's stops are kept on
-  the phone too, so the list still opens without signal.
+  stays on the phone with the reason, for the office to sort out, and its stop is still to do.
+- **Opening it with no signal.** The day's stops are kept on the phone, and so are driver mode's
+  page and files (`apps/web/src/lib/driver-page.ts`), each time it loads. The service worker
+  (`apps/web/public/sw.js`) opens them when the server can't be reached, or has not answered in 6
+  seconds, at `/driver` and, for someone whose home it is, at `/`. A line at the top says there is
+  no connection, when the stops were loaded, and that what is recorded will be sent. Signing out
+  deletes the page and the stops, never a signed delivery.
 
 Code: `packages/domain/src/DriverMode.ts` (contract), `apps/server/src/transport/DriverService.ts`,
 `apps/web/src/components/driver/`, migration `20261229010330_driver_mode.sql`.
@@ -512,7 +554,9 @@ was offered to someone, who signed.
   next trip the stop says which trip it came back from and why. The shipment and its invoice stand
   as they were; if the goods aren't going again, cancel the BOL or record a return as usual.
 - **Delivered after all.** While the BOL is on no other trip, the driver can still deliver the stop
-  (**Deliver after all**). The attempt stays on record.
+  (**Deliver after all**). The attempt stays on record. Once it is on another trip or has been
+  delivered, the stop says where it went (`TripStop.wentAgain`) in place of the button, and a form
+  already open can't be confirmed: a load is delivered on one trip only.
 - Nothing is emailed to the customer. Those watching the BOL or its order are told
   ([notifications.md](notifications.md)).
 
