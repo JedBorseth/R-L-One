@@ -758,6 +758,22 @@ layer(
         expect(second.stops[0]!.cameBack?.tripNo).toBe(first.tripNo);
         expect(yield* cameBack).not.toContain(back);
         expect((yield* despatches.getDespatch({ despatchNo: back })).tripNo).toBe(second.tripNo);
+        // The first trip says where it is now, and can't sign for it: the new trip still has it to do.
+        const wentAgain = Effect.map(
+          rpc.getTrip({ tripNo: first.tripNo }),
+          (trip) => trip.stops.find((s) => s.despatchNo === back)?.wentAgain,
+        );
+        expect(yield* wentAgain).toEqual({ tripNo: second.tripNo, delivered: false });
+        const afterAll = yield* drive
+          .recordDelivery({
+            ...signed,
+            tripNo: first.tripNo,
+            despatchNo: back,
+            idempotencyKey: `${key}-after-all`,
+          })
+          .pipe(Effect.flip);
+        expect(afterAll).toMatchObject({ _tag: "InvalidState" });
+        expect((yield* rpc.getTrip({ tripNo: second.tripNo })).stops[0]!.delivery).toBeNull();
         // On its way again, it can't be said to have arrived the first time.
         expect(
           (yield* drive
@@ -777,6 +793,7 @@ layer(
           idempotencyKey: `${key}-again`,
         });
         expect(delivered.status).toBe("done");
+        expect(yield* wentAgain).toEqual({ tripNo: second.tripNo, delivered: true });
         const firstAgain = yield* rpc.getTrip({ tripNo: first.tripNo });
         expect(firstAgain.stops.map((s) => s.delivery?.outcome)).toEqual([
           "not_delivered",

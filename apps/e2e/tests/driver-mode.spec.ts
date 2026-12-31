@@ -95,6 +95,8 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
       "href",
       /google\.com\/maps\/dir/,
     );
+    // What is on the load, before the form is opened.
+    await expect(stop1.getByRole("list", { name: "On this load" })).toContainText("250 ×");
     await expect(stop1).toContainText("Ring the ZZ dock 30 min out");
     await expect(stop1).not.toContainText("Ask for");
     // A site with its own contact says who to ask for, and Call rings the site.
@@ -195,6 +197,27 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
     await expect(page.getByRole("listitem", { name: `Stop 2: ${second.name}` })).toContainText(
       "waiting to send",
     );
+
+    // Opened again with no signal, the phone shows the stops it kept and what waits to send, from
+    // the address the installed app opens too.
+    await page.waitForFunction(
+      async () =>
+        navigator.serviceWorker.controller !== null &&
+        (await caches.match("/driver?home")) !== undefined,
+    );
+    await page.reload();
+    for (const address of ["/driver", "/"]) {
+      await page.goto(address);
+      await expect(page).toHaveURL(/\/driver$/);
+      await expect(page.getByText("No connection.")).toBeVisible({ timeout: 30_000 });
+      await expect(
+        page.getByText(/are kept on this phone and sent when there is signal/),
+      ).toBeVisible();
+      await expect(page.getByText("1 signed delivery waiting to send.")).toBeVisible();
+      await expect(page.getByRole("listitem", { name: `Stop 1: ${first.name}` })).toContainText(
+        `BOL ${first.despatchNo}`,
+      );
+    }
 
     // Back in signal, it goes by itself.
     await page.context().setOffline(false);
@@ -330,7 +353,31 @@ test("a load that comes back goes on another trip, and what was recorded can be 
     await expect(
       page.getByText(`Came back from RT-${first.tripNo}: Customer closed`),
     ).toBeVisible();
+    // Until then it can still be delivered on the first trip.
+    await page.goto(`/driver?driver=${driverCode}&date=${date}`);
+    const firstTrip = page.getByRole("region", { name: `RT-${first.tripNo}` });
+    const afterAll = firstTrip.getByRole("button", { name: `Deliver to ${drop.name} after all` });
+    await afterAll.click({ timeout: 30_000 });
     const second = await newTrip();
+    // The form that was open says where the load is now, before anyone signs.
+    const moved = page.getByRole("region", { name: `Deliver to ${drop.name}` });
+    await expect(moved.getByRole("alert")).toContainText(
+      `It is on RT-${second.tripNo} now: deliver it there.`,
+      { timeout: 30_000 },
+    );
+    await expect(moved.getByRole("button", { name: "Confirm delivery" })).toBeDisabled();
+    await moved.getByRole("button", { name: "All stops" }).click();
+    await expect(firstTrip).toContainText(`It is on RT-${second.tripNo} now: deliver it there.`);
+    await expect(afterAll).toBeHidden();
+    // The new trip has it to do, and comes before the one that is done.
+    const secondTrip = page.getByRole("region", { name: `RT-${second.tripNo}` });
+    await expect(secondTrip).toContainText("1 of 1 to go");
+    await expect(
+      secondTrip.getByRole("button", { name: `Deliver to ${drop.name}`, exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole("region", { name: /^RT-/ }).first()).toContainText(
+      `RT-${second.tripNo}`,
+    );
     await page.goto(`/despatches/${drop.despatchNo}`);
     const attempt = page.getByRole("region", { name: "Not delivered" });
     await expect(attempt).toContainText(`Going again on RT-${second.tripNo}`);

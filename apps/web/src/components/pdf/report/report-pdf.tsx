@@ -11,7 +11,7 @@ import {
 } from "@/components/pdf/kit/report-table";
 import { timesSigns } from "@/components/pdf/kit/text";
 import { COLORS, px, textSize } from "@/components/pdf/kit/theme";
-import type { ReportColumn, ReportGrouping } from "@/components/report/report";
+import { type ReportColumn, type ReportGrouping, sumKnown } from "@/components/report/report";
 import {
   type ReportPrint,
   type ReportPrintTable,
@@ -87,15 +87,13 @@ export function pdfColumnOf<T>(column: ReportColumn<T>): PdfColumn<T> {
   };
 }
 
-const sum = <T,>(rows: ReadonlyArray<T>, value: (row: T) => unknown) =>
-  rows.reduce<number>((acc, row) => {
-    const v = value(row);
-    return acc + (typeof v === "number" ? v : 0);
-  }, 0);
-
 const totalText = <T,>(column: ReportColumn<T>, rows: ReadonlyArray<T>): string | null => {
   if (column.total === undefined) return null;
-  const total = column.total === "sum" ? sum(rows, column.value) : column.total(rows);
+  if (column.total === "sum") {
+    const total = sumKnown(rows, column.value);
+    return total === null ? "—" : shown(column, total);
+  }
+  const total = column.total(rows);
   return total === null ? null : shown(column, total);
 };
 
