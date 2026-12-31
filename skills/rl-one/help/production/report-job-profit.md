@@ -35,6 +35,8 @@ Purchasing sees the costs alone.
   it), and **Actual cost**, the four together: the same figures as the job's **Cost so far**.
 - **Gross profit**: Sales less Actual cost. **Margin** is that as a share of Sales, and **Quoted
   margin** the share the quote expected.
+- **Check**: why a job's cost looks short. **No material booked**: no board or other material was issued
+  to it. **Under half the quoted cost**: something is probably still to book.
 
 ## Good to know
 
@@ -45,6 +47,9 @@ Purchasing sees the costs alone.
   margins with that in mind.
 - A dash means the cost isn't known: the item was never costed, or nothing was issued or booked on
   the job. Those jobs are left out of the total margin and gross profit.
+- A note above the list counts the jobs with something under **Check**. Their margins, and the totals with
+  them in, may read too high: issue the board or book the time on the job, and the figures correct
+  themselves. The job's page says the same under **Margin**.
 - Extra made and kept in stock still counts in the job's cost, so a job that ran over looks dearer.
 - A kit shows once, with its components in its material cost. Stock jobs, samples and **Make only**
   lines are left out: they have no sale.

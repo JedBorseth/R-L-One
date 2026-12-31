@@ -1434,9 +1434,10 @@ export class PurchaseInvoices extends Context.Service<
         return yield* sql`
           SELECT po.po_no AS "poNo", po.supplier_code AS "supplierCode",
                  s.name AS "supplierName", po.order_date::text AS "orderDate",
-                 g.jobs AS "jobNos", g.goods::float8 AS goods, c.expected::float8 AS expected,
+                 g.jobs AS "jobNos", g.goods::float8 AS goods,
+                 g.difference::float8 AS "priceDifference", c.expected::float8 AS expected,
                  c.billed::float8 AS billed, c.charges,
-                 (CASE WHEN c.unrated THEN NULL ELSE g.goods + c.expected + c.billed END)::float8
+                 (CASE WHEN c.unrated THEN NULL ELSE g.goods + g.difference + c.expected + c.billed END)::float8
                    AS landed,
                  (h.rate IS NULL OR c.unrated) AS "noRate"
           FROM purchase_orders po
@@ -1448,9 +1449,18 @@ export class PurchaseInvoices extends Context.Service<
           ) h
           CROSS JOIN LATERAL (
             SELECT round(coalesce(sum(${receivedValue}), 0) * h.rate, 2) AS goods,
+                   round(coalesce(sum(b.difference), 0) * h.rate, 2) AS difference,
                    coalesce(array_agg(DISTINCT l.works_order_no)
                               FILTER (WHERE l.works_order_no IS NOT NULL), '{}') AS jobs
             FROM purchase_order_lines l
+            -- Billed off the PO price; the share of goods sent back since is credited, not a cost.
+            LEFT JOIN LATERAL (
+              SELECT sum(il.value - il.receipt_value)
+                     * least(1, l.received_qty / nullif(sum(il.quantity), 0)) AS difference
+              FROM purchase_invoice_lines il
+              JOIN goods_receipt_lines gl ON gl.id = il.grn_line_id
+              WHERE gl.po_line_id = l.id
+            ) b ON true
             WHERE l.po_no = po.po_no AND l.status <> 'cancelled'
           ) g
           CROSS JOIN LATERAL (
