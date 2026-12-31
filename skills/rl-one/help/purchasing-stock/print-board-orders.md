@@ -49,7 +49,8 @@ needs any more.
 
 ## What the PO shows
 
-Board lines print the grade and the sheet size in inches, width × length (never millimetres
+Board lines print the grade, the liner (**Kraft liner**, **White liner** or **Coated liner**, read from
+the grade) and the sheet size in inches, width × length (never millimetres
 or the part number), the quantity in sheets, and the **MSF** ordered; the order prints its
 total MSF. The square feet of one sheet are not printed.
 

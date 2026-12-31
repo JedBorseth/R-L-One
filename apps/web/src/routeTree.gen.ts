@@ -180,6 +180,7 @@ import { Route as StaffToolingToOrderRouteImport } from './routes/_staff/tooling
 import { Route as StaffTripsIndexRouteImport } from './routes/_staff/trips/index'
 import { Route as StaffTripsByDayRouteImport } from './routes/_staff/trips/by-day'
 import { Route as StaffTripsListRouteImport } from './routes/_staff/trips/list'
+import { Route as StaffTripsPrintRouteImport } from './routes/_staff/trips/print'
 import { Route as StaffTripsScheduleRouteImport } from './routes/_staff/trips/schedule'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiTestSignInRouteImport } from './routes/api/test/sign-in'
@@ -1106,6 +1107,11 @@ const StaffTripsListRoute = StaffTripsListRouteImport.update({
   path: '/trips/list',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffTripsPrintRoute = StaffTripsPrintRouteImport.update({
+  id: '/trips/print',
+  path: '/trips/print',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffTripsScheduleRoute = StaffTripsScheduleRouteImport.update({
   id: '/trips/schedule',
   path: '/trips/schedule',
@@ -1446,6 +1452,7 @@ export interface FileRoutesByFullPath {
   '/tooling/to-order': typeof StaffToolingToOrderRoute
   '/trips/by-day': typeof StaffTripsByDayRoute
   '/trips/list': typeof StaffTripsListRoute
+  '/trips/print': typeof StaffTripsPrintRoute
   '/trips/schedule': typeof StaffTripsScheduleRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/test/sign-in': typeof ApiTestSignInRoute
@@ -1652,6 +1659,7 @@ export interface FileRoutesByTo {
   '/tooling/to-order': typeof StaffToolingToOrderRoute
   '/trips/by-day': typeof StaffTripsByDayRoute
   '/trips/list': typeof StaffTripsListRoute
+  '/trips/print': typeof StaffTripsPrintRoute
   '/trips/schedule': typeof StaffTripsScheduleRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/test/sign-in': typeof ApiTestSignInRoute
@@ -1860,6 +1868,7 @@ export interface FileRoutesById {
   '/_staff/tooling/to-order': typeof StaffToolingToOrderRoute
   '/_staff/trips/by-day': typeof StaffTripsByDayRoute
   '/_staff/trips/list': typeof StaffTripsListRoute
+  '/_staff/trips/print': typeof StaffTripsPrintRoute
   '/_staff/trips/schedule': typeof StaffTripsScheduleRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/test/sign-in': typeof ApiTestSignInRoute
@@ -2068,6 +2077,7 @@ export interface FileRouteTypes {
     | '/tooling/to-order'
     | '/trips/by-day'
     | '/trips/list'
+    | '/trips/print'
     | '/trips/schedule'
     | '/api/auth/$'
     | '/api/test/sign-in'
@@ -2274,6 +2284,7 @@ export interface FileRouteTypes {
     | '/tooling/to-order'
     | '/trips/by-day'
     | '/trips/list'
+    | '/trips/print'
     | '/trips/schedule'
     | '/api/auth/$'
     | '/api/test/sign-in'
@@ -2481,6 +2492,7 @@ export interface FileRouteTypes {
     | '/_staff/tooling/to-order'
     | '/_staff/trips/by-day'
     | '/_staff/trips/list'
+    | '/_staff/trips/print'
     | '/_staff/trips/schedule'
     | '/api/auth/$'
     | '/api/test/sign-in'
@@ -3760,6 +3772,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffTripsListRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/trips/print': {
+      id: '/_staff/trips/print'
+      path: '/trips/print'
+      fullPath: '/trips/print'
+      preLoaderRoute: typeof StaffTripsPrintRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/trips/schedule': {
       id: '/_staff/trips/schedule'
       path: '/trips/schedule'
@@ -4137,6 +4156,7 @@ interface StaffRouteChildren {
   StaffToolingToOrderRoute: typeof StaffToolingToOrderRoute
   StaffTripsByDayRoute: typeof StaffTripsByDayRoute
   StaffTripsListRoute: typeof StaffTripsListRoute
+  StaffTripsPrintRoute: typeof StaffTripsPrintRoute
   StaffTripsScheduleRoute: typeof StaffTripsScheduleRoute
   StaffComplaintsIndexRoute: typeof StaffComplaintsIndexRoute
   StaffCustomerRequestsIndexRoute: typeof StaffCustomerRequestsIndexRoute
@@ -4336,6 +4356,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffToolingToOrderRoute: StaffToolingToOrderRoute,
   StaffTripsByDayRoute: StaffTripsByDayRoute,
   StaffTripsListRoute: StaffTripsListRoute,
+  StaffTripsPrintRoute: StaffTripsPrintRoute,
   StaffTripsScheduleRoute: StaffTripsScheduleRoute,
   StaffComplaintsIndexRoute: StaffComplaintsIndexRoute,
   StaffCustomerRequestsIndexRoute: StaffCustomerRequestsIndexRoute,

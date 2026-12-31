@@ -1,8 +1,8 @@
 import type { StyleBlankLayout, StyleDimsMode } from "../Estimating.ts";
 import type { BoardSpec, QuoteTypeId } from "../Quote.ts";
-import { defaultBoardSpec, isHexBoard } from "./board.ts";
+import { defaultBoardSpec, gradeLabel, isHexBoard } from "./board.ts";
 import { applyMinimumPerBreak, priceBreaks, r2 } from "./common.ts";
-import { fluteWall, parseStockGrade } from "./stock-grades.ts";
+import { fluteWall, parseStockGrade, STOCK_FLUTES } from "./stock-grades.ts";
 import type { DieSheet } from "./types/boxes/die-sheet.ts";
 import { BOX_STYLES, type BoxStyle } from "./types/boxes/geometry.ts";
 import type { BoxesInputs, BoxStyleId, FlapStyle } from "./types/boxes/inputs.ts";
@@ -37,7 +37,7 @@ export interface SpecCostingFacts {
   readonly glueFlapIn: number;
   readonly blankWidthIn: number;
   readonly blankLengthIn: number;
-  /** The style's flute, else the board grade's. */
+  /** The style's flute: the board's own comes first (`boardOfItem`). */
   readonly fluteCode: string | null;
   /** The board grade's text ("ECT 32 B White"), from the supplier grade or stock board. */
   readonly grade: string | null;
@@ -90,31 +90,57 @@ export const quoteTypeOfLayout = (
   }
 };
 
-/** The board a spec's grade reads as, for the price books. */
-export const boardOfGrade = (
-  grade: string | null,
-  gradeFlute: string | null,
-  styleFlute: string | null,
-  bookCode: string | null,
-): { readonly board: BoardSpec; readonly read: boolean } => {
-  const parsed = grade ? parseStockGrade(grade, gradeFlute) : null;
-  // Hex has no flute for the style to name.
-  const flute =
-    parsed && isHexBoard(parsed)
-      ? parsed.flute
-      : ((styleFlute ?? parsed?.flute ?? null)?.toUpperCase() ?? null);
-  const wall = flute ? fluteWall(flute) : (parsed?.wall ?? "SW");
-  const base = defaultBoardSpec(wall);
-  return {
-    board: {
-      ...base,
-      flute: flute ?? base.flute,
-      grade: parsed?.grade ?? base.grade,
-      liner: parsed?.liner ?? base.liner,
-      supplier: bookCode ?? "auto",
-    },
-    read: parsed !== null,
+/** A sheet size written after a grade: "ECT 44 C-28.7500 x66.2500", "ECT 32 B 48x80". */
+const SHEET_SIZE = /[\s-]+\d+(?:\.\d+)?\s*"?\s*[x×]\s*\d+(?:\.\d+)?\s*"?\s*$/i;
+
+/**
+ * The board an item's grade reads as, for the price books, and what whoever checks it has to be
+ * told. The flute is the board's own; the style's stands in only where the board names none. A
+ * grade that can't be read leaves a new quote's board there, and the note says which board the
+ * item has. `what` names the board: "board", "outer board".
+ */
+export const boardOfItem = (
+  item: Pick<SpecCostingFacts, "grade" | "gradeFlute" | "fluteCode" | "bookCode">,
+  what = "board",
+): {
+  readonly board: BoardSpec;
+  readonly read: boolean;
+  readonly notes: ReadonlyArray<string>;
+} => {
+  const { grade } = item;
+  const parsed = grade
+    ? (parseStockGrade(grade, item.gradeFlute) ??
+      parseStockGrade(grade.replace(SHEET_SIZE, ""), item.gradeFlute))
+    : null;
+  const named = item.gradeFlute?.trim().toUpperCase() ?? "";
+  const boardFlute = parsed ? parsed.flute : STOCK_FLUTES.includes(named) ? named : null;
+  const styleFlute = item.fluteCode?.trim().toUpperCase() || null;
+  const flute = boardFlute ?? styleFlute;
+  const base = defaultBoardSpec(flute ? fluteWall(flute) : "SW");
+  const board: BoardSpec = {
+    ...base,
+    flute: flute ?? base.flute,
+    grade: parsed?.grade ?? base.grade,
+    liner: parsed?.liner ?? base.liner,
+    supplier: item.bookCode ?? "auto",
   };
+  const notes: Array<string> = [];
+  if (!grade) {
+    notes.push(`The item has no ${what} yet: pick the board.`);
+  } else if (parsed === null) {
+    notes.push(
+      `The item's ${what} is "${grade}", which does not read as a price-book grade. ${board.flute} flute ${gradeLabel(board.grade)} is filled in and is not the item's: pick the same board as the item's, or add it as a board that isn't listed.`,
+    );
+  }
+  if (boardFlute !== null && styleFlute !== null && boardFlute !== styleFlute) {
+    // Hex is no flute, so a style's never agrees with it.
+    if (parsed === null || !isHexBoard(parsed)) {
+      notes.push(
+        `The item's ${what} is ${boardFlute} flute but its style is ${styleFlute} flute: ${boardFlute}, the board's, is filled in. Check it.`,
+      );
+    }
+  }
+  return { board, read: parsed !== null, notes };
 };
 
 const DIE_CUTTER_KEYS = ["rotary", "jumbo", "flatbed"] as const;
@@ -249,17 +275,8 @@ export const seedSpecCosting = (
       "No step of the route runs on a machine the quoting rates name, so no machine is ticked: tick the machines that make it.",
     );
   }
-  const { board, read } = boardOfGrade(
-    facts.grade,
-    facts.gradeFlute,
-    facts.fluteCode,
-    facts.bookCode,
-  );
-  if (facts.grade && !read) {
-    notes.push(`The board "${facts.grade}" does not read as a price-book grade: pick the board.`);
-  } else if (!facts.grade) {
-    notes.push("The item has no board yet: pick the board.");
-  }
+  const { board, notes: boardNotes } = boardOfItem(facts);
+  notes.push(...boardNotes);
   const flat = type === "specialty" || type === "diecut";
   if (flat && !(facts.blankWidthIn > 0 && facts.blankLengthIn > 0)) {
     notes.push("This style's blank is keyed: enter the blank size from the CAD.");

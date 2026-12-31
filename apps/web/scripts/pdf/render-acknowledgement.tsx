@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { acknowledgementPdfFile } from "../../src/components/orders/pdf/acknowledgement-pdf-file.tsx";
 import { registerPdfItalic } from "../../src/components/pdf/kit/fonts-italic.ts";
 import { FIXTURES } from "./acknowledgement-fixtures.ts";
+import { company } from "./invoice-fixtures.ts";
 import { registerNodePdfFonts } from "./node-fonts.ts";
 
 const outDir = process.argv[2] ?? join(tmpdir(), "rl-one-acknowledgement-pdf");
@@ -28,7 +29,7 @@ const runs = [
 ];
 for (const { name, acks } of runs) {
   const started = performance.now();
-  const file = await acknowledgementPdfFile(acks);
+  const file = await acknowledgementPdfFile(acks, company);
   if (file === null) continue;
   const path = join(outDir, `${name}.pdf`);
   writeFileSync(path, new Uint8Array(await file.blob.arrayBuffer()));

@@ -142,7 +142,9 @@ export function DespatchNotesPrint({
       <PrintShell title="Print BOLs" back={back}>
         <PrintNotice
           title="Nothing to print"
-          reasons={["No BOL numbers were given. Pick them on the BOLs screen, By shipped line."]}
+          reasons={[
+            "No BOL numbers were given. Search the BOLs screen for them, then press Print BOLs.",
+          ]}
         />
       </PrintShell>
     );

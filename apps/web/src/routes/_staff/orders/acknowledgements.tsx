@@ -7,11 +7,9 @@ import { ArrowLeftIcon, PrinterIcon, SendIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { EmailAcknowledgementsButton } from "@/components/orders/email-acknowledgement";
-import {
-  acknowledgementsTitle,
-  makeAcknowledgementPdf,
-} from "@/components/orders/pdf/make-acknowledgement-pdf";
-import { PdfView, usePdf } from "@/components/pdf/document-view";
+import { acknowledgementsTitle } from "@/components/orders/pdf/make-acknowledgement-pdf";
+import { useAcknowledgementPdf } from "@/components/orders/pdf/use-acknowledgement-pdf";
+import { PdfView } from "@/components/pdf/document-view";
 import { CustomerCopyOnly } from "@/components/print/customer-copy";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
@@ -159,7 +157,7 @@ function BatchPdf({
   readonly form: ReactNode;
   readonly back: ReactNode;
 }) {
-  const pdf = usePdf(acks, makeAcknowledgementPdf);
+  const pdf = useAcknowledgementPdf(acks);
   const unsent = acks.filter((a) => a.ackSentAt === null || a.changedSinceSent).length;
   const missingPo = acks.filter((a) => !a.customerPo).length;
   return (

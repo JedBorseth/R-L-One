@@ -316,7 +316,7 @@ const columns = columnHelper.columns([
           <QuoteStatusCell quote={q} />
           {approvalBesideStatus(q) && !info.table.getColumn("approval")?.getIsVisible() && (
             <span className={besideStatus}>
-              <ApprovalBadge approvalStatus={q.approvalStatus} needsApproval={q.needsApproval} />
+              <ApprovalBadge quote={q} />
             </span>
           )}
           {q.aiUnreviewed && (
@@ -336,12 +336,7 @@ const columns = columnHelper.columns([
   columnHelper.accessor((q) => approvalKey(q) ?? "none", {
     id: "approval",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Approval" />,
-    cell: (info) => (
-      <ApprovalBadge
-        approvalStatus={info.row.original.approvalStatus}
-        needsApproval={info.row.original.needsApproval}
-      />
-    ),
+    cell: (info) => <ApprovalBadge quote={info.row.original} />,
     filterFn: "oneOf",
     meta: { priority: 2, label: "Approval", facet: { options: approvalOptions } },
   }),

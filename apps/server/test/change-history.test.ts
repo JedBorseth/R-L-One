@@ -17,6 +17,7 @@ import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { RpcHandlers } from "../src/handlers.ts";
+import { formatHistoryValue } from "../src/history/ChangeHistoryRepo.ts";
 import { HISTORY_FIELDS, mayRead } from "../src/history/fields.ts";
 import { historySession } from "../src/history/session.ts";
 import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
@@ -535,5 +536,22 @@ layer(Layer.empty)("which calls run as their user", (it) => {
     expect(isSave("recordDelivery")).toBe(true);
     // Needs a write permission, which `isWrite` goes by, but saves nothing.
     expect([isWrite("previewOrderLine"), isSave("previewOrderLine")]).toEqual([true, false]);
+  });
+});
+
+layer(Layer.empty)("a recorded value in words", (it) => {
+  it("names the wording a quote was sent with, never as code", () => {
+    const sent = {
+      version: 3,
+      versionDate: "2034-01-15",
+      changed: false,
+      terms: "ZZ net 30",
+      closing: "ZZ thanks",
+      printValidUntil: true,
+    };
+    expect(formatHistoryValue("sent_terms", sent)).toBe("Version 3 of Setup's terms (01/15/34)");
+    expect(formatHistoryValue("sent_terms", { ...sent, changed: true })).toBe(
+      "Version 3 of Setup's terms (01/15/34), changed for this quote",
+    );
   });
 });

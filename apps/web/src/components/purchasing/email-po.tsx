@@ -5,9 +5,10 @@ import {
   MAX_EMAILED_TOGETHER,
   type PurchaseOrder,
 } from "@rl-one/domain";
+import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { MailIcon } from "lucide-react";
+import { MailIcon, PrinterIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { drawingLabel } from "@/components/app/drawing-badge";
 import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
@@ -72,7 +73,7 @@ function EmailPoBatch({
 /** The most POs one pick loads (`listPurchaseOrdersToPrint`). */
 export const MAX_PICKED_POS = 100;
 
-/** The floating bar over the PO list once some are ticked: email them to their suppliers. */
+/** The floating bar over the PO list once some are ticked: print them, or email their suppliers. */
 export function PoBatchBar({
   poNos,
   onClear,
@@ -80,12 +81,29 @@ export function PoBatchBar({
   readonly poNos: ReadonlyArray<number>;
   readonly onClear: () => void;
 }) {
+  const mayEmail = useMayEmail("purchase_order");
+  const tooMany = poNos.length > MAX_PICKED_POS;
   return (
     <PickedBar
       label="Selected purchase orders"
       count={poNos.length}
       most={MAX_PICKED_POS}
-      action="Email suppliers"
+      action={mayEmail ? "Email suppliers" : undefined}
+      print={
+        <Button size="sm" variant="ghost" disabled={tooMany} asChild={!tooMany}>
+          {tooMany ? (
+            <>
+              <PrinterIcon />
+              Print at most {MAX_PICKED_POS} at once
+            </>
+          ) : (
+            <Link to="/purchasing/print" search={{ nos: poNos.join(",") }}>
+              <PrinterIcon />
+              Print
+            </Link>
+          )}
+        </Button>
+      }
       onClear={onClear}
     >
       {(onClose) => <EmailPickedPos poNos={poNos} onClose={onClose} />}

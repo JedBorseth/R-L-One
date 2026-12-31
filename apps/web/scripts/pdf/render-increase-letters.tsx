@@ -11,6 +11,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lettersPdfFile } from "../../src/components/quotes/increases/pdf/letter-pdf-file.tsx";
+import { company } from "./invoice-fixtures.ts";
 import { letterFixtures } from "./letter-fixtures.ts";
 import { registerNodePdfFonts } from "./node-fonts.ts";
 
@@ -24,6 +25,7 @@ for (const fixture of letterFixtures()) {
     letters: fixture.letters,
     signedBy: "Zz Example Signer",
     printedOn: "2026-12-29",
+    company,
   });
   if (file === null) continue;
   const path = join(outDir, `${fixture.name}.pdf`);

@@ -22,6 +22,7 @@ export const lettersPdfFile = async (
       letters={letters}
       signedBy={input.signedBy}
       printedOn={input.printedOn}
+      company={input.company}
       onLayout={onLayout}
     />
   ));

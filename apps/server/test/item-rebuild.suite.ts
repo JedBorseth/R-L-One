@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import {
   ItemRebuildRpcs,
+  OrderEntryRpcs,
   ProductionRpcs,
   QuoteRpcs,
   SalesOrderRpcs,
@@ -13,7 +14,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { QuoteHandlers } from "../src/quoting/handlers.ts";
 import { ItemRebuildHandlers } from "../src/quoting/item-rebuild-handlers.ts";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
+import { OrderEntryHandlers, SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
 import { firstId, freshGrade, material, priceBook, withQuoting } from "./quote-conversion.suite.ts";
 import { asRoles, fixtures, testLayer, zz } from "./support.ts";
@@ -30,6 +31,7 @@ const TestLive = testLayer(
     QuoteHandlers,
     SpecHandlers,
     SalesOrderHandlers,
+    OrderEntryHandlers,
     ProductionHandlers,
   ),
 );
@@ -39,6 +41,7 @@ const clients = Effect.all({
   quotes: RpcTest.makeClient(QuoteRpcs),
   specs: RpcTest.makeClient(SpecRpcs),
   orders: RpcTest.makeClient(SalesOrderRpcs),
+  entry: RpcTest.makeClient(OrderEntryRpcs),
   production: RpcTest.makeClient(ProductionRpcs),
 });
 
@@ -101,7 +104,7 @@ export const itemRebuildSuite = () =>
       "an old die cut with only a guillotine step is the same item with every step timed",
       () =>
         Effect.gen(function* () {
-          const { rebuilds, quotes, specs, orders, production } = yield* clients;
+          const { rebuilds, quotes, specs, orders, entry, production } = yield* clients;
           const item = yield* oldDieCut;
           const { specNo } = item;
 
@@ -138,6 +141,7 @@ export const itemRebuildSuite = () =>
             refusal: null,
             fromVersionNo: 1,
             toVersionNo: 2,
+            stockVersionNo: 1,
             freeStock: 400,
             sizeChanged: false,
             jobsToStart: [item.woNo],
@@ -208,6 +212,17 @@ export const itemRebuildSuite = () =>
           const sheet = yield* production.getJobSheet({ woNo: item.woNo });
           expect(sheet.operations.map((op) => op.machineCode)).toEqual(steps);
 
+          expect(now.versions.find((v) => v.versionNo === 2)?.versionReason).toBe(
+            `Rebuilt from ${item.specNo} with quote ${quote.reference}`,
+          );
+          // Order entry knows it for an item they have ordered, though not this version.
+          const [listed] = yield* entry.listOrderItems({
+            customerCode: now.customerCode,
+            specNo,
+          });
+          expect(listed).toMatchObject({ versionNo: 2 });
+          expect(listed!.lastOrderedOn).not.toBeNull();
+
           // A quote is applied once.
           const twice = yield* rebuilds
             .applyItemRebuild({ ...keep, moveStock: false })
@@ -265,6 +280,14 @@ export const itemRebuildSuite = () =>
               },
             },
           });
+          const preview = yield* rebuilds.previewItemRebuild({
+            quoteNo: quote.quoteNo,
+            prices: "item",
+            approve: true,
+            moveStock: false,
+          });
+          // Its pieces slot together: a joint is nothing it could lose.
+          expect(preview.rows.map((r) => r.label)).not.toContain("Joint");
           const applied = yield* rebuilds.applyItemRebuild({
             quoteNo: quote.quoteNo,
             prices: "quote",
@@ -293,6 +316,55 @@ export const itemRebuildSuite = () =>
           // 2,000 long pieces 6 out, 3,000 short pieces 8 out.
           expect(sheet.board?.sheetsRequired).toBe(334);
           expect(sheet.secondComponent?.sheetsRequired).toBe(375);
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "a later version nobody approved is named, and is rebuilt from or discarded",
+      () =>
+        Effect.gen(function* () {
+          const { rebuilds, quotes, specs } = yield* clients;
+          const item = yield* oldDieCut;
+          const { specNo } = item;
+          yield* specs.raiseSpecVersion({ specNo, versionReason: "ZZ wrong size" });
+
+          // It starts from the version orders use, and says there is a later one.
+          const start = yield* rebuilds.getItemRebuild({ specNo });
+          expect(start).toMatchObject({
+            versionNo: 1,
+            newer: [{ versionNo: 2, status: "pending", reason: "ZZ wrong size" }],
+          });
+          const begin = { specNo, versionNo: 1, quoteType: "diecut" } as const;
+          const quote = yield* rebuilds.startItemRebuild(begin);
+          expect(quote.rebuildsItem).toBe(true);
+          expect(quote.rebuild!.notes[0]).toContain('("ZZ wrong size")');
+          yield* quotes.deleteQuote({ quoteNo: quote.quoteNo });
+
+          // Rebuilt from the pending one, the stock asked about is the approved one's.
+          expect((yield* rebuilds.getItemRebuild({ specNo, versionNo: 2 })).newer).toEqual([]);
+          const pending = yield* rebuilds.startItemRebuild({ ...begin, versionNo: 2 });
+          const choices = {
+            quoteNo: pending.quoteNo,
+            prices: "item",
+            approve: true,
+            moveStock: true,
+          } as const;
+          expect(yield* rebuilds.previewItemRebuild(choices)).toMatchObject({
+            refusal: null,
+            fromVersionNo: 2,
+            stockVersionNo: 1,
+            freeStock: 400,
+          });
+          yield* quotes.deleteQuote({ quoteNo: pending.quoteNo });
+
+          // Discarded, it is marked dead and the quote has nothing to say of it.
+          const alone = yield* rebuilds.startItemRebuild({ ...begin, discardNewer: true });
+          expect(alone.rebuild!.notes.join(" ")).not.toContain("ZZ wrong size");
+          expect((yield* specs.getSpec({ specNo, versionNo: 2 })).status).toBe("dead");
+          const applied = yield* rebuilds.applyItemRebuild({ ...choices, quoteNo: alone.quoteNo });
+          const made = yield* specs.getSpec({ specNo, versionNo: applied.versionNo });
+          expect(made.versions.find((v) => v.versionNo === applied.versionNo)?.stock).toBe(400);
         }).pipe(withQuoting({})),
       60_000,
     );

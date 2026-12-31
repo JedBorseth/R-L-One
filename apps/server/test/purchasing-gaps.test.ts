@@ -149,6 +149,37 @@ layer(TestLive)("the buyer's part of a job", (it) => {
     }),
   );
 
+  it.effect("tags received board with its job and sheets, until the receipt is cancelled", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const job = yield* openJob(null, 500);
+      const { partId, materialId } = yield* fixtures.boardPart();
+      yield* fixtures.supplies(supplierCode, materialId);
+      const po = yield* client.createPurchaseOrder({
+        type: "board",
+        supplierCode,
+        lines: [
+          { partId, quantity: 250, worksOrderNo: job.woNo },
+          { partId, quantity: 100 },
+        ],
+      });
+      const { grnNo } = yield* client.receiveGoods({
+        poNo: po.poNo,
+        lines: po.lines.map((l) => ({ poLineId: l.id, quantity: l.quantity })),
+      });
+      const { lines } = yield* client.goodsReceiptTags({ grnNo });
+      expect(lines).toMatchObject([
+        { woNo: job.woNo, sheets: 250, pallets: [] },
+        { woNo: null, forPartNo: null, sheets: 100, pallets: [] },
+      ]);
+      expect(lines[0]!.forPartNo).toBeTruthy();
+
+      yield* client.cancelGoodsReceipt({ grnNo, reason: "ZZ booked twice" });
+      expect((yield* client.goodsReceiptTags({ grnNo })).lines).toEqual([]);
+    }),
+  );
+
   it.effect("cancels a whole PO until something is received on it", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(PurchasingRpcs);
