@@ -132,7 +132,7 @@ function TitleCell({ quote: q }: { readonly quote: QuoteSummary }) {
     // leave, so that they can say everything on one line. `data-whole` keeps it from wrapping.
     <div
       data-whole=""
-      className="max-w-[320px] min-w-[180px] compact:max-w-none compact:min-w-60 compact:[contain:inline-size]"
+      className="max-w-[320px] min-w-[180px] compact:max-w-none compact:min-w-40 compact:[contain:inline-size]"
       title={q.description ? `${title} · ${q.description}` : title}
     >
       <div className="flex items-baseline gap-1.5">
@@ -276,7 +276,7 @@ const columns = columnHelper.columns([
     cell: (info) => {
       const q = info.row.original;
       return (
-        <div className="grid justify-items-start gap-0.5 compact:flex compact:items-center compact:gap-1.5">
+        <div className="grid justify-items-start gap-0.5 compact:flex compact:flex-wrap compact:items-center compact:gap-x-1.5">
           <QuoteStatusCell quote={q} />
           {approvalBesideStatus(q) && !info.table.getColumn("approval")?.getIsVisible() && (
             <span className={besideStatus}>

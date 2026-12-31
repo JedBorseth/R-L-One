@@ -106,7 +106,7 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
   },
   {
     header: "Description",
-    priority: 1,
+    priority: 0,
     className: fillColumn,
     cell: (l) => <OneLine fill text={l.description} />,
     sort: (l) => l.description,

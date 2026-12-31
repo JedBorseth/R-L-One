@@ -15,7 +15,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { ItemFlags } from "@/components/item-flags";
 import { DocketDrawings } from "@/components/production/docket-drawings";
-import { orderNote } from "@/components/production/docket-facts";
+import { orderNote, restBoardText } from "@/components/production/docket-facts";
 import { JobInksPanel } from "@/components/production/job-inks";
 import { specFacts } from "@/components/production/spec-facts";
 import { dueTone, Meter } from "@/components/production/status";
@@ -611,7 +611,14 @@ function BoardCard({ sheet }: { readonly sheet: JobSheet }) {
           <Fact label="Grade">{board.grade}</Fact>
           <Fact
             label="Sheets needed"
-            detail={board.numberUp > 1 ? `${board.numberUp} out of each` : undefined}
+            detail={
+              [
+                board.numberUp > 1 ? `${board.numberUp} out of each` : "",
+                board.rest ? `and ${restBoardText(board.rest)}` : "",
+              ]
+                .filter((text) => text !== "")
+                .join(", ") || undefined
+            }
           >
             {formatInteger(board.sheetsRequired)}
           </Fact>

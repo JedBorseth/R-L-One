@@ -24,6 +24,7 @@ import {
   BoardProposal,
   INNER_SLEEVE_COMPONENT,
   PurchaseOrder,
+  RECEIPT_TOLERANCE_PCT,
 } from "./Purchasing.ts";
 import { gradeLabel } from "./quoting/board.ts";
 import { parseStockGrade, stockGradeKey } from "./quoting/stock-grades.ts";
@@ -480,3 +481,21 @@ export class BoardDecisionRpcs extends RpcGroup.make(
     error: Schema.Union([NotFound, InvalidState]),
   }),
 ).middleware(Authentication) {}
+
+/** What `sheets` stock sheets, `up` blanks each, leave of the `blanks` a job needs. */
+export const stockShortfall = (
+  sheets: number,
+  up: number,
+  blanks: number,
+): {
+  readonly made: number;
+  readonly short: number;
+  /** The rest stays on Board to order; within the receipt tolerance it does not. */
+  readonly toOrder: boolean;
+} | null => {
+  const made = sheets * up;
+  const short = Math.ceil(blanks - made - 1e-6);
+  return sheets > 0 && up > 0 && short > 0
+    ? { made, short, toOrder: made < (blanks * (100 - RECEIPT_TOLERANCE_PCT)) / 100 }
+    : null;
+};

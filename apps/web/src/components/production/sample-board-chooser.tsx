@@ -56,6 +56,7 @@ export function SampleBoardChooser({
             blankW: layout.blankWidth16ths / 16,
             blankL: layout.blankLength16ths / 16,
             rotate: layout.rotate,
+            partition: layout.partition ?? null,
             blanks: layout.blanks,
             board: { grade: board?.grade ?? "", fluteCode: board?.fluteCode ?? null },
           }

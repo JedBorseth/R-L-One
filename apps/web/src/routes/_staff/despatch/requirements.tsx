@@ -339,7 +339,11 @@ function DeliveryRequirementsPage() {
       header: "Customer",
       className: "w-1/6",
       sort: (l) => l.customerName,
-      cell: (l) => <OneLine fill>{l.customerName}</OneLine>,
+      cell: (l) => (
+        <OneLine fill className="min-w-24">
+          {l.customerName}
+        </OneLine>
+      ),
     },
     {
       header: "Deliver to",
@@ -370,31 +374,36 @@ function DeliveryRequirementsPage() {
     },
     {
       header: "Description",
-      priority: 3,
-      className: "w-1/6",
+      priority: 1,
+      className: "w-1/4",
       sort: (l) => l.description,
       cell: (l) => (
-        <OneLine fill className="text-muted-foreground">
+        <OneLine fill className="text-muted-foreground min-w-24">
           {l.description}
         </OneLine>
       ),
     },
-    {
-      header: "Draft note",
-      sort: (l) => l.draftNo,
-      cell: (l) =>
-        l.draftNo === null ? (
-          dash
-        ) : (
-          <Link
-            to="/despatches/drafts/$draftNo"
-            params={{ draftNo: String(l.draftNo) }}
-            className="text-primary font-mono underline-offset-4 hover:underline"
-          >
-            D{l.draftNo}
-          </Link>
-        ),
-    },
+    // Like Call-off, there only when a line is on one: the room is the description's.
+    ...(listed.some((l) => l.draftNo !== null)
+      ? [
+          {
+            header: "Draft note",
+            sort: (l: DespatchableLine) => l.draftNo,
+            cell: (l: DespatchableLine) =>
+              l.draftNo === null ? (
+                dash
+              ) : (
+                <Link
+                  to="/despatches/drafts/$draftNo"
+                  params={{ draftNo: String(l.draftNo) }}
+                  className="text-primary font-mono underline-offset-4 hover:underline"
+                >
+                  D{l.draftNo}
+                </Link>
+              ),
+          },
+        ]
+      : []),
     {
       header: "Quantity",
       sort: (l) => l.outstanding,

@@ -3,21 +3,14 @@ import type { IsoDate, ScheduleDay, ScheduleRow } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useCommentCounts } from "@/components/comments/comments-button";
-import { condensedTable } from "@/components/data-table/condensed";
 import { ListHead } from "@/components/data-table/frozen";
 import { DateFilter, FilterBar } from "@/components/filters";
-import { OrderLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { QueryView } from "@/components/query-view";
-import type { ReportColumn } from "@/components/report/report";
+import { type ReportColumn, ReportTable } from "@/components/report/report";
 import { printTable, type ReportPrint } from "@/components/report/report-print";
-import {
-  materialFlag,
-  OrderCommentsButton,
-  orderText,
-  whereText,
-} from "@/components/trips/schedule";
+import { materialFlag, onScreen, orderText, scheduleColumns } from "@/components/trips/schedule";
 import { TripsNav } from "@/components/trips/trips-nav";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -25,7 +18,6 @@ import {
   followPayload,
   useRepName,
 } from "@/components/watching/follow-filters";
-import { StarButton } from "@/components/watching/stars";
 import { formatDate, qty, todayIso } from "@/lib/format";
 import { postCodeRowProps } from "@/lib/post-code-colours";
 import { followSearch, searchParams, string } from "@/lib/search-params";
@@ -43,8 +35,9 @@ const weekday = (iso: string) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-CA", { weekday: "long", timeZone: "UTC" });
 
 /**
- * OrderlineBOX's Delivery Schedule By Day (PCKe016): ten of the plant's working days, a table
- * a day, with late and material flags; a line its stock covers is shaded.
+ * OrderlineBOX's Delivery Schedule By Day (PCKe016): ten of the plant's working days, one after
+ * another in one table, with late and material flags; a line its stock covers is shaded. Lines
+ * still owed from before come first until another From is picked.
  */
 function ByDayPage() {
   const search = Route.useSearch();
@@ -52,7 +45,11 @@ function ByDayPage() {
   const from = search.from ?? todayIso();
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
-  const atom = deliveryScheduleByDayAtom({ from: from as IsoDate, ...followPayload(search) });
+  const atom = deliveryScheduleByDayAtom({
+    from: from as IsoDate,
+    ...(search.from === undefined ? { overdue: true } : {}),
+    ...followPayload(search),
+  });
   return (
     <Page
       title={TITLE}
@@ -79,12 +76,23 @@ function ByDayPage() {
 
 const TITLE = "Delivery schedule by day";
 
+/** A group's heading: its day, or that its lines are overdue. */
+const dayTitle = (day: ScheduleDay) =>
+  day.overdue
+    ? `Overdue: due before ${formatDate(day.date)}`
+    : `${weekday(day.date)} ${formatDate(day.date)}`;
+
 /** A day's lines as the PDF prints them: the screen's columns, flags as words. */
 const printColumns: ReadonlyArray<ReportColumn<ScheduleRow>> = [
+  { header: "Due", value: (r) => r.dueOn, cell: (r) => formatDate(r.dueOn) },
   { header: "Order", value: orderText, className: "font-mono" },
   { header: "Customer", value: (r) => r.customerName, className: "max-w-80" },
+  { header: "Customer PO", value: (r) => r.customerPo },
+  { header: "Item", value: (r) => r.partNo, className: "font-mono" },
+  { header: "Description", value: (r) => r.description, className: "max-w-80" },
   { header: "Zone", value: (r) => r.zoneCode ?? "" },
-  { header: "Quantity", value: (r) => r.quantity, format: qty, numeric: true },
+  { header: "Quantity", value: (r) => r.quantity, format: qty, numeric: true, total: "sum" },
+  { header: "Pallets", value: (r) => r.pallets, numeric: true, total: "sum" },
   {
     header: "Flags",
     value: (r) =>
@@ -107,7 +115,7 @@ const byDayPrint = (
   parameters,
   tables: days.map((day) =>
     printTable({
-      label: `${weekday(day.date)} ${formatDate(day.date)}`,
+      label: dayTitle(day),
       columns: printColumns,
       rows: day.rows,
       rowKey,
@@ -151,99 +159,81 @@ function ByDayPrint({
   );
 }
 
+/** The schedule's columns By day keeps: whose, what, how much and where it is. */
+const SHOWN = new Set([
+  "Due",
+  "Order",
+  "Customer",
+  "Zone",
+  "Customer PO",
+  "Item",
+  "Quantity",
+  "Pallets",
+  "Where",
+]);
+
+function FlagsCell({ row }: { readonly row: ScheduleRow }) {
+  const material = materialFlag(row);
+  return (
+    <div className="flex flex-wrap gap-1 compact:flex-nowrap">
+      {row.late && <Badge variant="destructive">Late</Badge>}
+      {material && <Badge variant="outline">{material}</Badge>}
+      {row.covered && <span className="sr-only">Covered by stock</span>}
+    </div>
+  );
+}
+
 function Days({ days }: { readonly days: ReadonlyArray<ScheduleDay> }) {
   const comments = useCommentCounts(
     "salesOrder",
     days.flatMap((d) => d.rows.map((r) => String(r.orderNo))),
   );
+  // Each line under its day, by the day's place in the list.
+  const lines = days.flatMap((day, at) => day.rows.map((row) => ({ day, at, row })));
+  type Line = (typeof lines)[number];
+  const columns: ReadonlyArray<ReportColumn<Line>> = [
+    ...onScreen(scheduleColumns(null, comments))
+      .filter((c) => SHOWN.has(c.header))
+      .map(
+        ({ value, cell, total, ...column }): ReportColumn<Line> => ({
+          ...column,
+          value: (l) => value(l.row),
+          ...(cell ? { cell: (l: Line) => cell(l.row) } : {}),
+          ...(total === "sum" ? { total } : {}),
+        }),
+      ),
+    {
+      header: "Flags",
+      value: (l) => (l.row.late ? "Late" : ""),
+      cell: (l) => <FlagsCell row={l.row} />,
+    },
+  ];
+  const clear = days.filter((d) => d.rows.length === 0);
   return (
-    <div className="grid gap-4 lg:grid-cols-2 print:grid-cols-2 print:gap-2">
-      {days.map((day) => (
-        <DayTable key={day.date} day={day} comments={comments} />
-      ))}
-    </div>
-  );
-}
-
-function DayTable({
-  day,
-  comments,
-}: {
-  readonly day: ScheduleDay;
-  readonly comments: (orderNo: number) => number;
-}) {
-  const title = `${weekday(day.date)} ${formatDate(day.date)}`;
-  return (
-    <Section title={title} className="break-inside-avoid print:shadow-none">
-      {day.rows.length === 0 ? (
-        <p className="text-muted-foreground text-sm">Nothing due.</p>
-      ) : (
-        <div className="overflow-x-auto print:overflow-visible">
-          <table
-            className={cn(
-              "w-full text-sm print:text-[9px]",
-              condensedTable,
-              // Paper keeps its own spacing.
-              "print:[&_:is(th,td)]:pl-0",
-            )}
-            aria-label={title}
-          >
-            <thead>
-              <tr className="text-muted-foreground text-left text-xs">
-                <th className="py-1 pr-2 font-medium">Order</th>
-                <th className="py-1 pr-2 font-medium">Customer</th>
-                <th className="py-1 pr-2 font-medium max-sm:hidden print:table-cell">Zone</th>
-                <th className="py-1 pr-2 text-right font-medium">Quantity</th>
-                <th className="py-1 font-medium">Flags</th>
-              </tr>
-            </thead>
-            <tbody>
-              {day.rows.map((row) => (
-                <DayRow key={rowKey(row)} row={row} comments={comments(row.orderNo)} />
-              ))}
-            </tbody>
-          </table>
-        </div>
+    <Section title="Deliveries due" className="print:shadow-none">
+      <ReportTable
+        label={TITLE}
+        rows={lines}
+        columns={columns}
+        rowKey={(l) => rowKey(l.row)}
+        groupBy={{ key: (l) => String(l.at), label: ([first]) => first && dayTitle(first.day) }}
+        rowProps={({ row }) => {
+          // A covered row keeps its own highlight; its post code colour shows as the stripe alone.
+          const highlight = postCodeRowProps(row.postcodeColour, { tint: !row.covered });
+          return {
+            ...highlight,
+            className: cn(row.covered && "bg-warning-soft", highlight.className),
+            title: row.covered ? "Covered by stock" : undefined,
+            "data-covered": row.covered ? "true" : undefined,
+          };
+        }}
+        empty="Nothing is due in these ten working days."
+      />
+      {lines.length > 0 && clear.length > 0 && (
+        <p className="text-muted-foreground mt-3 text-sm">
+          Nothing due on {clear.map(dayTitle).join(", ")}.
+        </p>
       )}
     </Section>
-  );
-}
-
-function DayRow({ row, comments }: { readonly row: ScheduleRow; readonly comments: number }) {
-  const material = materialFlag(row);
-  // A covered row keeps its own highlight; its post code colour shows as the stripe alone.
-  const highlight = postCodeRowProps(row.postcodeColour, { tint: !row.covered });
-  return (
-    <tr
-      {...highlight}
-      className={cn("border-t", row.covered && "bg-warning-soft", highlight.className)}
-      title={row.covered ? "Covered by stock" : `Where: ${whereText(row)}`}
-      data-covered={row.covered ? "true" : undefined}
-    >
-      <td className="py-1 pr-2 tabular whitespace-nowrap">
-        <StarButton
-          row={{ orderNo: row.orderNo }}
-          name={`order ${row.orderNo}`}
-          className="mr-1 align-middle"
-        />
-        <OrderLink orderNo={row.orderNo}>{orderText(row)}</OrderLink>
-        <OrderCommentsButton row={row} count={comments} />
-      </td>
-      <td
-        className="w-full max-w-0 min-w-20 truncate py-1 pr-2 max-sm:max-w-20"
-        title={row.customerName}
-      >
-        {row.customerName}
-      </td>
-      <td className="py-1 pr-2 max-sm:hidden print:table-cell">{row.zoneCode ?? "—"}</td>
-      <td className="py-1 pr-2 text-right tabular">{qty(row.quantity)}</td>
-      <td className="py-1">
-        <div className="flex flex-wrap gap-1 compact:flex-nowrap">
-          {row.late && <Badge variant="destructive">Late</Badge>}
-          {material && <Badge variant="outline">{material}</Badge>}
-          {row.covered && <span className="sr-only">Covered by stock</span>}
-        </div>
-      </td>
-    </tr>
   );
 }
