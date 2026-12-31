@@ -89,8 +89,9 @@ export function ExtrasFields({
               The rest are typed: work another company does and parts we buy in, for each piece or
               for the whole order. With margin, each quantity's margin is added, or the line's own;
               at cost, the customer pays what we pay. A US$ cost is converted at the quote's buying
-              rate, and shipping is spread over the order. The customer sees one unit price. What is
-              billed once, such as a die, goes under Tooling.
+              rate, and shipping is spread over the order. The customer sees one unit price, and
+              reads what is in it for the lines ticked On the customer's copy. What is billed once,
+              such as a die, goes under Tooling.
             </p>
           </>
         }
@@ -243,6 +244,13 @@ export function ExtrasFields({
                         />
                       </>
                     )}
+                    <CheckChip
+                      checked={x.printed === true}
+                      title="Name it on the customer's copy. Its cost never prints."
+                      onChange={(on) => say(i, "printed", on ? true : undefined)}
+                    >
+                      On the customer's copy
+                    </CheckChip>
                   </div>
                 </li>
               );

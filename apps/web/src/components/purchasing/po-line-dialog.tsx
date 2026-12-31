@@ -7,7 +7,7 @@ import {
   type ReferenceCode,
   type StockPart,
   sheetFt2Of,
-  sizeSpellings,
+  sizedFinder,
   type Tooling,
   type ToolingLineInput,
 } from "@rl-one/domain";
@@ -1255,9 +1255,7 @@ function BoardPicker({
   const id = useId();
   const [search, setSearch] = useState("");
   const result = useAtomValue(partsOfKindAtom("board"));
-  // A size typed as a fraction finds the decimals shown.
-  const needles = sizeSpellings(search.trim().toLowerCase());
-  const found = (text: string) => needles.some((n) => text.toLowerCase().includes(n));
+  const found = sizedFinder(search);
   const size = sizeSearch(search);
   // "48 x 96", with or without the grade.
   const ofSize = (p: StockPart) => {

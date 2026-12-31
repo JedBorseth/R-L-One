@@ -286,7 +286,8 @@ export function NumberInput({
         className={cn(
           "h-9 text-right tabular-nums",
           prefix && "pl-6",
-          suffix && "pr-10",
+          // A unit in words takes more room than "%" or "/hr".
+          suffix && (typeof suffix === "string" && suffix.length > 6 ? "pr-24" : "pr-10"),
           inputClassName,
         )}
         placeholder={placeholder}
@@ -539,12 +540,15 @@ export function TextInput({
   hint,
   disabled,
   className,
+  list,
   "aria-label": ariaLabel,
 }: {
   readonly label?: ReactNode | undefined;
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly placeholder?: string | undefined;
+  /** The id of a `datalist` whose options are offered as it is typed. */
+  readonly list?: string | undefined;
   readonly hint?: ReactNode | undefined;
   readonly disabled?: boolean | undefined;
   readonly className?: string | undefined;
@@ -555,6 +559,7 @@ export function TextInput({
     <Input
       id={id}
       autoComplete="off"
+      list={list}
       disabled={disabled}
       placeholder={placeholder}
       aria-label={ariaLabel ?? (typeof label === "string" ? label : undefined)}

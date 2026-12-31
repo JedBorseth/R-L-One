@@ -48,6 +48,8 @@ Quoting, Manager, Admin).
   effective date, the new one after. A copy for another customer starts at today's price.
 - What ships **before** the effective date bills the old prices; what ships on or after it bills the
   new ones, whenever the order was entered. Quotes and invoices already raised are not changed.
+- Until the date, the item page and the price lists show today's price with the new one under it
+  ("$… from 02/01/27"), and a new order line due on or after the date says what it will bill.
 - Every old and new price is kept.
 - The status is **Approved** until the date, then **In effect**.
 

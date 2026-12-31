@@ -210,6 +210,17 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it)
         permission: "quotes.view",
       });
       expect((yield* quoteAs("sales")).inputs?.hidden).toBe(false);
+
+      // A later save says what changed in words, not the whole of what is kept.
+      yield* client.saveQuote({
+        quoteNo: quote.quoteNo,
+        inputs: { columns: { mode: "qty", values: [1000, 2500] }, unitCost: 1, marginPct: 45 },
+      });
+      const latest = (yield* quoteAs("sales")).inputs;
+      expect(latest).toMatchObject({
+        before: "Quantities 1000; Margin % 25",
+        after: "Quantities 1000, 2500; Margin % 45",
+      });
       expect((yield* quoteAs("production")).inputs?.hidden).toBe(true);
     }),
   );

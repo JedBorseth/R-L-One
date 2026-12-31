@@ -80,6 +80,7 @@ export * from "./spec-costing.ts";
 export * from "./stock-grades.ts";
 export * from "./stock-sheet-prices.ts";
 export * from "./stock-sheets.ts";
+export * from "./typed-prices.ts";
 export * from "./types/boxes.ts";
 export * from "./types/custom.ts";
 export * from "./types/custom-centres.ts";

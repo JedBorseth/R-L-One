@@ -687,6 +687,9 @@ export class QuotingMachine extends Schema.Class<QuotingMachine>("QuotingMachine
   /** $ an hour for the machine. */
   variableRate: Schema.Number,
   fixedRate: Schema.Number,
+  /** The largest sheet it takes, sixteenths; null or left out while Setup has none. */
+  maxSheetWidth16ths: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+  maxSheetLength16ths: Schema.optionalKey(Schema.NullOr(Schema.Int)),
 }) {}
 
 /**
@@ -1279,8 +1282,9 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   results: Json,
   /**
    * Manual unit prices keyed by quantity ("1000"); on a requote at the prices sent, also the
-   * totals of breaks sent at a minimum ("total:1000", `sentPriceOverrides`). Empty for staff
-   * without `prices.view`.
+   * totals of breaks sent at a minimum ("total:1000", `sentPriceOverrides`). Beside each, what it
+   * was typed against ("worked:1000", `quoting/typed-prices.ts`). Empty for staff without
+   * `prices.view`.
    */
   priceOverrides: Schema.Record(Schema.String, NonNegative),
   /**

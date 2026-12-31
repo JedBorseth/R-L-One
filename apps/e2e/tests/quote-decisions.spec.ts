@@ -108,6 +108,49 @@ test("quotes two items as one multi-part quote, priced as a set", async ({ page,
   );
 });
 
+test("keeps every change to the parts, made while the one before is still saving", async ({
+  page,
+  request,
+}) => {
+  const customer = await newCustomer(request);
+  const lid = await pricedQuote(request, customer.code, "ZZ slow lid", 0.5);
+  const box = await pricedQuote(request, customer.code, "ZZ slow box", 2);
+  await rpc(request, "saveQuoteSet", {
+    name: "",
+    priceBy: "part",
+    parts: [{ quoteNo: box.quoteNo, perSet: 1, includedIn: null }],
+  });
+  await openQuote(page, box);
+  const parts = await openQuoteTab(page, "Parts");
+  // Each save takes a while, as on a slow line.
+  let saves = 0;
+  await page.route(/\/rpc/, async (route) => {
+    if (route.request().postData()?.includes('"saveQuoteSet"')) {
+      saves += 1;
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+    }
+    await route.continue();
+  });
+  await parts.getByRole("combobox", { name: "Add a part" }).click();
+  await page.getByRole("option", { name: new RegExp(`^${lid.reference}`) }).click();
+  await parts.getByLabel(/What the set is called/).fill("ZZ slow kit");
+  await parts.getByLabel("In one set, part A").fill("3");
+  await parts.getByRole("button", { name: "One price for the set" }).click();
+  await expect(parts.getByRole("list", { name: "Parts" }).getByRole("listitem")).toHaveCount(2);
+  await expect(parts.getByText(/^Adding/)).toHaveCount(0, { timeout: 15_000 });
+  await expect(parts.getByLabel("In one set, part A")).toHaveValue("3");
+  expect(saves).toBeGreaterThan(1);
+
+  await expect
+    .poll(async () => {
+      const { set } = await rpc<{
+        set: { name: string; priceBy: string; parts: ReadonlyArray<{ perSet: number }> };
+      }>(request, "getQuote", { quoteNo: box.quoteNo });
+      return [set.name, set.priceBy, ...set.parts.map((p) => p.perSet)];
+    })
+    .toEqual(["ZZ slow kit", "set", 3, 1]);
+});
+
 test("a quote keeps terms of its own, and says the item's minimum and lead time", async ({
   page,
   request,

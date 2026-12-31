@@ -12,7 +12,7 @@ import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { ServerError } from "@/components/estimating/dialog-parts";
 import { type RouteOp, RouteOpsEditor } from "@/components/estimating/route-ops-editor";
 import { PriceInput } from "@/components/price-input";
-import { CadPricesNote } from "@/components/specs/break-price";
+import { CadPricesNote, RaisedPricesNote } from "@/components/specs/break-price";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -187,6 +187,7 @@ function QtyBreaksForm({
         </DialogDescription>
       </DialogHeader>
       <CadPricesNote spec={spec} />
+      <RaisedPricesNote prices={spec.qtyBreaks} />
       {(spec.status === "approved" || spec.status === "live") && <OnSaleNote spec={spec} />}
       <div className="overflow-hidden rounded-md border">
         <Table>

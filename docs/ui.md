@@ -84,7 +84,8 @@ under `apps/web/src/routes/_staff/`.
   never as a fraction, in hints and placeholders too. `inchesText` in `@rl-one/domain` writes
   them; `inches` and `size` (`lib/format.ts`) and `inchText` (`lib/units.ts`) take sixteenths.
   A size field still reads a typed fraction (`parseInches`: 18 5/16, 18-5/16, 5/8), and a search
-  over saved text looks for a size both ways (`sizeSpellings`).
+  over saved text looks for a size both ways, with or without spaces and with x, X, × or *
+  (`containsSized` on the server, `sizedFinder` in the browser).
 - **Next step**: a record with an obvious thing to do next says so in one line under its header,
   with a button that goes there (`NextStep`, `components/app/next-step.tsx`): an order ready to
   ship, goods whose invoice isn't matched. At most one, only for staff who can do it, and it never

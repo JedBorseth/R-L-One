@@ -63,7 +63,10 @@ view on the Quote tab; the rest is under **More** → **Customer's copy**:
 
 On the print screen, **Show US$ prices** adds a US$ column (ticked to start for a US$
 customer): the CAD price ÷ the quote's own US$ selling divisor (shown under the prices in the
-quote editor; it starts as the one in the quoting settings and stays with the quote).
+quote editor; it starts as the one in the quoting settings and stays with the quote). For a US$
+customer it adds a **Total (US$)** column too, at the printed US$ price, as the order bills it.
+Where the terms say "Prices are in Canadian dollars", a copy with US$ prices says Canadian dollars
+and US dollars, as marked.
 
 ## Steps
 

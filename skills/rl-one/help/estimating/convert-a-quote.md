@@ -36,6 +36,8 @@ checking.
      convert the first one with a new order, then on each of the others open **Order** and pick that
      order under **Add to an open order** (search by order number or PO). The item goes on it as
      another line, with the quote's one-time charges added to the order's own.
+   - **Check the prices** shows when a price on the quote was typed before the job changed, has no
+     cost behind it, or is dearer each than a smaller quantity's. You can go on.
 2. Answer anything the quote leaves open. These show only when there is something to answer:
    - **Expired** quote: **Re-date to today** (a draft) or **Requote from today** (a sent quote,
      which makes a new version) gives it today's date; or carry on.

@@ -549,6 +549,10 @@ export interface PricedBreak {
 /** Override key for a column: its quantity. */
 export const overrideKey = (col: Pick<CalcColumn, "qty">) => String(round(col.qty, 2));
 
+/** The price a column works out at, as a break keeps it: 4 decimals when a minimum sets it. */
+export const calcUnitPriceOf = (col: Pick<CalcColumn, "pricePerPc" | "values">): number =>
+  col.values.minApplied === 1 ? r4(col.pricePerPc) : roundUnitPrice(col.pricePerPc);
+
 /** Beside a price carried over from a break sent at a minimum: that break's exact total. */
 const sentTotalKey = (key: string) => `total:${key}`;
 
@@ -597,7 +601,7 @@ export const priceBreaks = (
     // A typed $0 is never a price (the server refuses one): the calculated price stands.
     const hasOverride = o !== undefined && Number.isFinite(o) && o > 0;
     const minApplied = !hasOverride && col.values.minApplied === 1;
-    const calcUnitPrice = minApplied ? r4(col.pricePerPc) : roundUnitPrice(col.pricePerPc);
+    const calcUnitPrice = calcUnitPriceOf(col);
     // The sent total counts only while its price stands: a price typed since is a price like any.
     const sent = hasOverride ? overrides[sentTotalKey(key)] : undefined;
     // Either way round: a minimum's price comes from its total, and an old letter's total from its

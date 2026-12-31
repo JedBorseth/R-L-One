@@ -11,11 +11,13 @@ import type {
 import {
   type BaseInputs,
   chargedTooling,
+  type PriceOverrides,
   type QuoteRates,
   type QuotingContext,
   quoteEngine,
   ratesOfQuote,
   runQuote,
+  withBracketPrices,
   withQuoteRates,
 } from "@rl-one/domain/quoting";
 import type { QuoteHeaderValue } from "../quote-header";
@@ -197,23 +199,40 @@ export const withToolingTicks = (
 };
 
 /**
- * `d` with its inputs, its Send ticks or both changed, and the quantities the customer's copy
- * leaves off worked out again: a sq ft bracket's quantity moves with the size of the box.
+ * `d` with its inputs, its Send ticks or typed prices changed, and the quantities the customer's
+ * copy leaves off worked out again: a sq ft bracket's quantity moves with the size of the box, and
+ * a price typed for the bracket goes with it.
  */
 export const withBreaks = (
   d: QuoteDraft,
   quoteType: Quote["quoteType"],
   ctx: QuotingContext,
-  next: { readonly inputs?: BaseInputs; readonly unsent?: ReadonlyArray<string> },
+  next: {
+    readonly inputs?: BaseInputs;
+    readonly unsent?: ReadonlyArray<string>;
+    readonly overrides?: PriceOverrides;
+  },
 ): QuoteDraft => {
   const inputs = next.inputs ?? d.inputs;
   const unsent = next.unsent ?? d.unsent;
-  if (unsent.length === 0 && d.copy.hiddenQuantities.length === 0) return { ...d, inputs, unsent };
+  const typed = next.overrides ?? d.priceOverrides;
+  const bracketed =
+    inputs !== d.inputs &&
+    inputs.columns?.mode === "sqft" &&
+    d.inputs.columns?.mode === "sqft" &&
+    Object.keys(typed).length > 0;
+  const hides = unsent.length > 0 || d.copy.hiddenQuantities.length > 0;
+  if (!hides && !bracketed) return { ...d, inputs, unsent, priceOverrides: typed };
   const { columns } = runQuote(quoteType, inputs, ctx).result;
+  const priceOverrides = bracketed
+    ? withBracketPrices(typed, runQuote(quoteType, d.inputs, ctx).result.columns, columns)
+    : typed;
+  if (!hides) return { ...d, inputs, unsent, priceOverrides };
   return {
     ...d,
     inputs,
     unsent,
+    priceOverrides,
     copy: { ...d.copy, hiddenQuantities: hiddenQuantitiesOf(columns, unsent) },
   };
 };
