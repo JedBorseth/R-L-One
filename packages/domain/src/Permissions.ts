@@ -52,6 +52,7 @@ export const PERMISSIONS = [
   "margins.view",
   "contacts.view",
   "quotes.approve",
+  "company.tax",
   "users.manage",
 ] as const;
 
@@ -106,6 +107,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "margins.view": "See the profit margins on quotes and items",
   "contacts.view": "See customer addresses, phone numbers, emails, contacts, terms and credit",
   "quotes.approve": "Approve or reject quotes",
+  "company.tax": "Change the company's tax registration numbers, printed on invoices",
   "users.manage": "Manage users and roles",
 };
 
@@ -160,8 +162,8 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
   },
   manager: {
     label: "Manager",
-    description: "Everything except managing users.",
-    permissions: all("users.manage"),
+    description: "Everything except managing users and the company's own details.",
+    permissions: all("users.manage", "company.tax"),
   },
   sales: {
     label: "Sales / CSR",
@@ -281,7 +283,7 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
   accounts: {
     label: "Accounts",
     description:
-      "Invoicing, credit notes, matching supplier invoices, posting, amending issued invoices, period end and credit overrides. Keeps customers' accounts, with their credit status, limit and terms. Sees prices and costs.",
+      "Invoicing, credit notes, matching supplier invoices, posting, amending issued invoices, period end and credit overrides. Keeps the company's tax registration numbers, and customers' accounts, with their credit status, limit and terms. Sees prices and costs.",
     permissions: [
       ...views,
       "sales.edit",
@@ -292,6 +294,7 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
       "periods.close",
       "credit.override",
       "credit.edit",
+      "company.tax",
       "prices.view",
       "costs.view",
       "margins.view",

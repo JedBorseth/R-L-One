@@ -33,6 +33,7 @@ import {
 import {
   taxCodeHint,
   taxSuggestionHint,
+  usCurrencyHint,
   useCurrencyOptions,
   useTaxCodeOptions,
   useTaxSuggestion,
@@ -410,7 +411,13 @@ function ConvertFields({
           )}
         </form.AppField>
         <form.AppField name="currencyCode">
-          {(f) => <f.SelectField label="Currency" options={currencies} />}
+          {(f) => (
+            <f.SelectField
+              label="Currency"
+              options={currencies}
+              description={usCurrencyHint(customer.country, f.state.value)}
+            />
+          )}
         </form.AppField>
       </div>
       <form.AppField name="newCode">

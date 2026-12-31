@@ -12,7 +12,8 @@ RL Packaging's own details, printed on the documents RL One makes.
 ## Where
 
 Setup → Company and access → **Company**. Anyone who can view setup can look; **only an Admin can change it**
-(managers can't, because these are the company's legal and tax details).
+(managers can't, because these are the company's legal and tax details). **Accounts** can change the **Tax
+registrations** too (`company.tax`), and nothing else here: how to pay stays with an Admin.
 
 ## What's on it
 
@@ -50,6 +51,13 @@ Setup → Company and access → **Company**. Anyone who can view setup can look
 
 1. Change the fields.
 2. Click **Save company details**. "Company details saved".
+
+## When something is missing
+
+**Invoices**, an invoice's page, **Sales tax** and **Invoice export** show **Not set up yet** while the GST
+number, How to pay, the [income accounts](../despatch-finance/income-accounts-and-charge-items.md) or the
+[accounting periods](../despatch-finance/accounting-periods.md) they need are empty, with a link to where
+each is set. The note goes once it is filled in.
 
 ## Good to know
 

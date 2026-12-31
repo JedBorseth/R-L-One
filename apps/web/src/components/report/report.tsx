@@ -66,15 +66,18 @@ export interface ReportGrouping<T> {
   readonly label: (rows: ReadonlyArray<T>) => ReactNode;
 }
 
-const sum = <T,>(rows: ReadonlyArray<T>, value: (row: T) => CsvValue) =>
-  rows.reduce((acc, row) => {
-    const v = value(row);
-    return acc + (typeof v === "number" ? v : 0);
-  }, 0);
+/** What a column's known values add up to; null when no row has one, which is no total of 0. */
+export const sumKnown = <T,>(
+  rows: ReadonlyArray<T>,
+  value: (row: T) => CsvValue,
+): number | null => {
+  const known = rows.map(value).filter((v) => typeof v === "number");
+  return known.length === 0 ? null : known.reduce((total, v) => total + v, 0);
+};
 
 const totalOf = <T,>(column: ReportColumn<T>, rows: ReadonlyArray<T>): number | null => {
   if (column.total === undefined) return null;
-  return column.total === "sum" ? sum(rows, column.value) : column.total(rows);
+  return column.total === "sum" ? sumKnown(rows, column.value) : column.total(rows);
 };
 
 const show = <T,>(column: ReportColumn<T>, value: CsvValue | null): ReactNode => {
@@ -112,7 +115,11 @@ function TotalsRow<T>({
               hidden.has(column.header) && leftOutClass,
             )}
           >
-            {i === 0 ? label : total === null ? null : show(column, total)}
+            {i === 0
+              ? label
+              : total === null && column.total !== "sum"
+                ? null
+                : show(column, total)}
           </TableCell>
         );
       })}

@@ -15,7 +15,10 @@ Click an invoice number anywhere, or **Open full page** in the register's side s
 ## What's on it
 
 - **Tax warning**: on a To issue invoice for goods sent to another province but taxed at the
-  customer's code instead of that province's. It stays above the tabs. See [Correct a pending invoice](correct-a-pending-invoice.md).
+  customer's code instead of that province's, or whose tax code has no rate or is not the one for the
+  place it is charged in. It stays above the tabs. See [Correct a pending invoice](correct-a-pending-invoice.md).
+- **Deposit warning**: a To issue invoice takes off a [deposit](deposits.md) that is still to issue
+  itself. Issue the deposit first, or both together.
 - **On hold for a price dispute**: the invoice, or an order it bills, is held, so it can't be
   issued. **Clear hold** releases the invoice; an order's hold is cleared on the order. See
   [Hold an order or invoice for a price dispute](../sales/hold-for-a-price-dispute.md).
