@@ -420,6 +420,8 @@ const typedBoard = (
   return kit ||
     board !== null ||
     said === "" ||
+    // The line's place on the quote, when nobody typed what it is.
+    /^Board line \d+$/.test(said) ||
     picked.supplierMaterialId !== null ||
     picked.stockBoardPartId !== null
     ? null
@@ -1498,7 +1500,13 @@ export class ConvertQuote extends Context.Service<
                 : []),
               ...outsideNotes(draft?.outsideWork ?? []),
               ...(made ? runsOf(kitPieces ? (draft?.kit?.route ?? []) : routeDrafts) : []),
-              ...(typedBoard(mainBoard, draft?.board ?? null, draft?.sheets[0]?.label, kitPieces) ??
+              ...(typedBoard(
+                mainBoard,
+                draft?.board ?? null,
+                // Only a custom quote's board lines carry a board in somebody's own words.
+                quoteType === "custom" ? draft?.sheets[0]?.label : null,
+                kitPieces,
+              ) ??
                 []),
               ...(unitUnrouted.length > 0 ? [unroutedNote(unitUnrouted)] : []),
             ].join("\n"),
