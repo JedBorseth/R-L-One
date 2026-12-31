@@ -114,7 +114,7 @@ export const setReadyForPickupAtom = RlOneClient.mutation("setReadyForPickup");
 export const uploadProofOfDeliveryAtom = RlOneClient.mutation("uploadProofOfDelivery");
 
 /** One BOL, asked for by hand: matching dropped scans to their BOLs. */
-export const lookUpDespatchAtom = RlOneClient.mutation("getDespatch");
+export const lookUpDespatchAtom = RlOneClient.lookup("getDespatch");
 
 /** The signed copies of some BOLs are kept on paper, or are not after all. */
 export const setProofOnFileAtom = RlOneClient.mutation("setProofOnFile");
