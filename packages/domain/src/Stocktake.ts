@@ -89,6 +89,7 @@ export class StocktakeLine extends Schema.Class<StocktakeLine>("StocktakeLine")(
   length16ths: Schema.NullOr(Schema.Int),
   unitCode: Schema.String,
   customerCode: Schema.NullOr(Schema.String),
+  customerName: Schema.NullOr(Schema.String),
   /** The customer's own reference for the item, on a finished part; `null` with none. */
   customerRef: Schema.NullOr(Schema.String),
   locationCode: Schema.String,

@@ -23,6 +23,7 @@ it("prints a blank for every pallet, and no costs", async () => {
       length16ths: null,
       unitCode: "EAC",
       customerCode: null,
+      customerName: null,
       customerRef: null,
       locationCode: "ZZ-BAY",
       sheetNo: 1,
@@ -72,8 +73,8 @@ it("prints a blank for every pallet, and no costs", async () => {
   const pdf = await getDocumentProxy(new Uint8Array(await file.blob.arrayBuffer()));
   const { text } = await extractText(pdf, { mergePages: true });
   for (const { palletId } of pallets) expect(text).toMatch(new RegExp(`P${palletId}\\b[^P]*_{10}`));
-  // The item is named once, with its pallets under it.
-  expect(text.split("ZZ-MANY")).toHaveLength(2);
+  // Its pallets run over a page, so each says what it is of.
+  expect(text.split("ZZ-MANY")).toHaveLength(31);
   expect(text).toContain("Stock found that isn't listed above");
   expect(text).not.toMatch(/98\.76|1,234\.50|\$/);
 });
