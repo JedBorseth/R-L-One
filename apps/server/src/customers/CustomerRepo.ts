@@ -116,6 +116,15 @@ const customerSortKeys: Record<
     codeKey,
   ],
 };
+/** The order the list starts in: customers before prospects, the newest of each first. */
+const customersFirst: ReadonlyArray<SortKey<CustomerSummary>> = [
+  {
+    sql: "(account_type = 'prospect')",
+    type: "boolean",
+    value: (c) => c.accountType === "prospect",
+  },
+  ...customerSortKeys.createdAt.map((key) => ({ ...key, desc: true })),
+];
 const decodeProspects = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
@@ -413,12 +422,11 @@ export class CustomerRepo extends Context.Service<
           where.push(sql`coalesce(pipeline_stage, '') IN ${sql.in(input.pipelineStages)}`);
         }
         if (input.inactive !== undefined) where.push(sql`inactive = ${input.inactive}`);
-        const sort = input.sort ?? { by: "createdAt", desc: true };
-        const paging = keysetPage(sql, customerSortKeys[sort.by], {
-          after: input.after,
-          limit: input.limit,
-          flip: sort.desc,
-        });
+        const paging = keysetPage(
+          sql,
+          input.sort ? customerSortKeys[input.sort.by] : customersFirst,
+          { after: input.after, limit: input.limit, flip: input.sort?.desc ?? false },
+        );
         if (paging.where) where.push(paging.where);
         const rows = yield* sql`
           ${summarySelect}
