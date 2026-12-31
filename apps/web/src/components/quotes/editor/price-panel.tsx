@@ -3,7 +3,9 @@ import {
   type CalcColumn,
   type CalcResult,
   type ColumnsInput,
+  hasNoCost,
   intText,
+  priceCautions,
   unitPriceText,
 } from "@rl-one/domain/quoting";
 import { PlusIcon, RotateCcwIcon, XIcon } from "lucide-react";
@@ -23,6 +25,7 @@ import { formatCadIn, formatMoney, readNumber } from "@/lib/format";
 import { foreignTwin, type PriceTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 import { QUOTE_DENSE, Segmented } from "../fields";
+import { marginText, PriceCautionList } from "../price-cautions";
 import { marginTone } from "../price-table";
 import { type BreakPlace, type BreakRow, breakRows, type OwnChoices } from "./breaks";
 
@@ -67,6 +70,7 @@ export function PricePanel({
   onRemove,
   onGpChange,
   onPriceChange,
+  onPricesKept,
   onSentChange,
   pricing,
   children,
@@ -102,6 +106,8 @@ export function PricePanel({
   readonly onGpChange: (column: CalcColumn, gpPct: number) => void;
   /** A manual price, or null for the calculated one. Left out, prices can't be typed. */
   readonly onPriceChange?: ((column: CalcColumn, price: number | null) => void) | undefined;
+  /** Typed prices older than the job, kept as they are. */
+  readonly onPricesKept?: ((columns: ReadonlyArray<CalcColumn>) => void) | undefined;
   /** Left out, the rows have no Send tick. */
   readonly onSentChange?: ((column: CalcColumn, sent: boolean) => void) | undefined;
   /** The margin for all breaks, under the rows. */
@@ -114,6 +120,16 @@ export function PricePanel({
   const rows = breakRows(columns, gpByCol, result, overrides);
   const sqft = columns.mode === "sqft";
   const small = columns.small ?? { show: true, qty: SMALL_RUN_DEFAULT };
+  const cautions = showPrices
+    ? priceCautions(
+        // The board's missing price is said on the row; only a price with no cost at all is said here.
+        rows.flatMap((r) =>
+          r.priced ? [showCosts ? r.priced : { ...r.priced, unitCost: null }] : [],
+        ),
+        overrides,
+      ).filter((c) => c.kind !== "no_cost" || showMargins)
+    : [];
+  const stale = rows.flatMap((r) => (r.typed?.stale && r.column ? [r.column] : []));
 
   const switchMode = (mode: ColumnsInput["mode"]) => {
     if (mode === columns.mode) return;
@@ -163,7 +179,9 @@ export function PricePanel({
         <HelpTip label="quantities and prices">
           <p>
             Type a margin to set a quantity's gross profit, or type its price. A typed price stays
-            until you clear it or type a margin; the calculated price shows under it.
+            until you clear it or type a margin; the calculated price shows under it. When the size,
+            board or quantity changes after it, the quote says it is old and offers to recalculate
+            it.
           </p>
           <p>
             The margin shown is the real one. When something is added after the gross profit (a
@@ -268,6 +286,28 @@ export function PricePanel({
         </table>
       </div>
 
+      <PriceCautionList cautions={cautions} className="rounded-none border-b text-xs">
+        {!readOnly && onPriceChange && stale.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 pl-6">
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={() => {
+                for (const c of stale) onPriceChange(c, null);
+              }}
+            >
+              <RotateCcwIcon />
+              Recalculate {stale.length === 1 ? "it" : `all ${stale.length}`}
+            </Button>
+            {onPricesKept && (
+              <Button type="button" size="xs" variant="ghost" onClick={() => onPricesKept(stale)}>
+                Keep {stale.length === 1 ? "the price" : "the prices"}
+              </Button>
+            )}
+          </div>
+        )}
+      </PriceCautionList>
       {!showPrices && (
         <p className="text-muted-foreground border-b px-3 py-2 text-sm">
           Prices are not shown for your role.
@@ -344,16 +384,20 @@ function PriceRow({
   readonly onPriceChange?: ((column: CalcColumn, price: number | null) => void) | undefined;
   readonly onSentChange?: ((column: CalcColumn, sent: boolean) => void) | undefined;
 }) {
-  const { column: c, priced: p } = row;
+  const { column: c, priced: p, typed } = row;
   const label = row.place === "small" ? `small run of ${intText(row.value)}` : intText(row.value);
   // The break's own choices when its quantity began to be typed (see `withBreakValue`).
   const own = useRef<OwnChoices>({ gpPct: undefined, sent: true });
   const realMargin = showPrices && showMargins;
   const twin = foreignTwin(currency);
   const costs = showPrices && showCosts;
-  // A typed price earns its own, which the calculation did not price.
+  // A typed price earns more or less an hour than the calculated one by the difference in price.
   const perHour =
-    typeof c?.values.perHour === "number" && !p?.priceOverride ? c.values.perHour : null;
+    c && p && typeof c.values.perHour === "number"
+      ? c.values.perHour + (p.priceOverride ? (p.total - c.total) / c.labourHrs : 0)
+      : null;
+  const costed = p === undefined ? undefined : { ...p, unitCost: costs ? p.unitCost : null };
+  const noCost = costed !== undefined && hasNoCost(costed);
   const minimum = c?.values.minApplied === 1 && !p?.priceOverride;
   const cell = "border-b px-1 py-1 align-top compact:py-0.5";
   const plain = "leading-8 compact:leading-7";
@@ -386,7 +430,11 @@ function PriceRow({
           disabled={readOnly}
           className={sqft && row.place !== "small" ? "w-20" : "w-[4.5rem]"}
           onFocus={() => {
-            own.current = { gpPct: row.ownGp, sent };
+            own.current = {
+              gpPct: row.ownGp,
+              sent,
+              price: { quantity: c?.qty ?? row.value, marks: row.marks },
+            };
           }}
           onType={(text) => {
             const n = readNumber(text) ?? Number.NaN;
@@ -429,12 +477,18 @@ function PriceRow({
             <CellInput
               cell="margin"
               label={`${realMargin ? "Margin" : "Gross profit"}, ${label}`}
-              shown={`${realMargin ? p.marginPct.toFixed(1) : gpText(c.gpPct)}%`}
+              shown={realMargin ? marginText(costed ?? p) : `${gpText(c.gpPct)}%`}
               editing={realMargin && p.priceOverride ? p.marginPct.toFixed(1) : gpText(c.gpPct)}
               disabled={readOnly}
               className={cn(
                 "w-[4.25rem]",
-                realMargin && ["font-medium", marginTone(p.marginPct, minMarginPct)],
+                realMargin && [
+                  "font-medium",
+                  // With no cost, or a cost that leaves the board out, a margin says nothing good.
+                  noCost || c.unpriced !== undefined
+                    ? "text-warning-ink"
+                    : marginTone(p.marginPct, minMarginPct),
+                ],
               )}
               onType={(text) => {
                 const clean = text.replace(/[%\s]/g, "");
@@ -456,6 +510,7 @@ function PriceRow({
                 </span>
               ) : (
                 !p.priceOverride &&
+                !noCost &&
                 !sameMargin(p.marginPct, c.gpPct) && (
                   <span
                     className={note}
@@ -485,6 +540,7 @@ function PriceRow({
                 className={cn(
                   "w-20 font-semibold",
                   p.priceOverride && "border-brand bg-brand-soft/40 dark:bg-brand-soft/40",
+                  typed?.stale && "border-warning bg-warning-soft dark:bg-warning-soft",
                 )}
                 onType={(text) => {
                   if (text.trim() === "") {
@@ -500,6 +556,22 @@ function PriceRow({
               <span className={cn(note, "@md/prices:hidden")}>
                 total {formatCadIn(p.total, currency)}
               </span>
+              {typed && (
+                <span
+                  className={cn(note, typed.stale && "text-warning-ink font-medium")}
+                  title={
+                    typed.stale
+                      ? "The quote changed after this price was set"
+                      : typed.carried
+                        ? "The price sent on the version before this one"
+                        : "Typed here, not worked out"
+                  }
+                >
+                  {typed.typedFor !== null
+                    ? `typed for ${intText(typed.typedFor)}`
+                    : `${typed.stale ? "old, " : ""}${typed.carried ? "as last sent" : "typed"}`}
+                </span>
+              )}
               {p.priceOverride && (
                 <span className={cn(note, "flex items-center justify-end gap-1")}>
                   calc {formatCadIn(p.calcUnitPrice, currency, unitPriceText)}

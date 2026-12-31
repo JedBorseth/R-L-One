@@ -539,12 +539,15 @@ export function TextInput({
   hint,
   disabled,
   className,
+  list,
   "aria-label": ariaLabel,
 }: {
   readonly label?: ReactNode | undefined;
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly placeholder?: string | undefined;
+  /** The id of a `datalist` whose options are offered as it is typed. */
+  readonly list?: string | undefined;
   readonly hint?: ReactNode | undefined;
   readonly disabled?: boolean | undefined;
   readonly className?: string | undefined;
@@ -555,6 +558,7 @@ export function TextInput({
     <Input
       id={id}
       autoComplete="off"
+      list={list}
       disabled={disabled}
       placeholder={placeholder}
       aria-label={ariaLabel ?? (typeof label === "string" ? label : undefined)}

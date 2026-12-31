@@ -434,3 +434,28 @@ test("a quote's status is changed from its row, without opening it", async ({ pa
   await expect(page.getByRole("menu")).toContainText("so it stays won");
   await expect(page.getByRole("menuitem")).toHaveCount(0);
 });
+
+test("shows when each quote was dated, between two days, and finds a size however it is typed", async ({
+  page,
+  request,
+}) => {
+  const customer = await newCustomer(request);
+  const tag = testCode();
+  const quote = await newQuote(request, {
+    quoteType: "partition",
+    customerCode: customer.code,
+    title: `ZZ ${tag} 14.75 × 11.375 × 50`,
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/quotes?q=${encodeURIComponent(`${tag} 14 3/4X11.375x50`)}`);
+  await expect(rowOf(page, quote.reference)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("columnheader", { name: "Date" })).toBeVisible();
+
+  await page.getByLabel("Dated to").fill("2020-01-31");
+  await expect(page.getByText("No quotes match")).toBeVisible();
+  await expect(page).toHaveURL(/to=2020-01-31/);
+  await page.getByRole("button", { name: "Clear the dates" }).click();
+  await expect(rowOf(page, quote.reference)).toBeVisible();
+  await page.getByLabel("Dated from").fill("2020-01-31");
+  await expect(rowOf(page, quote.reference)).toBeVisible();
+});

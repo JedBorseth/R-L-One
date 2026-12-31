@@ -57,6 +57,7 @@ import { RollPriceLinks } from "../price-book-link.tsx";
 import { StockSheetDialog, StockSheetsCard } from "../stock-sheets-card.tsx";
 import { hasNoAmount, type ToolingState, ToolingStateFields } from "../to-confirm.tsx";
 import { BoardAndPrice } from "./board-and-price.tsx";
+import { DieNumberInput } from "./die-number-input.tsx";
 import { DieProcessesFields } from "./die-processes-fields.tsx";
 import { withFlag, withOptional } from "./flags.ts";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
@@ -924,11 +925,10 @@ export function PartitionForm({
                 )
               }
             />
-            <TextInput
+            <DieNumberInput
               aria-label="Die number"
               className="w-40"
               value={I.dieRef ?? ""}
-              placeholder="Die number"
               onChange={(typed) => {
                 const { dieRef: _, ...rest } = I;
                 onChange(typed === "" ? rest : { ...rest, dieRef: typed });

@@ -50,6 +50,7 @@ import {
   containsPattern,
   containsSized,
   customerMatches,
+  isSizeTyped,
   startsPattern,
 } from "../customers/sqlHelpers.ts";
 import { RouteOps } from "../estimating/RouteOps.ts";
@@ -979,7 +980,8 @@ export class SpecRepo extends Context.Service<
             ? sql`true`
             : sql`(item_number(s.item_no, v.version_no) ILIKE ${containsPattern(search)}
                    OR s.spec_no::text LIKE ${startsPattern(search)} OR v.customer_ref ILIKE ${containsPattern(search)}
-                   OR v.alt_ref ILIKE ${containsPattern(search)} OR ${containsSized(sql, "v.description", search)})`,
+                   OR v.alt_ref ILIKE ${containsPattern(search)} OR ${containsSized(sql, "v.description", search)}
+                   OR ${isSizeTyped(sql, "v", search)})`,
         ]);
         return yield* decodeSummaries(sql`
           ${summaryFrom} ${summaryJoins}
@@ -1015,6 +1017,7 @@ export class SpecRepo extends Context.Service<
             : sql`(item_number(s.item_no, v.version_no) ILIKE ${containsPattern(search)}
                    OR s.spec_no::text LIKE ${startsPattern(search)} OR v.customer_ref ILIKE ${containsPattern(search)}
                    OR v.alt_ref ILIKE ${containsPattern(search)} OR ${containsSized(sql, "v.description", search)}
+                   OR ${isSizeTyped(sql, "v", search)}
                    OR ${customerMatches(sql, "s.customer_code", containsPattern(search))})`,
           paging.where ?? sql`true`,
         ]);

@@ -4,6 +4,7 @@ import {
   type SpecStatus,
   type SpecSummary,
   specSorts,
+  typedSize,
 } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -318,6 +319,13 @@ function SpecCatalogue() {
       columnFilters: startFilters,
     },
   });
+  // A size typed in the search, for the search by size: a near one may be on file.
+  const typed = query.search ? typedSize(query.search) : null;
+  const sizeLink = typed && {
+    l: String(typed.length / 16),
+    w: String(typed.width / 16),
+    ...(typed.depth === null ? {} : { d: String(typed.depth / 16) }),
+  };
   const filtered =
     query.search !== undefined || Object.keys(query.filters).length > 0 || aiOnly || noQuote;
   const openSummary = rows?.find((r) => r.specNo === search.spec);
@@ -425,13 +433,23 @@ function SpecCatalogue() {
                     }
                     action={
                       // An old quote is found among the quotes until it is made into an item.
-                      query.search &&
-                      access.canCall("pageQuotes") && (
-                        <Button asChild variant="outline" size="sm">
-                          <Link to="/quotes" search={{ q: query.search }}>
-                            Look for it in quotes
-                          </Link>
-                        </Button>
+                      query.search && (
+                        <div className="flex flex-wrap justify-center gap-2">
+                          {sizeLink && (
+                            <Button asChild size="sm">
+                              <Link to="/specs/by-size" search={sizeLink}>
+                                Look for sizes close to it
+                              </Link>
+                            </Button>
+                          )}
+                          {access.canCall("pageQuotes") && (
+                            <Button asChild variant="outline" size="sm">
+                              <Link to="/quotes" search={{ q: query.search }}>
+                                Look for it in quotes
+                              </Link>
+                            </Button>
+                          )}
+                        </div>
                       )
                     }
                   />
