@@ -504,6 +504,11 @@ export function CreateDespatchBody({
 
   useDirtyDialog(useFormDirty(form));
   useSavingDialog(busy);
+  // Opened with a line the others leave no stock for: say so at once, not only after a change.
+  const [startsEmpty] = useState(() => missesQuantity(form.state.values.quantities));
+  useEffect(() => {
+    if (startsEmpty) void form.validate("change");
+  }, [startsEmpty, form]);
   // A line that has gone needs no quantity: check again without it.
   useEffect(() => {
     if (goneCount > 0) void form.validate("change");
