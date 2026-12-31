@@ -26,6 +26,7 @@ import {
 import { SpecCustomsFields } from "./Customs.ts";
 import { ApproveDeliverToPricesInput, DeliverToPricing } from "./DeliverToPricing.ts";
 import { MachineCode } from "./Estimating.ts";
+import { ItemGap } from "./ItemGaps.ts";
 import { ItemNo, ItemPrefixTaken, itemNumber } from "./ItemNumber.ts";
 import { ItemOrdering } from "./ItemOrdering.ts";
 import { LastOrder } from "./LastOrder.ts";
@@ -558,6 +559,8 @@ export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
   versions: Schema.Array(SpecVersionSummary),
   inUse: SpecInUse,
   outdated: SpecOutdated,
+  /** What the item has no record of (`ItemGap`): its job sheet and board order go without it. */
+  gaps: Schema.Array(ItemGap),
   /** The customer's last order of the item (any version), with the increases since. */
   lastOrder: Schema.NullOr(LastOrder),
   /**

@@ -32,6 +32,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { CountedInput } from "@/components/counted-input";
 import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
 import { condensedTable } from "@/components/data-table/condensed";
 import { useAppForm, useFormDirty } from "@/components/form";
@@ -1085,7 +1086,7 @@ function Lines({
                       <td>
                         <form.Field name={`lines[${i}].description`}>
                           {(field) => (
-                            <Input
+                            <CountedInput
                               aria-label={`Description, line ${n}`}
                               className="h-8"
                               placeholder="e.g. Cutting die"

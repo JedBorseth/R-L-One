@@ -612,7 +612,9 @@ function BoardCard({ sheet }: { readonly sheet: JobSheet }) {
             label="Sheets needed"
             detail={board.numberUp > 1 ? `${board.numberUp} out of each` : undefined}
           >
-            {formatInteger(board.sheetsRequired)}
+            {sheet.gaps.includes("pieces") && board.sheetsRequired === 0
+              ? "Not known: ask the office"
+              : formatInteger(board.sheetsRequired)}
           </Fact>
         </div>
       </dl>

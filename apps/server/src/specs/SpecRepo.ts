@@ -74,6 +74,7 @@ import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { VERSION_ORDERED } from "../shared/sampleParts.ts";
 import { followItemChange, IN_USE } from "./itemChanges.ts";
+import { ITEM_GAPS } from "./itemGaps.ts";
 import { priceHistoryOf } from "./priceHistory.ts";
 import { SAMPLE_MAKING } from "./sampleSql.ts";
 import { usdPricesOf } from "./usdPrices.ts";
@@ -844,6 +845,7 @@ export class SpecRepo extends Context.Service<
                    ${sql.literal(IN_USE(VERSION_ORDERED("v")))} AS "inUse",
                    json_build_object('costing', v.costing_outdated, 'route', v.route_outdated)
                      AS outdated,
+                   ${sql.literal(ITEM_GAPS)} AS gaps,
                    ${sql.literal(DETAIL_LISTS)}
             FROM spec_versions v
             JOIN specs s ON s.id = v.spec_id
@@ -1888,8 +1890,11 @@ export class SpecRepo extends Context.Service<
           Effect.gen(function* () {
             const [stale] = inPlace
               ? yield* sql<{ outdated: boolean }>`
-                  SELECT cardinality(route_outdated) > 0 AS outdated FROM spec_versions
-                  WHERE id = ${(yield* findVersion(ref, true)).versionId}
+                  SELECT (cardinality(v.route_outdated) > 0
+                          OR NOT EXISTS (SELECT 1 FROM spec_route_ops o
+                                         WHERE o.spec_version_id = v.id)) AS outdated
+                  FROM spec_versions v
+                  WHERE v.id = ${(yield* findVersion(ref, true)).versionId}
                 `.pipe(Effect.orDie)
               : [];
             const found = yield* stale?.outdated === true ? findUnarchived(ref) : findEditable(ref);

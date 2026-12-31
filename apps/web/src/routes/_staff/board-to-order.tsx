@@ -69,6 +69,7 @@ import {
   type StockSheetUse,
 } from "@/components/purchasing/stock-board-picker";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
+import { lacksPieces } from "@/components/specs/item-gaps-note";
 import { PartNo } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -905,7 +906,7 @@ function ProposalTable({
       header: "Up",
       priority: 2,
       numeric: true,
-      cell: ({ proposal: p }) => p.numberUp,
+      cell: ({ proposal: p }) => (lacksPieces(p) ? "—" : p.numberUp),
       sort: (l) => l.proposal.numberUp,
     },
     {
@@ -1123,7 +1124,18 @@ function Checks({
   const badges = hints.flatMap((h) => hintBadge[h.kind] ?? []);
   return (
     <span className="flex flex-wrap items-center gap-1" data-testid={`check-${tagOf(p)}`}>
-      {p.problem !== null && <span className="text-critical-ink">{p.problem}</span>}
+      {p.problem !== null && (
+        <span className="text-critical-ink">
+          {p.problem}{" "}
+          <Link
+            to="/specs/$specNo"
+            params={{ specNo: p.specNo }}
+            className="font-medium underline underline-offset-2"
+          >
+            Open the item
+          </Link>
+        </span>
+      )}
       {decision && (
         <Link to="/board-decisions" title="Sent for a board decision">
           <BoardDecisionStatusBadge status={decision.status} />
@@ -1168,7 +1180,8 @@ function ProposalDetail({
   return (
     <div className="grid gap-3 text-sm whitespace-normal">
       <p className="text-muted-foreground tabular">
-        {qty(p.jobQuantity)} off · {p.numberUp} up on a sheet of{" "}
+        {qty(p.jobQuantity)} off ·{" "}
+        {lacksPieces(p) ? "on the item's sheet of" : `${p.numberUp} up on a sheet of`}{" "}
         {sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)}, {formatNumber(p.sheetFt2)} ft²
         {canOrder(p) &&
           ` · ${formatNumber(msf)} MSF${price === null ? "" : ` at ${moneyOf(line, price)}`}`}

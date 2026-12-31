@@ -18,6 +18,11 @@ export interface TagRun {
 
 /** Where the work goes next: the step after `seq`, or the first one not done. */
 export const nextPlace = (sheet: JobSheet, seq: number | null) => {
+  // A job with no steps has made nothing yet: never send it to stock. A kit with its parts listed
+  // may have none, since it is assembled into stock.
+  if (sheet.operations.length === 0 && (sheet.kitComponents?.length ?? 0) === 0) {
+    return { code: "No steps", description: "None on file: check with the office" };
+  }
   const next =
     seq === null
       ? sheet.operations.find((o) => o.completedAt === null)

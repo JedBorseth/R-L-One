@@ -25,6 +25,7 @@ import { LastOrderNote } from "@/components/orders/last-order-note";
 import { OrderStatusBadge, ShippedBar } from "@/components/orders/order-status";
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
 import { SpecSourceQuote } from "@/components/quotes/converted-spec";
+import { ItemGapsNote } from "@/components/specs/item-gaps-note";
 import { MinOrderDialog } from "@/components/specs/min-order-dialog";
 import { MissingSteps } from "@/components/specs/missing-steps";
 import { PalletPriceDialog } from "@/components/specs/pallet-price-dialog";
@@ -186,7 +187,8 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
   const canEditDesign = useCanEditDesign()(spec);
   const canEditBreaks = repriceable && seesPrices && canCall("setSpecQtyBreaks");
   const canEditRoute =
-    (editable || (canEditDesign && spec.outdated.route.length > 0)) && canCall("setSpecRoute");
+    (editable || (canEditDesign && (spec.outdated.route.length > 0 || spec.route.length === 0))) &&
+    canCall("setSpecRoute");
   const canEditCharges = repriceable && seesPrices && canCall("setSpecCharges");
   const closeEditor = (open: boolean) => {
     if (!open) setEditing(null);
@@ -283,6 +285,8 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
 
       <SpecAiConversion spec={spec} />
       <MissingSteps specNo={spec.specNo} versionNo={spec.versionNo} notes={spec.jobNotes} />
+      {/* The partition's own panel says its pieces are missing, with the button to add them. */}
+      <ItemGapsNote gaps={spec.gaps.filter((g) => g !== "pieces")} specNo={null} />
     </>
   );
 
@@ -340,7 +344,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           </Panel>
           <PriceHistoryPanel of={spec} />
           <SpecKitPanel spec={spec} />
-          <SpecPartitionPieces spec={spec} />
+          <SpecPartitionPieces spec={spec} canEdit={canEditDesign} />
           {spec.altRef.startsWith("Quote ") && canCall("rollNeeds") && (
             <RollNeedsPanel source={{ specNo: spec.specNo }} />
           )}
