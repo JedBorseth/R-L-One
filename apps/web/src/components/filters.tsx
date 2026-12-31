@@ -20,11 +20,20 @@ import { label as labelOf } from "@/lib/format";
  * The row of filter controls above a list. It stays in view as the list scrolls
  * (`data-table/frozen.tsx`) unless `frozen` is false: for controls that are not a list's.
  */
-export function FilterBar({ children, frozen = true }: { children: ReactNode; frozen?: boolean }) {
+export function FilterBar({
+  children,
+  frozen = true,
+  stackOnPhone = false,
+}: {
+  children: ReactNode;
+  frozen?: boolean;
+  /** On a phone, a filter under the other instead of one row that scrolls: for one or two. */
+  stackOnPhone?: boolean;
+}) {
   const row = (
     <div
       data-slot="filter-bar"
-      data-filter-row=""
+      data-filter-row={stackOnPhone ? undefined : ""}
       className="flex flex-wrap items-end gap-3 compact:items-center compact:gap-x-4 compact:gap-y-1.5"
     >
       {children}

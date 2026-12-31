@@ -1,5 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import { STOCK_ON_ORDER_LIMIT, type StockOnOrder, type StockOnOrderLine } from "@rl-one/domain";
+import {
+  boardName,
+  STOCK_ON_ORDER_LIMIT,
+  type StockOnOrder,
+  type StockOnOrderLine,
+} from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PackageCheckIcon, TriangleAlertIcon } from "lucide-react";
 import { Code, EmptyMessage, Panel, StatusBadge } from "@/components/app/page";
@@ -64,8 +69,7 @@ function ForCell({ line }: { readonly line: StockOnOrderLine }) {
 }
 
 /** The board's grade and flute, or what any other item is. */
-const describe = (l: StockOnOrderLine) =>
-  [l.grade, l.fluteCode].filter(Boolean).join(" ") || l.description;
+const describe = (l: StockOnOrderLine) => boardName(l.grade, l.fluteCode) || l.description;
 
 const helper = createDataTableColumns<StockOnOrderLine>();
 const columns = helper.columns([

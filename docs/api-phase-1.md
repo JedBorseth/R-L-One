@@ -613,10 +613,10 @@ taken on a scanner or tablet (go-live questionnaire K1, 2026-12-14).
 | `createStocktake` | Freeze a count list: the book stock of every part in scope (finished, material or all; a location; a customer) per part and location, split into numbered count sheets (each location starts one; optionally at most so many lines each). A part and location is on one open stocktake at a time. |
 | `listStocktakes`, `getStocktake` | Stocktakes with progress and their book, counted and variance values (`PCKp029`/`PCKp030`), and the count list with book, current, counted, variance, counted value and variance value per line (an uncounted line has no counted value). |
 | `listPartStocktakes` | The stocktakes a part was counted on (`PCKt001sa`), newest first: one row per stocktake and location with its status, book, counted, variance, who counted last and when it was posted. A count that agreed with stock is here and nowhere else. |
-| `recordStocktakeCount` | Add a count to a line by a scanned or typed part or pallet number (or a line picked from the list); stock found off the list gets a line with a book of 0. Several counters count at once. |
-| `importStocktakeCounts` | Counts from a scanner file or spreadsheet, row by row, with each refused row's reason. |
+| `recordStocktakeCount` | Add a count to a line by a scanned or typed part or pallet number (or a line picked from the list); stock found off the list gets a line with a book of 0. Several counters count at once. A pallet already counted is refused (`PalletAlreadyCounted`) until `ifCounted` says replace or add, and a part listed only at other locations until `foundHere` says it is at this one too. |
+| `importStocktakeCounts` | Counts from a scanner file or spreadsheet, row by row, with each refused row's reason. A `wholeLine` row (the exported count list's Counted) is refused on a line already counted. |
 | `listStocktakeCounts`, `deleteStocktakeCount` | The counts entered, and removing a mistaken one while counting. |
-| `postStocktake` | Post every counted line's variance (counted − book) to stock in one step as `stocktake` movements; optionally count uncounted lines as zero. |
+| `postStocktake` | Post every counted line's variance (counted − stock now) to stock in one step as `stocktake` movements, each pallet counted by its number set to its count; optionally count uncounted lines as zero. |
 | `cancelStocktake` | Drop a stocktake without posting. |
 
 ### Stock reports: `StockReportRpcs`

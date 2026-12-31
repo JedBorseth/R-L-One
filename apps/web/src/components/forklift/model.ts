@@ -1,4 +1,5 @@
 import {
+  boardName,
   businessFormat,
   SHEET_REQUEST_KIND_LABELS,
   type SheetRequest,
@@ -59,7 +60,7 @@ export const whatText = (r: SheetRequest) => {
       return [
         r.quantity !== null ? `${formatInteger(r.quantity)} sheets` : "Sheets",
         sheetText(r.sheetWidth16ths, r.sheetLength16ths),
-        [r.grade, r.fluteCode].filter(Boolean).join(" "),
+        boardName(r.grade ?? "", r.fluteCode),
       ]
         .filter(Boolean)
         .join(" · ");

@@ -23,16 +23,21 @@ Quoting, Production / Planning, Manager, Admin.
 
 1. Click **New request**.
 2. **What to draw**: a line, such as "Tray for 12 jars".
-3. Pick the **Customer or prospect**, or type the **Company** as it goes on the drawing. The designer
+3. **Pictures and files**: click **Add pictures or files**, drop them on the form, or copy a picture
+   and paste it with Ctrl+V. On a phone or tablet, **Take photo** opens the camera. Click the × on
+   one to leave it out.
+4. Pick the **Customer or prospect**, or type the **Company** as it goes on the drawing. The designer
    sees the name, for the title block, and nothing else about the account.
-4. **Item number**, when the item is on file.
-5. **Style**, **Inside size**, **Board**, **Closure**, **Finished sheet size**, **Print** and
+5. **Item number**, when the item is on file.
+6. **Style**, **Inside size**, **Board**, **Closure**, **Finished sheet size**, **Print** and
    **Details**. All optional: fill in what you know.
-6. **Drawing due by** starts a week from today. Tick **Rush** to put it at the top of the list.
+7. **Drawing due by** starts a week from today. Tick **Rush** to put it at the top of the list.
    Tick **We will cut a sample from it** if you will.
-7. **CAD number**: leave it blank for the designer to give it a new one.
-8. Click **Send request**. The designer is told. Its page opens: add drawings, photos and the
-   customer's files on its **Documents** tab.
+8. **CAD number**: leave it blank for the designer to give it a new one.
+9. Click **Send request**. The designer is told. Its page opens, with the pictures under the
+   details. Click one to see it full size.
+
+To add more pictures or files later, open the request's **Documents** tab.
 
 To change one later, click **Edit**. The designer is told what changed.
 
