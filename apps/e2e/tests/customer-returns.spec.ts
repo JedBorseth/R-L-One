@@ -178,7 +178,7 @@ test("takes what came back off an invoice not issued yet, and puts it back", asy
   await page.goto(`/despatches/${despatchNo}`);
   await expect(page.getByRole("link", { name: "Print its new load tag" })).toHaveAttribute(
     "href",
-    new RegExp(`^/stock/load-tags\\?pallets=\\D*${lines[0]!.pallets[0]!.palletId}\\D*$`),
+    new RegExp(`^/stock/load-tags\\?pallets=(%22)?${lines[0]!.pallets[0]!.palletId}(%22)?$`),
     { timeout: 30_000 },
   );
 
@@ -215,10 +215,10 @@ test("takes what came back off an invoice not issued yet, and puts it back", asy
   ).toBeVisible({ timeout: 30_000 });
   await expect(creditIt).toHaveCount(0);
   await page.goto(`/returns?customer=${job.code}`);
-  await expect(page.getByRole("link", { name: String(returnNo), exact: true })).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(page.getByText("To credit", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("row").filter({ hasText: String(returnNo) })).toContainText(
+    "Not needed",
+    { timeout: 30_000 },
+  );
 
   // Lowered by mistake: put back up to what shipped, with why.
   await page.goto(`/invoices/${invoiceNo}`);
