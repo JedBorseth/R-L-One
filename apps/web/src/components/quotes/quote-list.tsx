@@ -125,6 +125,32 @@ const columnHelper = createDataTableColumns<QuoteSummary>();
 
 const muted = <span className="text-muted-foreground/50">—</span>;
 
+/**
+ * The quote's date where the list has no room for its Date column: under the number, or in
+ * compact view at the end of the title, whose length widens nothing. Always drawn and shown by
+ * CSS: text that came and went with the column would make the list fit itself again, for ever
+ * (`useFitToWidth`).
+ */
+function DateInRow({
+  quote,
+  className,
+}: {
+  readonly quote: QuoteSummary;
+  readonly className: string;
+}) {
+  return (
+    <span
+      title="Quote date"
+      className={cn(
+        "tabular text-muted-foreground text-[11px] font-normal whitespace-nowrap",
+        className,
+      )}
+    >
+      {formatDate(quote.quoteDate)}
+    </span>
+  );
+}
+
 /** The title, how many prices it has and a low margin at one of them, on one line. */
 function TitleCell({ quote: q }: { readonly quote: QuoteSummary }) {
   const { isOpen, noun, minMarginPct } = useContext(OpenPricesContext);
@@ -141,6 +167,10 @@ function TitleCell({ quote: q }: { readonly quote: QuoteSummary }) {
         <span className="min-w-0 truncate font-medium">{title}</span>
         <PriceCount quote={q} noun={noun} />
         {!isOpen(q.quoteNo) && <LowMarginFlag quote={q} minMarginPct={minMarginPct} />}
+        <DateInRow
+          quote={q}
+          className="ml-auto hidden shrink-0 compact:[tr:not(:has(>[data-col=quoteDate]))_&]:inline"
+        />
       </div>
       <div className="text-muted-foreground truncate text-xs font-normal compact:hidden">
         {quoteTypeTitle(q.quoteType)}
@@ -189,14 +219,10 @@ const columns = columnHelper.columns([
               {q.versionNo} of {q.versionCount}
             </span>
           ) : null}
-          {/* Always drawn and hidden by CSS: text that came and went with the column would make the
-              list fit itself again, for ever (`useFitToWidth`). */}
-          <span
-            className="tabular text-muted-foreground text-[11px] whitespace-nowrap [tr:has(>[data-col=quoteDate])_&]:hidden"
-            title="Quote date"
-          >
-            {formatDate(q.quoteDate)}
-          </span>
+          <DateInRow
+            quote={q}
+            className="compact:hidden [tr:has(>[data-col=quoteDate])_&]:hidden"
+          />
         </div>
       );
     },

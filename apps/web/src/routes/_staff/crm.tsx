@@ -51,16 +51,22 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
     ],
   },
   {
-    header: "Item",
-    cell: (t) => (t.specNo ? <SpecLink specNo={t.specNo} /> : "—"),
-    sort: (t) => t.specNo,
-  },
-  {
-    header: "Quote",
-    priority: 1,
+    // One column for both: a task is about a quote or an item, and hardly ever about the two.
+    header: "Quote / item",
     cell: (t) =>
-      t.quoteNo ? <QuoteLink quoteNo={t.quoteNo}>{t.quoteReference ?? t.quoteNo}</QuoteLink> : "—",
-    sort: (t) => (t.quoteNo ? (t.quoteReference ?? String(t.quoteNo)) : null),
+      t.quoteNo || t.specNo ? (
+        <span className="inline-flex gap-1.5">
+          {t.quoteNo && <QuoteLink quoteNo={t.quoteNo}>{t.quoteReference ?? t.quoteNo}</QuoteLink>}
+          {t.specNo && <SpecLink specNo={t.specNo} />}
+        </span>
+      ) : (
+        "—"
+      ),
+    sort: (t) => (t.quoteNo ? (t.quoteReference ?? String(t.quoteNo)) : (t.specNo ?? null)),
+    csv: [
+      { header: "Item", value: (t) => t.specNo },
+      { header: "Quote", value: (t) => (t.quoteNo ? (t.quoteReference ?? t.quoteNo) : null) },
+    ],
   },
   {
     header: "Task",
@@ -82,7 +88,6 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
   },
   {
     header: "Rating",
-    priority: 2,
     cell: (t) => (t.ratingPct == null ? "—" : `${t.ratingPct}%`),
     numeric: true,
     sort: (t) => t.ratingPct,
