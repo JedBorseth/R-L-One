@@ -22,13 +22,13 @@ import {
 } from "../../fields.tsx";
 import type { RatesEditorProps } from "../form-types.ts";
 import { fedBy, MachineCodeField, useMachineFedRates } from "../machine-code-field.tsx";
+import { StartingRate } from "../starting-rate.tsx";
 
 /**
  * The boxes rate table on the Quoting rates screen (rl-erp's "B&P Hourly" and box & pad rules).
- * Values still equal to the shipped defaults are made-up placeholders and say so.
+ * Values still equal to the shipped defaults say so (../starting-rate.tsx).
  */
 
-const PLACEHOLDER = "placeholder — enter your rate";
 const DEFAULTS = defaultBoxesRates();
 
 type MachineNumber =
@@ -104,7 +104,7 @@ function AddFlute({
 
 function Placeholder({ on, children }: { readonly on: boolean; readonly children?: ReactNode }) {
   if (!on) return children ?? null;
-  return <span className="text-warning-ink text-[11px] leading-tight">{PLACEHOLDER}</span>;
+  return <StartingRate />;
 }
 
 export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
@@ -156,11 +156,6 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
   };
   return (
     <div className="space-y-4">
-      <p className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2 text-sm">
-        The starting rates are made-up placeholders. Anything marked “{PLACEHOLDER}” has not been
-        changed yet.
-      </p>
-
       <QuoteSection
         title="Machines"
         hint={`total $/h = wages × (1 + benefits ${(ben * 100).toFixed(2)}%) + glue + dies + hydro + ink; $/pc = total ÷ pcs/hr`}

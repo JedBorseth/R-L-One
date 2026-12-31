@@ -30,6 +30,7 @@ import {
 import { withOptional } from "./flags.ts";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { fedHint, MachineCodeField, useMachineFedRates } from "./machine-code-field.tsx";
+import { StartingRate } from "./starting-rate.tsx";
 import { GpField } from "./pricing.tsx";
 
 /**
@@ -264,8 +265,6 @@ export function KittingPricing({ inputs, onChange, result }: QuoteFormProps<Kitt
   );
 }
 
-const PLACEHOLDER = "placeholder — enter your rate";
-
 export function KittingRates({ value, onChange }: RatesEditorProps) {
   const R: KittingRateTable = useMemo(() => mergeRates(KITTING_DEFAULT_RATES, value), [value]);
   const { shown, machineOf } = useMachineFedRates("kitting", R);
@@ -285,7 +284,7 @@ export function KittingRates({ value, onChange }: RatesEditorProps) {
           hint={
             fedHint(bench) ??
             (R.ratePerPerson === KITTING_DEFAULT_RATES.ratePerPerson
-              ? PLACEHOLDER
+              ? (<StartingRate>New labour lines start here</StartingRate>)
               : "New labour lines start here")
           }
         />
@@ -294,7 +293,7 @@ export function KittingRates({ value, onChange }: RatesEditorProps) {
           suffix="%"
           value={R.marginPct}
           onChange={(v) => set({ marginPct: v ?? 0 })}
-          hint={R.marginPct === KITTING_DEFAULT_RATES.marginPct ? PLACEHOLDER : undefined}
+          hint={R.marginPct === KITTING_DEFAULT_RATES.marginPct ? <StartingRate /> : undefined}
         />
         <QField label="Default quantities">
           <QuantityListInput

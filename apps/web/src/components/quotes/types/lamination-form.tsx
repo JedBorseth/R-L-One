@@ -50,6 +50,7 @@ import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { LaminationDieCutSection } from "./lamination-die-cut-section.tsx";
 import { LaminationGluingSection } from "./lamination-gluing-section.tsx";
 import { fedBy, fedHint, MachineCodeField, useMachineFedRates } from "./machine-code-field.tsx";
+import { StartingRate } from "./starting-rate.tsx";
 import { PieceStockSheetField } from "./piece-stock-sheet.tsx";
 import { GpField } from "./pricing.tsx";
 
@@ -542,8 +543,6 @@ export function LaminationPricing({
   );
 }
 
-const PLACEHOLDER = "placeholder — enter your rate";
-
 export function LaminationRates({ value, onChange }: RatesEditorProps) {
   const R: LaminationRateTable = useMemo(
     () => mergeRates(LAMINATION_DEFAULT_RATES, value),
@@ -573,7 +572,7 @@ export function LaminationRates({ value, onChange }: RatesEditorProps) {
           fed
             ? fedHint(laminator)
             : R[key] === LAMINATION_DEFAULT_RATES[key]
-              ? PLACEHOLDER
+              ? <StartingRate />
               : undefined
         }
       />

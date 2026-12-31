@@ -95,7 +95,7 @@ export function RatesCard({
     }
     setSaving(true);
     // At the defaults, save an empty table rather than a copy of the placeholders, so the
-    // table keeps following the defaults and still reads as "Placeholder defaults".
+    // table keeps following the defaults and still reads as "Starting figures".
     const exit = await save({
       payload: {
         ratesKey,
@@ -129,14 +129,14 @@ export function RatesCard({
           ) : waiting !== null ? (
             <StatusBadge tone="info">Starts {formatDate(waiting.effectiveDate)}</StatusBadge>
           ) : saved ? null : (
-            <StatusBadge tone="neutral">Placeholder defaults</StatusBadge>
+            <StatusBadge tone="neutral">Starting figures</StatusBadge>
           )}
         </span>
       }
       description={
         saved
-          ? "Values not saved here use the defaults."
-          : "These are made-up starting rates: enter your own and save."
+          ? "What each new quote is worked out with."
+          : "None of these are your own yet: enter them and save."
       }
       action={
         <div className="flex flex-wrap items-center justify-end gap-2">
@@ -218,7 +218,9 @@ export function RatesCard({
             onRemoved={(id) => waiting?.id === id && follow()}
           />
           <fieldset disabled={readOnly} className="relative min-w-0 overflow-x-clip">
-            <Editor value={draft} onChange={setDraft} ctx={ctx} />
+            <StartingRates card={card}>
+              <Editor value={draft} onChange={setDraft} ctx={ctx} />
+            </StartingRates>
           </fieldset>
         </div>
       ) : (
