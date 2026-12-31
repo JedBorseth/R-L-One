@@ -50,6 +50,7 @@ function NumberPicker({
   readonly searchLabel: string;
   readonly empty: string;
   readonly rows: ReadonlyArray<Row>;
+  /** The rows aren't yet those of what is typed: none show, so Enter can't pick a wrong one. */
   readonly loading: boolean;
   readonly search: string;
   readonly onSearch: (text: string) => void;
@@ -58,6 +59,8 @@ function NumberPicker({
   readonly onClear?: (() => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
+  // "None" is offered only until something is typed: first in the list, Enter would pick it.
+  const canClear = onClear !== undefined && value !== null && search.trim() === "";
   return (
     <Popover
       open={open}
@@ -87,7 +90,7 @@ function NumberPicker({
           <CommandList>
             <CommandEmpty>{loading ? "Looking…" : empty}</CommandEmpty>
             <CommandGroup>
-              {onClear && value !== null && (
+              {canClear && (
                 <CommandItem
                   value="__none"
                   onSelect={() => {
@@ -98,7 +101,7 @@ function NumberPicker({
                   <span className="text-muted-foreground">None</span>
                 </CommandItem>
               )}
-              {rows.map((row) => (
+              {(loading ? [] : rows).map((row) => (
                 <CommandItem
                   key={row.no}
                   value={String(row.no)}
@@ -146,7 +149,7 @@ export function OrderPicker({
       placeholder="Optional"
       searchLabel="Their PO, or our order number…"
       empty="No order matches."
-      loading={!AsyncResult.isSuccess(result)}
+      loading={settled !== search.trim() || !AsyncResult.isSuccess(result)}
       rows={found.map((o) => ({
         no: o.orderNo,
         detail: words([
@@ -203,7 +206,11 @@ export function BolPicker({
       placeholder="Pick the BOL"
       searchLabel="BOL, order number or their PO…"
       empty="No shipped BOL matches."
-      loading={!AsyncResult.isSuccess(byText) || !AsyncResult.isSuccess(byOrder)}
+      loading={
+        settled !== search.trim() ||
+        !AsyncResult.isSuccess(byText) ||
+        !AsyncResult.isSuccess(byOrder)
+      }
       rows={found.map((d) => ({
         no: d.despatchNo,
         detail: words([

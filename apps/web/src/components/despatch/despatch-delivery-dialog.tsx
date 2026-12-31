@@ -30,6 +30,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { endOn } from "@/lib/sentence";
 import { despatchKey, setDespatchDeliveryAtom } from "@/rpc/despatch";
 
 const DeliveryForm = Schema.Struct({
@@ -55,7 +56,8 @@ export function DespatchDeliveryDialog({
         <DialogHeader>
           <DialogTitle>Delivery for BOL {despatch.despatchNo}</DialogTitle>
           <DialogDescription>
-            How these goods reach {despatch.customerName}. The customer's own terms don't change.
+            How these goods reach {endOn(despatch.customerName)} The customer's own terms don't
+            change.
           </DialogDescription>
         </DialogHeader>
         {open && <DeliveryFields despatch={despatch} onDone={() => onOpenChange(false)} />}

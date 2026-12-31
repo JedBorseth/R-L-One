@@ -21,7 +21,7 @@ Setup → Company and access → **Staff alerts**. Admins only.
    on one to take it off again. A large photo is made smaller for you.
 3. Choose who it's **From**: your own name, or **SYSTEM**.
 4. Choose who it's **To**:
-   - **Everyone** (already chosen), or
+   - **Everyone** (already chosen), with how many people that is beside it, or
    - **Only the roles and people I pick**: tick roles, people, or both. Tick **Admin** and
      **Manager** for all management, **Shop floor** for the floor. Each role shows how many people
      hold it.

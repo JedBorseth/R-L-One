@@ -671,7 +671,7 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
             />
           </Panel>
 
-          <div className="bg-card shadow-card sticky bottom-4 z-10 grid gap-3 rounded-xl p-4">
+          <div className="bg-card shadow-card sticky bottom-4 z-15 grid gap-3 rounded-xl p-4">
             {error && (
               <div
                 role="alert"

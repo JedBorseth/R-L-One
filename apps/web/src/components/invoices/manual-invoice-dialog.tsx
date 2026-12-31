@@ -89,6 +89,7 @@ import { useAccess } from "@/lib/access";
 import { type InCurrency, useCadRates } from "@/lib/cad-rates";
 import { formatDate, formatMoneyIn, formatNumber, formatPlace, todayIso } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
+import { endOn } from "@/lib/sentence";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { deliveryAddressesAtom } from "@/rpc/customers";
@@ -421,7 +422,7 @@ function ManualInvoiceBody({
     });
     if (Exit.isSuccess(exit)) {
       toast.success(`Manual invoice ${exit.value.invoiceNo} created`, {
-        description: `${formatMoneyIn(exit.value.total, exit.value)} for ${exit.value.customerName}. It waits for accounting to issue.`,
+        description: `${formatMoneyIn(exit.value.total, exit.value)} for ${endOn(exit.value.customerName)} It waits for accounting to issue.`,
       });
       onCreated(exit.value.invoiceNo);
     } else {

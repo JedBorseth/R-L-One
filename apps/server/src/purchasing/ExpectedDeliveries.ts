@@ -148,7 +148,7 @@ export class ExpectedDeliveries extends Context.Service<
                         WHEN pt.kind = 'roll' THEN nullif(pt.roll_grade, '') END AS "boardGrade",
                    (l.quantity - l.received_qty)::float8 AS "outstandingQty",
                    l.received_qty::float8 AS "receivedQty",
-                   l.unit_code AS "unitCode",
+                   CASE WHEN l.in_sheets THEN 'sheets' ELSE l.unit_code END AS "unitCode",
                    ${sql.literal(
                      palletEstimateSql({
                        set: ["e.pallets", "pk.pallets"],

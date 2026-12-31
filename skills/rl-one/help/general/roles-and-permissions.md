@@ -79,7 +79,7 @@ role with every permission it grants. Some you'll hear about:
   see items but no quotes.
 - **Send and change design requests, and accept the drawings**: Sales / CSR, Order desk, Quoting,
   Production / Planning, Manager, Admin.
-- **Approve or reject quotes**: Quoting, Manager, Admin.
+- **Approve or reject quotes, and approve items**: Quoting, Manager, Admin.
 - **Decide board sourcing**: Purchasing, Manager, Admin.
 - **Receive goods, and return them to the supplier**: Purchasing, Warehouse / Shipping, Manager,
   Admin.

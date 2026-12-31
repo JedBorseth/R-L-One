@@ -34,6 +34,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
+import { endOn } from "@/lib/sentence";
 import { attachmentsQuery } from "@/rpc/attachments";
 import {
   cancelGoodsReceiptAtom,
@@ -102,7 +103,7 @@ export function MarkSentDialog({
           </DialogTitle>
           <DialogDescription>
             {more.length === 0
-              ? `Record how it went to ${order.supplierName}. Your name and the time are kept with it.`
+              ? `Record how it went to ${endOn(order.supplierName)} Your name and the time are kept with it.`
               : `Record how POs ${[order, ...more].map((o) => o.poNo).join(", ")} went to their suppliers. Your name and the time are kept with each.`}
           </DialogDescription>
         </DialogHeader>
@@ -362,7 +363,7 @@ export function CancelPoDialog({
           <DialogTitle>Cancel PO {order.poNo}?</DialogTitle>
           <DialogDescription>
             Every line is struck off the order and nothing more is expected from{" "}
-            {order.supplierName}. Tell the supplier if the order has gone to them.
+            {endOn(order.supplierName)} Tell the supplier if the order has gone to them.
           </DialogDescription>
         </DialogHeader>
         <ErrorNote message={error} />

@@ -204,7 +204,8 @@ export function LinesEditor({
 
       {notice}
 
-      <div className="bg-card/95 shadow-card sticky bottom-3 z-10 grid gap-2 rounded-xl border px-(--panel-p) py-1.5 backdrop-blur">
+      {/* Over a panel's heading and buttons (z-13), which scroll under it. */}
+      <div className="bg-card/95 shadow-card sticky bottom-3 z-15 grid gap-2 rounded-xl border px-(--panel-p) py-1.5 backdrop-blur">
         {pending && <StillSaving />}
         {(entry.error ?? blocked) && (
           <p role="alert" className="text-destructive text-sm">

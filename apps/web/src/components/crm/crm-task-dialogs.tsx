@@ -49,6 +49,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { addDays, formatDate, todayIso } from "@/lib/format";
+import { endOn } from "@/lib/sentence";
 import {
   completeCrmTaskMutation,
   createCrmTaskMutation,
@@ -299,7 +300,7 @@ export function NewCrmTaskDialog({
           <DialogTitle>New task</DialogTitle>
           <DialogDescription>
             {customer
-              ? `A follow-up on ${customer.name}.`
+              ? `A follow-up on ${endOn(customer.name)}`
               : "A follow-up on an account, or on one of its items."}
           </DialogDescription>
         </DialogHeader>

@@ -22,6 +22,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { formatDate } from "@/lib/format";
+import { endOn } from "@/lib/sentence";
 import { queryIf } from "@/rpc/allowed";
 import { customerProofsAtom } from "@/rpc/despatch";
 import {
@@ -213,7 +214,7 @@ function EmailInvoices({
       open
       onOpenChange={(next) => !next && onClose()}
       title={several ? `Email ${only?.customerName}` : `Email ${name}`}
-      description={`To ${only?.customerName}. Look it over: nothing goes until you press Send email.`}
+      description={`To ${endOn(only?.customerName)} Look it over: nothing goes until you press Send email.`}
       document="invoice"
       numbers={numbers}
       name={several ? subject.toLowerCase() : name}
