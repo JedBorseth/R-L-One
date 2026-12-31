@@ -2340,6 +2340,23 @@ export const quoteConversionSuite = () =>
                         per: "piece",
                         markup: true,
                       },
+                      {
+                        kind: "outside",
+                        label: "ZZ litho print",
+                        cost: 0.36,
+                        per: "piece",
+                        markup: true,
+                        supplier: "ZZ Printer",
+                        currency: "CAD",
+                        shipping: 150,
+                      },
+                      {
+                        kind: "outside",
+                        label: "Freight in",
+                        cost: 40,
+                        per: "order",
+                        markup: false,
+                      },
                     ],
                   },
                 }),
@@ -2390,6 +2407,20 @@ export const quoteConversionSuite = () =>
           ]);
           const spec = yield* specs.getSpec({ specNo: two.specNo });
           expect(spec.jobNotes).toContain("Outside work: ZZ coating");
+          // Each is a step a supplier does, printing before anything of ours; freight is no step.
+          const processes = spec.route.map((op) => op.outsideProcessCode ?? null);
+          expect(processes[0]).toBe("PRINT");
+          expect(processes.filter((code) => code !== null)).toEqual(["PRINT", "OTHER"]);
+          const [kept] = yield* (yield* SqlClient.SqlClient)`
+            SELECT v.outside_work AS work FROM spec_versions v JOIN specs s ON s.id = v.spec_id
+            WHERE s.item_no = ${two.specNo}
+          `;
+          expect(kept).toMatchObject({
+            work: [
+              { process: "OTHER", label: "ZZ coating", cost: 0.1, shipping: 0 },
+              { process: "PRINT", supplier: "ZZ Printer", cost: 0.36, shipping: 150 },
+            ],
+          });
         }).pipe(withQuoting({})),
       60_000,
     );

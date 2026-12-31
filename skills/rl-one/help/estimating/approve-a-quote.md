@@ -37,7 +37,7 @@ Rejected.
 3. Check the prices in the dialog and who it goes to, write a **Note to the approver** (target
    price, competitor, rush, anything unusual) and click **Submit for approval**.
 
-The approvers are notified on the bell and their phones, and reminded each working morning while it
+The panel then says who it is **Waiting for**. The approvers are notified on the bell and their phones, and reminded each working morning while it
 waits. You're notified when it is approved, sent back or rejected.
 
 While it waits, only an approver can change it. To change it yourself, click **Withdraw** in the
@@ -62,7 +62,8 @@ approve one; that is done on the screen.
 
 1. Click the notification, or open the dashboard's **Quotes to approve** card or Quotes →
    **Needs my approval**.
-2. Open the quote. The Approval panel shows the author's note and, per quantity, cost,
+2. Open the quote. The Approval panel shows the author's note, why the quote needs approval, the
+   **Minimum margin**, and, per quantity, cost,
    price, totals and margin (margins under the **Minimum margin** are flagged). **Check the prices**
    above it names typed prices older than the job, a bigger quantity that costs more each, and
    quantities with no cost.

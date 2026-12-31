@@ -1,5 +1,6 @@
 import {
   AcknowledgementLine,
+  isPriceChange,
   OrderAcknowledgement,
   OrderItem,
   OrderItemBreak,
@@ -223,6 +224,11 @@ export const redactAcknowledgement = (
   if (prices && contacts) return ack;
   return new OrderAcknowledgement({
     ...ack,
+    changes: ack.changes.map((c) =>
+      (isPriceChange(c) && !prices) || (c.field === "ship_to" && !contacts)
+        ? { ...c, from: null, to: null }
+        : c,
+    ),
     lines: ack.lines.map(
       (l) =>
         new AcknowledgementLine({

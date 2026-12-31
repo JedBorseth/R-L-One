@@ -200,7 +200,9 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     **a piece** or **an order**. **With margin** adds each quantity's margin to it; **At cost**
     passes it on as it is. Each line can also name its **Supplier**, be in **US$** (converted at the
     quote's US$ buying rate), add **Shipping, an order** (spread over the quantity) and take **Its
-    own margin**. The cost breakdown lists it; the customer sees one price each, and the line's name
+    own margin**. **Outside work** also says which
+    **step** of the job it is (read from its name: "Litho print" is Printing), or **No step, only a job
+    note** for freight and the like; its supplier is picked from those who do outwork, or typed. The cost breakdown lists it; the customer sees one price each, and the line's name
     only when **On the customer's copy** is ticked ("Includes: Wax coating"). What is billed once
     goes under **Tooling**.
   - An older Custom quote with extras of its own shows them as **Cost lines**, and an older Kitted

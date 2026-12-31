@@ -283,6 +283,7 @@ test.describe("approval", () => {
       await dialog.getByRole("button", { name: "Submit for approval" }).click();
       await expect(dialog).toHaveCount(0);
       await expect(bar).toContainText("Waiting for approval");
+      await expect(bar).toContainText(/Waiting for .+ to approve it/);
       await expect(bar).toContainText("ZZ rush");
       await expect(height).toBeDisabled();
       await expect(height).toHaveValue("20");
@@ -301,6 +302,7 @@ test.describe("approval", () => {
       await openQuote(page, quote);
       const approverBar = page.getByRole("region", { name: "Approval" });
       await expect(approverBar.getByRole("columnheader", { name: "Margin" })).toBeVisible();
+      await expect(approverBar).toContainText(/Why it needs approval: .+ Minimum margin: /);
       const news = page.getByRole("list", { name: "Notifications" });
       await page.getByRole("button", { name: /^Notifications/ }).click();
       await expect(

@@ -61,6 +61,11 @@ by carrier starts with them, each from the address when it has one and else from
 (`carrierDefaultsFor`); what is typed wins, and so does a box cleared by hand. The BOL keeps its
 own copy, so changing the customer later changes no BOL already made.
 
+The second and later BOLs of an order to the same address start with what its last one went by
+instead (`LastCarrier`, `despatch/lastCarrierSql.ts`): carrier, bill-to, freight class and freight
+terms. A last BOL that went on our truck or was picked up says nothing, and neither does a BOL of
+several orders.
+
 ### Before it ships
 
 Three things a customer, or one of its delivery addresses, can ask of every shipment

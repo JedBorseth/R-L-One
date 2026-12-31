@@ -61,7 +61,7 @@ On **Details**:
   - **Each machine step**, in order, on one line: Seq, Machine, Step (the machine's name), Op
     (the operation code), Speed, Setup, Crew, To go (hours), Planned (the day, or "No date yet"; a lock means the day is locked.
     Press it to plan the step: see [Plan a step's day](#plan-a-steps-day) below), Planned qty,
-    Issued / loaded (what has reached the step; amber when it can't be booked yet), **Bookable**,
+    Issued / loaded (what has reached the step; amber when it can't be booked yet), **Bookable** (Yes, or No and why),
     Good booked, Scrap, Status (Complete, Running, Planned, Not planned, Outwork) and **Done**, a
     tick box. **Book** books that step; the **…** menu changes it.
   - Some columns show only when a step has something in them: **Late** ("Behind plan" or "After

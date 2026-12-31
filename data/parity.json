@@ -612,7 +612,8 @@
       "e2e": [
         "apps/e2e/tests/codes.spec.ts",
         "apps/e2e/tests/outwork.spec.ts",
-        "apps/e2e/tests/po-documents.spec.ts"
+        "apps/e2e/tests/po-documents.spec.ts",
+        "apps/e2e/tests/quote-conversion.spec.ts"
       ],
       "gaps": [],
       "notes": "Reference code kind outside_process, with up to three expense codes. Supplier contracts (supplier, cost per unit, preferred, blanket PO) are kept per process on Setup › Code tables › Outside processes; the preferred contract fills in the supplier, unit and price of a new outwork PO. A route step names one of these codes when a supplier does it; its PO is raised from the job (docs/departures.md, \"Outwork\"). Raising outwork for a contract with a numeric blanket PO calls it off as a new line on that PO instead of raising a new one."

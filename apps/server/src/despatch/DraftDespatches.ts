@@ -36,11 +36,8 @@ import { nextDueOn, outstandingDeliveries, shipmentDueOn } from "../sales/delive
 import { actorId } from "../shared/Actor.ts";
 import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
-
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
-
 import { orderInstructionsSql } from "../shared/orderInstructions.ts";
-
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { appointmentFor, blindOf, boardPlan } from "../transport/boardMarks.ts";
 import {
@@ -52,6 +49,7 @@ import {
   PICK_ORDER,
 } from "./DespatchService.ts";
 import { fillCustomerPo } from "./fillCustomerPo.ts";
+import { lastCarrierFor } from "./lastCarrierSql.ts";
 import { notOpenMessage } from "./notOpenMessage.ts";
 import { groupedPallets, linePalletsProblem, totalPalletsProblem } from "./palletGroups.ts";
 
@@ -643,6 +641,21 @@ export class DraftDespatches extends Context.Service<
                   });
                 }
               }
+              const last = yield* lastCarrierFor(
+                sql,
+                orderLines.map((l) => l.orderNo),
+                deliveryAddressId,
+                input.deliveryMethod,
+              );
+              const said = {
+                ...input,
+                ...(last === null
+                  ? {}
+                  : {
+                      deliveryMethod: "carrier" as const,
+                      freightTerms: input.freightTerms ?? last.freightTerms,
+                    }),
+              };
               const terms = Object.fromEntries(
                 (
                   [
@@ -652,13 +665,13 @@ export class DraftDespatches extends Context.Service<
                     "callAhead",
                     "callAheadNote",
                   ] as const
-                ).flatMap((key) => (input[key] === undefined ? [] : [[key, input[key]]])),
+                ).flatMap((key) => (said[key] === undefined ? [] : [[key, said[key]]])),
               );
               // Kept with the draft, not left for the confirm: the draft shows what the BOL will
               // say, and a blank typed here stays blank.
               const usual =
-                (input.deliveryMethod ?? customer.deliveryMethod) === "carrier"
-                  ? carrierDefaultsFor(customer, shipTo)
+                (said.deliveryMethod ?? customer.deliveryMethod) === "carrier"
+                  ? (last ?? carrierDefaultsFor(customer, shipTo))
                   : null;
               const haulier = input.haulier?.trim() ?? usual?.carrierName ?? "";
               const details = {

@@ -33,7 +33,7 @@ import {
   takeBackQuoteApprovalAtom,
   withdrawQuoteAtom,
 } from "@/rpc/quote-workflow";
-import { useQuoteApprovers } from "./approvers";
+import { type QuoteApprovers, useQuoteApprovers } from "./approvers";
 import { approvalKey } from "./editor/badges";
 import { NotesEditor, notesFilled } from "./notes-editor";
 import {
@@ -126,6 +126,7 @@ export function ApprovalBar({
 
   // A quote converted by AI goes to approval once someone has checked it.
   const held = quote.aiUnreviewed;
+  const isOpen = quote.status === "draft" || quote.status === "sent";
   const last = lastApprovalEvent(quote.events);
   const lastSubmit = lastSubmission(quote.events);
   const look = APPROVAL_LABELS[status];
@@ -140,7 +141,7 @@ export function ApprovalBar({
           {last?.action === "approved" && <When event={last} />}
           {last?.action === "approved" && <Note text={last.note} />}
           <PriceApprovals quote={quote} />
-          {!quote.canApprove && !viewerIsApprover && (
+          {isOpen && !quote.canApprove && !viewerIsApprover && (
             <p className="text-muted-foreground text-xs">
               Ready for the customer. Changing its prices, pallet price or inputs sends it back for
               approval
@@ -167,6 +168,7 @@ export function ApprovalBar({
           )}
           {lastSubmit && <When event={lastSubmit} />}
           {lastSubmit && <Note text={lastSubmit.note} strong />}
+          {!quote.canApprove && <WaitsWith />}
           {!quote.canApprove && (
             <p className="text-muted-foreground text-xs">
               Only an approver can change the quote until it is decided
@@ -208,7 +210,6 @@ export function ApprovalBar({
       );
   }
 
-  const isOpen = quote.status === "draft" || quote.status === "sent";
   // An approver decides rather than submits, except their own quote that a colleague sent back.
   const sentBack = status === "changes" || status === "rejected";
   const canSubmit =
@@ -222,7 +223,8 @@ export function ApprovalBar({
     access.canCall("withdrawQuote") &&
     isOpen &&
     status === "submitted" &&
-    (viewerMayWithdraw === true || quote.canApprove);
+    // An approver who didn't ask decides it instead: approve, send back or reject.
+    viewerMayWithdraw === true;
   const canDecide = access.canCall("decideQuote") && quote.canApprove && !held;
 
   return (
@@ -543,12 +545,66 @@ function SubmitForm({
   );
 }
 
-/** Who the quote goes to, by name: they are notified as it is submitted. */
-function GoesTo() {
+/** Who can answer a quote now; undefined until known, or when no approver is named. */
+function useWhoApproves() {
   const setup = useAtomValue(quotingSetupAtom);
   const named = AsyncResult.isSuccess(setup) ? setup.value.settings.approval.approvers : [];
   const approvers = useQuoteApprovers(named);
-  if (named.length === 0 || approvers === undefined) return null;
+  return named.length === 0 ? undefined : approvers;
+}
+
+const eitherOf = (people: QuoteApprovers["able"]) =>
+  new Intl.ListFormat("en", { type: "disjunction" }).format(
+    people.map((person) => person.name || person.email),
+  );
+
+/** Whoever asked, or anyone else reading it: who the quote is waiting for. */
+function WaitsWith() {
+  const approvers = useWhoApproves();
+  if (approvers === undefined) return null;
+  return (
+    <p className="text-sm">
+      {approvers.able.length === 0 ? (
+        "Nobody in RL One can approve quotes at the moment. Ask an admin to give someone the Quoting or Manager role."
+      ) : (
+        <>
+          Waiting for <span className="font-medium">{eitherOf(approvers.able)}</span> to approve it.
+        </>
+      )}
+    </p>
+  );
+}
+
+/** Why the quote needs an approver, and the minimum margin it is held to. */
+function WhyApproval({ quote }: { readonly quote: Quote }) {
+  const setup = useAtomValue(quotingSetupAtom);
+  if (!AsyncResult.isSuccess(setup)) return null;
+  const { autoApproveUnder, minMarginPct } = setup.value.settings.approval;
+  const priced = quote.breaks.filter((b) => (b.total ?? 0) > 0);
+  const top = Math.max(0, ...priced.map((b) => b.total ?? 0));
+  const low =
+    minMarginPct > 0 && priced.some((b) => b.marginPct !== null && b.marginPct < minMarginPct);
+  const why =
+    autoApproveUnder <= 0
+      ? "every quote that an approver didn't price needs approval"
+      : top >= autoApproveUnder
+        ? `its largest price, ${formatMoney(top)}, isn't under the ${formatMoney(autoApproveUnder)} that goes through without approval`
+        : low
+          ? "a margin is under the minimum, whatever the quote is worth"
+          : "it was sent for approval";
+  return (
+    <p className="text-sm">
+      <span className="font-medium">Why it needs approval:</span> {why}.{" "}
+      <span className="font-medium">Minimum margin:</span>{" "}
+      {minMarginPct > 0 ? pct(minMarginPct) : "none set"}.
+    </p>
+  );
+}
+
+/** Who the quote goes to, by name: they are notified as it is submitted. */
+function GoesTo() {
+  const approvers = useWhoApproves();
+  if (approvers === undefined) return null;
   if (approvers.able.length === 0) {
     return (
       <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
@@ -557,19 +613,16 @@ function GoesTo() {
       </p>
     );
   }
-  const names = new Intl.ListFormat("en", { type: "disjunction" }).format(
-    approvers.able.map((person) => person.name || person.email),
-  );
   return (
     <p className="text-sm">
-      Goes to <span className="font-medium">{names}</span>. They're notified now, and each working
-      morning while it waits.
+      Goes to <span className="font-medium">{eitherOf(approvers.able)}</span>. They're notified now,
+      and each working morning while it waits.
     </p>
   );
 }
 
 // ---------------------------------------------------------------------------------------
-// Whoever submitted it, its author or an approver: withdraw
+// Whoever wrote, priced or submitted it: withdraw
 
 function WithdrawButton({
   quote,
@@ -771,6 +824,7 @@ function ApproverPanel({
 
   return (
     <div className="mt-4 space-y-4 border-t pt-4">
+      {seeMargins && <WhyApproval quote={quote} />}
       {seeMargins && <MarginTable quote={quote} />}
       <QuotePriceCautions quote={quote} />
       {quote.breaks.length > 0 && (

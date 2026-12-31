@@ -17,7 +17,7 @@ import { ComplaintsSection, RaiseComplaintButton } from "@/components/complaints
 import { type Column, DataTable } from "@/components/data-table";
 import { deliveryMethodText } from "@/components/delivery/delivery-terms";
 import { OrderInstructionsText } from "@/components/delivery/order-instructions";
-import { palletBreakdown } from "@/components/despatch/bol-copy";
+import { palletBreakdown, palletCount } from "@/components/despatch/bol-copy";
 import { CancelDespatchDialog } from "@/components/despatch/cancel-despatch-dialog";
 import { CorrectDespatchDialog } from "@/components/despatch/correct-despatch-dialog";
 import { CustomerReturnList, RecordReturnDialog } from "@/components/despatch/customer-returns";
@@ -389,9 +389,9 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                             ["Total quantity", qty(d.totalQuantity)],
                             [
                               "Pallets",
-                              d.palletCount === null
+                              palletCount(d) === 0
                                 ? "—"
-                                : `${qty(d.palletCount)}${
+                                : `${qty(palletCount(d))}${
                                     d.palletGroups.length > 0
                                       ? ` (${d.palletGroups
                                           .map((g) => `${g.pallets} × ${qty(g.quantity)}`)

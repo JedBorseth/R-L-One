@@ -25,9 +25,14 @@ receiving needs `goods.receive` (Purchasing, Warehouse / Shipping, Manager, Admi
 1. Step menu → **Send to a supplier**. The **Purchase order for outwork** dialog opens.
 2. **What they do**: the process. **Supplier**: who does it. The supplier's price fills in from
    their contract when there is one.
+   When the job came from a quote that priced the work, the supplier, price and **Shipping** are
+   already in: "Filled in from the quote" says so, and what to check, such as a supplier who bills in
+   another currency.
 3. Check **Quantity**, **Price**, **Priced** (Each, Per 1,000, Whole lot) and **Due back**. For a
    step before the job is cut, such as laminating, the box is **Quantity (sheets)** and starts at the
-   job's sheets, not its boxes; the PO gives the sheet's size, board and number up.
+   job's sheets, not its boxes; the PO gives the sheet's size, board and number up. Priced for each piece on the quote, it stays
+   **Quantity (pieces)** and the PO says how many sheets go out. **Shipping** goes on the PO as a
+   charge of its own. A printer's PO names the item's ink colours.
 4. **Raise purchase order**. RL One says "PO … raised" (or "Called off on PO …" against a
    supplier's open order).
 
@@ -37,6 +42,8 @@ receiving needs `goods.receive` (Purchasing, Warehouse / Shipping, Manager, Admi
    it goes.
 2. When it comes back, press **Receive**. It opens the purchase order: receive it as usual (see
    the Purchasing help). The step is booked, and is complete when the PO line is.
+
+Before there is a PO, **Supplier** shows who the quote priced it with ("Quoted: …").
 
 **Status** shows No PO yet, On order, With supplier, Part back or Back. **Sent**, **Last sent**
 and **Back** ("40 of 100") show how much has gone out and come back, and **Due back** when the

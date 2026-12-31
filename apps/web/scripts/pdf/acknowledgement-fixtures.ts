@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
  * show every part the document can print: a PO or the request for one, quotes, a delivery
  * address or none, lines priced each, per 1,000 and as a lot, a line made without invoicing,
  * lines with a PO, reference or ship date of their own, a line for the exact quantity on
- * disposable pallets, a line called off in deliveries, one-time
+ * disposable pallets, a line called off in deliveries, a revised one with what changed, one-time
  * and recurring charges, pallets with and without an estimate, special instructions, enclosed
  * documents, US dollars, prices hidden, a cancelled order, orders long enough to
  * run onto more pages, and words too long for their column.
@@ -89,6 +89,8 @@ const line = (
 
 const common = {
   status: "open",
+  revision: 0,
+  changes: [],
   ackSentAt: null,
   ackSentBy: null,
   changedSinceSent: false,
@@ -425,8 +427,27 @@ export const unbrokenAck = decode({
   total: 20,
 });
 
+/** Sent before, and changed since: what changed is at the top. */
+export const revisedAck = decode({
+  ...Schema.encodeSync(OrderAcknowledgement)(fullAck),
+  revision: 2,
+  changes: [
+    { lineNo: 1, field: "price", what: "RSC", from: 1.5, to: 1.75 },
+    { lineNo: 1, field: "quantity", what: "RSC", from: 2000, to: 2500 },
+    {
+      lineNo: null,
+      field: "ship_to",
+      what: "",
+      from: "ZZ Fresh Farms, 1 Old Road",
+      to: "ZZ Fresh Farms – Packing Shed 2, 31000 Sample Avenue, Mission BC",
+    },
+    { lineNo: null, field: "charge", what: "ZZ cutting die", from: null, to: 250 },
+  ],
+});
+
 /** Every fixture by the name its files take. */
 export const FIXTURES = {
+  revised: revisedAck,
   full: fullAck,
   "usd-no-po": usdNoPoAck,
   "prices-hidden": pricesHiddenAck,

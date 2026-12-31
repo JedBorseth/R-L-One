@@ -97,7 +97,7 @@ export interface QuotePdfInput {
   /** The customer's delivery addresses: the copy's ship-to, else the default one, prints. */
   readonly addresses: ReadonlyArray<DeliveryAddress>;
   /** The customer's contacts: the quote's contact is "Attn:" when the copy names nobody. */
-  readonly contacts: ReadonlyArray<Pick<Contact, "id" | "forename" | "surname">>;
+  readonly contacts: ReadonlyArray<Pick<Contact, "id" | "forename" | "surname" | "email">>;
   /** The customer's rep (Setup › Codes): name, phone and email. */
   readonly rep: {
     readonly code: string;
@@ -545,7 +545,8 @@ export const quotePdfData = (input: QuotePdfInput): QuotePdfData | null => {
       ...(seesContacts
         ? [
             { label: "Phone", value: customer?.phone ?? "" },
-            { label: "Email", value: customer?.email ?? "" },
+            // The contact's own: the account's address is accounts payable's.
+            { label: "Email", value: quoteContact?.email ?? "" },
           ]
         : []),
       { label: "Valid until", value: date(validUntil) },

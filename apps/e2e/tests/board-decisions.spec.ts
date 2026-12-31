@@ -293,6 +293,32 @@ test("issues a stock decision's board before its docket prints", async ({ page, 
   await expect(page.getByText("316").first()).toBeVisible({ timeout: 30_000 });
 });
 
+test("a finished job keeps the stock sheets it was cut from", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const { stockPartId, stockPartNo, stockJob } = await twoJobsOnOneGrade(request);
+  await rpc(request, "useStockBoardForJob", { woNo: stockJob, stockPartId, sheets: 175 });
+  await rpc(request, "issueMaterial", { woNo: stockJob, partId: stockPartId, quantity: 175 });
+
+  await page.goto(`/production/${stockJob}`);
+  const board = decisionOnJob(page, stockJob);
+  await expect(board).toContainText(`Stock sheets: 175 of 48 × 96 in, 4 up (${stockPartNo})`, {
+    timeout: 30_000,
+  });
+  await rpc(request, "completeWorksOrder", { woNo: stockJob, reason: "ZZ all made" });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: `Job ${stockJob}` })).toContainText("Complete", {
+    timeout: 30_000,
+  });
+  await expect(board).toContainText("Processed");
+  await expect(board).toContainText(`Stock sheets: 175 of 48 × 96 in, 4 up (${stockPartNo})`);
+
+  // Its docket still says what was run.
+  await page.goto(`/production/${stockJob}/print`);
+  const docket = squashed((await downloadPdf(page)).text);
+  expect(docket).toContain(squashed("Sheets needed 175 (4 out)"));
+  expect(docket).toContain(squashed("Issued 175"));
+});
+
 test("shows stock sheets promised to another job, and orders the second component with the first", async ({
   page,
   request,
@@ -502,4 +528,24 @@ test("warns on the order of late board, and sets aside board of the wrong size u
   await accept.getByRole("button", { name: "Accept board" }).click();
   await expect(accept).toBeHidden({ timeout: 30_000 });
   await expect(notice).toHaveCount(0);
+});
+
+test("issues a job's board to it as it is received, when asked", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const { mill, orderJob: woNo } = await twoJobsOnOneGrade(request);
+  const [po] = await rpc<ReadonlyArray<{ poNo: number }>>(request, "raiseJobBoardPurchaseOrders", {
+    lines: [{ worksOrderNo: woNo, component: 1, supplierCode: mill.code, quantity: 350 }],
+  });
+  await page.goto(`/purchasing/${po?.poNo}`);
+  await page.getByRole("button", { name: "Receive goods" }).click({ timeout: 30_000 });
+  const receive = page.getByRole("dialog", { name: "Receive goods" });
+  await receive.getByRole("button", { name: "Receive all" }).click();
+  // Nobody has asked for it yet, so it starts off.
+  const issue = receive.getByRole("checkbox", { name: "Issue the board to its job now" });
+  await expect(issue).not.toBeChecked();
+  await issue.click();
+  await receive.getByRole("button", { name: "Book receipt" }).click();
+  await expect(receive).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByText(`350 sheets issued to job ${woNo}`)).toBeVisible({ timeout: 30_000 });
+  expect(await rpc(request, "getWorksOrder", { woNo })).toMatchObject({ issuedQty: 350 });
 });

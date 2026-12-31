@@ -34,6 +34,19 @@ import {
 const COSTED_BOARD = `ip.kind IN ${BOARD_KINDS} AND NOT ${innerBoard("ip")}
           AND NOT coalesce(${TWO_SHEETS} AND ${isSecondSheet("ip")}, false)`;
 
+/**
+ * What a sheet of board part `alias` costs: the average of its free pallets that have a cost, else
+ * its register cost, 0 when neither is known. Trim is kept at no cost. Offered when stock board is
+ * picked for a job and charged when a pallet with no cost is issued, so both say the same.
+ */
+export const STOCK_SHEET_COST = (alias: string) => `(
+  CASE WHEN ${alias}.kind <> 'board' OR ${alias}.is_trim THEN 0
+       ELSE coalesce(
+         (SELECT sum(cpl.quantity * cpl.unit_cost) / nullif(sum(cpl.quantity), 0) FROM pallets cpl
+          WHERE cpl.part_id = ${alias}.id AND cpl.quantity > 0 AND cpl.unit_cost > 0
+            AND cpl.works_order_no IS NULL AND cpl.not_as_ordered IS NULL),
+         ${alias}.sheet_cost, 0) END)`;
+
 /** The spec's own board as it was planned to be bought: not trim of its grade, which is at $0. */
 const PLANNED_BOARD = `${ownBoard("ip")} AND NOT ip.is_trim`;
 

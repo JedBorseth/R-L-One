@@ -11,9 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useAccess } from "@/lib/access";
-import { queryIf } from "@/rpc/allowed";
-import { contactsAtom, customerAtom } from "@/rpc/customers";
+import { contactsAtom } from "@/rpc/customers";
 
 /** The ways a quote reaches a customer, as the sent log names them. */
 export const SEND_METHODS: Record<QuoteSendMethod, string> = {
@@ -43,8 +41,8 @@ export interface QuoteContact {
 export const NO_CONTACT: QuoteContact = { name: "", email: "" };
 
 /**
- * Reports the contact of the first of `quotes` that has one, with the customer's own email where
- * no contact is picked or theirs has none.
+ * Reports the contact of the first of `quotes` that has one. The account's own email is never
+ * used in its place: that is accounts payable, not whoever asked for the price.
  */
 export function LoadQuoteContact({
   quotes,
@@ -53,9 +51,7 @@ export function LoadQuoteContact({
   readonly quotes: ReadonlyArray<Pick<Quote, "customerCode" | "contactId">>;
   readonly onContact: (contact: QuoteContact) => void;
 }) {
-  const quote =
-    quotes.find((q) => q.customerCode !== null && q.contactId !== null) ??
-    quotes.find((q) => q.customerCode !== null);
+  const quote = quotes.find((q) => q.customerCode !== null && q.contactId !== null);
   if (!quote || quote.customerCode === null) return null;
   return (
     <LoadContact
@@ -75,21 +71,28 @@ function LoadContact({
   readonly contactId: number | null;
   readonly onContact: (contact: QuoteContact) => void;
 }) {
-  const { canCall } = useAccess();
   const result = useAtomValue(contactsAtom(customerCode));
-  const customer = AsyncResult.getOrElse(
-    useAtomValue(queryIf(canCall("getCustomer"), () => customerAtom(customerCode))),
-    () => null,
-  );
   const found = AsyncResult.isSuccess(result)
     ? result.value.find((c) => c.id === contactId)
     : undefined;
   const name = found ? [found.forename, found.surname].filter(Boolean).join(" ") : "";
-  const email = found?.email || (customer?.email ?? "");
+  const email = found?.email ?? "";
   useEffect(() => {
     if (name !== "" || email !== "") onContact({ name, email });
   }, [name, email, onContact]);
   return null;
+}
+
+/** Said under an empty recipient box: nobody is picked to send the quote to. */
+export function NoRecipient({ contact }: { readonly contact: QuoteContact }) {
+  if (contact.email !== "") return null;
+  return (
+    <p role="note" className="text-warning-ink text-sm">
+      {contact.name === ""
+        ? "No contact is picked on this quote. Type the buyer's address, or pick the contact on the quote first."
+        : `${contact.name} has no email address on file. Type it here, or add it to the contact.`}
+    </p>
+  );
 }
 
 /** How a quote staff sent themselves went, and who to. */
@@ -160,6 +163,7 @@ export function SentHowFields({
         <p className="text-muted-foreground text-xs">
           {email ? "Email addresses, separated by commas." : "A name, or several with commas."}
         </p>
+        {email && sentTo(how, contact) === "" && <NoRecipient contact={contact} />}
       </div>
     </div>
   );

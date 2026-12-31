@@ -32,7 +32,7 @@ import { orderNumber } from "@/lib/order-ref";
 import { currentPlace, rememberPlanningScroll } from "@/lib/planning-back";
 import { cn } from "@/lib/utils";
 import { despatchAtom } from "@/rpc/despatch";
-import { palletBreakdown } from "./bol-copy";
+import { palletBreakdown, palletCount } from "./bol-copy";
 import {
   despatchStatusLabels,
   despatchStatusTones,
@@ -240,10 +240,10 @@ function DespatchDetailView({
                 <p>No invoice raised</p>
               )}
             </InfoBlock>
-            {d.palletCount !== null && (
+            {palletCount(d) > 0 && (
               <InfoBlock icon={TruckIcon} title="Pallets" className="sm:col-span-2">
                 <p className="text-foreground">
-                  {formatNumber(d.palletCount)} {d.palletCount === 1 ? "pallet" : "pallets"}
+                  {formatNumber(palletCount(d))} {palletCount(d) === 1 ? "pallet" : "pallets"}
                   {d.palletGroups.length > 0 && (
                     <span className="text-muted-foreground"> · {palletBreakdown(d)}</span>
                   )}

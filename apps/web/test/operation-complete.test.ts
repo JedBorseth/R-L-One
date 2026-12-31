@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   completePayload,
   isComplete,
+  runTogetherWith,
   shortOfPlan,
 } from "../src/components/production/operation-complete.ts";
 
@@ -42,5 +43,27 @@ describe("Operation complete", () => {
     expect(completePayload(false, 1000, last)).toEqual({ completeOperation: false });
     expect(completePayload(true, 1000, last)).toEqual({ completeOperation: true });
     expect(completePayload(true, 0, op)).toEqual({ completeOperation: true });
+  });
+});
+
+describe("Run together with it", () => {
+  const step = (seq: number, plannedQty = 1000, handWork = false) => ({
+    seq,
+    plannedQty,
+    handWork,
+  });
+
+  it("offers the earlier steps the same count fits, in their order", () => {
+    const [cut, print, sheets, bench, glue] = [
+      step(20),
+      step(10),
+      step(5, 500),
+      step(15, 1000, true),
+      step(30),
+    ] as const;
+    const open = [glue, cut, sheets, bench, print];
+    expect(runTogetherWith(glue, open)).toEqual([print, cut]);
+    expect(runTogetherWith(print, open)).toEqual([]);
+    expect(runTogetherWith(undefined, open)).toEqual([]);
   });
 });

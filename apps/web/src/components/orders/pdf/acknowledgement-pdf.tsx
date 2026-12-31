@@ -3,6 +3,7 @@ import type { CompanySettings, OrderAcknowledgement } from "@rl-one/domain";
 import type { ReactNode } from "react";
 import {
   CANCELLED_TEXT,
+  changeTexts,
   chargeNote,
   chargeRows,
   closingText,
@@ -14,6 +15,7 @@ import {
   notInTotal,
   palletRows,
   palletsUnder,
+  revisedText,
   shipDateText,
   termsText,
 } from "@/components/orders/acknowledgement-wording";
@@ -110,6 +112,7 @@ function AcknowledgementPage({
   const gap = t(20, 10);
   const shipTo = ack.deliveryAddress ?? ack.invoiceAddress;
   const from = companyLetterhead(company);
+  const revised = isCancelled(ack) ? null : revisedText(ack);
   const pallets = palletRows(ack);
   const leftOut = notInTotal(
     chargeRows(ack).some((c) => c.recurring),
@@ -206,7 +209,7 @@ function AcknowledgementPage({
       <View {...documentStart(index)}>
         <PdfLetterhead
           u={u}
-          title="Order acknowledgement"
+          title={revised === null ? "Order acknowledgement" : "Revised order acknowledgement"}
           from={
             from.lines.length > 0 ? (
               <PdfFromAddress u={u} name={from.name} lines={from.lines} />
@@ -239,6 +242,28 @@ function AcknowledgementPage({
           >
             {CANCELLED_TEXT}
           </Text>
+        </View>
+      ) : null}
+
+      {revised !== null ? (
+        <View
+          style={{
+            marginTop: gap,
+            borderWidth: u(1.5),
+            borderColor: COLORS.foreground,
+            borderRadius: u(6),
+            paddingHorizontal: u(12),
+            paddingVertical: u(6),
+          }}
+        >
+          <Text style={{ fontWeight: 600 }}>
+            {revised}: this replaces the acknowledgement we sent you before.
+          </Text>
+          {changeTexts(ack).map((change) => (
+            <Text key={change} {...WRAP_ANYWHERE}>
+              {change}
+            </Text>
+          ))}
         </View>
       ) : null}
 

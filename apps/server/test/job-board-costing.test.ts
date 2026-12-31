@@ -140,7 +140,8 @@ layer(
 )("job board costing", (it) => {
   it.effect("says how many of the sheets issued came from stock with no cost", () =>
     Effect.gen(function* () {
-      const { client, woNo, board } = yield* newJob();
+      // Nothing says what the sheet costs, its register included.
+      const { client, woNo, board } = yield* newJob(0);
       const free = yield* pallet(board.partId, 0);
       const [issue] = yield* client.issueMaterial({ woNo, palletId: free, quantity: 300 });
       yield* client.issueMaterial({
@@ -230,6 +231,28 @@ layer(
       // not lower the cost: it is the cost a sheet that counts.
       expect(job.costs?.board).toMatchObject({ adjustmentEach: -0.1, stockUnitCost: 3.9 });
       expect((yield* client.bookToStock({ woNo, quantity: 10 })).unitCost).toBe(3.9);
+    }),
+  );
+
+  it.effect("costs stock board picked with no pallet cost at what the picker was shown", () =>
+    Effect.gen(function* () {
+      const { client, woNo, board } = yield* newJob();
+      const costing = client.getWorksOrder({ woNo }).pipe(Effect.map((job) => job.costs?.board));
+      yield* client.issueMaterial({
+        woNo,
+        palletId: yield* pallet(board.partId, 0),
+        quantity: 250,
+      });
+      // Its register cost: $0.00 would have made the boxes look free of board.
+      expect(yield* costing).toMatchObject({ issuedSheets: 250, issuedCost: 805 });
+      // Now some of the free sheets say what they cost.
+      yield* pallet(board.partId, 3.5, 100);
+      yield* client.issueMaterial({
+        woNo,
+        palletId: yield* pallet(board.partId, 0, 10),
+        quantity: 10,
+      });
+      expect(yield* costing).toMatchObject({ issuedSheets: 260, issuedCost: 840 });
     }),
   );
 

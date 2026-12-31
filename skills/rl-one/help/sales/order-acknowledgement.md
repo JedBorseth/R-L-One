@@ -37,8 +37,10 @@ Order desk, Manager, Admin), and emailing `contacts.view` too.
 4. If you sent it yourself, press **Mark sent**. "Acknowledgement for order … marked sent" confirms it, and **Back to
    order** and **New order** appear.
 
-When the order changes after that, the order shows **Changed since sent**: email the new
-one, or send it yourself and press **Mark sent again**.
+When the order changes after that, the order shows **Changed since sent** and a note at the top lists
+what changed ("Line 1 price: 1.750, was 1.500"). Press **Send revised acknowledgement**. The new one
+is headed **Revised order acknowledgement** and lists the same changes for the customer: email it, or
+send it yourself and press **Mark sent again**.
 
 ## Email several
 
@@ -93,6 +95,9 @@ named in the window: they are not attached, so send them separately.
   new one goes.
 - It shows bill-to and ship-to, our quote, terms, the one-time charges billed on the first
   invoice, the total with taxes extra, and the over/under allowance.
+- Prices in the list of changes show only to staff who see selling prices; others read that the price
+  changed. One sent before January 2027 doesn't know what it said, so its next one is only headed
+  Revised.
 - Printing records nothing: only emailing it or **Mark sent** does.
 - Every email, and any try that didn't go out, is listed on the page.
 - A batch run leaves cancelled orders out; tick them in the order book to email them.

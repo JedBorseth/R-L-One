@@ -29,7 +29,8 @@ with **Show them**.
   board is already covered, the sales order, customer and item.
 - The quantity, **Board needed by** and **Customer due**, the grade (**Board**), **Sheet size**
   (width × length) and number **Up**. **Board needed by** is the board required date typed on
-  the order, else the day of the job's first planned step not done yet, else an **estimate**: the
+  the order, else the day of the job's first step not done yet (for a supplier's step, the board lead
+  days before its work is due back), else an **estimate**: the
   board lead days (Setup → [Production calendar](../production/production-calendar.md), 3 to
   start with) of the plant's working days before the customer's due date. It is the PO's due
   date unless you change it, and Board decisions shows the same date for the same job.

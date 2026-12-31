@@ -264,9 +264,19 @@ export function CreateDespatchBody({
   const [shipTo, setShipTo] = useState<number | null>(deliveryAddressId);
   const [moveOrders, setMoveOrders] = useState(false);
   const shipToAddress = addresses.find((a) => a.id === shipTo) ?? null;
-  /** What a carrier BOL starts with: the address's usual carrier details, else the customer's. */
-  const usual = carrierDefaultsFor(customer ?? null, shipToAddress);
   const elsewhere = shipTo !== null && shipTo !== deliveryAddressId;
+  /** The carrier the order's last BOL went by, for the rest of it (`lastCarrierFor`). */
+  const last =
+    elsewhere || new Set(rows.map((r) => r.line.orderNo)).size !== 1
+      ? null
+      : (first?.line.lastCarrier ?? null);
+  /** What a carrier BOL starts with: that one, else the address's usual one, else the customer's. */
+  const usual = last ?? carrierDefaultsFor(customer ?? null, shipToAddress);
+  /** How it goes until somebody changes it. */
+  const usually =
+    customer && last
+      ? { ...customer, deliveryMethod: "carrier" as const, freightTerms: last.freightTerms }
+      : customer;
   /** What has to happen first, and the note for the driver: the customer's and the address's. */
   const rules = {
     ...shippingRulesFor(customer ?? null, shipToAddress),
@@ -506,11 +516,11 @@ export function CreateDespatchBody({
 
   /** As changed on this shipment, else the customer's usual way. */
   const goesByCarrier = (delivery: DeliveryTermsDraft | null) =>
-    (delivery ?? customer)?.deliveryMethod === "carrier";
+    (delivery ?? usually)?.deliveryMethod === "carrier";
 
   /** How it would go if saved now; null until the customer's usual terms are known. */
   const carrierFactsOf = (value: FormValues): CarrierFacts | null => {
-    const terms = value.delivery ?? customer;
+    const terms = value.delivery ?? usually;
     return terms === null
       ? null
       : {
@@ -1026,8 +1036,8 @@ export function CreateDespatchBody({
                 <div>
                   <p className="text-muted-foreground text-xs">Delivery</p>
                   <p>
-                    {customer
-                      ? deliveryTermsText({ ...customer, deliveryWindow: plan.deliveryWindow })
+                    {usually
+                      ? deliveryTermsText({ ...usually, deliveryWindow: plan.deliveryWindow })
                       : customerFailed
                         ? "The customer's usual terms (they couldn't be loaded: close this and try again to see or change them)"
                         : "Loading the customer's terms…"}
@@ -1049,8 +1059,8 @@ export function CreateDespatchBody({
                   size="sm"
                   disabled={customer === null}
                   onClick={() =>
-                    customer &&
-                    f.handleChange(draftOf({ ...customer, deliveryWindow: plan.deliveryWindow }))
+                    usually &&
+                    f.handleChange(draftOf({ ...usually, deliveryWindow: plan.deliveryWindow }))
                   }
                 >
                   Change

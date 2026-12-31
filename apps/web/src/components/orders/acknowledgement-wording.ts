@@ -1,4 +1,4 @@
-import type { OrderAcknowledgement, SalesOrderCharge } from "@rl-one/domain";
+import type { AckChange, OrderAcknowledgement, SalesOrderCharge } from "@rl-one/domain";
 import { LINE_INSTRUCTION_LABELS } from "@rl-one/domain/literals";
 import { amount, date, linePrice as formatLinePrice, formatNumber, qty } from "@/lib/format";
 import { palletLines } from "@/lib/pallet-charge";
@@ -49,6 +49,56 @@ export const notInTotal = (recurring: boolean, pallets: boolean): string | null 
 /** On a cancelled order's, which confirms what was cancelled. */
 export const CANCELLED_TEXT = "Cancelled: this order will not be made or shipped.";
 export const isCancelled = (ack: OrderAcknowledgement) => ack.status === "cancelled";
+
+/** Null for the first acknowledgement; "Revised", "Revised (2nd time)" for one that corrects it. */
+export const revisedText = (ack: Pick<OrderAcknowledgement, "revision">): string | null =>
+  ack.revision <= 0 ? null : ack.revision === 1 ? "Revised" : `Revised (revision ${ack.revision})`;
+
+const CHANGE_WORDS: Record<Exclude<AckChange["field"], "line_added" | "line_removed">, string> = {
+  item: "item",
+  description: "description",
+  quantity: "quantity",
+  price: "price",
+  due: "ship date",
+  customer_po: "your PO",
+  ship_to: "ship to",
+  instructions: "special instructions",
+  charge: "charge",
+};
+
+/** One change, as the customer reads it: "Line 1 quantity: 300, was 200". */
+export const changeText = (c: AckChange): string => {
+  const line = c.lineNo === null ? "" : `Line ${c.lineNo}`;
+  if (c.field === "line_added") {
+    return `${line} added: ${c.what}${typeof c.to === "number" ? `, ${qty(c.to)}` : ""}`;
+  }
+  if (c.field === "line_removed") return `${line} taken off: ${c.what}`;
+  const said = (v: AckChange["from"]) =>
+    v === null || v === ""
+      ? "none"
+      : c.field === "due"
+        ? date(String(v))
+        : typeof v !== "number"
+          ? v
+          : c.field === "quantity"
+            ? qty(v)
+            : c.field === "price"
+              ? formatLinePrice(v, 1)
+              : amount(v);
+  const words = CHANGE_WORDS[c.field];
+  const name = c.field === "charge" ? `Charge, ${c.what}` : line ? `${line} ${words}` : words;
+  const subject = name.charAt(0).toUpperCase() + name.slice(1);
+  // Long texts, and what this reader may not see, are only said to have changed.
+  if (c.field === "instructions" || (c.from === null && c.to === null)) return `${subject} changed`;
+  if (c.field === "charge" && c.from === null) return `${subject} added: ${said(c.to)}`;
+  if (c.field === "charge" && c.to === null) return `${subject} taken off`;
+  return `${subject}: ${said(c.to)}, was ${said(c.from)}`;
+};
+
+/** What a revised acknowledgement says changed; empty for a first one, or when it isn't known. */
+export const changeTexts = (
+  ack: Pick<OrderAcknowledgement, "changes" | "status">,
+): ReadonlyArray<string> => (ack.status === "cancelled" ? [] : ack.changes.map(changeText));
 
 /** The charges it prints: none once the order is cancelled. */
 export const chargeRows = (ack: OrderAcknowledgement) => (isCancelled(ack) ? [] : ack.charges);
@@ -205,7 +255,10 @@ export function acknowledgementText(ack: OrderAcknowledgement): string {
   ];
   return [
     "RL Packaging",
-    `ORDER ACKNOWLEDGEMENT ${ack.orderNo}`,
+    `ORDER ACKNOWLEDGEMENT ${ack.orderNo}${ack.revision > 0 ? ` - ${revisedText(ack)?.toUpperCase()}` : ""}`,
+    ...(ack.revision > 0 && !isCancelled(ack)
+      ? ["This replaces the one we sent you before.", ...changeTexts(ack).map((c) => `  ${c}`)]
+      : []),
     ...(isCancelled(ack) ? [CANCELLED_TEXT] : []),
     `Order date: ${date(ack.orderDate)}`,
     `Your PO: ${ack.customerPo || `(${NO_PO_TEXT.toLowerCase()})`}` +

@@ -2297,6 +2297,7 @@ export class SalesOrderRepo extends Context.Service<
             UPDATE sales_orders
             SET customer_code = ${customerCode}, delivery_address_id = ${deliveryAddressId},
                 contact_id = NULL, ack_sent_at = NULL, ack_sent_by = NULL, ack_sent_digest = NULL,
+                ack_sent_snapshot = NULL,
                 updated_at = now()
             WHERE order_no = ${orderNo}
           `;

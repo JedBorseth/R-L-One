@@ -129,7 +129,7 @@ const zzShipTo = {
   isDefault: false,
 } as unknown as DeliveryAddress;
 
-const zzContacts = [{ id: 31, forename: "Pat", surname: "Example" }];
+const zzContacts = [{ id: 31, forename: "Pat", surname: "Example", email: "" }];
 
 const zzRep = {
   code: "ZZR",

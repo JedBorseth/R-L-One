@@ -1,6 +1,7 @@
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
+import { AckChange } from "./AcknowledgementChanges.ts";
 import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AccountCode,
@@ -869,6 +870,13 @@ export class OrderAcknowledgement extends Schema.Class<OrderAcknowledgement>(
   ackSentBy: Schema.NullOr(Schema.String),
   /** The order changed since it was marked sent; false when never sent. */
   changedSinceSent: Schema.Boolean,
+  /**
+   * How many times it has been revised: 0 for the first the customer gets, 1 for the first one
+   * that corrects what they were sent.
+   */
+  revision: Schema.Int,
+  /** What this revision changed from the one before; empty when that is not known. */
+  changes: Schema.Array(AckChange),
 }) {}
 
 // ---------------------------------------------------------------------------------------

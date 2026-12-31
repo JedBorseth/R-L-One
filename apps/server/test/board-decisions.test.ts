@@ -458,6 +458,70 @@ layer(TestLive)("board sourcing decisions", (it) => {
     }),
   );
 
+  it.effect("keeps how a job was made once it is finished: its stock sheets and its decision", () =>
+    Effect.gen(function* () {
+      const c = yield* clients;
+      const s = yield* setup;
+      const decided = yield* c.decisions.useStockBoardForJob({
+        woNo: s.woNo,
+        stockPartId: s.stockPartId,
+        sheets: 175,
+      });
+      yield* c.production.issueMaterial({ woNo: s.woNo, partId: s.stockPartId, quantity: 175 });
+      const run = yield* c.production.getJobSheet({ woNo: s.woNo });
+      expect(run.board).toMatchObject({ sheetsRequired: 175 });
+
+      // Finished with the decision never pressed as processed: the sheets were still used.
+      yield* c.production.completeWorksOrder({ woNo: s.woNo, reason: "ZZ all made" });
+      const after = yield* c.production.getJobSheet({ woNo: s.woNo });
+      expect(after).toMatchObject({ board: run.board, issuedQty: 175 });
+      const [kept] = yield* c.decisions.listBoardDecisions({
+        woNo: s.woNo,
+        includeClosed: true,
+      });
+      expect(kept).toMatchObject({ id: decided.id, status: "processed" });
+      expect(kept?.events.at(-1)?.note).toBe("The job was completed.");
+    }),
+  );
+
+  it.effect("wants the board before a supplier's step that comes first, not before our own", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const c = yield* clients;
+        const s = yield* setup;
+        const m = yield* fixtures.machine();
+        yield* c.production.updatePlanningSettings({ boardLeadDays: 3 });
+        yield* sql`
+          INSERT INTO job_operations (wo_no, seq, machine_code, outside_process_code, planned_qty,
+                                      planned_on)
+          VALUES (${s.woNo}, 10, ${m}, 'PRINT', 700, NULL),
+                 (${s.woNo}, 20, ${m}, NULL, 700, '2035-06-28')
+        `.pipe(Effect.orDie);
+        const wanted = c.purchasing
+          .listJobBoardProposals({})
+          .pipe(Effect.map((all) => all.find((p) => p.worksOrderNo === s.woNo)?.requiredBy));
+        // Not on order yet: 3 working days before our step after it, Mondays not being one.
+        expect(yield* wanted).toBe("2035-06-22");
+        const [step] = yield* sql`
+          SELECT id FROM job_operations WHERE wo_no = ${s.woNo} AND seq = 10
+        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        const poNo = yield* firstId(sql`
+          INSERT INTO purchase_orders (po_no, type, category, supplier_code)
+          VALUES (next_number('purchase'), 'sundry', 'out_work', ${s.supplier})
+          RETURNING po_no AS id
+        `);
+        yield* sql`
+          INSERT INTO purchase_order_lines (po_no, line_no, quantity, works_order_no,
+                                            job_operation_id, due_on)
+          VALUES (${poNo}, 1, 700, ${s.woNo}, ${step!.id}, '2035-06-15')
+        `.pipe(Effect.orDie);
+        // On order for 06/15: 3 working days before that.
+        expect(yield* wanted).toBe("2035-06-12");
+      }),
+    ),
+  );
+
   it.effect("leaves a decision to process when its board can't be issued with it", () =>
     Effect.gen(function* () {
       const c = yield* clients;

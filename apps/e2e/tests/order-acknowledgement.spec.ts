@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { downloadPdf } from "./pdf-text.ts";
+import { downloadPdf, squashed } from "./pdf-text.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -128,6 +128,19 @@ test("acknowledges an order: asks for the PO, then prints it and marks it sent",
     .click();
   await expect(page.getByText(/^Sent /)).toBeVisible();
   await expect(page.getByRole("link", { name: "Acknowledgement" })).toBeVisible();
+
+  // A price changed since is plain on the order, and the next one says it is revised.
+  const { lines } = await rpc<{ lines: ReadonlyArray<{ id: number }> }>(request, "getSalesOrder", {
+    orderNo,
+  });
+  await rpc(request, "updateOrderLine", { lineId: lines[0]?.id, price: 0.8 });
+  await page.reload();
+  const changed = page.getByRole("region", { name: "Changed since the acknowledgement" });
+  await expect(changed).toContainText("Line 1 price: 0.800, was 0.750");
+  await changed.getByRole("link", { name: "Send revised acknowledgement" }).click();
+  const revised = squashed((await downloadPdf(page)).text);
+  expect(revised.toLowerCase()).toContain("revisedorderacknowledgement");
+  expect(revised).toContain(squashed("Line 1 price: 0.800, was 0.750"));
 });
 
 test("an order from a quote names our quote on the acknowledgement", async ({ page, request }) => {

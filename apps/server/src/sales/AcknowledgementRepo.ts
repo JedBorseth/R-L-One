@@ -1,6 +1,9 @@
 import {
+  AckChange,
   AcknowledgementLine,
   AcknowledgementSpecDocument,
+  AckSnapshot,
+  acknowledgementChanges,
   type CurrentUser,
   IsoDate,
   type ListOrderAcknowledgementsInput,
@@ -46,6 +49,14 @@ const Header = Schema.Struct({
   ackSentAt: Schema.NullOr(Schema.Date),
   ackSentBy: Schema.NullOr(Schema.String),
   changedSinceSent: Schema.Boolean,
+  /** What the last one sent said and changed; null for one sent before that was kept. */
+  sent: Schema.NullOr(
+    Schema.Struct({
+      ...AckSnapshot.fields,
+      revision: Schema.Int,
+      changes: Schema.Array(AckChange),
+    }),
+  ),
 });
 const decodeHeaders = Schema.decodeUnknownEffect(Schema.Array(Header));
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(AcknowledgementLine));
@@ -58,6 +69,37 @@ const decodeSettings = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ value: Schema.Unknown })),
 );
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+
+/** The part of an acknowledgement a later one is compared with. */
+const snapshotOf = (
+  ack: Pick<
+    OrderAcknowledgement,
+    | "customerPo"
+    | "deliveryAddress"
+    | "invoiceAddress"
+    | "specialInstructions"
+    | "lines"
+    | "charges"
+  >,
+): AckSnapshot => {
+  const to = ack.deliveryAddress ?? ack.invoiceAddress;
+  return {
+    customerPo: ack.customerPo,
+    shipTo: [to.name, ...to.lines, to.city].filter((s) => s.trim() !== "").join(", "),
+    specialInstructions: ack.specialInstructions,
+    lines: ack.lines.map((l) => ({
+      lineNo: l.lineNo,
+      partNo: l.partNo,
+      description: l.description,
+      quantity: l.quantity,
+      price: l.price,
+      priceUnitText: l.priceUnitText,
+      dueOn: l.dueOn,
+      customerPo: l.customerPo,
+    })),
+    charges: ack.charges.map((c) => ({ description: c.description, value: c.value ?? 0 })),
+  };
+};
 
 const cents = (n: number) => Math.round(n * 100) / 100;
 
@@ -102,7 +144,8 @@ export class AcknowledgementRepo extends Context.Service<
                  so.special_instructions AS "specialInstructions",
                  so.ack_sent_at AS "ackSentAt",
                  coalesce(nullif(u.name, ''), u.email) AS "ackSentBy",
-                 ${sql.literal(ACK_CHANGED("so"))} AS "changedSinceSent"
+                 ${sql.literal(ACK_CHANGED("so"))} AS "changedSinceSent",
+                 so.ack_sent_snapshot AS sent
           FROM sales_orders so
           JOIN customers c ON c.code = so.customer_code
           LEFT JOIN delivery_addresses da ON da.id = so.delivery_address_id
@@ -208,8 +251,18 @@ export class AcknowledgementRepo extends Context.Service<
             .reduce((s, l) => s + (l.lineValue ?? 0), 0) +
             charges.filter((c) => !c.recurring).reduce((s, c) => s + (c.value ?? 0), 0),
         );
+        const { sent, ...ofOrder } = header;
+        const now = snapshotOf({ ...ofOrder, lines, charges });
+        // Marked sent before what it said was kept: revised, without saying what changed.
+        const revised = header.changedSinceSent
+          ? {
+              revision: (sent?.revision ?? 0) + 1,
+              changes: sent === null ? [] : acknowledgementChanges(sent, now),
+            }
+          : { revision: sent?.revision ?? 0, changes: sent?.changes ?? [] };
         return new OrderAcknowledgement({
-          ...header,
+          ...ofOrder,
+          ...revised,
           customerCode: header.customerCode as OrderAcknowledgement["customerCode"],
           currencyCode: header.currencyCode as OrderAcknowledgement["currencyCode"],
           quoteNos: quotes.map((q) => q.reference),
@@ -222,17 +275,29 @@ export class AcknowledgementRepo extends Context.Service<
         });
       });
 
-      const markSent = Effect.fn("AcknowledgementRepo.markSent")(function* (orderNo: number) {
-        const by = yield* actorId;
-        const [row] = yield* sql`
-          UPDATE sales_orders
-          SET ack_sent_at = now(), ack_sent_by = ${by}, ack_sent_digest = order_ack_digest(order_no)
-          WHERE order_no = ${orderNo}
-          RETURNING order_no AS id
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-        if (!row) return yield* new NotFound({ entity: "SalesOrder", key: String(orderNo) });
-        return yield* get(orderNo).pipe(Effect.orDie);
-      });
+      const markSent = Effect.fn("AcknowledgementRepo.markSent")(
+        function* (orderNo: number) {
+          const by = yield* actorId;
+          yield* sql`SELECT order_no FROM sales_orders WHERE order_no = ${orderNo} FOR UPDATE`;
+          // What it says as it goes out, with its revision: the next one tells what changed.
+          const going = yield* get(orderNo);
+          const snapshot = {
+            ...snapshotOf(going),
+            revision: going.revision,
+            changes: going.changes,
+          };
+          yield* sql`
+            UPDATE sales_orders
+            SET ack_sent_at = now(), ack_sent_by = ${by},
+                ack_sent_digest = order_ack_digest(order_no),
+                ack_sent_snapshot = ${JSON.stringify(snapshot)}::jsonb
+            WHERE order_no = ${orderNo}
+          `;
+          return yield* get(orderNo);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
 
       const list = Effect.fn("AcknowledgementRepo.list")(function* (
         input: ListOrderAcknowledgementsInput,

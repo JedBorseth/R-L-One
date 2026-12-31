@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday, businessToday } from "./dates.ts";
+import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { boardOnFile, newCustomer, newQuote, openQuote, rpc, testCode } from "./quotes-helpers.ts";
 
@@ -150,6 +150,96 @@ test("a converted slotted quote's job shows on Board to order, with its board, s
   await expect(page).toHaveURL(/converted=true/);
   await expect(converted).toBeChecked();
   await expect(page.getByRole("link", { name: /ZZ-PO-JOB/ })).toBeVisible({ timeout: 20_000 });
+});
+
+test("outside work on a quote is the job's first step, ordered at the quote's price with its board there in time", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const { grade, book } = await boardOnFile(request);
+  const customer = await newCustomer(request);
+  const printer = { code: testCode(10), name: `ZZ Printer ${testCode(6)}` };
+  await rpc(request, "createSupplier", printer);
+  const quote = await slottedQuote(request, customer.code, book, grade);
+  const { inputs } = await rpc<{ inputs: Record<string, unknown> }>(request, "getQuote", {
+    quoteNo: quote.quoteNo,
+  });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: {
+      ...inputs,
+      priceExtras: [
+        {
+          kind: "outside",
+          label: "ZZ litho print",
+          cost: 0.36,
+          per: "piece",
+          markup: true,
+          supplier: printer.name,
+          currency: "CAD",
+          shipping: 150,
+        },
+      ],
+    },
+  });
+
+  // The quote says which step it becomes.
+  await openQuote(page, quote);
+  await expect(page.getByRole("combobox", { name: "ZZ litho print step" })).toHaveValue("PRINT");
+  const converted = await rpc<{ salesOrderNo: number }>(request, "convertQuote", {
+    quoteNo: quote.quoteNo,
+    order: { breakSeq: 1, requiredDate: businessDaysFromToday(40) },
+  });
+  const order = await rpc<{ lines: ReadonlyArray<{ worksOrderNo: number | null }> }>(
+    request,
+    "getSalesOrder",
+    { orderNo: converted.salesOrderNo },
+  );
+  const woNo = order.lines[0]?.worksOrderNo;
+
+  await page.goto(`/production/${woNo}`);
+  const outwork = page.locator("section").filter({ hasText: "Work suppliers do for this job" });
+  const step = outwork.getByRole("row").filter({ hasText: "Step 10 · Printing" });
+  await expect(step).toContainText(`Quoted: ${printer.name}`, { timeout: 30_000 });
+
+  // Its purchase order starts with everything the quote said.
+  await step.getByRole("button", { name: "Raise PO" }).click();
+  const raise = page.getByRole("dialog");
+  await expect(raise.getByRole("note")).toContainText("Filled in from the quote: ZZ litho print");
+  await expect(raise.getByRole("combobox", { name: "Supplier" })).toContainText(printer.name);
+  await expect(raise.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("1000");
+  await expect(raise.getByRole("spinbutton", { name: "Price" })).toHaveValue("0.36");
+  await expect(raise.getByRole("spinbutton", { name: "Shipping" })).toHaveValue("150");
+  const backOn = businessDaysFromToday(15);
+  await raise.getByLabel("Due back").fill(backOn);
+  await raise.getByRole("button", { name: "Raise purchase order" }).click();
+  await expect(raise).toBeHidden();
+  await expect(step).toContainText("On order");
+  const listed = await rpc<ReadonlyArray<{ poNo: number | null }>>(request, "listOutwork", {
+    woNo,
+  });
+  const po = await rpc<{
+    lines: ReadonlyArray<{ quantity: number; price: number }>;
+    charges: ReadonlyArray<{ value: number }>;
+  }>(request, "getPurchaseOrder", { poNo: listed.find((o) => o.poNo !== null)?.poNo });
+  expect(po.lines[0]).toMatchObject({ quantity: 1000, price: 0.36 });
+  expect(po.charges).toMatchObject([{ value: 150 }]);
+
+  // Its board is asked for before the printer is due to have it back, not before our own steps.
+  const proposals = await rpc<ReadonlyArray<{ worksOrderNo: number; requiredBy: string }>>(
+    request,
+    "listJobBoardProposals",
+    {},
+  );
+  const requiredBy = proposals.find((p) => p.worksOrderNo === woNo)?.requiredBy ?? "";
+  expect(requiredBy).not.toBe("");
+  expect(requiredBy < backOn).toBe(true);
+  await page.setViewportSize({ width: 2200, height: 1000 });
+  await page.goto("/board-to-order");
+  await expect(page.getByTestId(`proposal-${woNo}`)).toContainText(shownDate(requiredBy), {
+    timeout: 30_000,
+  });
 });
 
 test("estimating converts without an order: the item is marked as waiting for approval", async ({

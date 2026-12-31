@@ -23,6 +23,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { decodeRows } from "../estimating/sqlSupport.ts";
 import { SalesOrderRepo } from "../sales/SalesOrderRepo.ts";
+import { boardNameSql } from "../shared/boardName.ts";
 import { SpecCostingRepo } from "../specs/SpecCostingRepo.ts";
 import { SpecRepo, type SpecWithoutHistory } from "../specs/SpecRepo.ts";
 import { ConvertQuote } from "./ConvertQuote.ts";
@@ -299,7 +300,7 @@ export class ItemRebuilds extends Context.Service<
       const sideOf = Effect.fn("ItemRebuilds.sideOf")(function* (spec: SpecWithoutHistory) {
         const board = (material: string, part: string) => `
           coalesce(
-            (SELECT concat_ws(' · ', concat_ws(' ', m.grade, nullif(m.flute_code, '')), su.name)
+            (SELECT concat_ws(' · ', ${boardNameSql("m.grade", "m.flute_code")}, su.name)
              FROM supplier_materials sm JOIN materials m ON m.id = sm.material_id
              JOIN suppliers su ON su.code = sm.supplier_code WHERE sm.id = v.${material}),
             (SELECT concat_ws(' · ', 'Stock board ' || p.part_no, m.grade)

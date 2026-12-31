@@ -32,8 +32,9 @@ that order alone with its lines ticked, so go straight to step 2.
    be issued without the PO unless accounts give a reason.
 4. **Ship date** is today. Another date shows a warning, because the invoice takes the
    same date: tick **Use … anyway** to keep it.
-5. **Carrier**: the freight company, when one takes it. It starts with the usual carrier of the
-   delivery address, else the customer's. **BOL number**: leave as
+5. **Carrier**: the freight company, when one takes it. It starts with the carrier
+   this order's last BOL to the same address went by, with its freight terms, class and **Bill freight
+   to**, else the usual carrier of the delivery address, else the customer's. **BOL number**: leave as
    *Automatic*.
 6. **Deliver to**: the order's address. Pick another to ship elsewhere; when the orders
    deliver somewhere else, tick **Move the order to this address** to ship there.
