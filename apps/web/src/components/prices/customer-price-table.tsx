@@ -1,7 +1,8 @@
 import type { CustomerPrice, CustomerPriceChange } from "@rl-one/domain";
 import { Fragment, useState } from "react";
+import { customerColumn } from "@/components/account-column";
 import { type Column, DataTable } from "@/components/data-table";
-import { CustomerLink, PartLink } from "@/components/links";
+import { PartLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { StatusBadge } from "@/components/status-badge";
 import { useAccess } from "@/lib/access";
@@ -15,12 +16,6 @@ import {
   EditPricesButton,
   EditPricesDialog,
 } from "./edit-prices-dialog";
-
-const customerColumn: Column<CustomerPrice> = {
-  header: "Customer",
-  cell: (p) => <CustomerLink code={p.customerCode} />,
-  sort: (p) => p.customerCode,
-};
 
 /** A price per piece in its list's currency, with what a US$ one is in Canadian dollars. */
 function EachPrice({
@@ -157,11 +152,7 @@ const historyColumns: ReadonlyArray<Column<CustomerPriceChange>> = [
     cell: (c) => dateTime(c.changedAt),
     sort: (c) => c.changedAt.toISOString(),
   },
-  {
-    header: "Customer",
-    cell: (c) => <CustomerLink code={c.customerCode} />,
-    sort: (c) => c.customerCode,
-  },
+  customerColumn,
   {
     header: "Part",
     cell: (c) => (

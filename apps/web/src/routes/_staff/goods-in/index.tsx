@@ -1,12 +1,14 @@
 import type { GoodsReceiptSummary, IsoDate } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PackageOpenIcon } from "lucide-react";
+import { SupplierFilter } from "@/components/account-filter";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
-import { GoodsReceiptLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { GoodsReceiptLink, PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
+import { SupplierCell } from "@/components/purchasing/cells";
 import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
@@ -52,8 +54,12 @@ const columns: ReadonlyArray<Column<GoodsReceiptSummary>> = [
   { header: "PO", cell: (r) => <PurchaseOrderLink poNo={r.poNo} />, sort: (r) => r.poNo },
   {
     header: "Supplier",
-    cell: (r) => <SupplierLink code={r.supplierCode} />,
-    sort: (r) => r.supplierCode,
+    cell: (r) => <SupplierCell code={r.supplierCode} name={r.supplierName} />,
+    sort: (r) => r.supplierName,
+    csv: [
+      { header: "Supplier code", value: (r) => r.supplierCode },
+      { header: "Supplier", value: (r) => r.supplierName },
+    ],
   },
   { header: "Received on", cell: (r) => date(r.receivedOn), sort: (r) => r.receivedOn },
   {
@@ -126,11 +132,9 @@ function GoodsInPage() {
       <Section title="Receipts">
         <div className="space-y-4">
           <FilterBar>
-            <SearchFilter
-              label="Supplier code"
-              className="grid w-36 gap-1.5"
-              value={search.supplier ?? ""}
-              onChange={(v) => setSearch({ supplier: v.trim().toUpperCase() || undefined })}
+            <SupplierFilter
+              value={search.supplier}
+              onChange={(supplier) => setSearch({ supplier })}
             />
             <SearchFilter
               label="PO no."

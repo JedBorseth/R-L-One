@@ -126,7 +126,9 @@ export class CustomerPriceRepo extends Context.Service<
       const decodeIds = decodeRows(Schema.Struct({ id: Schema.Int }));
 
       const priceSelect = sql`
-        SELECT cp.id, cp.customer_code AS "customerCode", cp.part_id AS "partId",
+        SELECT cp.id, cp.customer_code AS "customerCode",
+               (SELECT cn.name FROM customers cn WHERE cn.code = cp.customer_code) AS "customerName",
+               cp.part_id AS "partId",
                p.part_no AS "partNo", cp.customer_part_no AS "customerPartNo",
                cp.delivery_address_id AS "deliveryAddressId",
                da.number AS "deliveryAddressNumber", da.name AS "deliveryAddressName",
@@ -428,6 +430,7 @@ export class CustomerPriceRepo extends Context.Service<
         ]);
         return yield* decodeChanges(sql`
           SELECT h.id, h.customer_price_id AS "customerPriceId", cp.customer_code AS "customerCode",
+                 (SELECT cn.name FROM customers cn WHERE cn.code = cp.customer_code) AS "customerName",
                  p.part_no AS "partNo", cp.customer_part_no AS "customerPartNo",
                  da.number AS "deliveryAddressNumber", h.changed_at AS "changedAt", h.from_qty AS "fromQty",
                  cp.currency_code AS "currencyCode", h.old_price::float8 AS "oldPrice", h.new_price::float8 AS "newPrice",

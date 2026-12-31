@@ -2,10 +2,12 @@ import type {
   ListToolingNeedsQuery,
   ListToolingQuery,
   ListToolingRepairsQuery,
+  ToolingKind,
 } from "@rl-one/domain";
 import { salesOrdersKey } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
 import { purchasingKey } from "@/rpc/purchasing";
+import { specsKey } from "@/rpc/specs";
 import { RlOneClient } from "@/rpc-client";
 
 /**
@@ -43,6 +45,10 @@ export const toolingRepairsAtom = (query: ListToolingRepairsQuery) =>
   RlOneClient.query("listToolingRepairs", query, {
     reactivityKeys: [toolingKey, purchasingKey, salesOrdersKey, productionKey],
   });
+
+/** Die or plate numbers items name that the register doesn't have. */
+export const toolingGapsAtom = (kind: ToolingKind) =>
+  RlOneClient.query("listToolingGaps", { kind }, { reactivityKeys: [toolingKey, specsKey] });
 
 /** How long an unused die or plate is kept (Setup > Die types): what the disposal list holds. */
 export const toolingSettingsKey = "toolingSettings";

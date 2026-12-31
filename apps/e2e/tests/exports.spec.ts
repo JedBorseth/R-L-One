@@ -63,9 +63,7 @@ test("PCKs011: exports items one row per quantity break", async ({ page, request
   });
 
   await openExports(page);
-  await page.getByLabel("Customer", { exact: true }).fill(code);
-  // The customer filter applies once typing pauses.
-  await page.waitForTimeout(600);
+  await pickCustomer(page, code);
   const { name, csv } = await download(page, "Download Items");
   expect(name).toMatch(/^specifications-\d{4}-\d{2}-\d{2}\.csv$/);
   expect(csv).toContain("Item,Version,Customer code,Customer,Customer ref");
@@ -150,7 +148,7 @@ test("a staff list downloads the rows it shows as CSV", async ({ page, request }
   // Only the row the search left, with every column, the comma in its name quoted.
   expect(lines).toHaveLength(2);
   expect(lines[0]).toBe(
-    "Code,Name,Type,Stage,Rep,Last contact,Next follow-up,Credit,Cash account,Phone,Address,City,Province,Postcode,Country,Status,Added",
+    "Code,Name,Type,Stage,Rep code,Rep,Last contact,Next follow-up,Credit,Cash account,Phone,Address,City,Province,Postcode,Country,Status,Added",
   );
   expect(lines[1]).toContain(`${code},"ZZ Listed, Ltd ${code}",Customer`);
 });

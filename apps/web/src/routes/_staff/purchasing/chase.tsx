@@ -1,22 +1,26 @@
 import type { IsoDate, PurchaseOrderBookLine } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { customerColumn } from "@/components/account-column";
+import { SupplierFilter } from "@/components/account-filter";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { PhoneNumber } from "@/components/app/phone";
 import { type Column, DataTable } from "@/components/data-table";
-import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
-import { CustomerLink, JobLink, PartLink, PurchaseOrderLink } from "@/components/links";
+import { CheckboxFilter, FilterBar, SelectFilter } from "@/components/filters";
+import { JobLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { SupplierCell } from "@/components/purchasing/cells";
 import { EtaDialog, type EtaLine } from "@/components/purchasing/expected/dialogs";
 import { etaText } from "@/components/purchasing/expected/model";
 import { OrderBookTabs } from "@/components/purchasing/order-book-tabs";
 import { QueryView } from "@/components/query-view";
+import { SheetPartLink } from "@/components/stock/sheet-part-link";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { addDays, date, daysBetween, formatDate, formatDue, qty, todayIso } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
 import { boolean, number, searchParams, string } from "@/lib/search-params";
+import { describePartNo, countWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { expectedDeliveriesKey } from "@/rpc/expected-deliveries";
 import { purchasingKey } from "@/rpc/purchasing";
@@ -131,22 +135,18 @@ function columns(
     {
       header: "Part",
       priority: 1,
-      cell: (l) => (
-        <OneLine text={l.partNo}>
-          {l.partId !== null && <PartLink partId={l.partId}>{l.partNo}</PartLink>}
-        </OneLine>
-      ),
+      cell: (l) => <SheetPartLink part={l} />,
       sort: (l) => l.partNo,
     },
     {
       header: "Product",
       className: fillColumn,
-      cell: (l) => <OneLine fill text={l.description} />,
+      cell: (l) => <OneLine fill text={describePartNo(l.description)} />,
       sort: (l) => l.description,
     },
     {
       header: "To come",
-      cell: (l) => `${qty(l.outstandingQty)} ${l.unitCode}`,
+      cell: (l) => `${qty(l.outstandingQty)} ${countWord(l.unitCode)}`,
       numeric: true,
       sort: (l) => l.outstandingQty,
       csv: [
@@ -154,12 +154,7 @@ function columns(
         { header: "Unit", value: (l) => l.unitCode },
       ],
     },
-    {
-      header: "Customer",
-      priority: 2,
-      cell: (l) => (l.customerCode ? <CustomerLink code={l.customerCode} /> : "—"),
-      sort: (l) => l.customerCode,
-    },
+    { ...customerColumn, priority: 2 },
     {
       header: "Job",
       priority: 2,
@@ -241,11 +236,9 @@ function ChaseListPage() {
                 setSearch({ days: next === undefined ? undefined : Number(next) })
               }
             />
-            <SearchFilter
-              label="Supplier code"
-              className="grid w-36 gap-1.5"
-              value={search.supplier ?? ""}
-              onChange={(v) => setSearch({ supplier: v.trim().toUpperCase() || undefined })}
+            <SupplierFilter
+              value={search.supplier}
+              onChange={(supplier) => setSearch({ supplier })}
             />
             <CheckboxFilter
               label="Not acknowledged only"

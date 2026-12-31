@@ -48,6 +48,7 @@ import {
   withRollPrice,
   withSupplierCost,
 } from "@/lib/supplier-price";
+import { unitWord } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
 import { quoteKeys, quoteQuery, saveQuoteMutation } from "@/rpc/quotes";
 import { supplierAtom } from "@/rpc/suppliers";
@@ -326,7 +327,7 @@ export function UsePricesDialog({
         return setProblem(
           named(
             line,
-            `A price per ${breakOf(request, line).unitCode} doesn't say what one piece costs. Type it on the quote yourself.`,
+            `A price per ${unitWord(breakOf(request, line).unitCode)} doesn't say what one piece costs. Type it on the quote yourself.`,
           ),
         );
       }
@@ -530,7 +531,7 @@ function LineFields({
           onChange={(seq) => onChange({ seq: Number(seq) })}
           options={priced.map((b) => ({
             value: String(b.seq),
-            label: `${formatMoneyIn(b.price, supplierIn, priceText)} / ${b.unitCode} at ${formatNumber(b.quantity)}`,
+            label: `${formatMoneyIn(b.price, supplierIn, priceText)} / ${unitWord(b.unitCode)} at ${formatNumber(b.quantity)}`,
           }))}
         />
       )}

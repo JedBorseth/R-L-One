@@ -8,6 +8,7 @@ import { useState } from "react";
 import { NoAccess } from "@/components/app/access-gate";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { PickAllBox, PickBox, usePicked } from "@/components/email/picked";
 import { FilterBar, SearchFilter } from "@/components/filters";
 import { PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -92,7 +93,8 @@ function NotSentLoaded({ orders }: { readonly orders: ReadonlyArray<PurchaseOrde
   const navigate = Route.useNavigate();
   const { canCall } = useAccess();
   const canMarkSent = canCall("recordPurchaseOrderSent");
-  const [marking, setMarking] = useState<PurchaseOrderNotSent | null>(null);
+  const [marking, setMarking] = useState<ReadonlyArray<PurchaseOrderNotSent>>([]);
+  const { picked, pick, clear } = usePicked();
   const kind = search.kind;
   const q = (search.q ?? "").trim().toLowerCase();
   // The search narrows the kinds' counts too; the kind narrows only the table.
@@ -106,7 +108,9 @@ function NotSentLoaded({ orders }: { readonly orders: ReadonlyArray<PurchaseOrde
   const setSearch = (patch: Partial<typeof search>) =>
     void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
   const setKind = (next: PurchaseOrderKind | undefined) => setSearch({ kind: next });
-  const toPrint = shown.slice(0, PRINT_RUN).map((o) => o.poNo);
+  // Only what is shown: a tick on a PO the filters hide does nothing.
+  const ticked = shown.filter((o) => picked.has(o.poNo));
+  const toPrint = (ticked.length > 0 ? ticked : shown).slice(0, PRINT_RUN).map((o) => o.poNo);
 
   const filter = (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset would announce as a form section.
@@ -139,6 +143,18 @@ function NotSentLoaded({ orders }: { readonly orders: ReadonlyArray<PurchaseOrde
   );
 
   const columns: ReadonlyArray<Column<PurchaseOrderNotSent>> = [
+    {
+      header: (
+        <PickAllBox
+          nos={shown.map((o) => o.poNo)}
+          label="Tick every PO shown"
+          picked={picked}
+          pick={pick}
+        />
+      ),
+      cell: (o) => <PickBox no={o.poNo} label={`Tick PO ${o.poNo}`} picked={picked} pick={pick} />,
+      className: "w-9 pr-0",
+    },
     { header: "PO", cell: (o) => <PurchaseOrderLink poNo={o.poNo} />, sort: (o) => o.poNo },
     {
       header: "Buys",
@@ -189,7 +205,7 @@ function NotSentLoaded({ orders }: { readonly orders: ReadonlyArray<PurchaseOrde
               variant="ghost"
               size="sm"
               aria-label={`Mark PO ${o.poNo} as sent`}
-              onClick={() => setMarking(o)}
+              onClick={() => setMarking([o])}
             >
               <SendIcon />
               Mark as sent
@@ -217,11 +233,17 @@ function NotSentLoaded({ orders }: { readonly orders: ReadonlyArray<PurchaseOrde
         description="Oldest first."
         action={
           <div className="flex flex-wrap items-center gap-2">
+            {canMarkSent && ticked.length > 0 && (
+              <Button size="sm" variant="outline" onClick={() => setMarking(ticked)}>
+                <SendIcon />
+                Mark {formatInteger(ticked.length)} as sent
+              </Button>
+            )}
             {toPrint.length > 0 && (
               <Button size="sm" asChild>
                 <Link to="/purchasing/print" search={{ nos: toPrint.join(",") }}>
                   <PrinterIcon />
-                  Print all ({formatInteger(toPrint.length)})
+                  Print {ticked.length > 0 ? "ticked" : "all"} ({formatInteger(toPrint.length)})
                 </Link>
               </Button>
             )}
@@ -241,8 +263,17 @@ function NotSentLoaded({ orders }: { readonly orders: ReadonlyArray<PurchaseOrde
                 : `No ${purchaseOrderKindLabels[kind].toLowerCase()} PO is waiting to be sent.`
           }
         />
-        {marking && (
-          <MarkSentDialog order={marking} open onOpenChange={(open) => !open && setMarking(null)} />
+        {marking[0] && (
+          <MarkSentDialog
+            order={marking[0]}
+            more={marking.slice(1)}
+            open
+            onOpenChange={(open) => {
+              if (open) return;
+              setMarking([]);
+              clear();
+            }}
+          />
         )}
       </Panel>
     </>

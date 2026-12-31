@@ -53,6 +53,7 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatMoneyIn, formatNumber, price as unitPrice } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
+import { unitWord } from "@/lib/units";
 import {
   deleteSupplierPartPriceAtom,
   purchasingKey,
@@ -103,7 +104,7 @@ const priceColumns = (
         {p.price === null
           ? "—"
           : `${formatMoneyIn(p.price, currency, unitPrice)}${currency.currencyCode === HOME_CURRENCY ? ` ${HOME_CURRENCY}` : ""}`}
-        <span className="text-muted-foreground font-normal"> / {p.unitCode}</span>
+        <span className="text-muted-foreground font-normal"> / {unitWord(p.unitCode)}</span>
       </span>
     ),
     numeric: true,

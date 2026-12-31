@@ -28,6 +28,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { describeExit } from "@/lib/errors";
 import { date, formatNumber, formatPlace, qty } from "@/lib/format";
+import { countWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import {
   collectionKeys,
@@ -341,8 +342,8 @@ function PalletTypesDialog({
 function tripQtyText(c: TripCollection) {
   const of = c.tripQty < c.quantity ? ` of ${qty(c.quantity)}` : "";
   return c.collectedQty === null
-    ? `${qty(c.tripQty)}${of} ${c.unitCode}`
-    : `${qty(c.collectedQty)}${of} ${c.unitCode} collected`;
+    ? `${qty(c.tripQty)}${of} ${countWord(c.unitCode)}`
+    : `${qty(c.collectedQty)}${of} ${countWord(c.unitCode)} collected`;
 }
 
 const palletTypesText = (c: TripCollection) =>
@@ -448,7 +449,7 @@ export function CollectionList({
                       step="any"
                       className="h-8 w-24"
                       aria-label={`Quantity to collect for ${lineName(c)}`}
-                      title={`${c.unitCode} to collect; leave empty for all that is left`}
+                      title={`${countWord(c.unitCode)} to collect; leave empty for all that is left`}
                       placeholder={qty(c.tripQty)}
                       defaultValue={c.tripQtySet ? c.tripQty : ""}
                       key={`${c.poLineId}-q-${c.tripQtySet}-${c.tripQty}`}
@@ -463,7 +464,7 @@ export function CollectionList({
                         void change(c, { quantity });
                       }}
                     />
-                    <span className="text-muted-foreground text-xs">{c.unitCode}</span>
+                    <span className="text-muted-foreground text-xs">{countWord(c.unitCode)}</span>
                     <Input
                       type="number"
                       min={1}

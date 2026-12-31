@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { addDays, date, formatNumber, todayIso } from "@/lib/format";
+import { countWord } from "@/lib/units";
 import { DetailsDialog, EtaDialog, EtaHistoryDialog } from "./dialogs";
 import {
   arrange,
@@ -161,7 +162,7 @@ export function DeliveriesList({
       cell: (d) => (
         <span>
           {formatNumber(d.outstandingQty)}{" "}
-          <span className="text-muted-foreground text-xs">{d.unitCode}</span>
+          <span className="text-muted-foreground text-xs">{countWord(d.unitCode)}</span>
         </span>
       ),
     },

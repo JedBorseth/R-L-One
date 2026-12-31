@@ -119,7 +119,7 @@ test("late jobs and orders taken lead to the lists behind them", async ({ page, 
   await page.goto("/");
   await page.getByRole("link", { name: /^Late order lines: / }).click();
   await expect(page).toHaveURL(/\/order-lines\?dueTo=/);
-  await page.getByRole("textbox", { name: "Customer code" }).fill(code);
+  await pickCustomer(page, code);
   await expect(page.getByRole("row").filter({ hasText: `${orderNo}/1` })).toBeVisible();
 });
 

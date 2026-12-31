@@ -67,6 +67,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatPlace, qty } from "@/lib/format";
+import { countWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { customerAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { purchasingKey } from "@/rpc/purchasing";
@@ -959,7 +960,7 @@ function PoLinePicker({
                     <span className="text-muted-foreground">{l.description}</span>
                   </span>
                   <span className="text-muted-foreground block text-xs">
-                    {qty(l.toCollectQty)} {l.unitCode} to collect
+                    {qty(l.toCollectQty)} {countWord(l.unitCode)} to collect
                     {l.pallets !== null && ` · ${l.pallets} pallet${l.pallets === 1 ? "" : "s"}`}
                     {l.dueOn && ` · due ${formatDate(l.dueOn)}`}
                     {away(l) && ` · on ${tripLabel(l.collectionTripNo!)}: moves here`}

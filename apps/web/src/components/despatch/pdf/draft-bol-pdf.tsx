@@ -3,10 +3,11 @@ import { type DraftDespatch, tripLabel } from "@rl-one/domain";
 import { draftBolFileName, palletBreakdown } from "@/components/despatch/bol-copy";
 import { draftLabel } from "@/components/despatch/model";
 import type { Fit } from "@/components/pdf/kit/fit";
+import { itemText } from "@/components/pdf/kit/item-text";
 import type { OnLayout } from "@/components/pdf/kit/layout";
 import { autoTableWidths, measureText, type PdfFont } from "@/components/pdf/kit/measure";
 import { PdfDocument, PdfPage } from "@/components/pdf/kit/page";
-import { TNUM, timesSigns } from "@/components/pdf/kit/text";
+import { TNUM } from "@/components/pdf/kit/text";
 import { COLORS, FONT, LEADING, LETTER } from "@/components/pdf/kit/theme";
 import { formatDate, qty } from "@/lib/format";
 import { AddressBlock, type Fact, FactList, Letterhead, SectionHeading, z } from "./bol-pdf-parts";
@@ -190,7 +191,7 @@ function DraftLines({
     {
       header: "Description",
       cell: (l) => [
-        { text: timesSigns(l.description) },
+        { text: itemText(l.description) },
         ...(l.palletGroups.length > 0 ? [{ text: `Pallets: ${palletBreakdown(l)}` }] : []),
         ...(l.dropShip ? [{ text: "Ships direct from the supplier", semibold: true }] : []),
       ],

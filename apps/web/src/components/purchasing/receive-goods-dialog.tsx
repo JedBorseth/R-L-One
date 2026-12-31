@@ -61,6 +61,7 @@ import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { formatDate, formatNumber, todayIso } from "@/lib/format";
+import { countWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { outworkKeys } from "@/rpc/outwork";
@@ -136,7 +137,7 @@ const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 const lineQuantityText = (line: PurchaseOrderLine, quantity: number) =>
   isRoll(line)
     ? formatTons(quantity / LB_PER_TON)
-    : `${formatNumber(quantity)}${line.unitCode ? ` ${line.unitCode}` : ""}`;
+    : `${formatNumber(quantity)}${line.unitCode ? ` ${countWord(line.unitCode)}` : ""}`;
 
 /** How a line's receipt compares with what was ordered, before it is booked. */
 type LineCheck =
@@ -207,7 +208,7 @@ const lineFacts = (
   `Ordered ${
     isRoll(line)
       ? formatTons(line.quantity / LB_PER_TON)
-      : `${formatNumber(line.quantity)} ${line.unitCode}`
+      : `${formatNumber(line.quantity)} ${countWord(line.unitCode)}`
   }`,
   ...(line.dueOn === null ? [] : [`Due ${formatDate(line.dueOn)}`]),
 ];
@@ -640,7 +641,7 @@ function ReceiveGoodsBody({
                     ) : (
                       <>
                         {formatNumber(line.outstandingQty)}{" "}
-                        <span className="text-xs">{line.unitCode}</span>
+                        <span className="text-xs">{countWord(line.unitCode)}</span>
                       </>
                     )}
                   </span>

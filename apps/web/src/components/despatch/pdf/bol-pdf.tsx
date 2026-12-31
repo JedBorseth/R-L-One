@@ -13,16 +13,18 @@ import {
   bolLabel,
   bolsTitle,
   linePallets,
+  needsWeight,
   palletBreakdown,
   palletCount,
   shipTo,
 } from "@/components/despatch/bol-copy";
 import { PdfBarcode } from "@/components/pdf/kit/barcode";
 import type { Fit } from "@/components/pdf/kit/fit";
+import { itemText } from "@/components/pdf/kit/item-text";
 import type { OnLayout } from "@/components/pdf/kit/layout";
 import { autoTableWidths, type ColumnContent, measureText } from "@/components/pdf/kit/measure";
 import { PageFooter, PdfDocument, PdfPage } from "@/components/pdf/kit/page";
-import { TNUM, timesSigns } from "@/components/pdf/kit/text";
+import { TNUM } from "@/components/pdf/kit/text";
 import { COLORS, FONT, type FontWeight, LEADING, LETTER } from "@/components/pdf/kit/theme";
 import { UnbrandedPdfDocument } from "@/components/pdf/kit/unbranded";
 import { companyAddressLines } from "@/lib/company-address";
@@ -255,7 +257,7 @@ function StandardBol({
                 .filter(Boolean)
                 .join(" · ");
               return [
-                piece(sc, timesSigns(l.description), { weight: 500 }),
+                piece(sc, itemText(l.description), { weight: 500 }),
                 piece(sc, sub, { size: s(11), color: COLORS.muted }),
                 piece(
                   sc,
@@ -349,7 +351,7 @@ function BlindBol({
           {
             header: "Item",
             cells: d.lines.map((l) => [
-              piece(sc, timesSigns(l.description), { weight: 500 }),
+              piece(sc, itemText(l.description), { weight: 500 }),
               piece(
                 sc,
                 [
@@ -446,7 +448,10 @@ function ShippingFacts({
 }) {
   const { k, s, v } = sc;
   const facts: Array<Fact> = [
-    ["Delivery", DELIVERY_METHOD_LABELS[d.deliveryMethod]],
+    // A freight company named on a BOL set to our truck takes the goods: it is not ours too.
+    ...(d.deliveryMethod === "own_truck" && d.haulier
+      ? []
+      : [["Delivery", DELIVERY_METHOD_LABELS[d.deliveryMethod]] as const]),
     ...(d.haulier ? [["Carrier", d.haulier] as const] : []),
     ["Freight", FREIGHT_TERMS_LABELS[d.freightTerms]],
     ...carrierFacts(d),
@@ -457,7 +462,9 @@ function ShippingFacts({
     ...(d.palletGroups.length > 0 ? [["Pallet sizes", palletBreakdown(d)] as const] : []),
     ...(d.grossWeight !== null
       ? [["Gross weight", `${formatNumber(d.grossWeight)} lb`] as const]
-      : []),
+      : needsWeight(d)
+        ? [["Gross weight", "____________ lb"] as const]
+        : []),
     ...(d.netWeight !== null ? [["Net weight", `${formatNumber(d.netWeight)} lb`] as const] : []),
     ...(d.volume !== null ? [["Volume", `${formatNumber(d.volume)} ft³`] as const] : []),
   ];

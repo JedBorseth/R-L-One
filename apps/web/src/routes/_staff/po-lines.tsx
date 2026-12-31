@@ -6,6 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlertIcon, DownloadIcon, Loader2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { SupplierFilter } from "@/components/account-filter";
 import { EmptyMessage } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { MoreRowsToCome } from "@/components/data-table/growing";
@@ -39,6 +40,7 @@ import { downloadCsv, toCsv } from "@/lib/csv";
 import { date, formatMoneyIn, label, money, price, qty, rowsSoFar } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
+import { unitWord } from "@/lib/units";
 import { purchasingKey } from "@/rpc/purchasing";
 import { buyersAtom } from "@/rpc/suppliers";
 
@@ -180,7 +182,7 @@ const priceBasisText = (l: PurchaseOrderBookLine) =>
     ? "/ MSF"
     : l.priceBasis === "per_ton"
       ? "/ ton"
-      : `/ ${l.unitCode || "unit"}`;
+      : `/ ${unitWord(l.unitCode) || "unit"}`;
 
 const costColumns = (
   canEdit: boolean,
@@ -388,11 +390,9 @@ function PoLinesPage() {
       <Section title="Lines">
         <div className="space-y-4">
           <FilterBar>
-            <SearchFilter
-              label="Supplier code"
-              className="grid w-36 gap-1.5"
-              value={search.supplier ?? ""}
-              onChange={(v) => setSearch({ supplier: v.trim().toUpperCase() || undefined })}
+            <SupplierFilter
+              value={search.supplier}
+              onChange={(supplier) => setSearch({ supplier })}
             />
             <SelectFilter
               label="Buyer"

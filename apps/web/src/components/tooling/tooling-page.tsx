@@ -19,6 +19,7 @@ import { OneLine } from "@/components/one-line";
 import { Difference } from "@/components/purchasing/tooling-po";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge, statusText } from "@/components/status-badge";
+import { ToolingGaps } from "@/components/tooling/tooling-gaps";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, formatDate, formatMoney, label, qty, text } from "@/lib/format";
@@ -516,23 +517,28 @@ export function ToolingPage({
           {(rows) => {
             const flagged = rows.some((t) => t.repair !== null);
             const withRetired = rows.some((t) => t.retiredOn !== null);
+            const narrowed =
+              search.q || search.condition || search.repair || search.retired || sizes || unused;
             return (
-              <DataTable
-                // The table knows its columns by their place: other columns, another table.
-                key={`${flagged}-${withRetired}`}
-                rows={rows}
-                exportAs={isDie ? "dies" : "print-plates"}
-                columns={columnsFor(flagged, withRetired)}
-                rowKey={(t) => t.id}
-                onRowClick={canEdit ? (t) => setEditing({ tool: t }) : undefined}
-                empty={
-                  search.repair && !search.q && !search.condition && !sizes && unused === null
-                    ? `No ${name}s need repair.`
-                    : search.q || search.condition || search.repair || sizes || unused !== null
-                      ? `No ${name}s match.`
-                      : `No ${name}s yet. Add the first with “New ${name}”.`
-                }
-              />
+              <>
+                <ToolingGaps kind={kind} rows={narrowed ? null : rows} />
+                <DataTable
+                  // The table knows its columns by their place: other columns, another table.
+                  key={`${flagged}-${withRetired}`}
+                  rows={rows}
+                  exportAs={isDie ? "dies" : "print-plates"}
+                  columns={columnsFor(flagged, withRetired)}
+                  rowKey={(t) => t.id}
+                  onRowClick={canEdit ? (t) => setEditing({ tool: t }) : undefined}
+                  empty={
+                    search.repair && !search.q && !search.condition && !sizes && unused === null
+                      ? `No ${name}s need repair.`
+                      : search.q || search.condition || search.repair || sizes || unused !== null
+                        ? `No ${name}s match.`
+                        : `No ${name}s yet. Add the first with “New ${name}”.`
+                  }
+                />
+              </>
             );
           }}
         </QueryView>

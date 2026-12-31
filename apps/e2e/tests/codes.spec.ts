@@ -281,7 +281,7 @@ test("keeps an outside process's expense codes and the suppliers who do it", asy
   await page.getByLabel("Preferred").check();
   await page.getByRole("button", { name: "Save contract" }).click();
   const contract = page.getByRole("row").filter({ hasText: `ZZ Varnishers ${supplier}` });
-  await expect(contract).toContainText("0.08 per EAC");
+  await expect(contract).toContainText("0.08 per each");
   await expect(contract).toContainText("ZZ-B7");
   await expect(contract).toContainText("Preferred");
 

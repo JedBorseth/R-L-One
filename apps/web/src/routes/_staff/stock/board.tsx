@@ -20,6 +20,8 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import {
   AlertTriangleIcon,
+  ArrowDownIcon,
+  ArrowUpIcon,
   CircleAlertIcon,
   CylinderIcon,
   LayersIcon,
@@ -51,6 +53,8 @@ import { PartLink, PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
+import { ReportActions, type ReportColumn } from "@/components/report/report";
+import { printTable } from "@/components/report/report-print";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
 import {
@@ -76,7 +80,14 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { formatInteger, formatMoneyIn, formatNumber, moneyUnit } from "@/lib/format";
+import {
+  formatInteger,
+  formatMoney,
+  formatMoneyIn,
+  formatNumber,
+  moneyUnit,
+  todayIso,
+} from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
 import { boolean, searchParams, string } from "@/lib/search-params";
 import { sheetSizeText } from "@/lib/units";
@@ -119,6 +130,120 @@ const levelTone: Record<StockBoardLevel, Tone> = {
 /** "48 × 80.5 in": width (across the corrugator) × length. */
 const sizeText = (l: { readonly width16ths: number; readonly length16ths: number }) =>
   sheetSizeText(l.width16ths, l.length16ths);
+
+const statusText = (l: StockBoardLine) =>
+  l.level === "ok" && l.onHand <= 0 ? "No stock" : levelLabel[l.level];
+
+const standardSupplier = (l: StockBoardLine) => {
+  const standard = standardOrderOf(l);
+  return standard ? (standard.supplierName ?? "Usual supplier") : null;
+};
+
+/** The table's headings, in its order: what each sorts by, and what the CSV and print hold. */
+const boardColumns: ReadonlyArray<ReportColumn<StockBoardLine>> = [
+  { header: "Grade", value: (l) => l.grade },
+  { header: "Test", value: (l) => boardTestLabel(l) },
+  { header: "Width × Length (in)", value: sizeText },
+  { header: "On hand", value: (l) => l.onHand, numeric: true },
+  { header: "Allocated", value: (l) => l.allocated, numeric: true },
+  { header: "On order", value: (l) => l.onOrder, numeric: true },
+  { header: "Required", value: (l) => l.required, numeric: true },
+  { header: "Available", value: (l) => l.available, numeric: true },
+  { header: "Min", value: (l) => l.minStock || null, numeric: true },
+  { header: "Re-order", value: (l) => l.reorderLevel || null, numeric: true },
+  { header: "Use / week", value: (l) => l.usage.weeklySheets || null, numeric: true },
+  { header: "Weeks cover", value: (l) => l.usage.weeksOfCover, numeric: true },
+  { header: "Status", value: statusText },
+  { header: "Standard order", value: (l) => standardOrderOf(l)?.sheets ?? null, numeric: true },
+  {
+    header: "Standard value",
+    value: (l) => {
+      const standard = standardOrderOf(l);
+      return standard && standard.pricePerMsf !== null
+        ? boardLineValue(standard.sheets, l.sheetFt2, standard.pricePerMsf)
+        : null;
+    },
+    format: formatMoney,
+    numeric: true,
+  },
+  { header: "Standard supplier", value: standardSupplier },
+];
+
+/** On paper and in the file the flute, folded into the grade on screen, is its own column. */
+const exportColumns = (
+  columns: ReadonlyArray<ReportColumn<StockBoardLine>>,
+): ReadonlyArray<ReportColumn<StockBoardLine>> => [
+  ...columns.slice(0, 1),
+  { header: "Flute", value: (l) => l.fluteCode },
+  ...columns.slice(1),
+];
+
+/** Left out of a narrower screen; the CSV and print keep them. */
+const wideOnly = new Set(["Allocated", "Required", "Standard value", "Standard supplier"]);
+
+interface BoardSort {
+  readonly header: string;
+  readonly desc: boolean;
+}
+
+/** By one heading, blanks last either way; as the server lists them until one is pressed. */
+const sortBoard = (lines: ReadonlyArray<StockBoardLine>, sort: BoardSort | null) => {
+  const column = boardColumns.find((c) => c.header === sort?.header);
+  if (!sort || !column) return lines;
+  // A size sorts by its width, then its length, not as text.
+  const value = (l: StockBoardLine) =>
+    column.header.startsWith("Width") ? l.width16ths * 100_000 + l.length16ths : column.value(l);
+  return lines.toSorted((x, y) => {
+    const [a, b] = [value(x), value(y)];
+    if (a === null || b === null || a === undefined || b === undefined) {
+      return Number(a === null || a === undefined) - Number(b === null || b === undefined);
+    }
+    const order =
+      typeof a === "number" && typeof b === "number"
+        ? a - b
+        : String(a).localeCompare(String(b), undefined, { numeric: true });
+    return sort.desc ? -order : order;
+  });
+};
+
+/** A heading that sorts the table: up, then down, then back to the list's own order. */
+function SortHead({
+  column,
+  sort,
+  onSort,
+  className,
+}: {
+  readonly column: ReportColumn<StockBoardLine>;
+  readonly sort: BoardSort | null;
+  readonly onSort: (sort: BoardSort | null) => void;
+  readonly className: string;
+}) {
+  const on = sort?.header === column.header ? sort : null;
+  const Icon = on?.desc ? ArrowDownIcon : ArrowUpIcon;
+  return (
+    <th
+      aria-sort={on ? (on.desc ? "descending" : "ascending") : "none"}
+      className={cn(
+        "py-2 font-medium",
+        column.numeric && column.header !== "Standard order" && "text-right",
+        className,
+      )}
+    >
+      <button
+        type="button"
+        className="hover:text-foreground inline-flex cursor-pointer items-center gap-1"
+        onClick={() =>
+          onSort(
+            !on ? { header: column.header, desc: false } : on.desc ? null : { ...on, desc: true },
+          )
+        }
+      >
+        {column.header}
+        {on && <Icon className="size-3" />}
+      </button>
+    </th>
+  );
+}
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
@@ -293,17 +418,23 @@ function BoardStockLoaded({
   const [error, setError] = useState<string | null>(null);
   const [raised, setRaised] = useState<ReadonlyArray<PurchaseOrder>>([]);
 
-  const shown = useMemo(() => {
+  const found = useMemo(() => {
     // By the size as shown, or the same size typed as a fraction.
     const needles = sizeSpellings(q.trim().toUpperCase());
-    const found = (text: string) => needles.some((n) => text.toUpperCase().includes(n));
+    const has = (text: string) => needles.some((n) => text.toUpperCase().includes(n));
     return lines.filter(
       (l) =>
         (!onHandOnly || l.onHand > 0) &&
         (!reorderOnly || l.level !== "ok") &&
-        (found(l.grade) || found(l.partNo) || found(l.description) || found(sizeText(l))),
+        (has(l.grade) || has(l.partNo) || has(l.description) || has(sizeText(l))),
     );
   }, [lines, q, onHandOnly, reorderOnly]);
+  const [sort, setSort] = useState<BoardSort | null>(null);
+  const listColumns = useMemo(
+    () => boardColumns.filter((c) => showMoney || c.header !== "Standard value"),
+    [showMoney],
+  );
+  const shown = useMemo(() => sortBoard(found, sort), [found, sort]);
   // With sizes ticked, Re-order is under the table: more rows then wait for Load more.
   const { drawn, foot } = useGrowingRows(shown.length, {
     id: "board",
@@ -481,22 +612,47 @@ function BoardStockLoaded({
         title="Sheet sizes"
         description="Available is on hand less what is held for jobs, plus what is on order for stock. A size is below its minimum when available is under it, and due a re-order at or under its re-order level."
         action={
-          canRaise && due.length > 0 ? (
-            <Button
-              variant="outline"
-              size="sm"
-              className="-my-1 h-7"
-              onClick={() =>
-                setDrafts((m) => {
-                  const next = new Map(m);
-                  for (const l of due) if (!next.has(l.partId)) next.set(l.partId, draftOf(l));
-                  return next;
-                })
-              }
-            >
-              Tick all {formatInteger(due.length)} due a re-order
-            </Button>
-          ) : undefined
+          <div className="flex flex-wrap justify-end gap-2">
+            {canRaise && due.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="-my-1 h-7"
+                onClick={() =>
+                  setDrafts((m) => {
+                    const next = new Map(m);
+                    for (const l of due) if (!next.has(l.partId)) next.set(l.partId, draftOf(l));
+                    return next;
+                  })
+                }
+              >
+                Tick all {formatInteger(due.length)} due a re-order
+              </Button>
+            )}
+            <ReportActions
+              filename={`board-inventory-${todayIso()}`}
+              columns={exportColumns(listColumns)}
+              rows={shown}
+              print={{
+                title: "Board inventory",
+                eyebrow: "Stock",
+                parameters: [
+                  ["Sizes", formatInteger(shown.length)],
+                  ...(q.trim() ? [["Search", q.trim()] as const] : []),
+                  ...(onHandOnly ? [["Only", "On hand"] as const] : []),
+                  ...(reorderOnly ? [["Only", "Due a re-order"] as const] : []),
+                ],
+                tables: [
+                  printTable({
+                    columns: exportColumns(listColumns),
+                    rows: shown,
+                    rowKey: (l) => String(l.partId),
+                    empty: "No sizes match.",
+                  }),
+                ],
+              }}
+            />
+          </div>
         }
         contentClassName="px-0 pb-1"
       >
@@ -520,30 +676,18 @@ function BoardStockLoaded({
                       <span className="sr-only">Order</span>
                     </th>
                   )}
-                  <th className={cn("py-2 pr-3 font-medium", !canRaise && "pl-5")}>Grade</th>
-                  <th className="px-3 py-2 font-medium">Test</th>
-                  <th className="px-3 py-2 font-medium">Width × Length (in)</th>
-                  <th className="px-3 py-2 text-right font-medium">On hand</th>
-                  <th className="hidden px-3 py-2 text-right font-medium 2xl:table-cell">
-                    Allocated
-                  </th>
-                  <th className="px-3 py-2 text-right font-medium">On order</th>
-                  <th className="hidden px-3 py-2 text-right font-medium 2xl:table-cell">
-                    Required
-                  </th>
-                  <th className="px-3 py-2 text-right font-medium">Available</th>
-                  <th className="px-3 py-2 text-right font-medium">Min</th>
-                  <th className="px-3 py-2 text-right font-medium">Re-order</th>
-                  <th className="px-3 py-2 text-right font-medium">Use / week</th>
-                  <th className="px-3 py-2 text-right font-medium">Weeks cover</th>
-                  <th className="px-3 py-2 font-medium">Status</th>
-                  <th className="px-3 py-2 font-medium">Standard order</th>
-                  {showMoney && (
-                    <th className="hidden px-3 py-2 text-right font-medium 2xl:table-cell">
-                      Standard value
-                    </th>
-                  )}
-                  <th className="hidden px-3 py-2 font-medium 2xl:table-cell">Standard supplier</th>
+                  {listColumns.map((c) => (
+                    <SortHead
+                      key={c.header}
+                      column={c}
+                      sort={sort}
+                      onSort={setSort}
+                      className={cn(
+                        c.header === "Grade" ? cn("pr-3", !canRaise && "pl-5") : "px-3",
+                        wideOnly.has(c.header) && "hidden 2xl:table-cell",
+                      )}
+                    />
+                  ))}
                   {canSet && (
                     <th className="w-10 py-2 pr-5 pl-3">
                       <span className="sr-only">Settings</span>

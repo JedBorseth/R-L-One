@@ -340,7 +340,7 @@ test("receives on a PO whose lines are all complete, and the list marks a cancel
   const dialog = page.getByRole("dialog", { name: "Receive goods" });
   await expect(dialog).toContainText("Every line is complete");
   // Each line says what was ordered and when it is due.
-  await expect(dialog).toContainText("Ordered 10 EAC");
+  await expect(dialog).toContainText("Ordered 10 pcs");
   await expect(dialog).toContainText(/Due \d\d\/\d\d\/\d\d/);
   await dialog.getByLabel("Quantity received for line 1").fill("1");
   await dialog.getByRole("button", { name: "Book receipt" }).click();

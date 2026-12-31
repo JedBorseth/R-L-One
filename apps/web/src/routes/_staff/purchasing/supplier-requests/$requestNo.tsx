@@ -8,7 +8,7 @@ import {
   type IsoDate,
   type PurchaseOrderSendMethod,
   type SupplierRequest,
-  type SupplierRequestItem,
+  printedDescription,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -48,6 +48,7 @@ import {
 } from "@/components/print/print-page";
 import { sendMethodLabels } from "@/components/purchasing/po-actions";
 import { filesToSend } from "@/components/purchasing/po-wording";
+import { requestItemDetails, requestItemName } from "@/components/purchasing/request-item";
 import { SupplierDetails } from "@/components/purchasing/supplier-details";
 import {
   draftsOf,
@@ -81,6 +82,7 @@ import { useSupplierCurrency } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatDate, formatNumber, todayIso } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
+import { countWord, unitWord } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
 import { attachmentsKey, attachmentsQuery, copyAttachmentsMutation } from "@/rpc/attachments";
 import { documentEmailKeys, emailSupplierRequestMutation } from "@/rpc/document-emails";
@@ -143,10 +145,6 @@ function SupplierRequestPage() {
 const itemsWithBreaks = (r: SupplierRequest) =>
   r.items.map((item) => ({ item, breaks: r.breaks.filter((b) => b.itemSeq === item.seq) }));
 
-/** What an item is, as the supplier reads it. */
-const itemName = (item: SupplierRequestItem) =>
-  `${item.specNo ? `${item.specNo} ` : ""}${item.description}`;
-
 /**
  * The request as plain text, for an email: every item, each with its quantities, the files that
  * go with it, then `end`.
@@ -157,15 +155,17 @@ const requestText = (r: SupplierRequest, files: ReadonlyArray<string>, end: stri
     "",
     ...(r.items.length === 1
       ? [
-          `Please quote for: ${itemName(r.items[0]!)}`,
-          ...r.breaks.map((b) => `- ${formatNumber(b.quantity)} ${b.unitCode}`),
+          `Please quote for: ${requestItemName(r.items[0]!)}`,
+          ...requestItemDetails(r.items[0]!),
+          ...r.breaks.map((b) => `- ${formatNumber(b.quantity)} ${countWord(b.unitCode)}`),
         ]
       : [
           `Please quote for these ${r.items.length} items:`,
           ...itemsWithBreaks(r).flatMap(({ item, breaks }) => [
             "",
-            `${item.seq}. ${itemName(item)}`,
-            ...breaks.map((b) => `   - ${formatNumber(b.quantity)} ${b.unitCode}`),
+            `${item.seq}. ${requestItemName(item)}`,
+            ...requestItemDetails(item).map((line) => `   ${line}`),
+            ...breaks.map((b) => `   - ${formatNumber(b.quantity)} ${countWord(b.unitCode)}`),
           ]),
         ]),
     ...(files.length > 0 ? ["", `Drawings and files with this request: ${files.join(", ")}.`] : []),
@@ -520,8 +520,15 @@ function RequestDocument({
           <p className="font-medium">
             {request.items.length > 1 && <span className="font-mono">{item.seq}. </span>}
             {item.specNo && <span className="font-mono">{item.specNo} </span>}
-            {item.description}
+            {printedDescription(item.description)}
           </p>
+          <p className="text-muted-foreground mb-2">{requestItemDetails(item).join(" · ")}</p>
+          {item.details !== null && item.details.grade === null && (
+            <p className="text-warning-ink mb-2 print:hidden" role="note">
+              This item has no board on file, so the request doesn't say which: put it in the notes,
+              or choose the item's board first.
+            </p>
+          )}
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className="border-foreground border-b-2 text-[11px] tracking-[0.04em] uppercase">
@@ -535,9 +542,9 @@ function RequestDocument({
                 <tr key={b.seq} className="border-foreground/20 border-b">
                   <td className="py-3 pr-2 font-mono">{b.seq}</td>
                   <td className="py-3 pr-2 text-right tabular">
-                    {formatNumber(b.quantity)} {b.unitCode}
+                    {formatNumber(b.quantity)} {countWord(b.unitCode)}
                   </td>
-                  <td className="py-3 text-right">______________ / {b.unitCode}</td>
+                  <td className="py-3 text-right">______________ / {unitWord(b.unitCode)}</td>
                 </tr>
               ))}
             </tbody>
@@ -693,13 +700,13 @@ function ReplyForm({ request }: { readonly request: SupplierRequest }) {
       {itemsWithBreaks(request).map(({ item, breaks }) => (
         <fieldset key={item.seq} className="grid gap-2">
           <legend className={request.items.length > 1 ? "mb-1 text-sm" : "sr-only"}>
-            {item.seq}. {itemName(item)}
+            {item.seq}. {requestItemName(item)}
           </legend>
           <div className="grid gap-3 sm:grid-cols-4">
             {breaks.map((b) => (
               <div key={b.seq} className="grid gap-1.5">
                 <Label htmlFor={`${id}-${b.seq}`}>
-                  Price at {formatNumber(b.quantity)} ({b.unitCode})
+                  Price at {formatNumber(b.quantity)} ({unitWord(b.unitCode)})
                 </Label>
                 <PriceInput
                   twin={cadTwin(currency)}

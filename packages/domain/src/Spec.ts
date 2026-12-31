@@ -798,6 +798,7 @@ export class SpecSample extends Schema.Class<SpecSample>("SpecSample")({
   quoteReference: Schema.NullOr(Schema.String),
   /** Null only for a sample of a quote whose customer was taken off. */
   customerCode: Schema.NullOr(AccountCode),
+  customerName: Schema.NullOr(Schema.String),
   /** The sample's spec version, as OrderlineBOX's Samples List shows it; else the quote's. */
   customerRef: Schema.String,
   styleNo: Schema.NullOr(Schema.String),
@@ -886,6 +887,7 @@ export class CustomerPriceBand extends Schema.Class<CustomerPriceBand>("Customer
 export class CustomerPrice extends Schema.Class<CustomerPrice>("CustomerPrice")({
   id: RowId,
   customerCode: AccountCode,
+  customerName: Schema.String,
   partId: RowId,
   partNo: Schema.String,
   customerPartNo: Schema.String,
@@ -906,6 +908,7 @@ export class CustomerPriceChange extends Schema.Class<CustomerPriceChange>("Cust
   id: RowId,
   customerPriceId: RowId,
   customerCode: AccountCode,
+  customerName: Schema.String,
   partNo: Schema.String,
   customerPartNo: Schema.String,
   /** The delivery address number of a deliver-to price. */
