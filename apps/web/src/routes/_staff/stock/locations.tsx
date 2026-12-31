@@ -120,6 +120,9 @@ const byBinColumns: ReadonlyArray<Column<LocatedStockLine>> = [
   },
 ];
 
+/** A quantity on paper: right-aligned, with commas. The CSV has the plain number. */
+const figure = { numeric: true, format: qty } as const;
+
 /** The By part view as a CSV: the columns on screen, as plain values. */
 const byPartCsv: ReadonlyArray<ReportColumn<LocationStockLine>> = [
   { header: "Part", value: (l) => l.partNo },
@@ -127,10 +130,10 @@ const byPartCsv: ReadonlyArray<ReportColumn<LocationStockLine>> = [
   { header: "Kind", value: (l) => label(l.kind) },
   { header: "Customer", value: (l) => l.customerCode },
   { header: "Location", value: (l) => l.locationCode },
-  { header: "Pallets", value: (l) => l.pallets },
-  { header: "Physical", value: (l) => l.physical },
-  { header: "Allocated", value: (l) => l.allocated },
-  { header: "Free", value: (l) => l.free },
+  { header: "Pallets", value: (l) => l.pallets, ...figure },
+  { header: "Physical", value: (l) => l.physical, ...figure },
+  { header: "Allocated", value: (l) => l.allocated, ...figure },
+  { header: "Free", value: (l) => l.free, ...figure },
   { header: "Unit", value: (l) => l.unitCode },
 ];
 
@@ -143,10 +146,10 @@ const byBinCsv: ReadonlyArray<ReportColumn<LocatedStockLine>> = [
   { header: "Description", value: (l) => l.description },
   { header: "Kind", value: (l) => label(l.kind) },
   { header: "Customer", value: (l) => l.customerCode },
-  { header: "Pallets", value: (l) => l.pallets },
-  { header: "Physical", value: (l) => l.physical },
-  { header: "Allocated", value: (l) => l.allocated },
-  { header: "Free", value: (l) => l.free },
+  { header: "Pallets", value: (l) => l.pallets, ...figure },
+  { header: "Physical", value: (l) => l.physical, ...figure },
+  { header: "Allocated", value: (l) => l.allocated, ...figure },
+  { header: "Free", value: (l) => l.free, ...figure },
   { header: "Unit", value: (l) => l.unitCode },
   { header: "Oldest pallet", value: (l) => l.oldestPalletAt.toISOString().slice(0, 10) },
 ];
@@ -285,7 +288,6 @@ function ByPart({ search }: { readonly search: Search }) {
             columns={byPartCsv}
           />
           <DataTable
-            exportAs="stock-by-part"
             rows={lines}
             columns={byPartColumns}
             rowKey={byPartKey}
@@ -321,7 +323,6 @@ function ByBin({ search }: { readonly search: Search }) {
             columns={byBinCsv}
           />
           <DataTable
-            exportAs="stock-by-location"
             rows={lines}
             columns={byBinColumns}
             rowKey={byBinKey}
