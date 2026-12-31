@@ -321,21 +321,32 @@ export function CreateDespatchBody({
     );
   /**
    * Each line's pallets: the count typed (null: cleared), else its own breakdown's, else what it
-   * was planned on when its stock is one lump. A count or breakdown of the whole shipment stands
-   * alone.
+   * was planned on when its stock is one lump. Planned counts give way to a count or breakdown of
+   * the whole shipment that they don't add up to.
    */
   const palletsByLine = (
     value: Pick<FormValues, "quantities" | "linePallets" | "palletCount">,
-  ): ReadonlyArray<number | undefined> =>
-    rows.map((r, i) => {
+  ): ReadonlyArray<number | undefined> => {
+    const given = rows.map((r, i) => {
       const count = value.linePallets[i];
-      if (count !== undefined) return count ?? undefined;
+      if (count !== undefined) return { count: count ?? undefined };
       const own = groupsFor(r.id);
-      if (own.length > 0) return own.reduce((n, g) => n + g.pallets, 0);
-      return value.palletCount !== undefined || groupsFor("").length > 0 || dropShips[i]
-        ? undefined
-        : plannedPallets(r.line, value.quantities[i]);
+      return own.length > 0 ? { count: own.reduce((n, g) => n + g.pallets, 0) } : null;
     });
+    const planned = rows.map((r, i) => {
+      const line = given[i];
+      if (line) return line.count;
+      return dropShips[i] ? undefined : plannedPallets(r.line, value.quantities[i]);
+    });
+    const shared = groupsFor("");
+    const total =
+      value.palletCount ??
+      (shared.length > 0 ? shared.reduce((n, g) => n + g.pallets, 0) : undefined);
+    const agrees =
+      total === undefined ||
+      (planned.every((n) => n !== undefined) && planned.reduce((n, p) => n + p, 0) === total);
+    return agrees ? planned : given.map((line) => line?.count);
+  };
   const today = todayIso();
   const palletTypes = AsyncResult.getOrElse(useAtomValue(palletTypeCodesAtom), () => []);
   // The gross weight box follows the estimate until someone types in it, or clears it.

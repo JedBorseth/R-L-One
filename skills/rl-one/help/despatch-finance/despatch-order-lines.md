@@ -60,7 +60,8 @@ that order alone with its lines ticked, so go straight to step 2.
    names the same pallet type.
    **Pallets** on a line starts at the number it was planned on when its stock was booked in as one
    lump of more than the item's quantity per pallet, and follows the quantity; change it to what you
-   loaded. The trip and the pallet charge count it.
+   loaded. The trip and the pallet charge count it. If you type a total for the BOL that the lines
+   don't add up to, the filled-in counts go blank.
    A line whose pallets are left blank counts the stock pallets it is taken from, on the BOL and
    in the pallet charge. When every line has a count, they can't make fewer than the BOL's total.
 9. **Notes**: anything particular to this BOL. The customer's standing instructions are shown
