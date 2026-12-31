@@ -522,6 +522,48 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
     }),
   );
 
+  it.effect("keeps a refused load open while its pending invoice bills more than the goods", () =>
+    Effect.gen(function* () {
+      const client = yield* makeClient;
+      const { bol, no, invoiceNo } = yield* shipped(client, "carrier");
+      const { lines } = yield* client.updatePendingInvoice({
+        invoiceNo,
+        addLines: [{ description: "ZZ pallets", quantity: 2, price: 10 }],
+      });
+      yield* client.recordDeliveryWithoutTrip({
+        ...recorded(no),
+        outcome: "refused",
+        receiverName: "",
+        note: "ZZ wrong size",
+      });
+      const { returnNo } = yield* client.recordCustomerReturn({
+        despatchNo: no,
+        reason: "wrong_item",
+        lines: bol.lines.map((l) => ({
+          despatchLineId: l.id,
+          quantity: l.quantity,
+          disposition: "restock" as const,
+        })),
+      });
+      const problem = client
+        .getDespatch({ despatchNo: no })
+        .pipe(Effect.map((d) => d.deliveryProblem));
+      // The goods come off, which settles the return; the pallets are still billed.
+      yield* client.updatePendingInvoice({
+        invoiceNo,
+        lines: lines.filter((l) => !l.isCharge).map((l) => ({ invoiceLineId: l.id, quantity: 0 })),
+        quantityReason: "ZZ refused",
+      });
+      expect((yield* client.getCustomerReturn({ returnNo })).noCredit).not.toBeNull();
+      expect(yield* problem).toMatchObject({ handled: null, stillBilled: true });
+      yield* client.updatePendingInvoice({
+        invoiceNo,
+        removeLineIds: [lines.find((l) => l.isCharge)!.id],
+      });
+      expect(yield* problem).toMatchObject({ handled: "return", stillBilled: false });
+    }),
+  );
+
   it.effect("clears missing proofs kept on paper together, and wants none for a refused load", () =>
     Effect.gen(function* () {
       const client = yield* makeClient;
