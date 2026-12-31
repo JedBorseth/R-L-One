@@ -52,6 +52,9 @@ all of it.
 
 ## Good to know
 
+- Staff who can't raise a sample's job (Production / Planning) see **Sales raises its job** on one
+  still **To make**. It shows in Production once Sales, the Order desk or Quoting presses **Make
+  sample**.
 - The dashboard counts pending samples in three queues: **Samples to make**, **Samples to send**
   (made, not gone yet) and **Samples out** (with the customer).
 - **Making** and **Status** are separate. Production looks at **Making: To make** for samples

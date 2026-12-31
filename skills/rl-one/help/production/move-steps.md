@@ -33,7 +33,9 @@ nothing.
 ## Good to know
 
 - A step that can't go on the new machine can't be ticked, and says why: the machine does other
-  work and isn't a kept [alternate](machines.md), or the step has bookings already.
+  work and isn't a kept [alternate](machines.md), or the step has bookings already. To run it there
+  anyway, open the job and press [**Change machine**](change-a-job-route.md#move-a-step-to-another-machine)
+  on the step.
 - A step whose date is locked starts unticked. Tick it to move it anyway.
 - Moved steps keep their order and go after what is already planned that day. The jobs' later
   steps are pushed back if they have to be: the form lists them before you move anything, the ones

@@ -607,8 +607,10 @@ function DailyTasksEditor({
               >
                 <thead className="max-md:not-print:hidden">
                   <tr className="bg-muted/70 text-muted-foreground text-left text-xs font-semibold print:text-[10px]">
-                    <th className="w-[13rem] rounded-l-md px-2 py-1.5 print:w-[7rem]">Employee</th>
-                    <th className="w-[6.5rem] px-2 py-1.5 print:w-[6rem]">Machine</th>
+                    <th className="w-[12.5rem] rounded-l-md px-2 py-1.5 print:w-[9rem]">
+                      Employee
+                    </th>
+                    <th className="w-[7.5rem] px-2 py-1.5 print:w-[6rem]">Machine</th>
                     <th className="py-1.5 pr-1">
                       <span className={cn(jobGrid, "px-1")}>
                         <span>Job</span>
