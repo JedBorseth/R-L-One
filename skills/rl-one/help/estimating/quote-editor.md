@@ -369,7 +369,9 @@ On the right, always in view. One row per quantity:
     amber and says **old**: click **Recalculate** for the calculated price, or **Keep the price** if
     it is still right. A price whose quantity you typed over says which quantity it was typed for.
   - **no cost** instead of a margin means nothing is costed at that quantity yet: add the board,
-    labour or bought-in cost.
+    labour or bought-in cost. It can still be saved and submitted for approval.
+  - When something typed in a box can't be read as a number, **Save** doesn't go ahead: it goes to
+    that box, and a message names it and says why.
   - The margin shown is always the real one. When something is added after the gross profit
     (printing adds a share of the material, for one), what you set shows under it: "set at 30%".
   - Enter goes to the next row down.

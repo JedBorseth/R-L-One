@@ -496,7 +496,7 @@ function PriceRow({
                   "font-medium",
                   // With no cost, or a cost that leaves the board out, a margin says nothing good.
                   noCost || c.unpriced !== undefined
-                    ? "text-warning-ink"
+                    ? ["text-warning-ink", noCost && "px-1 text-xs md:text-xs"]
                     : marginTone(p.marginPct, minMarginPct),
                 ],
               )}
@@ -703,6 +703,8 @@ function CellInput({
       onFocus={(e) => {
         input.current = e.currentTarget;
         onFocus?.();
+        // Something typed that could not be read is still in the box: it stays, to be put right.
+        if (text !== null) return;
         entered.current = true;
         setText(editing);
       }}

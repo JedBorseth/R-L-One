@@ -16,6 +16,7 @@ import { readNumber } from "@/lib/format";
 import type { PriceTwin } from "@/lib/price-twin";
 import { foreignTwin } from "@/lib/price-twin";
 import { parseQuantityList } from "@/lib/quantity";
+import { sayStopped } from "@/lib/unread-number";
 import { cn } from "@/lib/utils";
 
 /**
@@ -680,6 +681,11 @@ export function QuantityListInput({
         value={text}
         aria-label={ariaLabel}
         aria-invalid={refused !== null || undefined}
+        title={
+          refused === null
+            ? undefined
+            : "Type whole numbers with commas between, like 250, 500, 1000."
+        }
         onFocus={() => setFocused(true)}
         onChange={(e) => {
           setText(e.target.value);
@@ -784,11 +790,12 @@ export function InlineField({
 }
 
 /**
- * Whether a box inside `root` still holds something that can't be used; it gets the focus, so
- * a Save button can say so and stop.
+ * Whether a box inside `root` still holds something that can't be used, for a Save button to stop
+ * at. It gets the focus, and a message says which box it is and why.
  */
 export function refusedBox(root: Element | null): boolean {
   const box = root?.querySelector<HTMLElement>('[aria-invalid="true"]');
-  box?.focus();
-  return box !== null && box !== undefined;
+  if (box === null || box === undefined) return false;
+  sayStopped(box, box.title || "What is typed there can't be used.");
+  return true;
 }
