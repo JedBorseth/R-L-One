@@ -1,4 +1,10 @@
-import { CompanyRpcs, type CompanySettings, CurrentUser, type StaffUser } from "@rl-one/domain";
+import {
+  CompanyRpcs,
+  type CompanySettings,
+  CurrentUser,
+  Forbidden,
+  type StaffUser,
+} from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { CompanyRepo } from "./CompanyRepo.ts";
@@ -17,7 +23,15 @@ export const CompanyHandlers = CompanyRpcs.toLayer(
         }),
       updateCompanySettings: (input) =>
         Effect.gen(function* () {
-          return redact(yield* CurrentUser, yield* repo.update(input));
+          const user = yield* CurrentUser;
+          // Accounting keeps the tax numbers; the rest, how to pay included, is an admin's.
+          const others = Object.entries(input).some(
+            ([field, value]) => field !== "taxRegistrations" && value !== undefined,
+          );
+          if (others && !user.can("users.manage")) {
+            return yield* new Forbidden({ permission: "users.manage" });
+          }
+          return redact(user, yield* repo.update(input));
         }),
     };
   }),

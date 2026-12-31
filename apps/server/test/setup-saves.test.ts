@@ -16,7 +16,7 @@ import { FreightHandlers } from "../src/freight/handlers.ts";
 import { ReferenceHandlers } from "../src/reference/handlers.ts";
 import { RollStockHandlers } from "../src/stock/rollStockHandlers.ts";
 import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
-import { fixtures, rolledBack, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
 
 /**
  * Setup forms send only what was changed, so two people changing different fields of one
@@ -86,6 +86,21 @@ layer(
             phone: "555-0100",
             email: "ar@zz.example",
           });
+
+          // Accounts keeps the tax numbers and nothing else, how to pay least of all.
+          const asAccounts = asRoles(["accounts"]);
+          const taxRegistrations = [{ name: "GST", number: "ZZ123 RT0001" }];
+          expect(
+            yield* company.updateCompanySettings({ taxRegistrations }).pipe(asAccounts),
+          ).toMatchObject({ taxRegistrations, phone: "555-0100" });
+          const refused = yield* company
+            .updateCompanySettings({ taxRegistrations, paymentInstructions: "ZZ elsewhere" })
+            .pipe(asAccounts, Effect.flip);
+          expect(refused._tag).toBe("Forbidden");
+          const manager = yield* company
+            .updateCompanySettings({ taxRegistrations })
+            .pipe(asRoles(["manager"]), Effect.flip);
+          expect(manager._tag).toBe("Forbidden");
 
           const trips = yield* RpcTest.makeClient(TransportSetupRpcs);
           const timings = yield* trips.getTransportSettings();

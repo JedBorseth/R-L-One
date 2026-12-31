@@ -58,6 +58,7 @@ import {
   COUNTRY_OPTIONS,
   NO_CODE,
   taxSuggestionHint,
+  usCurrencyHint,
   useAccountCodeOptions,
   useCurrencyOptions,
   useDeliveryCodeOptions,
@@ -754,15 +755,19 @@ function EditCustomerFields({
               </form.AppField>
               <form.AppField name="currencyCode">
                 {(f) => (
-                  <f.SelectField
-                    label="Currency"
-                    options={currencies}
-                    description={
-                      f.state.value === customer.currencyCode
-                        ? undefined
-                        : "New orders take the new currency; orders already entered keep theirs."
-                    }
-                  />
+                  <form.Subscribe selector={(s) => s.values.country}>
+                    {(country) => (
+                      <f.SelectField
+                        label="Currency"
+                        options={currencies}
+                        description={
+                          f.state.value === customer.currencyCode
+                            ? usCurrencyHint(country, f.state.value)
+                            : "New orders take the new currency; orders already entered keep theirs."
+                        }
+                      />
+                    )}
+                  </form.Subscribe>
                 )}
               </form.AppField>
               <form.AppField name="taxNumber">

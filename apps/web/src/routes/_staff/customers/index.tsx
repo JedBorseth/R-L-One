@@ -4,6 +4,7 @@ import type {
   CustomerAccountType,
   CustomerSummary,
   PipelineStage,
+  TaxProblem,
 } from "@rl-one/domain";
 import { customerSorts } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -20,6 +21,7 @@ import {
   creditStatusOptions,
   PipelineStageBadge,
   pipelineStageOptions,
+  taxProblemOptions,
 } from "@/components/customers/customer-meta";
 import { NewCustomerButton } from "@/components/customers/new-customer-dialog";
 import { RepLabel, useRepNames } from "@/components/customers/rep-label";
@@ -40,7 +42,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
-import { formatAddressLine, formatDate, formatInteger, initials, todayIso } from "@/lib/format";
+import {
+  formatAddressLine,
+  formatDate,
+  formatInteger,
+  formatMoney,
+  initials,
+  todayIso,
+} from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { useRememberRecordList } from "@/lib/record-list";
 import { cn } from "@/lib/utils";
@@ -306,6 +315,55 @@ const makeColumns = (
       cell: (info) => <DateOrDash on={info.getValue()} due />,
       meta: { priority: 1, label: "Next follow-up" },
     }),
+    // Hidden to start with, one tick away under View, and all in the CSV.
+    columnHelper.accessor((row) => row.taxCode ?? "", {
+      id: "taxCode",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Tax code" />,
+      cell: (info) => {
+        const { taxProblem } = info.row.original;
+        const problem = taxProblem !== "no_pst" && taxProblem !== null;
+        return (
+          <span
+            className={cn("font-mono text-xs", problem && "text-warning-ink")}
+            title={taxProblemOptions.find((o) => o.value === taxProblem)?.label}
+          >
+            {info.getValue() || "Not set"}
+          </span>
+        );
+      },
+      enableSorting: false,
+      meta: { priority: 2, label: "Tax code" },
+    }),
+    columnHelper.accessor("currencyCode", {
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Currency" />,
+      enableSorting: false,
+      meta: { priority: 3, label: "Currency" },
+    }),
+    columnHelper.accessor("paymentTerms", {
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Terms" />,
+      cell: (info) => info.getValue() || <span className="text-muted-foreground">—</span>,
+      enableSorting: false,
+      meta: { priority: 2, label: "Terms" },
+    }),
+    columnHelper.accessor("creditLimit", {
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Credit limit" />,
+      cell: (info) =>
+        info.getValue() > 0 ? (
+          <span className="tabular">{formatMoney(info.getValue())}</span>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
+      enableSorting: false,
+      meta: { priority: 2, label: "Credit limit" },
+    }),
+    // Never shown: it gives the toolbar its filter for tax codes accounting should look at.
+    columnHelper.accessor((row) => row.taxProblem ?? "", {
+      id: "taxProblem",
+      header: "Tax to check",
+      filterFn: "oneOf",
+      meta: { label: "Tax to check", facet: { options: taxProblemOptions } },
+      enableHiding: false,
+    }),
     // Never shown: it gives the toolbar its Credit filter. An account on stop says so by its name.
     columnHelper.accessor("creditStatus", {
       header: "Credit",
@@ -431,6 +489,11 @@ function CustomerTable() {
     columnVisibility: {
       status: false,
       creditStatus: false,
+      taxCode: false,
+      currencyCode: false,
+      paymentTerms: false,
+      creditLimit: false,
+      taxProblem: false,
       area: false,
       classification: false,
       market: false,
@@ -439,14 +502,15 @@ function CustomerTable() {
   };
   const query = useServerListQuery();
   const payload = useMemo((): PagedPayload<"pageCustomers"> => {
-    const { accountType, stage, rep, creditStatus, status, area, classification, market, sector } =
-      query.filters;
+    const { accountType, stage, rep, creditStatus, taxProblem, status } = query.filters;
+    const { area, classification, market, sector } = query.filters;
     return {
       ...(query.search ? { search: query.search } : {}),
       ...(accountType ? { accountTypes: accountType as ReadonlyArray<CustomerAccountType> } : {}),
       ...(stage ? { pipelineStages: stage as ReadonlyArray<PipelineStage | ""> } : {}),
       ...(rep ? { repCodes: rep } : {}),
       ...(creditStatus ? { creditStatuses: creditStatus as ReadonlyArray<CreditStatus> } : {}),
+      ...(taxProblem ? { taxProblems: taxProblem as ReadonlyArray<TaxProblem> } : {}),
       ...(area ? { areaCodes: area } : {}),
       ...(classification ? { classificationCodes: classification } : {}),
       ...(market ? { marketCodes: market } : {}),

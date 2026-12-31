@@ -30,7 +30,8 @@ Accounts, Manager, Admin).
    exempt customer. Once picked, the hint under it names the code invoices are taxed at.
 7. **Currency**: starts as CAD. Pick USD for a customer billed in US dollars: its orders and
    invoices are then in US dollars ([Orders in US dollars](orders-in-us-dollars.md)). Picking
-   USD sets the **Country** to US unless the province says Canada.
+   USD sets the **Country** to US unless the province says Canada. A customer in the United States
+   left on CAD has a hint under it: some do buy in Canadian dollars, so nothing changes by itself.
 8. **Buyer**: who orders from us, with **Buyer's name**, **Buyer's email** and **Buyer's
    phone**. Optional, but an email or phone needs a name with it. They are saved as the
    account's first [contact](customer-contacts.md), job title Buyer.
