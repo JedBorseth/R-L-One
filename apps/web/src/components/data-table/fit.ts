@@ -206,7 +206,8 @@ export const wrapRule = (cell: string, splitWords = true) =>
 /** A code with its name (`nameRoom` in `purchasing/cells.tsx`), which wraps within its own width (`nameRule`). */
 const NAME = "[data-name]";
 /**
- * How narrow a name goes: about seventeen letters a line, fifty in its three. Narrower only in a table that nothing else
+ * How narrow a name goes: about seventeen letters a line, and lines
+ * break between words, so forty letters and a code can need all four (`nameRoom`). Narrower only in a table that nothing else
  * fits (`splitWords`).
  */
 const NAME_FLOOR = 120;
