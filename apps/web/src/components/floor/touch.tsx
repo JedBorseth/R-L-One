@@ -1,4 +1,3 @@
-import type { ReferenceCode } from "@rl-one/domain";
 import { AlertCircleIcon, DeleteIcon, LoaderCircleIcon, XIcon } from "lucide-react";
 import type { ComponentProps, ComponentType, PointerEvent, ReactNode } from "react";
 import { StatusBadge } from "@/components/app/page";
@@ -163,7 +162,7 @@ export function ChoiceButtons({
   onChange,
 }: {
   readonly label: string;
-  readonly codes: ReadonlyArray<ReferenceCode>;
+  readonly codes: ReadonlyArray<{ readonly code: string; readonly description: string }>;
   readonly value: string | null;
   readonly onChange: (code: string | null) => void;
 }) {

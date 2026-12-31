@@ -2,7 +2,7 @@ import type { FloorJob, JobSheet } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
 import { shortArrival } from "@/components/floor/arrived";
 import { finishedStep } from "@/components/floor/finished-job";
-import { workLeft, workTimeText } from "@/components/floor/job-queue";
+import { byDay, workLeft, workTimeText } from "@/components/floor/job-queue";
 
 const job = (over: Partial<FloorJob>) =>
   ({
@@ -84,4 +84,12 @@ describe("the tags of a finished job", () => {
     });
     expect(finishedStep(steps, ["ZZM30"])).toBeNull();
   });
+});
+
+it("lists the days in order when a shipped job was put last", () => {
+  const on = (plannedOn: string) => job({ plannedOn: plannedOn as never });
+  expect(byDay([on("2027-01-05"), on("2027-01-04"), on("2027-01-05")]).map(([d]) => d)).toEqual([
+    "2027-01-04",
+    "2027-01-05",
+  ]);
 });

@@ -10,7 +10,7 @@ import {
   PrintNotice,
   PrintShell,
 } from "@/components/print/print-page";
-import { BackToJob } from "@/components/production/job-sheet-print";
+import { BackToFloor, BackToJob } from "@/components/production/job-sheet-print";
 import {
   aheadDefaults,
   aheadPallets,
@@ -54,17 +54,20 @@ export function PalletLabelsPrint({
   woNo,
   options,
   palletIds,
+  floor = false,
   onOptionsChange,
 }: {
   readonly woNo: number;
   readonly options: LabelOptions;
   /** Label only these pallets (a booking's); null for every pallet with stock on it. */
   readonly palletIds: ReadonlyArray<number> | null;
+  /** Opened from a machine's tablet: goes back to the machine. */
+  readonly floor?: boolean;
   readonly onOptionsChange: (options: LabelOptions) => void;
 }) {
   const result = useAtomValue(jobSheetQuery(woNo));
   const companyResult = useAtomValue(companySettingsAtom);
-  const back = <BackToJob woNo={woNo} />;
+  const back = floor ? <BackToFloor /> : <BackToJob woNo={woNo} />;
   const title = `Pallet labels for job ${woNo}`;
   if (AsyncResult.isFailure(result)) {
     return (
@@ -128,7 +131,12 @@ function LoadedLabels({
         postcode: company.postcode,
       }
     : null;
-  const onHand = sheet.pallets.filter((p) => p.quantity > 0);
+  // Its number, for Move a pallet to scan.
+  const pallets = useMemo(
+    () => sheet.pallets.map((p) => ({ ...p, barcode: String(p.palletId) })),
+    [sheet],
+  );
+  const onHand = pallets.filter((p) => p.quantity > 0);
   // A booking's pallets are picked; the others start unticked.
   const skipped =
     excluded ??
@@ -166,7 +174,7 @@ function LoadedLabels({
       ? aheadPallets(sheet.partNo, aheadCount, aheadQty, aheadLast)
       : [];
 
-  const all = options.ahead ? aheadRun : sheet.pallets;
+  const all = options.ahead ? aheadRun : pallets;
   const chosen = options.ahead ? aheadRun : onHand.filter((p) => !skipped.has(p.palletId));
   const printable = options.ahead || onHand.length > 0;
   const set = (patch: Partial<LabelOptions>) => onOptionsChange({ ...options, ...patch });

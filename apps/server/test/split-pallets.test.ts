@@ -110,6 +110,18 @@ layer(
     }),
   );
 
+  it.effect("each pallet's load tag says its own place among all its job's", () =>
+    Effect.gen(function* () {
+      const { stock, palletId } = yield* madeToStock;
+      const split = yield* stock.splitPallet({ palletId, quantity: 400 });
+      const place = (id: number) =>
+        stock.listLoadTags({ palletIds: [id] }).pipe(Effect.map(([tag]) => tag?.jobPallet));
+      // Printed one at a time, as after a split: never two "1 of 1" or two "2 of 2".
+      expect(yield* place(palletId)).toEqual({ no: 1, of: 2 });
+      expect(yield* place(split.to.id)).toEqual({ no: 2, of: 2 });
+    }),
+  );
+
   it.effect("a cancelled order's stock written off to waste is all written off", () =>
     Effect.gen(function* () {
       const cancelled = (

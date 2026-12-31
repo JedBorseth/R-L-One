@@ -28,6 +28,9 @@ A job that runs on several machines says which step yours is:
 
 When the step before yours is finished, yours turns green by itself.
 
+Jobs marked **Order shipped in full** are under **Order already shipped**, after today's work and
+out of its count: nobody is waiting for them. You can still open and run one; ask the office first.
+
 Open a job one of three ways:
 
 - **Press** the job.

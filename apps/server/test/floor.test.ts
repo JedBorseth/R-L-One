@@ -6,6 +6,7 @@ import {
   FloorRpcs,
   type IsoDate,
   OutworkRpcs,
+  ProductionReportRpcs,
   ProductionRpcs,
   PurchasingRpcs,
   staffUserWithRoles,
@@ -15,8 +16,10 @@ import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { FloorHandlers } from "../src/floor/handlers.ts";
+import { countedUntil } from "../src/floor/TimerService.ts";
 import { OutworkHandlers } from "../src/outwork/handlers.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
+import { ProductionReportHandlers } from "../src/production/reportHandlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
 import { fixtures, testLayer, zz } from "./support.ts";
@@ -111,7 +114,15 @@ const floorAs = (user: ReturnType<typeof newStaff>) =>
   });
 
 layer(
-  testLayer(Layer.mergeAll(FloorHandlers, OutworkHandlers, ProductionHandlers, PurchasingHandlers)),
+  testLayer(
+    Layer.mergeAll(
+      FloorHandlers,
+      OutworkHandlers,
+      ProductionHandlers,
+      ProductionReportHandlers,
+      PurchasingHandlers,
+    ),
+  ),
 )("shop floor", (it) => {
   it.effect("lists a machine's work for today in run order, what is behind first", () =>
     Effect.gen(function* () {
@@ -149,6 +160,81 @@ layer(
       expect(missing._tag).toBe("NotFound");
     }),
   );
+
+  it.effect("lists a job whose order has shipped in full after the rest of the day's", () =>
+    Effect.gen(function* () {
+      const a = yield* newJob();
+      const b = yield* newJob({ machines: [a.m1, a.m2] });
+      yield* plan(a.op(a.m1), today, 1);
+      yield* plan(b.op(a.m1), today, 2);
+      const orderNo = 9_000_000 + a.woNo;
+      yield* a.sql`
+        INSERT INTO sales_orders (order_no, customer_code, customer_po)
+        SELECT ${orderNo}, p.customer_code, 'ZZPO-SHIPPED'
+        FROM works_orders w JOIN parts p ON p.id = w.part_id WHERE w.wo_no = ${a.woNo}
+      `.pipe(Effect.orDie);
+      yield* a.sql`
+        WITH line AS (
+          INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                         price_unit_code, due_on)
+          SELECT ${orderNo}, 1, w.part_id, 'sales_and_works', 1000, 1, 'EAC', '2033-03-03'::date
+          FROM works_orders w WHERE w.wo_no = ${a.woNo}
+          RETURNING id)
+        UPDATE works_orders SET sales_order_line_id = (SELECT id FROM line) WHERE wo_no = ${a.woNo}
+      `.pipe(Effect.orDie);
+      const listed = a.floor
+        .floorMachine({ machineCode: a.m1 })
+        .pipe(Effect.map((m) => m.jobs.map((j) => [j.woNo, j.shippedInFull])));
+      expect(yield* listed).toEqual([
+        [a.woNo, false],
+        [b.woNo, false],
+      ]);
+      yield* a.sql`
+        UPDATE sales_order_lines SET status = 'complete', despatched_qty = 1000
+        WHERE order_no = ${orderNo}
+      `.pipe(Effect.orDie);
+      expect(yield* listed).toEqual([
+        [b.woNo, false],
+        [a.woNo, true],
+      ]);
+    }),
+  );
+
+  it.effect("books what a clock left running really ran, and the next one starts now", () =>
+    Effect.gen(function* () {
+      const { floor, m1, op, operatorCode, backdate } = yield* newJob();
+      const setup = yield* floor.startTimer({
+        machineCode: m1,
+        operationId: op(m1),
+        kind: "setup",
+        operatorCode,
+      });
+      yield* backdate(setup.id, 380);
+      const { booking, next } = yield* floor.stopTimer({
+        timerId: setup.id,
+        workedMinutes: 45,
+        next: { kind: "run" },
+      });
+      expect(booking).toMatchObject({ setupHours: 0.75 });
+      // The hours it stood are nobody's: neither setup nor run.
+      expect(next!.elapsedSeconds).toBeLessThan(30);
+      // Never more than the clock counted.
+      yield* backdate(next!.id, 30);
+      const run = yield* floor.stopTimer({ timerId: next!.id, goodQty: 100, workedMinutes: 600 });
+      expect(run.booking).toMatchObject({ runHours: 0.5 });
+    }),
+  );
+
+  it("counts the time that was really worked past the pauses in it", () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 11, 31, 8, minute));
+    const pauses = [
+      { startedAt: at(20), endedAt: at(35) },
+      { startedAt: at(60), endedAt: null },
+    ];
+    expect(countedUntil(at(0), pauses, 10 * 60, at(90))).toEqual(at(10));
+    expect(countedUntil(at(0), pauses, 30 * 60, at(90))).toEqual(at(45));
+    expect(countedUntil(at(0), pauses, 500 * 60, at(90))).toEqual(at(90));
+  });
 
   it.effect("hands a running clock to the next operator, each booked for their own time", () =>
     Effect.gen(function* () {
@@ -508,6 +594,15 @@ layer(
       expect(alone.helpers).toEqual([]);
       const last = yield* floor.stopTimer({ timerId: handed.next!.id, goodQty: 50 });
       expect(last.booking!.helperNames).toEqual([]);
+      // The Production Report names them beside whoever's hours they are.
+      const reports = yield* RpcTest.makeClient(ProductionReportRpcs);
+      const lines = yield* reports.productionReport({ from: today, to: today, machineCode: m1 });
+      expect(lines.map((l) => [l.operatorCode, l.helperNames?.length])).toEqual(
+        expect.arrayContaining([
+          [ann, 2],
+          [ben, 0],
+        ]),
+      );
     }),
   );
 

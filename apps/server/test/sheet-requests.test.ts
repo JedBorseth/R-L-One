@@ -54,7 +54,7 @@ const newJob = (options: { board?: boolean } = {}) =>
       UPDATE job_operations SET planned_on = ${today}::date, sequence_on_day = 1
       WHERE wo_no = ${job.woNo}
     `;
-    return { sql, woNo: job.woNo, m1, m2, op };
+    return { sql, production, woNo: job.woNo, m1, m2, op };
   }).pipe(Effect.orDie);
 
 layer(testLayer(Layer.mergeAll(SheetRequestHandlers, FloorHandlers, ProductionHandlers)))(
@@ -108,7 +108,12 @@ layer(testLayer(Layer.mergeAll(SheetRequestHandlers, FloorHandlers, ProductionHa
         expect(asked.machineCode).toBe(job.m1);
         expect(asked.woNo).toBe(job.woNo);
         expect([asked.sheetWidth16ths, asked.sheetLength16ths]).toEqual([768, 1280]);
-        expect(asked.quantity).toBeGreaterThan(0);
+        // What Issue board issues, its extra sheets included.
+        const { boardRequiredQty, boardTargetQty } = yield* job.production.getWorksOrder({
+          woNo: job.woNo,
+        });
+        expect(boardTargetQty).toBeGreaterThan(boardRequiredQty!);
+        expect(asked.quantity).toBe(boardTargetQty);
         expect(asked.grade).toMatch(/^ZZG/);
         expect(asked.neededAt.getTime() - asked.requestedAt.getTime()).toBe(15 * 60_000);
 

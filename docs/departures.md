@@ -1501,7 +1501,7 @@ in minutes, run speed and crew.
 Why: the functional review asks for the routing editor "without the forced re-plan"
 (docs/functional/02-production-planning.md, 2.4); the planner moves days on the planning board.
 
-## Pallet labels fold into the pallet and carry no barcode
+## Pallet labels fold into the pallet
 
 **The old system** prints a pallet label (`PCKp007`) with a barcode for scanning the pallet,
 filling the label from top to bottom, on a 4 x 6 inch label.
@@ -1509,7 +1509,8 @@ filling the label from top to bottom, on a 4 x 6 inch label.
 **RL One** prints each label on a US Letter page from a regular office printer, one to a page:
 the label is laid out at 4 x 6 inches (as the screen shows it) and printed 1.7 times larger,
 6.8 x 10.2 inches. Its top quarter (about 2.5 inches on paper) is left blank, with a dashed
-fold line, and it prints no barcode. A regular label carries R&L Packaging's logo; a blind
+fold line. A label for a pallet in stock prints its pallet number under a Code 128 barcode of it; one
+printed ahead of production has no number yet. A regular label carries R&L Packaging's logo; a blind
 label carries none, nor a "Customer" heading over the customer's name. Everything prints
 large and bold, to read from a forklift and through shrink wrap: the pallet count ("1 of 4"),
 the customer and the customer PO, and in a box at the bottom the product with its size and
@@ -1520,11 +1521,11 @@ The old system's customer-specific label formats (`labeltype`) are not built: th
 blind labels are the only two.
 
 Why: the floor folds the top of the label over and tucks it into the stack of material, so
-printing there is wasted, and nothing at RL Packaging scans pallets today (owner decision,
-2026-12-14). If scanning starts, the barcode goes back. A **load tag** for a pallet no job made
-(`/stock/load-tags`: bought in, counted, adjusted or typed by hand) is the same label, and can carry
-a Code 128 barcode of the pallet number, or of the item when typed: off until ticked, for the odd
-customer or warehouse that scans. RL Packaging prints labels on regular
+printing there is wasted. The labels had no barcode while nothing scanned pallets (owner decision,
+2026-12-14, "if scanning starts, the barcode goes back"); it is back since Move a pallet on the
+Forklift screen asks for a pallet's number and takes a scan of it. A **load tag** for a pallet no job made
+(`/stock/load-tags`: bought in, counted, adjusted or typed by hand) is the same label, with the
+same barcode unless it is unticked; a typed one can carry a barcode of the item, off until ticked. RL Packaging prints labels on regular
 office printers, not a label printer (go-live questionnaire E6, 2026-12-14), so a label fills
 a letter page instead of needing cutting down, and nothing sends ZPL. The owner needs RL's standard
 label and a generic one; customer formats may come later, and most customers that need their
@@ -2534,6 +2535,17 @@ Stop books the hours, the operator is picked each time and downtime must have a 
   with a button for all that is left (or all that came, when the step before is finished and
   made fewer), and a run ends as "Done, send to" the next machine (or
 "Done: the last step") or "Part done".
+- A count that can't be right is asked about, with the figures: more than the machine before sent,
+  more than the sheets issued make, or over the order on an exact-quantity line or a job whose
+  notes say no overruns. It is never refused: the operator picks why it is right, and the reason is
+  kept in the booking's notes. Who may say so is the owner's decision; today it is any operator.
+- A clock that looks forgotten (over three times what was planned and over two hours; a run with
+  no speed over eight hours; any clock over twelve hours, or on since an earlier day) shows the
+  time it is about to book and takes a correction, never above what it counted
+  (`stopTimer.workedMinutes`, `apps/web/src/components/floor/long-clock.ts`). The next timer still
+  starts when the button is pressed, so the time between is booked to nobody.
+- A job whose order has shipped in full is listed after the day's work and is nobody's next job.
+  It can still be run.
 - A running clock is handed to the next operator with two presses: the time so far is booked to
   who ran it and a new timer of the same kind starts under the new name at the same moment. An
   account linked to an operator can take a clock over only as itself.
@@ -2732,8 +2744,8 @@ An import lists every row it leaves out, with the reason, and reads the count li
 
 Why: the owner wants stocktakes counted on a scanner or tablet (go-live questionnaire K1,
 2026-12-14). A scanner acting as a keyboard types into the count screen's code field, so no
-barcode on the pallet label is needed (pallets still carry none; see "Pallet labels fold into
-the pallet and carry no barcode"). Entering counts by sheet, per-row posting and stocktake
+barcode on the pallet label is needed (a pallet's own barcode is its number; see "Pallet labels
+fold into the pallet"). Entering counts by sheet, per-row posting and stocktake
 reason codes are left out: the owner wants adjustment reasons typed, not picked from a list
 (K4), and no approval of shared-stock adjustments (K6, both 2026-12-14), so posting needs no
 approval; it needs the stock adjustment permission. Migration

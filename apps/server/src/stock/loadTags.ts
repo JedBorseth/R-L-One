@@ -23,7 +23,16 @@ export const loadTags = (sql: SqlClient.SqlClient, palletIds: ReadonlyArray<numb
            coalesce(v.customer_ref, '') AS "customerRef", coalesce(da.name, '') AS "deliverTo",
            coalesce(v.length_16ths, 0) AS "length16ths", coalesce(v.width_16ths, 0) AS "width16ths",
            coalesce(v.depth_16ths, 0) AS "depth16ths", coalesce(v.bundled, false) AS bundled,
-           coalesce(v.bundle_qty, 0) AS "bundleQty"
+           coalesce(v.bundle_qty, 0) AS "bundleQty",
+           -- The same pallets in the same order as on the job's labels (JobSheetRepo).
+           (SELECT json_build_object('no', count(*) FILTER (WHERE jp.id <= pl.id), 'of', count(*))
+            FROM pallets jp
+            JOIN pallets jsrc ON jsrc.id = coalesce(jp.split_from, jp.id)
+            JOIN job_receipts jr ON jr.id = jsrc.source_job_receipt_id
+            WHERE jr.wo_no = (SELECT own.wo_no FROM pallets osrc
+                              JOIN job_receipts own ON own.id = osrc.source_job_receipt_id
+                              WHERE osrc.id = coalesce(pl.split_from, pl.id))
+            HAVING count(*) > 0) AS "jobPallet"
     FROM pallets pl
     JOIN parts p ON p.id = pl.part_id
     LEFT JOIN works_orders job ON p.kind = 'finished' AND job.wo_no = coalesce(

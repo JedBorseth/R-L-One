@@ -104,16 +104,19 @@ export function BookToStockDialog({
   open,
   onOpenChange,
   className,
+  floor = false,
 }: {
   readonly job: WorksOrder;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly className?: string;
+  /** On a machine's tablet: its labels go back to the machine. */
+  readonly floor?: boolean;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className={cn("sm:max-w-[560px]", className)}>
-        {open && <BookToStockFields job={job} onDone={() => onOpenChange(false)} />}
+        {open && <BookToStockFields job={job} floor={floor} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   );
@@ -304,9 +307,9 @@ export function useStockBooking(
 
 /**
  * After a stock booking: says so, and opens its pallet labels when "Print pallet labels" is
- * ticked (else offers them on the toast).
+ * ticked (else offers them on the toast). From the shop floor, the labels go back to the machine.
  */
-export function useStockBooked() {
+export function useStockBooked(floor = false) {
   const navigate = useNavigate();
   return (
     stock: StockBooking,
@@ -317,7 +320,7 @@ export function useStockBooked() {
       void navigate({
         to: "/production/$woNo/labels",
         params: { woNo: String(stock.job.woNo) },
-        search: { pallets: palletIds.join(",") },
+        search: { pallets: palletIds.join(","), ...(floor ? { from: "floor" as const } : {}) },
       });
     toast.success(message.title, {
       description: message.description,
@@ -445,13 +448,15 @@ export function StockBookingFields({
 
 function BookToStockFields({
   job,
+  floor,
   onDone,
 }: {
   readonly job: WorksOrder;
+  readonly floor: boolean;
   readonly onDone: () => void;
 }) {
   const bookToStock = useAtomSet(bookToStockAtom, { mode: "promiseExit" });
-  const booked = useStockBooked();
+  const booked = useStockBooked(floor);
   // One key per dialog: a double submit or a retry after a timeout receives once.
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const stock = useStockBooking(job);

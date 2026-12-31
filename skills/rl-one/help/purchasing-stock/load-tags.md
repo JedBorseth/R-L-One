@@ -24,7 +24,8 @@ Needs `stock.view`.
 ## Steps
 
 1. Untick any pallet you don't want a tag for.
-2. Tick **Barcode** for a barcode of the pallet number. It starts unticked.
+2. **Barcode** prints a barcode of the pallet number, for **Move a pallet** to scan. It starts
+   ticked; untick it to leave it off.
 3. Tick **Blind (no RL Packaging)** for goods shipped without our name.
 4. **Copies of each**.
 5. Press **Print 2 tags** (the button counts them), or **Download PDF**.
@@ -35,7 +36,7 @@ Needs `stock.view`.
 2. Type the **Customer**, **Customer PO**, **Item**, **Description** and **Quantity on each pallet**.
    An item or a description is enough, with the quantity.
 3. **Pallets** makes that many tags, numbered "1 of 3". **Last pallet** is for one that isn't full.
-4. Tick **Barcode** for a barcode of the item.
+4. Tick **Barcode** for a barcode of the item (unticked to start with).
 5. Press **Print**.
 
 Typing a tag moves no stock and nothing is kept: put the pallet into stock with
@@ -46,6 +47,8 @@ Typing a tag moves no stock and nothing is kept: put the pallet into stock with
 - The tag shows the customer order the goods were made or bought for. Stock for nobody in particular
   names the customer its item is made for, if any.
 - The quantity is what is on the pallet now. A pallet with nothing left on it prints no tag.
+- A job's pallet says its place among all the job's pallets ("2 of 5"), as on the job's own labels,
+  also after a split and when you print one tag at a time.
 - The barcode of a pallet holds its pallet number; a typed one holds the item, up to 24 letters,
   digits and signs.
 

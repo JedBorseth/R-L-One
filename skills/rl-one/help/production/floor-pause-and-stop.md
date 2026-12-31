@@ -52,6 +52,30 @@ stays open.
 If the count looks far too big, the tablet asks again. Check you did not scan a job number into
 the count.
 
+If the count can't be right, the tablet says why with the figures and asks "Is it right?":
+
+- more than the machine before sent ("That makes 60 here, more than the 46 that came from ZZM1");
+- more than the sheets issued can make;
+- more than ordered, on a job marked exact quantity or whose notes say no overruns.
+
+Type the count again, or pick why it is right (**Counted again, it is right**, **More board was
+used than issued**, **An earlier count was short**, **The supervisor said yes**) and press again to
+book it. The reason goes in the booking's notes, where the office sees it.
+
+## The clock was left running
+
+When a clock has run far longer than planned, past a full shift, or since an earlier day, the
+tablet asks before it books the time: "Did the setup really take 6 h 20 min?" Type how long it
+really took, or press **As planned** or **The clock**. The button says what will be booked
+("Book 45 min"). The next clock still starts now. **Stop for now** does not ask.
+
+## Another screen already booked it
+
+If the run was ended on another tablet or in the office while you were typing, the window says who
+booked it, how many and when ("36 good already booked by ... at 12:57 p.m."). Your count is not
+booked as well: press **Close**. If the booked count is wrong, tell the office. Don't run a new
+clock to book it again.
+
 If the job sheet has not been printed, or nothing has reached the step yet, "What did the run
 make?" says so under its title ("Job sheet not printed: book anyway?"), and the job's amber flag
 in the list shows it too. **Stop and book** still books it. Tell the office so they can print the

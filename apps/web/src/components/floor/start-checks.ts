@@ -69,6 +69,14 @@ export const startProblems = (
   if (job.hold) {
     add("hold", `This job is on hold: ${job.hold.reason}.`, "See planning.", true);
   }
+  if (job.shippedInFull) {
+    add(
+      "shipped",
+      "Its order has already shipped in full, so nobody is waiting for this job.",
+      "Ask the office whether it is still wanted.",
+      false,
+    );
+  }
   if (job.boardMissing) {
     const state = board?.state;
     const notIn =

@@ -57,3 +57,17 @@ it("prints a load tag's size with no dash where the inches end", async () => {
   expect(text).toMatch(/8\.3125″\s+346/);
   expect(text).not.toMatch(/8\.3125\S?-/);
 });
+
+it("carries the pallet's number and its barcode, on a blind label too, still one page each", async () => {
+  const pallets = labelPallets.map((p) => ({ ...p, barcode: String(p.palletId) }));
+  const sheet = { ...labelSheet, customerPo: "ZZ-PO-2027-000418-REV-B" };
+  for (const blind of [false, true]) {
+    const file = await palletLabelsPdfFile(sheet, { pallets, all: pallets, copies: 1 }, { blind });
+    const pdf = await getDocumentProxy(new Uint8Array(await file.blob.arrayBuffer()));
+    expect(pdf.numPages).toBe(pallets.length);
+    const { text } = await extractText(pdf, { mergePages: false });
+    pallets.forEach((p, i) => {
+      expect(text[i]).toContain(`Pallet no. ${p.palletId}`);
+    });
+  }
+});
