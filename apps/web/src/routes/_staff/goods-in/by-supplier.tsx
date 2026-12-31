@@ -60,6 +60,7 @@ function ReceiveBySupplierPage() {
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
   const supplier = search.supplier ?? "";
+  const canReceive = useAccess().can("goods.receive");
 
   return (
     <Page
@@ -68,6 +69,7 @@ function ReceiveBySupplierPage() {
     >
       <Section title="Lines due">
         <div className="space-y-4">
+          {!canReceive && <NeedsRole what="Receiving goods" permission="goods.receive" />}
           <FilterBar frozen={false}>
             <SupplierFilter
               noneLabel="Choose a supplier"
@@ -462,7 +464,6 @@ function DeliveryForm({
         void book(false);
       }}
     >
-      {!canReceive && <NeedsRole what="Receiving goods" permission="goods.receive" />}
       {canReceive && (
         <div className="grid max-w-xl gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5">

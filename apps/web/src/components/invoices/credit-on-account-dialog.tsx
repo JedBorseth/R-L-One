@@ -40,6 +40,7 @@ import {
 import { useCadRates } from "@/lib/cad-rates";
 import { formatMoneyIn, todayIso } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
+import { endOn } from "@/lib/sentence";
 import { cn } from "@/lib/utils";
 import {
   createCreditOnAccountMutation,
@@ -187,7 +188,7 @@ function CreditBody({
     });
     if (Exit.isSuccess(exit)) {
       toast.success(`Credit note ${exit.value.invoiceNo} raised`, {
-        description: `${formatMoneyIn(exit.value.total, exit.value)} on account for ${exit.value.customerName}. It waits for accounting to issue.`,
+        description: `${formatMoneyIn(exit.value.total, exit.value)} on account for ${endOn(exit.value.customerName)} It waits for accounting to issue.`,
       });
       onCreated(exit.value.invoiceNo);
     } else {

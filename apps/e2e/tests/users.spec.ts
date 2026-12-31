@@ -16,6 +16,14 @@ test.describe("an admin", () => {
     await page.goto("/setup/users");
     await expect(page.getByRole("heading", { name: "Users and roles" })).toBeVisible();
     await expect(page.getByText(/waiting for a role/)).toBeVisible();
+    // The search finds them by part of their email, among everyone else.
+    await expect(async () => {
+      await page.getByLabel("Search", { exact: true }).fill("");
+      await page.getByLabel("Search", { exact: true }).fill(email.split("@")[0]!);
+      await expect(page.getByRole("button", { name: /^Preferences for / })).toHaveCount(1, {
+        timeout: 2_000,
+      });
+    }).toPass({ timeout: 20_000 });
     await page.getByRole("button", { name: `Edit roles for ${email}` }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Read-only").check();
@@ -137,6 +145,8 @@ test.describe("an admin", () => {
       timeout: 30_000,
     });
     await expect(page.getByRole("button", { name: "Save company details" })).toBeVisible();
+    // The note says what they may change, and that the rest needs an admin.
+    await expect(page.getByText(/You can change the tax registrations below/)).toBeVisible();
     // How customers pay stays with an admin.
     await expect(page.getByLabel("How to pay")).toBeDisabled();
     await expect(page.getByLabel("Company name")).toBeDisabled();

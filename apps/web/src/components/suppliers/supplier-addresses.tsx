@@ -30,6 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { describeExit } from "@/lib/errors";
+import { endOn } from "@/lib/sentence";
 import {
   createSupplierAddressAtom,
   deleteSupplierAddressAtom,
@@ -81,7 +82,7 @@ export function AddSupplierAddressDialog({
         <DialogHeader>
           <DialogTitle>Add address</DialogTitle>
           <DialogDescription>
-            An order or collection address for {supplierName}. It takes the next number.
+            An order or collection address for {endOn(supplierName)} It takes the next number.
           </DialogDescription>
         </DialogHeader>
         {open && (

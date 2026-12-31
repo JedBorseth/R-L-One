@@ -1614,15 +1614,19 @@ function OrderPicker({
           <Command shouldFilter={false}>
             <CommandInput placeholder="Order number or PO" value={typed} onValueChange={setTyped} />
             <CommandList>
-              <CommandGroup>
-                <CommandItem value="new" onSelect={() => pick(null)}>
-                  <CheckIcon className={cn("size-4", value !== null && "opacity-0")} />A new order
-                </CommandItem>
-              </CommandGroup>
+              {/* First in the list, so Enter would pick it over the order searched for. */}
+              {typed.trim() === "" && (
+                <CommandGroup>
+                  <CommandItem value="new" onSelect={() => pick(null)}>
+                    <CheckIcon className={cn("size-4", value !== null && "opacity-0")} />A new order
+                  </CommandItem>
+                </CommandGroup>
+              )}
               {open && (
                 <OpenOrders
                   customerCode={customerCode}
                   search={search}
+                  settled={search === typed.trim()}
                   value={value}
                   onPick={pick}
                 />
@@ -1646,11 +1650,14 @@ const orderText = (order: SalesOrderSummary) =>
 function OpenOrders({
   customerCode,
   search,
+  settled,
   value,
   onPick,
 }: {
   readonly customerCode: string;
   readonly search: string;
+  /** Whether `search` has caught up with what is typed. */
+  readonly settled: boolean;
   readonly value: SalesOrderSummary | null;
   readonly onPick: (order: SalesOrderSummary) => void;
 }) {
@@ -1661,7 +1668,8 @@ function OpenOrders({
       ...(search === "" ? {} : { search }),
     }),
   );
-  if (!AsyncResult.isSuccess(result)) {
+  // Until the list is of what is typed, Enter must not pick from the one before it.
+  if (!settled || !AsyncResult.isSuccess(result)) {
     return (
       <p className="text-muted-foreground px-3 py-2 text-sm">
         {AsyncResult.isFailure(result) ? "Couldn't load the open orders." : "Loading…"}

@@ -14,8 +14,8 @@ note in one go.
 ## Where
 
 Purchasing → Goods received → **Receive by supplier**. Needs `goods.receive`
-(Purchasing, Warehouse / Shipping, Manager, Admin). Anyone else sees there who receives goods, and
-can [ask them](../general/ask-a-colleague.md) from the purchase order.
+(Purchasing, Warehouse / Shipping, Manager, Admin). Anyone else sees at the top who receives
+goods, and can [ask them](../general/ask-a-colleague.md) from the purchase order.
 
 ## Steps
 

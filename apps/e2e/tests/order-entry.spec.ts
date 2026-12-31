@@ -140,6 +140,22 @@ test("enters a two-line order with different due dates from the order book", asy
   await expect(line(page, 2)).toContainText("$1,200.00");
   await expect(page.getByText("$2,700.00").first()).toBeVisible();
 
+  // Enter order stays on top of whatever scrolls under it, the Charges heading included.
+  const covered = await page.getByRole("button", { name: "Enter order" }).evaluate(async (el) => {
+    const frame = () => new Promise((done) => requestAnimationFrame(done));
+    const under: string[] = [];
+    for (let y = 0; y <= document.documentElement.scrollHeight; y += 20) {
+      window.scrollTo({ top: y, behavior: "instant" });
+      await frame();
+      const box = el.getBoundingClientRect();
+      if (box.top < 0 || box.bottom > window.innerHeight) continue;
+      const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      if (top !== null && !el.contains(top)) under.push(top.textContent?.slice(0, 40) ?? "");
+    }
+    return under;
+  });
+  expect(covered).toEqual([]);
+
   const { orderNo, order } = await enterOrder(page, request);
   expect(order.customerPo).toBe("ZZPO-100");
   expect(order.lines.map((l) => [l.quantity, l.price, l.priceSource, l.dueOn])).toEqual([
@@ -785,8 +801,14 @@ test("sets up a match that isn't approved yet, which then goes on the order", as
 }) => {
   const { code } = await newAccount(request);
   const description = `ZZ waiting carton ${code}`;
+  const styleNo = testCode();
+  const style = await rpc<{ id: number }>(request, "createStyle", {
+    styleNo,
+    description: "ZZ regular slotted",
+  });
   const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
+    styleId: style.id,
     description,
     priceUnitCode: "EAC",
     length16ths: 293,
@@ -803,6 +825,8 @@ test("sets up a match that isn't approved yet, which then goes on the order", as
   await expect(waiting).toContainText("Set up and approve");
   await waiting.click();
   await expect(page.getByRole("dialog")).toContainText(description);
+  // The panel names the item's style, as its own page does.
+  await expect(page.getByRole("dialog").getByText(styleNo, { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   // Approved by someone else while the order is open: it joins the order just the same.
   await rpc(request, "setSpecQtyBreaks", {

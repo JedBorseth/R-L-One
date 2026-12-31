@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { formatDate, todayIso } from "@/lib/format";
+import { endOn } from "@/lib/sentence";
 import {
   convertProspectMutation,
   customerKeys,
@@ -171,7 +172,7 @@ function RecordCheckDialog({
         <DialogHeader>
           <DialogTitle>{label} received</DialogTitle>
           <DialogDescription>
-            From {customer.name}. Your name is recorded with it.
+            From {endOn(customer.name)} Your name is recorded with it.
           </DialogDescription>
         </DialogHeader>
         {open && (

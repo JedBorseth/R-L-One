@@ -38,6 +38,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { todayIso } from "@/lib/format";
+import { endOn } from "@/lib/sentence";
 import {
   complaintReasonsAtom,
   complaintsKey,
@@ -177,9 +178,9 @@ export function ComplaintDialog({
           </DialogTitle>
           <DialogDescription>
             {complaint
-              ? `From ${complaint.customerName}.`
+              ? `From ${endOn(complaint.customerName)}`
               : about
-                ? `From ${about.customerName}${about.returnNo ? `, with return ${about.returnNo} linked` : ""}. Link what was done about it on the complaint's page.`
+                ? `From ${about.returnNo ? `${about.customerName}, with return ${about.returnNo} linked.` : endOn(about.customerName)} Link what was done about it on the complaint's page.`
                 : "Link what was done about it (a return, a redo, a credit note) on the complaint's page."}
           </DialogDescription>
         </DialogHeader>

@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { describeExit } from "@/lib/errors";
+import { endOn } from "@/lib/sentence";
 import { customerAtom } from "@/rpc/customers";
 import { changeOrderCustomerAtom, salesOrdersKey } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
@@ -45,8 +46,8 @@ export function ChangeCustomerDialog({
         <DialogHeader>
           <DialogTitle>Change the customer on order {order.orderNo}</DialogTitle>
           <DialogDescription>
-            Now for {order.customerName}. Every item must be the new customer's own or a stock item.
-            Lines priced from file take the new customer's prices; typed prices stay.
+            Now for {endOn(order.customerName)} Every item must be the new customer's own or a stock
+            item. Lines priced from file take the new customer's prices; typed prices stay.
           </DialogDescription>
         </DialogHeader>
         {open && <CustomerForm order={order} onDone={() => onOpenChange(false)} />}

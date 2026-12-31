@@ -365,8 +365,7 @@ own address, and holds the least access there is: one page.
 - **Microsoft first.** The Entra app stays single tenant, so the person must be a **guest** of
   RL Packaging's Microsoft 365 directory (Entra → Users → Invite external user). A guest signs
   in through Microsoft with their own account and Microsoft reports their own address.
-- **Then an admin adds them** on Setup > Users and roles > "Not signed in yet" → **Add
-  someone**, with that address and the **Outside designer** role. Being on that list is what
+- **Then an admin adds them** on Setup > Users and roles → **Add someone**, with that address and the **Outside designer** role. Being on that list is what
   lets an outside address sign in: `maySignIn` (`apps/web/src/server/auth-options.ts`) allows a
   company address, an address waiting in `expected_staff_roles`, or one that already has an
   `auth_user` row. Anyone else is refused as before, guest of the tenant or not.

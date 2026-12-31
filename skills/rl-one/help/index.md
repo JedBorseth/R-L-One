@@ -51,7 +51,7 @@ README: what the area is for, its screens and its words.
 - [Sign in and sign out](general/sign-in-and-out.md): Sign in with your @rlpackaging.ca Microsoft 365 account, and sign out when you're done.
 - [Staff alerts](general/staff-alerts.md): Send a message, with pictures if you like, to everybody who uses RL One or only to the roles and people you pick, and see who has read it.
 - [Tax by province](general/tax-by-province.md): Set the sales tax code goods take when they are delivered to another province, the United States or another country, and what overrides it.
-- [User preferences](general/user-preferences.md): Set a user's default stock location, sales rep, whether they are on the order desk, rows to load at a time, print immediately and access hours.
+- [User preferences](general/user-preferences.md): Set a user's default stock location, sales rep, whether they are told of customer requests, rows to load at a time, print immediately and access hours.
 - [Users and roles](general/users-and-roles.md): The admin screen listing everyone who has signed in, with their roles and status, and the Roles and Activity tabs.
 - [Waiting for access, disabled, or outside your hours](general/waiting-for-access.md): The three pages you see instead of RL One when you have no role yet, are disabled, or are outside your access hours.
 - [Waiting on you](general/waiting-on-you.md): The dashboard's work queues, what each count means, and the list each one opens.

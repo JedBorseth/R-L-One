@@ -309,7 +309,7 @@ layer(
         price: 0.2,
         dueOn: day("2033-03-10"),
       });
-      expect(po.lines[0]!.quantity).toBe(500);
+      expect(po.lines[0]).toMatchObject({ quantity: 500, inSheets: true });
       expect(po.lines[0]!.description).toContain("(sheets");
       yield* t.purchasing.receiveGoods({
         poNo: po.poNo,
