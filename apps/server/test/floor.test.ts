@@ -150,6 +150,59 @@ layer(
     }),
   );
 
+  it.effect("hands a running clock to the next operator, each booked for their own time", () =>
+    Effect.gen(function* () {
+      const job = yield* newJob();
+      const { floor, m1, operatorCode, backdate, reload } = job;
+      const night = yield* fixtures.referenceCode("operator", zz("OP"));
+      const run = yield* floor.startTimer({
+        machineCode: m1,
+        operationId: job.op(m1),
+        kind: "run",
+        operatorCode,
+      });
+      yield* backdate(run.id, 60);
+      const handed = yield* floor.stopTimer({
+        timerId: run.id,
+        goodQty: 0,
+        next: { kind: "run", operatorCode: night },
+      });
+      expect(handed.next).toMatchObject({ kind: "run", operatorCode: night });
+      expect(handed.next!.startedAt).toEqual(handed.timer.stoppedAt);
+      yield* backdate(handed.next!.id, 30);
+      yield* floor.stopTimer({ timerId: handed.next!.id, goodQty: 400 });
+      const { bookings } = yield* reload();
+      const of = (code: string) => bookings.filter((b) => b.operatorCode === code);
+      expect(of(operatorCode)).toMatchObject([{ goodQty: 0, runHours: 1 }]);
+      expect(of(night)).toMatchObject([{ goodQty: 400, runHours: 0.5 }]);
+
+      // Somebody on their own account takes a machine over as themselves only.
+      const second = yield* floor.startTimer({
+        machineCode: m1,
+        operationId: job.op(m1),
+        kind: "run",
+        operatorCode,
+      });
+      const mine = yield* fixtures.referenceCode("operator", zz("OP"));
+      const own = yield* floorAs(newStaff());
+      yield* own.linkMyOperator({ operatorCode: mine });
+      const refused = yield* own
+        .stopTimer({
+          timerId: second.id,
+          goodQty: 0,
+          next: { kind: "run", operatorCode: night },
+        })
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "ValidationFailed" });
+      const taken = yield* own.stopTimer({
+        timerId: second.id,
+        goodQty: 0,
+        next: { kind: "run", operatorCode: mine },
+      });
+      expect(taken.next).toMatchObject({ operatorCode: mine });
+    }),
+  );
+
   it.effect("finds a scanned job on the machine, planned today or not, and says why not", () =>
     Effect.gen(function* () {
       const { floor, production, woNo, m1, m2, op } = yield* newJob();
@@ -420,6 +473,41 @@ layer(
       const done = yield* floor.stopTimer({ timerId: last.id, goodQty: 1000 });
       expect(done.booking).toMatchObject({ goodQty: 1000, runHours: 1 });
       expect((yield* reload()).status).toBe("complete");
+    }),
+  );
+
+  it.effect("keeps who worked a run beside its operator, with no hours of their own", () =>
+    Effect.gen(function* () {
+      const { floor, m1, op, operatorCode: ann, backdate } = yield* newJob();
+      const ben = yield* fixtures.referenceCode("operator", zz("OP"));
+      const cal = yield* fixtures.referenceCode("operator", zz("OP"));
+      const run = yield* floor.startTimer({
+        machineCode: m1,
+        operationId: op(m1),
+        kind: "run",
+        operatorCode: ann,
+      });
+      expect(run.helpers).toEqual([]);
+      const self = yield* floor
+        .setTimerHelpers({ timerId: run.id, operatorCodes: [ann] })
+        .pipe(Effect.flip);
+      expect(self._tag).toBe("ValidationFailed");
+      const two = yield* floor.setTimerHelpers({ timerId: run.id, operatorCodes: [ben, cal, ben] });
+      expect(two.helpers.map((h) => h.code)).toEqual([ben, cal]);
+      yield* backdate(run.id, 60);
+      // A count carries on with everybody; whoever takes over is no longer the helper.
+      const handed = yield* floor.stopTimer({
+        timerId: run.id,
+        goodQty: 100,
+        next: { kind: "run", operatorCode: ben },
+      });
+      expect(handed.booking).toMatchObject({ operatorCode: ann, runHours: 1 });
+      expect(handed.booking!.helperNames).toHaveLength(2);
+      expect(handed.next!.helpers.map((h) => h.code)).toEqual([cal]);
+      const alone = yield* floor.setTimerHelpers({ timerId: handed.next!.id, operatorCodes: [] });
+      expect(alone.helpers).toEqual([]);
+      const last = yield* floor.stopTimer({ timerId: handed.next!.id, goodQty: 50 });
+      expect(last.booking!.helperNames).toEqual([]);
     }),
   );
 

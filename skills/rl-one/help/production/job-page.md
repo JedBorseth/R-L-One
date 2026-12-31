@@ -33,6 +33,9 @@ Production → **Production**, then press a job. Or type the job number in the s
   - **Reprint needed — earlier copy void** (red): the job changed after its sheet was
     printed (its item, quantity, due date or the order line's instructions); it says what. Press **Print job sheet** and take the old copy off the
     floor. It goes once the sheet is printed again.
+  - **The item has no …** (amber): its pieces, blank, board or route aren't on file, so the job
+    sheet can't show them. See
+    [Complete an item with something missing](../estimating/complete-an-old-item.md).
   - **Quoted, but not on the route** (amber): a step from the quote had no machine, so planning
     can't see it. **Add to the route** puts it on the job and its item, until the job starts. See
     [Steps not on the route](../estimating/item-page.md#steps-not-on-the-route).
@@ -91,7 +94,9 @@ On **Details**:
   isn't a kit): the sheets the customer has sent in for it, with **Receive sheets**. See
   [A customer's own sheets](../purchasing-stock/receive-goods.md#a-customers-own-sheets).
 - **Cost so far** (only if you can see costs): material, labour, outwork, freight, duty and other
-  supplier charges on what was bought for the job, and board planned against issued.
+  supplier charges on what was bought for the job, and board planned against issued. A yellow note
+  says when board was issued from stock with no cost: it counts as $0.00, so the job's cost is too
+  low.
 - **Margin** (only if you can see both selling prices and costs): the **Selling value** of the order
   line, the **Quoted cost** and the **Actual cost** so far, each with its profit and margin %. It
   goes by what was ordered until the line has shipped in full, then by what shipped. Tax, order
@@ -162,7 +167,8 @@ When the job can't make its date:
 2. Pick the date, then **Why it moves**: Customer asked, Date was entered wrong, Board late,
    Machine down, No room in the plan, Die or plate not ready, Outside supplier late or Other.
 3. Tick **Customer told** if they know. Add a **Note** if it helps.
-4. Press **Save new date**. The order line and the job move together. Planned days stay.
+4. Press **Save new date**. The order line and the job move together. Planned days stay:
+   Production is told when a step is then planned after the new date.
 
 The job then says "Promised 03/02/27, now 03/09/27 · Board late" and **Customer not told** until
 somebody presses **Mark told**. On-time shipping still counts from the day first promised, unless
@@ -197,8 +203,9 @@ What it tells you, without stopping you:
 - the **board** isn't ordered yet, is late, or isn't due in until after that day.
 
 If a later step is planned before the new day, it asks **Move later steps?**: **Move later
-steps** puts each one on its machine's next working day after the step before; **Only this
-step** leaves them where they are. Locked days never move, and it says so.
+steps** puts each one on its machine's next working day after the step before (it lists the days,
+in red when past the job's due date); **Only this step** leaves them where they are. Locked days
+never move, and it says so. **Undo** in the message afterwards puts every step back.
 
 ## Good to know
 

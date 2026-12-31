@@ -6,10 +6,12 @@ import {
   boxTypeOf as boxType,
   DIE_CUTTER_LABELS,
   DIE_CUTTERS,
+  type DieCutter,
   type DieProcessInputs,
   dieSheetShown,
   firstRollStock,
   inchesText,
+  largestSheet,
   type PadRollStock,
   padOffRoll,
   padOnRollStock,
@@ -30,6 +32,7 @@ import {
   NumberInput,
   QField,
   QuoteForm,
+  QuoteHint,
   QuoteSection,
   Segmented,
   SelectInput,
@@ -63,6 +66,7 @@ import {
   summary,
   useSet,
 } from "./boxes/shared.tsx";
+import { DieNumberInput } from "./die-number-input.tsx";
 import { DieProcessesFields } from "./die-processes-fields.tsx";
 import { DieSheetFields } from "./die-sheet-fields.tsx";
 import { withOptional } from "./flags.ts";
@@ -191,7 +195,7 @@ export function SlottedForm(props: BoxFormProps) {
 
 /** Trays shipped flat, from inside sizes. */
 export function TrayForm(props: BoxFormProps) {
-  return <FlatForm {...props} title="Tray" />;
+  return <FlatForm {...props} title="Tray" note={TRAY_NOTE} />;
 }
 
 /** 5-panel wraps shipped flat, from inside sizes. */
@@ -199,7 +203,22 @@ export function WrapForm(props: BoxFormProps) {
   return <FlatForm {...props} title="Wrap" />;
 }
 
-function FlatForm({ title, ...props }: BoxFormProps & { readonly title: string }) {
+/** Which form makes the trays this one doesn't. */
+const TRAY_NOTE =
+  "For a roll-over tray, which is cut on a die, start a Die cut quote and pick it under Shape.";
+
+/** Says when nothing checks the sheet against the die cutter: Setup has no size for it. */
+const cutterSizeHint = (ctx: QuotingContext, cutter: DieCutter) =>
+  largestSheet(ctx.machines, ratesFor(ctx).machines.find((m) => m.key === cutter)?.machineCode) ===
+  null
+    ? "Setup has no largest sheet for it, so the size isn't checked"
+    : undefined;
+
+function FlatForm({
+  title,
+  note,
+  ...props
+}: BoxFormProps & { readonly title: string; readonly note?: string }) {
   const { inputs, onChange, ctx, readOnly } = props;
   const set = useSet(inputs, onChange);
   return (
@@ -225,6 +244,7 @@ function FlatForm({ title, ...props }: BoxFormProps & { readonly title: string }
           />
           <SheetAndScores inputs={inputs} ctx={ctx} className={span(6)} onChange={onChange} />
         </FieldRow>
+        {note && <QuoteHint>{note}</QuoteHint>}
       </QuoteSection>
       <BoardSection {...props} set={set} />
       <PrintSection inputs={inputs} set={set} ctx={ctx} />
@@ -585,11 +605,10 @@ function SheetLayoutFields({
 function DieFields({ inputs, set }: { readonly inputs: BoxesInputs; readonly set: SetInputs }) {
   return (
     <>
-      <TextInput
+      <DieNumberInput
         label="Die number"
         className={span(6)}
         value={inputs.die.number}
-        placeholder="New or existing, if it has one"
         onChange={(number) => set({ die: { ...inputs.die, number } })}
       />
       <NumberInput
@@ -841,6 +860,7 @@ function PadRollForm(props: BoxFormProps & { readonly stock: PadRollStock }) {
               className={span(3)}
               value={inputs.dcMachine}
               options={DIE_CUTTER_OPTIONS}
+              hint={cutterSizeHint(ctx, inputs.dcMachine)}
               onChange={(dcMachine) => set({ dcMachine })}
             />
             <DieFields inputs={inputs} set={set} />
@@ -942,6 +962,7 @@ export function DiecutForm(props: BoxFormProps) {
             className={span(3)}
             value={inputs.dcMachine}
             options={DIE_CUTTER_OPTIONS}
+            hint={cutterSizeHint(ctx, inputs.dcMachine)}
             onChange={(dcMachine) => set({ dcMachine })}
           />
           <SelectInput

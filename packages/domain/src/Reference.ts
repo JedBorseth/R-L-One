@@ -16,7 +16,7 @@ import {
   WholeNumber,
 } from "./Common.ts";
 import { quoteChargeKinds, referenceCodeKinds } from "./literals.ts";
-import { taxPlaces } from "./Province.ts";
+import { taxPlaces, taxProblems } from "./Province.ts";
 
 /**
  * The small code tables (reps, units, tax codes, delivery codes, ...), kept
@@ -383,6 +383,10 @@ export class ProvinceTaxCode extends Schema.Class<ProvinceTaxCode>("ProvinceTaxC
 export const ShipToTax = Schema.Struct({
   taxCode: Schema.NullOr(Schema.String),
   basis: Schema.Literals(["customer", "exempt", "province", "none"]),
+  /** What is wrong with that code there (`taxProblems`); null when nothing is. */
+  problem: Schema.NullOr(Schema.Literals(taxProblems)),
+  /** The code Setup > Tax by province has for the place; null when it has none. */
+  placeTaxCode: Schema.NullOr(Schema.String),
 });
 export type ShipToTax = typeof ShipToTax.Type;
 
@@ -394,6 +398,8 @@ export type ShipToTax = typeof ShipToTax.Type;
 export const ProposedDueDateInput = Schema.Struct({
   from: IsoDate,
   days: Schema.optionalKey(LeadDays),
+  /** A lead time given to a customer, in the days the plant works; in place of `days`. */
+  workingDays: Schema.optionalKey(LeadDays),
 });
 export type ProposedDueDateInput = typeof ProposedDueDateInput.Type;
 
@@ -499,9 +505,17 @@ export class ReferenceRpcs extends RpcGroup.make(
     success: Schema.Array(ProvinceTaxCode),
     error: UnknownReference,
   }),
-  /** What a customer's goods are taxed at when delivered somewhere with no code of its own. */
+  /**
+   * What a customer's goods are taxed at when delivered somewhere, and whether that code fits
+   * the place. `taxCode`: the delivery address's own, which wins and is only checked for a rate.
+   */
   Rpc.make("taxForShipTo", {
-    payload: { customerCode: AccountCode, region: Schema.String, country: Schema.String },
+    payload: {
+      customerCode: AccountCode,
+      region: Schema.String,
+      country: Schema.String,
+      taxCode: Schema.optionalKey(Code),
+    },
     success: ShipToTax,
     error: NotFound,
   }),

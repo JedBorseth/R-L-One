@@ -97,7 +97,7 @@ test("returns goods to the supplier from the receipt, and the PO line is expecte
   await expect(note).toContainText(`${r.poNo} line 1`);
   await expect(note).toContainText("ZZADV-9");
   await expect(note).toContainText("ZZ wrong gauge");
-  await expect(note).toContainText("4 EAC");
+  await expect(note).toContainText("4 pcs");
   await expect(note).toContainText("Please send a replacement");
   await expect(page.getByRole("button", { name: /Print/ })).toBeVisible();
   await page.goBack();
@@ -160,6 +160,11 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
   await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible({
     timeout: 30_000,
   });
+  await expect(page.getByRole("navigation", { name: "breadcrumb" })).toContainText(
+    `Invoice ${invoiceNo}`,
+  );
+  // Neither line was given an account: accounting is told before it keys the invoice.
+  await expect(page.getByRole("note").filter({ hasText: "no expense account" })).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: "ZZ delivery" })).toContainText("$15.00");
   await expect(page.getByRole("row").filter({ hasText: "ZZ stretch wrap" })).toContainText(
     "$10.40",
@@ -205,6 +210,9 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
   const over = page.getByRole("row").filter({ hasText: `${r.poNo}/1` });
   await expect(over).toContainText("$0.40", { timeout: 30_000 });
   await expect(page.getByRole("row").filter({ hasText: "ZZ delivery" })).toContainText("$15.00");
+  // The Canadian total stays in view, whatever else is left out to fit.
+  await expect(page.getByRole("columnheader", { name: "Difference (CAD)" })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: /^Total/ })).toContainText("$15.40");
 
   // The order book shows the invoice on the line, not yet complete.
   // Wide enough for the invoice column, which a narrower screen leaves out to fit.
@@ -579,4 +587,39 @@ test("puts a charge on a purchase order", async ({ page, request }) => {
   await expect(page.getByTestId("po-charges")).toContainText("$12.50");
   // 25.00 of goods and the charge.
   await expect(page.getByText("$37.50").first()).toBeVisible();
+});
+
+test("leaves out a retired tax code the supplier still has, and says so", async ({
+  page,
+  request,
+}) => {
+  const r = await receivedPo(request);
+  const { code: old } = await newTaxCode(request, 5);
+  await rpc(request, "updateSupplier", { code: r.supplierCode, taxCode: old });
+  await rpc(request, "setReferenceCodeActive", { kind: "tax_code", code: old, active: false });
+  const { code: taxCode } = await newTaxCode(request, 10);
+  const invoiceNo = `ZZOLD-${testCode(8)}`;
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/supplier-invoices/new?supplier=${r.supplierCode}`);
+  const tick = page.getByRole("checkbox", { name: `Allocate GRN ${r.grnNo} line 1` });
+  await expect(tick).toBeVisible({ timeout: 30_000 });
+  // What the bill is matched by stays on a laptop's screen.
+  await expect(page.getByRole("columnheader", { name: "Part" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Description" })).toBeVisible();
+
+  await expect(page.getByRole("note").filter({ hasText: `tax code ${old}` })).toBeVisible();
+  await page.getByLabel("Supplier invoice no.").fill(invoiceNo);
+  await page.getByLabel("Invoice date").fill(await openDate(request));
+  await tick.click();
+  await page.getByRole("button", { name: "Allocate invoice" }).click();
+  await expect(page.getByText("Choose the tax on the supplier's document")).toBeVisible();
+
+  await page.getByRole("combobox", { name: "Tax code, 1" }).click();
+  await page.getByRole("option", { name: new RegExp(`^${taxCode}`) }).click();
+  await expect(page.getByTestId("allocation-totals")).toContainText("$27.50");
+  await page.getByRole("button", { name: "Allocate invoice" }).click();
+  await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible({
+    timeout: 30_000,
+  });
 });

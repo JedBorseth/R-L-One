@@ -73,8 +73,8 @@ const KINDS: { readonly [Kind in NotificationKind]: { label: string; hint: strin
     hint: "A tablet reports a problem of a kind you are set to hear about, or a delivery to a customer of yours, or of an order you entered, goes wrong.",
   },
   approval: {
-    label: "Quote approvals",
-    hint: "A quote waits for your approval (and again each working morning until it's answered); yours is approved, sent back or rejected.",
+    label: "Approvals and requests for your role",
+    hint: "A quote waits for your approval (and again each working morning until it's answered); yours is approved, sent back or rejected; or someone asks for a step only your role can do, such as approving an item or receiving goods.",
   },
   newJob: {
     label: "New jobs",

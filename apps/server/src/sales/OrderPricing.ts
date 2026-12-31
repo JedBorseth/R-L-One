@@ -1,6 +1,7 @@
 import {
   BelowMinimumOrderValue,
   type CurrentUser,
+  type IsoDate,
   type PriceSource,
   roundLinePrice,
 } from "@rl-one/domain";
@@ -10,6 +11,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { raisedFromSql } from "../shared/PriceToCome.ts";
 import { amountIn, isForeign, piecePriceIn, type SaleCurrency } from "./currency.ts";
 
 /** A price as it stood on a date (`price_on`), and the price row it came from. */
@@ -18,8 +20,10 @@ const PricedRow = Schema.Struct({
   increaseId: Schema.NullOr(Schema.Int),
   increaseName: Schema.NullOr(Schema.String),
   beforePrice: Schema.NullOr(Schema.Number),
-  /** The break's or band's price today. */
+  /** The price on file: ahead of `price` while an approved increase waits for its date. */
   current: Schema.Number,
+  /** The date `current` starts, when that is after the date asked about. */
+  currentFrom: Schema.NullOr(Schema.String),
   /** Break: spec version id and seq. Band: customer price id and from qty. */
   key: Schema.Int,
   sub: Schema.Int,
@@ -34,6 +38,11 @@ const PricedRow = Schema.Struct({
    * Canadian dollar row priced for a sale in another currency comes back converted, in it.
    */
   currencyCode: Schema.String,
+  /**
+   * A band of the list the item's first order started, which nobody has set since: what was
+   * paid once, not a price agreed for every quantity.
+   */
+  startedByOrder: Schema.Boolean,
 });
 export type PricedRow = typeof PricedRow.Type;
 const decodePriced = Schema.decodeUnknownEffect(Schema.Array(PricedRow));
@@ -53,6 +62,8 @@ export interface LinePricing {
   readonly source: PriceSource;
   readonly increaseId: number | null;
   readonly beforePrice: number | null;
+  /** The price from the date of an approved increase not in effect yet, per the line's unit. */
+  readonly toCome: { readonly price: number; readonly from: IsoDate } | null;
   /** The break or band it came from; null for a price given (`OrderPricing.given`). */
   readonly row: PricedRow | null;
 }
@@ -71,6 +82,7 @@ export const manualPrice = (price: number): LinePricing => ({
   source: "manual",
   increaseId: null,
   beforePrice: null,
+  toCome: null,
   row: null,
 });
 
@@ -127,6 +139,10 @@ const pricedFrom = (
     row.increaseId === null || row.beforePrice === null
       ? null
       : toUnitPrice(row.beforePrice, per, quantity),
+  toCome:
+    row.currentFrom === null || row.current === row.price
+      ? null
+      : { price: toUnitPrice(row.current, per, quantity), from: row.currentFrom as IsoDate },
   row,
 });
 
@@ -182,6 +198,8 @@ export class OrderPricing extends Context.Service<
      * quantity, the nearest price on file: the highest break below it, else (below the first
      * break) the first break's or band's, whose `row.fromQuantity` is then above the quantity
      * (docs/departures.md, "A quantity between or below the breaks takes the nearest price").
+     * The list a first order started, unless staff have set it since, prices a line only when
+     * the item has no break: it would put what one order paid on every other quantity.
      * Null only when the item has no price at all; a $0 break or band counts as none, so a price
      * nobody filled in is never proposed. Per the query's price unit; the row keeps the price
      * per piece.
@@ -193,7 +211,7 @@ export class OrderPricing extends Context.Service<
     /**
      * `price` as `proposed`, and every price on file that covers the quantity: the customer's
      * band, and the highest break at or below it, for `orderQuantity` first and then the line's
-     * own. Below the first break, that one is offered too.
+     * own. Below the first break, that one is offered too, and so is the first order's price.
      */
     readonly options: (query: PriceQuery) => Effect.Effect<{
       readonly proposed: PriceOnFile | null;
@@ -287,12 +305,15 @@ export class OrderPricing extends Context.Service<
           SELECT p.price::float8 AS price, p.increase_id AS "increaseId",
                  (SELECT name FROM price_increases WHERE id = p.increase_id) AS "increaseName",
                  p.before_price::float8 AS "beforePrice", b.price_each::float8 AS current,
+                 ${sql.literal(raisedFromSql("spec_break", "b.spec_version_id", "b.seq", "d.on_date"))}
+                   AS "currentFrom",
                  b.spec_version_id AS key, b.seq AS sub, b.quantity::float8 AS "fromQuantity",
                  NULL::int AS "addressId", NULL::int AS "addressNumber", NULL AS "addressName",
-                 'CAD' AS "currencyCode"
+                 'CAD' AS "currencyCode", false AS "startedByOrder"
           FROM spec_qty_breaks b
+          CROSS JOIN (SELECT coalesce(${asOf}::date, current_date) AS on_date) d
           CROSS JOIN LATERAL price_on('spec_break', b.spec_version_id, b.seq, b.price_each,
-                                      coalesce(${asOf}::date, current_date)) p
+                                      d.on_date) p
           WHERE b.spec_version_id = ${specVersionId} AND b.price_each IS NOT NULL
             AND p.price > 0
             AND ${
@@ -305,8 +326,15 @@ export class OrderPricing extends Context.Service<
           ORDER BY ${match === "above" ? sql`b.quantity` : sql`b.quantity DESC`}, b.seq LIMIT 1
         `.pipe(Effect.flatMap(decodePriced), Effect.map(first), Effect.orDie);
 
-      /** The band `query.quantity` falls in, or with `above` the first one past it. */
-      const band = (query: PriceQuery & { readonly partId: number }, above = false) => {
+      /**
+       * The band `query.quantity` falls in, or the first one past it (`above`), of the lists
+       * staff have set; `started` looks in the one the item's first order started instead.
+       */
+      const band = (
+        query: PriceQuery & { readonly partId: number },
+        which: "at" | "above" | "started" = "at",
+      ) => {
+        const above = which === "above";
         // The customer's list in the sale's currency first. In another currency, else a
         // Canadian dollar one (converted); a Canadian dollar sale (or one at no rate, from
         // before orders had a currency) falls back to any list, as it always did.
@@ -316,16 +344,19 @@ export class OrderPricing extends Context.Service<
           SELECT p.price::float8 AS price, p.increase_id AS "increaseId",
                  (SELECT name FROM price_increases WHERE id = p.increase_id) AS "increaseName",
                  p.before_price::float8 AS "beforePrice", b.price_each::float8 AS current,
+                 ${sql.literal(raisedFromSql("customer_band", "cp.id", "b.from_qty", "d.on_date"))}
+                   AS "currentFrom",
                  cp.id AS key, b.from_qty AS sub, b.from_qty::float8 AS "fromQuantity",
                  da.id AS "addressId", da.number AS "addressNumber", da.name AS "addressName",
-                 cp.currency_code AS "currencyCode"
+                 cp.currency_code AS "currencyCode", cp.started_by_order AS "startedByOrder"
           FROM customer_prices cp
           JOIN customer_price_bands b ON b.customer_price_id = cp.id
           LEFT JOIN delivery_addresses da ON da.id = cp.delivery_address_id
+          CROSS JOIN (SELECT coalesce(${query.asOf}::date, current_date) AS on_date) d
           CROSS JOIN LATERAL price_on('customer_band', cp.id, b.from_qty, b.price_each,
-                                      coalesce(${query.asOf}::date, current_date)) p
+                                      d.on_date) p
           WHERE cp.customer_code = ${query.customerCode} AND cp.part_id = ${query.partId}
-            AND cp.live
+            AND cp.live AND cp.started_by_order = ${which === "started"}
             AND (cp.delivery_address_id IS NULL
                  OR cp.delivery_address_id = ${query.deliveryAddressId}::int)
             AND ${above ? sql`b.from_qty > ${query.quantity}` : sql`b.from_qty <= ${query.quantity}`}
@@ -340,10 +371,15 @@ export class OrderPricing extends Context.Service<
 
       // Each prices the line at the break or band of `at` pieces: its own quantity, or all the
       // order takes. A lot price is still the line's own quantity's.
-      const bandPrice = (query: PriceQuery, per: number, at: number, above = false) =>
+      const bandPrice = (
+        query: PriceQuery,
+        per: number,
+        at: number,
+        which: "at" | "above" | "started" = "at",
+      ) =>
         query.partId === null
           ? Effect.succeed(null)
-          : band({ ...query, quantity: at, partId: query.partId }, above).pipe(
+          : band({ ...query, quantity: at, partId: query.partId }, which).pipe(
               Effect.map((row) => (row && inCurrency(row, query.currency)) ?? null),
               Effect.map((row) => row && pricedFrom(row, "band", per, query.quantity)),
             );
@@ -387,16 +423,25 @@ export class OrderPricing extends Context.Service<
         );
 
       /**
-       * Below everything on file: the first break or band past the quantity, whichever starts
-       * nearer (of two the same, the break). Null when the item has no price.
+       * When no break is quoted for `at` pieces and no list staff set covers them: the break
+       * below, else the first break or band past them, whichever starts nearer (of two the same,
+       * the break). An item with no break takes its first order's price, whatever the quantity.
+       * With `quotedOnly` only that last one. Null when the item has no price.
        */
-      const firstAbove = Effect.fn("OrderPricing.firstAbove")(function* (
+      const nearest = Effect.fn("OrderPricing.nearest")(function* (
         query: PriceQuery,
         per: number,
         at: number,
       ) {
+        const below = yield* breakPrice(query, per, at, "atOrBelow");
+        if (below !== null) return query.quotedOnly ? null : below;
         const fromBreak = yield* breakPrice(query, per, at, "above");
-        const fromBand = yield* bandPrice(query, per, at, true);
+        if (fromBreak === null) {
+          const started = yield* bandPrice(query, per, at, "started");
+          if (started !== null) return started;
+        }
+        if (query.quotedOnly) return null;
+        const fromBand = yield* bandPrice(query, per, at, "above");
         if (fromBreak === null || fromBand === null) return fromBreak ?? fromBand;
         return fromBand.row.fromQuantity < fromBreak.row.fromQuantity ? fromBand : fromBreak;
       });
@@ -413,12 +458,8 @@ export class OrderPricing extends Context.Service<
             );
           }),
         );
-        if (query.quotedOnly || priced[0] !== null) return cheapest(priced);
-        const together = quantities[0]!;
-        const nearest =
-          (yield* breakPrice(query, per, together, "atOrBelow")) ??
-          (yield* firstAbove(query, per, together));
-        return cheapest([nearest, ...priced]);
+        if (priced[0] !== null) return cheapest(priced);
+        return cheapest([yield* nearest(query, per, quantities[0]!), ...priced]);
       });
 
       const options = Effect.fn("OrderPricing.options")(function* (query: PriceQuery) {
@@ -432,7 +473,6 @@ export class OrderPricing extends Context.Service<
             const own = yield* ownListPrice(query, per, at);
             return {
               proposed: own ?? (exact ? fromBreak : fromBand),
-              below: fromBreak,
               options: [fromBreak, fromBand].filter((o) => o !== null),
             };
           }),
@@ -440,14 +480,11 @@ export class OrderPricing extends Context.Service<
         const same = (a: PriceOnFile, b: PriceOnFile) =>
           a.source === b.source && a.row.key === b.row.key && a.row.sub === b.row.sub;
         const together = priced[0]!;
-        const above =
-          together.proposed === null && together.below === null && !query.quotedOnly
-            ? yield* firstAbove(query, per, quantities[0]!)
-            : null;
-        const nearest = query.quotedOnly ? null : (together.below ?? above);
-        const all = [...priced.flatMap((p) => p.options), ...(above === null ? [] : [above])];
+        const near = together.proposed === null ? yield* nearest(query, per, quantities[0]!) : null;
+        const started = yield* bandPrice(query, per, quantities[0]!, "started");
+        const all = [...priced.flatMap((p) => p.options), near, started].filter((o) => o !== null);
         return {
-          proposed: cheapest([together.proposed ?? nearest, ...priced.map((p) => p.proposed)]),
+          proposed: cheapest([together.proposed ?? near, ...priced.map((p) => p.proposed)]),
           // Both quantities often fall in the same break or band: once is enough.
           options: all.filter((o, i) => all.findIndex((other) => same(o, other)) === i),
         };
@@ -457,8 +494,8 @@ export class OrderPricing extends Context.Service<
         const { proposed, options: onFile } = yield* options(query);
         const same = [proposed, ...onFile].find((o) => o !== null && samePrice(o.price, price));
         if (!same) return manualPrice(price);
-        const { source, increaseId, beforePrice } = same;
-        return { price, source, increaseId, beforePrice, row: null } satisfies LinePricing;
+        const { source, increaseId, beforePrice, toCome } = same;
+        return { price, source, increaseId, beforePrice, toCome, row: null } satisfies LinePricing;
       });
 
       const minimum = (specVersionId: number, quantity: number, currency: SaleCurrency) =>

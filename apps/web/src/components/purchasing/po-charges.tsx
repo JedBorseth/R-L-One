@@ -14,6 +14,7 @@ import { fillColumn, OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
 import { round2, rowKey, typedNumber } from "@/components/purchasing/supplier-invoice-parts";
 import { ErrorNote } from "@/components/purchasing/supplier-returns";
+import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -133,7 +134,11 @@ export function PoChargesPanel({ order }: { readonly order: PurchaseOrder }) {
       )}
       {landed && landed.landed !== null && landed.goods !== null && landed.goods > 0 && (
         <p className="text-muted-foreground mt-3 border-t pt-3 text-sm" data-testid="po-landed">
-          Goods received {formatMoneyIn(landed.goods, HOME_PRICE_CURRENCY)}, landed{" "}
+          Goods received {formatMoneyIn(landed.goods, HOME_PRICE_CURRENCY)}
+          {landed.priceDifference !== null &&
+            Math.abs(landed.priceDifference) >= 0.005 &&
+            ` at the PO price, billed ${formatMoneyIn(Math.abs(landed.priceDifference), HOME_PRICE_CURRENCY)} ${landed.priceDifference > 0 ? "over" : "under"} it`}
+          , landed{" "}
           <span className="text-foreground font-medium">
             {formatMoneyIn(landed.landed, HOME_PRICE_CURRENCY)}
           </span>
@@ -182,6 +187,15 @@ interface Row {
   readonly billed: boolean;
 }
 
+const chargesOf = (order: PurchaseOrder): ReadonlyArray<Omit<Row, "key">> =>
+  order.charges.map((c) => ({
+    id: c.id,
+    type: c.chargeType ?? "",
+    description: c.description,
+    value: c.value === null ? "" : c.value.toFixed(2),
+    billed: c.invoiceId !== null,
+  }));
+
 function ChargesForm({
   order,
   onDone,
@@ -198,23 +212,29 @@ function ChargesForm({
     value: "",
     billed: false,
   });
-  const [start] = useState<ReadonlyArray<Row>>(() =>
-    order.charges.length === 0
-      ? [blank()]
-      : order.charges.map((c) => ({
-          key: rowKey(),
-          id: c.id,
-          type: c.chargeType ?? "",
-          description: c.description,
-          value: c.value === null ? "" : c.value.toFixed(2),
-          billed: c.invoiceId !== null,
-        })),
-  );
-  const [rows, setRows] = useState(start);
+  const rowsOf = (charges: ReadonlyArray<Omit<Row, "key">>): ReadonlyArray<Row> =>
+    charges.length === 0 ? [blank()] : charges.map((c) => ({ key: rowKey(), ...c }));
+  const [rows, setRows] = useState(() => rowsOf(chargesOf(order)));
+  const edit = useSharedEdit({
+    record: order,
+    valuesOf: (o) => ({ charges: chargesOf(o) }),
+    values: {
+      charges: rows
+        .filter((r) => r.id !== undefined || r.description.trim() !== "" || r.value.trim() !== "")
+        .map(({ key: _, ...charge }) => charge),
+    },
+    onValues: (theirs) => theirs.charges !== undefined && setRows(rowsOf(theirs.charges)),
+    fields: {
+      charges: {
+        name: "Charges",
+        show: (charges) => charges.map((c) => `${c.description} ${c.value}`).join(", ") || "none",
+      },
+    },
+  });
   const currency = useCadRates().buying(order);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useDirtyDialog(rows !== start);
+  useDirtyDialog(edit.dirty);
   const set = (key: number, patch: Partial<Row>) =>
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const choose = (row: Row, code: string) => {
@@ -242,11 +262,26 @@ function ChargesForm({
     setBusy(true);
     setError(null);
     const exit = await save({
-      payload: { poNo: order.poNo, charges },
+      payload: {
+        poNo: order.poNo,
+        charges,
+        // Staff who don't see what a charge costs have no value of it to compare.
+        opened: {
+          charges: edit.opened.charges.map(({ id, chargeType, description, value }) => ({
+            id,
+            chargeType,
+            description,
+            ...(value === null ? {} : { value }),
+          })),
+        },
+      },
       reactivityKeys: [purchasingKey],
     });
     setBusy(false);
-    if (Exit.isFailure(exit)) return setError(describeExit(exit));
+    if (Exit.isFailure(exit)) {
+      edit.refused();
+      return setError(describeExit(exit));
+    }
     toast.success(`Charges on PO ${order.poNo} saved`);
     onDone();
   };
@@ -326,6 +361,7 @@ function ChargesForm({
           </Button>
         </div>
       </div>
+      {edit.notice}
       <ErrorNote message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" disabled={busy} onClick={onDone}>

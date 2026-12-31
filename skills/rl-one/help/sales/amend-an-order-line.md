@@ -28,6 +28,10 @@ an **open** line. Needs `orders.edit` (Sales / CSR, Order desk, Manager, Admin),
      everything ordered has shipped** is ticked instead. A job nothing was done on is cancelled; a
      started one is completed as it stands. If it made boxes that didn't ship, say where they go
      (**Write them off to waste** or **Keep them as free stock**). Untick it to leave the job open.
+   - When steps of the job are planned after the new due date, the dialog warns: "A step is
+     planned after 01/08/27: Guillotine on 01/14/27." Saving tells Production, but the steps keep
+     their days: planning moves them
+     ([Edit, replan or cancel a job](../production/edit-replan-cancel-a-job.md)).
 4. **Trip**: when the line is planned on a delivery trip and you change its due date, the dialog
    says **Planned on RT-…** with the trip's day. **Take it off RT-…** is ticked: the line goes
    back to unplanned, ready to plan again for the new date. Untick it to leave the line on the

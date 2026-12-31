@@ -1,5 +1,10 @@
 import { Text, View } from "@react-pdf/renderer";
-import { type CompanySettings, type SamplePackingSlip, sampleSubject } from "@rl-one/domain";
+import {
+  type CompanySettings,
+  printedDescription,
+  type SamplePackingSlip,
+  sampleSubject,
+} from "@rl-one/domain";
 import {
   type Fact,
   FactList,
@@ -44,7 +49,7 @@ export function PackingSlipPdf({
   const title = packingSlipTitle(slip);
   const rows: ReadonlyArray<readonly [string, string]> = [
     ["Your part no.", sample.customerRef],
-    ["Description", slip.description],
+    ["Description", printedDescription(slip.description)],
     [
       "Size (L × W × D)",
       sample.length16ths > 0

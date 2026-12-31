@@ -381,6 +381,11 @@ export const LandedCost = Schema.Struct({
   jobNos: Schema.Array(PositiveInt),
   /** Goods received at the PO price; null when the PO has no exchange rate. */
   goods: Schema.NullOr(Schema.Number),
+  /**
+   * What suppliers billed for those goods over (above 0) or under the PO price, at the PO's exchange
+   * rate; null when it has none. Goods not billed yet are taken to cost the PO price.
+   */
+  priceDifference: Schema.NullOr(Schema.Number),
   /** Charges on the PO no supplier invoice bills yet; null when the PO has no exchange rate. */
   expected: Schema.NullOr(Schema.Number),
   /** Charges billed, less credits, before tax. */
@@ -397,7 +402,7 @@ export const LandedCost = Schema.Struct({
       value: Schema.NullOr(Schema.Number),
     }),
   ),
-  /** `goods + expected + billed`; null when any of it has no exchange rate (`noRate`). */
+  /** `goods + priceDifference + expected + billed`; null when any of it has no exchange rate (`noRate`). */
   landed: Schema.NullOr(Schema.Number),
   /**
    * The PO, or an invoice with a charge on it, is in another currency and has no exchange rate,

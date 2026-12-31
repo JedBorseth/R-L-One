@@ -25,11 +25,12 @@ import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { worksOrderQuery } from "@/rpc/production";
-import { bigButton, card } from "./touch";
+import { bigButton, card, touchDialog } from "./touch";
 
 /**
  * Board in and stock out at the machine: issue the job's board, return what is left, book what came off to stock
- * and print its pallet labels, with the office's own dialogs, so the floor can finish a job.
+ * and print its pallet labels, with the office's own dialogs at the tablet's sizes, so the floor
+ * can finish a job.
  */
 export function FloorJobActions({
   woNo,
@@ -133,9 +134,19 @@ function Actions({ job, kitJob }: { readonly job: WorksOrder; readonly kitJob: b
           </Button>
         )}
       </div>
-      <IssueMaterialDialog job={job} open={issueOpen} onOpenChange={setIssueOpen} />
+      <IssueMaterialDialog
+        job={job}
+        open={issueOpen}
+        onOpenChange={setIssueOpen}
+        className={touchDialog}
+      />
       <ReturnBoard job={job} issues={returnable} open={returnOpen} onOpenChange={setReturnOpen} />
-      <BookToStockDialog job={job} open={stockOpen} onOpenChange={setStockOpen} />
+      <BookToStockDialog
+        job={job}
+        open={stockOpen}
+        onOpenChange={setStockOpen}
+        className={touchDialog}
+      />
     </section>
   );
 }

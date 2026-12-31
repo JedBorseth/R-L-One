@@ -6,6 +6,7 @@ import {
   type CurrentUser,
   cheapestInCad,
   coverSettings,
+  describePartNo,
   InvalidState,
   type IsoDate,
   type NewPurchaseOrderLine,
@@ -481,8 +482,8 @@ export class StockBoardPurchasing extends Context.Service<
                 entity: "Part",
                 key: size.partNo,
                 message: !size.active
-                  ? `${size.partNo} is inactive`
-                  : `${size.partNo} is board bought for one job, not stock board: order it on Board to order`,
+                  ? `${describePartNo(size.partNo)} is inactive`
+                  : `${describePartNo(size.partNo)} is board bought for one job, not stock board: order it on Board to order`,
               });
             }
             const option = size.suppliers.find((s) => s.supplierCode === line.supplierCode);

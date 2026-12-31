@@ -2,6 +2,7 @@ import type { QuoteTypeId } from "@rl-one/domain";
 import {
   type BaseInputs,
   extraTicks,
+  intText,
   MAX_PRICE_EXTRAS,
   PRICE_EXTRA_CHOICES,
   PRICE_EXTRA_LABEL_MAX,
@@ -89,8 +90,9 @@ export function ExtrasFields({
               The rest are typed: work another company does and parts we buy in, for each piece or
               for the whole order. With margin, each quantity's margin is added, or the line's own;
               at cost, the customer pays what we pay. A US$ cost is converted at the quote's buying
-              rate, and shipping is spread over the order. The customer sees one unit price. What is
-              billed once, such as a die, goes under Tooling.
+              rate, and shipping is spread over the order. The customer sees one unit price, and
+              reads what is in it for the lines ticked On the customer's copy. What is billed once,
+              such as a die, goes under Tooling.
             </p>
           </>
         }
@@ -156,18 +158,43 @@ export function ExtrasFields({
                     value={x.label}
                     onChange={(e) => change(i, { label: e.target.value })}
                   />
-                  <NumberInput
-                    aria-label={`${what} cost`}
-                    prefix="$"
-                    min={0}
-                    className={x.currency === "USD" ? undefined : "w-28"}
-                    twin={cadTwin({
-                      currencyCode: x.currency ?? "CAD",
-                      exchangeRate: ctx.settings.fxUSDCAD,
-                    })}
-                    value={x.cost}
-                    onChange={(cost) => change(i, { cost: cost ?? 0 })}
-                  />
+                  {/* A supplier's prices by quantity have a box each; the first is also the cost. */}
+                  {(x.costs ?? [null]).map((at, n) => (
+                    <span key={at?.quantity ?? "one"} className="flex items-center gap-1">
+                      <NumberInput
+                        aria-label={at ? `${what} cost at ${intText(at.quantity)}` : `${what} cost`}
+                        prefix="$"
+                        min={0}
+                        className={x.currency === "USD" ? undefined : "w-28"}
+                        twin={cadTwin({
+                          currencyCode: x.currency ?? "CAD",
+                          exchangeRate: ctx.settings.fxUSDCAD,
+                        })}
+                        value={at ? at.cost : x.cost}
+                        onChange={(typed) => {
+                          const cost = typed ?? 0;
+                          const costs = x.costs?.map((c, k) => (k === n ? { ...c, cost } : c));
+                          change(i, { ...(n === 0 ? { cost } : {}), ...(costs ? { costs } : {}) });
+                        }}
+                      />
+                      {at && (
+                        <span className="text-muted-foreground text-xs" aria-hidden>
+                          at {intText(at.quantity)}
+                        </span>
+                      )}
+                    </span>
+                  ))}
+                  {x.costs && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      title="Use the first cost at every quantity"
+                      onClick={() => say(i, "costs", undefined)}
+                    >
+                      One cost
+                    </Button>
+                  )}
                   <Segmented
                     label={`${what} is for`}
                     value={x.per}
@@ -243,6 +270,13 @@ export function ExtrasFields({
                         />
                       </>
                     )}
+                    <CheckChip
+                      checked={x.printed === true}
+                      title="Name it on the customer's copy. Its cost never prints."
+                      onChange={(on) => say(i, "printed", on ? true : undefined)}
+                    >
+                      On the customer's copy
+                    </CheckChip>
                   </div>
                 </li>
               );

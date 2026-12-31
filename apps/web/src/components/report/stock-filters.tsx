@@ -41,25 +41,6 @@ function LoadedLocationFilter({
   return <SelectFilter label="Location" value={value} options={options} onChange={onChange} />;
 }
 
-/** A customer account code filter (upper-cased as typed). */
-export function CustomerCodeFilter({
-  value,
-  onChange,
-}: {
-  readonly value: string | undefined;
-  readonly onChange: (value: string | undefined) => void;
-}) {
-  return (
-    <SearchFilter
-      label="Customer"
-      value={value ?? ""}
-      placeholder="Account code"
-      className="grid w-full gap-1.5 sm:w-40"
-      onChange={(next) => onChange(next.trim().toUpperCase() || undefined)}
-    />
-  );
-}
-
 /** A customer code typed into a filter, if it can be one (letters and digits, 1-10). */
 export const accountCode = (value: string | undefined) =>
   value && /^[A-Z0-9]{1,10}$/.test(value) ? value : undefined;

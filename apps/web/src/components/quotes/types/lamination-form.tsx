@@ -52,6 +52,7 @@ import { LaminationGluingSection } from "./lamination-gluing-section.tsx";
 import { fedBy, fedHint, MachineCodeField, useMachineFedRates } from "./machine-code-field.tsx";
 import { PieceStockSheetField } from "./piece-stock-sheet.tsx";
 import { GpField } from "./pricing.tsx";
+import { StartingRate } from "./starting-rate.tsx";
 
 /**
  * Laminated quote form (engine: @rl-one/domain quoting/types/lamination.ts, a port of rl-erp's
@@ -66,6 +67,8 @@ type Props = QuoteFormProps<LaminationInputs>;
 const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const money = (v: number) => `$${v.toFixed(2)}`;
 const sqftText = (v: number) => v.toLocaleString("en-CA", { maximumFractionDigits: 3 });
+/** The size at the start of a blank's summary: "8 × 46 in · 2.556 sq ft". */
+const sizeOf = (blank: string | null) => blank?.split(" · ")[0] ?? null;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 /** The most colours offered on a laminated box's outer. */
 const MAX_COLOURS = 4;
@@ -133,6 +136,9 @@ function PieceSection({
   // Die cut out of a sheet: the board is that size, not the piece's.
   const die = laminationDieLayout(laminationSheetType, inputs, inputs.dieCut?.sheet, ctx);
   const blank = summary(result, `${title} ${die ? "sheet" : "blank"}`);
+  // A sleeve the outer's size is priced on its own blank, but the job cuts it to the outer's.
+  const outerBlank =
+    inner && !innerOwn && !die ? sizeOf(summary(result, "Outer piece blank")) : null;
   const first = firstColumn(result.columns);
   const msf = first?.values[`${which}Msf`];
   const machines: ReadonlyArray<{ value: LaminationMachine; label: string }> = [
@@ -282,6 +288,12 @@ function PieceSection({
                 <>
                   <br />
                   Blank <b>{blank}</b>
+                  {outerBlank && outerBlank !== sizeOf(blank) && (
+                    <>
+                      {" "}
+                      to price it. The job cuts it to the outer&apos;s, <b>{outerBlank}</b>
+                    </>
+                  )}
                 </>
               )}
             </>
@@ -542,8 +554,6 @@ export function LaminationPricing({
   );
 }
 
-const PLACEHOLDER = "placeholder — enter your rate";
-
 export function LaminationRates({ value, onChange }: RatesEditorProps) {
   const R: LaminationRateTable = useMemo(
     () => mergeRates(LAMINATION_DEFAULT_RATES, value),
@@ -570,11 +580,11 @@ export function LaminationRates({ value, onChange }: RatesEditorProps) {
         disabled={fed}
         onChange={(v) => set({ [key]: v ?? 0 })}
         hint={
-          fed
-            ? fedHint(laminator)
-            : R[key] === LAMINATION_DEFAULT_RATES[key]
-              ? PLACEHOLDER
-              : undefined
+          fed ? (
+            fedHint(laminator)
+          ) : R[key] === LAMINATION_DEFAULT_RATES[key] ? (
+            <StartingRate />
+          ) : undefined
         }
       />
     );

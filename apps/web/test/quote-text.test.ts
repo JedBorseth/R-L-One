@@ -1,6 +1,7 @@
 import { NO_ORDERING, type Quote, QuoteBreak, QuoteCopy, QuoteSet } from "@rl-one/domain";
 import { makeQuotingContext, quoteEngine, runQuote } from "@rl-one/domain/quoting";
 import { describe, expect, it } from "vitest";
+import { formatBreakTotalIn } from "../src/components/quotes/break-total.ts";
 import {
   groupedBySet,
   type PdfDocItem,
@@ -158,11 +159,38 @@ describe("the quote as text to email", () => {
         oneTime: [{ key: "die", label: "Cutting die", kind: "die", amount: 450 }],
       },
     );
-    expect(lines).toContain("500 boxes: $1.250 each (US$1.000 each, $625.00 total)");
+    expect(lines).toContain(
+      "500 boxes: $1.250 each (US$1.000 each, $625.00 total, US$500.00 total)",
+    );
     expect(lines).toContain("Cutting die: $450.00 (US$360.00)");
     expect(lines.join("\n")).toMatch(
-      /Prices in CAD and US\$, valid until .*\nYour account is in US/,
+      /Prices in CAD and US\$, valid until .*\nOrders on your account are priced and invoiced at the US/,
     );
+  });
+
+  it("totals a US dollar price as printed, as the order does", () => {
+    const at = {
+      breaks: [
+        { seq: 1, quantity: 2795, unitPrice: 1.222, total: 3415.49, deliveredUnitPrice: null },
+      ] as unknown as Quote["breaks"],
+      usdSell: 1.32,
+    };
+    const usd = { showUsd: true, perPallet: 1000 };
+    const billed = text(at, { palletPrice: 12 }, { ...usd, accountInUsd: true });
+    // 2,795 × US$0.926, not C$3,415.49 ÷ 1.32 (US$2,587.49); 3 × US$9.09.
+    expect(billed).toContain(
+      "2,795 boxes: $1.222 each (US$0.926 each, $3,415.49 total, US$2,588.17 total)",
+    );
+    expect(billed).toContain("2,795: 3 pallets, $36.00 CAD (US$27.27)");
+    // For reference only: billed in Canadian dollars, so the total is too.
+    const beside = text(at, { palletPrice: 12 }, usd);
+    expect(beside).toContain("2,795 boxes: $1.222 each (US$0.926 each, $3,415.49 total)");
+    expect(
+      formatBreakTotalIn(
+        { quantity: 2795, unitPrice: 1.222, total: 3415.49 },
+        { currencyCode: "USD", exchangeRate: 1.32 },
+      ),
+    ).toBe("$3,415.49 ($2,588.17 USD)");
   });
 });
 

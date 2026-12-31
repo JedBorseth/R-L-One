@@ -5,6 +5,7 @@ import {
   ChevronRightIcon,
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
+  CircleHelpIcon,
   EyeIcon,
   LogOutIcon,
   MonitorIcon,
@@ -15,6 +16,7 @@ import {
   SunIcon,
 } from "lucide-react";
 import { memo, useEffect, useState } from "react";
+import { showHelp } from "@/components/help/help-store";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -257,6 +259,14 @@ export const AppSidebar = memo(function AppSidebar({
                 <DropdownMenuCheckboxItem checked={compact} onCheckedChange={setCompact}>
                   Compact view
                 </DropdownMenuCheckboxItem>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    setOpenMobile(false);
+                    showHelp({ at: "screen" });
+                  }}
+                >
+                  <CircleHelpIcon /> Help with this screen
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   onSelect={() => {
                     setOpenMobile(false);

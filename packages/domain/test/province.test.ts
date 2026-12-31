@@ -121,6 +121,7 @@ describe("a pending invoice's tax warning", () => {
     addressNumber: 1,
     addressTaxCode: null,
     ownTaxCode: false,
+    addsPst: false,
     lineTaxCodes: ["ZZGST"],
     ...fields,
   });
@@ -130,6 +131,12 @@ describe("a pending invoice's tax warning", () => {
     expect(invoiceTaxWarning(check({ lineTaxCodes: ["ZZHST", "ZZGST"] }))).toBe("no_address_code");
     // A line with no code takes the customer's when the invoice is issued.
     expect(invoiceTaxWarning(check({ lineTaxCodes: [null] }))).toBe("no_address_code");
+  });
+
+  it("asks about a PST that only the province's code charges, while lines are at it", () => {
+    const added = { addressTaxCode: "ZZPST", addsPst: true };
+    expect(invoiceTaxWarning(check({ ...added, lineTaxCodes: ["ZZPST"] }))).toBe("pst_added");
+    expect(invoiceTaxWarning(check({ ...added, lineTaxCodes: ["ZZOTHER"] }))).toBeNull();
   });
 
   it("says nothing when there is nothing to check", () => {

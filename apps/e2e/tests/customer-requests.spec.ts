@@ -80,6 +80,7 @@ test("a customer sends quote and order requests that staff decide", async ({ pag
     await quote.getByLabel("Your name").fill("ZZ Buyer");
     await quote.getByLabel("What is it?").fill("ZZ mailer for books");
     await quote.getByLabel("Quantities").fill("500, 1000");
+    await quote.getByLabel("Size (optional)").fill("12 1/2 x 8 x 6");
     await quote.getByRole("button", { name: "Send quote request" }).click();
     await expect(mine.getByRole("listitem")).toHaveCount(2);
 
@@ -97,9 +98,15 @@ test("a customer sends quote and order requests that staff decide", async ({ pag
     await expect(page).toHaveURL(/\/orders\/\d+$/);
     const orderNo = page.url().split("/").pop();
 
-    // And decline the quote request with a reply.
+    // And decline the quote request with a reply. A quote would start at what they asked for.
     await page.goto(`/customer-requests?customer=${code}&kind=quote`);
     await page.getByRole("row").filter({ hasText: "ZZ mailer" }).getByRole("link").first().click();
+    await expect(page.getByRole("navigation", { name: "breadcrumb" })).toContainText(/Request \d+/);
+    await page.getByRole("button", { name: "Create quote" }).click();
+    const create = page.getByRole("dialog");
+    await expect(create).toContainText("Quoted at 12.5 × 8 × 6 in, for 500, 1,000.");
+    await page.keyboard.press("Escape");
+    await expect(create).toBeHidden();
     await page.getByRole("button", { name: "Decline", exact: true }).click();
     const decline = page.getByRole("dialog");
     await decline.getByLabel("Reply to the customer").fill("We don't make mailers.");

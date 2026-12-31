@@ -43,7 +43,9 @@ that order alone with its lines ticked, so go straight to step 2.
    for, all optional: **PRO number**, **Freight class**, **Declared value ($)** and **Bill freight
    to** (a third party's name, address and account). The freight class and who is billed start with
    what the [address](../sales/delivery-addresses.md) or the [customer](../sales/edit-a-customer.md)
-   usually has. No PRO number yet? Add it later with
+   usually has. If it goes by carrier and none is named, or the freight is Third party and
+   **Bill freight to** is empty, a note above the buttons says so: the BOL would print without them.
+   You can still ship. No PRO number yet? Add it later with
    [Change delivery](change-delivery-or-freight.md).
 8. Optional: **Gross weight (lb)**, **Net weight (lb)**, **Volume (ft³)**, **Pallets**, and a
    **Pallet breakdown** ("2 pallets of 500"); the groups must hold everything shipped, and each
@@ -64,13 +66,16 @@ that order alone with its lines ticked, so go straight to step 2.
    driver mode but never on the BOL or the invoice. It starts with the address's note, else the
    customer's.
 10. Tick **Blind BOL** if it ships without our name ([blind BOL](blind-bol.md)). It is ticked
-    already when the address is marked **Always ship blind**; untick it to ship this one with our
+    already when the address is marked **Always ship blind** or the delivery is tagged blind on the
+    delivery board; untick it to ship this one with our
     name.
 11. If freight is set up, check the freight line (**Change freight**, **Remove freight**).
 12. If the dialog says **Notify first** or **Invoice before shipping**, do it, then tick
     **Customer told** or **Invoice sent** ([below](#notify-first-and-invoice-before-shipping)).
-13. Click **Ship and invoice**. RL One says "BOL 600123 created" and "Invoice 500456 is
-    waiting for accounting to issue", and opens the BOL in a side sheet with links to its
+13. Above the buttons, "This also raises the invoice" gives what the invoice will come to before tax,
+    with the pallets, freight and charges in it, for roles that see selling prices.
+    Click **Ship and invoice**. RL One says "BOL 600123 created" and names the invoice, with who
+    issues it, and opens the BOL in a side sheet with links to its
     invoice and orders, and its **Proof of delivery** section to record the delivery or upload
     the signed BOL ([Proof of delivery](proof-of-delivery.md)). **Ship another** goes back to everything ready to ship.
 

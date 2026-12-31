@@ -50,7 +50,7 @@ and the screen itself in the middle.
   | Finished stock | By location, Customer locations |
   | Production | Production plan |
   | Bookings | Batch bookings |
-  | Trips | Delivery schedule, Collection trips |
+  | Trips | Collection trips |
 
   Not sure where a screen is? Press ⌘K and type its name: the [command menu](command-menu.md)
   finds every screen, folded or not.
@@ -66,7 +66,7 @@ and the screen itself in the middle.
 - **Hide the sidebar** with the button at the left of the top bar, or ⌘B (Ctrl+B). It shrinks
   to a strip of icons; hover an icon for its name. A sub-group's icon opens a menu of its
   screens.
-- **Your name** at the bottom opens the user menu: **Theme** (Light, Dark or System),
+- **Your name** at the bottom opens the user menu: **Help with this screen**, **Theme** (Light, Dark or System),
   **Compact view**, **Preview as role** (admins only, see [Preview as a role](preview-as-a-role.md)) and
   **Sign out**.
 
@@ -80,6 +80,13 @@ and the screen itself in the middle.
 
 Light and dark, and [compact view](#compact-view), are in the user menu: click your name at the
 bottom of the sidebar.
+
+## Help
+
+This guide is in RL One. Click your name at the bottom of the sidebar and pick **Help with this
+screen**, or press ⌘K and type "help". It opens on the right with the pages about the screen you
+are on, and a box to search every page. It stays open while you work, so you can follow the steps;
+close it with the ✕. ⌘K finds help pages too: type what you want to do.
 
 ## Compact view
 

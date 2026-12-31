@@ -1,13 +1,14 @@
 import { type IsoDate, type JobSheet, NotFound, OrderLineJob } from "@rl-one/domain";
+import { BOUGHT_TO_SIZE } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { BOARD_JOBS_FROM, boardState } from "../queues/boardSql.ts";
+import { BOARD_JOBS_FROM, BOARD_LAST_DUE_ON, boardState } from "../queues/boardSql.ts";
 import { JobSheetRepo } from "./JobSheetRepo.ts";
 import { MADE_QTY } from "./rows.ts";
-import { NEXT_PLACE } from "./stepSql.ts";
+import { NEXT_PLACE, NEXT_STARTED } from "./stepSql.ts";
 
 const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(OrderLineJob));
 
@@ -40,12 +41,16 @@ export class OrderLineJobs extends Context.Service<
                  nx.code AS "nextMachineCode",
                  (SELECT nullif(m.description, '') FROM machines m WHERE m.code = nx.code)
                    AS "nextMachineName",
+                 ${sql.literal(NEXT_STARTED)} AS "nextStarted",
                  EXISTS (SELECT 1 FROM job_operations ro WHERE ro.wo_no = w.wo_no) AS "hasRoute",
+                 position(${BOUGHT_TO_SIZE}::text IN w.job_notes) > 0 AS "boughtToSize",
                  ${sql.literal(MADE_QTY)} AS "madeQty",
                  coalesce((SELECT sum(r.quantity) FROM job_receipts r WHERE r.wo_no = w.wo_no), 0)
                    ::float8 AS "bookedToStockQty",
                  ${sql.literal(boardState("today.d"))} AS "boardState",
-                 CASE WHEN b.on_order > 0 THEN b.due_on::text END AS "boardDueOn"
+                 CASE WHEN b.on_order > 0 THEN b.due_on::text END AS "boardDueOn",
+                 CASE WHEN b.on_order > 0 AND ${sql.literal(BOARD_LAST_DUE_ON)} > l.due_on
+                   THEN ${sql.literal(BOARD_LAST_DUE_ON)}::text END AS "boardAfterLineDue"
           FROM (SELECT ${asOf}::date AS d) today, ${sql.literal(BOARD_JOBS_FROM)}
           CROSS JOIN LATERAL (SELECT ${sql.literal(NEXT_PLACE)} AS code) nx
           LEFT JOIN works_orders k ON k.wo_no = coalesce(w.kit_wo_no, w.split_from_wo_no)

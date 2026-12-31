@@ -339,6 +339,8 @@ export const Attachment = Schema.Struct({
    * may see them, and kept apart from the item's artwork and drawings.
    */
   originalQuote: Schema.Boolean,
+  /** A photo sent with a problem from the shop floor: not a drawing to run the job from. */
+  problemPhoto: Schema.optionalKey(Schema.Boolean),
   /**
    * Where the bulk run copied it from (`04 Quotes/...` on the shared drive); null for a file
    * uploaded by hand. The item's AI conversion names the same path for its source file.

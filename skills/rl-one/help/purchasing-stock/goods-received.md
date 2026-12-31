@@ -17,7 +17,7 @@ Purchasing → **Goods received**. Needs `purchasing.view`.
 
 - **Supplier follow-ups**: damaged or over-received goods to ask credit for, and lines closed
   short to ask the supplier to send the rest. See [Supplier follow-ups](supplier-follow-ups.md).
-- **Receipts**: filter by **Supplier code**, **PO no.**, **Received from** / **Received to**.
+- **Receipts**: filter by **Supplier** (by name), **PO no.**, **Received from** / **Received to**.
   Columns: **GRN**, **PO**, **Supplier**, **Received on**, **Advice no.**, **Lines**,
   **Quantity**. Click a GRN to open it. A cancelled receipt stays on the list, marked
   **Cancelled** with its quantity struck through.

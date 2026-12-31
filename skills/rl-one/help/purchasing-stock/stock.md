@@ -41,7 +41,7 @@ whole part, with an **overrun** badge and **Overrun** against those pallets.
 
 ## The list
 
-- Tiles: **Stock value** (costs only), **Below minimum** (or "All parts covered"), **Pallets on
+- Tiles: **Stock value** (costs only; it says how many parts have no cost, with a link to them), **Below minimum** (or "All parts covered"), **Pallets on
   hand**, **Free stock** (free against allocated).
 - **Below minimum** panel: free stock plus what is on order for stock against each part's minimum.
   With costs, **Top parts by value**.
@@ -52,7 +52,8 @@ whole part, with an **overrun** badge and **Overrun** against those pallets.
   names above), **Customer**, **Status** (In stock, No stock, Below min), **On hand**,
   **Allocated**, **Free**, **Min**, and with costs **Unit value** and **Value**. Rolls show tons,
   with **Pounds**, **MSF** and **Linear ft** beside them.
-- Search parts; filter by Type, Customer and Status.
+- Search parts; filter by Type, Customer and Status. A size finds the sheet however you type it:
+  `48x96`, `48 x 96`, `48 X 96` or `48 1/2 x 96`, width first. So does every other list's search box.
 - Click a row to open the part's sheet: its figures (**On hand**, **Allocated**, **Free**, **On
   order**, **Minimum**, Value), **Pallets** and **Recent movements** (with who made each), with
   **Open full page**, **Adjust stock**, **Used in warehouse** (Finish stock and parts used in our

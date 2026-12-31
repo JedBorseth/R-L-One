@@ -15,6 +15,7 @@ import {
   NonNegative,
   NonNegativeInt,
   NotFound,
+  Opened,
   PageRequest,
   Paging,
   Positive,
@@ -28,6 +29,7 @@ import {
 import { PostCodeColour } from "./Freight.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { purchaseOrderCategories, purchaseOrderTypes } from "./literals.ts";
+import { SpecPartition } from "./PartitionPieces.ts";
 import { DieType, InUseCondition, ToolingColours, ToolingKind, ToolingNumber } from "./Tooling.ts";
 
 /**
@@ -144,18 +146,22 @@ export const isShortBeyondTolerance = (
  * Why a PO line needs following up with the supplier: goods arrived damaged, more arrived
  * than was ordered, or the line was closed more than the tolerance short.
  */
-/** `returned`: goods sent back to the supplier (`returnToSupplier`), for credit. */
+/**
+ * `returned`: goods sent back to the supplier (`returnToSupplier`), for credit. `wrong_goods`:
+ * board that came as another size or grade than was ordered.
+ */
 export const PurchaseFollowUpReason = Schema.Literals([
   "damaged",
   "over_received",
   "short",
   "returned",
+  "wrong_goods",
 ]);
 export type PurchaseFollowUpReason = typeof PurchaseFollowUpReason.Type;
 
 /**
- * What to ask the supplier: damaged, over-received and returned goods for credit, short the
- * rest.
+ * What to ask the supplier: damaged, over-received, returned and wrong goods for credit, short
+ * the rest.
  */
 export const PurchaseFollowUpAction = Schema.Literals(["ask_for_credit", "ask_to_send_rest"]);
 export type PurchaseFollowUpAction = typeof PurchaseFollowUpAction.Type;
@@ -178,6 +184,13 @@ export class PurchaseFollowUp extends Schema.Class<PurchaseFollowUp>("PurchaseFo
   priceBasis: PurchasePriceBasis,
   /** The receipt that raised it; `null` when the line was closed from the order. */
   grnNo: Schema.NullOr(PositiveInt),
+  /** The line of that receipt, to accept its sheets by (`acceptReceivedBoard`). */
+  grnLineId: Schema.NullOr(RowId),
+  /**
+   * Sheets of the receipt line still set aside as not what was ordered: they count for no job
+   * until somebody accepts them. 0 for every other follow-up.
+   */
+  setAsideSheets: Schema.Number,
   reason: PurchaseFollowUpReason,
   action: PurchaseFollowUpAction,
   /** Damaged, over the ordered quantity, or still to come. */
@@ -360,6 +373,11 @@ const purchaseOrderLineFields = {
   lbPerMsf: Schema.NullOr(Schema.Number),
   discountPct: Schema.Number,
   dueOn: Schema.NullOr(IsoDate),
+  /**
+   * The day it is expected, as Expected deliveries gives it: the ETA the supplier last gave, else
+   * the day our collection trip fetches it, else `dueOn`.
+   */
+  expectedOn: Schema.NullOr(IsoDate),
   worksOrderNo: Schema.NullOr(Schema.Int),
   salesOrderLineId: Schema.NullOr(RowId),
   /** Subcontract lines (Outwork.ts): the job step the line pays for, and its sequence. */
@@ -592,11 +610,12 @@ const purchaseOrderHeaderFields = {
 
 /**
  * Whether a purchase order has gone to the supplier: `sent` once marked as sent (even if
- * unlocked since), `printed` when marked printed from a batch print but never marked as sent,
+ * unlocked since), `changed` when it was sent and, still open, no longer asks for the same,
+ * `printed` when marked printed from a batch print but never marked as sent,
  * `not_sent` otherwise. The purchase order list's **Sent** column and filter, and the
  * dashboard's "not sent" queues, go by it.
  */
-export const PurchaseOrderSendState = Schema.Literals(["not_sent", "printed", "sent"]);
+export const PurchaseOrderSendState = Schema.Literals(["not_sent", "changed", "printed", "sent"]);
 export type PurchaseOrderSendState = typeof PurchaseOrderSendState.Type;
 
 export class PurchaseOrderSummary extends Schema.Class<PurchaseOrderSummary>(
@@ -632,6 +651,7 @@ export class GoodsReceiptSummary extends Schema.Class<GoodsReceiptSummary>("Good
   grnNo: PositiveInt,
   poNo: PositiveInt,
   supplierCode: Schema.String,
+  supplierName: Schema.String,
   supplierAdviceNo: Schema.String,
   receivedOn: IsoDate,
   createdAt: Schema.Date,
@@ -661,6 +681,7 @@ export class GoodsReceipt extends Schema.Class<GoodsReceipt>("GoodsReceipt")({
   grnNo: PositiveInt,
   poNo: PositiveInt,
   supplierCode: Schema.String,
+  supplierName: Schema.String,
   supplierAdviceNo: Schema.String,
   receivedOn: IsoDate,
   createdAt: Schema.Date,
@@ -788,12 +809,19 @@ export class PurchaseOrder extends Schema.Class<PurchaseOrder>("PurchaseOrder")(
    * `contacts.view` get its name only.
    */
   customerDeliveryAddress: Schema.NullOr(PrintedAddress),
+  /**
+   * The customer's PO for what it buys, when the supplier delivers to the customer: their dock
+   * takes goods in by it, so the supplier's copy prints it. "" for any other PO, or none given.
+   */
+  customerPo: Schema.String,
   lines: Schema.Array(PurchaseOrderLine),
   receipts: Schema.Array(GoodsReceiptSummary),
   /** Every supplier follow-up on its lines, open first, then cleared. */
   followUps: Schema.Array(PurchaseFollowUp),
   /** Each time it was sent to the supplier, oldest first; empty while it has not been. */
   sends: Schema.Array(PurchaseOrderSend),
+  /** As the list has it (`PurchaseOrderSummary.sendState`). */
+  sendState: Schema.NullOr(PurchaseOrderSendState),
 }) {}
 
 /**
@@ -813,6 +841,8 @@ export class BoardOrderToPrint extends Schema.Class<BoardOrderToPrint>("BoardOrd
   orderDate: IsoDate,
   /** Who raised it; null for orders imported or raised before this was kept. */
   createdByName: Schema.NullOr(Schema.String),
+  /** The reader raised it. */
+  mine: Schema.Boolean,
   /** Lines not cancelled. */
   lineCount: Schema.Int,
   /** Sheets ordered on those lines (rolls, ordered by weight, are left out). */
@@ -908,6 +938,12 @@ export const GoodsReceiptLineInput = Schema.Struct({
   /** How much of `quantity` arrived damaged; flags the line to ask for credit. */
   damagedQty: Schema.optionalKey(Positive),
   damageNote: Schema.optionalKey(Schema.String),
+  /**
+   * Board lines only: the sheets are not what was ordered (another size or grade), and what
+   * came. They go into stock set aside: they cover no job and are not offered from stock until
+   * somebody accepts them (`acceptReceivedBoard`). Flags the line to ask for credit.
+   */
+  notAsOrdered: Schema.optionalKey(Schema.String),
   /**
    * How the quantity is split over pallets (must add up to it). Left out, an item with a pallet
    * quantity comes in on full pallets and one for the rest; anything else on one pallet.
@@ -1082,9 +1118,11 @@ export class BoardSupplierOption extends Schema.Class<BoardSupplierOption>("Boar
   value: Schema.NullOr(Schema.Number),
   /**
    * The board price book `bands` were read from, when the supplier has no price bands of its
-   * own for the grade (stock sheets only); absent when they are the supplier's own.
+   * own for the grade; absent when they are the supplier's own.
    */
   priceBook: Schema.optionalKey(Schema.String),
+  /** The active price book linked to the supplier (Setup > Board prices), if one is. */
+  priceBookCode: Schema.optionalKey(Schema.NullOr(Schema.String)),
 }) {}
 
 /** A stock sheet of the job's grade with free stock, for the stock-sheet hint. */
@@ -1163,6 +1201,12 @@ export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")(
   blankW: Schema.Number,
   blankL: Schema.Number,
   rotate: Schema.Boolean,
+  /**
+   * A partition's pieces and how many of it its sheets give (first component only), so the
+   * sheets can be checked and another sheet laid out; null for a box, or a partition with no
+   * piece list on file.
+   */
+  partition: Schema.NullOr(SpecPartition),
   numberUp: Schema.Int,
   sheetDeckle16ths: Schema.Int,
   sheetChop16ths: Schema.Int,
@@ -1211,6 +1255,23 @@ export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")(
   suppliers: Schema.Array(BoardSupplierOption),
   stockSheets: Schema.Array(BoardStockOption),
   hints: Schema.Array(BoardProposalHint),
+  /**
+   * The stock sheets already decided for the job, when they make too few of it: the proposal is
+   * for the blanks they leave. Null for every other proposal.
+   */
+  stockDecided: Schema.NullOr(
+    Schema.Struct({
+      partNo: Schema.String,
+      sheets: Schema.Number,
+      /** Blanks those sheets make. */
+      blanks: Schema.Number,
+    }),
+  ),
+  /**
+   * Sheets that came for the job but are not what was ordered, and what the receiver wrote:
+   * accept them on the job, or order again. Null when there are none.
+   */
+  setAside: Schema.NullOr(Schema.Struct({ sheets: Schema.Number, note: Schema.String })),
   /** Why the job cannot be ordered from here yet; null when it can. */
   problem: Schema.NullOr(Schema.String),
 }) {}
@@ -1582,6 +1643,14 @@ export class PurchasingRpcs extends RpcGroup.make(
   Rpc.make("updatePurchaseOrder", {
     payload: {
       poNo: PositiveInt,
+      ...Opened,
+      /**
+       * Another supplier, for a PO that has never been sent and has nothing received or billed.
+       * Refused (`InvalidState`) while it has board or roll lines, whose grades and prices are the
+       * supplier's, and while it has any line or charge priced in another currency than the new
+       * supplier's. The order address goes back to the supplier's own.
+       */
+      supplierCode: Schema.optionalKey(AccountCode),
       notes: Schema.optionalKey(Schema.String),
       supplierAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
       /**
@@ -1604,7 +1673,11 @@ export class PurchasingRpcs extends RpcGroup.make(
    * changing or taking off a charge a supplier invoice bills.
    */
   Rpc.make("setPurchaseOrderCharges", {
-    payload: { poNo: PositiveInt, charges: Schema.Array(PurchaseOrderChargeInput) },
+    payload: {
+      poNo: PositiveInt,
+      charges: Schema.Array(PurchaseOrderChargeInput),
+      ...Opened,
+    },
     success: PurchaseOrder,
     error: Schema.Union([NotFound, InvalidState, UnknownReference]),
   }),
@@ -1627,6 +1700,7 @@ export class PurchasingRpcs extends RpcGroup.make(
   Rpc.make("updatePurchaseOrderLine", {
     payload: {
       id: RowId,
+      ...Opened,
       description: Schema.optionalKey(Schema.String),
       /** Never below the received quantity. On a complete line it needs `reopen: true`. */
       quantity: Schema.optionalKey(Positive),
@@ -1891,6 +1965,16 @@ export class PurchasingRpcs extends RpcGroup.make(
   Rpc.make("clearPurchaseFollowUp", {
     payload: { id: RowId, note: Schema.optionalKey(Schema.String) },
     success: PurchaseFollowUp,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Takes sheets that came in as not what was ordered (`GoodsReceiptLineInput.notAsOrdered`):
+   * the receipt line's sheets then count for their job, or as free stock, like any others. The
+   * follow-up stays open for the credit. Refused when none are set aside.
+   */
+  Rpc.make("acceptReceivedBoard", {
+    payload: { grnLineId: RowId, note: Schema.optionalKey(Schema.String) },
+    success: Schema.Struct({ sheets: Schema.Number, worksOrderNo: Schema.NullOr(Schema.Int) }),
     error: Schema.Union([NotFound, InvalidState]),
   }),
   Rpc.make("listGoodsReceipts", {

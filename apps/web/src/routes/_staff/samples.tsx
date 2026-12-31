@@ -3,10 +3,11 @@ import { specSampleMakings, specSampleStatuses } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
+import { customerColumn } from "@/components/account-column";
+import { CustomerFilter } from "@/components/account-filter";
 import { CustomerCodeQuery, typedCustomerCode } from "@/components/customer-code-query";
 import { type Column, DataTable } from "@/components/data-table";
-import { FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
-import { CustomerLink } from "@/components/links";
+import { FilterBar, SelectFilter } from "@/components/filters";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
@@ -40,16 +41,24 @@ export const Route = createFileRoute("/_staff/samples")({
 
 const sampleColumns: ReadonlyArray<Column<SpecSample>> = [
   sampleOfColumn,
-  { header: "Sample", cell: (s) => s.sampleNo, numeric: true, sort: (s) => s.sampleNo },
   {
-    header: "Customer",
-    cell: (s) => (s.customerCode === null ? "—" : <CustomerLink code={s.customerCode} />),
-    sort: (s) => s.customerCode,
+    header: "Sample",
+    priority: 1,
+    cell: (s) => s.sampleNo,
+    numeric: true,
+    sort: (s) => s.sampleNo,
   },
+  { ...customerColumn, priority: 1 },
   sampleStatusColumn,
   ...sampleMakingColumns(),
-  { header: "Qty", cell: (s) => qty(s.quantity), numeric: true, sort: (s) => s.quantity },
-  { header: "Due", cell: (s) => date(s.dueOn), sort: (s) => s.dueOn },
+  {
+    header: "Qty",
+    priority: 1,
+    cell: (s) => qty(s.quantity),
+    numeric: true,
+    sort: (s) => s.quantity,
+  },
+  { header: "Due", priority: 1, cell: (s) => date(s.dueOn), sort: (s) => s.dueOn },
   ...sampleRequestedColumns(2),
   {
     header: "Ref",
@@ -71,7 +80,7 @@ const sampleColumns: ReadonlyArray<Column<SpecSample>> = [
     cell: (s) => <OneLine className="max-w-32">{s.grade}</OneLine>,
     sort: (s) => s.grade,
   },
-  { ...sampleNotesColumn, priority: 2 },
+  { ...sampleNotesColumn, priority: 1 },
 ];
 
 function SamplesPage() {
@@ -120,11 +129,9 @@ function SamplesPage() {
               options={SpecSampleMaking.literals.map((m) => [m, sampleMakingLabel[m]] as const)}
               onChange={(making) => setSearch({ making })}
             />
-            <SearchFilter
-              label="Customer code"
-              className="grid w-full gap-1.5 sm:w-40"
-              value={search.customer ?? ""}
-              onChange={(customer) => setSearch({ customer: customer || undefined })}
+            <CustomerFilter
+              value={search.customer}
+              onChange={(customer) => setSearch({ customer })}
             />
           </FilterBar>
           <CustomerCodeQuery customer={search.customer}>

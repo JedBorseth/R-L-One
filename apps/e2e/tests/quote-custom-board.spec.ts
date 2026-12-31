@@ -73,6 +73,9 @@ async function fillBoard(
   await dialog.getByRole("textbox", { name: "ECT" }).fill(String(board.ect));
   await dialog.getByRole("combobox", { name: "Wall" }).selectOption({ label: "Double" });
   await dialog.getByRole("combobox", { name: "Flute" }).selectOption("BC");
+  // Only who has a price list is offered at first, and a made-up mill has none yet.
+  const everyone = dialog.getByRole("button", { name: "Not there? Show every supplier on file" });
+  if (await everyone.isVisible()) await everyone.click();
   await dialog.getByRole("combobox", { name: "Supplier" }).selectOption(board.mill);
   await dialog.getByRole("textbox", { name: "Price per MSF" }).fill(board.price);
   if (board.goodUntil) await dialog.getByLabel("Good until (optional)").fill(board.goodUntil);

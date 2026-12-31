@@ -159,6 +159,11 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
         ? NOT_ON_FILE
         : (books.find((b) => b.code === board.supplier)?.supplierCode ?? "")),
   );
+  // Couriers and utilities are suppliers too: only who sells board is offered, until asked.
+  const [allSuppliers, setAllSuppliers] = useState(false);
+  const shownOthers = suppliers.other.filter(
+    ([code]) => allSuppliers || suppliers.board.length === 0 || code === supplier,
+  );
   const [typedName, setTypedName] = useState(was?.supplierName ?? "");
   const supplierBooks = books.filter((b) => b.active && b.supplierCode === supplier);
   const [currencyPicked, setCurrency] = useState<"CAD" | "USD" | null>(
@@ -299,9 +304,9 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
                 ))}
               </optgroup>
             )}
-            {suppliers.other.length > 0 && (
-              <optgroup label="Other suppliers">
-                {suppliers.other.map(([c, name]) => (
+            {shownOthers.length > 0 && (
+              <optgroup label={allSuppliers ? "Everyone else on file" : "Other suppliers"}>
+                {shownOthers.map(([c, name]) => (
                   <option key={c} value={c}>
                     {code(c, name)}
                   </option>
@@ -310,6 +315,17 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
             )}
             <option value={NOT_ON_FILE}>Not on file: type the name</option>
           </select>
+          {shownOthers.length < suppliers.other.length && (
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              className="h-auto justify-self-start p-0 text-xs"
+              onClick={() => setAllSuppliers(true)}
+            >
+              Not there? Show every supplier on file
+            </Button>
+          )}
         </QField>
         <div className={cn("flex min-w-0 items-end gap-1", currency === "USD" && "sm:col-span-2")}>
           <NumberInput

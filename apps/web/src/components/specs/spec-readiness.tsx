@@ -1,6 +1,7 @@
-import type { SpecDetail } from "@rl-one/domain";
+import { fluteMismatch, type SpecDetail } from "@rl-one/domain";
 import { CheckCircle2Icon, CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { Panel } from "@/components/app/page";
+import { formatInteger, priceEach } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
@@ -12,13 +13,51 @@ import { cn } from "@/lib/utils";
  * palletised. A bought-in spec has no board or route of ours.
  */
 export interface Readiness {
-  readonly key: "ai" | "description" | "price" | "size" | "board" | "route" | "pallet";
+  readonly key:
+    | "ai"
+    | "description"
+    | "price"
+    | "cost"
+    | "flute"
+    | "size"
+    | "board"
+    | "route"
+    | "pallet";
   readonly label: string;
   readonly ok: boolean;
   /** True when the server refuses approval without it. */
   readonly blocks: boolean;
   readonly why: string;
 }
+
+/**
+ * The breaks that sell for less than they cost, of those with both on file (`costs.view` and
+ * `prices.view`). Compared per 1,000, to the cent.
+ */
+export const breaksBelowCost = <
+  B extends { readonly priceEach?: number | null; readonly totalCostPer1000?: number | null },
+>(
+  breaks: ReadonlyArray<B>,
+): ReadonlyArray<B> =>
+  breaks.filter(
+    ({ priceEach: price, totalCostPer1000: cost }) =>
+      price != null && cost != null && Math.round(price * 100_000) < Math.round(cost * 100),
+  );
+
+/** "500 sells at $2.250 and costs $3.100", for each break below its cost. */
+export const belowCostText = (
+  breaks: ReadonlyArray<{
+    readonly quantity: number;
+    readonly priceEach?: number | null;
+    readonly totalCostPer1000?: number | null;
+  }>,
+) =>
+  `${breaks
+    .map(
+      (b) =>
+        `${formatInteger(b.quantity)} sells at $${priceEach(b.priceEach, 1)} each and costs $${priceEach((b.totalCostPer1000 ?? 0) / 1000, 1)}`,
+    )
+    .join("; ")}.`;
 
 export const specReadiness = (
   spec: SpecDetail,
@@ -55,6 +94,26 @@ export const specReadiness = (
         ? "No price breaks yet. An item is approved at its prices."
         : "A break has no price. An item is approved at its prices.",
   });
+  const belowCost = breaksBelowCost(spec.qtyBreaks);
+  if (belowCost.length > 0) {
+    checks.push({
+      key: "cost",
+      label: "A price below its cost",
+      ok: false,
+      blocks: false,
+      why: belowCostText(belowCost),
+    });
+  }
+  const flutes = spec.boughtIn ? null : fluteMismatch(spec.flutes);
+  if (flutes !== null) {
+    checks.push({
+      key: "flute",
+      label: "Style and board of one flute",
+      ok: false,
+      blocks: false,
+      why: `${flutes} The blank and its scores are worked out for the style's: change the style or the board.`,
+    });
+  }
   if (!spec.boughtIn) {
     checks.push(
       {

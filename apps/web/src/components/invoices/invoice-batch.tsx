@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { useMayEmail } from "@/components/email/email-access";
 import { downloadInvoiceExport } from "@/components/finance/invoice-export";
+import { SetupGaps } from "@/components/finance/setup-gaps";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -41,15 +42,23 @@ import {
   exportInvoiceLinesLookup,
   periodLabel,
 } from "@/rpc/finance";
-import { invoicesKey, issueInvoicesMutation, markInvoicesPostedMutation } from "@/rpc/invoices";
+import {
+  invoicesKey,
+  invoiceTaxCodesAtom,
+  issueInvoicesMutation,
+  markInvoicesPostedMutation,
+} from "@/rpc/invoices";
 import { useMarkCorrected } from "./changed-since-export";
+import { DepositsNotIssued } from "./deposit-not-issued";
 import { EmailInvoiceBatch, isEmailable } from "./email-invoice";
 import { isHeld } from "./invoice-checks";
 import { BatchDeliveryWarning } from "./invoice-delivery-warning";
 import { formatBatchValue } from "./invoice-table";
 import { BatchTaxWarning } from "./invoice-tax-warning";
+import { TermsMissing } from "./invoice-terms-note";
 import { canMarkSent, MarkSentDialog } from "./mark-sent";
 import { LeftOutForSignedBol, waitsForSignedBol } from "./signed-bol";
+import { numbersOnCodes } from "./tax-codes";
 
 type BatchError =
   | { readonly _tag: "InvalidState"; entity: string; key: string; message: string }
@@ -88,7 +97,7 @@ export function InvoiceBatchBar({
   const [emailing, setEmailing] = useState(false);
   const mayEmail = useMayEmail("invoice");
   const [sending, setSending] = useState(false);
-  const { canCall } = useAccess();
+  const { can, canCall } = useAccess();
   const toIssue = selected.filter((r) => r.status === "pending");
   const toPost = selected.filter((r) => r.status === "issued");
   const toEmail = selected.filter(isEmailable);
@@ -183,12 +192,14 @@ export function InvoiceBatchBar({
             )}
           </Button>
         )}
-        <Button size="sm" variant="ghost" asChild>
-          <Link to="/invoices/print" search={{ nos: selected.map((r) => r.invoiceNo).join(",") }}>
-            <PrinterIcon />
-            Print
-          </Link>
-        </Button>
+        {can("prices.view") && (
+          <Button size="sm" variant="ghost" asChild>
+            <Link to="/invoices/print" search={{ nos: selected.map((r) => r.invoiceNo).join(",") }}>
+              <PrinterIcon />
+              Print
+            </Link>
+          </Button>
+        )}
         <Separator orientation="vertical" className="mx-1 h-5" />
         <Button
           size="icon"
@@ -216,6 +227,43 @@ export function InvoiceBatchBar({
           }}
         />
       )}
+    </>
+  );
+}
+
+/**
+ * The hand-off step one invoice waits for, on its page and in its side sheet: Issue, or Mark
+ * posted once it is issued. The same dialog as for a batch asks first.
+ */
+export function HandOffButton({
+  invoice,
+  size = "default",
+}: {
+  readonly invoice: InvoiceSummary;
+  readonly size?: "default" | "sm";
+}) {
+  const [action, setAction] = useState<Action | null>(null);
+  const { canCall } = useAccess();
+  return (
+    <>
+      {invoice.status === "pending" && !waitsForSignedBol(invoice) && canCall("issueInvoices") && (
+        <Button size={size} variant="outline" onClick={() => setAction("issue")}>
+          <SendIcon />
+          Issue
+        </Button>
+      )}
+      {invoice.status === "issued" && canCall("markInvoicesPosted") && (
+        <Button size={size} variant="outline" onClick={() => setAction("post")}>
+          <BookCheckIcon />
+          Mark posted
+        </Button>
+      )}
+      <ConfirmBatchDialog
+        action={action}
+        rows={action ? [invoice] : []}
+        onClose={() => setAction(null)}
+        onDone={() => setAction(null)}
+      />
     </>
   );
 }
@@ -366,6 +414,9 @@ export function ConfirmBatchDialog({
 
         <LeftOutForSignedBol rows={waiting} />
         {action === "issue" && <BatchTaxWarning rows={rows} />}
+        {action === "issue" && <DepositsNotIssued rows={rows} />}
+        {action === "issue" && <TermsMissing rows={rows} />}
+        {action === "issue" && rows.some((r) => r.taxTotal !== 0) && <BatchSetupGaps />}
         {held.length > 0 && (
           <p
             role="alert"
@@ -492,4 +543,10 @@ export function ConfirmBatchDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+/** Taxed invoices about to be issued with no GST number to print, on the company or a tax code. */
+function BatchSetupGaps() {
+  const codes = AsyncResult.getOrElse(useAtomValue(invoiceTaxCodesAtom), () => null);
+  return codes === null ? null : <SetupGaps show={["gst"]} gstPrinted={numbersOnCodes(codes)} />;
 }

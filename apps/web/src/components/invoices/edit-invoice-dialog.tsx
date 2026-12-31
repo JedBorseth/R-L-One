@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { InvoiceDetail, InvoiceLine } from "@rl-one/domain";
-import { roundLinePrice } from "@rl-one/domain";
+import { invoiceDeliveryWarning, roundLinePrice } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon, Loader2Icon, PlusIcon, XIcon } from "lucide-react";
@@ -49,7 +49,7 @@ import { DepositRow } from "./deposit-row";
 /**
  * A pending despatch or manual invoice can be corrected before accounting issues it: the
  * customer's PO and notes, each line's price, tax code and PO, a charge's quantity (how many
- * pallets), and the blank gap printed above a line (layout only, it changes no value). A charge
+ * pallets), how many of a BOL's goods are billed when fewer arrived, and the blank gap printed above a line (layout only, it changes no value). A charge
  * that was forgotten can be added, and one added here taken off again. An issued invoice is
  * amended (`amend-invoice-dialog.tsx`) or credited, and a credit note is voided and raised again.
  */
@@ -98,9 +98,11 @@ export function EditInvoiceDialog({
         <DialogHeader>
           <DialogTitle>Edit invoice {invoice.invoiceNo}</DialogTitle>
           <DialogDescription>
-            Not issued yet, so it can still be corrected. Goods, tax and the total are worked out
-            again when you save. Add a charge that was forgotten with Add charge. Once issued it is
-            amended with a reason until it is posted, and after that corrected by a credit note.
+            Not issued yet, so it can still be corrected. When its delivery record says fewer
+            arrived than were shipped, lower the quantity and say why. Goods, tax and the total are
+            worked out again when you save. Add a charge that was forgotten with Add charge. Once
+            issued it is amended with a reason until it is posted, and after that corrected by a
+            credit note.
           </DialogDescription>
         </DialogHeader>
         {open && <EditInvoiceForm invoice={invoice} onDone={() => onOpenChange(false)} />}
@@ -140,6 +142,39 @@ function EditInvoiceForm({
     ),
   );
   const [lines, setLines] = useState(opened);
+  /** Why fewer goods are billed: what the delivery record says, to start with. */
+  const recorded = invoiceDeliveryWarning(invoice) ?? "";
+  const [quantityReason, setQuantityReason] = useState(recorded);
+  const delivered = new Map(
+    (invoice.deliveryProblem?.shortLines ?? []).map((l) => [l.despatchLineId, l.delivered]),
+  );
+  /** Nobody took the load, so none of it arrived. */
+  const outcome = invoice.deliveryProblem?.outcome;
+  const noneArrived = outcome === "refused" || outcome === "not_delivered";
+  /**
+   * Goods bill what the BOL shipped, unless its delivery record says less arrived: then the lines
+   * counted at the door, or any line of the BOL when nobody counted.
+   */
+  const canBillFewer = (line: InvoiceLine) =>
+    !line.isCharge &&
+    line.despatchLineId !== null &&
+    invoice.deliveryProblem !== null &&
+    (noneArrived || delivered.size === 0 || delivered.has(line.despatchLineId));
+  /** The lines counted short at the door, or not taken, that this invoice still bills for more. */
+  const billedShort = invoice.lines.flatMap((line) => {
+    const count =
+      line.despatchLineId === null
+        ? undefined
+        : noneArrived
+          ? 0
+          : delivered.get(line.despatchLineId);
+    return canBillFewer(line) && count !== undefined && count < line.quantity
+      ? [{ line, count }]
+      : [];
+  });
+  const fewer = invoice.lines.some(
+    (line) => canBillFewer(line) && Number(lines[line.id]!.quantity) !== line.quantity,
+  );
   const charges = AsyncResult.getOrElse(useAtomValue(chargeItemsAtom), () => []);
   const [added, setAdded] = useState<ReadonlyArray<NewLine>>([]);
   /** Lines added here before and now taken off. */
@@ -165,7 +200,7 @@ function EditInvoiceForm({
     const perValue = per.get(line.priceUnitCode) ?? 1;
     const priced = line.isCharge
       ? quantity * price
-      : (perValue === 0 ? price : (line.quantity / perValue) * price) *
+      : (quantity === 0 ? 0 : perValue === 0 ? price : (quantity / perValue) * price) *
         (1 + line.plussagePct / 100) *
         (1 - line.discountPct / 100);
     const goods = round2(priced);
@@ -257,7 +292,9 @@ function EditInvoiceForm({
       }
       const change = {
         invoiceLineId: line.id,
-        ...(line.isCharge && quantity !== line.quantity ? { quantity } : {}),
+        ...((line.isCharge || canBillFewer(line)) && quantity !== line.quantity
+          ? { quantity }
+          : {}),
         ...(price !== line.price ? { price } : {}),
         ...(draft.taxCode !== (line.taxCode ?? NO_TAX) && draft.taxCode !== NO_TAX
           ? { taxCode: draft.taxCode }
@@ -271,6 +308,10 @@ function EditInvoiceForm({
           : {}),
       };
       if (Object.keys(change).length > 1) changes.push(change);
+    }
+    if (fewer && quantityReason.trim() === "") {
+      setError("Say why the quantity billed changed.");
+      return;
     }
     const addLines = [];
     for (const [index, line] of added.entries()) {
@@ -305,6 +346,7 @@ function EditInvoiceForm({
         ...(customerPo.trim() !== invoice.customerPo ? { customerPo: customerPo.trim() } : {}),
         ...(narrative.trim() !== invoice.narrative ? { narrative: narrative.trim() } : {}),
         lines: changes,
+        ...(fewer ? { quantityReason: quantityReason.trim() } : {}),
         ...(addLines.length > 0 ? { addLines } : {}),
         ...(removed.size > 0 ? { removeLineIds: [...removed] } : {}),
       },
@@ -357,6 +399,33 @@ function EditInvoiceForm({
           />
         </div>
       </div>
+
+      {billedShort.length > 0 && (
+        <div className="bg-warning-soft text-warning-ink flex flex-wrap items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm">
+          <p>
+            {recorded}.{" "}
+            {noneArrived
+              ? "Its goods are still billed; check its charges too."
+              : `Counted at the door: ${billedShort
+                  .map(
+                    ({ line, count }) =>
+                      `line ${line.lineNo}, ${formatNumber(count)} of ${formatNumber(line.quantity)}`,
+                  )
+                  .join("; ")}.`}
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              for (const { line, count } of billedShort)
+                setLine(line.id, { quantity: String(count) });
+            }}
+          >
+            {noneArrived ? "Bill none of the goods" : "Bill what arrived"}
+          </Button>
+        </div>
+      )}
 
       <div className="max-h-[45vh] overflow-auto rounded-lg border">
         <table className={cn("w-full min-w-[68rem] text-sm", condensedTable)}>
@@ -440,8 +509,8 @@ function EditInvoiceForm({
                     />
                   </td>
                   <td className="text-muted-foreground text-right tabular">
-                    {/* Goods bill what was despatched; a charge (the pallets) can be recounted. */}
-                    {line.isCharge ? (
+                    {/* Goods bill what was shipped, or fewer; a charge (the pallets) can be recounted. */}
+                    {line.isCharge || canBillFewer(line) ? (
                       <Input
                         aria-label={`Quantity, line ${line.lineNo}`}
                         type="number"
@@ -690,6 +759,24 @@ function EditInvoiceForm({
           </dd>
         </div>
       </dl>
+
+      {fewer && (
+        <div className="grid gap-2">
+          <Label htmlFor="invoice-quantity-reason">Why the quantity billed changed</Label>
+          <Textarea
+            id="invoice-quantity-reason"
+            value={quantityReason}
+            onChange={(e) => setQuantityReason(e.target.value)}
+            rows={2}
+            maxLength={500}
+            placeholder="e.g. 200 short at the door, signed for on the BOL"
+          />
+          <p className="text-muted-foreground text-xs">
+            Kept with the invoice, not printed. It changes what is billed only: the BOL, the order
+            and stock stay as they are.
+          </p>
+        </div>
+      )}
 
       {error && (
         <p

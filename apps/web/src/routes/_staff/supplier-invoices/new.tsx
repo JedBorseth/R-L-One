@@ -11,7 +11,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink } from "@/components/links";
@@ -24,8 +24,10 @@ import {
   chargeForToSave,
   forNothing,
   forPo,
+  OldTaxCodeNote,
   round2,
   rowKey,
+  TAX_NOT_CHOSEN,
   TaxFields,
   type TaxRow,
   taxesToSave,
@@ -37,6 +39,7 @@ import {
 import { SupplierPicker } from "@/components/purchasing/supplier-picker";
 import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { QueryView } from "@/components/query-view";
+import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -175,7 +178,8 @@ function AllocateInvoicePage() {
   const taxCodes = useTaxCodes();
   const existing = useExistingInvoice(supplierCode, checkedNo);
   // An invoice already entered has its tax: lines added to it leave that as it is.
-  const taxes = typedTaxes ?? (existing ? [] : taxRowsFor(supplier?.taxCode));
+  const starting = taxRowsFor(existing ? null : supplier?.taxCode, taxCodes);
+  const taxes = typedTaxes ?? starting.rows;
   const onPos =
     AsyncResult.getOrElse(
       useAtomValue(
@@ -186,6 +190,16 @@ function AllocateInvoicePage() {
   const [acceptVariance, setAcceptVariance] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  /** Set once it is saved, so opening the invoice doesn't ask. */
+  const leaving = useRef(false);
+  const typed =
+    invoiceNo.trim() !== "" ||
+    internalRef.trim() !== "" ||
+    typedDue !== null ||
+    typedTaxes !== null ||
+    picks.size > 0 ||
+    charges.length > 0;
 
   const setPick = (grnLineId: number, pick: Pick | null) =>
     setPicks((prev) => {
@@ -244,6 +258,7 @@ function AllocateInvoicePage() {
       picked.reduce((total, r) => total + invoicedOf(r, picks.get(r.grnLineId)!), 0) +
         chargesToSave.reduce((total, c) => total + c.value, 0),
     );
+    if (typedTaxes === null && starting.old !== null) return setError(TAX_NOT_CHOSEN);
     const taxesSaved = taxesToSave(taxes, net, taxCodes);
     if (typeof taxesSaved === "string") return setError(taxesSaved);
     setBusy(true);
@@ -278,6 +293,7 @@ function AllocateInvoicePage() {
     });
     setBusy(false);
     if (Exit.isSuccess(exit)) {
+      leaving.current = true;
       toast.success(`Invoice ${exit.value.invoiceNo} allocated`);
       navigate({ to: "/supplier-invoices/$id", params: { id: String(exit.value.id) } });
       return;
@@ -298,7 +314,12 @@ function AllocateInvoicePage() {
         />
       ),
     },
-    { header: "Received", cell: (r) => date(r.receivedOn), sort: (r) => r.receivedOn },
+    {
+      header: "Received",
+      priority: 2,
+      cell: (r) => date(r.receivedOn),
+      sort: (r) => r.receivedOn,
+    },
     { header: "GRN", cell: (r) => <GoodsReceiptLink grnNo={r.grnNo} />, sort: (r) => r.grnNo },
     {
       header: "PO / line",
@@ -311,13 +332,13 @@ function AllocateInvoicePage() {
     },
     {
       header: "Advice no.",
-      priority: 1,
+      priority: 3,
       cell: (r) => <OneLine text={r.supplierAdviceNo} className="max-w-36" />,
       sort: (r) => r.supplierAdviceNo,
     },
     {
+      // With the description, what the bill is matched by: never left out.
       header: "Part",
-      priority: 2,
       cell: (r) => (
         <OneLine text={r.partNo ?? (r.partId === null ? null : String(r.partId))}>
           {r.partId !== null && <PartLink partId={r.partId}>{r.partNo ?? r.partId}</PartLink>}
@@ -327,7 +348,6 @@ function AllocateInvoicePage() {
     },
     {
       header: "Description",
-      priority: 1,
       className: fillColumn,
       cell: (r) => <OneLine fill text={r.description} />,
       sort: (r) => r.description,
@@ -423,6 +443,11 @@ function AllocateInvoicePage() {
       title="Allocate supplier invoice"
       description="Match a supplier's invoice to the goods received it bills. Tick each receipt; type a quantity to bill only part of one, and the invoiced value where it differs from the PO price."
     >
+      <LeaveGuard
+        withinPage
+        shouldBlock={() => typed && !leaving.current}
+        description="This supplier invoice has not been saved. Leaving now throws away what you entered."
+      />
       <Section title="Invoice">
         <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
           <Field>
@@ -676,6 +701,9 @@ function AllocateInvoicePage() {
                       : "GST, PST or HST as the supplier printed it. Left blank, it is the code's rate on the goods and charges."
                   }
                 >
+                  {starting.old !== null && (
+                    <OldTaxCodeNote supplierCode={supplierCode} code={starting.old} />
+                  )}
                   <TaxFields
                     rows={taxes}
                     onChange={setTypedTaxes}

@@ -7,7 +7,9 @@ import {
   perMsf,
   quoteRoll,
   rollTrimOf,
+  type SupplierCost,
   supplierCost,
+  supplierCostByQuantity,
   withBoardAt,
   withRollPrice,
   withSupplierCost,
@@ -148,6 +150,33 @@ describe("a supplier's price that is not for board", () => {
       label: `ZZ ${i}`,
     }));
     expect(put("slotted", { priceExtras: full })).toBeNull();
+  });
+  it("keeps each quantity's own price", () => {
+    const cost = supplierCostByQuantity(
+      [at(0.6, "EAC", 6000), at(750, "THO", 1500)],
+      "bought_in",
+      1,
+    )!;
+    const costs = [
+      { quantity: 1500, cost: 0.75 },
+      { quantity: 6000, cost: 0.6 },
+    ];
+    expect(cost).toEqual({ amount: 0.75, per: "piece", costs });
+    const use = (inputs: unknown, of: SupplierCost) =>
+      withSupplierCost({ quoteType: "custom", inputs }, "bought_in", "ZZ part", of, true);
+    const line = { kind: "bought_in", label: "ZZ part", cost: 0.75, per: "piece", markup: true };
+    // An older Custom quote's own list has one cost a line, so the line moves to the extras.
+    const other = { desc: "ZZ other", cost: 1 };
+    const inputs = use({ extras: [{ desc: "ZZ part", cost: 9 }, other] }, cost);
+    expect(inputs).toEqual({ extras: [other], priceExtras: [{ ...line, costs }] });
+    // One price used after it is that price at every quantity.
+    expect(use(inputs, { amount: 0.7, per: "piece" })?.priceExtras).toEqual([
+      { ...line, cost: 0.7 },
+    ]);
+    // A price each and a price for the lot don't go on one line.
+    expect(
+      supplierCostByQuantity([at(1, "EAC", 500), at(300, "LOT", 1500)], "outside", 1),
+    ).toBeNull();
   });
   it("is what its words and unit say until somebody picks", () => {
     expect(guessPriceUse("ZZ anything", "MSF")).toBe("board");

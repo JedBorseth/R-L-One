@@ -14,45 +14,11 @@ import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { ordersByStageAtom } from "@/rpc/dashboard";
 
-interface StageDefinition {
-  readonly label: string;
-  readonly detail: string;
-  /** The list the stage is worked from, and who may open it; left out where there is none. */
-  readonly list?: { readonly link: LinkProps; readonly allowed: (access: Access) => boolean };
-}
-
-const STAGES: Record<OrderStage, StageDefinition> = {
-  waiting_materials: {
-    label: orderStageLabel.waiting_materials,
-    detail: orderStageDetail.waiting_materials,
-    list: { link: { to: "/board-to-order" }, allowed: ({ can }) => can("costs.view") },
-  },
-  waiting_production: {
-    label: orderStageLabel.waiting_production,
-    detail: orderStageDetail.waiting_production,
-    list: {
-      link: { to: "/production", search: { list: "open" } },
-      allowed: ({ can }) => can("production.view"),
-    },
-  },
-  in_production: {
-    label: orderStageLabel.in_production,
-    detail: orderStageDetail.in_production,
-    list: {
-      link: { to: "/production", search: { list: "in_progress" } },
-      allowed: ({ can }) => can("production.view"),
-    },
-  },
-  ready_to_ship: {
-    label: orderStageLabel.ready_to_ship,
-    detail: orderStageDetail.ready_to_ship,
-    list: { link: { to: "/despatch" }, allowed: ({ can }) => can("despatch.view") },
-  },
-  part_shipped: {
-    label: orderStageLabel.part_shipped,
-    detail: orderStageDetail.part_shipped,
-  },
-};
+/** A stage's orders on the Orders list, everyone's: as many as the stage counts. */
+const ordersAt = (stage: OrderStage): LinkProps => ({
+  to: "/orders",
+  search: { f: `stage:${stage}`, rep: "all" },
+});
 
 /** Open sales orders by how far they have got: a ring, and each stage's count and share. */
 export function OrderStagesPanel() {
@@ -88,7 +54,7 @@ function Stages({
   readonly access: Access;
 }) {
   const parts = useMemo(
-    () => stages.map((s) => ({ label: STAGES[s.stage].label, value: s.orders })),
+    () => stages.map((s) => ({ label: orderStageLabel[s.stage], value: s.orders })),
     [stages],
   );
   return (
@@ -106,8 +72,8 @@ function Stages({
       </div>
       <ul aria-label="Orders by stage" className="w-full min-w-0 flex-1 space-y-0.5">
         {stages.map(({ stage, orders }, i) => {
-          const { label, detail, list } = STAGES[stage];
-          const link = list?.allowed(access) ? list.link : undefined;
+          const label = orderStageLabel[stage];
+          const link = access.can("orders.view") ? ordersAt(stage) : undefined;
           const share = formatPercent(orders / total);
           const body = (
             <>
@@ -123,7 +89,9 @@ function Stages({
                     <ArrowRightIcon className="text-muted-foreground size-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
                   )}
                 </span>
-                <span className="text-muted-foreground block text-xs">{detail}</span>
+                <span className="text-muted-foreground block text-xs">
+                  {orderStageDetail[stage]}
+                </span>
               </span>
               <span className="min-w-8 text-right font-semibold tabular">
                 {formatInteger(orders)}

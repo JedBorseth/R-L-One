@@ -32,6 +32,7 @@ import { ToOrderRepo } from "./ToOrderRepo.ts";
 const blankBoughtIn = (line: BoughtInLineToOrder): BoughtInLineToOrder => ({
   ...line,
   suppliers: line.suppliers.map((s) => ({ ...s, price: null })),
+  quotedCostEach: null,
 });
 
 export const QueueHandlers = QueueRpcs.toLayer(

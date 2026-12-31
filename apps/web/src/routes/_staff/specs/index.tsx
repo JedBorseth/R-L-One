@@ -4,6 +4,7 @@ import {
   type SpecStatus,
   type SpecSummary,
   specSorts,
+  typedSize,
 } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -167,7 +168,7 @@ const columns = columnHelper.columns([
   columnHelper.accessor("customerRef", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer ref" />,
     cell: (info) => <OneLine>{info.getValue()}</OneLine>,
-    meta: { priority: 1, label: "Customer ref" },
+    meta: { priority: 2, label: "Customer ref" },
   }),
   columnHelper.accessor("description", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Description" />,
@@ -184,14 +185,14 @@ const columns = columnHelper.columns([
         <span className="text-muted-foreground/50">—</span>
       ),
     filterFn: "oneOf",
-    meta: { priority: 2, label: "Style", facet: {} },
+    meta: { priority: 1, label: "Style", facet: {} },
   }),
   columnHelper.accessor((row) => row.fluteCode ?? "", {
     id: "flute",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Board" />,
     cell: (info) => <BoardCell grade={info.row.original.grade} flute={info.getValue()} />,
     filterFn: "oneOf",
-    meta: { priority: 2, label: "Flute", facet: {} },
+    meta: { priority: 0, label: "Flute", facet: {} },
   }),
   columnHelper.accessor((row) => row.length16ths * 1e6 + row.width16ths * 1e3 + row.depth16ths, {
     id: "size",
@@ -257,7 +258,7 @@ const columns = columnHelper.columns([
       );
     },
     enableGlobalFilter: false,
-    meta: { priority: 1, label: "Potential value", align: "right" },
+    meta: { priority: 3, label: "Potential value", align: "right" },
   }),
   columnHelper.accessor((row) => row.createdAt.getTime(), {
     id: "created",
@@ -318,6 +319,13 @@ function SpecCatalogue() {
       columnFilters: startFilters,
     },
   });
+  // A size typed in the search, for the search by size: a near one may be on file.
+  const typed = query.search ? typedSize(query.search) : null;
+  const sizeLink = typed && {
+    l: String(typed.length / 16),
+    w: String(typed.width / 16),
+    ...(typed.depth === null ? {} : { d: String(typed.depth / 16) }),
+  };
   const filtered =
     query.search !== undefined || Object.keys(query.filters).length > 0 || aiOnly || noQuote;
   const openSummary = rows?.find((r) => r.specNo === search.spec);
@@ -425,13 +433,23 @@ function SpecCatalogue() {
                     }
                     action={
                       // An old quote is found among the quotes until it is made into an item.
-                      query.search &&
-                      access.canCall("pageQuotes") && (
-                        <Button asChild variant="outline" size="sm">
-                          <Link to="/quotes" search={{ q: query.search }}>
-                            Look for it in quotes
-                          </Link>
-                        </Button>
+                      query.search && (
+                        <div className="flex flex-wrap justify-center gap-2">
+                          {sizeLink && (
+                            <Button asChild size="sm">
+                              <Link to="/specs/by-size" search={sizeLink}>
+                                Look for sizes close to it
+                              </Link>
+                            </Button>
+                          )}
+                          {access.canCall("pageQuotes") && (
+                            <Button asChild variant="outline" size="sm">
+                              <Link to="/quotes" search={{ q: query.search }}>
+                                Look for it in quotes
+                              </Link>
+                            </Button>
+                          )}
+                        </div>
                       )
                     }
                   />

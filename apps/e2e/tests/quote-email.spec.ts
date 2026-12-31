@@ -28,6 +28,7 @@ test("emails a quote from orders@, and says so when email isn't set up here", as
   request,
 }) => {
   const customer = await newCustomer(request);
+  await rpc(request, "updateCustomer", { code: customer.code, email: "zz.office@example.com" });
   const quote = await newQuote(request, { quoteType: "partition", customerCode: customer.code });
   const { inputs } = await rpc<{ inputs: object }>(request, "getQuote", {
     quoteNo: quote.quoteNo,
@@ -51,7 +52,10 @@ test("emails a quote from orders@, and says so when email isn't set up here", as
   await expect(send.getByRole("button", { name: "Copy quote text" })).toHaveCount(0);
   await expect(send).toContainText("It goes from orders@rlpackaging.ca");
   await expect(send).toContainText("replies come to you");
-  await send.getByRole("textbox", { name: "To", exact: true }).fill("zz.buyer@example.com");
+  // No contact is picked: it starts with the customer's own email.
+  const to = send.getByRole("textbox", { name: "To", exact: true });
+  await expect(to).toHaveValue("zz.office@example.com");
+  await to.fill("zz.buyer@example.com");
   await expect(send.getByRole("textbox", { name: "Subject" })).toHaveValue(
     `Quote ${quote.reference}`,
   );

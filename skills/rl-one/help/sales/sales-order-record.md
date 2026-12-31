@@ -139,8 +139,9 @@ A Make & sell line has a job that makes it. The **Job** column holds its number:
 the job. The columns after it say how far the job has
 got, so "where's my order?" can be answered without opening the job:
 
-- **Production**: the machine the job is on now, such as "On Jumbo". Other wordings: "At a
-  supplier" (a step done outside), "No route yet" (the job has no steps, so it is on no machine),
+- **Production**: the machine the job goes to next, such as "Next: Jumbo", then "On Jumbo" once
+  work on that step has started. Other wordings: "Next: a supplier" and, once goods are sent out,
+  "At a supplier" (a step done outside), "No route yet" (the job has no steps, so it is on no machine),
   "Every step done" (made, not yet booked to stock), "Complete" and "Job cancelled".
 - **Made**: how many are made of the job's quantity ("0 of 550"), the good quantity booked on the
   job's last step. **To stock** is how many of a complete job went into stock.
@@ -148,7 +149,8 @@ got, so "where's my order?" can be answered without opening the job:
   been released to the floor; hover it for when.
 - **Board**, while the job is open: Board to order, Board from stock, Board due
   12/20/26, Board late, Board in, not issued, or Board issued. A dash shows for a job that needs
-  no board.
+  no board. **Board 01/25/27, after it is due** in red means the board is expected after the line's
+  due date, and the top of the order says so too: agree a new date or press the supplier.
 
 A kit line shows its kit job, with a line of its own under it for each component's job. A line
 from stock or bought in has no job and shows a dash in these columns.

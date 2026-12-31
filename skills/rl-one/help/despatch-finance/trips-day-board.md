@@ -25,8 +25,11 @@ at the top switch between **Day board**, **All trips**, **Delivery schedule**, *
   ([pick and drop lists](trip-pick-and-drop-lists.md#a-whole-day-at-once)).
 - **Waiting for a trip (n)**: BOLs of this date going on our own truck that are on no trip, and
   any that [came back undelivered](not-delivered.md) by then ("Came back from RT-…", with why).
-  Each has **Add to trip** (pick a planned trip) or **New trip**. One planned for a trip shows
-  "Planned for RT-…".
+  One taken off a trip after it shipped waits here too, on every day, as "Shipped, not on a
+  trip: taken off RT-…", until it is on another. Each has **Add to trip**: any planned trip from
+  today on, or **New trip**. To add several at once, tick them (or **All**) and press **Add 3 to
+  trip**: a planned trip of this day, or **New trip**. One planned for a trip shows "Planned for
+  RT-…".
 - **Trips**: a card per trip. Buttons **Plan the day** and **New trip** at the top. A trip
   number clicked elsewhere (an order, a BOL, the delivery schedule) opens the board on its day
   with its card outlined and scrolled to.
@@ -38,13 +41,16 @@ at the top switch between **Day board**, **All trips**, **Delivery schedule**, *
 - **Load check**: Pallets (floor spots × stacked high) and Weight against the truck's. The
   card turns red when over. **Weight (estimated)** means some of it is worked out from the items'
   blanks, their board grade's weight and their pallets, because the goods have no BOL yet or the
-  BOL has no gross weight. It says how many stops and lines have no weight: their board grade
-  needs its weight in Setup → Board grades.
+  BOL has no gross weight. **Weight unknown for 2 stops** means the load weighs more than the
+  "at least" shown: put the gross weight on those BOLs, or the board grade's weight in Setup →
+  Board grades.
 - Warnings when the truck lacks a tail lift or isn't a short vehicle for a site that needs one.
 - **Stops**, in driving order: customer (a link to the customer), BOL, ETA, delivery window (and how late, if it will
   miss it), **Shipped** (a stop is a BOL already made) or, once recorded, how the delivery went,
   **Not delivered** once the truck has left ([a load that came back](not-delivered.md)), a **Call ahead** tick for when the
-  customer was rung, the spots the stop takes, up and down arrows, and a button to take it off. "Not on the map" when the ship-to has no
+  customer was rung, the spots the stop takes, up and down arrows, **Move** (to another planned trip, today's or a later day's) and a button to take it off. The
+  appointment or morning/afternoon window and the tags set on the
+  [delivery board](delivery-board.md) show on it. "Not on the map" when the ship-to has no
   location.
 - **Collection stops**, marked as such among the stops, and **Add collection stop**
   ([collection stop on a delivery trip](collection-stops.md)).

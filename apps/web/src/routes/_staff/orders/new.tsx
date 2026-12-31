@@ -8,16 +8,22 @@ import { code, itemNo, number, searchParams, string } from "@/lib/search-params"
 
 /**
  * Enter a sales order, from nothing, for a customer (`customer`) and one spec (`spec`), or with
- * the lines (`lines`, "1,3") of an earlier order (`repeat`).
+ * the lines (`lines`, "1,3") of an earlier order (`repeat`). `complaint` links it as the redo.
  */
 export const Route = createFileRoute("/_staff/orders/new")({
-  validateSearch: searchParams({ customer: string, spec: itemNo, repeat: number, lines: code }),
+  validateSearch: searchParams({
+    customer: string,
+    spec: itemNo,
+    repeat: number,
+    lines: code,
+    complaint: number,
+  }),
   component: NewOrderPage,
 });
 
 function NewOrderPage() {
-  const { customer, spec, repeat, lines } = Route.useSearch();
-  if (!useAccess().canCall("enterSalesOrder")) return <NoAccess />;
+  const { customer, spec, repeat, lines, complaint } = Route.useSearch();
+  if (!useAccess().canCall("enterSalesOrder")) return <NoAccess needs="orders.edit" />;
   return (
     <ClientOnly
       fallback={
@@ -28,10 +34,11 @@ function NewOrderPage() {
       }
     >
       <NewOrder
-        key={`${customer ?? ""}/${spec ?? ""}/${repeat ?? ""}/${lines ?? ""}`}
+        key={`${customer ?? ""}/${spec ?? ""}/${repeat ?? ""}/${lines ?? ""}/${complaint ?? ""}`}
         customer={customer}
         specNo={spec}
         repeat={repeat === undefined ? undefined : { orderNo: repeat, lineNos: lines }}
+        complaintNo={complaint}
       />
     </ClientOnly>
   );

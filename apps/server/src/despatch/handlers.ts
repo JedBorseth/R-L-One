@@ -8,11 +8,14 @@ import {
   type DespatchSummary,
   type DraftDespatch,
   Forbidden,
+  ShippingCustomer,
   type StaffUser,
   ValidationFailed,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { CustomerRepo } from "../customers/CustomerRepo.ts";
+import { DeliveryAddressRepo } from "../customers/DeliveryAddressRepo.ts";
 import { FreightService } from "../freight/FreightService.ts";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { JobFactory } from "../production/JobFactory.ts";
@@ -21,6 +24,7 @@ import { OpenOrderIncreases } from "../sales/OpenOrderIncreases.ts";
 import { OrderLineAmendments } from "../sales/OrderLineAmendments.ts";
 import { OrderPricing } from "../sales/OrderPricing.ts";
 import {
+  appointmentWithoutContacts,
   deliveryWithoutContacts,
   instructionsWithoutContacts,
   nameOnly,
@@ -85,6 +89,7 @@ const withoutContactDetails = (user: StaffUser, d: DespatchDetail): DespatchDeta
         orderInstructions: instructionsWithoutContacts(d.orderInstructions),
         freightBillTo: withoutContacts(d.freightBillTo),
         driverNote: withoutContacts(d.driverNote),
+        appointment: appointmentWithoutContacts(d.appointment),
         callAheadNote: withoutContacts(d.callAheadNote),
         deliveryProblem: problemWithoutContacts(d.deliveryProblem),
         delivery: d.delivery && deliveryWithoutContacts(d.delivery),
@@ -135,6 +140,7 @@ const visibleDraft = <E, R>(effect: Effect.Effect<DraftDespatch, E, R>) =>
       invoiceAddress: nameOnly(draft.invoiceAddress),
       deliveryInstructions: withoutContacts(draft.deliveryInstructions),
       driverNote: withoutContacts(draft.driverNote),
+      appointment: appointmentWithoutContacts(draft.appointment),
       orderInstructions: instructionsWithoutContacts(draft.orderInstructions),
       carrierDetails: {
         ...draft.carrierDetails,
@@ -174,6 +180,10 @@ const visibleLines = <E, R>(effect: Effect.Effect<ReadonlyArray<DespatchableLine
             city: "",
             postcode: "",
             specialInstructions: withoutContacts(l.specialInstructions),
+            marks: {
+              ...l.marks,
+              appointment: appointmentWithoutContacts(l.marks.appointment),
+            },
           }),
     }));
   });
@@ -215,6 +225,8 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
     const drafts = yield* DraftDespatches;
     const proofEmails = yield* ProofEmails;
     const followUps = yield* DeliveryFollowUps;
+    const customers = yield* CustomerRepo;
+    const addresses = yield* DeliveryAddressRepo;
     /** A BOL just written to, so there. */
     const found = (despatchNo: number) => despatches.get(despatchNo).pipe(Effect.orDie);
     return {
@@ -225,6 +237,37 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
           visibleLines,
         ),
       createDespatch: (input) => visible(despatches.create(input)),
+      previewDespatchInvoice: (input) =>
+        Effect.gen(function* () {
+          const preview = yield* despatches.previewInvoice(input);
+          return (yield* CurrentUser).can("prices.view")
+            ? preview
+            : { ...preview, goodsTotal: null, palletTotal: 0 };
+        }),
+      getShippingCustomer: ({ customerCode }) =>
+        Effect.gen(function* () {
+          const customer = yield* customers.get(customerCode);
+          const deliveryAddresses = yield* addresses.list({ customerCode });
+          return new ShippingCustomer({
+            code: customer.code,
+            name: customer.name,
+            creditStatus: customer.creditStatus,
+            poRequired: customer.poRequired,
+            deliveryInstructions: customer.deliveryInstructions,
+            deliveryMethod: customer.deliveryMethod,
+            deliveryWindow: customer.deliveryWindow,
+            freightTerms: customer.freightTerms,
+            callAhead: customer.callAhead,
+            callAheadNote: customer.callAheadNote,
+            carrierName: customer.carrierName,
+            freightBillTo: customer.freightBillTo,
+            freightClass: customer.freightClass,
+            notifyBeforeShipping: customer.notifyBeforeShipping,
+            invoiceBeforeShipping: customer.invoiceBeforeShipping,
+            driverNote: customer.driverNote,
+            deliveryAddresses,
+          });
+        }),
       cancelDespatch: ({ despatchNo, reason }) => visible(despatches.cancel(despatchNo, reason)),
       listDespatches: (input) => visibleAll(despatches.list(input)),
       pageDespatches: (input) => onRows(despatches.page(input), visibleAll),
@@ -232,13 +275,14 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
       setDespatchBlind: ({ despatchNo, blind }) => visible(despatches.setBlind(despatchNo, blind)),
       correctDespatch: (input) => visible(despatches.correct(input)),
       setDespatchDelivery: (input) => visible(despatches.setDelivery(input)),
-      setDespatchFreight: ({ despatchNo, freight }) =>
-        visible(despatches.setFreight(despatchNo, freight)),
+      setDespatchFreight: ({ despatchNo, freight, opened }) =>
+        visible(despatches.setFreight(despatchNo, freight, opened)),
       resolveDeliveryProblem: ({ despatchNo, note }) =>
         visible(followUps.resolve(despatchNo, note).pipe(Effect.andThen(found(despatchNo)))),
       setReadyForPickup: ({ despatchNo, ready }) =>
         visible(followUps.setReady(despatchNo, ready).pipe(Effect.andThen(found(despatchNo)))),
       uploadProofOfDelivery: (input) => proofs.upload(input),
+      setProofOnFile: ({ despatchNos, onFile }) => proofs.setOnFile(despatchNos, onFile),
       setProofForCustomer: ({ despatchNo, customerMaySee }) =>
         proofs.setForCustomer(despatchNo, customerMaySee),
       /** The despatch with the record of the email just sent or tried (docs/email.md). */
@@ -302,6 +346,7 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
           ),
         ),
       ),
+      DeliveryAddressRepo.layer.pipe(Layer.provideMerge(CustomerRepo.layer)),
       ProofOfDeliveryStore.layer,
       ProofEmails.layer,
       DeliveryFollowUps.layer,

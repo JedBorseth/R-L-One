@@ -1,7 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { chooseInvoiceCustomer } from "./invoice-helpers.ts";
+import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { downloadPdf, textBeyond } from "./pdf-text.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
@@ -31,7 +31,7 @@ const newInvoice = (request: APIRequestContext, customerCode: string) =>
 async function newManualInvoice(page: Page, code: string) {
   await page.goto("/invoices");
   await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("button", { name: "New manual invoice" }).click();
+  await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, code);
   return dialog;
@@ -101,6 +101,27 @@ test("a manual invoice shows the total it will be saved with", async ({ page, re
     customerCode: code,
   });
   expect(invoice?.total).toBe(13776);
+});
+
+test("a manual invoice reads $1,234.50, and refuses a fraction instead of running it together", async ({
+  page,
+  request,
+}) => {
+  const { code } = await newCustomer(request, { ratePct: 0 });
+  const dialog = await newManualInvoice(page, code);
+  const quantity = dialog.getByLabel("Quantity, line 1");
+  const total = dialog.getByTestId("manual-invoice-total");
+  await dialog.getByLabel("Description, line 1").fill("ZZ design work");
+  await dialog.getByLabel("Price, line 1").fill("$1,234.50");
+  await quantity.pressSequentially("1 1/2");
+  await quantity.press("Enter");
+  await expect(page.getByRole("alert").filter({ hasText: "type 1.5" })).toBeVisible();
+  await expect(quantity).toHaveValue("1 1/2");
+  await expect(quantity).toBeFocused();
+  await quantity.fill("1.5");
+  await expect(total).toContainText("$1,851.75");
+  await dialog.getByRole("button", { name: "Create invoice" }).click();
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
 });
 
 test("a manual invoice for a US dollar order says US dollars, whatever the account is on now", async ({

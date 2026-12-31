@@ -7,6 +7,7 @@ import {
   type CollectionStatus,
   CurrentUser,
   convertPrice,
+  describePartNo,
   disguisedItemCode,
   GoodsReceipt,
   GoodsReceiptLine,
@@ -77,6 +78,7 @@ import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
+import { refuseChanged } from "../shared/openedWith.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
@@ -93,6 +95,7 @@ import { boardLineItemNo } from "./boardLineItem.ts";
 import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "./boardOrderKind.ts";
 import { bandsIn, buyingRates } from "./buyingRate.ts";
 import { EXPECTED_ON } from "./expectedOn.ts";
+import { palletEstimateSql } from "./palletEstimate.ts";
 import { PRICE_BOOK_CODE, priceBookBands } from "./priceBookBands.ts";
 import { boardFt2OnOrder, purchaseValueSql } from "./purchaseValues.ts";
 import { PO_SEND_STATE } from "./sendState.ts";
@@ -188,7 +191,10 @@ export interface CreatePurchaseOrderInput {
 }
 
 export interface UpdatePurchaseOrderInput {
+  readonly opened?: Readonly<Record<string, unknown>>;
   readonly poNo: number;
+  /** Another supplier, until it is first sent. */
+  readonly supplierCode?: string;
   readonly notes?: string;
   readonly supplierAddressId?: number | null;
   readonly deliverTo?: PurchaseDeliverTo;
@@ -198,6 +204,7 @@ export interface UpdatePurchaseOrderInput {
 }
 
 export interface UpdatePurchaseOrderLineInput {
+  readonly opened?: Readonly<Record<string, unknown>>;
   readonly id: number;
   readonly description?: string;
   readonly quantity?: number;
@@ -229,6 +236,7 @@ export interface ReceiveGoodsInput {
     readonly markComplete?: boolean;
     readonly acceptOverReceipt?: boolean;
     readonly acceptCompleteLine?: boolean;
+    readonly notAsOrdered?: string;
     readonly damagedQty?: number;
     readonly damageNote?: string;
     readonly pallets?: ReadonlyArray<{
@@ -469,6 +477,14 @@ const decodeSalesOrderLines = rowsOf(SalesOrderLineRow);
 const decodeHeaderLocks = rowsOf(HeaderLockRow);
 const decodeLineLocks = rowsOf(LineLockRow);
 const decodeIds = rowsOf(IdRow);
+const decodeSetAside = rowsOf(
+  Schema.Struct({
+    id: Schema.Int,
+    quantity: Schema.Number,
+    worksOrderNo: Schema.NullOr(Schema.Int),
+    note: Schema.String,
+  }),
+);
 const decodeMillScores = rowsOf(Schema.Struct({ scores: Schema.Array(Schema.Int) }));
 const decodeNumbers = rowsOf(NumberRow);
 const decodeBoardOrdersToPrint = rowsOf(BoardOrderToPrint);
@@ -556,10 +572,11 @@ export class PurchasingRepo extends Context.Service<
     readonly setPurchaseOrderCharges: (
       poNo: number,
       charges: ReadonlyArray<PurchaseOrderChargeInput>,
+      opened?: Readonly<Record<string, unknown>>,
     ) => Effect.Effect<PurchaseOrder, NotFound | InvalidState | UnknownReference, CurrentUser>;
     readonly addPurchaseOrderLine: (
       poNo: number,
-      line: NewPurchaseOrderLine,
+      line: PurchaseOrderLineToRaise,
     ) => Effect.Effect<PurchaseOrderLine, LineErrors>;
     readonly updatePurchaseOrderLine: (
       input: UpdatePurchaseOrderLineInput,
@@ -582,7 +599,7 @@ export class PurchasingRepo extends Context.Service<
     readonly listBoardOrdersToPrint: (input: {
       readonly kind: BoardOrderKind;
       readonly printed?: boolean;
-    }) => Effect.Effect<ReadonlyArray<BoardOrderToPrint>>;
+    }) => Effect.Effect<ReadonlyArray<BoardOrderToPrint>, never, CurrentUser>;
     readonly markPrinted: (
       poNos: ReadonlyArray<number>,
     ) => Effect.Effect<number, NotFound, CurrentUser>;
@@ -635,6 +652,14 @@ export class PurchasingRepo extends Context.Service<
       readonly id: number;
       readonly note?: string;
     }) => Effect.Effect<PurchaseFollowUp, NotFound | InvalidState, CurrentUser>;
+    readonly acceptReceivedBoard: (input: {
+      readonly grnLineId: number;
+      readonly note?: string;
+    }) => Effect.Effect<
+      { readonly sheets: number; readonly worksOrderNo: number | null },
+      NotFound | InvalidState,
+      CurrentUser
+    >;
   }
 >()("rl-one/purchasing/PurchasingRepo") {
   static readonly layer = Layer.effect(
@@ -710,7 +735,8 @@ export class PurchasingRepo extends Context.Service<
         l.unit_code AS "unitCode", l.price::float8 AS price, l.price_basis AS "priceBasis",
         l.sheet_ft2::float8 AS "sheetFt2", pt.roll_width_in::float8 AS "rollWidthIn",
         pt.lb_per_msf::float8 AS "lbPerMsf", l.discount_pct::float8 AS "discountPct",
-        l.due_on::text AS "dueOn", l.works_order_no AS "worksOrderNo",
+        l.due_on::text AS "dueOn", ${sql.literal(EXPECTED_ON("l"))}::text AS "expectedOn",
+        l.works_order_no AS "worksOrderNo",
         l.sales_order_line_id AS "salesOrderLineId", l.job_operation_id AS "jobOperationId",
         (SELECT jo.seq FROM job_operations jo WHERE jo.id = l.job_operation_id)
           AS "jobOperationSeq",
@@ -775,6 +801,7 @@ export class PurchasingRepo extends Context.Service<
 
       const receiptSelect = sql`
         SELECT g.grn_no AS "grnNo", g.po_no AS "poNo", po.supplier_code AS "supplierCode",
+               (SELECT sn.name FROM suppliers sn WHERE sn.code = po.supplier_code) AS "supplierName",
                g.supplier_advice_no AS "supplierAdviceNo", g.received_on::text AS "receivedOn",
                g.created_at AS "createdAt",
                (SELECT count(*)::int FROM goods_receipt_lines gl WHERE gl.grn_no = g.grn_no)
@@ -792,7 +819,13 @@ export class PurchasingRepo extends Context.Service<
         SELECT f.id, l.po_no AS "poNo", f.po_line_id AS "poLineId", l.line_no AS "lineNo",
                po.supplier_code AS "supplierCode", s.name AS "supplierName",
                pt.part_no AS "partNo", l.description, l.unit_code AS "unitCode",
-               l.price_basis AS "priceBasis", gl.grn_no AS "grnNo", f.reason,
+               l.price_basis AS "priceBasis", gl.grn_no AS "grnNo",
+               f.grn_line_id AS "grnLineId",
+               (CASE WHEN f.reason = 'wrong_goods' THEN coalesce((
+                  SELECT sum(ap.quantity) FROM pallets ap
+                  WHERE ap.source_grn_line_id = f.grn_line_id
+                    AND ap.not_as_ordered IS NOT NULL), 0) ELSE 0 END)::float8
+                 AS "setAsideSheets", f.reason,
                (CASE WHEN f.reason = 'short' THEN 'ask_to_send_rest'
                      ELSE 'ask_for_credit' END) AS action,
                f.quantity::float8 AS quantity,
@@ -954,7 +987,18 @@ export class PurchasingRepo extends Context.Service<
                             JOIN sales_orders o ON o.order_no = sol.order_no
                             WHERE pol.po_no = h."poNo" AND pol.status <> 'cancelled') x))
                   JOIN customers c ON c.code = coalesce(da.customer_code, so.customer_code)
-                  WHERE h."deliverTo" = 'customer') AS "customerDeliveryAddress"
+                  WHERE h."deliverTo" = 'customer') AS "customerDeliveryAddress",
+                 CASE WHEN h."deliverTo" = 'customer' THEN coalesce(
+                   (SELECT string_agg(DISTINCT coalesce(nullif(sol.customer_po, ''),
+                                                        o.customer_po), ', ')
+                    FROM purchase_order_lines pol
+                    JOIN sales_order_lines sol ON sol.id = pol.sales_order_line_id
+                    JOIN sales_orders o ON o.order_no = sol.order_no
+                    WHERE pol.po_no = h."poNo" AND pol.status <> 'cancelled'
+                      AND coalesce(nullif(sol.customer_po, ''), o.customer_po) <> ''),
+                   (SELECT so.customer_po FROM sales_orders so
+                    WHERE so.order_no = h."salesOrderNo"),
+                   '') ELSE '' END AS "customerPo"
           FROM (${summarySelect} WHERE ${where}) h
           ORDER BY h."poNo"
         `.pipe(Effect.orDie);
@@ -972,13 +1016,13 @@ export class PurchasingRepo extends Context.Service<
             const {
               lineCount: _lineCount,
               outstanding: _outstanding,
-              sendState: _sendState,
               lastSentAt: _lastSentAt,
               ...header
             } = summaries[i]!;
             return new PurchaseOrder({
               ...header,
               customerDeliveryAddress,
+              customerPo: String(row.customerPo ?? ""),
               charges,
               lines,
               receipts,
@@ -1157,8 +1201,15 @@ export class PurchasingRepo extends Context.Service<
                    coalesce(sol.due_on, wsol.due_on)::text AS "linkedDueOn",
                    coalesce(nullif(coalesce(sol.customer_po, wsol.customer_po), ''),
                             lso.customer_po, '') AS "customerPo",
-                   (CASE WHEN pv.pallet_qty > 0
-                         THEN ceil(${outstanding} / pv.pallet_qty) END)::int AS pallets,
+                   ${sql.literal(
+                     palletEstimateSql({
+                       set: ["eta.pallets", "ctr.pallets"],
+                       outstanding: "greatest(l.quantity - l.received_qty, 0)",
+                       palletQty: "pv.pallet_qty",
+                       isBoard: "pt.kind = 'board'",
+                       stackHeight: "pfl.stack_height",
+                     }),
+                   )} AS pallets,
                    (CASE WHEN l.price_basis = 'per_msf' AND l.sheet_ft2 IS NOT NULL
                            THEN round(${outstanding} * l.sheet_ft2, 2)
                          WHEN pv.blank_width_16ths > 0 AND pv.blank_length_16ths > 0
@@ -1182,7 +1233,8 @@ export class PurchasingRepo extends Context.Service<
             LEFT JOIN auth_user au ON au.id = l.acknowledged_by
             -- The line's collection trip: the one still to collect it, else the last that did.
             LEFT JOIN LATERAL (
-              SELECT ct.trip_no, ct.kind, ct.trip_date, tc.collected_qty IS NOT NULL AS collected
+              SELECT ct.trip_no, ct.kind, ct.trip_date, tc.pallets,
+                     tc.collected_qty IS NOT NULL AS collected
               FROM trip_collections tc
               JOIN trips ct ON ct.trip_no = tc.trip_no
               WHERE tc.purchase_order_line_id = l.id
@@ -1208,6 +1260,8 @@ export class PurchasingRepo extends Context.Service<
             LEFT JOIN specs ls ON ls.id = lv.spec_id
             -- The item the line itself buys, for its pallet quantity and blank area.
             LEFT JOIN spec_versions pv ON pt.kind = 'finished' AND pv.id = pt.spec_version_id
+            LEFT JOIN materials pbm ON pbm.id = pt.material_id
+            LEFT JOIN flutes pfl ON pfl.code = pbm.flute_code
             WHERE ${sql.and(where)}
             ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}
           `.pipe(Effect.flatMap(decodeBookLines), Effect.orDie);
@@ -1596,7 +1650,7 @@ export class PurchasingRepo extends Context.Service<
               `.pipe(Effect.flatMap(decodeGrades), Effect.orDie);
               if (grade && !grade.supplied) {
                 return yield* refuse(
-                  `${supplierCode} does not supply ${grade.value} (${part.partNo}): add the grade to the supplier on Materials, or order it from a supplier that does`,
+                  `${supplierCode} does not supply ${describePartNo(part.partNo)}: add the grade to the supplier on Materials, or order it from a supplier that does`,
                 );
               }
             }
@@ -1877,6 +1931,19 @@ export class PurchasingRepo extends Context.Service<
               }),
             );
 
+      /** Refuses a save of a PO's own fields or charges made over a colleague's (`Opened`). */
+      const refuseOrderChanged = Effect.fn("PurchasingRepo.refuseOrderChanged")(function* (
+        poNo: number,
+        saving: { readonly opened?: Readonly<Record<string, unknown>> | undefined },
+      ) {
+        if (saving.opened === undefined) return;
+        yield* refuseChanged(
+          { entity: "PurchaseOrder", key: String(poNo) },
+          saving,
+          yield* getPurchaseOrder(poNo).pipe(Effect.orDie),
+        );
+      });
+
       const createPurchaseOrder = Effect.fn("PurchasingRepo.createPurchaseOrder")(
         function* (input: CreatePurchaseOrderInput) {
           yield* holdNumbers(sql, "purchase");
@@ -1970,15 +2037,83 @@ export class PurchasingRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /**
+       * The supplier a PO is moved to, when it can still move: never sent, nothing received or
+       * billed. Its prices are kept, never converted, so they must be in the new one's currency.
+       */
+      const supplierToMoveTo = Effect.fn("PurchasingRepo.supplierToMoveTo")(function* (
+        header: typeof HeaderLockRow.Type,
+        code: string,
+      ) {
+        const refuse = (message: string) =>
+          new InvalidState({ entity: "PurchaseOrder", key: String(header.poNo), message });
+        const [supplier] = yield* sql`
+          SELECT code, currency_code AS "currencyCode", inactive FROM suppliers WHERE code = ${code}
+        `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
+        if (!supplier) return yield* new NotFound({ entity: "Supplier", key: code });
+        if (supplier.inactive) return yield* refuse(`${supplier.code} is inactive`);
+        const order = yield* getPurchaseOrder(header.poNo);
+        const lines = order.lines.filter((l) => l.status !== "cancelled");
+        if (order.status !== "open") {
+          return yield* refuse(`PO ${header.poNo} is ${order.status}: its supplier stays`);
+        }
+        if (order.sends.length > 0) {
+          return yield* refuse(
+            `PO ${header.poNo} has been sent to ${order.supplierName}: cancel it with them and raise a new one`,
+          );
+        }
+        if (
+          order.receipts.length > 0 ||
+          lines.some((l) => l.receivedQty > 0 || l.sentQty > 0) ||
+          order.charges.some((c) => c.invoiceId !== null)
+        ) {
+          return yield* refuse(
+            `PO ${header.poNo} has goods or an invoice against it: its supplier stays`,
+          );
+        }
+        if (lines.some((l) => l.priceBasis !== "per_unit")) {
+          return yield* refuse(
+            `PO ${header.poNo} has board on it, priced and graded for ${order.supplierName}: take its lines off first`,
+          );
+        }
+        if (
+          supplier.currencyCode !== header.currencyCode &&
+          (lines.length > 0 || order.charges.length > 0)
+        ) {
+          return yield* refuse(
+            `${supplier.code} sells in ${supplier.currencyCode} and PO ${header.poNo} is priced in ${header.currencyCode}: take its lines and charges off first`,
+          );
+        }
+        return supplier;
+      });
+
       const updatePurchaseOrder = Effect.fn("PurchasingRepo.updatePurchaseOrder")(
         function* (input: UpdatePurchaseOrderInput) {
           const header = yield* lockHeader(input.poNo);
           yield* refuseWhilePrinted(header.poNo, header.printedAt);
-          yield* checkSupplierAddress(header.supplierCode, input.supplierAddressId);
+          yield* refuseOrderChanged(input.poNo, input);
+          const supplier =
+            input.supplierCode === undefined || input.supplierCode === header.supplierCode
+              ? null
+              : yield* supplierToMoveTo(header, input.supplierCode);
+          yield* checkSupplierAddress(
+            supplier?.code ?? header.supplierCode,
+            input.supplierAddressId,
+          );
           const deliverTo = input.deliverTo ?? header.deliverTo;
           yield* checkDeliveryAddress(input.customerDeliveryAddressId);
           yield* checkSalesOrder(input.salesOrderNo);
           const patch: Record<string, unknown> = {};
+          const currencyCode = supplier?.currencyCode ?? header.currencyCode;
+          if (supplier) {
+            patch.supplier_code = supplier.code;
+            // The address was the other supplier's.
+            patch.supplier_address_id = null;
+            if (currencyCode !== header.currencyCode) {
+              patch.currency_code = currencyCode;
+              patch.exchange_rate = null;
+            }
+          }
           if (
             deliverTo === "customer" &&
             (input.deliverTo !== undefined ||
@@ -2006,7 +2141,7 @@ export class PurchasingRepo extends Context.Service<
           if (input.deliverTo !== undefined) patch.deliver_to = input.deliverTo;
           if (input.salesOrderNo !== undefined) patch.sales_order_no = input.salesOrderNo;
           if (input.exchangeRate !== undefined) {
-            if (input.exchangeRate !== null && header.currencyCode === HOME_CURRENCY) {
+            if (input.exchangeRate !== null && currencyCode === HOME_CURRENCY) {
               return yield* new ValidationFailed({
                 message: `A ${HOME_CURRENCY} purchase order takes no exchange rate`,
               });
@@ -2026,9 +2161,14 @@ export class PurchasingRepo extends Context.Service<
       );
 
       const setPurchaseOrderCharges = Effect.fn("PurchasingRepo.setPurchaseOrderCharges")(
-        function* (poNo: number, charges: ReadonlyArray<PurchaseOrderChargeInput>) {
+        function* (
+          poNo: number,
+          charges: ReadonlyArray<PurchaseOrderChargeInput>,
+          opened?: Readonly<Record<string, unknown>>,
+        ) {
           const header = yield* lockHeader(poNo);
           yield* refuseWhilePrinted(header.poNo, header.printedAt);
+          yield* refuseOrderChanged(poNo, { opened });
           const refuse = (message: string) =>
             new InvalidState({ entity: "PurchaseOrder", key: String(poNo), message });
           if (header.status === "cancelled") {
@@ -2119,7 +2259,7 @@ export class PurchasingRepo extends Context.Service<
       );
 
       const addPurchaseOrderLine = Effect.fn("PurchasingRepo.addPurchaseOrderLine")(
-        function* (poNo: number, line: NewPurchaseOrderLine) {
+        function* (poNo: number, line: PurchaseOrderLineToRaise) {
           const header = yield* lockHeader(poNo);
           yield* refuseWhilePrinted(header.poNo, header.printedAt);
           const resolved = yield* resolveLine(
@@ -2152,9 +2292,21 @@ export class PurchasingRepo extends Context.Service<
             line.partId === null &&
             line.jobOperationId === null &&
             Object.entries(input).every(
-              ([field, value]) => field === "id" || field === "worksOrderNo" || value === undefined,
+              ([field, value]) =>
+                field === "id" ||
+                field === "opened" ||
+                field === "worksOrderNo" ||
+                value === undefined,
             );
           if (!onlyJob) yield* refuseWhilePrinted(line.poNo, line.printedAt);
+          if (input.opened !== undefined) {
+            const { lines } = yield* getPurchaseOrder(line.poNo).pipe(Effect.orDie);
+            yield* refuseChanged(
+              { entity: "PurchaseOrderLine", key },
+              input,
+              lines.find((l) => l.id === line.id) ?? line,
+            );
+          }
           if (line.status === "cancelled") {
             return yield* new InvalidState({
               entity: "PurchaseOrderLine",
@@ -2425,6 +2577,7 @@ export class PurchasingRepo extends Context.Service<
           grnNo: summary.grnNo,
           poNo: summary.poNo,
           supplierCode: summary.supplierCode,
+          supplierName: summary.supplierName,
           supplierAdviceNo: summary.supplierAdviceNo,
           receivedOn: summary.receivedOn,
           createdAt: summary.createdAt,
@@ -2587,6 +2740,18 @@ export class PurchasingRepo extends Context.Service<
               message: `Line ${line.lineNo}: give the damaged quantity with the damage note`,
             });
           }
+          if (request.notAsOrdered !== undefined) {
+            if (request.notAsOrdered.trim() === "") {
+              return yield* new ValidationFailed({
+                message: `Line ${line.lineNo}: say what came instead of what was ordered`,
+              });
+            }
+            if (line.partKind !== "board" || direct) {
+              return yield* new ValidationFailed({
+                message: `Line ${line.lineNo} is not board received into stock: only board can be set aside as not what was ordered`,
+              });
+            }
+          }
           if (request.pallets !== undefined && direct) {
             return yield* new ValidationFailed({
               message: `Line ${line.lineNo} went straight to the customer: it takes no pallets`,
@@ -2729,6 +2894,7 @@ export class PurchasingRepo extends Context.Service<
                 // Board is traced by the PO on its load tag, and rolls by the PO they came on.
                 poRef:
                   line.partKind === "board" || line.partKind === "roll" ? String(line.poNo) : null,
+                notAsOrdered: request.notAsOrdered?.trim() ?? null,
               });
             }
           }
@@ -2741,6 +2907,15 @@ export class PurchasingRepo extends Context.Service<
               reason: "damaged",
               quantity: request.damagedQty,
               note: damageNote,
+            });
+          }
+          if (request.notAsOrdered !== undefined) {
+            yield* raiseFollowUp({
+              poLineId: line.id,
+              grnLineId,
+              reason: "wrong_goods",
+              quantity: request.quantity,
+              note: request.notAsOrdered.trim(),
             });
           }
           if (isOverReceived(line.quantity, received)) {
@@ -2925,6 +3100,48 @@ export class PurchasingRepo extends Context.Service<
         },
       );
 
+      const acceptReceivedBoard = Effect.fn("PurchasingRepo.acceptReceivedBoard")(
+        function* (input: { readonly grnLineId: number; readonly note?: string }) {
+          const key = String(input.grnLineId);
+          const [line] = yield* sql`
+            SELECT id FROM goods_receipt_lines WHERE id = ${input.grnLineId} FOR UPDATE
+          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+          if (!line) return yield* new NotFound({ entity: "GoodsReceiptLine", key });
+          const pallets = yield* sql`
+            UPDATE pallets p SET not_as_ordered = NULL
+            FROM pallets was
+            WHERE was.id = p.id AND p.source_grn_line_id = ${input.grnLineId}
+              AND p.not_as_ordered IS NOT NULL AND p.quantity > 0
+            RETURNING p.id, p.quantity::float8 AS quantity, p.works_order_no AS "worksOrderNo",
+                      was.not_as_ordered AS note
+          `.pipe(Effect.flatMap(decodeSetAside), Effect.orDie);
+          if (pallets.length === 0) {
+            return yield* new InvalidState({
+              entity: "GoodsReceiptLine",
+              key,
+              message: "These sheets are not set aside: somebody has accepted or returned them",
+            });
+          }
+          const said = input.note?.trim();
+          for (const pallet of pallets) {
+            // In the stock audit, with who accepted them.
+            yield* ledger
+              .allocate(
+                pallet.id,
+                pallet.worksOrderNo,
+                `Accepted, not as ordered: ${pallet.note}${said ? ` (${said})` : ""}`,
+              )
+              .pipe(Effect.catchTag("NotFound", Effect.die));
+          }
+          return {
+            sheets: sum(pallets.map((p) => p.quantity)),
+            worksOrderNo: pallets[0]!.worksOrderNo,
+          };
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
       const cancelPurchaseOrder = Effect.fn("PurchasingRepo.cancelPurchaseOrder")(
         function* (poNo: number) {
           yield* lockHeader(poNo);
@@ -2988,9 +3205,10 @@ export class PurchasingRepo extends Context.Service<
           const named =
             input.attachmentIds === undefined ? sql`true` : sql.in("a.id", input.attachmentIds);
           yield* sql`
-            INSERT INTO purchase_order_sends (po_no, method, sent_to, note, sent_by, files)
+            INSERT INTO purchase_order_sends (po_no, method, sent_to, note, sent_by, digest, files)
             VALUES (${input.poNo}, ${input.method}, ${input.sentTo?.trim() ?? ""},
                     ${input.note?.trim() ?? ""}, ${yield* actorId},
+                    purchase_order_digest(${input.poNo}),
                     coalesce((SELECT jsonb_agg(jsonb_build_object(
                                 'fileName', a.file_name, 'drawing', a.drawing,
                                 'revision', a.revision,
@@ -3227,6 +3445,7 @@ export class PurchasingRepo extends Context.Service<
             input.kind === "job"
               ? sql.literal(BOARD_ORDER_IS_JOB)
               : sql`NOT ${sql.literal(BOARD_ORDER_IS_JOB)}`;
+          const me = yield* actorId;
           const which = input.printed
             ? sql`po.type = 'board' AND po.status <> 'cancelled' AND po.printed_at IS NOT NULL`
             : sql.literal(BOARD_ORDER_TO_PRINT);
@@ -3235,6 +3454,7 @@ export class PurchasingRepo extends Context.Service<
                    po.supplier_code AS "supplierCode", s.name AS "supplierName",
                    po.order_date::text AS "orderDate",
                    (SELECT u.name FROM auth_user u WHERE u.id = po.created_by) AS "createdByName",
+                   coalesce(po.created_by = ${me}, false) AS mine,
                    l.line_count AS "lineCount", l.sheets, l.msf,
                    l.due_on::text AS "dueOn", l.job_nos AS "jobNos",
                    po.printed_at AS "printedAt",
@@ -3397,6 +3617,7 @@ export class PurchasingRepo extends Context.Service<
         getGoodsReceipt,
         listPurchaseFollowUps,
         clearPurchaseFollowUp,
+        acceptReceivedBoard,
       });
     }),
   ).pipe(Layer.provide(QuotingSetupRepo.layer.pipe(Layer.provide(QuoteEngines.layer))));

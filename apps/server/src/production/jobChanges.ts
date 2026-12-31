@@ -1,6 +1,8 @@
 import { businessDate, dateText } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { dueBack } from "./outworkSql.ts";
+import { stepDone } from "./stepSql.ts";
 
 /**
  * Voids the copy of a job's sheet already printed, saying what changed since: the job page, the
@@ -63,6 +65,39 @@ export const noteJobChange = (sql: SqlClient.SqlClient, woNo: number, what: stri
                       concat_ws(E'\n', nullif(current_setting('rlone.changed_jobs', true), ''),
                                 ${JSON.stringify([woNo, what])}::text), true)
   `.pipe(Effect.orDie, Effect.asVoid);
+
+/**
+ * The steps still to do that are planned after `dueOn`, on job `woNo`, the jobs split from it
+ * and its kit's component jobs: "Its steps are planned after 01/08/27: ZZ Guillotine on
+ * 01/14/27, ZZ Gluer on 01/15/27". Null when none is. A due date brought forward does not move the plan:
+ * planning does (docs/departures.md), so whoever moves it and Production are told.
+ */
+export const plannedAfterDue = Effect.fn("plannedAfterDue")(function* (
+  sql: SqlClient.SqlClient,
+  woNo: number,
+  dueOn: string,
+) {
+  const steps = yield* sql<{ place: string; plannedOn: string }>`
+    SELECT st.place, st.planned_on::text AS "plannedOn"
+    FROM works_orders w
+    JOIN job_operations o ON o.wo_no = w.wo_no
+    LEFT JOIN machines m ON m.code = o.machine_code
+    CROSS JOIN LATERAL (
+      SELECT CASE WHEN o.outside_process_code IS NOT NULL THEN 'outside work'
+                  ELSE coalesce(nullif(m.description, ''), o.machine_code) END AS place,
+             CASE WHEN o.outside_process_code IS NOT NULL THEN ${sql.literal(dueBack("o"))}
+                  ELSE o.planned_on END AS planned_on) st
+    WHERE (w.wo_no = ${woNo} OR w.kit_wo_no = ${woNo} OR w.split_from_wo_no = ${woNo})
+      AND w.status IN ('open', 'in_progress')
+      AND NOT ${sql.literal(stepDone("o"))}
+      AND st.planned_on > ${dueOn}::date
+    ORDER BY st.planned_on, w.wo_no, o.seq
+  `;
+  if (steps.length === 0) return null;
+  const said = steps.slice(0, 3).map((s) => `${s.place} on ${dateText(s.plannedOn)}`);
+  const more = steps.length - said.length;
+  return `${steps.length === 1 ? "A step is" : "Its steps are"} planned after ${dateText(dueOn)}: ${said.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+}, Effect.orDie);
 
 /** What staff do about a copy of the sheet a change voided, after what changed. */
 export const REPRINT = " Reprint its job sheet: the printed copy is out of date.";

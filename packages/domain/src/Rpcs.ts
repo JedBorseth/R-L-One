@@ -30,6 +30,7 @@ import { FreightRpcs } from "./Freight.ts";
 import { InkRpcs } from "./Ink.ts";
 import { InvoiceRpcs } from "./Invoice.ts";
 import { ItemFlagRpcs } from "./ItemFlag.ts";
+import { ItemRebuildRpcs } from "./ItemRebuild.ts";
 import { KitRpcs } from "./Kit.ts";
 import { NotificationRpcs } from "./Notification.ts";
 import { OrderEntryRpcs } from "./OrderEntry.ts";
@@ -58,6 +59,7 @@ import { SheetSizeRpcs } from "./SheetSize.ts";
 import { SpecRpcs } from "./Spec.ts";
 import { SpecCostingRpcs } from "./SpecCosting.ts";
 import { SpecialExportRpcs } from "./SpecialExports.ts";
+import { StaffAskRpcs } from "./StaffAsk.ts";
 import { OrderStatusRpcs, StatusLinkRpcs } from "./StatusLink.ts";
 import { StockRpcs } from "./Stock.ts";
 import { StockBoardRpcs } from "./StockBoard.ts";
@@ -84,6 +86,7 @@ import { WatchRpcs } from "./Watch.ts";
 export const RlOneRpcs = ReferenceRpcs.merge(
   ChangeHistoryRpcs,
   CommentRpcs,
+  StaffAskRpcs,
   RecordTabsRpcs,
   PageEditingRpcs,
   NotificationRpcs,
@@ -119,6 +122,7 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   InvoiceRpcs,
   CompanyRpcs,
   QuoteRpcs,
+  ItemRebuildRpcs,
   QuoteRequestRpcs,
   DesignRequestRpcs,
   ToolingRpcs,

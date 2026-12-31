@@ -1,11 +1,13 @@
 import { useAtomSet } from "@effect/atom-react";
 import {
+  BLIND_TAG_NEEDS_ADDRESS,
   type CustomerCode,
   type DeliveryCard,
   type DeliveryTag,
   type DraftDespatchLineInput,
   type IsoDate,
   MAX_SHIPMENT_MEASURE,
+  startsBlind,
 } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -233,10 +235,16 @@ function MakeBolForm({
     ...others.filter((c) => ticked.has(`${c.salesOrderLineId}-${c.callOffSeq ?? 0}`)),
   ];
   const blindTags = new Set(tags.filter((t) => t.blind).map((t) => t.tagId));
-  const canBlind = card.deliveryAddressId !== null;
-  const [blind, setBlind] = useState(
-    canBlind && (card.alwaysBlind || chosen.some((c) => c.tagIds.some((id) => blindTags.has(id)))),
-  );
+  const canBlind = card.deliveryAddressId !== null && card.deliverToName.trim() !== "";
+  // The rule every BOL starts from, on the lines ticked now; what someone ticks stays.
+  const rule = startsBlind({
+    tagged: chosen.some((c) => c.tagIds.some((id) => blindTags.has(id))),
+    alwaysBlind: card.alwaysBlind,
+    addressNamed: canBlind,
+  });
+  const [blindTicked, setBlindTicked] = useState<boolean | null>(null);
+  const blind = blindTicked ?? rule === true;
+  const blindStop = blindTicked === null && rule === "address_needs_name";
   const [saving, setSaving] = useState(false);
   // What they should weigh together, for the gross weight box until someone types in it.
   const estimate = chosen.reduce<number | null>(
@@ -256,7 +264,7 @@ function MakeBolForm({
         customerCode: card.customerCode as CustomerCode,
         ...(card.deliveryAddressId !== null ? { deliveryAddressId: card.deliveryAddressId } : {}),
         despatchDate: shipOn as IsoDate,
-        blind,
+        ...(blindTicked === null ? {} : { blind: blindTicked }),
         ...(onTrip !== null ? { tripNo: onTrip } : {}),
         ...(grossWeight === null ? {} : { grossWeight }),
         lines: chosen.map(lineFor),
@@ -334,20 +342,25 @@ function MakeBolForm({
           id="bol-blind"
           checked={blind}
           disabled={!canBlind}
-          onCheckedChange={(v) => setBlind(v === true)}
+          onCheckedChange={(v) => setBlindTicked(v === true)}
         />
         <Label htmlFor="bol-blind" className="font-normal">
           Blind (no RL Packaging)
         </Label>
-        {!canBlind && (
+        {!canBlind && !blindStop && (
           <span className="text-muted-foreground text-xs">Only to a named delivery address.</span>
         )}
       </div>
+      {blindStop && (
+        <p role="alert" className="text-critical-ink text-xs">
+          {BLIND_TAG_NEEDS_ADDRESS}.
+        </p>
+      )}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={saving}>
+        <Button type="submit" disabled={saving || blindStop}>
           <PrinterIcon />
           Make BOL and print
         </Button>

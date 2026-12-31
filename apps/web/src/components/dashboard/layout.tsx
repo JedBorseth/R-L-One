@@ -1,4 +1,4 @@
-import { canSendForBoardDecision, type StaffPreferences } from "@rl-one/domain";
+import type { StaffPreferences } from "@rl-one/domain";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import {
   CalendarRangeIcon,
@@ -283,9 +283,8 @@ export const PANELS: Record<PanelId, PanelDefinition> = {
     label: "Board decisions sent back",
     description: "Jobs the decider sent back with a question, to answer and send again",
     size: "full",
-    // The office's: whoever may send a job for a decision answers it.
-    allowed: ({ user, canCall }) =>
-      canSendForBoardDecision(user.permissions) && canCall("listBoardDecisions"),
+    // The order desk's, like its queue: Purchasing decides, so the questions here are its own.
+    allowed: ({ can, canCall }) => can("orders.edit") && canCall("listBoardDecisions"),
     render: () => <BoardDecisionsSentBackPanel />,
   },
   atRisk: {

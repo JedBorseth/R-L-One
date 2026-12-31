@@ -8,7 +8,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
 import { CircleCheckIcon, CircleDashedIcon, TriangleAlertIcon, UserCheckIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Panel, StatusBadge } from "@/components/app/page";
 import { useAppForm } from "@/components/form";
@@ -33,6 +33,7 @@ import {
 import {
   taxCodeHint,
   taxSuggestionHint,
+  usCurrencyHint,
   useCurrencyOptions,
   useTaxCodeOptions,
   useTaxSuggestion,
@@ -342,6 +343,15 @@ function ConvertFields({
     },
   });
 
+  /** The code Setup > Tax by province has for the billing address, as a new customer starts with. */
+  const suggestedNow = suggestTax(customer)?.code ?? "";
+  // Only where the account has none: a code somebody chose is kept, and the hint says if it differs.
+  useEffect(() => {
+    if (suggestedNow !== "" && form.getFieldValue("taxCode") === "") {
+      form.setFieldValue("taxCode", suggestedNow);
+    }
+  }, [form, suggestedNow]);
+
   return (
     <form
       noValidate
@@ -410,7 +420,13 @@ function ConvertFields({
           )}
         </form.AppField>
         <form.AppField name="currencyCode">
-          {(f) => <f.SelectField label="Currency" options={currencies} />}
+          {(f) => (
+            <f.SelectField
+              label="Currency"
+              options={currencies}
+              description={usCurrencyHint(customer.country, f.state.value)}
+            />
+          )}
         </form.AppField>
       </div>
       <form.AppField name="newCode">
@@ -430,6 +446,23 @@ function ConvertFields({
           {formError}
         </p>
       )}
+      <form.Subscribe
+        selector={(s) => ({ override: s.values.override, taxCode: s.values.taxCode })}
+      >
+        {({ override, taxCode }) => {
+          const first = [
+            missing.length > 0 && !override
+              ? `record the ${missing.map((check) => onboardingCheckLabels[check].toLowerCase()).join(" and ")}, or tick Convert without them`
+              : null,
+            taxCodeError(taxCode) === undefined ? null : "pick the tax code",
+          ].filter((reason) => reason !== null);
+          return first.length === 0 ? null : (
+            <p role="status" className="text-muted-foreground text-sm">
+              To convert, {first.join(", and ")}.
+            </p>
+          );
+        }}
+      </form.Subscribe>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

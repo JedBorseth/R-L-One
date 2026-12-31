@@ -20,7 +20,8 @@ Needs `estimating.edit` (Sales / CSR, Order desk, Quoting, Manager, Admin).
 
 1. Click **+ Add a board that isn't listed**.
 2. Type the **ECT** and pick the **Wall**, **Flute** and **Liner**.
-3. Pick the **Supplier**. One that isn't in RL One: **Not on file: type the name**.
+3. Pick the **Supplier**. The list shows who has a board price list; for anyone else click **Not
+   there? Show every supplier on file**. One that isn't in RL One: **Not on file: type the name**.
 4. Type the **Price per MSF** the supplier gave, in CA$ or US$. Picking US$ gives a box for
    each: type in either. It is the whole price: include any
    upgrades and set-up.

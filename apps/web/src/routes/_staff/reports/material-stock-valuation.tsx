@@ -15,10 +15,16 @@ import {
   StockReportPage,
   StockReportResult,
 } from "@/components/report/stock-report";
-import { cutText, ValuationNotes } from "@/components/report/valuation-notes";
+import {
+  cutText,
+  noCostCriteria,
+  totalValueText,
+  ValuationNotes,
+  valueText,
+} from "@/components/report/valuation-notes";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartNo } from "@/components/stock/part-no";
-import { date, label, money, qty, todayIso } from "@/lib/format";
+import { date, label, qty, todayIso } from "@/lib/format";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
 import { stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
@@ -53,6 +59,8 @@ interface Row {
   readonly unitCost: number;
   /** Of the quantity, what should have a cost and has none; null on a pallet's own row. */
   readonly noCostQty: number | null;
+  /** The same for a pallet, in the detailed report. */
+  readonly palletNoCostQty: number | null;
   readonly value: number;
 }
 
@@ -75,6 +83,7 @@ const rowsOf = (valuation: MaterialStockValuation, detailed: boolean): ReadonlyA
           quantity: p.quantity,
           unitCost: p.unitCost,
           noCostQty: null,
+          palletNoCostQty: line.noCostQty > 0 && p.unitCost === 0 ? p.quantity : null,
           value: p.value,
         }))
       : [
@@ -87,6 +96,7 @@ const rowsOf = (valuation: MaterialStockValuation, detailed: boolean): ReadonlyA
             quantity: line.quantity,
             unitCost: line.averageCost,
             noCostQty: line.noCostQty || null,
+            palletNoCostQty: null,
             value: line.value,
           },
         ];
@@ -117,13 +127,23 @@ const palletColumns: ReadonlyArray<StockReportColumn<Row>> = [
   { header: "Reference", value: (r) => r.reference },
 ];
 
-const valueColumns = (detailed: boolean): ReadonlyArray<StockReportColumn<Row>> => [
+/** `totalValue` covers every part, listed or not. */
+const valueColumns = (
+  detailed: boolean,
+  totalValue: number,
+): ReadonlyArray<StockReportColumn<Row>> => [
   { header: "Quantity", value: (r) => r.quantity, format: "qty" },
   { header: detailed ? "Unit cost" : "Average cost", value: (r) => r.unitCost, format: "price" },
   ...(detailed
     ? []
     : [{ header: "At no cost", value: (r: Row) => r.noCostQty, format: "qty" } as const]),
-  { header: "Value", value: (r) => r.value, format: "money" },
+  {
+    header: "Value",
+    value: (r) => r.value,
+    format: "money",
+    total: totalValue > 0 && totalValue,
+    cell: (r) => valueText(r.value, r.noCostQty ?? r.palletNoCostQty),
+  },
 ];
 
 const includeLabels = {
@@ -152,8 +172,6 @@ function MaterialValuationPage() {
     },
     { reactivityKeys: [stockKey] },
   );
-  const columns = [...partColumns, ...(detailed ? palletColumns : []), ...valueColumns(detailed)];
-
   return (
     <StockReportPage
       title="Material stock valuation"
@@ -197,7 +215,11 @@ function MaterialValuationPage() {
           <StockReportResult
             name="material-stock-valuation"
             rows={rowsOf(valuation, detailed)}
-            columns={columns}
+            columns={[
+              ...partColumns,
+              ...(detailed ? palletColumns : []),
+              ...valueColumns(detailed, valuation.totalValue),
+            ]}
             rowKey={(r) => r.key}
             criteria={[
               `As at ${date(valuation.asAt)}`,
@@ -205,12 +227,13 @@ function MaterialValuationPage() {
               ...(search.kind ? [label(search.kind)] : []),
               ...partRangeCriteria(search, false),
               ...(search.noCost ? ["Only stock at no cost"] : []),
+              ...noCostCriteria(valuation.noCostLines, search.noCost ?? false),
               ...[cutText(valuation.lines.length, valuation.lineCount, "parts") ?? []].flat(),
             ]}
             summary={
               <div className="space-y-2">
                 <div className="flex flex-wrap gap-8">
-                  <ReportFigure label="Total value" value={money(valuation.totalValue)} />
+                  <ReportFigure label="Total value" value={totalValueText(valuation)} />
                   <ReportFigure label="Parts" value={qty(valuation.lineCount)} />
                   <ReportFigure label="Parts at no cost" value={qty(valuation.noCostLines)} />
                 </div>

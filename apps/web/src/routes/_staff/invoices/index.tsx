@@ -29,6 +29,7 @@ import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { DateInput } from "@/components/date-input";
 import { useMayEmail } from "@/components/email/email-access";
 import { invoiceCsvColumns } from "@/components/exports/list-columns";
+import { SetupGaps } from "@/components/finance/setup-gaps";
 import { BilledNotShippedPanel } from "@/components/invoices/billed-not-shipped";
 import { CreditOnAccountDialog } from "@/components/invoices/credit-on-account-dialog";
 import { InvoiceBatchBar } from "@/components/invoices/invoice-batch";
@@ -131,7 +132,7 @@ function InvoicesPage() {
       replace: true,
     });
   const [creating, setCreating] = useState<"invoice" | "credit" | null>(null);
-  const { canCall } = useAccess();
+  const { can, canCall } = useAccess();
   const canCreate = canCall("createManualInvoice");
   const canCredit = canCall("createCreditOnAccount");
 
@@ -142,12 +143,14 @@ function InvoicesPage() {
         description="Invoices and credit notes, and what accounting still has to issue or post to QuickBooks."
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" asChild>
-              <Link to="/invoices/print">
-                <PrinterIcon />
-                Print a range
-              </Link>
-            </Button>
+            {can("prices.view") && (
+              <Button variant="outline" asChild>
+                <Link to="/invoices/print">
+                  <PrinterIcon />
+                  Print a range
+                </Link>
+              </Button>
+            )}
             {canCredit && (
               <Button variant="outline" onClick={() => setCreating("credit")}>
                 <FileMinusIcon />
@@ -203,6 +206,7 @@ function Register() {
   const today = todayIso();
   return (
     <>
+      <SetupGaps show={["gst", "howToPay", "incomeAccounts", "calendar"]} />
       <PageFigures page="/invoices">
         <RegisterFigures today={today} />
       </PageFigures>

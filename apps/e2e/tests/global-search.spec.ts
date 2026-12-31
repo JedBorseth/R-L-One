@@ -1,7 +1,7 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
 import { openCommandMenu } from "./command-menu.ts";
-import { businessDaysFromToday } from "./dates.ts";
+import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 
 /** The ⌘K menu: screens first, then the records `globalSearch` finds. Made-up ZZ records. */
@@ -78,6 +78,9 @@ test("finds an order by the customer's PO number, and offers it again as a recen
   // No screen matches, so the first record is highlighted once it arrives.
   const row = menu.getByRole("group", { name: "Sales orders" }).getByRole("option");
   await expect(row).toContainText(String(orderNo));
+  await expect(row).toContainText(
+    `Ordered ${shownDate(businessToday())} · Due ${shownDate(businessDaysFromToday(15))}`,
+  );
   await expect(row).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));

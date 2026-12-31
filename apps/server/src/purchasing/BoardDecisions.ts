@@ -10,6 +10,7 @@ import {
   CurrentUser,
   type DecideBoardSourcingInput,
   dateText,
+  describePartNo,
   type InsufficientStock,
   InvalidState,
   type IssueDecidedBoardInput,
@@ -18,10 +19,12 @@ import {
   NotFound,
   otherComponentName,
   type PurchaseOrder,
+  partitionsOnSheet,
   permissionsFor,
   poRefText,
   ROLES,
   type Role,
+  SpecPartition,
   StockBoardSheet,
   UnknownReference,
   type UseStockBoardInput,
@@ -39,7 +42,7 @@ import { staffWhere } from "../notifications/recipients.ts";
 import { BookingService } from "../production/BookingService.ts";
 import { promisedToOthers, stockPromises } from "../production/boardPromises.ts";
 import { voidJobSheet } from "../production/jobChanges.ts";
-import { PIECES_PER_BOX } from "../production/pieces.ts";
+import { PARTITION_WITHOUT_PIECES, PIECES_PER_BOX } from "../production/pieces.ts";
 import { BOARD_ISSUED, DECIDED_STOCK_PART, DECIDED_STOCK_SHEETS } from "../production/rows.ts";
 import {
   BOARD_HELD,
@@ -51,6 +54,7 @@ import {
 import { actorId } from "../shared/Actor.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { BoardPurchasing } from "./BoardPurchasing.ts";
+import { UNSENT_BOARD_PO } from "./sendState.ts";
 
 export interface ListBoardDecisionsInput {
   readonly status?: BoardDecisionStatus;
@@ -78,6 +82,7 @@ const decodeJob = Schema.decodeUnknownEffect(
       blankWidth16ths: Schema.Int,
       blankLength16ths: Schema.Int,
       dieCut: Schema.Boolean,
+      partition: Schema.NullOr(SpecPartition),
       blanks: Schema.Number,
     }),
   ),
@@ -196,6 +201,7 @@ export class BoardDecisions extends Context.Service<
     readonly process: (input: {
       readonly id: number;
       readonly issue?: IssueDecidedBoardInput;
+      readonly addToPoNo?: number;
     }) => Effect.Effect<
       {
         readonly decision: BoardDecision;
@@ -255,6 +261,10 @@ export class BoardDecisions extends Context.Service<
                (SELECT u.name FROM auth_user u WHERE u.id = d.sent_by) AS "sentByName",
                d.choice, d.stock_part_id AS "stockPartId", sp.part_no AS "stockPartNo",
                d.supplier_code AS "supplierCode", su.name AS "supplierName",
+               (CASE WHEN d.status = 'decided' AND d.choice = 'order' THEN (
+                  SELECT max(po.po_no) FROM purchase_orders po
+                  WHERE po.supplier_code = d.supplier_code AND ${sql.literal(UNSENT_BOARD_PO)}
+                ) END) AS "openPoNo",
                d.sheets, d.number_up AS "numberUp",
                d.sheet_deckle_16ths AS "sheetDeckle16ths", d.sheet_chop_16ths AS "sheetChop16ths",
                d.price_per_msf::float8 AS "pricePerMsf", d.due_on::text AS "dueOn",
@@ -522,18 +532,24 @@ export class BoardDecisions extends Context.Service<
               woNo,
               before === null
                 ? "stock sheets were chosen for its board after it was printed"
-                : `its board changed from ${count(before.sheets)} stock sheets of ${before.partNo}`,
+                : `its board changed from ${count(before.sheets)} stock sheets of ${describePartNo(before.partNo)}`,
             );
           }
           return result;
         });
 
-      /** The job's blank, whether it may turn, and the blanks it takes. */
+      /**
+       * The job's blank, whether it may turn, and the blanks it takes. No blank for a partition
+       * with no pieces on file: the one its item has is no piece of it, so nothing is fitted.
+       */
       const jobFacts = Effect.fn("BoardDecisions.jobFacts")(function* (woNo: number) {
         const [job] = yield* sql`
-          SELECT w.status, coalesce(v.blank_width_16ths, 0) AS "blankWidth16ths",
-                 coalesce(v.blank_length_16ths, 0) AS "blankLength16ths",
-                 coalesce(v.die_cut, false) AS "dieCut",
+          SELECT w.status,
+                 CASE WHEN ${sql.literal(PARTITION_WITHOUT_PIECES)} THEN 0
+                      ELSE coalesce(v.blank_width_16ths, 0) END AS "blankWidth16ths",
+                 CASE WHEN ${sql.literal(PARTITION_WITHOUT_PIECES)} THEN 0
+                      ELSE coalesce(v.blank_length_16ths, 0) END AS "blankLength16ths",
+                 coalesce(v.die_cut, false) AS "dieCut", v.partition_pieces AS partition,
                  (w.quantity * ${sql.literal(PIECES_PER_BOX)})::float8 AS blanks
           FROM works_orders w JOIN parts p ON p.id = w.part_id
           LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
@@ -606,7 +622,8 @@ export class BoardDecisions extends Context.Service<
                      p.chop_16ths AS "chop16ths",
                      coalesce((SELECT sum(pl.quantity) FROM pallets pl
                                WHERE pl.part_id = p.id AND pl.quantity > 0
-                                 AND pl.works_order_no IS NULL), 0)::float8 AS free
+                                 AND pl.works_order_no IS NULL
+                                 AND pl.not_as_ordered IS NULL), 0)::float8 AS free
               FROM parts p WHERE p.id = ${input.stockPartId}
             `.pipe(Effect.flatMap(decodeStockPart), Effect.orDie);
             if (!part) {
@@ -628,20 +645,22 @@ export class BoardDecisions extends Context.Service<
               return yield* new ValidationFailed({
                 message:
                   promised > 0
-                    ? `Only ${count(left)} free sheets of ${part.partNo} are left: ${count(part.free)} are in stock and ${count(promised)} are promised to ${jobsText(to)}`
-                    : `Only ${count(part.free)} free sheets of ${part.partNo} are in stock`,
+                    ? `Only ${count(left)} free sheets of ${describePartNo(part.partNo)} are left: ${count(part.free)} are in stock and ${count(promised)} are promised to ${jobsText(to)}`
+                    : `Only ${count(part.free)} free sheets of ${describePartNo(part.partNo)} are in stock`,
               });
             }
-            const fit = blanksOnSheet(
-              job.blankWidth16ths,
-              job.blankLength16ths,
-              part.deckle16ths,
-              part.chop16ths,
-              job.dieCut,
-            );
+            const fit =
+              partitionsOnSheet(job.partition, part.deckle16ths / 16, part.chop16ths / 16) ??
+              blanksOnSheet(
+                job.blankWidth16ths,
+                job.blankLength16ths,
+                part.deckle16ths,
+                part.chop16ths,
+                job.dieCut,
+              );
             if (job.blankWidth16ths > 0 && job.blankLength16ths > 0 && fit.up <= 0) {
               return yield* new ValidationFailed({
-                message: `The job's blank does not fit on ${part.partNo}`,
+                message: `The job's ${job.partition ? "partition" : "blank"} does not fit on ${describePartNo(part.partNo)}`,
               });
             }
             yield* sql`
@@ -761,7 +780,11 @@ export class BoardDecisions extends Context.Service<
       });
 
       const process = Effect.fn("BoardDecisions.process")(
-        function* (input: { readonly id: number; readonly issue?: IssueDecidedBoardInput }) {
+        function* (input: {
+          readonly id: number;
+          readonly issue?: IssueDecidedBoardInput;
+          readonly addToPoNo?: number;
+        }) {
           yield* holdNumbers(sql, "purchase");
           const by = yield* actorId;
           if (input.issue !== undefined) {
@@ -807,6 +830,7 @@ export class BoardDecisions extends Context.Service<
               ? []
               : yield* board.raise({
                   lines,
+                  ...(input.addToPoNo !== undefined ? { addToPoNo: input.addToPoNo } : {}),
                   ...(decision.decisionNote.trim() ? { notes: decision.decisionNote.trim() } : {}),
                 });
           // Nothing to order: free sheets of its own size cover it.
@@ -823,7 +847,9 @@ export class BoardDecisions extends Context.Service<
           const summary = [
             decision.choice === "order"
               ? purchaseOrder
-                ? `Board PO ${purchaseOrder.poNo} raised`
+                ? purchaseOrder.poNo === input.addToPoNo
+                  ? `Added to board PO ${purchaseOrder.poNo}`
+                  : `Board PO ${purchaseOrder.poNo} raised`
                 : "No board PO was raised"
               : `Job sheet prints stock sheet ${decision.stockPartNo ?? ""}`.trim(),
             ...(issues.length > 0
@@ -888,6 +914,7 @@ export class BoardDecisions extends Context.Service<
                    coalesce(sum(pl.quantity * pl.unit_cost), 0) AS cost
             FROM pallets pl
             WHERE pl.part_id = p.id AND pl.quantity > 0 AND pl.works_order_no IS NULL
+              AND pl.not_as_ordered IS NULL
           ) f
           WHERE p.kind = 'board' AND (p.is_stock_board OR p.trim_tracked) AND p.active
             AND f.free > 0 AND p.deckle_16ths > 0 AND p.chop_16ths > 0

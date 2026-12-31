@@ -74,14 +74,22 @@ layer(testLayer(Layer.mergeAll(OrderEntryHandlers, SpecHandlers)))("an item's US
         });
         expect(yield* proposed(specNo, [500, 1000])).toEqual([1.515, 1.136]);
 
-        // The first order starts a US$ price list, which later orders take before any break,
-        // whatever the divisor has become.
+        // What a first order paid is not an agreed price: the page and the next order follow the
+        // divisor. A US$ list staff agree goes before any break, whatever the divisor has become.
         const order = yield* entry.enterSalesOrder({
           customerCode,
           lines: [{ specNo, quantity: 500, dueOn: DUE }],
         });
         expect(order.lines.map((l) => l.price)).toEqual([1.515]);
         yield* setUsdSell(1.5);
+        expect(yield* proposed(specNo, [500, 1000])).toEqual([1.333, 1]);
+        yield* specs.setCustomerPriceBands({
+          customerCode,
+          partId: order.lines[0]!.partId!,
+          currencyCode: "USD",
+          bands: [{ fromQty: 0, priceEach: 1.515 }],
+          reason: "ZZ agreed in US$",
+        });
         const listed = yield* specs.getSpec({ specNo });
         const orders = yield* proposed(specNo, [500, 1000]);
         expect(listed.usdPrices?.rate).toBe(1.5);

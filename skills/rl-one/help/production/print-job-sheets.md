@@ -72,6 +72,10 @@ straight to the tablet's default printer.
 - The item's [item flags](../estimating/item-flags.md), by name with their colour dots (flags
   can share a colour, and the sheet may print in black and white).
 - A to-scale drawing of the finished product and its flat blank, with scores, in inches.
+  A half-slotted box is drawn with its open top and flaps on one side. When the item has no blank,
+  or a partition no pieces, a dashed box says **No blank on file** or **This partition has no pieces
+  on file** and the sheets say **Not known**: ask the office before cutting
+  ([Complete an item with something missing](../estimating/complete-an-old-item.md)).
 - A **DIE CUT** band with the die number, how many it cuts ("4 out"), where
   it is kept, the **Die size** (all the pieces together: the **Finished size** on the quote and the
   item) and the **Sheet size** with its trim. The drawing shows the die on its sheet: the pieces,
@@ -80,7 +84,9 @@ straight to the tablet's default printer.
 - A **PRINTED** band with the
   plate, where it is kept and the inks, and "See the CAD for the print". A printed box has
   PRINTED across its flat blank.
-- The board: grade, sheet size (width × length), number up, sheets needed. When the board is
+- The board: grade, sheet size (width × length), number up, sheets needed. **Number out (W × L)**
+  gives the pieces across and along when they are known to fit the sheet that way; an old item that
+  only says how many shows "30 from a sheet", with no layout drawn. When the board is
   bought as an **order sheet** holding several press sheets, it shows the **Press sheet** and
   **Press sheets**, then the **Order sheet** (with how many press sheets across × along) and
   the **Order sheets**, cut down first ([Die-cut sheet sizes](../estimating/die-cut-sheet-sizes.md)).
@@ -88,12 +94,18 @@ straight to the tablet's default printer.
   (thousands of square feet), and a "Sheets received" box to write in. A board PO for the job
   shows its sheets and MSF under it. On stock board, "To issue" adds the overage stores issue
   with ("420 (+5% at issue)"); see [Issue board to a job](issue-board.md).
+- When the stock sheets decided for a job make too few of it, the board block also prints **And
+  its own board**: the sheets of the item's own board that make the rest.
 - A box with a second component shows that component's sheets and MSF in its **Component 2**
   band, and the board's **MSF with comp. 2**. A partition shows a **Partition** band instead: how
   it is cut, each piece with how many the job makes, and each sheet with its number up, its die
-  and the sheets the job takes. A laminated box's inner sleeve page shows the
+  and the sheets the job takes, and the working under them ("6 partitions a sheet (3 rows of 2
+  long + 4 short). 1,000 ÷ 6 = 167 sheets") so the cutter can check it. A laminated box's inner sleeve page shows the
   sleeve board's MSF.
-- The machine route with write-ins for good quantity and initials; packing with pallet tallies;
+- **Check the flute**, in a black border, when the item's style is for one flute and the board is
+  another: ask the office before running it.
+- The machine route with write-ins for good quantity and initials (a partition's two steps on one
+  machine say which cuts the long pieces and which the short); packing with pallet tallies;
   notes only when there are any, in a black border (the item's internal notes never print).
 - In the footer, bottom right, a small chart of sixteenths as decimals (1/16 = .0625 to
   15/16 = .9375), for reading a tape measure against the docket's decimal inches.

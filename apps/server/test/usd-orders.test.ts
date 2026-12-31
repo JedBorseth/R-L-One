@@ -150,15 +150,15 @@ layer(
           // C$1.50 ÷ 1.25 = US$1.20.
           expect(added.lines.map((l) => l.price)).toEqual([1.6, 1.2]);
 
-          // The first order started the customer's price list, in US dollars: a repeat order
-          // takes it as it is, though its own rate is today's.
+          // A repeat order is priced from the break at its own rate, today's, and offers what the
+          // first one paid.
           const repeat = yield* entry.enterSalesOrder({
             customerCode,
             customerPo: "ZZPO-USD2",
             lines: [{ specNo: a.specNo, quantity: 500, dueOn: DUE }],
           });
           expect(repeat).toMatchObject({ currencyCode: "USD", exchangeRate: 1.4 });
-          expect(repeat.lines.map((l) => [l.price, l.priceSource])).toEqual([[1.6, "band"]]);
+          expect(repeat.lines.map((l) => [l.price, l.priceSource])).toEqual([[1.429, "break"]]);
           const [list] = yield* sql<{ currency: string }>`
           SELECT currency_code AS currency FROM customer_prices
           WHERE customer_code = ${customerCode} AND part_id = ${order.lines[0]!.partId}

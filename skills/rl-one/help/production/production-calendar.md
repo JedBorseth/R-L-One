@@ -21,8 +21,8 @@ Setup → Machines and rates → **Production calendar**. Needs `setup.view` to 
 its **Hours** (working hours less breaks; 0 closes it) and tick **Catch-up day** if it can be
 planned by hand but not counted when RL One suggests dates.
 
-Type a machine code in the **Machine** box (under **Days that differ**; blank is the whole plant)
-to see and change that machine's own hours on a weekday. **Use company hours** puts it back.
+Type a machine code in the **Machine** box (under **Days that differ**) to see and change that
+machine's own hours on a weekday; blank shows the company's hours. **Use company hours** puts it back.
 
 ## A day that differs
 
@@ -32,7 +32,9 @@ to see and change that machine's own hours on a weekday. **Use company hours** p
 4. **Kind of day**: Closed, Holiday, Short day, Normal working day, Catch-up or overtime.
 5. Press **Save day**.
 
-**Change** or **Remove** a day in **Days that differ**. A machine's day overrides the plant's.
+**Change** or **Remove** a day in **Days that differ**. It lists the plant's days and every
+machine's own; type a code in **Machine** for one machine's and the plant's. A machine's day
+overrides the plant's.
 
 ## Many days at once
 

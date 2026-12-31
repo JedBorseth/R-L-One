@@ -25,9 +25,11 @@ import { LastOrderNote } from "@/components/orders/last-order-note";
 import { OrderStatusBadge, ShippedBar } from "@/components/orders/order-status";
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
 import { SpecSourceQuote } from "@/components/quotes/converted-spec";
+import { ItemGapsNote } from "@/components/specs/item-gaps-note";
 import { MinOrderDialog } from "@/components/specs/min-order-dialog";
 import { MissingSteps } from "@/components/specs/missing-steps";
 import { PalletPriceDialog } from "@/components/specs/pallet-price-dialog";
+import { RebuildFromQuote } from "@/components/specs/rebuild-from-quote";
 import { SpecAiConversion } from "@/components/specs/spec-ai-conversion";
 import { SpecCostingPanel } from "@/components/specs/spec-costing";
 import { SpecCustoms } from "@/components/specs/spec-customs";
@@ -171,6 +173,7 @@ function SpecNotFound({ specNo }: { readonly specNo: string }) {
 }
 
 function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
+  const { v } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const [minimums, setMinimums] = useState(false);
   const [palletPrice, setPalletPrice] = useState(false);
@@ -186,7 +189,8 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
   const canEditDesign = useCanEditDesign()(spec);
   const canEditBreaks = repriceable && seesPrices && canCall("setSpecQtyBreaks");
   const canEditRoute =
-    (editable || (canEditDesign && spec.outdated.route.length > 0)) && canCall("setSpecRoute");
+    (editable || (canEditDesign && (spec.outdated.route.length > 0 || spec.route.length === 0))) &&
+    canCall("setSpecRoute");
   const canEditCharges = repriceable && seesPrices && canCall("setSpecCharges");
   const closeEditor = (open: boolean) => {
     if (!open) setEditing(null);
@@ -219,6 +223,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
             <RecordNav list="pageSpecs" current={spec.specNo} />
             <SpecStatusActions spec={spec} checks={checks} />
             {canEditDesign && <SpecEditDialog spec={spec} />}
+            <RebuildFromQuote spec={spec} version={v} />
             <SpecOrderButton spec={spec} />
             <SpecHousekeepingActions spec={spec} />
           </>
@@ -273,7 +278,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
                   search={({ tab }) => (tab === undefined ? {} : { tab })}
                   className="text-brand font-medium hover:underline"
                 >
-                  Go to latest (v{spec.latestVersion})
+                  Go to latest ({itemNumber(spec.specNo, spec.latestVersion)})
                 </Link>
               </>
             )}
@@ -283,6 +288,8 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
 
       <SpecAiConversion spec={spec} />
       <MissingSteps specNo={spec.specNo} versionNo={spec.versionNo} notes={spec.jobNotes} />
+      {/* The partition's own panel says its pieces are missing, with the button to add them. */}
+      <ItemGapsNote gaps={spec.gaps.filter((g) => g !== "pieces")} specNo={null} />
     </>
   );
 
@@ -340,7 +347,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           </Panel>
           <PriceHistoryPanel of={spec} />
           <SpecKitPanel spec={spec} />
-          <SpecPartitionPieces spec={spec} />
+          <SpecPartitionPieces spec={spec} canEdit={canEditDesign} />
           {spec.altRef.startsWith("Quote ") && canCall("rollNeeds") && (
             <RollNeedsPanel source={{ specNo: spec.specNo }} />
           )}
@@ -496,13 +503,13 @@ const historyColumns = lineHelper.columns([
     meta: { priority: 3, label: "Ordered" },
   }),
   lineHelper.accessor("versionNo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Ver." />,
-    cell: (info) => (
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Item" />,
+    cell: ({ row: { original: l } }) => (
       <span className="text-muted-foreground font-mono text-xs">
-        {info.getValue() !== null ? `v${info.getValue()}` : "—"}
+        {l.specNo !== null ? itemNumber(l.specNo, l.versionNo) : "—"}
       </span>
     ),
-    meta: { priority: 2, label: "Version" },
+    meta: { priority: 2, label: "Item" },
   }),
   lineHelper.accessor("quantity", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Qty" />,

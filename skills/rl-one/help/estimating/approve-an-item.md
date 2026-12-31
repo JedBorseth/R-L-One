@@ -14,8 +14,9 @@ be ordered. Only approved and live items can go on an order.
 
 On the item page, or in the quick look that opens when you click a row of the
 [Items list](items-list.md), **Approve**. Shown on the latest version of a pending or unapproved item to
-staff with `quotes.approve` and `estimating.edit` (Quoting, Manager, Admin). Sales / CSR can't
-approve.
+staff with `quotes.approve` and `estimating.edit` (Quoting, Manager, Admin). Everyone else
+who works on items or orders gets **Ask for approval** there instead
+([Ask a colleague](../general/ask-a-colleague.md)).
 
 The queue: the dashboard's **Items to approve** card opens Items filtered to Pending and
 Unapproved, with each blank size shown. Click the first one, approve it in the quick look, and
@@ -29,6 +30,8 @@ While an item can still change, the **Before approval** panel lists:
 | --- | --- |
 | Checked after AI conversion (AI-read items only) | **Blocks approval.** Check it against its file and mark it checked. |
 | A price at every quantity break | **Blocks approval.** An item is approved at its prices. |
+| A price below its cost | Warning, for staff who see costs: the break sells for less than it costs to make. |
+| Style and board of one flute | Warning, only when they differ: the style is for C flute and the board is B, say. The blank is worked out for the style's, so change one of them. The order line and the job sheet say it too. |
 | Description | Warning: orders, the job sheet and the invoice name the item without one. |
 | Size | Warning: the job sheet has no box size to make it to. |
 | Board | Warning: its jobs never show on Board to order. |

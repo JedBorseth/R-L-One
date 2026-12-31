@@ -2,6 +2,7 @@ import { extractText, getDocumentProxy } from "unpdf";
 import { beforeAll, describe, expect, it } from "vitest";
 import { purchaseOrdersPdfFile } from "@/components/purchasing/pdf/po-pdf-file";
 import { MIN_SCALE as PO_MIN_SCALE } from "@/components/purchasing/pdf/po-pdf-fit";
+import { formatUnitPrice, unitQuantity } from "@/components/purchasing/po-wording";
 import { lettersPdfFile } from "@/components/quotes/increases/pdf/letter-pdf-file";
 import { MIN_SCALE as LETTER_MIN_SCALE } from "@/components/quotes/increases/pdf/letter-pdf-fit";
 import { company } from "../scripts/pdf/invoice-fixtures.ts";
@@ -90,6 +91,36 @@ it(
   },
   SLOW,
 );
+
+const textOf = async (name: string) => {
+  const file = await po(name);
+  const pdf = await getDocumentProxy(new Uint8Array(await file!.blob.arrayBuffer()));
+  const { text } = await extractText(pdf, { mergePages: true });
+  return text.replace(/\s+/g, " ");
+};
+
+it(
+  "prints the customer's PO only when the supplier delivers to the customer",
+  async () => {
+    const direct = await textOf("02-board-direct-to-customer-usd");
+    expect(direct).toContain("Their PO: ZZ-PO-4471");
+    expect(direct).toContain("Prices are before tax.");
+    const ours = await textOf("08-sundry-16-lines");
+    expect(ours).not.toContain("Their PO");
+    // Units in words, never the code.
+    expect(ours).toMatch(/\d pcs /);
+    expect(ours).not.toMatch(/\bEAC?\b/);
+  },
+  SLOW,
+);
+
+it("prints a unit price as it was entered, so it comes to the line's value", () => {
+  expect(formatUnitPrice(61.255)).toBe("$61.255");
+  expect(formatUnitPrice(0.0425, "USD")).toMatch(/^USD\s0\.0425$/);
+  expect(formatUnitPrice(1200)).toBe("$1,200.00");
+  expect(unitQuantity(12, "CAS")).toBe("12 cases");
+  expect(unitQuantity(1, "ROL")).toBe("1 roll");
+});
 
 describe("the price increase letter's page rule", () => {
   it(

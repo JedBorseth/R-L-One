@@ -25,6 +25,7 @@ import {
   DEFAULT_SETTINGS,
   emptyResult,
   marginOf,
+  priceCautions,
   priceFromMargin,
   QUOTE_ENGINES,
   type QuoteEngine,
@@ -59,6 +60,7 @@ import { redactQuote, redactQuoteListSummary } from "../src/quoting/redact.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SharedLive } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
+import { itemRebuildSuite } from "./item-rebuild.suite.ts";
 import { palletChargeSuite } from "./pallet-charge.suite.ts";
 import { quoteConversionSuite } from "./quote-conversion.suite.ts";
 import { quoteNumbersSuite } from "./quote-numbers.suite.ts";
@@ -937,7 +939,15 @@ layer(TestLayer)("quote RPCs", (it) => {
         customerCode,
         title: "ZZ box 12.25 × 10 × 8",
       });
-      for (const search of ["12 1/4", "12.25", "12-1/4"]) {
+      for (const search of [
+        "12 1/4",
+        "12.25",
+        "12-1/4",
+        "12.25x10x8",
+        "12 1/4X10X8",
+        '12.25" x 10"',
+        "12.25*10",
+      ]) {
         const found = yield* rpc.listQuotes({ customerCode, search });
         expect(
           found.map((q) => q.quoteNo),
@@ -1096,6 +1106,51 @@ layer(TestLayer)("quote RPCs", (it) => {
       const byRef = yield* rpc.listQuotes({ customerCode, search: "zzbox3" });
       expect(byRef.map((q) => [q.quoteNo, q.yourRef])).toEqual([[named.quoteNo, "ZZBOX32"]]);
     }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("refuses a save made on a quote someone has saved since", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const opened = yield* rpc.createQuote({ quoteType: "custom", title: "ZZ two editors" });
+      const seenUpdatedAt = opened.updatedAt;
+      yield* rpc.saveQuote({
+        quoteNo: opened.quoteNo,
+        seenUpdatedAt,
+        inputs: { columns: { mode: "qty", values: [1000] }, unitCost: 2, gpPct: 50 },
+      });
+      const refused = yield* rpc
+        .saveQuote({ quoteNo: opened.quoteNo, seenUpdatedAt, title: "ZZ over it" })
+        .pipe(as(rep), Effect.flip);
+      expect(refused).toMatchObject({
+        _tag: "InvalidState",
+        message: expect.stringContaining("Someone else saved this quote"),
+      });
+      const now = yield* rpc.getQuote({ quoteNo: opened.quoteNo });
+      expect(now.title).toBe("ZZ two editors");
+      expect(now.inputs).toMatchObject({ unitCost: 2 });
+    }),
+  );
+
+  it.effect("a save that changes no price leaves the saved ones, whatever costs have done", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const sql = yield* SqlClient.SqlClient;
+      const quote = yield* rpc.createQuote({
+        quoteType: "custom",
+        title: "ZZ saved price",
+        inputs: { columns: { mode: "qty", values: [1000] }, unitCost: 1, gpPct: 50 },
+      });
+      expect(quote.breaks[0]!.unitPrice).toBe(2);
+      // As it was saved before costs went up.
+      yield* sql`
+        UPDATE quote_breaks b SET unit_price = 1.8, calc_unit_price = 1.8
+        FROM quotes q WHERE q.id = b.quote_id AND q.quote_no = ${quote.quoteNo}
+      `;
+      const noted = yield* rpc.saveQuote({ quoteNo: quote.quoteNo, internalNotes: "ZZ rang them" });
+      expect(noted.breaks[0]!.unitPrice).toBe(1.8);
+      const repriced = yield* rpc.saveQuote({ quoteNo: quote.quoteNo, inputs: quote.inputs });
+      expect(repriced.breaks[0]!.unitPrice).toBe(2);
+    }),
   );
 
   it.effect("pages the quotes list past any cap, searched, filtered and sorted on the server", () =>
@@ -1608,7 +1663,10 @@ layer(TestLayer)("quote RPCs", (it) => {
         [1000, 2, 2000],
       ]);
       expect(copy.events.map((e) => [e.action, e.note])).toEqual([
-        ["duplicated", `Copied from quote ${source.reference}`],
+        [
+          "duplicated",
+          `Copied from quote ${source.reference}. Prices are worked out afresh: the one typed at 500 stayed on ${source.reference}`,
+        ],
       ]);
 
       const forOther = yield* rpc.duplicateQuote({ quoteNo: source.quoteNo, customerCode: other });
@@ -2149,7 +2207,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       expect(spec).toMatchObject({
         customerCode,
         contactId,
-        description: "ZZ RSC 12 × 10 × 8",
+        description: "ZZ convert, ZZ box 12 × 10 × 8",
         altRef: `Quote ${quote.reference}`,
         length16ths: 192,
         width16ths: 160,
@@ -2550,7 +2608,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       expect(ack.lines).toHaveLength(1);
       expect(ack.lines[0]).toMatchObject({
         lineNo: 1,
-        description: "ZZ RSC 12 × 10 × 8",
+        description: "ZZ acknowledged, ZZ box 12 × 10 × 8",
         quantity: 1000,
         price: 2,
         priceUnitText: "each",
@@ -2899,6 +2957,26 @@ layer(TestLayer)("quote RPCs", (it) => {
       // The prices sent come across as typed prices, ready to adjust.
       expect(prices(v2)).toEqual(prices(sent));
       expect(v2.breaks.every((b) => b.quantity === 0 || b.priceOverride)).toBe(true);
+      // Each says it was carried over, against what the quote worked out when it went.
+      expect(v2.priceOverrides).toEqual({
+        "500": 2,
+        "worked:500": 2,
+        "sent:500": 1,
+        "1000": 2,
+        "worked:1000": 2,
+        "sent:1000": 1,
+      });
+      expect(priceCautions(v2.breaks, v2.priceOverrides)).toEqual([]);
+      // A dearer job leaves the prices alone and says they are old, saved again or not.
+      yield* rpc.saveQuote({
+        quoteNo: v2.quoteNo,
+        inputs: { ...(v2.inputs as object), unitCost: 1.5 },
+      });
+      const dearer = yield* rpc.saveQuote({ quoteNo: v2.quoteNo, title: "ZZ bigger trays" });
+      expect(prices(dearer)).toEqual(prices(sent));
+      expect(priceCautions(dearer.breaks, dearer.priceOverrides)).toMatchObject([
+        { kind: "stale", quantities: [500, 1000] },
+      ]);
       expect(v2.versions.map((v) => v.quoteNo)).toEqual([sent.quoteNo, v2.quoteNo]);
       expect(v2.versions[1]!.reason).toContain("ZZ wants it sharper");
 
@@ -4039,7 +4117,7 @@ layer(TestLayer)("quote RPCs", (it) => {
         .saveQuote({ ...q, title: "ZZ edited", priceOverrides: {} })
         .pipe(as(noPrices));
       expect(saved).toMatchObject({ title: "ZZ edited", priceOverrides: {} });
-      expect((yield* rpc.getQuote(q)).priceOverrides).toEqual({ "500": 1.9 });
+      expect((yield* rpc.getQuote(q)).priceOverrides).toEqual({ "500": 1.9, "worked:500": 2 });
 
       // Raising the order with the spec needs orders.edit.
       const refused = yield* rpc
@@ -4083,5 +4161,6 @@ layer(TestLayer)("quote RPCs", (it) => {
 // Converting each quote type with the real engines: run here, after the tests above, because
 // they change the shared quoting settings and rate tables (see quote-conversion.suite.ts).
 quoteConversionSuite();
+itemRebuildSuite();
 palletChargeSuite();
 quoteNumbersSuite();

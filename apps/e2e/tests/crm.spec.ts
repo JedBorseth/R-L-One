@@ -186,18 +186,21 @@ test("manages tasks and logs activity on the customer record", async ({ page, re
   await activity.getByLabel("Notes", { exact: true }).fill("ZZ called about spring volumes");
   await activity.getByLabel("Raise a follow-up task").check();
   await choose(page, activity, "Follow-up type", type.option);
-  await activity.getByLabel("Follow-up notes").fill("ZZ call back with prices");
   await activity.getByRole("button", { name: "Log activity" }).click();
   await expect(activity).toBeHidden();
 
   const entry = log.getByRole("row").filter({ hasText: "ZZ called about spring volumes" });
   await expect(entry).toContainText("Zed Zzbuyer");
-  await expect(entry).toContainText(outcome);
+  await expect(entry).toContainText(`ZZ Interested ${outcome}`);
 
   await page.getByRole("tab", { name: /CRM tasks/ }).click();
-  await expect(
-    page.getByRole("tabpanel").getByRole("row").filter({ hasText: "ZZ call back with prices" }),
-  ).toContainText("Open");
+  // In words, with what was said on the call: nobody has to look it up.
+  const task = page
+    .getByRole("tabpanel")
+    .getByRole("row")
+    .filter({ hasText: "ZZ called about spring volumes" });
+  await expect(task).toContainText("Open");
+  await expect(task).toContainText(`ZZ Call ${type.code}`);
 });
 
 test("My CRM lists my unapproved items, and completing a task can set its item dead", async ({

@@ -8,11 +8,13 @@ import {
   type SheetRequestLead,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ForkliftIcon, PackageIcon, Trash2Icon, TruckIcon } from "lucide-react";
 import { useState } from "react";
 import { STATUS_TONES, sheetText, timeText, whatText } from "@/components/forklift/model";
 import { describeFailure } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -51,9 +53,15 @@ const OTHER_TRIPS = [
 export function RequestSheetsButton({ job }: { readonly job: FloorJob }) {
   const { canCall } = useAccess();
   const state = lastKnown(useAtomValue(machineSheetRequestsQuery(job.machineCode)))?.value;
-  const sheet = lastKnown(useAtomValue(jobSheetQuery(job.woNo)))?.value ?? null;
+  const sheetResult = useAtomValue(jobSheetQuery(job.woNo));
+  const sheet = lastKnown(sheetResult)?.value ?? null;
   const [open, setOpen] = useState(false);
   if (!state?.on || !canCall("requestSheets")) return null;
+
+  // What to ask for depends on the step before: nothing is said until that is known.
+  if (sheet === null && job.step?.no !== 1 && !AsyncResult.isFailure(sheetResult)) {
+    return <Skeleton className="h-30 rounded-2xl" />;
+  }
 
   // A later step needs what the machine before it made, not new sheets.
   const before = sheet?.operations

@@ -40,7 +40,7 @@ dashed **FOLD** line, so the tag folds over the load the same way. Below the fol
 
 - the **job number** and **pallet 2 of 3**;
 - **Next**: the next machine, **Outwork**, or **Stock** after the last step, set as large as
-  fits;
+  fits. **No steps** means the job has no route: check with the office;
 - the item number, its [item flags](../estimating/item-flags.md) by name, the due date, the
   customer and the customer PO;
 - the **quantity** on the pallet, or a line to write it in;

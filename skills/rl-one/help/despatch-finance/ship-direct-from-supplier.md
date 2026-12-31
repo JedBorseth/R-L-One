@@ -25,7 +25,8 @@ Delivery and invoicing → **Shipping**. Needs `despatch.edit`.
 1. Find the line on Ready to ship. It shows even with no stock, with its PO under **Back-to-back
    PO**.
 2. Tick it and click **Create shipment…**.
-3. In the **In stock** column, the **Direct** tick is on when nothing is in stock. Leave it on.
+3. In the **In stock** column, the **Direct** tick is on, whatever stock we hold of the
+   item. Leave it on. Untick it only when these goods really do come out of our own stock.
 4. Fill in the rest and click **Ship and invoice**.
 5. On the BOL's page, **The supplier delivered these goods straight to the customer** says the PO
    is still open. Click **Receive PO …** (needs `purchasing.edit`, which Order desk has, or

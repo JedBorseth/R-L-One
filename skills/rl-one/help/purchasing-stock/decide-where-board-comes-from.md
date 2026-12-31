@@ -45,10 +45,13 @@ opens it beside the list. Viewing records nothing.
 1. On **Awaiting decision**, click **Decide** on the job.
 2. The dialog shows what the job needs, **Board needed by** and **Customer due** (see
    [When the board is needed](#when-the-board-is-needed)), anything **Already covered**, and
-   any questions and answers so far.
+   any questions and answers so far. A partition shows how many come out of a sheet, how, and the
+   sheets that takes.
 3. Choose where the board comes from:
    - **Use stock sheets**: pick a sheet in the [stock board picker](#the-stock-board-picker),
-     and check **Sheets to use**.
+     and check **Sheets to use**. Too few for the job shows how many are short; more than 10%
+     short, the rest stays on [Board to order](board-to-order.md) for the item's own board, and
+     the job sheet prints both.
    - **Order board**: **Supplier**, **Sheets**, price and **Due**, prefilled from Board to
      order's proposal. When the item has mill scores, **With mill scores** is ticked: untick
      it to order plain sheets ([with or without mill scores](order-board-with-or-without-mill-scores.md)).
@@ -78,12 +81,14 @@ nothing, so until the office answers, the job has no board on the way. What happ
 
 ## The stock board picker
 
-Lists every stock board with free sheets, of any grade, best use first. For each sheet:
+Lists every stock board with free sheets, of any grade, best use first; sheets with too few free
+for the job come after the rest. For each sheet:
 
 - **Sheet** (its size in inches), **Board** (its grade), **Free** sheets (red when fewer
   than the job needs). Free leaves out sheets promised to other jobs, which **Promised** shows
   when any sheet listed has some.
-- **Up**: how many of the job's blanks one sheet gives.
+- **Up**: how many of the job's blanks one sheet gives; **turned** when some of them lie the other
+  way round on the sheet.
 - **% used**: the area of the blanks cut from one sheet over the sheet's area. The rest is
   trim, so a higher % wastes less board.
 - **Sheets** the job needs of it and, with `costs.view`, their **Cost** at the free pallets'
@@ -93,7 +98,7 @@ Lists every stock board with free sheets, of any grade, best use first. For each
 
 Filters: **Grade** (ECT or test), **Flute**, **Liner** (when stock has more than one), **Item's
 board only**, **Blank fits** (on at first) and **Enough free stock**. The best-fitting sheet of
-the item's own board is chosen to start with; the line under the list says what the chosen
+the item's own board with enough free is chosen to start with; the line under the list says what the chosen
 sheet gives.
 
 A job put on another grade is issued that board as its own (not as a substitute), and the
@@ -105,6 +110,9 @@ On **Ready to process**:
 
 - An order: click **Raise board PO**. The PO is raised for the job, as from Board to order. It
   is refused if the job's board is already covered by then, so it is never ordered twice.
+  When the supplier has a board PO that has not been printed or sent yet, RL One asks first:
+  **Add to PO N** puts the sheets on it, so the supplier gets one PO for several jobs, or
+  **Raise a new PO**.
   It prints the item's [linerboard combination](../estimating/linerboard-combination.md), as
   every board PO does.
 - Either way, when the decision orders the other components too, their sheets go on the same PO
@@ -151,6 +159,8 @@ Each job shows **Board needed by** and **Customer due** side by side, the same a
 
 ## Good to know
 
+- "Sheets not known" is a partition with no pieces on file. **Open the item** and
+  [put them on it](../estimating/complete-an-old-item.md), or choose stock sheets and type how many.
 - **Trim** of the job's grade with free sheets is listed first in the stock board picker, with a
   **Trim $0** badge. When one trim size covers the whole job, it is picked to start with ("Trim
   … covers this job at $0"). Quotes still price the job at full board cost. See

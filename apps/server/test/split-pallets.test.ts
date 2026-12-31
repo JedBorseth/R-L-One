@@ -4,6 +4,7 @@ import {
   type IsoDate,
   ProductionRpcs,
   SalesOrderRpcs,
+  StockPallet,
   StockReportRpcs,
   StockRpcs,
 } from "@rl-one/domain";
@@ -72,6 +73,43 @@ layer(
     ),
   ),
 )("stock on a split pallet", (it) => {
+  it.effect("a pallet moved to another location keeps its job, quantity and cost", () =>
+    Effect.gen(function* () {
+      const j = yield* madeToStock;
+      const before = (yield* j.stock.getPart({ id: j.partId })).pallets[0]!;
+      const bay = yield* fixtures.referenceCode("location", zz("B"));
+      const moved = yield* j.stock.movePallet({ palletId: j.palletId, locationCode: bay });
+      expect(moved).toEqual(new StockPallet({ ...before, locationCode: bay }));
+      expect(yield* j.physical).toBe(1000);
+      // Pressed again, it is there already: no second move in the history.
+      yield* j.stock.movePallet({ palletId: j.palletId, locationCode: bay });
+      const moves = (yield* j.stock.listStockMovements({ partId: j.partId })).filter((m) =>
+        m.type.startsWith("transfer"),
+      );
+      expect(moves.map((m) => m.quantityDelta).sort((a, b) => a - b)).toEqual([-1000, 1000]);
+      // Another customer's site is refused, and so is board, which has no location.
+      const theirs = yield* fixtures.referenceCode("location", zz("L"), {
+        customerCode: yield* fixtures.customer(),
+      });
+      const refused = yield* j.stock
+        .movePallet({ palletId: j.palletId, locationCode: theirs })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("ValidationFailed");
+      const board = yield* fixtures.boardPart();
+      const lot = yield* (yield* StockLedger).receive({
+        type: "adjustment",
+        partId: board.partId,
+        quantity: 10,
+        unitCost: 1,
+        reference: "ZZ test board",
+      });
+      const sheets = yield* j.stock
+        .movePallet({ palletId: lot, locationCode: bay })
+        .pipe(Effect.flip);
+      expect(sheets._tag).toBe("InvalidState");
+    }),
+  );
+
   it.effect("a cancelled order's stock written off to waste is all written off", () =>
     Effect.gen(function* () {
       const cancelled = (

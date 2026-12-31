@@ -5,6 +5,7 @@ import {
   type DespatchDetail,
   RECEIPT_NOTE_MAX,
   RECEIVER_NAME_MAX,
+  receiverNeeded,
   type StopLine,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
@@ -42,7 +43,7 @@ import {
   ShortLineFields,
   useDeliveryCounts,
 } from "./delivery-counts";
-import { ErrorText } from "./delivery-record-dialogs";
+import { ErrorText, receiverLabel } from "./delivery-record-dialogs";
 
 /**
  * What became of a BOL that went on none of our trips (docs/transport.md, "Recording a delivery
@@ -81,7 +82,7 @@ function RecordDeliveryForm({
   onDone,
 }: Props & { readonly onDone: () => void }) {
   const record = useAtomSet(recordDeliveryWithoutTripMutation, { mode: "promiseExit" });
-  const upload = useProofUpload(d.despatchNo);
+  const upload = useProofUpload();
   const { user } = useAccess();
   const pickup = d.deliveryMethod === "pickup";
   const [now] = useState(() => localMinute(new Date()));
@@ -108,7 +109,8 @@ function RecordDeliveryForm({
     const capturedAt = at === now ? new Date() : new Date(at);
     if (Number.isNaN(capturedAt.getTime()))
       return setError(pickup ? "Enter when it was picked up." : "Enter when it was delivered.");
-    if (signed && receiverName === "") return setError("Enter who received the load.");
+    if (receiverNeeded(outcome) && receiverName === "")
+      return setError("Enter who received the load.");
     if (outcome !== "delivered" && what === "")
       return setError(
         signed ? "Say what was wrong with the load." : "Say why it was not delivered.",
@@ -128,7 +130,7 @@ function RecordDeliveryForm({
               [...new Set(d.lines.map((l) => l.customerPo).filter((po) => po !== ""))]
                 .map((po) => `PO ${po}`)
                 .join(", "),
-              `Received by: ${receiverName}`,
+              receiverName ? `${receiverLabel(outcome)}: ${receiverName}` : "",
               `Outcome: ${DELIVERY_OUTCOME_LABELS[outcome]}${what ? ` · ${what}` : ""}`,
               ...countLines(counts, lines, sizes),
               `Signed: ${dateTime(capturedAt)}`,
@@ -153,7 +155,7 @@ function RecordDeliveryForm({
       });
       if (Exit.isFailure(exit)) return setError(describeExit(exit) ?? "Could not save it");
       toast.success(`Delivery of BOL ${d.despatchNo} recorded`);
-      const problem = signed && file ? await upload(file, customerMaySee) : null;
+      const problem = signed && file ? await upload(d.despatchNo, file, customerMaySee) : null;
       if (problem !== null)
         toast.error("The signed BOL was not saved: upload it again", { description: problem });
       onDone();
@@ -208,7 +210,10 @@ function RecordDeliveryForm({
       </div>
       {signed && (
         <div className="grid gap-2">
-          <Label htmlFor="delivery-receiver">Received by</Label>
+          <Label htmlFor="delivery-receiver">
+            {receiverLabel(outcome)}
+            {!receiverNeeded(outcome) && " (optional)"}
+          </Label>
           <Input
             id="delivery-receiver"
             autoComplete="off"

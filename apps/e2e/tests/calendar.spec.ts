@@ -28,6 +28,11 @@ test("sets, changes and removes a machine's day", async ({ page, request }) => {
   await expect(row).toContainText(code);
   await expect(row).toContainText("Closed");
 
+  // With no machine typed the list has every machine's days, not only the plant's.
+  await page.goto(`/setup/calendar?from=${year}-01-01&to=${year}-12-31`);
+  await expect(row).toContainText(code);
+  await page.goto(`/setup/calendar?machine=${code}&from=${year}-01-01&to=${year}-12-31`);
+
   await row.getByRole("button", { name: "Change" }).click();
   await dialog.getByLabel("Hours").fill("4.5");
   await dialog.getByLabel("Note").fill("ZZ short day");

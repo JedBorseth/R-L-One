@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { CUSTOMER_REF_HINT, CUSTOMER_REF_LABEL } from "@/lib/customer-ref";
 import { describeExit } from "@/lib/errors";
+import { whoCan } from "@/lib/who-can";
 import { quoteRequestAtom, quoteRequestsKey } from "@/rpc/quote-requests";
 import { createQuoteMutation, quotesKey } from "@/rpc/quotes";
 
@@ -77,7 +78,7 @@ function NewQuoteGate() {
       <EmptyMessage
         icon={LockIcon}
         title="You can't create quotes"
-        description="Your role can look at quotes but not start them. Ask an admin if you need to."
+        description={`Your role can look at quotes but not start them. ${whoCan("estimating.edit")} can.`}
       />
     </Panel>
   );

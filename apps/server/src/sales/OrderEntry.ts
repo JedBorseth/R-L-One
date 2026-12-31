@@ -25,16 +25,23 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { containsPattern, containsSized, startsPattern } from "../customers/sqlHelpers.ts";
+import {
+  containsPattern,
+  containsSized,
+  isSizeTyped,
+  startsPattern,
+} from "../customers/sqlHelpers.ts";
 import { BoardDecisions } from "../purchasing/BoardDecisions.ts";
 import { BoardPurchasing } from "../purchasing/BoardPurchasing.ts";
 import { BoughtInPurchasing } from "../queues/BoughtInPurchasing.ts";
 import { QueueRepo } from "../queues/QueueRepo.ts";
 import { quoteChargeItems } from "../quoting/quoteChargeItems.ts";
 import { HOUSE_SPEC } from "../shared/houseAccount.ts";
+import { itemFlutes } from "../shared/itemFlutes.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
+import { ITEM_GAPS } from "../specs/itemGaps.ts";
 import { CallOffRepo } from "./CallOffRepo.ts";
 import {
   amountIn,
@@ -101,6 +108,7 @@ const asOption = (pricing: LinePricing): LinePriceOption =>
             number: pricing.row.addressNumber ?? 0,
             name: pricing.row.addressName ?? "",
           },
+    firstOrderPrice: pricing.row?.startedByOrder ?? false,
     increase:
       pricing.increaseId === null || pricing.beforePrice === null
         ? null
@@ -109,6 +117,7 @@ const asOption = (pricing: LinePricing): LinePriceOption =>
             name: pricing.row?.increaseName ?? "",
             priceBefore: pricing.beforePrice,
           },
+    toCome: pricing.toCome,
   });
 
 /**
@@ -177,6 +186,7 @@ export class OrderEntry extends Context.Service<
                      OR s.spec_no::text LIKE ${startsPattern(search)}
                      OR v.customer_ref ILIKE ${like} OR v.alt_ref ILIKE ${like}
                      OR ${containsSized(sql, "v.description", search)}
+                     OR ${isSizeTyped(sql, "v", search)}
                      OR EXISTS (SELECT 1 FROM customer_prices cp
                                 WHERE cp.part_id = p.id AND cp.customer_part_no ILIKE ${like}))`,
               ]
@@ -194,7 +204,8 @@ export class OrderEntry extends Context.Service<
                    v.status, v.description, v.customer_ref AS "customerRef",
                    v.length_16ths AS "length16ths", v.width_16ths AS "width16ths",
                    v.depth_16ths AS "depth16ths", v.price_unit_code AS "priceUnitCode",
-                   v.bought_in AS "boughtIn", s.customer_code <> ${input.customerCode} AS house,
+                   v.bought_in AS "boughtIn", ${sql.literal(ITEM_GAPS)} AS gaps,
+                   s.customer_code <> ${input.customerCode} AS house,
                    -- A stock item's usual address is the house account's, not this customer's.
                    CASE WHEN s.customer_code = ${input.customerCode}
                         THEN v.delivery_address_id END AS "deliveryAddressId",
@@ -217,7 +228,8 @@ export class OrderEntry extends Context.Service<
             jsonRows(
               `SELECT i."specNo", i."versionNo", i."latestVersion", i."partId", i."partNo",
                       i.status, i.description, i."customerRef", i."length16ths", i."width16ths",
-                      i."depth16ths", i."priceUnitCode", i."boughtIn", i."deliveryAddressId",
+                      i."depth16ths", i."priceUnitCode", i."boughtIn", i.gaps,
+                      i."deliveryAddressId",
                       i.house AS "stockItem", i.ordered_on AS "lastOrderedOn",
                       json_build_object('minQty', i.min_qty,
                                         'reorderFrequency', i.reorder_frequency,
@@ -227,6 +239,8 @@ export class OrderEntry extends Context.Service<
                       coalesce((SELECT sum(pl.quantity) FROM pallets pl
                                 WHERE pl.part_id = i."partId" AND pl.works_order_no IS NULL
                                   AND pl.quantity > 0), 0)::float8 AS "freeStockQty",
+                      (SELECT ${itemFlutes("fv")} FROM spec_versions fv
+                       WHERE fv.id = i.version_id) AS flutes,
                       ${jsonRows(
                         `SELECT b.quantity, t.price::float8 AS price,
                                 b.min_order_value::float8 AS "minOrderValue"
@@ -381,6 +395,7 @@ export class OrderEntry extends Context.Service<
             ? null
             : yield* prices.value(input.quantity, price, spec.priceUnitCode, orderQuantity);
         const minimum = yield* prices.minimum(spec.specVersionId, orderQuantity, currency);
+        const costEach = yield* prices.cost(spec.specVersionId, input.quantity);
         const pallet = yield* palletChargeIn(sql, spec.palletPriceCad, currency);
         return new OrderLinePreview({
           specNo: input.specNo,
@@ -413,6 +428,10 @@ export class OrderEntry extends Context.Service<
             minimum !== null &&
             orderQuantityValue !== null &&
             orderQuantityValue < minimum.minOrderValue,
+          belowCost:
+            lineValue === null || costEach === null
+              ? null
+              : lineValue < amountIn(costEach * input.quantity, currency),
           palletPrice: pallet.price,
           palletPriceFrom: pallet.from,
           palletPriceCad: spec.palletPriceCad,

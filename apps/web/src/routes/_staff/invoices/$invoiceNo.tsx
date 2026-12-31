@@ -13,10 +13,13 @@ import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerReturnList } from "@/components/despatch/customer-returns";
 import { DetailList } from "@/components/detail-list";
+import { SetupGaps } from "@/components/finance/setup-gaps";
 import { ChangedSinceExportNote } from "@/components/invoices/changed-since-export";
+import { DepositsNotIssued } from "@/components/invoices/deposit-not-issued";
 import { EmailInvoiceButton, InvoiceEmails } from "@/components/invoices/email-invoice";
 import { IncomeAccount } from "@/components/invoices/income-account";
 import { InvoiceActions } from "@/components/invoices/invoice-actions";
+import { HandOffButton } from "@/components/invoices/invoice-batch";
 import { InvoiceChecks } from "@/components/invoices/invoice-checks";
 import { InvoiceDeliveryWarning } from "@/components/invoices/invoice-delivery-warning";
 import {
@@ -27,7 +30,9 @@ import {
   shipmentFacts,
   taxedGoods,
 } from "@/components/invoices/invoice-meta";
+import { InvoiceTaxReasons } from "@/components/invoices/invoice-tax-reasons";
 import { InvoiceTaxWarning } from "@/components/invoices/invoice-tax-warning";
+import { InvoiceTermsNote } from "@/components/invoices/invoice-terms-note";
 import { sendText } from "@/components/invoices/mark-sent";
 import { SignedBolNote } from "@/components/invoices/signed-bol";
 import { CustomerLink, DespatchLink, InvoiceLink, ItemLink, OrderLink } from "@/components/links";
@@ -257,7 +262,8 @@ function InvoicePage() {
 function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
   const atom = invoiceAtom(invoiceNo);
   const navigate = useNavigate();
-  const prices = useAccess().can("prices.view");
+  const { can } = useAccess();
+  const prices = can("prices.view");
   return (
     <QueryView
       atom={atom}
@@ -283,6 +289,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
           description={inv.customerName}
           actions={
             <div className="flex flex-wrap gap-2">
+              <HandOffButton invoice={inv} />
               <InvoiceActions
                 invoice={inv}
                 onCredited={(no) =>
@@ -290,19 +297,33 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                 }
               />
               <EmailInvoiceButton invoice={inv} />
-              <Button asChild>
-                <Link to="/invoices/$invoiceNo/print" params={{ invoiceNo: String(inv.invoiceNo) }}>
-                  <PrinterIcon />
-                  Print {label(inv.type).toLowerCase()}
-                </Link>
-              </Button>
+              {prices && (
+                <Button variant={inv.status === "pending" ? "outline" : "default"} asChild>
+                  <Link
+                    to="/invoices/$invoiceNo/print"
+                    params={{ invoiceNo: String(inv.invoiceNo) }}
+                  >
+                    <PrinterIcon />
+                    Print {label(inv.type).toLowerCase()}
+                  </Link>
+                </Button>
+              )}
             </div>
           }
         >
           <ChangedSinceExportNote invoice={inv} />
+          <SetupGaps
+            show={[
+              ...(inv.taxes.some((t) => t.ratePct > 0) ? (["gst"] as const) : []),
+              ...(inv.type === "credit_note" ? [] : (["postcode", "howToPay"] as const)),
+            ]}
+            gstPrinted={inv.taxes.some((t) => t.registrationNo !== "")}
+          />
           <InvoiceChecks invoice={inv} />
           <SignedBolNote invoice={inv} />
           <InvoiceTaxWarning invoice={inv} />
+          <InvoiceTermsNote invoice={inv} />
+          <DepositsNotIssued rows={[inv]} />
           <InvoiceDeliveryWarning invoice={inv} />
           <RecordTabs
             kind="invoice"
@@ -337,6 +358,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                             ],
                           ]}
                         />
+                        <InvoiceTaxReasons invoice={inv} />
                       </Section>
                     )}
                     <Section title="Details">

@@ -7,6 +7,7 @@ import { AlertCircleIcon, PlusIcon, Trash2Icon, TriangleAlertIcon } from "lucide
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { CountedInput } from "@/components/counted-input";
 import { condensedTable } from "@/components/data-table/condensed";
 import { useAppForm, useFormDirty } from "@/components/form";
 import {
@@ -17,6 +18,7 @@ import {
 import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
 import { PriceInput } from "@/components/price-input";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { StackedMoney } from "@/components/stacked-money";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,7 +30,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -359,13 +360,13 @@ function Lines({ code, form }: { readonly code: string; readonly form: CreditFor
               <table className={cn("w-full text-sm", condensedTable)}>
                 <thead className="bg-muted/40 text-muted-foreground text-xs">
                   <tr className="[&>th]:h-8 [&>th]:px-2 [&>th]:font-medium">
-                    <th className="pl-3 text-left">Description</th>
-                    <th className="w-24 text-right">Quantity</th>
-                    <th className="w-28 text-right">Price</th>
+                    <th className="min-w-44 pl-3 text-left">Description</th>
+                    <th className="w-24 min-w-20 text-right">Quantity</th>
+                    <th className="w-32 min-w-28 text-right">Price</th>
                     <th className="w-28 text-left">Per</th>
                     <th className="w-40 text-left">Tax</th>
                     {accounts.length > 0 && <th className="w-44 text-left">Account</th>}
-                    <th className="w-24 text-right">Amount</th>
+                    <th className="w-32 min-w-24 text-right">Amount</th>
                     <th className="w-10" />
                   </tr>
                 </thead>
@@ -377,7 +378,7 @@ function Lines({ code, form }: { readonly code: string; readonly form: CreditFor
                         <td className="min-w-48">
                           <form.Field name={`lines[${i}].description`}>
                             {(field) => (
-                              <Input
+                              <CountedInput
                                 aria-label={`Description, line ${n}`}
                                 className="h-8"
                                 placeholder="What is credited"
@@ -473,10 +474,14 @@ function Lines({ code, form }: { readonly code: string; readonly form: CreditFor
                             </form.Field>
                           </td>
                         )}
-                        <td className="pt-3 text-right whitespace-nowrap tabular">
+                        <td className="pt-3 text-right tabular">
                           <form.Subscribe selector={(s) => s.values.lines[i]}>
                             {(line) =>
-                              line ? formatMoneyIn(lineGoods(units, line), currency) : "—"
+                              line ? (
+                                <StackedMoney value={lineGoods(units, line)} currency={currency} />
+                              ) : (
+                                "—"
+                              )
                             }
                           </form.Subscribe>
                         </td>

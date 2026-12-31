@@ -13,6 +13,7 @@ import * as Schema from "effect/Schema";
 import { PencilIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { AskStaff } from "@/components/asks/ask-staff";
 import {
   DeliveryTermsDraftSchema,
   DeliveryTermsField,
@@ -58,6 +59,7 @@ import {
   COUNTRY_OPTIONS,
   NO_CODE,
   taxSuggestionHint,
+  usCurrencyHint,
   useAccountCodeOptions,
   useCurrencyOptions,
   useDeliveryCodeOptions,
@@ -707,6 +709,11 @@ function EditCustomerFields({
                 )}
               </form.AppField>
             </div>
+            <AskStaff
+              kind="customerTerms"
+              recordKey={customer.code}
+              says="Changing credit status, limit or terms"
+            />
             <form.Subscribe selector={(state) => state.values.creditStatus}>
               {(status) =>
                 status === "pro_forma" && (
@@ -754,15 +761,19 @@ function EditCustomerFields({
               </form.AppField>
               <form.AppField name="currencyCode">
                 {(f) => (
-                  <f.SelectField
-                    label="Currency"
-                    options={currencies}
-                    description={
-                      f.state.value === customer.currencyCode
-                        ? undefined
-                        : "New orders take the new currency; orders already entered keep theirs."
-                    }
-                  />
+                  <form.Subscribe selector={(s) => s.values.country}>
+                    {(country) => (
+                      <f.SelectField
+                        label="Currency"
+                        options={currencies}
+                        description={
+                          f.state.value === customer.currencyCode
+                            ? usCurrencyHint(country, f.state.value)
+                            : "New orders take the new currency; orders already entered keep theirs."
+                        }
+                      />
+                    )}
+                  </form.Subscribe>
                 )}
               </form.AppField>
               <form.AppField name="taxNumber">

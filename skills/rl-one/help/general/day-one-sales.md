@@ -15,7 +15,7 @@ prices and margins, and view every other area (no costs).
 The **Sales** dashboard: "Your follow-ups, the orders to confirm and what customers are waiting
 for."
 
-- **Waiting on you**: Customer requests, My follow-ups due, Quotes out, Items to approve, Orders
+- **Waiting on you**: Customer requests, My follow-ups due, Quotes out, Orders
   to acknowledge, Board decisions sent back.
 - **Board decisions sent back**: jobs the board decider sent back with a question, with
   **Answer** (hidden when there are none).
@@ -57,7 +57,8 @@ for."
 
 ## Good to know
 
-- You don't approve quotes or items: the Quoting role and managers do.
+- You don't approve quotes or items: the Quoting role and managers do. **Ask for approval** on the
+  order line or the item asks them ([Ask a colleague](ask-a-colleague.md)).
 - Customer prices and price increases are edited by the Quoting role; you can see them.
 - An account on stop needs a credit override from Accounts before its order or shipment goes
   through.

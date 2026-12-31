@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { FileMinusIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Anchor } from "@/components/app/anchor";
 import { Panel } from "@/components/app/page";
 import { InvoiceLink, OrderLink } from "@/components/links";
 import { Button } from "@/components/ui/button";
@@ -36,66 +37,68 @@ export function BilledNotShippedPanel({ orderNo }: { readonly orderNo?: number }
   if (rows.length === 0 && crediting === null) return null;
   const mayCredit = canCall("createCreditNote");
   return (
-    <Panel
-      title="Billed, not shipped"
-      description="Billed ahead on lines and orders that have closed since: credit the customer the difference"
-    >
-      <ul className="divide-border/70 -my-2 divide-y" data-testid="billed-not-shipped">
-        {rows.map((row) => (
-          <li
-            key={row.invoiceLineId}
-            className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5 text-sm"
-          >
-            <div className="min-w-0 flex-1 basis-64">
-              <div className="truncate font-medium">
-                {row.kind === "deposit"
-                  ? `${row.description}: deposit left over`
-                  : `${formatNumber(row.quantity ?? 0)} of ${row.description}`}
+    <Anchor id="billed-not-shipped">
+      <Panel
+        title="Billed, not shipped"
+        description="Billed ahead on lines and orders that have closed since: credit the customer the difference"
+      >
+        <ul className="divide-border/70 -my-2 divide-y" data-testid="billed-not-shipped">
+          {rows.map((row) => (
+            <li
+              key={row.invoiceLineId}
+              className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5 text-sm"
+            >
+              <div className="min-w-0 flex-1 basis-64">
+                <div className="truncate font-medium">
+                  {row.kind === "deposit"
+                    ? `${row.description}: deposit left over`
+                    : `${formatNumber(row.quantity ?? 0)} of ${row.description}`}
+                </div>
+                <div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-2 text-xs">
+                  {orderNo === undefined && (
+                    <>
+                      <span>{row.customerName}</span>
+                      <OrderLink orderNo={row.orderNo}>
+                        Order {row.orderNo}
+                        {row.lineNo === null ? "" : `/${row.lineNo}`}
+                      </OrderLink>
+                    </>
+                  )}
+                  {orderNo !== undefined && row.lineNo !== null && <span>Line {row.lineNo}</span>}
+                  <InvoiceLink invoiceNo={row.invoiceNo}>Invoice {row.invoiceNo}</InvoiceLink>
+                  <InvoiceStatusBadge status={row.invoiceStatus} />
+                </div>
               </div>
-              <div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-2 text-xs">
-                {orderNo === undefined && (
-                  <>
-                    <span>{row.customerName}</span>
-                    <OrderLink orderNo={row.orderNo}>
-                      Order {row.orderNo}
-                      {row.lineNo === null ? "" : `/${row.lineNo}`}
-                    </OrderLink>
-                  </>
-                )}
-                {orderNo !== undefined && row.lineNo !== null && <span>Line {row.lineNo}</span>}
-                <InvoiceLink invoiceNo={row.invoiceNo}>Invoice {row.invoiceNo}</InvoiceLink>
-                <InvoiceStatusBadge status={row.invoiceStatus} />
-              </div>
-            </div>
-            {can("prices.view") && (
-              <span className="font-medium tabular">{formatMoneyIn(row.goodsValue, row)}</span>
-            )}
-            {row.invoiceStatus === "pending" ? (
-              <span className="text-muted-foreground max-w-48 text-xs">
-                Not issued yet: issue it, then credit it
-              </span>
-            ) : (
-              mayCredit && (
-                <Button size="sm" variant="outline" onClick={() => setCrediting(row)}>
-                  <FileMinusIcon />
-                  Credit the difference
-                </Button>
-              )
-            )}
-          </li>
-        ))}
-      </ul>
-      {crediting && (
-        <CreditBilled
-          row={crediting}
-          onClose={() => setCrediting(null)}
-          onCreated={(no) => {
-            setCrediting(null);
-            void navigate({ to: "/invoices/$invoiceNo", params: { invoiceNo: String(no) } });
-          }}
-        />
-      )}
-    </Panel>
+              {can("prices.view") && (
+                <span className="font-medium tabular">{formatMoneyIn(row.goodsValue, row)}</span>
+              )}
+              {row.invoiceStatus === "pending" ? (
+                <span className="text-muted-foreground max-w-48 text-xs">
+                  Not issued yet: issue it, then credit it
+                </span>
+              ) : (
+                mayCredit && (
+                  <Button size="sm" variant="outline" onClick={() => setCrediting(row)}>
+                    <FileMinusIcon />
+                    Credit the difference
+                  </Button>
+                )
+              )}
+            </li>
+          ))}
+        </ul>
+        {crediting && (
+          <CreditBilled
+            row={crediting}
+            onClose={() => setCrediting(null)}
+            onCreated={(no) => {
+              setCrediting(null);
+              void navigate({ to: "/invoices/$invoiceNo", params: { invoiceNo: String(no) } });
+            }}
+          />
+        )}
+      </Panel>
+    </Anchor>
   );
 }
 

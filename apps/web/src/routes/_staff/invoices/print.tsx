@@ -10,6 +10,7 @@ import {
   MAX_INVOICES,
   parseInvoiceNos,
 } from "@/components/invoices/invoice-print";
+import { CustomerCopyOnly } from "@/components/print/customer-copy";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { FormAlert } from "@/components/stock/form-alert";
@@ -96,34 +97,36 @@ function InvoicesPrintPage() {
     search.to !== undefined ||
     search.customer !== undefined;
   return (
-    <ClientOnly
-      fallback={
-        <PrintShell title="Invoices" back={<BackToInvoices invoiceNo={null} />}>
-          <DocumentSkeleton />
-        </PrintShell>
-      }
-    >
-      {search.nos !== undefined ? (
-        <InvoicesPrint
-          invoiceNos={parseInvoiceNos(search.nos)}
-          copy={copy}
-          onCopyChange={setCopy}
-          signedBol={signedBol}
-          onSignedBolChange={setSignedBol}
-        />
-      ) : ranged ? (
-        <RangePrint
-          search={search}
-          copy={copy}
-          onCopyChange={setCopy}
-          onSignedBolChange={setSignedBol}
-        />
-      ) : (
-        <PrintShell title="Print invoices" back={<BackToInvoices invoiceNo={null} />}>
-          <RangeForm search={search} />
-        </PrintShell>
-      )}
-    </ClientOnly>
+    <CustomerCopyOnly title="Print invoices" back={<BackToInvoices invoiceNo={null} />}>
+      <ClientOnly
+        fallback={
+          <PrintShell title="Invoices" back={<BackToInvoices invoiceNo={null} />}>
+            <DocumentSkeleton />
+          </PrintShell>
+        }
+      >
+        {search.nos !== undefined ? (
+          <InvoicesPrint
+            invoiceNos={parseInvoiceNos(search.nos)}
+            copy={copy}
+            onCopyChange={setCopy}
+            signedBol={signedBol}
+            onSignedBolChange={setSignedBol}
+          />
+        ) : ranged ? (
+          <RangePrint
+            search={search}
+            copy={copy}
+            onCopyChange={setCopy}
+            onSignedBolChange={setSignedBol}
+          />
+        ) : (
+          <PrintShell title="Print invoices" back={<BackToInvoices invoiceNo={null} />}>
+            <RangeForm search={search} />
+          </PrintShell>
+        )}
+      </ClientOnly>
+    </CustomerCopyOnly>
   );
 }
 
@@ -249,6 +252,7 @@ function RangeForm({ search }: { readonly search: InvoicesPrintSearch }) {
       <div className="grid gap-1.5">
         <Label htmlFor="range-from-no">From invoice no.</Label>
         <Input
+          reads="text"
           id="range-from-no"
           inputMode="numeric"
           value={fromNo}
@@ -258,6 +262,7 @@ function RangeForm({ search }: { readonly search: InvoicesPrintSearch }) {
       <div className="grid gap-1.5">
         <Label htmlFor="range-to-no">To invoice no.</Label>
         <Input
+          reads="text"
           id="range-to-no"
           inputMode="numeric"
           value={toNo}

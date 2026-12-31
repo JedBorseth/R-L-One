@@ -154,6 +154,60 @@ test("plans a delivery by dragging it onto a day's trip", async ({ page, request
   await expect(note).toHaveCount(0);
 });
 
+test("opens from the menu, and puts a waiting delivery on a far-off trip from its card", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  // The last day the board shows: its lane is well past the edge of a laptop's screen.
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const day = new Date(`${nextMonday()}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + 11);
+  const friday = day.toISOString().slice(0, 10);
+  const order = await newOrder(request, friday);
+  const truckCode = testCode();
+  await rpc(request, "saveTruck", {
+    code: truckCode,
+    name: `ZZ Far truck ${truckCode}`,
+    floorSpots: 10,
+    maxWeightLb: 10_000,
+  });
+  const trip = await rpc<{ tripNo: number }>(request, "createTrip", {
+    tripDate: friday,
+    truckCode,
+  });
+
+  // Its own line in the menu, shown as the one open (Trello card 141).
+  await page.goto("/");
+  const link = page
+    .locator('[data-sidebar="menu"]')
+    .getByRole("link", { name: "Delivery schedule", exact: true });
+  await link.click();
+  await expect(page).toHaveURL(/\/trips\/schedule/);
+  await expect(link).toHaveAttribute("data-active", "true");
+
+  await page.goto(`/trips/schedule?view=board&starred=true&week=${nextMonday()}`);
+  const unscheduled = page.locator('section[data-delivery-lane="unscheduled"]');
+  const name = new RegExp(`^Order ${order} for `);
+  const waiting = unscheduled.getByRole("button", { name });
+  await expect(waiting).toBeVisible();
+
+  // What waits stays on screen beside the trip, however far along the trip's day is. Other tests
+  // star orders too, so this one may be some way down the lane's own list.
+  await waiting.scrollIntoViewIfNeeded();
+  await expect(waiting).toBeInViewport();
+  const onto = page.locator(`[data-trip="${trip.tripNo}"]`);
+  await onto.scrollIntoViewIfNeeded();
+  await expect(onto).toBeInViewport();
+  await expect(waiting).toBeInViewport();
+
+  await unscheduled.getByRole("button", { name: `Add to trip: order ${order}` }).click();
+  await page.getByRole("menuitem", { name: new RegExp(`\\(RT-${trip.tripNo}\\)`) }).click();
+  await expect(onto.getByRole("button", { name })).toBeVisible();
+  await expect(waiting).toHaveCount(0);
+  await expect(onto.getByRole("button", { name: `Change trip: order ${order}` })).toBeVisible();
+});
+
 test("puts a lane's cards in order and shows only what is ready to deliver", async ({
   page,
   request,

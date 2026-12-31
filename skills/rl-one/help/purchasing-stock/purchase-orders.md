@@ -27,12 +27,13 @@ Purchasing → **Purchase orders** (type `po` in the command menu). Needs `purch
 - The table: **PO**, **Supplier**, **Type**, **Ordered**, **Due**, **Status**, **Sent**,
   **Lines**, **Value** (costs only). **Account** (the supplier code) can be switched on.
 - **Sent** shows **Sent** and the date it was last marked sent, **Printed** and the date (marked
-  printed from [Print board orders](print-board-orders.md), never marked sent), or **Not sent**.
+  printed from [Print board orders](print-board-orders.md), never marked sent), **Changed since
+  sent** (unlocked and changed after it was sent, so the supplier has the old one), or **Not sent**.
   A PO brought over from the old system and not sent again from RL One shows a dash: it went
   from the old system, which kept no record of it.
 - It opens on **Open** and **Part received** orders. Use the Status filter for **Complete** or
   **Cancelled**, the Type filter for Board, Sundry, Stocked product, Back-to-back or Tooling,
-  and the Sent filter for **Not sent**, **Printed** or **Sent**.
+  and the Sent filter for **Not sent**, **Changed since sent**, **Printed** or **Sent**.
 - Search by PO number or supplier. Click a row to open the [PO's page](purchase-order-page.md).
 
 ## Buttons

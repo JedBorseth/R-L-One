@@ -1,3 +1,5 @@
+import * as Schema from "effect/Schema";
+
 /**
  * Board grade tests: how strong a grade of corrugated board is rated. North American board is
  * sold by its edge crush test (ECT, pounds per inch: "32 ECT") or, on older and heavier grades,
@@ -47,6 +49,41 @@ export const BOARD_TESTS: ReadonlyArray<BoardTest> = [
 /** The wall a flute makes: two flutes (BC, EB) are double wall. */
 export const wallOfFlute = (flute: string | null | undefined): BoardTestWall | null =>
   !flute ? null : flute.trim().length >= 2 ? "DW" : "SW";
+
+/** An item's flutes: its style's, null for one that is not corrugated, and its board's. */
+export const ItemFlutes = Schema.Struct({
+  style: Schema.NullOr(Schema.String),
+  board: Schema.NullOr(Schema.String),
+});
+export type ItemFlutes = typeof ItemFlutes.Type;
+
+/**
+ * What a flute code is corrugated with, in letter order: "BE" for EB. Null for a code that is
+ * not one ("A" is 10pt board on file, "Q" a hex core): those can't be compared.
+ */
+const corrugations = (code: string | null): string | null => {
+  const letters = [...(code ?? "").trim().toUpperCase()].sort().join("");
+  return /^[BCEF]{1,2}$/.test(letters) ? letters : null;
+};
+
+/**
+ * An item whose style is one flute and whose board is another, in words; null when they agree
+ * or either is not known. One of the two was picked by mistake, and the blank is worked out
+ * from the style's flute. The style flute "D" is any double wall.
+ */
+export const fluteMismatch = ({ style, board }: ItemFlutes): string | null => {
+  const runs = corrugations(board);
+  if (runs === null) return null;
+  if (style?.trim().toUpperCase() === "D") {
+    return runs.length === 2
+      ? null
+      : `The style is for double wall and the board is ${runs} flute.`;
+  }
+  const made = corrugations(style);
+  return made === null || made === runs
+    ? null
+    : `The style is for ${style?.trim().toUpperCase()} flute and the board is ${board?.trim().toUpperCase()} flute.`;
+};
 
 /** The tests a grade of this flute can have; every test when the flute is not known. */
 export const boardTestsFor = (flute: string | null | undefined): ReadonlyArray<BoardTest> => {

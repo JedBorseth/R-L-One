@@ -1,10 +1,11 @@
 import type { IsoDate, LandedCost } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
+import { SupplierFilter } from "@/components/account-filter";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
-import { CodeFilter, codeOf, OrderReportPage } from "@/components/report/order-report";
+import { codeOf, OrderReportPage } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
 import { ReportWarning } from "@/components/report/valuation-notes";
 import { addDays, date, formatMoney, formatNumber, todayIso } from "@/lib/format";
@@ -22,7 +23,7 @@ const bySupplier: ReportGrouping<LandedCost> = {
 };
 
 const money = { numeric: true, format: formatMoney } as const;
-/** Charges as a share of the goods; null while nothing has come in, or with no rate. */
+/** What it came to over the PO price, as a share of the goods; null while nothing has come in, or with no rate. */
 const addedPct = (r: LandedCost) =>
   r.goods !== null && r.goods > 0 && r.landed !== null
     ? Math.round(((r.landed - r.goods) / r.goods) * 1000) / 10
@@ -60,6 +61,12 @@ const columns: ReadonlyArray<ReportColumn<LandedCost>> = [
     className: fillColumn,
   },
   { header: "Goods received", value: (r) => r.goods ?? NO_RATE, ...money, total: "sum" },
+  {
+    header: "Price difference",
+    value: (r) => r.priceDifference ?? NO_RATE,
+    ...money,
+    total: "sum",
+  },
   { header: "To be billed", value: (r) => r.expected ?? NO_RATE, ...money, total: "sum" },
   { header: "Billed", value: (r) => r.billed, ...money, total: "sum" },
   { header: "Landed", value: (r) => r.landed ?? NO_RATE, ...money, total: "sum" },
@@ -92,7 +99,7 @@ function LandedCostsPage() {
   return (
     <OrderReportPage
       title="Landed costs"
-      description="Purchase orders with charges beside the goods: on the PO itself, and freight, duty and brokerage on any supplier's invoice that names it. In Canadian dollars, before tax."
+      description="Purchase orders with charges beside the goods: on the PO itself, and freight, duty and brokerage on any supplier's invoice that names it. Goods count at what was billed, and at the PO price until they are. In Canadian dollars, before tax."
       filename="landed-costs"
       atom={atom}
       summary={
@@ -116,8 +123,7 @@ function LandedCostsPage() {
             onChange={(next) => setSearch({ from: next })}
           />
           <DateFilter label="Ordered to" value={to} onChange={(next) => setSearch({ to: next })} />
-          <CodeFilter
-            label="Supplier"
+          <SupplierFilter
             value={search.supplier}
             onChange={(supplier) => setSearch({ supplier })}
           />

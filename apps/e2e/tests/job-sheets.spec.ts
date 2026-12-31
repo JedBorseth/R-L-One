@@ -262,8 +262,9 @@ test("a die-cut, printed job says so in its title and names its die, plate and w
   expect(sheet).toContain(spec.dieRef);
   expect(sheet).toContain(squashed(`Die rack ${code.slice(-2)}`));
   expect(sheet).toContain(squashed("0.5″ perimeter all round"));
-  // White board says so beside the product and on the board.
-  expect(sheet).toContain(squashed("· White"));
+  // White board says so beside the product (this item has no style or flute to say first) and on
+  // the board.
+  expect(sheet).toContain(squashed("ZZ printed carton White"));
   expect(sheet).toContain(squashed("Liner WHITE"));
   expect(sheet).toContain(spec.printRef);
   expect(sheet).toContain(squashed("Location not recorded"));

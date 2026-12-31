@@ -1,6 +1,6 @@
 ---
 title: Print board orders
-summary: See the board POs not yet printed, on a Stock board tab and a Job orders tab, and print one or a whole tab in one run.
+summary: See the board POs not yet printed, on a Stock board tab and a Job orders tab, and print one, the ones you tick, or a whole tab in one run.
 screens: ["/purchasing/board-orders", "/purchasing/print"]
 roles: [purchasing, manager, admin]
 ---
@@ -8,7 +8,7 @@ roles: [purchasing, manager, admin]
 # Print board orders
 
 Lists every board PO raised and not yet printed or sent to the supplier, so none is
-forgotten, and prints them one at a time or a whole tab in one go.
+forgotten, and prints them one at a time, the ones you tick, or a whole tab in one go.
 
 ## Where
 
@@ -28,9 +28,11 @@ and the earliest due date. The count on each tab is how many wait to be printed.
 
 ## Steps
 
-1. Pick the tab.
-2. Click **Print** on a row to print that PO, or **Print all (N)** to print every order on the
-   tab in one run. The run is one PDF, each order starting a new page.
+1. Pick the tab. Narrow the list by **Supplier** or to those **Raised by me** if you like.
+2. Click **Print** on a row to print that PO. To print several in one run, tick them and click
+   **Print selected (N)**. With none ticked the button prints what the list shows: **Print these
+   (N)** with a filter on, **Print all (N)** without. The run is one PDF, each order starting a
+   new page.
 3. In the print run, untick any order to leave it out (**Back to the whole batch** puts them
    back). You can also narrow the run by **Supplier**, **Ordered from** and **Ordered to**, and
    tick **Include orders already printed** for a reprint.

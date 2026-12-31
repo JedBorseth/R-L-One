@@ -61,6 +61,8 @@ import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { formatDate, formatNumber, todayIso } from "@/lib/format";
+import { readTyped } from "@/lib/typed-number";
+import { purchaseUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { outworkKeys } from "@/rpc/outwork";
@@ -91,6 +93,8 @@ const ReceiveLine = Schema.Struct({
     ),
   ),
   damageNote: Schema.String,
+  /** Board lines: what came, when it is not what was ordered. */
+  notAsOrdered: Schema.String,
 });
 
 const ReceiveGoodsForm = Schema.Struct({
@@ -109,12 +113,11 @@ const validator = Schema.toStandardSchemaV1(ReceiveGoodsForm);
  * or ";" (commas are thousands separators). `null` when any is not a positive number.
  */
 export const parseRollWeights = (text: string): ReadonlyArray<number> | null => {
-  const parts = text
-    .replace(/,/g, "")
+  const weights = text
     .split(/[\s+;]+/)
-    .filter((p) => p !== "");
-  const weights = parts.map(Number);
-  return weights.every((w) => Number.isFinite(w) && w > 0) ? weights : null;
+    .filter((p) => p !== "")
+    .map((p) => readTyped(p, "number")?.value ?? 0);
+  return weights.every((w) => w > 0) ? weights : null;
 };
 
 /** What one form line books: a quantity, and for a roll line one pallet per roll. */
@@ -136,7 +139,7 @@ const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 const lineQuantityText = (line: PurchaseOrderLine, quantity: number) =>
   isRoll(line)
     ? formatTons(quantity / LB_PER_TON)
-    : `${formatNumber(quantity)}${line.unitCode ? ` ${line.unitCode}` : ""}`;
+    : `${formatNumber(quantity)} ${purchaseUnit(line)}`.trim();
 
 /** How a line's receipt compares with what was ordered, before it is booked. */
 type LineCheck =
@@ -207,7 +210,7 @@ const lineFacts = (
   `Ordered ${
     isRoll(line)
       ? formatTons(line.quantity / LB_PER_TON)
-      : `${formatNumber(line.quantity)} ${line.unitCode}`
+      : `${formatNumber(line.quantity)} ${purchaseUnit(line)}`
   }`,
   ...(line.dueOn === null ? [] : [`Due ${formatDate(line.dueOn)}`]),
 ];
@@ -315,6 +318,9 @@ function ReceiveGoodsBody({
   const onlyDirect = toCustomer && !can("goods.receive");
   const direct = toCustomer && (wentDirect || onlyDirect);
   const splits = (line: PurchaseOrderLine) => !direct && takesPallets(order.type, line);
+  /** Sheets of board put into stock: they can come as another size or grade than was ordered. */
+  const isStockedBoard = (line: PurchaseOrderLine) =>
+    !direct && order.type === "board" && line.partId !== null && !isRoll(line);
   // What the receiver checked on each die or plate line (Trello card 114), by PO line id.
   const [toolChecks, setToolChecks] = useState<Readonly<Record<number, ToolCheck>>>(() =>
     Object.fromEntries(opened.filter((l) => l.tooling !== null).map((l) => [l.id, toolCheckOf(l)])),
@@ -355,6 +361,7 @@ function ReceiveGoodsBody({
         rollWeights: "",
         damagedQty: undefined,
         damageNote: "",
+        notAsOrdered: "",
       })),
     } satisfies ReceiveGoodsForm as ReceiveGoodsForm,
     validators: { onChange: validator },
@@ -390,6 +397,10 @@ function ReceiveGoodsBody({
           setServerError(`Enter what arrived on line ${poLine.lineNo} as well as the damage.`);
           return;
         }
+        if (!receipt && l.notAsOrdered.trim() !== "") {
+          setServerError(`Enter how many came on line ${poLine.lineNo} as well as what came.`);
+          return;
+        }
         if (!receipt && l.markComplete) {
           setServerError(
             `Line ${poLine.lineNo}: nothing is received on it, so this receipt can't close it. Untick “Close” and choose Complete in the line's menu on the purchase order.`,
@@ -407,6 +418,7 @@ function ReceiveGoodsBody({
             setServerError(`Line ${poLine.lineNo}: enter how much is damaged.`);
             return;
           }
+          const cameInstead = isStockedBoard(poLine) ? l.notAsOrdered.trim() : "";
           const rows = splits(poLine) ? palletRows[poLine.id] : undefined;
           let pallets: ReadonlyArray<{ quantity: number }> | undefined;
           if (rows !== undefined) {
@@ -447,6 +459,7 @@ function ReceiveGoodsBody({
             ...(wasComplete ? { acceptCompleteLine: true } : {}),
             ...(damagedQty > 0 ? { damagedQty } : {}),
             ...(damagedQty > 0 && l.damageNote.trim() ? { damageNote: l.damageNote.trim() } : {}),
+            ...(cameInstead ? { notAsOrdered: cameInstead } : {}),
             ...(poLine.tooling !== null && toolCheck && !damaged
               ? { tooling: toolCheckInput(poLine, toolCheck) }
               : {}),
@@ -640,7 +653,7 @@ function ReceiveGoodsBody({
                     ) : (
                       <>
                         {formatNumber(line.outstandingQty)}{" "}
-                        <span className="text-xs">{line.unitCode}</span>
+                        <span className="text-xs">{purchaseUnit(line)}</span>
                       </>
                     )}
                   </span>
@@ -742,6 +755,22 @@ function ReceiveGoodsBody({
                       )}
                     </form.Field>
                   </div>
+                  {isStockedBoard(line) && (
+                    <div className="col-span-full -mt-1 pl-[3rem]">
+                      <form.Field name={`lines[${index}].notAsOrdered`}>
+                        {(field) => (
+                          <Input
+                            aria-label={`Not what was ordered on line ${line.lineNo}`}
+                            placeholder="Wrong size or grade? Write what came: it is set aside until accepted"
+                            value={field.state.value}
+                            onBlur={field.handleBlur}
+                            onChange={(e) => field.handleChange(e.target.value)}
+                            className="h-8"
+                          />
+                        )}
+                      </form.Field>
+                    </div>
+                  )}
                   {line.tooling !== null && toolChecks[line.id] && (
                     <ToolingReceiptFields
                       poNo={order.poNo}
@@ -926,6 +955,7 @@ function RollWeightsInput({
   return (
     <div className="col-span-full -mt-1 grid gap-1 pl-[3rem]">
       <Input
+        reads="text"
         inputMode="decimal"
         aria-label={`Roll weights for line ${line.lineNo}`}
         placeholder="Each roll's weight in lb, e.g. 1480 1470"

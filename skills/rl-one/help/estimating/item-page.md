@@ -21,9 +21,10 @@ Admin).
 The item number with version (`ZZ1001.1`) and status, the description, **Customer ref** (what
 the customer calls it, BOX32) when it has one, the customer, the old
 old-system number if it came from there, "From quote …" if it was converted from a quote, and
-**Go to latest** when you are looking at an older version. Beside the status are the item's
+**Go to latest (ZZ1001.2)** when you are looking at an older version. Beside the status are the item's
 [item flags](item-flags.md) by name; **Flags** (needs `estimating.edit`) adds or takes off flags
-of the item's own.
+of the item's own. An amber note under it names what the item lacks (a blank, a board, a route):
+see [Complete an item with something missing](complete-an-old-item.md).
 
 | Button | When | Does |
 | --- | --- | --- |
@@ -32,6 +33,7 @@ of the item's own.
 | **New version** | Approved or live | [Change an approved item](change-an-approved-item.md). |
 | **Change status** | Latest version | Mark unapproved, Back to pending, Back to unapproved, Mark dead (lost), Revive as pending, as the status allows. |
 | **Edit** | Pending or unapproved latest version; any version not archived with `prices.edit` | The design form (below). Also on the **Design** panel. |
+| **Rebuild from quote** / **Continue rebuild** | Made here and not archived; needs `estimating.edit` | [Rebuild an old item](rebuild-an-item.md). |
 | **New order** | Approved or live, needs `orders.edit` | Opens a new sales order for this item. |
 | **Copy**, **Move**, **Archive** / **Restore** | | [Copy, move, archive or delete](copy-move-archive-items.md). |
 
@@ -80,11 +82,16 @@ Under the header are the item's tabs: **Details**, **Order history**, **Jobs**, 
   They belong to the item, so they can be set at any time, whatever its versions' status
   (`estimating.edit`).
 - **Route**: how the job runs through the factory ([Set an item's route](set-an-item-route.md)).
-- **Partition pieces** (partitions converted from a quote): how the partition is cut (slotted or
+- **Partition pieces** (partitions): how the partition is cut (slotted or
   die cut, pieces together or separately), each piece with how many a partition takes, its size
   and slots, and each sheet with its number up, its die and the sheets the first price break
-  takes. The design shows the long pieces as the blank and the short pieces under it, with how
-  many a partition takes. Requote the item to change how it is cut.
+  takes, with the working ("6 partitions a sheet (3 rows of 2 long + 4 short)"). RL One works the
+  number up out from the pieces when the pieces or the sheet change, with the strips along the
+  sheet's length; a number out typed on the item stands if that many can be cut. The design shows
+  the long pieces as the blank and the short pieces under it, with how many a partition takes.
+  **Put the pieces on file** gives a partition from the old system its pieces
+  ([Complete an item with something missing](complete-an-old-item.md)), and **Edit pieces** changes
+  them when they are all slotted from one sheet; otherwise requote the item.
 - **Lamination** ([Add an inner sleeve](add-an-inner-sleeve.md)).
 - **Costing**: costed on the quote engine or not, with **Cost it** / **Recost**
   ([Cost an item](cost-an-item.md)). An amber note here or on **Route** says the design changed
@@ -112,8 +119,8 @@ its currency:
   price ÷ the **US$ selling divisor**, to 3 decimals; the line under the table gives the divisor.
 - **Price list** under a USD price means it comes from the customer's own US dollar price list,
   which orders use before the break, so it is not the CAD price converted.
-- **Before increase** means a price increase is on file but not in effect yet: the CAD price is
-  the new one, the USD price is what an order pays today.
+- **Before increase** means a price increase is approved but not in effect yet: the USD price is
+  what an order pays today.
 
 **Edit** and **Minimums** take Canadian dollars and say so. A Canadian customer's item shows one
 price, as before. More in [Orders in US dollars](../sales/orders-in-us-dollars.md).
@@ -138,7 +145,7 @@ the step still has to be done. A job's page shows the same notice.
 
 - **Order history**: every order line for the item, however many, newest order first (needs
   `orders.view`); more load as you scroll. Each line has its
-  order, the date it was ordered, the version, the quantity, how much has shipped, and its
+  order, the date it was ordered, the item number with its version (`ZZ1001.1`), the quantity, how much has shipped, and its
   status; click a line to open the order. With `prices.view`, **Value** is the line's value
   and **Price** what it sold at ("$1.50 ea", "$1,500.00 / 1,000"); with `costs.view`, **Cost** is
   the line's cost and **Cost each** the cost of one. Use **Price** and **Cost each** to compare
@@ -147,7 +154,7 @@ the step still has to be done. A job's page shows the same notice.
   The heading counts the lines and totals what was ordered and what it cost, leaving out
   cancelled lines from the totals, and gives the date of the last order.
 - **Jobs**: the item's latest 100 jobs, sample jobs included, each with its order (or Sample or
-  Stock job), the version it was made to, quantity, due date and status (needs `production.view`).
+  Stock job), the item number it was made to, quantity, due date and status (needs `production.view`).
 - **Samples**: sample requests and the customer's replies, with **New sample**
   ([Request a sample](request-a-sample.md)); an archived item takes no new ones.
 - **Documents**: links to artwork, drawings and instructions kept elsewhere (a web address or a
@@ -267,10 +274,12 @@ scores drops the ticks on lines that are no longer there. The item page lists th
   ([Change an approved item](change-an-approved-item.md)). Without it, only the latest version,
   while pending or unapproved and never ordered, can be changed. The route of an approved item
   opens only when a change to its design left it out of date.
-- If someone else saves the item's design, price breaks, route or charges while you have the same
-  form open, your save is refused: "… after you opened this, so yours was not saved". Note what
-  you typed, close the form and make your change again. Nothing of theirs is lost.
-- Closing a form with something typed in it asks **Discard changes?** first.
+- If someone else saves the item's design, price breaks or charges while you have the same form
+  open, what they changed comes into it and what you typed stays. Where you both changed the same
+  thing, choose **Keep what I typed** or **Use theirs**. For the route, your save is refused
+  instead: "… after you opened this, so yours was not saved". Close the form and make your change
+  again. Nothing of theirs is lost.
+- Closing a form with something typed in it asks **Discard changes?** first, and so does going Back.
 - Only approved and live items, not archived, can be ordered. The first order makes it Live.
 - Shop floor staff see the item without prices, costs or customer contact details.
 

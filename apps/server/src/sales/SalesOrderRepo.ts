@@ -73,6 +73,7 @@ import { HOUSE_SPEC, isHouseAccount } from "../shared/houseAccount.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { OUTSTANDING_VALUE } from "../shared/LineValue.ts";
 import { ADDRESS_COUNTRY, LINE_SHIP_TO } from "../shared/lineShipTo.ts";
+import { refuseChanged } from "../shared/openedWith.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
@@ -133,6 +134,7 @@ const SHIP_TO_COUNTRY = `
 
 const LINE_COLUMNS = `
   l.id, l.order_no AS "orderNo", l.line_no AS "lineNo", so.customer_code AS "customerCode",
+  (SELECT cn.name FROM customers cn WHERE cn.code = so.customer_code) AS "customerName",
   l.part_id AS "partId", p.part_no AS "partNo", s.item_no AS "specNo",
   v.version_no AS "versionNo", l.description, coalesce(v.customer_ref, '') AS "customerRef",
   l.order_type AS "orderType",
@@ -1438,7 +1440,8 @@ export class SalesOrderRepo extends Context.Service<
         const costPrice = (yield* pricing.cost(spec.specVersionId, input.quantity)) ?? 0;
 
         // The customer's price list for the part starts at the first order's price: the
-        // ordering customer's, a stock item's too, so each customer has their own.
+        // ordering customer's, a stock item's too, so each customer has their own. Until staff
+        // set it, it prices repeats only when the item has no break (`OrderPricing.price`).
         const prices = yield* sql`
             SELECT id FROM customer_prices
             WHERE customer_code = ${customer.code} AND part_id = ${partId}
@@ -1469,6 +1472,7 @@ export class SalesOrderRepo extends Context.Service<
                 description: spec.description,
                 // In the order's currency, as the price that starts it.
                 currency_code: currency.code,
+                started_by_order: true,
               })}
               RETURNING id
             `.pipe(
@@ -1887,6 +1891,13 @@ export class SalesOrderRepo extends Context.Service<
             ? lockOrder(input.orderNo)
             : lockWithLines(input.orderNo);
           if (order.status === "cancelled") yield* requireOpenOrder(order);
+          if (input.opened !== undefined) {
+            yield* refuseChanged(
+              { entity: "SalesOrder", key: String(order.orderNo) },
+              input,
+              yield* Effect.orDie(get(order.orderNo)),
+            );
+          }
           const patch: Record<string, unknown> = {};
           if (input.customerPo !== undefined) patch.customer_po = input.customerPo;
           if (input.specialInstructions !== undefined) {
@@ -2012,6 +2023,13 @@ export class SalesOrderRepo extends Context.Service<
           const current = yield* lockLine(input.lineId);
           if (current.status !== "open") {
             return yield* lineState(current.id, `line is ${current.status}`);
+          }
+          if (input.opened !== undefined) {
+            yield* refuseChanged(
+              { entity: "SalesOrderLine", key: String(current.id) },
+              input,
+              yield* line(current.id),
+            );
           }
           if (input.quantity !== undefined && input.quantity < current.despatchedQty) {
             return yield* new ValidationFailed({

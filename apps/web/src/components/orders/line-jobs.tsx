@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { dateTime, formatInteger, todayIso } from "@/lib/format";
+import { dateTime, formatDate, formatInteger, todayIso } from "@/lib/format";
 import { queryIf } from "@/rpc/allowed";
 import { jobSheetQuery, orderJobSheetQuery, orderLineJobsQuery } from "@/rpc/production";
 
@@ -79,14 +79,17 @@ export const jobLabel = (job: OrderLineJob) =>
       ? `Split job ${job.woNo}`
       : `Job ${job.woNo}`;
 
-/** Where a job has got: "On Jumbo", "At a supplier", "Complete". */
+/** Where a job has got: "Next: Jumbo" until that step starts, then "On Jumbo"; "Complete". */
 export const jobStateText = (job: OrderLineJob): string => {
   if (job.status === "cancelled") return "Job cancelled";
   if (job.status === "complete") return "Complete";
-  if (!job.hasRoute) return "No route yet";
+  if (!job.hasRoute) return job.boughtToSize ? "Bought cut to size" : "No route yet";
   if (job.nextMachineCode === null) return "Every step done";
-  if (job.nextMachineCode === "outwork") return "At a supplier";
-  return `On ${job.nextMachineName ?? job.nextMachineCode}`;
+  if (job.nextMachineCode === "outwork") {
+    return job.nextStarted ? "At a supplier" : "Next: a supplier";
+  }
+  const machine = job.nextMachineName ?? job.nextMachineCode;
+  return job.nextStarted ? `On ${machine}` : `Next: ${machine}`;
 };
 
 /** The order's jobs show where their board is: one of them is open and needs some. */
@@ -130,7 +133,11 @@ export const jobCells = {
     );
   },
   board: (job: OrderLineJob | undefined) =>
-    job && showsBoard(job) ? (
+    job && showsBoard(job) && job.boardAfterLineDue !== null ? (
+      <StatusBadge tone="critical">
+        Board {formatDate(job.boardAfterLineDue)}, after it is due
+      </StatusBadge>
+    ) : job && showsBoard(job) ? (
       <StatusBadge tone={boardStateTone[job.boardState]}>
         {boardStatusText({ state: job.boardState, dueOn: job.boardDueOn })}
       </StatusBadge>
@@ -138,6 +145,42 @@ export const jobCells = {
       dash
     ),
 } as const;
+
+/**
+ * The order's lines whose board is expected after the line is due, said at the top of the order:
+ * their dates move, or the supplier is chased.
+ */
+export function BoardAfterDueNotice({
+  lines,
+}: {
+  readonly lines: ReadonlyArray<{
+    readonly id: number;
+    readonly lineNo: number;
+    readonly dueOn: string;
+  }>;
+}) {
+  const byLine = useOrderLineJobs();
+  const late = lines.flatMap((line) =>
+    (byLine.get(line.id) ?? [])
+      .filter((job) => showsBoard(job) && job.boardAfterLineDue !== null)
+      .map((job) => ({ line, job })),
+  );
+  if (late.length === 0) return null;
+  return (
+    <div
+      role="status"
+      data-testid="board-after-due"
+      className="bg-critical-soft text-critical-ink grid gap-1 rounded-xl px-4 py-3 text-sm"
+    >
+      {late.map(({ line, job }) => (
+        <p key={job.woNo}>
+          Line {line.lineNo} is due {formatDate(line.dueOn)}, but the board for{" "}
+          <JobLink woNo={job.woNo} /> is expected {formatDate(job.boardAfterLineDue)}.
+        </p>
+      ))}
+    </div>
+  );
+}
 
 /** One fact of a line's own job (`jobCells`), for the order's Lines table. */
 export function LineJobCell({

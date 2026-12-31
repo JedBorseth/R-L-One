@@ -48,6 +48,11 @@ Delivery and invoicing → Trucks and drivers → **Trips** → **Plan the day**
 - Weights marked (estimated) are worked out from the board, not from a scale
   ([the load check](trips-day-board.md)).
 - Stops not on the map, or bigger than every truck, are left out.
+- **Addresses with no place on the map** are counted at the top of the plan, each listed once.
+  Click **Look it up** to open the address on Google Maps, copy the link from the address bar once
+  the place is open, paste it in the box and **Save**: the plan is made again with it. The place
+  is kept on the customer's address, so you do it once. Saving needs `sales.edit`; others can ask
+  someone in Sales. A trip to places not on the map shows no times or distance.
 - "Nothing to plan for this day" means no BOLs are waiting.
 - Check and adjust the result by hand ([build a trip](build-a-trip.md)) before sending trips
   out.

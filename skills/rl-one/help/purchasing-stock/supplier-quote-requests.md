@@ -21,10 +21,13 @@ Manager, Admin). Entering or seeing the prices that come back needs `costs.view`
 ## Steps
 
 1. Click **New request**.
-2. Choose the **Supplier**. Give an **Item number** (optional) and/or a **Description** (the
+2. Choose the **Supplier** (type part of the name or code). Give an **Item number** (optional) and/or a **Description** (the
    item's own if left blank).
 3. **Quantities**: one to eight, like `1000, 5000, 10000` or `1,000, 5,000`. Anything
    that can't be read as a quantity is refused.
+   For an item number the request prints what the supplier needs to price it: its
+   inside size, board (grade and flute), print colours and whether it is die cut. When the
+   item has no board on it, the page says so before you send.
 4. To ask for more items on the same request, click **Add item** and fill in its item number
    or description and its quantities. **Remove** takes an item off.
 5. Optional **Reply by** and **Notes for the supplier**.
@@ -51,8 +54,9 @@ link). If you send it from your own email, attach them yourself. The quote's ori
 
 ## For a quote
 
-On the quote, open the **...** menu and click **Ask a supplier for prices**. The page shows what has
-been asked for that quote, and **New request** starts from the quote's description and quantities.
+On the quote, open the **...** menu and click **Ask a supplier for prices**. A new request opens
+with the quote's description and quantities filled in; close it to see what has been asked for that
+quote already.
 The request links back to the quote.
 
 ## Use the prices
@@ -71,7 +75,9 @@ on the quote in one go.
      partition or [pads off a roll](../estimating/quote-a-pad-from-a-roll.md), which work out their own
      trim, so no roll width is asked for. Board priced by weight asks for its weight too.
    - **Outside work** or **A bought-in part**: a cost on each piece, or on the order when the price
-     is for the lot. **Price it at the quote's margin** is on; turn it off to pass the cost on as it is.
+     is for the lot. With several quantities priced, **Each quantity at its own price** puts them all on
+     the quote, each on its own quantity; pick one instead to use it at every quantity. Board, roll
+     stock and one-time charges take one price. **Price it at the quote's margin** is on; turn it off to pass the cost on as it is.
    - **A die, plates or tooling**: a one-time charge.
    - **Leave it out** (when several items are priced): nothing goes on the quote.
 3. Click **Use on the quote**. For board, the board form opens with the supplier and price filled in:

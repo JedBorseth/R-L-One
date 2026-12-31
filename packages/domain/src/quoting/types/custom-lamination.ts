@@ -14,6 +14,7 @@ import {
 } from "../common.ts";
 import { setupFiguresPart } from "../copied-rates.ts";
 import { oneTimeAmountText, oneTimeCharge } from "../one-time.ts";
+import { BOUGHT_TO_SIZE } from "../route-notes.ts";
 import type {
   CalcColumn,
   CalcResult,
@@ -27,6 +28,7 @@ import type {
   SpecPieceDraft,
   SpecRouteDraft,
 } from "../types.ts";
+import { carriedParts, materialPartRows } from "./boxes/material-parts.ts";
 import { coloursText, normalizePrint, printColours } from "./boxes/print.ts";
 import {
   type BoxesInputs,
@@ -302,6 +304,7 @@ const calc = (I: CustomLaminationInputs, ctx: QuotingContext): CalcResult => {
         orderTotal: price * q,
         labourHrs,
         // Hints for the form (no rows): each layer's board MSF at this column.
+        ...Object.assign({}, ...layerCols.map((c, i) => carriedParts(c, `layer${i}Board`, f))),
         ...Object.fromEntries(
           layerCols.flatMap((c, i) => [
             [`layer${i}Msf`, c?.msf ?? null],
@@ -337,6 +340,7 @@ const calc = (I: CustomLaminationInputs, ctx: QuotingContext): CalcResult => {
           fmt: "money4",
           ...(i === 0 ? { section: "Layers" } : {}),
         },
+        ...materialPartRows(columns, `layer${i}Board`, customLaminationLayerLabel(i)),
         ...(columns.some((c) => c.values[`layer${i}Rule`])
           ? [
               {
@@ -441,6 +445,23 @@ const describe = (I: CustomLaminationInputs, ctx: QuotingContext): QuoteDescript
   };
 };
 
+/** "2 and 3", "2, 3 and 4". */
+const listText = (n: ReadonlyArray<number>) =>
+  n.length < 2 ? n.join("") : `${n.slice(0, -1).join(", ")} and ${n.at(-1)}`;
+
+/** What makes a layer the same item as another: its board, sheet, machine and print. */
+const layerKey = (I: CustomLaminationInputs, layer: CustomLaminationLayer, i: number) =>
+  JSON.stringify([
+    layer.board,
+    layer.msfOverride,
+    layer.machine,
+    layer.stockSheet,
+    layer.twoSheets === true,
+    layer.boardSupplied === true,
+    // Only the outside face is printed.
+    i === 0 && printedOf(I) ? layer.print : null,
+  ]);
+
 const toSpec = (I: CustomLaminationInputs, column: CalcColumn, ctx: QuotingContext): SpecDraft => {
   const R: LaminationRateTable = laminationRates(ctx);
   const q = num(column.qty);
@@ -455,10 +476,16 @@ const toSpec = (I: CustomLaminationInputs, column: CalcColumn, ctx: QuotingConte
   const pieces: Array<SpecPieceDraft> = [];
   const W = num(I.blankW);
   const L = num(I.blankL);
+  // Layers bought and cut the same way are one item, several to a unit, so they are one job.
+  const sameAs = I.layers.map((layer, i) => {
+    const key = layerKey(I, layer, i);
+    return I.layers.findIndex((other, j) => layerKey(I, other, j) === key);
+  });
   priced.forEach((p, i) => {
     const col = p.columns[0];
     const layer = I.layers[i];
     if (!col || !layer) return;
+    const alike = sameAs.flatMap((first, j) => (first === i ? [j + 1] : []));
     const label = customLaminationLayerLabel(i);
     const s = p.toSpec(col);
     const steps = s.route.map((r) => ({ ...r, label: `${label}: ${r.label}` }));
@@ -483,11 +510,13 @@ const toSpec = (I: CustomLaminationInputs, column: CalcColumn, ctx: QuotingConte
         : []),
     ];
     notes.push(layerNotes[0] ?? label, ...layerNotes.slice(1).map((x) => `  ${x}`));
+    if (sameAs[i] !== i) return;
+    const pieceLabel = alike.length > 1 ? `Layers ${listText(alike)}` : label;
     pieces.push({
       key: `layer${i}`,
-      label,
-      description: `${label} for ${d.title}`,
-      perUnit: p.geometry.blanks,
+      label: pieceLabel,
+      description: `${pieceLabel} for ${d.title}`,
+      perUnit: p.geometry.blanks * alike.length,
       blankWidthIn: blank.w,
       blankLengthIn: blank.l,
       numberUp: p.geometry.orderLine.up,
@@ -513,8 +542,17 @@ const toSpec = (I: CustomLaminationInputs, column: CalcColumn, ctx: QuotingConte
       board: layer.boardSupplied ? null : layer.board,
       boardLabel: boardLabel || null,
       // A piece an hour, as the layer's own item counts them.
-      route: steps.map((r) => ({ ...r, runPerHour: r.runPerHour * p.geometry.blanks })),
-      jobNotes: [`${label} of ${I.layers.length}: ${d.title}`, ...layerNotes],
+      route: s.route.map((r) => ({
+        ...r,
+        label: `${pieceLabel}: ${r.label}`,
+        runPerHour: r.runPerHour * p.geometry.blanks,
+      })),
+      jobNotes: [
+        `${pieceLabel} of ${I.layers.length}: ${d.title}`,
+        ...(alike.length > 1 ? [`${alike.length} the same, each:`] : []),
+        ...layerNotes,
+      ],
+      ...(s.route.length === 0 ? { floorNotes: [BOUGHT_TO_SIZE] } : {}),
     });
   });
   const joins = joinsOf(I);
@@ -536,8 +574,9 @@ const toSpec = (I: CustomLaminationInputs, column: CalcColumn, ctx: QuotingConte
   return {
     style: "Laminated",
     description: [d.title, ...d.lines.slice(1)].join(", "),
-    lengthIn: 0,
-    widthIn: 0,
+    // A flat sheet: its size is its blank's.
+    lengthIn: L,
+    widthIn: W,
     depthIn: 0,
     blankWidthIn: W,
     blankLengthIn: L,
@@ -548,6 +587,7 @@ const toSpec = (I: CustomLaminationInputs, column: CalcColumn, ctx: QuotingConte
     colours: printed && first ? printColours(first.print) : 0,
     ...(printed && first?.print.inks ? { inks: first.print.inks } : {}),
     board: first && !first.boardSupplied ? first.board : null,
+    ...(first?.boardSupplied ? { suppliedBoard: first.board } : {}),
     boardLabel: first ? ctx.board.label(first.board) : null,
     route,
     sheets,
@@ -555,7 +595,7 @@ const toSpec = (I: CustomLaminationInputs, column: CalcColumn, ctx: QuotingConte
     joint: "none",
     closure: "none",
     ...(printed ? { printMethod: "flexo" as const } : {}),
-    ...(pieces.length >= 2 ? { kit: { pieces, route: laminate } } : {}),
+    ...(I.layers.length >= 2 && pieces.length > 0 ? { kit: { pieces, route: laminate } } : {}),
   };
 };
 

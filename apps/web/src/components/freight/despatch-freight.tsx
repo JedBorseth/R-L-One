@@ -11,8 +11,10 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { NeedsRole } from "@/components/app/needs-role";
 import { invoiceIn } from "@/components/despatch/model";
 import { PriceInput } from "@/components/price-input";
+import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -26,7 +28,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { describeExit } from "@/lib/errors";
 import { formatMoneyIn } from "@/lib/format";
-import { useHoldLiveUpdates } from "@/lib/live-updates";
 import { cadTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 import { freightDespatchKeys, setDespatchFreightMutation } from "@/rpc/freight";
@@ -135,6 +136,7 @@ export function DespatchFreightField({
             <p className={quiet ? "text-muted-foreground" : undefined}>{proposed.reason}</p>
           )}
         </div>
+        {!prices && <NeedsRole what="Changing freight" permission="prices.view" />}
         {prices && (
           <div className="flex gap-2">
             {value.kind !== "custom" && (
@@ -250,20 +252,54 @@ export function DespatchFreightDialog({
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Freight on BOL {despatch.despatchNo}</DialogTitle>
+          <DialogDescription>
+            The freight line on invoice {despatch.invoiceNo}, while it is still pending.
+          </DialogDescription>
+        </DialogHeader>
+        {open && <FreightForm despatch={despatch} onDone={() => onOpenChange(false)} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const freightValues = (despatch: DespatchDetail) => ({
+  description: despatch.freight?.description ?? "Freight",
+  amount: despatch.freight?.amount ?? undefined,
+});
+
+function FreightForm({
+  despatch,
+  onDone,
+}: {
+  readonly despatch: DespatchDetail;
+  readonly onDone: () => void;
+}) {
   const set = useAtomSet(setDespatchFreightMutation, { mode: "promiseExit" });
-  const [description, setDescription] = useState(despatch.freight?.description ?? "Freight");
-  const [amount, setAmount] = useState<number | undefined>(despatch.freight?.amount ?? undefined);
+  const [description, setDescription] = useState(() => freightValues(despatch).description);
+  const [amount, setAmount] = useState(() => freightValues(despatch).amount);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // The amount being typed stays while the dialog is open (docs/live-updates.md).
-  useHoldLiveUpdates(open);
-  useEffect(() => {
-    if (open) {
-      setDescription(despatch.freight?.description ?? "Freight");
-      setAmount(despatch.freight?.amount ?? undefined);
-      setError(null);
-    }
-  }, [open, despatch.freight]);
+  const edit = useSharedEdit({
+    record: despatch,
+    valuesOf: freightValues,
+    values: { description, amount },
+    onValues: (theirs) => {
+      if (theirs.description !== undefined) setDescription(theirs.description);
+      if ("amount" in theirs) setAmount(theirs.amount);
+    },
+    fields: {
+      description: { name: "Description", show: (text) => text },
+      amount: {
+        name: "Amount",
+        show: (value) => (value === undefined ? "none" : formatMoneyIn(value, invoiceIn(despatch))),
+      },
+    },
+  });
 
   const send = async (freight: FreightLineInput | null | undefined, done: string) => {
     setBusy(true);
@@ -272,6 +308,18 @@ export function DespatchFreightDialog({
       payload: {
         despatchNo: despatch.despatchNo,
         ...(freight === undefined ? {} : { freight }),
+        opened: {
+          freight:
+            edit.opened.freight === null
+              ? null
+              : {
+                  description: edit.opened.freight.description,
+                  // Null for staff who don't see prices: nothing to compare.
+                  ...(edit.opened.freight.amount === null
+                    ? {}
+                    : { amount: edit.opened.freight.amount }),
+                },
+        },
       },
       reactivityKeys: freightDespatchKeys,
     });
@@ -282,70 +330,64 @@ export function DespatchFreightDialog({
           ? undefined
           : `Invoice ${exit.value.invoiceNo} has no freight line.`,
       });
-      onOpenChange(false);
+      onDone();
     } else {
+      edit.refused();
       setError(describeExit(exit));
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Freight on BOL {despatch.despatchNo}</DialogTitle>
-          <DialogDescription>
-            The freight line on invoice {despatch.invoiceNo}, while it is still pending.
-          </DialogDescription>
-        </DialogHeader>
-        <FreightInputs
-          description={description}
-          amount={amount}
-          currency={invoiceIn(despatch)}
-          onChange={(d, a) => {
-            setDescription(d);
-            setAmount(a);
-          }}
-        />
-        {error && (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        )}
-        <DialogFooter className="flex-wrap gap-2 sm:justify-between">
-          <div className="flex gap-2">
+    <>
+      <FreightInputs
+        description={description}
+        amount={amount}
+        currency={invoiceIn(despatch)}
+        onChange={(d, a) => {
+          setDescription(d);
+          setAmount(a);
+        }}
+      />
+      {edit.notice}
+      {error && (
+        <p role="alert" className="text-destructive text-sm">
+          {error}
+        </p>
+      )}
+      <DialogFooter className="flex-wrap gap-2 sm:justify-between">
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => void send(undefined, "Freight worked out again")}
+          >
+            Work out again
+          </Button>
+          {despatch.freight && (
             <Button
               type="button"
               variant="ghost"
               disabled={busy}
-              onClick={() => void send(undefined, "Freight worked out again")}
+              onClick={() => void send(null, "Freight removed")}
             >
-              Work out again
+              Remove freight
             </Button>
-            {despatch.freight && (
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => void send(null, "Freight removed")}
-              >
-                Remove freight
-              </Button>
-            )}
-          </div>
-          <Button
-            type="button"
-            disabled={busy || amount === undefined || Number.isNaN(amount) || amount < 0}
-            onClick={() =>
-              void send(
-                { description: description.trim() || "Freight", amount: amount ?? 0 },
-                "Freight saved",
-              )
-            }
-          >
-            Save freight
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          )}
+        </div>
+        <Button
+          type="button"
+          disabled={busy || amount === undefined || Number.isNaN(amount) || amount < 0}
+          onClick={() =>
+            void send(
+              { description: description.trim() || "Freight", amount: amount ?? 0 },
+              "Freight saved",
+            )
+          }
+        >
+          Save freight
+        </Button>
+      </DialogFooter>
+    </>
   );
 }

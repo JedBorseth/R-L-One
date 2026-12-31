@@ -14,7 +14,7 @@ import {
 import { gradeLiner, HEX_FLUTE, parseStockGrade } from "@rl-one/domain/quoting";
 import { drawingLabel } from "@/components/app/drawing-badge";
 import type { AddressLike } from "@/components/print/print-page";
-import { formatMoney, formatNumber } from "@/lib/format";
+import { formatMoney, formatNumber, price } from "@/lib/format";
 import { describePartNo, parseBoardPartNo, sizeInches } from "@/lib/units";
 
 /**
@@ -31,8 +31,8 @@ import { describePartNo, parseBoardPartNo, sizeInches } from "@/lib/units";
  * it (`70158-Z1014A`, Trello card 120), for the supplier to put on the load tag; the PO number
  * at the top and in the footer carries it too when every line has the same one. Nothing on the
  * supplier's copy names the customer, the customer's PO or the item number: the job and our
- * order number are RL's own. The one exception is board shipped straight to a customer, whose
- * delivery address names them.
+ * order number are RL's own. The one exception is an order shipped straight to a customer: its
+ * delivery address names them, and their PO prints under it for their dock to take it in by.
  */
 
 /** An amount in the order's currency: "$1,234.50" in Canadian dollars, "USD 1,234.50" else. */
@@ -50,6 +50,43 @@ export const formatAmount = (value: number | null, currency = "CAD") => {
   } catch {
     return `${formatMoney(value)} ${currency}`;
   }
+};
+
+/**
+ * A unit price as it was entered, two decimals to four ("$61.255"): rounded to the cent, the
+ * supplier's total would not come from the price they read.
+ */
+export const formatUnitPrice = (value: number | null, currency = "CAD") => {
+  if (value === null) return "—";
+  const cents = Math.round(value * 100) / 100;
+  if (Math.abs(value - cents) < 0.00005) return formatAmount(value, currency);
+  return formatAmount(value, currency).replace(/[\d,]+\.\d+/, price(value));
+};
+
+/** How a unit reads to a supplier: one, several, and what a price is for. */
+const UNIT_WORDS: Readonly<
+  Record<string, { readonly one: string; readonly many: string; readonly per: string }>
+> = {
+  EAC: { one: "pc", many: "pcs", per: "each" },
+  EA: { one: "pc", many: "pcs", per: "each" },
+  HUN: { one: "pc", many: "pcs", per: "per 100" },
+  THO: { one: "pc", many: "pcs", per: "per 1,000" },
+  TH: { one: "pc", many: "pcs", per: "per 1,000" },
+  LOT: { one: "pc", many: "pcs", per: "the lot" },
+  CAS: { one: "case", many: "cases", per: "per case" },
+  ROL: { one: "roll", many: "rolls", per: "per roll" },
+  PAL: { one: "pallet", many: "pallets", per: "per pallet" },
+  LB: { one: "lb", many: "lb", per: "per lb" },
+  LBS: { one: "lb", many: "lb", per: "per lb" },
+  KG: { one: "kg", many: "kg", per: "per kg" },
+  KGS: { one: "kg", many: "kg", per: "per kg" },
+  FT2: { one: "sq ft", many: "sq ft", per: "per sq ft" },
+};
+
+/** "12 cases", "500 pcs"; a unit with no words of its own prints its code. */
+export const unitQuantity = (quantity: number, unitCode: string) => {
+  const words = UNIT_WORDS[unitCode];
+  return `${formatNumber(quantity)} ${words ? (quantity === 1 ? words.one : words.many) : unitCode}`.trim();
 };
 
 /** Where the order goes: the PO's order address, else the supplier's own. */
@@ -129,7 +166,7 @@ export const priceBasisText = (line: PurchaseOrderLine) =>
     ? "/ MSF"
     : line.priceBasis === "per_ton"
       ? "/ ton"
-      : `/ ${line.unitCode || "unit"}`;
+      : (UNIT_WORDS[line.unitCode]?.per ?? `/ ${line.unitCode || "unit"}`);
 
 /** A board sheet line's MSF ordered, else null. */
 export const lineMsf = (line: PurchaseOrderLine) =>
@@ -183,7 +220,9 @@ export const linerText = (line: PurchaseOrderLine): string | null => {
 export const quantityText = (line: PurchaseOrderLine) =>
   line.priceBasis === "per_ton"
     ? `${formatNumber(line.quantity)} lb (${formatNumber(line.quantity / LB_PER_TON)} t)`
-    : `${formatNumber(line.quantity)} ${line.priceBasis === "per_msf" ? "sheets" : line.unitCode}`;
+    : line.priceBasis === "per_msf"
+      ? `${formatNumber(line.quantity)} sheets`
+      : unitQuantity(line.quantity, line.unitCode);
 
 /** What the maker needs to know: number up, die or print size, press sheet, board. */
 export const makerFacts = (line: PurchaseOrderLine): ReadonlyArray<string> => {
@@ -240,6 +279,9 @@ export const enclosedFileText = (file: Attachment) =>
   `${file.fileName}${drawingLabel(file) ? ` · ${drawingLabel(file)}` : ""}${
     file.note ? ` (${file.note})` : ""
   }`;
+
+/** Under the total: the order's prices never carry tax, which the supplier's invoice adds. */
+export const TAX_TEXT = "Prices are before tax. Add any tax that applies on your invoice.";
 
 /** The closing line: what to quote the PO number on, and the over/under allowance. */
 export const closingText = (order: PurchaseOrder) =>

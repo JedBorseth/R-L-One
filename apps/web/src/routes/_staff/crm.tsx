@@ -39,27 +39,41 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
   { header: "Due", cell: (t) => date(t.dueOn), sort: (t) => t.dueOn },
   {
     header: "Customer",
-    cell: (t) => <CustomerLink code={t.customerCode} />,
-    sort: (t) => t.customerCode,
-  },
-  {
-    header: "Name",
-    priority: 2,
-    cell: (t) => <OneLine className="max-w-44">{t.customerName}</OneLine>,
+    cell: (t) => (
+      <OneLine className="max-w-40" text={`${t.customerName} (${t.customerCode})`}>
+        <CustomerLink code={t.customerCode}>{t.customerName}</CustomerLink>
+      </OneLine>
+    ),
     sort: (t) => t.customerName,
+    csv: [
+      { header: "Customer code", value: (t) => t.customerCode },
+      { header: "Customer", value: (t) => t.customerName },
+    ],
   },
   {
-    header: "Item",
-    cell: (t) => (t.specNo ? <SpecLink specNo={t.specNo} /> : "—"),
-    sort: (t) => t.specNo,
-  },
-  {
-    header: "Quote",
+    // One column for both: a task is about a quote or an item, and hardly ever about the two.
+    header: "Quote / item",
     cell: (t) =>
-      t.quoteNo ? <QuoteLink quoteNo={t.quoteNo}>{t.quoteReference ?? t.quoteNo}</QuoteLink> : "—",
-    sort: (t) => (t.quoteNo ? (t.quoteReference ?? String(t.quoteNo)) : null),
+      t.quoteNo || t.specNo ? (
+        <span className="inline-flex gap-1.5">
+          {t.quoteNo && <QuoteLink quoteNo={t.quoteNo}>{t.quoteReference ?? t.quoteNo}</QuoteLink>}
+          {t.specNo && <SpecLink specNo={t.specNo} />}
+        </span>
+      ) : (
+        "—"
+      ),
+    sort: (t) => (t.quoteNo ? (t.quoteReference ?? String(t.quoteNo)) : (t.specNo ?? null)),
+    csv: [
+      { header: "Item", value: (t) => t.specNo },
+      { header: "Quote", value: (t) => (t.quoteNo ? (t.quoteReference ?? t.quoteNo) : null) },
+    ],
   },
-  { header: "Type", cell: (t) => t.taskTypeCode, sort: (t) => t.taskTypeCode },
+  {
+    header: "Task",
+    cell: (t) => <OneLine className="max-w-36">{t.taskType}</OneLine>,
+    sort: (t) => t.taskType,
+    csv: (t) => t.taskType,
+  },
   {
     header: "Assigned to",
     priority: 1,
@@ -117,14 +131,16 @@ const specColumns: ReadonlyArray<Column<SpecSummary>> = [
   },
   {
     header: "Customer",
-    cell: (s) => <CustomerLink code={s.customerCode} />,
-    sort: (s) => s.customerCode,
-  },
-  {
-    header: "Name",
-    priority: 2,
-    cell: (s) => <OneLine className="max-w-56">{s.customerName}</OneLine>,
+    cell: (s) => (
+      <OneLine className="max-w-56" text={`${s.customerName} (${s.customerCode})`}>
+        <CustomerLink code={s.customerCode}>{s.customerName}</CustomerLink>
+      </OneLine>
+    ),
     sort: (s) => s.customerName,
+    csv: [
+      { header: "Customer code", value: (s) => s.customerCode },
+      { header: "Customer", value: (s) => s.customerName },
+    ],
   },
   {
     header: "Description",
@@ -218,7 +234,7 @@ function CrmPage() {
   const navigate = Route.useNavigate();
   const { can, canCall, user } = useAccess();
   // The potential value a year is a selling value: blank from the server without `prices.view`.
-  const shown = can("prices.view") ? columns : columns.filter((c) => c.header !== "Potential / yr");
+  const shown = columns.filter((c) => c.header !== "Potential / yr" || can("prices.view"));
   const listed = [
     ...shown,
     ...(search.status === "completed" || search.status === "all" ? completedColumns : []),

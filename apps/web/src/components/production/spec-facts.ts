@@ -1,6 +1,13 @@
-import type { DocketType, JobSheet, SpecClosure, SpecJoint } from "@rl-one/domain";
-import { productShape } from "@/components/production/docket-facts";
+import {
+  type DocketType,
+  type JobSheet,
+  NO_BLANK_TEXT,
+  type SpecClosure,
+  type SpecJoint,
+} from "@rl-one/domain";
+import { isKit, productShape } from "@/components/production/docket-facts";
 import { type PartitionPiece, partitionPieces } from "@/components/production/partition-pieces";
+import { flapsOf, sheetSplit, slottedGeometry } from "@/components/production/slotted-geometry";
 import {
   closureLabel,
   handHolesLabel,
@@ -42,6 +49,30 @@ export const specFacts = (
   const { tooling = true, hasInner = false } = options;
   const shape = productShape(sheet, docket);
   const labour = docket === "labour";
+  // A partition with no piece list: its size and blank as the item has them, and nothing worked
+  // out from them, since they may be the old system's stand-ins.
+  if (sheet.gaps.includes("pieces")) {
+    const size = [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
+    const onItem = [sheet.blankWidth16ths, sheet.blankLength16ths];
+    return [
+      {
+        key: "size",
+        label: "Size on the item (L × W × H)",
+        value: size.some((d) => d > 0) ? sizeInches(size) : "None",
+        detail: size.some((d) => d > 0) ? sizeMm(size) : undefined,
+      },
+      { key: "cells", label: "Cells and slots", value: "Not on file" },
+      {
+        key: "pieces",
+        label: "Pieces and sheets",
+        value: "Not on file: the office adds them on the item's page",
+        detail: onItem.every((d) => d > 0)
+          ? `The ${sizeInches(onItem)} blank on the item is not a whole partition`
+          : undefined,
+        wide: true,
+      },
+    ];
+  }
   const pieces = shape === "partition" ? partitionPieces(sheet) : null;
   if (pieces) {
     const inside = [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
@@ -67,12 +98,17 @@ export const specFacts = (
       ? [sheet.length16ths || sheet.blankLength16ths, sheet.width16ths || sheet.blankWidth16ths]
       : [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
   const blank = [sheet.blankWidth16ths, sheet.blankLength16ths];
+  const blankKnown = blank.every((d) => d > 0);
   const numberUp = sheet.numberOutDeckle * sheet.numberOutChop;
+  const split = sheetSplit(sheet);
+  const slotted = shape === "box" && !sheet.dieCut ? slottedGeometry(sheet) : null;
   // A stock sheet chosen for the job can take more than the item's own number out, as when the
   // blanks are turned on it. What the sheets needed are counted from is what gets cut.
   const sheetUp = sheet.board?.numberUp ?? numberUp;
-  const facts: Array<SpecFact> = [
-    {
+  const facts: Array<SpecFact> = [];
+  // A kit's size is its parts'.
+  if (!isKit(sheet) || dims.some((d) => d > 0)) {
+    facts.push({
       key: "size",
       label:
         shape === "partition"
@@ -82,14 +118,14 @@ export const specFacts = (
             : "Inside size (L × W × D)",
       value: sizeInches(dims),
       detail: sizeMm(dims),
-    },
-  ];
+    });
+  }
   if (shape !== "flat" && shape !== "partition" && !labour) {
     facts.push({
       key: "blank",
       label: "Blank (W × L)",
-      value: sizeInches(blank),
-      detail: sizeMm(blank),
+      value: blankKnown ? sizeInches(blank) : NO_BLANK_TEXT,
+      detail: blankKnown ? sizeMm(blank) : undefined,
     });
   }
   if (shape === "partition") {
@@ -108,7 +144,7 @@ export const specFacts = (
     if (mill.length > 0) {
       facts.push({
         key: "mill",
-        label: shape === "box" ? "Mill scores (flap–depth–flap)" : "Scores",
+        label: shape === "box" ? millScoresLabel(slotted) : "Scores",
         value: scoresInches(mill),
         detail: scoresMm(mill),
       });
@@ -149,17 +185,23 @@ export const specFacts = (
     facts.push({ key: "die", label: "Die", value: sheet.dieRef || "Die ref not on the item" });
   }
   if (Math.max(numberUp, sheetUp) > 1 && !labour) {
+    // Across and down only when they are known to fit the sheet: an item from the old system
+    // often has "1 × 30" for 30 on a sheet however they lie.
     facts.push(
-      sheetUp === numberUp
+      split
         ? {
             key: "up",
             label: "Number out (W × L)",
-            value: `${sheet.numberOutDeckle} × ${sheet.numberOutChop} = ${numberUp}`,
+            value: `${split.across} × ${split.down} = ${split.across * split.down}`,
           }
-        : { key: "up", label: "Number out", value: `${sheetUp} from the stock sheet` },
+        : {
+            key: "up",
+            label: "Number out",
+            value: `${sheetUp} from ${sheet.board?.source === "stock" ? "the stock sheet" : "a sheet"}`,
+          },
     );
   }
-  if (docket === "laminated" && !hasInner) {
+  if (docket === "laminated" && !hasInner && !isKit(sheet) && !sheet.kitOf) {
     facts.push({ key: "inner", label: "Inner", value: "Not on the item" });
   }
   if (sheet.printed && (tooling || labour)) {
@@ -171,6 +213,15 @@ export const specFacts = (
     });
   }
   return facts;
+};
+
+/** What the mill scores are, in the order they are drawn: a half-slotted box has one flap. */
+const millScoresLabel = (g: ReturnType<typeof slottedGeometry>) => {
+  if (!g) return "Mill scores";
+  if (flapsOf(g).length === 1) {
+    return g.bodyFrom === 0 ? "Mill scores (flap–depth)" : "Mill scores (depth–flap)";
+  }
+  return g.mill.length === 3 ? "Mill scores (flap–depth–flap)" : "Mill scores (flap, body, flap)";
 };
 
 /** A partition piece's count and size, and how far apart its slots are. */

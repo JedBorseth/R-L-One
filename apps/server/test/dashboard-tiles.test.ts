@@ -1,0 +1,257 @@
+import { expect, layer } from "@effect/vitest";
+import {
+  businessDate,
+  RlOneRpcs,
+  type StockBoardLine,
+  stockBoardLevel,
+  type WorkQueues,
+} from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import { RpcTest } from "effect/rpc";
+import * as SqlClient from "effect/sql/SqlClient";
+import { RpcHandlers } from "../src/handlers.ts";
+import { addDays } from "../src/production/Calendar.ts";
+import { Sequences } from "../src/shared/index.ts";
+import { fixtures, inSnapshot, testLayer, testUser, zz } from "./support.ts";
+
+/**
+ * Every number on the dashboard opens the list it counts (`queues` in
+ * apps/web/src/components/dashboard/work-queues.tsx): 0 on the tile and seven in the list is a
+ * morning spent looking for the seven. `listed` asks for each list as the screen the tile opens
+ * does, and a tile with no list here doesn't compile.
+ */
+
+const today = businessDate();
+const yesterday = addDays(today, -1);
+const makeClient = RpcTest.makeClient(RlOneRpcs);
+type Client = Effect.Success<typeof makeClient>;
+
+interface Page {
+  readonly rows: ReadonlyArray<unknown>;
+  readonly next: string | null;
+}
+
+/** Rows of a list that comes a page at a time, to its last page. */
+const pages = <E, R>(
+  page: (at: { readonly after?: string; readonly limit: number }) => Effect.Effect<Page, E, R>,
+) =>
+  Effect.gen(function* () {
+    let count = 0;
+    let after: string | null = null;
+    do {
+      const got: Page = yield* page({ ...(after === null ? {} : { after }), limit: 100 });
+      count += got.rows.length;
+      after = got.next;
+    } while (after !== null);
+    return count;
+  });
+
+const rows = <E, R>(list: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
+  Effect.map(list, (all) => all.length);
+
+const needsReorder = (b: StockBoardLine) => stockBoardLevel(b) !== "ok";
+
+const listed = (c: Client) =>
+  ({
+    floorProblemsOpen: rows(c.listFloorProblems({ show: "open" })),
+    customerRequests: pages((at) => c.pageCustomerRequests({ status: "new", ...at })),
+    quoteRequestsToPrice: pages((at) => c.pageQuoteRequests({ status: "open", ...at })),
+    quoteRequestsLate: pages((at) =>
+      c.pageQuoteRequests({ status: "open", dueBefore: today, ...at }),
+    ),
+    quotesToApprove: pages((at) => c.pageQuotes({ awaitingMyApproval: true, ...at })),
+    quotesToConvert: pages((at) => c.pageQuotes({ awaitingConversion: true, ...at })),
+    quotesAwaitingReply: pages((at) => c.pageQuotes({ status: "sent", ...at })),
+    specsToApprove: pages((at) => c.pageSpecs({ statuses: ["pending", "unapproved"], ...at })),
+    ordersToAcknowledge: pages((at) => c.pageSalesOrders({ awaitingAcknowledgement: true, ...at })),
+    ordersToPrepay: pages((at) =>
+      c.pageSalesOrders({ status: "open", priceFlags: ["unpaid"], ...at }),
+    ),
+    // Jobs, not their boards: a kit's job can need several. Those whose item names no board are
+    // in a section of their own there, as nothing can be proposed for them. The list also has
+    // jobs whose board is ordered or in but too few; the tile is those with none ordered yet.
+    jobsNeedingBoard: Effect.gen(function* () {
+      const proposed = new Set(
+        (yield* c.listJobBoardProposals({})).map((proposal) => proposal.worksOrderNo),
+      );
+      const boards = yield* c.jobBoardStatus({ asOf: today });
+      return boards.filter((b) => b.state === "to_order" && proposed.has(b.woNo)).length;
+    }),
+    boardDecisionsAwaiting: rows(c.listBoardDecisions({ status: "awaiting_decision" })),
+    boardDecisionsToProcess: rows(c.listBoardDecisions({ status: "decided" })),
+    boardDecisionsReturned: rows(c.listBoardDecisions({ status: "returned" })),
+    boughtInToOrder: rows(c.listBoughtInLinesToOrder({})),
+    stockBoardToReorder: Effect.map(c.listStockBoard({}), (all) => all.filter(needsReorder).length),
+    rollStockToOrder: Effect.map(c.rollStockToOrder({}), (all) =>
+      all.reduce((sum, p) => sum + p.shortWidths, 0),
+    ),
+    inkToOrder: Effect.map(
+      c.inkToOrder(),
+      (all) => all.flatMap((p) => p.lines).filter((l) => l.shortForJobs).length,
+    ),
+    inkBelowMinimum: Effect.map(
+      c.inkToOrder(),
+      (all) => all.flatMap((p) => p.lines).filter((l) => l.belowMin).length,
+    ),
+    stockBoardOrdersToPrint: rows(c.listBoardOrdersToPrint({ kind: "stock", printed: false })),
+    jobBoardOrdersToPrint: rows(c.listBoardOrdersToPrint({ kind: "job", printed: false })),
+    latePurchaseOrderLines: pages((at) =>
+      c.pagePurchaseOrderLines({ outstandingOnly: true, expectedTo: yesterday, ...at }),
+    ),
+    boardToIssue: pages((at) => c.pagePallets({ boardToIssue: true, ...at })),
+    jobsToBookToStock: pages((at) => c.pageWorksOrders({ toBookToStock: true, ...at })),
+    linesReadyToShip: pages((at) => c.pageDespatchableLines(at)),
+    despatchesMissingProof: pages((at) => c.pageDespatches({ missingProof: true, ...at })),
+    deliveriesWithProblem: pages((at) => c.pageDespatches({ openProblem: true, ...at })),
+    pickupsWaiting: pages((at) => c.pageDespatches({ readyForPickup: true, ...at })),
+    returnsToCredit: pages((at) => c.pageCustomerReturns({ credited: false, ...at })),
+    palletsToCredit: pages((at) => c.pagePalletCollections({ waiting: true, ...at })),
+    myCrmTasksDue: pages((at) =>
+      c.pageCrmTasks({
+        assignedTo: testUser.email,
+        status: "open",
+        dueOnOrBefore: today,
+        ...at,
+      }),
+    ),
+    samplesToMake: pages((at) =>
+      c.pageSpecSamples({ status: "pending", making: "to_make", ...at }),
+    ),
+    samplesToSend: pages((at) => c.pageSpecSamples({ status: "pending", making: "made", ...at })),
+    samplesAwaitingReply: pages((at) =>
+      c.pageSpecSamples({ status: "pending", making: "sent", ...at }),
+    ),
+    planArrears: rows(c.planArrears({ before: today })),
+    jobsWithoutRoute: rows(c.listJobsWithoutRoute({})),
+    goodsDueToday: Effect.map(
+      c.listExpectedDeliveries({}),
+      (all) => all.filter((d) => d.etaOn === today).length,
+    ),
+    supplierFollowUps: pages((at) => c.pagePurchaseFollowUps({ openOnly: true, ...at })),
+    tripsToday: Effect.map(
+      c.getTripBoard({ date: today }),
+      (b) => b.trips.filter((t) => t.status !== "done").length,
+    ),
+    invoicesToIssue: pages((at) => c.pageInvoices({ status: "pending", ...at })),
+    invoicesToPost: pages((at) => c.pageInvoices({ status: "issued", ...at })),
+    billedNotShipped: rows(c.listBilledNotShipped()),
+    supplierInvoicesToPost: pages((at) => c.pagePurchaseInvoices({ status: "entered", ...at })),
+    toolingToOrder: rows(c.listToolingNeeds({ state: "to_order" })),
+    toolingPosNotSent: pages((at) =>
+      c.pagePurchaseOrders({
+        types: ["tooling"],
+        statuses: ["open", "part_received"],
+        sendStates: ["not_sent"],
+        ...at,
+      }),
+    ),
+    toolingToRepair: rows(c.listToolingRepairs({})),
+    sundryPosNotSent: pages((at) =>
+      c.pagePurchaseOrders({
+        types: ["sundry"],
+        statuses: ["open", "part_received"],
+        sendStates: ["not_sent"],
+        ...at,
+      }),
+    ),
+  }) satisfies Record<keyof WorkQueues, Effect.Effect<number, unknown, unknown>>;
+
+/** An open order line of 1000, in two call-offs when asked, and its job with one step. */
+const orderWithJob = (options: { readonly callOffs?: boolean } = {}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const sequences = yield* Sequences;
+    const customerCode = yield* fixtures.customer();
+    const { specVersionId } = yield* fixtures.spec(customerCode);
+    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+    const machine = yield* fixtures.machine();
+    const orderNo = yield* sequences.next("sales_order");
+    yield* sql`
+      INSERT INTO sales_orders (order_no, customer_code, customer_po)
+      VALUES (${orderNo}, ${customerCode}, ${zz("PO")})
+    `;
+    const [line] = yield* sql<{ id: number }>`
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                     price_unit_code, due_on)
+      VALUES (${orderNo}, 1, ${partId}, 'sales_and_works', 1000, 1, 'EAC', ${addDays(today, 30)}::date)
+      RETURNING id
+    `;
+    if (options.callOffs) {
+      for (const [seq, dueOn] of [
+        [1, yesterday],
+        [2, addDays(today, 30)],
+      ] as const) {
+        yield* sql`
+          INSERT INTO sales_order_call_offs (sales_order_line_id, seq, quantity, due_on)
+          VALUES (${line!.id}, ${seq}, 500, ${dueOn})
+        `;
+      }
+    }
+    const woNo = yield* sequences.next("job");
+    yield* sql`
+      INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
+      VALUES (${woNo}, ${line!.id}, ${partId}, 1000, ${addDays(today, 30)})
+    `;
+    yield* sql`
+      INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty)
+      VALUES (${woNo}, 1, ${machine}, 1000)
+    `;
+    return { woNo, partId };
+  }).pipe(Effect.orDie);
+
+layer(testLayer(RpcHandlers), { timeout: "60 seconds" })("dashboard numbers", (it) => {
+  it.effect(
+    "open the list they count",
+    () =>
+      inSnapshot(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const c = yield* makeClient;
+          const before = yield* c.workQueues({ asOf: today });
+
+          // Still running, some made and none booked; and finished with nothing ever counted.
+          const running = yield* orderWithJob();
+          yield* sql`UPDATE job_operations SET booked_qty = 200 WHERE wo_no = ${running.woNo}`;
+          yield* sql`UPDATE works_orders SET status = 'in_progress' WHERE wo_no = ${running.woNo}`;
+          const finished = yield* orderWithJob();
+          yield* sql`UPDATE works_orders SET status = 'complete' WHERE wo_no = ${finished.woNo}`;
+          // One line in two call-offs, with stock: two deliveries to ship. Its job is late, needed
+          // for the first of them.
+          const calledOff = yield* orderWithJob({ callOffs: true });
+          yield* sql`
+            INSERT INTO pallets (part_id, quantity) VALUES (${calledOff.partId}, 1000)
+          `;
+
+          const tiles = yield* c.workQueues({ asOf: today });
+          expect(tiles.jobsToBookToStock).toBe(before.jobsToBookToStock! + 2);
+          expect(tiles.linesReadyToShip).toBe(before.linesReadyToShip! + 2);
+
+          const counted: Record<string, number | null> = {};
+          for (const [key, list] of Object.entries(listed(c))) counted[key] = yield* list;
+          expect(tiles).toEqual(counted);
+
+          const { lateJobs, lateLines } = yield* c.dashboardSummary({ asOf: today });
+          expect(
+            yield* pages((at) =>
+              c.pageWorksOrders({ outstandingOnly: true, lateOn: today, ...at }),
+            ),
+          ).toBe(lateJobs.count);
+          expect(
+            yield* pages((at) =>
+              c.pageOrderLines({ outstandingOnly: true, dueTo: yesterday, ...at }),
+            ),
+          ).toBe(lateLines.count);
+          expect((yield* c.worksOrderCounts({ asOf: today })).late).toBe(lateJobs.count);
+
+          const { stages } = yield* c.ordersByStage({});
+          for (const { stage, orders } of stages) {
+            const inStage = yield* pages((at) =>
+              c.pageSalesOrders({ status: "open", stages: [stage], ...at }),
+            );
+            expect([stage, inStage]).toEqual([stage, orders]);
+          }
+        }),
+      ),
+    60_000,
+  );
+});

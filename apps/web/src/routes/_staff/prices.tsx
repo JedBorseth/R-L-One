@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { CustomerFilter } from "@/components/account-filter";
 import { CustomerCodeQuery, typedCustomerCode } from "@/components/customer-code-query";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
@@ -12,6 +13,7 @@ import { customerPriceHistoryList, customerPricesList } from "@/rpc/customer-pri
 
 const pricesSearch = searchParams({
   customer: string,
+  q: string,
   inactive: boolean,
 });
 
@@ -27,13 +29,15 @@ function PricesPage() {
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
   const customerCode = typedCustomerCode(search.customer);
-  const prices = customerPricesList({
+  const asked = {
     ...(customerCode ? { customerCode } : {}),
+    ...(search.q ? { search: search.q } : {}),
+  };
+  const prices = customerPricesList({
+    ...asked,
     ...(search.inactive ? { includeInactive: true } : {}),
   });
-  const history = customerPriceHistoryList({
-    ...(customerCode ? { customerCode } : {}),
-  });
+  const history = customerPriceHistoryList(asked);
 
   return (
     <Page
@@ -44,10 +48,15 @@ function PricesPage() {
         <div className="space-y-4">
           <FilterBar>
             <SearchFilter
-              label="Customer code"
-              className="grid w-full gap-1.5 sm:w-40"
-              value={search.customer ?? ""}
-              onChange={(value) => setSearch({ customer: value || undefined })}
+              label="Search"
+              placeholder="Customer, part or description…"
+              className="grid w-full gap-1.5 sm:w-72"
+              value={search.q ?? ""}
+              onChange={(value) => setSearch({ q: value || undefined })}
+            />
+            <CustomerFilter
+              value={search.customer}
+              onChange={(customer) => setSearch({ customer })}
             />
             <CheckboxFilter
               label="Include inactive"

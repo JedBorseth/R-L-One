@@ -1,4 +1,4 @@
-import { marginOf, num, numOr, priceFromMargin, r2, unitPriceText } from "./common.ts";
+import { intText, marginOf, num, numOr, priceFromMargin, r2, unitPriceText } from "./common.ts";
 import {
   BAND_EXTRA,
   HAND_HOLES_EXTRA,
@@ -6,12 +6,14 @@ import {
   rateExtraWords,
   readRateExtras,
 } from "./rate-extras.ts";
+import { COUNT_AND_BAND } from "./route-notes.ts";
 import type {
   BaseInputs,
   CalcColumn,
   CalcResult,
   CalcRow,
   PriceExtra,
+  QuoteDescription,
   QuoteEngine,
   QuotingContext,
   SpecDraft,
@@ -26,6 +28,8 @@ import type {
  */
 
 export const MAX_PRICE_EXTRAS = 16;
+/** Prices by quantity on one extra. */
+export const MAX_EXTRA_COSTS = 12;
 export const PRICE_EXTRA_LABEL_MAX = 60;
 export const PRICE_EXTRA_SUPPLIER_MAX = 60;
 
@@ -52,6 +56,16 @@ export const priceExtraLabel = (extra: Pick<PriceExtra, "kind" | "label">): stri
 const labelFrom = (x: PriceExtra): string =>
   `${priceExtraLabel(x)}${x.supplier?.trim() ? `, from ${x.supplier.trim()}` : ""}`;
 
+/** The prices by quantity of a stored extra, smallest first; nothing to spread when none. */
+const readCosts = (raw: unknown): Pick<PriceExtra, "costs"> => {
+  const costs = (Array.isArray(raw) ? raw.filter(isRecord) : [])
+    .map((c) => ({ quantity: num(c.quantity), cost: Math.max(0, numOr(c.cost, 0)) }))
+    .filter((c) => c.quantity > 0)
+    .sort((a, b) => a.quantity - b.quantity)
+    .slice(0, MAX_EXTRA_COSTS);
+  return costs.length > 0 ? { costs } : {};
+};
+
 /** Tolerant read of a stored list; what is not said is left out, as it was saved. */
 const readExtras = (raw: unknown): ReadonlyArray<PriceExtra> =>
   Array.isArray(raw)
@@ -62,6 +76,7 @@ const readExtras = (raw: unknown): ReadonlyArray<PriceExtra> =>
           kind: x.kind === "bought_in" ? "bought_in" : "outside",
           label: typeof x.label === "string" ? x.label.slice(0, PRICE_EXTRA_LABEL_MAX) : "",
           cost: Math.max(0, numOr(x.cost, 0)),
+          ...readCosts(x.costs),
           per: x.per === "order" ? "order" : "piece",
           markup: x.markup !== false,
           ...(typeof x.supplier === "string" && x.supplier.trim()
@@ -70,19 +85,49 @@ const readExtras = (raw: unknown): ReadonlyArray<PriceExtra> =>
           ...(x.currency === "USD" ? { currency: "USD" as const } : {}),
           ...(numOr(x.gpPct, -1) >= 0 ? { gpPct: Math.min(95, numOr(x.gpPct, 0)) } : {}),
           ...(num(x.shipping) > 0 ? { shipping: num(x.shipping) } : {}),
+          ...(x.printed === true ? { printed: true as const } : {}),
         }))
     : [];
 
 /** An extra in CAD, US$ converted at the quote's buying rate. */
 const inCad = (x: PriceExtra, ctx: QuotingContext): PriceExtra => {
   const fx = x.currency === "USD" ? num(ctx.settings.fxUSDCAD) || 1 : 1;
-  return { ...x, cost: x.cost * fx, shipping: num(x.shipping) * fx };
+  return {
+    ...x,
+    cost: x.cost * fx,
+    ...(x.costs ? { costs: x.costs.map((c) => ({ ...c, cost: c.cost * fx })) } : {}),
+    shipping: num(x.shipping) * fx,
+  };
 };
+
+/** An extra's cost for a run of `qty`: the supplier's price at the largest quantity it reaches. */
+const costAt = (x: PriceExtra, qty: number): number =>
+  (x.costs?.findLast((c) => c.quantity <= qty) ?? x.costs?.[0] ?? x).cost;
+
+/** The breaks a supplier's prices by quantity don't cover, and the price each is given. */
+const costWarnings = (
+  extras: ReadonlyArray<PriceExtra>,
+  columns: ReadonlyArray<CalcColumn>,
+): ReadonlyArray<string> =>
+  extras.flatMap((x) => {
+    const first = x.costs?.[0];
+    if (!x.costs || !first) return [];
+    const quoted = new Set(x.costs.map((c) => c.quantity));
+    const off = columns
+      .map((c) => c.qty)
+      // A price each holds for more than its quantity; a price for the lot is for that lot only.
+      .filter((q) => q > 0 && (q < first.quantity || (x.per === "order" && !quoted.has(q))));
+    return off.length === 0
+      ? []
+      : [
+          `${labelFrom(x)}: the supplier gave no price for ${off.map(intText).join(", ")}, so the nearest quantity's is used. Check it.`,
+        ];
+  });
 
 /** An extra's CAD cost for one piece of a run of `qty`, its shipping spread over the run. */
 const costPerPiece = (x: PriceExtra, qty: number): number =>
   qty > 0
-    ? (x.per === "piece" ? x.cost : x.cost / qty) + num(x.shipping) / qty
+    ? (x.per === "piece" ? costAt(x, qty) : costAt(x, qty) / qty) + num(x.shipping) / qty
     : x.per === "piece"
       ? x.cost
       : 0;
@@ -124,7 +169,7 @@ const withExtras = (col: CalcColumn, extras: ReadonlyArray<PriceExtra>): CalcCol
  * A near-break note says the price at the next break, then the price now: "... reach it at
  * $0.912/box vs $0.955." Both move by what the extras add.
  */
-const reprice = (note: string, prices: ReadonlyArray<number>): string => {
+export const reprice = (note: string, prices: ReadonlyArray<number>): string => {
   let i = 0;
   return note.replace(/\$[\d,]+\.\d{3}/g, (was) => {
     const price = prices[i++];
@@ -156,9 +201,23 @@ const rowLabel = (x: PriceExtra): string => {
 
 const noteOf = (x: PriceExtra): string => {
   const sign = x.currency === "USD" ? "US$" : "$";
-  const cost = x.per === "piece" ? String(x.cost) : r2(x.cost).toFixed(2);
+  const money = (v: number) => (x.per === "piece" ? String(v) : r2(v).toFixed(2));
   const shipping = num(x.shipping) > 0 ? `, ${sign}${r2(num(x.shipping)).toFixed(2)} shipping` : "";
-  return `${labelFrom(x)}: ${sign}${cost} per ${x.per}${shipping}`;
+  const cost = x.costs
+    ? x.costs.map((c) => `${sign}${money(c.cost)} at ${intText(c.quantity)}`).join(", ")
+    : `${sign}${money(x.cost)}`;
+  return `${labelFrom(x)}: ${cost} per ${x.per}${shipping}`;
+};
+
+/**
+ * A Custom quote for a part we only buy in and sell on has no style, size or board to describe:
+ * what is sold is the part, not "Custom".
+ */
+const namedForPart = (d: QuoteDescription, extras: ReadonlyArray<PriceExtra>): QuoteDescription => {
+  const part = extras.find((x) => x.kind === "bought_in" && x.label.trim() !== "");
+  return part === undefined || d.title !== "Custom" || d.boardLabel !== null
+    ? d
+    : { ...d, title: part.label.trim(), lines: [part.label.trim(), ...d.lines.slice(1)] };
 };
 
 /** `engine` with the list of extras every quote type takes. */
@@ -178,7 +237,7 @@ export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): Q
     const result = engine.calc(inputs, ctx);
     // A row nobody has priced yet adds nothing.
     const extras = [...rateExtraLines(engine.id, inputs, ctx), ...(inputs.priceExtras ?? [])]
-      .filter((x) => x.cost > 0 || num(x.shipping) > 0)
+      .filter((x) => x.cost > 0 || x.costs?.some((c) => c.cost > 0) || num(x.shipping) > 0)
       .map((x) => inCad(x, ctx));
     if (extras.length === 0) return result;
     const columns = result.columns.map((c) => withExtras(c, extras));
@@ -200,6 +259,7 @@ export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): Q
       ...result,
       columns,
       rows,
+      warnings: [...result.warnings, ...costWarnings(extras, result.columns)],
       nearBreaks: result.nearBreaks.map((nb) => {
         const col = byKey.get(nb.columnKey);
         const price = nb.pricePerPc + addedAt(extras, nb.qty, col?.gpPct ?? 0).price;
@@ -221,8 +281,13 @@ export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): Q
     };
   },
   describe: (inputs, ctx) => {
-    const d = engine.describe(inputs, ctx);
-    const words = rateExtraWords(inputs, ctx);
+    const extras = inputs.priceExtras ?? [];
+    const d = namedForPart(engine.describe(inputs, ctx), extras);
+    const printed = extras.filter((x) => x.printed && priceExtraLabel(x) !== d.title);
+    const words = [
+      ...rateExtraWords(inputs, ctx),
+      ...(printed.length > 0 ? [`Includes: ${printed.map(priceExtraLabel).join(", ")}`] : []),
+    ];
     return words.length === 0 ? d : { ...d, lines: [...d.lines, ...words] };
   },
   toSpec: (inputs, column, ctx): SpecDraft => {
@@ -232,10 +297,12 @@ export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): Q
     if (extras.length === 0 && ticked.length === 0) return draft;
     return {
       ...draft,
+      ...(ticked.includes(BAND_EXTRA)
+        ? { floorNotes: [...(draft.floorNotes ?? []), COUNT_AND_BAND] }
+        : {}),
       ...(ticked.includes(HAND_HOLES_EXTRA) ? { handHoles: "full_cut" as const } : {}),
       jobNotes: [
         ...draft.jobNotes,
-        ...(ticked.includes(BAND_EXTRA) ? ["Count and band"] : []),
         ...(extras.length > 0
           ? ["Outside work and bought-in parts priced:", ...extras.map(noteOf)]
           : []),

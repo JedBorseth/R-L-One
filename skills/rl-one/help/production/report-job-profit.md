@@ -20,7 +20,7 @@ Purchasing sees the costs alone.
 ## Steps
 
 1. Set **Completed from** and **Completed to**. They start at the first of this month to today.
-2. Narrow it to one **Customer** (the account code) or one **Rep**'s customers.
+2. Narrow it to one **Customer** (by name) or one **Rep**'s customers.
 3. **Group by** Customer or Rep for a subtotal each.
 4. **Download CSV** opens the same rows in Excel. **Print** opens a landscape PDF.
 
@@ -35,6 +35,9 @@ Purchasing sees the costs alone.
   it), and **Actual cost**, the four together: the same figures as the job's **Cost so far**.
 - **Gross profit**: Sales less Actual cost. **Margin** is that as a share of Sales, and **Quoted
   margin** the share the quote expected.
+- **Check**: why a job's cost looks short. **No material booked**: no board or other material was issued
+  to it. **Under half the quoted cost**: something is probably still to book. **No costs recorded**:
+  nothing at all was booked, so its profit isn't known.
 
 ## Good to know
 
@@ -44,7 +47,11 @@ Purchasing sees the costs alone.
   delivery are not in the actual cost, but a quoted cost can include overhead, so compare the two
   margins with that in mind.
 - A dash means the cost isn't known: the item was never costed, or nothing was issued or booked on
-  the job. Those jobs are left out of the total margin and gross profit.
+  the job. Those jobs are left out of the total margin and gross profit, and a note above the list
+  counts them. A total shows a dash too when none of its jobs has a cost.
+- A note above the list counts the jobs with something under **Check**. Their margins, and the totals with
+  them in, may read too high: issue the board or book the time on the job, and the figures correct
+  themselves. The job's page says the same under **Margin**.
 - Extra made and kept in stock still counts in the job's cost, so a job that ran over looks dearer.
 - A kit shows once, with its components in its material cost. Stock jobs, samples and **Make only**
   lines are left out: they have no sale.

@@ -31,10 +31,12 @@ has the button only on a PO that delivers to the customer
 4. Tick **Close** on a line that came in short and will get no more. If nothing came on it, close
    it with **Complete** in the line's menu on the PO instead: a receipt can't close it.
 5. If some of it is damaged, type the damaged quantity and what was wrong.
-6. Under a stocked line RL One says how it goes in, for example "Goes in as 3 pallets of 300 and 1 of
+6. If board came as another size or grade than was ordered, write what came in **Wrong size or
+   grade?** under its line ([Not what was ordered](#board-that-is-not-what-was-ordered)).
+7. Under a stocked line RL One says how it goes in, for example "Goes in as 3 pallets of 300 and 1 of
    100", from the item's pallet quantity. If it came differently, click **Change pallets** and type
    the breakdown ([Pallets](#pallets) below).
-7. Click **Book receipt**. A message shows the new GRN number, with **Match invoice** if you match
+8. Click **Book receipt**. A message shows the new GRN number, with **Match invoice** if you match
    supplier invoices, otherwise **Open receipt**. To label the pallets or stacks of board, open the receipt
    and press **Load tags** ([Goods received](goods-received.md#load-tags)).
 
@@ -104,6 +106,22 @@ the PO they came in on, so a size on two POs is one total in stock with the shee
 underneath, and [Trace a board PO](trace-a-board-po.md) finds every job that used them. A
 board line for a customer's item shows **Load tag 70158-Z1014A**, the PO number as the
 supplier's tag gives it ([Item codes on board POs](board-po-item-codes.md)).
+
+## Board that is not what was ordered
+
+Board that came as another size or grade is still booked in, so the delivery and the supplier's
+invoice have a receipt. Write what came (for example "Came 36 x 46, ordered 38 x 46") in the box
+under the line. It applies to every sheet you receive on that line now: when only part of the
+delivery is wrong, book the two parts as two receipts.
+
+Those sheets are **set aside**. They don't count for the job, aren't offered by **Issue material**
+or as stock sheets, and the job goes back on [Board to order](board-to-order.md) saying what came.
+The line is flagged to ask the supplier for credit. Then one of these:
+
+- The job can be made from them: someone who buys or decides board (`purchasing.edit` or
+  `purchasing.decide`) presses **Accept board**, on the job or beside the follow-up. They count as the
+  board that was ordered from then on.
+- It can't: [return them](return-goods-to-supplier.md), and order the board again.
 
 ## Rolls
 

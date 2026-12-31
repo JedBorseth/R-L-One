@@ -157,7 +157,7 @@ export const padEngine: QuoteEngine<BoxesInputs> = {
 export const trayEngine = boxEngine({
   id: "tray",
   title: "Trays",
-  sub: "Scored and slotted, shipped flat",
+  sub: "Scored and slotted, shipped flat. Roll-over trays are under Die cut",
   order: 30,
   unit: "trays",
   columnModes: ["qty", "sqft"],

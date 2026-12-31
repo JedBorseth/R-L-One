@@ -53,7 +53,8 @@ test("a screen opened from the dashboard leads back to it", async ({ page, reque
   const queues = page.getByRole("list", { name: "Waiting on you" });
   await expect(queues).toBeVisible({ timeout: 30_000 });
   await queues.getByRole("link", { name: /^Orders to acknowledge: [1-9]/ }).click();
-  await expect(page).toHaveURL(/\/orders\?view=acknowledge$/);
+  // Everyone's orders, as the count has: not only the user's own accounts.
+  await expect(page).toHaveURL(/\/orders\?view=acknowledge&rep=all$/);
 
   // By the title, and first in the breadcrumbs.
   await expect(pageBack(page)).toBeVisible();

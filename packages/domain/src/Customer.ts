@@ -37,6 +37,7 @@ import {
   customerSorts,
   pipelineStages,
 } from "./literals.ts";
+import { taxProblems } from "./Province.ts";
 import { SpecStatus } from "./Spec.ts";
 
 /** Account code, e.g. "ACME01". Upper-case letters and digits, 1–10 chars. */
@@ -149,6 +150,17 @@ export class CustomerSummary extends Schema.Class<CustomerSummary>("CustomerSumm
   marketCode: Schema.NullOr(Code),
   sectorCode: Schema.NullOr(Code),
   cashAccount: Schema.Boolean,
+  taxCode: Schema.NullOr(Code),
+  /**
+   * What is wrong with its tax code where it is billed (`taxProblems`); null when nothing is, and
+   * for a prospect, which nothing is invoiced to.
+   */
+  taxProblem: Schema.NullOr(Schema.Literals(taxProblems)),
+  /** Its exemption or registration number; "" when none is on file. */
+  taxNumber: Schema.String,
+  currencyCode: Code,
+  paymentTerms: Schema.String,
+  creditLimit: Schema.Number,
   /** The house account (`Customer.houseAccount`). */
   houseAccount: Schema.Boolean,
   inactive: Schema.Boolean,
@@ -470,6 +482,8 @@ export const PageCustomersInput = Schema.Struct({
   sectorCodes: Schema.optionalKey(Schema.Array(Schema.String)),
   /** Any of these pipeline stages; "" for accounts with none. */
   pipelineStages: Schema.optionalKey(Schema.Array(Schema.Literals([...pipelineStages, ""]))),
+  /** Any of these problems with its tax code (`CustomerSummary.taxProblem`). */
+  taxProblems: Schema.optionalKey(Schema.Array(Schema.Literals(taxProblems))),
   /** Only inactive (`true`) or only active (`false`) accounts; omit for both. */
   inactive: Schema.optionalKey(Schema.Boolean),
   sort: Schema.optionalKey(ListSort(customerSorts)),
@@ -635,6 +649,8 @@ export class CrmTask extends Schema.Class<CrmTask>("CrmTask")({
   quoteNo: Schema.NullOr(PositiveInt),
   quoteReference: Schema.NullOr(Schema.String),
   taskTypeCode: Code,
+  /** The task type's name (Setup > Codes), or its code when it has none. */
+  taskType: Schema.String,
   /** Staff email; null = nobody. */
   assignedTo: Schema.NullOr(StaffEmail),
   dueOn: IsoDate,

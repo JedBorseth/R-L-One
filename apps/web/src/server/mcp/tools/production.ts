@@ -15,7 +15,7 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
       "planned day of a step still to do, quantity made and booked to stock, and when the job " +
       "sheet was printed. For work still to do always pass outstandingOnly: true (open and in " +
       "progress); without it complete and cancelled jobs come too. Overdue jobs: " +
-      "outstandingOnly with dueTo set to yesterday (dueFrom and dueTo include their day). Job " +
+      "outstandingOnly with lateOn set to today (dueFrom and dueTo include their day). Job " +
       "sheets still to print: outstandingOnly with jobSheetPrinted: false. machineCode keeps " +
       "jobs with a step not complete on that machine; toBookToStock those with goods made but " +
       "not in stock; a job with sample set makes that sample of its item for the customer, never " +
@@ -122,7 +122,9 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
     description:
       "Outstanding jobs with no steps at all, earliest due first, so they are on no machine's " +
       "plan and nobody sees them on the planning board. Items bought whole from a supplier are " +
-      "left out. Someone has to add the steps on the job's page.",
+      "left out. Someone has to add the steps on the job's page. Jobs with machineToChoose have " +
+      "quoted steps nobody picked a machine for: those are on no plan until someone does, on the " +
+      "job's page. hasRoute says whether the job has any other steps.",
   }),
   readTool("planWhatIf", {
     title: "Try plan moves without saving",
@@ -234,8 +236,8 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
       "alternates (listMachines); the step then takes that machine's setup, speed and crew, " +
       "and it is refused once the step has bookings. position is 0 for first; left out, it " +
       "goes last, and the other steps on that line that day are renumbered round it. The job's " +
-      "later steps are pushed as planOperation does, locked ones left alone. Try planWhatIf " +
-      "first." +
+      "later steps are pushed as planOperation does, locked ones left alone; bringLater: true " +
+      "also brings them forward to follow straight on. Try planWhatIf first." +
       CONFIRM,
     destructive: true,
     idempotent: true,
@@ -250,11 +252,13 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
     idempotent: true,
   }),
   writeTool("replanWorksOrder", {
-    title: "Re-plan a job from a day",
+    title: "Re-plan a job's dates",
     description:
-      "Re-plans every in-house step still to do on a job (woNo), in order: the first on " +
-      "startOn (or its machine's next working day), each later one on its machine's next " +
-      "working day after the step before, so steps can move earlier as well as later. Locked " +
+      "Re-plans every in-house step still to do on a job (woNo), in order. Without startOn: " +
+      "back from the job's due date, as a new job is planned, never before today; use it when " +
+      "the due date moved. With startOn: the first step on it (or its machine's next working " +
+      "day), each later one on its machine's next working day after the step before. Steps can " +
+      "move earlier as well as later. Locked " +
       "dates stay and the steps after them follow on. Other jobs stay. It does not check " +
       "capacity or the due date: compare the last step's plannedOn with the due date and say " +
       "so if it is late." +

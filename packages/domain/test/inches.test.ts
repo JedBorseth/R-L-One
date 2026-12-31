@@ -1,6 +1,36 @@
 import { describe, expect, it } from "vitest";
-import { fractionsToDecimals, inchesText, sizeSpellings } from "../src/Inches.ts";
+import {
+  fractionsToDecimals,
+  inchesText,
+  sizeAsked,
+  sizedFinder,
+  sizeSpellings,
+  typedSize,
+} from "../src/Inches.ts";
 import { dimsText, parseInches } from "../src/quoting/index.ts";
+
+describe("sizeAsked", () => {
+  it("reads a size however a customer writes it", () => {
+    const box = { length: 12.5, width: 8, depth: 6 };
+    for (const typed of [
+      "12 1/2 x 8 x 6",
+      "12.5 X 8 X 6 in",
+      '12 1/2" x 8" x 6"',
+      "12.5in x 8in x 6in",
+      "L 12.5 x W 8 x D 6 inches",
+      "12.5L x 8W x 6D",
+      "12-1/2 × 8 × 6 in.",
+    ]) {
+      expect(sizeAsked(typed), typed).toEqual(box);
+    }
+    expect(sizeAsked("48 x 40")).toEqual({ length: 48, width: 40, depth: null });
+  });
+
+  it("leaves one it can't be sure of to be typed", () => {
+    for (const typed of ["", "same as last time", "300 x 200 x 150", "300 x 200 mm", "1 ft x 8 in"])
+      expect(sizeAsked(typed), typed).toBeNull();
+  });
+});
 
 describe("inchesText", () => {
   it("writes inches in decimals, without trailing zeros", () => {
@@ -61,5 +91,45 @@ describe("sizeSpellings", () => {
       expect(sizeSpellings(text), text).toEqual([text]);
     }
     expect(fractionsToDecimals("12/3/4")).toBe("12/3/4");
+  });
+});
+
+describe("sizedFinder", () => {
+  it("finds a size with or without spaces and inch marks, and with x, X, × or *", () => {
+    const written = [
+      "ZZ RSC 14.75 × 11.375 × 50",
+      'ZZ 14 3/4" x 11 3/8" x 50"',
+      "ZZ 14.75X11.375X50",
+    ];
+    for (const typed of [
+      "14.75x11.375x50",
+      "14.75 X 11.375 X 50",
+      '14 3/4" × 11 3/8"',
+      "14.75*11.375",
+    ]) {
+      for (const text of written)
+        expect(sizedFinder(typed)(text), `${typed} in ${text}`).toBe(true);
+    }
+    expect(sizedFinder("14.75x11.5")(written[0]!)).toBe(false);
+    // A dot is a dot.
+    expect(sizedFinder("1.5x3")("ZZ 125 x 3")).toBe(false);
+  });
+
+  it("finds other text as typed", () => {
+    expect(sizedFinder("zz (5%)")("A ZZ (5%) board")).toBe(true);
+    expect(sizedFinder("")("anything")).toBe(true);
+  });
+});
+
+describe("typedSize", () => {
+  it("reads a search that is nothing but a size, in sixteenths", () => {
+    const box = { length: 192, width: 160, depth: 128 };
+    for (const typed of ["12 x 10 x 8", "12x10x8", "12X10X8", '12" × 10" × 8"', "12 10 8"]) {
+      expect(typedSize(typed), typed).toEqual(box);
+    }
+    expect(typedSize("14 3/4 x 11 3/8")).toEqual({ length: 236, width: 182, depth: null });
+    for (const typed of ["12", "12 10", "ZZ 12 x 10 x 8", "ZZP12X4471", "1 2 3 4", "PO 12 x 10"]) {
+      expect(typedSize(typed), typed).toBeNull();
+    }
   });
 });

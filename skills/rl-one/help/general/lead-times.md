@@ -31,7 +31,7 @@ times".) Admin and Manager can change them; anyone can see them.
   saved order: today plus it), so 0 makes it the order date, or the next day the plant is open. It follows the order date until you
   pick **Required by** at the top of the order, or type a due date on the line.
 - An order raised by [converting a quote](../estimating/convert-a-quote.md) starts at today plus
-  the sales lead time too.
+  the quote's own lead time when it has one, else the sales lead time.
 - A purchase lead time of 0 leaves the due date empty for you to fill in.
 
 ## Coming from the old system

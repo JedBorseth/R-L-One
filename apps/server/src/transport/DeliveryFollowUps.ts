@@ -34,6 +34,12 @@ const decodeProblems = Schema.decodeUnknownEffect(
     }),
   ),
 );
+/** What deals with a problem already, when someone says nothing more is needed. */
+const DEALT_WITH_BY = {
+  return: "A customer return",
+  credit: "A credit note",
+  invoice: "A lower quantity on its invoice",
+} as const;
 const decodeHeads = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
@@ -208,10 +214,10 @@ export class DeliveryFollowUps extends Context.Service<
               despatchNo,
               `Return ${problem.returnsToCredit.join(", ")} is not credited yet: credit it, or mark it as needing no credit`,
             );
-          if (problem.handled === "return" || problem.handled === "credit")
+          if (problem.handled !== null && problem.handled !== "no_action")
             return yield* refuse(
               despatchNo,
-              `A ${problem.handled === "return" ? "customer return" : "credit note"} deals with it already`,
+              `${DEALT_WITH_BY[problem.handled]} deals with it already`,
             );
           yield* sql`
             INSERT INTO delivery_problem_resolutions (despatch_no, note, resolved_by)

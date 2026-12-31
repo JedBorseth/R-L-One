@@ -56,8 +56,8 @@ export interface ReadyRow {
    */
   readonly shipQty: number;
   /**
-   * The supplier ships it straight to the customer on its back-to-back PO (no stock of ours):
-   * the default for such a line with nothing in stock.
+   * The supplier ships it straight to the customer on its back-to-back PO, so it takes no stock
+   * of ours, whatever we hold of the item.
    */
   readonly dropShip: boolean;
   /**
@@ -107,7 +107,7 @@ export function buildReadyRows(
   const lotCounted = new Set<number>();
   return lines.map((line) => {
     const available = inStock(line);
-    const dropShip = line.dropShipPoNo !== null && available <= 0;
+    const dropShip = line.dropShipPoNo !== null;
     const shipQty = dropShip
       ? Math.max(0, line.outstanding)
       : Math.max(0, Math.min(line.outstanding, available));
@@ -241,8 +241,7 @@ export const inStock = (line: Pick<DespatchableLine, "allocatedStock" | "freeSto
 /**
  * What each line of a balance list starts with: what it still owes, as far as the stock goes.
  * Lines of one item share its free stock and call-offs of one line its job's pallets too, and the
- * lines `picked` have first call on both. All of it for a line the supplier ships direct with
- * nothing in stock.
+ * lines `picked` have first call on both. All of it for a line the supplier ships direct.
  */
 export const balanceQuantities = (
   lines: ReadonlyArray<DespatchableLine>,
@@ -254,7 +253,7 @@ export const balanceQuantities = (
   const serve = (which: boolean) => {
     for (const [i, l] of lines.entries()) {
       if (picked(l) !== which) continue;
-      if (l.dropShipPoNo !== null && inStock(l) <= 0) {
+      if (l.dropShipPoNo !== null) {
         out[i] = Math.max(0, l.outstanding);
         continue;
       }
@@ -278,6 +277,12 @@ export const startOfWeek = (iso: string) => {
   date.setUTCDate(date.getUTCDate() - offset);
   return date.toISOString().slice(0, 10);
 };
+
+/** What to say of the invoice a new BOL raised: who issues it, or that the reader can. */
+export const invoiceRaised = (invoiceNo: number, mayIssue: boolean) =>
+  mayIssue
+    ? `Invoice ${invoiceNo} is raised: issue it from the BOL or Invoices when it is right.`
+    : `Invoice ${invoiceNo} is raised: the order desk or accounts issues it.`;
 
 /** A draft despatch note's number as staff see it: "D12". */
 export const draftLabel = (draftNo: number) => `D${draftNo}`;

@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
+import { IMPORT_USER } from "../src/orderline-import/Run.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
 import { Sequences } from "../src/shared/Sequences.ts";
@@ -391,7 +392,51 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, ProductionHan
         expect(retained).toHaveLength(1);
         expect(retained[0]).toMatchObject({ palletId: old.id, quantity: 200, value: 200 });
         expect(retained[0]!.ageDays).toBeGreaterThanOrEqual(199);
+        expect(retained[0]!.sinceImport).toBe(false);
       }),
+    );
+
+    it.effect("says when a pallet's age is only known since the import", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const reports = yield* RpcTest.makeClient(StockReportRpcs);
+        const customer = yield* fixtures.customer(zz("C"));
+        const { specVersionId } = yield* fixtures.spec(customer);
+        const partId = yield* fixtures.finishedPart(specVersionId, customer);
+        yield* sql`
+          INSERT INTO auth_user (id, name, email, email_verified)
+          VALUES (${IMPORT_USER.id}, ${IMPORT_USER.name}, ${IMPORT_USER.email}, true)
+          ON CONFLICT DO NOTHING
+        `;
+        // Brought over today: one made on a job finished 300 days ago, one nobody dated.
+        const made = yield* worksOrder(partId, 50);
+        yield* sql`
+          UPDATE works_orders SET status = 'complete', completed_at = now() - interval '300 days'
+          WHERE wo_no = ${made}
+        `;
+        const pallet = (woNo: number | null) =>
+          Effect.gen(function* () {
+            const [row] = yield* sql<{ id: number }>`
+              INSERT INTO pallets (part_id, quantity, works_order_no) VALUES (${partId}, 50, ${woNo})
+              RETURNING id
+            `;
+            yield* sql`
+              INSERT INTO stock_movements (part_id, pallet_id, type, quantity_delta, stock_after,
+                                           created_by)
+              VALUES (${partId}, ${row!.id}, 'adjustment', 50, 50, ${IMPORT_USER.id})
+            `;
+            return row!.id;
+          });
+        const dated = yield* pallet(made);
+        const undated = yield* pallet(null);
+
+        // Asked for what is 90 days old: the undated one may be, so it is there, and says so.
+        const retained = yield* reports.customerStockRetention({ customerCode: customer });
+        expect(retained.map((p) => [p.palletId, p.sinceImport, p.ageDays >= 299])).toEqual([
+          [undated, true, false],
+          [dated, false, true],
+        ]);
+      }).pipe(Effect.orDie),
     );
   },
 );

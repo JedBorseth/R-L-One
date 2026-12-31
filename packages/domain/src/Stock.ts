@@ -148,6 +148,9 @@ export class StockPallet extends Schema.Class<StockPallet>("StockPallet")({
   /** The part's description (a finished part's spec description when it has none). */
   partDescription: Schema.String,
   partKind: StockPartKind,
+  /** Whose part it is; null for shared stock. */
+  customerCode: Schema.NullOr(Schema.String),
+  customerName: Schema.NullOr(Schema.String),
   locationCode: Schema.String,
   /** Set when the pallet was put in a warehouse other than the default (a transfer). */
   warehouseCode: Schema.NullOr(Schema.String),
@@ -318,6 +321,7 @@ export class MinimumStockLine extends Schema.Class<MinimumStockLine>("MinimumSto
   category: StockCategory,
   description: Schema.String,
   customerCode: Schema.NullOr(Schema.String),
+  customerName: Schema.NullOr(Schema.String),
   unitCode: Schema.String,
   minStock: Schema.Number,
   reorderLevel: Schema.Number,
@@ -343,6 +347,7 @@ export class LocationStockLine extends Schema.Class<LocationStockLine>("Location
   kind: StockPartKind,
   description: Schema.String,
   customerCode: Schema.NullOr(Schema.String),
+  customerName: Schema.NullOr(Schema.String),
   unitCode: Schema.String,
   locationCode: Schema.String,
   /** Open pallets of the part at the location. */
@@ -395,6 +400,7 @@ export class LocatedStockLine extends Schema.Class<LocatedStockLine>("LocatedSto
   kind: StockPartKind,
   description: Schema.String,
   customerCode: Schema.NullOr(Schema.String),
+  customerName: Schema.NullOr(Schema.String),
   unitCode: Schema.String,
   pallets: Schema.Int,
   physical: Schema.Number,
@@ -501,6 +507,8 @@ const listPalletsFilters = {
   partId: Schema.optionalKey(RowId),
   worksOrderNo: Schema.optionalKey(Schema.Int),
   locationCode: Schema.optionalKey(Code),
+  /** Only pallets of this customer's parts. */
+  customerCode: Schema.optionalKey(Schema.String),
   /** Only finished stock, or only material stock. */
   stockClass: Schema.optionalKey(StockClass),
   /** Only pallets not allocated to a job. */
@@ -707,6 +715,16 @@ export class StockRpcs extends RpcGroup.make(
     payload: { palletId: RowId, quantity: Positive },
     success: StockTransferResult,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed, InsufficientStock]),
+  }),
+  /**
+   * Put a whole pallet somewhere else (put it away, or move it). Its part, job, quantity and cost
+   * stay as they are, and the stock history shows the move. Board has no location: it is kept by
+   * the sheet. Moving it to where it already is changes nothing.
+   */
+  Rpc.make("movePallet", {
+    payload: { palletId: RowId, locationCode: Code },
+    success: StockPallet,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
   }),
   /** What the load tags of these pallets say, in the order asked; one that is gone is left out. */
   Rpc.make("listLoadTags", {

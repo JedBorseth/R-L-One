@@ -2,6 +2,7 @@ import {
   AlreadyExists,
   businessDate,
   type CurrentUser,
+  describePartNo,
   InsufficientStock,
   InvalidState,
   IsoDate,
@@ -34,7 +35,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { containsPattern } from "../customers/sqlHelpers.ts";
+import { partFound } from "../customers/sqlHelpers.ts";
 import { BOARD_TO_ISSUE } from "../queues/boardSql.ts";
 import { isHouseAccount } from "../shared/houseAccount.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
@@ -98,6 +99,7 @@ export interface ListPalletsInput {
   readonly partId?: number;
   readonly worksOrderNo?: number;
   readonly locationCode?: string;
+  readonly customerCode?: string;
   readonly stockClass?: StockClass;
   readonly freeOnly?: boolean;
   readonly boardToIssue?: boolean;
@@ -290,6 +292,14 @@ export class StockRepo extends Context.Service<
       NotFound | InvalidState | ValidationFailed | InsufficientStock,
       CurrentUser
     >;
+    readonly movePallet: (
+      palletId: number,
+      locationCode: string,
+    ) => Effect.Effect<
+      StockPallet,
+      NotFound | InvalidState | ValidationFailed | UnknownReference,
+      CurrentUser
+    >;
     readonly allocatePallet: (
       palletId: number,
       worksOrderNo: number | null,
@@ -359,7 +369,9 @@ export class StockRepo extends Context.Service<
       const palletSelect = sql`
         SELECT pl.id, pl.part_id AS "partId", p.part_no AS "partNo",
                coalesce(nullif(p.description, ''), pv.description, '') AS "partDescription",
-               p.kind AS "partKind", pl.location_code AS "locationCode",
+               p.kind AS "partKind", p.customer_code AS "customerCode",
+               (SELECT cn.name FROM customers cn WHERE cn.code = p.customer_code) AS "customerName",
+               pl.location_code AS "locationCode",
                pl.warehouse_code AS "warehouseCode", pl.pallet_type_code AS "palletTypeCode",
                pl.reference, pl.quantity::float8 AS quantity, pl.unit_cost::float8 AS "unitCost",
                pl.works_order_no AS "worksOrderNo", ${sql.literal(OVERRUN_PALLET)} AS overrun,
@@ -472,11 +484,7 @@ export class StockRepo extends Context.Service<
           ...(input.inStockOnly ? [sql`s.physical > 0`] : []),
           ...(input.stockBoardOnly ? [sql`p.is_stock_board`, sql`p.kind = 'board'`] : []),
           ...(input.warehouseUseOnly ? [sql`p.warehouse_use`] : []),
-          ...(input.search
-            ? [
-                sql`(p.part_no ILIKE ${containsPattern(input.search)} OR p.description ILIKE ${containsPattern(input.search)})`,
-              ]
-            : []),
+          ...(input.search ? [partFound(sql, input.search)] : []),
         ];
         return yield* sql`
           ${partSelect} WHERE ${sql.and(where)}
@@ -628,7 +636,7 @@ export class StockRepo extends Context.Service<
         if (input.isStockBoard !== undefined) {
           if (input.isStockBoard && part.isTrim) {
             return yield* new ValidationFailed({
-              message: `${part.partNo} is trim (offcuts), not a stock sheet`,
+              message: `${describePartNo(part.partNo)} is trim (offcuts), not a stock sheet`,
             });
           }
           patch.is_stock_board = input.isStockBoard;
@@ -671,6 +679,7 @@ export class StockRepo extends Context.Service<
             ? [sql`pl.works_order_no = ${input.worksOrderNo}`]
             : []),
           ...(input.locationCode ? [sql`pl.location_code = ${input.locationCode}`] : []),
+          ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
           ...classWhere(input.stockClass),
           ...(input.freeOnly ? [sql`pl.works_order_no IS NULL`] : []),
           ...(input.boardToIssue ? [sql.literal(BOARD_TO_ISSUE("pl"))] : []),
@@ -930,6 +939,23 @@ export class StockRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /** A customer location holds only that customer's finished stock. */
+      const holdsPart = Effect.fn("StockRepo.holdsPart")(function* (
+        locationCode: string,
+        part: { readonly kind: string; readonly customerCode: string | null },
+      ) {
+        const [owner] = yield* sql<{ customerCode: string | null }>`
+          SELECT attributes ->> 'customerCode' AS "customerCode" FROM reference_codes
+          WHERE kind = 'location' AND code = ${locationCode}
+        `.pipe(Effect.orDie);
+        const customer = owner?.customerCode ?? null;
+        if (customer !== null && (part.kind !== "finished" || part.customerCode !== customer)) {
+          return yield* new ValidationFailed({
+            message: `${locationCode} is a location of customer ${customer}: it holds only that customer's finished stock`,
+          });
+        }
+      });
+
       const transferStock = Effect.fn("StockRepo.transferStock")(
         function* (input: TransferStockInput) {
           yield* references.checkAll([
@@ -955,21 +981,7 @@ export class StockRepo extends Context.Service<
               message: `Cannot transfer ${from.kind} stock to a ${to.kind} part`,
             });
           }
-          // A customer location holds only that customer's finished stock.
-          const toLocation = input.locationCode ?? pallet.locationCode;
-          const [owner] = yield* sql<{ customerCode: string | null }>`
-            SELECT attributes ->> 'customerCode' AS "customerCode" FROM reference_codes
-            WHERE kind = 'location' AND code = ${toLocation}
-          `.pipe(Effect.orDie);
-          const locationCustomer = owner?.customerCode ?? null;
-          if (
-            locationCustomer !== null &&
-            (to.kind !== "finished" || to.customerCode !== locationCustomer)
-          ) {
-            return yield* new ValidationFailed({
-              message: `${toLocation} is a location of customer ${locationCustomer}: it holds only that customer's finished stock`,
-            });
-          }
+          yield* holdsPart(input.locationCode ?? pallet.locationCode, to);
           yield* ledger.take({
             type: "transfer_out",
             palletId: pallet.id,
@@ -992,6 +1004,28 @@ export class StockRepo extends Context.Service<
             from: yield* findPallet(pallet.id),
             to: yield* findPallet(newPalletId),
           });
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      const movePallet = Effect.fn("StockRepo.movePallet")(
+        function* (palletId: number, locationCode: string) {
+          yield* references.check("locationCode", "location", locationCode);
+          yield* ledger.lockPallet(palletId);
+          const pallet = yield* findPallet(palletId);
+          const refuse = (message: string) =>
+            new InvalidState({ entity: "Pallet", key: String(pallet.id), message });
+          if (pallet.partKind === "board")
+            return yield* refuse("Board is kept by the sheet, with no location");
+          if (pallet.quantity <= 0) return yield* refuse("The pallet is empty");
+          if (pallet.locationCode === locationCode) return pallet;
+          yield* holdsPart(locationCode, yield* findPart(pallet.partId).pipe(Effect.orDie));
+          yield* ledger.relocate(pallet.id, locationCode, {
+            reference: `TO ${locationCode}`,
+            toReference: `FROM ${pallet.locationCode}`,
+          });
+          return yield* findPallet(pallet.id);
         },
         sql.withTransaction,
         Effect.catchTag("SqlError", Effect.die),
@@ -1235,7 +1269,9 @@ export class StockRepo extends Context.Service<
           SELECT p.id AS "partId", p.part_no AS "partNo", p.kind,
                  ${sql.literal(PART_CATEGORY)} AS category,
                  coalesce(nullif(p.description, ''), v.description, '') AS description,
-                 p.customer_code AS "customerCode", p.unit_code AS "unitCode",
+                 p.customer_code AS "customerCode",
+                 (SELECT cn.name FROM customers cn WHERE cn.code = p.customer_code) AS "customerName",
+                 p.unit_code AS "unitCode",
                  p.min_stock::float8 AS "minStock", p.reorder_level::float8 AS "reorderLevel",
                  s.physical::float8 AS physical, (s.physical - s.allocated)::float8 AS free,
                  o.on_order_stock::float8 AS "onOrder", r.required::float8 AS required,
@@ -1259,18 +1295,15 @@ export class StockRepo extends Context.Service<
           ...(input.locationCode ? [sql`pl.location_code = ${input.locationCode}`] : []),
           ...(input.partId ? [sql`p.id = ${input.partId}`] : []),
           ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
-          ...(input.search
-            ? [
-                sql`(p.part_no ILIKE ${containsPattern(input.search)} OR p.description ILIKE ${containsPattern(input.search)}
-                     OR v.description ILIKE ${containsPattern(input.search)})`,
-              ]
-            : []),
+          ...(input.search ? [partFound(sql, input.search, ["v.description"])] : []),
         ];
         return yield* sql`
           SELECT p.id AS "partId", p.part_no AS "partNo", p.kind,
                  ${sql.literal(PART_CATEGORY)} AS category,
                  coalesce(nullif(p.description, ''), v.description, '') AS description,
-                 p.customer_code AS "customerCode", p.unit_code AS "unitCode",
+                 p.customer_code AS "customerCode",
+                 (SELECT cn.name FROM customers cn WHERE cn.code = p.customer_code) AS "customerName",
+                 p.unit_code AS "unitCode",
                  pl.location_code AS "locationCode", count(*)::int AS pallets,
                  sum(pl.quantity)::float8 AS physical,
                  coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NOT NULL), 0)::float8
@@ -1299,6 +1332,7 @@ export class StockRepo extends Context.Service<
         recordWarehouseUse,
         transferStock,
         splitPallet,
+        movePallet,
         allocatePallet,
         listMovements,
         valuation,

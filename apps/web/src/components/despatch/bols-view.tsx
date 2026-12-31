@@ -1,14 +1,19 @@
+import { useAtomSet } from "@effect/atom-react";
 import {
   businessDate,
   DELIVERY_OUTCOME_LABELS,
   DespatchStatus,
   type DespatchSummary,
   type IsoDate,
+  MAX_PROOFS_ON_FILE,
+  type ProofStatus,
 } from "@rl-one/domain";
 import { ClientOnly } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CircleAlertIcon } from "lucide-react";
-import { useMemo } from "react";
+import { ArchiveIcon, CircleAlertIcon, FilesIcon, Loader2Icon } from "lucide-react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { EmptyMessage } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { ListRows } from "@/components/data-table/export-context";
@@ -21,6 +26,7 @@ import { CustomerLink, DespatchLink, InvoiceLink, TripLink } from "@/components/
 import { OneLine } from "@/components/one-line";
 import { LoadingRows } from "@/components/query-view";
 import { StatusBadge, statusText } from "@/components/status-badge";
+import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import {
@@ -33,10 +39,19 @@ import {
   todayIso,
 } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
-import { despatchHistoryPaging } from "@/rpc/despatch";
+import { despatchHistoryPaging, despatchKey, setProofOnFileAtom } from "@/rpc/despatch";
 import { type BolsViewProps, CustomerFilter, positive } from "./bols-search";
 import { PrintBolsButton } from "./despatch-notes-print";
 import { invoiceIn } from "./model";
+import { ProofsDialog } from "./proofs-dialog";
+
+/** Where a signed proof of delivery stands, when no file says when it came. */
+const PROOF_TEXT: Record<ProofStatus, string> = {
+  uploaded: "Uploaded",
+  on_file: "On paper",
+  missing: "Missing",
+  not_needed: "Not needed",
+};
 
 const columns: ReadonlyArray<Column<DespatchSummary>> = [
   {
@@ -129,14 +144,16 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
         ? null
         : d.proofUploadedAt
           ? dateTimeForCsv(d.proofUploadedAt)
-          : "Missing",
+          : PROOF_TEXT[d.proofStatus],
     cell: (d) =>
       d.status !== "confirmed" ? (
         "—"
       ) : d.proofUploadedAt ? (
         dateTime(d.proofUploadedAt)
+      ) : d.proofStatus === "missing" ? (
+        <span className="text-warning-ink font-medium">{PROOF_TEXT.missing}</span>
       ) : (
-        <span className="text-warning-ink font-medium">Missing</span>
+        PROOF_TEXT[d.proofStatus]
       ),
   },
 ];
@@ -263,7 +280,7 @@ export function BolsView({ search, setSearch }: BolsViewProps) {
 const printable = (rows: ReadonlyArray<DespatchSummary>) =>
   rows.filter((d) => d.status !== "cancelled").map((d) => d.despatchNo);
 
-/** A tick on each BOL, to print those together. */
+/** A tick on each BOL, to print those together or mark their signed copies on file. */
 const pickColumn = (
   rows: ReadonlyArray<DespatchSummary>,
   picked: ReadonlySet<number>,
@@ -286,7 +303,9 @@ const pickColumn = (
 });
 
 function Bols({ search }: Pick<BolsViewProps, "search">) {
-  const prices = useAccess().can("prices.view");
+  const { can, canCall } = useAccess();
+  const prices = can("prices.view");
+  const clearing = search.proof === "missing" && canCall("setProofOnFile");
   const { picked, pick, clear } = usePicked();
   const { q, customer, status, order, from, to, proof, problem, pickup } = search;
   // The whole list is every BOL there is: only a part of it can print in one go.
@@ -321,26 +340,35 @@ function Bols({ search }: Pick<BolsViewProps, "search">) {
     ))
     .onSuccess(({ rows }) => (
       <>
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {picked.size > 0 ? (
-            <>
-              <Button variant="ghost" onClick={clear}>
-                Clear {picked.size} ticked
-              </Button>
-              <PrintBolsButton despatchNos={[...picked]} />
-            </>
-          ) : narrowed || !list.hasMore ? (
-            <PrintBolsButton
-              despatchNos={printable(rows)}
-              {...(list.hasMore
-                ? { fetchAll: async (onProgress) => printable(await list.fetchAll(onProgress)) }
-                : {})}
+        <div className="flex flex-wrap items-center gap-2">
+          {clearing && (
+            <ClearProofs
+              // Only what is on screen: a BOL that has left the list is no longer counted.
+              ticked={rows.filter((d) => picked.has(d.despatchNo)).map((d) => d.despatchNo)}
+              onDone={clear}
             />
-          ) : (
-            <p className="text-muted-foreground text-sm">
-              To print several, tick them or narrow the list down.
-            </p>
           )}
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {picked.size > 0 ? (
+              <>
+                <Button variant="ghost" onClick={clear}>
+                  Clear {picked.size} ticked
+                </Button>
+                <PrintBolsButton despatchNos={[...picked]} />
+              </>
+            ) : narrowed || !list.hasMore ? (
+              <PrintBolsButton
+                despatchNos={printable(rows)}
+                {...(list.hasMore
+                  ? { fetchAll: async (onProgress) => printable(await list.fetchAll(onProgress)) }
+                  : {})}
+              />
+            ) : (
+              <p className="text-muted-foreground text-sm">
+                To print several, tick them or narrow the list down.
+              </p>
+            )}
+          </div>
         </div>
         <ListRows value={list}>
           <MoreRowsToCome value={list.hasMore}>
@@ -365,4 +393,68 @@ function Bols({ search }: Pick<BolsViewProps, "search">) {
       </>
     ))
     .render();
+}
+
+/** Clears many missing proofs at once: scans dropped together, or copies already filed on paper. */
+function ClearProofs({
+  ticked,
+  onDone,
+}: {
+  readonly ticked: ReadonlyArray<number>;
+  readonly onDone: () => void;
+}) {
+  const setOnFile = useAtomSet(setProofOnFileAtom, { mode: "promiseExit" });
+  const mayUpload = useAccess().canCall("uploadProofOfDelivery");
+  const [uploading, setUploading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const mark = async (despatchNos: ReadonlyArray<number>, onFile: boolean) => {
+    setBusy(true);
+    const exit = await setOnFile({
+      payload: { despatchNos: [...despatchNos], onFile },
+      reactivityKeys: [despatchKey],
+    });
+    setBusy(false);
+    if (Exit.isFailure(exit)) {
+      toast.error(mutationErrorMessage(exit.cause));
+      return;
+    }
+    const { changed } = exit.value;
+    const bols = changed.length === 1 ? "1 BOL" : `${changed.length} BOLs`;
+    if (!onFile) toast.success(`${bols} missing a proof of delivery again`);
+    else {
+      onDone();
+      toast.success(`Signed copy on file for ${bols}`, {
+        ...(changed.length > 0
+          ? { action: { label: "Undo", onClick: () => void mark(changed, false) } }
+          : {}),
+      });
+    }
+  };
+  const many = ticked.length > MAX_PROOFS_ON_FILE;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {mayUpload && (
+        <Button type="button" variant="outline" size="sm" onClick={() => setUploading(true)}>
+          <FilesIcon />
+          Upload signed BOLs…
+        </Button>
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={busy || ticked.length === 0 || many}
+        onClick={() => void mark(ticked, true)}
+      >
+        {busy ? <Loader2Icon className="animate-spin" /> : <ArchiveIcon />}
+        Signed copy on file{ticked.length > 0 && ` (${ticked.length})`}
+      </Button>
+      <p className="text-muted-foreground text-xs">
+        {many
+          ? `At most ${MAX_PROOFS_ON_FILE} at a time.`
+          : "Tick the BOLs whose signed copy is in the filing cabinet."}
+      </p>
+      <ProofsDialog open={uploading} onOpenChange={setUploading} />
+    </div>
+  );
 }

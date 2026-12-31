@@ -104,11 +104,56 @@ test("plans the day's deliveries into a trip, morning stop first, and sends it o
   await rpc(request, "setTruckActive", { code: truckCode, active: false });
 });
 
-test("starts a trip by hand from a waiting despatch, with the truck's usual driver", async ({
+test("asks where an address is when Plan the day can't place it, and plans it then", async ({
   page,
   request,
 }) => {
   const date = testDate();
+  const truckCode = testCode().slice(0, 8);
+  await rpc(request, "saveTruck", {
+    code: truckCode,
+    name: `ZZ Truck ${truckCode}`,
+    floorSpots: 4,
+    maxWeightLb: 2000,
+  });
+  const lost = await delivery(request, date, null);
+  const settings = await rpc<{ plantLocation: unknown }>(request, "getTransportSettings", null);
+  if (!settings.plantLocation) {
+    await rpc(request, "updateTransportSettings", {
+      ...settings,
+      plantLocation: { lat: 49.05, lng: -122.38 },
+    });
+  }
+
+  await page.goto(`/trips?date=${date}`);
+  await expect(page.getByRole("link", { name: String(lost.despatchNo) })).toBeVisible();
+  await page.getByRole("button", { name: "Plan the day" }).click();
+  const plan = page.getByRole("dialog", { name: "Plan the day" });
+  const unmapped = plan.getByRole("region", { name: "Not on the map" });
+  await expect(unmapped).toContainText("1 address has no place on the map");
+  await expect(plan).not.toContainText("Nothing to plan for this day");
+
+  // The place, pasted as Google Maps gives it, is kept on the address and the day planned again.
+  const box = unmapped.getByRole("textbox", { name: /^Place on the map for / });
+  await box.fill("somewhere near the bridge");
+  await unmapped.getByRole("button", { name: "Save" }).click();
+  await expect(unmapped.getByRole("alert")).toContainText("No place in that");
+  await box.fill("https://www.google.com/maps/place/ZZ/@49.2,-122.3,15z/data=!3d49.2!4d-122.3");
+  await unmapped.getByRole("button", { name: "Save" }).click();
+  await expect(plan.getByRole("region", { name: "Planned trip 1" })).toContainText(
+    String(lost.despatchNo),
+  );
+  await expect(unmapped).toHaveCount(0);
+  await rpc(request, "setTruckActive", { code: truckCode, active: false });
+});
+
+test("starts a trip by hand from a waiting despatch, with the truck's usual driver", async ({
+  page,
+  request,
+}) => {
+  // Its trip is deleted at the end, and a shipped BOL off its trip waits on every day after: later
+  // than any day another test plans.
+  const date = testDate().replace(/^\d{4}/, "2097");
   const driverCode = testCode().slice(0, 8);
   const truckCode = testCode().slice(0, 8);
   await rpc(request, "saveDriver", { code: driverCode, name: `ZZ Driver ${driverCode}` });
@@ -232,6 +277,57 @@ test("keeps every press of a stop's arrow, and never undoes a colleague's change
     release();
     await expect(page.getByText(/Someone else has just changed its stops/)).toBeVisible();
     expect(await order()).toEqual([c, a, b, d]);
+  } finally {
+    await rpc(request, "setTruckActive", { code: truckCode, active: false });
+  }
+});
+
+test("loads go on a trip as fast as they are pressed, and several at once", async ({
+  page,
+  request,
+}) => {
+  const date = testDate();
+  const truckCode = testCode().slice(0, 8);
+  await rpc(request, "saveTruck", {
+    code: truckCode,
+    name: `ZZ Truck ${truckCode}`,
+    floorSpots: 10,
+    maxWeightLb: 20000,
+  });
+  try {
+    const loads: Array<number> = [];
+    for (let i = 0; i < 4; i++) {
+      loads.push((await delivery(request, date, { lat: 49.1 + i / 10, lng: -122.3 })).despatchNo);
+    }
+    const [a, b, c, d] = loads as [number, number, number, number];
+    const { tripNo } = await rpc<{ tripNo: number }>(request, "createTrip", {
+      tripDate: date,
+      truckCode,
+    });
+    const on = async () =>
+      (
+        await rpc<{ stops: ReadonlyArray<{ despatchNo: number }> }>(request, "getTrip", { tripNo })
+      ).stops.map((s) => s.despatchNo);
+
+    await page.goto(`/trips?date=${date}`);
+    const add = (no: number) => page.getByRole("button", { name: `Add BOL ${no} to a trip` });
+    await expect(add(d)).toBeVisible({ timeout: 30_000 });
+    // One right after another, before the board has shown the first.
+    for (const no of [a, b]) {
+      await add(no).click();
+      await page.getByRole("menuitem", { name: `RT-${tripNo}` }).click();
+    }
+    await expect.poll(async () => new Set(await on())).toEqual(new Set([a, b]));
+
+    // The rest ticked and added in one go.
+    await expect(add(a)).toBeHidden({ timeout: 30_000 });
+    await expect(add(b)).toBeHidden();
+    await page.getByRole("checkbox", { name: `Pick BOL ${c}` }).click();
+    await page.getByRole("checkbox", { name: `Pick BOL ${d}` }).click();
+    await page.getByRole("button", { name: "Add 2 to trip" }).click();
+    await page.getByRole("menuitem", { name: `RT-${tripNo}` }).click();
+    await expect.poll(async () => (await on()).slice(2)).toEqual([c, d]);
+    await expect(add(d)).toBeHidden();
   } finally {
     await rpc(request, "setTruckActive", { code: truckCode, active: false });
   }

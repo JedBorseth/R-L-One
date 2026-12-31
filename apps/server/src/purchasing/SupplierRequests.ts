@@ -124,8 +124,19 @@ export class SupplierRequests extends Context.Service<
                r.description, r.notes, r.reply_by::text AS "replyBy",
                coalesce((SELECT json_agg(json_build_object(
                           'seq', i.seq, 'specNo', x.item_no, 'customerCode', x.customer_code,
-                          'description', i.description) ORDER BY i.seq)
+                          'description', i.description,
+                          'details', CASE WHEN v.id IS NOT NULL THEN json_build_object(
+                            'length16ths', v.length_16ths, 'width16ths', v.width_16ths,
+                            'depth16ths', v.depth_16ths, 'grade', m.grade,
+                            'fluteCode', m.flute_code, 'dieCut', v.die_cut,
+                            'printed', v.printed, 'colours', v.colours) END) ORDER BY i.seq)
                         FROM supplier_request_items i LEFT JOIN specs x ON x.id = i.spec_id
+                        LEFT JOIN spec_versions v
+                          ON v.spec_id = x.id AND v.version_no = x.latest_version
+                        LEFT JOIN supplier_materials sm ON sm.id = v.supplier_material_id
+                        LEFT JOIN parts bp ON bp.id = v.stock_board_part_id
+                        LEFT JOIN materials m
+                          ON m.id = coalesce(sm.material_id, bp.material_id)
                         WHERE i.request_no = r.request_no),
                         '[]'::json) AS items,
                coalesce((SELECT json_agg(json_build_object(

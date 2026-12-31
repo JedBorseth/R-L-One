@@ -918,6 +918,7 @@
         "apps/e2e/tests/spec-editor.spec.ts",
         "apps/e2e/tests/spec-editor-parity.spec.ts",
         "apps/e2e/tests/job-sheets.spec.ts",
+        "apps/e2e/tests/old-item-gaps.spec.ts",
         "apps/e2e/tests/styles-costing.spec.ts",
         "apps/e2e/tests/production-batch.spec.ts",
         "apps/e2e/tests/order-acknowledgement.spec.ts",
@@ -986,6 +987,7 @@
         "restoreToolingNeed",
         "flagToolingRepair",
         "markToolingRepaired",
+        "listToolingGaps",
         "listToolingRepairs",
         "copyAttachments",
         "getToolingSettings",
@@ -1030,6 +1032,7 @@
         "setPlateInks",
         "flagToolingRepair",
         "markToolingRepaired",
+        "listToolingGaps",
         "listToolingRepairs",
         "copyAttachments",
         "getToolingSettings"
@@ -1091,6 +1094,7 @@
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
         "apps/e2e/tests/job-sheets.spec.ts",
+        "apps/e2e/tests/old-item-gaps.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/production-plan.spec.ts",
         "apps/e2e/tests/job-sheet-msf.spec.ts",
@@ -1582,7 +1586,9 @@
         "listSpecs",
         "pageSpecs",
         "setSpecStatus",
-        "setSpecQtyBreaks"
+        "setSpecQtyBreaks",
+        "askStaff",
+        "getStaffAsk"
       ],
       "screens": [
         "apps/web/src/routes/_staff/specs/index.tsx",
@@ -1590,7 +1596,8 @@
       ],
       "e2e": [
         "apps/e2e/tests/spec-editor.spec.ts",
-        "apps/e2e/tests/specs.spec.ts"
+        "apps/e2e/tests/specs.spec.ts",
+        "apps/e2e/tests/role-hand-offs.spec.ts"
       ]
     },
     "PCKt024": {
@@ -1632,6 +1639,7 @@
         "raiseOutworkOrder",
         "jobBoardStatus",
         "replanWorksOrder",
+        "previewReplan",
         "unplanOperation",
         "setJobCadReady"
       ],
@@ -1682,6 +1690,7 @@
         "stopTimer",
         "updateTimer",
         "discardTimer",
+        "setTimerHelpers",
         "pauseTimer",
         "resumeTimer",
         "holdTimer",
@@ -1989,7 +1998,9 @@
         "enterBackToBackOrder",
         "listDespatchableLines",
         "pageDespatchableLines",
-        "createDespatch"
+        "createDespatch",
+        "getShippingCustomer",
+        "previewDespatchInvoice"
       ],
       "gaps": [],
       "screens": [
@@ -2004,7 +2015,8 @@
         "apps/e2e/tests/outwork.spec.ts",
         "apps/e2e/tests/purchasing-parity.spec.ts",
         "apps/e2e/tests/despatch-drafts.spec.ts",
-        "apps/e2e/tests/purchasing-gaps.spec.ts"
+        "apps/e2e/tests/purchasing-gaps.spec.ts",
+        "apps/e2e/tests/role-hand-offs.spec.ts"
       ],
       "notes": "Any open order line can be bought whole, not only a bought-in spec's (go-live questionnaire P9, 2026-12-14): its job comes off the plan and completes on receipt. See docs/departures.md (\"Outwork\"). Back-to-back lines despatch from the Shipping screen; one whose PO delivers to the customer is listed with no stock and can ship direct from the supplier (`dropShip`), taking no stock (docs/departures.md, \"Drop-ship despatches take no stock\"). The PO line is received or completed on the PO as before. A back-to-back PO can be set to deliver to the customer's delivery address when the order is entered or with Edit on the PO: it goes wherever its sales order goes, following the order if its address changes (the account's own address when the order has no delivery address), and the PO page and the printed PO give that address, without the customer's phone number or contact until the owner asks for them. The back-to-back dialog takes the order date (today unless changed), which goes on the sales order and its PO."
     },
@@ -2024,6 +2036,7 @@
         "correctDespatch",
         "setDespatchDelivery",
         "uploadProofOfDelivery",
+        "setProofOnFile",
         "setProofForCustomer",
         "getProofOfDelivery",
         "listDeliveryAddresses"
@@ -2488,6 +2501,7 @@
         "getPurchaseOrder",
         "listPurchaseFollowUps",
         "pagePurchaseFollowUps",
+        "acceptReceivedBoard",
         "clearPurchaseFollowUp",
         "receiveSupplierDelivery",
         "goodsReceiptTags"
@@ -2680,6 +2694,7 @@
         "jobBoardStatus",
         "listJobsWithoutRoute",
         "planWhatIf",
+        "previewPlanMoves",
         "applyPlanMoves",
         "holdWorksOrder",
         "releaseWorksOrder",
@@ -2805,6 +2820,10 @@
         "getMissingRouteSteps",
         "addMissingRouteSteps",
         "convertQuote",
+        "getItemRebuild",
+        "startItemRebuild",
+        "previewItemRebuild",
+        "applyItemRebuild",
         "listStockSheets",
         "suggestItemPrefix",
         "markQuoteAiReviewed",
@@ -2835,6 +2854,7 @@
         "apps/e2e/tests/quoting-rates.spec.ts",
         "apps/e2e/tests/fx-rate.spec.ts",
         "apps/e2e/tests/quote-layout.spec.ts",
+        "apps/e2e/tests/quote-old-prices.spec.ts",
         "apps/e2e/tests/quote-stock-sheets.spec.ts",
         "apps/e2e/tests/quote-board-prices.spec.ts",
         "apps/e2e/tests/quote-board-flute.spec.ts",
@@ -2847,6 +2867,7 @@
         "apps/e2e/tests/item-numbers.spec.ts",
         "apps/e2e/tests/quote-crm.spec.ts",
         "apps/e2e/tests/quote-conversion.spec.ts",
+        "apps/e2e/tests/item-rebuild.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/ai-conversions.spec.ts",
         "apps/e2e/tests/quote-print-together.spec.ts",
@@ -2866,7 +2887,7 @@
       "gaps": [
         "A quotation can be printed only from a quote: an item with approved prices but no quote of its own (brought over from the old system, entered on the Items screen, or a house stock item) cannot be printed as a quotation, as PCKp004 does for any of a customer's specs; staff key it again as a new quote."
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). A quote takes the number its item will have (docs/departures.md, \"Item numbers\"). Ported through rl-erp CONTRACT-10 round 24, except rl-erp's chipboard roll purchase orders by the ton (docs/quoting.md, Rounds ported); round 26's requotes (with the customer's price increase) and quote history are ported too. Every quote type prices by quantity or by MSF band, shows $ an hour and prices to a target, takes the customer's own board, and gives each plate and die a status; a small run takes the supplier's own small-order price (docs/departures.md, \"A small run is priced at the supplier's own small-order price\", \"Breaks by MSF round up\", \"A quote can be priced by the hour\"). Stocked specs (extract type 'Customer and Stocked Specs', the STOCK customer): RL One's house account (customers.house_account, one at most, set on the customer's Edit sheet by setup.edit; the import marks STOCK) owns RL's generic items, and order entry lists them to every customer as Stock items after the customer's own (docs/departures.md, \"Stock items belong to a house account any customer orders from\"). A quote names its ink colours, stock or custom, and they go on the customer's copy and the item (docs/departures.md, \"Quotes name their ink colours, and an item holds six\"). A quote sets what each pallet costs the customer; the item, the order (as an estimate) and each despatch's invoice take it (docs/departures.md, \"Pallets are charged from the item, by the pallets shipped\"). The buying exchange rate follows the Bank of Canada plus a buffer set on Setup, and each quote keeps the US$ buying rate and selling divisor it was priced with, which the person quoting may change for that quote (owner's decision 2026-12-18; docs/departures.md, \"The buying exchange rate follows the Bank of Canada\"). A box quote's pallet area takes a bundle quantity (15, 25, typed or none; flat work defaults to 25) and the worked-out quantity per pallet rounds down to whole bundles; converting makes the item bundled in that many (docs/departures.md, \"A quote's pallet quantity is whole bundles\"). Laminated quotes can be priced by the blank size (octagons), and a Custom laminated type laminates two to eight layers (owner's request 2026-12-18; docs/departures.md, \"Laminated quotes by the blank size, and with more than two layers\"). A laminated quote's inner piece has its own size, blank and sheet beside the outer's, and a won quote's item keeps the inner sleeve's own blank and panels for the job sheet and Board to order (staff request, Trello card 53; docs/departures.md, \"Laminated boxes: an inner sleeve cut to the outer's scores\"). Every partition is one item with one price, quoted slotted or die cut with the pieces together or separately, its long and short pieces tracked underneath and carried to the item, the job sheet and Board to order, replacing OrderlineBOX's partition kits (Trello card 121; docs/departures.md, \"Partitions are one item\"). Quoting a job again (a requote, a copy, a recost) takes today's rates on every type, among them the chipboard, roll, laminating and labour rates a quote copies, except figures typed for the job; no type is sent, won or converted with a size or its material's price missing (docs/quoting.md, \"Rates and settings\", \"Sizes a quote needs\"). Every quote type, and costing an item, has the same extras in the same place: handholes, count & band, and typed costs for outside work, bought-in parts, glue, tape, ink and labels (owner's request 2026-12-30; docs/quoting.md, \"Extras\"). A new die can be quoted with its number and its cost together, and a liner upgrade the supplier prices per liner goes on one liner or both, and so on the board order (docs/quoting.md)."
+      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). A quote takes the number its item will have (docs/departures.md, \"Item numbers\"). Ported through rl-erp CONTRACT-10 round 24, except rl-erp's chipboard roll purchase orders by the ton (docs/quoting.md, Rounds ported); round 26's requotes (with the customer's price increase) and quote history are ported too. Every quote type prices by quantity or by MSF band, shows $ an hour and prices to a target, takes the customer's own board, and gives each plate and die a status; a small run takes the supplier's own small-order price (docs/departures.md, \"A small run is priced at the supplier's own small-order price\", \"Breaks by MSF round up\", \"A quote can be priced by the hour\"). Stocked specs (extract type 'Customer and Stocked Specs', the STOCK customer): RL One's house account (customers.house_account, one at most, set on the customer's Edit sheet by setup.edit; the import marks STOCK) owns RL's generic items, and order entry lists them to every customer as Stock items after the customer's own (docs/departures.md, \"Stock items belong to a house account any customer orders from\"). A quote names its ink colours, stock or custom, and they go on the customer's copy and the item (docs/departures.md, \"Quotes name their ink colours, and an item holds six\"). A quote sets what each pallet costs the customer; the item, the order (as an estimate) and each despatch's invoice take it (docs/departures.md, \"Pallets are charged from the item, by the pallets shipped\"). The buying exchange rate follows the Bank of Canada plus a buffer set on Setup, and each quote keeps the US$ buying rate and selling divisor it was priced with, which the person quoting may change for that quote (owner's decision 2026-12-18; docs/departures.md, \"The buying exchange rate follows the Bank of Canada\"). A box quote's pallet area takes a bundle quantity (15, 25, typed or none; flat work defaults to 25) and the worked-out quantity per pallet rounds down to whole bundles; converting makes the item bundled in that many (docs/departures.md, \"A quote's pallet quantity is whole bundles\"). Laminated quotes can be priced by the blank size (octagons), and a Custom laminated type laminates two to eight layers (owner's request 2026-12-18; docs/departures.md, \"Laminated quotes by the blank size, and with more than two layers\"). A laminated quote's inner piece has its own size, blank and sheet beside the outer's, and a won quote's item keeps the inner sleeve's own blank and panels for the job sheet and Board to order (staff request, Trello card 53; docs/departures.md, \"Laminated boxes: an inner sleeve cut to the outer's scores\"). Every partition is one item with one price, quoted slotted or die cut with the pieces together or separately, its long and short pieces tracked underneath and carried to the item, the job sheet and Board to order, replacing OrderlineBOX's partition kits (Trello card 121; docs/departures.md, \"Partitions are one item\"). Quoting a job again (a requote, a copy, a recost) takes today's rates on every type, among them the chipboard, roll, laminating and labour rates a quote copies, except figures typed for the job; no type is sent, won or converted with a size or its material's price missing (docs/quoting.md, \"Rates and settings\", \"Sizes a quote needs\"). Every quote type, and costing an item, has the same extras in the same place: handholes, count & band, and typed costs for outside work, bought-in parts, glue, tape, ink and labels (owner's request 2026-12-30; docs/quoting.md, \"Extras\"). A new die can be quoted with its number and its cost together, and a liner upgrade the supplier prices per liner goes on one liner or both, and so on the board order (docs/quoting.md). An item brought over from the old system, or made before RL One could quote it, is rebuilt from a quote filled in from it: the quote is applied to the same item as its next version (docs/departures.md, \"An old item is rebuilt from a quote of it\")."
     },
     "PCKp031": {
       "area": "estimating",
@@ -3734,13 +3755,15 @@
     "PCKm028": {
       "area": "transport",
       "plan": "phase-1",
-      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). A trip (RT-101 on) is a truck, a driver, a departure time and ordered stops, each a despatch going on our own truck; the board checks floor spots and weight against the truck (red when over), estimates arrival times and gives Google Maps directions. Plan the day packs the day's despatches into the fewest trips, morning deliveries first, each in driving order (route optimisation without a map service). It keeps planned trips with order lines or a pick-up on them, and lists the trips it replaces with the driver, time and notes that go. Planned lines, pick-ups and BOLs with no gross weight get a weight estimated from the blank and the board grade's weight, plus their pallets, marked estimated; new BOLs start with it (docs/transport.md, \"Estimated weights\"). Statuses are planned, out and done (docs/departures.md, \"Transport follows the reference app\"). Driver mode (`/driver`) is the driver's phone: their trips for the day with navigate, call and the call-ahead tick, then the receiver's name, all good or short, damaged or refused with a note, a finger signature, a photo and the phone's location. The signed receipt becomes the despatch's proof of delivery, and a delivery made without signal waits on the phone and sends itself later (docs/transport.md, \"Driver mode\"). Each trip prints a pick list (in loading order, the last drop first, with the pallets and their locations) and a drop list (stops in driving order with ETAs, addresses, windows and a receipt column), and the day board prints either for every trip of the day at once. All trips (`/trips/list`) lists trips across days by status (outstanding, planned, out, done), truck and driver. Open order lines can be planned onto a planned trip before they ship (from the delivery schedule); they count in its load, show on its pick list, leave it once despatched in full, and go back to unplanned when the trip is done or deleted. A stop counts the pallets recorded on its BOL (Create BOL's pallet count, breakdown or lines' pallets), else the stock pallets it was taken from. Truck has left on a trip with no stops or with planned lines not shipped first lists those lines (order, customer, item, quantity still to ship) with a Ship button each, then Go back or Truck has left anyway; a trip with no stops can only go back (Trello card uzbqB2qN). Ship on a planned line makes the BOL and invoice for the customer's lines on the trip and puts the BOL on it (the old system's despatch by trip); whether BOLs should be made before loading is still an owner decision (docs/transport.md, \"When trips are built\"). An order line amendment that changes the due date can take the line off its planned trip; rescheduling from delivery requirements leaves lines on their trips and says how many. The customer is emailed the proof of delivery from orders@ (owner, 2026-12-29): only customers with Email proof of delivery switched on, only deliveries our driver confirmed in driver mode (never a carrier scan), with the phone's customer's copy attached (the signature, never the photo); an all-good delivery goes by itself once saved, others from the BOL's Email proof of delivery (`emailProofOfDelivery`), to the delivery address's contact email, else the item's contact (docs/transport.md, \"Emailing the proof of delivery\"). A stop that could not be delivered is recorded as not delivered with a reason, by the driver or despatch staff: it keeps its place on that trip and its BOL can go on another (docs/transport.md, \"Not delivered\"). A wrong delivery record can be changed by the driver for 30 minutes and by despatch staff after, with the earlier record kept (docs/transport.md, \"Changing a delivery\"). A delivery by a carrier or a customer pickup is recorded by the office on the BOL, a pickup signed on screen; the quantities that arrived on a short load and the empty pallets collected (which go into stock) are recorded in both places. A delivery that went wrong is queued, told to the rep and order desk and warned about on its invoice until a return, a credit or a reason deals with it, and a pickup can be marked ready (docs/transport.md, \"Recording a delivery from the office\", \"Deliveries with a problem\", \"Ready for pickup\"). Whether RL One emails the customer that a pickup is ready is an owner decision.",
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). A trip (RT-101 on) is a truck, a driver, a departure time and ordered stops, each a despatch going on our own truck; the board checks floor spots and weight against the truck (red when over), estimates arrival times and gives Google Maps directions. Plan the day packs the day's despatches into the fewest trips, morning deliveries first, each in driving order (route optimisation without a map service). It keeps planned trips with order lines or a pick-up on them, and lists the trips it replaces with the driver, time and notes that go. Planned lines, pick-ups and BOLs with no gross weight get a weight estimated from the blank and the board grade's weight, plus their pallets, marked estimated; new BOLs start with it (docs/transport.md, \"Estimated weights\"). Statuses are planned, out and done (docs/departures.md, \"Transport follows the reference app\"). Driver mode (`/driver`) is the driver's phone: their trips for the day with navigate, call and the call-ahead tick, then the receiver's name, all good or short, damaged or refused with a note, a finger signature, a photo and the phone's location. The signed receipt becomes the despatch's proof of delivery, and a delivery made without signal waits on the phone and sends itself later (docs/transport.md, \"Driver mode\"). Each trip prints a pick list (in loading order, the last drop first, with the pallets and their locations) and a drop list (stops in driving order with ETAs, addresses, windows and a receipt column), and the day board prints either for every trip of the day at once. All trips (`/trips/list`) lists trips across days by status (outstanding, planned, out, done), truck and driver. Open order lines can be planned onto a planned trip before they ship (from the delivery schedule); they count in its load, show on its pick list, leave it once despatched in full, and go back to unplanned when the trip is done or deleted. A stop counts the pallets recorded on its BOL (Create BOL's pallet count, breakdown or lines' pallets), else the stock pallets it was taken from. Truck has left on a trip with no stops or with planned lines not shipped first lists those lines (order, customer, item, quantity still to ship) with a Ship button each, then Go back or Truck has left anyway; a trip with no stops can only go back (Trello card uzbqB2qN). Ship on a planned line makes the BOL and invoice for the customer's lines on the trip and puts the BOL on it (the old system's despatch by trip); whether BOLs should be made before loading is still an owner decision (docs/transport.md, \"When trips are built\"). An order line amendment that changes the due date can take the line off its planned trip; rescheduling from delivery requirements leaves lines on their trips and says how many. The customer is emailed the proof of delivery from orders@ (owner, 2026-12-29): only customers with Email proof of delivery switched on, only deliveries our driver confirmed in driver mode (never a carrier scan), with the phone's customer's copy attached (the signature, never the photo); an all-good delivery goes by itself once saved, others from the BOL's Email proof of delivery (`emailProofOfDelivery`), to the delivery address's contact email, else the item's contact (docs/transport.md, \"Emailing the proof of delivery\"). A stop that could not be delivered is recorded as not delivered with a reason, by the driver or despatch staff: it keeps its place on that trip and its BOL can go on another (docs/transport.md, \"Not delivered\"). A BOL taken off its trip after it shipped stays under Waiting for a trip and above the delivery board until it is on another, and moves between trips without touching its invoice (`moveTripStop`; docs/transport.md, \"Shipped, not on a trip\"). The appointment, morning window and tags set on the delivery board reach the BOL, the drop list and driver mode (docs/transport.md, \"From the board to the driver\"). A wrong delivery record can be changed by the driver for 30 minutes and by despatch staff after, with the earlier record kept (docs/transport.md, \"Changing a delivery\"). A delivery by a carrier or a customer pickup is recorded by the office on the BOL, a pickup signed on screen; the quantities that arrived on a short load and the empty pallets collected (which go into stock) are recorded in both places. A delivery that went wrong is queued, told to the rep and order desk and warned about on its invoice until a return, a credit or a reason deals with it, and a pickup can be marked ready (docs/transport.md, \"Recording a delivery from the office\", \"Deliveries with a problem\", \"Ready for pickup\"). Whether RL One emails the customer that a pickup is ready is an owner decision.",
       "rpcs": [
         "getTripBoard",
         "getTrip",
         "createTrip",
         "updateTrip",
         "setTripStops",
+        "addTripStops",
+        "moveTripStop",
         "setTripStatus",
         "setStopCalled",
         "deleteTrip",
@@ -4070,16 +4093,20 @@
       "plan": "phase-1",
       "rpcs": [
         "transferStock",
-        "splitPallet"
+        "splitPallet",
+        "movePallet"
       ],
       "screens": [
         "apps/web/src/routes/_staff/stock/index.tsx",
-        "apps/web/src/routes/_staff/stock/$partId.tsx"
+        "apps/web/src/routes/_staff/stock/$partId.tsx",
+        "apps/web/src/routes/_staff/stock/pallets.tsx",
+        "apps/web/src/routes/_staff/forklift.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/stock-actions.spec.ts",
         "apps/e2e/tests/stock-parity.spec.ts",
-        "apps/e2e/tests/board-trim.spec.ts"
+        "apps/e2e/tests/board-trim.spec.ts",
+        "apps/e2e/tests/finished-stock.spec.ts"
       ],
       "gaps": []
     },
@@ -4336,7 +4363,11 @@
         "getNotificationSettings",
         "setNotificationSettings",
         "listStaffAlerts",
-        "sendStaffAlert"
+        "sendStaffAlert",
+        "askStaff",
+        "getStaffAsk",
+        "listStaffAsks",
+        "closeStaffAsk"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/users.tsx",
@@ -4348,7 +4379,8 @@
         "apps/e2e/tests/staff-alerts.spec.ts",
         "apps/e2e/tests/user-defaults.spec.ts",
         "apps/e2e/tests/order-following.spec.ts",
-        "apps/e2e/tests/rep-orders.spec.ts"
+        "apps/e2e/tests/rep-orders.spec.ts",
+        "apps/e2e/tests/role-hand-offs.spec.ts"
       ],
       "gaps": [
         "Language and default printer are not kept: RL One is in English only, and the browser's print dialog picks the printer."

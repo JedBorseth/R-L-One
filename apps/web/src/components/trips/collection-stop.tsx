@@ -52,7 +52,7 @@ import { purchasingKey } from "@/rpc/purchasing";
 import { supplierAddressesAtom } from "@/rpc/suppliers";
 import { removeTripPickupMutation, saveTripPickupMutation, tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
-import { type TripRow, weightText } from "./trip-rows";
+import { pickupItemText, pickupQtyText, type TripRow, weightText } from "./trip-rows";
 
 export { type TripRow, tripRows } from "./trip-rows";
 
@@ -116,7 +116,7 @@ export function PickupSummary({
             {pickup.kind === "dropoff" ? "Drops off" : "Picks up"} {pickup.pallets} pallet
             {pickup.pallets === 1 ? "" : "s"}
             {!quick &&
-              `, ${pickup.weightLb === null ? "no weight" : weightText(pickup.weightLb, true)}`}
+              `, ${pickup.weightLb === null ? "weight unknown" : weightText(pickup.weightLb, true)}`}
           </span>
         )}
         {pickup.arriveAt && <span className="tabular">ETA {pickup.arriveAt}</span>}
@@ -134,8 +134,8 @@ export function PickupSummary({
             <PurchaseOrderLink poNo={c.poNo}>
               PO {c.poNo}/{c.lineNo}
             </PurchaseOrderLink>{" "}
-            · {c.partNo ? `${c.partNo} ` : ""}
-            {c.description} · {qty(c.tripQty)} {c.unitCode} · {c.pallets} pallet
+            · {c.partNo ? `${pickupItemText(c)} ` : ""}
+            {c.description} · {pickupQtyText(c.tripQty, c)} · {c.pallets} pallet
             {c.pallets === 1 ? "" : "s"}
             {c.collectedQty !== null && ` · collected ${qty(c.collectedQty)}`}
           </li>
@@ -389,10 +389,12 @@ function LinePicker({
                   <span className="font-medium">
                     PO {l.poNo}/{l.lineNo}
                   </span>{" "}
-                  {l.partNo && <span className="font-mono text-[0.93em]">{l.partNo} </span>}
+                  {l.partNo && (
+                    <span className="font-mono text-[0.93em]">{pickupItemText(l)} </span>
+                  )}
                   <span className="text-muted-foreground">{l.description}</span>
                   <span className="text-muted-foreground block text-xs">
-                    {qty(l.toCollectQty)} {l.unitCode} to collect
+                    {pickupQtyText(l.toCollectQty, l)} to collect
                     {l.pallets !== null && ` · ${l.pallets} pallet${l.pallets === 1 ? "" : "s"}`}
                     {l.dueOn && ` · due ${formatDate(l.dueOn)}`}
                     {onOther(l) && ` · on ${tripLabel(l.collectionTripNo!)}: moves here`}

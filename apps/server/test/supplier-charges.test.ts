@@ -136,6 +136,24 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("supplier charges, tax and cr
       expect(yield* client.listLandedCosts({ poNo })).toMatchObject([
         { poNo, goods: 100, expected: 30, billed: 22, landed: 152 },
       ]);
+      // The goods billed dearer than the PO says cost what was billed, here half of them.
+      const [receipt] = yield* client.listUnallocatedReceipts({ supplierCode });
+      yield* client.allocatePurchaseInvoice({
+        supplierCode,
+        invoiceNo: "ZZ-B3",
+        invoiceDate: day("2034-02-11"),
+        receipts: [
+          {
+            grnLineId: receipt!.grnLineId,
+            quantity: receipt!.unallocatedQty / 2,
+            value: receipt!.unallocatedValue / 2 + 6,
+          },
+        ],
+        acceptVariance: true,
+      });
+      expect(yield* client.listLandedCosts({ poNo })).toMatchObject([
+        { goods: 100, priceDifference: 6, expected: 30, billed: 22, landed: 158 },
+      ]);
       // Another kind of charge brings its own account; the billed one stays as it is.
       const recoded = yield* client.setPurchaseOrderCharges({
         poNo,

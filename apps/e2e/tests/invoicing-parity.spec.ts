@@ -1,7 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { chooseInvoiceCustomer, pickInvoiceLineItem } from "./invoice-helpers.ts";
+import {
+  chooseInvoiceCustomer,
+  openManualInvoice,
+  pickInvoiceLineItem,
+} from "./invoice-helpers.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
@@ -50,7 +54,7 @@ test("raises a manual invoice from a part at its item price, then reprints it as
 
   await page.goto("/invoices");
   await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("button", { name: "New manual invoice" }).click();
+  await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, code);
 
@@ -111,7 +115,7 @@ test("a price per 1,000 ft² is billed by the item's size, not as pieces", async
   });
   await page.goto("/invoices");
   await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("button", { name: "New manual invoice" }).click();
+  await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, code);
   const per = dialog.getByRole("combobox", { name: "Price per, line 1" });
@@ -153,7 +157,7 @@ test("a manual invoice that is not invoice-only issues the part's stock from its
 
   await page.goto("/invoices");
   await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("button", { name: "New manual invoice" }).click();
+  await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, code);
   await pickInvoiceLineItem(page, dialog, partNo);

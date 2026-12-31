@@ -20,6 +20,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { boardLineItemNo } from "./boardLineItem.ts";
 import { EXPECTED_ON } from "./expectedOn.ts";
+import { palletEstimateSql } from "./palletEstimate.ts";
 
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(ExpectedDelivery));
 const decodeChanges = Schema.decodeUnknownEffect(Schema.Array(ExpectedDeliveryChange));
@@ -65,6 +66,16 @@ const PICKUP_TRIP = `
 
 /** A line still to come: open or part received, with something outstanding. */
 const STILL_TO_COME = `l.status IN ('open', 'part_received') AND l.quantity > l.received_qty`;
+
+/**
+ * PO lines the screen lists, as rows with the day each is expected (`eta_on`): what "Goods due in
+ * today" counts.
+ */
+export const EXPECTED_HERE = `
+  SELECT ${EXPECTED_ON("l")} AS eta_on
+  FROM purchase_order_lines l
+  JOIN purchase_orders po ON po.po_no = l.po_no
+  WHERE ${STILL_TO_COME} AND ${COMES_HERE}`;
 
 /**
  * Expected deliveries (domain ExpectedDelivery.ts): PO lines still to come, by the day the
@@ -138,12 +149,15 @@ export class ExpectedDeliveries extends Context.Service<
                    (l.quantity - l.received_qty)::float8 AS "outstandingQty",
                    l.received_qty::float8 AS "receivedQty",
                    l.unit_code AS "unitCode",
-                   coalesce(e.pallets, pk.pallets,
-                     CASE WHEN pv.pallet_qty > 0
-                            THEN ceil((l.quantity - l.received_qty) / pv.pallet_qty)
-                          WHEN pt.kind = 'board' AND fl.stack_height > 0
-                            THEN ceil((l.quantity - l.received_qty) / fl.stack_height) END
-                   )::int AS pallets,
+                   ${sql.literal(
+                     palletEstimateSql({
+                       set: ["e.pallets", "pk.pallets"],
+                       outstanding: "(l.quantity - l.received_qty)",
+                       palletQty: "pv.pallet_qty",
+                       isBoard: "pt.kind = 'board'",
+                       stackHeight: "fl.stack_height",
+                     }),
+                   )} AS pallets,
                    (e.pallets IS NOT NULL OR pk.pallets IS NOT NULL) AS "palletsSet",
                    l.due_on::text AS "dueOn",
                    coalesce(e.eta_on, pk.trip_date, l.due_on)::text AS "etaOn",

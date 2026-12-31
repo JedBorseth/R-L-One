@@ -718,6 +718,25 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
     }),
   );
 
+  it.effect("ships whole boxes, but clears the part of one an old shipment left", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const { customerCode, partId } = yield* customerWithPart();
+      const order = yield* salesOrder(customerCode, [{ partId, quantity: 20, price: 1 }]);
+      const lineId = order.lines[0]!.lineId;
+      yield* pallet(partId, 100);
+      const ship = (quantity: number) =>
+        client.createDespatch({ customerCode, lines: [{ salesOrderLineId: lineId, quantity }] });
+      expect(yield* ship(2.5).pipe(Effect.flip)).toMatchObject({
+        _tag: "ValidationFailed",
+        message: expect.stringContaining("2.5 is not a whole number"),
+      });
+      yield* sql`UPDATE sales_order_lines SET despatched_qty = 2.5 WHERE id = ${lineId}`;
+      expect((yield* ship(17.5)).despatchNo).toBeGreaterThan(0);
+    }),
+  );
+
   it.effect("ships an exact-quantity line no further than its order quantity", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -1073,6 +1092,14 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       // The carrier's number often comes after it was picked up; the rest stays.
       const changed = yield* client.setDespatchDelivery({ despatchNo, proNumber: `${pro}-B` });
       expect(changed).toMatchObject({ proNumber: `${pro}-B`, freightClass: "70" });
+      // A form still open on the first number doesn't write over the new one.
+      const stale = yield* client
+        .setDespatchDelivery({ despatchNo, proNumber: `${pro}-C`, opened: { proNumber: pro } })
+        .pipe(Effect.flip);
+      expect(stale).toMatchObject({
+        _tag: "InvalidState",
+        message: expect.stringContaining("Someone else changed the PRO number"),
+      });
       for (const search of [po, `${pro}-B`]) {
         const found = yield* client.pageDespatches({ search });
         expect(found.rows.map((d) => d.despatchNo)).toEqual([despatchNo]);

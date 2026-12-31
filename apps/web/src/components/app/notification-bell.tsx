@@ -70,7 +70,9 @@ const headline = (n: Notification) => {
     case "problem":
       return { who: "Problem reported", what: "on", where: n.recordLabel };
     case "approval":
-      return { who: "Approval", what: "of", where: n.recordLabel };
+      return n.recordKind === "quote" || n.recordKind === "spec"
+        ? { who: "Approval", what: "of", where: n.recordLabel }
+        : { who, what: "needs you on", where: n.recordLabel };
     case "newJob":
       return { who, what: "raised", where: n.recordLabel };
     case "request":

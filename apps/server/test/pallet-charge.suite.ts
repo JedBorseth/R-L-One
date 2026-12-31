@@ -381,11 +381,26 @@ export const palletChargeSuite = () =>
 
           // Two part shipments, each billed its own pallets.
           yield* stock(line.partId, [400, 400, 400]);
-          const first = yield* despatches.createDespatch({
+          const shipment = {
             customerCode,
             lines: [{ salesOrderLineId: line.id, quantity: 600 }],
-          });
+          };
+          const foreseen = yield* despatches.previewDespatchInvoice(shipment);
+          const first = yield* despatches.createDespatch(shipment);
           const firstInvoice = yield* invoices.getInvoice({ invoiceNo: first.invoiceNo! });
+          // Create BOL shows the invoice's own figure before it ships, pallets and charges in it.
+          expect(foreseen).toMatchObject({
+            goodsTotal: firstInvoice.goodsTotal,
+            palletTotal: 60,
+            currencyCode: "CAD",
+          });
+          // More than the order may ship: there is no invoice to tell of.
+          expect(
+            yield* despatches.previewDespatchInvoice({
+              customerCode,
+              lines: [{ salesOrderLineId: line.id, quantity: 90_000 }],
+            }),
+          ).toMatchObject({ goodsTotal: null });
           const palletLines = (i: typeof firstInvoice) =>
             i.lines.filter((l) => l.description === "Pallets");
           expect(palletLines(firstInvoice)).toMatchObject([

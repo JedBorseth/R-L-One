@@ -34,7 +34,7 @@ import {
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
-import { formatNumber, text, todayIso } from "@/lib/format";
+import { formatNumber, stockReference, text, todayIso } from "@/lib/format";
 import { palletTypesAtom } from "@/rpc/specs";
 import { adjustPalletStockAtom, locationCodesAtom, reasonCodesAtom, stockKey } from "@/rpc/stock";
 import { FormAlert } from "./form-alert";
@@ -247,7 +247,7 @@ function AdjustPalletsBody({
                   <TableCell className="font-mono">{p.id}</TableCell>
                   <TableCell>{p.locationCode}</TableCell>
                   {showTypes && <TableCell>{text(p.palletTypeCode)}</TableCell>}
-                  <TableCell>{text(p.reference)}</TableCell>
+                  <TableCell>{text(stockReference(p.reference))}</TableCell>
                   <TableCell>{p.worksOrderNo ?? "Free"}</TableCell>
                   <TableCell className="text-right tabular-nums">
                     {formatNumber(p.quantity)}
@@ -328,6 +328,7 @@ function AdjustPalletsBody({
             <Field>
               <FieldLabel htmlFor="add-job">Allocate to job</FieldLabel>
               <Input
+                reads="text"
                 id="add-job"
                 inputMode="numeric"
                 placeholder="Free stock"

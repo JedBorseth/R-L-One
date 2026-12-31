@@ -37,7 +37,9 @@ desk, Accounts, Manager, Admin).
    - **For PO** or **For job** says what a charge is for, and puts it in that job's cost, or shares it
      between the PO's jobs. When every receipt ticked is on one PO, a new charge starts on it.
 7. **Tax**: the supplier's tax code to start with, at its rate on the goods and charges. Type the
-   amount if the bill says otherwise, or **Add tax** for a second code.
+   amount if the bill says otherwise, or **Add tax** for a second code. When the supplier still has a code that
+   is no longer used or has no rate, nothing is filled in and a note says so: choose the tax on the bill, or
+   remove the line if there is none, and correct **Purchase tax code** on the supplier.
 8. Check **Allocate**: Receipts, Charges, **Before tax**, **Tax**, **Invoice total** and **Variance
    from PO prices**. If there is a variance, tick **Accept the difference from the PO prices**.
 9. Click **Allocate invoice**.
@@ -71,6 +73,9 @@ Shows the supplier, dates and references, and each line: **GRN**, **Received**, 
 **Advice no.**, **Part**, **Quantity**, **PO value**, **Invoiced**, **Variance**, **Expense account**. Money in
 another currency says so, with its Canadian figure ("$40.00 USD ($55.20 CAD)"). Beside them: **Before tax**, each **Tax** and the **Total**
 to pay; a credit note also names the invoice it corrects.
+
+A note at the top counts the lines with no **Expense account**: accounting can't key those. Click **Edit** to
+add it.
 
 - **Clear** takes a receipt or charge off the invoice; the receipt goes back on the list
   waiting for an invoice. Clearing the last line removes the invoice.
@@ -131,6 +136,7 @@ QuickBooks, then click **Corrected in QuickBooks** on its page. Exporting it aga
   before.
 - A **Quantity** left blank bills all of the receipt; one that is 0, negative or not a number is
   refused, never taken as all of it.
+- Leaving the page with something typed or ticked asks **Leave without saving?** first.
 - Two people matching the same receipt at the same moment can't both bill it: the second is
   told it is already on a supplier invoice.
 - The PO order book shows each line's invoices and "Inv comp" from this matching.

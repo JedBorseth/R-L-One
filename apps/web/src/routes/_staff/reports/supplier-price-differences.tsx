@@ -1,9 +1,12 @@
 import type { IsoDate, PurchaseVariance } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { SupplierFilter } from "@/components/account-filter";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { JobLink, PurchaseOrderLink } from "@/components/links";
-import { CodeFilter, codeOf, OrderReportPage, rangeText } from "@/components/report/order-report";
+import { QueryView } from "@/components/query-view";
+import { codeOf, OrderReportPage, rangeText } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
+import { ReportWarning } from "@/components/report/valuation-notes";
 import { date, formatMoney, formatNumber, todayIso } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { purchaseVariancesAtom } from "@/rpc/supplier-invoices";
@@ -40,9 +43,16 @@ const groupBy: Record<Grouping, ReportGrouping<PurchaseVariance>> = {
   },
 };
 
+/** A total of amounts in the invoices' own currency: only when they are all in one. */
+const sameCurrencyTotal =
+  (value: (r: PurchaseVariance) => number) => (rows: ReadonlyArray<PurchaseVariance>) =>
+    rows.every((r) => r.currencyCode === rows[0]?.currencyCode)
+      ? rows.reduce((sum, r) => sum + value(r), 0)
+      : null;
+
 const columns: ReadonlyArray<ReportColumn<PurchaseVariance>> = [
   { header: "Invoiced", value: (r) => r.invoiceDate, cell: (r) => date(r.invoiceDate) },
-  { header: "Supplier", value: (r) => r.supplierCode },
+  { header: "Supplier", value: (r) => r.supplierCode, priority: 2 },
   {
     header: "Invoice",
     value: (r) => r.invoiceNo,
@@ -70,13 +80,20 @@ const columns: ReadonlyArray<ReportColumn<PurchaseVariance>> = [
   },
   {
     header: "Job",
+    priority: 2,
     value: (r) => r.worksOrderNo ?? "",
     cell: (r) => (r.worksOrderNo === null ? "—" : <JobLink woNo={r.worksOrderNo} />),
   },
-  { header: "Part", value: (r) => r.partNo ?? "" },
-  { header: "Description", value: (r) => r.description, className: "max-w-xs truncate" },
+  { header: "Part", value: (r) => r.partNo ?? "", priority: 3 },
+  {
+    header: "Description",
+    value: (r) => r.description,
+    className: "max-w-xs truncate",
+    priority: 1,
+  },
   {
     header: "Quantity",
+    priority: 3,
     value: (r) => (r.kind === "price" ? r.quantity : ""),
     cell: (r) => (r.kind !== "price" ? "—" : `${formatNumber(r.quantity)} ${r.unitCode ?? ""}`),
     numeric: true,
@@ -85,21 +102,27 @@ const columns: ReadonlyArray<ReportColumn<PurchaseVariance>> = [
     header: "At PO price",
     value: (r) => r.poValue,
     cell: (r) => (r.kind === "price" || r.poValue !== 0 ? formatMoney(r.poValue) : "—"),
+    format: (v) => formatMoney(v),
     numeric: true,
+    total: sameCurrencyTotal((r) => r.poValue),
+    priority: 1,
   },
   {
     header: "Invoiced value",
     value: (r) => r.invoicedValue,
     format: (v) => formatMoney(v),
     numeric: true,
+    total: sameCurrencyTotal((r) => r.invoicedValue),
+    priority: 1,
   },
   {
     header: "Difference",
     value: (r) => r.difference,
     format: (v) => formatMoney(v),
     numeric: true,
+    total: sameCurrencyTotal((r) => r.difference),
   },
-  { header: "Currency", value: (r) => r.currencyCode },
+  { header: "Currency", value: (r) => r.currencyCode, priority: 2 },
   {
     header: "Difference (CAD)",
     value: (r) => r.homeDifference,
@@ -108,6 +131,18 @@ const columns: ReadonlyArray<ReportColumn<PurchaseVariance>> = [
     total: "sum",
   },
 ];
+
+/** What the C$ total leaves out. */
+function NoRateNote({ rows }: { readonly rows: ReadonlyArray<PurchaseVariance> }) {
+  const without = rows.filter((r) => r.homeDifference === null).length;
+  if (without === 0) return null;
+  return (
+    <ReportWarning>
+      {without === 1 ? "1 line is" : `${formatNumber(without)} lines are`} in another currency with
+      no exchange rate: not in the C$ totals. Enter the rate on the purchase order.
+    </ReportWarning>
+  );
+}
 
 /** What suppliers billed off the PO price, and extra charges, over invoice dates. */
 function SupplierPriceDifferencesPage() {
@@ -119,13 +154,19 @@ function SupplierPriceDifferencesPage() {
   const to = search.to as IsoDate | undefined;
   const supplierCode = codeOf(search.supplier);
   const by = search.by ?? "supplier";
+  const atom = purchaseVariancesAtom({ supplierCode, invoicedFrom: from, invoicedTo: to });
 
   return (
     <OrderReportPage
       title="Supplier price differences"
       description="Supplier invoice lines billed off the PO price, charges beside the goods, and credit notes. Stock stays at the PO price; a charge for a PO or a job is in that job's cost."
       filename="supplier-price-differences"
-      atom={purchaseVariancesAtom({ supplierCode, invoicedFrom: from, invoicedTo: to })}
+      atom={atom}
+      summary={
+        <QueryView atom={atom} loading={null}>
+          {(rows) => <NoRateNote rows={rows} />}
+        </QueryView>
+      }
       columns={columns}
       rowKey={(r) => String(r.id)}
       groupBy={groupBy[by]}
@@ -142,8 +183,7 @@ function SupplierPriceDifferencesPage() {
             onChange={(next) => setSearch({ from: next })}
           />
           <DateFilter label="Invoiced to" value={to} onChange={(next) => setSearch({ to: next })} />
-          <CodeFilter
-            label="Supplier"
+          <SupplierFilter
             value={search.supplier}
             onChange={(supplier) => setSearch({ supplier })}
           />

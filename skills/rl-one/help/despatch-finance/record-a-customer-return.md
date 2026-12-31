@@ -12,12 +12,15 @@ order and the invoice all know.
 
 ## Where
 
-The BOL's page → **Record return**. Needs `despatch.edit`.
+The BOL's page → **Record return**. Or **Record return** on
+[Customer returns](customer-returns.md) or on a [complaint](../sales/complaints.md): pick the BOL by
+its number, the order number or the customer's PO, unless the complaint already says which. Needs
+`despatch.edit`.
 
 ## Steps
 
-1. Open the BOL (find it on BOLs by customer or order).
-2. Click **Record return**. The dialog lists each line's item, order / line and
+1. Click **Record return** in one of those places.
+2. The dialog lists each line's item, order / line and
    description, with **Shipped** and **Left to return**.
 3. On each line that came back, enter **Returned** and choose **Goods**: **Back to stock** or
    **Scrapped**.
@@ -39,8 +42,9 @@ The BOL's page → **Record return**. Needs `despatch.edit`.
 - Back to stock: a new pallet per line, free of any job, at what the shipped pallets cost.
 - Scrapped: no stock; recorded as a loss at that cost (Scrapped value).
 - Made again: a job for the scrapped quantity, on the same order line, so it ships there.
-  Production is told ("Replacing returned goods: …"). The return's lines show it under **Made again
-  by**, or **No job yet** in amber until there is one.
+  Production is told ("Replacing returned goods: …"). The job makes no more than the order still
+  needs, which can be fewer than were scrapped. The return's lines show it and how many it makes under
+  **Made again by**, or **No job yet** in amber until there is one.
 - The BOL can no longer be cancelled, unless the return is.
 - Nothing is credited yet. Accounts gets a notification, and the return waits under **Returns to
   credit** until they [credit it](credit-a-return.md) or say it needs none. The BOL's delivery problem,

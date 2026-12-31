@@ -59,6 +59,15 @@ export const cameBackSql = (no: string) => `
      AND NOT EXISTS (SELECT 1 FROM stop_deliveries s WHERE s.despatch_no = ${no})
    ORDER BY h.id DESC LIMIT 1)`;
 
+/**
+ * Whether BOL `d` waits for another trip after being taken off one: not delivered since, by a
+ * driver or by a proof of delivery added by hand, nor come back (`cameBackSql` says that one).
+ */
+export const offTripSql = (d: string) => `
+  (${d}.off_trip_no IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM stop_deliveries s WHERE s.despatch_no = ${d}.despatch_no)
+   AND NOT EXISTS (SELECT 1 FROM despatch_proofs dpr WHERE dpr.despatch_no = ${d}.despatch_no))`;
+
 export const DeliveryFields = {
   deliveryTripNo: Schema.NullOr(Schema.Int),
   deliveryOutcome: Schema.NullOr(DeliveryOutcome),

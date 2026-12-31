@@ -774,6 +774,54 @@ describe("route order (round 22): cut and print first, glue last", () => {
   });
 });
 
+describe("specialty boxes sized by formula", () => {
+  const sum = (parts: ReadonlyArray<number>) => parts.reduce((x, y) => x + y, 0);
+  const specOf = (inputs: object) => {
+    const inp = specialtyEngine.normalize(
+      { ...specialtyEngine.defaults(ctx), board: C_SW, ...inputs },
+      ctx,
+    );
+    const column = specialtyEngine.calc(inp, ctx).columns[0];
+    if (!column) throw new Error("no column");
+    return specialtyEngine.toSpec(inp, column, ctx);
+  };
+
+  it("scores both pieces of a two piece box, adding up to the blank it is quoted on", () => {
+    const spec = specOf({ boxType: "two-piece", L: 12.25, W: 9, D: 13.125 });
+    expect([spec.blankWidthIn, spec.blankLengthIn]).toEqual([22.625, 46.875]);
+    const { mill = [], cross = [] } = spec.scores ?? {};
+    // A flap of half the width panel each side of the depth.
+    expect(mill).toHaveLength(3);
+    expect(sum(mill)).toBe(22.625);
+    expect(mill[1]).toBeGreaterThan(13.125);
+    // Glue tab, width and length panel, twice over.
+    expect(cross).toHaveLength(6);
+    expect(sum(cross)).toBe(46.875);
+    expect(cross[0]).toBe(1.5);
+    expect(cross[1]).toBeGreaterThan(9);
+    expect(cross[2]).toBeGreaterThan(12.25);
+    // One blank is the whole box: a style counting two pieces must not order it twice.
+    expect(spec.piecesPerUnit).toBe(1);
+    expect(spec.floorNotes?.join()).toContain("cut apart at 23.4375 in");
+  });
+
+  it("scores one piece of a two piece box quoted on two sheets", () => {
+    const spec = specOf({ boxType: "two-piece", L: 12.25, W: 9, D: 13.125, twoSheets: true });
+    expect(spec.scores?.cross).toHaveLength(3);
+    expect(sum(spec.scores?.cross ?? [])).toBeCloseTo(spec.blankLengthIn, 1);
+    expect(spec.piecesPerUnit).toBe(2);
+  });
+
+  it("scores a full overlap top on a regular slotted bottom", () => {
+    const spec = specOf({ boxType: "dw-fol-rsc", L: 20, W: 12, D: 10 });
+    const { mill = [], cross = [] } = spec.scores ?? {};
+    expect(sum(mill)).toBeCloseTo(spec.blankWidthIn, 1);
+    expect(mill[0]).toBeCloseTo((mill[2] ?? 0) * 2, 0);
+    expect(cross).toHaveLength(5);
+    expect(sum(cross)).toBeCloseTo(spec.blankLengthIn, 1);
+  });
+});
+
 describe("specialty small runs (round 24)", () => {
   it("new quotes start with no small-run sheet, so small runs use the blank", () => {
     const d = specialtyEngine.defaults(ctx);

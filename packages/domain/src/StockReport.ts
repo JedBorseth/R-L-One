@@ -191,6 +191,11 @@ export class RetainedPallet extends Schema.Class<RetainedPallet>("RetainedPallet
   worksOrderNo: Schema.NullOr(Schema.Int),
   bookedOn: IsoDate,
   ageDays: Schema.Int,
+  /**
+   * It was already in stock when the stock came over from the old system, which gave no date for
+   * it: `bookedOn` is the day it came over, and it is at least `ageDays` old.
+   */
+  sinceImport: Schema.Boolean,
   quantity: Schema.Number,
   unitCost: Schema.Number,
   value: Schema.Number,

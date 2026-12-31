@@ -3,23 +3,26 @@ import type { Code, LocatedStockLine, LocationStockLine } from "@rl-one/domain";
 import { stockClasses } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { customerColumn } from "@/components/account-column";
+import { CustomerFilter } from "@/components/account-filter";
 import { type Column, DataTable } from "@/components/data-table";
 import { ListHead } from "@/components/data-table/frozen";
 import { FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
-import { CustomerLink, PartLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { ListReportBar } from "@/components/report/list-report-bar";
 import type { ReportColumn } from "@/components/report/report";
-import { accountCode, CustomerCodeFilter, LocationFilter } from "@/components/report/stock-filters";
+import { accountCode, LocationFilter } from "@/components/report/stock-filters";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { FinishedStockTabs } from "@/components/stock/finished-stock-tabs";
+import { SheetPartLink } from "@/components/stock/sheet-part-link";
 import { Badge } from "@/components/ui/badge";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatDate, label, qty } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
 import { literal, searchParams, string } from "@/lib/search-params";
+import { describePartNo } from "@/lib/units";
 import { stockKey, warehouseCodesAtom } from "@/rpc/stock";
 
 /** `part`: each part's total at each location (PCKp046). `bin`: warehouse, bin, part (PCKp078). */
@@ -43,7 +46,9 @@ export const Route = createFileRoute("/_staff/stock/locations")({
 
 const descriptionColumn = {
   header: "Description",
-  cell: (l: { readonly description: string }) => <OneLine fill>{l.description}</OneLine>,
+  cell: (l: { readonly description: string }) => (
+    <OneLine fill>{describePartNo(l.description)}</OneLine>
+  ),
   sort: (l: { readonly description: string }) => l.description,
   className: "w-full",
 };
@@ -62,11 +67,7 @@ const locationCell = (l: { readonly partId: number; readonly locationCode: strin
 /** Columns both views have. */
 const kindAndCustomer: ReadonlyArray<Column<LocationStockLine | LocatedStockLine>> = [
   { header: "Kind", priority: 3, cell: (l) => label(l.kind), sort: (l) => label(l.kind) },
-  {
-    header: "Customer",
-    cell: (l) => (l.customerCode ? <CustomerLink code={l.customerCode} /> : "—"),
-    sort: (l) => l.customerCode,
-  },
+  customerColumn,
 ];
 const figures: ReadonlyArray<Column<LocationStockLine | LocatedStockLine>> = [
   {
@@ -83,7 +84,7 @@ const figures: ReadonlyArray<Column<LocationStockLine | LocatedStockLine>> = [
 ];
 const partColumn: Column<LocationStockLine | LocatedStockLine> = {
   header: "Part",
-  cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink>,
+  cell: (l) => <SheetPartLink part={l} />,
   sort: (l) => l.partNo,
 };
 
@@ -120,17 +121,21 @@ const byBinColumns: ReadonlyArray<Column<LocatedStockLine>> = [
   },
 ];
 
+/** A quantity on paper: right-aligned, with commas. The CSV has the plain number. */
+const figure = { numeric: true, format: qty } as const;
+
 /** The By part view as a CSV: the columns on screen, as plain values. */
 const byPartCsv: ReadonlyArray<ReportColumn<LocationStockLine>> = [
   { header: "Part", value: (l) => l.partNo },
   { header: "Description", value: (l) => l.description },
   { header: "Kind", value: (l) => label(l.kind) },
-  { header: "Customer", value: (l) => l.customerCode },
+  { header: "Customer code", value: (l) => l.customerCode },
+  { header: "Customer", value: (l) => l.customerName },
   { header: "Location", value: (l) => l.locationCode },
-  { header: "Pallets", value: (l) => l.pallets },
-  { header: "Physical", value: (l) => l.physical },
-  { header: "Allocated", value: (l) => l.allocated },
-  { header: "Free", value: (l) => l.free },
+  { header: "Pallets", value: (l) => l.pallets, ...figure },
+  { header: "Physical", value: (l) => l.physical, ...figure },
+  { header: "Allocated", value: (l) => l.allocated, ...figure },
+  { header: "Free", value: (l) => l.free, ...figure },
   { header: "Unit", value: (l) => l.unitCode },
 ];
 
@@ -142,11 +147,12 @@ const byBinCsv: ReadonlyArray<ReportColumn<LocatedStockLine>> = [
   { header: "Part", value: (l) => l.partNo },
   { header: "Description", value: (l) => l.description },
   { header: "Kind", value: (l) => label(l.kind) },
-  { header: "Customer", value: (l) => l.customerCode },
-  { header: "Pallets", value: (l) => l.pallets },
-  { header: "Physical", value: (l) => l.physical },
-  { header: "Allocated", value: (l) => l.allocated },
-  { header: "Free", value: (l) => l.free },
+  { header: "Customer code", value: (l) => l.customerCode },
+  { header: "Customer", value: (l) => l.customerName },
+  { header: "Pallets", value: (l) => l.pallets, ...figure },
+  { header: "Physical", value: (l) => l.physical, ...figure },
+  { header: "Allocated", value: (l) => l.allocated, ...figure },
+  { header: "Free", value: (l) => l.free, ...figure },
   { header: "Unit", value: (l) => l.unitCode },
   { header: "Oldest pallet", value: (l) => l.oldestPalletAt.toISOString().slice(0, 10) },
 ];
@@ -220,7 +226,7 @@ function StockByLocationPage() {
                 value={search.location}
                 onChange={(location) => setSearch({ location })}
               />
-              <CustomerCodeFilter
+              <CustomerFilter
                 value={search.customer}
                 onChange={(customer) => setSearch({ customer })}
               />
@@ -285,7 +291,6 @@ function ByPart({ search }: { readonly search: Search }) {
             columns={byPartCsv}
           />
           <DataTable
-            exportAs="stock-by-part"
             rows={lines}
             columns={byPartColumns}
             rowKey={byPartKey}
@@ -321,7 +326,6 @@ function ByBin({ search }: { readonly search: Search }) {
             columns={byBinCsv}
           />
           <DataTable
-            exportAs="stock-by-location"
             rows={lines}
             columns={byBinColumns}
             rowKey={byBinKey}

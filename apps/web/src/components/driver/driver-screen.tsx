@@ -5,7 +5,7 @@ import {
   type DeliveryOutcome,
   DRIVER_CHANGE_MINUTES,
   type DriverDay,
-  deliveryWindowLabel,
+  deliveryTimeText,
   type GeoPoint,
   type IsoDate,
   type MapStop,
@@ -13,6 +13,7 @@ import {
   mapsStopUrl,
   RECEIPT_NOTE_MAX,
   RECEIVER_NAME_MAX,
+  receiverNeeded,
   SignedOutcome,
   type StopDelivery,
   TRIP_PICKUP_KIND_LABELS,
@@ -51,6 +52,7 @@ import {
 import {
   ChangeDeliveryDialog,
   NotDeliveredDialog,
+  receiverLabel,
 } from "@/components/delivery/delivery-record-dialogs";
 import { OrderInstructionsText } from "@/components/delivery/order-instructions";
 import { lastKnown, useCatchUp } from "@/components/floor/live";
@@ -74,6 +76,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { keepDriverPage } from "@/lib/driver-page";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatNumber, formatPlace, todayIso } from "@/lib/format";
+import { countWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { collectionKeys } from "@/rpc/collection-trips";
 import { driversAtom, transportSettingsAtom } from "@/rpc/transport";
@@ -160,6 +163,14 @@ const outcomeHeading = (outcome: DeliveryOutcome) =>
   outcome === "refused" || outcome === "not_delivered"
     ? DELIVERY_OUTCOME_LABELS[outcome]
     : "Delivered";
+
+/** What a delivery still on the phone says: nobody has to be named for a load they refused. */
+const waitingText = (d: Pick<QueuedDelivery, "outcome" | "receiverName" | "note">) =>
+  d.outcome === "not_delivered"
+    ? `Not delivered: ${d.note}`
+    : d.outcome === "refused"
+      ? ["Refused", d.receiverName && `by ${d.receiverName}`].filter(Boolean).join(" ")
+      : `Signed by ${d.receiverName}`;
 
 /**
  * The driver's phone (docs/transport.md, "Driver mode"): today's stops in order, with
@@ -637,6 +648,7 @@ function TripStops({
           const done = isDone(stop);
           const waiting = queued(stop);
           const place = mapStop(stop);
+          const time = deliveryTimeText(stop);
           const address = [...stop.deliverTo.lines, ...formatPlace(stop.deliverTo)];
           return (
             <li
@@ -665,11 +677,18 @@ function TripStops({
                     <span>
                       {stop.pallets} pallet{stop.pallets === 1 ? "" : "s"}
                     </span>
-                    {stop.deliveryWindow !== "any" && (
-                      <span>{deliveryWindowLabel(stop.deliveryWindow)}</span>
-                    )}
                     {stop.arriveAt && <span>ETA {stop.arriveAt}</span>}
                   </p>
+                  {(time !== null || (stop.tags?.length ?? 0) > 0) && (
+                    <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold">
+                      {time}
+                      {stop.tags?.map((tag) => (
+                        <span key={tag} className="bg-muted rounded px-2 py-0.5 text-xs">
+                          {tag}
+                        </span>
+                      ))}
+                    </p>
+                  )}
                 </div>
               </div>
               <StopLines lines={stop.lines} />
@@ -870,7 +889,7 @@ function StopOutcome({
       )}
       {waiting || !delivery ? (
         <>
-          {failed ? `Not delivered: ${waiting?.note}` : `Signed by ${waiting?.receiverName}`} ·{" "}
+          {waiting && waitingText(waiting)} ·{" "}
           {waiting?.refused ? "not taken by the office" : "waiting to send"}
         </>
       ) : failed ? (
@@ -879,8 +898,10 @@ function StopOutcome({
         </>
       ) : (
         <>
-          {outcomeHeading(delivery.outcome)} · signed by {delivery.receiverName} at{" "}
-          {time(delivery.capturedAt)}
+          {outcomeHeading(delivery.outcome)}
+          {delivery.receiverName &&
+            ` · ${delivery.outcome === "refused" ? "by" : "signed by"} ${delivery.receiverName}`}{" "}
+          at {time(delivery.capturedAt)}
           {(delivery.outcome === "short" || delivery.outcome === "damaged") && (
             <Badge variant="destructive">{DELIVERY_OUTCOME_LABELS[delivery.outcome]}</Badge>
           )}
@@ -1179,7 +1200,7 @@ function CollectionLines({
                     PO {c.poNo}/{c.lineNo}
                   </span>
                   <span>
-                    {formatNumber(c.tripQty)} {c.unitCode}
+                    {formatNumber(c.tripQty)} {countWord(c.unitCode, c.tripQty)}
                   </span>
                   <span>
                     {c.pallets} pallet{c.pallets === 1 ? "" : "s"}
@@ -1193,7 +1214,8 @@ function CollectionLines({
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span className="flex items-center gap-2">
                   <CheckCircle2Icon className="text-success size-4" />
-                  Collected {formatNumber(c.collectedQty ?? 0)} {c.unitCode}
+                  Collected {formatNumber(c.collectedQty ?? 0)}{" "}
+                  {countWord(c.unitCode, c.collectedQty ?? 0)}
                 </span>
                 <Button
                   variant="ghost"
@@ -1358,7 +1380,8 @@ function DeliveryForm({
   const confirm = async () => {
     setError(null);
     const name = receiver.trim();
-    if (name === "") return setError("Enter the name of the person receiving the load.");
+    if (receiverNeeded(outcome) && name === "")
+      return setError("Enter the name of the person receiving the load.");
     if (exception && note.trim() === "")
       return setError(
         `Add a short note about what was ${DELIVERY_OUTCOME_LABELS[outcome].toLowerCase()}.`,
@@ -1376,7 +1399,7 @@ function DeliveryForm({
           `${stop.customerName}${stop.deliverTo.name !== stop.customerName ? ` · ${stop.deliverTo.name}` : ""}`,
           [...stop.deliverTo.lines, ...formatPlace(stop.deliverTo)].join(", "),
           stop.customerPos.length > 0 ? `PO ${stop.customerPos.join(", ")}` : "",
-          `Received by: ${name}`,
+          name ? `${receiverLabel(outcome)}: ${name}` : "",
           `Outcome: ${DELIVERY_OUTCOME_LABELS[outcome]}${note.trim() ? ` · ${note.trim()}` : ""}`,
           ...countLines(counts, lines, palletSizes),
           `Signed: ${dateTime(capturedAt)}`,
@@ -1392,8 +1415,8 @@ function DeliveryForm({
         title: `Proof of delivery · BOL ${stop.despatchNo}`,
         lines: [
           stop.customerPos.length > 0 ? `PO ${stop.customerPos.join(", ")}` : "",
-          `Delivered: ${dateTime(capturedAt)}`,
-          `Received by: ${name}`,
+          `${outcome === "refused" ? "Refused" : "Delivered"}: ${dateTime(capturedAt)}`,
+          name ? `${receiverLabel(outcome)}: ${name}` : "",
         ].filter((line) => line.trim() !== ""),
         signature,
         photo: null,
@@ -1449,13 +1472,16 @@ function DeliveryForm({
       </div>
       <div className="bg-card shadow-card grid gap-4 rounded-xl p-4">
         <div className="grid gap-2">
-          <Label htmlFor="receiver">Received by</Label>
+          <Label htmlFor="receiver">
+            {receiverLabel(outcome)}
+            {!receiverNeeded(outcome) && " (optional)"}
+          </Label>
           <Input
             id="receiver"
             className="h-12 text-base"
             autoComplete="off"
             autoCapitalize="words"
-            placeholder="Receiver's name"
+            placeholder={outcome === "refused" ? "Name, if they gave one" : "Receiver's name"}
             maxLength={RECEIVER_NAME_MAX}
             value={receiver}
             onChange={(e) => setReceiver(e.currentTarget.value)}

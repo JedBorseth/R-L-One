@@ -19,6 +19,7 @@ import {
 } from "@/components/orders/acknowledgement-wording";
 import { documentStart } from "@/components/pdf/kit/batch";
 import type { TableFit } from "@/components/pdf/kit/fit-table";
+import { itemText } from "@/components/pdf/kit/item-text";
 import type { OnLayout } from "@/components/pdf/kit/layout";
 import {
   PdfAddressBlock,
@@ -313,7 +314,7 @@ const tableRows = (
       {
         key: `line-${l.lineNo}`,
         no: String(l.lineNo),
-        title: timesSigns(l.description || "—"),
+        title: itemText(l.description || "—"),
         notes: lineDetails(ack, l).map(timesSigns),
         qty: qty(l.quantity),
         price: p.price,

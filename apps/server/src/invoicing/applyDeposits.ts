@@ -1,3 +1,4 @@
+import { depositShare } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
@@ -29,27 +30,6 @@ const decodeDeposits = Schema.decodeUnknownEffect(
   ),
 );
 const decodeNext = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ lineNo: Schema.Int })));
-
-/**
- * How much of a deposit an order's lines on an invoice can take, in cents: what is left of it,
- * up to the goods, and never so much with its tax that they would come to less than nothing (a
- * taxed deposit on goods that are not).
- */
-export const depositShare = (
-  left: { readonly goods: number; readonly tax: number },
-  room: { readonly goods: number; readonly total: number },
-  most: number = left.goods,
-): { readonly goods: number; readonly tax: number } => {
-  if (left.goods <= 0) return { goods: 0, tax: 0 };
-  const taxOn = (goods: number) =>
-    goods === left.goods ? left.tax : Math.round((left.tax * goods) / left.goods);
-  let goods = Math.min(left.goods, room.goods, most);
-  if (goods + taxOn(goods) > room.total) {
-    goods = Math.floor((room.total * left.goods) / (left.goods + left.tax));
-  }
-  if (goods <= 0) return { goods: 0, tax: 0 };
-  return { goods, tax: Math.min(taxOn(goods), room.total - goods) };
-};
 
 /**
  * Takes the deposits of the orders a pending invoice bills off it, a line each, oldest deposit

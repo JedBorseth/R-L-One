@@ -82,6 +82,8 @@ export interface ReceiveInput extends MovementNote {
   readonly poRef?: string | null | undefined;
   /** A finished pallet split off another: the pallet first split. */
   readonly splitFrom?: number | null | undefined;
+  /** Board that is not what was ordered, and what came: set aside until somebody accepts it. */
+  readonly notAsOrdered?: string | null | undefined;
 }
 
 export interface TakeInput extends MovementNote {
@@ -251,6 +253,7 @@ export class StockLedger extends Context.Service<
           pallet_reference: input.palletReference ?? input.reference,
           po_ref: input.poRef ?? null,
           split_from: input.splitFrom ?? null,
+          not_as_ordered: input.notAsOrdered ?? null,
           reference: input.reference,
           reason_code: input.reasonCode ?? null,
           reason_text: input.reasonText ?? "",
@@ -262,17 +265,18 @@ export class StockLedger extends Context.Service<
               n int, part_id int, type text, quantity numeric, unit_cost numeric,
               location_code text, warehouse_code text, pallet_type_code text,
               works_order_no int, source_grn_line_id int, source_job_receipt_id int,
-              pallet_reference text, po_ref text, split_from int,
+              pallet_reference text, po_ref text, split_from int, not_as_ordered text,
               reference text, reason_code text, reason_text text, moved_on date)
           ),
           stock AS (${sql.literal(STOCK_BEFORE)}),
           added AS (
             INSERT INTO pallets (part_id, location_code, warehouse_code, pallet_type_code,
                                  reference, quantity, unit_cost, works_order_no,
-                                 source_grn_line_id, source_job_receipt_id, po_ref, split_from)
+                                 source_grn_line_id, source_job_receipt_id, po_ref, split_from,
+                                 not_as_ordered)
             SELECT part_id, location_code, warehouse_code, pallet_type_code, pallet_reference,
                    quantity, unit_cost, works_order_no, source_grn_line_id,
-                   source_job_receipt_id, po_ref, split_from
+                   source_job_receipt_id, po_ref, split_from, not_as_ordered
             FROM input ORDER BY n
             RETURNING id, quantity
           ),

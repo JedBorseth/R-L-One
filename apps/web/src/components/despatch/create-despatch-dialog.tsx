@@ -1,17 +1,23 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  BLIND_TAG_NEEDS_ADDRESS,
+  type CreateDespatchPayload,
   type Customer,
   carrierDefaultsFor,
   type DeliveryAddress,
+  deliveryPlanOf,
+  deliveryTimeText,
   type IsoDate,
+  isWholeEnough,
   MAX_SHIPMENT_MEASURE,
   type PalletGroup,
+  partBoxText,
   shippingRulesFor,
   shippingStop,
+  startsBlind,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
 import {
   AlertCircleIcon,
@@ -34,6 +40,7 @@ import {
   NO_CARRIER_DETAILS,
   typedCarrierDetails,
 } from "@/components/delivery/carrier-details";
+import { type CarrierFacts, CarrierGapsWarning } from "@/components/delivery/carrier-gaps";
 import {
   type DeliveryTermsDraft,
   DeliveryTermsDraftSchema,
@@ -75,20 +82,22 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatMoneyIn, formatNumber, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
 import {
   createDespatchAtom,
   createDraftDespatchAtom,
-  despatchAddressesAtom,
+  despatchInvoicePreviewAtom,
   despatchKey,
 } from "@/rpc/despatch";
 import { stockKey } from "@/rpc/stock";
 import { tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
 import { BilledAheadShort } from "./billed-ahead-short";
-import { canShipBlind, deliverToLabel, draftLabel, type ReadyRow } from "./model";
+import { canShipBlind, deliverToLabel, draftLabel, invoiceRaised, type ReadyRow } from "./model";
 import {
   despatchPalletCount,
   grossWeightEstimate,
@@ -230,11 +239,11 @@ export function CreateDespatchBody({
   const [customerPos, setCustomerPos] = useState<Readonly<Record<string, string>>>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const first = rows.find((r) => !gone.has(r.id)) ?? rows[0];
-  const customer = useDespatchCustomer(first?.customerCode);
+  const { customer, failed: customerFailed } = useDespatchCustomer(first?.customerCode);
   const creditStatus = customer?.creditStatus ?? null;
   const stopped = creditStatus === "on_stop";
   // A credit override (PCKs017) lets one despatch through; the server uses it up.
-  const override = useOpenCreditOverride(first?.customerCode, "despatch", stopped);
+  const override = useDespatchOverride(first, stopped);
   const onStop = stopped && override === null;
   // Orders their customer pays for before they ship; the server refuses them until it has.
   const unpaid = [
@@ -250,7 +259,7 @@ export function CreateDespatchBody({
   const idempotencyKey = useMemo(() => crypto.randomUUID(), []);
   const mixedAddresses = new Set(rows.map((r) => r.line.deliveryAddressId)).size > 1;
   const deliveryAddressId = first?.line.deliveryAddressId ?? null;
-  const addresses = useDespatchAddresses(first?.customerCode);
+  const addresses = customer?.deliveryAddresses ?? noAddresses;
   // Where the goods go: the lines' address unless staff pick another, which moves the order.
   const [shipTo, setShipTo] = useState<number | null>(deliveryAddressId);
   const [moveOrders, setMoveOrders] = useState(false);
@@ -270,14 +279,31 @@ export function CreateDespatchBody({
       : {}),
   };
   const [answers, setAnswers] = useState(NOT_ANSWERED);
-  // What the shipper ticked; until then, the address's "Always ship blind".
+  /** What the delivery board says of the lines: when they are to arrive, and whether blind. */
+  const plan = deliveryPlanOf(
+    customer?.deliveryWindow ?? "any",
+    rows.filter((r) => !gone.has(r.id)).map((r) => r.line.marks),
+  );
+  /** The board's own appointment or part of the day; null when it only has the customer's usual. */
+  const plannedTime =
+    plan.appointment !== null || plan.deliveryWindow !== (customer?.deliveryWindow ?? "any")
+      ? deliveryTimeText(plan)
+      : null;
+  // What the shipper ticked; until then, the rule every BOL starts from (`startsBlind`).
   const [blindTicked, setBlindTicked] = useState<boolean | null>(null);
-  const blind = blindTicked ?? shipToAddress?.alwaysBlind ?? false;
   const instructions = instructionsOf(rows.filter((r) => !gone.has(r.id)).map((r) => r.line));
   // A blind note names only the consignee, so it needs a delivery address with a name.
   const blindAllowed = elsewhere
     ? (shipToAddress?.name.trim() ?? "") !== ""
     : first !== undefined && canShipBlind(first.line);
+  const blindRule = startsBlind({
+    tagged: plan.blind,
+    alwaysBlind: shipToAddress?.alwaysBlind ?? false,
+    addressNamed: blindAllowed,
+  });
+  /** Tagged to ship blind with no named address: nobody may miss it, so the BOL can't be made. */
+  const blindStop = blindTicked === null && blindRule === "address_needs_name";
+  const blind = blindTicked ?? blindRule === true;
   const [palletGroups, setPalletGroups] = useState<
     Array<{
       pallets: number | undefined;
@@ -377,7 +403,7 @@ export function CreateDespatchBody({
       if (Exit.isSuccess(exit)) {
         toast.success(`BOL ${exit.value.despatchNo} created`, {
           description: exit.value.invoiceNo
-            ? `Invoice ${exit.value.invoiceNo} is waiting for accounting to issue.`
+            ? invoiceRaised(exit.value.invoiceNo, canCall("issueInvoices"))
             : undefined,
         });
         onCreated(exit.value.despatchNo);
@@ -436,6 +462,10 @@ export function CreateDespatchBody({
       (r, i) => !gone.has(r.id) && (value.quantities[i] ?? 0) > r.line.maxQuantity,
     );
     if (overLimit) return overLimitMessage(overLimit);
+    const parted = rows.findIndex(
+      (r, i) => !gone.has(r.id) && !isWholeEnough(value.quantities[i] ?? 0, r.outstanding),
+    );
+    if (parted >= 0) return partBoxText(rows[parted]!.orderRef, value.quantities[parted] ?? 0);
     if (elsewhere && !moveOrders) {
       return "The orders deliver somewhere else: tick “Move the orders to this address” to ship there.";
     }
@@ -444,6 +474,7 @@ export function CreateDespatchBody({
     );
     if (over)
       return `Line ${over.orderRef} has only ${formatNumber(over.available)} in stock to ship.`;
+    if (blindStop) return `${BLIND_TAG_NEEDS_ADDRESS}.`;
     // A row left wholly empty is ignored; half of one is a slip, not an answer.
     const half = palletGroups.findIndex((g) => (g.pallets ?? 0) > 0 !== (g.quantity ?? 0) > 0);
     if (half >= 0) {
@@ -477,6 +508,19 @@ export function CreateDespatchBody({
   const goesByCarrier = (delivery: DeliveryTermsDraft | null) =>
     (delivery ?? customer)?.deliveryMethod === "carrier";
 
+  /** How it would go if saved now; null until the customer's usual terms are known. */
+  const carrierFactsOf = (value: FormValues): CarrierFacts | null => {
+    const terms = value.delivery ?? customer;
+    return terms === null
+      ? null
+      : {
+          deliveryMethod: terms.deliveryMethod,
+          freightTerms: terms.freightTerms,
+          haulier: value.haulier ?? (goesByCarrier(value.delivery) ? usual.carrierName : ""),
+          freightBillTo: value.carrier.freightBillTo ?? usual.freightBillTo,
+        };
+  };
+
   /** The despatch as entered, for `createDespatch` or `createDraftDespatch`. */
   const payloadOf = (value: FormValues, customerCode: ReadyRow["line"]["customerCode"]) => {
     const grossWeight = grossOf(value);
@@ -486,10 +530,8 @@ export function CreateDespatchBody({
     return {
       customerCode: customerCode as Customer["code"],
       despatchDate: value.despatchDate as IsoDate,
-      // Left to the server only while the address, and so its default, has not loaded.
-      ...(blindTicked === null && shipTo !== null && shipToAddress === null
-        ? {}
-        : { blind: blind && blindAllowed }),
+      // Left to the server until someone ticks it: the same rule, on the board's tags as they are.
+      ...(blindTicked === null ? {} : { blind: blindTicked && blindAllowed }),
       lines: rows.flatMap((r, i) =>
         gone.has(r.id)
           ? []
@@ -623,7 +665,8 @@ export function CreateDespatchBody({
                 {first?.customerName} is on stop: a credit override lets this shipment through
               </p>
               <p className="opacity-90">
-                Given by {override.createdBy || "accounts"}: {override.reason}
+                Given by {override.createdBy || "accounts"}
+                {override.reason && `: ${override.reason}`}
               </p>
             </div>
           </div>
@@ -782,6 +825,7 @@ export function CreateDespatchBody({
                           return (
                             <Input
                               type="number"
+                              reads={Number.isInteger(r.outstanding) ? "whole" : "number"}
                               inputMode="decimal"
                               aria-label={`Quantity to ship for line ${r.orderRef}`}
                               className="h-8 text-right tabular sm:inline-flex sm:w-24"
@@ -981,7 +1025,18 @@ export function CreateDespatchBody({
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3.5 py-2.5 text-sm">
                 <div>
                   <p className="text-muted-foreground text-xs">Delivery</p>
-                  <p>{customer ? deliveryTermsText(customer) : "The customer's usual terms"}</p>
+                  <p>
+                    {customer
+                      ? deliveryTermsText({ ...customer, deliveryWindow: plan.deliveryWindow })
+                      : customerFailed
+                        ? "The customer's usual terms (they couldn't be loaded: close this and try again to see or change them)"
+                        : "Loading the customer's terms…"}
+                  </p>
+                  {plannedTime !== null && (
+                    <p className="text-muted-foreground text-xs">
+                      From the delivery board: {plannedTime}
+                    </p>
+                  )}
                   {customer?.callAhead && (
                     <p className="text-muted-foreground text-xs">
                       Call ahead{customer.callAheadNote ? `: ${customer.callAheadNote}` : ""}
@@ -993,7 +1048,10 @@ export function CreateDespatchBody({
                   variant="outline"
                   size="sm"
                   disabled={customer === null}
-                  onClick={() => customer && f.handleChange(draftOf(customer))}
+                  onClick={() =>
+                    customer &&
+                    f.handleChange(draftOf({ ...customer, deliveryWindow: plan.deliveryWindow }))
+                  }
                 >
                   Change
                 </Button>
@@ -1128,6 +1186,7 @@ export function CreateDespatchBody({
               <span className="text-muted-foreground">pallets of</span>
               <Input
                 type="number"
+                reads={rows.every((r) => Number.isInteger(r.outstanding)) ? "whole" : "number"}
                 min={0}
                 step="any"
                 className="h-8 w-28 text-right tabular"
@@ -1298,9 +1357,18 @@ export function CreateDespatchBody({
             Blind BOL (no RL Packaging name, logo or address)
           </Label>
           {blindAllowed && blindTicked === null && blind && (
-            <p className="text-muted-foreground text-xs">This address always ships blind.</p>
+            <p className="text-muted-foreground text-xs">
+              {plan.blind
+                ? "Tagged to ship blind on the delivery board."
+                : "This address always ships blind."}
+            </p>
           )}
-          {!blindAllowed && (
+          {blindStop && (
+            <p role="alert" className="text-critical-ink text-xs">
+              {BLIND_TAG_NEEDS_ADDRESS}.
+            </p>
+          )}
+          {!blindAllowed && !blindStop && (
             <p className="text-muted-foreground text-xs">
               Only for an order delivered to a named delivery address: a blind note never shows the
               customer's own name or address.
@@ -1308,38 +1376,27 @@ export function CreateDespatchBody({
           )}
         </div>
 
-        <form.Subscribe selector={(s) => s.values.quantities}>
-          {(quantities) => {
-            const value = rows.reduce(
-              (sum, r, i) =>
-                gone.has(r.id)
-                  ? sum
-                  : sum + (r.lotValue ?? (r.unitPrice ?? 0) * (quantities[i] ?? 0)),
-              0,
-            );
-            const priced = rows.every((r) => r.unitPrice !== null);
-            return (
-              <div className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-lg px-3.5 py-3 text-sm">
-                <ReceiptTextIcon className="mt-0.5 size-4 shrink-0" />
-                <div>
-                  <p className="font-medium">
-                    This also raises the invoice
-                    {priced && value > 0
-                      ? `: about ${formatMoneyIn(value, rows[0]!)} for the goods. Any pallet charge, freight and tax come on top`
-                      : ""}
-                    .
-                  </p>
-                  <p className="opacity-90">
-                    The stock comes off its pallets now. Until the invoice is issued the shipment
-                    can be cancelled from its BOL; after that only a credit note reverses the
-                    invoice.
-                  </p>
-                </div>
-              </div>
-            );
-          }}
+        <form.Subscribe selector={(state) => state.values}>
+          {(value) => (
+            <InvoiceNotice
+              shipment={
+                first && canDo("prices.view") && problemWith(value) === null
+                  ? { ...payloadOf(value, first.customerCode), ...freightPayload(freight) }
+                  : null
+              }
+            />
+          )}
         </form.Subscribe>
       </div>
+
+      {/* Outside the scrolling part too, so it is read before either button is pressed. */}
+      <form.Subscribe selector={(s) => s.values}>
+        {(values) => (
+          <div className="px-6 pb-4 empty:hidden">
+            <CarrierGapsWarning facts={carrierFactsOf(values)} />
+          </div>
+        )}
+      </form.Subscribe>
 
       {/* Outside the scrolling part, so it is in view from the button that caused it. */}
       {serverError && (
@@ -1411,16 +1468,58 @@ const shipsShort = (r: ReadyRow, quantity: number | undefined) =>
 const onStopMessage = (name: string | undefined) =>
   `${name ?? "The customer"} is on stop: nothing can be shipped to it.`;
 
-const noAddresses: Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<DeliveryAddress>, unknown>> =
-  Atom.make(AsyncResult.success([]));
+const noAddresses: ReadonlyArray<DeliveryAddress> = [];
 
-/** The customer's active delivery addresses, to ship somewhere else; empty without access. */
-function useDespatchAddresses(customerCode: string | undefined): ReadonlyArray<DeliveryAddress> {
-  const allowed = useAccess().canCall("listDeliveryAddresses");
+/**
+ * The credit override that lets this shipment through, for an account on stop. The line names who
+ * gave it, for a shipper who may not read the overrides themselves.
+ */
+function useDespatchOverride(
+  first: ReadyRow | undefined,
+  stopped: boolean,
+): { readonly createdBy: string; readonly reason: string } | null {
+  const listed = useOpenCreditOverride(first?.customerCode, "despatch", stopped);
+  if (!stopped || listed !== null) return listed;
+  const by = first?.line.stopOverriddenBy;
+  return by == null ? null : { createdBy: by, reason: "" };
+}
+
+/**
+ * Says that shipping raises the invoice, and what it comes to: the server makes the shipment as
+ * entered and undoes it, so pallets, freight, charges and what was billed ahead all count.
+ * `shipment` is null while it can't ship as entered, or for someone who may not see prices.
+ */
+function InvoiceNotice({ shipment }: { readonly shipment: CreateDespatchPayload | null }) {
+  // One string: Object identity changes on every keystroke elsewhere in the form.
+  const settled = useSettled(shipment ?? undefined, 600);
   const result = useAtomValue(
-    customerCode && allowed ? despatchAddressesAtom(customerCode) : noAddresses,
+    queryIf(settled !== undefined, () => despatchInvoicePreviewAtom(settled!)),
   );
-  return AsyncResult.getOrElse(result, () => []);
+  const current = JSON.stringify(settled) === JSON.stringify(shipment ?? undefined);
+  const invoice = current && AsyncResult.isSuccess(result) ? result.value : null;
+  const total = invoice?.goodsTotal ?? null;
+  return (
+    <div className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-lg px-3.5 py-3 text-sm">
+      <ReceiptTextIcon className="mt-0.5 size-4 shrink-0" />
+      <div>
+        <p className="font-medium" data-testid="invoice-preview">
+          This also raises the invoice
+          {invoice !== null && total !== null
+            ? `: ${formatMoneyIn(total, invoice)} before tax${
+                invoice.palletTotal > 0
+                  ? `, with ${formatMoneyIn(invoice.palletTotal, invoice)} for pallets`
+                  : ""
+              }`
+            : ""}
+          .
+        </p>
+        <p className="opacity-90">
+          The stock comes off its pallets now. Until the invoice is issued the shipment can be
+          cancelled from its BOL; after that only a credit note reverses the invoice.
+        </p>
+      </div>
+    </div>
+  );
 }
 
 /** Why a line's quantity is refused: more than the order plus its over/under allowance. */

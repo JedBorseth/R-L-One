@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { sizeAsked } from "./Inches.ts";
 import type { BaseInputs } from "./quoting/types.ts";
 
 const Text = (max: number) => Schema.String.pipe(Schema.check(Schema.isMaxLength(max)));
@@ -84,10 +85,15 @@ export const cleanIntake = (intake: QuoteIntake): QuoteIntake =>
 
 /**
  * A quote type's starting inputs with the size and quantities asked for. Only fields the type's
- * own form has are filled (`L`, `W` and `D`), so a type sized another way keeps its
- * defaults; the size is in the quote's internal notes either way.
+ * own form has are filled (`L`, `W` and `D`, which a partition keeps as its height `H`), so a type
+ * sized another way keeps its defaults; the size is in the quote's internal notes either way.
+ * `asked` is every quantity wanted, for a request that gave more than a first and a later one.
  */
-export const withIntake = <I extends BaseInputs>(inputs: I, intake: QuoteIntake): I => {
+export const withIntake = <I extends BaseInputs>(
+  inputs: I,
+  intake: QuoteIntake,
+  asked: ReadonlyArray<number> = [],
+): I => {
   const own = inputs as unknown as Readonly<Record<string, unknown>>;
   const out: Record<string, unknown> = {};
   const sides = [
@@ -101,14 +107,38 @@ export const withIntake = <I extends BaseInputs>(inputs: I, intake: QuoteIntake)
   for (const [key, value] of sides) {
     if (value === undefined) continue;
     if (typeof own[key] === "number") out[key] = value;
+    else if (key === "D" && typeof own.H === "number") out.H = value;
     else if (typeof dims?.[key] === "number") sized[key] = value;
   }
   if (Object.keys(sized).length > 0) out.dims = { ...dims, ...sized };
   const quantities = [
-    ...new Set([intake.firstQuantity, intake.futureQuantity].filter((q) => q !== undefined)),
+    ...new Set(
+      [intake.firstQuantity, intake.futureQuantity, ...asked].filter((q) => q !== undefined),
+    ),
   ].sort((a, b) => a - b);
   if (quantities.length > 0 && inputs.columns?.mode === "qty") {
     out.columns = { ...inputs.columns, values: quantities };
   }
   return { ...inputs, ...out };
+};
+
+/**
+ * What a customer asked for on their status page, as an intake: the size when it reads as one
+ * (`sizeAsked`) and the print. Their quantities go beside it.
+ */
+export const customerIntake = (request: {
+  readonly dimensions: string;
+  readonly colours: string;
+}): QuoteIntake => {
+  const size = sizeAsked(request.dimensions);
+  return cleanIntake({
+    ...(size === null
+      ? {}
+      : {
+          length: size.length,
+          width: size.width,
+          ...(size.depth === null ? {} : { depth: size.depth }),
+        }),
+    print: request.colours,
+  });
 };

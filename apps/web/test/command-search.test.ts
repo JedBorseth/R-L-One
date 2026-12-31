@@ -261,6 +261,7 @@ describe("grouping what the server found", () => {
     status: "",
     isOpen: true,
     date: null,
+    dueOn: null,
   });
 
   it("keeps the server's order of kinds and of hits", () => {

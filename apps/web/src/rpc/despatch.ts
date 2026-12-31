@@ -1,4 +1,5 @@
 import type {
+  CreateDespatchPayload,
   CustomerCode,
   DespatchableLine,
   DespatchSummary,
@@ -71,6 +72,32 @@ export const confirmedDespatchesFromAtom = (from: string) =>
 export const despatchAtom = (despatchNo: number) =>
   RlOneClient.query("getDespatch", { despatchNo }, keys);
 
+/** The newest shipped BOLs with this BOL, invoice or customer PO number in them. */
+export const bolSearchQuery = (customerCode: string | undefined, search: string) =>
+  RlOneClient.query(
+    "pageDespatches",
+    {
+      statuses: ["confirmed"],
+      ...(customerCode === undefined ? {} : { customerCode }),
+      ...(search === "" ? {} : { search }),
+      limit: 20,
+    },
+    keys,
+  );
+
+/** The shipped BOLs of one order. */
+export const orderBolsQuery = (orderNo: number, customerCode: string | undefined) =>
+  RlOneClient.query(
+    "pageDespatches",
+    {
+      statuses: ["confirmed"],
+      orderNo,
+      ...(customerCode === undefined ? {} : { customerCode }),
+      limit: 20,
+    },
+    keys,
+  );
+
 export const createDespatchAtom = RlOneClient.mutation("createDespatch");
 
 /** Cancel a despatch: stock back on its pallets, its lines reopened, its pending invoice void. */
@@ -78,13 +105,20 @@ export const createDespatchAtom = RlOneClient.mutation("createDespatch");
 export const rescheduleDeliveriesAtom = RlOneClient.mutation("rescheduleDeliveries");
 export const cancelDespatchAtom = RlOneClient.mutation("cancelDespatch");
 
-/** The customer being despatched to, for its credit status (on stop is refused). */
-export const despatchCustomerAtom = (code: string) =>
+/** The customer being despatched to, as a shipper sees it: terms, instructions, addresses. */
+export const shippingCustomerAtom = (code: string) =>
   RlOneClient.query(
-    "getCustomer",
-    { code: code as CustomerCode },
+    "getShippingCustomer",
+    { customerCode: code as CustomerCode },
     { reactivityKeys: [despatchKey], timeToLive: "1 minute" },
   );
+
+/** What the invoice of a shipment about to be made comes to. */
+export const despatchInvoicePreviewAtom = (shipment: CreateDespatchPayload) =>
+  RlOneClient.query("previewDespatchInvoice", shipment, {
+    reactivityKeys: [despatchKey],
+    timeToLive: "1 minute",
+  });
 
 /** The customer's active delivery addresses, to despatch somewhere else than the order says. */
 export const despatchAddressesAtom = (code: string) =>
@@ -112,6 +146,12 @@ export const setReadyForPickupAtom = RlOneClient.mutation("setReadyForPickup");
 
 /** Upload (or replace) a despatch's signed proof of delivery. */
 export const uploadProofOfDeliveryAtom = RlOneClient.mutation("uploadProofOfDelivery");
+
+/** One BOL, asked for by hand: matching dropped scans to their BOLs. */
+export const lookUpDespatchAtom = RlOneClient.lookup("getDespatch");
+
+/** The signed copies of some BOLs are kept on paper, or are not after all. */
+export const setProofOnFileAtom = RlOneClient.mutation("setProofOnFile");
 
 /** Show an uploaded proof of delivery on the customer's order-status page, or take it off. */
 export const setProofForCustomerAtom = RlOneClient.mutation("setProofForCustomer");

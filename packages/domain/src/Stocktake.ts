@@ -84,6 +84,9 @@ export class StocktakeLine extends Schema.Class<StocktakeLine>("StocktakeLine")(
   partNo: Schema.String,
   kind: StockPartKind,
   description: Schema.String,
+  /** A board sheet's size, in sixteenths of an inch; `null` for anything else. */
+  width16ths: Schema.NullOr(Schema.Int),
+  length16ths: Schema.NullOr(Schema.Int),
   unitCode: Schema.String,
   customerCode: Schema.NullOr(Schema.String),
   /** The customer's own reference for the item, on a finished part; `null` with none. */
@@ -99,6 +102,12 @@ export class StocktakeLine extends Schema.Class<StocktakeLine>("StocktakeLine")(
   countedQty: Schema.NullOr(Schema.Number),
   /** Number of counts entered (one per scan or entry). */
   counts: Schema.Int,
+  /**
+   * Pallets the books have here that posting would empty: the line was counted pallet by pallet
+   * and these were not. 0 when nothing is counted yet, some was counted by part number, or the
+   * stocktake is no longer counting.
+   */
+  missedPallets: Schema.Int,
   /**
    * What posting moves stock by: while counting `countedQty - currentQty` (posting goes from
    * the stock there now, not the frozen book), once posted `postedDelta`, and on a cancelled
@@ -198,6 +207,24 @@ export class PalletAlreadyCounted extends Schema.TaggedError<PalletAlreadyCounte
   },
 ) {}
 
+/** Another stocktake still being counted, and how many lines of a new one it already has. */
+export const OpenStocktake = Schema.Struct({
+  id: RowId,
+  description: Schema.String,
+  lines: Schema.Int,
+});
+export type OpenStocktake = typeof OpenStocktake.Type;
+
+/**
+ * Some of the stock to freeze is on other stocktakes still being counted. Nothing is frozen;
+ * `leaveOutCounting` freezes the rest.
+ */
+export class StocktakeOverlap extends Schema.TaggedError<StocktakeOverlap>()("StocktakeOverlap", {
+  /** Lines the whole count list would have, those counted elsewhere included. */
+  lineCount: Schema.Int,
+  open: Schema.Array(OpenStocktake),
+}) {}
+
 /** One row of an imported count file. */
 export const StocktakeImportRow = Schema.Struct({
   code: Schema.String,
@@ -252,10 +279,12 @@ export class StocktakeRpcs extends RpcGroup.make(
       linesPerSheet: Schema.optionalKey(
         PositiveInt.pipe(Schema.check(Schema.isLessThanOrEqualTo(500))),
       ),
+      /** Leave out the lines another open stocktake is counting, instead of refusing. */
+      leaveOutCounting: Schema.optionalKey(Schema.Boolean),
     },
     success: StocktakeDetail,
-    /** InvalidState: a part and location is already on another open stocktake. */
-    error: Schema.Union([UnknownReference, ValidationFailed, InvalidState, NotFound]),
+    /** StocktakeOverlap: a part and location is on one open stocktake at a time. */
+    error: Schema.Union([UnknownReference, ValidationFailed, StocktakeOverlap, NotFound]),
   }),
   Rpc.make("recordStocktakeCount", {
     payload: {

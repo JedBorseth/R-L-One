@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
+import { createTestMachine } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -171,6 +172,16 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
   const orderNo = created.order.orderNo;
   const woNo = created.line.worksOrderNo;
   await rpc(request, "markJobSheetPrinted", { woNo });
+  const machineCode = await createTestMachine(request, { description: "ZZ late press" });
+  const step = await rpc<{ id: number }>(request, "addJobOperation", {
+    woNo,
+    seq: 10,
+    machineCode,
+  });
+  await rpc(request, "planOperation", {
+    operationId: step.id,
+    plannedOn: businessDaysFromToday(8),
+  });
 
   await page.goto(`/orders/${orderNo}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(String(orderNo));
@@ -178,6 +189,13 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
   await page.getByRole("menuitem", { name: "Amend quantity, date or price…" }).click();
   const dialog = page.getByRole("dialog", { name: "Amend line 1" });
   await expect(dialog).toBeVisible();
+
+  // Brought forward past the day its press is planned: it says so before it is saved.
+  const late = dialog.getByRole("note").filter({ hasText: "ZZ late press on" });
+  await dialog.getByLabel("Due date", { exact: true }).fill(businessDaysFromToday(5));
+  await expect(late).toContainText("Production is told when you save");
+  await dialog.getByLabel("Due date", { exact: true }).fill(newDue);
+  await expect(late).toHaveCount(0);
 
   await dialog.getByLabel("Quantity", { exact: true }).fill("500");
   await dialog.getByLabel("Due date", { exact: true }).fill(newDue);

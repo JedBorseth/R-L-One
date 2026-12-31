@@ -1,18 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
-import { materialOptionLabel, TrimSettings } from "@rl-one/domain";
+import { TrimSettings } from "@rl-one/domain";
 import { parseInches } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { stockMaterialsAtom, trimSettingsAtom } from "@/rpc/stock";
+import { trimSettingsAtom } from "@/rpc/stock";
+import { GradePicker } from "./grade-picker";
 
 /** What Move to trim and Add trim share: the sheet's grade and size, and the cut-off. */
 
@@ -45,27 +39,16 @@ export function TrimSheetFields({
   readonly length: string;
   readonly onLength: (text: string) => void;
 }) {
-  const materials = AsyncResult.getOrElse(useAtomValue(stockMaterialsAtom), () => []);
   return (
     <>
       <Field className="sm:col-span-2">
         <FieldLabel htmlFor="trim-grade">Grade</FieldLabel>
-        <Select value={materialId} onValueChange={onMaterialId}>
-          <SelectTrigger id="trim-grade" className="w-full">
-            <SelectValue placeholder="Choose the grade" />
-          </SelectTrigger>
-          <SelectContent>
-            {materials.map((m) => (
-              <SelectItem key={m.id} value={String(m.id)}>
-                {materialOptionLabel(m)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <GradePicker id="trim-grade" value={materialId} onChange={onMaterialId} />
       </Field>
       <Field>
         <FieldLabel htmlFor="trim-width">Width (in)</FieldLabel>
         <Input
+          reads="size"
           id="trim-width"
           inputMode="decimal"
           placeholder="e.g. 40.5"
@@ -76,6 +59,7 @@ export function TrimSheetFields({
       <Field>
         <FieldLabel htmlFor="trim-length">Length (in)</FieldLabel>
         <Input
+          reads="size"
           id="trim-length"
           inputMode="decimal"
           placeholder="e.g. 60"

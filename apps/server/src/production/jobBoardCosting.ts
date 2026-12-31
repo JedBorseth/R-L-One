@@ -72,6 +72,7 @@ const COSTING_ROW = `
           AS planned_sheets,
         coalesce(jbi.sheets, 0) AS issued_sheets,
         coalesce(jbi.cost, 0) AS issued_cost,
+        greatest(coalesce(jbi.uncosted, 0), 0) AS uncosted_sheets,
         (SELECT nullif(bp.sheet_cost, 0) FROM parts bp WHERE bp.id = v.stock_board_part_id)
           AS register_cost,
         jbi.own_cost AS own_issued_cost,
@@ -84,11 +85,13 @@ const COSTING_ROW = `
       FROM (
         -- Board issued, net of returns.
         SELECT sum(ji.sheets) AS sheets, sum(ji.cost) AS cost,
+               sum(ji.sheets) FILTER (WHERE ji.uncosted) AS uncosted,
                sum(ji.cost) FILTER (WHERE ji.planned)
                  / nullif(sum(ji.sheets) FILTER (WHERE ji.planned), 0) AS own_cost
         FROM (
           SELECT ${inSheets("i.quantity")} AS sheets, i.quantity * i.unit_cost AS cost,
-                 ${PLANNED_BOARD} AS planned
+                 ${PLANNED_BOARD} AS planned,
+                 i.unit_cost = 0 AND NOT ip.is_trim AS uncosted
           FROM material_issues i JOIN parts ip ON ip.id = i.part_id
           WHERE i.wo_no = w.wo_no AND ${COSTED_BOARD}) ji
         WHERE ji.sheets IS NOT NULL
@@ -111,6 +114,7 @@ export const JOB_BOARD_COSTING_JSON = `(
     'plannedFrom', jbc.planned_from,
     'issuedSheets', jbc.issued_sheets::float8,
     'issuedCost', round(jbc.issued_cost, 2)::float8,
+    'uncostedSheets', jbc.uncosted_sheets::float8,
     'baseUnitCost', jbc.base::float8,
     'adjustmentEach', jbc.adjustment::float8,
     'stockUnitCost', greatest(jbc.base + jbc.adjustment, 0)::float8) END

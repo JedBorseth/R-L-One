@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
@@ -107,6 +108,22 @@ test("shows only the sizes with sheets on hand", async ({ page, request }) => {
   await expect(stocked).toBeVisible({ timeout: 30_000 });
   await expect(none).toBeVisible();
 
+  // Sorted by a heading: sheets on hand, lowest first and then highest.
+  const lines = page.getByRole("table", { name: "Board inventory" }).locator("tbody tr");
+  const onHand = page.getByRole("button", { name: "On hand", exact: true });
+  await onHand.click();
+  await expect(lines.first()).toHaveAttribute("data-testid", `board-${empty.id}`);
+  await onHand.click();
+  await expect(lines.first()).toHaveAttribute("data-testid", `board-${partId}`);
+
+  const saved = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download CSV" }).click();
+  const file = await saved;
+  expect(file.suggestedFilename()).toMatch(/^board-inventory-\d{4}-\d{2}-\d{2}\.csv$/);
+  const csv = await readFile((await file.path()) ?? "", "utf8");
+  expect(csv).toContain("Grade,Flute,Test,Width × Length (in),On hand,Allocated,On order,Required");
+  expect(csv.split("\r\n")[1]).toContain(`${grade},`);
+
   await page.getByLabel("On hand only").check();
   await expect(page).toHaveURL(/onhand=true/);
   await expect(stocked).toBeVisible();
@@ -114,4 +131,11 @@ test("shows only the sizes with sheets on hand", async ({ page, request }) => {
 
   await page.getByLabel("On hand only").uncheck();
   await expect(none).toBeVisible();
+
+  // A size finds its sheets with or without the spaces.
+  for (const size of ["48x80.5", "48 x 80 1/2"]) {
+    await page.getByLabel("Search", { exact: true }).fill(`${size} ${grade}`);
+    await expect(none).toBeHidden();
+    await expect(stocked).toBeVisible();
+  }
 });

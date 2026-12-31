@@ -38,9 +38,14 @@ replies come to you. Pick a customer to see who their letter was emailed to, and
 
 ## Good to know
 
-- A letter lists the customer's price list prices where a part has one, else the item's quoted
-  breaks. An item sold by the lot shows the price of the whole lot for a quoted break, and a price
-  each for a price list.
+- A letter lists every quantity break of each item, current price and new price. The customer's
+  price list for the item is added where it says something more: "5,000 and over", or **Other
+  quantities** for a price from 0. A deliver-to price names its address. A US dollar account with
+  its own US dollar price list sees that list, since its orders are priced from it.
+- An item sold by the lot shows the price of the whole lot for a quoted break, and a price each for
+  a price list.
+- The letter says what RL One does: goods shipped before the date are billed at the current prices,
+  and goods shipped on or after it at the new ones, including orders already placed.
 - A customer on US dollars sees US dollar prices, converted at today's US$ selling rate as their
   orders are.
 - Only customers whose prices change get a letter. "No letters" means none of them do.

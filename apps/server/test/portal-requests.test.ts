@@ -200,6 +200,20 @@ layer(
       });
       expect(accepted.status).toBe("accepted");
       expect(accepted.quoteNo).not.toBeNull();
+      // Priced at what they asked for, not at the type's usual size and quantities.
+      const sql = yield* SqlClient.SqlClient;
+      const [quote] = yield* sql<{
+        inputs: { L: number; W: number; D: number; columns: { values: ReadonlyArray<number> } };
+        quantities: ReadonlyArray<number>;
+      }>`
+        SELECT q.inputs,
+               (SELECT array_agg(b.quantity::float8 ORDER BY b.quantity) FROM quote_breaks b
+                WHERE b.quote_id = q.id) AS quantities
+        FROM quotes q WHERE q.quote_no = ${accepted.quoteNo}
+      `;
+      expect(quote!.inputs).toMatchObject({ L: 12, W: 8, D: 10 });
+      expect(quote!.inputs.columns.values).toEqual([500, 1000]);
+      expect(quote!.quantities).toEqual([500, 1000]);
 
       const again = yield* staff
         .declineCustomerRequest({ id: sent.id, reply: "No" })

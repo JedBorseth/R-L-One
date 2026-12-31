@@ -3,6 +3,7 @@ import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { drop } from "./drag.ts";
 import { createTestMachine } from "./print-helpers.ts";
+import { showEveryColumn } from "./table-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -75,8 +76,10 @@ test("lists outstanding jobs and opens one", async ({ page, request }) => {
   await expect(row).toBeVisible();
   await expect(row).toContainText(`ZZ Production ${code}`);
   await expect(row).toContainText("Open");
-  await expect(row).toContainText("in 10 days");
   await expect(row).toContainText("To print");
+  // "Due in" gives way to the description at this width; it comes back when asked for.
+  await showEveryColumn(page);
+  await expect(row).toContainText("in 10 days");
 
   await row.click();
   await expect(page).toHaveURL(new RegExp(`/production/${woNo}$`));

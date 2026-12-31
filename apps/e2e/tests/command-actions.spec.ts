@@ -77,6 +77,29 @@ test("opens every other create form over the current page", async ({ page }) => 
   }
 });
 
+test("opens help for the screen, and finds a help page by what it is for", async ({ page }) => {
+  await page.goto("/suppliers");
+  // From the user menu: the pages about this screen, beside it.
+  await page.getByTestId("user-menu").click();
+  await page.getByRole("menuitem", { name: "Help with this screen" }).click();
+  const help = page.getByRole("dialog", { name: "Help", exact: true });
+  await help
+    .getByRole("button", { name: /^Suppliers/ })
+    .first()
+    .click();
+  await expect(page.getByRole("dialog", { name: /^Suppliers/ })).toContainText("Where");
+  await page.keyboard.press("Escape");
+
+  // From ⌘K, in the words somebody would use.
+  const { menu, input } = await openCommandMenu(page);
+  await input.fill("return goods to supplier");
+  await menu
+    .getByRole("option", { name: /Return goods to a supplier/ })
+    .first()
+    .click();
+  await expect(page.getByRole("dialog", { name: /Return goods to a supplier/ })).toBeVisible();
+});
+
 test("switches theme and folds the sidebar", async ({ page }) => {
   await page.goto("/");
   await runFromMenu(page, "dark mode", "Dark theme");

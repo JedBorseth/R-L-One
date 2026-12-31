@@ -2,6 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication, Forbidden } from "./Auth.ts";
+import { ItemFlutes } from "./BoardGrades.ts";
 import {
   AccountCode,
   Code,
@@ -15,6 +16,7 @@ import {
   Sixteenths,
   ValidationFailed,
 } from "./Common.ts";
+import { ItemGap } from "./ItemGaps.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { ItemOrdering } from "./ItemOrdering.ts";
 import { LastOrder } from "./LastOrder.ts";
@@ -89,6 +91,8 @@ export class OrderItem extends Schema.Class<OrderItem>("OrderItem")({
   boughtIn: Schema.Boolean,
   /** A kit: its line raises a job for the kit and one for each component to make. */
   kit: Schema.Boolean,
+  /** What its job sheet and board need and the item has no record of: warned of on the line. */
+  gaps: Schema.Array(ItemGap),
   /** A stock item: RL's own generic box, an item of the house account, not the customer's. */
   stockItem: Schema.Boolean,
   /** Where the spec is usually delivered; null for a stock item. */
@@ -98,6 +102,8 @@ export class OrderItem extends Schema.Class<OrderItem>("OrderItem")({
   ordering: ItemOrdering,
   /** Finished stock not held for a job. */
   freeStockQty: Schema.Number,
+  /** The style's flute and the board's, which should be the same (`fluteMismatch`). */
+  flutes: ItemFlutes,
   breaks: Schema.Array(OrderItemBreak),
   quoteCharges: Schema.Array(OrderItemCharge),
 }) {}
@@ -125,10 +131,14 @@ export class LinePriceOption extends Schema.Class<LinePriceOption>("LinePriceOpt
   fromQuantity: NonNegative,
   /** Set when the band is from a deliver-to price list: that delivery address. */
   deliverTo: Schema.NullOr(Schema.Struct({ id: RowId, number: Schema.Int, name: Schema.String })),
+  /** What the item's first order paid, on a list nobody has set since (`CustomerPrice`). */
+  firstOrderPrice: Schema.Boolean,
   /** The customer price increase the price includes, and the price before it. */
   increase: Schema.NullOr(
     Schema.Struct({ id: RowId, name: Schema.String, priceBefore: Schema.Number }),
   ),
+  /** An approved increase not in effect on the order date: what ships from then on is billed. */
+  toCome: Schema.NullOr(Schema.Struct({ price: Schema.Number, from: IsoDate })),
 }) {}
 
 /** Something that went wrong with the item before: a complaint, goods sent back, a redo job. */
@@ -200,6 +210,8 @@ export class OrderLinePreview extends Schema.Class<OrderLinePreview>("OrderLineP
     Schema.Struct({ breakQuantity: Schema.Number, minOrderValue: Schema.Number }),
   ),
   belowMinimum: Schema.Boolean,
+  /** `lineValue` is under what that many cost to make; null when not costed (or not seen). */
+  belowCost: Schema.NullOr(Schema.Boolean),
   /** What the line would charge per pallet unless another is given, from `palletPriceFrom`. */
   palletPrice: PalletPrice,
   /**

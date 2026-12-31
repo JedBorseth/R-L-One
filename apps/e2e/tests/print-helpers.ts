@@ -77,7 +77,11 @@ export async function createTestMachine(
  * order line for 1,000, which raises a works order with one operation on a made-up machine.
  * `design` adds spec fields, e.g. a die or a print plate.
  */
-export async function newJob(request: APIRequestContext, design: Record<string, unknown> = {}) {
+export async function newJob(
+  request: APIRequestContext,
+  design: Record<string, unknown> = {},
+  { palletPrice }: { readonly palletPrice?: number } = {},
+) {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Print ${code}` });
   const spec = await rpc<{ specNo: string }>(request, "createSpec", {
@@ -98,6 +102,9 @@ export async function newJob(request: APIRequestContext, design: Record<string, 
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
+  // Not part of the design: the order line takes it from the item as it is entered.
+  if (palletPrice !== undefined)
+    await rpc(request, "setSpecPalletPrice", { specNo: spec.specNo, versionNo: 1, palletPrice });
   await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
   const created = await rpc<{
     order: { orderNo: number };

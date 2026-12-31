@@ -13,6 +13,7 @@ import {
   ListSort,
   NonNegative,
   NotFound,
+  Opened,
   PageRequest,
   Paging,
   Positive,
@@ -268,6 +269,7 @@ export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine
   orderNo: Schema.Int,
   lineNo: Schema.Int,
   customerCode: AccountCode,
+  customerName: Schema.String,
   partId: RowId,
   partNo: Schema.String,
   /** The spec and version the part was made from; null for non-finished parts. */
@@ -554,6 +556,11 @@ export class OrderLineAmendmentPreview extends Schema.Class<OrderLineAmendmentPr
   jobDueCanFollow: Schema.Boolean,
   /** Why the job cannot follow, or what to check if it does (a board PO raised for it). */
   jobNotes: Schema.Array(Schema.String),
+  /**
+   * The job's steps still planned after the new due date, and who is told; null when none is.
+   * Null too while the due date stays.
+   */
+  jobPlannedLate: Schema.NullOr(Schema.String),
   /**
    * Something has been booked, issued or received on the job: cancelling the line completes
    * it as it stands rather than cancelling it.
@@ -1043,6 +1050,7 @@ export const UpdateSalesOrderInput = Schema.Struct({
   specialInstructions: Schema.optionalKey(Schema.String),
   /** The customer's contact who placed it; null clears it. */
   contactId: Schema.optionalKey(Schema.NullOr(RowId)),
+  ...Opened,
 });
 export type UpdateSalesOrderInput = typeof UpdateSalesOrderInput.Type;
 
@@ -1081,6 +1089,7 @@ export type ListOrdersWithPoInput = typeof ListOrdersWithPoInput.Type;
 
 export const UpdateOrderLineInput = Schema.Struct({
   lineId: RowId,
+  ...Opened,
   /** Not below the despatched quantity; flows to an unstarted works order. */
   quantity: Schema.optionalKey(PositiveInt),
   /**

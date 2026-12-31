@@ -21,7 +21,8 @@ needs `prices.view`.
 2. Set the delivery method (Our truck, Carrier, Customer pickup), the window, the freight terms
    (Prepaid, Collect, Third party), call ahead and **Carrier** (the freight company). For a
    carrier, also the **PRO number**, **Freight class**, **Declared value ($)** and **Bill freight
-   to**, which print on the BOL.
+   to**, which print on the BOL. A note says so when no carrier is named, or when the freight is
+   Third party and nobody is named to bill: the BOL would print without them.
 3. **Save**. RL One says "Delivery saved". Reprint the BOL if it already went out.
 
 Only this BOL changes; the customer's usual terms stay as they are. A carrier, freight class or
@@ -42,6 +43,9 @@ After the invoice is issued, correct freight with a [credit note](raise-a-credit
 
 ## Good to know
 
+- If someone else changes the BOL while you have a form open, their change comes into it and what
+  you typed stays. Where you both changed the same thing, choose **Keep what I typed** or **Use
+  theirs**.
 - Freight is added automatically only for accounts with **Apply delivery charge**, and only
   once a freight method is chosen in [Freight setup](freight-setup.md). Until then nothing is
   added, but the shipper can type a freight line in the Create BOL dialog.

@@ -1,6 +1,7 @@
 import * as Layer from "effect/Layer";
 import { AuthenticationLive } from "./Authentication.ts";
 import { AccessHandlers } from "./access/handlers.ts";
+import { StaffAskHandlers } from "./asks/handlers.ts";
 import { AttachmentHandlers } from "./attachments/handlers.ts";
 import { BriefHandlers } from "./brief/handlers.ts";
 import { CommentHandlers } from "./comments/handlers.ts";
@@ -42,6 +43,7 @@ import { QueueHandlers } from "./queues/handlers.ts";
 import { QuickBooksHandlers } from "./quickbooks/handlers.ts";
 import { QuoteRequestHandlers } from "./quote-requests/handlers.ts";
 import { QuoteHandlers } from "./quoting/handlers.ts";
+import { ItemRebuildHandlers } from "./quoting/item-rebuild-handlers.ts";
 import { RecordTabsHandlers } from "./record-tabs/handlers.ts";
 import { ReferenceHandlers } from "./reference/handlers.ts";
 import { OrderReportHandlers } from "./reports/handlers.ts";
@@ -78,6 +80,7 @@ import { WatchHandlers } from "./watching/handlers.ts";
 export const RpcHandlers = Layer.mergeAll(
   ChangeHistoryHandlers,
   CommentHandlers,
+  StaffAskHandlers,
   RecordTabsHandlers,
   PageEditingHandlers,
   NotificationHandlers,
@@ -114,6 +117,7 @@ export const RpcHandlers = Layer.mergeAll(
   InvoiceHandlers,
   CompanyHandlers,
   QuoteHandlers,
+  ItemRebuildHandlers,
   QuoteRequestHandlers,
   DesignRequestHandlers,
   ToolingHandlers,

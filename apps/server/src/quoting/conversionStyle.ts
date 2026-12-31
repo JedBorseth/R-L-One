@@ -19,6 +19,7 @@ const StyleRow = Schema.Struct({
   description: Schema.String,
   live: Schema.Boolean,
   nonCorrugated: Schema.Boolean,
+  blankLayout: Schema.NullOr(Schema.String),
 });
 type StyleRow = typeof StyleRow.Type;
 const FluteRow = Schema.Struct({
@@ -119,8 +120,10 @@ const isSameFlute = (flutes: ReadonlyArray<FluteRow>, code: string, wanted: stri
 };
 
 /**
- * The style for a quote's style words in the flute it is quoted in (null: no corrugated board).
- * Null only when the quote names no style.
+ * The style for a quote's style words in the flute it is quoted in (null: no corrugated board, as
+ * a chipboard partition or a kit has). Without a flute it is never a style of some flute: the
+ * item and its job sheet would name one the job is not made in. Null only when the quote names
+ * no style.
  */
 export const chooseStyle = (
   styles: ReadonlyArray<StyleRow>,
@@ -141,8 +144,8 @@ export const chooseStyle = (
     copyOf: null,
   });
   if (wanted === null) {
-    const any = siblings.find((st) => st.nonCorrugated) ?? siblings[0];
-    if (any) return use(any);
+    const plain = siblings.find((st) => st.nonCorrugated);
+    if (plain) return use(plain);
   }
   const fluteCode = wanted ?? NO_FLUTE;
   const styleNo = siblings[0]?.styleNo ?? word.own[0];
@@ -166,15 +169,55 @@ export const chooseStyle = (
     id: null,
     styleNo,
     fluteCode,
-    description: named ? [fluteCode, ...rest].join(" ") : from.description,
+    description: named
+      ? [...(wanted === null ? [] : [fluteCode]), ...rest].join(" ")
+      : from.description,
     copyOf: from.id,
   };
+};
+
+/**
+ * The style of the item a quote rebuilds, when it still says what the quote is of: in the
+ * quote's flute, and the quote's own style or one of the same layout. "Die cut" and a mailer's
+ * style are both cut on a die, so an item keeps the more particular one it has.
+ */
+export const keptStyle = (
+  styles: ReadonlyArray<StyleRow>,
+  flutes: ReadonlyArray<FluteRow>,
+  styleId: number | null,
+  quoteStyle: string | undefined,
+  flute: string | null,
+): ConversionStyleChoice | null => {
+  const own = styles.find((st) => st.id === styleId);
+  if (own === undefined) return null;
+  const wanted = flute?.trim().toUpperCase() || null;
+  if (wanted !== null && !isSameFlute(flutes, own.fluteCode, wanted)) return null;
+  const chosen = quoteStyle ? chooseStyle(styles, flutes, quoteStyle, flute) : null;
+  const like =
+    chosen === null
+      ? undefined
+      : styles.find(
+          (st) => (chosen.id ?? chosen.copyOf) === st.id || st.styleNo === chosen.styleNo,
+        );
+  const same =
+    chosen === null ||
+    chosen.styleNo === own.styleNo ||
+    (like !== undefined && like.blankLayout !== null && like.blankLayout === own.blankLayout);
+  return same
+    ? {
+        id: own.id,
+        styleNo: own.styleNo,
+        fluteCode: own.fluteCode,
+        description: own.description,
+        copyOf: null,
+      }
+    : null;
 };
 
 export const readStyles = Effect.fn("readStyles")(function* (sql: SqlClient.SqlClient) {
   const styles = yield* decodeStyles(sql`
     SELECT id, style_no AS "styleNo", flute_code AS "fluteCode", description, live,
-           non_corrugated AS "nonCorrugated"
+           non_corrugated AS "nonCorrugated", blank_layout AS "blankLayout"
     FROM styles ORDER BY style_no, flute_code
   `);
   const flutes = yield* decodeFlutes(sql`
@@ -208,7 +251,12 @@ export const ensureStyle = Effect.fn("ensureStyle")(function* (
     ON CONFLICT (code) DO NOTHING
   `;
   const copied = style.copyOf === null ? null : yield* copyStyle(sql, style.copyOf, style);
-  if (copied !== null) return copied;
+  if (copied !== null) {
+    if (fluteCode === NO_FLUTE) {
+      yield* sql`UPDATE styles SET non_corrugated = true WHERE id = ${copied}`;
+    }
+    return copied;
+  }
   // Its sizes are typed: the engine has no blank layout for a style RL One did not know.
   yield* sql`
     INSERT INTO styles (style_no, flute_code, description, dims_mode, manual_dimensions,

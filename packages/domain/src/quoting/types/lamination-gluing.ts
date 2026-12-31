@@ -39,12 +39,24 @@ const gluerOf = (g: LaminationGluing, joints: number, ctx: QuotingContext) => {
     : null;
 };
 
-/** A laminated type's `engine` with gluing its joint; `jointsOf` counts them. */
+const NOT_GLUED =
+  "Gluing the joint is not in this price. Tick Glue the joint unless the box is sold flat or closed another way.";
+
+/**
+ * A laminated type's `engine` with gluing its joint; `jointsOf` counts them. A new quote whose
+ * product has a glue tab (`hasTab`) starts with it glued, as a slotted box does, and one that has a
+ * tab and no gluing says so.
+ */
 export const withLaminationGluing = <I extends LaminationGluingInputs>(
   engine: QuoteEngine<I>,
   jointsOf: (inputs: I) => number,
+  hasTab: (inputs: I) => boolean = () => false,
 ): QuoteEngine<I> => ({
   ...engine,
+  defaults: (ctx) => {
+    const inputs = engine.defaults(ctx);
+    return hasTab(inputs) ? { ...inputs, gluing: { difficulty: 1 } } : inputs;
+  },
   normalize: (raw, ctx) => {
     const inputs = engine.normalize(raw, ctx);
     const g = isRecord(raw) ? raw.gluing : undefined;
@@ -58,7 +70,9 @@ export const withLaminationGluing = <I extends LaminationGluingInputs>(
   calc: (inputs, ctx): CalcResult => {
     const result = engine.calc(inputs, ctx);
     const g = inputs.gluing;
-    if (!g) return result;
+    if (!g) {
+      return hasTab(inputs) ? { ...result, warnings: [...result.warnings, NOT_GLUED] } : result;
+    }
     const joints = jointsOf(inputs);
     const gluer = gluerOf(g, joints, ctx);
     if (!gluer) return result;

@@ -11,11 +11,13 @@ import type {
 import {
   type BaseInputs,
   chargedTooling,
+  type PriceOverrides,
   type QuoteRates,
   type QuotingContext,
   quoteEngine,
   ratesOfQuote,
   runQuote,
+  withBracketPrices,
   withQuoteRates,
 } from "@rl-one/domain/quoting";
 import type { QuoteHeaderValue } from "../quote-header";
@@ -197,23 +199,88 @@ export const withToolingTicks = (
 };
 
 /**
- * `d` with its inputs, its Send ticks or both changed, and the quantities the customer's copy
- * leaves off worked out again: a sq ft bracket's quantity moves with the size of the box.
+ * `d` with its inputs, its Send ticks or typed prices changed, and the quantities the customer's
+ * copy leaves off worked out again: a sq ft bracket's quantity moves with the size of the box, and
+ * a price typed for the bracket goes with it.
  */
 export const withBreaks = (
   d: QuoteDraft,
   quoteType: Quote["quoteType"],
   ctx: QuotingContext,
-  next: { readonly inputs?: BaseInputs; readonly unsent?: ReadonlyArray<string> },
+  next: {
+    readonly inputs?: BaseInputs;
+    readonly unsent?: ReadonlyArray<string>;
+    readonly overrides?: PriceOverrides;
+  },
 ): QuoteDraft => {
   const inputs = next.inputs ?? d.inputs;
   const unsent = next.unsent ?? d.unsent;
-  if (unsent.length === 0 && d.copy.hiddenQuantities.length === 0) return { ...d, inputs, unsent };
+  const typed = next.overrides ?? d.priceOverrides;
+  const bracketed =
+    inputs !== d.inputs &&
+    inputs.columns?.mode === "sqft" &&
+    d.inputs.columns?.mode === "sqft" &&
+    Object.keys(typed).length > 0;
+  const hides = unsent.length > 0 || d.copy.hiddenQuantities.length > 0;
+  if (!hides && !bracketed) return { ...d, inputs, unsent, priceOverrides: typed };
   const { columns } = runQuote(quoteType, inputs, ctx).result;
+  const priceOverrides = bracketed
+    ? withBracketPrices(typed, runQuote(quoteType, d.inputs, ctx).result.columns, columns)
+    : typed;
+  if (!hides) return { ...d, inputs, unsent, priceOverrides };
   return {
     ...d,
     inputs,
     unsent,
+    priceOverrides,
     copy: { ...d.copy, hiddenQuantities: hiddenQuantitiesOf(columns, unsent) },
   };
+};
+
+/** The parts of a draft that set its prices: saving one of them prices the quote again. */
+export const repricedBy = (changes: Changes): boolean =>
+  changes.inputs !== undefined ||
+  changes.priceOverrides !== undefined ||
+  changes.fxUSDCAD !== undefined ||
+  changes.usdSell !== undefined ||
+  changes.quoteDate !== undefined ||
+  changes.customerCode !== undefined;
+
+const NAMES: Readonly<Record<string, string>> = {
+  L: "length",
+  W: "width",
+  D: "depth",
+  columns: "quantities",
+  contactId: "contact",
+  customerCode: "customer",
+  fxUSDCAD: "US$ buying rate",
+  gpByCol: "margins",
+  gpPct: "margin",
+  notesDoc: "requirements",
+  ordering: "ordering",
+  ownTerms: "terms",
+  priceOverrides: "typed prices",
+  quoteDate: "quote date",
+  tooling: "tooling",
+  unsent: "quantities sent",
+  usdSell: "US$ selling rate",
+  validDays: "days it is good for",
+};
+
+/** What two people changed, by their paths in the draft (`mergeDeep`), as staff call it. */
+export const changedNames = (paths: ReadonlyArray<ReadonlyArray<string>>): string => {
+  const names = new Set(
+    paths.map((path) => {
+      const known = path.find((key) => NAMES[key] !== undefined);
+      if (known !== undefined) return NAMES[known]!;
+      if (path[0] === "copy") return "customer's copy";
+      return (path.at(-1) ?? "quote")
+        .replace(/(In|Pct|16ths)$/, "")
+        .replace(/([a-z])([A-Z0-9])/g, "$1 $2")
+        .toLowerCase();
+    }),
+  );
+  const list = [...names];
+  const shown = list.length > 5 ? [...list.slice(0, 4), "more"] : list;
+  return shown.length === 1 ? shown[0]! : `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
 };

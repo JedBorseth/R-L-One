@@ -1,6 +1,13 @@
-import type { DocketType, JobSheet, JobSheetKitComponent } from "@rl-one/domain";
+import {
+  type BoardCombination,
+  type DocketType,
+  fluteMismatch,
+  type JobSheet,
+  type JobSheetKitComponent,
+} from "@rl-one/domain";
 import { type BoardLiner, gradeLiner } from "@rl-one/domain/quoting";
 import { formatInteger } from "@/lib/format";
+import { sizeInches } from "@/lib/units";
 
 /**
  * What a docket says and draws, worked out from the job without React: its title, the
@@ -19,8 +26,28 @@ export const productShape = (sheet: JobSheet, docket: DocketType): ProductShape 
   return "box";
 };
 
-export const boardLiner = (board: { readonly grade: string } | null): BoardLiner | null =>
-  board ? gradeLiner(board.grade) : null;
+/**
+ * The liner a job's board has outside: as its own linerboard combination says (a white top
+ * ordered on a grade that names none), else as its grade's words do.
+ */
+export const boardLiner = (
+  board: {
+    readonly grade: string;
+    readonly boardCombination?: BoardCombination | null | undefined;
+  } | null,
+): BoardLiner | null => {
+  if (!board) return null;
+  const outside = board.boardCombination?.plies[0]?.paper;
+  if (outside === "white" || outside === "mottled") return "white";
+  if (outside === "coated") return "coated";
+  return gradeLiner(board.grade);
+};
+
+/** Chipboard and other solid board: no flute, so no liner either ("40pt chipboard"). */
+export const isSolidBoard = (board: {
+  readonly grade: string;
+  readonly fluteCode: string | null;
+}): boolean => !board.fluteCode && /chip|\d\s*pt\b|\bpoint\b/i.test(board.grade);
 
 export const docketLabel: Record<DocketType, string> = {
   box: "Box docket",
@@ -30,7 +57,34 @@ export const docketLabel: Record<DocketType, string> = {
   partition: "Partition docket",
 };
 
+/**
+ * The item's own board a job on too few stock sheets also takes: "1,015 sheets of 40 × 60″,
+ * 2 out, ECT 32 C".
+ */
+export const restBoardText = (rest: NonNullable<NonNullable<JobSheet["board"]>["rest"]>) =>
+  `${formatInteger(rest.sheets)} ${rest.sheets === 1 ? "sheet" : "sheets"}${
+    rest.sheetDeckle16ths > 0
+      ? ` of ${sizeInches([rest.sheetDeckle16ths, rest.sheetChop16ths])}`
+      : ""
+  }${rest.numberUp > 1 ? `, ${rest.numberUp} out` : ""}, ${rest.grade}${
+    rest.fluteCode ? ` · ${rest.fluteCode} flute` : ""
+  }`;
+
 export { docketTypes } from "@rl-one/domain/literals";
+
+/**
+ * The order's instructions as a job's notes give them; empty when the item's special
+ * requirements say the same already (an item and an order made from one quote).
+ */
+export const orderNote = (sheet: Pick<JobSheet, "orderInstructions" | "specialRequirements">) => {
+  const said = new Set(sheet.specialRequirements.split("\n").map((line) => line.trim()));
+  const rest = sheet.orderInstructions
+    .split("\n")
+    .filter((line) => !said.has(line.trim()))
+    .join("\n")
+    .trim();
+  return rest === "" ? "" : `Order: ${rest}`;
+};
 
 /** Where a kit's component comes from: "Job 1002 · 500 in stock at A1". */
 export const componentSource = (c: JobSheetKitComponent) =>
@@ -44,11 +98,72 @@ export const componentSource = (c: JobSheetKitComponent) =>
     .filter((text) => text !== "")
     .join(" · ") || (c.boughtIn ? "To buy" : "Used, or not started");
 
-/** The docket's title: a die-cut job says so whichever docket it prints on. */
-export const docketTitle = (docket: DocketType, sheet: Pick<JobSheet, "dieCut">) => {
+/** The order the job is for: its line's, its kit's, else what it is made for. */
+export const ourOrderText = (sheet: JobSheet) =>
+  sheet.orderNo !== null
+    ? `${sheet.orderNo}/${sheet.lineNo}`
+    : sheet.kitOf?.orderNo
+      ? `${sheet.kitOf.orderNo}/${sheet.kitOf.lineNo ?? ""}`
+      : sheet.sample
+        ? `Sample ${sheet.sample.sampleNo}`
+        : "Stock";
+
+/** A kit: it lists its parts, or its style is the old system's kit style ("100 KIT"). */
+export const isKit = (sheet: JobSheet) =>
+  (sheet.kitComponents?.length ?? 0) > 0 || /\bkit\b/i.test(sheet.styleDescription);
+
+/** Chipboard has no flutes, whatever flute its style was filed under in the old system. */
+export const isChipboard = (sheet: JobSheet) =>
+  /\bchip(board)?\b/i.test(sheet.board?.grade ?? `${sheet.styleDescription} ${sheet.description}`);
+
+/** What the board is, after the product's name: its flute, or that it is chipboard. */
+export const fluteText = (sheet: JobSheet) =>
+  isKit(sheet)
+    ? ""
+    : isChipboard(sheet)
+      ? "Chipboard, no flutes"
+      : sheet.fluteCode
+        ? `${sheet.fluteCode} flute`
+        : "";
+
+/**
+ * The docket's title: a die-cut job says so whichever docket it prints on. A kit is put together,
+ * not cut, and one layer of a laminated kit is not a laminated box.
+ */
+export const docketTitle = (docket: DocketType, sheet: JobSheet) => {
+  if (docket === "pad_die_cut" && isKit(sheet)) return "Kit docket";
+  if (docket === "laminated" && sheet.kitOf) return "Laminated · One layer";
   if (!sheet.dieCut) return docket === "pad_die_cut" ? "Pad docket" : docketLabel[docket];
   return docket === "pad_die_cut" ? "Die cut docket" : `Die cut · ${docketLabel[docket]}`;
 };
+
+/**
+ * What each step of the route does, by its number. A partition's long and short pieces are cut
+ * in two steps on one machine, long first (the quote's order), and the machine's operation is
+ * the same for both or blank: they are told apart by the pieces.
+ */
+export const operationTexts = (
+  sheet: Pick<JobSheet, "operations" | "partition">,
+): ReadonlyMap<number, string> => {
+  const pieces = sheet.partition?.pieces ?? [];
+  return new Map(
+    sheet.operations.map((op) => {
+      const does = op.operationDescription || op.operationCode || "";
+      const same = sheet.operations.filter(
+        (o) => o.outsideProcess === null && o.machineCode === op.machineCode,
+      );
+      const piece =
+        pieces.length === 2 && same.length === 2 && op.outsideProcess === null
+          ? pieces[same.indexOf(op)]?.label
+          : undefined;
+      return [op.seq, [does, piece].filter(Boolean).join(" · ") || "—"];
+    }),
+  );
+};
+
+/** The item's style is one flute and the board the job runs on another; null when they agree. */
+export const sheetFluteMismatch = (sheet: Pick<JobSheet, "fluteCode" | "styleFluteCode">) =>
+  fluteMismatch({ style: sheet.styleFluteCode, board: sheet.fluteCode });
 
 /**
  * A slotted box whose glue tab joins a length panel: RL Packaging puts it on the smaller
@@ -61,3 +176,16 @@ export const glueTabOnLength = (sheet: JobSheet) => {
   const [tab = 0, first = 0, second = 0] = cross;
   return tab < Math.min(...cross.slice(1)) && first > second;
 };
+
+/** What the route says when the job has no steps. */
+export const NO_STEPS_TEXT =
+  "No steps on file: the job can't be planned or booked. Ask the office before making it.";
+
+/** What the Board box says when the item has no board. */
+export const noBoardText = (sheet: JobSheet) =>
+  isKit(sheet)
+    ? "Made from its components: each has its own board and job sheet."
+    : "No board on the item.";
+
+export const NO_KIT_PARTS_TEXT = "No parts on file: ask the office what goes in this kit.";
+export const NOT_KNOWN_SHEETS_TEXT = "Not known: no pieces on file";

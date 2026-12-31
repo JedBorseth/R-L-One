@@ -94,13 +94,14 @@ test("Orders by stage writes out every stage and opens the list behind it", asyn
       { timeout: FIRST_LOAD },
     );
     await expect(page.getByRole("img", { name: "Open orders by stage" })).toBeVisible();
-    // Board to order shows costs, which production don't see; nothing lists part shipments.
-    for (const stage of [/^Waiting for materials/, /^Part shipped/]) {
-      await expect(stages.getByRole("link", { name: stage })).toHaveCount(0);
-    }
-    await expect(stages.getByRole("link", { name: /^Ready to ship: / })).toBeVisible();
+    // Each opens the orders it counts, part shipped too.
+    await expect(stages.getByRole("link")).toHaveCount(5);
     await stages.getByRole("link", { name: /^Waiting for production: [1-9]/ }).click();
-    await expect(page).toHaveURL(/\/production\?list=open$/);
+    await expect(page).toHaveURL(/\/orders\?.*stage(:|%3A)waiting_production/);
+    await expect(page.getByRole("row", { name: new RegExp(`ZZ Stages ${customer}`) })).toBeVisible({
+      timeout: FIRST_LOAD,
+    });
+    await expect(page.getByRole("row", { name: /Waiting for materials/ })).toHaveCount(0);
   } finally {
     await page.context().close();
   }

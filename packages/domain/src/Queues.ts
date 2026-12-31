@@ -46,7 +46,7 @@ export const WorkQueues = Schema.Struct({
   quotesToApprove: Schema.NullOr(Schema.Int),
   /** Quotes won and not made into items yet (`estimating.edit`). */
   quotesToConvert: Schema.NullOr(Schema.Int),
-  /** Current specs whose latest version is pending or unapproved (`estimating.edit`). */
+  /** Current specs whose latest version is pending or unapproved (`quotes.approve`). */
   specsToApprove: Schema.NullOr(Schema.Int),
   /** Open orders never acknowledged, or changed since (`orders.edit`). */
   ordersToAcknowledge: Schema.NullOr(Schema.Int),
@@ -83,11 +83,17 @@ export const WorkQueues = Schema.Struct({
    * (`purchasing.edit`).
    */
   latePurchaseOrderLines: Schema.NullOr(Schema.Int),
-  /** Outstanding jobs with board held for them and none issued yet (`production.book`). */
+  /** Pallets of board held for outstanding jobs with none issued yet (`production.book`). */
   boardToIssue: Schema.NullOr(Schema.Int),
-  /** Finished jobs with nothing booked to stock (`production.book`). */
+  /**
+   * Jobs with goods made and not all booked to stock, or finished with nothing counted
+   * (`production.book`): `pageWorksOrders` with `toBookToStock`.
+   */
   jobsToBookToStock: Schema.NullOr(Schema.Int),
-  /** Open order lines with something left to ship and stock to ship it (`despatch.edit`). */
+  /**
+   * Deliveries with something left to ship and stock to ship it, each call-off its own
+   * (`despatch.edit`): the rows of `pageDespatchableLines`.
+   */
   linesReadyToShip: Schema.NullOr(Schema.Int),
   /** Confirmed despatches without their signed proof of delivery (`despatch.edit`). */
   despatchesMissingProof: Schema.NullOr(Schema.Int),
@@ -125,7 +131,10 @@ export const WorkQueues = Schema.Struct({
   planArrears: Schema.NullOr(Schema.Int),
   /** Open jobs with no operations, so on no machine's plan (`production.edit`). */
   jobsWithoutRoute: Schema.NullOr(Schema.Int),
-  /** Open PO lines expected on `asOf`: what goods in expects today (`purchasing.edit`). */
+  /**
+   * Open PO lines expected here on `asOf`, by the supplier's last date, else the due date: that
+   * day's rows of `listExpectedDeliveries` (`goods.receive`).
+   */
   goodsDueToday: Schema.NullOr(Schema.Int),
   /** Supplier follow-ups raised at goods in and not cleared (`purchasing.edit`). */
   supplierFollowUps: Schema.NullOr(Schema.Int),
@@ -178,7 +187,7 @@ export type WorkQueues = typeof WorkQueues.Type;
 export const QUEUE_PERMISSIONS = {
   quotesToApprove: "quotes.approve",
   quotesToConvert: "estimating.edit",
-  specsToApprove: "estimating.edit",
+  specsToApprove: "quotes.approve",
   ordersToAcknowledge: "orders.edit",
   jobsNeedingBoard: "purchasing.edit",
   boardDecisionsAwaiting: "purchasing.decide",
@@ -303,7 +312,10 @@ export type JobBoardStatusInput = typeof JobBoardStatusInput.Type;
 // ---------------------------------------------------------------------------
 // Jobs Planning cannot see
 
-/** An open or in-progress job with no operations, so it is on no machine's plan. */
+/**
+ * An outstanding job that is not wholly on the plan: it has no operations, or its quote had steps
+ * nobody has chosen a machine for (its "Not on the route" note).
+ */
 export const JobWithoutRoute = Schema.Struct({
   woNo: Schema.Int,
   status: WorksOrderStatus,
@@ -315,6 +327,10 @@ export const JobWithoutRoute = Schema.Struct({
   versionNo: Schema.NullOr(Schema.Int),
   quantity: Schema.Number,
   dueOn: IsoDate,
+  /** Whether it has any operations. */
+  hasRoute: Schema.Boolean,
+  /** The quoted steps with a machine to choose; empty when there are none. */
+  machineToChoose: Schema.String,
 });
 export type JobWithoutRoute = typeof JobWithoutRoute.Type;
 
@@ -443,6 +459,12 @@ export const BoughtInLineToOrder = Schema.Struct({
   dueOn: IsoDate,
   /** The suppliers with a price on file for the part, cheapest first. */
   suppliers: Schema.Array(BoughtInSupplierPrice),
+  /**
+   * What the item's quote counted on it costing, each in C$, at the quantity ordered: something
+   * to check a supplier's price against when none is on file. Null without one, or without
+   * `costs.view`.
+   */
+  quotedCostEach: Schema.NullOr(Schema.Number),
 });
 export type BoughtInLineToOrder = typeof BoughtInLineToOrder.Type;
 
@@ -543,7 +565,7 @@ export class QueueRpcs extends RpcGroup.make(
     payload: JobBoardStatusInput,
     success: Schema.Array(JobBoardStatus),
   }),
-  /** Outstanding jobs with no operations, due first. */
+  /** Outstanding jobs with no operations, or with steps whose machine is to be chosen, due first. */
   Rpc.make("listJobsWithoutRoute", {
     payload: {},
     success: Schema.Array(JobWithoutRoute),

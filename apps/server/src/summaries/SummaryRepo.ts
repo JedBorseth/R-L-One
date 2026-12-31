@@ -31,7 +31,7 @@ import {
   StoredSummary,
 } from "../invoicing/InvoiceStore.ts";
 import { addDays, weekday } from "../production/Calendar.ts";
-import { hasSchedule, nextDueOn, outstandingDeliveries } from "../sales/deliveries.ts";
+import { JOB_NEEDED_BY, nextDueOn, outstandingDeliveries } from "../sales/deliveries.ts";
 import { OUTSTANDING_VALUE, VALUE_TO_SHIP } from "../shared/LineValue.ts";
 
 /**
@@ -158,11 +158,7 @@ export class SummaryRepo extends Context.Service<
           WITH outstanding_jobs AS (
             SELECT w.wo_no, w.status, w.part_id,
                    job_line_id(w.sales_order_line_id, w.split_from_wo_no) AS sales_order_line_id,
-                   -- A line called off in instalments needs its job by the next of them.
-                   coalesce((SELECT ${sql.literal(NEXT_DUE)} FROM sales_order_lines l
-                             WHERE l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
-                               AND l.status = 'open'
-                               AND ${sql.literal(hasSchedule("l"))}), w.due_on) AS due_on,
+                   ${sql.literal(JOB_NEEDED_BY)} AS due_on,
                    coalesce((SELECT min(o.planned_on) FROM job_operations o
                              WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL),
                             w.due_on) AS load_on
@@ -372,9 +368,10 @@ export class SummaryRepo extends Context.Service<
              OR ${sql.literal(CHANGED_SINCE_EXPORT)}
                    OR (i.invoice_date >= ${start}::date AND i.invoice_date < ${nextMonth}::date))
           ),
+          -- Issued or posted, as the finance reports count: one still to issue is no sale yet.
           window_docs AS (
             SELECT * FROM docs
-            WHERE invoice_date >= ${start}::date AND invoice_date < ${nextMonth}::date
+            WHERE status <> 'pending' AND invoice_date >= ${start}::date AND invoice_date < ${nextMonth}::date
           )
           SELECT
             (SELECT coalesce(json_agg(m ORDER BY m.month), '[]'::json) FROM (
@@ -384,7 +381,8 @@ export class SummaryRepo extends Context.Service<
                FROM window_docs GROUP BY 1
              ) m) AS months,
             (SELECT coalesce(sum(sign * goods), 0)::float8 FROM docs
-             WHERE invoice_date >= ${lastMonth}::date AND invoice_date < ${thisMonth}::date
+             WHERE status <> 'pending'
+               AND invoice_date >= ${lastMonth}::date AND invoice_date < ${thisMonth}::date
                AND extract(day FROM invoice_date) <= ${dayOfMonth}) AS "lastMonthToDate",
             (SELECT json_build_object(
                       'count', count(*)::int,
@@ -400,7 +398,8 @@ export class SummaryRepo extends Context.Service<
                SELECT type, count(*)::int AS count, sum(goods)::float8 AS goods,
                       sum(tax)::float8 AS tax
                FROM docs
-               WHERE invoice_date >= ${thisMonth}::date AND invoice_date < ${nextMonth}::date
+               WHERE status <> 'pending'
+                 AND invoice_date >= ${thisMonth}::date AND invoice_date < ${nextMonth}::date
                GROUP BY type
              ) t) AS "thisMonthByType",
             (SELECT coalesce(json_agg(x), '[]'::json) FROM (

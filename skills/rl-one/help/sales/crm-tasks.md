@@ -22,9 +22,9 @@ needs `sales.edit` (Sales / CSR, Order desk, Quoting, Accounts, Manager, Admin).
 | Column | What it is |
 | --- | --- |
 | Due | When it should be done. |
-| Customer, Name | The account's code (a link) and its name. |
+| Customer | The customer's name (a link); point at it for the code. |
 | Item, Quote | The item or the quote the task is about, if any; click to open it. |
-| Type | The task type code (call, visit, sample…). |
+| Task | What kind of task it is (call, visit, sample…), by name. |
 | Assigned to | Who should do it (their email). |
 | Notes | What to do. |
 | Rating | The chance of winning, for a task on an item. |
@@ -55,7 +55,8 @@ Clicking an item opens it.
 ## Good to know
 
 - Tasks raised on a customer's record, as a follow-up when logging a contact, or when a quote is
-  sent all land here. Sending a quote raises two: "Follow up quote …" and, later, "Second
+  sent all land here. A follow-up raised without notes of its own carries what was written about
+  the call or visit. Sending a quote raises two: "Follow up quote …" and, later, "Second
   follow-up on quote …".
 - A completed task can't be changed.
 - A quote's follow-ups go to the account's rep, when an admin has linked that rep to a member of

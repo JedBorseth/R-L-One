@@ -40,10 +40,11 @@ Buttons, each only when it applies and your role allows it:
 | **Save** (⌘S / Ctrl+S) | Saves. Reads "Saved" when nothing has changed. **Discard** drops unsaved changes. |
 | **Send 4 prices** | Records the send ([Send a quote](send-a-quote.md)). It counts the quantities ticked to send. Drafts only. |
 | **Convert to order** | Makes the item, and optionally the order ([Convert](convert-a-quote.md)). |
+| **Apply to item …** | In place of Convert to order, on a quote that rebuilds an old item ([Rebuild](rebuild-an-item.md)). |
 | The status (**Draft ▾**, **Approved ▾**, **Sent ▾**…) | Every change the quote can take: convert, approve, sent, won, lost, or undo one ([Change a quote's status](change-a-quotes-status.md)). |
 | **Requote** | New version of a sent, won or lost quote ([Requote](requote.md)). |
 | **Print** | The [customer's copy](quote-customers-copy.md). Needs `prices.view`. |
-| **⋯** More actions | **Duplicate** (a copy as a new quote and number, at the quoting settings' exchange rates; **Duplicate at this quote's exchange rates** keeps the quote's own, offered when they differ; the files come with it; **Duplicate for quote request 12**, on a quote that answers a [quote request](../sales/quote-requests.md), makes the copy another answer to it), **Change quote type** (a Custom draft: [below](#change-a-custom-quote-to-its-right-type)), **Log another send** (sent quotes), **Submit for approval** (a draft that needs no approval, such as an approver's own: [holds it until it is approved](approve-a-quote.md#submit-a-quote-that-needs-no-approval)), **Ask a supplier for prices** ([Supplier quote requests](../purchasing-stock/supplier-quote-requests.md)), **Delete draft** (a draft never sent or converted; can't be undone). |
+| **⋯** More actions | **Duplicate** (a copy as a new quote and number, at the quoting settings' exchange rates; its prices are worked out afresh, so typed prices stay on the original; **Duplicate at this quote's exchange rates** keeps the quote's own, offered when they differ; the files come with it; **Duplicate for quote request 12**, on a quote that answers a [quote request](../sales/quote-requests.md), makes the copy another answer to it), **Change quote type** (a Custom draft: [below](#change-a-custom-quote-to-its-right-type)), **Log another send** (sent quotes), **Submit for approval** (a draft that needs no approval, such as an approver's own: [holds it until it is approved](approve-a-quote.md#submit-a-quote-that-needs-no-approval)), **Ask a supplier for prices** ([Supplier quote requests](../purchasing-stock/supplier-quote-requests.md)), **Delete draft** (a draft never sent or converted; can't be undone). |
 
 Send, Convert to order and Print are greyed with a tooltip while the quote needs approval
 ("Needs approval first") or was converted by AI and not checked.
@@ -185,7 +186,8 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   break's own process): fill in either or both. A number with no cost is a die they already have,
   at no charge. A number with a cost (or **To be confirmed**) is a new die whose number you know
   already: it is billed, the number goes on the item, and the die goes on Tooling to order when the
-  quote is converted.
+  quote is converted. As you type the number the dies on file are offered with their size and number
+  out, and under the box is what is on file for the one you picked, or that there is none.
 - **Extras** (the same on every quote type, under the type's own rows): what else goes in the price
   each.
   - Tick **Handholes** or **Count & band**: both are priced from Quoting rates (point at one to see
@@ -198,11 +200,12 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     **a piece** or **an order**. **With margin** adds each quantity's margin to it; **At cost**
     passes it on as it is. Each line can also name its **Supplier**, be in **US$** (converted at the
     quote's US$ buying rate), add **Shipping, an order** (spread over the quantity) and take **Its
-    own margin**. The cost breakdown lists it; the customer sees one price each. What is billed once
+    own margin**. The cost breakdown lists it; the customer sees one price each, and the line's name
+    only when **On the customer's copy** is ticked ("Includes: Wax coating"). What is billed once
     goes under **Tooling**.
   - An older Custom quote with extras of its own shows them as **Cost lines**, and an older Kitted
-    one as **Other costs**. Add new ones under **Extras**. On a Custom quote, extras are added on top
-    of the minimum order charge.
+    one as **Other costs**. Add new ones under **Extras**. On a Custom quote, extras count
+    towards the minimum order charge: it is the least the order is billed, not an amount added.
 - **Another process for larger quantities** (die cut, die cut partitions, and laminated quotes die
   cut after laminating): short runs stay on the cutter you picked, and larger ones run on another.
   Type **From quantity**, what it **Runs on**, its **Stripping**, **Number out** and its own die. Up
@@ -361,6 +364,12 @@ On the right, always in view. One row per quantity:
   - type a margin and the price follows. It is the quantity's gross profit, from 0 to 95%.
   - type a price and the margin follows. The calculated price shows under it; the arrow beside it
     goes back to it, and so does typing a margin.
+  - A price somebody typed says **typed** under it (**as last sent** when a requote carried it over).
+    It never changes by itself. When the size, board, quantity or a rate changes after it, it turns
+    amber and says **old**: click **Recalculate** for the calculated price, or **Keep the price** if
+    it is still right. A price whose quantity you typed over says which quantity it was typed for.
+  - **no cost** instead of a margin means nothing is costed at that quantity yet: add the board,
+    labour or bought-in cost.
   - The margin shown is always the real one. When something is added after the gross profit
     (printing adds a share of the material, for one), what you set shows under it: "set at 30%".
   - Enter goes to the next row down.
@@ -368,6 +377,12 @@ On the right, always in view. One row per quantity:
     minimum order sets the total, click into the price to see its fourth decimal.
 - **$/h** under a cost is what that quantity earns an hour: the price less board and what is bought
   in, over the labour hours, set-up included. It needs `costs.view`.
+- For a customer in US dollars, **Price each** has a box in each currency and the totals are under
+  them. The US$ total is the US$ price, to 3 decimals, times the quantity, as on the customer's copy
+  and the order.
+- **Board price** and **Pallet** under the rows say which quantity each figure is for: a bigger run
+  can buy its board at a cheaper tier, and spreads the truck over more pieces. The line beside the
+  board picker says how much board (MSF) its price is for: the first quantity's.
 - **Target $ an hour**, beside the margin for all breaks, prices every quantity to earn that much
   an hour instead of by its margin. The margins follow. Clear it to go back to margins.
 - The margin **for all breaks** is under the rows (a markup on sheeter quotes). Changing it clears
@@ -391,6 +406,10 @@ On the right, always in view. One row per quantity:
   board out. It can't be sent, marked won or converted until you type **Your $/MSF** (or pick a
   board a book sells). A chipboard partition with no chipboard price, and a sheeter quote or a pad on
   roll stock with no cost per ton or weight, are the same: type the price.
+
+**Check the prices**, in amber under the rows, names old typed prices, a bigger quantity that costs
+more each than a smaller one, and quantities with no cost. The same box shows when you send the
+quote, submit or approve it, mark it won or convert it. It warns; it doesn't stop you.
 
 Below them: warnings; **Items of this size exist** when any customer has an item with the same
 length, width and depth, this customer's first (open one, or **See same size items** for them all:
@@ -421,6 +440,9 @@ kept their rates follows the quoting settings until you type one.
 ## Board and costing tab
 
 - **Cost breakdown**: every cost behind each price. Look here; set prices on the Quote tab.
+  **Material** is the board, plus the waste Quoting rates allow, the board supplier's set-up and a
+  custom sheet's set-up; the "Of that" lines under it say how much each one is. A laminated quote
+  has them for each piece or layer.
 - **Sheets to order**: what the board order would be. Never on the customer's copy.
 - **Stock sheets** (box types, corrugated partitions): full stock sheets of matching board with free
   stock, each with its number up, trim and **% board used**; **Use** cuts the job from one.
@@ -462,8 +484,11 @@ kept their rates follows the quoting settings until you type one.
   ([Mark a quote won](mark-a-quote-won.md)).
 - On a part of a multi-part quote, which part it is and the others.
 - "Replaced by quote …" on an older version; "Converted to item … with order …" once converted.
-- "Someone else saved this quote while you were editing": your changes stay; **Load their
-  version** to take theirs instead.
+- "Someone else saved this quote while you were editing: they changed the …": your changes stay.
+  **Add their changes to mine** puts the two together; **Drop mine and load theirs** takes theirs
+  instead. If they moved it to another type, **Load it** is the only choice.
+- "These are the prices as saved. At today's costs …": a board price or a rate has changed since
+  the quote was saved. Nothing changes by itself: **Price at today's costs** works it out again.
 
 ## Good to know
 

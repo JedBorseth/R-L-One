@@ -220,10 +220,24 @@ function FluteFormBody({
         </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <form.AppField name="glueFlap">
-            {(f) => <f.TextField label="Glue flap (in)" inputMode="decimal" autoComplete="off" />}
+            {(f) => (
+              <f.TextField
+                reads="size"
+                label="Glue flap (in)"
+                inputMode="decimal"
+                autoComplete="off"
+              />
+            )}
           </form.AppField>
           <form.AppField name="thickness">
-            {(f) => <f.TextField label="Thickness (in)" inputMode="decimal" autoComplete="off" />}
+            {(f) => (
+              <f.TextField
+                reads="size"
+                label="Thickness (in)"
+                inputMode="decimal"
+                autoComplete="off"
+              />
+            )}
           </form.AppField>
           <form.AppField name="stackHeight">
             {(f) => <f.NumberField label="Stack height" min={0} step={1} />}
@@ -245,11 +259,23 @@ function FluteFormBody({
           </form.AppField>
           <form.AppField name="cellDiffFrom">
             {(f) => (
-              <f.TextField label="End cell from (in)" inputMode="decimal" autoComplete="off" />
+              <f.TextField
+                reads="size"
+                label="End cell from (in)"
+                inputMode="decimal"
+                autoComplete="off"
+              />
             )}
           </form.AppField>
           <form.AppField name="cellDiffTo">
-            {(f) => <f.TextField label="End cell to (in)" inputMode="decimal" autoComplete="off" />}
+            {(f) => (
+              <f.TextField
+                reads="size"
+                label="End cell to (in)"
+                inputMode="decimal"
+                autoComplete="off"
+              />
+            )}
           </form.AppField>
         </div>
         <form.AppField name="active">{(f) => <f.CheckboxField label="Active" />}</form.AppField>

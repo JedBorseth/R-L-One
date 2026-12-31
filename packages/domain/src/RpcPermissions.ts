@@ -60,8 +60,9 @@ export const RPC_PERMISSIONS = {
   // The company's own details print on every document (invoices, despatch notes, quotes).
   getCompanySettings: "signedIn",
   // Only admins change the company's legal details and tax numbers; `users.manage` is the
-  // admin-only permission (managers hold every other one).
-  updateCompanySettings: "users.manage",
+  // admin-only permission. Accounts (`company.tax`) keeps the tax registration numbers alone:
+  // the handler refuses any other field.
+  updateCompanySettings: ["users.manage", "company.tax"],
   // QuickBooks Online (docs/quickbooks.md). Anyone who sees setup sees whether it is
   // connected and can check it; only admins connect or disconnect the company's books.
   getQuickBooksStatus: "setup.view",
@@ -90,6 +91,12 @@ export const RPC_PERMISSIONS = {
   addComment: "signedIn",
   editComment: "signedIn",
   deleteComment: "signedIn",
+  // Asking for a step only another role may do: the handlers need the record's own view
+  // (`STAFF_ASKS`), and only those asked, or who asked, take a request off the list.
+  askStaff: "signedIn",
+  getStaffAsk: "signedIn",
+  listStaffAsks: "signedIn",
+  closeStaffAsk: "signedIn",
   // Notifications: each user reads and clears only their own.
   listNotifications: "signedIn",
   markNotificationsRead: "signedIn",
@@ -399,6 +406,7 @@ export const RPC_PERMISSIONS = {
   // every role that sees those screens holds the register's `production.view`.
   flagToolingRepair: "tooling.edit",
   markToolingRepaired: "tooling.edit",
+  listToolingGaps: "tooling.view",
   listToolingRepairs: "tooling.view",
   getWorksOrder: "production.view",
   createStockWorksOrder: "production.edit",
@@ -422,6 +430,8 @@ export const RPC_PERMISSIONS = {
   unplannedOperations: "production.view",
   // What-if moves are thrown away; saving them is planning.
   planWhatIf: "production.view",
+  previewPlanMoves: "production.view",
+  previewReplan: "production.view",
   applyPlanMoves: "production.edit",
   planArrears: "production.view",
   rescheduleArrears: "production.edit",
@@ -490,6 +500,7 @@ export const RPC_PERMISSIONS = {
   runningTimers: "production.view",
   startTimer: "production.book",
   stopTimer: "production.book",
+  setTimerHelpers: "production.book",
   pauseTimer: "production.book",
   resumeTimer: "production.book",
   holdTimer: "production.book",
@@ -586,6 +597,8 @@ export const RPC_PERMISSIONS = {
   listPurchaseFollowUps: "purchasing.view",
   pagePurchaseFollowUps: "purchasing.view",
   clearPurchaseFollowUp: "purchasing.edit",
+  // Taking a wrong size or grade for a job is the board decider's call as well as the buyer's.
+  acceptReceivedBoard: ["purchasing.edit", "purchasing.decide"],
   listGoodsReceipts: "purchasing.view",
   pageGoodsReceipts: "purchasing.view",
   getGoodsReceipt: "purchasing.view",
@@ -665,6 +678,8 @@ export const RPC_PERMISSIONS = {
   allocatePallet: "stock.edit",
   // Splitting a finished pallet moves no stock off the book: it is stock work, like a transfer.
   splitPallet: "stock.edit",
+  // The forklift driver holds only Shop floor: moving a pallet changes no quantity or value.
+  movePallet: ["production.book", "stock.edit"],
   listLoadTags: "stock.view",
   // Board by the sheet, traced by PO, and trim (docs/departures.md).
   listBoardLots: "stock.view",
@@ -766,6 +781,10 @@ export const RPC_PERMISSIONS = {
   listDespatchableLines: "despatch.view",
   pageDespatchableLines: "despatch.view",
   createDespatch: "despatch.edit",
+  // The delivery terms, instructions and addresses a shipper needs, who may not open the
+  // customer; the preview blanks its amounts without `prices.view`.
+  getShippingCustomer: "despatch.edit",
+  previewDespatchInvoice: "despatch.edit",
   cancelDespatch: "despatch.edit",
   listDespatches: "despatch.view",
   pageDespatches: "despatch.view",
@@ -845,6 +864,8 @@ export const RPC_PERMISSIONS = {
   createTrip: "despatch.edit",
   updateTrip: "despatch.edit",
   setTripStops: "despatch.edit",
+  addTripStops: "despatch.edit",
+  moveTripStop: "despatch.edit",
   setTripStatus: "despatch.edit",
   setStopCalled: "despatch.edit",
   deleteTrip: "despatch.edit",
@@ -906,6 +927,7 @@ export const RPC_PERMISSIONS = {
   markQuickStopDone: "signedIn",
   // A signed proof of delivery: the drivers' paperwork, filed by despatch staff.
   uploadProofOfDelivery: "despatch.edit",
+  setProofOnFile: "despatch.edit",
   setProofForCustomer: "despatch.edit",
   emailProofOfDelivery: "despatch.edit",
   // Documents staff email (docs/email.md). The handlers also need the sender to see what the
@@ -1065,6 +1087,10 @@ export const RPC_PERMISSIONS = {
   convertQuote: "estimating.edit",
   getMissingRouteSteps: "estimating.view",
   addMissingRouteSteps: "estimating.edit",
+  getItemRebuild: "estimating.view",
+  startItemRebuild: "estimating.edit",
+  previewItemRebuild: "estimating.edit",
+  applyItemRebuild: "estimating.edit",
   listStockSheets: "estimating.view",
   listPriceIncreases: "prices.view",
   savePriceIncrease: "prices.edit",
@@ -1212,6 +1238,8 @@ const WRITES_ON_READ_PERMISSION = [
   "addComment",
   "editComment",
   "deleteComment",
+  "askStaff",
+  "closeStaffAsk",
   "markNotificationsRead",
   "subscribePush",
   "unsubscribePush",
@@ -1262,6 +1290,7 @@ export const isWrite = (name: RpcName): boolean => {
  */
 export const READS_ON_WRITE_PERMISSION = [
   "getBoardDecisionOptions",
+  "getShippingCustomer",
   "getStaffPreferences",
   "invoiceableOrders",
   "listAccessAudit",
@@ -1272,6 +1301,8 @@ export const READS_ON_WRITE_PERMISSION = [
   "listStaffMembers",
   "manualInvoiceLineDefaults",
   "previewCustomerMerge",
+  "previewDespatchInvoice",
+  "previewItemRebuild",
   "previewOrderLine",
   "previewOrderLineAmendment",
   "previewOrderLineItemChange",

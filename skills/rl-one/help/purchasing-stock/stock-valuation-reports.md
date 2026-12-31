@@ -18,7 +18,8 @@ December 31 value. So run a year end again once the last paperwork is keyed.
 ## Stock at no cost
 
 **Parts at no cost** counts the parts holding stock at $0 that should have a cost. The total is short
-by what they are worth. **Show only them**, or the **Only stock at no cost** filter, lists them; **At
+by what they are worth. Such a part shows **No cost** under **Value** and not $0.00, and a total made up of
+nothing else shows **Not costed**. The printed copy says how many there are. **Show only them**, or the **Only stock at no cost** filter, lists them; **At
 no cost** is the quantity. Give the pallets a cost by adjusting them out and in again with a **Cost
 per unit** ([Adjust stock](adjust-stock.md)). Trim, reused pallets and pallets collected at a
 delivery are $0 on purpose and are not counted.
@@ -33,7 +34,9 @@ of a day.
    (board bought for one job).
 3. Tick **List each pallet** for the detailed report (one row per pallet with its
    **Location**, **Reference** and **Unit cost**); otherwise each part shows its **Average cost**.
-4. Read **Total value** and **Parts** at the top; print or download CSV.
+4. Read **Total value** and **Parts** at the top; print or download CSV. The last line of the table
+   and of the printed report is the **Total**. The CSV has no total line, so a sum over its **Value**
+   column in a spreadsheet isn't doubled.
 
 ## Finished stock valuation
 
@@ -42,7 +45,7 @@ Customers' finished stock on hand at the end of a day.
 
 1. Pick **As at**, and optionally a customer and location.
 2. Columns: **Customer**, **Part**, **Item**, **Quantity**, **Average cost**, **Value**, **Last
-   movement**. **Total value** and **Parts** at the top.
+   movement**. **Total value** and **Parts** at the top, and a **Total** line at the end, printed too.
 
 Stock at a customer's own site is included: it is still RL's. The location is where the stock was
 at the end of the day picked, not where it is now.

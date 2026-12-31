@@ -180,8 +180,13 @@ test("times setup, run and downtime on a tablet and books them", async ({ page, 
   await stop.getByRole("button", { name: "Stop and book" }).click();
   await expect(stop).toBeHidden();
   // Nothing is left to run here: the tablet offers the job's stock instead.
-  await expect(page.getByRole("region", { name: `Job ${woNo} finished` })).toBeVisible();
+  const finished = page.getByRole("region", { name: `Job ${woNo} finished` });
+  await expect(finished).toBeVisible();
   await expect(page.getByText("No timer is running")).toBeVisible();
+  // Its tags stay one press away, for what was just booked.
+  await finished.getByRole("button", { name: /Print production tag/ }).click();
+  await expect(page.getByRole("dialog").getByLabel("On each pallet")).toHaveValue("600");
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "All jobs" }).click();
   await expect(page.getByText("Nothing is planned on this machine for today")).toBeVisible();
 
@@ -197,6 +202,58 @@ test("times setup, run and downtime on a tablet and books them", async ({ page, 
   expect(total("downHours")).toBeCloseTo(0.25, 1);
   expect(new Set(done.bookings.map((b) => b.operatorCode))).toEqual(new Set([operatorCode]));
   expect(done.bookings.map((b) => b.downtimeReasonCode)).toContain("FORKLIFT");
+});
+
+test("hands the clock over at a shift change, and stops with nothing more to count", async ({
+  page,
+  request,
+}) => {
+  const job = await floorJob(request);
+  const { woNo, machineCode, operationId, operatorCode } = job;
+  const night = `ZZ Night ${job.code}`;
+  const nightCode = `ZZNI${job.code.slice(-4)}`;
+  await rpc(request, "upsertReferenceCode", {
+    kind: "operator",
+    code: nightCode,
+    description: night,
+  });
+  await rpc(request, "startTimer", { machineCode, operationId, kind: "run", operatorCode });
+  await backdate(request, machineCode, 60);
+  await page.goto(`/floor?machine=${machineCode}`);
+  const panel = page.getByRole("region", { name: "Running timer" });
+  await expect(panel).toContainText(job.operator);
+
+  // A second person on the run: a press, the name, Save.
+  await panel.getByRole("button", { name: "Add person" }).click();
+  const helpers = page.getByRole("dialog", { name: "Who else is on this job?" });
+  await helpers.getByRole("button", { name: night }).click();
+  await helpers.getByRole("button", { name: "Save" }).click();
+  await expect(helpers).toBeHidden();
+  await expect(panel).toContainText(`${job.operator} + ${night}`);
+
+  // Two presses: Hand over, and the name.
+  await page.getByRole("button", { name: "Hand over" }).click();
+  const taking = page.getByRole("dialog", { name: "Who is taking over?" });
+  await expect(taking.getByRole("button", { name: job.operator })).toHaveCount(0);
+  await taking.getByRole("button", { name: night }).click();
+  await expect(taking).toBeHidden();
+  await expect(panel).not.toContainText(job.operator);
+  await expect(panel).toContainText(night);
+  await expect(panel.getByRole("heading")).toHaveText("Run");
+
+  // Nothing typed: it says so once, then stops with none.
+  await backdate(request, machineCode, 30);
+  await page.getByRole("button", { name: "Stop" }).click();
+  const stop = page.getByRole("dialog");
+  await stop.getByRole("button", { name: "Stop and book" }).click();
+  await expect(stop.getByRole("alert")).toContainText("press again to stop with 0 good");
+  await stop.getByRole("button", { name: "Stop and book" }).click();
+  await expect(stop).toBeHidden();
+  const { bookings } = await bookingsOf(request, woNo);
+  const hours = (code: string) =>
+    bookings.filter((b) => b.operatorCode === code).reduce((sum, b) => sum + b.runHours, 0);
+  expect(hours(operatorCode)).toBeCloseTo(1, 1);
+  expect(hours(nightCode)).toBeCloseTo(0.5, 1);
 });
 
 test("a machine with sizes is one tablet, and search opens on it", async ({ page, request }) => {
@@ -309,7 +366,7 @@ for (const [name, viewport] of [
     await rpc(request, "startTimer", { machineCode, operationId, kind: "run", operatorCode });
     await page.reload();
     await expect(page.getByRole("timer")).toBeInViewport({ ratio: 1 });
-    for (const button of ["Started by mistake?", "Add count", "Downtime", "Stop"]) {
+    for (const button of ["Started by mistake?", "Add person", "Add count", "Downtime", "Stop"]) {
       await expect(page.getByRole("button", { name: button })).toBeInViewport({ ratio: 1 });
     }
     await page.getByRole("button", { name: "Stop" }).click();

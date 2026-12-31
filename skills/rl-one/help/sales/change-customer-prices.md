@@ -18,7 +18,7 @@ row, or its **Edit prices** button. Needs `prices.edit` (Order desk, Quoting, Ma
 
 ## Steps
 
-1. Find the list (filter **Customer code** on Customer prices) and click it.
+1. Find the list (filter **Customer** on Customer prices) and click it.
 2. Under **Price bands**, each row is a **From quantity** and a **Price each**:
    - change a quantity or price in place;
    - **Add band** for another break (up to 10);
@@ -37,6 +37,9 @@ row, or its **Edit prices** button. Needs `prices.edit` (Order desk, Quoting, Ma
 - New orders use the new prices; orders already entered keep theirs.
 - A quoted break for exactly the ordered quantity still wins over the bands. See
   [How an order line is priced](how-a-line-is-priced.md).
+- A list that says "on the first order; the item's quantity breaks go first" was started by the
+  item's first order. It prices nothing while the item has quantity breaks. Saving it, changed or
+  not, makes it the price agreed with the customer.
 - Changing the price on an order line never changes the price list.
 - Every change shows under **Recent price changes** with who, when and why.
 - For many customers at once, use a price increase instead

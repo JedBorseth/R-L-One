@@ -53,10 +53,11 @@ export interface ReportColumn<T> {
   readonly className?: string;
   /**
    * How readily the column is left out on screen when the report is too wide: 3 first, then 2,
-   * then 1. A note under the report names what was left out and shows it again; printing and
-   * the CSV keep every column.
+   * then 1, and 0 last of all. A column with a total goes last whatever this says, unless it is
+   * 3: a total row of blanks says nothing. A note under the report names what was left out and
+   * shows it again; printing and the CSV keep every column.
    */
-  readonly priority?: 1 | 2 | 3;
+  readonly priority?: 0 | 1 | 2 | 3;
 }
 
 export interface ReportGrouping<T> {
@@ -66,15 +67,18 @@ export interface ReportGrouping<T> {
   readonly label: (rows: ReadonlyArray<T>) => ReactNode;
 }
 
-const sum = <T,>(rows: ReadonlyArray<T>, value: (row: T) => CsvValue) =>
-  rows.reduce((acc, row) => {
-    const v = value(row);
-    return acc + (typeof v === "number" ? v : 0);
-  }, 0);
+/** What a column's known values add up to; null when no row has one, which is no total of 0. */
+export const sumKnown = <T,>(
+  rows: ReadonlyArray<T>,
+  value: (row: T) => CsvValue,
+): number | null => {
+  const known = rows.map(value).filter((v) => typeof v === "number");
+  return known.length === 0 ? null : known.reduce((total, v) => total + v, 0);
+};
 
 const totalOf = <T,>(column: ReportColumn<T>, rows: ReadonlyArray<T>): number | null => {
   if (column.total === undefined) return null;
-  return column.total === "sum" ? sum(rows, column.value) : column.total(rows);
+  return column.total === "sum" ? sumKnown(rows, column.value) : column.total(rows);
 };
 
 const show = <T,>(column: ReportColumn<T>, value: CsvValue | null): ReactNode => {
@@ -112,7 +116,11 @@ function TotalsRow<T>({
               hidden.has(column.header) && leftOutClass,
             )}
           >
-            {i === 0 ? label : total === null ? null : show(column, total)}
+            {i === 0
+              ? label
+              : total === null && column.total !== "sum"
+                ? null
+                : show(column, total)}
           </TableCell>
         );
       })}
@@ -158,9 +166,12 @@ export function ReportTable<T>({
     scroller,
     columns.map((column) => ({
       id: column.header,
-      priority: column.priority,
+      priority:
+        column.total !== undefined && (column.priority === 1 || column.priority === 2)
+          ? 0
+          : column.priority,
       numeric: column.numeric,
-      keep: actedOn(column.header),
+      keep: actedOn(column.header) || column.total !== undefined,
     })),
     rows.length > 0,
   );

@@ -6,17 +6,21 @@ import {
   JobWithoutRoute,
   type WorkQueues,
 } from "@rl-one/domain";
+import { BOUGHT_TO_SIZE, UNROUTED, unroutedText } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { READY_TO_SHIP_COUNT } from "../despatch/DespatchService.ts";
+import { PROOF_MISSING } from "../despatch/proofStatus.ts";
 import { RETURN_TO_CREDIT } from "../despatch/returnsToCredit.ts";
 import { PALLETS_TO_CREDIT_COUNT } from "../finance/PalletBalances.ts";
-import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { IN_HOUSE } from "../production/outworkSql.ts";
+import { TO_BOOK_TO_STOCK } from "../production/WorksOrderRepo.ts";
 import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "../purchasing/boardOrderKind.ts";
 import { buyingRates } from "../purchasing/buyingRate.ts";
+import { EXPECTED_HERE } from "../purchasing/ExpectedDeliveries.ts";
 import { EXPECTED_ON } from "../purchasing/expectedOn.ts";
 import { SUNDRY_POS_NOT_SENT_WHERE } from "../purchasing/sendState.ts";
 import { QUOTE_REQUEST_STATUS } from "../quote-requests/QuoteRequestNotices.ts";
@@ -24,7 +28,6 @@ import { AWAITS_CONVERSION } from "../quoting/QuoteRepo.ts";
 import { ACK_CHANGED } from "../sales/ackChanged.ts";
 import { PREPAYMENT_DUE } from "../sales/prepayment.ts";
 import { BILLED_NOT_SHIPPED } from "../shared/BilledNotShipped.ts";
-import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { SAMPLE_MAKING } from "../specs/sampleSql.ts";
 import { INK_BELOW_MIN_COUNT, INK_TO_ORDER_COUNT, jobInk } from "../stock/inkSql.ts";
 import {
@@ -35,7 +38,14 @@ import {
 } from "../tooling/toolingSql.ts";
 import { OPEN_PROBLEM } from "../transport/deliveryProblems.ts";
 import { PICKUP_WAITING } from "../transport/pickups.ts";
-import { BOARD_JOBS_FROM, BOARD_PO_NOS, BOARD_TO_ISSUE, boardState } from "./boardSql.ts";
+import {
+  BOARD_JOBS_FROM,
+  BOARD_PO_NOS,
+  BOARD_TO_ISSUE,
+  BOUGHT_WHOLE,
+  boardState,
+  ROLL_FOR_JOB,
+} from "./boardSql.ts";
 
 /**
  * Every queue count but quotes to approve, which follow `QuoteRepo`'s approval rules,
@@ -99,18 +109,31 @@ const decodeCounts = Schema.decodeUnknownEffect(
 );
 /**
  * Open or in-progress jobs `w` with no operations, so on no machine's plan. A job bought whole
- * from a supplier on a back-to-back PO has no steps of our own to plan.
+ * from a supplier on a back-to-back PO has no steps of our own to plan, and neither has a piece
+ * bought cut to size.
  */
 const NO_ROUTE_WHERE = `w.status IN ('open', 'in_progress')
   AND NOT EXISTS (SELECT 1 FROM job_operations o WHERE o.wo_no = w.wo_no)
+  AND position('${BOUGHT_TO_SIZE}' IN w.job_notes) = 0
   AND NOT EXISTS (
     SELECT 1 FROM purchase_order_lines bl
     JOIN purchase_orders bo ON bo.po_no = bl.po_no
     WHERE bl.works_order_no = w.wo_no AND bo.type = 'back_to_back'
       AND bl.status <> 'cancelled')`;
 
+/**
+ * Jobs `w` with work on no machine's plan, which Planning lists and the dashboard counts: those
+ * with no route, and those with quoted steps nobody chose a machine for. One that has started
+ * keeps the steps it was started with.
+ */
+const OFF_THE_PLAN_WHERE = `((${NO_ROUTE_WHERE})
+  OR (w.status = 'open' AND position('${UNROUTED}' IN w.job_notes) > 0))`;
+
 const decodeBoard = Schema.decodeUnknownEffect(Schema.Array(JobBoardStatus));
-const decodeNoRoute = Schema.decodeUnknownEffect(Schema.Array(JobWithoutRoute));
+const { machineToChoose: _, ...noRouteFields } = JobWithoutRoute.fields;
+const decodeNoRoute = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ ...noRouteFields, jobNotes: Schema.String })),
+);
 const decodeBoughtIn = Schema.decodeUnknownEffect(Schema.Array(BoughtInLineToOrder));
 
 /**
@@ -152,9 +175,13 @@ const STOCK_BOARD_TO_REORDER = `
 /** The "Stock board below min" queue, and the "To order" page's Stock sheets tab. */
 export const STOCK_BOARD_TO_REORDER_COUNT = `(SELECT count(*)::int FROM ${STOCK_BOARD_TO_REORDER})`;
 
-/** Outstanding jobs whose board is still to order: "Jobs needing board", and the Board tab. */
+/**
+ * Outstanding jobs whose board is still to order: "Jobs needing board", and the Board tab. One
+ * made from a roll, or bought whole, is not on Board to order (`BoardPurchasing`).
+ */
 export const JOBS_NEEDING_BOARD_COUNT = `(SELECT count(*)::int FROM ${BOARD_JOBS_FROM}
-  WHERE w.status IN ('open', 'in_progress') AND ${boardState("CURRENT_DATE")} = 'to_order')`;
+  WHERE w.status IN ('open', 'in_progress') AND ${boardState("CURRENT_DATE")} = 'to_order'
+    AND NOT ${ROLL_FOR_JOB} AND NOT ${BOUGHT_WHOLE})`;
 
 /** New dies and plates won quotes need, with no tooling PO yet ("Tooling to order"). */
 export const TOOLING_TO_ORDER_COUNT = `(SELECT count(*)::int FROM tooling_needs n
@@ -176,6 +203,7 @@ export class QueueRepo extends Context.Service<
     readonly boardStatus: (
       input: JobBoardStatusInput,
     ) => Effect.Effect<ReadonlyArray<JobBoardStatus>>;
+    /** Jobs with no steps, and jobs with quoted steps nobody chose a machine for. */
     readonly jobsWithoutRoute: () => Effect.Effect<ReadonlyArray<JobWithoutRoute>>;
     readonly boughtInToOrder: (
       salesOrderLineIds?: ReadonlyArray<number>,
@@ -227,36 +255,13 @@ export class QueueRepo extends Context.Service<
              WHERE pol.status IN ('open', 'part_received') AND po.status = 'open'
                AND ${sql.literal(EXPECTED_ON("pol"))} < ${asOf}::date)
               AS "latePurchaseOrderLines",
-            (SELECT count(DISTINCT pl.works_order_no)::int FROM pallets pl
+            (SELECT count(*)::int FROM pallets pl
              WHERE ${sql.literal(BOARD_TO_ISSUE("pl"))})
               AS "boardToIssue",
-            (SELECT count(*)::int FROM works_orders w
-             WHERE w.status = 'complete'
-               -- A sample's boxes never go into stock.
-               AND w.spec_sample_id IS NULL
-               AND w.created_by IS DISTINCT FROM ${IMPORT_USER.id}
-               AND EXISTS (SELECT 1 FROM job_operations o
-                           WHERE o.wo_no = w.wo_no AND o.booked_qty > 0)
-               AND NOT EXISTS (SELECT 1 FROM job_receipts r WHERE r.wo_no = w.wo_no)
-               -- Bought whole from a supplier: goods in put it on pallets instead.
-               AND NOT EXISTS (SELECT 1 FROM pallets fp
-                               WHERE fp.works_order_no = w.wo_no AND fp.part_id = w.part_id))
+            (SELECT count(*)::int FROM (${sql.literal(TO_BOOK_TO_STOCK)}) b)
               AS "jobsToBookToStock",
-            (SELECT count(*)::int FROM sales_order_lines l
-             JOIN sales_orders so ON so.order_no = l.order_no
-             WHERE l.status = 'open' AND so.status = 'open' AND l.quantity > l.despatched_qty
-               AND EXISTS (
-                 SELECT 1 FROM pallets pa
-                 WHERE pa.part_id = l.part_id AND pa.quantity > 0
-                   AND (pa.works_order_no IS NULL
-                        OR pa.works_order_no IN (SELECT wo.wo_no FROM works_orders wo
-                                                 WHERE wo.sales_order_line_id = l.id))
-                   AND NOT ${atCustomerLocation(sql, "pa")}))
-              AS "linesReadyToShip",
-            (SELECT count(*)::int FROM despatch_notes d
-             WHERE d.status = 'confirmed'
-               AND NOT EXISTS (SELECT 1 FROM despatch_proofs pr
-                               WHERE pr.despatch_no = d.despatch_no))
+            ${sql.literal(READY_TO_SHIP_COUNT)} AS "linesReadyToShip",
+            (SELECT count(*)::int FROM despatch_notes d WHERE ${sql.literal(PROOF_MISSING)})
               AS "despatchesMissingProof",
             (SELECT count(*)::int FROM despatch_notes d
              WHERE d.status = 'confirmed' AND ${sql.literal(OPEN_PROBLEM)})
@@ -284,17 +289,15 @@ export class QueueRepo extends Context.Service<
              WHERE o.planned_on < ${asOf}::date AND o.completed_at IS NULL
                AND w.status IN ('open', 'in_progress') AND ${sql.literal(IN_HOUSE)})
               AS "planArrears",
-            (SELECT count(*)::int FROM works_orders w WHERE ${sql.literal(NO_ROUTE_WHERE)})
+            (SELECT count(*)::int FROM works_orders w WHERE ${sql.literal(OFF_THE_PLAN_WHERE)})
               AS "jobsWithoutRoute",
-            (SELECT count(*)::int FROM purchase_order_lines pol
-             JOIN purchase_orders po ON po.po_no = pol.po_no
-             WHERE pol.status IN ('open', 'part_received') AND po.status = 'open'
-               AND ${sql.literal(EXPECTED_ON("pol"))} = ${asOf}::date)
+            (SELECT count(*)::int FROM (${sql.literal(EXPECTED_HERE)}) d
+             WHERE d.eta_on = ${asOf}::date)
               AS "goodsDueToday",
             (SELECT count(*)::int FROM purchase_follow_ups f WHERE f.cleared_at IS NULL)
               AS "supplierFollowUps",
             (SELECT count(*)::int FROM trips tr
-             WHERE tr.trip_date = ${asOf}::date AND tr.status <> 'done')
+             WHERE tr.kind = 'delivery' AND tr.trip_date = ${asOf}::date AND tr.status <> 'done')
               AS "tripsToday",
             (SELECT count(*)::int FROM invoices i WHERE i.status = 'pending')
               AS "invoicesToIssue",
@@ -357,7 +360,9 @@ export class QueueRepo extends Context.Service<
                  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
                    AS description,
                  s.item_no AS "specNo", v.version_no AS "versionNo",
-                 w.quantity::float8 AS quantity, w.due_on::text AS "dueOn"
+                 w.quantity::float8 AS quantity, w.due_on::text AS "dueOn",
+                 EXISTS (SELECT 1 FROM job_operations o WHERE o.wo_no = w.wo_no) AS "hasRoute",
+                 w.job_notes AS "jobNotes"
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
           LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
@@ -365,9 +370,18 @@ export class QueueRepo extends Context.Service<
           LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
           LEFT JOIN sales_orders so ON so.order_no = l.order_no
           LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)
-          WHERE ${sql.literal(NO_ROUTE_WHERE)}
+          WHERE ${sql.literal(OFF_THE_PLAN_WHERE)}
           ORDER BY w.due_on, w.wo_no
-        `.pipe(Effect.flatMap(decodeNoRoute), Effect.orDie);
+        `.pipe(
+          Effect.flatMap(decodeNoRoute),
+          Effect.map((rows) =>
+            rows.map(({ jobNotes, ...job }) => ({
+              ...job,
+              machineToChoose: unroutedText(jobNotes) ?? "",
+            })),
+          ),
+          Effect.orDie,
+        );
       });
 
       const boughtInToOrder = Effect.fn("QueueRepo.boughtInToOrder")(function* (
@@ -403,7 +417,13 @@ export class QueueRepo extends Context.Service<
                                       WHEN 'USD' THEN ${usd}::numeric END), su.code)
                    FROM supplier_part_prices spp
                    JOIN suppliers su ON su.code = spp.supplier_code
-                   WHERE spp.part_id = l.part_id AND NOT su.inactive), '[]'::json) AS suppliers
+                   WHERE spp.part_id = l.part_id AND NOT su.inactive), '[]'::json) AS suppliers,
+                 -- The break the order falls in, else the item's smallest.
+                 (SELECT nullif(b.total_cost_per_1000, 0)::float8 / 1000
+                  FROM spec_qty_breaks b WHERE b.spec_version_id = v.id
+                  ORDER BY b.quantity <= l.quantity DESC,
+                           CASE WHEN b.quantity <= l.quantity THEN -b.quantity ELSE b.quantity END
+                  LIMIT 1) AS "quotedCostEach"
           FROM ${sql.literal(BOUGHT_IN_FROM)}
           JOIN customers c ON c.code = so.customer_code
           JOIN parts p ON p.id = l.part_id

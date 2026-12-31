@@ -15,7 +15,8 @@ works to, and can raise the customer's order in the same step. Quotes a colleagu
 
 On the quote, **Convert to order**. Or without opening it: on the [Quotes list](quotes-list.md)
 click the quote's [status](change-a-quotes-status.md) and pick **Convert to order**. Needs
-`estimating.edit`; raising the order also needs `orders.edit`. Not offered on a lost quote, a quote
+`estimating.edit`; raising the order also needs `orders.edit`. Without that (Quoting) the button
+says **Convert to item**: it makes the item, and says who enters the order. Not offered on a lost quote, a quote
 already converted, or one replaced by a requote. Greyed while the quote still needs approval or AI
 checking.
 
@@ -23,19 +24,34 @@ checking.
 
 1. Click **Convert to order**. The quote was already checked, so the dialog asks only for what the
    order needs:
+   - What they said yes to, when the quote was [marked won](mark-a-quote-won.md) with it: the
+     quantity, PO and date noted then are filled in, and the rest of the note shows at the top.
    - **Quantity**: type it, or click a quoted quantity (**1,000 @ $1.20**). A quoted quantity takes
      its quoted price. Between two breaks there is no quoted price, as in order entry: for 2,000 on
      a quote for 1,000 and 5,000, click **Use quoted break of 1,000** or requote. A quantity under
      the smallest break can't be ordered from the quote.
    - **Customer PO / reference**. A warning shows when the customer wants a PO on every order and
      there is none, or when another of their orders already has this PO; you can go on.
-   - **Required by** starts at today plus the sales [lead time](../general/lead-times.md), as in
-     order entry.
+   - **Required by** starts at today plus the quote's **Lead time** (working days), or the sales
+     [lead time](../general/lead-times.md) when the quote has none. When neither is set it starts at
+     today and says so: type the date.
    - **Order** starts at **A new order**. When the customer accepted several quotes on one PO,
      convert the first one with a new order, then on each of the others open **Order** and pick that
      order under **Add to an open order** (search by order number or PO). The item goes on it as
      another line, with the quote's one-time charges added to the order's own.
+   - **Check the prices** shows when a price on the quote was typed before the job changed, has no
+     cost behind it, or is dearer each than a smaller quantity's. You can go on.
 2. Answer anything the quote leaves open. These show only when there is something to answer:
+   - **This quote can't be converted yet**: a size is missing, or its material has no price. Click
+     **Put it right on the quote**, fix it, save, and convert again.
+   - **The quote's material has no price**, but its selling prices were typed (an old quote, say): put
+     the material right on the quote, or tick **Convert at the typed prices**. The item's cost then
+     leaves the material out.
+   - **Delivery address**, when the customer has several and none is the default: pick where the
+     order ships.
+   - **Charge the quote's truck freight**, when the quote works out freight beside its price. Ticked, it goes on the
+     order as a charge for the quantity ordered. It starts ticked when the customer's copy shows the
+     delivered price.
    - **Expired** quote: **Re-date to today** (a draft) or **Requote from today** (a sent quote,
      which makes a new version) gives it today's date; or carry on.
    - **Which price the customer took**, when a partition was priced both ways: assembled or
@@ -48,17 +64,30 @@ checking.
      (Quoting, Manager, Admin) opens filled in from the quote and then picks it. The quote's price
      doesn't change. The same goes for the **Inner sleeve board** of a laminated quote and for the
      board of each piece of a kit.
+     The board starts as the one from the supplier the quote was priced on, the one **Auto** took
+     included. When the board list doesn't have the grade from that supplier, a note under **From
+     the quote** names both: the other supplier may charge more.
    - **Pallet type**, when none on Setup › Code tables matches the quote's pallet size: without it
      the item's jobs are left out of [Pallets to order](../purchasing-stock/empty-pallets.md).
-   - **Kit components** (kitted quotes): list the items and bought-in parts in one kit. In a
-     [multi-part quote](multi-part-quotes.md) the list starts from the items the other parts became.
+   - **Supply**, when the quote has no board and no steps: say whether it is made here or bought in.
+     Bought in, its line on **To order** says what the quote counted on it costing.
+   - **Kit components** (kitted quotes): list the items and bought-in parts in one kit. Type part of
+     an item's number, name or customer ref and pick it from the list. In a
+     [multi-part quote](multi-part-quotes.md) the list starts from the items the other parts became,
+     and names the parts that are not items yet. A piece has to be an item before the kit is ordered:
+     convert its own quote first with the order unticked, approve the item, then come back.
+   - **Check before converting**: the title says chipboard but the board is corrugated, or a step has
+     no name. Put it right on the quote first; it still converts.
+   - **Prospect**: a quote for a prospect can't raise an order. **Convert to customer** is in the
+     dialog; then carry on.
    - **Charges to be confirmed**: plates or tooling quoted without an amount. Type what each costs
      the customer, or leave it blank: it isn't charged until someone adds it to the order's charges,
      and the item's internal notes say so.
    - **Machines to pick**: a quoted step's rate names no machine. Pick where each step runs and it
      goes on the route. "Kept on the rate, so the next quote won't ask" steps are asked once; "For
      this job only" ones (to be decided, hand stripping, hand assembly) every time. You can leave one
-     blank: it stays off the route, planning won't see it and the job sheet names it. Add it later
+     blank: it stays off the route, the job sheet names it, and the job waits under **Machine to
+     choose** on [Planning](../production/planning-board.md). Add it later
      from the item ([Item page](item-page.md#steps-not-on-the-route)).
 3. **From the quote** says on one line what the quote fills in: the board, style, pallets, tooling,
    price breaks and delivery address. If something is wrong or different this time, click **Change**
@@ -81,8 +110,9 @@ Staff who can't enter orders get the same dialog without the order's details, an
 - **Roll grade** (chipboard partitions, sheeter quotes and pads on roll stock): the roll the job is
   cut from, matched to your [roll grades](../purchasing-stock/roll-grades.md) by name. The job then counts in roll demand
   and can have a roll planned. If the dialog says the grade is added when it converts, it goes on the
-  board list from the roll grade's supplier. If it says no roll grade matches, set one up first or
-  pick a board; you can still convert without.
+  board list from the roll grade's supplier. With no such roll grade, the board of that name on the
+  board list is picked. If neither has it, set one up first or pick a board; you can still convert
+  without, and the job sheet names the quoted stock.
 - **Style**: the quote's own, in its flute. "RL One doesn't have it in BC yet: converting adds it to
   Styles" means it is copied from the same style in another flute. Nothing to do; change it only if
   the job is made another way.
@@ -99,8 +129,8 @@ Staff who can't enter orders get the same dialog without the order's details, an
   becomes one item. Cut separately, its long pieces are the item's blank and its short pieces its
   second component, each with its own sheet, so Board to order proposes the right sheets for each;
   the item page lists them under **Partition pieces**.
-- **Delivery address**: starts at the quote's **Ship to**, or the customer's default address when the
-  quote has none.
+- **Delivery address**: starts at the quote's **Ship to**, else the customer's default address, else
+  their only one. With none on file it ships to the customer's own address.
 - **Also raise a sales order**: untick it to make only the item. **Raise the order too** puts the
   order back.
 - **Send for a board decision** sends this quote's jobs to
@@ -117,18 +147,19 @@ The quote shows "Converted to item … with order …" with links to both.
 
 ## What the item gets
 
-Description, the customer ref (the quote's **Customer's name for it**), style, box and blank
+Its description (the quote's title, with the size when the title leaves it out), the customer ref (the quote's **Customer's name for it**), style, box and blank
 sizes (a sheet size set by hand in the quote's score editor as set, its blank marked
 **Manual**), scores (those set in the quote's **Edit scores…** as set, with their reverse scores,
 and marked **Manual** so Edit item keeps them), glue flap, number up and the ordered sheet, die
 and print (the quote's ink colours by name; one it left unnamed is `Colour 2`, to name on the
 item. The internal notes say which are custom inks), packing, the price per pallet,
 the route, the chosen price breaks, one-time charges as item charges, and the requirements page
-as special requirements. What the quote worked out (the quote's internal notes, sheets to order,
+and the customer's copy's **Special instructions** as special requirements (the instructions also go
+on the order). What the quote worked out (the quote's internal notes, sheets to order,
 layout and scores) goes in the item's **Internal notes**, for the office: it is never printed.
 The job notes stay empty unless a step has no machine, the quote's **Join** is one an item has no
-closure for, or the quote priced outside work or bought-in parts, so the job sheet carries no
-block of notes.
+closure for, the job is counted and banded, its board isn't on the board list, or the quote priced
+outside work or bought-in parts, so the job sheet carries no block of notes.
 
 It also gets:
 
@@ -165,11 +196,12 @@ original quote files and the note of where it was read from and who checked it.
 - Only the customer's own open orders are offered. A line added to one ships to that order's
   delivery address, is billed in that order's currency, and takes its PO unless you type another.
 - **Outside work and bought-in parts** priced on the quote are named in the item's job notes, so
-  the job sheet shows them; so are **Count & band**, a custom quote's cost lines and a kitted quote's other costs. Nothing
-  is bought for them: raise the PO as usual.
+  the job sheet shows them; so are **Count & band**, a custom quote's cost lines and a kitted quote's other costs. Money
+  typed in their words is left off. Nothing is bought for them: raise the PO as usual.
 - Overs are never carried to the job: board is ordered for quantity ÷ number up.
 - A quote whose material has no price at a chosen break (or the ordered one), or with a size
-  missing, can't be converted: type it on the quote first.
+  missing, can't be converted: type it on the quote first. Typed selling prices can go ahead with a
+  tick, or when the product is bought in.
 - A won chipboard partition, sheeter quote or pad on roll stock shows its rolls with **Raise roll PO**.
 
 ## Coming from the old system
@@ -179,6 +211,7 @@ the quote stays as the record of how it was priced, and the item is made from it
 
 ## Related
 
+- [Rebuild an old item from a quote](rebuild-an-item.md)
 - [Change a quote's status](change-a-quotes-status.md)
 - [Item page](item-page.md)
 - [Approve an item](approve-an-item.md)

@@ -184,7 +184,7 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
     title: "List supplier follow-ups",
     description:
       "Things to take up with suppliers after a delivery: damaged, over_received or returned " +
-      "goods (ask for credit), or a line closed short (ask them to send the rest), with the PO " +
+      "goods or board of the wrong size or grade (ask for credit), or a line closed short (ask them to send the rest), with the PO " +
       "line, quantity and note. Open ones only unless you pass openOnly: false, which adds " +
       "those cleared, with who cleared them and how. Narrow by supplierCode or poNo.",
     defaults: { openOnly: true, limit: PAGE },

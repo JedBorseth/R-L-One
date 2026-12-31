@@ -12,6 +12,7 @@ import {
   inchesText,
   type PriceCurrency,
 } from "@rl-one/domain";
+import { readTyped } from "@/lib/typed-number";
 
 const currency = new Intl.NumberFormat("en-CA", {
   style: "currency",
@@ -321,6 +322,9 @@ export const priceEach = (value: number | null | undefined, per: number) =>
 export const qty = (value: number | null | undefined) =>
   value == null ? dash : qtyFormat.format(value);
 
+/** A pallet's or stock movement's reference; the server keeps a job as "WO 10079". */
+export const stockReference = (reference: string) => reference.replace(/^WO (?=\d)/, "Job ");
+
 /** A calendar date ("2026-12-11" → "12/11/26"). */
 export const date = (value: string | null | undefined) => (value ? dateText(value) : dash);
 
@@ -402,11 +406,7 @@ export const formatPlace = (a: {
 
 /**
  * A number as staff type or paste it: "$1,234.50", "12 %", "-3". Null when it isn't one. A comma
- * counts only between thousands: "1,35" is not read as 135.
+ * counts only between thousands: "1,35" is not read as 135, nor "1 1/2" as 11.
  */
-export const readNumber = (text: string): number | null => {
-  const t = text.replace(/[$\s%]/g, "");
-  if (t === "" || (t.includes(",") && !/^[+-]?\d{1,3}(,\d{3})+(\.\d*)?$/.test(t))) return null;
-  const n = Number(t.replaceAll(",", ""));
-  return Number.isFinite(n) ? n : null;
-};
+export const readNumber = (text: string): number | null =>
+  readTyped(text, "percent")?.value ?? null;

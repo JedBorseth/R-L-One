@@ -14,6 +14,11 @@ import {
 
 // No books or rates: every engine's placeholder rates, with a typed board price where it needs one.
 const ctx = makeQuotingContext({ settings: {}, rates: {}, books: [] }, "2026-12-01");
+/** Without Custom's minimum order charge, which is on the price with the extras in it. */
+const noMinimum = makeQuotingContext(
+  { settings: {}, rates: { custom: { minOrderCharge: 0 } }, books: [] },
+  "2026-12-01",
+);
 const coating = {
   kind: "outside",
   label: "ZZ coating",
@@ -31,6 +36,7 @@ const handles = {
 
 describe("outside work and bought-in parts", () => {
   it("add their cost to every type's break, marked up at its gross profit or passed on at cost", () => {
+    const ctx = noMinimum;
     for (const e of quoteEngines()) {
       const inputs = e.defaults(ctx);
       const plain = runQuote(e.id, inputs, ctx);
@@ -112,6 +118,25 @@ describe("outside work and bought-in parts", () => {
     expect(Number(now?.slice(1))).toBeCloseTo(run.columns[0]!.pricePerPc, 2);
   });
 
+  it("reach the customer's copy only when ticked, and name a Custom quote for a part we resell", () => {
+    const slotted = quoteEngine("slotted");
+    const lines = (extra: object) =>
+      runQuote("slotted", { ...slotted.defaults(ctx), priceExtras: [extra] }, ctx).description
+        .lines;
+    expect(lines(coating).join()).not.toContain("ZZ coating");
+    expect(lines({ ...coating, printed: true })).toContain("Includes: ZZ coating");
+
+    const custom = quoteEngine("custom");
+    const tape = { ...handles, label: "ZZ tape", printed: true };
+    const resold = runQuote(
+      "custom",
+      { ...custom.defaults(ctx), style: "Custom", board: [], priceExtras: [tape] },
+      ctx,
+    ).description;
+    expect(resold.title).toBe("ZZ tape");
+    expect(resold.lines.join()).not.toMatch(/Custom|Includes/);
+  });
+
   it("leave a quote with none exactly as it was saved, and go to the job when there are some", () => {
     for (const e of quoteEngines()) {
       expect(JSON.stringify(e.normalize(e.defaults(ctx), ctx)), e.id).not.toMatch(
@@ -133,6 +158,7 @@ describe("outside work and bought-in parts", () => {
 
 describe("the extras with a rate", () => {
   it("are the same on every type: priced, put on the copy, and taken off again", () => {
+    const ctx = noMinimum;
     const offered = extraTicks("slotted", quoteEngine("slotted").defaults(ctx), ctx);
     expect(offered.map((t) => t.key)).toEqual(["handholes", "band"]);
     for (const e of quoteEngines()) {
@@ -253,6 +279,7 @@ describe("die cutting a laminated quote", () => {
         type,
         {
           ...(engine.defaults(ctx) as LaminationInputs),
+          gluing: undefined,
           dieCut: dieCut("rotary", { number: "ZZ-9" }),
         },
         ctx,

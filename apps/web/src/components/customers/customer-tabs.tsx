@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import type {
   Contact,
   CrmTask,
@@ -44,8 +45,10 @@ import {
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { OrderLink } from "@/components/links";
+import { MapLink } from "@/components/map-link";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { AddressPricesButton } from "@/components/prices/address-prices-dialog";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useAccess } from "@/lib/access";
 import {
   formatDate,
@@ -61,6 +64,7 @@ import {
   todayIso,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { outcomeCodesAtom } from "@/rpc/customers";
 
 /* -------------------------------------------------------------------------------------------- */
 /* Shared                                                                                       */
@@ -435,17 +439,64 @@ const contactColumns = contactColumnHelper.columns([
       const c = info.row.original;
       return (
         <div className="flex items-center gap-2">
-          {c.getsInvoices && <StatusBadge tone="neutral">Invoices</StatusBadge>}
-          {c.getsAcknowledgements && <StatusBadge tone="neutral">Acknowledgements</StatusBadge>}
-          {c.getsPickupNotices && <StatusBadge tone="neutral">Pickups</StatusBadge>}
-          {c.getsPriceLetters && <StatusBadge tone="neutral">Price letters</StatusBadge>}
-          {c.excludeFromMailshots && <StatusBadge tone="neutral">No mailshots</StatusBadge>}
+          <ContactGets contact={c} />
           <span className="text-muted-foreground block max-w-[28rem] truncate" title={c.notes}>
             {c.notes}
           </span>
         </div>
       );
     },
+  }),
+  contactColumnHelper.display({
+    id: "actions",
+    header: () => <span className="sr-only">Actions</span>,
+    cell: ({ row }) => <ContactActions contact={row.original} />,
+    meta: { align: "right" },
+  }),
+]);
+
+/** What the contact is sent. */
+function ContactGets({ contact: c }: { readonly contact: Contact }) {
+  return (
+    <>
+      {c.getsInvoices && <StatusBadge tone="neutral">Invoices</StatusBadge>}
+      {c.getsAcknowledgements && <StatusBadge tone="neutral">Acknowledgements</StatusBadge>}
+      {c.getsPickupNotices && <StatusBadge tone="neutral">Pickups</StatusBadge>}
+      {c.getsPriceLetters && <StatusBadge tone="neutral">Price letters</StatusBadge>}
+      {c.excludeFromMailshots && <StatusBadge tone="neutral">No mailshots</StatusBadge>}
+    </>
+  );
+}
+
+/**
+ * On a phone, each person's numbers and email one under the other: side by side they are
+ * squeezed to a few letters a line.
+ */
+const phoneContactColumns = contactColumnHelper.columns([
+  contactColumnHelper.accessor((c) => `${c.surname} ${c.forename}`, {
+    id: "name",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Contact" />,
+    cell: (info) => {
+      const c = info.row.original;
+      const job = [c.jobTitle, c.position].filter(Boolean).join(" · ");
+      return (
+        <div className="grid min-w-0 gap-1.5 py-1.5 whitespace-normal">
+          <div>
+            <span className="font-medium">{fullName(c)}</span>
+            {job && <span className="text-muted-foreground block text-xs">{job}</span>}
+          </div>
+          {c.phone && contactLink(c.phone, "tel", PhoneIcon)}
+          {c.mobile && contactLink(c.mobile, "tel", SmartphoneIcon)}
+          {c.email && contactLink(c.email, "mailto", MailIcon)}
+          {c.fax && <span className="text-muted-foreground text-xs tabular">Fax {c.fax}</span>}
+          <div className="flex flex-wrap gap-1 empty:hidden">
+            <ContactGets contact={c} />
+          </div>
+          {c.notes && <span className="text-muted-foreground text-xs">{c.notes}</span>}
+        </div>
+      );
+    },
+    meta: { cellClassName: "w-full" },
   }),
   contactColumnHelper.display({
     id: "actions",
@@ -467,8 +518,10 @@ function contactLink(
       onClick={(e) => e.stopPropagation()}
       className="text-foreground/90 hover:text-foreground inline-flex items-center gap-1.5 underline-offset-4 hover:underline"
     >
-      <Icon className="text-muted-foreground size-3.5" />
-      <span className={scheme === "tel" ? "tabular" : undefined}>{value}</span>
+      <Icon className="text-muted-foreground size-3.5 shrink-0" />
+      <span className={scheme === "tel" ? "tabular" : "min-w-0 [overflow-wrap:anywhere]"}>
+        {value}
+      </span>
     </a>
   );
 }
@@ -494,9 +547,10 @@ function ContactsContent({
   readonly contacts: ReadonlyArray<Contact>;
   readonly addContact: ReactNode;
 }) {
+  const phone = useIsMobile();
   const table = useDataTable({
     data: contacts,
-    columns: contactColumns,
+    columns: phone ? phoneContactColumns : contactColumns,
     pageSize: RECORD_ROWS,
     getRowId: (c) => String(c.id),
     initialState: { sorting: [{ id: "name", desc: false }] },
@@ -545,7 +599,7 @@ const activityColumns = activityColumnHelper.columns([
     header: "Outcome",
     cell: (info) => {
       const code = info.getValue();
-      return code ? <Code>{code}</Code> : <Dash />;
+      return code ? <OutcomeName code={code} /> : <Dash />;
     },
   }),
   activityColumnHelper.accessor("notes", {
@@ -561,6 +615,12 @@ const activityColumns = activityColumnHelper.columns([
     cell: (info) => muted(info.getValue() ?? ""),
   }),
 ]);
+
+/** What came of a call, in the words Setup gives its code. */
+function OutcomeName({ code }: { readonly code: string }) {
+  const outcomes = AsyncResult.getOrElse(useAtomValue(outcomeCodesAtom), () => []);
+  return <>{outcomes.find((o) => o.code === code)?.description || code}</>;
+}
 
 /** Calls, visits and emails with the account, newest first. */
 export function ContactLogTab({
@@ -717,12 +777,11 @@ function AddressCard({
         </div>
       </div>
       <address className="text-muted-foreground text-[13px] leading-relaxed not-italic">
-        {a.addressLines.filter(Boolean).map((line) => (
-          <div key={line}>{line}</div>
-        ))}
-        {formatPlace(a).map((line) => (
-          <div key={line}>{line}</div>
-        ))}
+        <MapLink lines={[...a.addressLines.filter(Boolean), ...formatPlace(a)]}>
+          {[...a.addressLines.filter(Boolean), ...formatPlace(a)].map((line) => (
+            <div key={line}>{line}</div>
+          ))}
+        </MapLink>
       </address>
       {a.active && (
         <AddressTaxNote
@@ -880,13 +939,13 @@ const taskColumns = taskColumnHelper.columns([
       );
     },
   }),
-  taskColumnHelper.accessor("taskTypeCode", {
+  taskColumnHelper.accessor("taskType", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Task" />,
     cell: (info) => {
-      const { specNo, taskTypeCode } = info.row.original;
+      const { specNo, taskType } = info.row.original;
       return (
         <span className="font-medium">
-          {taskTypeCode}
+          {taskType}
           {specNo && <span className="text-muted-foreground font-normal"> · item {specNo}</span>}
         </span>
       );

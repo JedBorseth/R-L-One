@@ -21,7 +21,7 @@ import { BoardSupplierRuleHandlers } from "../src/purchasing/BoardSupplierRules.
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { BoardLotHandlers } from "../src/stock/boardLotHandlers.ts";
 import { SupplierHandlers } from "../src/suppliers/handlers.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { fixtures, freeEct, testLayer, zz } from "./support.ts";
 
 const TestLive = testLayer(
   Layer.mergeAll(
@@ -942,6 +942,63 @@ layer(TestLive)("job board proposals", (it) => {
       expect(all).not.toContain(ordered.woNo);
       expect(all).not.toContain(closed.woNo);
     }),
+  );
+
+  it.effect(
+    "prices a job's board from the price book linked to its supplier, once there is one",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const supplier = yield* fixtures.supplier();
+        const { materialId, supplierMaterialIds } = yield* grade([
+          { supplierCode: supplier, bands: [] },
+        ]);
+        const ect = yield* freeEct;
+        yield* sql`UPDATE materials SET grade = ${`ECT ${ect} C`} WHERE id = ${materialId}`;
+        const { woNo } = yield* job(supplierMaterialIds[supplier]!, 700);
+        const noPrice = Effect.map(proposalFor(woNo), (p) => ({
+          price: p?.suppliers.find((s) => s.supplierCode === supplier)?.bands[0]?.pricePerMsf,
+          hint: p?.hints.find((h) => h.kind === "no_price")?.message,
+        }));
+        const unlinked = yield* noPrice;
+        expect(unlinked.price).toBeUndefined();
+        expect(unlinked.hint).toContain(
+          "no price book is linked to it: set it on Setup › Board prices",
+        );
+
+        const book = (gradeKey: string) =>
+          JSON.stringify({
+            notes: "ZZ test list",
+            tiers: [{ key: "t1", label: "Any", minMsf: 0 }],
+            grades: [
+              {
+                id: "g1",
+                key: gradeKey,
+                label: "ZZ grade",
+                wall: "SW",
+                flutes: ["C"],
+                liner: "kraft",
+                top: "35",
+                mediums: 1,
+                prices: [87],
+              },
+            ],
+            adders: [],
+            surcharges: [],
+            sizeAdders: [],
+            setup: [],
+          });
+        const code = zz("PB");
+        yield* sql`
+        INSERT INTO board_price_books (code, name, supplier_code, currency, effective_date, body)
+        VALUES (${code}, 'ZZ mill list', ${supplier}, 'CAD', current_date,
+                ${book(`ECT${ect}9`)}::jsonb)`;
+        expect((yield* noPrice).hint).toContain(`its price book (${code}) doesn't sell it`);
+
+        yield* sql`
+        UPDATE board_price_books SET body = ${book(`ECT${ect}`)}::jsonb WHERE code = ${code}`;
+        expect(yield* noPrice).toEqual({ price: 87, hint: undefined });
+      }),
   );
 
   it.effect("prices a board line from the supplier's bands when no price is given", () =>

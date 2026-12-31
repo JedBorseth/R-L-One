@@ -2,6 +2,7 @@ import { CurrentUser, type StaffUser, type Trip, TripRpcs, type TripStop } from 
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import {
+  appointmentWithoutContacts,
   deliveryWithoutContacts,
   instructionsWithoutContacts,
   nameOnly,
@@ -29,6 +30,7 @@ const stopFor = <S extends TripStop>(user: StaffUser, stop: S): S =>
         deliveryInstructions: withoutContacts(stop.deliveryInstructions),
         orderInstructions: instructionsWithoutContacts(stop.orderInstructions),
         driverNote: withoutContacts(stop.driverNote ?? ""),
+        appointment: appointmentWithoutContacts(stop.appointment ?? null),
         delivery: stop.delivery && deliveryWithoutContacts(stop.delivery),
         cameBack: stop.cameBack && deliveryWithoutContacts(stop.cameBack),
       };
@@ -45,6 +47,7 @@ export const tripFor = (user: StaffUser, trip: Trip): Trip =>
           deliverTo: nameOnly(l.deliverTo),
           location: null,
           specialInstructions: withoutContacts(l.specialInstructions),
+          appointment: appointmentWithoutContacts(l.appointment),
         })),
         pickups: trip.pickups.map((p) => ({
           ...p,
@@ -81,6 +84,8 @@ export const TripHandlers = TripRpcs.toLayer(
       createTrip: (input) => visible(trips.create(input)),
       updateTrip: (input) => visible(trips.update(input)),
       setTripStops: (input) => visible(trips.setStops(input)),
+      addTripStops: (input) => visible(trips.addStops(input)),
+      moveTripStop: (input) => trips.moveStop(input),
       setTripStatus: ({ tripNo, status }) => visible(trips.setStatus(tripNo, status)),
       setStopCalled: ({ tripNo, despatchNo, called }) =>
         visible(trips.setCalled(tripNo, despatchNo, called)),

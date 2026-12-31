@@ -17,15 +17,17 @@ to which address and under which PO. Send it after entering an order, and again 
 - Several to email: Sales → Sales orders, tick them.
 - A batch to print or email: Sales → Sales orders → **Print acknowledgements**.
 
-Viewing needs `orders.view`; emailing and **Mark sent** need `orders.edit` (Sales / CSR,
-Order desk, Manager, Admin), and emailing `prices.view` and `contacts.view` too. Staff without `prices.view` see it without prices.
+Viewing needs `orders.view` and `prices.view` (it shows selling prices; anyone else is told who can
+print it); emailing and **Mark sent** need `orders.edit` (Sales / CSR,
+Order desk, Manager, Admin), and emailing `contacts.view` too.
 
 ## One order
 
 1. Open the acknowledgement. The page shows it as a PDF, made in your browser. A line above it
    says whether it has been sent, and by whom.
 2. Click **Email it**. Check **To** (the contact marked for **Order acknowledgements**, else who
-   placed the order, else the account's own email), the subject, the message and the PDF, then
+   placed the order, else the account's own email; it says when the address on file is one of RL
+   Packaging's own, which won't reach the customer), the subject, the message and the PDF, then
    **Send email**. Nothing goes before that. It goes from orders@rlpackaging.ca; you get a copy, and
    replies come to you. Once it has gone the acknowledgement is marked sent, and you are done.
    Or send it yourself: **Print** it, **Download PDF** and attach the file to your email, or

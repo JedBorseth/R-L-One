@@ -156,14 +156,18 @@ export const addressParty = (customerName: string, a: DeliveryAddress): Party =>
   lines: [...a.addressLines.filter((l) => l.trim() !== ""), placeLine(a)].filter(Boolean),
 });
 
-/** Ship to: the chosen delivery address, else the default one. */
+/** Ship to: the chosen delivery address, else the default one, else the only one in use. */
 export const shipToAddress = (
   addresses: ReadonlyArray<DeliveryAddress>,
   shipToId: number | null,
-): DeliveryAddress | null =>
-  (shipToId === null ? undefined : addresses.find((a) => a.id === shipToId)) ??
-  addresses.find((a) => a.isDefault) ??
-  null;
+): DeliveryAddress | null => {
+  const active = addresses.filter((a) => a.active);
+  return (
+    (shipToId === null ? undefined : addresses.find((a) => a.id === shipToId)) ??
+    addresses.find((a) => a.isDefault) ??
+    (active.length === 1 ? active[0]! : null)
+  );
+};
 
 /**
  * An item's heading and the lines under it. Every type's first line is its title written out in
@@ -190,6 +194,16 @@ export const itemTitleLines = (
 };
 
 /**
+ * The terms as a copy with US$ prices on it prints them. Setup's own words say the prices are in
+ * Canadian dollars, which beside a US$ column is only half of it.
+ */
+export const termsForUsd = (terms: string) =>
+  terms.replace(
+    /\b(prices are in) canadian dollars\b/i,
+    "$1 Canadian dollars and US dollars, as marked",
+  );
+
+/**
  * The lines the copy adds after the terms: how long the prices hold, and what the US$ prices
  * mean.
  */
@@ -204,7 +218,7 @@ export const quoteTermsExtra = (o: {
   ...(o.showUsd
     ? [
         o.accountInUsd
-          ? `Your account is in US dollars: orders are priced and invoiced at the US$ prices (the Canadian dollar price ÷ ${o.usdRateText}).`
+          ? `Orders on your account are priced and invoiced at the US$ prices (the Canadian dollar price ÷ ${o.usdRateText}).`
           : `US$ prices are for reference: the Canadian dollar price ÷ ${o.usdRateText}. Invoices follow your account's currency.`,
       ]
     : []),

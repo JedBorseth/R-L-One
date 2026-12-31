@@ -9,7 +9,7 @@ import {
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlertIcon, DownloadIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { toast } from "sonner";
 import { drawingLabel } from "@/components/app/drawing-badge";
 import { useDirtyDialog } from "@/components/confirm";
@@ -71,18 +71,22 @@ function ErrorNote({ message }: { readonly message: string | null }) {
 }
 
 /**
- * What marking a PO sent needs of it: its page's order (the whole PO, so a tooling PO shows its
- * send check), or a row of "POs not sent".
+ * What marking a PO sent needs of it: its page's order (the whole PO, so it can warn of lines with
+ * no price and show a tooling PO's send check), or a row of "POs not sent", which has a type but
+ * no lines.
  */
 type SentOrder = PurchaseOrder | Pick<PurchaseOrder, "poNo" | "supplierName">;
 
 /** Records that the PO went to the supplier: how, to whom, with a note. */
 export function MarkSentDialog({
   order,
+  more = [],
   open,
   onOpenChange,
 }: {
   readonly order: SentOrder;
+  /** Others that went the same way ("POs not sent"), marked with it. */
+  readonly more?: ReadonlyArray<SentOrder>;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
@@ -90,22 +94,28 @@ export function MarkSentDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Mark PO {order.poNo} as sent</DialogTitle>
+          <DialogTitle>
+            {more.length === 0
+              ? `Mark PO ${order.poNo} as sent`
+              : `Mark ${more.length + 1} POs as sent`}
+          </DialogTitle>
           <DialogDescription>
-            Record how it went to {order.supplierName}. Your name and the time are kept with it.
+            {more.length === 0
+              ? `Record how it went to ${order.supplierName}. Your name and the time are kept with it.`
+              : `Record how POs ${[order, ...more].map((o) => o.poNo).join(", ")} went to their suppliers. Your name and the time are kept with each.`}
           </DialogDescription>
         </DialogHeader>
-        {open && <MarkSentForm order={order} onDone={() => onOpenChange(false)} />}
+        {open && <MarkSentForm orders={[order, ...more]} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   );
 }
 
 function MarkSentForm({
-  order,
+  orders,
   onDone,
 }: {
-  readonly order: SentOrder;
+  readonly orders: ReadonlyArray<SentOrder>;
   readonly onDone: () => void;
 }) {
   const ids = { method: useId(), to: useId(), note: useId() };
@@ -116,25 +126,37 @@ function MarkSentForm({
   useDirtyDialog(sentTo.trim() !== "" || note.trim() !== "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [done] = useState(() => new Set<number>());
   const submit = async () => {
     setBusy(true);
     setError(null);
-    const exit = await record({
-      payload: {
-        poNo: order.poNo,
-        method,
-        ...(sentTo.trim() ? { sentTo: sentTo.trim() } : {}),
-        ...(note.trim() ? { note: note.trim() } : {}),
-      },
-      reactivityKeys: [purchasingKey],
-    });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`PO ${order.poNo} marked as sent`);
-      onDone();
-      return;
+    // One at a time: each is a record of its own. The ones already marked are not sent again.
+    for (const order of orders.filter((o) => !done.has(o.poNo))) {
+      const exit = await record({
+        payload: {
+          poNo: order.poNo,
+          method,
+          ...(sentTo.trim() ? { sentTo: sentTo.trim() } : {}),
+          ...(note.trim() ? { note: note.trim() } : {}),
+        },
+        reactivityKeys: [purchasingKey],
+      });
+      if (!Exit.isSuccess(exit)) {
+        setBusy(false);
+        setError(
+          orders.length === 1 ? describeExit(exit) : `PO ${order.poNo}: ${describeExit(exit)}`,
+        );
+        return;
+      }
+      done.add(order.poNo);
     }
-    setError(describeExit(exit));
+    setBusy(false);
+    toast.success(
+      orders.length === 1
+        ? `PO ${orders[0]?.poNo} marked as sent`
+        : `${orders.length} POs marked as sent`,
+    );
+    onDone();
   };
   return (
     <div className="grid gap-4">
@@ -154,22 +176,32 @@ function MarkSentForm({
             </SelectContent>
           </Select>
         </Field>
-        <Field>
-          <FieldLabel htmlFor={ids.to}>To</FieldLabel>
-          <Input
-            id={ids.to}
-            autoComplete="off"
-            placeholder={method === "email" ? "Email address" : "Name or number"}
-            value={sentTo}
-            onChange={(e) => setSentTo(e.target.value)}
-          />
-        </Field>
+        {orders.length === 1 && (
+          <Field>
+            <FieldLabel htmlFor={ids.to}>To</FieldLabel>
+            <Input
+              id={ids.to}
+              autoComplete="off"
+              placeholder={method === "email" ? "Email address" : "Name or number"}
+              value={sentTo}
+              onChange={(e) => setSentTo(e.target.value)}
+            />
+          </Field>
+        )}
       </div>
       <Field>
         <FieldLabel htmlFor={ids.note}>Note</FieldLabel>
         <Textarea id={ids.note} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
-      {"type" in order && order.type === "tooling" && <ToolingSendCheck order={order} />}
+      {orders.map(
+        (order) =>
+          "lines" in order && (
+            <Fragment key={order.poNo}>
+              <UnpricedLines orders={[order]} />
+              {order.type === "tooling" && <ToolingSendCheck order={order} />}
+            </Fragment>
+          ),
+      )}
       <ErrorNote message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
@@ -180,6 +212,45 @@ function MarkSentForm({
           Mark as sent
         </Button>
       </DialogFooter>
+    </div>
+  );
+}
+
+/**
+ * Lines about to go to a supplier at $0.00, which is what a PO prints for a line nobody priced:
+ * the supplier may take it as the price. Nothing for staff who can't see prices. `exceptBoard`
+ * leaves board to `NoPriceNotice`, which also says where its price should come from.
+ */
+export function UnpricedLines({
+  orders,
+  exceptBoard = false,
+}: {
+  readonly orders: ReadonlyArray<PurchaseOrder>;
+  readonly exceptBoard?: boolean;
+}) {
+  const unpriced = orders.flatMap((order) => {
+    const lines = order.lines.filter(
+      (l) =>
+        l.status !== "cancelled" && l.price === 0 && !(exceptBoard && l.priceBasis === "per_msf"),
+    );
+    return lines.length === 0 ? [] : [{ order, lines }];
+  });
+  if (unpriced.length === 0) return null;
+  return (
+    <div
+      role="alert"
+      className="bg-warning-soft text-warning-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+    >
+      <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+      <div className="grid gap-0.5">
+        {unpriced.map(({ order, lines }) => (
+          <span key={order.poNo}>
+            PO {order.poNo}: {lines.length === 1 ? "line" : "lines"}{" "}
+            {lines.map((l) => l.lineNo).join(", ")} {lines.length === 1 ? "has" : "have"} no price
+            and will print $0.00. Set the price first, unless the supplier isn't charging for it.
+          </span>
+        ))}
+      </div>
     </div>
   );
 }

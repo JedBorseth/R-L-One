@@ -1,9 +1,10 @@
 import { BOARD_FIGURES, boardState, OPEN_BOARD_LINES } from "../queues/boardSql.ts";
 import { PROMISED_AHEAD } from "./boardPromises.ts";
 import { placeOf } from "./outworkSql.ts";
-import { PIECES_PER_BOX, SECOND_COMPONENT_SHEETS } from "./pieces.ts";
+import { PARTITION_WITHOUT_PIECES, PIECES_PER_BOX, SECOND_COMPONENT_SHEETS } from "./pieces.ts";
 import {
   BOARD_KINDS,
+  DECIDED_REST_SHEETS,
   innerBoard,
   NEEDS_BOARD,
   ORDER_SHEET_LENGTH,
@@ -23,10 +24,12 @@ import {
 /**
  * Sheets job `w`'s main blank needs, as they are bought, held and issued (order sheets):
  * quantity x pieces per box / (number up x press sheets on an order sheet), rounded up, no overs.
+ * 0 for a partition with no pieces on file, whose sheets are not known.
  */
-export const FIRST_SHEETS = `ceil(w.quantity * ${PIECES_PER_BOX}
+export const FIRST_SHEETS = `(CASE WHEN ${PARTITION_WITHOUT_PIECES} THEN 0 ELSE
+  ceil(w.quantity * ${PIECES_PER_BOX}
     / (greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1)
-       * ${PRESS_PER_ORDER_SHEET}))`;
+       * ${PRESS_PER_ORDER_SHEET})) END)`;
 
 /** The spec `v` names a board: a stock sheet or a grade bought from a supplier. */
 const NAMES_BOARD = `(v.id IS NOT NULL AND NOT v.bought_in
@@ -67,7 +70,7 @@ export const JOB_BOARD_JSON = `(
       ORDER BY bdd.id DESC LIMIT 1) jbd ON true
   ) jsb
   CROSS JOIN LATERAL (
-    SELECT (coalesce(jsb.sheets, ${FIRST_SHEETS}) + ${SECOND_COMPONENT_SHEETS})::int AS sheets
+    SELECT (coalesce(jsb.sheets + ${DECIDED_REST_SHEETS}, ${FIRST_SHEETS}) + ${SECOND_COMPONENT_SHEETS})::int AS sheets
   ) jr
   LEFT JOIN parts jbp ON jbp.id = jsb.part_id
   LEFT JOIN materials jbm ON jbm.id = jbp.material_id
@@ -88,7 +91,7 @@ export const JOB_BOARD_JSON = `(
            array_agg(g.loc ORDER BY g.q DESC, g.loc) AS locs
     FROM (SELECT fp.location_code AS loc, sum(fp.quantity) AS q FROM pallets fp
           WHERE fp.part_id = jsb.part_id AND fp.works_order_no IS NULL
-            AND fp.quantity > 0
+            AND fp.quantity > 0 AND fp.not_as_ordered IS NULL
           GROUP BY fp.location_code) g
   ) jfs
   CROSS JOIN LATERAL (
@@ -99,7 +102,7 @@ export const JOB_BOARD_JSON = `(
     FROM (SELECT hp.location_code AS loc, sum(hp.quantity) AS q
           FROM pallets hp JOIN parts hpp ON hpp.id = hp.part_id
           WHERE hp.works_order_no = w.wo_no AND hp.quantity > 0 AND hpp.kind IN ${BOARD_KINDS}
-            AND NOT ${innerBoard("hpp")}
+            AND hp.not_as_ordered IS NULL AND NOT ${innerBoard("hpp")}
           GROUP BY hp.location_code) g
   ) jhl
   WHERE ${NAMES_BOARD})`;

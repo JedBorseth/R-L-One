@@ -80,6 +80,9 @@ customer's location, was booked in when the first pallet was.
 - Columns: **Customer**, **Part**, **Pallet**, **Location**, **Reference**, **Job**, **Booked**,
   **Age (days)**, **Quantity**, and with costs **Unit cost** and **Value** (**Value held** in
   the summary).
+- **Since import** under Booked: the pallet was already here when the stock came over from the old
+  system, which gave no date for it. It is at least that old (the age ends in **+**), so it is
+  listed first whatever date you ask for. One made on a job RL One knows has the job's date.
 
 ## Coming from the old system
 

@@ -5,8 +5,11 @@ import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { useDirtyDialog } from "@/components/confirm";
+import { CountedInput } from "@/components/counted-input";
 import { LineShipToSelect } from "@/components/orders/delivery-address-select";
 import { PriceInput } from "@/components/price-input";
+import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -80,8 +83,9 @@ function DetailsForm({
   const update = useAtomSet(updateOrderLineAtom, { mode: "promiseExit" });
   const [customerPo, setCustomerPo] = useState(line.customerPo);
   const [deliveryRef, setDeliveryRef] = useState(line.deliveryRef);
-  const ownShipTo = line.shipTo === null ? undefined : line.shipTo.deliveryAddressId;
-  const [shipTo, setShipTo] = useState(ownShipTo);
+  const [shipTo, setShipTo] = useState(
+    line.shipTo === null ? undefined : line.shipTo.deliveryAddressId,
+  );
   const [description, setDescription] = useState(line.description);
   const [exactQty, setExactQty] = useState(line.exactQty);
   const [disposablePallets, setDisposablePallets] = useState(line.disposablePallets);
@@ -94,26 +98,78 @@ function DetailsForm({
   );
   const palletPrice = readPalletPrice(palletText);
   const [pending, setPending] = useState(false);
+  const edit = useSharedEdit({
+    record: line,
+    valuesOf: (l) => ({
+      customerPo: l.customerPo,
+      deliveryRef: l.deliveryRef,
+      // undefined follows the order's address; null is the account's own.
+      shipTo: l.shipTo === null ? undefined : l.shipTo.deliveryAddressId,
+      description: l.description,
+      exactQty: l.exactQty,
+      disposablePallets: l.disposablePallets,
+      vOnFlats: l.vOnFlats,
+      rush: l.rush ?? false,
+      pallet: l.palletPrice === null ? "" : String(l.palletPrice),
+    }),
+    values: {
+      customerPo,
+      deliveryRef,
+      shipTo,
+      description,
+      exactQty,
+      disposablePallets,
+      vOnFlats,
+      rush,
+      pallet: palletText,
+    },
+    onValues: (theirs) => {
+      if (theirs.customerPo !== undefined) setCustomerPo(theirs.customerPo);
+      if (theirs.deliveryRef !== undefined) setDeliveryRef(theirs.deliveryRef);
+      if ("shipTo" in theirs) setShipTo(theirs.shipTo);
+      if (theirs.description !== undefined) setDescription(theirs.description);
+      if (theirs.exactQty !== undefined) setExactQty(theirs.exactQty);
+      if (theirs.disposablePallets !== undefined) setDisposablePallets(theirs.disposablePallets);
+      if (theirs.vOnFlats !== undefined) setVOnFlats(theirs.vOnFlats);
+      if (theirs.rush !== undefined) setRush(theirs.rush);
+      if (theirs.pallet !== undefined) setPalletText(theirs.pallet);
+    },
+    fields: {
+      customerPo: { name: "Line PO", show: (text) => text },
+      deliveryRef: { name: "Delivery reference", show: (text) => text },
+      shipTo: { name: "Ship to" },
+      description: { name: "Description on documents", show: (text) => text },
+      exactQty: { name: LINE_INSTRUCTION_LABELS.exactQty },
+      disposablePallets: { name: LINE_INSTRUCTION_LABELS.disposablePallets },
+      vOnFlats: { name: LINE_INSTRUCTION_LABELS.vOnFlats },
+      rush: { name: "Rush" },
+      pallet: { name: "Price per pallet", show: (text) => text },
+    },
+  });
+
+  useDirtyDialog(edit.dirty);
 
   const save = async () => {
     setPending(true);
     const exit = await update({
       payload: {
         lineId: line.id,
-        customerPo: customerPo.trim(),
-        deliveryRef: deliveryRef.trim(),
-        description: description.trim(),
-        // The order's own address puts the line back to following its order.
-        ...(shipTo === ownShipTo
-          ? {}
-          : { deliveryAddressId: shipTo === undefined ? orderAddressId : shipTo }),
-        exactQty,
-        disposablePallets,
-        vOnFlats,
-        rush,
-        ...(canPrice && palletPrice !== undefined && palletPrice !== line.palletPrice
-          ? { palletPrice }
-          : {}),
+        // Only what was changed, so a colleague's change made meanwhile stays.
+        ...edit.changes(
+          (v) => ({
+            customerPo: v.customerPo.trim(),
+            deliveryRef: v.deliveryRef.trim(),
+            description: v.description.trim(),
+            // The order's own address puts the line back to following its order.
+            deliveryAddressId: v.shipTo === undefined ? orderAddressId : v.shipTo,
+            exactQty: v.exactQty,
+            disposablePallets: v.disposablePallets,
+            vOnFlats: v.vOnFlats,
+            rush: v.rush,
+            ...(canPrice ? { palletPrice: readPalletPrice(v.pallet) ?? null } : {}),
+          }),
+          { deliveryAddressId: "shipTo" },
+        ),
       },
       reactivityKeys: [salesOrdersKey, despatchKey, productionKey, tripsKey],
     });
@@ -122,6 +178,7 @@ function DetailsForm({
       toast.success(`Line ${line.lineNo} saved`);
       onDone();
     } else {
+      edit.refused();
       toast.error(`Couldn't save line ${line.lineNo}`, { description: describeExit(exit) });
     }
   };
@@ -169,7 +226,7 @@ function DetailsForm({
       </div>
       <div className="grid gap-2">
         <Label htmlFor={`${id}-description`}>Description on documents</Label>
-        <Input
+        <CountedInput
           id={`${id}-description`}
           value={description}
           maxLength={200}
@@ -224,6 +281,7 @@ function DetailsForm({
           onChange={setVOnFlats}
         />
       </fieldset>
+      {edit.notice}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
           Cancel

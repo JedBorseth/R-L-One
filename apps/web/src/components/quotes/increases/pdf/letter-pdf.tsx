@@ -172,7 +172,7 @@ const columnWidths = (letter: PriceIncreaseLetter, scale: number) => {
       nowrap(
         column(
           "Quantity",
-          items.map((i) => quantityText(i)),
+          items.map((i) => quantityText(i, items)),
         ),
       ),
       nowrap(
@@ -351,8 +351,9 @@ function PriceTable({
   const rowPad = g(px(4));
   const rows = letter.items.map((item) => (
     <PriceRow
-      key={`${item.partNo}-${item.basis}-${item.quantity}`}
+      key={`${item.partNo}-${item.basis}-${item.quantity}-${item.description}`}
       item={item}
+      quantity={quantityText(item, letter.items)}
       col={col}
       pad={rowPad}
     />
@@ -389,10 +390,12 @@ function PriceTable({
 
 function PriceRow({
   item,
+  quantity,
   col,
   pad,
 }: {
   readonly item: PriceIncreaseLetterItem;
+  readonly quantity: string;
   readonly col: Readonly<
     Record<"part" | "description" | "quantity" | "current" | "next", PdfStyle>
   >;
@@ -417,7 +420,7 @@ function PriceRow({
       <Text style={[col.description, { paddingVertical: pad }]}>
         {timesSigns(item.description)}
       </Text>
-      <Text style={[col.quantity, { paddingVertical: pad }]}>{quantityText(item)}</Text>
+      <Text style={[col.quantity, { paddingVertical: pad }]}>{quantity}</Text>
       <Text style={[col.current, { paddingVertical: pad }]}>{priceText(item, item.oldPrice)}</Text>
       <Text style={[col.next, { paddingVertical: pad, fontWeight: 600 }]}>
         {priceText(item, item.newPrice)}

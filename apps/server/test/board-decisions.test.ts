@@ -242,6 +242,126 @@ layer(TestLive)("board sourcing decisions", (it) => {
     }),
   );
 
+  it.effect("sets aside board that came as another size until somebody accepts it", () =>
+    Effect.gen(function* () {
+      const c = yield* clients;
+      const s = yield* setup;
+      const proposalOf = Effect.map(c.purchasing.listJobBoardProposals({}), (all) =>
+        all.find((p) => p.worksOrderNo === s.woNo),
+      );
+      const stateOf = Effect.map(
+        c.queues.jobBoardStatus({ asOf: businessDate(), woNo: s.woNo }),
+        ([job]) => job?.state,
+      );
+      const [raised] = yield* c.purchasing.raiseJobBoardPurchaseOrders({
+        lines: [{ worksOrderNo: s.woNo, component: 1, supplierCode: s.supplier, quantity: 350 }],
+      });
+      const po = raised!;
+      const line = po.lines[0]!;
+      const note = "Came 36 x 46";
+      const blank = yield* c.purchasing
+        .receiveGoods({
+          poNo: po.poNo,
+          lines: [{ poLineId: line.id, quantity: 350, notAsOrdered: " " }],
+        })
+        .pipe(Effect.flip);
+      expect(blank).toMatchObject({ _tag: "ValidationFailed" });
+      yield* c.purchasing.receiveGoods({
+        poNo: po.poNo,
+        lines: [{ poLineId: line.id, quantity: 350, notAsOrdered: note }],
+      });
+
+      // It covers nothing: the job is back on Board to order, saying what came.
+      expect(yield* stateOf).toBe("to_order");
+      expect(yield* proposalOf).toMatchObject({
+        heldSheets: 0,
+        sheets: 350,
+        setAside: { sheets: 350, note },
+      });
+      const job = yield* c.production.getWorksOrder({ woNo: s.woNo });
+      expect(job.setAsideBoard).toMatchObject([{ poNo: po.poNo, sheets: 350, note }]);
+      const [followUp] = yield* c.purchasing.listPurchaseFollowUps({ poNo: po.poNo });
+      expect(followUp).toMatchObject({
+        reason: "wrong_goods",
+        action: "ask_for_credit",
+        quantity: 350,
+        setAsideSheets: 350,
+        note,
+      });
+      const issue = c.production.issueMaterial({
+        woNo: s.woNo,
+        partId: line.partId!,
+        quantity: 350,
+      });
+      expect(yield* Effect.flip(issue)).toMatchObject({ _tag: "InsufficientStock", available: 0 });
+
+      const grnLineId = job.setAsideBoard[0]!.grnLineId;
+      const accepted = yield* c.purchasing.acceptReceivedBoard({ grnLineId, note: "Blank fits" });
+      expect(accepted).toEqual({ sheets: 350, worksOrderNo: s.woNo });
+      expect(yield* stateOf).toBe("received");
+      expect(yield* proposalOf).toBeUndefined();
+      const [open] = yield* c.purchasing.listPurchaseFollowUps({ poNo: po.poNo });
+      expect(open).toMatchObject({ setAsideSheets: 0, clearedAt: null });
+      const again = yield* c.purchasing.acceptReceivedBoard({ grnLineId }).pipe(Effect.flip);
+      expect(again).toMatchObject({ _tag: "InvalidState" });
+      yield* issue;
+      expect(yield* stateOf).toBe("issued");
+    }),
+  );
+
+  it.effect("keeps what too few stock sheets leave short on Board to order and the job sheet", () =>
+    Effect.gen(function* () {
+      const c = yield* clients;
+      const s = yield* setup;
+      const proposalOf = Effect.map(c.purchasing.listJobBoardProposals({}), (all) =>
+        all.find((p) => p.worksOrderNo === s.woNo),
+      );
+      // 35 sheets, 4 up, make 140 of 700: the other 560 take 280 of the item's sheets, 2 up.
+      yield* c.decisions.useStockBoardForJob({
+        woNo: s.woNo,
+        stockPartId: s.stockPartId,
+        sheets: 35,
+      });
+      const rest = yield* proposalOf;
+      expect(rest).toMatchObject({
+        neededSheets: 280,
+        sheets: 280,
+        shortBlanks: 560,
+        stockDecided: { partNo: s.stockPartNo, sheets: 35, blanks: 140 },
+      });
+      const sheet = yield* c.production.getJobSheet({ woNo: s.woNo });
+      expect(sheet.board).toMatchObject({ sheetsRequired: 35, rest: { sheets: 280, numberUp: 2 } });
+      const [status] = yield* c.queues.jobBoardStatus({ asOf: businessDate(), woNo: s.woNo });
+      expect(status?.state).toBe("to_order");
+      const job = yield* c.production.getWorksOrder({ woNo: s.woNo });
+      expect(job.boardRequiredQty).toBe(315);
+
+      // Issuing the stock sheets decided does not count twice against the rest.
+      yield* c.production.issueMaterial({
+        woNo: s.woNo,
+        partId: s.stockPartId,
+        quantity: 35,
+      });
+      expect((yield* proposalOf)?.sheets).toBe(280);
+
+      // The rest ordered, the job is off the list.
+      yield* c.purchasing.raiseJobBoardPurchaseOrders({
+        lines: [{ worksOrderNo: s.woNo, supplierCode: s.supplier, quantity: 280 }],
+      });
+      expect(yield* proposalOf).toBeUndefined();
+
+      // Enough of them, or as near as a delivery may be short, leaves nothing to order.
+      const near = yield* anotherJob(s.woNo);
+      yield* c.decisions.useStockBoardForJob({
+        woNo: near,
+        stockPartId: s.stockPartId,
+        sheets: 160,
+      });
+      const left = yield* c.purchasing.listJobBoardProposals({});
+      expect(left.map((p) => p.worksOrderNo)).not.toContain(near);
+    }).pipe(rolledBack),
+  );
+
   it.effect("prints the flute of the board the job runs on, not its style's", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -682,6 +802,51 @@ layer(TestLive)("board sourcing decisions", (it) => {
         status: "cancelled",
         cancelReason: "Board already on order",
       });
+    }),
+  );
+
+  it.effect("puts a decision's board on its supplier's open PO until that has been sent", () =>
+    Effect.gen(function* () {
+      const c = yield* clients;
+      const s = yield* setup;
+      /** Job `woNo`'s decision to order 350 sheets from the supplier, as it is processed. */
+      const decided = (woNo: number) =>
+        Effect.gen(function* () {
+          const sent = yield* c.decisions.sendForBoardDecision({ woNo });
+          return yield* c.decisions.decideBoardSourcing({
+            id: sent.id,
+            choice: "order",
+            supplierCode: s.supplier,
+            sheets: 350,
+          });
+        });
+      const first = yield* decided(s.woNo);
+      expect(first.openPoNo).toBeNull();
+      const raised = yield* c.decisions.processBoardDecision({ id: first.id });
+      const poNo = raised.purchaseOrder!.poNo;
+
+      const secondJob = yield* anotherJob(s.woNo);
+      const second = yield* decided(secondJob);
+      expect(second.openPoNo).toBe(poNo);
+      const added = yield* c.decisions.processBoardDecision({ id: second.id, addToPoNo: poNo });
+      expect(added.decision).toMatchObject({ status: "processed", poNo });
+      expect(added.decision.events.at(-1)?.summary).toContain(`Added to board PO ${poNo}`);
+      expect(added.purchaseOrder!.poNo).toBe(poNo);
+      expect(added.purchaseOrder!.lines.map((l) => [l.worksOrderNo, l.quantity, l.price])).toEqual([
+        [s.woNo, 350, 100],
+        [secondJob, 350, 100],
+      ]);
+
+      // Once printed for the supplier it is not offered, and refuses more.
+      const third = yield* decided(yield* anotherJob(s.woNo));
+      yield* c.purchasing.markPurchaseOrdersPrinted({ poNos: [poNo] });
+      const open = yield* c.decisions.listBoardDecisions({ status: "decided" });
+      expect(open.find((d) => d.id === third.id)?.openPoNo).toBeNull();
+      const late = yield* c.decisions
+        .processBoardDecision({ id: third.id, addToPoNo: poNo })
+        .pipe(Effect.flip);
+      expect(late).toMatchObject({ _tag: "InvalidState" });
+      expect((yield* c.purchasing.getPurchaseOrder({ poNo })).lines).toHaveLength(2);
     }),
   );
 

@@ -74,6 +74,12 @@ can make the 38 × 47 one.
   shows both: the press sheets the job runs, and the order sheets they are cut from.
 - The die record keeps the finished size and number up; trim stays on the item.
 
+## Does the sheet fit the machine?
+
+The quote warns when the sheet is bigger or smaller than the die cutter takes: change the number out
+or the machine. The limits are on [Machines](../production/machines.md), **Sheet sizes it takes**. When
+none are typed there, **Fits the machine** says the sheet was not checked.
+
 ## Related
 
 - [Supplier sheet limits](supplier-sheet-limits.md)

@@ -2,6 +2,7 @@ import type { IsoDate, SalesTaxLine, SalesTaxSummary } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar } from "@/components/filters";
+import { SetupGaps } from "@/components/finance/setup-gaps";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
@@ -95,6 +96,7 @@ function SalesTaxPage() {
       title="Sales tax"
       description="GST, PST and other taxes charged in a filing period, in Canadian dollars: issued and posted invoices by invoice date, less credit notes. Each invoice counts once."
     >
+      <SetupGaps show={["gst"]} />
       <FilterBar frozen={false}>
         <DateFilter label="From" value={from} onChange={(v) => v && show({ from: v })} />
         <DateFilter label="To" value={to} onChange={(v) => v && show({ to: v })} />
