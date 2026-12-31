@@ -575,11 +575,11 @@ function DailyTasksEditor({
       >
         <fieldset
           disabled={!canEdit}
-          className="grid min-w-0 items-start gap-4 min-[1440px]:grid-cols-[minmax(0,1fr)_15rem] print:block [&_input:disabled]:opacity-100 [&_textarea:disabled]:opacity-100"
+          className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_13rem] min-[1440px]:grid-cols-[minmax(0,1fr)_15rem] print:block [&_input:disabled]:opacity-100 [&_textarea:disabled]:opacity-100"
         >
           <article
             aria-label="Daily tasks"
-            className="print-document bg-card text-card-foreground shadow-card w-full min-w-0 space-y-5 rounded-xl p-4 text-sm leading-snug sm:p-6 print:max-w-none print:space-y-3 print:rounded-none print:p-0 print:text-[11px] print:shadow-none"
+            className="print-document bg-card text-card-foreground shadow-card w-full min-w-0 space-y-5 rounded-xl p-4 text-sm leading-snug sm:p-6 xl:max-[1440px]:p-3 print:max-w-none print:space-y-3 print:rounded-none print:p-0 print:text-[11px] print:shadow-none"
           >
             <header className="flex flex-wrap items-end justify-between gap-3">
               <div>
@@ -610,7 +610,9 @@ function DailyTasksEditor({
                     <th className="w-[12.5rem] rounded-l-md px-2 py-1.5 print:w-[9rem]">
                       Employee
                     </th>
-                    <th className="w-[7.5rem] px-2 py-1.5 print:w-[6rem]">Machine</th>
+                    <th className="w-[7.5rem] px-2 py-1.5 xl:max-[1440px]:w-[6.5rem] print:w-[6rem]">
+                      Machine
+                    </th>
                     <th className="py-1.5 pr-1">
                       <span className={cn(jobGrid, "px-1")}>
                         <span>Job</span>
@@ -623,7 +625,7 @@ function DailyTasksEditor({
                         </span>
                       </span>
                     </th>
-                    <th className="w-[6.5rem] rounded-r-md px-2 py-1.5 2xl:w-[16%] print:w-[16%]">
+                    <th className="w-[4rem] rounded-r-md px-2 py-1.5 min-[1440px]:w-[5rem] 2xl:w-[16%] print:w-[16%]">
                       Note
                     </th>
                     <th className="w-14 print:hidden">
@@ -888,15 +890,16 @@ function PersonRows({
                 scope="rowgroup"
                 className="px-0.5 py-0.5 text-left font-semibold max-md:not-print:col-span-2"
               >
-                <div className="flex items-center gap-0.5">
-                  {/* Room for a full name, whatever the notes and machines beside it take. */}
-                  <div className="min-w-40 flex-1 print:min-w-0" title={who || undefined}>
+                {/* The name has the whole cell, for a full name: the button is over its end while the
+                    pointer or the keyboard is there, and always on a touch screen. */}
+                <div className="group relative">
+                  <div className="min-w-40 print:min-w-0" title={who || undefined}>
                     <SheetField
                       label="Employee"
                       value={person.operator}
                       placeholder={person.temp ? "Temp" : "Employee"}
                       list="daily-operators"
-                      className="font-semibold"
+                      className="text-[13px] font-semibold md:text-[13px]"
                       printClassName="px-1.5 pt-0.5"
                       onChange={onOperator}
                     />
@@ -904,7 +907,7 @@ function PersonRows({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="text-muted-foreground size-7 shrink-0 print:hidden"
+                    className="text-muted-foreground bg-card absolute inset-y-0 right-0 my-auto size-7 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100 print:hidden"
                     aria-label={`Add a machine for ${who || "this person"}`}
                     title="Add a machine"
                     onClick={onAddLine}
@@ -1032,7 +1035,7 @@ function MachineCell({
           <Input
             aria-label="Machine"
             list="daily-machines"
-            className={cn(cellInput, "font-mono")}
+            className={cn(cellInput, "font-mono text-[13px] md:text-[13px]")}
             value={line.machine}
             placeholder="Machine"
             onChange={(e) => onChange(e.target.value)}
@@ -1239,7 +1242,7 @@ function DueSoon({
   return (
     <aside
       aria-labelledby="due-soon"
-      className="bg-card shadow-card flex flex-col gap-2 rounded-xl p-3 max-h-96 min-[1440px]:sticky min-[1440px]:top-4 min-[1440px]:max-h-[calc(100vh-2rem)] print:hidden"
+      className="bg-card shadow-card flex flex-col gap-2 rounded-xl p-3 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] print:hidden"
     >
       <div className="flex items-baseline justify-between gap-2">
         <h3 id="due-soon" className="text-[15px] font-semibold tracking-[-0.01em]">

@@ -28,7 +28,7 @@ Production → **Daily tasks**, or the **Daily tasks** button on Planning. Looki
 3. Change anything:
    - Type over an employee or machine. A typed machine brings its run order with it.
    - Drag a machine by its handle onto another line to swap them, run order and all.
-   - **+** beside a name gives that person another machine; **Add someone** adds a person.
+   - **+** at the end of a name (point at the name to see it) gives that person another machine; **Add someone** adds a person.
    - **Add temp** adds a temp as a row of their own, "Temp 1", "Temp 2" and so on, marked
      **Temp**. Give them a machine and jobs like anyone else, and type their name over
      "Temp 1" once you know it.
@@ -36,7 +36,7 @@ Production → **Daily tasks**, or the **Daily tasks** button on Planning. Looki
      (the jobs become text you can change). The ↺ beside typed text goes back to the run order.
    - **Note** prints small, e.g. "+1 temp" or "start after lunch".
    - Remove a line with ×; removing someone's last line takes them off the sheet.
-4. Put jobs due soon on the plan from **Due soon**, beside the sheet (under it on a smaller screen):
+4. Put jobs due soon on the plan from **Due soon**, beside the sheet:
    - It lists open jobs not on the day yet, soonest due first, overdue ones first and in red:
      job number, item, due date, routing and qty.
    - **7 days**, **14 days** or **30 days** sets how far past the sheet's day it looks. Type in

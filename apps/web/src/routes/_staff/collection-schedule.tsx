@@ -102,7 +102,7 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
     sort: (l) => l.supplierName,
     cell: (l) => <SupplierCell code={l.supplierCode} name={l.supplierName} />,
   },
-  { header: "Zone", priority: 2, sort: (l) => l.zoneCode, cell: (l) => l.zoneCode ?? "—" },
+  { header: "Zone", priority: 3, sort: (l) => l.zoneCode, cell: (l) => l.zoneCode ?? "—" },
   // The sales order the line is bought for: its customer, number, due date and PO.
   { ...customerColumn, priority: 0 },
   {
@@ -127,7 +127,7 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
   },
   {
     header: "Customer PO",
-    priority: 3,
+    priority: 2,
     sort: (l) => l.customerPo,
     cell: (l) => (l.customerPo ? <span className={wrapsWithin}>{l.customerPo}</span> : "—"),
   },
@@ -157,7 +157,7 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
   },
   {
     header: "Area",
-    priority: 3,
+    priority: 2,
     sort: (l) => l.areaFt2,
     cell: (l) => area(l.areaFt2),
     numeric: true,
