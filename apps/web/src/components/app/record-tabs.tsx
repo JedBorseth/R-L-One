@@ -71,6 +71,7 @@ export function RecordTabs({
   documents,
   history,
   notes,
+  wrapOnPhone = false,
 }: {
   readonly kind: CommentKind;
   /** The record as its page names it (a code, an item number or a document number). */
@@ -82,6 +83,8 @@ export function RecordTabs({
   readonly history?: ReactNode;
   /** The notes typed on the record, and how many there are; left out when it keeps none. */
   readonly notes?: { readonly count: number; readonly content: ReactNode } | undefined;
+  /** On a phone, closer tabs that wrap instead of a row that scrolls: for a record with few. */
+  readonly wrapOnPhone?: boolean;
 }) {
   const key = String(recordKey);
   const { can } = useAccess();
@@ -209,7 +212,11 @@ export function RecordTabs({
           <TabsList
             variant="line"
             aria-label="Parts of this record"
-            className="h-11 gap-1 p-0 py-1 compact:h-9 sm:h-auto! sm:flex-wrap sm:justify-start sm:gap-y-2 sm:*:h-9! compact:gap-y-1 compact:*:h-5!"
+            className={cn(
+              "h-11 gap-1 p-0 py-1 compact:h-9 sm:h-auto! sm:flex-wrap sm:justify-start sm:gap-y-2 sm:*:h-9! compact:gap-y-1 compact:*:h-5!",
+              wrapOnPhone &&
+                "max-sm:h-auto! max-sm:flex-wrap max-sm:justify-start max-sm:gap-x-0 max-sm:*:h-9! max-sm:*:px-1.5 max-sm:*:text-[13px]",
+            )}
           >
             {all.map((tab) => (
               <RecordTabTrigger key={tab.value} tab={tab} />
