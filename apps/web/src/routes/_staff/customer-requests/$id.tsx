@@ -1,5 +1,12 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { CustomerCode, CustomerRequest, IsoDate, QuoteTypeId } from "@rl-one/domain";
+import {
+  type CustomerCode,
+  type CustomerRequest,
+  customerIntake,
+  type IsoDate,
+  intakeSizeText,
+  type QuoteTypeId,
+} from "@rl-one/domain";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -10,7 +17,12 @@ import { Page as AppPage, PageHeader, Panel } from "@/components/app/page";
 import { kindLabel, RequestStatusBadge } from "@/components/customer-requests/model";
 import { DetailList } from "@/components/detail-list";
 import { CustomerLink, OrderLink, QuoteLink, SpecLink } from "@/components/links";
-import { DuplicatePoWarning, RequiredPoWarning } from "@/components/orders/po-warnings";
+import {
+  DuplicatePoWarning,
+  PastDueWarning,
+  PoWarning,
+  RequiredPoWarning,
+} from "@/components/orders/po-warnings";
 import { DetailPageSkeleton, QueryView } from "@/components/query-view";
 import { QuoteTypePicker } from "@/components/quotes/type-picker";
 import { StatusBadge } from "@/components/status-badge";
@@ -270,10 +282,33 @@ function AcceptQuoteDialog({
             asked for and with the request in its internal notes; price it and send it as usual.
           </DialogDescription>
         </DialogHeader>
+        <CarriedOver request={request} />
         <ReplyField value={reply} onChange={setReply} />
         <QuoteTypePicker onPick={pick} pending={pending} />
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** What of the request goes on the quote, and a size that has to be typed because it can't be read. */
+function CarriedOver({ request }: { readonly request: CustomerRequest }) {
+  const size = intakeSizeText(customerIntake(request));
+  const quantities = request.quantities.map(qty).join(", ");
+  return (
+    <div className="grid gap-1.5 text-sm">
+      <p>
+        {size === null ? "Quoted at" : `Quoted at ${size}, for`} {quantities}
+        {size === null && " pieces"}. Check both on the quote: a type sized another way keeps its
+        usual size.
+      </p>
+      {size === null && (
+        <PoWarning>
+          {request.dimensions.trim() === ""
+            ? "They gave no size, so the quote starts at the usual one."
+            : `Their size, “${request.dimensions.trim()}”, can't be read as inches, so the quote starts at the usual one. Type theirs on it.`}
+        </PoWarning>
+      )}
+    </div>
   );
 }
 
@@ -364,6 +399,7 @@ function AcceptOrderDialog({
               />
             </div>
           </div>
+          <PastDueWarning dueOn={dueOn} />
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-po`}>Customer PO</Label>
             <Input

@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { useDirtyDialog } from "@/components/confirm";
 import { LineShipToSelect } from "@/components/orders/delivery-address-select";
 import { PriceInput } from "@/components/price-input";
 import { useSharedEdit } from "@/components/shared-edit";
@@ -144,6 +145,8 @@ function DetailsForm({
       pallet: { name: "Price per pallet", show: (text) => text },
     },
   });
+
+  useDirtyDialog(edit.dirty);
 
   const save = async () => {
     setPending(true);

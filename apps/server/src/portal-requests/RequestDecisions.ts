@@ -3,6 +3,7 @@ import {
   type AcceptQuoteRequestInput,
   type CurrentUser,
   type CustomerRequest,
+  customerIntake,
   type InvalidState,
   type NotFound,
   type OrderLineRefused,
@@ -83,11 +84,15 @@ export class RequestDecisions extends Context.Service<
             const r = yield* requests.lockNew(input.id);
             yield* kindOf(r, "quote");
             const quote = yield* quotes
-              .create({
-                quoteType: input.quoteType,
-                customerCode: r.customerCode,
-                title: r.description,
-              })
+              .create(
+                {
+                  quoteType: input.quoteType,
+                  customerCode: r.customerCode,
+                  title: r.description,
+                  ...(r.customerRef === "" ? {} : { yourRef: r.customerRef }),
+                },
+                { intake: customerIntake(r), quantities: r.quantities },
+              )
               .pipe(
                 Effect.catchTag("UnknownReference", (e) =>
                   Effect.fail(new ValidationFailed({ message: e.message })),

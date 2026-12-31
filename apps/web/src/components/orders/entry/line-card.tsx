@@ -21,6 +21,7 @@ import { LineShipToSelect } from "@/components/orders/delivery-address-select";
 import { ItemOrderingNote } from "@/components/orders/item-ordering-note";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
 import { orderTypeLabel } from "@/components/orders/order-status";
+import { PastDueWarning } from "@/components/orders/po-warnings";
 import { PriceInput } from "@/components/price-input";
 import { increasePctText } from "@/components/quotes/requote-dialog";
 import { Button } from "@/components/ui/button";
@@ -426,6 +427,11 @@ export function LineCard({
           {note.text}
         </p>
       )}
+      <PastDueWarning
+        dueOn={line.dueOn}
+        what={`Line ${number}'s due date`}
+        className="order-last col-span-full lg:px-1.5 lg:pt-1"
+      />
       {/* An increase is billed by the day goods ship, so a line due after it starts pays it. */}
       {shown && option?.toCome && isDate(line.dueOn) && line.dueOn >= option.toCome.from && (
         <p

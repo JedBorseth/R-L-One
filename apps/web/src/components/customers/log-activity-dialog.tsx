@@ -108,7 +108,7 @@ function ActivityFields({
         ...(value.contactId !== NONE ? { contactId: Number(value.contactId) } : {}),
         ...(value.outcomeCode !== NONE ? { outcomeCode: value.outcomeCode } : {}),
         notes: value.notes.trim(),
-        ...followUpPayload(followUp),
+        ...followUpPayload(followUp, value.notes),
       });
       const keys = customerKeys(customerCode);
       const exit = await logActivity({

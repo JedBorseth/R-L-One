@@ -22,7 +22,7 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { Code, Page, PageHeader, Panel } from "@/components/app/page";
 import { fileRefusal, RecordFiles } from "@/components/app/record-files";
 import { CustomerContactSelect } from "@/components/customers/contact-select";
@@ -44,6 +44,7 @@ import {
 import {
   DuplicatePoWarning,
   FutureOrderDateWarning,
+  PastDueWarning,
   PoWarning,
 } from "@/components/orders/po-warnings";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
@@ -150,13 +151,26 @@ function OrderForm({
     requiredBy,
     startBlank: specNo === undefined && repeat === undefined,
   });
+  const poRef = useRef<HTMLInputElement>(null);
+  /** A customer was just picked: the cursor goes on to the PO. */
+  const pickedHere = useRef(false);
   const customerField = (
     <div title={entry.lines.length > 0 ? "Remove the lines to pick another customer" : undefined}>
       <Labelled label="Customer" id={`${id}-customer`} className="w-60">
         <CustomerPicker
           id={`${id}-customer`}
           value={code}
-          onChange={onCode}
+          onChange={(next) => {
+            pickedHere.current = true;
+            onCode(next);
+          }}
+          onClosed={(event) => {
+            // On to the PO, not back to the picker.
+            if (!pickedHere.current || !poRef.current) return;
+            pickedHere.current = false;
+            event.preventDefault();
+            poRef.current.focus();
+          }}
           allowNone={false}
           buyersOnly
           placeholder="Pick a customer"
@@ -181,6 +195,8 @@ function OrderForm({
           requiredBy={requiredBy}
           onRequiredBy={setRequiredBy}
           onEntered={onEntered}
+          poRef={poRef}
+          pickedHere={pickedHere}
         />
       ) : (
         <Panel className="max-w-[60rem]">{customerField}</Panel>
@@ -291,7 +307,11 @@ function OrderDetails({
   requiredBy,
   onRequiredBy,
   onEntered,
+  poRef,
+  pickedHere,
 }: {
+  readonly poRef: RefObject<HTMLInputElement | null>;
+  readonly pickedHere: RefObject<boolean>;
   readonly code: string;
   /** The customer picker, first in the header. */
   readonly customerField: ReactNode;
@@ -325,7 +345,13 @@ function OrderDetails({
   const [pending, setPending] = useState(false);
   /** Saving once with no PO for a customer that requires one warns; saving again goes ahead. */
   const [poWarned, setPoWarned] = useState(false);
-  const poRef = useRef<HTMLInputElement>(null);
+  // The first customer picked opens the rest of the form, and the picker it was picked in goes:
+  // without this the cursor fell to the top of the page.
+  useEffect(() => {
+    if (!pickedHere.current) return;
+    pickedHere.current = false;
+    poRef.current?.focus();
+  }, [pickedHere, poRef]);
   const leaving = useRef(false);
   const canAddAddress = canCall("createDeliveryAddress");
   const poMissing = customer?.poRequired === true && customerPo.trim() === "";
@@ -465,6 +491,10 @@ function OrderDetails({
         )}
         <DuplicatePoWarning customerCode={code} customerPo={customerPo} />
         <FutureOrderDateWarning orderDate={orderDate} dueField="Required by" />
+        {/* The lines due then say so themselves. */}
+        {!entry.lines.some((line) => line.dueOn === requiredBy) && (
+          <PastDueWarning dueOn={requiredBy ?? ""} what="The required-by date" />
+        )}
         {canEditAttachments("salesOrder", can) && <PoFiles files={files} onChange={setFiles} />}
         <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
           <AccountFacts code={code} onConverted={onConverted} />
@@ -531,7 +561,16 @@ function OrderDetails({
         onCancel={() => void navigate({ to: "/orders" })}
       />
       <LeaveGuard
-        shouldBlock={() => !leaving.current && (entry.dirty || files.length > 0)}
+        shouldBlock={() =>
+          !leaving.current &&
+          (entry.dirty ||
+            files.length > 0 ||
+            customerPo.trim() !== "" ||
+            instructions.trim() !== "" ||
+            contactId !== null ||
+            picked !== undefined ||
+            requiredBy !== undefined)
+        }
         description="This order has not been entered. Leaving now throws it away."
       />
     </form>

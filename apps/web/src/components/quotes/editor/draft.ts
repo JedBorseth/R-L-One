@@ -236,3 +236,51 @@ export const withBreaks = (
     copy: { ...d.copy, hiddenQuantities: hiddenQuantitiesOf(columns, unsent) },
   };
 };
+
+/** The parts of a draft that set its prices: saving one of them prices the quote again. */
+export const repricedBy = (changes: Changes): boolean =>
+  changes.inputs !== undefined ||
+  changes.priceOverrides !== undefined ||
+  changes.fxUSDCAD !== undefined ||
+  changes.usdSell !== undefined ||
+  changes.quoteDate !== undefined ||
+  changes.customerCode !== undefined;
+
+const NAMES: Readonly<Record<string, string>> = {
+  L: "length",
+  W: "width",
+  D: "depth",
+  columns: "quantities",
+  contactId: "contact",
+  customerCode: "customer",
+  fxUSDCAD: "US$ buying rate",
+  gpByCol: "margins",
+  gpPct: "margin",
+  notesDoc: "requirements",
+  ordering: "ordering",
+  ownTerms: "terms",
+  priceOverrides: "typed prices",
+  quoteDate: "quote date",
+  tooling: "tooling",
+  unsent: "quantities sent",
+  usdSell: "US$ selling rate",
+  validDays: "days it is good for",
+};
+
+/** What two people changed, by their paths in the draft (`mergeDeep`), as staff call it. */
+export const changedNames = (paths: ReadonlyArray<ReadonlyArray<string>>): string => {
+  const names = new Set(
+    paths.map((path) => {
+      const known = path.find((key) => NAMES[key] !== undefined);
+      if (known !== undefined) return NAMES[known]!;
+      if (path[0] === "copy") return "customer's copy";
+      return (path.at(-1) ?? "quote")
+        .replace(/(In|Pct|16ths)$/, "")
+        .replace(/([a-z])([A-Z0-9])/g, "$1 $2")
+        .toLowerCase();
+    }),
+  );
+  const list = [...names];
+  const shown = list.length > 5 ? [...list.slice(0, 4), "more"] : list;
+  return shown.length === 1 ? shown[0]! : `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
+};

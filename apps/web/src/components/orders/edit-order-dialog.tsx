@@ -3,6 +3,7 @@ import type { CustomerCode, IsoDate, SalesOrder } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { useDirtyDialog } from "@/components/confirm";
 import { CustomerContactSelect } from "@/components/customers/contact-select";
 import { DeliveryAddressSelect } from "@/components/orders/delivery-address-select";
 import { FutureOrderDateWarning } from "@/components/orders/po-warnings";
@@ -90,6 +91,8 @@ function OrderForm({ order, onDone }: { readonly order: SalesOrder; readonly onD
   const dateValid = /^\d{4}-\d{2}-\d{2}$/.test(orderDate);
   const dateChanged = dateValid && orderDate !== edit.base.orderDate;
   const seesContacts = useAccess().canCall("listContacts");
+
+  useDirtyDialog(edit.dirty || reprice);
 
   const save = async () => {
     setPending(true);

@@ -88,6 +88,35 @@ export const typedSize = (
   return length && width ? { length, width, depth: depth ?? null } : null;
 };
 
+/** Sides longer than this with no unit are millimetres as likely as inches. */
+const LONGEST_BARE_SIDE = 120;
+
+/**
+ * The inside size a customer wrote in their own words, in inches: `12 1/2 x 8 x 6 in`,
+ * `L12 x W8 x D6"`. Null for one that can't be read for certain (millimetres, words), which
+ * staff then type: a size guessed wrong prices the wrong box.
+ */
+export const sizeAsked = (
+  text: string,
+): { readonly length: number; readonly width: number; readonly depth: number | null } | null => {
+  const inches = /["″”]|\bin(?:ch(?:es)?)?\b|\d\s*in(?:ch(?:es)?)?\b/i.test(text);
+  const size = typedSize(
+    text
+      .replace(/(?<=\d)\s*in(?:ch(?:es)?)?\b\.?|\bin(?:ch(?:es)?)?\b\.?/gi, " ")
+      .replace(/(?<![a-z])[lwdh](?![a-z])\s*[:=]?/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim(),
+  );
+  if (size === null) return null;
+  const sides = [size.length, size.width, size.depth].filter((side) => side !== null);
+  if (!inches && Math.max(...sides) > LONGEST_BARE_SIDE * 16) return null;
+  return {
+    length: size.length / 16,
+    width: size.width / 16,
+    depth: size.depth === null ? null : size.depth / 16,
+  };
+};
+
 /** Whether a text holds `search`, ignoring case and however either writes a size. */
 export const sizedFinder = (search: string): ((text: string) => boolean) => {
   const written = sizeSpellings(search.trim()).map(

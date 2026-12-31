@@ -21,7 +21,13 @@ import { specSamplesList } from "@/rpc/specs";
 
 const sampleColumns: ReadonlyArray<Column<SpecSample>> = [
   sampleOfColumn,
-  { header: "Sample", cell: (s) => s.sampleNo, numeric: true, sort: (s) => s.sampleNo },
+  {
+    header: "Sample",
+    priority: 1,
+    cell: (s) => s.sampleNo,
+    numeric: true,
+    sort: (s) => s.sampleNo,
+  },
   {
     header: "Ref",
     priority: 2,
@@ -30,7 +36,13 @@ const sampleColumns: ReadonlyArray<Column<SpecSample>> = [
   },
   sampleStatusColumn,
   ...sampleMakingColumns(1),
-  { header: "Qty", cell: (s) => qty(s.quantity), numeric: true, sort: (s) => s.quantity },
+  {
+    header: "Qty",
+    priority: 1,
+    cell: (s) => qty(s.quantity),
+    numeric: true,
+    sort: (s) => s.quantity,
+  },
   { header: "Due", priority: 1, cell: (s) => date(s.dueOn), sort: (s) => s.dueOn },
   ...sampleRequestedColumns(3),
   { ...sampleNotesColumn, priority: 2 },
@@ -54,7 +66,7 @@ export function CustomerSamples({ code }: { readonly code: CustomerCode }) {
         ) : undefined
       }
     >
-      <NewSampleDialog open={creating} onOpenChange={setCreating} />
+      <NewSampleDialog open={creating} onOpenChange={setCreating} customerCode={code} />
       {actions.dialogs}
       <PagedView query={specSamplesList({ customerCode: code })} noun="samples">
         {(rows) => (

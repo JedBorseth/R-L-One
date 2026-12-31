@@ -254,7 +254,11 @@ export function UsePricesDialog({
     if (!quote) return;
     setSaving(true);
     const exit = await save({
-      payload: { quoteNo: quote.quoteNo, inputs: inputs as Quote["inputs"] },
+      payload: {
+        quoteNo: quote.quoteNo,
+        seenUpdatedAt: quote.updatedAt,
+        inputs: inputs as Quote["inputs"],
+      },
       reactivityKeys: quoteKeys(quote.quoteNo),
     });
     setSaving(false);

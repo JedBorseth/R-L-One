@@ -43,3 +43,40 @@ export const openedWith = <R extends object>(
   fields: ReadonlyArray<keyof R>,
 ): Record<string, unknown> =>
   JSON.parse(JSON.stringify(Object.fromEntries(fields.map((f) => [f, opened[f] ?? null]))));
+
+const isPlain = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * `mergeEdits` all the way down, for a document held as nested objects (a quote's draft): each
+ * leaf is theirs where nothing was typed. `clashes` and `theirs` are the paths to the leaves; a
+ * list counts as one leaf.
+ */
+export const mergeDeep = <V extends object>(
+  opened: V,
+  typed: V,
+  now: V,
+): {
+  readonly values: V;
+  readonly clashes: ReadonlyArray<ReadonlyArray<string>>;
+  readonly theirs: ReadonlyArray<ReadonlyArray<string>>;
+} => {
+  const clashes: Array<ReadonlyArray<string>> = [];
+  const theirs: Array<ReadonlyArray<string>> = [];
+  const merge = (was: unknown, mine: unknown, next: unknown, path: ReadonlyArray<string>) => {
+    if (sameValue(was, next)) return mine;
+    if (isPlain(mine) && isPlain(next) && (isPlain(was) || was === undefined)) {
+      const out: Record<string, unknown> = {};
+      for (const key of new Set([...Object.keys(mine), ...Object.keys(next)])) {
+        const value: unknown = merge(was?.[key], mine[key], next[key], [...path, key]);
+        if (value !== undefined) out[key] = value;
+      }
+      return out;
+    }
+    theirs.push(path);
+    if (sameValue(was, mine)) return next;
+    if (!sameValue(mine, next)) clashes.push(path);
+    return mine;
+  };
+  return { values: merge(opened, typed, now, []) as V, clashes, theirs };
+};

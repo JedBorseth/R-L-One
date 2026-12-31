@@ -1,4 +1,10 @@
-import type { SpecSampleMaking, SpecSampleStatus, SpecStatus, SpecSummary } from "@rl-one/domain";
+import type {
+  CustomerCode,
+  SpecSampleMaking,
+  SpecSampleStatus,
+  SpecStatus,
+  SpecSummary,
+} from "@rl-one/domain";
 import { pagedQuery, wholeListAtom } from "@/lib/paged-list";
 import { RlOneClient } from "@/rpc-client";
 import { customerPricesKey } from "./customer-prices";
@@ -69,10 +75,19 @@ export const specSamplesList = (filter: SpecSamplesFilter) =>
  * Specs whose number, references, description or customer contain `search`, for pickers. With
  * `statuses`, only specs in one of them.
  */
-export const specSearchQuery = (search: string, statuses?: ReadonlyArray<SpecStatus>) =>
+export const specSearchQuery = (
+  search: string,
+  statuses?: ReadonlyArray<SpecStatus>,
+  customerCode?: CustomerCode,
+) =>
   RlOneClient.query(
     "pageSpecs",
-    { ...(search ? { search } : {}), ...(statuses ? { statuses } : {}), limit: 20 },
+    {
+      ...(search ? { search } : {}),
+      ...(statuses ? { statuses } : {}),
+      ...(customerCode ? { customerCode } : {}),
+      limit: 20,
+    },
     { reactivityKeys: [specsKey] },
   );
 

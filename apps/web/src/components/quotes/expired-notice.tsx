@@ -58,6 +58,7 @@ export function ExpiredNotice({
     const exit = await save({
       payload: {
         quoteNo: quote.quoteNo,
+        seenUpdatedAt: quote.updatedAt,
         quoteDate: today as IsoDate,
         ...(factor === 1 ? {} : { priceOverrides: raisedPrices(quote, factor) }),
       },

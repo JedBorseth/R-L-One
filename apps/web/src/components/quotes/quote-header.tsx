@@ -378,6 +378,7 @@ export function CustomerPicker({
   customersOnly = false,
   buyersOnly = false,
   noneLabel = "No customer yet",
+  onClosed,
 }: {
   readonly value: string | null;
   readonly onChange: (code: string | null) => void;
@@ -392,6 +393,8 @@ export function CustomerPicker({
   readonly buyersOnly?: boolean | undefined;
   /** The label of the empty choice, when `allowNone`. */
   readonly noneLabel?: string | undefined;
+  /** As the list closes: prevent the event to put the cursor somewhere other than the button. */
+  readonly onClosed?: ((event: Event) => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -443,7 +446,11 @@ export function CustomerPicker({
           <ChevronsUpDownIcon className="text-muted-foreground size-4 shrink-0" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-(--radix-popover-trigger-width) min-w-72 p-0" align="start">
+      <PopoverContent
+        className="w-(--radix-popover-trigger-width) min-w-72 p-0"
+        align="start"
+        {...(onClosed ? { onCloseAutoFocus: onClosed } : {})}
+      >
         <Command>
           <CommandInput
             placeholder="Search customer name or code…"

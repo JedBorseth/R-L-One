@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  type CustomerCode,
   IsoDate,
   type SpecSample,
   SpecStatus,
@@ -132,23 +133,34 @@ export interface SampleQuote {
 
 /**
  * Log that a customer asked for a sample of a spec version, or of a quote. With `spec` or
- * `quote` what it is of is fixed; without, staff search for the item.
+ * `quote` what it is of is fixed; without, staff search for the item, among the customer's own
+ * when it opens from their page.
  */
 export function NewSampleDialog({
   open,
   onOpenChange,
   spec,
   quote,
+  customerCode,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly spec?: SampleSpec | undefined;
   readonly quote?: SampleQuote | undefined;
+  /** Offers only this customer's items. */
+  readonly customerCode?: CustomerCode | undefined;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        {open && <NewSampleForm spec={spec} quote={quote} onDone={() => onOpenChange(false)} />}
+        {open && (
+          <NewSampleForm
+            spec={spec}
+            quote={quote}
+            customerCode={customerCode}
+            onDone={() => onOpenChange(false)}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -157,10 +169,12 @@ export function NewSampleDialog({
 function NewSampleForm({
   spec,
   quote,
+  customerCode,
   onDone,
 }: {
   readonly spec: SampleSpec | undefined;
   readonly quote: SampleQuote | undefined;
+  readonly customerCode: CustomerCode | undefined;
   readonly onDone: () => void;
 }) {
   const create = useAtomSet(createSpecSampleMutation, { mode: "promiseExit" });
@@ -259,6 +273,7 @@ function NewSampleForm({
                       id="sample-spec"
                       value={picked}
                       includeApproved={includeApproved}
+                      customerCode={customerCode}
                       onChange={(s) => {
                         setPicked(s);
                         field.handleChange(s.specNo);
@@ -407,11 +422,13 @@ function SpecPicker({
   id,
   value,
   includeApproved,
+  customerCode,
   onChange,
 }: {
   readonly id?: string;
   readonly value: SpecSummary | null;
   readonly includeApproved: boolean;
+  readonly customerCode: CustomerCode | undefined;
   readonly onChange: (spec: SpecSummary) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -422,9 +439,12 @@ function SpecPicker({
     return () => clearTimeout(timer);
   }, [draft]);
   const result = useAtomValue(
-    specSearchQuery(search, includeApproved ? undefined : notApprovedStatuses),
+    specSearchQuery(search, includeApproved ? undefined : notApprovedStatuses, customerCode),
   );
   const rows = AsyncResult.isSuccess(result) ? result.value.rows : [];
+  const [noItems, noUnapproved] = customerCode
+    ? ["None of this customer's items", "None of this customer's unapproved items"]
+    : ["No items", "No unapproved items"];
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -461,8 +481,8 @@ function SpecPicker({
               {!AsyncResult.isSuccess(result)
                 ? "Searching…"
                 : includeApproved
-                  ? "No items match."
-                  : "No unapproved items match. Tick “Include approved items” to look through those too."}
+                  ? `${noItems} match.`
+                  : `${noUnapproved} match. Tick “Include approved items” to look through those too.`}
             </CommandEmpty>
             <CommandGroup>
               {rows.map((s) => (
