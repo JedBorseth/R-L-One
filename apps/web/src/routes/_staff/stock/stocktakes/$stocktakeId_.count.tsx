@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { DetailPageSkeleton, QueryView } from "@/components/query-view";
 import { parseQuantity } from "@/components/stock/count-rows";
 import { FormAlert } from "@/components/stock/form-alert";
+import { boardSize, PartNo } from "@/components/stock/part-no";
 import { CountsTable, parseStocktakeId, StocktakeNotFound } from "@/components/stock/stocktake";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,6 +50,8 @@ function CountPage() {
 
 /** A pallet number as scanned or typed ("1234", "P1234"). */
 const isPalletCode = (code: string) => /^(?:P|PAL|PALLET)?\s*#?\s*\d{1,9}$/i.test(code);
+
+const sizeOf = (line: StocktakeLine) => boardSize(line.partNo, line.width16ths, line.length16ths);
 
 const isAlreadyCounted = Schema.is(PalletAlreadyCounted);
 
@@ -325,7 +328,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
           </div>
           <p className="text-muted-foreground min-h-5 text-sm" aria-live="polite">
             {match
-              ? `${match.description || match.partNo}${
+              ? `${[sizeOf(match), match.description || match.partNo].filter(Boolean).join(" · ")}${
                   match.customerRef === null ? "" : ` · ${match.customerRef}`
                 } · ${match.locationCode} · book ${qty(match.bookQty)} ${match.unitCode}${
                   match.countedQty === null ? "" : ` · counted so far ${qty(match.countedQty)}`
@@ -422,7 +425,13 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
                   }}
                 >
                   <span className="min-w-0">
-                    <span className="block font-mono font-medium">{line.partNo}</span>
+                    <span className="block font-medium">
+                      <PartNo
+                        partNo={line.partNo}
+                        width16ths={line.width16ths}
+                        length16ths={line.length16ths}
+                      />
+                    </span>
                     <span className="text-muted-foreground block truncate text-sm">
                       {line.description}
                       {line.customerRef !== null && ` · ${line.customerRef}`}

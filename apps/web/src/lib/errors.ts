@@ -90,6 +90,8 @@ const messages: { readonly [K in ContractErrorTag]: MessageFor<K> } = {
   BackToBackLineRefused: (e) => `Line ${e.line}: ${sentence(e.message)}`,
   BelowMinimumOrderValue: () =>
     "The line is below the minimum order value. Accept that to enter it anyway.",
+  StocktakeOverlap: (e) =>
+    `Some of this stock is already being counted on ${e.open.map((o) => `stocktake ${o.id}`).join(", ")}. Finish or cancel that count first.`,
   PalletAlreadyCounted: (e) =>
     `Pallet P${e.palletId} (${e.partNo}) is already counted: ${formatNumber(e.quantity)}. Replace that count or add to it.`,
   BoardOnOrder: (e) => `${sentence(e.message.charAt(0).toUpperCase() + e.message.slice(1))}`,
