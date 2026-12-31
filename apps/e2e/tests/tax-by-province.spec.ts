@@ -44,7 +44,30 @@ test("the tax code set for a province is the one goods delivered there take", as
   await page.getByRole("button", { name: "New customer" }).click();
   const newCustomer = page.getByRole("dialog", { name: "New customer" });
   const taxCode = newCustomer.getByRole("combobox", { name: "Tax code" });
-  await newCustomer.getByLabel("Province / state").fill("pe");
+  const province = newCustomer.getByLabel("Province / state");
+  await province.fill("pe");
+  await expect(taxCode).toContainText(island);
+  // Typed by its name, a key at a time: "Alberta" starts with Alabama's two letters.
+  const country = newCustomer.getByRole("combobox", { name: "Country" });
+  await province.fill("");
+  await province.pressSequentially("Alberta");
+  await province.blur();
+  await expect(province).toHaveValue("AB");
+  await expect(newCustomer.getByText("Alberta, Canada", { exact: true })).toBeVisible();
+  await expect(country).toContainText("Canada (CA)");
+  // Two letters that are Alabama's say so, and a Canadian postcode doubts them.
+  await province.fill("al");
+  await expect(newCustomer.getByText("Alabama, United States", { exact: true })).toBeVisible();
+  await newCustomer.getByLabel("Billing postcode").fill("T0Z 2B2");
+  await expect(newCustomer.getByText("T0Z 2B2 is a Canadian postcode")).toBeVisible();
+  // A name cut short is no province.
+  await province.fill("br");
+  await province.blur();
+  await expect(newCustomer.getByText('"br" isn\'t a province or state')).toBeVisible();
+  await province.fill("Prince Edward Island");
+  await province.blur();
+  await expect(province).toHaveValue("PE");
+  await expect(country).toContainText("Canada (CA)");
   await expect(taxCode).toContainText(island);
   await taxCode.click();
   await page.getByRole("option", { name: new RegExp(home) }).click();
@@ -65,7 +88,7 @@ test("the tax code set for a province is the one goods delivered there take", as
   await page.getByRole("button", { name: "Add address" }).first().click();
   const dialog = page.getByRole("dialog", { name: "New delivery address" });
   await dialog.getByLabel("Name", { exact: true }).fill("ZZ Island Yard");
-  await dialog.getByLabel("Province").fill("pe");
+  await dialog.getByLabel("Province").fill("prince edward island");
   await expect(dialog).toContainText(
     `Taxed at ${island} · ZZ tax 15%, the code for Prince Edward Island.`,
   );
@@ -73,9 +96,12 @@ test("the tax code set for a province is the one goods delivered there take", as
   await expect(dialog).toBeHidden();
 
   // An invoice for goods sent there is raised at it, with nothing to warn about.
-  const [site] = await rpc<ReadonlyArray<{ id: number }>>(request, "listDeliveryAddresses", {
-    customerCode: customer,
-  });
+  const [site] = await rpc<ReadonlyArray<{ id: number; region: string; country: string }>>(
+    request,
+    "listDeliveryAddresses",
+    { customerCode: customer },
+  );
+  expect([site?.region, site?.country]).toEqual(["PE", "CA"]);
   const { invoiceNo } = await rpc<{ invoiceNo: number }>(request, "createManualInvoice", {
     customerCode: customer,
     deliveryAddressId: site?.id,

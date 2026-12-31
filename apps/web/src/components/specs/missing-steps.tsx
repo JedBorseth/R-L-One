@@ -5,7 +5,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
-import { StepMachines, stepsWithoutMachine } from "@/components/quotes/step-machines";
+import { RateMachines, StepMachines, stepsWithoutMachine } from "@/components/quotes/step-machines";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -60,6 +60,7 @@ function AddSteps({ specNo, versionNo, woNo }: MissingStepsProps) {
   if (!AsyncResult.isSuccess(result)) return null;
   const { steps, byHand, jobs } = result.value;
   const toPick = stepsWithoutMachine(steps);
+  const onRates = steps.filter((st) => st.problem === null);
   const ready = steps.some((st) => st.problem === null || picked[st.step]);
   const here = jobs.find((j) => j.woNo === woNo);
   const next = jobs.filter((j) => j.leftAlone === null);
@@ -75,10 +76,9 @@ function AddSteps({ specNo, versionNo, woNo }: MissingStepsProps) {
       ...(noteOnly
         ? { noteOnly }
         : {
-            machines: toPick.flatMap(({ step }) => {
-              const machineCode = picked[step];
-              return machineCode ? [{ step, machineCode }] : [];
-            }),
+            machines: Object.entries(picked).flatMap(([step, machineCode]) =>
+              machineCode ? [{ step, machineCode }] : [],
+            ),
           }),
     };
     setRefusal(null);
@@ -102,6 +102,15 @@ function AddSteps({ specNo, versionNo, woNo }: MissingStepsProps) {
         <div className="bg-background text-foreground rounded-md">
           <StepMachines
             steps={toPick}
+            picked={picked}
+            onPick={(step, code) => setPicked((now) => ({ ...now, [step]: code }))}
+          />
+        </div>
+      )}
+      {onRates.length > 0 && (
+        <div className="bg-background text-foreground rounded-md">
+          <RateMachines
+            steps={onRates}
             picked={picked}
             onPick={(step, code) => setPicked((now) => ({ ...now, [step]: code }))}
           />
