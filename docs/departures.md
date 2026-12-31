@@ -2487,8 +2487,19 @@ Stop books the hours, the operator is picked each time and downtime must have a 
   can take the count so far. Add count books what is made so far and keeps the run going, so a
   long run need not wait for its end to show in the office. The clock stops when the button is
   pressed, not when the quantities have been typed. Counts are typed on a keypad on the screen,
-  with a button for all that is left, and a run ends as "Done, send to" the next machine (or
+  with a button for all that is left (or all that came, when the step before is finished and
+  made fewer), and a run ends as "Done, send to" the next machine (or
 "Done: the last step") or "Part done".
+- A running clock is handed to the next operator with two presses: the time so far is booked to
+  who ran it and a new timer of the same kind starts under the new name at the same moment. An
+  account linked to an operator can take a clock over only as itself.
+- Two people on one run: the tablet's clock names who else is on the job (`setTimerHelpers`, at
+  most six), and the bookings it makes keep the names. It is a record only: the hours are the
+  machine's and labour is still costed at the step's operators, so no figure moves. Whether a
+  second person should add to labour cost is the owner's decision.
+- A problem reported with the machine stopped asks for the downtime reason next, so the run's
+  clock does not book the breakdown as run time. It asks and does not switch by itself: the
+  machine may already be going again.
 - The downtime reason is optional, as on a booking. Downtime is always on a job, since it is
   booked to one.
 - A setup or run timer can be paused, with an optional reason (break, lunch, another job,

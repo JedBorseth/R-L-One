@@ -498,6 +498,7 @@ export const RPC_PERMISSIONS = {
   runningTimers: "production.view",
   startTimer: "production.book",
   stopTimer: "production.book",
+  setTimerHelpers: "production.book",
   pauseTimer: "production.book",
   resumeTimer: "production.book",
   holdTimer: "production.book",
@@ -675,7 +676,8 @@ export const RPC_PERMISSIONS = {
   allocatePallet: "stock.edit",
   // Splitting a finished pallet moves no stock off the book: it is stock work, like a transfer.
   splitPallet: "stock.edit",
-  movePallets: "stock.edit",
+  // The forklift driver holds only Shop floor: moving a pallet changes no quantity or value.
+  movePallet: ["production.book", "stock.edit"],
   listLoadTags: "stock.view",
   // Board by the sheet, traced by PO, and trim (docs/departures.md).
   listBoardLots: "stock.view",
@@ -860,6 +862,7 @@ export const RPC_PERMISSIONS = {
   createTrip: "despatch.edit",
   updateTrip: "despatch.edit",
   setTripStops: "despatch.edit",
+  addTripStops: "despatch.edit",
   moveTripStop: "despatch.edit",
   setTripStatus: "despatch.edit",
   setStopCalled: "despatch.edit",

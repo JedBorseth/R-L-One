@@ -138,6 +138,23 @@ const Few = (minimum: number, maximum: number) =>
 layer(
   testLayer(Layer.mergeAll(ProductionHandlers, StockHandlers, BoardLotHandlers, RollStockHandlers)),
 )("job board costing", (it) => {
+  it.effect("says how many of the sheets issued came from stock with no cost", () =>
+    Effect.gen(function* () {
+      const { client, woNo, board } = yield* newJob();
+      const free = yield* pallet(board.partId, 0);
+      const [issue] = yield* client.issueMaterial({ woNo, palletId: free, quantity: 300 });
+      yield* client.issueMaterial({
+        woNo,
+        palletId: yield* pallet(board.partId, 3.22),
+        quantity: 100,
+      });
+      const costing = client.getWorksOrder({ woNo }).pipe(Effect.map((job) => job.costs?.board));
+      expect(yield* costing).toMatchObject({ issuedSheets: 400, uncostedSheets: 300 });
+      yield* client.reverseMaterialIssue({ issueId: issue!.id });
+      expect(yield* costing).toMatchObject({ issuedSheets: 100, uncostedSheets: 0 });
+    }),
+  );
+
   it.effect("costs the job's stock with a substitute board at its own pallet cost", () =>
     Effect.gen(function* () {
       const { client, woNo, board } = yield* newJob();
@@ -171,6 +188,7 @@ layer(
       expect(job.costs?.board).toMatchObject({
         issuedSheets: 500,
         issuedCost: 1786,
+        uncostedSheets: 0,
         adjustmentEach: 0.176,
         stockUnitCost: 4.176,
       });

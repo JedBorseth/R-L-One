@@ -155,7 +155,17 @@ const bookingColumns = bookingHelper.columns([
     id: "operator",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Operator" />,
     // How many were on the crew is the next column's.
-    cell: (info) => (info.getValue() ? <Code>{info.getValue()}</Code> : "—"),
+    cell: ({ row: { original: b } }) =>
+      b.operatorCode === null ? (
+        "—"
+      ) : (
+        <span data-whole="" className="whitespace-nowrap">
+          <Code>{b.operatorCode}</Code>
+          {b.helperNames.length > 0 && (
+            <span className="text-muted-foreground text-xs"> + {b.helperNames.join(", ")}</span>
+          )}
+        </span>
+      ),
     meta: { priority: 1, label: "Operator" },
   }),
   bookingHelper.accessor((r) => r.crewSize ?? 0, {

@@ -33,6 +33,12 @@ the pictures, and as a push on each phone and computer where they turned notific
 with RL One open also gets a pop-up at the bottom right, which stays until they close it or click
 **Mark read**. On the bell, clicking a picture opens it full size.
 
+## Alerts from the shop floor
+
+A yellow note at the top says when the tablets can't tell anyone anything: sheet requests off on
+every machine, problem reports off on every machine, or no one set to be alerted about a problem.
+Its link opens Setup → **Machines**, where you change them ([Machines](../production/machines.md)).
+
 ## What you've sent
 
 **Sent** lists the latest 100 alerts: when, the message and its pictures, who it was from, who sent

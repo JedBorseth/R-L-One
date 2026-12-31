@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatInteger, formatMoney, formatNumber } from "@/lib/format";
+import { formatDate, formatInteger, formatMoney, formatNumber, stockReference } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { partMovementsAtom, partPalletsAtom } from "@/rpc/stock";
 import { categoryLabels, levelLabels, levelTones, movementLabels, type StockRow } from "./model";
@@ -301,7 +301,7 @@ function PalletTable({
               </td>
               {showReferences && (
                 <td className="text-muted-foreground">
-                  <OneLine className="max-w-32">{p.reference}</OneLine>
+                  <OneLine className="max-w-32">{stockReference(p.reference)}</OneLine>
                 </td>
               )}
               <td className="text-muted-foreground">{p.locationCode}</td>

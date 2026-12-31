@@ -466,8 +466,9 @@ ordinary booking through `bookProduction`'s service, so the booking rules apply.
 | `floorMachine` | One machine's tablet: the timers running on it (several only for multi-op steps) and its operations planned for today or earlier and still to do, in the planning board's run order, each with its step of the job (current, in progress, later and what it waits for). |
 | `floorJob` | A job by its number (scanned from the job sheet) on that machine, planned or not. |
 | `startTimer` | Start setup, run or downtime (with an optional reason) on a job operation. One timer per machine; refused when the job could not be booked (board not issued, closed, with a supplier) and for kits and hand work, which are booked by crew. |
-| `stopTimer` | Stop it and book its hours, less any pauses and with the time held on the operation by timers stopped for now; a run also takes good, scrap and a waste reason, and can finish the operation. Can start the next timer (setup to run, run to downtime and back) at the same moment. |
+| `stopTimer` | Stop it and book its hours, less any pauses and with the time held on the operation by timers stopped for now; a run also takes good, scrap and a waste reason, and can finish the operation. Can start the next timer (setup to run, run to downtime and back) at the same moment, for the same operator or for the one taking over at a shift change. |
 | `runningTimers` | Every timer on a machine now, paused ones included, for the job and planning screens. |
+| `setTimerHelpers` | Say who else works a running timer (at most 6), or take them off. They carry on to its next timer and show on the booking; hours and costs do not change. |
 | `pauseTimer`, `resumeTimer` | Pause a setup or run timer (with an optional reason: break, lunch, another job, waiting, other) and carry on. Paused time is not booked; a paused timer still holds the machine. |
 | `holdTimer` | Stop for now: a setup or run timer stops without a booking and frees the machine; its time, less pauses, is booked with the next timer stopped on the same operation, to whoever ran it on the day they ran it. |
 | `updateTimer`, `discardTimer` | The office puts a running timer right (start, operator, what it times, reason) or throws it away without booking. |
@@ -525,7 +526,7 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`,
 | `transferStock` | Move stock from one part to another (e.g. to a new spec version), onto a new pallet at a chosen location and warehouse. |
 | `listLoadTags` | What the load tags of up to 200 pallets say, in the order asked: the item and its size, the quantity, and the order and customer the goods are for, from their job or the PO line they were bought on. Any pallet, made here or not; one that is gone is left out. |
 | `splitPallet` | Split a finished pallet: so many boxes onto a new pallet with the same part, job hold, location, warehouse and cost; the rest stays on the original. Both then need a new load tag; the stock audit shows the split as a transfer out and in. Board is not split. |
-| `movePallets` | Move whole pallets, or lots of sheets, to another location: quantity, cost, job hold and history stay, and the stock audit shows a transfer out and in. A customer's location takes only that customer's finished stock. |
+| `movePallet` | Put a whole pallet at another location. Its part, job, quantity and cost stay; the stock audit shows the move. Board has no location. Shop floor may, as the forklift driver. |
 | `allocatePallet` | Reserve a pallet for a job, or free it. |
 | `listStockMovements` | The stock audit, with who made each movement, when it was keyed and the day it happened (`movedOn`, which the date filters go by). |
 | `pageStockMovements` | `listStockMovements` a page at a time with no cap ([paging](#paged-lists)). |
@@ -783,6 +784,7 @@ List rows carry `flagIds`, read with the SQL function `item_flag_ids(spec_id, it
 | `createTrip` | A trip on a truck, with the truck's usual driver unless another is given, and stops if given. |
 | `updateTrip` | Change a planned trip's truck, driver, departure time or notes. |
 | `setTripStops` | A planned trip's stops in driving order, with floor spots set by hand; replaces the stops it had. Its collection stops keep their place, or go where `pickups` puts them. |
+| `addTripStops` | Put waiting BOLs on a planned trip after the stops it has, whatever else has gone on it since; one already on it stays where it is. |
 | `moveTripStop` | Put a shipped BOL on another planned trip as its last stop, or take it off its trip; the BOL and its invoice stay as they are. |
 | `setTripStatus` | Planned, out (dispatched) or done; out goes back to planned to change it. |
 | `setStopCalled` | The call-ahead tick on a stop. |

@@ -35,8 +35,15 @@ roles: [shopfloor, production, manager, admin]
      what you booked.
 5. Press **Stop and book**. Or **Keep running** to go back.
 
-When the run made good boxes, the tablet then offers **Print tag** for 15 seconds: press it to
-print [production tags](production-tags.md) for the pallets you just made.
+Nothing more to count (you booked it all with **Add count**)? Leave **Good** empty and press
+**Stop and book**. It asks once; press it again to stop with 0 good.
+
+If the machine before yours is finished and made fewer than planned, the button says **All 235 that
+came** instead of the planned number, and booking them all counts as done.
+
+When the run made good boxes, the tablet then offers **Print tag** for 30 seconds: press it to
+print [production tags](production-tags.md) for the pallets you just made. Missed it? **Print
+production tag** is on the finished job too.
 
 If another screen books or changes the run while you are typing a count, what you typed stays, and
 the window says so. Check it, then press again to book it. While a count is being saved the window
@@ -57,6 +64,30 @@ sheet.
 3. Paused time is not booked. Press **Resume** when you are back.
 
 While paused you can also press **Stop & book** or **Stop for now**.
+
+## Two people on one job
+
+1. Press **Add person** on the clock.
+2. Press each name, then **Save**.
+
+The clock shows both names, and what is booked keeps them ("Booked here" on the tablet, the
+Operator column on the job's page). They stay on when you add a count or go to downtime. Press
+**Who's on it** to change it. The hours and the labour cost stay the machine's: a second
+person does not double them.
+
+## Shift change: hand over the clock
+
+The next person takes over while the clock runs, in two presses:
+
+1. Press **Hand over** (top of the screen).
+2. Press the name of the person taking over.
+
+The time so far is booked to you. The clock carries on under the new name, with no gap. What the
+run made is counted when it stops; to book your own count first, press **Add the count so far
+first** before the name.
+
+Signed in with your own account? The button says **Take over** while somebody else's clock runs,
+and hands it to you.
 
 ## Stop for now
 

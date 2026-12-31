@@ -28,6 +28,7 @@ export const tripAtom = (tripNo: number) =>
 export const createTripMutation = RlOneClient.mutation("createTrip");
 export const updateTripMutation = RlOneClient.mutation("updateTrip");
 export const setTripStopsMutation = RlOneClient.mutation("setTripStops");
+export const addTripStopsMutation = RlOneClient.mutation("addTripStops");
 /** A shipped BOL onto another planned trip, or off its trip; its invoice stays as it is. */
 export const moveTripStopMutation = RlOneClient.mutation("moveTripStop");
 export const setTripStatusMutation = RlOneClient.mutation("setTripStatus");

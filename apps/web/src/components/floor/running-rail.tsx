@@ -1,5 +1,11 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { FloorJob, PauseReason, ProductionTimer, TimerKind } from "@rl-one/domain";
+import type {
+  FloorJob,
+  PauseReason,
+  ProductionTimer,
+  ReferenceCode,
+  TimerKind,
+} from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import {
@@ -10,9 +16,10 @@ import {
   PauseIcon,
   PlayIcon,
   SquareIcon,
+  UsersIcon,
   WrenchIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { describeFailure } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
@@ -24,6 +31,7 @@ import {
   holdTimerAtom,
   pauseTimerAtom,
   resumeTimerAtom,
+  setTimerHelpersAtom,
   stopTimerAtom,
   timerKeys,
 } from "@/rpc/floor";
@@ -34,6 +42,8 @@ import { BookedHours, Rail, RailButtons } from "./rail";
 import {
   AddCountDialog,
   DowntimeDialog,
+  HandOverDialog,
+  HelpersDialog,
   PauseDialog,
   type RunQuantities,
   StopRunDialog,
@@ -56,14 +66,31 @@ const say = (message: string, action?: { readonly label: string; readonly onClic
   toast.success(message, {
     position: "top-center",
     className: "!text-lg !py-4",
-    ...(action ? { action, duration: 15_000 } : {}),
+    ...(action
+      ? {
+          action,
+          duration: 30_000,
+          classNames: { actionButton: "!h-14 !rounded-xl !px-6 !text-lg !font-semibold" },
+        }
+      : {}),
   });
 
 /** A timer can be thrown away on the tablet for this long; after that the office does it. */
 const MISTAKE_SECONDS = 300;
 
+/** Something asked from outside the rail: the header's Hand over, a problem's Stopped. */
+export type RailRequest = "handover" | "stopped";
+
 interface Ask {
-  readonly dialog: "stop" | "count" | "down" | "discard" | "pause";
+  readonly dialog:
+    | "stop"
+    | "count"
+    | "down"
+    | "stopped"
+    | "handover"
+    | "discard"
+    | "pause"
+    | "helpers";
   /** When the button was pressed: typing the quantities does not add run time. */
   readonly stoppedAt: Date;
   /** One per press: a retry after a lost answer stops and books once. */
@@ -71,7 +98,7 @@ interface Ask {
 }
 
 /** What a button did, for the spinner on it while the server answers. */
-type Action = TimerKind | "stop" | "pause" | "resume" | "hold";
+type Action = TimerKind | "stop" | "handover" | "pause" | "resume" | "hold";
 
 /** The time kept from earlier on the step for this kind of timer, by timers stopped for now. */
 const heldSeconds = (timer: ProductionTimer, job: FloorJob | null) =>
@@ -90,6 +117,11 @@ export function RunningRail({
   job,
   fetchedAt,
   locked,
+  request = null,
+  onRequestTaken,
+  takers,
+  everyone,
+  onHandedOver,
   onChanged,
   onPaused,
   onOfferTag,
@@ -103,8 +135,19 @@ export function RunningRail({
   readonly fetchedAt: number;
   /** An action was taken and its result is not on the screen yet. */
   readonly locked: boolean;
-  /** The timer was stopped; `left` says whether the machine is done with the job. */
-  readonly onChanged: (left: boolean) => void;
+  /** Opens its dialog, once: `onRequestTaken` clears it. */
+  readonly request?: RailRequest | null;
+  readonly onRequestTaken: () => void;
+  /** Who can take the machine over. */
+  readonly takers: ReadonlyArray<ReferenceCode>;
+  /** Who can be put on the run beside its operator. */
+  readonly everyone: ReadonlyArray<ReferenceCode>;
+  readonly onHandedOver: (operator: ReferenceCode) => void;
+  /**
+   * The timer was stopped; `left` says whether the machine is done with the job, `booked` the
+   * good quantity it booked.
+   */
+  readonly onChanged: (left: boolean, booked: number) => void;
   /** It was paused or resumed: still on the machine. */
   readonly onPaused: () => void;
   /** A count was booked: offer production tags for it (Trello card 103). */
@@ -116,6 +159,7 @@ export function RunningRail({
   const discard = useAtomSet(discardTimerAtom, { mode: "promiseExit" });
   const pauseTimer = useAtomSet(pauseTimerAtom, { mode: "promiseExit" });
   const resumeTimer = useAtomSet(resumeTimerAtom, { mode: "promiseExit" });
+  const setHelpers = useAtomSet(setTimerHelpersAtom, { mode: "promiseExit" });
   const holdTimer = useAtomSet(holdTimerAtom, { mode: "promiseExit" });
   const [ask, setShown] = useState<Ask | null>(null);
   const setAsk = (next: Ask | null) => {
@@ -150,17 +194,28 @@ export function RunningRail({
     setAsk({ dialog, ...press() });
   };
 
+  useEffect(() => {
+    if (request === null) return;
+    onRequestTaken();
+    if (canCall("stopTimer") && !busy) open(request);
+  }, [request]);
+
   const send = async (
     at: Omit<Ask, "dialog">,
     options: {
       readonly quantities?: RunQuantities | null;
       readonly finished?: boolean;
-      readonly next?: { readonly kind: TimerKind; readonly reason?: string | null };
+      readonly next?: {
+        readonly kind: TimerKind;
+        readonly reason?: string | null;
+        /** Who takes over; the same operator when left out. */
+        readonly operator?: ReferenceCode;
+      };
     },
   ) => {
     if (bookable === null) return setError(movedText);
     setBusy(true);
-    setPressed(options.next?.kind ?? "stop");
+    setPressed(options.next?.operator ? "handover" : (options.next?.kind ?? "stop"));
     setError(null);
     const q = options.quantities;
     const exit = await stop({
@@ -177,6 +232,7 @@ export function RunningRail({
               next: {
                 kind: options.next.kind,
                 ...(options.next.reason ? { downtimeReasonCode: options.next.reason } : {}),
+                ...(options.next.operator ? { operatorCode: options.next.operator.code } : {}),
               },
             }
           : {}),
@@ -191,11 +247,17 @@ export function RunningRail({
     }
     setUnanswered(false);
     setAsk(null);
-    onChanged(exit.value.next === null && options.finished === true);
+    // As the server has it: a press sent again returns the first one's figures.
+    const booked = exit.value.booking?.goodQty ?? q?.goodQty ?? 0;
+    if (options.next?.operator) {
+      onHandedOver(options.next.operator);
+      say(
+        `${options.next.operator.description || options.next.operator.code} has taken over job ${timer.woNo}`,
+      );
+    }
+    onChanged(exit.value.next === null && options.finished === true, booked);
     if (q && q.goodQty + q.scrapQty > 0) {
       // Offers the production tags for what came off, with the quantity in (Trello card 103).
-      // As the server has it: a press sent again returns the first one's figures.
-      const booked = exit.value.booking?.goodQty ?? q.goodQty;
       say(
         `Booked ${formatInteger(booked)} good on job ${timer.woNo}`,
         booked > 0 && onOfferTag
@@ -223,7 +285,7 @@ export function RunningRail({
     }
     setAsk(null);
     if (action === "hold") {
-      onChanged(false);
+      onChanged(false, 0);
       say(`${kindLabel[timer.kind]} stopped for now on job ${timer.woNo}; its time is kept`);
     } else onPaused();
   };
@@ -248,6 +310,19 @@ export function RunningRail({
     );
   };
 
+  const saveHelpers = async (operatorCodes: ReadonlyArray<ReferenceCode["code"]>) => {
+    setBusy(true);
+    setError(null);
+    const exit = await setHelpers({
+      payload: { timerId: (current ?? timer).id, operatorCodes },
+      reactivityKeys: timerKeys,
+    });
+    setBusy(false);
+    if (Exit.isFailure(exit)) return setError(describeFailure(exit));
+    setAsk(null);
+    onPaused();
+  };
+
   const throwAway = async () => {
     setBusy(true);
     setError(null);
@@ -258,7 +333,7 @@ export function RunningRail({
       return;
     }
     setAsk(null);
-    onChanged(false);
+    onChanged(false, 0);
   };
 
   const spinning = busy || locked ? pressed : null;
@@ -292,6 +367,7 @@ export function RunningRail({
         timer={timer}
         job={job}
         fetchedAt={fetchedAt}
+        onHelpers={disabled ? null : () => open("helpers")}
         pause={
           // Downtime counts for as long as the machine is down.
           timer.kind === "down" || paused
@@ -407,8 +483,39 @@ export function RunningRail({
           onAdd={(quantities) => send(ask, { quantities, next: { kind: "run" } })}
         />
       )}
-      {ask?.dialog === "down" && (
+      {ask?.dialog === "helpers" && (
+        <HelpersDialog
+          timer={timer}
+          operators={everyone.filter((o) => o.code !== timer.operatorCode)}
+          busy={busy}
+          error={error}
+          onClose={() => setAsk(null)}
+          onSave={(codes) => void saveHelpers(codes)}
+        />
+      )}
+      {ask?.dialog === "handover" && (
+        <HandOverDialog
+          timer={bookable ?? timer}
+          job={job}
+          operators={takers.filter((o) => o.code !== (bookable ?? timer).operatorCode)}
+          busy={busy}
+          error={error ?? movedText}
+          onClose={() => setAsk(null)}
+          onHandOver={(operator, quantities) =>
+            send(ask, {
+              // A run has to say what it made; what is not counted now is counted at its end.
+              quantities:
+                timer.kind === "run"
+                  ? (quantities ?? { goodQty: 0, scrapQty: 0, wasteReasonCode: null })
+                  : null,
+              next: { kind: timer.kind, reason: timer.downtimeReasonCode, operator },
+            })
+          }
+        />
+      )}
+      {(ask?.dialog === "down" || ask?.dialog === "stopped") && (
         <DowntimeDialog
+          reported={ask.dialog === "stopped"}
           timer={bookable ?? timer}
           job={job}
           busy={busy}
@@ -462,9 +569,12 @@ function TimerPanel({
   timer,
   job,
   fetchedAt,
+  onHelpers,
   pause,
 }: RunningTimer & {
   readonly job: FloorJob | null;
+  /** Says who else is on it; null where that can't be changed. */
+  readonly onHelpers: (() => void) | null;
   /** The Pause button on the clock; null where the timer can't be paused. */
   readonly pause: {
     readonly busy: boolean;
@@ -546,11 +656,29 @@ function TimerPanel({
         )}
       </div>
       <div className="space-y-3">
-        <div className="max-sm:flex max-sm:items-baseline max-sm:gap-3 short:wide:flex short:wide:items-baseline short:wide:gap-3">
-          <p className="text-xl font-semibold whitespace-nowrap">
-            Job <span className="font-mono">{timer.woNo}</span>
-          </p>
-          <p className="min-w-0 truncate text-lg opacity-90">{timer.operatorName}</p>
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1 max-sm:flex max-sm:items-baseline max-sm:gap-3 short:wide:flex short:wide:items-baseline short:wide:gap-3">
+            <p className="text-xl font-semibold whitespace-nowrap">
+              Job <span className="font-mono">{timer.woNo}</span>
+            </p>
+            <p className="min-w-0 truncate text-lg opacity-90">
+              {[timer.operatorName, ...timer.helpers.map((h) => h.name)].join(" + ")}
+            </p>
+          </div>
+          {onHelpers && (
+            <Button
+              variant="outline"
+              onClick={onHelpers}
+              className={cn(
+                bigButton,
+                // Its height overlaps the space around it, so the clock keeps its size.
+                "-my-3 h-14 shrink-0 border-white/50 bg-white/15 px-4 text-current hover:bg-white/25 hover:text-current dark:bg-white/15",
+              )}
+            >
+              <UsersIcon />
+              {timer.helpers.length === 0 ? "Add person" : "Who's on it"}
+            </Button>
+          )}
         </div>
         {/* Where there is no room for it, the open job shows the same. */}
         <div className="space-y-2 max-sm:hidden short:wide:hidden">

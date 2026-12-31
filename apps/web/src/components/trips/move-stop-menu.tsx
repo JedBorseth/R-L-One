@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { type IsoDate, tripLabel } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -17,8 +17,8 @@ import {
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatDate, todayIso } from "@/lib/format";
-import { despatchKey } from "@/rpc/despatch";
-import { driverKey, moveTripStopMutation, tripListAtom, tripsKey } from "@/rpc/trips";
+import { useSaveInTurn } from "@/lib/save-in-turn";
+import { deliveryRecordKeys, moveTripStopMutation, tripListAtom } from "@/rpc/trips";
 
 /** How far ahead a shipped BOL can go on a trip from this menu. */
 const DAYS_AHEAD = 21;
@@ -79,7 +79,7 @@ function Trips({
   readonly tripNo: number | null;
   readonly from: string | undefined;
 }) {
-  const move = useAtomSet(moveTripStopMutation, { mode: "promiseExit" });
+  const move = useSaveInTurn(moveTripStopMutation);
   const today = todayIso();
   const last = addDays(today, DAYS_AHEAD);
   const result = useAtomValue(
@@ -97,13 +97,19 @@ function Trips({
   const put = async (to: number | null) => {
     const exit = await move({
       payload: { despatchNo, tripNo: to },
-      reactivityKeys: [tripsKey, despatchKey, driverKey],
+      reactivityKeys: deliveryRecordKeys,
     });
     if (Exit.isSuccess(exit))
       toast.success(
         to === null ? `BOL ${despatchNo} is on no trip` : `BOL ${despatchNo} on ${tripLabel(to)}`,
       );
-    else toast.error(describeExit(exit) ?? "Could not move the BOL");
+    else
+      toast.error(
+        to === null
+          ? `BOL ${despatchNo} not taken off its trip`
+          : `BOL ${despatchNo} not put on ${tripLabel(to)}`,
+        { description: describeExit(exit) ?? "Try again." },
+      );
   };
 
   return (

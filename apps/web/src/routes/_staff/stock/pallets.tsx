@@ -17,13 +17,22 @@ import { LoadTagLink } from "@/components/stock/load-tag-link";
 import {
   MovePalletDialog,
   type MovePalletTarget,
-  movePalletColumn,
+  palletMoveColumn,
 } from "@/components/stock/move-pallet-dialog";
 import { PartFilter } from "@/components/stock/part-filter";
 import { SplitPalletDialog, type SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { dateTime, formatInteger, label, money, price, qty, text } from "@/lib/format";
+import {
+  dateTime,
+  formatInteger,
+  label,
+  money,
+  price,
+  qty,
+  stockReference,
+  text,
+} from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
 import { boolean, literal, number, searchParams, string } from "@/lib/search-params";
 
@@ -90,7 +99,7 @@ const columns: ReadonlyArray<Column<StockPallet>> = [
   },
   {
     header: "Reference",
-    cell: (p) => <OneLine>{p.reference}</OneLine>,
+    cell: (p) => <OneLine>{stockReference(p.reference)}</OneLine>,
     sort: (p) => p.reference,
     priority: 2,
   },
@@ -338,7 +347,7 @@ function FinishedStockPage() {
                       ),
                       ...(search.closed ? [closedColumn] : []),
                       loadTagColumn,
-                      ...(canCall("movePallets") ? [movePalletColumn(setMoving)] : []),
+                      ...(canCall("movePallet") ? [palletMoveColumn(setMoving)] : []),
                       ...(canCall("splitPallet") ? [splitColumn(setSplitting)] : []),
                     ]}
                     rowKey={(p) => p.id}
@@ -348,7 +357,11 @@ function FinishedStockPage() {
               );
             }}
           </PagedView>
-          <MovePalletDialog pallet={moving} onOpenChange={(open) => !open && setMoving(null)} />
+          <MovePalletDialog
+            open={moving !== null}
+            onOpenChange={(open) => !open && setMoving(null)}
+            pallet={moving}
+          />
           <SplitPalletDialog
             pallet={splitting}
             onOpenChange={(open) => !open && setSplitting(null)}

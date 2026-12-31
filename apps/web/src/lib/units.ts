@@ -149,5 +149,6 @@ export const unitQuantity = (quantity: number, unitCode: string): string =>
 /** A unit code after a price and a slash: "$0.50 / each", not "/ EAC". */
 export const perWord = (code: string) => (code === "EAC" ? "each" : code);
 
-/** A unit code as said after a quantity: "10 pcs", not "10 EAC". */
-export const countWord = (code: string) => (code === "EAC" ? "pcs" : code);
+/** A unit code as said after a quantity: "10 pcs", "1 pc", "1,200 lb", else the code. */
+export const countWord = (code: string, n = 2) =>
+  code === "EAC" ? (n === 1 ? "pc" : "pcs") : code === "LB" ? "lb" : code;

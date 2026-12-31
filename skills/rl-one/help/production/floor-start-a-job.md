@@ -13,8 +13,10 @@ The left side shows today's jobs for this machine in run order, with how many th
 how much is left to run. Late work is first. The next two weeks are underneath, by day.
 
 Each job shows the customer, the item and its [item flags](../estimating/item-flags.md), how
-many to run and about how long, when it is due, the sheet size, the board and where it is, the
-die, the plate and its colours, and the first line of its notes. On a machine with sizes (the
+many to run and about how long, when it is due, the sheet to fetch (and **Cut to**, when the
+machine runs a smaller one cut from it), the board and where it is, the die, the plate and its
+colours, and the first line of its notes. A machine with no run speed set up has no times: the
+total then says how many jobs it leaves out ("about 1 h 30 min + 3 jobs with no time set"). On a machine with sizes (the
 Jumbo), a blue tag says which size it runs on.
 
 A job that runs on several machines says which step yours is:
@@ -38,7 +40,8 @@ Every job shows the same five things in the same place at the top: **Job** numbe
 number, **Customer PO**, **Customer** and **Due** date (MM/DD/YY). Beside the item's name are its
 [item flags](../estimating/item-flags.md), with their names. Then, most needed first:
 
-- How many **to run**.
+- How many **to run**. When the machine before yours is finished and made fewer, it says so:
+  "Only 235 came from ZZM1".
 - **Where the job goes**: **Came from** (the machine before yours, or "First step: the board"),
   **You are here**, and **Goes to** (the next machine, outwork, or "Last step: book to stock").
 - The job's buttons: **Print job sheet**, **Print production tag** and **Skip for now** (below).

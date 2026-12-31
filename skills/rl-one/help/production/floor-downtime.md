@@ -13,13 +13,21 @@ as downtime.
 ## Steps
 
 1. Press **Downtime**.
-2. From a run, it first asks "What has the run made so far?" Type the count, or leave it to
-   count at the end. Press **Next: the reason**.
-3. "Why is the machine down?" Press the reason. Or press **No reason**.
-4. The downtime clock runs.
-5. When the machine is fixed, press **Back to run** or **Back to setup**. Or **Stop** to book it.
+2. "Why is the machine down?" Press the reason. Or press **No reason**.
+3. The downtime clock runs.
+4. When the machine is fixed, press **Back to run** or **Back to setup**. Or **Stop** to book it.
+
+From a run you can press **Add the count so far first** before the reason. Leave it, and
+everything is counted when the run stops.
 
 You can also press **Start downtime** on an open job before setup or run.
+
+## After reporting a problem
+
+When you [report a problem](floor-problems.md) and press **Stopped** while your setup or run is on
+the clock, the tablet then asks "Why is the machine down?" Press the reason: the run clock stops
+and the downtime clock starts, so the breakdown is not booked as run time. If the machine is going
+again already, close the window and the clock carries on.
 
 ## Good to know
 

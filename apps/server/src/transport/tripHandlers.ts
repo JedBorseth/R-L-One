@@ -84,6 +84,7 @@ export const TripHandlers = TripRpcs.toLayer(
       createTrip: (input) => visible(trips.create(input)),
       updateTrip: (input) => visible(trips.update(input)),
       setTripStops: (input) => visible(trips.setStops(input)),
+      addTripStops: (input) => visible(trips.addStops(input)),
       moveTripStop: (input) => trips.moveStop(input),
       setTripStatus: ({ tripNo, status }) => visible(trips.setStatus(tripNo, status)),
       setStopCalled: ({ tripNo, despatchNo, called }) =>

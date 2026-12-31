@@ -16,6 +16,8 @@ job stays open and says "Finished on this machine."
 
 ## Steps
 
+- **Print production tag** (above the box): tags for the pallets you just made, with the quantity
+  filled in. See [Production tags](production-tags.md).
 - **Issue board**: give this job its board from stock. See [Issue board](issue-board.md).
 - **Book ink used** (on the **Ink** card of a printed job, under the board and stock buttons):
   pick the ink, type how much was used (in its unit, usually litres) and press

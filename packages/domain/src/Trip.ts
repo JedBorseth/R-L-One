@@ -382,6 +382,16 @@ export const SetTripStopsPayload = Schema.Struct({
 export type SetTripStopsPayload = typeof SetTripStopsPayload.Type;
 
 /**
+ * Put waiting BOLs on a planned trip, after the stops it has, whatever else has gone on it since
+ * the screen loaded. One already on the trip stays where it is, so a repeat changes nothing.
+ */
+export const AddTripStopsPayload = Schema.Struct({
+  tripNo: TripNo,
+  despatchNos: Schema.Array(RowId).check(Schema.isMinLength(1), Schema.isMaxLength(100)),
+});
+export type AddTripStopsPayload = typeof AddTripStopsPayload.Type;
+
+/**
  * Move a shipped BOL that is not delivered to another planned trip, at the end of its stops, or
  * off its trip (null). Nothing on the BOL or its invoice changes.
  */
@@ -576,6 +586,11 @@ export class TripRpcs extends RpcGroup.make(
   }),
   Rpc.make("setTripStops", {
     payload: SetTripStopsPayload,
+    success: Trip,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  Rpc.make("addTripStops", {
+    payload: AddTripStopsPayload,
     success: Trip,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),

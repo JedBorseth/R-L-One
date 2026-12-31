@@ -623,7 +623,7 @@ export function AccountingPeriodPanel({ today }: { readonly today: string }) {
             link={{ to: "/finance/calendar" }}
             label="Period end"
             value={daysLeft < 0 ? "Overdue" : daysLeft === 0 ? "Today" : `${daysLeft} days`}
-            detail={daysLeft < 0 ? `ended ${formatDue(current.endsOn, today)}` : "until it ends"}
+            detail={daysLeft < 0 ? `ended ${formatDate(current.endsOn)}` : "until it ends"}
             alert={daysLeft < 0}
           />
           <FigureLink

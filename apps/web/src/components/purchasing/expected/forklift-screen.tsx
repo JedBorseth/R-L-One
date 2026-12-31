@@ -183,7 +183,7 @@ function DaySection({
                   <td className="px-3 py-3 text-right font-semibold tabular whitespace-nowrap">
                     {formatNumber(d.outstandingQty)}{" "}
                     <span className="text-muted-foreground text-base font-normal">
-                      {countWord(d.unitCode)}
+                      {d.kind === "sheets" ? "sheets" : countWord(d.unitCode, d.outstandingQty)}
                     </span>
                   </td>
                   <td className="px-3 py-3 text-right font-semibold tabular">

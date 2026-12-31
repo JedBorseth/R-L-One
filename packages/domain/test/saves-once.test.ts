@@ -6,6 +6,7 @@ const SAFE_TO_REPEAT: ReadonlyArray<string> = [
   "acceptPlanSuggestions",
   "acceptReceivedBoard",
   "addMissingRouteSteps",
+  "addTripStops",
   "copyAttachments",
   "copyMachineCalendar",
   "copyWeekCrew",
@@ -14,6 +15,8 @@ const SAFE_TO_REPEAT: ReadonlyArray<string> = [
   "moveDeliveryNote",
   "moveDesignRequest",
   "moveOperation",
+  // A pallet already at the location is left as it is.
+  "movePallet",
   "moveSpec",
   "moveTripStop",
   "recordCustomerTold",
@@ -22,8 +25,6 @@ const SAFE_TO_REPEAT: ReadonlyArray<string> = [
   "sendSpecSample",
   "sendTestPush",
   "startQuickBooksConnection",
-  // A pallet already at the location is left as it is.
-  "movePallets",
 ];
 
 const ADDS =

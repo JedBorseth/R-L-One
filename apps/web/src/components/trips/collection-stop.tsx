@@ -117,7 +117,7 @@ export function PickupSummary({
             {pickup.kind === "dropoff" ? "Drops off" : "Picks up"} {pickup.pallets} pallet
             {pickup.pallets === 1 ? "" : "s"}
             {!quick &&
-              `, ${pickup.weightLb === null ? "no weight" : weightText(pickup.weightLb, true)}`}
+              `, ${pickup.weightLb === null ? "weight unknown" : weightText(pickup.weightLb, true)}`}
           </span>
         )}
         {pickup.arriveAt && <span className="tabular">ETA {pickup.arriveAt}</span>}

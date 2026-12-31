@@ -50,7 +50,14 @@ test("an operator reports a board problem with a photo and the buyer answers it"
     "getWorksOrder",
     { woNo },
   );
-  await planToday(request, details.operations.find((o) => o.machineCode === machineCode)!.id);
+  const operationId = details.operations.find((o) => o.machineCode === machineCode)!.id;
+  await planToday(request, operationId);
+  const operatorCode = `ZZOP${job.code.slice(-4)}`;
+  await rpc(request, "upsertReferenceCode", {
+    kind: "operator",
+    code: operatorCode,
+    description: `ZZ Operator ${job.code}`,
+  });
 
   // A buyer, signed in once so they can be picked.
   const buyerEmail = `zz-e2e-buyer-${testCode("", 8).toLowerCase()}@rlpackaging.ca`;
@@ -92,7 +99,10 @@ test("an operator reports a board problem with a photo and the buyer answers it"
     ).toContainText(buyerEmail.split("@")[0]!);
     await setup.close();
 
-    // The operator taps Problem: the job is filled in already.
+    // The operator taps Problem while the run is on the clock: the job is filled in already.
+    await rpc(request, "startTimer", { machineCode, operationId, kind: "run", operatorCode });
+    const clock = page.getByRole("region", { name: "Running timer" });
+    await expect(clock.getByRole("heading")).toHaveText("Run", { timeout: 30_000 });
     const problems = tablet.getByRole("region", { name: "Problems", exact: true });
     await problems.getByRole("button", { name: "Problem", exact: true }).click({ timeout: 30_000 });
     const dialog = page.getByRole("dialog");
@@ -104,7 +114,14 @@ test("an operator reports a board problem with a photo and the buyer answers it"
       .setInputFiles({ name: "problem.png", mimeType: "image/png", buffer: PHOTO });
     await expect(dialog.getByRole("img", { name: "What will be sent" })).toBeVisible();
     await dialog.getByRole("button", { name: "Send to the office" }).click();
-    await expect(dialog).toHaveCount(0, { timeout: 30_000 });
+    // The machine stopped: the run's clock is not left counting the breakdown.
+    const down = page.getByRole("dialog", { name: "Why is the machine down?" });
+    await expect(down).toContainText("The problem is sent.", { timeout: 30_000 });
+    await down.getByRole("button", { name: "No reason" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(clock.getByRole("heading")).toContainText("Downtime");
+    // The photo is the problem's, not a drawing to run the job from.
+    await expect(tablet.getByRole("region", { name: "CAD and drawings" })).toHaveCount(0);
     const reported = problems.getByRole("list", { name: "Problems reported" });
     await expect(reported).toContainText("Sent");
     await expect(reported).toContainText("Board · Machine stopped");

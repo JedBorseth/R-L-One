@@ -1200,7 +1200,7 @@ function CollectionLines({
                     PO {c.poNo}/{c.lineNo}
                   </span>
                   <span>
-                    {formatNumber(c.tripQty)} {countWord(c.unitCode)}
+                    {formatNumber(c.tripQty)} {countWord(c.unitCode, c.tripQty)}
                   </span>
                   <span>
                     {c.pallets} pallet{c.pallets === 1 ? "" : "s"}
@@ -1214,7 +1214,8 @@ function CollectionLines({
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span className="flex items-center gap-2">
                   <CheckCircle2Icon className="text-success size-4" />
-                  Collected {formatNumber(c.collectedQty ?? 0)} {countWord(c.unitCode)}
+                  Collected {formatNumber(c.collectedQty ?? 0)}{" "}
+                  {countWord(c.unitCode, c.collectedQty ?? 0)}
                 </span>
                 <Button
                   variant="ghost"

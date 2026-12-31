@@ -10,7 +10,7 @@ import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartFilter } from "@/components/stock/part-filter";
 import { SheetPartLink } from "@/components/stock/sheet-part-link";
 import { useAccess } from "@/lib/access";
-import { date, dateTime, label, price, qty, text } from "@/lib/format";
+import { date, dateTime, label, price, qty, stockReference, text } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
 import { literal, number, searchParams, string } from "@/lib/search-params";
 
@@ -55,7 +55,7 @@ const columns: ReadonlyArray<Column<StockMovement>> = [
   },
   {
     header: "Reference",
-    cell: (m) => <OneLine>{m.reference}</OneLine>,
+    cell: (m) => <OneLine>{stockReference(m.reference)}</OneLine>,
     sort: (m) => m.reference,
     priority: 2,
   },

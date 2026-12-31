@@ -322,6 +322,9 @@ export const priceEach = (value: number | null | undefined, per: number) =>
 export const qty = (value: number | null | undefined) =>
   value == null ? dash : qtyFormat.format(value);
 
+/** A pallet's or stock movement's reference; the server keeps a job as "WO 10079". */
+export const stockReference = (reference: string) => reference.replace(/^WO (?=\d)/, "Job ");
+
 /** A calendar date ("2026-12-11" → "12/11/26"). */
 export const date = (value: string | null | undefined) => (value ? dateText(value) : dash);
 

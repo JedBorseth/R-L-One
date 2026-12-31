@@ -121,6 +121,7 @@ test("Finished stock lists finished boxes; board and material are one filter awa
   await expect(rowOf(finished)).toBeVisible({ timeout: 30_000 });
   await expect(rowOf(material)).toHaveCount(0);
   await expect(rowOf(finished).getByRole("button", { name: /^Split pallet/ })).toBeVisible();
+  await expect(rowOf(finished).getByRole("button", { name: /^Move pallet/ })).toBeVisible();
 
   const stock = page.getByRole("combobox", { name: "Stock" });
   await expect(stock).toHaveText("Finished boxes");
@@ -178,4 +179,35 @@ test("Finished stock narrows to a customer and prints the ticked pallets' load t
   await page.getByRole("checkbox", { name: "Tick every pallet shown" }).check();
   await page.getByRole("link", { name: "Print 2 load tags" }).click();
   await expect(page).toHaveURL(/\/stock\/load-tags\?pallets=(%22)?\d+(,|%2C)\d+/);
+});
+
+test("the forklift driver puts a pallet away by its number", async ({ page, request }) => {
+  const { location, finished } = await stockAtOneBay(request);
+  const [pallet] = await rpc<Array<{ id: number; partNo: string }>>(request, "listPallets", {
+    locationCode: location,
+    stockClass: "finished",
+  });
+  const bay = testCode("FT", 10);
+  await rpc(request, "upsertReferenceCode", {
+    kind: "location",
+    code: bay,
+    description: `ZZ e2e bay ${bay}`,
+  });
+
+  await page.goto("/forklift");
+  await page.getByRole("button", { name: "Move a pallet" }).click({ timeout: 30_000 });
+  const dialog = page.getByRole("dialog", { name: "Move a pallet" });
+  // As a scanner does it: the load tag's number, then Enter.
+  await dialog.getByLabel("Pallet number").fill(String(pallet!.id));
+  await dialog.getByLabel("Pallet number").press("Enter");
+  const found = page.getByRole("dialog", { name: `Move pallet #${pallet!.id}` });
+  await expect(found).toContainText(`40 of ${finished}`);
+  await found.getByPlaceholder("Location code or name").fill(bay);
+  await found.getByRole("button", { name: bay }).click();
+  await expect(found).toBeHidden();
+
+  await page.goto(`/stock/pallets?location=${bay}`);
+  await expect(page.getByRole("row").filter({ hasText: finished })).toBeVisible({
+    timeout: 30_000,
+  });
 });

@@ -49,9 +49,12 @@ import { Alert, bigButton, card, Flag, FloorDialog } from "./touch";
 export function ProblemButton({
   job,
   operatorCode,
+  onStopped,
 }: {
   readonly job: FloorJob;
   readonly operatorCode: string | null;
+  /** Sent with the machine stopped: its clock should be timing downtime. */
+  readonly onStopped?: (() => void) | undefined;
 }) {
   const { canCall } = useAccess();
   const state = lastKnown(useAtomValue(machineFloorProblemsQuery(job.machineCode)))?.value;
@@ -80,7 +83,15 @@ export function ProblemButton({
         </ul>
       )}
       {open && (
-        <ProblemDialog job={job} operatorCode={operatorCode} onClose={() => setOpen(false)} />
+        <ProblemDialog
+          job={job}
+          operatorCode={operatorCode}
+          onClose={() => setOpen(false)}
+          onSent={(stopped) => {
+            setOpen(false);
+            if (stopped) onStopped?.();
+          }}
+        />
       )}
     </section>
   );
@@ -108,10 +119,12 @@ function ProblemDialog({
   job,
   operatorCode,
   onClose,
+  onSent,
 }: {
   readonly job: FloorJob;
   readonly operatorCode: string | null;
   readonly onClose: () => void;
+  readonly onSent: (stopped: boolean) => void;
 }) {
   const { can } = useAccess();
   const report = useAtomSet(reportFloorProblemAtom, { mode: "promiseExit" });
@@ -162,7 +175,7 @@ function ProblemDialog({
       reactivityKeys: floorProblemKeys,
     });
     setBusy(null);
-    if (Exit.isSuccess(exit)) onClose();
+    if (Exit.isSuccess(exit)) onSent(stopped);
     else setError(describeFailure(exit));
   };
 

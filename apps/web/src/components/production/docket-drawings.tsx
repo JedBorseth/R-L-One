@@ -240,13 +240,15 @@ function Dim({
       textAnchor={anchor}
       dominantBaseline="middle"
       fontSize={small ? DIM_SMALL : DIM_TEXT}
+      // The tablet makes these bigger and leaves off the millimetres (`floorDrawing`).
+      data-dim={small ? "small" : "size"}
       transform={rotate ? `rotate(-90 ${x} ${y})` : undefined}
       fill={INK}
       {...halo}
     >
       <tspan fontWeight={600}>{inchText(size)}</tspan>
       {!inchesOnly && (
-        <tspan fill={MUTED} fontSize={(small ? DIM_SMALL : DIM_TEXT) * 0.85}>
+        <tspan data-mm="" fill={MUTED} fontSize={(small ? DIM_SMALL : DIM_TEXT) * 0.85}>
           {" "}
           {toMm(size)}
         </tspan>

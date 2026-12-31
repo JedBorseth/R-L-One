@@ -54,6 +54,19 @@ costs: **Unit cost** and **Value**.
 Tick the pallets (the box in the heading ticks every one shown), then press **Print N load tags**
 above the list: one tag for each, up to 200 at a time. Board has no load tag, so it can't be ticked.
 
+## Move a pallet
+
+Puts a whole pallet somewhere else. Its item, job and count stay the same, and the
+[stock audit](stock-audit.md) shows the move. Needs `production.book` or `stock.edit` (Shop floor,
+Production / Planning, Purchasing, Warehouse / Shipping, Manager, Admin).
+
+1. Press **Move** on the pallet (here or on the part's page).
+2. Press the location it goes to. Type part of its code or name to shorten the list.
+
+The forklift driver does the same with **Move a pallet** on the
+[Forklift screen](../production/forklift.md). Board has no location, so it can't be moved. A customer's
+location takes only that customer's finished stock. To move part of a pallet, split it first.
+
 ## Split a pallet
 
 A finished-goods pallet can be split in two, for example to ship part of it or to fit a truck.
@@ -67,18 +80,6 @@ The new pallet keeps the job, location, type and cost. The part's movements show
 ("Split pallet 123", out of one and into the other). Board can't be split: it is one total of
 sheets. Shipping part of a pallet on a BOL already leaves the rest on it; the BOL page then
 offers **Print its new load tag**.
-
-## Move a pallet
-
-**Move** on a pallet's row, here or on the part's page, puts the whole pallet at another location.
-Needs `stock.edit`.
-
-1. Press **Move** on the pallet.
-2. Pick the **Location** it is going to and press **Move pallet**.
-
-Its quantity, cost, job and load tag number stay. [Stock audit](stock-audit.md) shows the move as a
-transfer out of one location and into the other. A customer's own location takes only that customer's
-finished stock. To move part of a pallet, split it first. Board has no location, so it has no **Move**.
 
 ## Load tags
 

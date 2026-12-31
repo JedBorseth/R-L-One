@@ -9,7 +9,7 @@ import {
 } from "@rl-one/domain";
 import { restrictionLabels } from "@/components/customers/delivery-restrictions";
 import { TNUM } from "@/components/pdf/kit/text";
-import { tripRows, weightText } from "@/components/trips/trip-rows";
+import { tripRows, tripWeightText } from "@/components/trips/trip-rows";
 import { formatDate, qty } from "@/lib/format";
 import { countWord } from "@/lib/units";
 import {
@@ -300,7 +300,7 @@ export function PickList({ s, sheet }: { readonly s: SheetStyles; readonly sheet
           {[
             plural(trip.stops.length, "drop"),
             plural(pallets, "pallet"),
-            weightText(trip.weightLb, trip.weightEstimated),
+            tripWeightText(trip),
             ...(trip.pickups.length > 0
               ? [`${plural(trip.pickups.length, "pick-up")} on the way`]
               : []),
@@ -489,7 +489,7 @@ export function DropList({ s, sheet }: { readonly s: SheetStyles; readonly sheet
           plural(trip.stops.length, "drop"),
           ...(trip.pickups.length > 0 ? [plural(trip.pickups.length, "pick-up")] : []),
           `${trip.spotsUsed} pallet spaces`,
-          weightText(trip.weightLb, trip.weightEstimated),
+          tripWeightText(trip),
           ...(trip.notes ? [trip.notes] : []),
         ].join(" · ")}
       </Text>

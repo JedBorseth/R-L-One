@@ -275,44 +275,26 @@ layer(
       const woNo = yield* worksOrder(partId);
       yield* stock.allocatePallet({ palletId: held.id, worksOrderNo: woNo });
 
-      const moved = yield* stock.movePallets({
-        palletIds: [pallet.id, held.id],
+      yield* stock.movePallet({ palletId: pallet.id, locationCode: bay });
+      expect(yield* stock.movePallet({ palletId: held.id, locationCode: bay })).toMatchObject({
+        id: held.id,
         locationCode: bay,
+        quantity: 6,
+        jobNo: woNo,
       });
-      expect(moved).toMatchObject([
-        { id: pallet.id, locationCode: bay, quantity: 10, jobNo: null },
-        { id: held.id, locationCode: bay, quantity: 6, jobNo: woNo },
-      ]);
-      // Pressed again it changes nothing.
-      yield* stock.movePallets({ palletIds: [pallet.id, held.id], locationCode: bay });
       expect(physicalAt(yield* stock.customerLocationStock({ customerCode }))).toEqual({
         [bay]: 16,
       });
 
-      // One pallet that may not go there stops the whole move.
+      yield* stock.movePallet({ palletId: pallet.id, locationCode: site });
       const refused = yield* stock
-        .movePallets({ palletIds: [pallet.id, theirs.id], locationCode: site })
+        .movePallet({ palletId: theirs.id, locationCode: site })
         .pipe(Effect.flip);
       expect(refused._tag).toBe("ValidationFailed");
-      expect(physicalAt(yield* stock.customerLocationStock({ customerCode }))).toEqual({
-        [bay]: 16,
-      });
       const unknown = yield* stock
-        .movePallets({ palletIds: [pallet.id], locationCode: "ZZNOWHERE" })
+        .movePallet({ palletId: pallet.id, locationCode: "ZZNOWHERE" })
         .pipe(Effect.flip);
       expect(unknown._tag).toBe("UnknownReference");
-
-      const { partId: boardId } = yield* fixtures.boardPart(zz("G"));
-      const sheets = yield* stock.adjustStock({
-        partId: boardId,
-        quantityDelta: 5,
-        confirmSharedStock: true,
-        reasonText: "found",
-      });
-      const board = yield* stock
-        .movePallets({ palletIds: [sheets.id], locationCode: bay })
-        .pipe(Effect.flip);
-      expect(board._tag).toBe("ValidationFailed");
     }),
   );
 

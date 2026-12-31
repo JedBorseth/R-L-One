@@ -23,13 +23,13 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { ItemFlags } from "@/components/item-flags";
-import { sheetText } from "@/components/planning/model";
+import { dueIn, sheetText } from "@/components/planning/model";
 import { BoardStockFlag, boardSummaryText } from "@/components/production/job-board";
 import { shownStep } from "@/components/production/job-step-text";
 import { dueTone } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { daysBetween, formatDue, formatInteger } from "@/lib/format";
+import { daysBetween, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { JobFlags } from "./job-flags";
 import { kindSolid, timerLabel } from "./kinds";
@@ -99,7 +99,7 @@ export function JobQueue({
             {now.length > 0 && (
               <span className="text-foreground font-medium tabular">
                 {formatInteger(left.qty)} to run
-                {left.minutes > 0 && <> · about {minutesText(left.minutes)}</>}
+                {workTimeText(left) && <> · {workTimeText(left)}</>}
               </span>
             )}
             <span className="flex items-center gap-1.5">
@@ -173,7 +173,7 @@ export function JobQueue({
             {dayHeading(day, today)}
             <span className="text-base font-normal tabular">
               {jobs.length} {jobs.length === 1 ? "job" : "jobs"}
-              {workLeft(jobs).minutes > 0 && <> · about {minutesText(workLeft(jobs).minutes)}</>}
+              {workTimeText(workLeft(jobs)) && <> · {workTimeText(workLeft(jobs))}</>}
             </span>
           </h3>
           <ol className="grid grid-cols-1 gap-2">
@@ -210,7 +210,19 @@ export const minutesLeft = (job: FloorJob) =>
 export const workLeft = (jobs: ReadonlyArray<FloorJob>) => ({
   qty: jobs.reduce((sum, j) => sum + j.remainingQty, 0),
   minutes: jobs.reduce((sum, j) => sum + (minutesLeft(j) ?? 0), 0),
+  /** Jobs whose machine has no run speed: they are in `qty` and not in `minutes`. */
+  untimed: jobs.filter((j) => j.remainingQty > 0 && minutesLeft(j) === null).length,
 });
+
+/**
+ * "about 1 h 31 min", with the jobs that time leaves out: "about 1 h 31 min + 3 jobs with no
+ * time set". Empty when there is no work.
+ */
+export const workTimeText = ({ minutes, untimed }: ReturnType<typeof workLeft>): string => {
+  const jobs = `${untimed} ${untimed === 1 ? "job" : "jobs"} with no time set`;
+  if (minutes <= 0) return untimed > 0 ? jobs : "";
+  return `about ${minutesText(minutes)}${untimed > 0 ? ` + ${jobs}` : ""}`;
+};
 
 export const byDay = (jobs: ReadonlyArray<FloorJob>) => {
   const days = new Map<string, Array<FloorJob>>();
@@ -241,9 +253,16 @@ function Fact({ label, children }: { readonly label: string; readonly children: 
   );
 }
 
+const sheetSize = (width16ths: number | null, length16ths: number | null) =>
+  width16ths && length16ths ? { width16ths, length16ths } : null;
+
 /** What a machine is set up with for a job: its sheet, board, die and print. */
 export function JobFacts({ job, className }: { readonly job: FloorJob; className?: string }) {
   const board = job.board && job.board.state !== "not_needed" ? job.board : null;
+  const press = sheetSize(job.sheetWidth16ths, job.sheetLength16ths);
+  // The sheet to fetch, as the forklift and the job's Board card say it: a stock sheet or an
+  // order sheet can be larger than the one the machine runs.
+  const sheet = (board && sheetSize(board.sheetWidth16ths, board.sheetLength16ths)) ?? press;
   return (
     <span
       className={cn(
@@ -251,10 +270,9 @@ export function JobFacts({ job, className }: { readonly job: FloorJob; className
         className,
       )}
     >
-      {job.sheetWidth16ths !== null && job.sheetLength16ths !== null && (
-        <Fact label="Sheet">
-          {sheetText({ width16ths: job.sheetWidth16ths, length16ths: job.sheetLength16ths })}
-        </Fact>
+      {sheet && <Fact label="Sheet">{sheetText(sheet)}</Fact>}
+      {sheet && press && sheetText(press) !== sheetText(sheet) && (
+        <Fact label="Cut to">{sheetText(press)}</Fact>
       )}
       {board && (
         <span className="flex min-w-0 items-center gap-1.5">
@@ -360,7 +378,7 @@ function JobCard({
         </span>
         <span
           className={cn(
-            "block text-base font-medium",
+            "block text-base font-medium first-letter:uppercase",
             tone === "critical"
               ? "text-critical-ink"
               : tone === "warning"
@@ -368,8 +386,7 @@ function JobCard({
                 : "text-muted-foreground",
           )}
         >
-          {tone === "critical" ? "" : "Due "}
-          {formatDue(job.jobDueOn, today)}
+          {dueIn(job.jobDueOn, today)}
         </span>
       </span>
       {/* The whole card opens the job: a phone drops the arrow to keep it on the screen. */}
@@ -510,7 +527,7 @@ function ArrangeRow({
           <ItemFlags ids={job.flagIds} className="self-center" />
         </span>
         <span className="text-muted-foreground block truncate text-base">
-          {formatInteger(job.remainingQty)} to run · due {formatDue(job.jobDueOn, today)}
+          {formatInteger(job.remainingQty)} to run · {dueIn(job.jobDueOn, today)}
           {job.dieRef && <> · die {job.dieRef}</>}
         </span>
       </span>

@@ -24,7 +24,9 @@ at the top switch between **Day board**, **All trips**, **Delivery schedule**, *
   any that [came back undelivered](not-delivered.md) by then ("Came back from RT-…", with why).
   One taken off a trip after it shipped waits here too, on every day, as "Shipped, not on a
   trip: taken off RT-…", until it is on another. Each has **Add to trip**: any planned trip from
-  today on, or **New trip**. One planned for a trip shows "Planned for RT-…".
+  today on, or **New trip**. To add several at once, tick them (or **All**) and press **Add 3 to
+  trip**: a planned trip of this day, or **New trip**. One planned for a trip shows "Planned for
+  RT-…".
 - **Trips**: a card per trip. Buttons **Plan the day** and **New trip** at the top. A trip
   number clicked elsewhere (an order, a BOL, the delivery schedule) opens the board on its day
   with its card outlined and scrolled to.
@@ -36,8 +38,9 @@ at the top switch between **Day board**, **All trips**, **Delivery schedule**, *
 - **Load check**: Pallets (floor spots × stacked high) and Weight against the truck's. The
   card turns red when over. **Weight (estimated)** means some of it is worked out from the items'
   blanks, their board grade's weight and their pallets, because the goods have no BOL yet or the
-  BOL has no gross weight. It says how many stops and lines have no weight: their board grade
-  needs its weight in Setup → Board grades.
+  BOL has no gross weight. **Weight unknown for 2 stops** means the load weighs more than the
+  "at least" shown: put the gross weight on those BOLs, or the board grade's weight in Setup →
+  Board grades.
 - Warnings when the truck lacks a tail lift or isn't a short vehicle for a site that needs one.
 - **Stops**, in driving order: customer (a link to the customer), BOL, ETA, delivery window (and how late, if it will
   miss it), **Shipped** (a stop is a BOL already made) or, once recorded, how the delivery went,

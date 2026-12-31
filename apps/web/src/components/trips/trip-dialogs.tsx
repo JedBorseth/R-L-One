@@ -27,7 +27,7 @@ import { describeExit } from "@/lib/errors";
 import { qty } from "@/lib/format";
 import { driversAtom, trucksAtom } from "@/rpc/transport";
 import { createTripMutation, planTripsMutation, tripsKey, updateTripMutation } from "@/rpc/trips";
-import { weightText } from "./trip-rows";
+import { tripWeightText } from "./trip-rows";
 
 /** A new trip on `date` (with these despatches), or a trip to change. */
 export type TripTarget =
@@ -285,6 +285,8 @@ export function PlanDialog({
     }
   };
 
+  const weightUnknown = (despatchNo: number) =>
+    stops.some((s) => s.despatchNo === despatchNo && s.weightLb === null);
   const nameOf = (despatchNo: number) =>
     stops.find((s) => s.despatchNo === despatchNo)?.customerName ?? `BOL ${despatchNo}`;
 
@@ -353,7 +355,12 @@ export function PlanDialog({
                 </p>
                 <p className="text-muted-foreground tabular text-xs">
                   {t.departAt}–{t.backAt} · about {qty(t.totalKm)} km · {t.spots} spots ·{" "}
-                  {weightText(t.weightLb, t.weightEstimated)} · {t.driverName ?? "no driver yet"}
+                  {tripWeightText({
+                    ...t,
+                    stopsWithoutWeight: t.despatchNos.filter(weightUnknown).length,
+                    linesWithoutWeight: 0,
+                  })}{" "}
+                  · {t.driverName ?? "no driver yet"}
                 </p>
                 <ol className="mt-2 list-decimal space-y-0.5 pl-5">
                   {t.despatchNos.map((no) => (
