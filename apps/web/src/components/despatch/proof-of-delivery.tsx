@@ -410,7 +410,7 @@ function DeliveryRecord({
         <DriverRecord
           delivery={d.delivery}
           // A driver's stop is always signed for; a pickup only when the receipt was drawn here.
-          signed={d.delivery.tripNo !== null || d.proofOfDelivery?.customerMaySee === null}
+          signed={signedOnScreen(d)}
           lines={lines}
           sizes={sizes}
         />
@@ -554,6 +554,10 @@ function RecordedLine({
     </p>
   );
 }
+
+/** Somebody signed on screen: our driver's record, or one whose proof is that receipt. */
+export const signedOnScreen = (d: Pick<DespatchDetail, "delivery" | "proofOfDelivery">) =>
+  (d.delivery !== null && d.delivery.tripNo !== null) || d.proofOfDelivery?.customerMaySee === null;
 
 /** What was recorded at the door, by our driver or the office (docs/transport.md). */
 function DriverRecord({

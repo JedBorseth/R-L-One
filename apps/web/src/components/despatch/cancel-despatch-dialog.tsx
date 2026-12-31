@@ -23,6 +23,7 @@ import { cancelDespatchAtom, despatchKey } from "@/rpc/despatch";
 import { invoiceKey, invoicesKey } from "@/rpc/invoices";
 import { salesOrdersKey } from "@/rpc/orders";
 import { stockKey } from "@/rpc/stock";
+import { signedOnScreen } from "./proof-of-delivery";
 
 /**
  * A despatch can be cancelled while its invoice is still pending: the stock goes back on the
@@ -117,7 +118,7 @@ export function CancelDespatchDialog({
                   <span className="font-medium">
                     {d.delivery.outcome === "refused"
                       ? "The customer refused this shipment."
-                      : `${d.delivery.receiverName || "The customer"} received this shipment.`}
+                      : `${d.delivery.receiverName || "The customer"} ${signedOnScreen(d) ? "signed for" : "received"} this shipment.`}
                   </span>{" "}
                   If the goods did go and some came back, record a return instead.
                 </p>
