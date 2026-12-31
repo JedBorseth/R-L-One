@@ -241,6 +241,18 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
   await expect(page.getByText(`ZZ tape for ${other}`)).toBeHidden();
 });
 
+test("says a phone number is incomplete instead of offering to call it", async ({
+  page,
+  request,
+}) => {
+  const code = testCode();
+  // As the old system kept it: 12 characters of "(604) 555-0142".
+  await rpc(request, "createSupplier", { code, name: `ZZ Mill ${code}`, phone: "(604) 555-01" });
+  await page.goto(`/suppliers/${code}`);
+  await expect(page.getByText("(604) 555-01… incomplete")).toBeVisible();
+  await expect(page.getByRole("link", { name: "(604) 555-01" })).toHaveCount(0);
+});
+
 test("explains an unknown supplier code", async ({ page }) => {
   await page.goto("/suppliers/ZZNOSUCH1");
   await expect(page.getByText("Supplier ZZNOSUCH1 doesn't exist")).toBeVisible({ timeout: 30_000 });
