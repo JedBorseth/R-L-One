@@ -524,6 +524,7 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`,
 | `transferStock` | Move stock from one part to another (e.g. to a new spec version), onto a new pallet at a chosen location and warehouse. |
 | `listLoadTags` | What the load tags of up to 200 pallets say, in the order asked: the item and its size, the quantity, and the order and customer the goods are for, from their job or the PO line they were bought on. Any pallet, made here or not; one that is gone is left out. |
 | `splitPallet` | Split a finished pallet: so many boxes onto a new pallet with the same part, job hold, location, warehouse and cost; the rest stays on the original. Both then need a new load tag; the stock audit shows the split as a transfer out and in. Board is not split. |
+| `movePallets` | Move whole pallets, or lots of sheets, to another location: quantity, cost, job hold and history stay, and the stock audit shows a transfer out and in. A customer's location takes only that customer's finished stock. |
 | `allocatePallet` | Reserve a pallet for a job, or free it. |
 | `listStockMovements` | The stock audit, with who made each movement, when it was keyed and the day it happened (`movedOn`, which the date filters go by). |
 | `pageStockMovements` | `listStockMovements` a page at a time with no cap ([paging](#paged-lists)). |
