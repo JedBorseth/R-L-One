@@ -44,8 +44,15 @@ const sampleColumns: ReadonlyArray<Column<SpecSample>> = [
   { header: "Sample", cell: (s) => s.sampleNo, numeric: true, sort: (s) => s.sampleNo },
   customerColumn,
   sampleStatusColumn,
-  ...sampleMakingColumns(),
-  { header: "Qty", cell: (s) => qty(s.quantity), numeric: true, sort: (s) => s.quantity },
+  // Making and its job stay longest: the quantity gives way to them on a small screen.
+  ...sampleMakingColumns(1),
+  {
+    header: "Qty",
+    priority: 1,
+    cell: (s) => qty(s.quantity),
+    numeric: true,
+    sort: (s) => s.quantity,
+  },
   { header: "Due", cell: (s) => date(s.dueOn), sort: (s) => s.dueOn },
   ...sampleRequestedColumns(2),
   {
