@@ -1161,7 +1161,7 @@ has no rate or is missing. No code is ever changed by RL One, and nothing is ref
 code that only leaves off the province's PST is a note on the customer page, not a warning on each
 order and invoice: a customer that resells what it buys is exempt from PST, and most
 BC customers came over on GST alone. Leaving off QST or HST is a warning. The customer list
-filters by it (**Tax to check**). Migration `20270213021434_tax_code_problem.sql`.
+filters by it (**Tax to check**). Migration `20270213022721_tax_code_problem.sql`.
 
 Why: Decided 2026-12-30 (owner delegated the choice): sales tax in Canada follows where goods are
 delivered, and picking the code by hand for each address was forgotten. The table is a setting, so
