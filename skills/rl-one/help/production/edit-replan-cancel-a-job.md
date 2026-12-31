@@ -1,6 +1,6 @@
 ---
 title: Edit, re-plan or cancel a job
-summary: Change a job's quantity, due date and notes, move all its remaining steps to a new start day, or cancel a job nobody has started.
+summary: Change a job's quantity, due date and notes, plan its remaining steps again from its due date or a start day, or cancel a job nobody has started.
 screens: ["/production/$woNo"]
 roles: [production, manager, admin]
 ---
@@ -27,9 +27,15 @@ Special requirements show in a yellow box on the job and on the tablet.
 ## Re-plan dates
 
 1. Press **Re-plan dates**.
-2. **Start on**: the day to start.
-3. Press **Re-plan**. Every step still to do is planned in order from that day. RL One says the
-   day of the last step.
+2. **Back from the due date** plans the steps as a new job's are: the last one ends the planning
+   buffer before the due date, and none goes before today. Use it when the order's date moved.
+   **Forward from a start day** puts the first step on **Start on** and each later one on its
+   machine's next working day after the one before.
+3. The box below lists each step that moves, from which day to which, and says in red when the job
+   would finish after it is due.
+4. Press **Re-plan**. **Undo** in the message puts every step back.
+
+A step with a locked date stays.
 
 Offered while the job is open or running with in-house steps still to do. To plan step by step,
 use the [planning board](plan-the-week.md).

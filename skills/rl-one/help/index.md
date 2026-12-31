@@ -176,7 +176,7 @@ README: what the area is for, its screens and its words.
 - [Die types](production/die-types.md): Keep the list of die types (Flatbed, 66" Rotary, Pioneer) the die form offers: add, rename, reorder and retire them, and set how long dies and plates are kept.
 - [Dies and printing plates](production/dies-and-plates.md): Find a cutting die or printing plate set by number or size, where it is kept, its condition and how many jobs ran with it, list the ones not used for years, add or edit one, keep its CAD and PDF files, and link it to items.
 - [Downtime report](production/report-downtime.md): Down hours booked against jobs, by reason and by machine, biggest first, with what they cost.
-- [Edit, re-plan or cancel a job](production/edit-replan-cancel-a-job.md): Change a job's quantity, due date and notes, move all its remaining steps to a new start day, or cancel a job nobody has started.
+- [Edit, re-plan or cancel a job](production/edit-replan-cancel-a-job.md): Change a job's quantity, due date and notes, plan its remaining steps again from its due date or a start day, or cancel a job nobody has started.
 - [Finish a job at the machine](production/floor-finish-a-job.md): On the tablet, issue a job's board, book finished goods to stock and print pallet labels.
 - [Flag a die or plate for repair](production/die-or-plate-repairs.md): Mark a die or plate set Needs repair with what is wrong, so every order and job that uses it warns about it, then clear it with Repaired or a repair PO.
 - [Gross profit by job](production/report-job-profit.md): What each completed job sold for, what it was quoted to cost and what it cost, with its margin, by customer or rep.

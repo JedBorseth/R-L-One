@@ -36,8 +36,9 @@ rather than crediting it later:
 1. Click **Edit**. If the delivery record counted what arrived, a note at the top says so: click
    **Bill what arrived** to fill in the quantities. For a load nobody took it is **Bill none of the
    goods**.
-2. Or type the **Quantity** yourself on a line that shipped on the BOL. It can go down, to 0 if none
-   arrived, never above what shipped.
+2. Or type the **Quantity** yourself on a line counted short, or on any goods line when nobody
+   counted. It can go down, to 0 if none arrived, never above what shipped. Goods whose delivery
+   has no problem recorded, or one already dealt with, have no box: they bill what shipped.
 3. **Why the quantity billed changed** starts with what the delivery record says. It is needed, and
    is kept under **Amendments** with who and when.
 4. Change the **Pallets** line too if those shouldn't be billed, then **Save invoice**.

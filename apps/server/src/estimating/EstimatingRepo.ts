@@ -79,6 +79,7 @@ export interface CalendarDayInput {
 export interface CalendarQuery {
   readonly machineCode?: string;
   readonly includePlant?: boolean;
+  readonly everyMachine?: boolean;
   readonly from?: IsoDate;
   readonly to?: IsoDate;
 }
@@ -1027,7 +1028,9 @@ export class EstimatingRepo extends Context.Service<
         if (query.machineCode !== undefined) yield* getMachine(query.machineCode);
         const owner =
           query.machineCode === undefined
-            ? sql`machine_code IS NULL`
+            ? query.everyMachine
+              ? sql`true`
+              : sql`machine_code IS NULL`
             : query.includePlant
               ? sql`(machine_code = ${query.machineCode} OR machine_code IS NULL)`
               : sql`machine_code = ${query.machineCode}`;

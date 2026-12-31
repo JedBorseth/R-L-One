@@ -55,7 +55,7 @@ export const belowCostText = (
   `${breaks
     .map(
       (b) =>
-        `${formatInteger(b.quantity)} sells at ${priceEach(b.priceEach, 1)} each and costs ${priceEach((b.totalCostPer1000 ?? 0) / 1000, 1)}`,
+        `${formatInteger(b.quantity)} sells at $${priceEach(b.priceEach, 1)} each and costs $${priceEach((b.totalCostPer1000 ?? 0) / 1000, 1)}`,
     )
     .join("; ")}.`;
 

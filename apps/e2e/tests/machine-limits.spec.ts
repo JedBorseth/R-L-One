@@ -117,6 +117,12 @@ test("re-plans a job's dates and cancels it from the job screen", async ({ page,
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Re-plan dates" }).click();
   const dialog = page.getByRole("dialog");
+  // Back from the due date is offered first, and says where the step would go.
+  await expect(dialog.getByRole("radio", { name: /^Back from the due date/ })).toBeChecked();
+  await expect(dialog.getByRole("status", { name: "What moves" })).toContainText(
+    /Step \d+ \(\w+\) no day → \d\d\/\d\d\/\d\d/,
+  );
+  await dialog.getByRole("radio", { name: /^Forward from a start day/ }).click();
   await dialog.getByLabel("Start on").fill(businessDaysFromToday(5));
   await dialog.getByRole("button", { name: "Re-plan" }).click();
   await expect(dialog).toBeHidden();

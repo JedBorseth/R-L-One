@@ -76,7 +76,7 @@ function CalendarPage() {
   const atom = RlOneClient.query(
     "listCalendarDays",
     {
-      ...(machineCode ? { machineCode, includePlant: true } : {}),
+      ...(machineCode ? { machineCode, includePlant: true } : { everyMachine: true }),
       from: from as IsoDate,
       to: to as IsoDate,
     },
@@ -149,7 +149,7 @@ function CalendarPage() {
           <FilterBar>
             <SearchFilter
               label="Machine"
-              placeholder="Blank for the plant"
+              placeholder="Blank for every one"
               value={search.machine ?? ""}
               onChange={(value) => setSearch({ machine: value || undefined })}
               className="grid w-full gap-1.5 sm:w-44"
@@ -168,7 +168,11 @@ function CalendarPage() {
                 columns={columns}
                 rowKey={(d) => d.id}
                 onRowClick={canSet ? (day) => setDialog({ day }) : undefined}
-                empty="No exceptions in this range: every day follows the working week."
+                empty={
+                  machineCode
+                    ? `No exceptions in this range for ${machineCode} or the plant: every day follows the working week.`
+                    : "No exceptions in this range for the plant or any machine: every day follows the working week."
+                }
               />
             )}
           </QueryView>

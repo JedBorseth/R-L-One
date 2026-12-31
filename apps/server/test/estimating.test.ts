@@ -282,6 +282,12 @@ layer(testLayer(EstimatingHandlers))("estimating RPCs", (it) => {
         to: holiday,
       });
       expect(withPlant.map((d) => d.id)).toEqual([plant.id, set.id]);
+      const everyone = yield* rpc.listCalendarDays({
+        everyMachine: true,
+        from: holiday,
+        to: holiday,
+      });
+      expect(everyone.map((d) => d.id)).toEqual(expect.arrayContaining([plant.id, set.id]));
 
       yield* rpc.deleteCalendarDay({ id: set.id });
       yield* rpc.deleteCalendarDay({ id: plant.id });

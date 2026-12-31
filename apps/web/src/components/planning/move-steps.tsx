@@ -36,10 +36,17 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, date, formatInteger } from "@/lib/format";
-import { applyPlanMovesAtom, machineScheduleQuery, productionKey } from "@/rpc/production";
+import { queryIf } from "@/rpc/allowed";
+import {
+  applyPlanMovesAtom,
+  machineScheduleQuery,
+  planMovesPreviewQuery,
+  productionKey,
+} from "@/rpc/production";
 import {
   type BulkDay,
   bulkMoves,
@@ -48,6 +55,7 @@ import {
   planningLines,
   stepsOnLine,
 } from "./model";
+import { afterDue, ShiftList } from "./plan-shifts";
 
 /** The most days one schedule covers, from the first day asked for. */
 const DAYS_AHEAD = 91;
@@ -107,6 +115,7 @@ function MoveStepsForm({
   readonly onDone: () => void;
 }) {
   const apply = useAtomSet(applyPlanMovesAtom, { mode: "promiseExit" });
+  const { canCall } = useAccess();
   const lines = useMemo(() => planningLines(machines), [machines]);
   const byCode = useMemo(() => new Map(machines.map((m) => [m.code, m])), [machines]);
   const [from, setFrom] = useState(today);
@@ -154,6 +163,17 @@ function MoveStepsForm({
       ? bulkMoves({ items: picked, line: target, day: bulkDay, schedule, machines })
       : [];
   const tooMany = moves.length > MAX_PLAN_MOVES;
+  // The jobs' later steps that would be pushed, once the ticks have settled.
+  const settled = useSettled(tooMany ? [] : moves, 300);
+  const preview = useAtomValue(
+    queryIf(settled.length > 0 && canCall("previewPlanMoves"), () =>
+      planMovesPreviewQuery([settled[0]!, ...settled.slice(1)]),
+    ),
+  );
+  const shifts = AsyncResult.isSuccess(preview) ? (preview.value ?? []) : [];
+  const moved = new Set(settled.map((m) => m.operationId));
+  const followed = moves.length > 0 ? shifts.filter((s) => !moved.has(s.operationId)) : [];
+  const pastDue = moves.length > 0 ? shifts.filter(afterDue) : [];
 
   const tick = (changed: ReadonlyArray<PlanItem>, on: boolean) =>
     setTouched((prev) => new Map([...prev, ...changed.map((i) => [i.operationId, on] as const)]));
@@ -358,6 +378,30 @@ function MoveStepsForm({
                 ))}
               </TableBody>
             </Table>
+          )}
+        </div>
+      )}
+      {(followed.length > 0 || pastDue.length > 0) && (
+        <div
+          role="note"
+          aria-label="What else moves"
+          className="bg-warning-soft text-warning-ink max-h-40 overflow-y-auto rounded-lg px-3 py-2 text-xs"
+        >
+          {pastDue.length > 0 && (
+            <p className="text-critical-ink font-medium">
+              {formatInteger(pastDue.length)} step{pastDue.length === 1 ? "" : "s"} would run after{" "}
+              {pastDue.length === 1 ? "its job is" : "their jobs are"} due.
+            </p>
+          )}
+          {followed.length > 0 && (
+            <>
+              <p className="font-medium">
+                {followed.length === 1
+                  ? "A later step moves too:"
+                  : `${formatInteger(followed.length)} later steps move too:`}
+              </p>
+              <ShiftList shifts={followed} showJob />
+            </>
           )}
         </div>
       )}

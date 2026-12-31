@@ -1638,6 +1638,7 @@
         "raiseOutworkOrder",
         "jobBoardStatus",
         "replanWorksOrder",
+        "previewReplan",
         "unplanOperation",
         "setJobCadReady"
       ],
@@ -2692,6 +2693,7 @@
         "jobBoardStatus",
         "listJobsWithoutRoute",
         "planWhatIf",
+        "previewPlanMoves",
         "applyPlanMoves",
         "holdWorksOrder",
         "releaseWorksOrder",

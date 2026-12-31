@@ -81,8 +81,6 @@ interface NewLine {
 const NO_TAX = "__none__";
 /** Select value for a new line that is typed, not a charge item. */
 const TYPED = "__typed__";
-/** Goods of a BOL can be billed for fewer than were shipped; other goods keep their quantity. */
-const canBillFewer = (line: InvoiceLine) => !line.isCharge && line.despatchLineId !== null;
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
 export function EditInvoiceDialog({
@@ -100,10 +98,11 @@ export function EditInvoiceDialog({
         <DialogHeader>
           <DialogTitle>Edit invoice {invoice.invoiceNo}</DialogTitle>
           <DialogDescription>
-            Not issued yet, so it can still be corrected. When fewer arrived than were shipped,
-            lower the quantity and say why. Goods, tax and the total are worked out again when you
-            save. Add a charge that was forgotten with Add charge. Once issued it is amended with a
-            reason until it is posted, and after that corrected by a credit note.
+            Not issued yet, so it can still be corrected. When its delivery record says fewer
+            arrived than were shipped, lower the quantity and say why. Goods, tax and the total are
+            worked out again when you save. Add a charge that was forgotten with Add charge. Once
+            issued it is amended with a reason until it is posted, and after that corrected by a
+            credit note.
           </DialogDescription>
         </DialogHeader>
         {open && <EditInvoiceForm invoice={invoice} onDone={() => onOpenChange(false)} />}
@@ -152,6 +151,15 @@ function EditInvoiceForm({
   /** Nobody took the load, so none of it arrived. */
   const outcome = invoice.deliveryProblem?.outcome;
   const noneArrived = outcome === "refused" || outcome === "not_delivered";
+  /**
+   * Goods bill what the BOL shipped, unless its delivery record says less arrived: then the lines
+   * counted at the door, or any line of the BOL when nobody counted.
+   */
+  const canBillFewer = (line: InvoiceLine) =>
+    !line.isCharge &&
+    line.despatchLineId !== null &&
+    invoice.deliveryProblem !== null &&
+    (noneArrived || delivered.size === 0 || delivered.has(line.despatchLineId));
   /** The lines counted short at the door, or not taken, that this invoice still bills for more. */
   const billedShort = invoice.lines.flatMap((line) => {
     const count =

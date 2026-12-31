@@ -452,6 +452,112 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
     }),
   );
 
+  it.effect("says which later steps a move takes with it, brings them back, and undoes it", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const [m1, m2, m3] = [
+        yield* fixtures.machine(),
+        yield* fixtures.machine(),
+        yield* fixtures.machine(),
+      ] as const;
+      const { client, ops, job } = yield* stockJob([m1, m2, m3]);
+      const [a, b, c] = ops.map((o) => o.id) as [number, number, number];
+      // Tuesday, Wednesday and the Friday before it is due on Thursday 2033-03-03.
+      const days = ["2033-02-22", "2033-02-23", "2033-02-25"].map(day);
+      for (const [i, id] of [a, b, c].entries()) {
+        yield* sql`UPDATE job_operations SET planned_on = ${days[i]!}::date WHERE id = ${id}`;
+      }
+      const planned = client
+        .getWorksOrder({ woNo: job.woNo })
+        .pipe(Effect.map((j) => j.operations.map((o) => o.plannedOn)));
+
+      // Thursday the 3rd: the steps after it are pushed to the 4th and, past the weekend and
+      // the catch-up Monday, the 8th. Nothing is saved by asking.
+      const move = { operationId: a, plannedOn: day("2033-03-03") };
+      const preview = yield* client.previewPlanMoves({ moves: [move] });
+      expect(preview.map((s) => [s.operationId, s.asked, s.from, s.to, s.jobDueOn])).toEqual([
+        [a, true, "2033-02-22", "2033-03-03", "2033-03-03"],
+        [b, false, "2033-02-23", "2033-03-04", "2033-03-03"],
+        [c, false, "2033-02-25", "2033-03-08", "2033-03-03"],
+      ]);
+      expect(yield* planned).toEqual(days);
+
+      yield* client.moveOperation(move);
+      expect(yield* planned).toEqual(["2033-03-03", "2033-03-04", "2033-03-08"]);
+
+      // Moved back on its own it leaves them; asked to, they follow straight on.
+      const back = { operationId: a, plannedOn: days[0]! };
+      expect((yield* client.previewPlanMoves({ moves: [back] })).map((s) => s.operationId)).toEqual(
+        [a],
+      );
+      yield* client.moveOperation({ ...back, bringLater: true });
+      expect(yield* planned).toEqual(["2033-02-22", "2033-02-23", "2033-02-24"]);
+
+      // A locked step stays, and the ones after it follow it.
+      yield* sql`UPDATE job_operations SET date_locked = true, planned_on = '2033-03-02'
+                 WHERE id = ${b}`;
+      yield* sql`UPDATE job_operations SET planned_on = '2033-03-15' WHERE id = ${c}`;
+      yield* client.moveOperation({ ...back, plannedOn: day("2033-02-24"), bringLater: true });
+      expect(yield* planned).toEqual(["2033-02-24", "2033-03-02", "2033-03-03"]);
+
+      // Undo: every step back to its own day, unless somebody has moved one since.
+      yield* sql`UPDATE job_operations SET date_locked = false WHERE id = ${b}`;
+      const before = yield* planned;
+      const shifts = yield* client.previewPlanMoves({ moves: [move] });
+      yield* client.moveOperation(move);
+      const undo = shifts.map((s) => ({
+        operationId: s.operationId,
+        plannedOn: s.from,
+        was: { plannedOn: s.to, machineCode: s.machineCode },
+      }));
+      yield* client.applyPlanMoves({ moves: [undo[0]!, ...undo.slice(1)] });
+      expect(yield* planned).toEqual(before);
+      const again = yield* Effect.flip(
+        client.applyPlanMoves({ moves: [undo[0]!, ...undo.slice(1)] }),
+      );
+      expect(again._tag).toBe("InvalidState");
+    }),
+  );
+
+  it.effect("re-plans a job back from a due date that has moved, or from a start day", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const { client, job } = yield* stockJob([
+        yield* fixtures.machine(),
+        yield* fixtures.machine(),
+      ]);
+      const planned = client
+        .getWorksOrder({ woNo: job.woNo })
+        .pipe(Effect.map((j) => j.operations.map((o) => o.plannedOn)));
+      yield* client.replanWorksOrder({ woNo: job.woNo });
+      const first = yield* planned;
+      expect(first.every((d) => d !== null && d <= "2033-03-03")).toBe(true);
+
+      // Due two weeks sooner: the plan stays until it is re-planned, then ends by the new date.
+      yield* client.updateWorksOrder({ woNo: job.woNo, dueOn: day("2033-02-17") });
+      expect(yield* planned).toEqual(first);
+      const preview = yield* client.previewReplan({ woNo: job.woNo });
+      expect(preview.map((s) => s.from)).toEqual(first);
+      expect(yield* planned).toEqual(first);
+      yield* client.replanWorksOrder({ woNo: job.woNo });
+      const moved = yield* planned;
+      expect(moved).toEqual(preview.map((s) => s.to));
+      expect(moved.every((d) => d !== null && d <= "2033-02-17")).toBe(true);
+      expect(moved[0]! < moved[1]!).toBe(true);
+      expect(yield* client.previewReplan({ woNo: job.woNo })).toEqual([]);
+
+      // A locked date stays, with the step before it worked back from it.
+      yield* sql`UPDATE job_operations SET planned_on = '2033-02-10', date_locked = true
+                 WHERE id = ${job.operations[1]!.id}`;
+      yield* client.replanWorksOrder({ woNo: job.woNo });
+      expect((yield* planned)[1]).toBe("2033-02-10");
+      expect((yield* planned)[0]! < "2033-02-10").toBe(true);
+
+      yield* client.replanWorksOrder({ woNo: job.woNo, startOn: day("2033-03-02") });
+      expect((yield* planned)[0]).toBe("2033-03-02");
+    }),
+  );
+
   it.effect("unplans an operation back to the drawer", () =>
     Effect.gen(function* () {
       const m1 = yield* fixtures.machine();

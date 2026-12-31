@@ -143,7 +143,7 @@ export function MachineJobsPdf({
 export interface WorkToList {
   readonly code: string;
   readonly description: string;
-  /** In run order. */
+  /** Overdue ones first, oldest first, then the day's in run order. */
   readonly operations: ReadonlyArray<ScheduledOperation>;
 }
 
@@ -153,11 +153,16 @@ interface RunRow {
   readonly op: ScheduledOperation;
 }
 
-const workToColumns = (list: WorkToList): ReadonlyArray<PdfColumn<RunRow>> => [
+const workToColumns = (list: WorkToList, day: string): ReadonlyArray<PdfColumn<RunRow>> => [
   { header: "#", cell: ({ n }) => String(n) },
   {
     header: "Job",
-    cell: ({ op }) => jobCell(op, op.machineCode !== list.code ? ` ${op.machineCode}` : ""),
+    cell: ({ op }) => [
+      ...jobCell(op, op.machineCode !== list.code ? ` ${op.machineCode}` : ""),
+      ...(op.plannedOn < day
+        ? [{ text: `Overdue: planned ${date(op.plannedOn)}`, weight: 600 as const }]
+        : []),
+    ],
   },
   { header: "Customer · PO", wrap: "wrap", cell: ({ op }) => customerCell(op) },
   { header: "Item · ref", wrap: "wrap", cell: ({ op }) => itemCell(op) },
@@ -186,7 +191,7 @@ export interface WorkToPrint {
   readonly lists: ReadonlyArray<WorkToList>;
 }
 
-/** Planning › Work-to lists for a day: a sheet per machine, in run order. */
+/** Planning › Work-to lists for a day: a sheet per machine, overdue jobs first. */
 export function WorkToPdf({
   print,
   onLayout,
@@ -196,6 +201,7 @@ export function WorkToPdf({
 }) {
   const sheets: ReadonlyArray<ListSheet<RunRow>> = print.lists.map((list) => {
     const hours = list.operations.reduce((sum, op) => sum + op.estimatedHours, 0);
+    const overdue = list.operations.filter((op) => op.plannedOn < print.day).length;
     return {
       key: list.code,
       title: "Work-to list",
@@ -204,9 +210,10 @@ export function WorkToPdf({
       facts: [
         ["Machine", `${list.code}${list.description ? ` ${list.description}` : ""}`],
         ["Jobs", formatInteger(list.operations.length)],
+        ...(overdue > 0 ? [["Overdue", formatInteger(overdue)] as const] : []),
         ["Hours", hoursText(hours)],
       ],
-      columns: workToColumns(list),
+      columns: workToColumns(list, print.day),
       items: rowItems(
         list.operations.map((op, i) => ({ n: i + 1, op })),
         ({ op }) => String(op.operationId),

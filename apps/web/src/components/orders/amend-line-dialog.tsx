@@ -315,6 +315,9 @@ function AmendForm({
           ? `${purchases.changes.length === 1 ? "A PO line was" : `${purchases.changes.length} PO lines were`} changed with it.`
           : null,
         closesJob ? `Job ${line.worksOrderNo} was closed with it.` : null,
+        !closesJob && dueChanged && current?.jobPlannedLate
+          ? `Job ${line.worksOrderNo} has steps planned after the new date: production has been told to re-plan it.`
+          : null,
         cameOff && trip ? `It was taken off ${tripLabel(trip.tripNo)}.` : null,
         otherLines.length > 0 && repriceOthers ? repricedText(otherLines) : null,
       ].filter((text) => text !== null);
