@@ -145,7 +145,7 @@ function PricingBody({
 
   return (
     <>
-      <div className="grid max-h-[70vh] gap-4 overflow-y-auto px-6 py-5">
+      <div className="relative grid max-h-[70vh] gap-4 overflow-y-auto px-6 py-5">
         <Table aria-label="Deliver-to margins">
           <TableHeader>
             <TableRow className="hover:bg-transparent">

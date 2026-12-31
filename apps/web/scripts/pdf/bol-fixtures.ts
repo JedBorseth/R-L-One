@@ -401,6 +401,10 @@ const draftLine = (n: number, o: Partial<Mutable<DraftLine>> = {}): DraftLine =>
     deliveryRef: "",
     outstanding: 2000 + n * 250,
     inStock: 5000,
+    picks: [
+      { palletId: 88010 + n * 2, quantity: 1500, locationCode: "ZZ-A12" },
+      { palletId: 88011 + n * 2, quantity: 500 + n * 250, locationCode: "" },
+    ],
     closed: false,
     ...o,
   }) as unknown as DraftLine;

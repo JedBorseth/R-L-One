@@ -106,7 +106,7 @@ export function buildReadyRows(
   // A lot price counts once, on the line's first row, however many call-offs it has.
   const lotCounted = new Set<number>();
   return lines.map((line) => {
-    const available = Math.max(0, line.allocatedStock) + Math.max(0, line.freeStock);
+    const available = inStock(line);
     const dropShip = line.dropShipPoNo !== null && available <= 0;
     const shipQty = dropShip
       ? Math.max(0, line.outstanding)
@@ -199,6 +199,42 @@ export const invoiceStatusLabels: Record<InvoiceStatus, string> = {
   issued: "Issued",
   posted: "Posted",
   void: "Void",
+};
+
+/** What could ship against a line now: its job's pallets and the item's free ones. */
+export const inStock = (line: Pick<DespatchableLine, "allocatedStock" | "freeStock">) =>
+  Math.max(0, line.allocatedStock) + Math.max(0, line.freeStock);
+
+/**
+ * What each line of a balance list starts with: what it still owes, as far as the stock goes.
+ * Lines of one item share its free stock and call-offs of one line its job's pallets too, and the
+ * lines `picked` have first call on both. All of it for a line the supplier ships direct with
+ * nothing in stock.
+ */
+export const balanceQuantities = (
+  lines: ReadonlyArray<DespatchableLine>,
+  picked: (line: DespatchableLine) => boolean,
+): ReadonlyArray<number> => {
+  const free = new Map(lines.map((l) => [l.partId, Math.max(0, l.freeStock)]));
+  const own = new Map(lines.map((l) => [l.salesOrderLineId, Math.max(0, l.allocatedStock)]));
+  const out = lines.map(() => 0);
+  const serve = (which: boolean) => {
+    for (const [i, l] of lines.entries()) {
+      if (picked(l) !== which) continue;
+      if (l.dropShipPoNo !== null && inStock(l) <= 0) {
+        out[i] = Math.max(0, l.outstanding);
+        continue;
+      }
+      const fromJob = Math.min(Math.max(0, l.outstanding), own.get(l.salesOrderLineId) ?? 0);
+      const fromFree = Math.min(Math.max(0, l.outstanding) - fromJob, free.get(l.partId) ?? 0);
+      own.set(l.salesOrderLineId, (own.get(l.salesOrderLineId) ?? 0) - fromJob);
+      free.set(l.partId, (free.get(l.partId) ?? 0) - fromFree);
+      out[i] = Math.round((fromJob + fromFree) * 100) / 100;
+    }
+  };
+  serve(true);
+  serve(false);
+  return out;
 };
 
 /** Monday of the week `iso` falls in. */

@@ -21,7 +21,9 @@ Shipping → **Create shipment…** → **Save as draft**. Open drafts are on th
 2. Fill in quantities, pallets, date, carrier, delivery and notes as for a BOL.
 3. Click **Save as draft**. RL One says "Draft note D7 saved" and opens the draft's page.
 4. **Print draft note**: a PDF of one letter page listing each line's order/line, Job # (to find
-   its pallets; "—" for bought-in and stock lines), PO, item, delivery ref. and quantity, and the
+   its pallets; "—" for bought-in and stock lines), PO, item, delivery ref. and quantity, **Pick from**
+   (each pallet's number, how many to take off it and its location, as confirming it now would take
+   them; "No location" when nobody has said where it stands), and the
    orders' special instructions, with a column to
    write in what was loaded and **Picked by**, **Loaded by** and **Date** at the foot. A long
    draft shrinks to stay on its one page.
@@ -39,6 +41,9 @@ it to print in one go, then comes back to the board.
 
 ## Good to know
 
+- **Pick from** is worked out when you look: stock moved or shipped since can change it, so print
+  the note when it is time to pick. A line on more than eight pallets names the first eight; its
+  page on screen names them all.
 - The printed draft shows the carrier and how each line is to sit on its pallets. The **Driver
   only** note is on the draft's page, never on the print. A line loaded differently drops its
   pallet breakdown.

@@ -8,6 +8,8 @@ import { BOX_BLANK_AREA } from "./pieces.ts";
  * - `sq_ft`: a finished item's blanks, a stock sheet's size;
  * - `weight_lb`: that area at its board grade's pounds per 1,000 ft² (Setup > Board grades). Null
  *   when the grade has none, and for a laminated item, whose inner board is another material;
+ * - `no_weight`: why `weight_lb` is null (`DespatchableLine.noWeight`), and `board`, the grade and
+ *   flute it would take its weight from;
  * - `pallet_qty`: the item's quantity per pallet;
  * - `pallet_type_code` and `pallet_lb`: its pallet type, and what one weighs empty (0 when not
  *   on file).
@@ -20,6 +22,13 @@ export const pieceMeasures = (partId: string) => `
          (CASE WHEN coalesce(v.inner_blank_width_16ths, 0) = 0
                THEN a.sq_ft * nullif(coalesce(sm.lbs_per_msf, bm.lbs_per_msf, m.lbs_per_msf), 0)
                     / 1000 END) AS weight_lb,
+         CASE WHEN coalesce(v.inner_blank_width_16ths, 0) <> 0 THEN 'laminated'
+              WHEN a.sq_ft IS NULL THEN 'no_size'
+              WHEN coalesce(sm.id, bm.id, m.id) IS NULL THEN 'no_board'
+              WHEN coalesce(nullif(coalesce(sm.lbs_per_msf, bm.lbs_per_msf, m.lbs_per_msf), 0), 0) = 0
+              THEN 'board_weight' END AS no_weight,
+         btrim(concat_ws(' ', coalesce(sm.grade, bm.grade, m.grade),
+                         coalesce(sm.flute_code, bm.flute_code, m.flute_code))) AS board,
          nullif(v.pallet_qty, 0) AS pallet_qty,
          v.pallet_type_code,
          coalesce((SELECT (rc.attributes ->> 'weightKg')::numeric * ${LB_PER_KG}

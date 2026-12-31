@@ -251,7 +251,8 @@ A stop weighs the gross weight on its BOL. Where there is none, RL One estimates
 - **What one piece weighs**: the item's blanks (every piece and both components of a box) times
   its board grade's weight in lb per 1,000 ft² (Setup > Board grades, `materials.lbs_per_msf`), as
   a price per pound works it out (`pieceMeasures`). A grade with no weight, and a laminated item
-  (its inner board is another grade), give no estimate. An item keeps no weight of its own.
+  (its inner board is another grade), give no estimate. An item keeps no weight of its own. Create
+  BOL says which board or item is the reason (`DespatchableLine.noWeight`).
 - **A planned order line**: that times what it still owes, plus its pallets at the empty weight of
   the item's pallet type (Setup > Codes), when that has one.
 - **A BOL with no gross weight**: its lines the same way, plus its pallets when its items all go on
