@@ -127,7 +127,8 @@ An item made from a quote says **Quoted, but not on the route** when no machine 
 at the time. Planning can't see that step and the job sheet prints it as a note. With
 `estimating.edit` you get:
 
-1. **Machines to pick**, for each step that still has none.
+1. **Machines to pick**, for each step that still has none, and **Machines**, for each step whose
+   rate has one by now: change it when this item runs somewhere else. The rate stays as it is.
 2. **Add to the route**: puts the steps on the item's route with their quoted times, and on its jobs
    nobody has started, which it names. The note goes. Print those job sheets again: the old
    copies are void. An approved item needs no new version for this.
