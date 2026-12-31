@@ -1227,7 +1227,7 @@ that one goes.
 An order changed after its acknowledgement went lists what changed, and the next acknowledgement is
 headed **Revised** and lists it for the customer: the old system prints the new one as if it were the
 first. What the last one said is kept as it is marked sent (`sales_orders.ack_sent_snapshot`, domain
-`acknowledgementChanges`). Migration `20270213154254_outside_steps_and_stock_decisions.sql`.
+`acknowledgementChanges`). Migration `20270213180710_outside_steps_and_stock_decisions.sql`.
 
 ## Customer papers print only for roles that see prices
 
