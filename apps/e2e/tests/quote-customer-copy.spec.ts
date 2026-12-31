@@ -84,7 +84,8 @@ test("the customer's copy carries bill to, ship to, refs, and the chosen breaks 
   expect(text).toContain(`Quote # ${quote.reference}`);
   expect(text).toContain(`Account number ${customer.code}`);
   expect(text).toContain("Phone 555-0100");
-  expect(text).toContain("Email zz.accounts@example.com");
+  // No contact is picked, so the account's address, their accounts payable's, isn't printed.
+  expect(text).not.toContain("zz.accounts@example.com");
   expect(text).toContain("ZZ thanks for the chance to quote");
 
   expect(text).toContain("ZZ200200.001");
