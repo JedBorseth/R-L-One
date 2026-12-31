@@ -81,6 +81,17 @@ export const boardGradeName = (test: BoardTest, flute: string | null | undefined
   return f ? `${head} ${f}` : head;
 };
 
+/**
+ * A board as staff say it: its grade with its flute, once. Most grades already end in it or name
+ * it before the liner ("ECT 48 BC", "ECT 32 B White"); one that doesn't gets it added ("ECT32", C).
+ */
+export const boardName = (grade: string, flute: string | null | undefined): string => {
+  const name = grade.trim();
+  const f = flute?.trim() ?? "";
+  const words = name.toUpperCase().split(/\s+/);
+  return f === "" || words.includes(f.toUpperCase()) ? name : `${name} ${f}`.trim();
+};
+
 /** A grade's test read from its name, as the migration that added the columns read them. */
 export const boardTestOfName = (
   grade: string,

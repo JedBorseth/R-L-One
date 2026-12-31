@@ -45,10 +45,11 @@ for the rest ("First 100 accounts" means there are more).
 On a narrow screen the list leaves out **Type** first, then **Phone**, **Last contact** and
 **Next follow-up**. **View** says how many are hidden; tick one there to bring it back.
 
-The newest accounts come first until you sort.
+Customers come before prospects, and the newest of each first, until you sort.
 
 ## Finding an account
 
+- Press **Customers** or **Prospects** above the list for one or the other, or **Everyone** for both.
 - Type in **Search code, name, street, city…**. It finds a code, a name, or any part of the address
   (street, city, province or postcode).
 - Filter by **Type**, **Stage** (including "No stage"), **Rep** (including "No rep"), **Credit**,

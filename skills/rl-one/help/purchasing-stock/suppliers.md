@@ -22,7 +22,8 @@ designer).
   how many foreign POs have no rate entered and are left out.
   [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds them
   away.
-- Columns: **Code**, **Name**, **Type** (Supplier or Outworker), **Phone**, **Email**,
+- Columns: **Code**, **Name**, **Type** (Supplier or Outworker), **Phone** ("incomplete" when its last digits are
+  missing: the old system kept 12 characters), **Email**,
   **Currency**, **Open POs**, **On order (C$)** (costs only), **Status**.
 - It opens on **Active** suppliers; clear the Status filter to see inactive ones too.
 - Search by code or name. **Export CSV** downloads the list as shown.

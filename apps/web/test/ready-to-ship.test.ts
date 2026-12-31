@@ -1,6 +1,10 @@
 import type { DespatchableLine, SalesOrderLine } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
-import { balanceQuantities, buildReadyRows } from "../src/components/despatch/model.ts";
+import {
+  balanceQuantities,
+  buildReadyRows,
+  sharedStock,
+} from "../src/components/despatch/model.ts";
 import { readyToShip } from "../src/components/despatch/ready-to-ship.tsx";
 
 const TODAY = "2026-12-21";
@@ -93,6 +97,39 @@ describe("what a ready line is worth", () => {
       ["CAD", 1200, 1200],
       ["USD", 1200, 1500],
     ]);
+  });
+
+  it("counts stock two orders share once, for the one due first", () => {
+    const at = (id: number, due: string, over: Partial<DespatchableLine> = {}) =>
+      line({
+        salesOrderLineId: id,
+        partId: 7,
+        dueOn: due as DespatchableLine["dueOn"],
+        outstanding: 85,
+        freeStock: 93,
+        ...over,
+      });
+    const rows = buildReadyRows(
+      [at(1, "2026-12-24"), at(2, "2026-12-22"), at(3, "2026-12-23", { allocatedStock: 80 })],
+      [1, 2, 3].map(
+        (id) =>
+          ({
+            id,
+            quantity: 100,
+            lineValue: 100 * id,
+            priceUnitCode: "EAC",
+            despatchedQty: 0,
+            currencyCode: "CAD",
+            exchangeRate: null,
+          }) as SalesOrderLine,
+      ),
+      TODAY,
+      () => false,
+    );
+    // Each on its own could go in full; together there are 93 free and 80 on the third's job.
+    expect(rows.map((r) => r.shipQty)).toEqual([85, 85, 85]);
+    // 85 at $2, then 80 + 5 at $3, then the last 3 at $1.
+    expect(sharedStock(rows)).toEqual({ quantity: 173, valueCad: 85 * 2 + 85 * 3 + 3 });
   });
 });
 

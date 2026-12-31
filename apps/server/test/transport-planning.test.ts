@@ -3,6 +3,7 @@ import {
   DeliveryScheduleRpcs,
   DespatchRpcs,
   type IsoDate,
+  type ScheduleRow,
   TransportSetupRpcs,
   TripRpcs,
 } from "@rl-one/domain";
@@ -512,7 +513,12 @@ layer(
             stock: "insufficient",
           }),
         );
-        expect(unplanned.map((r) => r.salesOrderLineId)).toEqual([short.lineId, noJob.lineId]);
+        // Saturday's 10 would fit in the 20 free, but the lines due before it need them.
+        expect(unplanned.map((r) => r.salesOrderLineId)).toEqual([
+          short.lineId,
+          noJob.lineId,
+          saturday.lineId,
+        ]);
         const byTrip = mine(yield* schedule.deliverySchedule({ ...range, sortBy: "trip" }));
         expect(byTrip[0]!.salesOrderLineId).toBe(covered.lineId);
 
@@ -534,6 +540,72 @@ layer(
           saturday.lineId,
         ]);
         expect(days.some((d) => d.date === plusDays(date, 3))).toBe(false);
+      }),
+    ),
+  );
+
+  it.effect("gives free stock to the orders due first, and never the same stock twice", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const schedule = yield* RpcTest.makeClient(DeliveryScheduleRpcs);
+        const date = testWednesday();
+        const c = yield* customer();
+        const later = yield* orderLine(c, plusDays(date, 2), 85);
+        const first = yield* orderLine(c, date, 85);
+        // Its own job made 60 of its 70, so it takes only 10 of the free stock.
+        const withJob = yield* orderLine(c, plusDays(date, 1), 70);
+        const woNo = withJob.orderNo * 100 + 1;
+        yield* sql`
+          INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
+          VALUES (${woNo}, ${withJob.lineId}, ${c.partId}, 70, ${plusDays(date, 1)}::date)
+        `;
+        yield* sql`
+          INSERT INTO pallets (part_id, quantity, unit_cost, works_order_no)
+          VALUES (${c.partId}, 60, 0.4, ${woNo})
+        `;
+        yield* stock(c.partId, 17);
+        const read = (from: string) =>
+          schedule
+            .deliverySchedule({ from: from as IsoDate, to: plusDays(date, 2) as IsoDate })
+            .pipe(
+              Effect.map((rows) =>
+                rows
+                  .filter((r) => r.customerCode === c.customerCode)
+                  .map((r) => [r.salesOrderLineId, r.allocatedStock, r.freeStock, r.covered]),
+              ),
+            );
+        const last = [later.lineId, 0, 75, false];
+        expect(yield* read(date)).toEqual([
+          [first.lineId, 0, 170, true],
+          [withJob.lineId, 60, 85, true],
+          last,
+        ]);
+        // What is still owed from before comes first when asked for, and once.
+        const overdue = yield* sql`
+          UPDATE sales_order_lines SET due_on = current_date - 3 WHERE id = ${later.lineId}
+          RETURNING due_on::text AS "dueOn"`;
+        expect(overdue).toHaveLength(1);
+        const range = { from: date, to: plusDays(date, 2) as IsoDate };
+        const ids = (rows: ReadonlyArray<ScheduleRow>) =>
+          rows.filter((r) => r.customerCode === c.customerCode).map((r) => r.salesOrderLineId);
+        expect(ids(yield* schedule.deliverySchedule(range))).toEqual([
+          first.lineId,
+          withJob.lineId,
+        ]);
+        expect(ids(yield* schedule.deliverySchedule({ ...range, overdue: true }))).toEqual([
+          later.lineId,
+          first.lineId,
+          withJob.lineId,
+        ]);
+        const days = yield* schedule.deliveryScheduleByDay({ from: date, overdue: true });
+        expect(days).toHaveLength(11);
+        expect([days[0]!.overdue, ids(days[0]!.rows)]).toEqual([true, [later.lineId]]);
+        expect([days[1]!.date, ids(days[1]!.rows)]).toEqual([date, [first.lineId]]);
+        yield* sql`UPDATE sales_order_lines SET due_on = ${plusDays(date, 2)}::date
+                   WHERE id = ${later.lineId}`;
+        // Asking for later days only doesn't hand it stock an earlier order needs.
+        expect(yield* read(plusDays(date, 2))).toEqual([last]);
       }),
     ),
   );
