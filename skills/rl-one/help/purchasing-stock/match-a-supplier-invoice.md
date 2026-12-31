@@ -37,7 +37,9 @@ desk, Accounts, Manager, Admin).
    - **For PO** or **For job** says what a charge is for, and puts it in that job's cost, or shares it
      between the PO's jobs. When every receipt ticked is on one PO, a new charge starts on it.
 7. **Tax**: the supplier's tax code to start with, at its rate on the goods and charges. Type the
-   amount if the bill says otherwise, or **Add tax** for a second code.
+   amount if the bill says otherwise, or **Add tax** for a second code. When the supplier still has a code that
+   is no longer used or has no rate, nothing is filled in and a note says so: choose the tax on the bill, or
+   remove the line if there is none, and correct **Purchase tax code** on the supplier.
 8. Check **Allocate**: Receipts, Charges, **Before tax**, **Tax**, **Invoice total** and **Variance
    from PO prices**. If there is a variance, tick **Accept the difference from the PO prices**.
 9. Click **Allocate invoice**.

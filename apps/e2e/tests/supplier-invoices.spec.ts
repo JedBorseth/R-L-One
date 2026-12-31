@@ -588,3 +588,38 @@ test("puts a charge on a purchase order", async ({ page, request }) => {
   // 25.00 of goods and the charge.
   await expect(page.getByText("$37.50").first()).toBeVisible();
 });
+
+test("leaves out a retired tax code the supplier still has, and says so", async ({
+  page,
+  request,
+}) => {
+  const r = await receivedPo(request);
+  const { code: old } = await newTaxCode(request, 5);
+  await rpc(request, "updateSupplier", { code: r.supplierCode, taxCode: old });
+  await rpc(request, "setReferenceCodeActive", { kind: "tax_code", code: old, active: false });
+  const { code: taxCode } = await newTaxCode(request, 10);
+  const invoiceNo = `ZZOLD-${testCode(8)}`;
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/supplier-invoices/new?supplier=${r.supplierCode}`);
+  const tick = page.getByRole("checkbox", { name: `Allocate GRN ${r.grnNo} line 1` });
+  await expect(tick).toBeVisible({ timeout: 30_000 });
+  // What the bill is matched by stays on a laptop's screen.
+  await expect(page.getByRole("columnheader", { name: "Part" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Description" })).toBeVisible();
+
+  await expect(page.getByRole("note").filter({ hasText: `tax code ${old}` })).toBeVisible();
+  await page.getByLabel("Supplier invoice no.").fill(invoiceNo);
+  await page.getByLabel("Invoice date").fill(await openDate(request));
+  await tick.click();
+  await page.getByRole("button", { name: "Allocate invoice" }).click();
+  await expect(page.getByText("Choose the tax on the supplier's document")).toBeVisible();
+
+  await page.getByRole("combobox", { name: "Tax code, 1" }).click();
+  await page.getByRole("option", { name: new RegExp(`^${taxCode}`) }).click();
+  await expect(page.getByTestId("allocation-totals")).toContainText("$27.50");
+  await page.getByRole("button", { name: "Allocate invoice" }).click();
+  await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible({
+    timeout: 30_000,
+  });
+});

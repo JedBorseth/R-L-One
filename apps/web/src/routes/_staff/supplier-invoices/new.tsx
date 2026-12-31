@@ -24,8 +24,10 @@ import {
   chargeForToSave,
   forNothing,
   forPo,
+  OldTaxCodeNote,
   round2,
   rowKey,
+  TAX_NOT_CHOSEN,
   TaxFields,
   type TaxRow,
   taxesToSave,
@@ -175,7 +177,8 @@ function AllocateInvoicePage() {
   const taxCodes = useTaxCodes();
   const existing = useExistingInvoice(supplierCode, checkedNo);
   // An invoice already entered has its tax: lines added to it leave that as it is.
-  const taxes = typedTaxes ?? (existing ? [] : taxRowsFor(supplier?.taxCode));
+  const starting = taxRowsFor(existing ? null : supplier?.taxCode, taxCodes);
+  const taxes = typedTaxes ?? starting.rows;
   const onPos =
     AsyncResult.getOrElse(
       useAtomValue(
@@ -244,6 +247,7 @@ function AllocateInvoicePage() {
       picked.reduce((total, r) => total + invoicedOf(r, picks.get(r.grnLineId)!), 0) +
         chargesToSave.reduce((total, c) => total + c.value, 0),
     );
+    if (typedTaxes === null && starting.old !== null) return setError(TAX_NOT_CHOSEN);
     const taxesSaved = taxesToSave(taxes, net, taxCodes);
     if (typeof taxesSaved === "string") return setError(taxesSaved);
     setBusy(true);
@@ -298,7 +302,12 @@ function AllocateInvoicePage() {
         />
       ),
     },
-    { header: "Received", cell: (r) => date(r.receivedOn), sort: (r) => r.receivedOn },
+    {
+      header: "Received",
+      priority: 2,
+      cell: (r) => date(r.receivedOn),
+      sort: (r) => r.receivedOn,
+    },
     { header: "GRN", cell: (r) => <GoodsReceiptLink grnNo={r.grnNo} />, sort: (r) => r.grnNo },
     {
       header: "PO / line",
@@ -311,13 +320,13 @@ function AllocateInvoicePage() {
     },
     {
       header: "Advice no.",
-      priority: 1,
+      priority: 3,
       cell: (r) => <OneLine text={r.supplierAdviceNo} className="max-w-36" />,
       sort: (r) => r.supplierAdviceNo,
     },
     {
+      // With the description, what the bill is matched by: never left out.
       header: "Part",
-      priority: 2,
       cell: (r) => (
         <OneLine text={r.partNo ?? (r.partId === null ? null : String(r.partId))}>
           {r.partId !== null && <PartLink partId={r.partId}>{r.partNo ?? r.partId}</PartLink>}
@@ -327,7 +336,6 @@ function AllocateInvoicePage() {
     },
     {
       header: "Description",
-      priority: 1,
       className: fillColumn,
       cell: (r) => <OneLine fill text={r.description} />,
       sort: (r) => r.description,
@@ -676,6 +684,9 @@ function AllocateInvoicePage() {
                       : "GST, PST or HST as the supplier printed it. Left blank, it is the code's rate on the goods and charges."
                   }
                 >
+                  {starting.old !== null && (
+                    <OldTaxCodeNote supplierCode={supplierCode} code={starting.old} />
+                  )}
                   <TaxFields
                     rows={taxes}
                     onChange={setTypedTaxes}
