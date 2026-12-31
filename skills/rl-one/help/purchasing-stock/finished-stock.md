@@ -79,7 +79,7 @@ Needs `stock.edit` (Production / Planning, Purchasing, Warehouse / Shipping, Man
 The new pallet keeps the job, location, type and cost. The part's movements show the split
 ("Split pallet 123", out of one and into the other). Board can't be split: it is one total of
 sheets. Shipping part of a pallet on a BOL already leaves the rest on it; the BOL page then
-offers **Print its new load tag**.
+offers **Print its new load tag**, for stock added by hand too.
 
 ## Load tags
 

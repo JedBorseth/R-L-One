@@ -347,6 +347,11 @@ export const DespatchPallet = Schema.Struct({
    * load tag with that count.
    */
   leftOnPallet: Schema.optionalKey(Schema.Number),
+  /**
+   * The job that booked the pallet in, whose labels print its load tag; null for stock added by
+   * hand, received or returned. Not always the order line's own job.
+   */
+  madeByWoNo: Schema.optionalKey(Schema.NullOr(RowId)),
 });
 
 export const DespatchLine = Schema.Struct({
