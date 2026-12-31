@@ -88,6 +88,21 @@ test("edits a customer's price bands and records why in the history", async ({ p
   await expect(changes(page, "ZZ first prices")).toHaveCount(2);
 });
 
+test("finds a price list by what the customer calls the part, with the customer's name", async ({
+  page,
+  request,
+}) => {
+  const { code } = await newPriceList(request);
+  await page.goto("/prices");
+  await page.getByLabel("Search", { exact: true }).fill(`cp-${code.toLowerCase()}`);
+  const row = priceListRow(page, code);
+  await expect(row).toContainText("from 1,000: $1.50", { timeout: 30_000 });
+  await expect(row.getByRole("link", { name: /^ZZ / })).toHaveAttribute(
+    "href",
+    `/customers/${code}`,
+  );
+});
+
 test("edits prices from the customer's record", async ({ page, request }) => {
   const { code, partNo } = await newPriceList(request);
   await page.goto(`/customers/${code}`);

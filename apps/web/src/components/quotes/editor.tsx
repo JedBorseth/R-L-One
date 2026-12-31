@@ -774,7 +774,7 @@ export function QuoteEditor({
         <MoreSections sections={more} open={openMore} onToggle={toggleMore} />
       </div>
       <PricePanel
-        className="scroll-mt-40 self-start @4xl/quote:sticky @4xl/quote:top-(--quote-panel-top) @4xl/quote:max-h-[calc(100svh-var(--quote-panel-top)-1rem)] @4xl/quote:overflow-y-auto"
+        className="scroll-mt-40 self-start @4xl/quote:sticky @4xl/quote:top-(--quote-panel-top) @4xl/quote:max-h-[calc(100svh-var(--quote-panel-top)-1rem)] @4xl/quote:overflow-y-auto @4xl/quote:[scrollbar-width:thin]"
         columns={columns}
         gpByCol={draft.inputs.gpByCol}
         result={run.result}

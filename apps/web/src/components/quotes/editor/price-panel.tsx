@@ -117,6 +117,7 @@ export function PricePanel({
   readonly className?: string | undefined;
 }) {
   const titleId = useId();
+  const wide = foreignTwin(currency) ? WIDE_TWIN : WIDE;
   const rows = breakRows(columns, gpByCol, result, overrides);
   const sqft = columns.mode === "sqft";
   const small = columns.small ?? { show: true, qty: SMALL_RUN_DEFAULT };
@@ -239,14 +240,14 @@ export function PricePanel({
               )}
               <th scope="col">{sqft ? "Total sq ft" : "Quantity"}</th>
               {showPrices && showCosts && (
-                <th scope="col" className={WIDE}>
+                <th scope="col" className={wide}>
                   Cost
                 </th>
               )}
               <th scope="col">{showPrices && showMargins ? "Margin" : "Gross profit"}</th>
               {showPrices && <th scope="col">Price each</th>}
               {showPrices && (
-                <th scope="col" className={WIDE}>
+                <th scope="col" className={wide}>
                   Total
                 </th>
               )}
@@ -341,6 +342,8 @@ export function PricePanel({
 
 /** The columns a phone has no room for: it says them under the margin and the price instead. */
 const WIDE = "hidden @md/prices:table-cell";
+/** With a second currency's box in the row there is room for them only from here. */
+const WIDE_TWIN = "hidden @2xl/prices:table-cell";
 
 /** Whether two margins read the same at one decimal. */
 const sameMargin = (a: number, b: number) => Math.abs(a - b) < 0.05;
@@ -390,6 +393,8 @@ function PriceRow({
   const own = useRef<OwnChoices>({ gpPct: undefined, sent: true });
   const realMargin = showPrices && showMargins;
   const twin = foreignTwin(currency);
+  const wide = twin ? WIDE_TWIN : WIDE;
+  const narrow = twin ? "@2xl/prices:hidden" : "@md/prices:hidden";
   const costs = showPrices && showCosts;
   // A typed price earns more or less an hour than the calculated one by the difference in price.
   const perHour =
@@ -459,7 +464,7 @@ function PriceRow({
         )}
       </td>
       {costs && (
-        <td className={cn(cell, plain, WIDE, "text-right whitespace-nowrap")}>
+        <td className={cn(cell, plain, wide, "text-right whitespace-nowrap")}>
           {p ? unitPriceText(p.unitCost) : none}
           {perHour !== null && (
             <span
@@ -498,11 +503,7 @@ function PriceRow({
                 return ok;
               }}
             />
-            {costs && (
-              <span className={cn(note, "@md/prices:hidden")}>
-                cost {unitPriceText(p.unitCost)}
-              </span>
-            )}
+            {costs && <span className={cn(note, narrow)}>cost {unitPriceText(p.unitCost)}</span>}
             {realMargin &&
               (minimum ? (
                 <span className={note} title="This quantity is billed at the order minimum.">
@@ -554,9 +555,7 @@ function PriceRow({
                   return ok;
                 }}
               />
-              <span className={cn(note, "@md/prices:hidden")}>
-                total {formatCadIn(p.total, currency)}
-              </span>
+              <span className={cn(note, narrow)}>total {formatCadIn(p.total, currency)}</span>
               {typed && (
                 <span
                   className={cn(note, typed.stale && "text-warning-ink font-medium")}
@@ -597,7 +596,7 @@ function PriceRow({
       )}
       {showPrices && (
         <td
-          className={cn(cell, plain, WIDE, "text-right whitespace-nowrap", readOnly && "pr-3")}
+          className={cn(cell, plain, wide, "text-right whitespace-nowrap", readOnly && "pr-3")}
           data-testid="break-total"
         >
           {p ? formatMoney(p.total) : none}
