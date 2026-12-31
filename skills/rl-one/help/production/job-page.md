@@ -99,7 +99,8 @@ On **Details**:
   isn't a kit): the sheets the customer has sent in for it, with **Receive sheets**. See
   [A customer's own sheets](../purchasing-stock/receive-goods.md#a-customers-own-sheets).
 - **Cost so far** (only if you can see costs): material, labour, outwork, freight, duty and other
-  supplier charges on what was bought for the job, and board planned against issued. A yellow note
+  supplier charges on what was bought for the job, and board planned against issued.
+  A job put on stock sheets is planned on the stock sheets chosen for it. A yellow note
   says when board was issued from stock with no cost: it counts as $0.00, so the job's cost is too
   low.
 - **Margin** (only if you can see both selling prices and costs): the **Selling value** of the order

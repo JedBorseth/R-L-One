@@ -200,10 +200,16 @@ export const glueTabOnLength = (sheet: JobSheet) => {
   return tab < Math.min(...cross.slice(1)) && first > second;
 };
 
+/** A piece bought cut to size has no machine step on purpose. */
+export const arrivesCut = (made: { readonly jobNotes: string }) =>
+  made.jobNotes.includes(BOUGHT_TO_SIZE);
+
+export const ARRIVES_CUT_TEXT = "Nothing to run: it arrives cut to size.";
+
 /** What the route says when the job has no steps: a layer bought cut to size needs none. */
 export const noStepsText = (sheet: Pick<JobSheet, "jobNotes">) =>
-  sheet.jobNotes.includes(BOUGHT_TO_SIZE)
-    ? "Nothing to run: it arrives cut to size."
+  arrivesCut(sheet)
+    ? ARRIVES_CUT_TEXT
     : "No steps on file: the job can't be planned or booked. Ask the office before making it.";
 
 /** What the Board box says when the item has no board. */

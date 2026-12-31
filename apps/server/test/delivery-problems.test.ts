@@ -662,9 +662,13 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
       });
       const problem = client.getInvoice({ invoiceNo }).pipe(Effect.map((i) => i.deliveryProblem));
       const order = client.getSalesOrder({ orderNo });
+      const inList = client
+        .listSalesOrders({ customerCode })
+        .pipe(Effect.map((all) => all.find((o) => o.orderNo === orderNo)));
       const first = yield* newTrip;
       expect(yield* problem).toBeNull();
       expect(yield* order).toMatchObject({ status: "complete", undelivered: [] });
+      expect(yield* inList).toMatchObject({ status: "complete", undelivered: false });
 
       const attempt = { despatchNo: no, location: null, capturedAt: new Date() };
       yield* client.recordNotDelivered({
@@ -683,6 +687,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
       };
       expect(yield* listed(client, customerCode)).toEqual([]);
       expect(yield* problem).toEqual(cameBack);
+      expect(yield* inList).toMatchObject({ status: "complete", undelivered: true });
       const [ten, twenty] = bol.lines;
       expect((yield* order).undelivered).toEqual([
         {
@@ -728,6 +733,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
       yield* client.resolveDeliveryProblem({ despatchNo: no, note: "ZZ sent since" });
       expect(yield* problem).toBeNull();
       expect((yield* order).undelivered).toEqual([]);
+      expect(yield* inList).toMatchObject({ undelivered: false });
     }),
   );
 

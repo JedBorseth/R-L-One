@@ -7,6 +7,7 @@ import {
   rectIntersection,
   type UniqueIdentifier,
 } from "@dnd-kit/core";
+import { columnUnder } from "@/components/trips/column-under";
 import type { PlanItem } from "./model";
 
 /** What is being dragged. */
@@ -97,10 +98,26 @@ export const shownRects = (
   return shown;
 };
 
+type Box = Pick<ClientRect, "left" | "right" | "top" | "bottom">;
+
+/**
+ * The lane a card is held below, on the board itself: lanes end at different heights, and below
+ * a short one there is nothing to be over, so the board would stop sliding. Beside the board (the
+ * drawer) or under it, none.
+ */
+export const laneUnder = <L extends { readonly box: Box }>(
+  point: { readonly x: number; readonly y: number },
+  strip: Box,
+  lanes: ReadonlyArray<L>,
+): L | undefined =>
+  point.x < strip.left || point.x > strip.right || point.y > strip.bottom
+    ? undefined
+    : columnUnder(point, lanes);
+
 /**
  * Pointer first (what is under the cursor), the dragged card's box for the keyboard; only
  * targets that accept what is dragged and show on screen, and a card in a cell before the
- * cell itself.
+ * cell itself. Below a short lane, that lane.
  */
 export const planningCollisions: CollisionDetection = (args) => {
   const dragKind = (args.active.data.current as DragData | undefined)?.kind;
@@ -110,10 +127,26 @@ export const planningCollisions: CollisionDetection = (args) => {
   const droppableRects = shownRects(args.droppableRects, accepted);
   const droppableContainers = accepted.filter((c) => droppableRects.has(c.id));
   const scoped = { ...args, droppableContainers, droppableRects };
-  const hits = args.pointerCoordinates ? pointerWithin(scoped) : [];
-  const found = hits.length > 0 ? hits : rectIntersection(scoped);
   const kindOf = (id: string | number) =>
     (droppableContainers.find((c) => c.id === id)?.data.current as DropData | undefined)?.kind;
+  const pointer = args.pointerCoordinates;
+  const hits = pointer ? pointerWithin(scoped) : [];
+  if (pointer && hits.length === 0) {
+    const lanes = droppableContainers.filter((c) => kindOf(c.id) === "lane");
+    const strip = lanes[0]?.node.current?.closest("[data-scroll-x]")?.getBoundingClientRect();
+    const under =
+      strip &&
+      laneUnder(
+        pointer,
+        strip,
+        lanes.flatMap((c) => {
+          const box = droppableRects.get(c.id);
+          return box ? [{ id: c.id, box }] : [];
+        }),
+      );
+    if (under) return [{ id: under.id }];
+  }
+  const found = hits.length > 0 ? hits : rectIntersection(scoped);
   return [...found].sort((a, b) => rank(kindOf(a.id)) - rank(kindOf(b.id)));
 };
 

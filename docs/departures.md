@@ -2336,6 +2336,14 @@ each of which may hold several press sheets.
   $0 because another job paid for it, so a job run partly on trim costs less by the board it
   saved. With none of those (only substitute board or trim issued to a mill grade's job, none
   of its own in), it is not known and stock goes in at the cost price.
+- A job a board decision put on stock sheets is planned on the sheets chosen, at what they cost
+  (issued, else held for the job, else what the stock board picker showed), and on the item's own
+  board only for what they leave short. Before this the item's own sheet count was multiplied by
+  the stock sheet's price: 1,000 cut 9 up from the item's sheet and 23 up from a bigger stock
+  sheet planned 112 of the big sheets, not 44.
+- A sheet of another size than the item's (a bigger stock sheet, a substitute) counts as the item
+  sheets its area makes when its cost is compared with the plan's, so a big sheet does not read as
+  a dear small one.
 - Board sheeted off a roll is issued in pounds and counted as the sheets its area makes (its
   weight per 1,000 sq ft over the sheet's area), so its cost is compared a sheet with the
   plan's.

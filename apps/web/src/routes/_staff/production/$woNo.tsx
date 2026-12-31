@@ -71,6 +71,7 @@ import {
   needsCloseOut,
   shippedInFull,
 } from "@/components/production/complete-job-dialog";
+import { ARRIVES_CUT_TEXT, arrivesCut } from "@/components/production/docket-facts";
 import { IssueMaterialDialog } from "@/components/production/issue-material-dialog";
 import { JobBoardPanel } from "@/components/production/job-board-panel";
 import { JobCustomerSheetsPanel } from "@/components/production/job-customer-sheets";
@@ -303,7 +304,10 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         job.status !== "cancelled" &&
         !(job.needsBoard && job.boardIssuedQty <= 0));
   const canAddStep = canCall("addJobOperation") && isRouteEditable(job);
-  const canSetSteps = canCall("setJobSteps") && job.operations.length === 0 && bought === undefined;
+  // Bought cut to size: it has no steps on purpose.
+  const cut = job.operations.length === 0 && arrivesCut(job);
+  const canSetSteps =
+    canCall("setJobSteps") && job.operations.length === 0 && bought === undefined && !cut;
   // Reconcile job: planned against actual, the office's last step before Complete job.
   const canReconcile =
     canCall("closeOutJob") &&
@@ -879,6 +883,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         }
       >
         <NoSpeedNotice work={noSpeed} className="mb-3" />
+        {cut && <p className="text-muted-foreground mb-3 text-sm">{ARRIVES_CUT_TEXT}</p>}
         <JobStatusTable
           job={job}
           onBook={openBook}
@@ -1237,6 +1242,7 @@ const PLANNED_FROM: Record<NonNullable<JobBoardCosting["plannedFrom"]>, string> 
   register: "the sheet's register cost",
   issued: "the item's own board as issued",
   held: "the item's own board held for the job",
+  stock: "the stock sheets chosen for the job",
 };
 
 /**
@@ -1416,7 +1422,7 @@ function JobFacts({ job }: { readonly job: WorksOrder }) {
               Printed {formatDateTime(job.jobSheetPrintedAt)}
             </span>
           ) : isOutstanding(job.status) && job.jobSheetVoidNote !== "" ? (
-            <StatusBadge tone="critical" className="h-auto py-0.5 whitespace-normal">
+            <StatusBadge tone="critical" wrap>
               Reprint needed — earlier copy void
             </StatusBadge>
           ) : isOutstanding(job.status) ? (
