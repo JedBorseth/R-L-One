@@ -794,6 +794,10 @@ export const QuoteEventAction = Schema.Literals([
   "sheet_size",
   /** Moved to another quote type (`changeQuoteType`), with what it had no place for. */
   "type_changed",
+  /** An order paid for its die, plates or tooling after it was made: no longer billed. */
+  "tooling_paid",
+  /** That order was cancelled, or no longer carries the charge: billed here again. */
+  "tooling_billed_again",
 ]);
 export type QuoteEventAction = typeof QuoteEventAction.Type;
 

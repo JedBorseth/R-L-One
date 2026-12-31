@@ -94,6 +94,7 @@ const titleOf = (n: Pick<NewNotification, "kind" | "actorName" | "recordKind" | 
     case "newJob":
       return `${n.actorName} raised ${n.recordLabel}`;
     case "request":
+      if (n.recordKind === "quote") return `${n.actorName} priced ${n.recordLabel}`;
       // The news of our own requests is in the excerpt.
       return n.recordKind === "quoteRequest" ||
         n.recordKind === "designRequest" ||

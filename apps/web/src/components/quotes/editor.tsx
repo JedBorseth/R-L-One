@@ -683,6 +683,9 @@ export function QuoteEditor({
   ].some((t) => t.trim() !== "");
   const extraCharges = draft.inputs.oneTimeCharges?.length ?? 0;
   const paidTooling = result.oneTime.filter((c) => c.paidOnOrder !== undefined);
+  const billedAgain = result.oneTime.some((c) => c.toConfirm || c.amount > 0)
+    ? draft.inputs.toolingBilledAgain
+    : undefined;
   // All on one row at 1440 px wide: what a button says is kept to what the prices beside it don't.
   const more: ReadonlyArray<MoreSection> = [
     ...(Shipping
@@ -1149,6 +1152,18 @@ export function QuoteEditor({
           </span>
         </Banner>
       )}
+      {seePrices && saved.specNo === null && saved.status !== "lost" && billedAgain && (
+        <Banner tone="warning">
+          <span className="flex-1">
+            Order <OrderLink orderNo={billedAgain.orderNo} />{" "}
+            {billedAgain.cancelled ? "was cancelled" : "no longer charges for it"}, so the tooling
+            is billed here
+            {saved.status === "draft"
+              ? "."
+              : ". The copy the customer was sent says it is already paid: tell them."}
+          </span>
+        </Banner>
+      )}
       {conflict && merged && (
         <Banner tone="warning">
           <span className="flex-1">
@@ -1258,8 +1273,12 @@ export function QuoteEditor({
             >
               {inHand.reference}
             </Link>{" "}
-            is being made from this one. Until it is sent, the customer has this version: it can
-            still be won, lost or converted.
+            is being made from this one.
+            {saved.status === "sent" &&
+              " Until it is sent, the customer has this version: it can still be won, lost or converted."}
+            {saved.status === "won" &&
+              saved.specNo === null &&
+              " This version was won: it can still be converted."}
           </span>
         </Banner>
       )}

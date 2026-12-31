@@ -66,6 +66,7 @@ import { noteJobChange, REPRINT, voidJobSheet } from "../production/jobChanges.t
 import { KitJobs } from "../production/KitJobs.ts";
 import { settleMadeStock } from "../production/madeStock.ts";
 import { requireNoTimer } from "../production/runningTimers.ts";
+import { unbilledToolingOf } from "../quoting/paidTooling.ts";
 import { actorId } from "../shared/Actor.ts";
 import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
 import { CONTACT_NAME } from "../shared/contactName.ts";
@@ -846,6 +847,10 @@ export class SalesOrderRepo extends Context.Service<
           amendments: lineAmendments,
           priceChanges,
           priceCuts,
+          unbilledTooling:
+            row.status === "cancelled" && charges.some((c) => !c.recurring && !c.invoiced)
+              ? yield* unbilledToolingOf(sql, orderNo)
+              : [],
           prepayment: yield* decodeJsonPrepayment(row.prepayment).pipe(Effect.orDie),
           priceHold:
             row.heldAt === null

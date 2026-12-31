@@ -142,6 +142,16 @@ const namingOrder = (
     ? charges
     : charges.map((c) => (c.status === "paid" ? { ...c, paidOnOrder: orderNo } : c));
 
+/** Tolerant read of `BaseInputs.toolingPaidFrom`. */
+export const readPaidFrom = (v: unknown): ReadonlyArray<number> =>
+  Array.isArray(v) ? v.filter((id): id is number => typeof id === "number" && id > 0) : [];
+
+/** Tolerant read of `BaseInputs.toolingBilledAgain`. */
+const readBilledAgain = (v: unknown): Pick<BaseInputs, "toolingBilledAgain"> =>
+  isRecord(v) && typeof v.orderNo === "number"
+    ? { toolingBilledAgain: { orderNo: v.orderNo, cancelled: v.cancelled === true } }
+    : {};
+
 /** `engine` with the list of one-time charges every quote type takes. */
 export const withOneTimeCharges = <I extends BaseInputs>(
   engine: QuoteEngine<I>,
@@ -149,12 +159,17 @@ export const withOneTimeCharges = <I extends BaseInputs>(
   ...engine,
   normalize: (raw, ctx) => {
     const inputs = engine.normalize(raw, ctx);
-    const { oneTimeCharges, toolingPaidOn } = isRecord(raw) ? raw : {};
+    const { oneTimeCharges, toolingPaidOn, toolingPaidFrom, toolingBilledAgain } = isRecord(raw)
+      ? raw
+      : {};
     const list = readOneTime(oneTimeCharges);
+    const from = readPaidFrom(toolingPaidFrom);
     return {
       ...inputs,
       ...(list.length === 0 ? {} : { oneTimeCharges: list }),
       ...(typeof toolingPaidOn === "number" && toolingPaidOn > 0 ? { toolingPaidOn } : {}),
+      ...(from.length === 0 ? {} : { toolingPaidFrom: from }),
+      ...readBilledAgain(toolingBilledAgain),
     };
   },
   calc: (inputs, ctx) => {

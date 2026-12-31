@@ -760,6 +760,20 @@ export const OrderUndelivered = Schema.Struct({
 });
 export type OrderUndelivered = typeof OrderUndelivered.Type;
 
+/**
+ * Tooling a cancelled order was to bill that nobody is billed for now, though orders for the item
+ * were taken without it because this one was to pay.
+ */
+export class OrderUnbilledTooling extends Schema.Class<OrderUnbilledTooling>(
+  "OrderUnbilledTooling",
+)({
+  specNo: Schema.String,
+  /** The charges' names: "Cutting die". */
+  charges: Schema.Array(Schema.String),
+  /** The open and shipped orders for it, either of which can carry the charge. */
+  orderNos: Schema.Array(Schema.Int),
+}) {}
+
 export class SalesOrder extends Schema.Class<SalesOrder>("SalesOrder")({
   orderNo: Schema.Int,
   customerCode: AccountCode,
@@ -800,6 +814,8 @@ export class SalesOrder extends Schema.Class<SalesOrder>("SalesOrder")({
   priceChanges: Schema.Array(OrderLinePriceChange),
   /** Lines whose price was typed below the quoted one, and why (`OrderLinePriceCut`). */
   priceCuts: Schema.Array(OrderLinePriceCut),
+  /** On a cancelled order: its tooling nobody is billed for now (`OrderUnbilledTooling`). */
+  unbilledTooling: Schema.Array(OrderUnbilledTooling),
   /** On hold for a price dispute; null when it is not. */
   priceHold: Schema.NullOr(PriceHold),
   /** Payment before shipping; null when the order needs none and has none. */

@@ -69,7 +69,7 @@ To answer it with a variation of a quote already made for it, open that quote an
 - **A new request**: whoever it is assigned to, or everyone in Quoting while nobody has it.
 - **The day the price is due**: its estimator, or everyone in Quoting, in the morning. Once for each
   due date; moving the date reminds again.
-- **Priced, approved or refused**: whoever recorded it, when a colleague submits a quote for it and
+- **Priced, approved or refused**: whoever recorded it, when a colleague prices a quote for it and
   when the approver answers. The quote is under their **Mine** on the Quotes list.
 - **Quoted or closed**: whoever recorded it, when a colleague sends a quote for it or closes it.
 

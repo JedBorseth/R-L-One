@@ -90,6 +90,180 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("requotes and approvals", (it
     }).pipe(rolledBack),
   );
 
+  it.effect("bills a die once when the requote was started before the original was ordered", () =>
+    Effect.gen(function* () {
+      const client = yield* rpc;
+      yield* client.updateQuotingSettings({ settings: approval("off") });
+      const quote = yield* withTooling(yield* newCustomer);
+      const { quoteNo } = quote;
+      const breakSeq = quote.breaks.find((b) => b.quantity === 500)!.seq;
+      yield* client.setQuoteStatus({ quoteNo, status: "sent" });
+      const started = yield* client.requoteQuote({ quoteNo, reason: "pricing", prices: "as_sent" });
+      const sameDesign = started.quoteNo;
+      expect(oneTime(started).map(([, amount]) => amount)).toEqual([400, 150]);
+      const charges = (orderNo: number | null) =>
+        client
+          .getSalesOrder({ orderNo: orderNo! })
+          .pipe(Effect.map((order) => order.charges.map((c) => c.value)));
+
+      const first = yield* client.convertQuote({ quoteNo, order: { breakSeq } });
+      expect(yield* charges(first.salesOrderNo)).toEqual([400, 150]);
+
+      // Opened, it says so already; saved from a screen that has not heard, it still does.
+      const paid = [
+        ["die", 0, "paid"],
+        ["plates", 0, "paid"],
+      ];
+      const opened = yield* client.getQuote({ quoteNo: sameDesign });
+      expect(oneTime(opened)).toEqual(paid);
+      expect(opened.inputs).toMatchObject({ toolingPaidOn: first.salesOrderNo });
+      const saved = yield* client.saveQuote({ quoteNo: sameDesign, inputs: started.inputs });
+      expect(oneTime(saved)).toEqual(paid);
+      expect(saved.breaks.map((b) => b.unitPrice)).toEqual(started.breaks.map((b) => b.unitPrice));
+      expect(saved.events.filter((e) => e.action === "tooling_paid")).toHaveLength(1);
+
+      yield* client.sendQuote({ quoteNo: sameDesign, method: "phone", recipients: [] });
+      const second = yield* client.convertQuote({ quoteNo: sameDesign, order: { breakSeq } });
+      expect(yield* charges(second.salesOrderNo)).toEqual([]);
+    }).pipe(rolledBack),
+  );
+
+  it.effect("sends and converts a requote nobody saved since without the paid die", () =>
+    Effect.gen(function* () {
+      const client = yield* rpc;
+      yield* client.updateQuotingSettings({ settings: approval("off") });
+      const quote = yield* withTooling(yield* newCustomer);
+      const { quoteNo } = quote;
+      const breakSeq = quote.breaks.find((b) => b.quantity === 500)!.seq;
+      yield* client.setQuoteStatus({ quoteNo, status: "sent" });
+      const requote = yield* client.requoteQuote({ quoteNo, reason: "pricing", prices: "as_sent" });
+      yield* client.convertQuote({ quoteNo, order: { breakSeq } });
+      const { salesOrderNo } = yield* client.convertQuote({
+        quoteNo: requote.quoteNo,
+        order: { breakSeq },
+      });
+      expect((yield* client.getSalesOrder({ orderNo: salesOrderNo! })).charges).toEqual([]);
+    }).pipe(rolledBack),
+  );
+
+  it.effect("bills the tooling again when the order that was to pay is cancelled", () =>
+    Effect.gen(function* () {
+      const client = yield* rpc;
+      yield* client.updateQuotingSettings({ settings: approval("off") });
+      const quote = yield* withTooling(yield* newCustomer);
+      const { quoteNo } = quote;
+      const breakSeq = quote.breaks.find((b) => b.quantity === 500)!.seq;
+      yield* client.setQuoteStatus({ quoteNo, status: "sent" });
+      const { salesOrderNo } = yield* client.convertQuote({ quoteNo, order: { breakSeq } });
+      const orderNo = salesOrderNo!;
+      const requote = yield* client.requoteQuote({ quoteNo, reason: "pricing", prices: "as_sent" });
+      expect(oneTime(requote).map(([, amount]) => amount)).toEqual([0, 0]);
+      yield* client.sendQuote({ quoteNo: requote.quoteNo, method: "phone", recipients: [] });
+
+      yield* client.cancelSalesOrder({ orderNo });
+      const opened = yield* client.getQuote({ quoteNo: requote.quoteNo });
+      expect(oneTime(opened)).toEqual([
+        ["die", 400, undefined],
+        ["plates", 150, undefined],
+      ]);
+      expect(opened.inputs).toMatchObject({ toolingBilledAgain: { orderNo, cancelled: true } });
+      expect(opened.breaks).toEqual(requote.breaks);
+      // Nothing else is on order, so there is nowhere to add it.
+      expect((yield* client.getSalesOrder({ orderNo })).unbilledTooling).toEqual([]);
+
+      const converted = yield* client.convertQuote({
+        quoteNo: requote.quoteNo,
+        order: { breakSeq },
+      });
+      const order = yield* client.getSalesOrder({ orderNo: converted.salesOrderNo! });
+      expect(order.charges.map((c) => c.value)).toEqual([400, 150]);
+      const events = converted.quote.events.filter((e) => e.action === "tooling_billed_again");
+      expect(events.map((e) => e.note)).toEqual([
+        expect.stringContaining(`order ${orderNo} was cancelled, so billed here`),
+      ]);
+      // Billed there now, so the cancelled order has nothing to say.
+      expect((yield* client.getSalesOrder({ orderNo })).unbilledTooling).toEqual([]);
+    }).pipe(rolledBack),
+  );
+
+  it.effect(
+    "leaves a requote already ordered alone, and the cancelled order says who can bill",
+    () =>
+      Effect.gen(function* () {
+        const client = yield* rpc;
+        yield* client.updateQuotingSettings({ settings: approval("off") });
+        const quote = yield* withTooling(yield* newCustomer);
+        const { quoteNo } = quote;
+        const breakSeq = quote.breaks.find((b) => b.quantity === 500)!.seq;
+        yield* client.setQuoteStatus({ quoteNo, status: "sent" });
+        const first = yield* client.convertQuote({ quoteNo, order: { breakSeq } });
+        const requote = yield* client.requoteQuote({
+          quoteNo,
+          reason: "pricing",
+          prices: "as_sent",
+        });
+        const second = yield* client.convertQuote({
+          quoteNo: requote.quoteNo,
+          order: { breakSeq },
+        });
+        const orderNo = first.salesOrderNo!;
+        expect((yield* client.getSalesOrder({ orderNo })).unbilledTooling).toEqual([]);
+
+        const cancelled = yield* client.cancelSalesOrder({ orderNo });
+        expect(cancelled.unbilledTooling).toEqual([
+          {
+            specNo: first.specNo,
+            charges: ["Cutting die", "Print plates"],
+            orderNos: [second.salesOrderNo],
+          },
+        ]);
+        const sold = yield* client.getSalesOrder({ orderNo: second.salesOrderNo! });
+        expect(sold.charges).toEqual([]);
+        expect(oneTime(yield* client.getQuote({ quoteNo: requote.quoteNo }))).toEqual([
+          ["die", 0, "paid"],
+          ["plates", 0, "paid"],
+        ]);
+
+        // The order desk adds the die there: the plates are left.
+        yield* client.setOrderCharges({
+          orderNo: sold.orderNo,
+          charges: [{ description: "Cutting die", value: 400, recurring: false }],
+        });
+        const after = yield* client.getSalesOrder({ orderNo });
+        expect(after.unbilledTooling.map((t) => t.charges)).toEqual([["Print plates"]]);
+      }).pipe(rolledBack),
+  );
+
+  it.effect("keeps charging for a die set back to New", () =>
+    Effect.gen(function* () {
+      const client = yield* rpc;
+      yield* client.updateQuotingSettings({ settings: approval("off") });
+      const quote = yield* withTooling(yield* newCustomer);
+      const { quoteNo } = quote;
+      yield* client.setQuoteStatus({ quoteNo, status: "sent" });
+      const requote = yield* client.requoteQuote({ quoteNo, reason: "pricing", prices: "as_sent" });
+      yield* client.convertQuote({
+        quoteNo,
+        order: { breakSeq: quote.breaks.find((b) => b.quantity === 500)!.seq },
+      });
+      const opened = yield* client.getQuote({ quoteNo: requote.quoteNo });
+      const inputs = opened.inputs as { tooling: ReadonlyArray<{ status?: string }> };
+      yield* client.saveQuote({
+        quoteNo: requote.quoteNo,
+        inputs: {
+          ...inputs,
+          tooling: inputs.tooling.map(({ status: _, ...tool }, i) =>
+            i === 0 ? tool : { ...tool, status: "paid" },
+          ),
+        },
+      });
+      yield* client.sendQuote({ quoteNo: requote.quoteNo, method: "phone", recipients: [] });
+      expect(
+        oneTime(yield* client.getQuote({ quoteNo: requote.quoteNo })).map(([, amount]) => amount),
+      ).toEqual([400, 0]);
+    }).pipe(rolledBack),
+  );
+
   it.effect("never approves a quote with no board price without saying its margin is unknown", () =>
     Effect.gen(function* () {
       const client = yield* rpc;
@@ -172,15 +346,25 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("requotes and approvals", (it
       const heard = client.listNotifications({}).pipe(
         as(rep),
         Effect.map(({ notifications }) =>
-          notifications.filter((n) => n.recordKey === String(quoteNo)).map((n) => n.excerpt),
+          notifications
+            .filter((n) => n.recordKey === String(quoteNo))
+            .map((n) => [n.kind, n.actorName, n.excerpt]),
         ),
       );
+      // Priced, once: submitting it takes nothing back and says nothing twice.
+      const { inputs } = yield* client.getQuote({ quoteNo });
+      yield* client.saveQuote({ quoteNo, inputs, priceOverrides: { "1000": 2 } }).pipe(as(pricer));
+      const priced = ["request", "ZZ Pricer", "Not sent yet"];
+      expect(yield* heard).toEqual([priced]);
       yield* client.submitQuote({ quoteNo }).pipe(as(pricer));
-      expect(yield* heard).toEqual([expect.stringContaining("Priced by ZZ Pricer")]);
+      expect(yield* heard).toEqual([priced]);
       yield* client
         .decideQuote({ quoteNo, decision: "rejected", note: "ZZ too low" })
         .pipe(as(boss));
-      expect((yield* heard)[0]).toContain("ZZ Boss");
+      expect(yield* heard).toEqual([
+        ["approval", "ZZ Boss", expect.stringContaining("ZZ too low")],
+        priced,
+      ]);
     }).pipe(rolledBack),
   );
 });
