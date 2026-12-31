@@ -29,7 +29,10 @@ async function planToday(request: APIRequestContext, operationId: number) {
   throw new Error("the machine has no working day to plan on");
 }
 
-/** A job for 1,000 two up on a 30" x 60" stock sheet (500 sheets), planned for today. */
+/**
+ * A job for 1,000 two up on a 30" x 60" stock sheet, planned for today: 525 sheets, with the 5%
+ * more that Issue board issues.
+ */
 async function sheetJob(request: APIRequestContext) {
   const grade = `${testCode()}G`;
   const material = await rpc<{ id: number }>(request, "createMaterial", {
@@ -95,7 +98,7 @@ test("an operator asks for sheets and the forklift delivers them", async ({
   const request_ = job.getByRole("region", { name: "Forklift" });
   await request_.getByRole("button", { name: "Request sheets" }).click({ timeout: 30_000 });
   const dialog = page.getByRole("dialog", { name: "Request sheets" });
-  await expect(dialog).toContainText("500 sheets");
+  await expect(dialog).toContainText("525 sheets");
   await expect(dialog).toContainText("30″ × 60″");
   await dialog.getByRole("button", { name: "Need now" }).click();
   await expect(dialog).toHaveCount(0);
@@ -103,7 +106,7 @@ test("an operator asks for sheets and the forklift delivers them", async ({
 
   // The forklift sees it without a refresh: the machine, job, sheet size and quantity.
   const card = forklift.getByRole("listitem", { name: `Request from ${machineCode}` });
-  await expect(card).toContainText("500 sheets", { timeout: 30_000 });
+  await expect(card).toContainText("525 sheets", { timeout: 30_000 });
   await expect(card).toContainText("30″ × 60″");
   await expect(card).toContainText(grade);
   await expect(card).toContainText(String(woNo));

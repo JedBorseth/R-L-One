@@ -388,5 +388,9 @@ test.describe("at the tablet", () => {
     await finished.getByRole("link", { name: "Print labels" }).click();
     await expect(page).toHaveURL(new RegExp(`/production/${woNo}/labels`));
     expect((await getJob(request, woNo)).pallets.map((p) => p.producedQty)).toEqual([60, 40]);
+    // The way back is to this machine's screen, not the office's job page.
+    await page.getByRole("link", { name: "Back to the machine" }).click();
+    await expect(page).toHaveURL(/\/floor$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode);
   });
 });
