@@ -12,6 +12,10 @@ export type TripRow =
   | { readonly kind: "stop"; readonly stop: Trip["stops"][number] }
   | { readonly kind: "pickup"; readonly pickup: TripPickup };
 
+/** The BOLs of a trip's stops in driving order, to print together. */
+export const stopBols = (stops: Trip["stops"]): ReadonlyArray<number> =>
+  [...stops].sort((a, b) => a.seq - b.seq).map((s) => s.despatchNo);
+
 /** "1,840 lb", or "1,840 lb (estimated)" when no scale or shipper gave it. */
 export const weightText = (weightLb: number, estimated: boolean) =>
   `${qty(weightLb)} lb${estimated ? " (estimated)" : ""}`;

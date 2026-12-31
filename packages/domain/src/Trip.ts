@@ -15,7 +15,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { DeliveryRestriction } from "./Customer.ts";
-import { DeliveryWindow, OrderInstructions, StopDelivery } from "./Delivery.ts";
+import { DeliveryOutcome, DeliveryWindow, OrderInstructions, StopDelivery } from "./Delivery.ts";
 import { DeliveryAppointment } from "./DeliveryPlan.ts";
 import { GeoPoint, type MapStop, mapsRouteUrls } from "./Geo.ts";
 import { TimeOfDay, TransportCode } from "./Transport.ts";
@@ -119,11 +119,17 @@ export const TripStop = Schema.Struct({
   /**
    * On the trip it came back from: where the BOL has gone since, so it can't be delivered here
    * after all. The trip it is on now, or null for one that went out without a trip of ours, and
-   * whether it has been delivered. Null while it has gone nowhere else. Missing on a day a phone
+   * whether its delivery is recorded, with what became of it (`outcome`, null until it is). Null while it has gone nowhere else. Missing on a day a phone
    * kept from an older version.
    */
   wentAgain: Schema.optionalKey(
-    Schema.NullOr(Schema.Struct({ tripNo: Schema.NullOr(Schema.Int), delivered: Schema.Boolean })),
+    Schema.NullOr(
+      Schema.Struct({
+        tripNo: Schema.NullOr(Schema.Int),
+        delivered: Schema.Boolean,
+        outcome: Schema.optionalKey(Schema.NullOr(DeliveryOutcome)),
+      }),
+    ),
   ),
   /** The ship-to's delivery restrictions (the delivery address's, else the account's). */
   restrictions: Schema.Array(DeliveryRestriction),
@@ -134,6 +140,11 @@ export const TripStop = Schema.Struct({
    * kept from an older version.
    */
   lines: Schema.optionalKey(Schema.Array(StopLine)),
+  /**
+   * The BOL is blind: whoever receives it may see the consignee, never the customer or us. Missing
+   * on a day a phone kept from an older version.
+   */
+  blind: Schema.optionalKey(Schema.Boolean),
 });
 export type TripStop = typeof TripStop.Type;
 

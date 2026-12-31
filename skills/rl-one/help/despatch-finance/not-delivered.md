@@ -38,6 +38,9 @@ until it is on a trip.
 ## Good to know
 
 - The stop stays on the first trip, marked **Not delivered**, and counts as done there.
+- The [invoice](invoice-page.md) warns that the load was not delivered and waits for another trip,
+  until it is delivered, returned or credited. So do the **Issue** and **Mark posted** windows. The
+  [order](../sales/sales-order-record.md) shows what is outstanding.
 - The BOL and its invoice don't change, and the goods stay shipped. If they aren't going again,
   [cancel the BOL](cancel-a-bol.md) (invoice still To issue) or
   [record a return](record-a-customer-return.md).

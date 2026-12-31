@@ -123,11 +123,12 @@ export const WENT_AGAIN = `
   CASE WHEN ts.not_delivered_id IS NOT NULL THEN coalesce(
     (SELECT json_build_object(
        'tripNo', o.trip_no,
-       'delivered', EXISTS (SELECT 1 FROM stop_deliveries s WHERE s.despatch_no = o.despatch_no))
+       'delivered', EXISTS (SELECT 1 FROM stop_deliveries s WHERE s.despatch_no = o.despatch_no),
+       'outcome', (SELECT s.outcome FROM stop_deliveries s WHERE s.despatch_no = o.despatch_no))
      FROM trip_stops o
      WHERE o.despatch_no = d.despatch_no AND o.not_delivered_id IS NULL
      LIMIT 1),
-    (SELECT json_build_object('tripNo', s.trip_no, 'delivered', true)
+    (SELECT json_build_object('tripNo', s.trip_no, 'delivered', true, 'outcome', s.outcome)
      FROM stop_deliveries s WHERE s.despatch_no = d.despatch_no)) END`;
 
 const PAST = `

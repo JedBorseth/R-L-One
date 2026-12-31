@@ -25,6 +25,7 @@ the orders due first, so the same boxes never cover two. **Rep** and **Starred o
 ## Good to know
 
 - A day works when the plant calendar (else the company's week) gives it hours.
+- What a line has still to be [called off](../sales/call-offs.md) isn't here: it has no day yet.
 - A line due on a day the plant is shut shows on the working day before.
 - Post code colours from [Freight setup](freight-setup.md) show as a stripe down the row.
 

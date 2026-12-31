@@ -95,6 +95,19 @@ test("ships a delivery tagged blind on a blind BOL, with its morning window for 
     const stop = page.getByRole("listitem", { name: /^Stop 1: / });
     await expect(stop).toContainText("Morning", { timeout: 30_000 });
     await expect(stop).toContainText(blindName);
+    await expect(stop).toContainText(
+      `Blind load. Don't say it is from RL Packaging or ZZ Print ${code}.`,
+    );
+    // The screen the receiver signs says what the packing slip does: where it goes and the goods,
+    // never who sold them.
+    await stop.getByRole("button", { name: "Deliver to ZZ End Customer", exact: true }).click();
+    const signing = page.getByRole("region", { name: "Deliver to ZZ End Customer" });
+    await expect(signing).toContainText(`Packing slip ${despatchNo}`);
+    await expect(signing.getByRole("list", { name: "On this load" })).toContainText(
+      "250 × ZZ printed carton",
+    );
+    await expect(signing).not.toContainText(`ZZ Print ${code}`);
+    await expect(signing).not.toContainText(/RL Packaging|BOL/);
   } finally {
     await rpc(request, "deleteDeliveryTag", { tagId: blind.tagId });
     await rpc(request, "deleteDeliveryTag", { tagId: early.tagId });

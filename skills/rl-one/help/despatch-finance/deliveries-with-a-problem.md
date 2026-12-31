@@ -55,7 +55,8 @@ everyone in Sales / CSR or Order desk is told.
 ## Good to know
 
 - A load that came back on **our own truck** isn't here: it waits on the
-  [delivery board](delivery-board.md) for another trip ([Not delivered](not-delivered.md)).
+  [delivery board](delivery-board.md) for another trip ([Not delivered](not-delivered.md)). Its
+  invoice warns all the same.
 - Only a credit note raised, or an invoice lowered, after the delivery counts. If it is voided, or the return is cancelled or needs a credit after all,
   the BOL comes back on the list.
 - [Correcting the delivery record](change-a-delivery-record.md) to **All good** takes it off too.
