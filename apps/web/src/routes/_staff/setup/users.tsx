@@ -315,7 +315,7 @@ function RolesForm({
           Tick every role they need. With none, they're back to waiting for access.
         </DialogDescription>
       </DialogHeader>
-      <div className="grid max-h-[60vh] gap-5 overflow-y-auto px-6 py-5">
+      <div className="relative grid max-h-[60vh] gap-5 overflow-y-auto px-6 py-5">
         <RolePicker roles={roles} onChange={setRolesState} outside={!isStaffEmail(member.email)} />
         <ErrorNote message={error} />
       </div>
@@ -521,7 +521,7 @@ function ExpectedStaffForm({
           They get these roles the first time they sign in with Microsoft 365.
         </DialogDescription>
       </DialogHeader>
-      <div className="grid max-h-[60vh] gap-5 overflow-y-auto px-6 py-5">
+      <div className="relative grid max-h-[60vh] gap-5 overflow-y-auto px-6 py-5">
         {person === null && (
           <Field>
             <FieldLabel htmlFor="expected-email">Email</FieldLabel>

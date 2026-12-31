@@ -190,7 +190,8 @@ test("a balance list quantity can be typed over", async ({ page }) => {
   await page.goto(`/despatch/balance-list?customer=${code}&dueBy=${businessDaysFromToday(30)}`);
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
   const box = page.getByRole("spinbutton", { name: `Ship quantity for line ${ref}` });
-  await expect(box).toHaveValue("1000");
+  // It starts at what is in stock, not at all 1,000 owed.
+  await expect(box).toHaveValue("100");
   await box.press("ControlOrMeta+a");
   await box.press("Backspace");
   await expect(box).toHaveValue("");
