@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { STAFF_STATE, signIn } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { newJob, rpc } from "./print-helpers.ts";
@@ -26,6 +26,16 @@ async function signInOver(page: Page) {
   await expect(asked).toHaveCount(0);
 }
 
+/**
+ * Presses `button` once the session has ended, and signs in over the page. A call the page makes
+ * by itself (saying who is editing it) may be refused first: then they are asked before the
+ * button can be pressed, and the press goes through after they are back.
+ */
+async function pressSignedOut(page: Page, button: Locator) {
+  await page.context().clearCookies();
+  await Promise.all([button.click(), signInOver(page)]);
+}
+
 test("an order being entered is saved once its person signs in again", async ({
   page,
   request,
@@ -47,9 +57,7 @@ test("an order being entered is saved once its person signs in again", async ({
   await line.getByLabel("Due date", { exact: true }).fill(businessDaysFromToday(12));
   await expect(line.getByLabel("Price each")).toHaveValue("1.5");
 
-  await page.context().clearCookies();
-  await page.getByRole("button", { name: "Enter order" }).click();
-  await signInOver(page);
+  await pressSignedOut(page, page.getByRole("button", { name: "Enter order" }));
 
   const heading = page.getByRole("heading", { level: 1, name: /Order \d+ entered/ });
   await expect(heading).toBeVisible({ timeout: 30_000 });
@@ -68,16 +76,12 @@ test("a quote being written and a comment are saved once their person signs in a
   await openQuote(page, quote);
   const title = page.getByRole("textbox", { name: "Title: what is it?" });
   await title.fill("ZZ typed before the session ended");
-  await page.context().clearCookies();
-  await page.getByRole("button", { name: /^Save/ }).click();
-  await signInOver(page);
+  await pressSignedOut(page, page.getByRole("button", { name: "Save", exact: true }));
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
   await expect(title).toHaveValue("ZZ typed before the session ended");
 
   const thread = await openQuoteTab(page, "Comments");
   await thread.getByRole("combobox", { name: "Add a comment" }).fill("ZZ said after lunch");
-  await page.context().clearCookies();
-  await thread.getByRole("button", { name: "Comment", exact: true }).click();
-  await signInOver(page);
+  await pressSignedOut(page, thread.getByRole("button", { name: "Comment", exact: true }));
   await expect(thread.getByRole("list", { name: "Comments" })).toContainText("ZZ said after lunch");
 });
