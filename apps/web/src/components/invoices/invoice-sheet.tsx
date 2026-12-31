@@ -28,6 +28,7 @@ import { dateTime, formatDate, formatMoneyIn, formatNumber, formatRate } from "@
 import { cn } from "@/lib/utils";
 import { invoiceAtom } from "@/rpc/invoices";
 import { ChangedSinceExportNote } from "./changed-since-export";
+import { DepositsNotIssued } from "./deposit-not-issued";
 import { InvoiceActions } from "./invoice-actions";
 import { ConfirmBatchDialog } from "./invoice-batch";
 import { InvoiceChecks } from "./invoice-checks";
@@ -192,6 +193,7 @@ function InvoiceView({
         <InvoiceChecks invoice={invoice} />
         <SignedBolNote invoice={invoice} />
         <InvoiceTaxWarning invoice={invoice} />
+        <DepositsNotIssued rows={[invoice]} />
         <InvoiceDeliveryWarning invoice={invoice} />
 
         {/* Facts + bill to */}

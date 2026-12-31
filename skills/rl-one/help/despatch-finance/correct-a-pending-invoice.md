@@ -37,6 +37,11 @@ away when no line is on the customer's code any more, or when the delivery addre
 same code by name because it is right. See [Which tax code is
 used](../sales/delivery-addresses.md#which-tax-code-is-used).
 
+It also shows when the customer's own code looks wrong where it is billed: an Ontario customer on GST
+5% where Setup has HST, a US customer on a Canadian tax, a code with no rate, or no code at all. RL One
+never changes a tax code by itself: change the lines here, and the customer's code for next time
+([a customer's tax code](../sales/edit-a-customer.md#good-to-know)).
+
 ## Good to know
 
 - A line added with **Add charge** has a **Take off line …** button (×) at its end until the invoice is issued.

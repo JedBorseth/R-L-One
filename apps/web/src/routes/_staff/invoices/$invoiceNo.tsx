@@ -14,6 +14,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { CustomerReturnList } from "@/components/despatch/customer-returns";
 import { DetailList } from "@/components/detail-list";
 import { ChangedSinceExportNote } from "@/components/invoices/changed-since-export";
+import { DepositsNotIssued } from "@/components/invoices/deposit-not-issued";
 import { EmailInvoiceButton, InvoiceEmails } from "@/components/invoices/email-invoice";
 import { IncomeAccount } from "@/components/invoices/income-account";
 import { InvoiceActions } from "@/components/invoices/invoice-actions";
@@ -303,6 +304,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
           <InvoiceChecks invoice={inv} />
           <SignedBolNote invoice={inv} />
           <InvoiceTaxWarning invoice={inv} />
+          <DepositsNotIssued rows={[inv]} />
           <InvoiceDeliveryWarning invoice={inv} />
           <RecordTabs
             kind="invoice"

@@ -286,6 +286,32 @@ export const SUMMARY_COLUMNS = `
     FROM delivery_addresses ta
     WHERE ta.id = i.delivery_address_id AND (ta.region, ta.country) <> (c.region, c.country)
   ) END AS "taxCheck",
+  CASE WHEN i.status = 'pending' AND i.type <> 'credit_note' THEN (
+    SELECT json_build_object(
+      'problem', tp.problem, 'taxCode', tx.code, 'placeTaxCode', tp.place_code,
+      'place', json_build_object('region', tx.region, 'country', tx.country),
+      'addressNumber', tx.number)
+    FROM (
+      SELECT DISTINCT coalesce(tl.tax_code, ship_to_tax_code(c.code, i.delivery_address_id)) AS code,
+             ta.number, ta.tax_code AS address_code,
+             CASE WHEN ta.id IS NULL THEN c.region ELSE ta.region END AS region,
+             CASE WHEN ta.id IS NULL THEN c.country ELSE ta.country END AS country
+      FROM invoice_lines tl
+      LEFT JOIN delivery_addresses ta ON ta.id = i.delivery_address_id
+      WHERE tl.invoice_id = i.id AND tl.credited_line_id IS NULL
+        AND tl.deposit_invoice_id IS NULL) tx
+    CROSS JOIN LATERAL tax_code_problem(tx.code, tx.region, tx.country) tp
+    WHERE tp.problem IN ('no_code', 'no_rate')
+       OR (tp.problem IN ('wrong_tax', 'no_place_code') AND tx.code = c.tax_code
+           AND tx.code IS DISTINCT FROM tx.address_code)
+    ORDER BY tp.problem IN ('no_code', 'no_rate') DESC, tx.code NULLS FIRST
+    LIMIT 1
+  ) END AS "taxProblem",
+  CASE WHEN i.status = 'pending' THEN (
+    SELECT coalesce(json_agg(DISTINCT dd.invoice_no), '[]'::json)
+    FROM invoice_lines dl JOIN invoices dd ON dd.id = dl.deposit_invoice_id
+    WHERE dl.invoice_id = i.id AND dd.status = 'pending'
+  ) ELSE '[]'::json END AS "depositsNotIssued",
   (i.status = 'pending' AND i.type <> 'credit_note' AND c.po_required
    AND btrim(i.customer_po) = ''
    AND EXISTS (SELECT 1 FROM invoice_lines nl

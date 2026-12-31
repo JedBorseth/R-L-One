@@ -45,6 +45,9 @@ for the rest ("First 100 accounts" means there are more).
 On a narrow screen the list leaves out **Type** first, then **Phone**, **Last contact** and
 **Next follow-up**. **View** says how many are hidden; tick one there to bring it back.
 
+**Tax code**, **Currency**, **Terms** and **Credit limit** are hidden columns: tick them under **View**.
+**Export CSV** has them all, with **Tax to check** and the tax number.
+
 The newest accounts come first until you sort.
 
 ## Finding an account
@@ -56,6 +59,9 @@ The newest accounts come first until you sort.
   (Active / Inactive) with the filter buttons in the toolbar. **Status** is a hidden column: show it from the column
   menu to see it. **Credit** and
   the four analysis codes are filters only; to read an account's, open it.
+- Filter by **Tax to check** for the customers whose tax code accounting should look at: **Not its
+  province's**, **Has no rate**, **No tax code**, **Province not in Setup** (no code there to check
+  against) and **PST left off** (right only for a PST-exempt customer). It goes by the billing address.
 - Click a column heading to sort. **Address** puts the customers of one city together.
 - Click a row to open the account ([A customer's record](customer-record.md)).
 - The search and filters are kept in the page address, so a filtered list can be bookmarked or

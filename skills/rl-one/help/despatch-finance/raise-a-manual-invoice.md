@@ -45,8 +45,10 @@ Delivery and invoicing → **Invoices** → **New manual invoice**. Needs `invoi
    packing slip or release number that line's goods went on. It prints on the line as "Your
    delivery ref". Left empty on an order's line, the order line's own delivery reference prints.
 6. **Notes**: printed on the invoice.
+   A **Tax warning** under the lines means the customer's code looks wrong for where the goods go:
+   pick the right one on each line.
 7. Check Goods, Tax and Total (in the order's currency when you picked **Our order no.**;
-   prices are kept to 3 decimals) and click **Create invoice**. It waits as **To issue**.
+   prices are kept to 3 decimals). An order with a [deposit](deposits.md) shows it as **Less deposit** and click **Create invoice**. It waits as **To issue**.
 
 ## Invoice from an open order
 

@@ -24,7 +24,7 @@ import { DeliveryOutcome } from "./Delivery.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { PriceHold, PriceHoldReason } from "./PriceHold.ts";
 import { PieceMeasures } from "./PriceUnit.ts";
-import { inDifferentProvinces } from "./Province.ts";
+import { inDifferentProvinces, taxProblems } from "./Province.ts";
 
 /**
  * Sales invoices and credit notes. A despatch raises an invoice (500000+, not the
@@ -177,6 +177,22 @@ export const InvoiceTaxCheck = Schema.Struct({
 export type InvoiceTaxCheck = typeof InvoiceTaxCheck.Type;
 
 /**
+ * The first thing wrong with the tax codes on a pending invoice's lines (`taxProblems`, but
+ * `no_pst`: a PST-exempt customer's invoices are right). A code is only judged against the place
+ * when it is the customer's: one staff or the address chose is theirs.
+ */
+export const InvoiceTaxProblem = Schema.Struct({
+  problem: Schema.Literals(taxProblems),
+  taxCode: Schema.NullOr(Schema.String),
+  /** Where it is taxed, and the code Setup > Tax by province has for it. */
+  place: InvoiceTaxPlace,
+  placeTaxCode: Schema.NullOr(Schema.String),
+  /** The delivery address, when the goods don't go to the account's own. */
+  addressNumber: Schema.NullOr(Schema.Int),
+});
+export type InvoiceTaxProblem = typeof InvoiceTaxProblem.Type;
+
+/**
  * Why a pending invoice's tax should be looked at before it is issued, or null. The goods went
  * to another province than the customer is billed in, and lines are taxed at the customer's
  * code, because:
@@ -302,6 +318,16 @@ export const InvoiceSummary = Schema.Struct({
    * customer's, for `invoiceTaxWarning`; null on every other.
    */
   taxCheck: Schema.NullOr(InvoiceTaxCheck),
+  /**
+   * A pending invoice with lines whose tax code does not fit where the goods go, or where the
+   * customer is billed when they go to the account's address; null on every other.
+   */
+  taxProblem: Schema.NullOr(InvoiceTaxProblem),
+  /**
+   * A pending invoice that takes off deposits not issued themselves: their invoices. The customer
+   * would be credited with money nobody has asked them for.
+   */
+  depositsNotIssued: Schema.Array(RowId),
   /**
    * A pending invoice whose customer asks for a PO on every order, with goods that have none
    * (neither the invoice nor the line). Issuing it needs `withoutPoReason`.
@@ -771,6 +797,8 @@ export const OrderDeposit = Schema.Struct({
   used: Schema.NullOr(Schema.Number),
   credited: Schema.NullOr(Schema.Number),
   left: Schema.NullOr(Schema.Number),
+  /** The tax left with it. */
+  leftTax: Schema.NullOr(Schema.Number),
 });
 export type OrderDeposit = typeof OrderDeposit.Type;
 

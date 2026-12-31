@@ -43,6 +43,7 @@ import {
 } from "@/rpc/finance";
 import { invoicesKey, issueInvoicesMutation, markInvoicesPostedMutation } from "@/rpc/invoices";
 import { useMarkCorrected } from "./changed-since-export";
+import { DepositsNotIssued } from "./deposit-not-issued";
 import { EmailInvoiceBatch, isEmailable } from "./email-invoice";
 import { isHeld } from "./invoice-checks";
 import { BatchDeliveryWarning } from "./invoice-delivery-warning";
@@ -366,6 +367,7 @@ export function ConfirmBatchDialog({
 
         <LeftOutForSignedBol rows={waiting} />
         {action === "issue" && <BatchTaxWarning rows={rows} />}
+        {action === "issue" && <DepositsNotIssued rows={rows} />}
         {held.length > 0 && (
           <p
             role="alert"

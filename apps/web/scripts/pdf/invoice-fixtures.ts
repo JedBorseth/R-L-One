@@ -161,6 +161,8 @@ const base = (
     itemCount: over.lines.filter((l) => !l.isCharge).length,
     chargesTotal: null,
     taxCheck: null,
+    taxProblem: null,
+    depositsNotIssued: [],
     poMissing: false,
     poWaived: null,
     priceHold: null,

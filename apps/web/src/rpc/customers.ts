@@ -88,11 +88,19 @@ export const allDeliveryAddressesAtom = (code: CustomerCode) =>
   );
 
 /** Tax codes (Setup > Codes) a customer or delivery address can be given. */
-/** What a customer's goods are taxed at when delivered to a place (Setup > Tax by province). */
-export const shipToTaxAtom = (customerCode: string, region: string, country: string) =>
+/**
+ * What a customer's goods are taxed at when delivered to a place (Setup > Tax by province), and
+ * whether that fits it. `taxCode`: the delivery address's own.
+ */
+export const shipToTaxAtom = (
+  customerCode: string,
+  region: string,
+  country: string,
+  taxCode: string | null = null,
+) =>
   RlOneClient.query(
     "taxForShipTo",
-    { customerCode, region, country },
+    { customerCode, region, country, ...(taxCode === null ? {} : { taxCode }) },
     { reactivityKeys: [provinceTaxKey, customerKeys(customerCode).record] },
   );
 

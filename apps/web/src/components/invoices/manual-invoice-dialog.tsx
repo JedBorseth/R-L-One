@@ -1,6 +1,8 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type {
+  Customer,
   CustomerCode,
+  DeliveryAddress,
   InvoiceableOrder,
   IsoDate,
   PieceMeasures,
@@ -8,6 +10,7 @@ import type {
   ReferenceCode,
 } from "@rl-one/domain";
 import {
+  depositsOff,
   HOME_CURRENCY,
   HOME_PRICE_CURRENCY,
   isPieceUnit,
@@ -33,8 +36,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
+import { TaxProblemNote, useShipToTax } from "@/components/customers/tax-warning";
 import { condensedTable } from "@/components/data-table/condensed";
 import { useAppForm, useFormDirty } from "@/components/form";
+import { DepositNotIssuedNote } from "@/components/invoices/deposit-not-issued";
 import {
   defaultAccountOf,
   IncomeAccountSelect,
@@ -44,6 +49,7 @@ import { type LineItem, LineItemPicker } from "@/components/invoices/line-item-p
 import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
 import { PriceInput } from "@/components/price-input";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { StackedMoney } from "@/components/stacked-money";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -80,6 +86,7 @@ import { type InCurrency, useCadRates } from "@/lib/cad-rates";
 import { formatDate, formatMoneyIn, formatNumber, formatPlace, todayIso } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
 import { deliveryAddressesAtom } from "@/rpc/customers";
 import {
   chargeItemsAtom,
@@ -90,6 +97,7 @@ import {
   invoicesKey,
   invoiceTaxCodesAtom,
   lineDefaultsMutation,
+  orderDepositsAtom,
   priceUnitsAtom,
 } from "@/rpc/invoices";
 import { stockKey } from "@/rpc/stock";
@@ -224,6 +232,7 @@ const priceSourceLabel: Record<Exclude<PriceSource, null>, string> = {
   typed: "Typed",
 };
 
+const toCents = (value: number) => Math.round(value * 100);
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
 /** A unit by its code; one that has not loaded counts as each. */
@@ -322,7 +331,7 @@ export function ManualInvoiceDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 p-0 sm:max-w-[1100px]">
+      <DialogContent className="gap-0 p-0 sm:max-w-[min(77.5rem,calc(100vw-3rem))]">
         {open && <ManualInvoiceBody onCancel={() => onOpenChange(false)} onCreated={onCreated} />}
       </DialogContent>
     </Dialog>
@@ -771,66 +780,132 @@ function CustomerSection({
       )}
 
       <form.Subscribe selector={(s) => s.values.deliveryAddressId}>
-        {(addressId) => {
-          const address = shipTo.find((a) => String(a.id) === addressId);
-          const defaultTax = address?.taxCode ?? customer?.taxCode ?? null;
+        {(addressId) => (
+          <LinesAndTotals
+            form={form}
+            code={code}
+            customer={customer}
+            address={shipTo.find((a) => String(a.id) === addressId) ?? null}
+            units={units}
+            unitOptions={unitOptions}
+            taxCodes={taxCodes}
+          />
+        )}
+      </form.Subscribe>
+    </>
+  );
+}
+
+/**
+ * The lines, what to check about their tax, and the totals. Lines are taxed where the goods go,
+ * as the server taxes them (`taxForShipTo`): the address's own code, its province's, or the
+ * customer's.
+ */
+function LinesAndTotals({
+  form,
+  code,
+  customer,
+  address,
+  units,
+  unitOptions,
+  taxCodes,
+}: {
+  readonly form: ManualInvoiceForm;
+  readonly code: CustomerCode;
+  readonly customer: Customer | null;
+  readonly address: DeliveryAddress | null;
+  readonly units: ReadonlyArray<ReferenceCode>;
+  readonly unitOptions: ReadonlyArray<UnitOption>;
+  readonly taxCodes: ReadonlyArray<ReferenceCode>;
+}) {
+  const shipTax = useShipToTax(code, address);
+  const defaultTax =
+    shipTax === null ? (address?.taxCode ?? customer?.taxCode ?? null) : shipTax.tax.taxCode;
+  const orderNo = useStore(form.store, (s) => s.values.salesOrderNo);
+  const currency = useInvoiceCurrency(form, code, customer);
+  const deposits = useDepositsLeft(orderNo, currency.currencyCode);
+  const usesDefault = useStore(form.store, (s) =>
+    s.values.lines.some((l) => l.taxCode === DEFAULT_TAX || l.taxCode === defaultTax),
+  );
+  return (
+    <>
+      <Lines
+        form={form}
+        code={code}
+        customer={customer}
+        units={units}
+        unitOptions={unitOptions}
+        taxCodes={taxCodes}
+        defaultTax={defaultTax}
+      />
+      <form.Subscribe selector={(s) => s.values.lines}>
+        {(lines) => {
+          const unrated = new Set<string>();
+          for (const line of lines) {
+            const code = line.taxCode === DEFAULT_TAX ? defaultTax : line.taxCode;
+            if (code !== null && taxCodeRate(taxCodes, code) === null) unrated.add(code);
+          }
+          // A code with no rate is said once, for every line at it, whoever chose it.
+          if (unrated.size === 0 && usesDefault) {
+            return <TaxProblemNote customerCode={code} address={address} on="invoice" />;
+          }
+          return unrated.size > 0 ? (
+            <div
+              data-testid="manual-invoice-tax-warning"
+              className="bg-warning-soft text-warning-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+            >
+              <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
+              Tax code {[...unrated].join(", ")} has no rate set, so this invoice can't be issued
+              until accounting sets the rate on Setup &gt; Codes. Pick another tax code to issue it
+              now.
+            </div>
+          ) : null;
+        }}
+      </form.Subscribe>
+      <form.Subscribe selector={(s) => s.values.lines}>
+        {(lines) => {
+          let goods = 0;
+          let tax = 0;
+          for (const line of lines) {
+            const value = lineGoods(units, line);
+            const code = line.taxCode === DEFAULT_TAX ? defaultTax : line.taxCode;
+            goods += value;
+            tax += round2((value * taxRate(taxCodes, code)) / 100);
+          }
           return (
-            <>
-              <Lines
-                form={form}
-                code={code}
-                customer={customer}
-                units={units}
-                unitOptions={unitOptions}
-                taxCodes={taxCodes}
-                defaultTax={defaultTax}
-              />
-              <form.Subscribe selector={(s) => s.values.lines}>
-                {(lines) => {
-                  const unrated = new Set<string>();
-                  for (const line of lines) {
-                    const code = line.taxCode === DEFAULT_TAX ? defaultTax : line.taxCode;
-                    if (code !== null && taxCodeRate(taxCodes, code) === null) unrated.add(code);
-                  }
-                  return unrated.size > 0 ? (
-                    <div
-                      data-testid="manual-invoice-tax-warning"
-                      className="bg-warning-soft text-warning-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-                    >
-                      <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-                      Tax code {[...unrated].join(", ")} has no rate set, so this invoice can't be
-                      issued until accounting sets the rate on Setup &gt; Codes. Pick another tax
-                      code to issue it now.
-                    </div>
-                  ) : null;
-                }}
-              </form.Subscribe>
-              <form.Subscribe selector={(s) => s.values.lines}>
-                {(lines) => {
-                  let goods = 0;
-                  let tax = 0;
-                  for (const line of lines) {
-                    const value = lineGoods(units, line);
-                    const code = line.taxCode === DEFAULT_TAX ? defaultTax : line.taxCode;
-                    goods += value;
-                    tax += round2((value * taxRate(taxCodes, code)) / 100);
-                  }
-                  return (
-                    <InvoiceTotals
-                      form={form}
-                      code={code}
-                      customer={customer}
-                      goods={goods}
-                      tax={tax}
-                    />
-                  );
-                }}
-              </form.Subscribe>
-            </>
+            <InvoiceTotals
+              form={form}
+              code={code}
+              customer={customer}
+              goods={goods}
+              tax={tax}
+              deposits={deposits}
+            />
           );
         }}
       </form.Subscribe>
     </>
+  );
+}
+
+/** The deposits an invoice of the order takes off, oldest first: the server's `applyDeposits`. */
+function useDepositsLeft(orderNo: number | undefined, currencyCode: string) {
+  const allowed = useAccess().canCall("orderDeposits");
+  const found = useAtomValue(
+    queryIf(allowed && orderNo !== undefined, () => orderDepositsAtom(orderNo ?? 0)),
+  );
+  const { deposits } = AsyncResult.getOrElse(found, () => null) ?? { deposits: [] };
+  return deposits.flatMap((d) =>
+    d.orderNo === orderNo && d.currencyCode === currencyCode && (d.left ?? 0) > 0
+      ? [
+          {
+            invoiceNo: d.invoiceNo,
+            issued: d.status !== "pending",
+            goods: toCents(d.left ?? 0),
+            tax: toCents(d.leftTax ?? 0),
+          },
+        ]
+      : [],
   );
 }
 
@@ -851,34 +926,51 @@ function InvoiceTotals({
   customer,
   goods,
   tax,
+  deposits,
 }: {
   readonly form: ManualInvoiceForm;
   readonly code: CustomerCode;
   readonly customer: InCurrency | null;
   readonly goods: number;
   readonly tax: number;
+  readonly deposits: ReturnType<typeof useDepositsLeft>;
 }) {
   const currency = useInvoiceCurrency(form, code, customer);
+  const off = depositsOff(deposits, { goods: toCents(goods), tax: toCents(tax) });
+  const goodsOff = off.reduce((sum, d) => sum + d.goods, 0) / 100;
+  const taxOff = off.reduce((sum, d) => sum + d.tax, 0) / 100;
+  const waiting = off.filter((d) => !d.deposit.issued).map((d) => d.deposit.invoiceNo);
   return (
-    <dl className="bg-muted/40 ml-auto grid w-full max-w-80 gap-1.5 rounded-lg border px-4 py-3 text-sm">
-      <div className="flex justify-between">
-        <dt className="text-muted-foreground">Goods</dt>
-        <dd className="tabular">{formatMoneyIn(goods, currency)}</dd>
-      </div>
-      <div className="flex justify-between">
-        <dt className="text-muted-foreground">Tax</dt>
-        <dd className="tabular">{formatMoneyIn(tax, currency)}</dd>
-      </div>
-      <div className="flex justify-between border-t pt-1.5 font-medium">
-        <dt>Total</dt>
-        <dd className="tabular" data-testid="manual-invoice-total">
-          {formatMoneyIn(goods + tax, currency)}
-          {customer && currency.currencyCode === HOME_CURRENCY && (
-            <span className="text-muted-foreground ml-1 text-xs font-normal">{HOME_CURRENCY}</span>
-          )}
-        </dd>
-      </div>
-    </dl>
+    <>
+      {waiting.length > 0 && <DepositNotIssuedNote deposits={waiting} />}
+      <dl className="bg-muted/40 ml-auto grid w-full max-w-80 gap-1.5 rounded-lg border px-4 py-3 text-sm">
+        <div className="flex justify-between">
+          <dt className="text-muted-foreground">Goods</dt>
+          <dd className="tabular">{formatMoneyIn(goods, currency)}</dd>
+        </div>
+        {off.map((d) => (
+          <div key={d.deposit.invoiceNo} className="flex justify-between gap-3">
+            <dt className="text-muted-foreground">Less deposit, invoice {d.deposit.invoiceNo}</dt>
+            <dd className="tabular">{formatMoneyIn(-d.goods / 100, currency)}</dd>
+          </div>
+        ))}
+        <div className="flex justify-between">
+          <dt className="text-muted-foreground">Tax{taxOff > 0 && " less the deposit's"}</dt>
+          <dd className="tabular">{formatMoneyIn(tax - taxOff, currency)}</dd>
+        </div>
+        <div className="flex justify-between border-t pt-1.5 font-medium">
+          <dt>Total</dt>
+          <dd className="tabular" data-testid="manual-invoice-total">
+            {formatMoneyIn(goods - goodsOff + tax - taxOff, currency)}
+            {customer && currency.currencyCode === HOME_CURRENCY && (
+              <span className="text-muted-foreground ml-1 text-xs font-normal">
+                {HOME_CURRENCY}
+              </span>
+            )}
+          </dd>
+        </div>
+      </dl>
+    </>
   );
 }
 
@@ -1016,13 +1108,14 @@ function Lines({
             <table className={cn("w-full text-sm", condensedTable)}>
               <thead className="bg-muted/40 text-muted-foreground text-xs">
                 <tr className="[&>th]:h-8 [&>th]:px-2 [&>th]:font-medium">
-                  <th className="w-48 pl-3 text-left">Part or charge</th>
-                  <th className="text-left">Description</th>
-                  <th className="w-24 text-right">Quantity</th>
-                  <th className="w-28 text-right">Price</th>
-                  <th className="w-28 text-left">Per</th>
-                  <th className="w-44 text-left">Tax</th>
-                  <th className="w-24 text-right">
+                  {/* Least widths, so a US$ line's two amounts don't squeeze the boxes shut. */}
+                  <th className="w-44 min-w-36 pl-3 text-left">Part or charge</th>
+                  <th className="min-w-52 text-left">Description</th>
+                  <th className="w-24 min-w-24 text-right">Quantity</th>
+                  <th className="w-32 min-w-32 text-right">Price</th>
+                  <th className="w-28 min-w-24 text-left">Per</th>
+                  <th className="w-44 min-w-40 text-left">Tax</th>
+                  <th className="w-28 min-w-28 text-right">
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <button
@@ -1037,7 +1130,7 @@ function Lines({
                       </TooltipContent>
                     </Tooltip>
                   </th>
-                  <th className="w-24 text-right">Amount</th>
+                  <th className="w-32 min-w-24 text-right">Amount</th>
                   <th className="w-10" />
                 </tr>
               </thead>
@@ -1296,9 +1389,15 @@ function Lines({
                           }
                         </form.Subscribe>
                       </td>
-                      <td className="pt-3 text-right whitespace-nowrap tabular">
+                      <td className="pt-3 text-right tabular">
                         <form.Subscribe selector={(s) => s.values.lines[i]}>
-                          {(line) => (line ? formatMoneyIn(lineGoods(units, line), currency) : "—")}
+                          {(line) =>
+                            line ? (
+                              <StackedMoney value={lineGoods(units, line)} currency={currency} />
+                            ) : (
+                              "—"
+                            )
+                          }
                         </form.Subscribe>
                       </td>
                       <td>

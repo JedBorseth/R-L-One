@@ -2,17 +2,22 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   type CustomerCode,
   type InvoiceTaxCheck,
+  type InvoiceTaxProblem,
   provinceLabel,
+  type ShipToTax,
   type TaxPlace,
+  type TaxProblem,
   taxedByProvince,
 } from "@rl-one/domain";
+import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { useAccess } from "@/lib/access";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { customerAtom, shipToTaxAtom } from "@/rpc/customers";
-import { useTaxCodeOptions } from "./code-choices";
+import { type CodeOption, useTaxCodeOptions } from "./code-choices";
 
 /** The box every tax warning is shown in. */
 export function TaxNote({
@@ -90,6 +95,114 @@ export function AddressTaxNote({
     </TaxNote>
   );
 }
+
+/**
+ * A problem with a tax code at a place (`taxProblems`), in words. `names` puts a code's
+ * description beside it.
+ */
+export function taxProblemText(
+  found: {
+    readonly problem: TaxProblem;
+    readonly taxCode: string | null;
+    readonly placeTaxCode: string | null;
+    readonly place: TaxPlace;
+  },
+  names: ReadonlyArray<CodeOption> = [],
+): string {
+  const name = (code: string | null) =>
+    names.find((option) => option.value === code)?.label ?? code ?? "";
+  const place = provinceLabel(found.place);
+  const code = name(found.taxCode);
+  switch (found.problem) {
+    case "no_code":
+      return "There is no tax code on the customer: its invoices can't be issued until it has one.";
+    case "no_rate":
+      return `Tax code ${found.taxCode} has no rate set: an invoice at it shows no tax and can't be issued until accounting sets the rate on Setup > Codes, or picks another code.`;
+    case "wrong_tax":
+      return `The customer's tax code is ${code}, but Setup > Tax by province has ${name(found.placeTaxCode)} for ${place}.`;
+    case "no_place_code":
+      return `The customer's tax code is ${code}, and Setup > Tax by province has none for ${place}, so nothing says whether it is right there.`;
+    case "no_pst":
+      return `Charged ${code}: ${place}'s PST is left off. That is right only if the customer is PST exempt; keep its PST number under Tax number.`;
+  }
+}
+
+/**
+ * What goods for a customer are taxed at: delivered to `address`, or to the account's own when it
+ * is null. Null while it loads, and without the right to see customers.
+ */
+export function useShipToTax(
+  customerCode: string,
+  address: (TaxPlace & { readonly taxCode: string | null }) | null,
+): { readonly tax: ShipToTax; readonly place: TaxPlace } | null {
+  const allowed = useAccess().canCall("taxForShipTo") && customerCode !== "";
+  const account = useAtomValue(queryIf(allowed, () => customerAtom(customerCode as CustomerCode)));
+  const customer = AsyncResult.isSuccess(account) ? account.value : null;
+  const place = address ?? customer;
+  const found = useAtomValue(
+    queryIf(allowed && place !== null, () =>
+      shipToTaxAtom(
+        customerCode,
+        place?.region ?? "",
+        place?.country ?? "",
+        address?.taxCode ?? null,
+      ),
+    ),
+  );
+  const tax = AsyncResult.isSuccess(found) ? found.value : null;
+  return tax === null || place === null ? null : { tax, place };
+}
+
+/**
+ * Warns that goods for a customer would be taxed at a code that does not fit where they go, has
+ * no rate, or is missing. Shows nothing when there is nothing to check. A PST-exempt customer's
+ * code is a note on its own page (`on="customer"`), not a warning on everything it orders.
+ */
+export function TaxProblemNote({
+  customerCode,
+  address,
+  on,
+  className,
+}: {
+  readonly customerCode: string;
+  /** Null: the account's own address. */
+  readonly address: (TaxPlace & { readonly taxCode: string | null }) | null;
+  readonly on: "customer" | "order" | "invoice";
+  readonly className?: string;
+}) {
+  const found = useShipToTax(customerCode, address);
+  const { options } = useTaxCodeOptions();
+  if (found === null) return null;
+  const { taxCode, placeTaxCode, problem } = found.tax;
+  if (problem === null || problem === "no_pst") return null;
+  return (
+    <TaxNote {...(className === undefined ? {} : { className })}>
+      <p>
+        {taxProblemText({ problem, taxCode, placeTaxCode, place: found.place }, options)}{" "}
+        {problem === "wrong_tax" &&
+          (on === "invoice"
+            ? "Pick the right code on each line, and correct the customer's for next time."
+            : "Ask accounting which is right before anything is invoiced.")}{" "}
+        {on !== "customer" && (
+          <Link
+            to="/customers/$code"
+            params={{ code: customerCode }}
+            search={{ tab: "details" }}
+            className="font-medium underline underline-offset-4"
+          >
+            Open the customer
+          </Link>
+        )}
+      </p>
+    </TaxNote>
+  );
+}
+
+/** What is wrong with the codes on a pending invoice's lines (`taxProblem`), and what to do. */
+export const invoiceProblemText = (found: InvoiceTaxProblem): string =>
+  found.problem === "no_code" || found.problem === "no_rate"
+    ? taxProblemText(found)
+    : `${taxProblemText(found)} This invoice is taxed at ${found.taxCode}: if that is wrong, change the lines' tax code with Edit before issuing, and correct the customer's.`;
 
 /** Why a pending invoice's tax needs a look (`invoiceTaxWarning`), and what to do about it. */
 export function invoiceTaxText(

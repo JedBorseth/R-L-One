@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { chooseInvoiceCustomer } from "./invoice-helpers.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -86,4 +87,45 @@ test("the tax code set for a province is the one goods delivered there take", as
     timeout: 30_000,
   });
   await expect(page.getByRole("note", { name: "Tax warning" })).toHaveCount(0);
+});
+
+test("a customer's tax code that isn't its province's warns wherever it would be charged", async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  const code = testCode();
+  await rpc(request, "createCustomer", {
+    code,
+    name: `ZZ Ontario ${code}`,
+    region: "ON",
+    taxCode: "G",
+  });
+  const warning = page.getByRole("note", { name: "Tax warning" });
+  await page.goto(`/customers/${code}`);
+  await expect(warning).toContainText("HST 13% ON for Ontario", { timeout: 30_000 });
+
+  // On an order for it, and before an invoice is made.
+  await page.goto(`/orders/new?customer=${code}`);
+  await expect(warning).toContainText("HST 13% ON for Ontario", { timeout: 30_000 });
+  await page.goto("/invoices");
+  await page.getByRole("button", { name: "New manual invoice" }).click();
+  const dialog = page.getByRole("dialog", { name: "New manual invoice" });
+  await chooseInvoiceCustomer(page, dialog, code);
+  await expect(dialog.getByRole("note", { name: "Tax warning" })).toContainText("for Ontario");
+  await dialog.getByRole("combobox", { name: "Tax code, line 1" }).click();
+  await page.getByRole("option", { name: /^H · / }).click();
+  await expect(dialog.getByRole("note", { name: "Tax warning" })).toHaveCount(0);
+
+  // On the invoice, until accounting puts the right code on the customer.
+  const { invoiceNo } = await rpc<{ invoiceNo: number }>(request, "createManualInvoice", {
+    customerCode: code,
+    lines: [{ description: "ZZ boxes", quantity: 1, price: 100 }],
+  });
+  await page.goto(`/invoices/${invoiceNo}`);
+  await expect(warning).toContainText("This invoice is taxed at G", { timeout: 30_000 });
+  await page.goto(`/customers?q=${code}&f=taxProblem:wrong_tax`);
+  await expect(page.getByRole("table")).toContainText(code, { timeout: 20_000 });
+  await page.goto(`/customers?q=${code}&f=taxProblem:no_rate`);
+  await expect(page.getByText("No matching customers")).toBeVisible({ timeout: 20_000 });
 });

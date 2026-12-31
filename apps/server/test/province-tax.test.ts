@@ -230,6 +230,94 @@ layer(
     }),
   );
 
+  it.effect(
+    "says when a customer's code does not fit where it is billed, and changes nothing",
+    () =>
+      Effect.gen(function* () {
+        const { customers, invoices, reference } = yield* clients;
+        const sql = yield* SqlClient.SqlClient;
+        const unrated = yield* fixtures.referenceCode("tax_code", zz("TX"), {});
+        /** The problem a customer billed there on `taxCode` has, on its page and in the list. */
+        const billed = (region: string, country: string, taxCode: string | null) =>
+          Effect.gen(function* () {
+            const { customerCode } = yield* customer(region, 5, country);
+            yield* sql`UPDATE customers SET tax_code = ${taxCode} WHERE code = ${customerCode}`.pipe(
+              Effect.orDie,
+            );
+            const tax = yield* reference.taxForShipTo({ customerCode, region, country });
+            expect(tax.taxCode).toBe(taxCode);
+            const { rows } = yield* customers.pageCustomers({ search: customerCode, limit: 5 });
+            expect(rows.map((r) => r.taxProblem)).toEqual([tax.problem]);
+            return { customerCode, problem: tax.problem, placeTaxCode: tax.placeTaxCode };
+          });
+
+        const ontario = yield* billed("ON", "CA", "G");
+        expect(ontario).toMatchObject({ problem: "wrong_tax", placeTaxCode: "H" });
+        // QST is not a tax a customer is exempt from by reselling; PST is.
+        expect(yield* billed("QC", "CA", "G")).toMatchObject({ problem: "wrong_tax" });
+        expect(yield* billed("BC", "CA", "G")).toMatchObject({ problem: "no_pst" });
+        const washington = yield* billed("WA", "US", "G");
+        expect(washington).toMatchObject({ problem: "wrong_tax", placeTaxCode: "GE" });
+        expect(yield* billed("MB", "CA", unrated)).toMatchObject({ problem: "no_rate" });
+        expect(yield* billed("MB", "CA", null)).toMatchObject({ problem: "no_code" });
+        expect(yield* billed("NS", "CA", "G")).toMatchObject({ problem: "no_place_code" });
+        for (const [region, country, code] of [
+          ["BC", "CA", "GP"],
+          ["AB", "CA", "G"],
+          // An exempt customer, another 0% code than Setup's, and a place nobody typed.
+          ["ON", "CA", "GE"],
+          ["WA", "US", "Z"],
+          ["", "CA", "G"],
+        ] as const) {
+          expect((yield* billed(region, country, code)).problem).toBeNull();
+        }
+
+        const found = yield* customers.pageCustomers({
+          search: ontario.customerCode,
+          taxProblems: ["wrong_tax"],
+          limit: 5,
+        });
+        expect(found.rows).toHaveLength(1);
+        expect(
+          (yield* customers.pageCustomers({
+            search: ontario.customerCode,
+            taxProblems: ["no_rate"],
+            limit: 5,
+          })).rows,
+        ).toEqual([]);
+
+        // Its invoice to the account's own address is raised at its code all the same, and says so.
+        const line = { description: "ZZ boxes", quantity: 1, price: 100 };
+        const raised = yield* invoices.createManualInvoice({
+          customerCode: ontario.customerCode,
+          lines: [line],
+        });
+        expect(raised).toMatchObject({
+          taxTotal: 5,
+          taxCheck: null,
+          taxProblem: {
+            problem: "wrong_tax",
+            taxCode: "G",
+            placeTaxCode: "H",
+            addressNumber: null,
+          },
+        });
+        // A code staff chose for the line is theirs, and so is an address's own.
+        expect(
+          yield* invoices.createManualInvoice({
+            customerCode: washington.customerCode,
+            lines: [{ ...line, taxCode: "GP" }],
+          }),
+        ).toMatchObject({ taxProblem: null });
+        const own = yield* address(ontario.customerCode, 1, "ON", { taxCode: "G" });
+        expect((yield* invoiceTo(ontario.customerCode, own)).taxProblem).toBeNull();
+        const issued = yield* invoices.issueInvoices({ invoiceNos: [raised.invoiceNo] });
+        expect(issued.map((i) => [i.status, i.taxTotal, i.taxProblem])).toEqual([
+          ["issued", 5, null],
+        ]);
+      }),
+  );
+
   it.effect("follows the table when it changes, but not on invoices already raised", () =>
     rolledBack(
       Effect.gen(function* () {
@@ -255,7 +343,7 @@ layer(
         yield* reference.setReferenceCodeActive({ kind: "tax_code", code: hst, active: false });
         expect(
           yield* reference.taxForShipTo({ customerCode, region: "NS", country: "CA" }),
-        ).toEqual({ taxCode, basis: "none" });
+        ).toEqual({ taxCode, basis: "none", problem: "no_place_code", placeTaxCode: null });
         const unknown = yield* reference
           .saveProvinceTaxCodes({ codes: [{ place: "PE", taxCode: hst }] })
           .pipe(Effect.flip);

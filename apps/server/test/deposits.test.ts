@@ -1,5 +1,5 @@
 import { expect, layer } from "@effect/vitest";
-import { DespatchRpcs, FinanceRpcs, InvoiceRpcs } from "@rl-one/domain";
+import { DespatchRpcs, depositsOff, FinanceRpcs, InvoiceRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
@@ -120,6 +120,14 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, FinanceHandlers, InvoiceHandler
           .pipe(Effect.flip);
         expect(charged._tag).toBe("InvalidState");
 
+        // The new invoice form works out what comes off by the same rule (`depositsOff`).
+        const { deposits: left } = yield* invoices.orderDeposits({ salesOrderNo: o.orderNo });
+        expect(left).toMatchObject([{ status: "pending", left: 600, leftTax: 30 }]);
+        expect(
+          depositsOff([{ goods: 60_000, tax: 3000 }], { goods: 40_000, tax: 2000 }),
+        ).toMatchObject([{ goods: 40_000, tax: 2000 }]);
+        expect(depositsOff([{ goods: 60_000, tax: 3000 }], { goods: 0, tax: 0 })).toEqual([]);
+
         // 200 boxes come to less than the deposit: nothing to pay, and 200.00 of it left.
         const first = yield* ship(o, 200);
         expect(first.invoice).toMatchObject({ goodsTotal: 0, taxTotal: 0, total: 0 });
@@ -127,6 +135,9 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, FinanceHandlers, InvoiceHandler
           { goodsValue: 400, taxValue: 20 },
           { goodsValue: -400, taxValue: -20, depositInvoiceNo: deposit.invoiceNo },
         ]);
+        // It takes off a deposit nobody has issued, until that is.
+        expect(first.invoice.depositsNotIssued).toEqual([deposit.invoiceNo]);
+        expect(deposit.depositsNotIssued).toEqual([]);
         const second = yield* ship(o, 500);
         expect(second.invoice).toMatchObject({ goodsTotal: 800, taxTotal: 40 });
         const third = yield* ship(o, 300);
@@ -148,6 +159,9 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, FinanceHandlers, InvoiceHandler
         yield* invoices.issueInvoices({
           invoiceNos: [deposit.invoiceNo, second.invoice.invoiceNo],
         });
+        expect(
+          (yield* invoices.getInvoice({ invoiceNo: first.invoice.invoiceNo })).depositsNotIssued,
+        ).toEqual([]);
         const used = yield* invoices
           .createCreditNote({
             invoiceNo: deposit.invoiceNo,

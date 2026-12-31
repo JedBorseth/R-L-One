@@ -1150,6 +1150,15 @@ Accounting can put any code on a pending invoice's lines. The table is read when
 raised, so a change reaches new invoices and leaves the ones raised alone; a pending one whose lines
 are at the customer's code says so when the province has another.
 
+A customer's own code still decides in its own province, so one imported wrong (an Ontario customer on
+GST 5%) went unseen. `tax_code_problem` compares it with the table's code for the place, and the
+customer page, its orders, a new manual invoice and a pending invoice warn when it charges another tax,
+has no rate or is missing. No code is ever changed by RL One, and nothing is refused that wasn't. A
+code that only leaves off the province's PST is a note on the customer page, not a warning on each
+order and invoice: a customer that resells what it buys is exempt from PST, and most
+BC customers came over on GST alone. Leaving off QST or HST is a warning. The customer list
+filters by it (**Tax to check**). Migration `20270212232958_tax_code_problem.sql`.
+
 Why: Decided 2026-12-30 (owner delegated the choice): sales tax in Canada follows where goods are
 delivered, and picking the code by hand for each address was forgotten. The table is a setting, so
 accounting can change it when a rate or a code changes. Migration
