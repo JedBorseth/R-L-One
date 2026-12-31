@@ -274,6 +274,24 @@ test("jobs with no route are listed on the planning page", async ({ page, reques
   await expect(page).toHaveURL(new RegExp(`/production/${line.worksOrderNo}$`));
 });
 
+test("a job whose quoted step has no machine waits on the planning page for one", async ({
+  page,
+  request,
+}) => {
+  const { code, line } = await newOrder(
+    request,
+    { jobNotes: "Not on the route (no RL One machine): ZZ hand glue" },
+    "Choose",
+  );
+  await page.goto("/planning?layout=calendar");
+  const row = page
+    .getByRole("table", { name: "Machine to choose" })
+    .getByRole("row")
+    .filter({ hasText: code });
+  await expect(row).toContainText("ZZ hand glue", { timeout: 30_000 });
+  await expect(row.getByRole("link", { name: String(line.worksOrderNo) })).toBeVisible();
+});
+
 test("bought-in order lines are ordered from the buyer's list", async ({ page, request }) => {
   const { code, order, line, specNo } = await newOrder(
     request,
