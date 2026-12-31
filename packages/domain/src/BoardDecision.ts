@@ -171,6 +171,11 @@ export class BoardDecision extends Schema.Class<BoardDecision>("BoardDecision")(
   returnNote: Schema.String,
   returnedAt: Schema.NullOr(Schema.Date),
   returnedByName: Schema.NullOr(Schema.String),
+  /**
+   * A decided order's supplier already has a board PO here that has not been printed or sent
+   * (the latest one): processing the decision can add to it (`addToPoNo`). Null otherwise.
+   */
+  openPoNo: Schema.NullOr(PositiveInt),
   processedAt: Schema.NullOr(Schema.Date),
   processedByName: Schema.NullOr(Schema.String),
   /** The board PO raised from an order decision. */
@@ -456,7 +461,15 @@ export class BoardDecisionRpcs extends RpcGroup.make(
    * decision changed since the user saw it, and for a job that already has board issued. Whoever sends it may also issue board (`issueMaterial`).
    */
   Rpc.make("processBoardDecision", {
-    payload: { id: RowId, issue: Schema.optionalKey(IssueDecidedBoardInput) },
+    payload: {
+      id: RowId,
+      issue: Schema.optionalKey(IssueDecidedBoardInput),
+      /**
+       * An order goes on this board PO of its supplier instead of a new one. Refused once that PO
+       * has been printed or sent.
+       */
+      addToPoNo: Schema.optionalKey(PositiveInt),
+    },
     success: Schema.Struct({
       decision: BoardDecision,
       /** The first component's board PO; null for stock sheets. */

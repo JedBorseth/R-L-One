@@ -27,6 +27,7 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, date, qty, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
+import { purchaseLineText, purchaseUnit } from "@/lib/units";
 import {
   cancelPurchaseOrderLinesAtom,
   purchasingKey,
@@ -77,12 +78,12 @@ const columns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
   {
     header: "Description",
     className: fillColumn,
-    cell: (l) => <OneLine fill text={l.description} />,
-    sort: (l) => l.description,
+    cell: (l) => <OneLine fill text={purchaseLineText(l)} />,
+    sort: purchaseLineText,
   },
   {
     header: "Still to come",
-    cell: (l) => `${qty(l.outstandingQty)} ${l.unitCode}`,
+    cell: (l) => `${qty(l.outstandingQty)} ${purchaseUnit(l)}`,
     numeric: true,
     sort: (l) => l.outstandingQty,
   },

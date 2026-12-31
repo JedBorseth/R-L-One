@@ -11,6 +11,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlertIcon, Loader2Icon, PrinterIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { PurchaseOrderLink } from "@/components/links";
 import {
   OverageField,
   PoLotSelect,
@@ -52,9 +53,19 @@ export function useProcessDecision() {
   const { canCall } = useAccess();
   const process = useAtomSet(processBoardDecisionAtom, { mode: "promiseExit" });
   const navigate = useNavigate();
-  return async (d: BoardDecision, issue?: IssueDecidedBoardInput): Promise<string | null> => {
+  return async (
+    d: BoardDecision,
+    {
+      issue,
+      addToPoNo,
+    }: { readonly issue?: IssueDecidedBoardInput; readonly addToPoNo?: number } = {},
+  ): Promise<string | null> => {
     const exit = await process({
-      payload: { id: d.id, ...(issue ? { issue } : {}) },
+      payload: {
+        id: d.id,
+        ...(issue ? { issue } : {}),
+        ...(addToPoNo !== undefined ? { addToPoNo } : {}),
+      },
       reactivityKeys: issue ? [...boardDecisionKeys, stockKey] : boardDecisionKeys,
     });
     if (Exit.isFailure(exit)) return describeFailure(exit);
@@ -64,7 +75,12 @@ export function useProcessDecision() {
       ? { description: `Board PO ${others} raised for the job's other components` }
       : undefined;
     if (po) {
-      toast.success(`Board PO ${po.poNo} raised for job ${d.woNo}`, rest);
+      toast.success(
+        po.poNo === addToPoNo
+          ? `Job ${d.woNo}'s board added to PO ${po.poNo}`
+          : `Board PO ${po.poNo} raised for job ${d.woNo}`,
+        rest,
+      );
       return null;
     }
     const toIssue =
@@ -87,14 +103,60 @@ export function useProcessDecision() {
 }
 
 /**
- * Whether processing `d` asks about its board first: the sheets are on hand, and the user may
- * issue them. Board on order isn't here yet, and is never offered.
+ * Whether processing `d` asks something first: stock sheets are on hand and the user may issue
+ * them, or the supplier has a board PO not sent yet that the order can go on.
  */
-export const useAsksToIssue = () => {
+export const useAsksFirst = () => {
   const { canCall } = useAccess();
   return (d: BoardDecision) =>
-    d.choice === "stock" && d.stockPartId !== null && canCall("issueMaterial");
+    d.choice === "order" ? d.openPoNo !== null : d.stockPartId !== null && canCall("issueMaterial");
 };
+
+/** An order whose supplier has a board PO not sent yet: one PO for both, or another. */
+function AddToOpenOrderDialog({
+  decision: d,
+  openPoNo,
+  onClose,
+}: {
+  readonly decision: BoardDecision;
+  readonly openPoNo: number;
+  readonly onClose: () => void;
+}) {
+  const process = useProcessDecision();
+  const [busy, setBusy] = useState<"add" | "new" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (how: "add" | "new") => {
+    setBusy(how);
+    const failed = await process(d, how === "add" ? { addToPoNo: openPoNo } : {});
+    setBusy(null);
+    setError(failed);
+    if (failed === null) onClose();
+  };
+  return (
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="sm:max-w-[520px]">
+        <DialogHeader>
+          <DialogTitle>Order board for job {d.woNo}</DialogTitle>
+          <DialogDescription>
+            PO <PurchaseOrderLink poNo={openPoNo} /> to {d.supplierName} has not been printed or
+            sent. Add the {qty(d.sheets)} sheets to it, so the supplier gets one order for both.
+          </DialogDescription>
+        </DialogHeader>
+        {error && <ErrorLine message={error} />}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => run("new")} disabled={busy !== null}>
+            {busy === "new" && <Loader2Icon className="animate-spin" />}
+            Raise a new PO
+          </Button>
+          <Button onClick={() => run("add")} disabled={busy !== null}>
+            {busy === "add" && <Loader2Icon className="animate-spin" />}
+            Add to PO {openPoNo}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 /**
  * Processing a stock sheet decision: issue its board to the job first, so the docket prints the
@@ -110,6 +172,11 @@ export function ProcessDecisionDialog({
   readonly changed: boolean;
   readonly onClose: () => void;
 }) {
+  // Kept from when it opened: an order just raised or sent closes the offer under the user.
+  const [openPoNo] = useState(d.openPoNo);
+  if (d.choice === "order" && openPoNo !== null) {
+    return <AddToOpenOrderDialog decision={d} openPoNo={openPoNo} onClose={onClose} />;
+  }
   const size =
     d.sheetDeckle16ths && d.sheetChop16ths
       ? sheetSizeText(d.sheetDeckle16ths, d.sheetChop16ths)
@@ -253,10 +320,12 @@ function IssueThenPrint({
     }
     setBusy("issue");
     const failed = await process(d, {
-      quantity,
-      wasDecidedAt: d.decidedAt,
-      ...(fromPoRef !== undefined ? { fromPoRef } : {}),
-      ...(standardPct !== null ? { overagePct } : {}),
+      issue: {
+        quantity,
+        wasDecidedAt: d.decidedAt,
+        ...(fromPoRef !== undefined ? { fromPoRef } : {}),
+        ...(standardPct !== null ? { overagePct } : {}),
+      },
     });
     setBusy(null);
     if (failed === null) onClose();

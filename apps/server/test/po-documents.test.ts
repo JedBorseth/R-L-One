@@ -228,6 +228,7 @@ layer(TestLive)("po documents", (it) => {
         dueOn: "2027-01-10",
         jobNos: [],
         printedAt: null,
+        mine: true,
       });
       const jobTab = mine(yield* client.listBoardOrdersToPrint({ kind: "job" }));
       expect(jobTab.map((r) => [r.poNo, r.kind, r.msf, r.jobNos])).toEqual([

@@ -447,6 +447,18 @@ export const JobBoardLayout = Schema.Struct({
 });
 export type JobBoardLayout = typeof JobBoardLayout.Type;
 
+/** Sheets received for a job that are not what was ordered, waiting for somebody to accept them. */
+export class SetAsideBoard extends Schema.Class<SetAsideBoard>("SetAsideBoard")({
+  grnLineId: RowId,
+  grnNo: Schema.Int,
+  poNo: Schema.Int,
+  /** The board that was ordered. */
+  partNo: Schema.String,
+  sheets: Schema.Number,
+  /** What came, as the receiver wrote it. */
+  note: Schema.String,
+}) {}
+
 export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   ...WorksOrderSummaryFields,
   /**
@@ -497,6 +509,12 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   specialRequirements: Schema.String,
   /** The sample request's notes, as they are now; empty for a job that makes no sample. */
   sampleNotes: Schema.String,
+  /**
+   * Board that came for the job but is not what was ordered (another size or grade), a row a
+   * receipt line: it does not count for the job until somebody accepts it
+   * (`acceptReceivedBoard`).
+   */
+  setAsideBoard: Schema.Array(SetAsideBoard),
   operations: Schema.Array(JobOperation),
   bookings: Schema.Array(ProductionBooking),
   materialIssues: Schema.Array(MaterialIssue),
@@ -975,6 +993,11 @@ export class OrderLineJob extends Schema.Class<OrderLineJob>("OrderLineJob")({
   boardState: JobBoardState,
   /** Earliest due date of the board still on order; null when none is. */
   boardDueOn: Schema.NullOr(IsoDate),
+  /**
+   * The day the last of the board on order is expected, when that is after the order line is due;
+   * null otherwise.
+   */
+  boardAfterLineDue: Schema.NullOr(IsoDate),
 }) {}
 
 export const OrderJobSheetInput = Schema.Struct({ orderNo: PositiveInt, woNo: PositiveInt });

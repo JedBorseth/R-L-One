@@ -20,7 +20,7 @@ import { useAccess } from "@/lib/access";
 import { addDays, date, daysBetween, formatDate, formatDue, qty, todayIso } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
 import { boolean, number, searchParams, string } from "@/lib/search-params";
-import { countWord, describePartNo } from "@/lib/units";
+import { purchaseLineText, purchaseUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { expectedDeliveriesKey } from "@/rpc/expected-deliveries";
 import { purchasingKey } from "@/rpc/purchasing";
@@ -64,7 +64,7 @@ const etaLine = (l: PurchaseOrderBookLine): EtaLine => ({
   width16ths: null,
   length16ths: null,
   boardGrade: null,
-  description: l.description || l.partNo || "",
+  description: purchaseLineText(l),
   dueOn: l.dueOn,
   etaOn: l.etaOn,
   etaPart: l.etaPart,
@@ -141,17 +141,17 @@ function columns(
     {
       header: "Product",
       className: fillColumn,
-      cell: (l) => <OneLine fill text={describePartNo(l.description)} />,
-      sort: (l) => l.description,
+      cell: (l) => <OneLine fill text={purchaseLineText(l)} />,
+      sort: purchaseLineText,
     },
     {
       header: "To come",
-      cell: (l) => `${qty(l.outstandingQty)} ${countWord(l.unitCode)}`,
+      cell: (l) => `${qty(l.outstandingQty)} ${purchaseUnit(l)}`,
       numeric: true,
       sort: (l) => l.outstandingQty,
       csv: [
         { header: "To come", value: (l) => l.outstandingQty },
-        { header: "Unit", value: (l) => l.unitCode },
+        { header: "Unit", value: purchaseUnit },
       ],
     },
     { ...customerColumn, priority: 2 },

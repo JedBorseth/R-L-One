@@ -7,6 +7,7 @@ export * from "./BoardDecision.ts";
 export * from "./BoardGrades.ts";
 export * from "./BoardLot.ts";
 export * from "./BoardOrder.ts";
+export * from "./BoardPartNo.ts";
 export * from "./BoardSupplierRules.ts";
 export * from "./BoardUse.ts";
 export * from "./Brief.ts";

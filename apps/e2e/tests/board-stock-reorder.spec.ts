@@ -165,7 +165,7 @@ test("re-orders a stock sheet with its usage, price breaks and the supplier's mi
 
 test("reviews a stock sheet line added to a board PO by hand", async ({ page, request }) => {
   test.setTimeout(120_000);
-  const { grade, mill, partNo } = await usedSheet(request);
+  const { grade, mill } = await usedSheet(request);
   const po = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
     type: "board",
     supplierCode: mill.code,
@@ -197,5 +197,5 @@ test("reviews a stock sheet line added to a board PO by hand", async ({ page, re
 
   await dialog.getByRole("button", { name: "Add line" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("row").filter({ hasText: partNo })).toContainText("187");
+  await expect(page.getByRole("row").filter({ hasText: grade })).toContainText("187");
 });

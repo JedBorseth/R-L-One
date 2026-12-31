@@ -19,10 +19,10 @@ export { DECIDED_STOCK_PART };
 
 const boardHeld = (which = "") => `coalesce((
     SELECT sum(bpl.quantity) FROM pallets bpl JOIN parts bpp ON bpp.id = bpl.part_id
-    WHERE bpl.works_order_no = w.wo_no AND bpl.quantity > 0
+    WHERE bpl.works_order_no = w.wo_no AND bpl.quantity > 0 AND bpl.not_as_ordered IS NULL
       AND bpp.kind IN ${BOARD_KINDS}${which}), 0)::float8`;
 
-/** Board and roll held on open pallets for job `w`. */
+/** Board and roll held on open pallets for job `w`, less sheets set aside as not as ordered. */
 export const BOARD_HELD = boardHeld();
 
 /**
@@ -40,6 +40,9 @@ export const BOARD_ON_ORDER = `coalesce((
     SELECT sum(greatest(bol.quantity - bol.received_qty, 0)) ${OPEN_BOARD_LINES}), 0)::float8`;
 
 export const BOARD_DUE_ON = `(SELECT min(${EXPECTED_ON("bol")}) ${OPEN_BOARD_LINES})`;
+
+/** The day the last of the board on order for job `w` is expected. */
+export const BOARD_LAST_DUE_ON = `(SELECT max(${EXPECTED_ON("bol")}) ${OPEN_BOARD_LINES})`;
 
 /**
  * The purchase orders with board for job `w`, as `OPEN_BOARD_LINES` counts them but received
@@ -91,7 +94,7 @@ export const BOARD_JOBS_FROM = `
  * in, and waiting to go to its job.
  */
 export const BOARD_TO_ISSUE = (alias: string) => `(
-  ${alias}.quantity > 0
+  ${alias}.quantity > 0 AND ${alias}.not_as_ordered IS NULL
   AND EXISTS (SELECT 1 FROM parts tip WHERE tip.id = ${alias}.part_id AND tip.kind IN ${BOARD_KINDS})
   AND EXISTS (
     SELECT 1 FROM works_orders w

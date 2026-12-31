@@ -44,6 +44,7 @@ import { fillColumn, OneLine } from "@/components/one-line";
 import { OrderJobSheetPanel } from "@/components/orders/line-jobs";
 import { PriceInput } from "@/components/price-input";
 import { describeFailure } from "@/components/production/status";
+import { BoardPricesButton } from "@/components/purchasing/board-prices-button";
 import { withMillScoresLabel } from "@/components/purchasing/mill-scores";
 import {
   badPriceText,
@@ -53,7 +54,7 @@ import {
 } from "@/components/purchasing/order-checks";
 import {
   ProcessDecisionDialog,
-  useAsksToIssue,
+  useAsksFirst,
   useProcessDecision,
 } from "@/components/purchasing/process-decision";
 import {
@@ -389,7 +390,7 @@ function useDecisionActing(
   } | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const process = useProcessDecision();
-  const asksToIssue = useAsksToIssue();
+  const asksFirst = useAsksFirst();
   const returnIt = useAtomSet(returnBoardDecisionAtom, { mode: "promiseExit" });
   const cancel = useAtomSet(cancelBoardDecisionAtom, { mode: "promiseExit" });
 
@@ -402,7 +403,7 @@ function useDecisionActing(
     }
   };
   const act: DecisionActing["act"] = (action, decision) => {
-    if (action === "process" && !asksToIssue(decision)) void processNow(decision);
+    if (action === "process" && !asksFirst(decision)) void processNow(decision);
     else setAsking({ action, decision });
   };
 
@@ -1609,6 +1610,7 @@ function DecideForm({
                     <LightbulbIcon className="mt-0.5 size-4 shrink-0" />
                   )}
                   <span>{h.message}</span>
+                  {h.kind === "no_price" && <BoardPricesButton />}
                 </li>
               ))}
             </ul>
@@ -1635,7 +1637,7 @@ function DecideForm({
         />
       </Field>
       {error && <ErrorLine message={error} />}
-      <DialogFooter>
+      <DialogFooter className="bg-background sticky bottom-0 z-10 border-t py-3">
         <Button variant="outline" onClick={onClose} disabled={busy}>
           Back
         </Button>

@@ -1,6 +1,6 @@
 import { useAtomSet } from "@effect/atom-react";
 import { IsoDate, type PalletOrderLine, type PalletOrderProposal } from "@rl-one/domain";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { AlertCircleIcon } from "lucide-react";
@@ -184,11 +184,16 @@ function SupplierPallets({ proposal }: { readonly proposal: PalletOrderProposal 
       title={supplierName}
       description={
         proposal.supplierCode === null
-          ? "Set the supplier (and its cost) on each size on Empty pallets, to order it here."
+          ? "These sizes have no supplier. Set it (and its cost) on each size, to order it here."
           : `${proposal.lines.length} ${proposal.lines.length === 1 ? "size" : "sizes"} to order.`
       }
     >
       <div className="grid gap-4">
+        {proposal.supplierCode === null && (
+          <Button variant="outline" size="sm" className="justify-self-start" asChild>
+            <Link to="/stock/empty-pallets">Set suppliers on Empty pallets</Link>
+          </Button>
+        )}
         <table
           className={cn("w-full text-sm", condensedTable)}
           aria-label={`Pallets to order from ${supplierName}`}

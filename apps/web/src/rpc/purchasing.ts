@@ -127,6 +127,8 @@ export const purchaseFollowUpsAtom = (filter: {
   );
 
 export const clearPurchaseFollowUpAtom = RlOneClient.mutation("clearPurchaseFollowUp");
+/** Takes board that came as another size or grade; the job, the stock and the follow-up change. */
+export const acceptReceivedBoardAtom = RlOneClient.mutation("acceptReceivedBoard");
 
 export const updatePurchaseOrderAtom = RlOneClient.mutation("updatePurchaseOrder");
 export const setPurchaseOrderChargesAtom = RlOneClient.mutation("setPurchaseOrderCharges");

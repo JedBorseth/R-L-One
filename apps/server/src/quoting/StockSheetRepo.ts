@@ -66,7 +66,8 @@ export class StockSheetRepo extends Context.Service<
                        FILTER (WHERE pl.works_order_no IS NULL),
                      '{}'
                    ) AS locations
-            FROM pallets pl WHERE pl.part_id = p.id AND pl.quantity > 0
+            FROM pallets pl
+            WHERE pl.part_id = p.id AND pl.quantity > 0 AND pl.not_as_ordered IS NULL
           ) s
           WHERE p.kind = 'board' AND p.is_stock_board AND p.active
             AND p.deckle_16ths IS NOT NULL AND p.chop_16ths IS NOT NULL

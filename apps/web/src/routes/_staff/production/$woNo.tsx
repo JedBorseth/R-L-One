@@ -128,6 +128,7 @@ import {
   SendForBoardDecisionButton,
 } from "@/components/purchasing/board-decisions";
 import { whoIssuesBoard } from "@/components/purchasing/process-decision";
+import { SetAsideBoardNotice } from "@/components/purchasing/set-aside-board";
 import { RushBadge } from "@/components/rush";
 import { MissingSteps } from "@/components/specs/missing-steps";
 import { closureLabel, jointLabel } from "@/components/specs/spec-detail";
@@ -736,6 +737,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           </span>
         </div>
       )}
+      <SetAsideBoardNotice rows={job.setAsideBoard} />
       {boardMissing && bought === undefined && (
         <div
           role="status"

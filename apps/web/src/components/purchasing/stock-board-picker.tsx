@@ -52,6 +52,8 @@ export interface StockBoardJob {
 export interface StockSheetUse {
   readonly sheet: StockBoardSheet;
   readonly up: number;
+  /** Some of the blanks lie the other way round on the sheet to give that many. */
+  readonly turned: boolean;
   /** How a partition is cut from it: "3 rows of 2 long + 4 short"; "" for a box. */
   readonly how: string;
   /** % of the sheet the blanks use (0–100); 0 when the blank does not fit. */
@@ -69,15 +71,23 @@ export const stockSheetUse = (job: StockBoardJob, sheet: StockBoardSheet): Stock
     how: sets?.text ?? "",
     sheet,
     up: fit.up,
+    turned: fit.up > 0 && fit.turned,
     usedPct: fit.usedPct,
     needed: fit.up > 0 ? Math.max(1, Math.ceil(job.blanks / fit.up - 1e-9)) : null,
     differences: boardDifferences(job.board, sheet),
   };
 };
 
-/** Fitting sheets first, then the most of the sheet used, then the item's own board. */
+/** Enough free sheets for the whole job. */
+const isEnough = (u: StockSheetUse) => u.needed !== null && u.needed <= u.sheet.free;
+
+/**
+ * Fitting sheets first, those with too few free last of them, then the most of the sheet used,
+ * then the item's own board.
+ */
 const byBestUse = (a: StockSheetUse, b: StockSheetUse) =>
   Number(b.up > 0) - Number(a.up > 0) ||
+  Number(isEnough(b)) - Number(isEnough(a)) ||
   b.usedPct - a.usedPct ||
   a.differences.length - b.differences.length ||
   b.sheet.free - a.sheet.free;
@@ -95,7 +105,8 @@ export function StockBoardPicker({
   readonly value: number | null;
   /**
    * A sheet was chosen, with the sheets the job needs of it. Also called once when the list
-   * loads and nothing is chosen yet, with the best fitting sheet of the item's own board.
+   * loads and nothing is chosen yet, with the best fitting sheet of the item's own board that
+   * has enough free for the job.
    */
   readonly onChange: (use: StockSheetUse) => void;
   readonly label?: string;
@@ -139,8 +150,8 @@ function PickerLoaded({
     [sheets, job],
   );
 
-  // Nothing chosen yet: the best fitting sheet of the item's own board with any left.
-  const best = uses.find((u) => u.up > 0 && u.differences.length === 0 && u.sheet.free > 0);
+  // Nothing chosen yet: the best fitting sheet of the item's own board with enough left.
+  const best = uses.find((u) => isEnough(u) && u.differences.length === 0);
   useEffect(() => {
     if (value === null && best) onChange(best);
   }, []);
@@ -170,7 +181,7 @@ function PickerLoaded({
         (liner === undefined || u.sheet.liner === liner) &&
         (!sameBoard || u.differences.length === 0) &&
         (!fitsOnly || u.up > 0) &&
-        (!enoughOnly || (u.needed !== null && u.needed <= u.sheet.free))),
+        (!enoughOnly || isEnough(u))),
   );
   const somePromised = shown.some((u) => u.sheet.promised > 0);
 
@@ -191,8 +202,8 @@ function PickerLoaded({
       <p className="text-muted-foreground text-xs">
         <span className="font-medium">% used</span> is the area of the blanks cut from one sheet
         over the sheet's area; the rest is trim. <span className="font-medium">Free</span> leaves
-        out sheets promised to other jobs. Best use first. Showing {shown.length} of {uses.length}{" "}
-        stock sheets.
+        out sheets promised to other jobs. Best use first, then sheets with too few free. Showing{" "}
+        {shown.length} of {uses.length} stock sheets.
       </p>
       {shown.length === 0 ? (
         <p className="text-muted-foreground text-sm">
@@ -201,7 +212,7 @@ function PickerLoaded({
             : "No stock sheet matches the filters."}
         </p>
       ) : (
-        <div className="max-h-80 overflow-auto rounded-lg border">
+        <div className="max-h-[min(20rem,38dvh)] overflow-auto rounded-lg border">
           <table className={cn("w-full text-sm", condensedTable)} aria-label={label}>
             <thead className="text-muted-foreground bg-muted/40 sticky top-0 text-xs">
               <tr className="border-b text-left">
@@ -257,7 +268,7 @@ function PickerLoaded({
                         <span className="whitespace-nowrap">{s.grade}</span>
                         {u.differences.length > 0 && (
                           <span
-                            className="text-warning-ink inline-flex max-w-72 min-w-0 items-center gap-1 text-xs"
+                            className="text-warning-ink inline-flex max-w-52 min-w-0 items-center gap-1 text-xs"
                             title={`Not the item's board: ${u.differences.join("; ")}`}
                           >
                             <TriangleAlertIcon className="size-3 shrink-0" />
@@ -283,6 +294,14 @@ function PickerLoaded({
                     )}
                     <td className="px-2 py-1.5 text-right tabular">
                       {u.up > 0 ? `${u.up} up` : "Doesn't fit"}
+                      {u.turned && (
+                        <span
+                          className="text-muted-foreground block text-xs"
+                          title="Some blanks are turned a quarter on the sheet to fit this many"
+                        >
+                          turned
+                        </span>
+                      )}
                     </td>
                     <td className="px-2 py-1.5 text-right font-medium tabular">
                       {u.up > 0 ? pct(u.usedPct) : "—"}
@@ -323,8 +342,8 @@ export function ChosenStockSheet({ use }: { readonly use: StockSheetUse | undefi
           chop16ths: Math.round(s.sheetL * 16),
         })}
       </span>
-      : {use.up} up{use.how && ` (${use.how})`}, {pct(use.usedPct)} of the sheet used,{" "}
-      {qty(use.needed)} sheets
+      : {use.up} up{use.turned && ", turned"}
+      {use.how && ` (${use.how})`}, {pct(use.usedPct)} of the sheet used, {qty(use.needed)} sheets
       {use.needed !== null && use.needed > s.free && (
         <span className="text-critical-ink">
           {" "}

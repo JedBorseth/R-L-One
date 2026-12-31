@@ -89,7 +89,7 @@ export const JOB_BOARD_JSON = `(
            array_agg(g.loc ORDER BY g.q DESC, g.loc) AS locs
     FROM (SELECT fp.location_code AS loc, sum(fp.quantity) AS q FROM pallets fp
           WHERE fp.part_id = jsb.part_id AND fp.works_order_no IS NULL
-            AND fp.quantity > 0
+            AND fp.quantity > 0 AND fp.not_as_ordered IS NULL
           GROUP BY fp.location_code) g
   ) jfs
   CROSS JOIN LATERAL (
@@ -100,7 +100,7 @@ export const JOB_BOARD_JSON = `(
     FROM (SELECT hp.location_code AS loc, sum(hp.quantity) AS q
           FROM pallets hp JOIN parts hpp ON hpp.id = hp.part_id
           WHERE hp.works_order_no = w.wo_no AND hp.quantity > 0 AND hpp.kind IN ${BOARD_KINDS}
-            AND NOT ${innerBoard("hpp")}
+            AND hp.not_as_ordered IS NULL AND NOT ${innerBoard("hpp")}
           GROUP BY hp.location_code) g
   ) jhl
   WHERE ${NAMES_BOARD})`;

@@ -217,11 +217,21 @@ function MarkSentForm({
 
 /**
  * Lines about to go to a supplier at $0.00, which is what a PO prints for a line nobody priced:
- * the supplier may take it as the price. Nothing for staff who can't see prices.
+ * the supplier may take it as the price. Nothing for staff who can't see prices. `exceptBoard`
+ * leaves board to `NoPriceNotice`, which also says where its price should come from.
  */
-export function UnpricedLines({ orders }: { readonly orders: ReadonlyArray<PurchaseOrder> }) {
+export function UnpricedLines({
+  orders,
+  exceptBoard = false,
+}: {
+  readonly orders: ReadonlyArray<PurchaseOrder>;
+  readonly exceptBoard?: boolean;
+}) {
   const unpriced = orders.flatMap((order) => {
-    const lines = order.lines.filter((l) => l.status !== "cancelled" && l.price === 0);
+    const lines = order.lines.filter(
+      (l) =>
+        l.status !== "cancelled" && l.price === 0 && !(exceptBoard && l.priceBasis === "per_msf"),
+    );
     return lines.length === 0 ? [] : [{ order, lines }];
   });
   if (unpriced.length === 0) return null;

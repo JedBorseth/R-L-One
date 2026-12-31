@@ -250,7 +250,7 @@ README: what the area is for, its screens and its words.
 - [Order chipboard rolls](purchasing-stock/order-chipboard-rolls.md): Raise a PO for chipboard rolls for stock, bought by weight and priced per ton.
 - [Order dies and plates (Tooling to order and tooling POs)](purchasing-stock/tooling-to-order.md): Create a tooling PO from a row (or several ticked rows) for the new dies and print plates won quotes need, with the supplier on file; attach the CAD or artwork while ordering, mark its revision and approve it; send the PO with the current, approved revision; check the die or plates against it when they arrive; and compare cost with the customer's charge.
 - [PO order book](purchasing-stock/po-order-book.md): Every purchase order line in one filterable list, with supplier acknowledgements, expected values and invoices.
-- [Print board orders](purchasing-stock/print-board-orders.md): See the board POs not yet printed, on a Stock board tab and a Job orders tab, and print one or a whole tab in one run.
+- [Print board orders](purchasing-stock/print-board-orders.md): See the board POs not yet printed, on a Stock board tab and a Job orders tab, and print one, the ones you tick, or a whole tab in one run.
 - [Print load tags](purchasing-stock/load-tags.md): Print the tag for any pallet, whatever it came from (bought in, counted, adjusted or split), or type one by hand, with or without a barcode.
 - [Print or send a purchase order](purchasing-stock/send-a-purchase-order.md): Email a PO to the supplier with its files, or print or download it, and record that it was sent and how.
 - [Purchase orders](purchasing-stock/purchase-orders.md): The purchase order list: what is open, due and overdue, value on order, and where new POs start.

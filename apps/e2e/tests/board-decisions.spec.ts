@@ -412,3 +412,94 @@ test("sends a job back with a question, the office answers it from the dashboard
   await expect(thread).toContainText(question, { timeout: 30_000 });
   await expect(thread).toContainText("Yes, 44 ECT is fine");
 });
+
+test("puts a second job's board on the supplier's open PO, and prints only the POs ticked", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const { mill, stockJob: firstJob, orderJob: secondJob } = await twoJobsOnOneGrade(request);
+  const decided = async (woNo: number) => {
+    const { id } = await rpc<{ id: number }>(request, "sendForBoardDecision", { woNo });
+    await rpc(request, "decideBoardSourcing", {
+      id,
+      choice: "order",
+      supplierCode: mill.code,
+      sheets: 350,
+    });
+    return id;
+  };
+  const { purchaseOrder } = await rpc<{ purchaseOrder: { poNo: number } }>(
+    request,
+    "processBoardDecision",
+    { id: await decided(firstJob) },
+  );
+  const poNo = purchaseOrder.poNo;
+  await decided(secondJob);
+
+  await page.goto("/board-decisions?view=process");
+  const row = decisionRow(page, secondJob);
+  await row.getByRole("button", { name: "Raise board PO" }).click({ timeout: 30_000 });
+  const ask = page.getByRole("dialog", { name: `Order board for job ${secondJob}` });
+  await ask.getByRole("button", { name: `Add to PO ${poNo}` }).click();
+  await expect(page.getByText(`Job ${secondJob}'s board added to PO ${poNo}`)).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(row).toHaveCount(0);
+
+  // The one PO has both jobs, and can be ticked to print without the rest of the tab.
+  await page.goto(`/purchasing/board-orders?tab=job&supplier=${mill.code}`);
+  const order = page.getByRole("row").filter({ hasText: String(poNo) });
+  await expect(order).toContainText(String(firstJob), { timeout: 30_000 });
+  await expect(order).toContainText(String(secondJob));
+  await order.getByRole("checkbox", { name: `Select PO ${poNo}` }).check();
+  await page.getByRole("link", { name: "Print selected (1)" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("1 order to print", {
+    timeout: 30_000,
+  });
+});
+
+test("warns on the order of late board, and sets aside board of the wrong size until accepted", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const { mill, orderJob: woNo } = await twoJobsOnOneGrade(request);
+  const [po] = await rpc<ReadonlyArray<{ poNo: number; lines: ReadonlyArray<{ id: number }> }>>(
+    request,
+    "raiseJobBoardPurchaseOrders",
+    { lines: [{ worksOrderNo: woNo, component: 1, supplierCode: mill.code, quantity: 350 }] },
+  );
+  const { poNo, lines } = po!;
+  // The order line is due in 10 working days, the board now in 15.
+  const late = businessDaysFromToday(15);
+  await rpc(request, "setExpectedDeliveryEta", {
+    poLineIds: [lines[0]!.id],
+    etaOn: late,
+    etaPart: null,
+    note: "ZZ mill down",
+  });
+  const { orderNo } = await rpc<{ orderNo: number }>(request, "getWorksOrder", { woNo });
+  await page.goto(`/orders/${orderNo}`);
+  await expect(page.getByTestId("board-after-due")).toContainText(
+    `but the board for ${woNo} is expected ${shownDate(late)}`,
+    { timeout: 30_000 },
+  );
+
+  await page.goto(`/purchasing/${poNo}`);
+  await page.getByRole("button", { name: "Receive goods" }).click({ timeout: 30_000 });
+  const receive = page.getByRole("dialog", { name: "Receive goods" });
+  await receive.getByRole("button", { name: "Receive all" }).click();
+  await receive.getByLabel("Not what was ordered on line 1").fill("ZZ came 36 x 46");
+  await receive.getByRole("button", { name: "Book receipt" }).click();
+  await expect(receive).toBeHidden({ timeout: 30_000 });
+
+  await page.goto(`/production/${woNo}`);
+  const notice = page.getByTestId("set-aside-board");
+  await expect(notice).toContainText("not what was ordered: ZZ came 36 x 46", { timeout: 30_000 });
+  await notice.getByRole("button", { name: "Accept board" }).click();
+  const accept = page.getByRole("dialog", { name: "Accept" });
+  await accept.getByRole("button", { name: "Accept board" }).click();
+  await expect(accept).toBeHidden({ timeout: 30_000 });
+  await expect(notice).toHaveCount(0);
+});

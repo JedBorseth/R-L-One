@@ -24,22 +24,38 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoney, formatNumber } from "@/lib/format";
-import { describePart, describeSheets } from "@/lib/units";
+import { describePart, describeSheets, inchText, parseBoardPartNo } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
 import { productionKey } from "@/rpc/production";
-import { boardLotsAtom, moveToTrimAtom, partsOfKindAtom, stockKey } from "@/rpc/stock";
+import {
+  boardLotsAtom,
+  moveToTrimAtom,
+  partsOfKindAtom,
+  stockKey,
+  stockMaterialsAtom,
+} from "@/rpc/stock";
 import { FormAlert } from "./form-alert";
 import { PartPicker } from "./part-picker";
 import { mutationErrorMessage } from "./rpc-errors";
 import { CutOffWarning, inchesTo16ths, TrimSheetFields, useTrimSettings } from "./trim-fields";
+
+export interface JobTrimBoard {
+  readonly partId: number | null;
+  readonly partNo: string | null;
+  readonly width16ths: number | null;
+  readonly length16ths: number | null;
+}
 
 /** Where the sheets come from: a job's leftovers (the job keeps their cost), or stock board. */
 export type TrimFrom =
   | {
       readonly kind: "job";
       readonly woNo: number;
-      /** The board part the job ran on; its grade is the one to start from. */
-      readonly boardPartId?: number | null;
+      /**
+       * The sheet the job ran on (the board issued to it, else its item's): its grade and size
+       * are the ones to start from.
+       */
+      readonly board?: JobTrimBoard;
       /** The POs the job's board came from, to pick from. */
       readonly poRefs?: ReadonlyArray<string | null>;
     }
@@ -80,10 +96,13 @@ function MoveToTrimBody({
   const settings = useTrimSettings();
   const allBoards = AsyncResult.getOrElse(useAtomValue(partsOfKindAtom("board")), () => []);
   const boards = allBoards.filter((p) => !p.isTrim && p.free > 0);
+  const jobBoard = from.kind === "job" ? from.board : undefined;
+  const materials = AsyncResult.getOrElse(useAtomValue(stockMaterialsAtom), () => []);
+  const jobGradeName = parseBoardPartNo(jobBoard?.partNo)?.grade;
   const jobGrade =
-    from.kind === "job" && from.boardPartId
-      ? (allBoards.find((p) => p.id === from.boardPartId)?.materialId ?? null)
-      : null;
+    (jobBoard?.partId ? allBoards.find((p) => p.id === jobBoard.partId)?.materialId : null) ??
+    materials.find((m) => m.grade === jobGradeName)?.id ??
+    null;
   const [fromPartId, setFromPartId] = useState("");
   const lots = (
     AsyncResult.getOrElse(
@@ -95,8 +114,8 @@ function MoveToTrimBody({
   const [fromQuantity, setFromQuantity] = useState("");
   const [pickedMaterialId, setMaterialId] = useState("");
   const materialId = pickedMaterialId || (jobGrade ? String(jobGrade) : "");
-  const [width, setWidth] = useState("");
-  const [length, setLength] = useState("");
+  const [width, setWidth] = useState(jobBoard?.width16ths ? inchText(jobBoard.width16ths) : "");
+  const [length, setLength] = useState(jobBoard?.length16ths ? inchText(jobBoard.length16ths) : "");
   const [quantity, setQuantity] = useState("");
   const jobPos = from.kind === "job" ? (from.poRefs ?? []) : [];
   const [poRef, setPoRef] = useState(jobPos.length > 0 ? (jobPos[0] ?? UNKNOWN) : "");
@@ -270,6 +289,11 @@ function MoveToTrimBody({
             length={length}
             onLength={setLength}
           />
+          {from.kind === "job" && (jobBoard?.width16ths ?? null) !== null && (
+            <FieldDescription className="sm:col-span-2">
+              The job's own sheet to start with: change the size if the leftovers were cut down.
+            </FieldDescription>
+          )}
           <Field>
             <FieldLabel htmlFor="trim-quantity">Trimmed sheets</FieldLabel>
             <Input

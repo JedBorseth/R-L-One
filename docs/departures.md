@@ -2161,6 +2161,9 @@ one board PO per supplier, each line for its job, adding the board part of that 
 when there is none. A spec with a second component's blank has a second line for that
 component's sheet (marked "Component 2"), raised the same way and with the order alike.
 Board POs raised by hand also take the supplier's band price by default.
+A grade the supplier has no bands for is priced from the price book linked to the supplier, as a
+stock sheet is; with neither, the line says which link is missing. An order decision processed while
+its supplier has a board PO not yet printed or sent offers to add the sheets to that PO.
 Free sheets of exactly a job's grade and size (left over from another job, not a stock sheet nor
 trim) come off what the line orders, each counted for one job, the soonest wanted first. Raising
 the PO holds them for the job. A job they cover stays on the list with nothing to order until
@@ -2915,6 +2918,12 @@ short ("ask supplier to send the rest"). The
 PO, the PO lists, goods received and each GRN show the open follow-ups; staff clear each one
 once it is resolved (`clearPurchaseFollowUp`), which records who and when, and keeps it as
 history.
+
+Board that came as another size or grade is booked in with what came written on its line
+(`GoodsReceiptLineInput.notAsOrdered`). Those sheets are set aside: they cover no job, are not
+offered to issue or as free sheets, and put the job back on Board to order until somebody who buys or
+decides board accepts them (`acceptReceivedBoard`) or returns them. The old system took whatever was
+booked in as the board ordered.
 
 Why: the owner allows up to 10% over "with a warning so we can request credit" and asks the
 supplier to send the rest of a delivery more than the approved 10% short (go-live

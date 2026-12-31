@@ -2,6 +2,7 @@ import {
   AlreadyExists,
   businessDate,
   type CurrentUser,
+  describePartNo,
   InsufficientStock,
   InvalidState,
   IsoDate,
@@ -631,7 +632,7 @@ export class StockRepo extends Context.Service<
         if (input.isStockBoard !== undefined) {
           if (input.isStockBoard && part.isTrim) {
             return yield* new ValidationFailed({
-              message: `${part.partNo} is trim (offcuts), not a stock sheet`,
+              message: `${describePartNo(part.partNo)} is trim (offcuts), not a stock sheet`,
             });
           }
           patch.is_stock_board = input.isStockBoard;

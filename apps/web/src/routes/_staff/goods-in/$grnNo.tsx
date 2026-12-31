@@ -33,7 +33,7 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, qty, text } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
-import { describePartNo } from "@/lib/units";
+import { purchaseLineText } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
 import { goodsReceiptAtom, goodsReceiptTagsAtom, purchaseFollowUpsAtom } from "@/rpc/purchasing";
 import { supplierReturnsAtom } from "@/rpc/supplier-invoices";
@@ -53,8 +53,8 @@ const lineColumns: ReadonlyArray<Column<GoodsReceiptLine>> = [
   {
     header: "Description",
     className: fillColumn,
-    cell: (l) => <OneLine fill text={describePartNo(l.description)} />,
-    sort: (l) => l.description,
+    cell: (l) => <OneLine fill text={purchaseLineText(l)} />,
+    sort: purchaseLineText,
   },
   { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true, sort: (l) => l.quantity },
   {

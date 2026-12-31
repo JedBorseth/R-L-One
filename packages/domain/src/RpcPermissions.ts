@@ -594,6 +594,8 @@ export const RPC_PERMISSIONS = {
   listPurchaseFollowUps: "purchasing.view",
   pagePurchaseFollowUps: "purchasing.view",
   clearPurchaseFollowUp: "purchasing.edit",
+  // Taking a wrong size or grade for a job is the board decider's call as well as the buyer's.
+  acceptReceivedBoard: ["purchasing.edit", "purchasing.decide"],
   listGoodsReceipts: "purchasing.view",
   pageGoodsReceipts: "purchasing.view",
   getGoodsReceipt: "purchasing.view",

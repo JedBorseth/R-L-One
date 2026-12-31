@@ -100,7 +100,7 @@ plus its minimum, less what is on hand and on order, and is at least the usual o
 size or change an amount (and the cost, blank for the cost on file), pick a **Due** date if you
 like, then **Raise pallet PO**: one sundry PO to that supplier, which opens. Receiving it in
 [Receive goods](receive-goods.md) adds the pallets to stock. Sizes with no supplier are listed
-under **No supplier on file**: set the supplier on the size first.
+under **No supplier on file**: **Set suppliers on Empty pallets** opens the sizes, to set it first.
 
 ## Good to know
 

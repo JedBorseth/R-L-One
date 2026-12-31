@@ -68,8 +68,10 @@ For stock board nobody will use at full size (an excess after a cancelled order,
 
 ## Move a job's leftovers to trim
 
-On the job page, **Board POs and trim** → **Move leftovers to trim**, or while reconciling. Fill
-in the size, grade, sheets and the **Original PO** (or **PO unknown**). The job keeps the full
+On the job page, **Board POs and trim** → **Move leftovers to trim**, or while reconciling. It
+starts from the grade and size of the sheets the job ran on: change them if the leftovers were cut
+down (type in **Grade** to search it), then fill in the sheets and the **Original PO** (or **PO
+unknown**). The job keeps the full
 board cost: leftovers moved to trim are not a return.
 
 **Cut from (full sheets)** is how many of the job's unused sheets the trim came from; leave it

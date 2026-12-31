@@ -25,6 +25,9 @@ Each line has two dates:
   someone sets one, the ETA is the day of the collection trip that fetches it (our pickups),
   else the due date.
 
+The PO's own page shows the ETA as **Expected**. When a job's board is expected after its order line
+is due, the order says so at the top, and changing the ETA tells whoever follows the order.
+
 Keeping them apart shows how late suppliers run: the **Due** column says how many days late (or
 early) the ETA is against the due date.
 

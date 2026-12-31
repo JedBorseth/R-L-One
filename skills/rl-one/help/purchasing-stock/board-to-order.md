@@ -48,7 +48,14 @@ with **Show them**.
   Stock sheets and trim are not counted here: use **Use stock board**.
 - Editable: **Supplier** (the item's supplier is marked "(item's supplier)", the grade's
   [preferred supplier](../estimating/board-grades.md) "(preferred supplier)"), **Sheets**,
-  **$ / MSF** (blank = the supplier's band price) and **Due**. The MSF and value update as you type.
+  **$ / MSF** (blank = the supplier's price) and **Due**. The MSF and value update as you type.
+  The price is the supplier's own for the grade, else the one in the
+  [price book](../estimating/board-price-books.md) linked to that supplier. With neither, **Value**
+  says **No price** and the row's details say which is missing: no price book is linked to the
+  supplier, or the book doesn't sell the grade. **Board prices** beside it goes to Setup → Board
+  prices, where **Linked supplier, for POs** is set.
+- Sheets that came for the job but are [not what was ordered](receive-goods.md) don't count: the
+  job stays here, and its details say how many came and what they are, until they are accepted.
 - **With mill scores (…)**, in the row's details, ticked, when the sheet has the item's mill scores: untick it to
   order plain sheets ([with or without mill scores](order-board-with-or-without-mill-scores.md)).
 - **Hints**, never applied by themselves: **Check** names them in a word or two ("Price break",
