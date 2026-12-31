@@ -138,8 +138,9 @@ export interface SizeSearch {
   readonly rest: string;
 }
 
+/** A number joined to a letter is a grade's ("44C2X3 48 x 96"), never where a size starts. */
 const TYPED_SIZE =
-  /(?<![\d.])(\d+(?:\.\d+)?)\s*(?:"|″|in)?\s*[x×*]\s*(?:(\d+(?:\.\d*)?)\s*(?:"|″|in\b)?|$)/i;
+  /(?<![a-z\d.])(\d+(?:\.\d+)?)\s*(?:"|″|in)?\s*[x×*]\s*(?:(\d+(?:\.\d*)?)\s*(?:"|″|in\b)?|$)/i;
 
 /**
  * The sheet size in a search: "48 x 96", "48x96", "48 × 96", "48 1/2 x 96" or, still being

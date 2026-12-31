@@ -143,13 +143,79 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("items changed in place", (it
       expect(routed.route.map((op) => op.machineCode)).toEqual([machine]);
       expect(routed.outdated.route).toEqual([]);
       // Nothing left to put right: the approved route is fixed again.
-      const refused = yield* client.setSpecRoute({ specNo, route: [] }).pipe(Effect.flip);
+      const refused = yield* client
+        .setSpecRoute({ specNo, route: [] })
+        .pipe(asRoles(["estimating"]), Effect.flip);
       expect(refused._tag).toBe("InvalidState");
       const next = yield* client.raiseSpecVersion({ specNo, versionReason: reason });
       expect(next.outdated).toEqual({ costing: ["size", "joint"], route: [] });
       const checked = yield* client.markSpecChecked({ specNo, versionNo: 1, part: "costing" });
       expect(checked.outdated.costing).toEqual([]);
     }),
+  );
+
+  it.effect(
+    "gives an ordered item with no steps, and its waiting jobs, their route in one save",
+    () =>
+      Effect.gen(function* () {
+        const client = yield* RpcTest.makeClient(RlOneRpcs);
+        const customerCode = yield* fixtures.customer();
+        const { specNo } = yield* fixtures.spec(customerCode, { machines: [] });
+        const [first, second] = [yield* fixtures.machine(), yield* fixtures.machine()];
+        const order = (dueOn: IsoDate) =>
+          client
+            .createOrderFromSpec({ specNo, quantity: 1000, dueOn })
+            .pipe(Effect.map(({ line }) => line.worksOrderNo!));
+        const woNo = yield* order(DUE);
+        const repeat = yield* order(DUE);
+        yield* client.markJobSheetPrinted({ woNo });
+        const input = {
+          woNos: [woNo, repeat] as const,
+          steps: [
+            { seq: 10, machineCode: first },
+            { seq: 20, machineCode: second },
+          ] as const,
+          saveToItem: true,
+        };
+        yield* client.setJobSteps(input).pipe(asRoles(["production"]));
+
+        for (const each of [woNo, repeat]) {
+          const job = yield* client.getWorksOrder({ woNo: each });
+          expect(job.operations.map((op) => op.machineCode)).toEqual([first, second]);
+          expect(job.operations.every((op) => op.plannedOn !== null)).toBe(true);
+        }
+        expect((yield* client.getWorksOrder({ woNo })).jobSheetPrintedAt).toBeNull();
+        // The next order copies them, and the item says who gave it a route after it was ordered.
+        const next = yield* client.getWorksOrder({ woNo: yield* order(DUE) });
+        expect(next.operations.map((op) => op.machineCode)).toEqual([first, second]);
+        const events = yield* client.listSpecEvents({ specNo });
+        expect(events.map((e) => e.note)).toEqual([
+          `${specNo}, route: no steps to ${first}, ${second}`,
+        ]);
+
+        // Pressed again, it adds nothing; and jobs of two items are not one route.
+        const again = yield* client.setJobSteps(input).pipe(Effect.flip);
+        expect(again._tag).toBe("InvalidState");
+        const other = yield* fixtures.spec(customerCode, { machines: [] });
+        const { line } = yield* client.createOrderFromSpec({
+          specNo: other.specNo,
+          quantity: 10,
+          dueOn: DUE,
+        });
+        const mixed = yield* client
+          .setJobSteps({ ...input, woNos: [woNo, line.worksOrderNo!] })
+          .pipe(Effect.flip);
+        expect(mixed._tag).toBe("ValidationFailed");
+
+        // Planning changes the route of an ordered item later too; Sales does not.
+        const route = [{ seq: 10, machineCode: second }];
+        const refused = yield* client
+          .setSpecRoute({ specNo, route })
+          .pipe(asRoles(["sales"]), Effect.flip);
+        expect(refused._tag).toBe("InvalidState");
+        const changed = yield* client.setSpecRoute({ specNo, route }).pipe(asRoles(["production"]));
+        expect(changed.route.map((op) => op.machineCode)).toEqual([second]);
+      }),
   );
 
   it.effect("leaves issued papers with the customer's old reference", () =>

@@ -411,11 +411,15 @@ const withOtherPriceAsPrinted = (result: CalcResult): CalcResult => {
 };
 
 /**
- * Normalizes and prices a quote. Never throws: an engine bug comes back as a warning on an
- * empty result, so a bad quote can still be opened and fixed.
+ * Normalizes and prices a quote on `engine`. Never throws: an engine bug comes back as a warning
+ * on an empty result, so a bad quote can still be opened and fixed. The screen and the server
+ * both price with this, so what is saved and printed is what was on the screen.
  */
-export const runQuote = (id: QuoteTypeId, rawInputs: unknown, ctx: QuotingContext): QuoteRun => {
-  const engine = quoteEngine(id);
+export const runEngine = (
+  engine: QuoteEngine<BaseInputs>,
+  rawInputs: unknown,
+  ctx: QuotingContext,
+): QuoteRun => {
   let inputs: BaseInputs;
   try {
     inputs = engine.normalize(rawInputs, ctx);
@@ -442,6 +446,10 @@ export const runQuote = (id: QuoteTypeId, rawInputs: unknown, ctx: QuotingContex
   }
   return { inputs, result, description };
 };
+
+/** `runEngine` on the engine of the quote's type. */
+export const runQuote = (id: QuoteTypeId, rawInputs: unknown, ctx: QuotingContext): QuoteRun =>
+  runEngine(quoteEngine(id), rawInputs, ctx);
 
 /**
  * The job at the quote's second price (`CalcResult.otherPrice`), as sold and as made: its inputs,

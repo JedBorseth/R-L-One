@@ -2,9 +2,11 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EfficiencyLine, MachineAvailability, ProductionEfficiency } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { Fragment } from "react";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { SelectFilter } from "@/components/filters";
 import { JobLink } from "@/components/links";
+import { MachineSetupLink } from "@/components/production/no-speed";
 import { QueryView } from "@/components/query-view";
 import {
   ProductionReportFilters,
@@ -49,9 +51,18 @@ const sumOf = (rows: ReadonlyArray<Line>, pick: (l: Line) => number) =>
 const stdHours = (l: Line) => l.stdSetupHours + l.stdRunHours;
 const actualHours = (l: Line) => l.setupHours + l.runHours;
 
-/** Standard time over time booked (setup and run), percent; null when nothing was booked. */
-const efficiency = (std: number, actual: number) =>
-  actual > 0 ? roundTo((std / actual) * 100, 1) : null;
+/** Something was made on a step with no run speed: there is no standard to set its time against. */
+const noSpeed = (l: Line) => l.goodQty > 0 && l.stdRunHours === 0;
+
+/**
+ * Standard time over time booked (setup and run), percent, of the lines that have a standard;
+ * null when none has, or nothing was booked on them.
+ */
+const efficiencyOf = (rows: ReadonlyArray<Line>) => {
+  const measured = rows.filter((l) => !noSpeed(l));
+  const actual = sumOf(measured, actualHours);
+  return actual > 0 ? roundTo((sumOf(measured, stdHours) / actual) * 100, 1) : null;
+};
 
 const operatorText = (l: Line) =>
   l.operatorCode ? `${l.operatorCode}${l.operatorName ? ` ${l.operatorName}` : ""}` : "";
@@ -87,7 +98,7 @@ const efficiencyColumns = (
   },
   {
     header: "Std run",
-    value: (l) => roundTo(l.stdRunHours),
+    value: (l) => (noSpeed(l) ? null : roundTo(l.stdRunHours)),
     numeric: true,
     format: formatHours,
     total: "sum",
@@ -96,10 +107,10 @@ const efficiencyColumns = (
   { header: "Down", value: (l) => l.downHours, numeric: true, format: formatHours, total: "sum" },
   {
     header: "Efficiency %",
-    value: (l) => efficiency(stdHours(l), actualHours(l)),
+    value: (l) => efficiencyOf([l]),
     numeric: true,
     format: (v) => `${formatNumber(v)}%`,
-    total: (rows) => efficiency(sumOf(rows, stdHours), sumOf(rows, actualHours)),
+    total: efficiencyOf,
   },
 ];
 
@@ -132,7 +143,7 @@ const groupBy = (
       };
 
 const DESCRIPTION =
-  "Standard time from each job's route against the time booked, and how much of each machine's working hours were used. Hand work booked by crew has no hours, so it is left out.";
+  "Standard time from each job's route against the time booked, and how much of each machine's working hours were used. Hand work booked by crew has no hours, so it is left out. A step with no run speed shows a dash.";
 
 const lineKey = (l: Line) => `${l.machineCode}-${l.day}-${l.operatorCode}-${l.woNo}-${l.seq}`;
 
@@ -198,19 +209,43 @@ function ProductionEfficiencyPage() {
           {(report) => {
             const availability = availabilityOf(report);
             return (
-              <ReportTable
-                label="Production efficiency"
-                rows={report.lines}
-                columns={efficiencyColumns(availability)}
-                rowKey={lineKey}
-                groupBy={groupBy(by, availability)}
-                empty="Nothing was booked on these dates."
-              />
+              <>
+                <NoSpeedNote lines={report.lines} />
+                <ReportTable
+                  label="Production efficiency"
+                  rows={report.lines}
+                  columns={efficiencyColumns(availability)}
+                  rowKey={lineKey}
+                  groupBy={groupBy(by, availability)}
+                  empty="Nothing was booked on these dates."
+                />
+              </>
             );
           }}
         </QueryView>
       </Panel>
     </Page>
+  );
+}
+
+/** Why some lines have a dash for their efficiency, and where to set the speed. */
+function NoSpeedNote({ lines }: { readonly lines: ReadonlyArray<Line> }) {
+  const without = lines.filter(noSpeed);
+  if (without.length === 0) return null;
+  const machines = [...new Set(without.map((l) => l.machineCode))].sort();
+  return (
+    <p role="note" className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2 text-sm">
+      {formatInteger(without.length)} line{without.length === 1 ? " shows" : "s show"} a dash and{" "}
+      {without.length === 1 ? "is" : "are"} left out of the efficiency totals: the steps had no run
+      speed, so there is no standard time to measure against. Set one in Setup, Machines:{" "}
+      {machines.map((code, i) => (
+        <Fragment key={code}>
+          {i > 0 && ", "}
+          <MachineSetupLink machineCode={code} className="font-mono font-medium" />
+        </Fragment>
+      ))}
+      .
+    </p>
   );
 }
 

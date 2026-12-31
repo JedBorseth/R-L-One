@@ -1,13 +1,15 @@
 import * as React from "react";
 import { NumberProblem } from "@/components/ui/number-problem";
 import {
+  asTyped,
   limitProblem,
   type NumberKind,
   readTyped,
   refusedText,
   type TypedNumber,
+  wasRefused,
 } from "@/lib/typed-number";
-import { SHOW_UNREAD } from "@/lib/unread-number";
+import { SHOW_UNREAD, sayStopped } from "@/lib/unread-number";
 import { cn } from "@/lib/utils";
 
 /** Sets an input's value as typing would, so React's `onChange` sees it. */
@@ -120,6 +122,9 @@ const isLive = (draft: Draft, value: unknown) =>
  * "1,250" and "$1,250". What it can't read it keeps on show, marks and explains, and gives the
  * screen something that is no number. It is a text box, because the browser's own number box
  * drops the characters it doesn't know ("1 1/2" became 112) and changes under the mouse wheel.
+ *
+ * It only refuses what somebody typed. Words the screen puts in the box ("no cost") are there to
+ * be read, and stop nothing.
  */
 function TypedNumberInput({
   kind,
@@ -132,6 +137,7 @@ function TypedNumberInput({
   onChange,
   onBlur,
   onKeyDown,
+  onInvalid,
   "aria-invalid": ariaInvalid,
   "aria-describedby": describedBy,
   ...props
@@ -156,8 +162,17 @@ function TypedNumberInput({
     if (draft?.held === NOT_YET) draft.held = held;
   });
 
-  const shown = live ? draft.typed : typeof held === "number" && Number.isNaN(held) ? "" : held;
-  // A number the screen holds needs no reading; a text may be one this box refused.
+  const refused = !live && typeof held === "string" && wasRefused(held);
+  /** Nobody typed it: the screen put it there. */
+  const given = !live && !refused;
+  const shown = live
+    ? draft.typed
+    : refused
+      ? asTyped(held)
+      : typeof held === "number" && Number.isNaN(held)
+        ? ""
+        : held;
+  // A number the screen holds needs no reading.
   const read =
     typeof shown === "string"
       ? readTyped(shown, kind)
@@ -165,7 +180,7 @@ function TypedNumberInput({
         ? ({ value: shown, text: String(shown), problem: null } as const)
         : null;
   const off = props.disabled === true || props.readOnly === true;
-  const problem = off ? null : (read?.problem ?? null);
+  const problem = off || given ? null : (read?.problem ?? null);
   const limit =
     type === "number" && !off && read?.problem === null
       ? limitProblem(read.value, { min, max, step: kind === "size" ? "any" : step })
@@ -200,9 +215,15 @@ function TypedNumberInput({
           "aria-valuemax": max === undefined ? undefined : Number(max),
         })}
         {...(controlled && { value: shown })}
-        data-unread={problem === null ? undefined : ""}
+        data-unread={problem ?? undefined}
         aria-invalid={marked || ariaInvalid}
         aria-describedby={marked ? problemId : describedBy}
+        onInvalid={(event) => {
+          // The browser says why a form was not sent beside the box, but not for one out of sight.
+          const node = event.currentTarget;
+          if (!node.checkVisibility()) sayStopped(node, node.validationMessage);
+          onInvalid?.(event);
+        }}
         onChange={(event) => {
           const typed = event.currentTarget.value;
           const seen = asRead(event, readTyped(typed, kind));
@@ -213,7 +234,7 @@ function TypedNumberInput({
           const node = event.currentTarget;
           const now = readTyped(node.value, kind);
           // The screen is not told, or one that saves on leaving would put its old number back.
-          if (now?.problem) return setLeft(true);
+          if (now?.problem) return given ? onBlur?.(event) : setLeft(true);
           onBlur?.(asRead(event, now));
           // From here the box shows the number as the screen keeps it.
           setDraft(controlled ? null : { typed: node.value, given: node.value, held });
@@ -224,7 +245,8 @@ function TypedNumberInput({
             setLeft(true);
             return;
           }
-          onKeyDown?.(asRead(event, readTyped(event.currentTarget.value, kind)));
+          const now = readTyped(event.currentTarget.value, kind);
+          onKeyDown?.(given && now?.problem ? event : asRead(event, now));
         }}
       />
       {marked && <NumberProblem id={problemId} box={box} text={problem} />}

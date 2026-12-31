@@ -10,7 +10,7 @@ import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { RpcHandlers } from "../src/handlers.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, testLayer, zz } from "./support.ts";
 
 /**
  * An item brought over from the old system without its pieces, blank, board or route
@@ -130,10 +130,11 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("what an item has no record o
       const machineCode = yield* fixtures.machine();
       const saved = yield* client.setSpecRoute({ specNo, route: [{ seq: 10, machineCode }] });
       expect(saved.gaps).toEqual(["blank"]);
-      // With steps on file, the approved item's route is changed by a new version again.
+      // With steps on file, whoever only estimates changes it by a new version again; Planning
+      // may change it at any time (item-edits.test.ts).
       const again = yield* client
         .setSpecRoute({ specNo, route: [{ seq: 20, machineCode }] })
-        .pipe(Effect.flip);
+        .pipe(asRoles(["estimating"]), Effect.flip);
       expect(again._tag).toBe("InvalidState");
     }),
   );

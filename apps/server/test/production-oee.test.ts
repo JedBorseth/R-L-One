@@ -117,8 +117,12 @@ describe("machineOee", () => {
   });
 });
 
-/** Reports cover every booking, so each test books on fresh machines in a far-off year. */
-const randomYear = () => String(2200 + Math.floor(Math.random() * 7000));
+let year = 1960;
+/**
+ * The reports cover every booking, so each test books in a year no other test does; a past one,
+ * as a booking can't be dated in the future.
+ */
+const freshYear = () => String(year++);
 
 /** 10:00 on a business day (Vancouver, PST in March). */
 const at = (date: string, hour = 10) =>
@@ -132,7 +136,7 @@ const at = (date: string, hour = 10) =>
 const bookedWeek = Effect.gen(function* () {
   const production = yield* RpcTest.makeClient(ProductionRpcs);
   const reports = yield* RpcTest.makeClient(ProductionReportRpcs);
-  const y = randomYear();
+  const y = freshYear();
   const customerCode = yield* fixtures.customer();
   const m1 = yield* fixtures.machine();
   const m2 = yield* fixtures.machine();

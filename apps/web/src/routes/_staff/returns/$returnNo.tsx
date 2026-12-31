@@ -158,7 +158,8 @@ function CustomerReturnView({ returnNo }: { readonly returnNo: number }) {
                     Make them again
                   </Button>
                 )}
-                {mayCredit && live && !credited && (
+                {/* Goods already off the invoice would be credited twice. */}
+                {mayCredit && live && !credited && !r.noCredit?.takenOffInvoiceNo && (
                   <Button variant="outline" onClick={() => setCrediting(true)}>
                     <ReceiptTextIcon />
                     Credit the return

@@ -98,6 +98,8 @@ to drag a card, hold your finger on it for a moment, then move it.
   planned trips, **No trip yet**, or **A new trip** on a truck you pick.
 - Onto another card: it goes in front of that card (a blue line shows where). Let go below a
   lane's or trip's last card to put it at the bottom. With **Move to…** it goes to the bottom.
+- To a day off the screen: hold the card at the right or left edge of the board and the days slide
+  past. This works below a short or empty day too, and a card let go there goes on that day.
 
 **Put cards in order:** drag a card up or down in its lane, trip, courier trip or No trip yet,
 and let go on
@@ -123,7 +125,8 @@ pick its **Driver**, or **Delete trip** while it is planned and has no BOLs (its
 come off it; ones you put on a day here stay on that day). A courier trip's **⋯** menu has **Carrier…** to name who carries it, and **Delete
 courier trip** (its deliveries stay on the day, with no trip).
 
-**Tags:** click **Tag** under the card and tick or untick tags. To change the list itself, click
+**Tags:** click **Tag** under the card and tick or untick tags; tick several one after another if
+you like, each is saved. To change the list itself, click
 **Tags** above the board (or **Add or remove tags…** in a card's tag menu): type a name, pick a
 colour and **Add tag**; change a tag's name or colour and **Save**; or **Remove** it, which takes
 it off every card. Rush, Morning and Blind ship are there to start. Tick **Blind ship** on a tag

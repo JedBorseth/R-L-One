@@ -29,6 +29,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { settleReturnsTakenOff } from "../despatch/returnsToCredit.ts";
 import { recordAccountingExport } from "../finance/AccountingExports.ts";
 import { bindCreditOverrides, claimCreditOverride } from "../finance/CreditOverrides.ts";
 import { assignPeriods, periodLabel } from "../finance/periods.ts";
@@ -59,7 +60,12 @@ import {
   quantityCredit,
   taxCredit,
 } from "./creditValues.ts";
-import { type InvoiceLineInput, InvoiceStore, type LockedInvoice } from "./InvoiceStore.ts";
+import {
+  type InvoiceLineInput,
+  InvoiceStore,
+  type LockedInvoice,
+  RAISED_QUANTITY,
+} from "./InvoiceStore.ts";
 
 const decodeFreePallets = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, quantity: Schema.Number })),
@@ -1990,10 +1996,11 @@ export class InvoiceService extends Context.Service<
       /**
        * Correct a pending invoice or manual invoice before it is issued: header PO and notes,
        * each line's price, tax code, PO and gap above it, a charge's quantity (how many
-       * pallets), and with a reason a quantity of goods that did not all arrive. That changes
+       * pallets), and with a reason a quantity of goods that did not all arrive or came back. That changes
        * what is billed only: the BOL, the order and stock keep theirs. A changed price or quantity works the goods out
        * again as when the line was raised (price unit, plussage and discount; a charge is its
        * quantity times its price), and a changed price or tax code the tax, then the totals.
+       * A return whose goods come off this way needs no credit any more (`settleReturnsTakenOff`).
        * A forgotten charge is added, and one added that way taken off again. A credit note is
        * voided and raised again instead: its values are capped by what is left to credit.
        */
@@ -2030,10 +2037,7 @@ export class InvoiceService extends Context.Service<
                 SELECT id, line_no AS "lineNo", is_charge AS "isCharge", tax_code AS "taxCode",
                        despatch_line_id IS NOT NULL AND NOT is_charge AS shipped,
                        quantity::float8 AS quantity,
-                       coalesce((SELECT a.old_value::numeric FROM invoice_amendments a
-                                 WHERE a.invoice_line_id = invoice_lines.id
-                                   AND a.field = 'quantity'
-                                 ORDER BY a.id LIMIT 1), quantity)::float8 AS "raisedFor",
+                       ${sql.literal(RAISED_QUANTITY("invoice_lines"))}::float8 AS "raisedFor",
                        added_by_hand AS "addedByHand",
                        deposit_invoice_id IS NOT NULL AS "takesDeposit"
                 FROM invoice_lines WHERE invoice_id = ${invoice.id}
@@ -2041,6 +2045,7 @@ export class InvoiceService extends Context.Service<
               const byId = new Map(lines.map((line) => [line.id, line]));
               const [taken] = yield* depositUses(invoice.id);
               const seen = new Set<number>();
+              let goodsRecounted = false;
               for (const change of changes) {
                 const line = byId.get(change.invoiceLineId);
                 if (!line) {
@@ -2095,6 +2100,7 @@ export class InvoiceService extends Context.Service<
                     VALUES (${invoice.id}, ${line.id}, 'quantity', ${String(line.quantity)},
                             ${String(quantity)}, ${input.quantityReason}, ${yield* actorId})
                   `.pipe(Effect.orDie);
+                  goodsRecounted = true;
                 }
                 const newCode = change.taxCode !== undefined && change.taxCode !== line.taxCode;
                 const rate = newCode ? yield* store.requireTaxRate(change.taxCode!) : null;
@@ -2146,6 +2152,7 @@ export class InvoiceService extends Context.Service<
                   WHERE l.id = v.id
                 `.pipe(Effect.orDie);
               }
+              if (goodsRecounted) yield* settleReturnsTakenOff(sql, invoice, false);
               const removed = input.removeLineIds ?? [];
               for (const id of removed) {
                 const line = byId.get(id);

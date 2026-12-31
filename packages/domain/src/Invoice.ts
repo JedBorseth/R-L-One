@@ -99,6 +99,16 @@ export const InvoiceLine = Schema.Struct({
   deliveryRef: Schema.String,
   description: Schema.String,
   quantity: Schema.Number,
+  /**
+   * How many the line was raised for: of a BOL's goods, what shipped. A pending invoice can bill
+   * fewer when they did not all arrive or some came back, and go back up to this, no further.
+   */
+  raisedQuantity: Schema.Number,
+  /**
+   * Of a BOL's goods, how many are left to bill once the customer returns on them are taken off;
+   * null when none came back, or they were credited or settled another way.
+   */
+  keptQuantity: Schema.NullOr(Schema.Number),
   price: Schema.NullOr(Schema.Number),
   priceUnitCode: Schema.String,
   goodsValue: Schema.NullOr(Schema.Number),

@@ -460,7 +460,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     open: fields(`
       id despatch_no customer_code returned_on reason notes location_code reopen_lines
       credit_note_id created_by cancelled_at cancelled_by cancel_reason no_credit_reason
-      no_credit_by no_credit_at
+      no_credit_by no_credit_at taken_off_invoice_id
     `),
   },
   customer_return_lines: {

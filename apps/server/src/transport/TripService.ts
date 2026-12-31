@@ -240,6 +240,7 @@ const toStop = (row: StopRow): TripStop => ({
   customerName: row.customerName,
   customerPos: row.customerPos,
   deliverTo: row.deliverTo,
+  deliveryAddressId: row.deliveryAddressId ?? null,
   location: row.location,
   deliveryWindow: row.deliveryWindow,
   appointment: row.appointment ?? null,

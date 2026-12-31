@@ -674,6 +674,16 @@ export class JobSheetRepo extends Context.Service<
             ? { numberOutDeckle: decidedFit.across, numberOutChop: decidedFit.down }
             : {}),
           docketType,
+          ...(facts.dieCut
+            ? {
+                dieCutStep: operations.some(
+                  (o, i) =>
+                    o.outsideProcess !== null ||
+                    (operationFacts[i]?.capabilities ?? []).length === 0 ||
+                    operationFacts[i]?.capabilities.includes("die_cutter") === true,
+                ),
+              }
+            : {}),
           piecesPerBox,
           secondComponent,
           partition,

@@ -25,15 +25,16 @@ Production / Planning, Manager, Admin) to move anything. Old links to the machin
 
 ## What is on it
 
-- **Running now**: timers going on the tablets.
 - Two tabs: **Board**, and **On order**, which lists stock bought that hasn't all come in
   ([Stock on order](stock-on-order.md)).
-- Tiles: **Unscheduled**, **Planned this week**, **Utilisation**, **Crew**.
+- One line of figures: **Unscheduled**, **Planned this week**, **Utilisation**, **Crew**.
 - **Lanes**: each lane shows the machine (and the sizes it carries, e.g. **JSP + JLP JMP**), how
   many jobs and hours are planned, how many are **behind** (planned before today) and waiting in
   the drawer, and the week's crew. A card shows the customer, **PO**, job number, part, the day
   planned to the due date (red when it's behind or after due), quantity, hours, board grade and
-  **Sheet** size. A job waiting on a new die or plates shows it on the card ("Die on order",
+  **Sheet** size, with a red **Rush** on a [rush job](job-page.md#rush-jobs) and **Redo** on one
+  that makes goods again for a return or a complaint. Board cut from stock with too few sheets
+  left says how many: "Short 716 sheets of stock board". A job waiting on a new die or plates shows it on the card ("Die on order",
   "Plates to order"; see [Tooling to order](../purchasing-stock/tooling-to-order.md)), or on a
   repair ("Die ZZ-101 needs repair"; see
   [Flag a die or plate for repair](die-or-plate-repairs.md)), and one
@@ -42,8 +43,10 @@ Production / Planning, Manager, Admin) to move anything. Old links to the machin
 - **Calendar**: a row per machine (**Machine and crew**), a column per day. **Behind** on the left
   holds steps from earlier weeks still not done. Days show **Today**, **Catch-up** (Mondays) or
   **Closed**, and a bar of hours planned against hours available. Hours are crew-hours.
-- The **Drawer** at the side: **Unscheduled** steps and the week's **Crew**.
-- Under the board: **At risk**, when there are any: jobs that **will be late** (their last step is
+- The **Drawer** at the side: **Unscheduled** steps and the week's **Crew**. It starts closed when
+  nothing is unscheduled, to leave the room to the board: press **Drawer** for the crew.
+- Under the board: **Running now**, the timers going on the tablets, when there are any.
+- Then **At risk**, when there are any: jobs that **will be late** (their last step is
   planned after the due date) and jobs **already late**, with where each is and by how many days.
   Order lines with no job (bought in, or made and not shipped) are in the same lists.
   Click a job's **due date** to give its order line a new one, with why. **Later than promised** lists order
@@ -51,9 +54,10 @@ Production / Planning, Manager, Admin) to move anything. Old links to the machin
   told, the next step and whose job it is.
   It is the same list Claude gives when asked what needs attention, and is on the dashboard too.
 - Then **Machine to choose** (a quoted step was left with no machine when the quote was converted,
-  so it is missing from the board: click the job and add the step), **Jobs with no route** (they
-  can't go on the board until they have steps; a piece bought cut to size has none on purpose and is
-  not listed)
+  so it is missing from the board: click the job and add the step, or press **Set steps** when it
+  has none), **Jobs with no route** (they can't go on the board until they have steps: press **Set
+  steps**, see [Give a job with no steps its route](change-a-job-route.md#give-a-job-with-no-steps-its-route);
+  a piece bought cut to size has none on purpose and is not listed)
   and **Outwork** (work with suppliers, still to order first).
 
 ## No speed set
@@ -116,7 +120,7 @@ moment, then move it.
 | All machines | Show every machine, not just planning machines and those with work |
 | Ten days | Show two weeks (Calendar) |
 | Hide jobs waiting for stock | Leave jobs still waiting for stock on order off the board; their hours still count ([Stock on order](stock-on-order.md)) |
-| Ready to run only | Show only jobs that could run now: not on hold, board in stock or issued (or none needed), and no die, plates or ink still to come or to repair. The rest still count in the hours. A job whose CAD isn't marked ready still shows: look for **CAD ready** on its card |
+| Ready to run only | Show only steps that could run now: every step before it is done, the job is not on hold, board in stock or issued (or none needed), and no die, plates or ink still to come or to repair. The rest still count in the hours. A job whose CAD isn't marked ready still shows: look for **CAD ready** on its card |
 | Move steps | Move many steps at once, such as when a machine breaks down ([Move many steps at once](move-steps.md)) |
 | Overdue steps | Steps planned before today, not done ([Reschedule overdue steps](reschedule-overdue-steps.md)) |
 | What if | Try moves without saving ([What if](what-if.md)) |
