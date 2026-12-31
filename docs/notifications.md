@@ -452,7 +452,8 @@ RL One is a Progressive Web App: `apps/web/public/manifest.webmanifest` (name, i
 window), the icons in `apps/web/public/icons/` (made from the brand mark in
 `components/app/brand-mark.ts`) and the service worker. Chrome and Edge offer **Install** in the
 address bar; Android offers **Add to Home screen**; on an iPhone, Share → **Add to Home Screen**.
-The service worker caches nothing: RL One always needs the network.
+The service worker keeps nothing but driver mode, which opens with no signal
+([transport.md](transport.md), "Driver mode"): the rest of RL One always needs the network.
 
 ## Where the code is
 
