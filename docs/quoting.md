@@ -1865,7 +1865,12 @@ an existing die with no cost, so it doesn't reprice.
 
 **Billed once.** Requoting or duplicating a quote whose item has been ordered marks its die, plates
 and tooling **Already paid** and keeps the order they were paid on (`BaseInputs.toolingPaidOn`,
-`withToolingPaid` in `quoting/paid-tooling.ts`, `paidToolingOf` on the server). It is the rule Repeat
+`withToolingPaid` in `quoting/paid-tooling.ts`, `paidToolingOf` on the server). A requote may be
+started before the version the customer holds is ordered, so it is decided again each time the quote
+is opened, saved, submitted, sent or converted, until it has an item (`chargesPaidSince`,
+`QuoteRepo.lock`): its charges go, its prices stay, and its History says which order paid. The quotes
+counted are kept (`toolingPaidFrom`), so tooling somebody set back to New stays New. A copy is
+only checked when it is made: it may be another item with a die of its own. It is the rule Repeat
 order goes by: one-time charges come with the first order only. A cancelled order paid for nothing,
 another customer's copy is charged afresh, and tooling added since is new. Setting the status back to
 New charges for one that has to be made again.

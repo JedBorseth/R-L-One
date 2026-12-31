@@ -1258,8 +1258,12 @@ export function QuoteEditor({
             >
               {inHand.reference}
             </Link>{" "}
-            is being made from this one. Until it is sent, the customer has this version: it can
-            still be won, lost or converted.
+            is being made from this one.
+            {saved.status === "sent" &&
+              " Until it is sent, the customer has this version: it can still be won, lost or converted."}
+            {saved.status === "won" &&
+              saved.specNo === null &&
+              " This version was won: it can still be converted."}
           </span>
         </Banner>
       )}

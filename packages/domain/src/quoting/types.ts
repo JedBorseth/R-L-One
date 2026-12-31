@@ -505,6 +505,11 @@ export interface BaseInputs {
    */
   readonly toolingPaidOn?: number;
   /**
+   * The quotes (their ids) whose items' orders were counted as paying for it. One counted is not
+   * counted again, so tooling set back to New stays New.
+   */
+  readonly toolingPaidFrom?: ReadonlyArray<number>;
+  /**
    * Pieces per pallet typed on a quote type that works out no pallet of its own
    * (`pallet-quantity.ts`). Left out when none is typed.
    */

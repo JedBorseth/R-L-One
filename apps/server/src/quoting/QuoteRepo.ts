@@ -135,7 +135,7 @@ import {
   topTotalSql,
   worthOf,
 } from "./approval.ts";
-import { paidToolingOf } from "./paidTooling.ts";
+import { chargesPaidSince, itemOfQuote, paidToolingOf } from "./paidTooling.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
 import { QUOTE_SET_JSON } from "./QuoteSets.ts";
 import { termsToSend } from "./QuoteTerms.ts";
@@ -253,6 +253,23 @@ const toolingToMake = (
     plateColours,
   };
 };
+
+/** `row` with what an order has paid for no longer billed, nor made again. */
+const withPaid = (
+  row: QuoteRow,
+  paid: {
+    readonly inputs: unknown;
+    readonly results: unknown;
+    readonly die: boolean;
+    readonly plates: boolean;
+  },
+): QuoteRow => ({
+  ...row,
+  inputs: paid.inputs as QuoteRow["inputs"],
+  results: paid.results as QuoteRow["results"],
+  newDieNeeded: row.newDieNeeded && !paid.die,
+  newPlateNeeded: row.newPlateNeeded && !paid.plates,
+});
 
 /** The columns that keep `tooling`. Colours are kept only with new plates. */
 const toolingColumns = (tooling: QuoteTooling) => {
@@ -941,7 +958,8 @@ type QuoteEventAction =
   | "requoted"
   | "ai_reviewed"
   | "sheet_size"
-  | "type_changed";
+  | "type_changed"
+  | "tooling_paid";
 
 /** A quote read from an old quote letter (docs/quote-import.md), for `QuoteRepo.importOld`. */
 export interface OldQuoteInput {
@@ -1175,7 +1193,7 @@ export class QuoteRepo extends Context.Service<
 
     // For ConvertQuote: run inside the caller's transaction.
     /** Reads and locks a quote with its breaks and today's approval rules. */
-    readonly lock: (quoteNo: number) => Effect.Effect<LockedQuote, NotFound>;
+    readonly lock: (quoteNo: number) => Effect.Effect<LockedQuote, NotFound, CurrentUser>;
     /** Records a conversion: won (if not already), the spec and order, and the events. */
     readonly recordConverted: (
       row: QuoteRow,
@@ -1296,6 +1314,31 @@ export class QuoteRepo extends Context.Service<
       });
 
       /**
+       * `row`, with what an order has paid for since it was made no longer billed. It is decided
+       * whenever the quote is locked to be saved, sent or converted, not when it was started: a
+       * requote begun before the original was ordered must not bill the same die again.
+       */
+      const settleTooling = Effect.fn("QuoteRepo.settleTooling")(function* (row: QuoteRow) {
+        const paid = yield* chargesPaidSince(sql, row);
+        if (paid === null) return row;
+        const settled = withPaid(row, paid);
+        yield* sql`
+          UPDATE quotes
+          SET inputs = ${JSON.stringify(settled.inputs)}::jsonb,
+              results = ${JSON.stringify(settled.results)}::jsonb,
+              new_die_needed = ${settled.newDieNeeded},
+              new_plate_needed = ${settled.newPlateNeeded}
+          WHERE id = ${row.id}
+        `.pipe(Effect.orDie);
+        yield* event(
+          row.id,
+          "tooling_paid",
+          `${paid.labels.join(", ")}: paid on order ${paid.orderNo}, so not billed again`,
+        );
+        return settled;
+      });
+
+      /**
        * The customer's price increases since `quoteDate` (rl-erp's `incForQuote`), up to
        * today. Null when there is none (or no customer).
        */
@@ -1335,7 +1378,10 @@ export class QuoteRepo extends Context.Service<
           FROM ${rowFrom} WHERE q.quote_no = ${quoteNo}
         `.pipe(Effect.orDie);
         if (!found) return yield* new NotFound({ entity: "Quote", key: String(quoteNo) });
-        const [row] = yield* decodeQuoteRows([found]).pipe(Effect.orDie);
+        const [stored] = yield* decodeQuoteRows([found]).pipe(Effect.orDie);
+        // What an order has paid for since shows as paid before anyone saves the quote (`lock`).
+        const paid = yield* chargesPaidSince(sql, stored!);
+        const row = paid === null ? stored : withPaid(stored!, paid);
         const rules = yield* rulesFrom(found);
         const breaks = yield* decodeJsonBreaks(found.breaks);
         const events = yield* decodeJsonEvents(found.events);
@@ -2275,7 +2321,7 @@ export class QuoteRepo extends Context.Service<
       };
 
       const lock = Effect.fn("QuoteRepo.lock")(function* (quoteNo: number) {
-        const row = yield* findRow(quoteNo, true);
+        const row = yield* settleTooling(yield* findRow(quoteNo, true));
         const breaks = yield* breaksOf([row.id]);
         const rules = yield* rulesNow;
         const [approvalRow] = yield* sql`
@@ -2418,7 +2464,7 @@ export class QuoteRepo extends Context.Service<
           UPDATE quotes SET asker_told_at = now()
           WHERE id = ${row.id} AND asker_told_at IS NULL RETURNING id
         `.pipe(Effect.orDie);
-        if (told.length > 0) yield* approvals.answered(row, [asked.askedBy], what);
+        if (told.length > 0) yield* approvals.priced(row, asked.askedBy, what);
       });
 
       const context = Effect.fn("QuoteRepo.context")(function* (quote?: SavedRates) {
@@ -2857,7 +2903,29 @@ export class QuoteRepo extends Context.Service<
                     ...(input.usdSell === undefined ? {} : { usdSell: input.usdSell }),
                   };
             const move = to === undefined ? null : moveOf(row, to, ctx).move;
-            const inputs = move?.inputs ?? (input.inputs === undefined ? row.inputs : input.inputs);
+            // The screen may not have heard yet of an order that paid for the die; and a move to
+            // another type keeps which orders were counted.
+            const counted = row.inputs as Pick<
+              BaseInputs,
+              "toolingPaidOn" | "toolingPaidFrom"
+            > | null;
+            const given =
+              move === null
+                ? input.inputs
+                : {
+                    ...(move.inputs as object),
+                    ...(counted?.toolingPaidOn === undefined
+                      ? {}
+                      : { toolingPaidOn: counted.toolingPaidOn }),
+                    ...(counted?.toolingPaidFrom === undefined
+                      ? {}
+                      : { toolingPaidFrom: counted.toolingPaidFrom }),
+                  };
+            const paid =
+              given === undefined || customerCode !== row.customerCode
+                ? { inputs: given ?? row.inputs, die: false, plates: false }
+                : yield* paidToolingOf(sql, given, itemOfQuote(row));
+            const { inputs } = paid;
             // A save that touches nothing the price goes by leaves the prices as they are: costs
             // may have moved since, and a note must not reprice the quote unsaid. A new quote date
             // is today's prices, as the notice on an expired quote says.
@@ -2917,7 +2985,17 @@ export class QuoteRepo extends Context.Service<
             if (input.customerNotes !== undefined) patch.customer_notes = input.customerNotes;
             if (input.internalNotes !== undefined) patch.internal_notes = input.internalNotes;
             if (input.notesDoc !== undefined) patch.notes_doc = JSON.stringify(input.notesDoc);
-            if (input.tooling !== undefined) Object.assign(patch, toolingColumns(input.tooling));
+            if (input.tooling !== undefined) {
+              const { newDie, newPlates, plateColours } = input.tooling;
+              Object.assign(
+                patch,
+                toolingColumns({
+                  newDie: newDie && !paid.die,
+                  newPlates: newPlates && !paid.plates,
+                  plateColours,
+                }),
+              );
+            }
             if (input.copy !== undefined) Object.assign(patch, copyColumns(input.copy));
             if (input.ownTerms !== undefined) patch.own_terms = input.ownTerms;
             if (input.ordering !== undefined) {
@@ -3009,7 +3087,7 @@ export class QuoteRepo extends Context.Service<
             if (row.status === "draft" && priced.breaks.some((b) => b.total > 0)) {
               yield* tellPriced(
                 { ...row, reference: (patch.reference as string | undefined) ?? row.reference },
-                `Priced by ${user.name || user.email}: not sent yet`,
+                "Not sent yet",
               );
             }
           }),
@@ -3719,8 +3797,7 @@ export class QuoteRepo extends Context.Service<
             const said = note?.trim() ?? "";
             yield* event(row.id, "submitted", said);
             yield* approvals.submitted(row, locked.rules, said);
-            const user = yield* CurrentUser;
-            yield* tellPriced(row, `Priced by ${user.name || user.email}: waiting for approval`);
+            yield* tellPriced(row, "Waiting for approval");
           }),
         );
         return yield* get(quoteNo);

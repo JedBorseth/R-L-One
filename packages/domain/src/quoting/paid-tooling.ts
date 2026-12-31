@@ -1,5 +1,5 @@
 import { r2 } from "./common.ts";
-import { isFreeTooling, oneTimeKind, toolingStatusIf } from "./one-time.ts";
+import { isFreeTooling, oneTimeKind, readPaidFrom, toolingStatusIf } from "./one-time.ts";
 import { dieProcessAt } from "./types/die-processes.ts";
 import type { CalcResult, OneTimeCharge, ToolingStatus } from "./types.ts";
 
@@ -7,7 +7,8 @@ import type { CalcResult, OneTimeCharge, ToolingStatus } from "./types.ts";
  * Dies, plates and tooling an earlier order has paid for (docs/quoting.md, "Plates, dies and
  * tooling"). They are billed once, with the item's first order, so a requote or copy of an item
  * already ordered lists them as already paid, at no charge: the same rule repeat order goes by.
- * Setting the status back to New charges for one again.
+ * Setting the status back to New charges for one again: the inputs keep which orders were counted
+ * (`toolingPaidFrom`), so those are not counted a second time.
  *
  * Every quote type keeps them on its inputs, each in its own place, with the same `status` beside
  * the amount. These find them wherever they are.
@@ -92,6 +93,9 @@ const mapTools = (inputs: unknown, decide: (tool: Tool) => NewStatus): unknown =
 
 /** A quote whose item has been ordered. */
 export interface OrderedQuote {
+  readonly quoteId: number;
+  /** The first order of its item. */
+  readonly orderNo: number;
   readonly inputs: unknown;
   /** Its stored `CalcResult`. */
   readonly results: unknown;
@@ -133,38 +137,105 @@ const paidBy = (
     return paid;
   });
 
+/** What `quotes` have paid for that `inputs` has not counted yet. */
+const uncounted = (inputs: unknown, quotes: ReadonlyArray<OrderedQuote>) => {
+  if (!isRecord(inputs)) return [];
+  const counted = readPaidFrom(inputs.toolingPaidFrom);
+  // From before the quotes counted were kept: all there were.
+  if (counted.length === 0 && inputs.toolingPaidOn !== undefined) return [];
+  return quotes.filter((q) => !counted.includes(q.quoteId));
+};
+
 /**
- * `inputs` with what `quotes`' orders paid for marked as already paid on order `orderNo`, and the
- * kinds that were. A die or plate at another amount is a new one, and stays to be billed.
+ * `inputs` with what `quotes`' orders paid for marked as already paid on the first of them, and
+ * the kinds that were. A die or plate at another amount is a new one, and stays to be billed.
+ * `may` can refuse one.
  */
 export const withToolingPaid = <I>(
   inputs: I,
-  orderNo: number,
   quotes: ReadonlyArray<OrderedQuote>,
+  may: (tool: Pick<Tool, "kind" | "amount" | "toConfirm">, orderNo: number) => boolean = () => true,
 ): { readonly inputs: I; readonly kinds: ReadonlySet<Kind> } => {
-  const paid = paidBy(quotes);
+  const fresh = uncounted(inputs, quotes);
+  const paid = paidBy(fresh);
   const kinds = new Set<Kind>();
+  const first = fresh[0];
+  if (first === undefined || !isRecord(inputs)) return { inputs, kinds };
+  const orderNo = typeof inputs.toolingPaidOn === "number" ? inputs.toolingPaidOn : first.orderNo;
   const marked = mapTools(inputs, (tool) => {
     if (tool.kind === "freight" || isFreeTooling(tool.status)) return undefined;
-    const i = paid.findIndex(
-      (p) =>
-        p.kind === tool.kind && p.toConfirm === tool.toConfirm && r2(p.amount) === r2(tool.amount),
-    );
-    if (i < 0) return undefined;
+    const i = paid.findIndex((p) => sameCharge(p, tool));
+    if (i < 0 || !may(tool, orderNo)) return undefined;
     paid.splice(i, 1);
     kinds.add(tool.kind);
     return "paid";
   });
+  if (kinds.size === 0) return { inputs, kinds };
+  return {
+    inputs: {
+      ...(marked as I),
+      toolingPaidOn: orderNo,
+      toolingPaidFrom: [...readPaidFrom(inputs.toolingPaidFrom), ...fresh.map((q) => q.quoteId)],
+    },
+    kinds,
+  };
+};
+
+const sameCharge = (
+  a: Pick<Tool, "kind" | "amount" | "toConfirm">,
+  b: Pick<Tool, "kind" | "amount" | "toConfirm">,
+): boolean => a.kind === b.kind && a.toConfirm === b.toConfirm && r2(a.amount) === r2(b.amount);
+
+/** Whether a quote's stored results charge for tooling an order could have paid for. */
+export const billsTooling = (results: unknown): boolean =>
+  [...billedKinds(results)].some((kind) => kind !== "freight");
+
+/**
+ * A priced quote without the charges an order has paid for since: its inputs marked as
+ * `withToolingPaid` does, and its results billing them at nothing. Its prices stay as they are, so
+ * tooling spread into them stays too. Null when no order has paid for any.
+ */
+export const withChargesPaid = <I>(
+  quote: { readonly inputs: I; readonly results: unknown },
+  quotes: ReadonlyArray<OrderedQuote>,
+): {
+  readonly inputs: I;
+  readonly results: unknown;
+  readonly kinds: ReadonlySet<Kind>;
+  readonly orderNo: number;
+  /** "Cutting die", "Print plates": what is no longer billed. */
+  readonly labels: ReadonlyArray<string>;
+} | null => {
+  const { results } = quote;
+  if (!isRecord(results) || !billsTooling(results)) return null;
+  const charges = [...(results.oneTime as ReadonlyArray<OneTimeCharge>)];
+  const labels: Array<string> = [];
+  let paidOnOrder = 0;
+  const { inputs, kinds } = withToolingPaid(quote.inputs, quotes, (tool, orderNo) => {
+    const i = charges.findIndex(
+      (c) =>
+        !isFreeTooling(c.status) && sameCharge({ ...c, toConfirm: c.toConfirm === true }, tool),
+    );
+    const charge = charges[i];
+    if (charge === undefined) return false;
+    const { toConfirm: _, ...rest } = charge;
+    charges[i] = { ...rest, amount: 0, status: "paid", paidOnOrder: orderNo };
+    labels.push(charge.label);
+    paidOnOrder = orderNo;
+    return true;
+  });
   return kinds.size === 0
-    ? { inputs, kinds }
-    : { inputs: { ...(marked as I), toolingPaidOn: orderNo }, kinds };
+    ? null
+    : { inputs, results: { ...results, oneTime: charges }, kinds, orderNo: paidOnOrder, labels };
 };
 
 /** `inputs` charging again for what another customer's order paid for. */
 export const withToolingUnpaid = <I>(inputs: I): I => {
   if (!isRecord(inputs)) return inputs;
-  const { toolingPaidOn: _, ...rest } = mapTools(inputs, (tool) =>
-    tool.status === "paid" ? null : undefined,
-  ) as Json;
+  const {
+    toolingPaidOn: _,
+    toolingPaidFrom: __,
+    ...rest
+  } = mapTools(inputs, (tool) => (tool.status === "paid" ? null : undefined)) as Json;
   return rest as I;
 };

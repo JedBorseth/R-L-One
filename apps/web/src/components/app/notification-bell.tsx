@@ -76,6 +76,8 @@ const headline = (n: Notification) => {
     case "newJob":
       return { who, what: "raised", where: n.recordLabel };
     case "request":
+      // A quote for a request they logged has its prices.
+      if (n.recordKind === "quote") return { who, what: "priced", where: n.recordLabel };
       return n.recordKind === "quoteRequest" ||
         n.recordKind === "designRequest" ||
         n.recordKind === "supplierRequest"

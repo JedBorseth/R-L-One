@@ -76,6 +76,15 @@ export class ApprovalNotices extends Context.Service<
       what: string,
     ) => Effect.Effect<void, never, CurrentUser>;
     /**
+     * Tells whoever logged the request `quote` answers that a colleague has priced it. News of
+     * its own, not of the approval: submitting or approving the quote doesn't take it back.
+     */
+    readonly priced: (
+      quote: NoticeQuote,
+      asker: string | null,
+      what: string,
+    ) => Effect.Effect<void, never, CurrentUser>;
+    /**
      * Reminds each approver, once a day, of the quotes submitted before today that still wait:
      * one notification for them all, in place of the last one they did not read.
      */
@@ -116,7 +125,8 @@ export class ApprovalNotices extends Context.Service<
         );
       });
 
-      const answered = Effect.fn("ApprovalNotices.answered")(function* (
+      const tell = Effect.fn("ApprovalNotices.tell")(function* (
+        kind: "approval" | "request",
         quote: NoticeQuote,
         people: ReadonlyArray<string | null>,
         what: string,
@@ -131,13 +141,18 @@ export class ApprovalNotices extends Context.Service<
             .map((person) => ({
               ...recordOf(quote),
               userId: person.id,
-              kind: "approval",
+              kind,
               actorId: user.id,
               actorName: user.name || user.email,
               excerpt: excerptOf(what),
             })),
         );
       });
+
+      const answered = (quote: NoticeQuote, people: ReadonlyArray<string | null>, what: string) =>
+        tell("approval", quote, people, what);
+      const priced = (quote: NoticeQuote, asker: string | null, what: string) =>
+        tell("request", quote, [asker], what);
 
       const today = sql`(now() AT TIME ZONE ${BUSINESS_TIME_ZONE})::date`;
       const dayOf = (at: string) =>
@@ -214,7 +229,7 @@ export class ApprovalNotices extends Context.Service<
         Effect.withSpan("ApprovalNotices.remindWaiting"),
       );
 
-      return { submitted, answered, remindWaiting };
+      return { submitted, answered, priced, remindWaiting };
     }),
   ).pipe(Layer.provide(NotificationRepo.layer));
 }

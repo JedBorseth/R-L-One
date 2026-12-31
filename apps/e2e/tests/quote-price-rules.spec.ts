@@ -50,15 +50,13 @@ test.afterEach(async ({ request }) => {
   }
 });
 
-test("a requote at today's costs shows the old price, and doesn't bill a paid die again", async ({
-  page,
-  request,
-}) => {
+/** A quote with a $400 die billed once, at a typed $90 each for 500, sent to the customer. */
+async function sentWithDie(request: APIRequestContext, title: string) {
   const customer = await newCustomer(request);
   const quote = await newQuote(request, {
     quoteType: "custom",
     customerCode: customer.code,
-    title: "ZZ sleeve",
+    title,
   });
   const { inputs } = await rpc<{ inputs: { board: ReadonlyArray<object> } }>(request, "getQuote", {
     quoteNo: quote.quoteNo,
@@ -74,13 +72,27 @@ test("a requote at today's costs shows the old price, and doesn't bill a paid di
     priceOverrides: { "500": 90 },
   });
   await rpc(request, "sendQuote", { quoteNo: quote.quoteNo, method: "phone", recipients: [] });
+  return quote;
+}
+
+/** The number of the order a quote is converted to, at its only quantity. */
+async function orderFrom(request: APIRequestContext, quoteNo: number) {
   const { breaks } = await rpc<{ breaks: ReadonlyArray<{ seq: number }> }>(request, "getQuote", {
-    quoteNo: quote.quoteNo,
+    quoteNo,
   });
   const { salesOrderNo } = await rpc<{ salesOrderNo: number }>(request, "convertQuote", {
-    quoteNo: quote.quoteNo,
+    quoteNo,
     order: { breakSeq: breaks[0]?.seq },
   });
+  return salesOrderNo;
+}
+
+test("a requote at today's costs shows the old price, and doesn't bill a paid die again", async ({
+  page,
+  request,
+}) => {
+  const quote = await sentWithDie(request, "ZZ sleeve");
+  const salesOrderNo = await orderFrom(request, quote.quoteNo);
 
   await openQuote(page, quote);
   await page.getByRole("button", { name: "Requote" }).click();
@@ -94,6 +106,41 @@ test("a requote at today's costs shows the old price, and doesn't bill a paid di
     `order ${salesOrderNo}: cutting die`,
   );
   await expect(priceRow(page, "500")).toContainText(/was \$90\.000?, [\d.]+% less/);
+});
+
+test("a requote started before the original was ordered doesn't bill the die again", async ({
+  page,
+  request,
+}) => {
+  await approvalBy(request, 0);
+  const quote = await sentWithDie(request, "ZZ early requote");
+  const requote = await rpc<{ quoteNo: number; reference: string }>(request, "requoteQuote", {
+    quoteNo: quote.quoteNo,
+    reason: "pricing",
+    prices: "as_sent",
+  });
+  // The customer says yes to what they hold.
+  await openQuote(page, quote);
+  const inHand = page.getByText(/is being made from this one/);
+  await expect(inHand).toContainText("it can still be won, lost or converted");
+  const first = await orderFrom(request, quote.quoteNo);
+  await page.reload();
+  await expect(inHand).toBeVisible();
+  await expect(inHand).not.toContainText("can still be");
+  await page.goto(`/orders/${first}`);
+  await expect(page.getByText("Cutting die").first()).toBeVisible({ timeout: 30_000 });
+
+  // The new version, started before that, no longer charges for the die, and nor does its order.
+  await openQuote(page, requote);
+  await expect(page.getByText(/Tooling already paid on order/)).toContainText(
+    `order ${first}: cutting die`,
+  );
+  const second = await orderFrom(request, requote.quoteNo);
+  await page.goto(`/orders/${second}`);
+  await expect(page.getByRole("row").filter({ hasText: "ZZ early requote" }).first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText("Cutting die")).toHaveCount(0);
 });
 
 test("an approver is told a margin can't be worked out, and approves that knowingly", async ({

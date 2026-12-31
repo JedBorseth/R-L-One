@@ -354,8 +354,9 @@ records") tells people without anybody watching it:
   working day), its estimator, or the Quoting staff. Each due date is reminded once
   (`quote_requests.reminded_due_on`); moving the request to another day reminds again.
 - **Answered.** Whoever logged it hears that a colleague sent a quote for it, or closed it and why.
-- **Priced, approved, refused.** They also hear when a quote for it is priced and submitted, and what the
-  approver said, as if they had written it (`ApprovalNotices`). The quote is under their **Mine**.
+- **Priced, approved, refused.** They also hear when a quote for it is first priced ("Ana priced Quote ZZ1001 ·
+  ZZ Boxes Ltd"), once, and what the approver said, as if they had written it (`ApprovalNotices`).
+  Priced is news of the request (kind `request`), so submitting the quote doesn't take it back. The quote is under their **Mine**.
 
 Never whoever did it, never a disabled account. The notices use the switches **Work given to
 you**, **Follow-ups and prices due** and **Customer and quote requests**. Starting a quote takes the
