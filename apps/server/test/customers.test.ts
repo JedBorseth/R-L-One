@@ -602,6 +602,15 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
         _tag: "ValidationFailed",
         message: "WA is a US state: the country is US",
       });
+      // So is a name cut to two letters, on an address and on an account.
+      const cut = yield* client
+        .createDeliveryAddress({ customerCode: code, name: "ZZ Cut", region: "BR" })
+        .pipe(Effect.flip);
+      expect(cut._tag).toBe("ValidationFailed");
+      const cutAccount = yield* client
+        .createCustomer({ code: newCode(), name: "ZZ Cut Co", region: "BR", country: "CA" })
+        .pipe(Effect.flip);
+      expect(cutAccount._tag).toBe("ValidationFailed");
       const listed = yield* client.listDeliveryAddresses({ customerCode: code });
       expect(listed.map((a) => a.name)).toEqual(["ZZ Yard", "ZZ Plant", "ZZ Bare"]);
 

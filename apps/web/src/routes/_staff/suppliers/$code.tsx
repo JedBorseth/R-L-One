@@ -33,6 +33,7 @@ import {
   RecordNotFound,
   StatusBadge,
 } from "@/components/app/page";
+import { PhoneNumber } from "@/components/app/phone";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { SupplierDeliveriesPanel } from "@/components/dashboard/supplier-on-time";
 import { type Column, DataTable as PlainTable } from "@/components/data-table";
@@ -571,6 +572,7 @@ function ContactLink({
   readonly value: string | null | undefined;
 }) {
   if (!value) return <OneLine />;
+  if (kind === "tel") return <PhoneNumber value={value} />;
   return (
     <a href={`${kind}:${value}`} className="tabular underline-offset-4 hover:underline">
       {value}
@@ -694,11 +696,7 @@ function DetailsPanel({ supplier }: { readonly supplier: Supplier }) {
     <Panel title="Details">
       <dl className="divide-border/70 divide-y text-sm">
         <Detail label="Phone">
-          {supplier.phone ? (
-            <a href={`tel:${supplier.phone}`} className="hover:underline tabular">
-              {supplier.phone}
-            </a>
-          ) : null}
+          {supplier.phone ? <PhoneNumber value={supplier.phone} /> : null}
         </Detail>
         <Detail label="Fax">{supplier.fax || null}</Detail>
         <Detail label="Email">

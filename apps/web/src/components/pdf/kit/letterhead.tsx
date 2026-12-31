@@ -1,4 +1,5 @@
 import { Text, View } from "@react-pdf/renderer";
+import { printedPhone } from "@rl-one/domain";
 import type { ReactNode } from "react";
 import { measureText, widest } from "./measure";
 import { PdfLogo } from "./page";
@@ -256,7 +257,9 @@ export function PdfAddressBlock({
       {address.contactName ? (
         <Text style={{ color: COLORS.muted }}>Contact: {address.contactName}</Text>
       ) : null}
-      {address.phone ? <Text style={{ color: COLORS.muted }}>Tel. {address.phone}</Text> : null}
+      {printedPhone(address.phone) ? (
+        <Text style={{ color: COLORS.muted }}>Tel. {address.phone}</Text>
+      ) : null}
     </View>
   );
 }

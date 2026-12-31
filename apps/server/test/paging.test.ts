@@ -184,6 +184,12 @@ layer(TestLive)("paged lists", (it) => {
         client.pageCustomers({ search: tag, limit: 3, ...(after ? { after } : {}) }),
       );
       expect(new Set(byNewest.rows.map((c) => c.code))).toEqual(new Set(codes));
+      // The prospects imported last don't bury the customers.
+      expect(byNewest.rows.at(-1)?.code).toBe(codes[0]);
+      yield* sql`UPDATE customers SET created_at = now() + interval '1 day'
+                 WHERE code = ${codes[0]!}`;
+      const newProspect = yield* client.pageCustomers({ search: tag });
+      expect(newProspect.rows.at(-1)?.code).toBe(codes[0]);
 
       const prospects = yield* client.pageCustomers({ search: tag, accountTypes: ["prospect"] });
       expect(prospects.rows.map((c) => c.code)).toEqual([codes[0]]);

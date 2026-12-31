@@ -64,7 +64,10 @@ export const ScheduleRow = Schema.Struct({
   weightLb: Schema.NullOr(Schema.Number),
   /** On open pallets of the line's job. */
   allocatedStock: Schema.Number,
-  /** On open pallets of the part held for no job. */
+  /**
+   * On open pallets of the part held for no job, less what the part's orders due before this one
+   * need of it.
+   */
   freeStock: Schema.Number,
   /** The job's stock and the free stock cover the line's whole outstanding quantity. */
   covered: Schema.Boolean,
@@ -105,6 +108,8 @@ export const DeliverySchedulePayload = Schema.Struct({
   /** Due dates, inclusive. */
   from: IsoDate,
   to: IsoDate,
+  /** Also what was due before `from` and today and hasn't shipped, however long ago. */
+  overdue: Schema.optionalKey(Schema.Boolean),
   /** On a trip or not; omitted, both. */
   planned: Schema.optionalKey(SchedulePlanned),
   /** Covered by stock or not; omitted, both. */
@@ -117,6 +122,8 @@ export type DeliverySchedulePayload = typeof DeliverySchedulePayload.Type;
 
 export const ScheduleDay = Schema.Struct({
   date: IsoDate,
+  /** Not the day's own: what was due before it and today and hasn't shipped. */
+  overdue: Schema.optionalKey(Schema.Boolean),
   rows: Schema.Array(ScheduleRow),
 });
 export type ScheduleDay = typeof ScheduleDay.Type;
@@ -138,10 +145,11 @@ export class DeliveryScheduleRpcs extends RpcGroup.make(
   }),
   /**
    * Ten of the plant's working days from `from`, a table a day. A line due on a day the plant
-   * is shut shows on the working day before it.
+   * is shut shows on the working day before it. With `overdue`, lines due earlier and not
+   * shipped come first, as a day of their own, when there are any.
    */
   Rpc.make("deliveryScheduleByDay", {
-    payload: { from: IsoDate, ...FollowFilters },
+    payload: { from: IsoDate, overdue: Schema.optionalKey(Schema.Boolean), ...FollowFilters },
     success: Schema.Array(ScheduleDay),
   }),
 ).middleware(Authentication) {}

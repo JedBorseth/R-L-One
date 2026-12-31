@@ -37,7 +37,14 @@ stocktake at a time.
 - **Print** the count sheets to hand out (pick a sheet, or **Every sheet**): a landscape PDF, each
   count sheet starting a new page.
 - **Import counts**: paste rows from a scanner file or spreadsheet, part or pallet number,
-  quantity, and optionally location (`ZZ-PART-1,120`). Rejected rows are listed with why.
+  quantity, and optionally location (`ZZ-PART-1,120`), or load the file. A file with a headings
+  row is read by its headings. It says how many of the file's rows it read and lists every row it
+  leaves out with its row number and why ("433 sheets" isn't a plain number, no count, no such
+  part), before you import and again after. The rows left out stay in the box to correct and import
+  again.
+- To count in a spreadsheet, **Export CSV**, fill in the **Counted** column, and import that file.
+  Lines with nothing in Counted are left as not counted, and lines already counted are left out, so
+  importing it twice doesn't count anything twice.
 
 ## 3. Watch the progress
 
@@ -58,10 +65,13 @@ they are left out of the screen, the print and the CSV.
 
 - **Counted value** is the stock counted, at each line's unit cost: the count times **Unit
   cost**. Unit cost is the average cost of the line's pallets when the list was frozen, the
-  same cost **Book value** and **Variance value** use. For stock found during the count it is
+  same cost **Book value** uses. For stock found during the count it is
   the average cost of the part's pallets anywhere, or the part's own cost when it has none.
 - A line nobody has counted shows a dash, not $0.00, and adds nothing to the totals. A line
   counted as 0 is worth $0.00.
+- **Variance value** is what posting moves the stock value by: each pallet it changes, at that
+  pallet's own cost. It can be more or less than the variance times **Unit cost**, and isn't zero
+  when two pallets of one part are out by the same amount either way.
 - Under each count sheet, **Sheet value** gives that sheet's book, counted and variance
   values. It covers every line on the sheet, even when a filter hides some. Stock found during
   the count has its own **Found stock value**.
@@ -77,7 +87,8 @@ they are left out of the screen, the print and the CSV.
 3. If stock moved on some lines since the list was frozen ("Now" differs from "Book"), confirm
    they were counted after the stock moved (recounted). Otherwise recount them first.
 4. Click **Post N adjustments**. Each line's stock is set to its count, from the stock there now,
-   as **Stocktake** movements in the stock audit. This can't be undone; a later stocktake or
+   as **Stocktake** movements in the stock audit. A pallet counted by its number is set to that
+   count; a shortage counted by part number comes off the part's other pallets, smallest first. This can't be undone; a later stocktake or
    adjustment corrects it.
 
 **Cancel stocktake** instead keeps the counts for reference, posts nothing, and frees its parts
