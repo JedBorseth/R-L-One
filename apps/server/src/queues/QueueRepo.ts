@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { PROOF_MISSING } from "../despatch/proofStatus.ts";
 import { RETURN_TO_CREDIT } from "../despatch/returnsToCredit.ts";
 import { PALLETS_TO_CREDIT_COUNT } from "../finance/PalletBalances.ts";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
@@ -253,10 +254,7 @@ export class QueueRepo extends Context.Service<
                                                  WHERE wo.sales_order_line_id = l.id))
                    AND NOT ${atCustomerLocation(sql, "pa")}))
               AS "linesReadyToShip",
-            (SELECT count(*)::int FROM despatch_notes d
-             WHERE d.status = 'confirmed'
-               AND NOT EXISTS (SELECT 1 FROM despatch_proofs pr
-                               WHERE pr.despatch_no = d.despatch_no))
+            (SELECT count(*)::int FROM despatch_notes d WHERE ${sql.literal(PROOF_MISSING)})
               AS "despatchesMissingProof",
             (SELECT count(*)::int FROM despatch_notes d
              WHERE d.status = 'confirmed' AND ${sql.literal(OPEN_PROBLEM)})

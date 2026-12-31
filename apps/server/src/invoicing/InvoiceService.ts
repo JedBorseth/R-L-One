@@ -119,6 +119,11 @@ const decodeEditableLines = Schema.decodeUnknownEffect(
       id: Schema.Int,
       lineNo: Schema.Int,
       isCharge: Schema.Boolean,
+      /** Goods shipped on a BOL, whose quantity can be lowered to what arrived. */
+      shipped: Schema.Boolean,
+      quantity: Schema.Number,
+      /** How many the line billed when the invoice was raised, before anyone changed it. */
+      raisedFor: Schema.Number,
       taxCode: Schema.NullOr(Schema.String),
       addedByHand: Schema.Boolean,
       takesDeposit: Schema.Boolean,
@@ -326,7 +331,8 @@ export class InvoiceService extends Context.Service<
       input: UpdatePendingInvoicePayload,
     ) => Effect.Effect<
       InvoiceDetail,
-      NotFound | InvalidState | ValidationFailed | UnknownReference
+      NotFound | InvalidState | ValidationFailed | UnknownReference,
+      CurrentUser
     >;
   }
 >()("rl-one/invoicing/InvoiceService") {
@@ -1983,8 +1989,9 @@ export class InvoiceService extends Context.Service<
 
       /**
        * Correct a pending invoice or manual invoice before it is issued: header PO and notes,
-       * each line's price, tax code, PO and gap above it, and a charge's quantity (how many
-       * pallets). A changed price or quantity works the goods out
+       * each line's price, tax code, PO and gap above it, a charge's quantity (how many
+       * pallets), and with a reason a quantity of goods that did not all arrive. That changes
+       * what is billed only: the BOL, the order and stock keep theirs. A changed price or quantity works the goods out
        * again as when the line was raised (price unit, plussage and discount; a charge is its
        * quantity times its price), and a changed price or tax code the tax, then the totals.
        * A forgotten charge is added, and one added that way taken off again. A credit note is
@@ -2021,6 +2028,12 @@ export class InvoiceService extends Context.Service<
               }
               const lines = yield* sql`
                 SELECT id, line_no AS "lineNo", is_charge AS "isCharge", tax_code AS "taxCode",
+                       despatch_line_id IS NOT NULL AND NOT is_charge AS shipped,
+                       quantity::float8 AS quantity,
+                       coalesce((SELECT a.old_value::numeric FROM invoice_amendments a
+                                 WHERE a.invoice_line_id = invoice_lines.id
+                                   AND a.field = 'quantity'
+                                 ORDER BY a.id LIMIT 1), quantity)::float8 AS "raisedFor",
                        added_by_hand AS "addedByHand",
                        deposit_invoice_id IS NOT NULL AS "takesDeposit"
                 FROM invoice_lines WHERE invoice_id = ${invoice.id}
@@ -2056,10 +2069,32 @@ export class InvoiceService extends Context.Service<
                     message: `Invoice ${taken.invoiceNo} takes this deposit off, so its amount and tax stay as they are`,
                   });
                 }
-                if (change.quantity !== undefined && !line.isCharge) {
-                  return yield* new ValidationFailed({
-                    message: `Line ${line.lineNo} bills what was shipped: only a charge's quantity can change here`,
-                  });
+                const quantity =
+                  change.quantity === undefined
+                    ? undefined
+                    : Math.round(change.quantity * 100) / 100;
+                if (quantity !== undefined && !line.isCharge && quantity !== line.quantity) {
+                  if (!line.shipped) {
+                    return yield* new ValidationFailed({
+                      message: `Line ${line.lineNo} is on no BOL, so its quantity stays: void the invoice and raise another`,
+                    });
+                  }
+                  if (quantity > line.raisedFor) {
+                    return yield* new ValidationFailed({
+                      message: `Line ${line.lineNo} was shipped as ${line.raisedFor}: it can bill fewer, not more`,
+                    });
+                  }
+                  if (input.quantityReason === undefined) {
+                    return yield* new ValidationFailed({
+                      message: `Say why line ${line.lineNo} bills ${quantity} and not ${line.quantity}`,
+                    });
+                  }
+                  yield* sql`
+                    INSERT INTO invoice_amendments (invoice_id, invoice_line_id, field, old_value,
+                                                    new_value, reason, amended_by)
+                    VALUES (${invoice.id}, ${line.id}, 'quantity', ${String(line.quantity)},
+                            ${String(quantity)}, ${input.quantityReason}, ${yield* actorId})
+                  `.pipe(Effect.orDie);
                 }
                 const newCode = change.taxCode !== undefined && change.taxCode !== line.taxCode;
                 const rate = newCode ? yield* store.requireTaxRate(change.taxCode!) : null;
@@ -2080,6 +2115,9 @@ export class InvoiceService extends Context.Service<
                            x.income_account, x.repriced,
                            CASE WHEN NOT x.repriced THEN x.goods_value
                                 WHEN x.is_charge THEN round(x.quantity * x.price, 2)
+                                -- None of a lot is nothing; priced_value gives a lot's price
+                                -- whatever the quantity.
+                                WHEN x.quantity = 0 THEN 0
                                 ELSE round(priced_value(x.quantity, x.price, x.price_unit_code)
                                            * (1 + x.plussage_pct / 100)
                                            * (1 - x.discount_pct / 100), 2)

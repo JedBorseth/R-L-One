@@ -21,7 +21,8 @@ Admin).
 1. Open the **To issue** view. Check each invoice (open it; fix it with **Edit** if needed).
 2. Print them ([print invoices](print-invoices.md)) and send them to the customers. Issuing
    emails nothing.
-3. Tick them and click **Issue** in the bar at the bottom.
+3. Tick them and click **Issue** in the bar at the bottom. For one, **Issue** is on its own page
+   too.
 4. **Invoice date**: leave blank to keep each one's own date (a shipment invoice is dated the
    day it shipped), or set one date for all.
 5. If a **Tax warning** names invoices whose tax code may be wrong for where the goods went,
@@ -49,7 +50,7 @@ Some customers want the signed bill of lading with each invoice (**Signed BOL re
 invoice** on [the customer](../sales/edit-a-customer.md)). Until the BOL has a proof of delivery,
 their invoice shows **Needs signed BOL** and can't be issued; in a batch it is left out and named.
 Upload the signed BOL on the BOL's page ([Proof of delivery](proof-of-delivery.md)), or wait for
-the driver's receipt, then issue it. **With signed BOL** on the invoice's print page puts both in
+the driver's receipt, then issue it. **Signed copy on file** isn't enough, as there is no file to send. **With signed BOL** on the invoice's print page puts both in
 one PDF to send ([Print invoices](print-invoices.md)).
 
 ## Mark sent

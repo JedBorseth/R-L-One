@@ -26,6 +26,8 @@ invoice. Needs `invoices.credit` (Accounts, Manager, Admin).
    decimals and per the same unit as the invoice line.
 4. **Credit reference** (optional), **Customer PO** (starts as the invoice's), **Reason**
    (printed on the credit note, e.g. "200 cartons damaged in transit") and **Credit date**.
+   After a short delivery whose lines were counted, the quantity that didn't arrive and the reason are
+   filled in already: check them.
 5. When you credit a quantity of an item, answer **Did the goods come back?** (see below).
 6. Check Goods, Tax and **Credit total**, then click **Raise credit note**.
 7. RL One says "Credit note … raised … It waits for accounting to issue." and opens it.
@@ -77,7 +79,7 @@ the tax that is left.
   and type the new invoice's number. Each then shows the other.
 - **Less deposit** lines can't be credited: credit the goods, and what is left of the deposit on its
   [own invoice](deposits.md).
-- A pending invoice can't be credited: [correct it](correct-a-pending-invoice.md), void the
+- A pending invoice can't be credited: [correct it](correct-a-pending-invoice.md), its quantities too, void the
   manual invoice, or [cancel the BOL](cancel-a-bol.md).
 - A credit note can't be credited. While **To issue** it isn't edited either: void it and raise
   another. Once **Issued** it can be [amended](amend-an-issued-invoice.md#an-issued-credit-note) or

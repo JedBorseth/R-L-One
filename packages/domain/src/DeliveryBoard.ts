@@ -10,6 +10,7 @@ import {
   RowId,
   ValidationFailed,
 } from "./Common.ts";
+import { DeliveryAppointment, TagWindow } from "./DeliveryPlan.ts";
 import { ScheduleRow } from "./DeliverySchedule.ts";
 import { GeoPoint } from "./Geo.ts";
 import { PurchaseOrderType } from "./Purchasing.ts";
@@ -74,8 +75,10 @@ export const DeliveryTag = Schema.Struct({
   tagId: RowId,
   name: Schema.String,
   colour: DeliveryTagColour,
-  /** The delivery ships blind: a BOL made from the board starts blind (no RL Packaging). */
+  /** The delivery ships blind: its BOL starts blind (no RL Packaging), wherever it is made. */
   blind: Schema.Boolean,
+  /** The part of the day it stands for, which the BOL and the driver get as the window. */
+  deliveryWindow: Schema.NullOr(TagWindow),
 });
 export type DeliveryTag = typeof DeliveryTag.Type;
 
@@ -85,21 +88,11 @@ export const SaveDeliveryTagPayload = Schema.Struct({
   name: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(DELIVERY_TAG_NAME_MAX)),
   colour: DeliveryTagColour,
   blind: Schema.optionalKey(Schema.Boolean),
+  deliveryWindow: Schema.optionalKey(Schema.NullOr(TagWindow)),
 });
 export type SaveDeliveryTagPayload = typeof SaveDeliveryTagPayload.Type;
 
 export const DELIVERY_APPOINTMENT_NOTE_MAX = 100;
-
-/**
- * A delivery's appointment: at a time (`from` alone), in a window (`from` to `to`), or wanted
- * with the time not set yet (neither); with a short note ("dock 4").
- */
-export const DeliveryAppointment = Schema.Struct({
-  from: Schema.NullOr(TimeOfDay),
-  to: Schema.NullOr(TimeOfDay),
-  note: Schema.String,
-});
-export type DeliveryAppointment = typeof DeliveryAppointment.Type;
 
 /** A delivery still owed, as a card on the board: a delivery schedule row and where it sits. */
 export const DeliveryCard = Schema.Struct({
@@ -320,6 +313,17 @@ export const CameBackBol = Schema.Struct({
 });
 export type CameBackBol = typeof CameBackBol.Type;
 
+/** A BOL taken off a trip after it shipped and on no other yet, not delivered. */
+export const OffTripBol = Schema.Struct({
+  despatchNo: RowId,
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  /** The trip it was taken off (deleted, it may be), and the day that trip was for. */
+  tripNo: TripNo,
+  tripDate: Schema.NullOr(IsoDate),
+});
+export type OffTripBol = typeof OffTripBol.Type;
+
 export const DeliveryBoard = Schema.Struct({
   /** The weekdays shown, Monday first. */
   days: Schema.Array(IsoDate),
@@ -347,6 +351,21 @@ export const DeliveryBoard = Schema.Struct({
   ),
   /** BOLs that came back undelivered and are on no other trip yet, whatever the week shown. */
   cameBack: Schema.Array(CameBackBol),
+  /** BOLs shipped, not on a trip: taken off one and on no other yet, whatever the week shown. */
+  offTrip: Schema.Array(OffTripBol),
+  /** Each delivery trip's BOLs, in its order: a shipped delivery is no longer a card. */
+  shipped: Schema.Array(
+    Schema.Struct({
+      tripNo: TripNo,
+      despatchNo: RowId,
+      customerCode: Schema.String,
+      customerName: Schema.String,
+      customerPos: Schema.Array(Schema.String),
+      pallets: Schema.Int,
+      /** It has its outcome (delivered, or came back), so it can't move. */
+      done: Schema.Boolean,
+    }),
+  ),
 });
 export type DeliveryBoard = typeof DeliveryBoard.Type;
 

@@ -1,35 +1,27 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { type Trip, type TripBoard, tripLabel } from "@rl-one/domain";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, RouteIcon, SparklesIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { EmptyMessage } from "@/components/app/page";
 import { useCommentCounts } from "@/components/comments/comments-button";
 import { ShipProvider } from "@/components/despatch/ship-line-dialog";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { MoveStopMenu } from "@/components/trips/move-stop-menu";
 import { StopSummary, TripCard } from "@/components/trips/trip-card";
 import { PlanDialog, TripDialog, type TripTarget } from "@/components/trips/trip-dialogs";
 import { TripsNav } from "@/components/trips/trips-nav";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { addDays, formatDate, todayIso } from "@/lib/format";
 import { useRestorePlanningScroll } from "@/lib/planning-back";
 import { number, searchParams, string } from "@/lib/search-params";
 import { transportSettingsAtom } from "@/rpc/transport";
-import { setTripStopsMutation, tripAtom, tripBoardAtom, tripsKey } from "@/rpc/trips";
+import { tripAtom, tripBoardAtom } from "@/rpc/trips";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const tripsSearch = searchParams({
@@ -180,32 +172,17 @@ function BoardView({
   const settings = AsyncResult.getOrElse(useAtomValue(transportSettingsAtom), () => null);
   // Back from printing a BOL shipped here: where the day was scrolled to.
   useRestorePlanningScroll();
-  const setStops = useAtomSet(setTripStopsMutation, { mode: "promiseExit" });
-  const planned = board.trips.filter((t) => t.status === "planned");
   const comments = useCommentCounts(
     "trip",
     board.trips.map((t) => String(t.tripNo)),
   );
-
-  const addTo = async (trip: Trip, despatchNo: number) => {
-    const exit = await setStops({
-      payload: {
-        tripNo: trip.tripNo,
-        stops: [...trip.stops.map((s) => ({ despatchNo: s.despatchNo })), { despatchNo }],
-        seen: trip.stops.map((s) => s.despatchNo),
-      },
-      reactivityKeys: [tripsKey],
-    });
-    if (Exit.isSuccess(exit)) toast.success(`BOL ${despatchNo} on ${tripLabel(trip.tripNo)}`);
-    else toast.error(describeExit(exit) ?? "Could not add it");
-  };
 
   return (
     <div className="grid gap-4">
       {board.waiting.length > 0 && (
         <Section
           title={`Waiting for a trip (${board.waiting.length})`}
-          description="Shipments of this day going on our own truck, and any that came back undelivered."
+          description="Shipments of this day going on our own truck, any taken off a trip after they shipped, and any that came back undelivered."
         >
           <ul className="divide-y">
             {board.waiting.map((stop) => (
@@ -221,31 +198,12 @@ function BoardView({
                   }
                 />
                 {canEdit && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label={`Add BOL ${stop.despatchNo} to a trip`}
-                      >
-                        Add to trip
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {planned.map((trip) => (
-                        <DropdownMenuItem
-                          key={trip.tripNo}
-                          onSelect={() => void addTo(trip, stop.despatchNo)}
-                        >
-                          {tripLabel(trip.tripNo)} · {trip.truckName}
-                        </DropdownMenuItem>
-                      ))}
-                      {planned.length > 0 && <DropdownMenuSeparator />}
-                      <DropdownMenuItem onSelect={() => onNewWith(stop.despatchNo)}>
-                        New trip
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <MoveStopMenu despatchNo={stop.despatchNo} tripNo={null} from={board.date}>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => onNewWith(stop.despatchNo)}>
+                      New trip
+                    </DropdownMenuItem>
+                  </MoveStopMenu>
                 )}
               </li>
             ))}

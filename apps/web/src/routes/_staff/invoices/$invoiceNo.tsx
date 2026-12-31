@@ -20,7 +20,7 @@ import { DepositsNotIssued } from "@/components/invoices/deposit-not-issued";
 import { EmailInvoiceButton, InvoiceEmails } from "@/components/invoices/email-invoice";
 import { IncomeAccount } from "@/components/invoices/income-account";
 import { InvoiceActions } from "@/components/invoices/invoice-actions";
-import { ConfirmBatchDialog } from "@/components/invoices/invoice-batch";
+import { HandOffButton } from "@/components/invoices/invoice-batch";
 import { InvoiceChecks } from "@/components/invoices/invoice-checks";
 import { InvoiceDeliveryWarning } from "@/components/invoices/invoice-delivery-warning";
 import {
@@ -263,9 +263,8 @@ function InvoicePage() {
 function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
   const atom = invoiceAtom(invoiceNo);
   const navigate = useNavigate();
-  const { can, canCall } = useAccess();
+  const { can } = useAccess();
   const prices = can("prices.view");
-  const [issuing, setIssuing] = useState(false);
   return (
     <QueryView
       atom={atom}
@@ -291,12 +290,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
           description={inv.customerName}
           actions={
             <div className="flex flex-wrap gap-2">
-              {inv.status === "pending" && !waitsForSignedBol(inv) && canCall("issueInvoices") && (
-                <Button onClick={() => setIssuing(true)}>
-                  <SendIcon />
-                  Issue
-                </Button>
-              )}
+              <HandOffButton invoice={inv} />
               <InvoiceActions
                 invoice={inv}
                 onCredited={(no) =>
@@ -318,12 +312,6 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
             </div>
           }
         >
-          <ConfirmBatchDialog
-            action={issuing ? "issue" : null}
-            rows={issuing ? [inv] : []}
-            onClose={() => setIssuing(false)}
-            onDone={() => undefined}
-          />
           <ChangedSinceExportNote invoice={inv} />
           <SetupGaps
             show={[

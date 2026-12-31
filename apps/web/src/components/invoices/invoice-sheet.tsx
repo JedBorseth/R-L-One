@@ -13,7 +13,7 @@ import {
   PrinterIcon,
   SendIcon,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { LinePrice } from "@/components/app/line-price";
 import { Code, EmptyMessage } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
@@ -23,14 +23,13 @@ import { OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useAccess } from "@/lib/access";
 import { dateTime, formatDate, formatMoneyIn, formatNumber, formatRate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { invoiceAtom } from "@/rpc/invoices";
 import { ChangedSinceExportNote } from "./changed-since-export";
 import { DepositsNotIssued } from "./deposit-not-issued";
 import { InvoiceActions } from "./invoice-actions";
-import { ConfirmBatchDialog } from "./invoice-batch";
+import { HandOffButton } from "./invoice-batch";
 import { InvoiceChecks } from "./invoice-checks";
 import { InvoiceDeliveryWarning } from "./invoice-delivery-warning";
 import {
@@ -49,7 +48,7 @@ import { InvoiceTaxWarning } from "./invoice-tax-warning";
 import { TermsMissing } from "./invoice-terms-note";
 import { invoiceOriginMarks } from "./invoice-wording";
 import { sendText } from "./mark-sent";
-import { SignedBolNote, waitsForSignedBol } from "./signed-bol";
+import { SignedBolNote } from "./signed-bol";
 
 /**
  * One invoice or credit note in a side sheet: header, bill-to, lines, tax summary,
@@ -117,8 +116,7 @@ function InvoiceView({
   readonly invoice: InvoiceDetail;
   readonly onOpenInvoice: (invoiceNo: number) => void;
 }) {
-  const [action, setAction] = useState<"issue" | "post" | null>(null);
-  const { can, canCall } = useAccess();
+  const { can } = useAccess();
   const credit = invoice.type === "credit_note";
   const originMarks = invoiceOriginMarks(invoice);
   const docLabel = typeMeta[invoice.type].label;
@@ -172,20 +170,7 @@ function InvoiceView({
                 </Link>
               </Button>
             )}
-            {invoice.status === "pending" &&
-              !waitsForSignedBol(invoice) &&
-              canCall("issueInvoices") && (
-                <Button size="sm" variant="outline" onClick={() => setAction("issue")}>
-                  <SendIcon />
-                  Issue
-                </Button>
-              )}
-            {invoice.status === "issued" && canCall("markInvoicesPosted") && (
-              <Button size="sm" variant="outline" onClick={() => setAction("post")}>
-                <BookCheckIcon />
-                Mark posted
-              </Button>
-            )}
+            <HandOffButton invoice={invoice} size="sm" />
             <InvoiceActions invoice={invoice} size="sm" onCredited={onOpenInvoice} />
           </div>
         </div>
@@ -293,13 +278,6 @@ function InvoiceView({
           Accounting prints and sends invoices, then posts them to QuickBooks.
         </p>
       </div>
-
-      <ConfirmBatchDialog
-        action={action}
-        rows={action ? [invoice] : []}
-        onClose={() => setAction(null)}
-        onDone={() => undefined}
-      />
     </div>
   );
 }

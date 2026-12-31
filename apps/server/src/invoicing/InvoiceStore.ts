@@ -787,7 +787,9 @@ export class InvoiceStore extends Context.Service<
                                  'YYYY-MM-DD')
                   FROM invoice_amendments ia
                   -- What it doesn't print, and its voiding, make it no newer a copy.
-                  WHERE ia.invoice_id = i.id
+                  WHERE ia.invoice_id = i.id AND i.status <> 'pending'
+                    -- Nor what changed before it was issued: nobody has an older copy.
+                    AND (i.issued_at IS NULL OR ia.amended_at >= i.issued_at)
                     AND ia.field NOT IN ('status', 'costPrice', 'incomeAccount')) AS "amendedOn",
                  -- Goods that came back on a return of their BOL: the return says where they went.
                  CASE WHEN EXISTS (SELECT 1 FROM customer_returns cr

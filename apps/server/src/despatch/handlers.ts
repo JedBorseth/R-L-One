@@ -24,6 +24,7 @@ import { OpenOrderIncreases } from "../sales/OpenOrderIncreases.ts";
 import { OrderLineAmendments } from "../sales/OrderLineAmendments.ts";
 import { OrderPricing } from "../sales/OrderPricing.ts";
 import {
+  appointmentWithoutContacts,
   deliveryWithoutContacts,
   instructionsWithoutContacts,
   nameOnly,
@@ -88,6 +89,7 @@ const withoutContactDetails = (user: StaffUser, d: DespatchDetail): DespatchDeta
         orderInstructions: instructionsWithoutContacts(d.orderInstructions),
         freightBillTo: withoutContacts(d.freightBillTo),
         driverNote: withoutContacts(d.driverNote),
+        appointment: appointmentWithoutContacts(d.appointment),
         callAheadNote: withoutContacts(d.callAheadNote),
         deliveryProblem: problemWithoutContacts(d.deliveryProblem),
         delivery: d.delivery && deliveryWithoutContacts(d.delivery),
@@ -138,6 +140,7 @@ const visibleDraft = <E, R>(effect: Effect.Effect<DraftDespatch, E, R>) =>
       invoiceAddress: nameOnly(draft.invoiceAddress),
       deliveryInstructions: withoutContacts(draft.deliveryInstructions),
       driverNote: withoutContacts(draft.driverNote),
+      appointment: appointmentWithoutContacts(draft.appointment),
       orderInstructions: instructionsWithoutContacts(draft.orderInstructions),
       carrierDetails: {
         ...draft.carrierDetails,
@@ -177,6 +180,10 @@ const visibleLines = <E, R>(effect: Effect.Effect<ReadonlyArray<DespatchableLine
             city: "",
             postcode: "",
             specialInstructions: withoutContacts(l.specialInstructions),
+            marks: {
+              ...l.marks,
+              appointment: appointmentWithoutContacts(l.marks.appointment),
+            },
           }),
     }));
   });
@@ -275,6 +282,7 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
       setReadyForPickup: ({ despatchNo, ready }) =>
         visible(followUps.setReady(despatchNo, ready).pipe(Effect.andThen(found(despatchNo)))),
       uploadProofOfDelivery: (input) => proofs.upload(input),
+      setProofOnFile: ({ despatchNos, onFile }) => proofs.setOnFile(despatchNos, onFile),
       setProofForCustomer: ({ despatchNo, customerMaySee }) =>
         proofs.setForCustomer(despatchNo, customerMaySee),
       /** The despatch with the record of the email just sent or tried (docs/email.md). */

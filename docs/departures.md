@@ -1170,7 +1170,7 @@ has no rate or is missing. No code is ever changed by RL One, and nothing is ref
 code that only leaves off the province's PST is a note on the customer page, not a warning on each
 order and invoice: a customer that resells what it buys is exempt from PST, and most
 BC customers came over on GST alone. Leaving off QST or HST is a warning. The customer list
-filters by it (**Tax to check**). Migration `20270212232958_tax_code_problem.sql`.
+filters by it (**Tax to check**). Migration `20270213021434_tax_code_problem.sql`.
 
 Why: Decided 2026-12-30 (owner delegated the choice): sales tax in Canada follows where goods are
 delivered, and picking the code by hand for each address was forgotten. The table is a setting, so
@@ -1527,8 +1527,8 @@ with a name can be blind: the server refuses one to the account address or to an
 delivery address, and the note never falls back to the customer's name or account address for
 the consignee.
 
-A delivery address can be marked **Always ship blind**: its BOLs start blind, and staff can untick
-one. A carrier's blind BOL also leaves out who the freight is billed to and the declared value.
+A delivery address can be marked **Always ship blind**, and a delivery tagged blind on the delivery
+board: their BOLs start blind, and staff can untick one. A carrier's blind BOL also leaves out who the freight is billed to and the declared value.
 
 Why: RL Packaging ships goods on customers' behalf (go-live questionnaire D7, 2026-12-14). A
 blind pallet label is chosen at print time because a job's labels are printed before anyone
@@ -1592,7 +1592,9 @@ Why: specs carry no weight per box, and staff key the consignment's weight when 
 **RL One** stores one signed proof of delivery per despatch note: a PDF scan or a photo (JPEG,
 PNG or WebP, up to 5 MB; large photos are shrunk in the browser first), with who uploaded it
 and when. A later upload replaces it. The despatch notes list filters to confirmed despatches
-still missing one.
+still missing one. A signed copy that stays on paper can be marked **Signed copy on file** instead, and
+a load that was refused or came back needs none ([transport.md](transport.md), "Signed copies still
+missing").
 
 Why: the owner wants signed proof of delivery stored in RL One (go-live questionnaire D6,
 2026-12-14). The files lived in Postgres at first; they are now kept in the R2 bucket that came

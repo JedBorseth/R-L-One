@@ -231,6 +231,43 @@ export function InvoiceBatchBar({
   );
 }
 
+/**
+ * The hand-off step one invoice waits for, on its page and in its side sheet: Issue, or Mark
+ * posted once it is issued. The same dialog as for a batch asks first.
+ */
+export function HandOffButton({
+  invoice,
+  size = "default",
+}: {
+  readonly invoice: InvoiceSummary;
+  readonly size?: "default" | "sm";
+}) {
+  const [action, setAction] = useState<Action | null>(null);
+  const { canCall } = useAccess();
+  return (
+    <>
+      {invoice.status === "pending" && !waitsForSignedBol(invoice) && canCall("issueInvoices") && (
+        <Button size={size} variant="outline" onClick={() => setAction("issue")}>
+          <SendIcon />
+          Issue
+        </Button>
+      )}
+      {invoice.status === "issued" && canCall("markInvoicesPosted") && (
+        <Button size={size} variant="outline" onClick={() => setAction("post")}>
+          <BookCheckIcon />
+          Mark posted
+        </Button>
+      )}
+      <ConfirmBatchDialog
+        action={action}
+        rows={action ? [invoice] : []}
+        onClose={() => setAction(null)}
+        onDone={() => setAction(null)}
+      />
+    </>
+  );
+}
+
 export function ConfirmBatchDialog({
   action,
   rows: chosen,
