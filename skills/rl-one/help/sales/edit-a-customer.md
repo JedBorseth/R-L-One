@@ -125,6 +125,10 @@ Admin).
 - A customer with no payment terms shows **None set** on its page: its invoices print no terms and no
   due date. Invoices → **Terms: No payment terms** lists the invoices still
   to issue that this affects.
+- **Payment terms** are your own words, and RL One works the due date out from them. "Net 30" and "30
+  days" count from the invoice date; "Net 30 EOM" and "Net 10th prox" from the end of the invoice's
+  month; "COD" and "Due on receipt" are due the same day. A line under the box says how it read them, or
+  that they give no due date.
 - With credit status **Pro forma**, **First orders paid for before shipping** says how many of the
   first orders are [prepaid](orders-paid-before-shipping.md); empty is every order. Accounts set it too.
 - The account code isn't in this window. To change it, see below.

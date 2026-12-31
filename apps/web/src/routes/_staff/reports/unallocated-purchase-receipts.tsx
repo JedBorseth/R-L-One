@@ -92,6 +92,8 @@ const accrualAtoms = (supplierCode: string | undefined, asOf: IsoDate) => {
           listed: receipts.lines.length,
           receiptLines: receipts.lineCount,
           charges: charges.length,
+          // At $0.00 though something is owed: the PO line has no price.
+          noPrice: receipts.noPriceLines,
           noRate: receipts.noRateLines + charges.filter((c) => c.homeValue === null).length,
         };
       },
@@ -194,6 +196,16 @@ function UnallocatedPurchaseReceiptsPage() {
                   <ReportWarning>
                     {cut}, oldest first. The figures above cover all of them; the totals in the
                     table only what it lists. Pick a supplier to list the rest.
+                  </ReportWarning>
+                )}
+                {accrual.noPrice > 0 && (
+                  <ReportWarning>
+                    {accrual.noPrice === 1
+                      ? "1 receipt line has"
+                      : `${qty(accrual.noPrice)} receipt lines have`}{" "}
+                    no price on the PO, so {accrual.noPrice === 1 ? "it counts" : "they count"} as
+                    $0.00 and the total is short by what {accrual.noPrice === 1 ? "it" : "they"}{" "}
+                    cost. Put the price on the PO line.
                   </ReportWarning>
                 )}
                 {accrual.noRate > 0 && (

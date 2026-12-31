@@ -95,7 +95,7 @@ import { cancelBoughtInLines, linkedPurchaseLines } from "./linkedPurchases.ts";
 import { OrderLineAmendments, repriceNote } from "./OrderLineAmendments.ts";
 import { type LinePricing, OrderPricing } from "./OrderPricing.ts";
 import { ORDER_QUOTES } from "./orderQuotes.ts";
-import { PREPAYMENT_DUE, PREPAYMENT_JSON } from "./prepayment.ts";
+import { PART_PAID, PREPAYMENT_DUE, PREPAYMENT_JSON } from "./prepayment.ts";
 import { asPieceUnit, typedLinePrice } from "./priceUnits.ts";
 
 /**
@@ -846,7 +846,8 @@ export class SalesOrderRepo extends Context.Service<
                  so.created_at AS "createdAt", so.acknowledgement, so.rep_code AS "repCode",
                  t.typed_price_lines AS "typedPriceLines",
                  so.price_hold_at IS NOT NULL AS "priceHeld",
-                 ${sql.literal(PREPAYMENT_DUE("so"))} AS "prepaymentDue", t.cross_border AS "crossBorder",
+                 ${sql.literal(PREPAYMENT_DUE("so"))} AS "prepaymentDue",
+                 ${sql.literal(PART_PAID("so"))} AS "partPaid", t.cross_border AS "crossBorder",
                  so.status = 'complete'
                    AND EXISTS (${sql.literal(orderUndelivered("so.order_no"))}) AS undelivered,
                  CASE WHEN so.status = 'open' THEN ${sql.literal(ORDER_STAGE("so.order_no"))} END
@@ -2372,16 +2373,22 @@ export class SalesOrderRepo extends Context.Service<
               message: "The payment date can't be in the future",
             });
           }
-          if (input.amount === 0 && note === "") {
+          // Nothing paid can only be recorded to let it ship.
+          const releases = input.shipAnyway === true || input.amount === 0;
+          if (releases && note === "") {
             return yield* new ValidationFailed({
-              message: "Enter what was paid, or say why the order ships without a payment",
+              message:
+                input.amount === 0
+                  ? "Enter what was paid, or say why the order ships without a payment"
+                  : "Say why the order ships before it is all paid",
             });
           }
           const order = yield* lockOrder(input.orderNo);
           if (order.status === "cancelled") yield* requireOpenOrder(order);
           yield* sql`
-            INSERT INTO order_payments (order_no, received_on, amount, reference, note, created_by)
-            VALUES (${input.orderNo}, ${input.receivedOn}::date, ${input.amount},
+            INSERT INTO order_payments (order_no, received_on, amount, releases, reference, note,
+                                        created_by)
+            VALUES (${input.orderNo}, ${input.receivedOn}::date, ${input.amount}, ${releases},
                     ${input.reference?.trim() ?? ""}, ${note}, ${yield* actorId})
           `;
           return yield* Effect.orDie(get(input.orderNo));

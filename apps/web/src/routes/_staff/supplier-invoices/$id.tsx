@@ -376,6 +376,14 @@ function SupplierInvoicePage() {
                               isCredit ? "Credit note date" : "Invoice date",
                               date(invoice.invoiceDate),
                             ],
+                            ...(invoice.accountingDate === invoice.invoiceDate
+                              ? []
+                              : ([
+                                  [
+                                    "Counted on",
+                                    `${date(invoice.accountingDate)}: it came in after its own month was closed`,
+                                  ],
+                                ] as const)),
                             ["Due date", date(invoice.dueDate)],
                             ["Internal ref", text(invoice.internalRef)],
                             ["Status", <StatusBadge status={invoice.status} />],

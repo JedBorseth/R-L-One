@@ -25,6 +25,12 @@ export interface LineFacts {
   readonly dueOn: IsoDate;
   /** The line's works order status; null when it has none (sold from stock, bought in). */
   readonly jobStatus: string | null;
+  /** Work has started on its job, one split from it, or for a kit a component's. */
+  readonly started: boolean;
+  /** One of those jobs can't start for want of board, or of goods it is made from. */
+  readonly waitingForMaterials: boolean;
+  /** Its job has a day on a machine. */
+  readonly planned: boolean;
   /** The whole item is bought from a supplier, not made here. */
   readonly boughtIn: boolean;
   /**
@@ -84,6 +90,19 @@ const deliveryEta = (
   return eta < today ? null : eta;
 };
 
+/**
+ * Goods we make, before they are ready. "In production" only once work has started, as our own
+ * order list says it (`UNSHIPPED_LINE_STAGE`): a customer told so on day one asks for the goods.
+ */
+const beingMade = (line: LineFacts): OrderProgress =>
+  line.started
+    ? "in_production"
+    : line.waitingForMaterials
+      ? "waiting_materials"
+      : line.planned
+        ? "scheduled"
+        : "received";
+
 export interface DeliveryState {
   readonly progress: OrderProgress;
   readonly eta: IsoDate | null;
@@ -94,8 +113,8 @@ export interface DeliveryState {
  *
  * Progress is `shipped` once it is closed or all of it has gone; `part_shipped` when some has;
  * `ready` when the job is finished or enough finished stock is on hand for what is left
- * (stock goes to the earliest call-off first); otherwise `on_order` for goods we buy in, and
- * `in_production` for those we make.
+ * (stock goes to the earliest call-off first); otherwise `on_order` for goods we buy in, and for
+ * those we make how far they have got (`beingMade`).
  *
  * The line's ETA is its next delivery's: the next call-off not fully shipped, else (with none,
  * or once they have all gone) the rest of the line, due on the line's date or the last
@@ -108,7 +127,7 @@ export const describeLine = (
   const outstanding = line.quantity - line.despatchedQty;
   const closed = line.status === "complete" || outstanding <= 0;
   const made = line.jobStatus === "complete";
-  const waiting = line.boughtIn ? "on_order" : "in_production";
+  const waiting = line.boughtIn ? "on_order" : beingMade(line);
 
   /** The state of `owed` more to ship on `dueOn`, once `before` has been shipped ahead of it. */
   const state = (

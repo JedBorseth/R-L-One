@@ -26,6 +26,8 @@ Production → **Production**, then press a job. Or type the job number in the s
   and the customer and item:
   the customer opens their page and the item number opens the item at the version the job was
   made to. A job that makes a sample is marked **Sample 1** (its number on the item).
+- **Customer on stop** (red): what this job makes can't ship until accounts lift the stop. Ask before
+  making more. Planning cards say it too.
 - **Notices**: what needs doing before the job can go on, such as board not issued yet, or a
   red **Die ZZ-101 needs repair** warning when the die or plates its item uses are flagged for
   repair ([Flag a die or plate for repair](die-or-plate-repairs.md)). A
@@ -33,6 +35,9 @@ Production → **Production**, then press a job. Or type the job number in the s
   - **Reprint needed — earlier copy void** (red): the job changed after its sheet was
     printed (its item, quantity, due date or the order line's instructions); it says what. Press **Print job sheet** and take the old copy off the
     floor. It goes once the sheet is printed again.
+  - **The order now takes …** (amber): the order line's quantity was changed and the job still makes
+    the first one, because a job that has started isn't resized with its line. Press **Edit job**
+    to change the job's quantity too; the notice goes once you do.
   - **The item has no …** (amber): its pieces, blank, board or route aren't on file, so the job
     sheet can't show them. See
     [Complete an item with something missing](../estimating/complete-an-old-item.md).

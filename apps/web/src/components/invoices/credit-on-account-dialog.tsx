@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { CountedInput } from "@/components/counted-input";
 import { condensedTable } from "@/components/data-table/condensed";
+import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { documentTotals } from "@/components/invoices/document-totals";
 import {
@@ -238,7 +239,14 @@ function CreditBody({
             )}
           </form.Field>
           <form.AppField name="creditDate">
-            {(f) => <f.TextField label="Credit date" type="date" />}
+            {(f) => (
+              <div className="grid content-start gap-1.5">
+                <f.TextField label="Credit date" type="date" />
+                <form.Subscribe selector={(s) => s.values.creditDate}>
+                  {(day) => <ClosedDateNote date={day} />}
+                </form.Subscribe>
+              </div>
+            )}
           </form.AppField>
           <form.AppField name="oldInvoiceNo">
             {(f) => (

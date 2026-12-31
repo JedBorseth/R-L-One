@@ -398,9 +398,20 @@ export function JobStatusTable({
                   const onOrder = order !== undefined && order.status !== "back";
                   const backLate =
                     !done && onOrder && order.dueBackOn !== null && order.dueBackOn < today;
+                  const called =
+                    machineNames.get(op.machineCode) ?? op.operationCode ?? "Machine operation";
+                  // Two steps on one machine: only what each does tells them apart.
+                  const twice = ops.some(
+                    (o) =>
+                      o !== op &&
+                      o.machineCode === op.machineCode &&
+                      o.operationCode !== op.operationCode,
+                  );
                   const name = outside
                     ? op.outsideProcess
-                    : (machineNames.get(op.machineCode) ?? op.operationCode ?? "Machine operation");
+                    : twice && op.operationCode !== null && op.operationCode !== called
+                      ? `${called} · ${op.operationCode}`
+                      : called;
                   const inHouse = (text: ReactNode) => (outside ? dash : text);
                   // A step on order stays put; the others can be moved past it.
                   const movable = index >= movableFrom && !onOrder && ops.length - movableFrom > 1;

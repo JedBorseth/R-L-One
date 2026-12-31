@@ -3,7 +3,7 @@ import { Fragment, useState } from "react";
 import { customerColumn } from "@/components/account-column";
 import { NeedsRole } from "@/components/app/needs-role";
 import { type Column, DataTable } from "@/components/data-table";
-import { PartLink } from "@/components/links";
+import { CustomerLink, PartLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { StatusBadge } from "@/components/status-badge";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -11,6 +11,7 @@ import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { yesNo } from "@/lib/csv";
 import { dateTime, formatDate, formatMoneyIn, priceEach, qty } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { DeliverToPricingButton } from "./deliver-to-pricing-dialog";
 import {
   DeliverToPriceButton,
@@ -34,6 +35,9 @@ function EachPrice({
   return formatMoneyIn(value, selling(list), (v) => `$${priceEach(v, list.priceUnitPer)}`);
 }
 
+/** A price stays on one line, but on a phone, where a long one breaks between its words. */
+const wholePrice = "tabular whitespace-nowrap max-md:whitespace-normal";
+
 /** What a band charges today and, while an approved increase waits, its new price and date. */
 function BandPrice({
   band,
@@ -48,7 +52,7 @@ function BandPrice({
   const waiting = band.beforeIncrease;
   return (
     <>
-      <span data-whole="" className="tabular whitespace-nowrap">
+      <span data-whole="" className={wholePrice}>
         {from && `from ${qty(band.fromQty)}: `}
         <EachPrice value={waiting?.priceEach ?? band.priceEach} list={list} />
         {anyQuantity(list) && !list.startedByOrder && " at any quantity"}
@@ -56,7 +60,7 @@ function BandPrice({
       {waiting && (
         <>
           {" "}
-          <span data-whole="" className="tabular text-muted-foreground whitespace-nowrap">
+          <span data-whole="" className={cn(wholePrice, "text-muted-foreground")}>
             (<EachPrice value={band.priceEach} list={list} /> from {formatDate(waiting.until)})
           </span>
         </>
@@ -101,8 +105,21 @@ const bandsColumn: Column<CustomerPrice> = {
       .join(" / "),
 };
 
+/** On a phone the customer goes in the item's cell: a column of its own leaves the prices no room. */
+function PhoneCustomer({
+  of: { customerCode, customerName },
+}: {
+  readonly of: { readonly customerCode: string; readonly customerName: string };
+}) {
+  return (
+    <span className="text-muted-foreground text-xs">
+      <CustomerLink code={customerCode} /> {customerName}
+    </span>
+  );
+}
+
 /** On a phone, what the item is in one cell, its description first, so the prices fit beside it. */
-const phoneItemColumn: Column<CustomerPrice> = {
+const phoneItemColumn = (showCustomer: boolean): Column<CustomerPrice> => ({
   header: "Item",
   cell: (p) => (
     <div className="grid min-w-0 gap-0.5 whitespace-normal">
@@ -121,11 +138,12 @@ const phoneItemColumn: Column<CustomerPrice> = {
           <StatusBadge status="inactive" />
         </span>
       )}
+      {showCustomer && <PhoneCustomer of={p} />}
     </div>
   ),
   sort: (p) => p.description,
   className: "w-full",
-};
+});
 
 const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
   {
@@ -208,12 +226,22 @@ const phoneBandsColumn: Column<CustomerPrice> = {
   ),
 };
 
+const phoneColumns = (edit: boolean) => {
+  const bands = edit ? phoneBandsColumn : bandsColumn;
+  return { customer: [phoneItemColumn(true), bands], own: [phoneItemColumn(false), bands] };
+};
+
 const columnSets = {
   edit: {
     customer: [customerColumn, ...priceColumns, editColumn],
     own: [...priceColumns, editColumn],
+    phone: phoneColumns(true),
   },
-  view: { customer: [customerColumn, ...priceColumns], own: priceColumns },
+  view: {
+    customer: [customerColumn, ...priceColumns],
+    own: priceColumns,
+    phone: phoneColumns(false),
+  },
 };
 
 /** Customer price lists, each with its Edit prices action for users who may change prices. */
@@ -229,9 +257,8 @@ export function CustomerPriceTable({
 }) {
   const canEdit = useAccess().canCall("setCustomerPriceBands");
   const sets = canEdit ? columnSets.edit : columnSets.view;
-  const columns = showCustomer ? sets.customer : sets.own;
-  // A list that can be exported keeps its columns: the file is made of them.
-  const phone = useIsMobile() && exportAs === undefined;
+  const rowsOf = showCustomer ? "customer" : "own";
+  const phone = useIsMobile();
   // A click anywhere on a row opens its Edit prices, not only the button at the far end.
   const [editing, setEditing] = useState<CustomerPrice | null>(null);
   return (
@@ -240,15 +267,8 @@ export function CustomerPriceTable({
       <DataTable
         rows={rows}
         exportAs={exportAs}
-        columns={
-          phone
-            ? [
-                phoneItemColumn,
-                ...(showCustomer ? [customerColumn] : []),
-                canEdit ? phoneBandsColumn : bandsColumn,
-              ]
-            : columns
-        }
+        columns={phone ? sets.phone[rowsOf] : sets[rowsOf]}
+        exportColumns={sets[rowsOf]}
         rowKey={(p) => p.id}
         onRowClick={canEdit ? setEditing : undefined}
         empty="No customer prices."
@@ -323,6 +343,50 @@ const historyColumns: ReadonlyArray<Column<CustomerPriceChange>> = [
 
 const historyColumnsWithoutCustomer = historyColumns.filter((c) => c.header !== "Customer");
 
+/** On a phone a change is two cells: what and when, then the prices with their quantity and why. */
+const phoneHistoryColumns = (showCustomer: boolean): ReadonlyArray<Column<CustomerPriceChange>> => [
+  {
+    header: "Changed",
+    cell: (c) => (
+      <div className="grid min-w-0 gap-0.5 whitespace-normal">
+        <span>{dateTime(c.changedAt)}</span>
+        <span className="font-mono text-xs">{c.partNo}</span>
+        {c.customerPartNo && (
+          <span className="text-muted-foreground text-xs">{c.customerPartNo}</span>
+        )}
+        {c.deliveryAddressNumber !== null && (
+          <span className="text-muted-foreground text-xs">To #{c.deliveryAddressNumber}</span>
+        )}
+        {showCustomer && <PhoneCustomer of={c} />}
+      </div>
+    ),
+    sort: (c) => c.changedAt,
+  },
+  {
+    header: "New price",
+    cell: (c) => (
+      <div className="grid min-w-0 gap-0.5 whitespace-normal">
+        <span className="tabular">
+          <EachPrice value={c.newPrice} list={c} />
+        </span>
+        <span className="tabular text-muted-foreground text-xs">
+          from {qty(c.fromQty)}
+          {c.oldPrice !== null && (
+            <>
+              , was <EachPrice value={c.oldPrice} list={c} />
+            </>
+          )}
+        </span>
+        <span className="text-xs">{c.reason}</span>
+      </div>
+    ),
+    sort: (c) => c.newPrice,
+    className: "w-full",
+  },
+];
+
+const phoneHistory = { customer: phoneHistoryColumns(true), own: phoneHistoryColumns(false) };
+
 /** Band changes, newest first: what each price was, what it became, and why. */
 export function CustomerPriceHistoryTable({
   rows,
@@ -334,11 +398,14 @@ export function CustomerPriceHistoryTable({
   /** Export CSV above the table, under this file name (`DataTable`). */
   readonly exportAs?: string | undefined;
 }) {
+  const phone = useIsMobile();
+  const columns = showCustomer ? historyColumns : historyColumnsWithoutCustomer;
   return (
     <DataTable
       rows={rows}
       exportAs={exportAs}
-      columns={showCustomer ? historyColumns : historyColumnsWithoutCustomer}
+      columns={phone ? phoneHistory[showCustomer ? "customer" : "own"] : columns}
+      exportColumns={columns}
       rowKey={(c) => c.id}
       empty="No price changes."
     />

@@ -19,6 +19,7 @@ import { StepLine } from "@/components/production/job-step";
 import { shownStep, stepSentence } from "@/components/production/job-step-text";
 import { NoSpeedFlag } from "@/components/production/no-speed";
 import { RedoTag } from "@/components/production/redo";
+import { OrderShippedTag } from "@/components/production/status";
 import { RushTag } from "@/components/rush";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDate, formatInteger } from "@/lib/format";
@@ -377,6 +378,7 @@ export function LaneCardBody({
         <span className="font-mono text-[11.5px] font-semibold">Job {item.woNo}</span>
         <RushTag rush={item.rush} />
         <RedoTag redo={item.redo} />
+        <OrderShippedTag shipped={item.orderShipped} />
         {showMachine && (
           <span className="bg-muted text-muted-foreground rounded px-1 font-mono text-[10px] font-medium">
             {item.machineCode}

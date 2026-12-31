@@ -36,8 +36,10 @@ import { PriceHold, PriceHoldReason } from "./PriceHold.ts";
 export const OrderPayment = Schema.Struct({
   id: RowId,
   receivedOn: IsoDate,
-  /** In the order's currency; 0 lets it ship unpaid (`note` says why). Null without `prices.view`. */
+  /** In the order's currency. Null without `prices.view`. */
   amount: Schema.NullOr(Schema.Number),
+  /** It lets the order ship though less was paid than asked: `note` says why. */
+  releases: Schema.Boolean,
   /** The cheque, transfer or card reference. */
   reference: Schema.String,
   note: Schema.String,
@@ -50,8 +52,16 @@ export type OrderPayment = typeof OrderPayment.Type;
 export const OrderPrepayment = Schema.Struct({
   /** The customer is on pro forma and this order is one it prepays (`Customer.prepayOrders`). */
   required: Schema.Boolean,
-  /** Nothing is recorded yet, so no BOL can be made for it. */
+  /** Less is paid than was asked, and nobody let it ship anyway: no BOL can be made for it. */
   due: Schema.Boolean,
+  /**
+   * What the customer is asked for before it ships, tax included, in the order's currency: its
+   * deposit invoices and goods billed ahead less their credits, or all of the order when nothing
+   * is billed yet. Null without `prices.view`, as `paid` is.
+   */
+  asked: Schema.NullOr(Schema.Number),
+  /** What its payments come to. */
+  paid: Schema.NullOr(Schema.Number),
   payments: Schema.Array(OrderPayment),
 });
 export type OrderPrepayment = typeof OrderPrepayment.Type;
@@ -60,8 +70,10 @@ export const RecordOrderPaymentPayload = Schema.Struct({
   orderNo: PositiveInt,
   /** Not in the future. */
   receivedOn: IsoDate,
-  /** In the order's currency. 0 lets the order ship without a payment, and needs a `note`. */
+  /** In the order's currency. 0 lets the order ship without a payment, so it needs a `note`. */
   amount: NonNegative,
+  /** Let the order ship though it is not all paid: needs a `note` saying why. */
+  shipAnyway: Schema.optionalKey(Schema.Boolean),
   reference: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(100))),
   note: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
 });
@@ -406,6 +418,8 @@ export class SalesOrderSummary extends Schema.Class<SalesOrderSummary>("SalesOrd
   priceHeld: Schema.Boolean,
   /** Open, and waiting for its customer's payment before it can ship (`OrderPrepayment.due`). */
   prepaymentDue: Schema.Boolean,
+  /** Waiting still, with some of it paid. */
+  partPaid: Schema.Boolean,
   /** A line not cancelled ships outside Canada (`isCrossBorder`). */
   crossBorder: Schema.Boolean,
   /** Complete, all of it shipped, and a load did not all arrive (`SalesOrder.undelivered`). */
@@ -1469,8 +1483,9 @@ export class SalesOrderRpcs extends RpcGroup.make(
     success: Schema.Array(OrderWithPo),
   }),
   /**
-   * The customer paid for the order before it ships: any payment lets its BOLs be made. Refused on
-   * a cancelled order (`InvalidState`), a date to come, or nothing paid and no reason
+   * The customer paid for the order before it ships. Its BOLs can be made once the payments cover
+   * what was asked (`OrderPrepayment.asked`), or one of them says to ship anyway. Refused on
+   * a cancelled order (`InvalidState`), a date to come, or shipping anyway with no reason
    * (`ValidationFailed`).
    */
   Rpc.make("recordOrderPayment", {

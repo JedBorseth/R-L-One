@@ -382,7 +382,9 @@ function PriceFlagBadges({ order }: { readonly order: SalesOrderSummary }) {
   return (
     <span className="inline-flex gap-1.5">
       {order.priceHeld && <StatusBadge tone="warning">Price hold</StatusBadge>}
-      {order.prepaymentDue && <StatusBadge tone="warning">To be paid</StatusBadge>}
+      {order.prepaymentDue && (
+        <StatusBadge tone="warning">{order.partPaid ? "Part paid" : "To be paid"}</StatusBadge>
+      )}
       {order.typedPriceLines > 0 && (
         <StatusBadge tone="neutral">
           {order.lineCount > 1 ? `${order.typedPriceLines} typed` : "Price typed"}

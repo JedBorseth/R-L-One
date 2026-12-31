@@ -3,6 +3,7 @@ title: Enter a sales order
 summary: Take a customer's order for one or more items, each line with its own quantity, due date, price and job, and save it all at once.
 screens: ["/orders/new", "/orders"]
 roles: [sales, manager, admin]
+words: [reorder, repeat order, repeat an order, enter an order, new order, place an order, order again]
 ---
 
 # Enter a sales order

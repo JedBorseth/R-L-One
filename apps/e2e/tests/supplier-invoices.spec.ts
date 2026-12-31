@@ -50,7 +50,8 @@ async function receivedPo(request: APIRequestContext): Promise<Received> {
 
 /**
  * A date for a supplier's invoice. finance.spec.ts closes accounting periods on the same stack,
- * while these run, and an invoice dated in a closed one is refused: so well past the open one.
+ * while these run, and an invoice dated in a closed one counts in the open one instead, with a
+ * note that says so: so well past the open one.
  */
 async function openDate(request: APIRequestContext) {
   const { current } = await rpc<{ current: { startsOn: string } | null }>(

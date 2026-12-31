@@ -3,6 +3,7 @@ title: Plan the week
 summary: Check and adjust the plan new jobs arrive with, plan steps that have no date, set the run order, lock dates and unschedule.
 screens: ["/planning"]
 roles: [production, manager, admin]
+words: [plan a job, plan jobs, schedule a job]
 ---
 
 # Plan the week
@@ -74,7 +75,8 @@ job is now planned past its new date: press **More** → **Re-plan dates** on th
 ## Coming from the old system
 
 The old system planned every step on the due date when the job was made, and Update saved the
-whole factory at once. RL One leaves jobs unplanned, suggests days, and saves each drop.
+whole factory at once. In RL One a new job arrives planned back from its due date, each step on
+its own day, and each card you move is saved as you drop it.
 
 ## Related
 

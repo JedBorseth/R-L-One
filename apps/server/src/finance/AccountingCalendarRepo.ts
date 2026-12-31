@@ -1,14 +1,19 @@
 import {
   type AccountingCalendar,
   type AccountingPeriod,
+  AccountingPeriodEvent,
   type AccountingYear,
-  type AccountYearStructure,
   businessDate,
+  type CreateAccountingYearPayload,
   type CurrentUser,
   dateText,
   InvalidState,
   type IsoDate,
   NotFound,
+  type PlannedPeriod,
+  periodName,
+  periodSpan,
+  planPeriods,
   type SaveAccountingYearPayload,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -40,69 +45,28 @@ const PeriodRow = Schema.Struct({
   unposted: Schema.Int,
   supplierUnposted: Schema.Int,
 });
-const LeftRow = Schema.Struct({ pending: Schema.Int, supplierUnposted: Schema.Int });
+const LeftRow = Schema.Struct({
+  pending: Schema.Int,
+  unposted: Schema.Int,
+  supplierUnposted: Schema.Int,
+});
 const PointRow = Schema.Struct({ yearNo: Schema.Int, periodNo: Schema.Int });
 const decodeYears = Schema.decodeUnknownEffect(Schema.Array(YearRow));
 const decodePeriods = Schema.decodeUnknownEffect(Schema.Array(PeriodRow));
 const decodePoints = Schema.decodeUnknownEffect(Schema.Array(PointRow));
+const decodeNamed = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({ ...PointRow.fields, startsOn: Schema.String, endsOn: Schema.String }),
+  ),
+);
 const decodeLeft = Schema.decodeUnknownEffect(Schema.Array(LeftRow));
+const decodeEvents = Schema.decodeUnknownEffect(Schema.Array(AccountingPeriodEvent));
 const decodeCounts = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ count: Schema.Int })));
 
-/** A period's first and last day, worked out from the year's shape. */
-export interface PlannedPeriod {
-  readonly periodNo: number;
-  readonly startsOn: string;
-  readonly endsOn: string;
-  readonly weeks: number | null;
-}
-
-const toDate = (iso: string) => new Date(`${iso}T00:00:00Z`);
-const toIso = (date: Date) => date.toISOString().slice(0, 10);
 const plusDays = (iso: string, days: number) => {
-  const date = toDate(iso);
+  const date = new Date(`${iso}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
-  return toIso(date);
-};
-const plusMonths = (iso: string, months: number) => {
-  const date = toDate(iso);
-  return toIso(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, 1)));
-};
-
-/**
- * The periods of an account year: whole weeks from `beginsOn` (each period's weeks in
- * turn), or twelve calendar months from the first of a month.
- */
-export const planPeriods = (
-  structure: AccountYearStructure,
-  beginsOn: string,
-  periodWeeks: ReadonlyArray<number> | undefined,
-): ReadonlyArray<PlannedPeriod> | string => {
-  if (structure === "months") {
-    if (periodWeeks !== undefined) return "A year of calendar months has no weeks per period";
-    if (!beginsOn.endsWith("-01")) return "A year of calendar months begins on the 1st of a month";
-    return Array.from({ length: 12 }, (_, i) => ({
-      periodNo: i + 1,
-      startsOn: plusMonths(beginsOn, i),
-      endsOn: plusDays(plusMonths(beginsOn, i + 1), -1),
-      weeks: null,
-    }));
-  }
-  if (periodWeeks === undefined || periodWeeks.length === 0) {
-    return "Give the number of weeks in each period";
-  }
-  const total = periodWeeks.reduce((sum, w) => sum + w, 0);
-  if (total > 53) return `The periods add up to ${total} weeks; a year has at most 53`;
-  let start = beginsOn;
-  return periodWeeks.map((weeks, i) => {
-    const period = {
-      periodNo: i + 1,
-      startsOn: start,
-      endsOn: plusDays(start, weeks * 7 - 1),
-      weeks,
-    };
-    start = plusDays(start, weeks * 7);
-    return period;
-  });
+  return date.toISOString().slice(0, 10);
 };
 
 const before = (a: { yearNo: number; periodNo: number }, b: { yearNo: number; periodNo: number }) =>
@@ -117,7 +81,7 @@ export class AccountingCalendarRepo extends Context.Service<
   {
     readonly get: Effect.Effect<AccountingCalendar>;
     readonly create: (
-      input: SaveAccountingYearPayload,
+      input: CreateAccountingYearPayload,
     ) => Effect.Effect<AccountingCalendar, ValidationFailed | InvalidState, CurrentUser>;
     readonly update: (
       input: SaveAccountingYearPayload,
@@ -128,6 +92,11 @@ export class AccountingCalendarRepo extends Context.Service<
     readonly close: (
       yearNo: number,
       periodNo: number,
+    ) => Effect.Effect<AccountingCalendar, InvalidState, CurrentUser>;
+    readonly reopen: (
+      yearNo: number,
+      periodNo: number,
+      reason: string,
     ) => Effect.Effect<AccountingCalendar, InvalidState, CurrentUser>;
   }
 >()("rl-one/finance/AccountingCalendarRepo") {
@@ -151,14 +120,17 @@ export class AccountingCalendarRepo extends Context.Service<
 
       /**
        * What a period ending on `endsOn` still leaves to do: sales invoices not issued, which
-       * would go into the next one, and supplier invoices accounting has not keyed.
+       * would go into the next one, and those issued and supplier invoices accounting has not
+       * keyed. By date, so nothing older left behind is missed.
        */
       const leftBehind = (endsOn: Statement.Fragment) =>
         sql`
           SELECT (SELECT count(*)::int FROM invoices
                   WHERE status = 'pending' AND invoice_date <= ${endsOn}) AS pending,
+                 (SELECT count(*)::int FROM invoices
+                  WHERE status = 'issued' AND invoice_date <= ${endsOn}) AS unposted,
                  (SELECT count(*)::int FROM purchase_invoices
-                  WHERE status = 'entered' AND invoice_date <= ${endsOn}) AS "supplierUnposted"
+                  WHERE status = 'entered' AND accounting_date <= ${endsOn}) AS "supplierUnposted"
         `.pipe(
           Effect.flatMap(decodeLeft),
           Effect.map((rows) => rows[0]!),
@@ -180,10 +152,15 @@ export class AccountingCalendarRepo extends Context.Service<
                     AND i.status = 'issued') AS unposted,
                  (SELECT count(*)::int FROM purchase_invoices pi
                   WHERE pi.status = 'entered'
-                    AND pi.invoice_date BETWEEN p.starts_on AND p.ends_on) AS "supplierUnposted"
+                    AND pi.accounting_date BETWEEN p.starts_on AND p.ends_on) AS "supplierUnposted"
           FROM accounting_periods p
-          LEFT JOIN accounting_period_closes pc
-            ON pc.year_no = p.year_no AND pc.period_no = p.period_no
+          LEFT JOIN LATERAL (
+            SELECT closed_at, closed_by FROM accounting_period_closes
+            WHERE year_no = p.year_no AND period_no = p.period_no
+              AND (p.year_no, p.period_no) < (SELECT year_no, period_no
+                                              FROM accounting_current_period)
+            ORDER BY closed_at DESC, id DESC LIMIT 1
+          ) pc ON true
           LEFT JOIN auth_user u ON u.id = pc.closed_by
           ORDER BY p.year_no, p.period_no
         `.pipe(Effect.flatMap(decodePeriods), Effect.orDie);
@@ -219,15 +196,29 @@ export class AccountingCalendarRepo extends Context.Service<
         const proposed = last === undefined ? null : last.yearNo + 101;
         const left =
           current === null
-            ? { pending: 0, supplierUnposted: 0 }
+            ? { pending: 0, unposted: 0, supplierUnposted: 0 }
             : yield* leftBehind(sql`${current.endsOn}::date`);
+        const events: ReadonlyArray<AccountingPeriodEvent> = yield* sql`
+          SELECT e.*, u.name AS by FROM (
+            SELECT year_no AS "yearNo", period_no AS "periodNo", 'closed' AS kind,
+                   closed_at AS at, closed_by AS by_id, '' AS reason
+            FROM accounting_period_closes
+            UNION ALL
+            SELECT year_no, period_no, 'reopened', reopened_at, reopened_by, reason
+            FROM accounting_period_reopens
+          ) e LEFT JOIN auth_user u ON u.id = e.by_id
+          ORDER BY e.at DESC, e.kind DESC
+        `.pipe(Effect.flatMap(decodeEvents), Effect.orDie);
         return {
           years: accountYears,
           current,
           next,
           nextYearNo: proposed !== null && proposed <= 9999 ? proposed : null,
           pendingInCurrent: left.pending,
+          unpostedInCurrent: left.unposted,
           supplierUnpostedInCurrent: left.supplierUnposted,
+          lastClosed: all.findLast((p) => p.status === "closed") ?? null,
+          events,
         };
       }).pipe(Effect.withSpan("AccountingCalendarRepo.get"));
 
@@ -293,11 +284,46 @@ export class AccountingCalendarRepo extends Context.Service<
           `;
         }).pipe(Effect.orDie);
 
+      /**
+       * The periods of a new year that are closed once it is saved: in the first year those before
+       * the first open one, later on all of a year put in before the current period.
+       */
+      const closedByMaking = (
+        input: CreateAccountingYearPayload,
+        periods: ReadonlyArray<PlannedPeriod>,
+        point: typeof PointRow.Type | null,
+      ) =>
+        point === null
+          ? periods.filter((p) => p.periodNo < (input.firstOpenPeriodNo ?? 1))
+          : periods.filter((p) => before({ yearNo: input.yearNo, periodNo: p.periodNo }, point));
+
       const insertYear = (
-        input: SaveAccountingYearPayload,
+        input: CreateAccountingYearPayload,
         periods: ReadonlyArray<PlannedPeriod>,
       ) =>
         Effect.gen(function* () {
+          const point = yield* currentPoint;
+          const firstOpen = input.firstOpenPeriodNo ?? 1;
+          if (point === null && firstOpen > periods.length) {
+            return yield* new ValidationFailed({
+              message: `Year ${input.yearNo} has ${periods.length} periods: open it from one of them`,
+            });
+          }
+          const opensOn = periods[firstOpen - 1]?.startsOn;
+          if (point === null && opensOn !== undefined && opensOn > businessDate()) {
+            return yield* new ValidationFailed({
+              message: `The first open period starts on ${dateText(opensOn)}, after today, so nothing could be issued until then: begin the year on or before today`,
+            });
+          }
+          const closes = closedByMaking(input, periods, point);
+          if (closes.length !== (input.closes ?? 0)) {
+            return yield* new ValidationFailed({
+              message:
+                closes.length === 0
+                  ? "Saving this year closes no period: look at it again"
+                  : `Saving this year closes ${periodSpan(closes)}: nothing dated in ${closes.length === 1 ? "it" : "them"} can be issued, billed or changed afterwards. Agree to closing ${closes.length === 1 ? "it" : `all ${closes.length}`} first`,
+            });
+          }
           const endsOn = periods.at(-1)!.endsOn;
           yield* checkPlacement(input.yearNo, input.beginsOn, endsOn);
           yield* sql`
@@ -308,17 +334,22 @@ export class AccountingCalendarRepo extends Context.Service<
                     ${yield* actorId})
           `.pipe(Effect.orDie);
           yield* writePeriods(input.yearNo, periods);
-          // The first year sets the current period: the one today falls in.
-          if ((yield* currentPoint) === null) {
-            const today = businessDate();
-            const period =
-              periods.find((p) => p.startsOn <= today && today <= p.endsOn) ??
-              (today < periods[0]!.startsOn ? periods[0]! : periods.at(-1)!);
+          // The first year sets the current period.
+          if (point === null) {
             yield* sql`
               INSERT INTO accounting_current_period (year_no, period_no)
-              VALUES (${input.yearNo}, ${period.periodNo})
+              VALUES (${input.yearNo}, ${firstOpen})
             `.pipe(Effect.orDie);
           }
+          // Invoices issued before there was a year for them take the period of their date, so a
+          // period end counts them and they post where the period matches.
+          yield* sql`
+            UPDATE invoices i SET period_year_no = p.year_no, period_no = p.period_no
+            FROM accounting_periods p
+            WHERE p.year_no = ${input.yearNo} AND i.period_no IS NULL
+              AND i.status IN ('issued', 'posted')
+              AND i.invoice_date BETWEEN p.starts_on AND p.ends_on
+          `.pipe(Effect.orDie);
         });
 
       const exists = (yearNo: number) =>
@@ -329,7 +360,7 @@ export class AccountingCalendarRepo extends Context.Service<
         );
 
       const create = Effect.fn("AccountingCalendarRepo.create")(
-        function* (input: SaveAccountingYearPayload) {
+        function* (input: CreateAccountingYearPayload) {
           const periods = yield* plan(input);
           yield* sql.withTransaction(
             Effect.gen(function* () {
@@ -480,18 +511,13 @@ export class AccountingCalendarRepo extends Context.Service<
                   message: `Period ${periodLabel(yearNo, periodNo)} is the last one in the calendar: create next year's calendar first`,
                 });
               }
-              const [unposted] = yield* sql`
-                SELECT count(*)::int AS count FROM invoices
-                WHERE period_year_no = ${yearNo} AND period_no = ${periodNo}
-                  AND status = 'issued'
-              `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
               const left = yield* leftBehind(sql`(
                 SELECT ends_on FROM accounting_periods
                 WHERE year_no = ${yearNo} AND period_no = ${periodNo})`);
               yield* sql`
                 INSERT INTO accounting_period_closes (year_no, period_no, closed_by, unposted_count,
                                                       pending_count, supplier_unposted_count)
-                VALUES (${yearNo}, ${periodNo}, ${yield* actorId}, ${unposted?.count ?? 0},
+                VALUES (${yearNo}, ${periodNo}, ${yield* actorId}, ${left.unposted},
                         ${left.pending}, ${left.supplierUnposted})
               `.pipe(Effect.orDie);
               yield* sql`
@@ -505,7 +531,43 @@ export class AccountingCalendarRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return AccountingCalendarRepo.of({ get, create, update, createNext, close });
+      const reopen = Effect.fn("AccountingCalendarRepo.reopen")(
+        function* (yearNo: number, periodNo: number, reason: string) {
+          yield* sql.withTransaction(
+            Effect.gen(function* () {
+              yield* lockCalendar;
+              yield* sql`SELECT 1 FROM accounting_current_period FOR UPDATE`.pipe(Effect.orDie);
+              const [last] = yield* sql`
+                SELECT p.year_no AS "yearNo", p.period_no AS "periodNo",
+                       p.starts_on::text AS "startsOn", p.ends_on::text AS "endsOn"
+                FROM accounting_periods p, accounting_current_period c
+                WHERE (p.year_no, p.period_no) < (c.year_no, c.period_no)
+                ORDER BY p.year_no DESC, p.period_no DESC LIMIT 1
+              `.pipe(Effect.flatMap(decodeNamed), Effect.orDie);
+              if (!last || last.yearNo !== yearNo || last.periodNo !== periodNo) {
+                return yield* new InvalidState({
+                  entity: "AccountingPeriod",
+                  key: periodLabel(yearNo, periodNo),
+                  message: last
+                    ? `Only the last closed period can be opened again, which is ${periodName(last)}: open that one first`
+                    : "No period is closed",
+                });
+              }
+              yield* sql`
+                INSERT INTO accounting_period_reopens (year_no, period_no, reason, reopened_by)
+                VALUES (${yearNo}, ${periodNo}, ${reason}, ${yield* actorId})
+              `.pipe(Effect.orDie);
+              yield* sql`
+                UPDATE accounting_current_period SET year_no = ${yearNo}, period_no = ${periodNo}
+              `.pipe(Effect.orDie);
+            }),
+          );
+          return yield* get;
+        },
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      return AccountingCalendarRepo.of({ get, create, update, createNext, close, reopen });
     }),
   );
 }

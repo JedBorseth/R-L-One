@@ -15,6 +15,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { requireOpenDay } from "../finance/periods.ts";
 import { VALUE_LEFT_TO_INVOICE } from "../shared/BilledAhead.ts";
 import {
   DEPOSIT_CREDITED,
@@ -150,6 +151,10 @@ export class Deposits extends Context.Service<
             Effect.gen(function* () {
               yield* holdNumbers(sql, "manual_invoice");
               const order = yield* openOrder(orderNo);
+              yield* requireOpenDay(sql, input.invoiceDate, "The deposit", {
+                entity: "SalesOrder",
+                key: String(orderNo),
+              });
               const { orderValue, mostDeposit } = yield* orderValues(orderNo);
               const amount =
                 "amount" in input.of

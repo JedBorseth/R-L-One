@@ -310,60 +310,6 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("supplier charges, tax and cr
     }),
   );
 
-  it.effect("refuses a supplier's document dated in a closed period", () =>
-    rolledBack(
-      Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient;
-        const { client, supplierCode, po } = yield* newPo;
-        const grn = yield* receive(po);
-        const bill = (invoiceNo: string, on: string, grnLineId: number, value: number) => ({
-          supplierCode,
-          invoiceNo,
-          invoiceDate: day(on),
-          receipts: [{ grnLineId, quantity: 10, value }],
-        });
-        const early = yield* client.allocatePurchaseInvoice(
-          bill("ZZ-1", "2011-01-15", grn.lines[0]!.id, 25),
-        );
-        yield* sql`DELETE FROM accounting_current_period`;
-        yield* sql`UPDATE invoices SET period_year_no = NULL, period_no = NULL WHERE period_no IS NOT NULL`;
-        yield* sql`DELETE FROM accounting_period_closes`;
-        yield* sql`DELETE FROM accounting_years`;
-        yield* client.createAccountingYear({
-          yearNo: 1111,
-          structure: "months",
-          beginsOn: day("2011-01-01"),
-        });
-        // A first year made after it began is open from its last period: December 2011.
-
-        const closed = yield* client
-          .allocatePurchaseInvoice(bill("ZZ-2", "2011-11-30", grn.lines[1]!.id, 75))
-          .pipe(Effect.flip);
-        expect(closed._tag).toBe("InvalidState");
-        expect(JSON.stringify(closed)).toContain("December 1, 2011");
-        const credit = yield* client
-          .recordSupplierCredit({
-            supplierCode,
-            creditNo: "ZZ-C",
-            creditDate: day("2011-11-30"),
-            lines: [{ description: "ZZ", value: 1 }],
-          })
-          .pipe(Effect.flip);
-        expect(credit._tag).toBe("InvalidState");
-        const open = yield* client.allocatePurchaseInvoice(
-          bill("ZZ-2", "2011-12-01", grn.lines[1]!.id, 75),
-        );
-        const moved = yield* client
-          .updatePurchaseInvoice({ id: open.id, invoiceDate: day("2011-11-30") })
-          .pipe(Effect.flip);
-        expect(moved._tag).toBe("InvalidState");
-        // One entered before the close may still have its account or reference put right.
-        const kept = yield* client.updatePurchaseInvoice({ id: early.id, notes: "ZZ checked" });
-        expect(kept.notes).toBe("ZZ checked");
-      }),
-    ),
-  );
-
   it.effect("adds the tax on suppliers' invoices to the sales tax summary", () =>
     rolledBack(
       Effect.gen(function* () {

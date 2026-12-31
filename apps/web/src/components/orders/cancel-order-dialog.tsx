@@ -10,9 +10,10 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { InvoiceLink } from "@/components/links";
 import {
   BoardStaysNote,
   cancelOrderKeys,
@@ -28,8 +29,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { formatInteger } from "@/lib/format";
+import { formatInteger, formatMoneyIn } from "@/lib/format";
+import { queryIf } from "@/rpc/allowed";
+import { orderDepositsAtom } from "@/rpc/invoices";
 import { cancelSalesOrderAtom, orderLineAmendmentPreviewQuery } from "@/rpc/orders";
 
 /**
@@ -57,6 +61,48 @@ export function CancelOrderDialog({
 
 const lineList = (lines: SalesOrder["lines"]) =>
   `${lines.length === 1 ? "Line" : "Lines"} ${lines.map((l) => l.lineNo).join(", ")}`;
+
+/**
+ * What the customer billed or paid ahead gets back once the order is cancelled, and what to do
+ * about each: cancelling credits nothing by itself.
+ */
+function useOwedBack(order: SalesOrder): ReadonlyArray<ReactNode> {
+  const allowed = useAccess().canCall("orderDeposits");
+  const result = useAtomValue(queryIf(allowed, () => orderDepositsAtom(order.orderNo)));
+  const deposits = AsyncResult.isSuccess(result) ? (result.value?.deposits ?? []) : [];
+  const money = (value: number | null) =>
+    value === null ? "" : `, ${formatMoneyIn(value, order)}`;
+  const paid = order.prepayment?.paid ?? 0;
+  return [
+    ...deposits
+      .filter((d) => d.orderNo === order.orderNo && d.left !== 0)
+      .map((d) => (
+        <li key={d.invoiceNo}>
+          Deposit <InvoiceLink invoiceNo={d.invoiceNo}>invoice {d.invoiceNo}</InvoiceLink>
+          {money(d.left === null ? null : d.left + (d.leftTax ?? 0))}:{" "}
+          {d.status === "pending"
+            ? "not issued yet, so void it."
+            : "it is owed back. Once this is cancelled, press Credit under Billed, not shipped on this page, or move the deposit to another order of theirs."}
+        </li>
+      )),
+    ...(order.lines.some((l) => l.status === "open" && l.billedAheadQty > 0)
+      ? [
+          <li key="ahead">
+            Goods on it were billed ahead: once this is cancelled, credit them under Billed, not
+            shipped on this page.
+          </li>,
+        ]
+      : []),
+    ...(paid > 0
+      ? [
+          <li key="paid">
+            Payments of {formatMoneyIn(paid, order)} are recorded on it: refund them in QuickBooks,
+            or keep them for another order.
+          </li>,
+        ]
+      : []),
+  ];
+}
 
 function CancelOrder({
   order,
@@ -134,6 +180,7 @@ function CancelOrder({
     });
   };
 
+  const owed = useOwedBack(order);
   const unanswered = madeQty > 0 && madeStock === null;
   return (
     <>
@@ -176,6 +223,16 @@ function CancelOrder({
         />
       )}
       {purchases.element}
+      {owed.length > 0 && (
+        <div
+          role="note"
+          aria-label="Owed back"
+          className="bg-warning-soft text-warning-ink grid gap-1.5 rounded-lg px-4 py-3 text-sm"
+        >
+          <p className="font-medium">The customer was billed or paid ahead on this order.</p>
+          <ul className="grid gap-1">{owed}</ul>
+        </div>
+      )}
       {(shipped.length > 0 || purchases.blocked !== null) && (
         <p role="alert" className="bg-critical-soft text-critical-ink rounded-lg px-4 py-3 text-sm">
           {shipped.length > 0

@@ -58,7 +58,8 @@ purchases usually go to), **Payment terms** and **Notes**. Click **Save changes*
 - The default nominal is free text: a sundry PO line takes it when its own nominal is left blank, and
   a supplier invoice's lines start with it.
 - **Payment terms** (edit the supplier) are free text too, like "Net 30" or "45 days": they fill the
-  due date of its [invoices](match-a-supplier-invoice.md). Terms with no number of days fill none.
+  due date of its [invoices](match-a-supplier-invoice.md). "Net 30 EOM" counts from the end of the
+  invoice's month. A line under the box says how RL One read them; terms with no number of days fill none.
 - The tolerance is used at goods in: deliveries more than this over the order are refused, and
   lines closed more than this short are flagged to ask for the rest.
 

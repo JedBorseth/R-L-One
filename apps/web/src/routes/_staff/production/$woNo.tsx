@@ -111,6 +111,7 @@ import { JobStepsDialog, StepsToItem } from "@/components/production/job-steps-d
 import { JobTrimPanel } from "@/components/production/job-trim-panel";
 import { nextJobStep } from "@/components/production/next-job-step";
 import { NoSpeedNotice } from "@/components/production/no-speed";
+import { OrderQuantityNotice } from "@/components/production/order-quantity-notice";
 import { ReconcileJobDialog, ReconciliationsPanel } from "@/components/production/reconcile-job";
 import { RedoBadge, RedoNotice } from "@/components/production/redo";
 import {
@@ -689,6 +690,16 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
 
       <RunningTimers woNo={job.woNo} />
       <JobHoldNotice job={job} />
+      {job.customerOnStop && (
+        <div
+          role="status"
+          aria-label="Customer on stop"
+          className="bg-critical-soft text-critical-ink rounded-xl px-4 py-3 text-sm"
+        >
+          <span className="font-medium">{job.customerName ?? "The customer"} is on stop.</span> What
+          this job makes can't ship until accounts take them off it: ask before making more.
+        </div>
+      )}
       {job.dateMove && (
         <div
           role="status"
@@ -700,6 +711,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
       )}
       <RedoNotice redo={job.redoFor} />
       <JobSplitNotice job={job} />
+      <OrderQuantityNotice job={job} onEdit={canEditJob ? () => setEditOpen(true) : undefined} />
 
       {job.jobSheetVoidNote !== "" && job.jobSheetPrintedAt === null && outstanding && (
         <div
@@ -796,9 +808,16 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
             {job.orderNo !== null && (
               <OrderRef customerPo={job.customerPo} orderNo={job.orderNo} lineNo={job.lineNo} />
             )}{" "}
-            has shipped in full, but the job is still open. Complete it so it leaves Production and
-            Planning.
+            has shipped in full, but the job is still open.{" "}
+            {canCancel(job)
+              ? "Nobody has started it: cancel it, unless the goods are still wanted for stock. That takes it off Production and Planning, and frees its board."
+              : "Complete it so it leaves Production and Planning."}
           </span>
+          {canCancelJob && (
+            <Button size="sm" variant="outline" onClick={() => setCancelOpen(true)}>
+              Cancel job
+            </Button>
+          )}
           {canComplete && (
             <Button size="sm" variant="outline" onClick={() => setCompleteOpen(true)}>
               Complete job

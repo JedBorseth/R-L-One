@@ -27,7 +27,14 @@ export function helpPages(): Plugin {
       for (const page of pages) this.addWatchFile(join(HELP_DIR, page.path));
       const content =
         part === "index"
-          ? pages.map(({ path, title, summary, screens }) => ({ path, title, summary, screens }))
+          ? pages.map(({ path, title, summary, screens, words, headings }) => ({
+              path,
+              title,
+              summary,
+              screens,
+              words,
+              headings,
+            }))
           : Object.fromEntries(
               pages.filter((p) => areaOf(p.path) === part).map((p) => [p.path, p.body]),
             );

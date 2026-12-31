@@ -3,6 +3,7 @@ title: Start a job on the tablet
 summary: Find your next job on the machine's tablet, read what to make, and start setup or run.
 screens: ["/floor"]
 roles: [shopfloor, production, manager, admin]
+words: [run a job, start a job, make a job]
 ---
 
 # Start a job on the tablet

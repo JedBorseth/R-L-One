@@ -3,6 +3,7 @@ title: Order board for jobs (Board to order)
 summary: Check RL One's proposed board PO lines for jobs short of board, change what you need, and raise one board PO per supplier.
 screens: ["/board-to-order"]
 roles: [purchasing, manager, admin, estimating, accounts]
+words: [order board, buy board]
 ---
 
 # Order board for jobs (Board to order)
@@ -27,6 +28,8 @@ with **Show them**.
 - **Job** (linked), "Component 2" for an item's second blank, "Inner sleeve" for a laminated
   item's sleeve, **Top-up** when part of the
   board is already covered, the sales order, customer and item.
+- **Order shipped** beside the job: its order has already gone, from stock or another job. Open the
+  job and cancel it rather than buy its board; **Tick all** leaves it out.
 - The quantity, **Board needed by** and **Customer due**, the grade (**Board**), **Sheet size**
   (width × length) and number **Up**. **Board needed by** is the board required date typed on
   the order, else the day of the job's first step not done yet (for a supplier's step, the board lead

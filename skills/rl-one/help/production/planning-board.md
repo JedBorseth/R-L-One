@@ -36,7 +36,8 @@ Production / Planning, Manager, Admin) to move anything. Old links to the machin
   the drawer, and the week's crew. A card shows the customer, **PO**, job number, part, the day it
   **runs** and the day it is **due** (red when it's behind or after due), quantity, hours, board grade and
   **Sheet** size, with a red **Rush** on a [rush job](job-page.md#rush-jobs) and **Redo** on one
-  that makes goods again for a return or a complaint. Board cut from stock with too few sheets
+  that makes goods again for a return or a complaint. **Shipped** marks a job whose order has
+  already shipped in full: open it to cancel or complete it. Board cut from stock with too few sheets
   left says how many: "Short 716 sheets of stock board". A job waiting on a new die or plates shows it on the card ("Die on order",
   "Plates to order"; see [Tooling to order](../purchasing-stock/tooling-to-order.md)), or on a
   repair ("Die ZZ-101 needs repair"; see
@@ -153,6 +154,8 @@ jobs: press it to [complete several at once](complete-a-job.md#complete-the-jobs
 
 ## Good to know
 
+- **Customer on stop** (red) on a card means nothing ships to them until accounts lift the
+  [stop](../sales/put-an-account-on-stop.md): ask before making it.
 - The coloured dots before a card's part number are the item's [item flags](../estimating/item-flags.md) (Box, Pad, Die Cut…).
 - **CAD ready** on a card means somebody marked the job's CAD as done; the card's menu has **Mark CAD
   ready** and **CAD not ready any more**. It stops nothing ([CAD ready](job-page.md#cad-ready)).

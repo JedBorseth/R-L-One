@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { CheckIcon, LockIcon } from "lucide-react";
+import { BanIcon, CheckIcon, LockIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code } from "@/components/app/page";
 import { ItemFlags } from "@/components/item-flags";
@@ -19,6 +19,7 @@ import { sampleText } from "@/components/production/job-sample";
 import { StepLine } from "@/components/production/job-step";
 import { shownStep, stepSentence } from "@/components/production/job-step-text";
 import { RedoTag } from "@/components/production/redo";
+import { OrderShippedTag } from "@/components/production/status";
 import { RushTag } from "@/components/rush";
 import { formatCompact, formatDate, formatInteger, formatNumber } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
@@ -54,6 +55,26 @@ export function NoSpeedLine({
       title="The step has no run speed, so its hours are setup only"
     >
       No speed set
+    </span>
+  );
+}
+
+/** On a card whose customer is on stop: what is made for them can't ship. */
+export function OnStopLine({
+  item,
+  className,
+}: {
+  readonly item: PlanItem;
+  readonly className?: string;
+}) {
+  if (!item.customerOnStop) return null;
+  return (
+    <span
+      className={cn("text-critical-ink block truncate font-semibold", className)}
+      title="The customer is on stop, so nothing ships to them: ask accounts before making it"
+    >
+      <BanIcon className="mr-1 inline size-3 align-[-2px]" aria-hidden />
+      Customer on stop
     </span>
   );
 }
@@ -131,6 +152,7 @@ export function BoardCard({
           <span className="font-mono text-[11.5px] font-semibold">{item.woNo}</span>
           <RushTag rush={item.rush} />
           <RedoTag redo={item.redo} />
+          <OrderShippedTag shipped={item.orderShipped} />
           {showMachine && (
             <span className="bg-muted text-muted-foreground rounded px-1 font-mono text-[10px] font-medium">
               {item.machineCode}
@@ -167,6 +189,7 @@ export function BoardCard({
       </span>
       <StepLine step={item.step} className="mt-0.5" />
       <HoldLine hold={item.hold} className="text-[10px] leading-tight" />
+      <OnStopLine item={item} className="text-[10px] leading-tight" />
       <CadReadyLine cad={item.cadReady} className="text-[10px] leading-tight" />
       <NoSpeedLine item={item} className="text-[10px] leading-tight" />
       {board && (
@@ -222,6 +245,7 @@ export function DrawerCard({
           <span className="font-mono text-xs font-semibold">{item.woNo}</span>
           <RushTag rush={item.rush} />
           <RedoTag redo={item.redo} />
+          <OrderShippedTag shipped={item.orderShipped} />
           <span className="bg-foreground text-background rounded px-1 font-mono text-[10px] font-semibold">
             {item.machineCode}
           </span>
@@ -262,6 +286,7 @@ export function DrawerCard({
         className="mt-1 text-[11px]"
       />
       <HoldLine hold={item.hold} className="mt-1 text-[11px]" />
+      <OnStopLine item={item} className="mt-1 text-[11px]" />
       <CadReadyLine cad={item.cadReady} className="mt-1 text-[11px]" />
       <NoSpeedLine item={item} className="mt-1 text-[11px]" />
       {board && (
@@ -327,6 +352,13 @@ export function CardDetails({ item, today }: { readonly item: PlanItem; readonly
     rows.push(
       <div key="hold" className="font-semibold">
         {holdText(item.hold)}
+      </div>,
+    );
+  }
+  if (item.customerOnStop) {
+    rows.push(
+      <div key="stop" className="font-semibold">
+        Customer on stop: nothing ships to them
       </div>,
     );
   }

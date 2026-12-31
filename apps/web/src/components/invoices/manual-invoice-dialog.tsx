@@ -41,6 +41,7 @@ import { CountedInput } from "@/components/counted-input";
 import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
 import { TaxProblemNote, useShipToTax } from "@/components/customers/tax-warning";
 import { condensedTable } from "@/components/data-table/condensed";
+import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { DepositNotIssuedNote } from "@/components/invoices/deposit-not-issued";
 import { type DocumentLine, documentTotals } from "@/components/invoices/document-totals";
@@ -506,7 +507,14 @@ function ManualInvoiceBody({
             )}
           </form.Field>
           <form.AppField name="invoiceDate">
-            {(f) => <f.TextField label="Invoice date" type="date" />}
+            {(f) => (
+              <div className="grid content-start gap-1.5">
+                <f.TextField label="Invoice date" type="date" />
+                <form.Subscribe selector={(s) => s.values.invoiceDate}>
+                  {(day) => <ClosedDateNote date={day} />}
+                </form.Subscribe>
+              </div>
+            )}
           </form.AppField>
           <form.AppField name="customerPo">
             {(f) => (

@@ -193,7 +193,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKp066` | Unallocated Purchase Receipts | `phase-1` | `done` | 3 |  |
 | `PCKs013` | Export Invoice Details | `phase-1` | `done` | 7 |  |
 | `PCKs017` | Override Credit Check | `phase-1` | `e2e` | 4 | Overrides answer the keyed 'on stop' status only; checking a balance against the credit limit waits on accounting's balances (go-live questionnaire A15).; A shipment override cannot be used from the Shipping screen: an account on stop has its lines locked there and no "Ship this order" button even with an unused override, and a draft BOL is refused. Only the Ship button on trips, the delivery schedule and the delivery board, or a manual invoice that ships stock, can use it. |
-| `SOPs010` | Period End | `phase-1` | `e2e` | 2 | Period end's 'Re-number Retained Items' and 'Clearing Periods' options are not built: what they do is undocumented and RL One has no retained-items ledger. |
+| `SOPs010` | Period End | `phase-1` | `e2e` | 3 | Period end's 'Re-number Retained Items' and 'Clearing Periods' options are not built: what they do is undocumented and RL One has no retained-items ledger. |
 | `UTLm009` | Create Accounting Calendar | `phase-1` | `done` | 3 |  |
 | `UTLm009a` | Update Accounting Calendar | `phase-1` | `done` | 2 |  |
 | `PCKs025` | Maintain Printed/Updated Invoices | `phase-1` | `done` | 3 |  |

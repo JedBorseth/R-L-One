@@ -337,7 +337,10 @@ const VERSIONS_JSON = jsonRows(
           END AS "wonQuantity",
           f.copy_hidden_quantities::float8[] AS "hiddenQuantities",
           f.copy_prices AS "copyPrices",
-          json_build_object('otherPrice', f.results->'otherPrice') AS results,
+          -- What \`storedOtherPrice\` reads, for a version whose copy gives its second price.
+          CASE WHEN f.copy_prices = 'other' THEN
+            json_build_object('otherPrice', f.results->'otherPrice',
+                              'columns', f.results->'columns') END AS results,
           ${breaksJson("f.id")} AS breaks
    FROM quotes f LEFT JOIN specs fs ON fs.id = f.spec_id
    WHERE coalesce(f.family_id, f.id) = coalesce(q.family_id, q.id)`,

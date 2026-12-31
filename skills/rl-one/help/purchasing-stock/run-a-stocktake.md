@@ -3,6 +3,7 @@ title: Run a stocktake
 summary: Freeze a count list, have people count on phones and tablets, watch the variances, and post the adjustments in one step.
 screens: ["/stock/stocktakes", "/stock/stocktakes/$stocktakeId"]
 roles: [purchasing, production, manager, admin]
+words: [stock count, count stock, cycle count, stock take]
 ---
 
 # Run a stocktake

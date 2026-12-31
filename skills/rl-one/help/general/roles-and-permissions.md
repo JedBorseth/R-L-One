@@ -15,8 +15,8 @@ roles; nobody can make up new ones.
 
 | Role | Can | Sees money? |
 | --- | --- | --- |
-| **Admin** | Everything, including users and roles, and the company details | Prices and costs |
-| **Manager** | Everything except managing users | Prices and costs |
+| **Admin** | Everything, including users and roles, the company details, and [opening a closed accounting period again](../despatch-finance/accounting-periods.md#open-a-closed-period-again) | Prices and costs |
+| **Manager** | Everything except managing users and opening a closed accounting period again | Prices and costs |
 | **Sales / CSR** | Edit customers, CRM, items (their potential value too), quotes and sales orders; view every other area | Selling prices and margins, no costs |
 | **Order desk** | Everything an order passes through: customers, quotes, items, customer prices, sales orders, purchase orders, jobs and job sheets, dies and plates, shipping, and creating and issuing invoices; view every other area | Prices and costs |
 | **Quoting** | Edit items, quotes and samples, customers and CRM, customer prices and price increases; keep the quoting rates, board prices, grades and supplier prices; approve quotes and item prices; view every other area | Prices and costs |

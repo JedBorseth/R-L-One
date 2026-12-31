@@ -12,6 +12,35 @@ const problems: Record<PostingProblem, string> = {
   out_of_balance: "Lines and tax don't add up to its total",
 };
 
+/** What QuickBooks has wrong already comes first; lines with no account, the most, come last. */
+const problemOrder: ReadonlyArray<PostingProblem> = [
+  "changed_since_export",
+  "out_of_balance",
+  "no_rate",
+  "no_tax_code",
+  "no_account",
+];
+
+/** One row for each document and problem, naming the lines it is on. */
+const byDocument = (exceptions: ReadonlyArray<PostingException>) => {
+  const found = new Map<string, { first: PostingException; details: Array<string> }>();
+  for (const e of exceptions) {
+    const key = `${e.id}|${e.problem}`;
+    const group = found.get(key);
+    if (group) group.details.push(e.detail);
+    else found.set(key, { first: e, details: [e.detail] });
+  }
+  return [...found.values()]
+    .map(({ first, details }) => ({
+      ...first,
+      detail:
+        details.length === 1
+          ? first.detail
+          : `${formatInteger(details.length)} lines: ${details.filter(Boolean).join(", ")}`,
+    }))
+    .sort((a, b) => problemOrder.indexOf(a.problem) - problemOrder.indexOf(b.problem));
+};
+
 /** "Given to accounting 3 Feb 2027, changed 5 Feb 2027", from the two days. */
 const changedText = (detail: string) => {
   const [given = "", changed = ""] = detail.split(" / ");
@@ -116,8 +145,8 @@ export function PostingTotalsView({
       <div className="grid min-w-0 gap-2" data-testid="posting-exceptions">
         <h3 className="text-sm font-medium">Look at these before keying</h3>
         <DataTable
-          rows={totals.exceptions}
-          rowKey={(e) => `${e.id}|${e.problem}|${e.detail}`}
+          rows={byDocument(totals.exceptions)}
+          rowKey={(e) => `${e.id}|${e.problem}`}
           empty="Every line has an account and a tax code, and every document adds up."
           columns={[
             { header: "Document", cell: documentLink },
