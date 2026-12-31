@@ -558,6 +558,9 @@ function ChangeMachineForm({
               )
             }
           </form.Subscribe>
+          <form.Subscribe selector={(s) => s.values.machineCode}>
+            {(code) => <OtherWorkWarning from={current} to={others.find((m) => m.code === code)} />}
+          </form.Subscribe>
           {fitsHere.length > 0 && (
             <p className="text-muted-foreground text-xs">
               The job is outside {operation.machineCode}'s limits; it fits{" "}
@@ -580,6 +583,38 @@ function ChangeMachineForm({
         )}
       </DialogFooter>
     </form>
+  );
+}
+
+/**
+ * The new machine does other work than the one the step is on (a slitter's step put on a
+ * guillotine): allowed, as the planner may know better, but said, since Planning refuses it.
+ */
+function OtherWorkWarning({
+  from,
+  to,
+}: {
+  readonly from: Machine | undefined;
+  readonly to: Machine | undefined;
+}) {
+  if (!from || !to) return null;
+  const line = (m: Machine) => m.planningResourceCode ?? m.code;
+  const sameWork =
+    line(from) === line(to) ||
+    (from.operationCode !== null && from.operationCode === to.operationCode) ||
+    from.alternates.some((a) => a.machineCode === to.code);
+  if (sameWork) return null;
+  return (
+    <p
+      role="status"
+      className="bg-warning-soft text-warning-ink flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
+    >
+      <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
+      <span>
+        {machineLabel(to)} does other work than {machineLabel(from)}. Check it can do this step: the
+        step takes the new machine's work, setup and speed.
+      </span>
+    </p>
   );
 }
 

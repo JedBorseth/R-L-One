@@ -68,5 +68,13 @@ describe("naming and finding board", () => {
     expect(finds("96 x 48", 48, 96)).toBe(false);
     expect(finds("ZZ 32 C", 48, 96)).toBeNull();
     expect(sizeSearch("ZZ 32 C 48 x 96 in")?.rest).toBe("ZZ 32 C");
+    // Digits either side of an X inside a grade are the grade's, not a 4 x 7 sheet.
+    for (const grade of ["ZZB4X7K", "ZZBC9X", "ZZB12.5X3"]) {
+      expect(sizeSearch(`${grade} 48 x 96`)).toEqual({
+        width16ths: 768,
+        length: "96",
+        rest: grade,
+      });
+    }
   });
 });

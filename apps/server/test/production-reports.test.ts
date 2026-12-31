@@ -12,9 +12,11 @@ const day = (s: string) => s as IsoDate;
 
 /**
  * Reports cover every booking in the database, and tests never clean up, so each test books
- * on fresh machines in a random year far ahead and reports on those machines only.
+ * on fresh machines in a year of its own and reports on those machines only.
  */
-const randomYear = () => String(2200 + Math.floor(Math.random() * 7000));
+let year = 1950;
+/** A year no other test books in, and past: a booking can't be dated in the future. */
+const freshYear = () => String(year++);
 
 /** 10:00 on a business day (Vancouver, PST in March). */
 const at = (date: string, hour = 10) =>
@@ -33,7 +35,7 @@ const area = (qty: number) => Math.round(qty * blankSqFt * 10) / 10;
 const bookedWeek = Effect.gen(function* () {
   const production = yield* RpcTest.makeClient(ProductionRpcs);
   const reports = yield* RpcTest.makeClient(ProductionReportRpcs);
-  const y = randomYear();
+  const y = freshYear();
   const customerCode = yield* fixtures.customer();
   const m1 = yield* fixtures.machine();
   const m2 = yield* fixtures.machine();

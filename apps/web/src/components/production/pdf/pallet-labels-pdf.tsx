@@ -454,16 +454,18 @@ export function PalletLabelPdf({
               {product}
             </Text>
             {hasSize && (
-              // The line takes its height from its outer size, so that is the larger one.
               <Text
                 style={{ fontSize: s(24), lineHeight: 1.2, fontWeight: 800, textAlign: "center" }}
               >
                 {sizeInches(dims)}
-                <Text style={{ fontSize: s(14), fontWeight: 600 }}>
-                  {/* Ordinary spaces: react-pdf puts a dash where it breaks at any other. */}
-                  {"  "}
-                  {sizeMm(dims)}
-                </Text>
+              </Text>
+            )}
+            {hasSize && (
+              // On a line of its own: broken between the two sizes, react-pdf prints a dash.
+              <Text
+                style={{ fontSize: s(14), lineHeight: 1.2, fontWeight: 600, textAlign: "center" }}
+              >
+                {sizeMm(dims)}
               </Text>
             )}
           </BigRow>

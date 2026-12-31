@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { limitProblem, type NumberKind, readTyped, refusedText } from "../src/lib/typed-number.ts";
+import {
+  asTyped,
+  limitProblem,
+  type NumberKind,
+  readTyped,
+  refusedText,
+  wasRefused,
+} from "../src/lib/typed-number.ts";
 
 const value = (typed: string, kind: NumberKind = "number") => readTyped(typed, kind)?.value;
 const problem = (typed: string, kind: NumberKind = "number") => readTyped(typed, kind)?.problem;
@@ -34,6 +41,18 @@ describe("a number box", () => {
       expect(value(typed), typed).toBeNull();
       // Nor can a screen that does its own reading make a number of what it is given.
       expect(Number(refusedText(typed).replace(/[$,\s]/g, "")), typed).toBeNaN();
+    }
+  });
+
+  it("tells what it refused from words a screen puts in the box", () => {
+    // Taken for something typed, these stopped every Save on the page.
+    for (const words of ["no cost", "—", "auto", ""]) expect(wasRefused(words), words).toBe(false);
+    for (const typed of ["abc", "1 1/2", "no cost"]) {
+      const kept = refusedText(typed);
+      expect(wasRefused(kept), typed).toBe(true);
+      expect(asTyped(kept), typed).toBe(typed);
+      expect(refusedText(kept), typed).toBe(kept);
+      expect(problem(kept), typed).toBe(problem(typed));
     }
   });
 
