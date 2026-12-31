@@ -205,7 +205,9 @@ same rounding applies to:
   increase;
 - the US$ price on the customer's copy: CAD unit ÷ the quote's own US$ selling divisor, printed
   at 3 decimals. For a customer on US
-  dollars this is the price their order is entered at ([sales.md](sales.md#orders-in-us-dollars)).
+  dollars this is the price their order is entered at ([sales.md](sales.md#orders-in-us-dollars)),
+  so a US$ total is always that price × the quantity (`foreignBreakTotal`), never the Canadian
+  total ÷ the divisor.
 
 A converted spec's break price and the order line price take the quote's already-rounded unit
 price (`ConvertQuote.ts` stores it to 4 decimals, which keeps it unchanged). Staff screens show
@@ -767,7 +769,9 @@ editor leave them out for them (docs/auth.md).
 
 Where RL One differs from rl-erp's form, on purpose: these choices live on the quote rather
 than in a separate saved PDF record (so a reprint matches what was sent); the US$ column is a
-tick on the print page, as before; each break also prints its total; the signer is per quote
+tick on the print page, as before; each break also prints its total,
+in US dollars for an account billed in them (`usdPricesOf`), whose copy says "Prices are in US
+dollars" where Setup's terms say Canadian (`termsInUsd`); the signer is per quote
 rather than one letterhead setting; and the terms come from the quoting settings.
 
 **CRM** (go-live questionnaire S4; docs/departures.md, "Quote follow-ups, win
@@ -941,7 +945,8 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
 
 - **The board.** A supplier's grade (`supplier_materials`) whose grade text reads as the quote's
   board (`parseStockGrade` / `stockBoardMatches`, as the Stock sheets card), from the price
-  book's supplier when it sells it; or a stock board part of that grade when the quote cuts the
+  book's supplier when it sells it (the book Auto priced from, for a board on Auto; when it doesn't
+  sell it, the dialog names the supplier the quote was priced on, `quotedSupplier`); or a stock board part of that grade when the quote cuts the
   job from a stock sheet of that size (pads, partitions). The dialog lists the matches first and
   every other active board after; a quote that priced a board with no match on file cannot be
   converted until one is picked. Where nothing matches (a board typed on the quote, or a book's
@@ -1754,7 +1759,9 @@ A supplier's prices by quantity stay by quantity (`PriceExtra.costs`, smallest f
 the price of the largest quantity it reaches. The quote warns when a break is under the smallest one
 priced, or when a price for the lot is used at another quantity.
 
-The rows show in the cost breakdown, never on the customer's copy. Converting names them in the
+The rows show in the cost breakdown, never on the customer's copy, where a line's name prints only
+when it is ticked to (`PriceExtra.printed`). A Custom quote with nothing on it but a bought-in part is
+called by that part's name. Converting names them in the
 item's job notes, with their costs in the internal notes; a Custom quote's extras and a Kitted
 one's other costs are named there too ("Extras: …"). Nothing is bought for them. Left out when
 empty, so an older quote reads back as it was saved.

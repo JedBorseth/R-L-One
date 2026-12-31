@@ -9,6 +9,7 @@ import { CommentThread } from "@/components/comments/comment-thread";
 import { condensedTable } from "@/components/data-table/condensed";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { OrderLink, SpecLink } from "@/components/links";
+import { formatBreakTotalIn } from "@/components/quotes/break-total";
 import { ConvertedSpecWaiting, convertedItem } from "@/components/quotes/converted-spec";
 import { QuoteCustomer } from "@/components/quotes/quote-customer";
 import { useAccess } from "@/lib/access";
@@ -215,7 +216,7 @@ export function QuotePrices({ quote }: { readonly quote: Quote }) {
                   <td className="px-3 py-1.5 text-right">
                     {formatCadIn(b.unitPrice, currency, unitPriceText)}
                   </td>
-                  <td className="px-3 py-1.5 text-right">{formatCadIn(b.total, currency)}</td>
+                  <td className="px-3 py-1.5 text-right">{formatBreakTotalIn(b, currency)}</td>
                 </>
               )}
             </tr>

@@ -126,7 +126,8 @@ const cellLines = (item: PdfItem, key: ColumnKey): ReadonlyArray<Line> => {
               ],
             ];
           if (r.price === null) return [];
-          if (key === "price" || key === "total") return [plain(r.price)];
+          if (key === "price") return [plain(r.price)];
+          if (key === "total") return [plain(r.total)];
           if (key === "usd") return [plain(r.usd)];
           if (key === "unit") return [plain("lot")];
           return [];
@@ -172,7 +173,10 @@ export const tableColumns = (
   ];
   const sized = keys.map((key, i) => {
     const pad = i === keys.length - 1 ? 0 : CELL_PAD;
-    const head = HEADS[key];
+    const head =
+      key === "total" && data.columns.usdTotals
+        ? { ...HEADS.total, head: "Total (US$)" }
+        : HEADS[key];
     const lines: Array<Line> = head.head.split("\n").map((t) => [{ text: t, font: HEAD }]);
     for (const item of data.items) lines.push(...cellLines(item, key));
     const { min, max } = contentWidths(lines);

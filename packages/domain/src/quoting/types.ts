@@ -537,6 +537,8 @@ export interface PriceExtra {
   readonly gpPct?: number;
   /** Shipping it in, per order, in `currency`. */
   readonly shipping?: number;
+  /** Ticked to be named on the customer's copy: its name only, never its cost or supplier. */
+  readonly printed?: true;
 }
 
 /** What a job with no print prices of its own is printed in (`job-print.ts`). */

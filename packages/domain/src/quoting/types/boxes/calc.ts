@@ -62,6 +62,7 @@ import {
   type DieCutter,
   difficultyOf,
 } from "./inputs.ts";
+import { materialPartRows, materialParts } from "./material-parts.ts";
 import { coloursText, customInks, printColours } from "./print.ts";
 import { type BoxesRates, type MachineCost, machineCalc } from "./rates.ts";
 import { scoreOverrideMismatch, withScoreOverride } from "./score-override.ts";
@@ -688,11 +689,13 @@ export const calcBoxes = (
       !supplied && st.padSheet && inp.padSheet.mode === "custom" && qty > 0
         ? num(R.padCustomSetup) / qty
         : 0;
-    const boardSetup =
-      (!bp.manual && bp.res && num(bp.res.setupCharge) > 0 && qty > 0
+    const supplierSetup =
+      !bp.manual && bp.res && num(bp.res.setupCharge) > 0 && qty > 0
         ? num(bp.res.setupCharge) / qty
-        : 0) + customSetup;
-    const boardPc = ((perMSF * sqftPc) / 1000) * (c.small ? R.wasteSmall : R.wasteNormal);
+        : 0;
+    const boardSetup = supplierSetup + customSetup;
+    const boardNet = (perMSF * sqftPc) / 1000;
+    const boardPc = boardNet * (c.small ? R.wasteSmall : R.wasteNormal);
     const material = boardPc + boardSetup;
     // The supplier's insert charge, when ticked: once an order, on the board it buys.
     const insert = !bp.manual && bp.ok && qty > 0 ? insertChargeOf(bp.res, boardPc * qty) / qty : 0;
@@ -781,6 +784,7 @@ export const calcBoxes = (
       total: price * qty,
       labourHrs: hrs,
       boardSetup,
+      ...materialParts({ board: boardNet, waste: boardPc - boardNet, supplierSetup, customSetup }),
       // Not prices: how many pallets and truck loads the column's quantity takes.
       pallets: perPallet > 0 && qty > 0 ? ceilInt(qty / perPallet) : null,
       truckLoads: boxesPerTruck > 0 && qty > 0 ? qty / boxesPerTruck : null,
@@ -832,6 +836,7 @@ export const calcBoxes = (
       label: custom ? `Material / ${one} (sheet ÷ ${oline.up} up)` : `Material / ${one}`,
       fmt: "money4",
     },
+    ...materialPartRows(cols.map((c) => c.col)),
   );
   if (cols.some((c) => c.col.values.insertCharge))
     rows.push({ key: "insertCharge", label: INSERT_CHARGE_TEXT, fmt: "money4" });

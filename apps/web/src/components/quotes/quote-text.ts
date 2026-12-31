@@ -11,6 +11,7 @@ import {
   setContents,
   setOf,
   setTitle,
+  usdPricesOf,
   usdSellOf,
   wholeSetRows,
 } from "./pdf/quote-pdf-data";
@@ -111,7 +112,8 @@ const notesOf = (q: PdfDocItem["quote"]) => filled([q.customerNotes.trim()]);
 export const quoteText = ({ item, settings, accountInUsd, showUsd }: QuoteTextInput): string => {
   const { quote: q } = item;
   const usdSell = usdSellOf(q, settings);
-  const { prices, more, once } = rowsText(itemRows(item, true, showUsd, usdSell), unitOf(q));
+  const usd = usdPricesOf(showUsd, accountInUsd);
+  const { prices, more, once } = rowsText(itemRows(item, true, usd, usdSell), unitOf(q));
   return paragraphs([
     filled([
       `Quote ${q.reference}${q.customerName ? ` for ${q.customerName}` : ""}`,
@@ -145,7 +147,8 @@ export const quotesText = ({
   if (set === null) return quoteText({ item: first, settings, accountInUsd, showUsd });
   const customer = first.quote.customerName;
   const usdSell = usdSellOf(first.quote, settings);
-  const whole = wholeSetRows(set, showUsd, usdSell).map((row) =>
+  const usd = usdPricesOf(showUsd, accountInUsd);
+  const whole = wholeSetRows(set, usd, usdSell).map((row) =>
     // Its quantity says "500 sets".
     rowText(row, "").replace(" :", ":"),
   );
@@ -156,7 +159,7 @@ export const quotesText = ({
     ]),
     ...items.flatMap((item) => {
       const { quote: q } = item;
-      const part = partRows(item, items, set, true, showUsd, usdSellOf(q, settings));
+      const part = partRows(item, items, set, true, usd, usdSellOf(q, settings));
       const { prices, more, once } = rowsText(part.rows, unitOf(q));
       return [
         [

@@ -50,6 +50,9 @@ checking.
      (Quoting, Manager, Admin) opens filled in from the quote and then picks it. The quote's price
      doesn't change. The same goes for the **Inner sleeve board** of a laminated quote and for the
      board of each piece of a kit.
+     The board starts as the one from the supplier the quote was priced on, the one **Auto** took
+     included. When the board list doesn't have the grade from that supplier, a note under **From
+     the quote** names both: the other supplier may charge more.
    - **Pallet type**, when none on Setup › Code tables matches the quote's pallet size: without it
      the item's jobs are left out of [Pallets to order](../purchasing-stock/empty-pallets.md).
    - **Kit components** (kitted quotes): list the items and bought-in parts in one kit. In a

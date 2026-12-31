@@ -741,7 +741,7 @@ export function QuoteEditor({
   // The inputs on the left in labelled rows, the prices beside them; one under the other where
   // the page is narrow (by its own width, so the open sidebar counts).
   const quoteTab = (
-    <div className="grid min-w-0 gap-x-6 gap-y-4 @4xl/quote:grid-cols-[minmax(0,1fr)_29.5rem] compact:@4xl/quote:gap-x-5">
+    <div className="grid min-w-0 gap-x-6 gap-y-4 @4xl/quote:grid-cols-[minmax(0,1fr)_30.5rem] compact:@4xl/quote:gap-x-5">
       <div className="min-w-0">
         <QuoteForm readOnly={readOnly}>
           <JobSection

@@ -1938,6 +1938,8 @@ export class QuoteConversionPreview extends Schema.Class<QuoteConversionPreview>
   suggestedBoard: Schema.NullOr(
     Schema.Struct({ kind: Schema.Literals(["supplier", "stock"]), id: RowId }),
   ),
+  /** The supplier whose price the quote used, when `suggestedBoard` is another's; else null. */
+  quotedSupplier: Schema.NullOr(Schema.String),
   /** The quote's style in words ("RSC", "Pad"), and the RL One style it means. */
   style: Schema.String,
   suggestedStyle: Schema.NullOr(ConversionStyle),

@@ -210,6 +210,14 @@ export const quoteTermsExtra = (o: {
     : []),
 ];
 
+/**
+ * Setup's terms on the copy of a customer billed in US dollars. The sentence they start with as
+ * shipped says the prices are Canadian, which `quoteTermsExtra` then contradicts; any other
+ * wording prints as it was typed.
+ */
+export const termsInUsd = (terms: string) =>
+  terms.replace(/\b(prices are in) canadian dollars\b/gi, "$1 US dollars");
+
 /*
  * Terms and the closing as the quoting settings hold them, printed as typed: every line on a
  * line of its own, a blank line between paragraphs. A line that starts with its own number or

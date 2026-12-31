@@ -27,6 +27,7 @@ import type {
   SpecPieceDraft,
   SpecRouteDraft,
 } from "../types.ts";
+import { carriedParts, materialPartRows } from "./boxes/material-parts.ts";
 import { coloursText, normalizePrint, printColours } from "./boxes/print.ts";
 import {
   type BoxesInputs,
@@ -302,6 +303,7 @@ const calc = (I: CustomLaminationInputs, ctx: QuotingContext): CalcResult => {
         orderTotal: price * q,
         labourHrs,
         // Hints for the form (no rows): each layer's board MSF at this column.
+        ...Object.assign({}, ...layerCols.map((c, i) => carriedParts(c, `layer${i}Board`, f))),
         ...Object.fromEntries(
           layerCols.flatMap((c, i) => [
             [`layer${i}Msf`, c?.msf ?? null],
@@ -337,6 +339,7 @@ const calc = (I: CustomLaminationInputs, ctx: QuotingContext): CalcResult => {
           fmt: "money4",
           ...(i === 0 ? { section: "Layers" } : {}),
         },
+        ...materialPartRows(columns, `layer${i}Board`, customLaminationLayerLabel(i)),
         ...(columns.some((c) => c.values[`layer${i}Rule`])
           ? [
               {

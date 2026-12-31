@@ -12,6 +12,7 @@ import type {
   CalcResult,
   CalcRow,
   PriceExtra,
+  QuoteDescription,
   QuoteEngine,
   QuotingContext,
   SpecDraft,
@@ -83,6 +84,7 @@ const readExtras = (raw: unknown): ReadonlyArray<PriceExtra> =>
           ...(x.currency === "USD" ? { currency: "USD" as const } : {}),
           ...(numOr(x.gpPct, -1) >= 0 ? { gpPct: Math.min(95, numOr(x.gpPct, 0)) } : {}),
           ...(num(x.shipping) > 0 ? { shipping: num(x.shipping) } : {}),
+          ...(x.printed === true ? { printed: true as const } : {}),
         }))
     : [];
 
@@ -206,6 +208,23 @@ const noteOf = (x: PriceExtra): string => {
   return `${labelFrom(x)}: ${cost} per ${x.per}${shipping}`;
 };
 
+/** Nothing on the quote says what it is for: a Custom quote with no size, board or style. */
+const SAYS_NOTHING = "Custom";
+
+/** Something bought in and resold is called what it is: "ZZ clear tape", not "Custom". */
+const namedByPart = (d: QuoteDescription, extras: ReadonlyArray<PriceExtra>): QuoteDescription => {
+  const name = extras.find((x) => x.kind === "bought_in" && x.label.trim() !== "")?.label.trim();
+  return name === undefined || d.title !== SAYS_NOTHING || d.lines.join() !== SAYS_NOTHING
+    ? d
+    : { ...d, title: name, lines: [name] };
+};
+
+/** The extras ticked for the customer's copy, by name, unless it is what the quote is called. */
+const printedExtras = (d: QuoteDescription, extras: ReadonlyArray<PriceExtra>) =>
+  extras
+    .filter((x) => x.printed && x.label.trim() !== "" && x.label.trim() !== d.title)
+    .map((x) => x.label.trim());
+
 /** `engine` with the list of extras every quote type takes. */
 export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): QuoteEngine<I> => ({
   ...engine,
@@ -267,8 +286,8 @@ export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): Q
     };
   },
   describe: (inputs, ctx) => {
-    const d = engine.describe(inputs, ctx);
-    const words = rateExtraWords(inputs, ctx);
+    const d = namedByPart(engine.describe(inputs, ctx), inputs.priceExtras ?? []);
+    const words = [...rateExtraWords(inputs, ctx), ...printedExtras(d, inputs.priceExtras ?? [])];
     return words.length === 0 ? d : { ...d, lines: [...d.lines, ...words] };
   },
   toSpec: (inputs, column, ctx): SpecDraft => {

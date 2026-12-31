@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { QuotingMachine } from "../../src/Quote.ts";
 import { withIntake } from "../../src/QuoteIntake.ts";
 import {
+  type BoxesInputs,
   boxesRates,
+  type LaminationInputs,
   makeQuotingContext,
   otherUnitPrice,
   priceBreaks,
@@ -128,5 +130,67 @@ describe("a die cut sheet and the machine", () => {
     expect(at({}).summary.find((s) => s.label === "Fits the machine")?.value).toMatch(
       /^Not checked/,
     );
+  });
+});
+
+describe("a material line can be worked out from what is beside it", () => {
+  const value = (values: Readonly<Record<string, unknown>>, key: string) => Number(values[key]);
+
+  it("names a pad's waste and its custom sheet's set-up", () => {
+    const pad = quoteEngine("pad").defaults(ctx) as BoxesInputs;
+    const inputs = {
+      ...pad,
+      msfOverride: 100,
+      padSheet: { ...pad.padSheet, mode: "custom" as const },
+      columns: qty(20000),
+    };
+    const { columns, rows } = runQuote("pad", inputs, ctx).result;
+    const v = columns[0]!.values;
+    const board = (value(v, "sqft") / 20000 / 1000) * 100;
+    expect(value(v, "materialCustom") * 20000).toBeCloseTo(boxesRates(ctx).padCustomSetup, 6);
+    expect(board + value(v, "materialWaste") + value(v, "materialCustom")).toBeCloseTo(
+      value(v, "material"),
+      6,
+    );
+    expect(rows.map((r) => r.label)).toContain("Of that, waste (5%)");
+  });
+
+  it("names it for each piece of a laminated box", () => {
+    const base = quoteEngine("lamination").defaults(ctx) as LaminationInputs;
+    const inputs = {
+      ...base,
+      outer: { ...base.outer, msfOverride: 100 },
+      inner: { ...base.inner, msfOverride: 100 },
+      columns: qty(20000),
+    };
+    const { columns, rows } = runQuote("lamination", inputs, ctx).result;
+    const v = columns[0]!.values;
+    expect(value(v, "outerBoardWaste")).toBeCloseTo((value(v, "outerBoard") * 0.05) / 1.05, 8);
+    expect(rows.map((r) => r.label)).toEqual(
+      expect.arrayContaining(["Outer — of that, waste (5%)", "Inner — of that, waste (5%)"]),
+    );
+  });
+});
+
+describe("what the customer's copy says of an extra", () => {
+  const said = (type: "pad" | "custom", extras: ReadonlyArray<object>, over: object = {}) =>
+    runQuote(type, { ...quoteEngine(type).defaults(ctx), ...over, priceExtras: extras }, ctx)
+      .description;
+  const coating = { kind: "outside", label: "ZZ wax coating", cost: 1, per: "piece" };
+
+  it("names the ones ticked, without their supplier", () => {
+    expect(said("pad", [{ ...coating, supplier: "ZZ Coaters" }]).lines.join()).not.toContain("ZZ");
+    const lines = said("pad", [{ ...coating, supplier: "ZZ Coaters", printed: true }]).lines;
+    expect(lines.at(-1)).toBe("ZZ wax coating");
+  });
+
+  it("calls a bought-in item by its name, not Custom", () => {
+    const tape = { ...coating, kind: "bought_in", label: "ZZ clear tape" };
+    const bare = { style: "Custom", board: [], dims: { L: 0, W: 0, D: 0 }, print: null };
+    expect(said("custom", [tape], bare)).toMatchObject({
+      title: "ZZ clear tape",
+      lines: ["ZZ clear tape"],
+    });
+    expect(said("custom", [coating], bare).title).toBe("Custom");
   });
 });

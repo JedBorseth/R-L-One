@@ -38,6 +38,7 @@ import { ConvertProspectDialog } from "@/components/customers/onboarding";
 import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
 import { DuplicatePoWarning, RequiredPoWarning } from "@/components/orders/po-warnings";
 import { PriceInput } from "@/components/price-input";
+import { formatBreakTotalIn } from "@/components/quotes/break-total";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -387,6 +388,11 @@ function ConvertForm({
         ? boardKey(preview.suggestedBoard)
         : null;
   const board = preview?.boards.find((b) => boardKey(b) === boardChoice) ?? null;
+  // The board list has no such grade from the supplier the quote priced it at.
+  const otherSupplier =
+    board !== null && boardPicked === undefined && preview?.quotedSupplier != null
+      ? `The quote was priced on ${preview.quotedSupplier}'s board, which the board list doesn't have in this grade. ${board.supplierName ?? "Another supplier"} may charge more: check before you order.`
+      : null;
   // A job cut from a roll takes the roll grade the quote's roll stock matches.
   const roll = preview?.rollGrade ?? null;
   const boardRequired =
@@ -958,8 +964,12 @@ function ConvertForm({
           />
           {priceBreak && orderPrice !== null && (
             <p className="text-muted-foreground text-xs sm:col-span-2">
-              Order value about {formatCadIn(qty * orderPrice, currency)} at{" "}
-              {shownPrice(orderPrice)} each
+              Order value about{" "}
+              {formatBreakTotalIn(
+                { quantity: qty, unitPrice: orderPrice, total: qty * orderPrice },
+                currency,
+              )}{" "}
+              at {shownPrice(orderPrice)} each
               {quoted?.exact === undefined &&
                 ` (the ${formatInteger(priceBreak.quantity)} break's price)`}
               .
@@ -1059,9 +1069,14 @@ function ConvertForm({
 
       <div className="grid gap-4 border-t pt-4">
         <div className="flex items-start justify-between gap-4">
-          <p className="text-muted-foreground min-w-0 text-sm">
-            <span className="text-foreground font-medium">From the quote:</span> {fromQuote}.
-          </p>
+          <div className="grid min-w-0 gap-1 text-sm">
+            <p className="text-muted-foreground">
+              <span className="text-foreground font-medium">From the quote:</span> {fromQuote}.
+            </p>
+            {making && otherSupplier !== null && (
+              <p className="text-warning-ink">{otherSupplier}</p>
+            )}
+          </div>
           <Button
             type="button"
             size="sm"

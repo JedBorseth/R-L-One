@@ -250,6 +250,19 @@ export function ExtrasFields({
                       value={x.shipping ?? null}
                       onChange={(v) => say(i, "shipping", v && v > 0 ? v : undefined)}
                     />
+                    <label
+                      className="flex items-center gap-1.5"
+                      title="Its name prints under the product, never its cost or supplier"
+                    >
+                      <input
+                        type="checkbox"
+                        className="accent-foreground size-4"
+                        checked={x.printed === true}
+                        disabled={x.label.trim() === ""}
+                        onChange={(e) => say(i, "printed", e.target.checked || undefined)}
+                      />
+                      On the customer's copy
+                    </label>
                     {x.markup && (
                       <>
                         <span className="text-muted-foreground" aria-hidden>

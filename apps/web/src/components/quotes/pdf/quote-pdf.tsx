@@ -608,7 +608,7 @@ function PriceRow({
               {at("delivered") >= 0 && cell(at("delivered"), "")}
               {at("usd") >= 0 && cell(at("usd"), row.usd)}
               {cell(at("unit"), "lot")}
-              {cell(at("total"), row.price)}
+              {cell(at("total"), row.total)}
             </>
           )}
         </View>
