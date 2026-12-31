@@ -22,6 +22,9 @@ Production → **Planning** → **Overdue steps** (the button shows how many). N
 4. Press **Move 6 to 18 Dec** (it counts the steps and names the day). Each goes at the end of that day's run order on its machine's
    working day, with each job's later steps after it.
 
+**Undo** in the message puts them all back. A step that becomes overdue while the list is open
+appears unticked, marked **New**.
+
 ## Good to know
 
 - Overdue steps also show in the **Behind** column and with a **Behind** flag.

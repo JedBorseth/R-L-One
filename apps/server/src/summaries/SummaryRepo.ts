@@ -31,6 +31,7 @@ import {
   StoredSummary,
 } from "../invoicing/InvoiceStore.ts";
 import { addDays, weekday } from "../production/Calendar.ts";
+import { shippedOut } from "../production/shippedOut.ts";
 import { JOB_NEEDED_BY, nextDueOn, outstandingDeliveries } from "../sales/deliveries.ts";
 import { OUTSTANDING_VALUE, VALUE_TO_SHIP } from "../shared/LineValue.ts";
 
@@ -161,7 +162,8 @@ export class SummaryRepo extends Context.Service<
                    ${sql.literal(JOB_NEEDED_BY)} AS due_on,
                    coalesce((SELECT min(o.planned_on) FROM job_operations o
                              WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL),
-                            w.due_on) AS load_on
+                            w.due_on) AS load_on,
+                   ${sql.literal(shippedOut("w"))} AS shipped_out
             FROM works_orders w
             WHERE w.status IN ('open', 'in_progress')
           ),
@@ -173,7 +175,7 @@ export class SummaryRepo extends Context.Service<
             LEFT JOIN sales_order_lines sol ON sol.id = j.sales_order_line_id
             LEFT JOIN sales_orders so ON so.order_no = sol.order_no
             LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)
-            WHERE j.due_on < ${asOf}::date
+            WHERE j.due_on < ${asOf}::date AND NOT j.shipped_out
           ),
           open_lines AS (
             SELECT l.order_no, l.line_no,

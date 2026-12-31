@@ -40,7 +40,8 @@ then **Delivered**. Press **Cancel** to call one off before it is delivered.
   quantity is the pieces left to run.
 - **Something else:** the same window has **Pick up pallets**, **Empty pallets** and **Scrap
   removal**. A job with no board shows **Call the forklift** with just these.
-- How many sheets is worked out from the counts booked so far: it is a guide.
+- How many sheets is what [Issue board](issue-board.md) issues, its extra sheets included (or what
+  was issued, when that is more), less what the counts booked so far have used: it is a guide.
 
 Needs `production.book` (Shop floor, Production / Planning).
 

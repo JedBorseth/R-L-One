@@ -66,6 +66,9 @@ const decodeTimes = Schema.decodeUnknownEffect(
     }),
   ),
 );
+const decodePauses = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ startedAt: Schema.Date, endedAt: Schema.NullOr(Schema.Date) })),
+);
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const decodeSteps = Schema.decodeUnknownEffect(
   Schema.Array(
@@ -80,6 +83,27 @@ const decodeSteps = Schema.decodeUnknownEffect(
     }),
   ),
 );
+
+/**
+ * Where a clock started at `startedAt` had counted `seconds`, its pauses (oldest first) left
+ * out: `stoppedAt` when it had not counted that much by then.
+ */
+export const countedUntil = (
+  startedAt: Date,
+  pauses: ReadonlyArray<{ readonly startedAt: Date; readonly endedAt: Date | null }>,
+  seconds: number,
+  stoppedAt: Date,
+): Date => {
+  let from = startedAt.getTime();
+  let left = seconds * 1000;
+  for (const pause of pauses) {
+    const ran = Math.max(0, pause.startedAt.getTime() - from);
+    if (left <= ran) break;
+    left -= ran;
+    from = Math.max(from, (pause.endedAt ?? stoppedAt).getTime());
+  }
+  return new Date(Math.min(from + left, stoppedAt.getTime()));
+};
 
 /** Booked hours carry two decimals, so a timer under 18 seconds has no time to book. */
 const hoursOf = (seconds: number) => Math.round(seconds / 36) / 100;
@@ -425,7 +449,20 @@ export class TimerService extends Context.Service<
             input.next?.operatorCode === undefined
               ? timer.operatorCode
               : yield* resolveOperator(input.next.operatorCode);
-          const stoppedAt = yield* stopTime(timer, input.stoppedAt);
+          const pressedAt = yield* stopTime(timer, input.stoppedAt);
+          // A clock left running stops where it had counted what it really ran.
+          const stoppedAt =
+            input.workedMinutes === undefined
+              ? pressedAt
+              : countedUntil(
+                  timer.startedAt,
+                  yield* sql`
+                    SELECT started_at AS "startedAt", ended_at AS "endedAt"
+                    FROM production_timer_pauses WHERE timer_id = ${timer.id} ORDER BY started_at, id
+                  `.pipe(Effect.flatMap(decodePauses), Effect.orDie),
+                  input.workedMinutes * 60,
+                  pressedAt,
+                );
           const goodQty = input.goodQty ?? 0;
           // Stopped first: completing the job below must not find this timer still running.
           yield* close(timer, stoppedAt, { held: false, key: input.idempotencyKey });
@@ -537,7 +574,7 @@ export class TimerService extends Context.Service<
             kind: input.next.kind,
             operatorCode: nextOperator,
             downtimeReasonCode: input.next.downtimeReasonCode,
-            startedAt: stoppedAt,
+            startedAt: pressedAt,
             multiOp: timer.multiOp,
             // Whoever takes over is no longer helping; the rest stay on.
             helperCodes: timer.helperCodes.filter((code) => code !== nextOperator),

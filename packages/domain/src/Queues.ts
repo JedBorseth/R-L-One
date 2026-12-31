@@ -18,6 +18,7 @@ import { ItemNo } from "./ItemNumber.ts";
 import { JobBoardState } from "./JobBoard.ts";
 import { purchaseOrderKinds, type toOrderTabs } from "./literals.ts";
 import type { Permission } from "./Permissions.ts";
+import { arrivesAfterRun } from "./PlanArrival.ts";
 import { WorksOrderStatus } from "./Production.ts";
 import { PurchaseOrder, PurchaseOrderType } from "./Purchasing.ts";
 
@@ -308,16 +309,21 @@ export const JobBoardStatus = Schema.Struct({
 });
 export type JobBoardStatus = typeof JobBoardStatus.Type;
 
-/** The board on order is expected after the day the job is planned to run. */
+/**
+ * The board on order is expected after the day the job is planned to run (`arrivesAfterRun`). A
+ * job that has all the sheets it needs, whatever else is on order, is not waiting.
+ */
 export const boardLateForRun = (
-  status: Pick<JobBoardStatus, "state" | "lastDueOn" | "runsOn" | "onOrderQty">,
+  status: Pick<
+    JobBoardStatus,
+    "state" | "lastDueOn" | "runsOn" | "neededQty" | "onOrderQty" | "heldQty" | "issuedQty"
+  >,
 ): boolean =>
   status.state !== "issued" &&
   status.state !== "not_needed" &&
   status.onOrderQty > 0 &&
-  status.lastDueOn !== null &&
-  status.runsOn !== null &&
-  status.lastDueOn > status.runsOn;
+  (status.neededQty === null || status.heldQty + status.issuedQty < status.neededQty) &&
+  arrivesAfterRun(status.lastDueOn, status.runsOn);
 
 export const JobBoardStatusInput = Schema.Struct({
   asOf: IsoDate,

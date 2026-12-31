@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import { AlertCircleIcon, TriangleAlertIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { countDoubt } from "@/components/floor/count-check";
+import { countDoubt, countOver } from "@/components/floor/count-check";
 import { useAppForm } from "@/components/form";
 import { formatLinFt, formatRollWidth } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { formatInteger, formatNumber, todayIso } from "@/lib/format";
 import { queryIf } from "@/rpc/allowed";
+import { jobCheckFactsQuery } from "@/rpc/close-out";
 import {
   bookProductionAtom,
   bookProductionBatchAtom,
@@ -189,6 +190,9 @@ function BookProductionForm({
   const rollPlans: ReadonlyArray<JobRollPlan> = AsyncResult.isSuccess(rollResult)
     ? (rollResult.value?.plans ?? [])
     : [];
+  const canSeeFacts = useAccess().canCall("jobCheckFacts");
+  const factsResult = useAtomValue(queryIf(canSeeFacts, () => jobCheckFactsQuery(job.woNo)));
+  const checkFacts = AsyncResult.isSuccess(factsResult) ? factsResult.value : null;
   const [rollFeet, setRollFeet] = useState<Readonly<Record<number, string>>>({});
   const rollFeetRef = useRef({ rollPlans, rollFeet });
   rollFeetRef.current = { rollPlans, rollFeet };
@@ -609,6 +613,19 @@ function BookProductionForm({
                     scrapQty: scrapQty ?? 0,
                   })
                 : null;
+              const over = op
+                ? countOver({
+                    step: op,
+                    // Of the earlier steps, the one whose count reached this step: a box in two
+                    // pieces has steps of the other piece too.
+                    route: job.operations.filter(
+                      (o) => o.seq >= op.seq || o.bookedQty === op.loadedQty,
+                    ),
+                    facts: checkFacts,
+                    goodQty: goodQty ?? 0,
+                    scrapQty: scrapQty ?? 0,
+                  })
+                : null;
               return (
                 <div className="grid gap-2">
                   <form.AppField name="completeOperation">
@@ -632,6 +649,11 @@ function BookProductionForm({
                   {doubt && (
                     <p role="status" className="text-warning-ink text-sm">
                       {doubt} Check it before you book.
+                    </p>
+                  )}
+                  {over && (
+                    <p role="status" className="text-warning-ink text-sm">
+                      {over} Check it before you book.
                     </p>
                   )}
                 </div>

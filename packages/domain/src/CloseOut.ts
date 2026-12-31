@@ -66,6 +66,8 @@ export class JobCheckFacts extends Schema.Class<JobCheckFacts>("JobCheckFacts")(
   orderQty: Schema.NullOr(Schema.Number),
   /** How far over or under the order it may ship, percent: 0 for an exact-quantity line. */
   overUnderPct: Schema.Number,
+  /** Not one over the order: an exact-quantity line, or the job's notes say so (`saysNoOverruns`). */
+  noOverruns: Schema.optionalKey(Schema.Boolean),
   /** The job makes a sample, which never goes into stock. */
   sample: Schema.Boolean,
   /** No other job has made this item before: its last-off wants a photo. */
@@ -193,22 +195,36 @@ const oneBoard = (facts: JobCheckFacts, boards: ReadonlyArray<CheckBoard>) => {
     : undefined;
 };
 
+/**
+ * A job's notes or special requirements say not to make more than ordered, in the ways the
+ * office writes it: "NO OVERRUNS", "no over-runs", "no unders or overs", "do not overrun",
+ * "exact qty only".
+ */
+export const saysNoOverruns = (text: string): boolean =>
+  /\bno\s+(?:under(?:[\s-]?runs?|s)?\s*(?:\/|,|&|and|or)\s*)?over(?:[\s-]?runs?|s|ages?)\b/i.test(
+    text,
+  ) ||
+  /\b(?:do\s+not|don['’]?t|never|cannot|can['’]?t)\s+over[\s-]?run\b/i.test(text) ||
+  /\bexact\s+(?:qty|quantity|quantities)\b/i.test(text);
+
 /** Good in stock against the order and its over/under allowance. Null with no order. */
 export const orderWarnings = (
-  facts: Pick<JobCheckFacts, "orderQty" | "overUnderPct" | "sample">,
+  facts: Pick<JobCheckFacts, "orderQty" | "overUnderPct" | "noOverruns" | "sample">,
   total: number,
   final: boolean,
 ): ReadonlyArray<CheckWarning> => {
   if (facts.orderQty === null || facts.sample || facts.orderQty <= 0) return [];
   const pct = facts.overUnderPct;
   const allowance = pct > 0 ? ` (${decimals(pct)}% allowed)` : "";
-  const most = facts.orderQty * (1 + pct / 100);
+  const most = facts.noOverruns ? facts.orderQty : facts.orderQty * (1 + pct / 100);
   const least = facts.orderQty * (1 - pct / 100);
   if (total > most + EPS) {
     return [
       {
         kind: "over",
-        message: `${count(total)} in stock is over the ${count(facts.orderQty)} ordered${allowance}.`,
+        message: `${count(total)} in stock is over the ${count(facts.orderQty)} ordered${
+          facts.noOverruns ? ", and this job is not to go over" : allowance
+        }.`,
       },
     ];
   }

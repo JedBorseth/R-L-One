@@ -149,6 +149,9 @@ test("moves every step of one machine to another in one go", async ({ page, requ
   await page.getByRole("option", { name: new RegExp(`^${broken} `) }).click();
   await dialog.getByLabel("Move to machine").click();
   await page.getByRole("option", { name: new RegExp(`^${spare} `) }).click();
+  // Only the day picked, until more is asked for.
+  await expect(dialog.getByText(`Nothing is planned on ${broken}`)).toBeVisible();
+  await dialog.getByRole("button", { name: "Everything from then on" }).click();
   await expect(dialog.getByRole("button", { name: "Move 3 steps" })).toBeEnabled();
   await dialog.getByRole("checkbox", { name: `Tick job ${stays.woNo} step 10` }).click();
   await dialog.getByRole("button", { name: "Move 2 steps" }).click();

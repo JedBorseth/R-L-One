@@ -436,6 +436,8 @@ export const RPC_PERMISSIONS = {
   previewPlanMoves: "production.view",
   previewReplan: "production.view",
   applyPlanMoves: "production.edit",
+  undoPlanMoves: "production.edit",
+  planHours: "production.view",
   planArrears: "production.view",
   rescheduleArrears: "production.edit",
   // Suggested days and the working week: planning is production work.

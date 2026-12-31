@@ -53,7 +53,10 @@ export function JobQueue({
 }) {
   const { timer, timedJob, today } = machine;
   const timed = new Set(machine.timers.map((t) => t.operationId));
-  const now = machine.jobs.filter((j) => !timed.has(j.operationId));
+  const todays = machine.jobs.filter((j) => !timed.has(j.operationId));
+  const now = todays.filter((j) => !j.shippedInFull);
+  // Nobody waits for these: after today's work, out of its count and its order.
+  const shipped = todays.filter((j) => j.shippedInFull);
   const later = machine.upcoming.filter((j) => !timed.has(j.operationId));
   const sizeOf = lineSize(machine);
   const left = workLeft(now);
@@ -167,6 +170,25 @@ export function JobQueue({
         )}
       </section>
 
+      {shipped.length > 0 && (
+        <section aria-label="Order already shipped" className="space-y-2">
+          <h3 className="text-muted-foreground flex items-baseline justify-between gap-3 pt-2 text-lg font-semibold">
+            Order already shipped
+            <span className="text-base font-normal tabular">
+              {shipped.length} {shipped.length === 1 ? "job" : "jobs"}: ask the office before
+              running
+            </span>
+          </h3>
+          <ol className="grid grid-cols-1 gap-2">
+            {shipped.map((job) => (
+              <li key={job.operationId}>
+                <JobCard job={job} today={today} size={sizeOf(job)} onOpen={onOpen} />
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
       {byDay(later).map(([day, jobs]) => (
         <section key={day} aria-label={dayHeading(day, today)} className="space-y-2">
           <h3 className="text-muted-foreground flex items-baseline justify-between gap-3 pt-2 text-lg font-semibold">
@@ -224,13 +246,14 @@ export const workTimeText = ({ minutes, untimed }: ReturnType<typeof workLeft>):
   return `about ${minutesText(minutes)}${untimed > 0 ? ` + ${jobs}` : ""}`;
 };
 
+/** Jobs by the day they are planned, soonest first; each day's in the order they came. */
 export const byDay = (jobs: ReadonlyArray<FloorJob>) => {
   const days = new Map<string, Array<FloorJob>>();
   for (const job of jobs) {
     const day = job.plannedOn!;
     days.set(day, [...(days.get(day) ?? []), job]);
   }
-  return [...days];
+  return [...days].sort(([a], [b]) => a.localeCompare(b));
 };
 
 const weekday = new Intl.DateTimeFormat("en-CA", {

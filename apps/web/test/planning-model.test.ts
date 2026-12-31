@@ -1,11 +1,14 @@
-import type {
-  JobBoardStatus,
-  Machine,
-  MachineSchedule,
-  ScheduledOperation,
-  UnplannedOperation,
+import {
+  type IsoDate,
+  type JobBoardStatus,
+  type Machine,
+  type MachineSchedule,
+  PlanHoursDay,
+  type ScheduledOperation,
+  type UnplannedOperation,
 } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
+import { hoursByLine } from "../src/components/planning/hours";
 import {
   buildBoard,
   buildLanes,
@@ -25,6 +28,7 @@ import {
   stepsOnLine,
   workingDaysLater,
 } from "../src/components/planning/model";
+import { addSeen, isTicked, nothingSeen, seenAs } from "../src/components/planning/seen-steps";
 
 const machine = (code: string, patch: Partial<Machine> = {}): Machine =>
   ({
@@ -357,14 +361,14 @@ describe("moving several steps", () => {
     planned(5, "ROT", "2033-03-11", { operationCode: "DIE", completedAt: new Date() }),
     planned(6, "JMP", "2033-03-09"),
   ]);
-  const steps = stepsOnLine(plan, "ROT", "2033-03-09", machines);
+  const steps = stepsOnLine(plan, "ROT", "2033-03-09", "2033-03-31", machines);
 
   it("lists what is still to do on the line from the day, in run order", () => {
     expect(steps.map((i) => i.operationId)).toEqual([2, 1, 4]);
     // A machine planned on another line is on that one.
-    expect(stepsOnLine(plan, "JSP", "2033-03-07", machines).map((i) => i.machineCode)).toEqual([
-      "JMP",
-    ]);
+    expect(
+      stepsOnLine(plan, "JSP", "2033-03-07", "2033-03-31", machines).map((i) => i.machineCode),
+    ).toEqual(["JMP"]);
   });
 
   it("moves them to another machine on their own days, leaving out what can't go", () => {
@@ -436,5 +440,139 @@ describe("readiness and speeds", () => {
       { machineCode: "ROT", steps: 2 },
       { machineCode: "GL1", steps: 1 },
     ]);
+  });
+});
+
+describe("finished steps", () => {
+  const ops = [
+    planned(1, "GL1", "2033-03-08", { estimatedHours: 2 }),
+    planned(2, "GL1", "2033-03-08", {
+      estimatedHours: 0,
+      wholeHours: 3,
+      completedAt: new Date("2033-03-08T18:00:00Z"),
+    }),
+  ];
+
+  it("stay on their day, apart from what is left, and in its hours", () => {
+    const board = buildBoard({
+      weekOf: "2033-03-07",
+      today: "2033-03-09",
+      machines,
+      schedule: schedule(ops),
+      unplanned: [],
+      pending: new Map(),
+      showAllMachines: false,
+    });
+    const cell = board.rows
+      .find((r) => r.code === "GL1")!
+      .cells.find((c) => c.day === "2033-03-08")!;
+    expect(cell.items.map((i) => i.operationId)).toEqual([1]);
+    expect(cell.done.map((i) => i.operationId)).toEqual([2]);
+    expect(cell.plannedHours).toBe(5);
+  });
+
+  it("are in their lane apart, and are never moved with the rest", () => {
+    const { lanes } = buildLanes({
+      machines,
+      schedule: schedule(ops),
+      unplanned: [],
+      pending: new Map(),
+      showAllMachines: false,
+    });
+    const lane = lanes.find((l) => l.code === "GL1")!;
+    expect(lane.items.map((i) => i.operationId)).toEqual([1]);
+    expect(lane.done.map((i) => i.operationId)).toEqual([2]);
+    expect(lane.days.get("2033-03-08")?.plannedHours).toBe(5);
+    expect(
+      stepsOnLine(schedule(ops), "GL1", "2033-03-08", "2033-03-08", machines).map(
+        (i) => i.operationId,
+      ),
+    ).toEqual([1]);
+  });
+
+  it("set what was planned beside what was booked, a Saturday worked included", () => {
+    const board = buildBoard({
+      weekOf: "2033-03-07",
+      today: "2033-03-09",
+      machines,
+      schedule: schedule(ops),
+      unplanned: [],
+      pending: new Map(),
+      showAllMachines: false,
+    });
+    const hours = (machineCode: string, day: string, plannedHours: number, bookedHours: number) =>
+      new PlanHoursDay({
+        machineCode,
+        day: day as IsoDate,
+        steps: plannedHours > 0 ? 1 : 0,
+        doneSteps: 0,
+        plannedHours,
+        bookedHours,
+        downHours: 0,
+      });
+    const table = hoursByLine(board, [
+      hours("GL1", "2033-03-08", 5, 4),
+      hours("GL1", "2033-03-12", 0, 2),
+      hours("LAM", "2033-03-08", 0, 1),
+    ]);
+    expect(table.days).toContain("2033-03-12");
+    expect(table.lines.find((l) => l.code === "GL1")!.total).toMatchObject({
+      planned: 5,
+      booked: 6,
+      capacity: 38,
+    });
+    // A machine with nothing planned is there for what was booked on it.
+    expect(table.lines.at(-1)).toMatchObject({ code: "LAM", total: { booked: 1 } });
+    expect(table.total.booked).toBe(7);
+  });
+});
+
+describe("goods in after the day a job runs", () => {
+  const board = (lastDueOn: string | null, inStock = false) => ({ lastDueOn, inStock });
+  const flags = (patch: Parameters<typeof planned>[3]) =>
+    flagsOf(fromScheduled(planned(1, "GL1", "2033-03-09", patch)), "2033-03-08");
+
+  it("flags board due later, not the same day, and not once it is in", () => {
+    expect(flags({ board: board("2033-03-10") })).toEqual(["board-late"]);
+    expect(flags({ board: board("2033-03-09") })).toEqual([]);
+    expect(flags({ board: board(null) })).toEqual([]);
+    expect(flags({ board: board("2033-03-10", true) })).toEqual([]);
+  });
+
+  it("flags outside work back later, as itself", () => {
+    const after = { previousPlannedOn: "2033-03-10" };
+    expect(flags({ ...after, previousMachineCode: "outwork" })).toEqual(["outwork-late"]);
+    expect(flags({ ...after, previousMachineCode: "ROT" })).toEqual(["before-previous"]);
+  });
+});
+
+describe("a list other people add to", () => {
+  const at = (operationId: number, plannedOn: string, machineCode = "GL1") => ({
+    operationId,
+    plannedOn,
+    machineCode,
+  });
+  const week = { from: "2033-03-07", to: "2033-03-13" };
+  const seen = addSeen(nothingSeen, week, [at(1, "2033-03-08")]);
+
+  it("ticks what was there, and never what came in or was moved since", () => {
+    const none = new Map<string, boolean>();
+    expect(isTicked(seen, none, at(1, "2033-03-08"), true)).toBe(true);
+    expect(isTicked(seen, none, at(2, "2033-03-08"), true)).toBe(false);
+    expect(isTicked(seen, none, at(1, "2033-03-09"), true)).toBe(false);
+    expect([at(2, "2033-03-08"), at(1, "2033-03-08", "JSP")].map((s) => seenAs(seen, s))).toEqual([
+      "new",
+      "moved",
+    ]);
+  });
+
+  it("keeps one that came in new when more days are asked for", () => {
+    const more = addSeen(seen, { from: "2033-03-07", to: "2033-03-20" }, [
+      at(1, "2033-03-08"),
+      at(2, "2033-03-08"),
+      at(3, "2033-03-15"),
+    ]);
+    expect(seenAs(more, at(2, "2033-03-08"))).toBe("new");
+    expect(seenAs(more, at(3, "2033-03-15"))).toBe("seen");
   });
 });

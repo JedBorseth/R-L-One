@@ -20,7 +20,7 @@ Production → **Production**. Needs `production.view`.
   **Due this week**, **Late**, **To book to stock** and **Job sheets to print**. Press one to
   show those jobs. [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list)
   folds them away; the **Show** list still reaches the same jobs.
-- A search box: type a job number, order, customer, or part.
+- A search box: type a job number, order, customer PO, customer, or part.
 - A **Show** list: Outstanding (the default, earliest due first), Job sheets to print, To book to
   stock, Late, Open, In progress, Complete, Cancelled, All jobs.
 - A **Current machine** list: only the jobs now on one machine, or **Outwork** for jobs at a
@@ -56,7 +56,8 @@ Press a row to open the job.
 - A job stays on the list until it is complete or cancelled. A job whose order has shipped in
   full but is still open, because the order shipped from boxes already in stock for example, says
   **Order shipped** after its status, here and on its item's **Jobs**, and its job sheet is not
-  marked to print. There is nothing to make: complete it so it leaves Production and Planning.
+  marked to print. There is nothing to make and it is off the plan already: complete it so it leaves Production. A note
+  above the list completes [several at once](complete-a-job.md#complete-the-jobs-already-shipped).
 
 - **Current machine** is where the job is now: the machine of its first step not done. A job not
   started yet shows its first machine; a supplier's step shows **Outwork**; a job with every step

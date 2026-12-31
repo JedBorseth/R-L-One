@@ -269,6 +269,9 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const [moving, setMoving] = useState<JobOperation | null>(null);
   const [editingStep, setEditingStep] = useState<JobOperation | null>(null);
   const [removing, setRemoving] = useState<JobOperation | null>(null);
+  /** The step as the job has it now, so a form open on it sees what someone else changes. */
+  const liveStep = (step: JobOperation | null) =>
+    step && (job.operations.find((o) => o.id === step.id) ?? step);
   const markPrinted = useAtomSet(markJobSheetPrintedAtom, { mode: "promiseExit" });
   const updateJob = useAtomSet(updateWorksOrderAtom, { mode: "promiseExit" });
   const setCadReady = useSetCadReady();
@@ -807,8 +810,8 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
             )}{" "}
             has shipped in full, but the job is still open.{" "}
             {canCancel(job)
-              ? "Nobody has started it: cancel it, unless the goods are still wanted for stock. That takes it off Production and Planning, and frees its board."
-              : "Complete it so it leaves Production and Planning."}
+              ? "Nobody has started it: cancel it, unless the goods are still wanted for stock. That takes it off Production and the tablets, and frees its board."
+              : "Complete it so it leaves Production and the tablets."}
           </span>
           {canCancelJob && (
             <Button size="sm" variant="outline" onClick={() => setCancelOpen(true)}>
@@ -1105,12 +1108,12 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
       <JobStepsDialog job={stepsOpen ? job : null} onClose={() => setStepsOpen(false)} />
       <ChangeMachineDialog
         job={job}
-        operation={moving}
+        operation={liveStep(moving)}
         onOpenChange={(open) => !open && setMoving(null)}
       />
       <EditStepDialog
         job={job}
-        operation={editingStep}
+        operation={liveStep(editingStep)}
         onOpenChange={(open) => !open && setEditingStep(null)}
       />
       <RaiseOutworkDialog
@@ -1129,7 +1132,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
       />
       <RemoveOperationDialog
         job={job}
-        operation={removing}
+        operation={liveStep(removing)}
         onOpenChange={(open) => !open && setRemoving(null)}
       />
     </>

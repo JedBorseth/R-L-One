@@ -186,7 +186,12 @@ test("issues board against what the job needs, on a chosen date, and books palle
   await stock.getByRole("button", { name: "Book to stock" }).click();
 
   await expect(page).toHaveURL(new RegExp(`/production/${woNo}/labels\\?pallets=`));
-  expect((await downloadPdf(page)).pages).toHaveLength(2);
+  const labels = await downloadPdf(page);
+  expect(labels.pages).toHaveLength(2);
+  // Each says its number, for Move a pallet; and the way back is to the machine, not the office.
+  expect(labels.text).toMatch(/Pallet no\.\s+\d+/i);
+  await page.getByRole("link", { name: "Back to the machine" }).click();
+  await expect(page).toHaveURL(/\/floor/);
   const pallets = await rpc<ReadonlyArray<{ locationCode: string; partNo: string }>>(
     request,
     "listPallets",

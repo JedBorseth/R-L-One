@@ -155,6 +155,8 @@ layer(TestLive)("queues", (it) => {
       expect(early).toMatchObject({ lastDueOn: dueOn, runsOn: addDays(today, 6) });
       expect(boardLateForRun(early)).toBe(true);
       expect(boardLateForRun(yield* plannedFor(dueOn))).toBe(false);
+      // With all its sheets here, more on order is nothing to wait for.
+      expect(boardLateForRun({ ...early, neededQty: 600, heldQty: 600 })).toBe(false);
 
       // Board in and held for the job: received; once some is issued: issued.
       const palletId = yield* firstId(sql`

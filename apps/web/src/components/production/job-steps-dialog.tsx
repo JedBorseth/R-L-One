@@ -295,6 +295,43 @@ export const routeKey = (
     .map((op) => `${op.machineCode}/${op.operationCode ?? ""}/${op.outsideProcessCode ?? ""}`)
     .join(" ");
 
+type RouteStep = Pick<JobOperation, "seq" | "machineCode" | "operationCode" | "outsideProcessCode">;
+
+/**
+ * How a job's steps differ from its item's when the machines are the same, which the list of
+ * machines can't show: "JLP does PRT on this job and PLN on the item." Null when the machines
+ * differ, and the two lists say it.
+ */
+export const stepsDiffer = (
+  item: ReadonlyArray<RouteStep>,
+  job: ReadonlyArray<RouteStep>,
+): string | null => {
+  const inOrder = (ops: ReadonlyArray<RouteStep>) => [...ops].sort((a, b) => a.seq - b.seq);
+  const ours = inOrder(job);
+  const theirs = inOrder(item);
+  if (
+    ours.length !== theirs.length ||
+    ours.some((op, i) => op.machineCode !== theirs[i]?.machineCode)
+  ) {
+    return null;
+  }
+  const work = (op: RouteStep) =>
+    [
+      op.operationCode ?? "no operation",
+      op.outsideProcessCode && `${op.outsideProcessCode} outside`,
+    ]
+      .filter(Boolean)
+      .join(", ");
+  return ours
+    .flatMap((op, i) => {
+      const other = theirs[i]!;
+      return work(op) === work(other)
+        ? []
+        : [`${op.machineCode} does ${work(op)} on this job and ${work(other)} on the item.`];
+    })
+    .join(" ");
+};
+
 /**
  * Says when the job's steps are not the item's, so the next order would come with the item's old
  * ones, and saves the job's to the item. Nothing for a job whose steps are the item's.
@@ -321,6 +358,7 @@ export function StepsToItem({ job }: { readonly job: WorksOrder }) {
       .sort((a, b) => a.seq - b.seq)
       .map((op) => op.machineCode)
       .join(", ");
+  const words = stepsDiffer(item.route, job.operations);
 
   const onSave = async () => {
     setBusy(true);
@@ -353,8 +391,10 @@ export function StepsToItem({ job }: { readonly job: WorksOrder }) {
       <span className="min-w-60 flex-1">
         {item.route.length === 0
           ? "The item has no steps, so its next order would come with none. "
-          : `The item's steps are different (${machines(item.route)}), and its next order copies those. `}
-        This job: {machines(job.operations)}.
+          : words !== null
+            ? `${words} The item's next order copies its own steps.`
+            : `The item's steps are different (${machines(item.route)}), and its next order copies those. `}
+        {(item.route.length === 0 || words === null) && <>This job: {machines(job.operations)}.</>}
       </span>
       <Button size="sm" variant="outline" disabled={busy} onClick={() => void onSave()}>
         Save these steps to the item too

@@ -7,28 +7,32 @@ roles: [production, manager, admin]
 
 # Move many steps at once
 
-For a breakdown, or to make room: move a machine's steps to another machine, another day, or both,
-in one go.
+For a breakdown, or to make room: move a machine's steps for a day, or for longer, to another
+machine, another day, or both, in one go.
 
 ## Where
 
-Production → **Planning** → **Move steps**. Needs `production.edit` (Order desk, Production /
+Production → **Planning** → the list button beside a day's hours, on that machine's lane or calendar
+day (the machine and day are then filled in), or **Move steps** on the toolbar. Needs `production.edit` (Order desk, Production /
 Planning, Manager, Admin). Save or discard a [What if](what-if.md) first.
 
 ## Steps
 
 1. Press **Move steps**.
 2. **On machine**: the machine that is down. A machine with sizes (the Jumbo) is one line.
-3. **Planned from**: the first day to move. Every step still to do from that day on (up to 91 days)
-   is listed and ticked.
+3. **Planned from** and **to**: the days to move. It starts on one day. **That day only**, **To the
+   end of its week** and **Everything from then on** (up to 91 days) fill in the end. The steps
+   still to do on those days are listed and ticked.
 4. **Move to machine**: where they go, or **Leave on its machine** to change only the day.
 5. **Day**: **Keep each step's day**, **All on one day** (pick it), or **Later by working days**
    (how many of the machine's working days).
 6. Untick the steps that stay. **Goes to** says where each one lands.
-7. Press **Move 12 steps**.
+7. Press **Move 12 steps** (the button names the machine and day they go to). **Undo** in the
+   message puts every step back: it stays for a minute.
 
 All of them move or none do. If somebody else moved one meanwhile, RL One says which and saves
-nothing.
+nothing. A step somebody plans on those days while the form is open appears **unticked**, marked
+**New**, and one somebody moves is marked **Moved**: tick them if they should go too.
 
 ## Good to know
 
@@ -40,6 +44,7 @@ nothing.
 - Moved steps keep their order and go after what is already planned that day. The jobs' later
   steps are pushed back if they have to be: the form lists them before you move anything, the ones
   that would run after their job is due in red.
+- Undo is refused when one of the steps was moved, booked on or finished since: nothing is put back.
 - **Sheet doesn't fit** is a warning: the step still moves.
 - A step that changes machine takes the new machine's speed, setup and crew.
 - Steps from days already gone are in **Overdue steps**

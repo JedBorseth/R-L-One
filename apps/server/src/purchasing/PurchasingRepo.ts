@@ -74,6 +74,7 @@ import {
   returnWork,
   takeBackWork,
 } from "../outwork/returns.ts";
+import { tellingLateArrivals } from "../production/lateArrivals.ts";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { actorId } from "../shared/Actor.ts";
@@ -2599,7 +2600,10 @@ export class PurchasingRepo extends Context.Service<
           if (Object.keys(patch).length > 0) {
             yield* sql`
               UPDATE purchase_order_lines SET ${sql.update(patch)} WHERE id = ${line.id}
-            `.pipe(Effect.orDie);
+            `.pipe(
+              Effect.orDie,
+              tellingLateArrivals(sql, input.dueOn === undefined ? [] : [line.id]),
+            );
             yield* refreshStatus(line.poNo);
             // Cut down to what has already come back: the line, and its step, are done.
             if (patch.status === "complete") {

@@ -1,4 +1,5 @@
 import {
+  arrivesAfterRun,
   type IsoDate,
   type JobBoard,
   type JobBoardStatus,
@@ -39,7 +40,12 @@ export interface PlanItem {
   readonly plannedQty: number;
   readonly bookedQty: number;
   readonly remainingQty: number;
+  /** Crew-hours still to run. */
   readonly estimatedHours: number;
+  /** Crew-hours of the whole step, what is booked included. */
+  readonly wholeHours?: number | undefined;
+  /** Finished: it stays on its day for the record, and does not move. */
+  readonly done?: boolean | undefined;
   readonly jobStatus: string;
   readonly jobDueOn: string;
   readonly orderNo: number | null;
@@ -155,6 +161,8 @@ export const fromScheduled = (op: ScheduledOperation): PlanItem => ({
   bookedQty: op.bookedQty,
   remainingQty: op.remainingQty,
   estimatedHours: op.estimatedHours,
+  wholeHours: op.wholeHours,
+  done: op.completedAt !== null,
   jobStatus: op.jobStatus,
   jobDueOn: op.jobDueOn,
   orderNo: op.orderNo,
@@ -262,6 +270,9 @@ const isWeekend = (iso: string) => {
 export interface BoardCell {
   readonly day: string;
   readonly items: ReadonlyArray<PlanItem>;
+  /** Steps planned that day and finished since. */
+  readonly done: ReadonlyArray<PlanItem>;
+  /** What is left to run of `items`, and the whole of `done`. */
   readonly plannedHours: number;
   /** The resource's working hours that day; 0 = closed. */
   readonly capacityHours: number;
@@ -354,6 +365,27 @@ function collectItems(input: {
   return items;
 }
 
+/** Finished steps the schedule holds, by `resource|day`, in the order they were to run. */
+function doneByCell(
+  schedule: MachineSchedule,
+  byCode: ReadonlyMap<string, Machine>,
+): ReadonlyMap<string, ReadonlyArray<PlanItem>> {
+  const done = new Map<string, Array<PlanItem>>();
+  for (const op of schedule.operations) {
+    if (op.completedAt === null) continue;
+    const key = `${resourceOf(op.machineCode, byCode)}|${op.plannedOn}`;
+    const list = done.get(key);
+    if (list === undefined) done.set(key, [fromScheduled(op)]);
+    else list.push(fromScheduled(op));
+  }
+  for (const list of done.values()) list.sort(runOrder);
+  return done;
+}
+
+const hoursOf = (items: ReadonlyArray<PlanItem>, done: ReadonlyArray<PlanItem>) =>
+  items.reduce((s, i) => s + i.estimatedHours, 0) +
+  done.reduce((s, i) => s + (i.wholeHours ?? i.estimatedHours), 0);
+
 /** Capacity per resource and day (the resource machine's calendar), keyed `code|day`. */
 function capacityOf(schedule: MachineSchedule) {
   const capacity = new Map<string, number>();
@@ -444,6 +476,12 @@ export function buildBoard(input: BuildBoardInput): Board {
     busy.add(resource);
   }
 
+  const done = doneByCell(schedule, byCode);
+  for (const key of done.keys()) {
+    const [resource = "", day = ""] = key.split("|");
+    if (day >= weekOf && day <= lastDay) busy.add(resource);
+  }
+
   // Pending moves land where they were dropped; the rest keep the server's run order.
   for (const [key, list] of cellItems) cellItems.set(key, withPendingOrder(list, pending));
 
@@ -452,6 +490,7 @@ export function buildBoard(input: BuildBoardInput): Board {
     if (!isWeekend(day)) return true;
     for (const [key, hours] of capacity) if (key.endsWith(`|${day}`) && hours > 0) return true;
     for (const key of cellItems.keys()) if (key.endsWith(`|${day}`)) return true;
+    for (const key of done.keys()) if (key.endsWith(`|${day}`)) return true;
     return false;
   });
 
@@ -459,10 +498,12 @@ export function buildBoard(input: BuildBoardInput): Board {
     const self = byCode.get(code);
     const cells = days.map((day): BoardCell => {
       const list = cellItems.get(`${code}|${day}`) ?? [];
+      const finished = done.get(`${code}|${day}`) ?? [];
       return {
         day,
         items: list,
-        plannedHours: list.reduce((s, i) => s + i.estimatedHours, 0),
+        done: finished,
+        plannedHours: hoursOf(list, finished),
         capacityHours: capacity.get(`${code}|${day}`) ?? 0,
         catchUp: catchUp.has(`${code}|${day}`),
       };
@@ -490,6 +531,7 @@ export function buildBoard(input: BuildBoardInput): Board {
 
 /** A day's load on a lane: hours planned against the resource's hours. */
 export interface LaneDay {
+  /** What is left to run that day, and the whole of what is finished. */
   readonly plannedHours: number;
   /** 0 = closed; undefined when the day is outside the hours fetched. */
   readonly capacityHours: number | undefined;
@@ -508,6 +550,8 @@ export interface Lane {
   readonly crewNeeded: number;
   /** Planned steps by day, then run order; days before today first (behind). */
   readonly items: ReadonlyArray<PlanItem>;
+  /** Finished steps the schedule holds: today's, on the lanes. */
+  readonly done: ReadonlyArray<PlanItem>;
   readonly plannedHours: number;
   /** Load per day, for the days with work or fetched hours. */
   readonly days: ReadonlyMap<string, LaneDay>;
@@ -561,6 +605,14 @@ export function buildLanes(input: BuildLanesInput): Lanes {
     byDay.set(resource, days);
   }
 
+  const done = doneByCell(schedule, byCode);
+  const doneIn = new Map<string, Array<PlanItem>>();
+  for (const [key, list] of done) {
+    const [resource = ""] = key.split("|");
+    busy.add(resource);
+    doneIn.set(resource, [...(doneIn.get(resource) ?? []), ...list]);
+  }
+
   const lanes = resourcesShown(machines, busy, input.showAllMachines).map((code): Lane => {
     const self = byCode.get(code);
     const days = byDay.get(code) ?? new Map<string, Array<PlanItem>>();
@@ -570,7 +622,7 @@ export function buildLanes(input: BuildLanesInput): Lanes {
       const list = withPendingOrder(days.get(day) ?? [], pending);
       laneItems.push(...list);
       loads.set(day, {
-        plannedHours: list.reduce((s, i) => s + i.estimatedHours, 0),
+        plannedHours: hoursOf(list, done.get(`${code}|${day}`) ?? []),
         capacityHours: capacity.get(`${code}|${day}`),
         catchUp: catchUp.has(`${code}|${day}`),
       });
@@ -578,7 +630,7 @@ export function buildLanes(input: BuildLanesInput): Lanes {
     for (const load of daysByResource.get(code) ?? []) {
       if (loads.has(load.day)) continue;
       loads.set(load.day, {
-        plannedHours: 0,
+        plannedHours: hoursOf([], done.get(`${code}|${load.day}`) ?? []),
         capacityHours: load.capacityHours,
         catchUp: load.catchUp,
       });
@@ -589,6 +641,9 @@ export function buildLanes(input: BuildLanesInput): Lanes {
       machines: machinesOf(code, machines),
       crewNeeded: self?.operators ?? 0,
       items: laneItems,
+      done: (doneIn.get(code) ?? []).sort(
+        (a, b) => (a.plannedOn ?? "").localeCompare(b.plannedOn ?? "") || runOrder(a, b),
+      ),
       plannedHours: laneItems.reduce((s, i) => s + i.estimatedHours, 0),
       days: loads,
       unplannedCount: unplannedByResource.get(code) ?? 0,
@@ -684,7 +739,18 @@ export function checkDrop(
 /* ------------------------------------------------------------------------------------------ */
 /* Flags                                                                                       */
 
-export type Flag = "behind" | "overdue" | "after-due" | "before-previous" | "no-fit";
+export type Flag =
+  | "behind"
+  | "overdue"
+  | "after-due"
+  | "board-late"
+  | "outwork-late"
+  | "before-previous"
+  | "no-fit";
+
+/** The step before it is with a supplier, and comes back after the day this one is planned on. */
+const outworkLate = (item: PlanItem) =>
+  item.previousMachineCode === "outwork" && arrivesAfterRun(item.previousPlannedOn, item.plannedOn);
 
 /** What is wrong with an operation where it is planned, worst first. */
 export function flagsOf(item: PlanItem, today: string): ReadonlyArray<Flag> {
@@ -692,7 +758,11 @@ export function flagsOf(item: PlanItem, today: string): ReadonlyArray<Flag> {
   if (item.plannedOn !== null && item.plannedOn < today) flags.push("behind");
   if (item.jobDueOn < today) flags.push("overdue");
   else if (item.plannedOn !== null && item.plannedOn > item.jobDueOn) flags.push("after-due");
-  if (
+  if (item.board && !item.board.inStock && arrivesAfterRun(item.board.lastDueOn, item.plannedOn)) {
+    flags.push("board-late");
+  }
+  if (outworkLate(item)) flags.push("outwork-late");
+  else if (
     item.plannedOn !== null &&
     item.previousPlannedOn !== null &&
     item.plannedOn < item.previousPlannedOn
@@ -707,6 +777,8 @@ export const flagLabel: Record<Flag, string> = {
   behind: "Behind",
   overdue: "Overdue",
   "after-due": "After due",
+  "board-late": "Board due after it runs",
+  "outwork-late": "Outside work back after it runs",
   "before-previous": "Before previous op",
   "no-fit": "Sheet doesn't fit",
 };
@@ -825,11 +897,12 @@ export const planningLines = (
       machines: machinesOf(m.code, machines),
     }));
 
-/** Steps still to do on a planning line from a day on, in the order they run. */
+/** Steps still to do on a planning line from a day to another, in the order they run. */
 export const stepsOnLine = (
   schedule: MachineSchedule,
   line: string,
   from: string,
+  to: string,
   machines: ReadonlyArray<Machine>,
 ): ReadonlyArray<PlanItem> => {
   const byCode = new Map(machines.map((m) => [m.code, m]));
@@ -838,6 +911,7 @@ export const stepsOnLine = (
       (op) =>
         op.completedAt === null &&
         op.plannedOn >= from &&
+        op.plannedOn <= to &&
         resourceOf(op.machineCode, byCode) === line,
     )
     .map(fromScheduled)

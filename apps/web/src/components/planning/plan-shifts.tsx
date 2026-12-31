@@ -1,11 +1,18 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { IsoDate, JobOperation, JobStep, PlanMove, PlanShift } from "@rl-one/domain";
+import type {
+  IsoDate,
+  JobOperation,
+  JobStep,
+  PlanMove,
+  PlanShift,
+  PlanUndoStep,
+} from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { toast } from "sonner";
 import { describeExit } from "@/lib/errors";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { applyPlanMovesAtom, productionKey } from "@/rpc/production";
+import { applyPlanMovesAtom, productionKey, undoPlanMovesAtom } from "@/rpc/production";
 
 /**
  * What a change to the plan moves besides what was asked for: moving a step later pushes its
@@ -101,6 +108,43 @@ export const hasLaterSteps = (item: { readonly step?: JobStep | undefined }) =>
 
 /** How long "Undo" stays up: long enough to look at the board and see what else moved. */
 const UNDO_MS = 15_000;
+/** After many steps at once there is more to look over. */
+const BULK_UNDO_MS = 60_000;
+
+const putBack = (count: number) =>
+  toast.success(
+    count === 1
+      ? "The step is back where it was"
+      : `${formatInteger(count)} steps are back where they were`,
+  );
+
+/**
+ * Says steps were moved together, and offers to put every one back as it was, the ones that
+ * followed included: its day, its place, its machine and that machine's setup and speed.
+ */
+export function useBulkPlanSaved() {
+  const undoMoves = useAtomSet(undoPlanMovesAtom, { mode: "promiseExit" });
+  const undo = async (steps: ReadonlyArray<PlanUndoStep>) => {
+    const [first, ...rest] = steps;
+    if (first === undefined) return;
+    const exit = await undoMoves({
+      payload: { steps: [first, ...rest] },
+      reactivityKeys: [productionKey],
+    });
+    if (Exit.isSuccess(exit)) putBack(steps.length);
+    else toast.error("Couldn't put them back", { description: describeExit(exit) ?? undefined });
+  };
+  return (title: string, steps: ReadonlyArray<PlanUndoStep>) =>
+    toast.success(title, {
+      ...(steps.length > 0
+        ? {
+            duration: BULK_UNDO_MS,
+            closeButton: true,
+            action: { label: "Undo", onClick: () => void undo(steps) },
+          }
+        : {}),
+    });
+}
 
 /**
  * Says a plan change was saved, which other steps it moved, and offers to put every one of them
@@ -117,11 +161,7 @@ export function usePlanSaved() {
       reactivityKeys: [productionKey],
     });
     if (Exit.isSuccess(exit)) {
-      toast.success(
-        shifts.length === 1
-          ? "The step is back where it was"
-          : `${shifts.length} steps are back where they were`,
-      );
+      putBack(shifts.length);
     } else {
       toast.error("Couldn't put them back", { description: describeExit(exit) ?? undefined });
     }

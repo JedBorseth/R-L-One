@@ -2,6 +2,7 @@ import {
   BUSINESS_TIME_ZONE,
   type CopyWeekCrewInput,
   type CurrentUser,
+  InvalidState,
   type IsoDate,
   NotFound,
   type SetMachineCrewInput,
@@ -39,7 +40,11 @@ export class CrewRepo extends Context.Service<
     /** Replaces one machine's crew for the week; returns the whole week's crew. */
     readonly setMachine: (
       input: SetMachineCrewInput,
-    ) => Effect.Effect<WeekCrew, NotFound | ValidationFailed | UnknownReference, CurrentUser>;
+    ) => Effect.Effect<
+      WeekCrew,
+      NotFound | InvalidState | ValidationFailed | UnknownReference,
+      CurrentUser
+    >;
     /**
      * Replaces `toWeek`'s crew with a copy of `fromWeek`'s, leaving out operators and
      * machines no longer in use; returns `toWeek`'s crew.
@@ -100,6 +105,20 @@ export class CrewRepo extends Context.Service<
         const createdBy = yield* actorId;
         yield* Effect.gen(function* () {
           yield* lockWeek(input.weekOf);
+          const crew = (yield* read(input.weekOf)).assignments.filter(
+            (a) => a.machineCode === input.machineCode,
+          );
+          const same = (codes: ReadonlyArray<string>) =>
+            codes.length === crew.length && crew.every((a) => codes.includes(a.operatorCode));
+          if (input.was !== undefined && !same(input.was) && !same(operatorCodes)) {
+            return yield* new InvalidState({
+              entity: "Machine",
+              key: input.machineCode,
+              message: `Somebody else changed the crew of ${input.machineCode} meanwhile: it is now ${
+                crew.map((a) => a.operatorName).join(", ") || "nobody"
+              }`,
+            });
+          }
           yield* sql`
             DELETE FROM crew_assignments
             WHERE week_of = ${input.weekOf}::date AND machine_code = ${input.machineCode}
@@ -113,7 +132,7 @@ export class CrewRepo extends Context.Service<
             }));
             yield* sql`INSERT INTO crew_assignments ${sql.insert(rows as [(typeof rows)[0]])}`;
           }
-        }).pipe(sql.withTransaction, Effect.orDie);
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* read(input.weekOf);
       });
 

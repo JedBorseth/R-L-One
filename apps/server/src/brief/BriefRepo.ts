@@ -9,6 +9,7 @@ import {
   type BriefDeliveryAtRisk,
   BriefFinishingLate,
   BriefJobSheet,
+  BriefLateArrival,
   BriefLateLine,
   BriefMovedLine,
   BriefOverdueJob,
@@ -30,8 +31,10 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { addDays, ProductionCalendar } from "../production/Calendar.ts";
 import { JOB_BOARD_JSON } from "../production/jobBoardSql.ts";
+import { lateArrivalsSql } from "../production/lateArrivals.ts";
 import { IN_HOUSE } from "../production/outworkSql.ts";
 import { ESTIMATED_HOURS, JOB_RUSH, MADE_QTY, WORKS_ORDER_JOINS } from "../production/rows.ts";
+import { ON_PLAN } from "../production/shippedOut.ts";
 import { NEXT_PLACE } from "../production/stepSql.ts";
 import { EXPECTED_ON } from "../purchasing/expectedOn.ts";
 import { DATE_MOVE_JSON, MOVABLE_LINE, MOVED_LINES } from "../sales/dateMoves.ts";
@@ -81,6 +84,9 @@ const decodeOverdueJobs = Schema.decodeUnknownEffect(
 );
 const decodeFinishingLate = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ ...BriefFinishingLate.fields, ...Total })),
+);
+const decodeArrivesLate = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ ...BriefLateArrival.fields, ...Total })),
 );
 const decodeLateLines = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ ...BriefLateLine.fields, ...Total })),
@@ -200,7 +206,7 @@ export class BriefRepo extends Context.Service<
         const rows = yield* sql`
           WITH hit AS (
             SELECT w.wo_no, count(*) OVER ()::int AS total FROM works_orders w
-            WHERE ${sql.literal(OUTSTANDING)} AND w.due_on < ${asOf}::date
+            WHERE ${sql.literal(ON_PLAN)} AND w.due_on < ${asOf}::date
             ORDER BY w.due_on, w.wo_no LIMIT ${limit}
           )
           SELECT hit.total, ${sql.literal(JOB_COLUMNS)},
@@ -229,7 +235,7 @@ export class BriefRepo extends Context.Service<
               WHERE o.wo_no = w.wo_no AND o.planned_on > w.due_on AND ${sql.literal(STEP_TO_DO)}
               ORDER BY o.planned_on DESC, o.seq DESC LIMIT 1
             ) f
-            WHERE ${sql.literal(OUTSTANDING)}
+            WHERE ${sql.literal(ON_PLAN)}
               ${notYetDue ? sql`AND w.due_on >= ${asOf}::date` : sql``}
             ORDER BY overdue, days DESC, w.wo_no LIMIT ${limit}
           )
@@ -239,6 +245,20 @@ export class BriefRepo extends Context.Service<
           FROM hit JOIN works_orders w ON w.wo_no = hit.wo_no ${sql.literal(WORKS_ORDER_JOINS)}
           ORDER BY hit.overdue, hit.days DESC, w.wo_no
         `.pipe(Effect.flatMap(decodeFinishingLate), Effect.orDie);
+        return listed(rows);
+      });
+
+      /** Jobs planned to run before their board, or work a supplier has, is due in. */
+      const arrivesLate = Effect.fn("BriefRepo.arrivesLate")(function* (limit: number) {
+        const rows = yield* sql`
+          SELECT count(*) OVER ()::int AS total, ${sql.literal(JOB_COLUMNS)},
+                 a.waits_for AS "waitsFor", a.po_no AS "poNo", a.expected_on::text AS "expectedOn",
+                 a.machine_code AS "machineCode", a.planned_on::text AS "plannedOn",
+                 a.expected_on - a.planned_on AS "daysLate"
+          FROM ${sql.literal(lateArrivalsSql())} a
+          JOIN works_orders w ON w.wo_no = a.wo_no ${sql.literal(WORKS_ORDER_JOINS)}
+          ORDER BY a.planned_on, a.wo_no, a.waits_for LIMIT ${limit}
+        `.pipe(Effect.flatMap(decodeArrivesLate), Effect.orDie);
         return listed(rows);
       });
 
@@ -326,7 +346,7 @@ export class BriefRepo extends Context.Service<
           JOIN machines m ON m.code = o.machine_code
           JOIN machines r ON r.code = coalesce(m.planning_resource_code, m.code)
           WHERE o.planned_on BETWEEN ${asOf}::date AND ${to}::date
-            AND ${sql.literal(OUTSTANDING)} AND ${sql.literal(STEP_TO_DO)}
+            AND ${sql.literal(ON_PLAN)} AND ${sql.literal(STEP_TO_DO)}
           GROUP BY r.code, o.planned_on
           ORDER BY o.planned_on, r.code
         `.pipe(Effect.flatMap(decodeLoads), Effect.orDie);
@@ -366,7 +386,7 @@ export class BriefRepo extends Context.Service<
               WHERE o.wo_no = w.wo_no AND ${sql.literal(STEP_TO_DO)}
               ORDER BY o.planned_on NULLS LAST, o.seq LIMIT 1
             ) n
-            WHERE ${sql.literal(OUTSTANDING)}
+            WHERE ${sql.literal(ON_PLAN)}
               AND n.planned_on BETWEEN ${asOf}::date AND ${nextWorkingDay}::date
           )
           SELECT x.*, count(*) OVER ()::int AS total FROM (
@@ -479,7 +499,7 @@ export class BriefRepo extends Context.Service<
                    count(*) OVER ()::int AS total
             FROM works_orders w
             CROSS JOIN LATERAL (SELECT ${sql.literal(PLANNED_ON)} AS planned_on) pl
-            WHERE ${sql.literal(OUTSTANDING)} AND w.job_sheet_printed_at IS NULL
+            WHERE ${sql.literal(ON_PLAN)} AND w.job_sheet_printed_at IS NULL
               AND least(pl.planned_on, w.due_on) <= ${nextWorkingDay}::date
             ORDER BY needed_on, w.due_on, w.wo_no LIMIT ${limit}
           )
@@ -538,6 +558,7 @@ export class BriefRepo extends Context.Service<
           {
             willBeLate: finishingLate(asOf, limit, true),
             overdue: overdueJobs(asOf, limit),
+            arrivesLate: arrivesLate(limit),
             willBeLateLines: lateLines(asOf, limit, true),
             overdueLines: lateLines(asOf, limit, false),
             moved: movedLines(limit),

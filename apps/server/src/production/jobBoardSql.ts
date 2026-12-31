@@ -1,9 +1,15 @@
-import { BOARD_FIGURES, boardState, OPEN_BOARD_LINES } from "../queues/boardSql.ts";
+import {
+  BOARD_FIGURES,
+  BOARD_LAST_DUE_ON,
+  boardState,
+  OPEN_BOARD_LINES,
+} from "../queues/boardSql.ts";
 import { PROMISED_AHEAD } from "./boardPromises.ts";
 import { placeOf } from "./outworkSql.ts";
 import { PARTITION_WITHOUT_PIECES, PIECES_PER_BOX, SECOND_COMPONENT_SHEETS } from "./pieces.ts";
 import {
   BOARD_KINDS,
+  BOARD_OVERAGE_PCT,
   DECIDED_REST_SHEETS,
   innerBoard,
   NEEDS_BOARD,
@@ -46,7 +52,10 @@ export const JOB_BOARD_JSON = `(
     'supplierName', coalesce(jpo.supplier_name, jsu.name),
     'poNo', jpo.po_no,
     'dueOn', CASE WHEN b.on_order > 0 THEN b.due_on::text END,
+    'lastDueOn', CASE WHEN b.on_order > 0 THEN ${BOARD_LAST_DUE_ON}::text END,
     'sheetsRequired', jr.sheets,
+    'sheetsToIssue', (ceil((jr.sheets - ${DECIDED_REST_SHEETS}) * (100 + ${BOARD_OVERAGE_PCT}) / 100)
+                      + ${DECIDED_REST_SHEETS})::int,
     'sheetWidth16ths', coalesce(jsb.sheet_width, ${ORDER_SHEET_WIDTH}),
     'sheetLength16ths', coalesce(jsb.sheet_length, ${ORDER_SHEET_LENGTH}),
     'onOrderQty', b.on_order, 'heldQty', b.held, 'issuedQty', b.issued,

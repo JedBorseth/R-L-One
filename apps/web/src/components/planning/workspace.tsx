@@ -68,6 +68,7 @@ import {
 import { type DayChoice, DayDialog, type DayRequest } from "./day-dialog";
 import { type DragData, type DropData, planningCollisions } from "./dnd";
 import { OperatorBadge, PlanningDrawer } from "./drawer";
+import { HoursBoard } from "./hours";
 import { LaneCardBody, LanesBoard } from "./lanes";
 import {
   type Board,
@@ -90,8 +91,14 @@ import { useCardSensors } from "./sensors";
 /** The step the legend shows: the first of two, running now. */
 const LEGEND_STEP = new JobStep({ no: 1, of: 2, state: "current", waitsFor: null });
 
-/** The calendar (machines by days) or the lanes (a column per machine, jobs by day). */
-export type PlanningLayout = "calendar" | "lanes";
+/** The calendar (machines by days), the lanes (a column per machine, jobs by day) or the hours. */
+export type PlanningLayout = "calendar" | "lanes" | "hours";
+
+/** Where a card was when the planner picked it up, for the save to notice it has moved since. */
+const placeOf = (item: PlanItem) => ({
+  plannedOn: item.plannedOn as IsoDate | null,
+  machineCode: item.machineCode,
+});
 
 /** A day asked for, and where in the lane the card was dropped (null: the end; undefined: nowhere). */
 interface AskedDay extends DayRequest {
@@ -149,6 +156,7 @@ export function PlanningWorkspace({
   hiddenWhy = "waiting for stock on order",
   notice,
   focus = null,
+  onMoveDay = null,
 }: {
   readonly weekOf: string;
   readonly today: string;
@@ -184,6 +192,8 @@ export function PlanningWorkspace({
   readonly notice?: ((hidden: HiddenWork) => ReactNode) | undefined;
   /** A job to pick out, and the machine and day to scroll to (Open in Planning). */
   readonly focus?: PlanningFocus | null;
+  /** Opens Move steps on a machine's day; null when the user may not, or in a what-if. */
+  readonly onMoveDay?: ((line: string, day: string) => void) | null;
 }) {
   const move = useAtomSet(moveOperationAtom, { mode: "promiseExit" });
   const unplan = useAtomSet(unplanOperationAtom, { mode: "promiseExit" });
@@ -315,7 +325,10 @@ export function PlanningWorkspace({
             position: undefined,
           },
           () =>
-            unplan({ payload: { operationId: item.operationId }, reactivityKeys: [productionKey] }),
+            unplan({
+              payload: { operationId: item.operationId, was: placeOf(item) },
+              reactivityKeys: [productionKey],
+            }),
           `Job ${item.woNo} is back in the drawer`,
         );
 
@@ -333,6 +346,7 @@ export function PlanningWorkspace({
         plannedOn: item.plannedOn as IsoDate,
         lock: !item.dateLocked,
         pushLater: false,
+        was: placeOf(item),
       },
       reactivityKeys: [productionKey],
     });
@@ -345,10 +359,14 @@ export function PlanningWorkspace({
     }
   };
 
-  const changeCrew = async (machineCode: string, operatorCodes: ReadonlyArray<string>) => {
+  const changeCrew = async (
+    machineCode: string,
+    operatorCodes: ReadonlyArray<string>,
+    was: ReadonlyArray<string>,
+  ) => {
     setCrewBusy(true);
     const exit = await setCrew({
-      payload: { weekOf: weekOf as IsoDate, machineCode, operatorCodes },
+      payload: { weekOf: weekOf as IsoDate, machineCode, operatorCodes, was },
       reactivityKeys: [crewKey],
     });
     setCrewBusy(false);
@@ -410,7 +428,8 @@ export function PlanningWorkspace({
 
   const onDragEnd = (event: DragEndEvent) => {
     setDragged(null);
-    const drag = event.active.data.current as DragData | undefined;
+    // As it was picked up: moved by someone else in mid-air, the save says so.
+    const drag = dragged ?? (event.active.data.current as DragData | undefined);
     const drop = event.over?.data.current as DropData | undefined;
     if (!drag || !drop) return;
 
@@ -421,7 +440,7 @@ export function PlanningWorkspace({
       if (row === null) return;
       const current = crew.filter((c) => c.machineCode === row).map((c) => c.operatorCode);
       if (current.includes(drag.code)) return;
-      void changeCrew(row, [...current, drag.code]);
+      void changeCrew(row, [...current, drag.code], current);
       return;
     }
 
@@ -510,6 +529,7 @@ export function PlanningWorkspace({
       ...(machineChange ? { machineCode: check.machineCode } : {}),
       ...(position !== undefined ? { position } : {}),
       ...(told?.bringLater ? { bringLater: true } : {}),
+      was: placeOf(item),
     };
     let followed = told?.followed ?? [];
     /** The job's later steps a dropped card would push: said, and agreed to, before it is saved. */
@@ -596,6 +616,19 @@ export function PlanningWorkspace({
     planAt(asked.item, lane, day, position, dayItems, choice);
   };
 
+  /** First on its machine's day, or on today when its day has passed. */
+  const runFirst = (item: PlanItem) => {
+    const lane = lanes.lanes.find((l) => l.machines.some((m) => m.code === item.machineCode));
+    if (!lane || item.plannedOn === null) return;
+    const day = item.plannedOn < today ? today : item.plannedOn;
+    const dayItems = lane.items.filter((i) => i.plannedOn === day);
+    if (dayItems[0]?.operationId === item.operationId) {
+      toast.info(`Job ${item.woNo} already runs first on ${lane.code}, ${formatDate(day)}`);
+      return;
+    }
+    planAt(item, lane, day, 0, dayItems);
+  };
+
   const pickDate = (item: PlanItem) => {
     const code = item.machineCode;
     const lane = lanes.lanes.find((l) => l.machines.some((m) => m.code === code));
@@ -623,6 +656,8 @@ export function PlanningWorkspace({
     onUnplan: canCall("unplanOperation") ? (item) => void unplanItem(item) : null,
     onToggleLock: canCall("planOperation") ? (item) => void toggleLock(item) : null,
     onPickDate: canMove ? pickDate : null,
+    onRunFirst: canMove ? runFirst : null,
+    onMoveDay,
     canMove,
     crew,
     operators,
@@ -674,45 +709,53 @@ export function PlanningWorkspace({
                   <h2 className="text-sm font-semibold tracking-[-0.01em]">
                     {layout === "lanes"
                       ? "Every machine's jobs, by day"
-                      : weeks > 1
-                        ? `${formatDate(weekOf)} – ${formatDate(addDays(weekOf, 7 * weeks - 1))}`
-                        : `Week of ${formatDate(weekOf)}`}
+                      : layout === "hours"
+                        ? `Hours planned and booked, week of ${formatDate(weekOf)}`
+                        : weeks > 1
+                          ? `${formatDate(weekOf)} – ${formatDate(addDays(weekOf, 7 * weeks - 1))}`
+                          : `Week of ${formatDate(weekOf)}`}
                   </h2>
                   <p className="text-muted-foreground mt-0.5 text-xs">
-                    {canMove
+                    {canMove && layout !== "hours"
                       ? layout === "lanes"
                         ? "Drag a job to another machine or place in the list, and pick the day it runs. "
                         : "Drag jobs between days and machines, onto a job to run before it, or back to the drawer. "
                       : ""}
-                    Hours are crew-hours against each machine's day.
+                    {layout === "hours"
+                      ? "Crew-hours: what each day's steps should take, done or not, against setup and running booked that day."
+                      : "Hours are crew-hours against each machine's day."}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
                   {toolbar}
-                  <Button
-                    variant={drawerOpen ? "secondary" : "outline"}
-                    size="sm"
-                    className="h-8"
-                    aria-pressed={drawerOpen}
-                    onClick={() => setDrawerOpen((open) => !open)}
-                  >
-                    {drawerOpen ? <PanelRightCloseIcon /> : <PanelRightOpenIcon />}
-                    Drawer
-                    <span className="text-muted-foreground tabular">{shownUnplanned.length}</span>
-                  </Button>
+                  {layout !== "hours" && (
+                    <Button
+                      variant={drawerOpen ? "secondary" : "outline"}
+                      size="sm"
+                      className="h-8"
+                      aria-pressed={drawerOpen}
+                      onClick={() => setDrawerOpen((open) => !open)}
+                    >
+                      {drawerOpen ? <PanelRightCloseIcon /> : <PanelRightOpenIcon />}
+                      Drawer
+                      <span className="text-muted-foreground tabular">{shownUnplanned.length}</span>
+                    </Button>
+                  )}
                 </div>
               </div>
               {notice?.(hiddenWork(board, isHidden))}
               <div className="p-5 pt-3">
                 {layout === "lanes" ? (
                   <LanesBoard lanes={lanes} />
+                ) : layout === "hours" ? (
+                  <HoursBoard board={board} />
                 ) : (
                   <PlanningBoard board={board} />
                 )}
-                <Legend />
+                {layout !== "hours" && <Legend />}
               </div>
             </section>
-            {drawerOpen && (
+            {drawerOpen && layout !== "hours" && (
               <PlanningDrawer
                 unplanned={shownUnplanned}
                 hiddenCount={board.unplanned.length - shownUnplanned.length}
@@ -760,6 +803,16 @@ export function PlanningWorkspace({
       </DndContext>
       <DayDialog
         request={askedDay}
+        // The step as the plan has it now: someone else may move it while the dialog is open.
+        now={
+          whatIf || askedDay === null
+            ? askedDay?.item
+            : (lanes.lanes
+                .flatMap((l) => l.items)
+                .concat(board.unplanned)
+                .find((i) => i.operationId === askedDay.item.operationId) ?? null)
+        }
+        onRebase={(item) => setAskedDay((asked) => asked && { ...asked, item })}
         today={today}
         whatIf={whatIf !== null}
         onCancel={() => setAskedDay(null)}
@@ -852,6 +905,7 @@ function PlanningStats({
 }) {
   const stats = useMemo(() => {
     let ops = 0;
+    let done = 0;
     let planned = 0;
     let capacity = 0;
     let overloaded = 0;
@@ -859,7 +913,8 @@ function PlanningStats({
     let crewShort = 0;
     for (const row of board.rows) {
       for (const cell of row.cells) {
-        ops += cell.items.length;
+        ops += cell.items.length + cell.done.length;
+        done += cell.done.length;
         planned += cell.plannedHours;
         if (!cell.catchUp) capacity += cell.capacityHours;
         if (cell.capacityHours > 0 && cell.plannedHours > cell.capacityHours) overloaded += 1;
@@ -871,7 +926,7 @@ function PlanningStats({
       }
     }
     const late = board.unplanned.filter((i) => i.jobDueOn < today).length;
-    return { ops, planned, capacity, overloaded, crewNeeded, crewShort, late };
+    return { ops, done, planned, capacity, overloaded, crewNeeded, crewShort, late };
   }, [board, crew, today]);
   const utilisation = stats.capacity > 0 ? stats.planned / stats.capacity : 0;
   const people = new Set(crew.map((c) => c.operatorCode)).size;
@@ -894,8 +949,9 @@ function PlanningStats({
         value={`${formatNumber(Math.round(stats.planned))}h`}
         footer={
           <span>
-            {formatInteger(stats.ops)} operations · {formatInteger(stats.capacity)} normal machine
-            hours
+            {formatInteger(stats.ops)} operations
+            {stats.done > 0 && `, ${formatInteger(stats.done)} done`} ·{" "}
+            {formatInteger(stats.capacity)} normal machine hours
           </span>
         }
       />
@@ -959,8 +1015,8 @@ function Legend() {
         <span className="bg-info h-3 w-[3px] rounded-full" /> Started
       </span>
       <span className="flex items-center gap-1.5">
-        <span className="bg-critical h-3 w-[3px] rounded-full" /> Late, behind, or before its
-        previous operation
+        <span className="bg-critical h-3 w-[3px] rounded-full" /> Late, behind, or planned before
+        its board, its outside work or its previous operation
       </span>
       <StepLine step={LEGEND_STEP} className="text-xs" />
       <span className="flex items-center gap-1.5">

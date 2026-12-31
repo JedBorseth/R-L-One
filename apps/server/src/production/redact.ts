@@ -1,4 +1,5 @@
 import {
+  type ArrearsMoved,
   type DowntimeLine,
   JobLeftover,
   type JobProfitLine,
@@ -34,6 +35,11 @@ export const redactScheduled = (
   rows: ReadonlyArray<ScheduledOperation>,
 ): ReadonlyArray<ScheduledOperation> =>
   rows.map((row) => new ScheduledOperation({ ...row, ...onStopFor(user, row) }));
+
+export const redactArrearsMoved = (user: StaffUser, shown: ArrearsMoved): ArrearsMoved => ({
+  ...shown,
+  moved: redactScheduled(user, shown.moved),
+});
 
 export const redactUnplanned = (
   user: StaffUser,

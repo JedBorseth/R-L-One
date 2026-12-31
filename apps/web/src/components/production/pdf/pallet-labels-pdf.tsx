@@ -32,8 +32,9 @@ import {
  * product and its size, the quantity on the pallet and the date it was made. The label is
  * drawn at 4 × 6 inches and enlarged 1.7 times (`LABEL_PRINT_SCALE`) to fill the page, its top
  * left blank to fold into the stack, so the printed part hangs down the side of the pallet. A
- * job's labels carry no barcode: nothing on the floor scans pallets yet. A load tag prints one
- * when it is ticked (docs/departures.md).
+ * pallet in stock has its number in large figures, to type into Move a pallet; one printed ahead
+ * of production has no number yet. A job's labels carry no barcode: nothing on the floor scans
+ * pallets yet. A load tag prints one when it is ticked (docs/departures.md).
  *
  * Read from across the floor and through shrink wrap: the quantity is never smaller than the
  * old label's (`text-6xl`, 60 px), and the customer's PO sits in the centred box at that same
@@ -266,8 +267,6 @@ export function PalletLabelPdf({
   if (!blind) {
     if (sheet.woNo !== null) {
       fields.push({ label: "Job", value: String(sheet.woNo), mono: true });
-    } else if (pallet.palletId !== null) {
-      fields.push({ label: "Pallet no.", value: String(pallet.palletId), mono: true });
     }
     fields.push({ label: "Item", value: pallet.partNo, mono: true });
     // A tag for goods no job made has an order only when they were bought for one.
@@ -340,7 +339,17 @@ export function PalletLabelPdf({
             paddingBottom: s(4),
           }}
         >
-          {blind ? <View /> : <PdfLogo height={s(0.4 * 96)} />}
+          {!blind && <PdfLogo height={s(0.4 * 96)} />}
+          {pallet.palletId !== null ? (
+            <View>
+              <Caption s={s}>Pallet no.</Caption>
+              <Text style={{ fontSize: s(30), lineHeight: 1.05, fontWeight: 800 }}>
+                {pallet.palletId}
+              </Text>
+            </View>
+          ) : (
+            <View />
+          )}
           <View style={{ alignItems: "flex-end" }}>
             <Caption s={s}>Pallet</Caption>
             <Text style={{ fontSize: s(36), lineHeight: 1.05, fontWeight: 800 }}>

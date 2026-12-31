@@ -17,6 +17,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { tellingLateArrivals } from "../production/lateArrivals.ts";
 import { actorId } from "../shared/Actor.ts";
 import { boardLineItemNo } from "./boardLineItem.ts";
 import { EXPECTED_ON } from "./expectedOn.ts";
@@ -330,7 +331,7 @@ export class ExpectedDeliveries extends Context.Service<
               eta_on = EXCLUDED.eta_on, eta_part = EXCLUDED.eta_part,
               confirmed = EXCLUDED.confirmed, updated_by = EXCLUDED.updated_by,
               updated_at = now()
-          `.pipe(Effect.orDie);
+          `.pipe(Effect.orDie, tellingLateArrivals(sql, ids));
           yield* tellOfLateGoods(late);
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* list({ ids });

@@ -15,6 +15,7 @@ import {
   ListPage,
   NonNegative,
   NotFound,
+  Opened,
   PageRequest,
   Paging,
   Positive,
@@ -1113,7 +1114,10 @@ export class ScheduledOperation extends Schema.Class<ScheduledOperation>("Schedu
   plannedQty: Schema.Number,
   bookedQty: Schema.Number,
   remainingQty: Schema.Number,
+  /** Hours still to do; 0 once it is done. */
   estimatedHours: Schema.Number,
+  /** Hours for the whole step, whatever is booked on it already. */
+  wholeHours: Schema.optionalKey(Schema.Number),
   /** Blanks per hour the step is planned at; 0 when none is set, so its run has no hours. */
   runSpeed: Schema.optionalKey(Schema.Number),
   completedAt: Schema.NullOr(Schema.Date),
@@ -1506,6 +1510,12 @@ const worksOrderFilters = {
    * kit's assembly job, a sample's job or a job whose whole item is bought.
    */
   toBookToStock: Schema.optionalKey(Schema.Boolean),
+  /**
+   * `true`: open jobs whose order line has all shipped, so nothing is left to make. They are off
+   * the plan and last on the tablets; completing them is all that is left. Not a job that makes
+   * goods again for a return or a complaint.
+   */
+  shippedInFull: Schema.optionalKey(Schema.Boolean),
   /** Job number, order number, customer code or name, part number or description contains. */
   search: Schema.optionalKey(Schema.String),
   /** Latest due date first; default is earliest due first. */
@@ -1551,6 +1561,7 @@ export const UpdateWorksOrderInput = Schema.Struct({
   /** Also the planned quantity of operations not yet complete. */
   quantity: Schema.optionalKey(PositiveInt),
   dueOn: Schema.optionalKey(IsoDate),
+  ...Opened,
 });
 export type UpdateWorksOrderInput = typeof UpdateWorksOrderInput.Type;
 
@@ -1608,6 +1619,8 @@ export const UpdateJobOperationInput = Schema.Struct({
    * back in-house. Not on an operation with bookings, nor once a purchase order covers it.
    */
   outsideProcessCode: Schema.optionalKey(Schema.NullOr(Code)),
+  /** With `machineCode`: figures typed for one machine are never saved on another. */
+  ...Opened,
 });
 export type UpdateJobOperationInput = typeof UpdateJobOperationInput.Type;
 
@@ -1625,6 +1638,13 @@ export class JobRouteChanged extends Schema.TaggedError<JobRouteChanged>()("JobR
   woNo: Schema.Int,
 }) {}
 
+/** Where the plan had a step when a change to it was begun: the change is refused if it moved since. */
+export const PlannedAt = Schema.Struct({
+  plannedOn: Schema.NullOr(IsoDate),
+  machineCode: Schema.String,
+});
+export type PlannedAt = typeof PlannedAt.Type;
+
 export const PlanOperationInput = Schema.Struct({
   operationId: RowId,
   /** Kept when the machine works that day (a catch-up day too), else moved to its next normal working day. */
@@ -1634,6 +1654,7 @@ export const PlanOperationInput = Schema.Struct({
   lock: Schema.optionalKey(Schema.Boolean),
   /** Move later unlocked machine operations planned before the new date (default true). */
   pushLater: Schema.optionalKey(Schema.Boolean),
+  was: Schema.optionalKey(PlannedAt),
 });
 export type PlanOperationInput = typeof PlanOperationInput.Type;
 
@@ -1646,6 +1667,8 @@ export const ReplanWorksOrderInput = Schema.Struct({
    * back from the job's due date, as a new job's are (`planSuggestions`): never before today.
    */
   startOn: Schema.optionalKey(IsoDate),
+  /** The job's steps as the form showed them: refused if any has moved since. */
+  was: Schema.optionalKey(Schema.Array(Schema.Struct({ operationId: RowId, ...PlannedAt.fields }))),
 });
 export type ReplanWorksOrderInput = typeof ReplanWorksOrderInput.Type;
 
@@ -1675,7 +1698,12 @@ export class MergeableJob extends Schema.Class<MergeableJob>("MergeableJob")({
   splitFrom: Schema.NullOr(Schema.Int),
 }) {}
 
-export const HoldWorksOrderInput = Schema.Struct({ woNo: PositiveInt, reason: JobHoldReason });
+export const HoldWorksOrderInput = Schema.Struct({
+  woNo: PositiveInt,
+  reason: JobHoldReason,
+  /** `reason`: what the form opened with; null when the job was not on hold. */
+  ...Opened,
+});
 export type HoldWorksOrderInput = typeof HoldWorksOrderInput.Type;
 
 export const SetJobCadReadyInput = Schema.Struct({ woNo: PositiveInt, ready: Schema.Boolean });
@@ -1688,6 +1716,8 @@ export const MachineScheduleInput = Schema.Struct({
   /** At most 92 days after `from`. */
   to: IsoDate,
   includeComplete: Schema.optionalKey(Schema.Boolean),
+  /** Also the steps done that were planned from this day on, so the week shows what it finished. */
+  doneFrom: Schema.optionalKey(IsoDate),
 });
 export type MachineScheduleInput = typeof MachineScheduleInput.Type;
 
@@ -1709,6 +1739,7 @@ export const MoveOperationInput = Schema.Struct({
   position: Schema.optionalKey(NonNegativeInt),
   /** As `PlanMove.bringLater`. */
   bringLater: Schema.optionalKey(Schema.Boolean),
+  was: Schema.optionalKey(PlannedAt),
 });
 export type MoveOperationInput = typeof MoveOperationInput.Type;
 
@@ -1720,6 +1751,8 @@ export const SetMachineCrewInput = Schema.Struct({
   machineCode: JobMachineCode,
   /** The whole crew for the week; an empty list clears it. */
   operatorCodes: Schema.Array(Code),
+  /** The crew the change was made from: refused if somebody has changed it since. */
+  was: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type SetMachineCrewInput = typeof SetMachineCrewInput.Type;
 
@@ -1890,9 +1923,7 @@ export const PlanMove = Schema.Struct({
    * Where the saved plan had it when the move was tried: `applyPlanMoves` refuses if somebody
    * has moved it since. Without it the move is saved over whatever is planned.
    */
-  was: Schema.optionalKey(
-    Schema.Struct({ plannedOn: Schema.NullOr(IsoDate), machineCode: Schema.String }),
-  ),
+  was: Schema.optionalKey(PlannedAt),
 });
 export type PlanMove = typeof PlanMove.Type;
 
@@ -1903,6 +1934,8 @@ export const PlanWhatIfInput = Schema.Struct({
   from: IsoDate,
   /** At most 92 days after `from`. */
   to: IsoDate,
+  /** As `MachineScheduleInput.doneFrom`. */
+  doneFrom: Schema.optionalKey(IsoDate),
   /** Applied in order, each as the board would save it, then all thrown away. */
   moves: Schema.Array(PlanMove).pipe(Schema.check(Schema.isMaxLength(MAX_PLAN_MOVES))),
 });
@@ -1912,6 +1945,37 @@ export const ApplyPlanMovesInput = Schema.Struct({
   moves: Schema.NonEmptyArray(PlanMove).pipe(Schema.check(Schema.isMaxLength(MAX_PLAN_MOVES))),
 });
 export type ApplyPlanMovesInput = typeof ApplyPlanMovesInput.Type;
+
+/** One step a bulk move changed: where it is now, and everything it had before. */
+export const PlanUndoStep = Schema.Struct({
+  operationId: RowId,
+  now: PlannedAt,
+  before: Schema.Struct({
+    ...PlannedAt.fields,
+    machineCode: JobMachineCode,
+    sequenceOnDay: Schema.NullOr(NonNegativeInt),
+    dateLocked: Schema.Boolean,
+    operationCode: Schema.NullOr(Schema.String),
+    setupMinutes: NonNegativeInt,
+    runSpeed: NonNegative,
+    operators: NonNegativeInt,
+  }),
+});
+export type PlanUndoStep = typeof PlanUndoStep.Type;
+
+/** What `applyPlanMoves` did, and what to give `undoPlanMoves` to put it all back. */
+export const PlanMoved = Schema.Struct({
+  /** How many of the moves asked for were made. */
+  moved: Schema.Int,
+  /** Every step changed, the later steps that followed included. */
+  undo: Schema.Array(PlanUndoStep),
+});
+export type PlanMoved = typeof PlanMoved.Type;
+
+export const UndoPlanMovesInput = Schema.Struct({
+  steps: Schema.NonEmptyArray(PlanUndoStep).pipe(Schema.check(Schema.isMaxLength(5000))),
+});
+export type UndoPlanMovesInput = typeof UndoPlanMovesInput.Type;
 
 export const PreviewPlanMovesInput = Schema.Struct({
   moves: Schema.NonEmptyArray(PlanMove).pipe(Schema.check(Schema.isMaxLength(MAX_PLAN_MOVES))),
@@ -1942,6 +2006,13 @@ export const PlanArrearsInput = Schema.Struct({
 });
 export type PlanArrearsInput = typeof PlanArrearsInput.Type;
 
+/** The arrears as planned now, and what `undoPlanMoves` puts back. */
+export const ArrearsMoved = Schema.Struct({
+  moved: Schema.Array(ScheduledOperation),
+  undo: Schema.Array(PlanUndoStep),
+});
+export type ArrearsMoved = typeof ArrearsMoved.Type;
+
 export const RescheduleArrearsInput = Schema.Struct({
   before: IsoDate,
   /**
@@ -1953,6 +2024,28 @@ export const RescheduleArrearsInput = Schema.Struct({
   operationIds: Schema.optionalKey(Schema.NonEmptyArray(RowId)),
 });
 export type RescheduleArrearsInput = typeof RescheduleArrearsInput.Type;
+
+export const PlanHoursInput = Schema.Struct({
+  from: IsoDate,
+  /** At most 31 days after `from`. */
+  to: IsoDate,
+});
+export type PlanHoursInput = typeof PlanHoursInput.Type;
+
+/** One planning line on one day: the hours planned on it against the hours booked. */
+export class PlanHoursDay extends Schema.Class<PlanHoursDay>("PlanHoursDay")({
+  /** The machine the board plans on: the ones planned on it are added in. */
+  machineCode: Schema.String,
+  day: IsoDate,
+  /** Steps planned that day, done or not, as the plan stands now. */
+  steps: Schema.Int,
+  doneSteps: Schema.Int,
+  /** Crew-hours of those steps, whole, as the board counts them. */
+  plannedHours: Schema.Number,
+  /** Crew-hours of setup and running booked that day, whatever day the step was planned on. */
+  bookedHours: Schema.Number,
+  downHours: Schema.Number,
+}) {}
 
 export const CorrectBookingInput = Schema.Struct({
   bookingId: RowId,
@@ -2256,11 +2349,27 @@ export class ProductionRpcs extends RpcGroup.make(
     success: Schema.Array(PlanShift),
     error: Schema.Union([NotFound, InvalidState]),
   }),
-  /** Save a what-if's moves, all or none. Returns how many were applied. */
+  /** Save a what-if's moves, or any bulk move, all or none. */
   Rpc.make("applyPlanMoves", {
     payload: ApplyPlanMovesInput,
-    success: Schema.Int,
+    success: PlanMoved,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * Puts the steps of a bulk move back exactly as they were, all or none: day, place in the run
+   * order, lock, machine and its standards. Refused if any has been moved, booked on or finished
+   * since. Returns how many went back.
+   */
+  Rpc.make("undoPlanMoves", {
+    payload: UndoPlanMovesInput,
+    success: Schema.Int,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** Hours planned against hours booked, by planning line and day; days with neither left out. */
+  Rpc.make("planHours", {
+    payload: PlanHoursInput,
+    success: Schema.Array(PlanHoursDay),
+    error: ValidationFailed,
   }),
   /**
    * Arrears (OrderlineBOX PCKt020c): in-house operations of open jobs still to do that are
@@ -2270,15 +2379,15 @@ export class ProductionRpcs extends RpcGroup.make(
     payload: PlanArrearsInput,
     success: Schema.Array(ScheduledOperation),
   }),
-  /** Move the arrears (or some of them) to one day. Returns them as planned now. */
+  /** Move the arrears (or some of them) to one day. */
   Rpc.make("rescheduleArrears", {
     payload: RescheduleArrearsInput,
-    success: Schema.Array(ScheduledOperation),
+    success: ArrearsMoved,
     error: ValidationFailed,
   }),
   /** Take an operation off the plan, back to the board's drawer. */
   Rpc.make("unplanOperation", {
-    payload: { operationId: RowId },
+    payload: { operationId: RowId, was: Schema.optionalKey(PlannedAt) },
     success: Schema.Array(JobOperation),
     error: Schema.Union([NotFound, InvalidState]),
   }),
@@ -2356,7 +2465,7 @@ export class ProductionRpcs extends RpcGroup.make(
   Rpc.make("setMachineCrew", {
     payload: SetMachineCrewInput,
     success: WeekCrew,
-    error: Schema.Union([NotFound, ValidationFailed, UnknownReference]),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
   }),
   Rpc.make("copyWeekCrew", {
     payload: CopyWeekCrewInput,

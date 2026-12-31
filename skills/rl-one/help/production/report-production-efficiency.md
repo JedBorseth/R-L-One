@@ -27,7 +27,9 @@ Machine, Date, Hrs avail, Operator, Job, Operation, Std setup, Act setup, Std ru
 Down, Efficiency %.
 
 **Efficiency %** = standard time ÷ time booked (setup and run). Over 100% means faster than
-standard.
+standard. A total compares each job's standard time with that same job's hours: a job counted with
+no time booked is left out of the percentage, so it doesn't lift the other jobs'. A job with time
+and nothing counted stays in: that is time lost.
 
 ## Good to know
 

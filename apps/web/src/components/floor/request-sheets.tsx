@@ -6,6 +6,7 @@ import {
   SHEET_REQUEST_STATUS_LABELS,
   type SheetRequest,
   type SheetRequestLead,
+  sheetsToBring,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -70,14 +71,11 @@ export function RequestSheetsButton({ job }: { readonly job: FloorJob }) {
   const fromMachine = before?.machineCode ?? null;
   const board = job.board ?? null;
   const canLoad = fromMachine !== null || board !== null;
-  const sheets =
-    board && board.sheetsRequired > 0
-      ? job.plannedQty > 0
-        ? Math.ceil(
-            (board.sheetsRequired * Math.min(job.remainingQty, job.plannedQty)) / job.plannedQty,
-          )
-        : board.sheetsRequired
-      : null;
+  const sheets = sheetsToBring({
+    board,
+    plannedQty: job.plannedQty,
+    remainingQty: job.remainingQty,
+  });
   const mine = state.requests.filter(
     (r) => r.operationId === job.operationId || (r.operationId === null && isOpen(r)),
   );

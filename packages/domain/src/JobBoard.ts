@@ -50,12 +50,16 @@ export class JobBoard extends Schema.Class<JobBoard>("JobBoard")({
   poNo: Schema.NullOr(Schema.Int),
   /** When the board still on order is due; null when none is on order. */
   dueOn: Schema.NullOr(IsoDate),
+  /** When the last of it is due: the job has all its board only then. */
+  lastDueOn: Schema.optionalKey(Schema.NullOr(IsoDate)),
   /**
    * Sheets the quantity needs, as they are bought, held and issued: quantity x pieces per box /
    * (number up x press sheets on an order sheet), rounded up, no overs, plus the second
    * component's sheets when the spec has one.
    */
   sheetsRequired: Schema.Int,
+  /** The sheets to issue in all: `sheetsRequired` with the overage stock board is issued with. */
+  sheetsToIssue: Schema.optionalKey(Schema.Int),
   /**
    * The sheet they are, sixteenths: the order sheet, or the stock sheet. The machine may run a
    * smaller press sheet cut from it. Null when not known.
@@ -85,3 +89,18 @@ export class JobBoard extends Schema.Class<JobBoard>("JobBoard")({
    */
   inStock: Schema.Boolean,
 }) {}
+
+/**
+ * Sheets to bring for what is left to run on a job's first step: its share of the sheets Issue
+ * board issues, or of those issued when that is more. Null when the board's sheets aren't known.
+ */
+export const sheetsToBring = (step: {
+  readonly board: Pick<JobBoard, "sheetsRequired" | "sheetsToIssue" | "issuedQty"> | null;
+  readonly plannedQty: number;
+  readonly remainingQty: number;
+}): number | null => {
+  const { board, plannedQty, remainingQty } = step;
+  if (board === null || board.sheetsRequired <= 0) return null;
+  const all = Math.max(board.sheetsToIssue ?? board.sheetsRequired, Math.ceil(board.issuedQty));
+  return plannedQty > 0 ? Math.ceil((all * Math.min(remainingQty, plannedQty)) / plannedQty) : all;
+};

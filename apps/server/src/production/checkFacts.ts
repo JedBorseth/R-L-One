@@ -4,6 +4,7 @@ import {
   DEFAULT_YIELD_TOLERANCE_PCT,
   JobBoardLayout,
   JobCheckFacts,
+  saysNoOverruns,
 } from "@rl-one/domain";
 import { quotingSettings } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
@@ -34,6 +35,7 @@ const FactsRow = Schema.Struct({
   jobQty: Schema.Number,
   orderQty: Schema.NullOr(Schema.Number),
   exactQty: Schema.Boolean,
+  instructions: Schema.String,
   sample: Schema.Boolean,
   newItem: Schema.Boolean,
   photoOnFile: Schema.Boolean,
@@ -111,6 +113,7 @@ export const readJobCheckFacts = (sql: SqlClient.SqlClient, woNo: number) =>
         w.quantity::float8 AS "jobQty",
         (CASE WHEN w.spec_sample_id IS NULL THEN l.quantity END)::float8 AS "orderQty",
         coalesce(l.exact_qty, false) AS "exactQty",
+        concat_ws(E'\\n', w.special_requirements, w.job_notes) AS instructions,
         w.spec_sample_id IS NOT NULL AS sample,
         (v.spec_id IS NOT NULL AND NOT EXISTS (
            SELECT 1 FROM works_orders ow
@@ -204,6 +207,7 @@ export const readJobCheckFacts = (sql: SqlClient.SqlClient, woNo: number) =>
       jobQty: row.jobQty,
       orderQty: row.orderQty,
       overUnderPct,
+      noOverruns: row.exactQty || saysNoOverruns(row.instructions),
       sample: row.sample,
       newItem: row.newItem,
       photoOnFile: row.photoOnFile,

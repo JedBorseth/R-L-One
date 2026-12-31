@@ -19,6 +19,7 @@ import { PALLETS_TO_CREDIT_COUNT } from "../finance/PalletBalances.ts";
 import { IN_HOUSE } from "../production/outworkSql.ts";
 import { INNER_SLEEVE_SHEETS } from "../production/pieces.ts";
 import { BOARD_REQUIRED } from "../production/rows.ts";
+import { ON_PLAN } from "../production/shippedOut.ts";
 import { TO_BOOK_TO_STOCK } from "../production/WorksOrderRepo.ts";
 import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "../purchasing/boardOrderKind.ts";
 import { buyingRates } from "../purchasing/buyingRate.ts";
@@ -279,7 +280,7 @@ export class QueueRepo extends Context.Service<
             (SELECT count(*)::int FROM job_operations o
              JOIN works_orders w ON w.wo_no = o.wo_no
              WHERE o.planned_on < ${asOf}::date AND o.completed_at IS NULL
-               AND w.status IN ('open', 'in_progress') AND ${sql.literal(IN_HOUSE)})
+               AND ${sql.literal(ON_PLAN)} AND ${sql.literal(IN_HOUSE)})
               AS "planArrears",
             (SELECT count(*)::int FROM works_orders w WHERE ${sql.literal(OFF_THE_PLAN_WHERE)})
               AS "jobsWithoutRoute",

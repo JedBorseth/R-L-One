@@ -407,12 +407,20 @@ function MachineBody({
   // After an action the screen still shows the old state until it has been fetched again.
   const [changedAt, setChangedAt] = useState(0);
   const locked = fetchedAt < changedAt;
-  const timers = machine.timers;
+  // The clock just started, until the machine is fetched with it: the screen goes from the job
+  // to its clock and never back through the list.
+  const [begun, setBegun] = useState<{
+    readonly timer: ProductionTimer;
+    readonly job: FloorJob;
+    readonly at: number;
+  } | null>(null);
+  const pending =
+    begun !== null && locked && !machine.timers.some((t) => t.id === begun.timer.id) ? begun : null;
+  const timers = pending ? [...machine.timers, pending.timer] : machine.timers;
+  const timedJobs = pending ? [...machine.timedJobs, pending.job] : machine.timedJobs;
   const timer = timers.find((t) => t.id === focusId) ?? timers[0] ?? null;
   const timedJob =
-    timer === null
-      ? null
-      : (machine.timedJobs.find((j) => j.operationId === timer.operationId) ?? null);
+    timer === null ? null : (timedJobs.find((j) => j.operationId === timer.operationId) ?? null);
   // A dialog open on the rail keeps its timer, so a count being typed is not lost when another
   // screen changes the timer meanwhile.
   const [asking, setAsking] = useState<{
@@ -421,7 +429,7 @@ function MachineBody({
   } | null>(null);
   const railTimer = asking ? (timers.find((t) => t.id === asking.timer.id) ?? asking.timer) : timer;
   const railJob = asking
-    ? (machine.timedJobs.find((j) => j.operationId === asking.timer.operationId) ?? asking.job)
+    ? (timedJobs.find((j) => j.operationId === asking.timer.operationId) ?? asking.job)
     : timedJob;
   // The list is fresher than the job as it was opened; a job nobody planned is not in it.
   const done = typeof pane === "object" && "nothingToRun" in pane ? pane : null;
@@ -430,7 +438,7 @@ function MachineBody({
       ? null
       : pane === "running"
         ? timedJob
-        : ([...machine.timedJobs, ...machine.jobs, ...machine.upcoming].find(
+        : ([...timedJobs, ...machine.jobs, ...machine.upcoming].find(
             (j) => j.operationId === pane.operationId,
           ) ?? pane);
   // A multi-op step can be timed beside the multi-op steps already running (WIPm003).
@@ -494,7 +502,7 @@ function MachineBody({
   const openedJob = typeof pane === "object" && "operationId" in pane ? pane : null;
   const listed =
     openedJob !== null &&
-    [...machine.timedJobs, ...machine.jobs, ...machine.upcoming].some(
+    [...timedJobs, ...machine.jobs, ...machine.upcoming].some(
       (j) => j.operationId === openedJob.operationId,
     );
   useEffect(() => {
@@ -551,7 +559,9 @@ function MachineBody({
     setDowntime(null);
     setFocusId(exit.value.id);
     setPane("running");
-    setChangedAt(Date.now());
+    const at = Date.now();
+    setBegun({ timer: exit.value, job: target, at });
+    setChangedAt(at);
   };
 
   /**
@@ -574,7 +584,10 @@ function MachineBody({
   // Today's list without the job on the clock: what the operator puts in order.
   const timedIds = new Set(timers.map((t) => t.operationId));
   const todays = machine.jobs.filter((j) => !timedIds.has(j.operationId));
-  const ahead = [...todays, ...machine.upcoming.filter((j) => !timedIds.has(j.operationId))];
+  // A job whose order has shipped in full is nobody's next job.
+  const ahead = [...todays, ...machine.upcoming.filter((j) => !timedIds.has(j.operationId))].filter(
+    (j) => !j.shippedInFull,
+  );
   /** Sends a job of today's to the end of the list: sheets not in, a blade to change. */
   const skip = (target: FloorJob) => async () => {
     const order = [
@@ -679,7 +692,7 @@ function MachineBody({
             }
             job={railJob}
             onAsking={(open) => setAsking(open ? { timer: railTimer, job: railJob } : null)}
-            fetchedAt={fetchedAt}
+            fetchedAt={pending?.timer.id === railTimer.id ? pending.at : fetchedAt}
             locked={locked}
             request={railRequest}
             onRequestTaken={() => onRailRequest(null)}
@@ -706,7 +719,7 @@ function MachineBody({
         ) : (
           <IdleRail
             job={job}
-            nextJob={machine.jobs[0] ?? machine.upcoming[0] ?? null}
+            nextJob={ahead[0] ?? null}
             summary={
               <>
                 <TodayCard machine={machine} />

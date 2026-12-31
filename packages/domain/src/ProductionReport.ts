@@ -51,6 +51,8 @@ export const ProductionReportLine = Schema.Struct({
   /** Null when the booking named no operator. */
   operatorCode: Schema.NullOr(Schema.String),
   operatorName: Schema.NullOr(Schema.String),
+  /** Who worked it with the operator, as said on the tablet; the hours are the operator's. */
+  helperNames: Schema.optionalKey(Schema.Array(Schema.String)),
   /** Hand work booked by crew: its size; the operator led it, and no hours were booked. */
   crewSize: Schema.NullOr(Schema.Int),
   woNo: Schema.Int,

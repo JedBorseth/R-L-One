@@ -58,6 +58,10 @@ export const boardStatusText = (status: JobBoardStatus): string =>
   [partInText(status), lateForRunText(status)].filter((t) => t !== null).join(". ") ||
   boardStateText(status);
 
+/** The same on the plan, where the card's own flag says that it comes after the day it runs. */
+export const boardPlanText = (status: JobBoardStatus): string =>
+  partInText(status) ?? boardStateText(status);
+
 /** What a board state says by itself, for a list that knows no more than that. */
 export const boardStateText = (status: Pick<JobBoardStatus, "state" | "dueOn">): string => {
   switch (status.state) {
@@ -196,15 +200,18 @@ export function BoardStatusBadge({
 
 /**
  * One line of small text in the state's colour, for cards too small for a badge. Given the
- * job's `board`, stock board that is short says how many sheets.
+ * job's `board`, stock board that is short says how many sheets. `late` is for a card on the plan:
+ * whether the board comes after the day of that very step, which the card's flag says in words.
  */
 export function BoardStatusLine({
   status,
   board,
+  late,
   className,
 }: {
   readonly status: JobBoardStatus;
   readonly board?: JobBoard | null | undefined;
+  readonly late?: boolean;
   readonly className?: string;
 }) {
   const ink: Record<Tone, string> = {
@@ -217,17 +224,17 @@ export function BoardStatusLine({
     brand: "text-foreground",
   };
   const short = boardShortText(board);
+  const tone =
+    short !== null || late
+      ? "critical"
+      : late === undefined
+        ? boardStatusTone(status)
+        : boardStateTone[status.state];
   return (
     <>
       {status.state !== "not_needed" && (
-        <span
-          className={cn(
-            "block truncate",
-            ink[short === null ? boardStatusTone(status) : "critical"],
-            className,
-          )}
-        >
-          {short ?? boardStatusText(status)}
+        <span className={cn("block truncate", ink[tone], className)}>
+          {short ?? (late === undefined ? boardStatusText(status) : boardPlanText(status))}
         </span>
       )}
       {waitsFor(status).map((w) => (

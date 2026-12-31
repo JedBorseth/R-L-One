@@ -16,6 +16,7 @@ import { JobSplits } from "./JobSplits.ts";
 import { OrderLineJobs } from "./OrderLineJobs.ts";
 import { PlanSuggestions } from "./PlanSuggestions.ts";
 import {
+  redactArrearsMoved,
   redactIssue,
   redactJobSheet,
   redactReceipt,
@@ -95,14 +96,16 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
       machineSchedule: (input) => jobs.schedule(input).pipe(visible(redactSchedule)),
       machineJobs: (input) => jobs.machineJobs(input),
       moveOperation: (input) => jobs.move(input),
-      unplanOperation: ({ operationId }) => jobs.unplan(operationId),
+      unplanOperation: ({ operationId, was }) => jobs.unplan(operationId, was),
       unplannedOperations: () => jobs.unplanned().pipe(visible(redactUnplanned)),
       planWhatIf: (input) => jobs.whatIf(input).pipe(visible(redactWhatIf)),
       previewPlanMoves: (input) => jobs.previewMoves(input),
       previewReplan: (input) => jobs.previewReplan(input),
       applyPlanMoves: (input) => jobs.applyMoves(input),
+      undoPlanMoves: (input) => jobs.undoMoves(input),
+      planHours: (input) => jobs.planHours(input),
       planArrears: (input) => jobs.arrears(input).pipe(visible(redactScheduled)),
-      rescheduleArrears: (input) => jobs.rescheduleArrears(input).pipe(visible(redactScheduled)),
+      rescheduleArrears: (input) => jobs.rescheduleArrears(input).pipe(visible(redactArrearsMoved)),
       planSuggestions: (input) => suggestions.suggest(input),
       acceptPlanSuggestions: (input) => suggestions.accept(input),
       workingWeek: ({ machineCode }) => calendar.workingWeek(machineCode),

@@ -46,18 +46,41 @@ export interface DayChoice {
 
 const QUICK_PICKS = 10;
 
+/** Whether the planner last had later steps come forward too: the box stays as they left it. */
+const BRING_KEY = "rl-one.planning.bring-later";
+const bringsLater = () => {
+  try {
+    return localStorage.getItem(BRING_KEY) === "yes";
+  } catch {
+    return false;
+  }
+};
+const rememberBringsLater = (on: boolean) => {
+  try {
+    localStorage.setItem(BRING_KEY, on ? "yes" : "no");
+  } catch {
+    // Not kept: the box starts empty next time.
+  }
+};
+
 /**
  * Asks which day a job goes on. Offers the line's next open days with their load, and says
  * when the day is closed, after the job's due date, or over the line's hours.
  */
 export function DayDialog({
   request,
+  now,
+  onRebase,
   today,
   whatIf,
   onCancel,
   onConfirm,
 }: {
   readonly request: DayRequest | null;
+  /** The step as the plan has it now; null when it is on it no more. */
+  readonly now: PlanItem | null | undefined;
+  /** Go on with the day picked, knowing where the step is now. */
+  readonly onRebase: (item: PlanItem) => void;
   readonly today: string;
   /** Trying moves without saving: the board itself shows what follows. */
   readonly whatIf: boolean;
@@ -72,6 +95,8 @@ export function DayDialog({
             // A new drop starts from its own suggestion.
             key={`${request.item.operationId}|${request.lane}|${request.suggested}`}
             request={request}
+            now={now}
+            onRebase={onRebase}
             today={today}
             whatIf={whatIf}
             onCancel={onCancel}
@@ -127,12 +152,16 @@ function useFollowers(request: DayRequest, day: string | null, off: boolean) {
 
 function DayForm({
   request,
+  now,
+  onRebase,
   today,
   whatIf,
   onCancel,
   onConfirm,
 }: {
   readonly request: DayRequest;
+  readonly now: PlanItem | null | undefined;
+  readonly onRebase: (item: PlanItem) => void;
   readonly today: string;
   readonly whatIf: boolean;
   readonly onCancel: () => void;
@@ -140,11 +169,18 @@ function DayForm({
 }) {
   const { item, lane, machineCode, days } = request;
   const [day, setDay] = useState(request.suggested);
-  const [bring, setBring] = useState(false);
+  const [bring, setBring] = useState(bringsLater);
+  const movedSince =
+    now === null ||
+    (now !== undefined &&
+      (now.plannedOn !== item.plannedOn || now.machineCode !== item.machineCode));
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(day);
   const { pending, pushed, forward } = useFollowers(request, valid ? day : null, whatIf);
   const bringLater = bring && forward.length > 0;
   const followed = bringLater ? forward : pushed;
+  // The box is there at once, before the later steps' days are worked out.
+  const goesEarlier =
+    valid && !whatIf && hasLaterSteps(item) && item.plannedOn !== null && day < item.plannedOn;
   const load = valid ? days.get(day) : undefined;
   const sameDay = item.plannedOn === day && item.machineCode === machineCode;
   const after = !valid
@@ -192,7 +228,7 @@ function DayForm({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid && !pending) onConfirm(day, { bringLater, followed });
+        if (valid && !pending && !movedSince) onConfirm(day, { bringLater, followed });
       }}
       className="flex flex-col gap-4"
     >
@@ -206,6 +242,34 @@ function DayForm({
           {item.plannedOn ? ` · now ${item.machineCode} ${formatDate(item.plannedOn)}` : ""}
         </DialogDescription>
       </DialogHeader>
+      {movedSince && (
+        <div
+          role="alert"
+          className="bg-warning-soft text-warning-ink grid gap-2.5 rounded-lg px-3 py-2.5 text-sm"
+        >
+          {now ? (
+            <>
+              <p>
+                Someone else moved this step while you had it open: it is now on {now.machineCode},{" "}
+                {now.plannedOn ? formatDate(now.plannedOn) : "with no day"}.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" variant="outline" onClick={() => onRebase(now)}>
+                  Keep what I picked
+                </Button>
+                <Button type="button" size="sm" variant="outline" onClick={onCancel}>
+                  Leave it there
+                </Button>
+              </div>
+            </>
+          ) : (
+            <p>
+              This step is no longer on the days shown: while you had this open it was finished,
+              removed or moved further off.
+            </p>
+          )}
+        </div>
+      )}
       <div className="flex flex-col gap-2">
         <Label htmlFor="plan-day">Day</Label>
         <Input
@@ -281,18 +345,25 @@ function DayForm({
           <ShiftList shifts={pushed} />
         </div>
       )}
-      {forward.length > 0 && (
+      {(forward.length > 0 || (goesEarlier && pending)) && (
         <div className="bg-muted/40 flex items-start gap-2 rounded-md px-3 py-2 text-xs">
           <Checkbox
             id="plan-bring-later"
             checked={bring}
-            onCheckedChange={(v) => setBring(v === true)}
+            onCheckedChange={(v) => {
+              setBring(v === true);
+              rememberBringsLater(v === true);
+            }}
           />
           <div>
             <Label htmlFor="plan-bring-later" className="text-xs">
               Bring the job's later steps forward to follow it
             </Label>
-            <ShiftList shifts={forward} className="mt-1" />
+            {pending ? (
+              <p className="text-muted-foreground mt-1">Working out where they would go…</p>
+            ) : (
+              <ShiftList shifts={forward} className="mt-1" />
+            )}
           </div>
         </div>
       )}
@@ -300,7 +371,7 @@ function DayForm({
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={!valid || pending}>
+        <Button type="submit" disabled={!valid || pending || movedSince}>
           {valid ? `Plan on ${weekdayOf(day)} ${formatDate(day)}` : "Plan"}
         </Button>
       </DialogFooter>
