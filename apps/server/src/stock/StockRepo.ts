@@ -34,7 +34,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { containsPattern } from "../customers/sqlHelpers.ts";
+import { partFound } from "../customers/sqlHelpers.ts";
 import { BOARD_TO_ISSUE } from "../queues/boardSql.ts";
 import { isHouseAccount } from "../shared/houseAccount.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
@@ -291,6 +291,14 @@ export class StockRepo extends Context.Service<
       NotFound | InvalidState | ValidationFailed | InsufficientStock,
       CurrentUser
     >;
+    readonly movePallets: (
+      palletIds: ReadonlyArray<number>,
+      locationCode: string,
+    ) => Effect.Effect<
+      ReadonlyArray<StockPallet>,
+      NotFound | InvalidState | ValidationFailed | UnknownReference,
+      CurrentUser
+    >;
     readonly allocatePallet: (
       palletId: number,
       worksOrderNo: number | null,
@@ -475,11 +483,7 @@ export class StockRepo extends Context.Service<
           ...(input.inStockOnly ? [sql`s.physical > 0`] : []),
           ...(input.stockBoardOnly ? [sql`p.is_stock_board`, sql`p.kind = 'board'`] : []),
           ...(input.warehouseUseOnly ? [sql`p.warehouse_use`] : []),
-          ...(input.search
-            ? [
-                sql`(p.part_no ILIKE ${containsPattern(input.search)} OR p.description ILIKE ${containsPattern(input.search)})`,
-              ]
-            : []),
+          ...(input.search ? [partFound(sql, input.search)] : []),
         ];
         return yield* sql`
           ${partSelect} WHERE ${sql.and(where)}
@@ -1049,6 +1053,48 @@ export class StockRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      const movePallets = Effect.fn("StockRepo.movePallets")(
+        function* (palletIds: ReadonlyArray<number>, locationCode: string) {
+          yield* references.check("locationCode", "location", locationCode);
+          const [location] = yield* sql<{ customerCode: string | null }>`
+            SELECT attributes ->> 'customerCode' AS "customerCode" FROM reference_codes
+            WHERE kind = 'location' AND code = ${locationCode}
+          `.pipe(Effect.orDie);
+          const owner = location?.customerCode ?? null;
+          // In one order, so two moves of the same pallets wait for each other.
+          const ids = [...new Set(palletIds)].sort((a, b) => a - b);
+          for (const id of ids) {
+            const locked = yield* ledger.lockPallet(id);
+            if (locked.quantity <= 0) {
+              return yield* new InvalidState({
+                entity: "Pallet",
+                key: String(id),
+                message: "The pallet is empty",
+              });
+            }
+            if (locked.locationCode === locationCode) continue;
+            const part = yield* findPart(locked.partId).pipe(Effect.orDie);
+            if (part.kind === "board") {
+              return yield* new ValidationFailed({
+                message: "Board is kept by the sheet, with no location: only pallets are moved",
+              });
+            }
+            if (owner !== null && (part.kind !== "finished" || part.customerCode !== owner)) {
+              return yield* new ValidationFailed({
+                message: `${locationCode} is a location of customer ${owner}: it holds only that customer's finished stock`,
+              });
+            }
+            yield* ledger.relocate(id, locationCode, {
+              reference: `To ${locationCode}`,
+              toReference: `From ${locked.locationCode}`,
+            });
+          }
+          return yield* Effect.forEach(ids, findPallet);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
       const allocatePallet = Effect.fn("StockRepo.allocatePallet")(
         function* (palletId: number, worksOrderNo: number | null) {
           const pallet = yield* ledger.lockPallet(palletId);
@@ -1265,12 +1311,7 @@ export class StockRepo extends Context.Service<
           ...(input.locationCode ? [sql`pl.location_code = ${input.locationCode}`] : []),
           ...(input.partId ? [sql`p.id = ${input.partId}`] : []),
           ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
-          ...(input.search
-            ? [
-                sql`(p.part_no ILIKE ${containsPattern(input.search)} OR p.description ILIKE ${containsPattern(input.search)}
-                     OR v.description ILIKE ${containsPattern(input.search)})`,
-              ]
-            : []),
+          ...(input.search ? [partFound(sql, input.search, ["v.description"])] : []),
         ];
         return yield* sql`
           SELECT p.id AS "partId", p.part_no AS "partNo", p.kind,
@@ -1307,6 +1348,7 @@ export class StockRepo extends Context.Service<
         recordWarehouseUse,
         transferStock,
         splitPallet,
+        movePallets,
         allocatePallet,
         listMovements,
         valuation,

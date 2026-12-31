@@ -1,3 +1,4 @@
+import { isSizeSearched, sizeSearch } from "@rl-one/domain";
 import { defaultFilter } from "cmdk";
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -12,14 +13,7 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatNumber } from "@/lib/format";
-import {
-  boardSheetOf,
-  describePart,
-  isSizeSearched,
-  type NamedPart,
-  parseBoardPartNo,
-  sizeSearch,
-} from "@/lib/units";
+import { boardSheetOf, describePart, type NamedPart, parseBoardPartNo } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { PartNo } from "./part-no";
 

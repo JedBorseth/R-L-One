@@ -14,6 +14,11 @@ import { PagedView } from "@/components/paged-view";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { FinishedStockTabs } from "@/components/stock/finished-stock-tabs";
 import { LoadTagLink } from "@/components/stock/load-tag-link";
+import {
+  MovePalletDialog,
+  type MovePalletTarget,
+  movePalletColumn,
+} from "@/components/stock/move-pallet-dialog";
 import { PartFilter } from "@/components/stock/part-filter";
 import { SplitPalletDialog, type SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
 import { Button } from "@/components/ui/button";
@@ -193,6 +198,7 @@ function FinishedStockPage() {
   const showCosts = can("costs.view");
   const [splitting, setSplitting] = useState<SplitPalletTarget | null>(null);
   const { picked, pick } = usePicked();
+  const [moving, setMoving] = useState<MovePalletTarget | null>(null);
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const setSearch = (patch: Partial<typeof search>) =>
@@ -332,6 +338,7 @@ function FinishedStockPage() {
                       ),
                       ...(search.closed ? [closedColumn] : []),
                       loadTagColumn,
+                      ...(canCall("movePallets") ? [movePalletColumn(setMoving)] : []),
                       ...(canCall("splitPallet") ? [splitColumn(setSplitting)] : []),
                     ]}
                     rowKey={(p) => p.id}
@@ -341,6 +348,7 @@ function FinishedStockPage() {
               );
             }}
           </PagedView>
+          <MovePalletDialog pallet={moving} onOpenChange={(open) => !open && setMoving(null)} />
           <SplitPalletDialog
             pallet={splitting}
             onOpenChange={(open) => !open && setSplitting(null)}

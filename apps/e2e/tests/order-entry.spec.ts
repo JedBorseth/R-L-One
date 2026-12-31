@@ -813,7 +813,7 @@ test("sets up a match that isn't approved yet, which then goes on the order", as
   await expect(line(page, 1)).toContainText(description, { timeout: 30_000 });
 });
 
-test("takes an item with Enter, and ships it from free stock instead of making it", async ({
+test("takes an item with Enter, and sells it from stock instead of making it", async ({
   page,
   request,
 }) => {
@@ -842,10 +842,9 @@ test("takes an item with Enter, and ships it from free stock instead of making i
   await box.press("Enter");
   await expect(line(page, 1)).toContainText("ZZ stocked carton");
   await fillLine(page, 1, 500, businessDaysFromToday(10));
-  const stock = line(page, 1).getByRole("note", { name: "Free stock" });
-  await expect(stock).toContainText("1,000 in free stock");
-  await stock.getByRole("button", { name: "Ship from stock instead" }).click();
-  await expect(stock).toContainText("no job, no board");
+  await expect(line(page, 1)).toContainText("1,000 in stock, held for no job");
+  await line(page, 1).getByRole("button", { name: "Sell from stock" }).click();
+  await expect(line(page, 1)).toContainText("no job is raised");
   const { order } = await enterOrder(page, request);
   expect(order.lines[0]?.worksOrderNo).toBeNull();
 });

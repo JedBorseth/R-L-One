@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { partFound } from "../customers/sqlHelpers.ts";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
 
@@ -98,7 +99,6 @@ export class SupplierPartPrices extends Context.Service<
         yield* ensureSupplier(input.supplierCode);
         const { limit, offset } = pageOf(input, 50);
         const search = input.search?.trim();
-        const pattern = search ? `%${search.replace(/[\\%_]/g, "\\$&")}%` : null;
         return yield* sql`
           SELECT p.id AS "partId", p.part_no AS "partNo", p.description,
                  p.customer_code AS "customerCode", sp.item_no AS "specNo",
@@ -111,8 +111,7 @@ export class SupplierPartPrices extends Context.Service<
           LEFT JOIN supplier_part_prices spp
             ON spp.part_id = p.id AND spp.supplier_code = ${input.supplierCode}
           WHERE ${boughtInWhere}
-            AND (${pattern}::text IS NULL OR p.part_no ILIKE ${pattern}
-                 OR p.description ILIKE ${pattern} OR spp.supplier_ref ILIKE ${pattern})
+            AND ${search ? partFound(sql, search, ["spp.supplier_ref"]) : sql`true`}
           ORDER BY (spp.id IS NULL), p.part_no
           LIMIT ${limit} OFFSET ${offset}
         `.pipe(Effect.flatMap(decodePurchasable), Effect.orDie);

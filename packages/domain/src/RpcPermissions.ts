@@ -667,6 +667,7 @@ export const RPC_PERMISSIONS = {
   allocatePallet: "stock.edit",
   // Splitting a finished pallet moves no stock off the book: it is stock work, like a transfer.
   splitPallet: "stock.edit",
+  movePallets: "stock.edit",
   listLoadTags: "stock.view",
   // Board by the sheet, traced by PO, and trim (docs/departures.md).
   listBoardLots: "stock.view",

@@ -1,6 +1,7 @@
+import { isSizeSearched, sizeSearch } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
 import { inches, inchRange, size } from "../src/lib/format.ts";
-import { boardSizeOf, describePart, isSizeSearched, sizeSearch } from "../src/lib/units.ts";
+import { boardSizeOf, describePart } from "../src/lib/units.ts";
 
 describe("board sheet sizes", () => {
   it("reads sixteenths from older board part numbers and inches from new ones", () => {

@@ -1,6 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   IsoDate,
+  isSizeSearched,
   type PurchasablePart,
   type PurchaseOrder,
   type PurchaseOrderLine,
@@ -8,6 +9,7 @@ import {
   type StockPart,
   sheetFt2Of,
   sizedFinder,
+  sizeSearch,
   type Tooling,
   type ToolingLineInput,
 } from "@rl-one/domain";
@@ -63,7 +65,7 @@ import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { cadTwin } from "@/lib/price-twin";
-import { boardSheetOf, describePart, isSizeSearched, sizeSearch } from "@/lib/units";
+import { boardSheetOf, describePart } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { productionKey } from "@/rpc/production";
 import {
@@ -1255,6 +1257,7 @@ function BoardPicker({
   const id = useId();
   const [search, setSearch] = useState("");
   const result = useAtomValue(partsOfKindAtom("board"));
+  // A size typed as a fraction, or with any x, finds the size shown.
   const found = sizedFinder(search);
   const size = sizeSearch(search);
   // "48 x 96", with or without the grade.

@@ -233,6 +233,32 @@ test("transfers free stock to another part", async ({ page, request }) => {
   await expect(form.getByRole("alert")).toContainText("50 asked for, 12 available");
 });
 
+test("moves a whole pallet to another location from the part's page", async ({ page, request }) => {
+  const part = await newPart(request, 30);
+  const bay = testCode();
+  await rpc(request, "upsertReferenceCode", {
+    kind: "location",
+    code: bay,
+    description: "ZZ e2e bay",
+  });
+
+  await openPart(page, part.id, part.partNo);
+  await page.getByRole("button", { name: `Move pallet ${part.palletId}` }).click();
+  const form = page.getByRole("dialog", { name: `Move pallet #${part.palletId}` });
+  await expect(form).toContainText("now at WHSE");
+  await form.getByRole("button", { name: "Move pallet" }).click();
+  await expect(form.getByRole("alert")).toContainText("Choose where the pallet is going.");
+  await form.getByRole("combobox", { name: "Location" }).click();
+  await page.getByRole("option", { name: new RegExp(bay) }).click();
+  await form.getByRole("button", { name: "Move pallet" }).click();
+  await expect(form).toBeHidden();
+  const row = page.getByRole("row").filter({
+    has: page.getByRole("button", { name: `Move pallet ${part.palletId}` }),
+  });
+  await expect(row).toContainText(bay);
+  await expect(row).toContainText("30");
+});
+
 test("allocates a pallet to a job and frees it", async ({ page, request }) => {
   const { woNo, code } = await newJob(request);
   const part = await newPart(request, 30);

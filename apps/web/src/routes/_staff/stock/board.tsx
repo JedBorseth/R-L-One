@@ -7,12 +7,14 @@ import {
   boardTestLabel,
   HOME_PRICE_CURRENCY,
   IsoDate,
+  isSizeSearched,
   type PriceCurrency,
   type PurchaseOrder,
   type StockBoardLevel,
   type StockBoardLine,
   type StockBoardOrderReviewLine,
   sizedFinder,
+  sizeSearch,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -419,13 +421,18 @@ function BoardStockLoaded({
   const [raised, setRaised] = useState<ReadonlyArray<PurchaseOrder>>([]);
 
   const found = useMemo(() => {
-    // By the size as shown, or the same size written another way.
+    // By the size as shown, however it is typed: "48x96", "48 X 96", a fraction, or with a grade.
     const has = sizedFinder(q);
+    const size = sizeSearch(q);
+    const ofSize = (l: StockBoardLine) =>
+      size !== null &&
+      isSizeSearched(size, { deckle16ths: l.width16ths, chop16ths: l.length16ths }) &&
+      l.grade.toLowerCase().includes(size.rest.toLowerCase());
     return lines.filter(
       (l) =>
         (!onHandOnly || l.onHand > 0) &&
         (!reorderOnly || l.level !== "ok") &&
-        (has(l.grade) || has(l.partNo) || has(l.description) || has(sizeText(l))),
+        (ofSize(l) || has(l.grade) || has(l.partNo) || has(l.description) || has(sizeText(l))),
     );
   }, [lines, q, onHandOnly, reorderOnly]);
   const [sort, setSort] = useState<BoardSort | null>(null);

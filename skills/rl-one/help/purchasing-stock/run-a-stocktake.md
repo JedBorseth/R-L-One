@@ -28,7 +28,9 @@ Manager, Admin).
 5. Click **Freeze count list**. It shows how many lines on how many count sheets.
 
 Avoid moving that stock until the count is posted. A part and location can be on only one open
-stocktake at a time.
+stocktake at a time. If another open count has some of the lines, nothing is frozen: it names that
+stocktake with a link to it, and how many lines it has. Post or cancel it to count everything on
+the new one, or click **Freeze the other N lines** to leave those to it.
 
 ## 2. Count
 
@@ -42,6 +44,10 @@ stocktake at a time.
   leaves out with its row number and why ("433 sheets" isn't a plain number, no count, no such
   part), before you import and again after. The rows left out stay in the box to correct and import
   again.
+- A big file shows how many rows are in so far. Keep the window open until it is done. If the
+  connection drops part way, the rows still to go stay in the box: press **Import** to carry on.
+- Board shows its sheet size in inches first, on the list, the printed sheets, the CSV (**Size**)
+  and the counting screen. A line not counted yet prints a blank to write the count on.
 - To count in a spreadsheet, **Export CSV**, fill in the **Counted** column, and import that file.
   Lines with nothing in Counted are left as not counted, and lines already counted are left out, so
   importing it twice doesn't count anything twice.
@@ -86,7 +92,10 @@ they are left out of the screen, the print and the CSV.
    it is).
 3. If stock moved on some lines since the list was frozen ("Now" differs from "Book"), confirm
    they were counted after the stock moved (recounted). Otherwise recount them first.
-4. Click **Post N adjustments**. Each line's stock is set to its count, from the stock there now,
+4. Read the warnings, if any. **Pallets missed**: a line counted pallet by pallet with some of its
+   pallets not counted; posting empties those. **No cost**: counted stock that adds $0.00 to the
+   value until a cost is set on the part.
+5. Click **Post N adjustments**. Each line's stock is set to its count, from the stock there now,
    as **Stocktake** movements in the stock audit. A pallet counted by its number is set to that
    count; a shortage counted by part number comes off the part's other pallets, smallest first. This can't be undone; a later stocktake or
    adjustment corrects it.

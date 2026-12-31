@@ -623,59 +623,6 @@ function LineValue({
 }
 
 /**
- * What the item has in free stock, on a line that would make more of it: selling that raises no
- * job and buys no board. Selling more than there is says so.
- */
-function FreeStockNote({
-  line,
-  quantity,
-  onChange,
-}: {
-  readonly line: LineDraft;
-  readonly quantity: number | null;
-  readonly onChange: (patch: Partial<LineDraft>) => void;
-}) {
-  const free = line.item.freeStockQty;
-  const makes = makesJob(line);
-  if (line.item.boughtIn || line.orderType === "works_only" || (makes && free <= 0)) return null;
-  const enough = quantity === null || quantity <= free;
-  return (
-    <p
-      role="note"
-      aria-label="Free stock"
-      className="text-warning-ink flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs font-medium"
-    >
-      {makes ? (
-        <>
-          <span>
-            {formatInteger(free)} in free stock
-            {enough
-              ? ": this line would make more and need board."
-              : `, not enough for ${formatInteger(quantity)}: this line makes them all.`}
-          </span>
-          {enough && (
-            <LinkButton onClick={() => onChange({ orderType: "sales_only" })}>
-              Ship from stock instead
-            </LinkButton>
-          )}
-        </>
-      ) : (
-        <>
-          <span className={cn(enough && "text-muted-foreground")}>
-            {enough
-              ? `Ships from the ${formatInteger(free)} in free stock: no job, no board.`
-              : `Only ${formatInteger(free)} in free stock, and this line makes none.`}
-          </span>
-          <LinkButton onClick={() => onChange({ orderType: "sales_and_works" })}>
-            Make them instead
-          </LinkButton>
-        </>
-      )}
-    </p>
-  );
-}
-
-/**
  * The last order in one table cell: when and at what price, the details on hover (and for
  * screen readers), and that price, with any increases since, in one click.
  */
@@ -850,6 +797,63 @@ function PalletCharge({
         </LinkButton>
       )}
     </fieldset>
+  );
+}
+
+/**
+ * Boxes of the item already in stock and held for no job, so they aren't made a second time: one
+ * press sells them instead. The count doesn't take off what other orders will sell from stock.
+ */
+function FreeStockNote({
+  line,
+  quantity,
+  onChange,
+}: {
+  readonly line: LineDraft;
+  readonly quantity: number | null;
+  readonly onChange: (patch: Partial<LineDraft>) => void;
+}) {
+  const { freeStockQty: free, boughtIn } = line.item;
+  const selling = line.orderType === "sales_only";
+  if (boughtIn || line.orderType === "works_only" || (free <= 0 && !selling)) return null;
+  const short = quantity !== null && quantity > free;
+  if (selling) {
+    return (
+      <p
+        className={cn("text-xs", short ? "text-warning-ink font-medium" : "text-muted-foreground")}
+      >
+        {short
+          ? `Only ${formatInteger(free)} in stock for the ${formatInteger(quantity)} ordered, and no job is raised for the rest.`
+          : `Sold from the ${formatInteger(free)} in stock: no job is raised.`}{" "}
+        <button
+          type="button"
+          className="text-primary font-medium underline-offset-4 hover:underline"
+          onClick={() => onChange({ orderType: "sales_and_works" })}
+        >
+          Make them instead
+        </button>
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+      <span className="font-medium">{formatInteger(free)} in stock, held for no job</span>
+      {short ? (
+        <span className="text-muted-foreground">
+          Not enough for {formatInteger(quantity)}. This line makes them all: enter fewer to make,
+          and sell the stock on a line of its own.
+        </span>
+      ) : (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => onChange({ orderType: "sales_only", orderBoard: false })}
+        >
+          Sell from stock
+        </Button>
+      )}
+    </div>
   );
 }
 

@@ -68,6 +68,18 @@ The new pallet keeps the job, location, type and cost. The part's movements show
 sheets. Shipping part of a pallet on a BOL already leaves the rest on it; the BOL page then
 offers **Print its new load tag**.
 
+## Move a pallet
+
+**Move** on a pallet's row, here or on the part's page, puts the whole pallet at another location.
+Needs `stock.edit`.
+
+1. Press **Move** on the pallet.
+2. Pick the **Location** it is going to and press **Move pallet**.
+
+Its quantity, cost, job and load tag number stay. [Stock audit](stock-audit.md) shows the move as a
+transfer out of one location and into the other. A customer's own location takes only that customer's
+finished stock. To move part of a pallet, split it first. Board has no location, so it has no **Move**.
+
 ## Load tags
 
 **Load tag** on a pallet prints its tag, whatever it came from: bought in, counted, adjusted in or

@@ -716,6 +716,19 @@ export class StockRpcs extends RpcGroup.make(
     success: StockTransferResult,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed, InsufficientStock]),
   }),
+  /**
+   * Move whole pallets to another location (not board, which has none). Quantity, cost, job hold and
+   * history stay; the stock audit shows each move as a transfer out and in. One already there is
+   * left as it is. A customer's location takes only that customer's finished stock.
+   */
+  Rpc.make("movePallets", {
+    payload: {
+      palletIds: Schema.Array(RowId).check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+      locationCode: Code,
+    },
+    success: Schema.Array(StockPallet),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+  }),
   /** What the load tags of these pallets say, in the order asked; one that is gone is left out. */
   Rpc.make("listLoadTags", {
     payload: {

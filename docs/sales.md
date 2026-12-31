@@ -286,7 +286,7 @@ leads to it.
   for it, or for a pending spec picked in the item box, and takes it as a line once it is approved,
   there or by someone else.
 - **Free stock.** A line that would make an item with free stock says how many there are and offers
-  to ship from stock instead (order type Sell from stock: no job, no board).
+  to sell that instead (order type Sell from stock: no job, no board).
 - **Lines.** Search covers the customer's approved and live specs that are not archived (Q5). A
   spec goes on an order once; several dates for one item are a call-off schedule on the line.
   Each line has its own due date, customer PO and works order (S1). A kit is ordered like any

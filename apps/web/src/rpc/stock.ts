@@ -103,6 +103,7 @@ export const setStockBoardSettingsAtom = RlOneClient.mutation("setStockBoardSett
 
 /** Split a finished pallet in two (both need a new load tag). */
 export const splitPalletAtom = RlOneClient.mutation("splitPallet");
+export const movePalletsAtom = RlOneClient.mutation("movePallets");
 
 /**
  * Board sheets per PO lot: one part's, the lots a job can be issued (free and held for it), or

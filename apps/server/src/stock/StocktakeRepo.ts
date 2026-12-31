@@ -3,6 +3,7 @@ import {
   InvalidState,
   IsoDate,
   NotFound,
+  OpenStocktake,
   PalletAlreadyCounted,
   PartStocktake,
   Stocktake,
@@ -12,6 +13,7 @@ import {
   StocktakeImportResult,
   type StocktakeImportRow,
   StocktakeLine,
+  StocktakeOverlap,
   type StocktakeScope,
   type StocktakeStatus,
   type UnknownReference,
@@ -33,6 +35,8 @@ export interface CreateStocktakeInput {
   readonly locationCode?: string;
   readonly customerCode?: string;
   readonly linesPerSheet?: number;
+  /** Leave out lines another open stocktake is counting, instead of refusing. */
+  readonly leaveOutCounting?: boolean;
 }
 
 export interface RecordCountInput {
@@ -96,6 +100,7 @@ const decodePalletRefs = Schema.decodeUnknownEffect(
 const decodeLineRefs = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, locationCode: Schema.String })),
 );
+const decodeOpen = Schema.decodeUnknownEffect(Schema.Array(OpenStocktake));
 const decodeOverlaps = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
@@ -189,7 +194,7 @@ export class StocktakeRepo extends Context.Service<
       input: CreateStocktakeInput,
     ) => Effect.Effect<
       StocktakeDetail,
-      UnknownReference | ValidationFailed | InvalidState | NotFound,
+      UnknownReference | ValidationFailed | StocktakeOverlap | NotFound,
       CurrentUser
     >;
     readonly recordCount: (
@@ -332,7 +337,8 @@ export class StocktakeRepo extends Context.Service<
        */
       const countsJoin = sql`
         LEFT JOIN LATERAL (
-          SELECT sum(sc.quantity) AS counted, count(*) AS n, max(sc.counted_at) AS last_at,
+          SELECT sum(sc.quantity) AS counted, count(*) AS n, count(sc.pallet_id) AS by_pallet,
+                 max(sc.counted_at) AS last_at,
                  (SELECT said_by(u.name, s2.via_ai) FROM stocktake_counts s2
                   LEFT JOIN auth_user u ON u.id = s2.counted_by
                   WHERE s2.line_id = l.id ORDER BY s2.counted_at DESC, s2.id DESC LIMIT 1)
@@ -344,12 +350,19 @@ export class StocktakeRepo extends Context.Service<
 
       const lineSelect = sql`
         SELECT l.id, l.part_id AS "partId", p.part_no AS "partNo", p.kind, p.description,
+               p.deckle_16ths AS "width16ths", p.chop_16ths AS "length16ths",
                p.unit_code AS "unitCode", p.customer_code AS "customerCode",
                nullif(sv.customer_ref, '') AS "customerRef",
                l.location_code AS "locationCode", l.sheet_no AS "sheetNo",
                l.book_qty::float8 AS "bookQty",
                ${stockNow}::float8 AS "currentQty",
                c.counted::float8 AS "countedQty", coalesce(c.n, 0)::int AS counts,
+               CASE WHEN s.status = 'counting' AND c.n = c.by_pallet THEN (
+                 SELECT count(*) FROM pallets mp
+                 WHERE mp.part_id = l.part_id AND mp.location_code = l.location_code
+                   AND mp.quantity > 0
+                   AND mp.id NOT IN (SELECT pallet_id FROM stocktake_counts WHERE line_id = l.id))
+               ELSE 0 END::int AS "missedPallets",
                v.variance::float8 AS variance, l.unit_cost::float8 AS "unitCost",
                round(c.counted * l.unit_cost, 2)::float8 AS "countedValue",
                (${varianceValueOf})::float8 AS "varianceValue",
@@ -451,8 +464,8 @@ export class StocktakeRepo extends Context.Service<
           return header;
         });
 
-      /** Fails when a part and location of `stocktakeId` is on another open stocktake. */
-      const checkOverlap = (stocktakeId: number, lineId?: number) =>
+      /** Fails when a line's part and location is on another open stocktake. */
+      const checkOverlap = (lineId: number) =>
         Effect.gen(function* () {
           const [overlap] = yield* sql`
             SELECT o.stocktake_id AS "stocktakeId", p.part_no AS "partNo",
@@ -463,8 +476,7 @@ export class StocktakeRepo extends Context.Service<
                                   AND o.stocktake_id <> l.stocktake_id
             JOIN stocktakes os ON os.id = o.stocktake_id AND os.status = 'counting'
             JOIN parts p ON p.id = l.part_id
-            WHERE l.stocktake_id = ${stocktakeId}
-              ${lineId === undefined ? sql`` : sql`AND l.id = ${lineId}`}
+            WHERE l.id = ${lineId}
             ORDER BY o.stocktake_id LIMIT 1
           `.pipe(Effect.flatMap(decodeOverlaps), Effect.orDie);
           if (overlap) {
@@ -523,6 +535,32 @@ export class StocktakeRepo extends Context.Service<
             WHERE ${sql.and(where)}
             GROUP BY pl.part_id, pl.location_code
           `.pipe(Effect.orDie);
+          // A part and location is counted on one open stocktake at a time.
+          const elsewhere = sql`
+            FROM stocktake_lines l
+            JOIN stocktake_lines o ON o.part_id = l.part_id AND o.location_code = l.location_code
+                                  AND o.stocktake_id <> l.stocktake_id
+            JOIN stocktakes os ON os.id = o.stocktake_id AND os.status = 'counting'
+            WHERE l.stocktake_id = ${id}
+          `;
+          const open = yield* sql`
+            SELECT os.id, os.description, count(*)::int AS lines ${elsewhere}
+            GROUP BY os.id ORDER BY os.id
+          `.pipe(Effect.flatMap(decodeOpen), Effect.orDie);
+          if (open.length > 0) {
+            const lines =
+              yield* sql`SELECT id FROM stocktake_lines WHERE stocktake_id = ${id}`.pipe(
+                Effect.orDie,
+              );
+            const taken = open.reduce((sum, o) => sum + o.lines, 0);
+            // With nothing left to count there is no stocktake to freeze, asked to or not.
+            if (!input.leaveOutCounting || taken >= lines.length) {
+              return yield* new StocktakeOverlap({ lineCount: lines.length, open });
+            }
+            yield* sql`
+              DELETE FROM stocktake_lines WHERE id IN (SELECT l.id ${elsewhere})
+            `.pipe(Effect.orDie);
+          }
           // Number the count sheets: each location starts a sheet, and a sheet takes at most
           // `linesPerSheet` lines in part number order.
           yield* sql`
@@ -544,7 +582,6 @@ export class StocktakeRepo extends Context.Service<
             ) o
             WHERE t.id = o.id
           `.pipe(Effect.orDie);
-          yield* checkOverlap(id);
           return yield* get(id).pipe(Effect.orDie);
         },
         sql.withTransaction,
@@ -662,7 +699,7 @@ export class StocktakeRepo extends Context.Service<
           FROM parts p WHERE p.id = ${found.id}
           RETURNING id
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-        yield* checkOverlap(header.id, line!.id);
+        yield* checkOverlap(line!.id);
         return { lineId: line!.id, palletId };
       });
 
