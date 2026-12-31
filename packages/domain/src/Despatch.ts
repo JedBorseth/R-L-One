@@ -472,6 +472,16 @@ export const UploadProofOfDeliveryPayload = Schema.Struct({
 export type UploadProofOfDeliveryPayload = typeof UploadProofOfDeliveryPayload.Type;
 
 /**
+ * Whether `quantity` may go out, come back or be billed: boxes are whole. A part of one is only
+ * let through where the quantity still left has one, which some old records do.
+ */
+export const isWholeEnough = (quantity: number, left: number) =>
+  Number.isInteger(quantity) || !Number.isInteger(left);
+/** Why it may not, for order line `ref` ("300245/1"). */
+export const partBoxText = (ref: string, quantity: number) =>
+  `Order ${ref}: ${quantity} is not a whole number. Boxes ship whole.`;
+
+/**
  * A despatch line asks for more than the order line may still take: its outstanding quantity
  * plus the over/under allowance on the order quantity.
  */

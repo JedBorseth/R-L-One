@@ -215,6 +215,7 @@ export function ChargeForFields({
       </Select>
       {value.for !== "none" && (
         <Input
+          reads="text"
           aria-label={value.for === "po" ? `PO number, ${name}` : `Job number, ${name}`}
           className="w-28"
           inputMode="numeric"

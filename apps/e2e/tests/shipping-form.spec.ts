@@ -167,6 +167,24 @@ test("fits a phone, and so do the filters of the lists around it", async ({ page
   expect(spill).toBeLessThanOrEqual(1);
 });
 
+test("a Ship box keeps its number under the mouse wheel, and takes whole boxes only", async ({
+  page,
+}) => {
+  const { code, ref } = await readyJob(page, 100);
+  const dialog = await openDialog(page, code, [ref]);
+  const box = dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` });
+  await box.fill("20");
+  await box.hover();
+  await page.mouse.wheel(0, 200);
+  await page.mouse.wheel(0, 200);
+  await expect(box).toHaveValue("20");
+
+  await box.fill("2.5");
+  await box.press("Tab");
+  await expect(page.getByRole("alert").filter({ hasText: "Enter a whole number" })).toBeVisible();
+  await expect(box).toHaveValue("2.5");
+});
+
 test("a balance list quantity can be typed over", async ({ page }) => {
   const { code, ref } = await readyJob(page, 100);
   await page.goto(`/despatch/balance-list?customer=${code}&dueBy=${businessDaysFromToday(30)}`);
@@ -180,7 +198,7 @@ test("a balance list quantity can be typed over", async ({ page }) => {
   await expect(box).toHaveValue("250");
 });
 
-test("a BOL shows the whole address and exact quantities, and refuses an impossible return", async ({
+test("a BOL shows the whole address and its quantity, and refuses an impossible return", async ({
   page,
 }) => {
   const { code, line } = await readyJob(page, 400);
@@ -197,11 +215,11 @@ test("a BOL shows the whole address and exact quantities, and refuses an impossi
     customerCode: code,
     deliveryAddressId: site.id,
     moveOrdersToAddress: true,
-    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 10.5 }],
+    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 10 }],
   });
 
   await page.goto(`/despatches/${despatchNo}/print`);
-  expect(between((await downloadPdf(page)).text, `PO-${code}`, "Total")).toContain("10.5");
+  expect(between((await downloadPdf(page)).text, `PO-${code}`, "Total")).toContain("10");
 
   await page.goto(`/despatches/${despatchNo}`);
   await expect(page.getByText("Othertown WA 98230")).toBeVisible({ timeout: 30_000 });

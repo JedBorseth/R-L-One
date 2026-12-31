@@ -94,13 +94,13 @@ test("raises a sundry PO on screen, codes its lines and prices them locally", as
   await page.getByRole("button", { name: "Actions for line 1" }).click();
   await page.getByRole("menuitem", { name: "Edit" }).click();
   dialog = page.getByRole("dialog", { name: "Edit line 1" });
-  await dialog.getByLabel("Quantity").fill("12");
+  await dialog.getByLabel("Quantity").fill("1,200");
   await dialog.getByLabel("Cost centre").fill("CC9");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
-  await expect(row).toContainText("/ 12");
+  await expect(row).toContainText("/ 1,200");
   await expect(row).toContainText("PROD / CC9 / 5100-ZZ");
-  await expect(row).toContainText("$60.00 CAD");
+  await expect(row).toContainText("$6,000.00 CAD");
 
   await page.getByRole("button", { name: "Actions for line 1" }).click();
   await page.getByRole("menuitem", { name: "Complete" }).click();

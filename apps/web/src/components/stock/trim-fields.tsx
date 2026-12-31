@@ -48,6 +48,7 @@ export function TrimSheetFields({
       <Field>
         <FieldLabel htmlFor="trim-width">Width (in)</FieldLabel>
         <Input
+          reads="size"
           id="trim-width"
           inputMode="decimal"
           placeholder="e.g. 40.5"
@@ -58,6 +59,7 @@ export function TrimSheetFields({
       <Field>
         <FieldLabel htmlFor="trim-length">Length (in)</FieldLabel>
         <Input
+          reads="size"
           id="trim-length"
           inputMode="decimal"
           placeholder="e.g. 60"

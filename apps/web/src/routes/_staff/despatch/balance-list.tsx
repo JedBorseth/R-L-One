@@ -300,6 +300,7 @@ function BalanceLines({
                   <td className="text-right">
                     <Input
                       type="number"
+                      reads={Number.isInteger(l.outstanding) ? "whole" : "number"}
                       inputMode="decimal"
                       className="h-8 text-right tabular"
                       aria-label={`Ship quantity for line ${ref}`}

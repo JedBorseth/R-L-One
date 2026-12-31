@@ -4,8 +4,10 @@ import {
   carrierDefaultsFor,
   type DeliveryAddress,
   type IsoDate,
+  isWholeEnough,
   MAX_SHIPMENT_MEASURE,
   type PalletGroup,
+  partBoxText,
   shippingRulesFor,
   shippingStop,
 } from "@rl-one/domain";
@@ -431,6 +433,10 @@ export function CreateDespatchBody({
       (r, i) => !gone.has(r.id) && (value.quantities[i] ?? 0) > r.line.maxQuantity,
     );
     if (overLimit) return overLimitMessage(overLimit);
+    const parted = rows.findIndex(
+      (r, i) => !gone.has(r.id) && !isWholeEnough(value.quantities[i] ?? 0, r.outstanding),
+    );
+    if (parted >= 0) return partBoxText(rows[parted]!.orderRef, value.quantities[parted] ?? 0);
     if (elsewhere && !moveOrders) {
       return "The orders deliver somewhere else: tick “Move the orders to this address” to ship there.";
     }
@@ -789,6 +795,7 @@ export function CreateDespatchBody({
                           return (
                             <Input
                               type="number"
+                              reads={Number.isInteger(r.outstanding) ? "whole" : "number"}
                               inputMode="decimal"
                               aria-label={`Quantity to ship for line ${r.orderRef}`}
                               className="h-8 text-right tabular sm:inline-flex sm:w-24"
@@ -1108,6 +1115,7 @@ export function CreateDespatchBody({
               <span className="text-muted-foreground">pallets of</span>
               <Input
                 type="number"
+                reads={rows.every((r) => Number.isInteger(r.outstanding)) ? "whole" : "number"}
                 min={0}
                 step="any"
                 className="h-8 w-28 text-right tabular"
