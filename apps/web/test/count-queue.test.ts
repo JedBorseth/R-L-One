@@ -1,4 +1,4 @@
-import { AlreadyCounted, type StocktakeCountResult } from "@rl-one/domain";
+import { AlreadyCounted, PalletElsewhere, type StocktakeCountResult } from "@rl-one/domain";
 import { describe, expect, it, vi } from "vitest";
 import { type CountEntry, CountQueue, type SendResult } from "@/components/stock/count-queue";
 
@@ -107,5 +107,26 @@ describe("the count screen's queue", () => {
     expect(sent.at(-1)?.entry).toMatchObject({ code: "ZZ-A", ifCounted: "replace" });
     await answer(saved);
     expect(storage.text).toBeNull();
+  });
+
+  it("asks about a pallet the books have elsewhere, then sends it with the answer", async () => {
+    const { made, sent, answer } = queue();
+    made.add({ ...entry("P12", 25), elsewhere: { at: "ZZ-A", act: "ask" } });
+    await answer({
+      tag: "elsewhere",
+      pallet: new PalletElsewhere({
+        palletId: 12,
+        partNo: "ZZ-A",
+        locationCode: "ZZ-B",
+        quantity: 25,
+        at: "ZZ-A",
+        canLeave: false,
+      }),
+    });
+    made.add(entry("ZZ-C", 5));
+    expect(tags(made)).toEqual(["P12 elsewhere", "ZZ-C sending"]);
+    await answer(saved);
+    made.answer(made.snapshot()[0]!.id, { elsewhere: { at: "ZZ-A", act: "move" } });
+    expect(sent.at(-1)?.entry).toMatchObject({ code: "P12", elsewhere: { act: "move" } });
   });
 });

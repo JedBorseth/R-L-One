@@ -231,6 +231,20 @@ const quantityCell = (value: number, muteZero = true) =>
 /** A board part's sheet size, "48 × 80 in". */
 const sizeOf = (row: StockRow) => boardSize(row.partNo, row.part.deckle16ths, row.part.chop16ths);
 
+/** All a part is found by: its number, size, grade and description, and whose it is. */
+const rowText = (row: StockRow) =>
+  [
+    row.partNo,
+    sizeOf(row),
+    row.grade,
+    row.description,
+    row.part.customerRef,
+    row.customerCode,
+    row.customerName,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
 /** A stock figure of a row: a roll's in tons, with its pounds, MSF and linear feet in the title. */
 const stockCell = (row: StockRow, value: number) =>
   isRoll(row.part) ? <RollTons lbs={value} spec={row.part} /> : quantityCell(value);
@@ -457,6 +471,7 @@ function StockScreen({ adjusting, setAdjusting, partForm, setPartForm }: HeaderD
     data: visible,
     columns: shownColumns,
     getRowId: (r) => r.key,
+    searchText: rowText,
     initialState: {
       sorting: showCosts ? [{ id: "value", desc: true }] : [{ id: "physical", desc: true }],
     },

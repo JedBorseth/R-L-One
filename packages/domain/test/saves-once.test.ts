@@ -17,6 +17,7 @@ const SAFE_TO_REPEAT: ReadonlyArray<string> = [
   "moveOperation",
   // A pallet already at the location is left as it is.
   "movePallet",
+  "movePallets",
   "moveSpec",
   "moveTripStop",
   "recordCustomerTold",

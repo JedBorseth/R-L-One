@@ -1,6 +1,6 @@
-import { type Code, MAX_LOAD_TAGS, poRefText, type StockPallet } from "@rl-one/domain";
+import { MAX_LOAD_TAGS, MAX_PALLET_MOVES, poRefText, type StockPallet } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { PrinterIcon, ScissorsIcon } from "lucide-react";
+import { ForkliftIcon, PrinterIcon, ScissorsIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 import { customerColumn } from "@/components/account-column";
 import { CustomerFilter } from "@/components/account-filter";
@@ -19,6 +19,7 @@ import {
   MovePalletDialog,
   type MovePalletTarget,
   palletMoveColumn,
+  palletNumber,
 } from "@/components/stock/move-pallet-dialog";
 import { PartFilter } from "@/components/stock/part-filter";
 import { SplitPalletDialog, type SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
@@ -44,6 +45,8 @@ const stockViews = ["finished", "material", "all"] as const;
 type StockView = (typeof stockViews)[number];
 
 const palletsSearch = searchParams({
+  /** One pallet, by the number on its load tag: found whatever stock it is, used up or not. */
+  pallet: number,
   part: number,
   customer: string,
   location: string,
@@ -241,24 +244,28 @@ const phoneColumns = (
 ];
 
 /**
- * The stock the list shows. Left out of the address it is finished boxes, but a part filter
- * (a part is one kind of stock) or Board to issue (the dashboard's queue) shows whatever they
+ * The stock the list shows. Left out of the address it is finished boxes, but a pallet's number,
+ * a part filter (a part is one kind of stock) or Board to issue (the dashboard's queue) shows whatever they
  * name, so links from a roll's page or the dashboard still find their pallets.
  */
 const stockView = (search: {
   readonly stock?: StockView | undefined;
+  readonly pallet?: number | undefined;
   readonly part?: number | undefined;
   readonly boardToIssue?: boolean | undefined;
 }): StockView =>
-  search.stock ?? (search.part !== undefined || search.boardToIssue ? "all" : "finished");
+  search.stock ??
+  (search.pallet !== undefined || search.part !== undefined || search.boardToIssue
+    ? "all"
+    : "finished");
 
 function FinishedStockPage() {
   const { can, canCall } = useAccess();
   const showCosts = can("costs.view");
   const phone = useIsMobile();
   const [splitting, setSplitting] = useState<SplitPalletTarget | null>(null);
-  const { picked, pick } = usePicked();
-  const [moving, setMoving] = useState<MovePalletTarget | null>(null);
+  const { picked, pick, clear } = usePicked();
+  const [moving, setMoving] = useState<ReadonlyArray<MovePalletTarget> | null>(null);
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const setSearch = (patch: Partial<typeof search>) =>
@@ -268,10 +275,11 @@ function FinishedStockPage() {
   const list = pagedQuery(
     "pagePallets",
     {
+      ...(search.pallet ? { palletId: search.pallet, includeClosed: true } : {}),
       ...(search.part ? { partId: search.part } : {}),
       ...(search.job ? { worksOrderNo: search.job } : {}),
       ...(search.customer ? { customerCode: search.customer } : {}),
-      ...(search.location ? { locationCode: search.location as typeof Code.Type } : {}),
+      ...(search.location ? { locationCode: search.location } : {}),
       ...(stock === "all" ? {} : { stockClass: stock }),
       ...(search.free ? { freeOnly: true } : {}),
       ...(search.boardToIssue ? { boardToIssue: true } : {}),
@@ -300,6 +308,13 @@ function FinishedStockPage() {
       <Section title="Pallets">
         <div className="space-y-4">
           <FilterBar>
+            <SearchFilter
+              label="Pallet"
+              placeholder="Pallet number"
+              className="grid w-full gap-1.5 sm:w-36"
+              value={search.pallet ? String(search.pallet) : ""}
+              onChange={(pallet) => setSearch({ pallet: palletNumber(pallet) ?? undefined })}
+            />
             <SearchFilter
               label="Location"
               placeholder="Location code"
@@ -361,21 +376,41 @@ function FinishedStockPage() {
               ];
               const buttons = [
                 loadTagColumn,
-                ...(canCall("movePallet") ? [palletMoveColumn(setMoving)] : []),
+                ...(canCall("movePallet") ? [palletMoveColumn((p) => setMoving([p]))] : []),
                 ...(canCall("splitPallet") ? [splitColumn(setSplitting)] : []),
               ];
               return (
                 <>
                   {ticked.length > 0 && (
-                    <div className="flex items-center gap-3 text-sm">
+                    <div className="flex flex-wrap items-center gap-3 text-sm">
                       <span className="tabular">{formatInteger(ticked.length)} ticked</span>
                       <LoadTagLink palletIds={ticked.slice(0, MAX_LOAD_TAGS)} size="sm">
                         Print {formatInteger(Math.min(ticked.length, MAX_LOAD_TAGS))} load{" "}
                         {ticked.length === 1 ? "tag" : "tags"}
                       </LoadTagLink>
+                      {canCall("movePallets") && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            setMoving(
+                              pallets
+                                .filter((p) => hasLoadTag(p) && picked.has(p.id))
+                                .slice(0, MAX_PALLET_MOVES),
+                            )
+                          }
+                        >
+                          <ForkliftIcon />
+                          Move {formatInteger(Math.min(ticked.length, MAX_PALLET_MOVES))}{" "}
+                          {ticked.length === 1 ? "pallet" : "pallets"}
+                        </Button>
+                      )}
+                      <Button size="sm" variant="ghost" onClick={clear}>
+                        Clear ticks
+                      </Button>
                       {ticked.length > MAX_LOAD_TAGS && (
                         <span className="text-muted-foreground">
-                          {MAX_LOAD_TAGS} print at a time.
+                          {MAX_LOAD_TAGS} print or move at a time.
                         </span>
                       )}
                     </div>
@@ -416,7 +451,8 @@ function FinishedStockPage() {
           <MovePalletDialog
             open={moving !== null}
             onOpenChange={(open) => !open && setMoving(null)}
-            pallet={moving}
+            pallets={moving ?? []}
+            onMoved={clear}
           />
           <SplitPalletDialog
             pallet={splitting}

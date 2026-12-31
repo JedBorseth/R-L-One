@@ -6,6 +6,7 @@ import {
   sizedFinder,
   sizeSpellings,
   typedSize,
+  wordsFinder,
 } from "../src/Inches.ts";
 import { dimsText, parseInches } from "../src/quoting/index.ts";
 
@@ -118,6 +119,17 @@ describe("sizedFinder", () => {
   it("finds other text as typed", () => {
     expect(sizedFinder("zz (5%)")("A ZZ (5%) board")).toBe(true);
     expect(sizedFinder("")("anything")).toBe(true);
+  });
+});
+
+describe("wordsFinder", () => {
+  it("finds the words in any order, a size among them", () => {
+    const sheet = "ZZ0768X1536 48 × 96 ECT32 C";
+    for (const typed of ["ECT 32 C 48x96", "48 x 96 ect32", '48" × 96" · ECT32', "c 48x96"]) {
+      expect(wordsFinder(typed)(sheet), typed).toBe(true);
+    }
+    expect(wordsFinder("ECT32 48x90")(sheet)).toBe(false);
+    expect(wordsFinder("ECT44 48x96")(sheet)).toBe(false);
   });
 });
 

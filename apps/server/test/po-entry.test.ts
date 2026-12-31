@@ -5,7 +5,7 @@ import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { fixtures, testLayer } from "./support.ts";
+import { fixtures, testLayer, zz } from "./support.ts";
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
@@ -275,6 +275,42 @@ layer(testLayer(PurchasingHandlers))("sundry and stocked-product PO entry", (it)
       expect(yield* client.listSupplierPartPrices({ supplierCode })).toHaveLength(0);
       const gone = yield* client.deleteSupplierPartPrice({ id: saved.id }).pipe(Effect.flip);
       expect(gone._tag).toBe("NotFound");
+    }),
+  );
+
+  it.effect("buys a stocked part that is no item, and puts it where the receiver says", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const supplierCode = yield* fixtures.supplier();
+      const [tape] = yield* sql`
+        INSERT INTO parts (part_no, kind, description)
+        VALUES (${zz("TAPE")}, 'other', 'ZZ tape')
+        RETURNING id
+      `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+      const listed = yield* client.listPurchasableParts({ supplierCode, limit: 500 });
+      expect(listed.find((p) => p.partId === tape!.id)).toMatchObject({
+        description: "ZZ tape",
+        specNo: null,
+        versionNo: null,
+      });
+
+      const po = yield* client.createPurchaseOrder({
+        type: "stocked_product",
+        supplierCode,
+        lines: [{ partId: tape!.id, quantity: 60, price: 2 }],
+      });
+      const poLineId = po.lines[0]!.id;
+      const rack = yield* fixtures.referenceCode("location", zz("L"));
+      const receive = (locationCode: string) =>
+        client.receiveGoods({ poNo: po.poNo, lines: [{ poLineId, quantity: 60, locationCode }] });
+      expect((yield* receive("ZZNOWHERE").pipe(Effect.flip))._tag).toBe("UnknownReference");
+      yield* receive(rack);
+      const pallets = yield* sql`
+        SELECT quantity::float8 AS quantity, location_code AS at FROM pallets
+        WHERE part_id = ${tape!.id}
+      `.pipe(Effect.orDie);
+      expect(pallets).toEqual([{ quantity: 60, at: rack }]);
     }),
   );
 });
