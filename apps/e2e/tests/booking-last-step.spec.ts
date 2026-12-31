@@ -132,6 +132,10 @@ test("books the steps run together with the last one in the same go", async ({ p
   await book.getByRole("combobox", { name: "Operator" }).click();
   await page.getByRole("option", { name: operator }).click();
   await book.getByRole("spinbutton", { name: "Good" }).fill("1000");
+  // The last step's goods go into stock with it: a new item's last-off has no photo, so say why.
+  const stock = book.getByRole("region", { name: "Into stock" });
+  await stock.getByRole("textbox", { name: "Last-off checked by" }).fill("ZZ");
+  await stock.getByRole("textbox", { name: "Reason" }).fill("ZZ photo to follow");
   await book.getByRole("button", { name: "Book", exact: true }).click();
   await expect(book).toBeHidden({ timeout: 30_000 });
 
