@@ -1,7 +1,7 @@
 ---
 title: Print a trip's pick and drop lists
-summary: Print or download the loading list (last drop first, with pallets and locations) and the driver's stop list for a trip, each a one-page PDF.
-screens: ["/trips/$tripNo/print", "/trips", "/trips/list"]
+summary: Print or download the loading list (last drop first, with pallets and locations) and the driver's stop list for a trip, each a one-page PDF, or for every trip of a day in one print.
+screens: ["/trips/$tripNo/print", "/trips/print", "/trips", "/trips/list"]
 roles: [purchasing, manager, admin, sales, readonly]
 ---
 
@@ -13,7 +13,8 @@ PDF, shown on the page.
 ## Where
 
 A trip card on **Trips** → **Pick list** or **Drop list**; or the Print column on **All
-trips**. Needs `despatch.view`.
+trips**. For a whole day, **Print pick lists** or **Print drop lists** at the top of **Trips**. Needs
+`despatch.view`.
 
 ## Pick list
 
@@ -37,6 +38,16 @@ stop is a **PICK-UP** row: the supplier, its address, the PO lines and pallets t
 1. Open the list from the card. The page makes the PDF and shows it.
 2. Click **Print** to print it, or **Download PDF** to save it. **Pick list** or **Drop list**
    at the top switches to the other sheet.
+
+## A whole day at once
+
+1. On **Trips**, go to the day.
+2. Click **Print pick lists** or **Print drop lists**. The page makes one PDF of every trip that
+   day, a page each. A trip with no stops yet is left out and named above the PDF.
+3. Click **Print**, then **Drop lists** (or **Pick lists**) at the top for the other set.
+
+**Print … BOLs** beside them prints the BOLs on the day's trips the same way
+([print a BOL](print-a-bol.md)).
 
 ## Good to know
 

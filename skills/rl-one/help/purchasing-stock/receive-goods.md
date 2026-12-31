@@ -35,8 +35,8 @@ has the button only on a PO that delivers to the customer
    100", from the item's pallet quantity. If it came differently, click **Change pallets** and type
    the breakdown ([Pallets](#pallets) below).
 7. Click **Book receipt**. A message shows the new GRN number, with **Match invoice** if you match
-   supplier invoices, otherwise **Open receipt**. To label the pallets, open the receipt and press
-   **Load tags** ([Goods received](goods-received.md#load-tags)).
+   supplier invoices, otherwise **Open receipt**. To label the pallets or stacks of board, open the receipt
+   and press **Load tags** ([Goods received](goods-received.md#load-tags)).
 
 ## Part deliveries and second collections
 

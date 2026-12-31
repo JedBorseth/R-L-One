@@ -69,6 +69,8 @@ named in the window: they are not attached, so send them separately.
   little, never below readable type. One with more than ten lines that still doesn't fit runs
   over several pages: the column headings repeat, a line never splits, the last lines go over
   with the total, and each page says "Order acknowledgement … · Page 2 of 3".
+- Our address, phone and email at the top are the ones in Setup → Company.
+- Each line has its number, the same as on the order, and a rush line says **Rush**.
 - With no customer PO on the order, the acknowledgement asks them for it ("Please send your PO
   number").
 - Each line prints "Your ref …" with what the customer calls the item (BOX32), from the item's

@@ -1,6 +1,6 @@
 ---
 title: Goods received
-summary: Find receipts (GRNs) and open follow-ups, read a goods received note, and print load tags for its pallets.
+summary: Find receipts (GRNs) and open follow-ups, read a goods received note, and print load tags for its pallets and board.
 screens: ["/goods-in", "/goods-in/$grnNo", "/goods-in/$grnNo/tags"]
 roles: [purchasing, manager, admin, accounts, estimating, sales, production, readonly]
 ---
@@ -44,8 +44,13 @@ A cancelled GRN says who cancelled it, when and why: "It counts for nothing."
 
 **Load tags** on a receipt that made pallets opens a PDF with one tag for each: item, quantity, PO, the
 day it was received, and the job if it was bought for one. **Print** or **Download PDF** from there.
-It is optional: nothing waits for a tag. Board and rolls have none. Untick a pallet to leave its tag
-out.
+It is optional: nothing waits for a tag. Untick a pallet to leave its tag out.
+
+Board prints a tag for each stack: the grade and size in inches, the item and job it was bought for
+(or "Stock board"), the PO and the sheets in the stack. Type **Sheets in a stack** when it came in
+more than one: 1,000 sheets at 400 prints tags for 400, 400 and 200. Left blank, the line prints one
+tag. This only counts the tags; the stock stays one total of sheets. Rolls and goods that aren't
+stocked have none.
 
 ## Related
 

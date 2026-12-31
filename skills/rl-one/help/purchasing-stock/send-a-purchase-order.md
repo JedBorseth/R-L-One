@@ -68,8 +68,8 @@ they show under **Sent to the supplier**. See
 - Marking a PO sent (or marking it printed on [Print board orders](print-board-orders.md))
   **locks** it, because the supplier now has a copy. See
   [Change or cancel a PO](change-or-cancel-a-po.md) to unlock it.
-- Board lines print the grade and sheet size in inches, width × length, and the **MSF**
-  ordered, with the order's total MSF at the foot. No millimetres, part numbers or square feet
+- Board lines print the grade, the liner (**Kraft liner**, **White liner** or **Coated liner**, read
+  from the grade), the sheet size in inches, width × length, and the **MSF** ordered, with the order's total MSF at the foot. No millimetres, part numbers or square feet
   a sheet go on the PO.
 - A job's board line whose item has mill scores prints **Mill scores …** in inches, or **No mill
   scores** when ordered plain ([with or without mill scores](order-board-with-or-without-mill-scores.md)).

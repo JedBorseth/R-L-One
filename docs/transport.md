@@ -237,7 +237,9 @@ Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
   Each is a PDF of one letter page, made in the browser (`/trips/<trip>/print?doc=pick|drop`,
   `getTripSheet`; `apps/web/src/components/trips/pdf/`): a long trip's closes up its spacing,
   then shrinks as far as it takes, and never runs onto a second page (floor paperwork,
-  `components/pdf/kit/one-page.ts`).
+  `components/pdf/kit/one-page.ts`). **Print pick lists** and **Print drop lists** on the day board
+  make one PDF of every trip that day, a page each (`/trips/print?date=…&doc=pick|drop`), and
+  **Print … BOLs** prints the BOLs on those trips.
 
 **All trips** (`/trips/list`, `listTrips`) lists trips across days, as the old system's trips
 summary does: outstanding (planned or out) by default, or any status, by truck and driver,

@@ -22,7 +22,11 @@ it("never leaves a table's heading alone at the foot of a page", async () => {
         rowKey: String,
       });
     const file = await reportPdfFile(
-      { title: "ZZ report", parameters: [], tables: [day("ZZ Monday", rows), day("ZZ Tuesday", 3)] },
+      {
+        title: "ZZ report",
+        parameters: [],
+        tables: [day("ZZ Monday", rows), day("ZZ Tuesday", 3)],
+      },
       "12/31/26",
     );
     const pdf = await getDocumentProxy(new Uint8Array(await file.blob.arrayBuffer()));

@@ -24,7 +24,7 @@ that order alone with its lines ticked, so go straight to step 2.
    1 and 2).
 2. Click **Create shipment…** in the bar at the bottom. The **Create BOL** dialog opens.
 3. Check each line's **Ship** quantity (it starts at what is in stock, up to what is
-   outstanding) and, if you know them, its **Pallets**. Shipping less for good? Tick
+   outstanding, shown beside it) and, if you know them, its **Pallets**. Shipping less for good? Tick
    [**Close … short**](part-shipments-and-over-under.md).
    The customer's PO is under each line. If the order came without one, type it there: it is
    saved on the order line and prints on the BOL and the invoice. A warning names the lines

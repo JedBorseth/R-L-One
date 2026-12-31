@@ -20,6 +20,9 @@ at the top switch between **Day board**, **All trips**, **Delivery schedule**, *
 ## What's on it
 
 - The day, with arrows for the day before and after, a date box and **Today**.
+- When the day has trips, **Print pick lists**, **Print drop lists** and **Print … BOLs**: the
+  paperwork of every trip that day in one print
+  ([pick and drop lists](trip-pick-and-drop-lists.md#a-whole-day-at-once)).
 - **Waiting for a trip (n)**: BOLs of this date going on our own truck that are on no trip, and
   any that [came back undelivered](not-delivered.md) by then ("Came back from RT-…", with why).
   Each has **Add to trip** (pick a planned trip) or **New trip**. One planned for a trip shows
