@@ -217,7 +217,7 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
         {
           quantityDelta: -10,
           reference: `Stocktake ${take.id}`,
-          reasonText: "Counted 140, book 150",
+          reasonText: "Counted 140, book 150; this pallet counted 40, had 50",
         },
       ]);
 
@@ -330,6 +330,185 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
       // 60 counted is 60 in stock, not another 40 off.
       expect((yield* stock.getPart({ id: part.id })).physical).toBe(60);
       expect((yield* stock.getPart({ id: still.id })).physical).toBe(98);
+    }),
+  );
+
+  it.effect("sets the pallet that was counted, and moves the value by the figure shown", () =>
+    Effect.gen(function* () {
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const client = yield* RpcTest.makeClient(StocktakeRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const where = yield* location();
+      const part = yield* stock.createPart({ kind: "other", partNo: zz("P"), sheetCost: 1 });
+      // Three pallets at different costs; the smallest is the one a shortage used to come off.
+      const pallet = (quantity: number, unitCost: number) =>
+        Effect.gen(function* () {
+          const made = yield* stock.adjustStock({
+            confirmSharedStock: true,
+            partId: part.id,
+            quantityDelta: quantity,
+            reasonText: "opening",
+            locationCode: where,
+          });
+          yield* sql`UPDATE pallets SET unit_cost = ${unitCost} WHERE id = ${made.id}`;
+          return made.id;
+        });
+      const dear = yield* pallet(16, 2.5);
+      const cheap = yield* pallet(200, 0.9);
+      const full = yield* pallet(300, 1);
+      const quantities = Effect.map(stock.getPart({ id: part.id }), (p) =>
+        [dear, cheap, full].map((id) => p.pallets.find((x) => x.id === id)?.quantity ?? 0),
+      );
+      const value = Effect.map(
+        sql<{ value: number }>`
+          SELECT sum(quantity * unit_cost)::float8 AS value FROM pallets
+          WHERE part_id = ${part.id}`,
+        (rows) => rows[0]!.value,
+      );
+
+      const take = yield* client.createStocktake({ scope: "material", locationCode: where });
+      const count = (code: string, quantity: number) =>
+        client.recordStocktakeCount({ stocktakeId: take.id, code, quantity });
+      yield* count(`P${cheap}`, 190);
+      yield* count(String(dear), 16);
+      const last = yield* count(`pallet ${full}`, 300);
+      // 10 short off the pallet at 0.90, not off the one at 2.50 or at the line's average.
+      expect(last.line).toMatchObject({ countedQty: 506, variance: -10, varianceValue: -9 });
+
+      const before = yield* value;
+      const posted = yield* client.postStocktake({ id: take.id });
+      expect(yield* quantities).toEqual([16, 190, 300]);
+      expect((yield* value) - before).toBeCloseTo(-9, 6);
+      expect(posted.varianceValue).toBe(-9);
+      expect(posted.lines[0]).toMatchObject({ postedDelta: -10, varianceValue: -9 });
+
+      // Two pallets out by the same amount either way: the total agrees, and both are put right.
+      const swap = yield* client.createStocktake({ scope: "material", locationCode: where });
+      for (const [id, quantity] of [
+        [cheap, 300],
+        [full, 190],
+        [dear, 16],
+      ] as const) {
+        yield* client.recordStocktakeCount({ stocktakeId: swap.id, code: `P${id}`, quantity });
+      }
+      const agreed = yield* client.getStocktake({ id: swap.id });
+      expect(agreed.lines[0]).toMatchObject({ variance: 0, varianceValue: -11 });
+      const swapped = yield* client.postStocktake({ id: swap.id });
+      expect(yield* quantities).toEqual([16, 300, 190]);
+      expect(swapped.lines[0]).toMatchObject({ postedDelta: 0, varianceValue: -11 });
+
+      // Counted by pallet and by part number: the pallet is its count, the rest the others'.
+      const mixed = yield* client.createStocktake({ scope: "material", locationCode: where });
+      yield* client.recordStocktakeCount({ stocktakeId: mixed.id, code: `P${dear}`, quantity: 20 });
+      yield* client.recordStocktakeCount({
+        stocktakeId: mixed.id,
+        code: part.partNo,
+        quantity: 480,
+      });
+      yield* client.postStocktake({ id: mixed.id });
+      // 480 of the 490 on the other two: the smaller one gives up the 10.
+      expect(yield* quantities).toEqual([20, 300, 180]);
+
+      // A pallet counted at nothing is emptied, and one the books had empty gets its count back.
+      const empty = yield* client.createStocktake({ scope: "material", locationCode: where });
+      yield* client.recordStocktakeCount({ stocktakeId: empty.id, code: `P${dear}`, quantity: 0 });
+      yield* client.recordStocktakeCount({
+        stocktakeId: empty.id,
+        code: part.partNo,
+        quantity: 480,
+      });
+      yield* client.postStocktake({ id: empty.id });
+      expect(yield* quantities).toEqual([0, 300, 180]);
+      const back = yield* client.createStocktake({ scope: "material", locationCode: where });
+      yield* client.recordStocktakeCount({ stocktakeId: back.id, code: `P${dear}`, quantity: 5 });
+      yield* client.recordStocktakeCount({
+        stocktakeId: back.id,
+        code: part.partNo,
+        quantity: 480,
+      });
+      yield* client.postStocktake({ id: back.id });
+      expect(yield* quantities).toEqual([5, 300, 180]);
+    }),
+  );
+
+  it.effect("asks before counting a pallet twice, or a part where it isn't listed", () =>
+    Effect.gen(function* () {
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const client = yield* RpcTest.makeClient(StocktakeRpcs);
+      const here = yield* location();
+      const there = yield* location();
+      // A customer of its own, so the stocktake covers every location and no other run's stock.
+      const customer = yield* fixtures.customer();
+      const { specVersionId } = yield* fixtures.spec(customer);
+      const partId = yield* fixtures.finishedPart(specVersionId, customer);
+      const pallet = yield* stock.adjustStock({
+        partId,
+        quantityDelta: 1900,
+        reasonText: "opening",
+        locationCode: here,
+      });
+      const { partNo } = yield* stock.getPart({ id: partId });
+      const take = yield* client.createStocktake({ scope: "finished", customerCode: customer });
+      const count = (input: {
+        readonly code: string;
+        readonly quantity: number;
+        readonly ifCounted?: "add" | "replace";
+        readonly locationCode?: string;
+        readonly foundHere?: boolean;
+      }) => client.recordStocktakeCount({ stocktakeId: take.id, ...input });
+
+      yield* count({ code: String(pallet.id), quantity: 900 });
+      const again = yield* count({ code: `P${pallet.id}`, quantity: 1000 }).pipe(Effect.flip);
+      expect(again).toMatchObject({
+        _tag: "PalletAlreadyCounted",
+        palletId: pallet.id,
+        partNo,
+        quantity: 900,
+        countedBy: "ZZ Test",
+      });
+      const counted = Effect.map(
+        client.getStocktake({ id: take.id }),
+        (s) => s.lines.find((l) => l.locationCode === here)?.countedQty,
+      );
+      expect(yield* counted).toBe(900);
+      yield* count({ code: `P${pallet.id}`, quantity: 1000, ifCounted: "replace" });
+      expect(yield* counted).toBe(1000);
+      yield* count({ code: `P${pallet.id}`, quantity: 50, ifCounted: "add" });
+      expect(yield* counted).toBe(1050);
+
+      // Listed only at `here`: a count at `there` is refused until it is said to be there too.
+      const elsewhere = yield* count({ code: partNo, quantity: 3, locationCode: there }).pipe(
+        Effect.flip,
+      );
+      expect(elsewhere._tag).toBe("ValidationFailed");
+      expect(elsewhere).toHaveProperty("message", expect.stringContaining(here));
+      expect((yield* client.getStocktake({ id: take.id })).lineCount).toBe(1);
+      const found = yield* count({
+        code: partNo,
+        quantity: 3,
+        locationCode: there,
+        foundHere: true,
+      });
+      expect(found.line).toMatchObject({ locationCode: there, bookQty: 0, countedQty: 3 });
+
+      // An import asks nothing, so it leaves those rows out and says why. A whole-line count, as
+      // the exported list holds, is refused on a line already counted.
+      const imported = yield* client.importStocktakeCounts({
+        stocktakeId: take.id,
+        rows: [
+          { code: `P${pallet.id}`, quantity: 1000 },
+          { code: partNo, quantity: 1050, locationCode: here, wholeLine: true },
+        ],
+      });
+      expect(imported).toMatchObject({
+        recorded: 0,
+        rejected: [
+          { row: 1, message: `Pallet P${pallet.id} is already counted: 1050` },
+          { row: 2, message: `${partNo} at ${here} is already counted: 1050` },
+        ],
+      });
+      expect(yield* counted).toBe(1050);
+      yield* client.cancelStocktake({ id: take.id });
     }),
   );
 
