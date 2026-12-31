@@ -10,12 +10,21 @@ import { type QuoteTab, quoteTabs } from "@/components/quotes/quote-tabs";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 
+/** "2026-12-31", as a date box gives it. */
+const isDay = (value: unknown): value is string =>
+  typeof value === "string" &&
+  /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  !Number.isNaN(Date.parse(value));
+
 interface QuotesSearch extends TableSearch {
   readonly tab?: QuoteTab;
   /** Only quotes the user started. */
   readonly mine?: true;
   /** Only drafts and sent quotes past their valid-until date. */
   readonly expired?: true;
+  /** Only quotes dated from this day, and up to this one. */
+  readonly from?: string;
+  readonly to?: string;
   /** On the Lost tab: a lost reason code. */
   readonly reason?: string;
   /** Every quote open to show all its prices. */
@@ -38,6 +47,8 @@ export const Route = createFileRoute("/_staff/quotes/")({
       // Mine was a tab of its own: a saved link to it still opens it.
       ...(search.mine === true || search.tab === "mine" ? { mine: true as const } : {}),
       ...(search.expired === true && canExpire(search.tab) ? { expired: true as const } : {}),
+      ...(isDay(search.from) ? { from: search.from } : {}),
+      ...(isDay(search.to) ? { to: search.to } : {}),
     };
     if (!quoteTabs.includes(search.tab as QuoteTab) || search.tab === "all") return table;
     const tab = search.tab as QuoteTab;
@@ -49,14 +60,16 @@ export const Route = createFileRoute("/_staff/quotes/")({
 });
 
 /**
- * What stays when the tab or the lost reason changes: search, filters, sort, Mine, Expired and
- * open prices.
+ * What stays when the tab or the lost reason changes: search, filters, sort, Mine, Expired,
+ * dates and open prices.
  */
 const keepView = (s: QuotesSearch): QuotesSearch => ({
   ...keepTableFilters(s),
   ...(s.prices ? { prices: s.prices } : {}),
   ...(s.mine ? { mine: s.mine } : {}),
   ...(s.expired ? { expired: s.expired } : {}),
+  ...(s.from ? { from: s.from } : {}),
+  ...(s.to ? { to: s.to } : {}),
 });
 
 /** Offered only to staff who can create quotes. */
@@ -118,6 +131,14 @@ function QuotesPage() {
                     replace: true,
                   })
               : undefined
+          }
+          from={search.from}
+          to={search.to}
+          onDatesChange={(dates) =>
+            navigate({
+              search: ({ from: _from, to: _to, ...s }) => ({ ...s, ...dates }),
+              replace: true,
+            })
           }
           lostReason={search.reason}
           onLostReasonChange={(reason) =>

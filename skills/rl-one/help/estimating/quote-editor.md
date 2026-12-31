@@ -185,7 +185,8 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   break's own process): fill in either or both. A number with no cost is a die they already have,
   at no charge. A number with a cost (or **To be confirmed**) is a new die whose number you know
   already: it is billed, the number goes on the item, and the die goes on Tooling to order when the
-  quote is converted.
+  quote is converted. As you type the number the dies on file are offered with their size and number
+  out, and under the box is what is on file for the one you picked, or that there is none.
 - **Extras** (the same on every quote type, under the type's own rows): what else goes in the price
   each.
   - Tick **Handholes** or **Count & band**: both are priced from Quoting rates (point at one to see

@@ -26,9 +26,14 @@ export const priceCells = {
   quantity: (b: Break | undefined) => (b && b.quantity > 0 ? formatInteger(b.quantity) : dash),
   unitPrice: (b: Break | undefined) =>
     b?.unitPrice != null && b.unitPrice > 0 ? unitPriceText(b.unitPrice) : dash,
-  /** Coloured against the approval minimum, as on the quote. A price not worked out has none. */
+  /**
+   * Coloured against the approval minimum, as on the quote. A price not worked out has none, and
+   * neither has one with no cost behind it: all of the price is not profit.
+   */
   margin: (b: Break | undefined, minMarginPct: number) =>
-    b?.marginPct != null && b.unitPrice !== null && b.unitPrice > 0 ? (
+    b?.marginPct != null && b.unitPrice !== null && b.unitPrice > 0 && b.marginPct >= 100 ? (
+      <span className="text-warning-ink text-xs whitespace-nowrap">no cost</span>
+    ) : b?.marginPct != null && b.unitPrice !== null && b.unitPrice > 0 ? (
       <span className={cn("tabular font-medium", marginTone(b.marginPct, minMarginPct))}>
         {b.marginPct.toFixed(1)}%
       </span>

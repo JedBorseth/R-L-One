@@ -84,7 +84,12 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { copyFilesSql } from "../attachments/drawingSql.ts";
-import { containsPattern, containsSized, customerMatches } from "../customers/sqlHelpers.ts";
+import {
+  containsPattern,
+  containsSized,
+  customerMatches,
+  isSizeTyped,
+} from "../customers/sqlHelpers.ts";
 import { pageOf } from "../estimating/sqlSupport.ts";
 import { checkedMessage, cleanRecipients, emailDocument, pdfFile } from "../mail/emailRecords.ts";
 import { TaskNotices } from "../notifications/TaskNotices.ts";
@@ -1406,6 +1411,7 @@ export class QuoteRepo extends Context.Service<
                    OR q.reference ILIKE ${`${search.replace(/[\\%_]/g, "\\$&")}%`}
                    OR ${containsSized(sql, "q.title", search)}
                    OR ${containsSized(sql, "q.description", search)}
+                   OR ${isSizeTyped(sql, "q", search)}
                    OR q.your_ref ILIKE ${containsPattern(search)}
                    OR ${writtenOn(containsPattern(search), seesContacts(user))}
                    OR ${customerMatches(sql, "q.customer_code", containsPattern(search))})`,

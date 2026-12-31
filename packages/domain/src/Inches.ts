@@ -51,3 +51,47 @@ export const sizeSpellings = (text: string): ReadonlyArray<string> => {
     ...new Set([text, decimal, respellDecimals(decimal, " "), respellDecimals(decimal, "-")]),
   ];
 };
+
+const literally = (text: string) => text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+
+/** What parts a size's numbers however it is typed: "14.75x11", "14.75 X 11", `14.75" × 11`. */
+const BETWEEN = /(?<=\d)\s*["″”]?\s*[x×*]\s*(?=\.?\d)/gi;
+
+/**
+ * A regular expression (Postgres's and JavaScript's both read it) finding the size in `text`
+ * with or without spaces and inch marks and with x, X, × or *: "14.75x11.375" finds
+ * "14.75 × 11.375". Match it ignoring case. Null when `text` has no size of two numbers.
+ */
+export const sizePattern = (text: string): string | null => {
+  const parts = text.split(BETWEEN);
+  if (parts.length < 2) return null;
+  return parts.map((p) => literally(p.replace(/["″”]\s*$/, ""))).join('\\s*["″”]?\\s*[x×*]\\s*');
+};
+
+/**
+ * The size a search is for, in sixteenths, when it is nothing but one: "12 x 10 x 8",
+ * "14 3/4x11 3/8" (any depth) or "12 10 8". Null for any other text.
+ */
+export const typedSize = (
+  text: string,
+): { readonly length: number; readonly width: number; readonly depth: number | null } | null => {
+  const plain = fractionsToDecimals(text.trim()).replace(/["″”]/g, "");
+  const number = String.raw`(\d{1,4}(?:\.\d+)?|\.\d+)`;
+  const by = String.raw`\s*[x×*]\s*`;
+  const found =
+    plain.match(new RegExp(`^${number}${by}${number}(?:${by}${number})?$`, "i")) ??
+    plain.match(new RegExp(`^${number}\\s+${number}\\s+${number}$`));
+  if (!found) return null;
+  const [length, width, depth] = found
+    .slice(1)
+    .map((n) => (n === undefined ? null : Math.round(Number(n) * 16)));
+  return length && width ? { length, width, depth: depth ?? null } : null;
+};
+
+/** Whether a text holds `search`, ignoring case and however either writes a size. */
+export const sizedFinder = (search: string): ((text: string) => boolean) => {
+  const written = sizeSpellings(search.trim()).map(
+    (s) => new RegExp(sizePattern(s) ?? literally(s), "i"),
+  );
+  return (text) => written.some((w) => w.test(text));
+};

@@ -208,6 +208,8 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
                       <td key={f.key} className="w-24 px-1 py-1.5">
                         <NumberInput
                           aria-label={`${m.label} ${f.label}`}
+                          className="min-w-[4.5rem]"
+                          inputClassName="px-2"
                           value={m[f.key]}
                           min={0}
                           disabled={f.from !== undefined && fedBy(from, f.from)}
@@ -218,6 +220,8 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
                     <td className="w-24 px-1 py-1.5">
                       <NumberInput
                         aria-label={`${m.label} double wall pieces per hour`}
+                        className="min-w-[4.5rem]"
+                        inputClassName="px-2"
                         value={m.pcsPerHrDW}
                         allowBlank
                         min={0}

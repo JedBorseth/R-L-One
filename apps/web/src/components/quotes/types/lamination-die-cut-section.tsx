@@ -20,10 +20,10 @@ import {
   QuoteHint,
   QuoteSection,
   Segmented,
-  TextInput,
 } from "../fields.tsx";
 import { hasNoAmount, ToolingStateFields, withToolingState } from "../to-confirm.tsx";
 import { ratesFor } from "./boxes/shared.tsx";
+import { DieNumberInput } from "./die-number-input.tsx";
 import { DieProcessesFields } from "./die-processes-fields.tsx";
 import { DieSheetFields } from "./die-sheet-fields.tsx";
 
@@ -147,10 +147,9 @@ export function LaminationDieCutSection({
             </div>
           )}
           <FieldGrid cols={3}>
-            <TextInput
+            <DieNumberInput
               label="Die number"
               value={value.die.number}
-              placeholder="New or existing, if it has one"
               onChange={(number) => set({ die: { ...value.die, number } })}
             />
             <NumberInput

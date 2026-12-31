@@ -63,6 +63,7 @@ import {
   summary,
   useSet,
 } from "./boxes/shared.tsx";
+import { DieNumberInput } from "./die-number-input.tsx";
 import { DieProcessesFields } from "./die-processes-fields.tsx";
 import { DieSheetFields } from "./die-sheet-fields.tsx";
 import { withOptional } from "./flags.ts";
@@ -585,11 +586,10 @@ function SheetLayoutFields({
 function DieFields({ inputs, set }: { readonly inputs: BoxesInputs; readonly set: SetInputs }) {
   return (
     <>
-      <TextInput
+      <DieNumberInput
         label="Die number"
         className={span(6)}
         value={inputs.die.number}
-        placeholder="New or existing, if it has one"
         onChange={(number) => set({ die: { ...inputs.die, number } })}
       />
       <NumberInput
