@@ -389,6 +389,7 @@ function JobOfLine({
       <Field>
         <FieldLabel htmlFor={id}>Job</FieldLabel>
         <Input
+          reads="text"
           id={id}
           inputMode="numeric"
           autoComplete="off"
@@ -908,6 +909,7 @@ function LineForm({
           <Field className="sm:col-span-2">
             <FieldLabel htmlFor={ids.job}>Job</FieldLabel>
             <Input
+              reads="text"
               id={ids.job}
               inputMode="numeric"
               autoComplete="off"
@@ -1195,6 +1197,7 @@ function MakerFields({
     <Field className="sm:col-span-1">
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Input
+        reads="size"
         id={id}
         autoComplete="off"
         inputMode="decimal"

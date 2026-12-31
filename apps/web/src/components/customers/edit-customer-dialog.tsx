@@ -13,6 +13,7 @@ import * as Schema from "effect/Schema";
 import { PencilIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { NeedsRole } from "@/components/app/needs-role";
 import {
   DeliveryTermsDraftSchema,
   DeliveryTermsField,
@@ -668,6 +669,12 @@ function EditCustomerFields({
               ...(canSetHouse ? [HELP_HOUSE] : []),
             ]}
           >
+            {!canSetCredit && (
+              <NeedsRole
+                what="Changing credit status, limit or payment terms"
+                permission="credit.edit"
+              />
+            )}
             <div className={THIRDS}>
               <form.AppField
                 name="creditStatus"

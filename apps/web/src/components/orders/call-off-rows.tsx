@@ -101,6 +101,7 @@ export function CallOffRows({
             onChange={(e) => update(row.key, { dueOn: e.target.value })}
           />
           <Input
+            reads="quantity"
             inputMode="numeric"
             autoComplete="off"
             aria-label={`Quantity, call-off ${i + 1}`}

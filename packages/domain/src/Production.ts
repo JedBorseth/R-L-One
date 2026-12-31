@@ -325,6 +325,8 @@ const WorksOrderSummaryFields = {
   quantity: Schema.Number,
   dueOn: IsoDate,
   status: WorksOrderStatus,
+  /** Not finished, but its order line has nothing left to ship: only completing it is left. */
+  shippedInFull: Schema.optionalKey(Schema.Boolean),
   jobSheetPrintedAt: Schema.NullOr(Schema.Date),
   completedAt: Schema.NullOr(Schema.Date),
   /** Machine of the first operation not done (`JobStep`); "outwork" when a supplier does it. */
@@ -1461,7 +1463,11 @@ export const AddJobOperationInput = Schema.Struct({
   woNo: PositiveInt,
   /** Unique in the job. */
   seq: PositiveInt,
-  machineCode: JobMachineCode,
+  /**
+   * Required for a step of our own. For a supplier's step, where it would run in-house: left
+   * out, the machine that does that work, if we have one, stands in until somebody chooses.
+   */
+  machineCode: Schema.optionalKey(JobMachineCode),
   /** Machine standards are the defaults. */
   operationCode: Schema.optionalKey(Schema.NullOr(Code)),
   setupMinutes: Schema.optionalKey(NonNegativeInt),

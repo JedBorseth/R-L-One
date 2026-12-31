@@ -37,7 +37,7 @@ Admin).
    bank rate RL One fetches is US dollars only). Goods are never received on a foreign PO
    with no rate: see [Receive goods](receive-goods.md).
 5. On a sundry PO, optionally the **Sales order** it is bought for (the order's number).
-6. **Notes**: type them, or click **Add standard note** to add one of the notes kept on
+6. **Notes** (printed on the supplier's copy): type them, or click **Add standard note** to add one of the notes kept on
    Setup → [Code tables](../general/code-tables.md) → Standard PO notes, after anything
    already typed. The button shows only when there is a standard note with text; Admin and
    Manager add the notes. Then **Raise PO**. The PO's page opens: add its lines next.

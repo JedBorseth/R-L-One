@@ -65,6 +65,11 @@ export class Website extends Cloudflare.Website.Vite<Website>()(
     return {
       ...(yield* websiteProps),
       rootDir: "apps/web",
+      // The Help panel is built from the user guide, so a change to a page alone deploys too.
+      memo: {
+        include: ["**/*", "../../skills/rl-one/help/**/*.md", "../../tools/skill.ts"],
+        lockfile: true,
+      },
       assets: { headers: ASSET_HEADERS },
     };
   }),

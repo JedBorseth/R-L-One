@@ -471,6 +471,7 @@ function UseRollForm({ roll, onDone }: { readonly roll: RollOnHand; readonly onD
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-job`}>Job</Label>
             <Input
+              reads="text"
               id={`${id}-job`}
               value={woNo}
               inputMode="numeric"

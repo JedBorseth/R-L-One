@@ -297,6 +297,7 @@ export function LineCard({
           className={CELL_FIELD}
         >
           <Input
+            reads="quantity"
             ref={quantityRef}
             id={`${id}-qty`}
             inputMode="numeric"
@@ -998,6 +999,7 @@ function LineOptions({
             hint="Empty: the job's first planned step"
           >
             <Input
+              reads="text"
               id={`${id}-board-on`}
               type="date"
               value={line.boardRequiredOn}

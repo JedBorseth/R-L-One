@@ -363,6 +363,13 @@ export const JOB_RUSH = `coalesce((
 export const JOB_SAMPLE_NOTES = `coalesce((
   SELECT jsa.notes FROM spec_samples jsa WHERE jsa.id = w.spec_sample_id), '')`;
 
+/**
+ * What order line `l` still has to despatch, its unshipped call-offs included (a schedule is
+ * never more than the line). Nothing once the line is closed.
+ */
+export const LINE_OUTSTANDING = `
+  (CASE WHEN l.status = 'open' THEN greatest(l.quantity - l.despatched_qty, 0) ELSE 0 END)`;
+
 /** Select list for `works_orders w` with `WORKS_ORDER_JOINS`. */
 export const WORKS_ORDER_COLUMNS = `
   w.wo_no AS "woNo", l.id AS "salesOrderLineId", l.order_no AS "orderNo",
@@ -373,6 +380,8 @@ export const WORKS_ORDER_COLUMNS = `
   v.version_no AS "versionNo",
   coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '') AS description,
   w.quantity::float8 AS quantity, w.due_on::text AS "dueOn", w.status,
+  (w.status IN ('open', 'in_progress') AND l.id IS NOT NULL AND l.status <> 'cancelled'
+   AND ${LINE_OUTSTANDING} <= 0) AS "shippedInFull",
   w.job_sheet_printed_at AS "jobSheetPrintedAt", w.completed_at AS "completedAt",
   ${NEXT_PLACE} AS "nextMachineCode",
   (SELECT min(o.planned_on)::text FROM job_operations o

@@ -58,7 +58,8 @@ right on the item or the request and click **Make sample** again.
 
 1. On the sample's row, click **Mark sent**.
 2. Fill in **Sent on**, **Sent by** (the courier, our truck, the rep) and **Tracking no.**
-3. Check **Ship to**. It starts as the customer's usual delivery address: pick another under
+3. Check **Ship to**. It starts as the customer's default delivery address, or the account's own
+   address when none is the default: pick another under
    **Use an address on file**, or type over it.
 4. Click **Mark as sent**. The row says **Sent**.
 5. Click **Packing slip** on the row, then **Print**, and put it in the parcel.

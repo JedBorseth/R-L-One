@@ -275,6 +275,7 @@ function NewPurchaseOrderBody({
             <Field>
               <FieldLabel htmlFor={ids.salesOrder}>Sales order</FieldLabel>
               <Input
+                reads="text"
                 id={ids.salesOrder}
                 inputMode="numeric"
                 autoComplete="off"
@@ -316,6 +317,7 @@ function NewPurchaseOrderBody({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />
+          <FieldDescription>Printed on the supplier's copy of the PO.</FieldDescription>
         </Field>
       </div>
 

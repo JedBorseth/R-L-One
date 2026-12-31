@@ -17,6 +17,8 @@ export interface ReadyToShip {
   /** Order lines with something to ship. */
   readonly lines: number;
   readonly quantity: number;
+  /** All of it goes from the supplier straight to the customer: none of it is our stock. */
+  readonly direct: boolean;
   /** The account is on stop with no credit override, so shipping is refused. */
   readonly onStop: boolean;
   /** The customer pays for the order before it ships, and no payment is recorded. */
@@ -34,12 +36,14 @@ export const readyToShip = (
   // Call-offs of one line share its stock, so a line counts once, at the most it can ship.
   const byLine = new Map<number, number>();
   const drafts = new Set<number | null>();
+  let direct = true;
   for (const row of buildReadyRows(lines, undefined, today, () => false)) {
     if (row.shipQty <= 0) continue;
     const { salesOrderLineId, draftNo } = row.line;
     const most = row.dropShip ? Number.POSITIVE_INFINITY : row.available;
     byLine.set(salesOrderLineId, Math.min((byLine.get(salesOrderLineId) ?? 0) + row.shipQty, most));
     drafts.add(draftNo);
+    direct &&= row.dropShip;
   }
   if (byLine.size === 0) return null;
   const [draftNo] = drafts;
@@ -47,6 +51,7 @@ export const readyToShip = (
     orderNo,
     lines: byLine.size,
     quantity: [...byLine.values()].reduce((sum, quantity) => sum + quantity, 0),
+    direct,
     onStop: lines.some(isStopped),
     unpaid: lines.some((line) => line.prepaymentDue),
     draftNo: drafts.size === 1 ? (draftNo ?? null) : null,
@@ -102,7 +107,10 @@ export function ReadyToShipStep({
   const mayShip = useAccess().canCall("createDespatch") && !ready.onStop && !ready.unpaid;
   return (
     <NextStep icon={TruckIcon} action={mayShip && <ShipOrderButton ready={ready} main={main} />}>
-      <span className="font-medium">{formatInteger(ready.quantity)} ready to ship</span>
+      <span className="font-medium">
+        {formatInteger(ready.quantity)}{" "}
+        {ready.direct ? "to ship direct from the supplier" : "ready to ship"}
+      </span>
       {ready.lines > 1 && ` on ${ready.lines} lines`}
       {ready.onStop
         ? ", but the customer is on stop, so it can't ship."

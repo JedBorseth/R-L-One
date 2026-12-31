@@ -1718,6 +1718,10 @@ redo order or job and the credit note are linked to it. It is only a record: lin
 nothing on what it links, and closing one checks nothing. It shows on the order, BOL, return and
 customer.
 
+It is found by the customer's own PO as well as by our order number, and a return or a redo order can
+be started from the complaint, which links it. A redo order is priced like any other order: whether
+the customer pays for it is for whoever enters it to say.
+
 A job is a **redo** when it was raised from a return to make scrapped goods again, or when a
 complaint links it or the order it is for; a job split off one is one too. **Reports → Redo cost**
 gives the material issued to redo jobs by week, the dashboard's morning numbers have this week's

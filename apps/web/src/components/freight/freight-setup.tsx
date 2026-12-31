@@ -190,10 +190,10 @@ export function FreightSettingsForm({
               {(f) => <f.NumberField label="Double wall pallet quantity" min={0} step="1" />}
             </form.AppField>
             <form.AppField name="palletLengthIn">
-              {(f) => <f.NumberField label="Pallet length (in)" min={0} step="1" />}
+              {(f) => <f.NumberField reads="size" label="Pallet length (in)" min={0} step="1" />}
             </form.AppField>
             <form.AppField name="palletWidthIn">
-              {(f) => <f.NumberField label="Pallet width (in)" min={0} step="1" />}
+              {(f) => <f.NumberField reads="size" label="Pallet width (in)" min={0} step="1" />}
             </form.AppField>
           </div>
         </fieldset>

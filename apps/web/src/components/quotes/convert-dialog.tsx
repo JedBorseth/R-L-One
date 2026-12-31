@@ -896,6 +896,7 @@ function ConvertForm({
             <Label htmlFor={ids.qty}>Quantity</Label>
             <Input
               id={ids.qty}
+              reads="quantity"
               inputMode="numeric"
               value={orderQty}
               aria-invalid={!qtyOk || !priceBreak || undefined}
@@ -1165,6 +1166,7 @@ function ConvertForm({
                   <Label htmlFor={ids.pallet}>Pallet quantity</Label>
                   <Input
                     id={ids.pallet}
+                    reads="quantity"
                     inputMode="numeric"
                     placeholder="Per pallet"
                     value={pallet}

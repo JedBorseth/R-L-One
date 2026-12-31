@@ -1,6 +1,7 @@
 import {
   type CurrentUser,
   InvalidState,
+  inchesText,
   type ListOutworkInput,
   NotFound,
   OutworkItem,
@@ -19,7 +20,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { startJob } from "../production/jobCompletion.ts";
 import { isMaterialLine, WHOLE_ITEM_PO } from "../production/outworkSql.ts";
-import { OUTSIDE_PROCESS, REMAINING_QTY } from "../production/rows.ts";
+import { OUTSIDE_PROCESS, REMAINING_QTY, SHEET_COLUMNS } from "../production/rows.ts";
 import { requireNoTimer } from "../production/runningTimers.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { actorId } from "../shared/Actor.ts";
@@ -48,6 +49,11 @@ const StepRow = Schema.Struct({
   wholeItemPoNo: Schema.NullOr(Schema.Int),
   /** Part number and description, for the PO line. */
   item: Schema.String,
+  /** The job's press sheet, how many blanks come out of it, and its board; blank when unknown. */
+  sheetWidth16ths: Schema.NullOr(Schema.Number),
+  sheetLength16ths: Schema.NullOr(Schema.Number),
+  numberUp: Schema.Int,
+  board: Schema.String,
 });
 const decodeSteps = Schema.decodeUnknownEffect(Schema.Array(StepRow));
 
@@ -246,7 +252,13 @@ export class OutworkRepo extends Context.Service<
                          ORDER BY pl.po_no) AS "openPoNos",
                    ${sql.literal(WHOLE_ITEM_PO)} AS "wholeItemPoNo",
                    trim(p.part_no || ' ' || coalesce(nullif(p.description, ''), v.description, ''))
-                     AS item
+                     AS item,
+                   ${sql.literal(SHEET_COLUMNS)},
+                   greatest(coalesce(v.number_out_deckle * v.number_out_chop, 1), 1) AS "numberUp",
+                   coalesce((SELECT m.description FROM materials m WHERE m.id = coalesce(
+                     (SELECT bp.material_id FROM parts bp WHERE bp.id = v.stock_board_part_id),
+                     (SELECT sm.material_id FROM supplier_materials sm
+                      WHERE sm.id = v.supplier_material_id))), '') AS board
             FROM job_operations o
             JOIN works_orders w ON w.wo_no = o.wo_no
             JOIN parts p ON p.id = w.part_id
@@ -301,9 +313,19 @@ export class OutworkRepo extends Context.Service<
           // The line covers what is left of the step, whatever it is counted in: sheets that
           // make two boxes each, or one LOT.
           const covers = step.remainingQty > 0 ? step.remainingQty : step.plannedQty;
+          const sheets = [
+            step.sheetWidth16ths && step.sheetLength16ths
+              ? `sheets ${inchesText(step.sheetWidth16ths / 16)} × ${inchesText(step.sheetLength16ths / 16)} in`
+              : "sheets",
+            step.board,
+            step.numberUp > 1 ? `${step.numberUp} up` : "",
+          ].filter(Boolean);
           const line = {
             description:
-              input.description?.trim() || `${process?.description ?? processCode}: ${step.item}`,
+              input.description?.trim() ||
+              `${process?.description ?? processCode}: ${step.item}${
+                input.inSheets ? ` (${sheets.join(", ")})` : ""
+              }`,
             quantity: input.quantity,
             unitCode: input.unitCode ?? "EAC",
             price: input.price,

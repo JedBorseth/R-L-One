@@ -4,9 +4,11 @@ import { useLocation, useMatch, useNavigate } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { LoaderCircleIcon } from "lucide-react";
+import { BookOpenIcon, LoaderCircleIcon } from "lucide-react";
 import { memo, useCallback, useState } from "react";
 import { toast } from "sonner";
+import { searchHelp, useHelpIndex } from "@/components/help/help-pages";
+import { showHelp } from "@/components/help/help-store";
 import { StatusBadge } from "@/components/status-badge";
 import {
   CommandDialog,
@@ -163,6 +165,8 @@ function useAppAction(onSignOut: () => void, onSave: () => void) {
         return setCompact(!compact);
       case "notification-settings":
         return showNotificationSettings("settings");
+      case "help":
+        return showHelp({ at: "screen" });
       case "copy-link":
         return void copyLink();
       case "celebrate":
@@ -198,6 +202,8 @@ interface CreateRequest {
  * - Results for other text than what is typed are disabled, so Enter does nothing until the
  *   right ones arrive. Each search's rows have their own keys: cmdk gives the highlight to
  *   rows that mount, not to ones that stop being disabled.
+ * - Help pages come last of all, once the records are in: they answer a question ("how do I return
+ *   goods"), and must not take Enter from a record.
  * - The app's own actions (theme, sign out) come after records, so they wait for a search to
  *   finish. Otherwise one could take the highlight from the first record. One typed in full
  *   ("logout") is certain, so it goes with the "New …" actions.
@@ -331,12 +337,20 @@ const CommandMenuBody = memo(function CommandMenuBody({
         ? []
         : matchedApp.others;
 
+  const helpIndex = useHelpIndex(typed.length >= 3);
+  // By everything typed: in "return goods to a supplier" the first word is no prefix.
+  const helpFound =
+    pending || typed.length < 3 || typeof helpIndex !== "object"
+      ? []
+      : searchHelp(helpIndex.value, typed, 4);
+
   const nothingListed =
     typed !== "" &&
     screens.length === 0 &&
     matchedCreates.length === 0 &&
     matchedApp.named.length === 0 &&
     hits.length === 0 &&
+    helpFound.length === 0 &&
     appRows.length === 0;
   useCountEmptySearch("command menu", nothingListed && !pending && !failed && isSearchable(query));
   const message = failed
@@ -417,6 +431,20 @@ const CommandMenuBody = memo(function CommandMenuBody({
           </>
         )}
         {appRows.length > 0 && <CommandGroup heading="RL One">{appRows.map(appRow)}</CommandGroup>}
+        {helpFound.length > 0 && (
+          <CommandGroup heading="Help">
+            {helpFound.map((page) => (
+              <CommandItem
+                key={page.path}
+                value={`help ${page.path}`}
+                onSelect={() => run(() => showHelp({ at: "page", path: page.path }))}
+              >
+                <BookOpenIcon />
+                {page.title}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
       </CommandList>
       <div
         role="status"

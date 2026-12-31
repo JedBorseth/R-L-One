@@ -324,6 +324,25 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it)
     }),
   );
 
+  it.effect("names who printed or sent a document, not their id", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
+      const po = yield* client.createPurchaseOrder({
+        type: "sundry",
+        supplierCode: yield* fixtures.supplier(),
+        lines: [{ description: "ZZ tape", quantity: 10, price: 4 }],
+      });
+      yield* client.markPurchaseOrdersPrinted({ poNos: [po.poNo] });
+      const { entries } = yield* client.listRecordHistory({
+        kind: "purchaseOrder",
+        key: String(po.poNo),
+      });
+      const who = entries.flatMap((e) => e.fields).filter((f) => f.field.endsWith("_by"));
+      expect(who.map((f) => f.after)).toContain(testUser.name);
+      expect(who.map((f) => f.after)).not.toContain(testUser.id);
+    }),
+  );
+
   it.effect("keeps a comment's old words, and a deleted one's, however long", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(RlOneRpcs);

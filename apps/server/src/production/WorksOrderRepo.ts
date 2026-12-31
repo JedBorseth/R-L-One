@@ -116,6 +116,7 @@ import {
   JOB_SAMPLE_NOTES,
   LABOUR_COST,
   LEFTOVER_COLUMNS,
+  LINE_OUTSTANDING,
   LOADED_QTY,
   MADE_QTY,
   NEEDS_BOARD,
@@ -177,13 +178,6 @@ const NOTHING_BOOKED = `(w.created_by IS DISTINCT FROM '${IMPORT_USER.id}'
                          OR o.setup_hours + o.run_hours + o.down_hours <> 0))
   AND NOT EXISTS (SELECT 1 FROM job_receipts r WHERE r.wo_no = w.wo_no)
   AND ${ON_HAND_QTY} <= 0)`;
-
-/**
- * What order line `l` still has to despatch, its unshipped call-offs included (a schedule is
- * never more than the line). Nothing once the line is closed.
- */
-const LINE_OUTSTANDING = `
-  (CASE WHEN l.status = 'open' THEN greatest(l.quantity - l.despatched_qty, 0) ELSE 0 END)`;
 
 /** A job's lists as JSON columns, for `works_orders w`. */
 const DETAIL_LISTS = `
@@ -912,6 +906,39 @@ export class WorksOrderRepo extends Context.Service<
         return row;
       });
 
+      /**
+       * The machine a supplier's step stands on until somebody brings it in-house: ours that does
+       * the work, by its code, operation, name or capability; else the one of the step before it.
+       */
+      const machineForProcess = Effect.fn("WorksOrderRepo.machineForProcess")(function* (
+        woNo: number,
+        seq: number,
+        process: string,
+      ) {
+        const [found] = yield* sql<{ code: string; does: boolean }>`
+          WITH work AS (
+            SELECT code, lower(code || ' ' || coalesce(description, '')) AS words
+            FROM reference_codes WHERE kind = 'outside_process' AND code = ${process}
+          )
+          SELECT code, does FROM (
+            SELECT m.code,
+                   coalesce(m.code = w.code OR m.operation_code = w.code
+                     OR (w.words LIKE '%lamin%' AND m.description ILIKE '%lamin%')
+                     OR (w.words ~ 'die ?cut' AND 'die_cutter' = ANY (m.capabilities))
+                     OR (w.words LIKE '%glu%' AND 'gluer' = ANY (m.capabilities))
+                     OR (w.words LIKE '%print%' AND 'printer' = ANY (m.capabilities))
+                     OR (w.words LIKE '%assembl%' AND 'assembler' = ANY (m.capabilities)),
+                     false) AS does,
+                   (SELECT max(o.seq) FROM job_operations o
+                    WHERE o.wo_no = ${woNo} AND o.machine_code = m.code AND o.seq < ${seq}) AS before
+            FROM machines m LEFT JOIN work w ON true
+            WHERE m.active
+          ) x
+          ORDER BY does DESC, before DESC NULLS LAST, code LIMIT 1
+        `;
+        return found ?? null;
+      });
+
       const createStock = Effect.fn("WorksOrderRepo.createStock")(function* (
         input: CreateStockWorksOrderInput,
       ) {
@@ -1065,14 +1092,27 @@ export class WorksOrderRepo extends Context.Service<
         const id = yield* Effect.gen(function* () {
           const job = yield* lockJob(input.woNo);
           yield* requireOpen(job);
-          const machine = yield* machineDefaults(input.machineCode);
+          const stand =
+            input.machineCode === undefined && input.outsideProcessCode
+              ? yield* machineForProcess(job.woNo, input.seq, input.outsideProcessCode)
+              : null;
+          const machineCode = input.machineCode ?? stand?.code;
+          if (machineCode === undefined) {
+            return yield* new ValidationFailed({ message: "choose the machine the step runs on" });
+          }
+          const machine = yield* machineDefaults(machineCode);
           yield* references.check("operationCode", "operation_code", input.operationCode);
+          // A machine only standing in for a supplier's work does not say what the work is.
           const operationCode =
-            input.operationCode === undefined ? machine.operationCode : input.operationCode;
+            input.operationCode !== undefined
+              ? input.operationCode
+              : stand?.does === false
+                ? null
+                : machine.operationCode;
           // A supplier's operation (WIPm003 outside process) is always outwork.
           const outside = yield* outsideProcessOf(sql, {
             operationCode,
-            machineCode: input.machineCode,
+            machineCode,
             outsideProcessCode: input.outsideProcessCode,
           });
           yield* references.check("outsideProcessCode", "outside_process", outside);
@@ -1098,12 +1138,12 @@ export class WorksOrderRepo extends Context.Service<
           const plannedOn =
             input.plannedOn === undefined
               ? null
-              : yield* calendar.planDay(input.machineCode, input.plannedOn);
+              : yield* calendar.planDay(machineCode, input.plannedOn);
           const rows = yield* sql<{ id: number }>`
             INSERT INTO job_operations ${sql.insert({
               wo_no: job.woNo,
               seq: input.seq,
-              machine_code: input.machineCode,
+              machine_code: machineCode,
               operation_code: operationCode,
               setup_minutes: input.setupMinutes ?? machine.setupMinutes,
               run_speed: input.runSpeed ?? machine.runSpeed,

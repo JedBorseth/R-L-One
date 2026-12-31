@@ -189,6 +189,8 @@ export interface CreatePurchaseOrderInput {
 
 export interface UpdatePurchaseOrderInput {
   readonly poNo: number;
+  /** Another supplier, until it is first sent. */
+  readonly supplierCode?: string;
   readonly notes?: string;
   readonly supplierAddressId?: number | null;
   readonly deliverTo?: PurchaseDeliverTo;
@@ -954,7 +956,18 @@ export class PurchasingRepo extends Context.Service<
                             JOIN sales_orders o ON o.order_no = sol.order_no
                             WHERE pol.po_no = h."poNo" AND pol.status <> 'cancelled') x))
                   JOIN customers c ON c.code = coalesce(da.customer_code, so.customer_code)
-                  WHERE h."deliverTo" = 'customer') AS "customerDeliveryAddress"
+                  WHERE h."deliverTo" = 'customer') AS "customerDeliveryAddress",
+                 CASE WHEN h."deliverTo" = 'customer' THEN coalesce(
+                   (SELECT string_agg(DISTINCT coalesce(nullif(sol.customer_po, ''),
+                                                        o.customer_po), ', ')
+                    FROM purchase_order_lines pol
+                    JOIN sales_order_lines sol ON sol.id = pol.sales_order_line_id
+                    JOIN sales_orders o ON o.order_no = sol.order_no
+                    WHERE pol.po_no = h."poNo" AND pol.status <> 'cancelled'
+                      AND coalesce(nullif(sol.customer_po, ''), o.customer_po) <> ''),
+                   (SELECT so.customer_po FROM sales_orders so
+                    WHERE so.order_no = h."salesOrderNo"),
+                   '') ELSE '' END AS "customerPo"
           FROM (${summarySelect} WHERE ${where}) h
           ORDER BY h."poNo"
         `.pipe(Effect.orDie);
@@ -972,13 +985,13 @@ export class PurchasingRepo extends Context.Service<
             const {
               lineCount: _lineCount,
               outstanding: _outstanding,
-              sendState: _sendState,
               lastSentAt: _lastSentAt,
               ...header
             } = summaries[i]!;
             return new PurchaseOrder({
               ...header,
               customerDeliveryAddress,
+              customerPo: String(row.customerPo ?? ""),
               charges,
               lines,
               receipts,
@@ -1970,15 +1983,82 @@ export class PurchasingRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /**
+       * The supplier a PO is moved to, when it can still move: never sent, nothing received or
+       * billed. Its prices are kept, never converted, so they must be in the new one's currency.
+       */
+      const supplierToMoveTo = Effect.fn("PurchasingRepo.supplierToMoveTo")(function* (
+        header: typeof HeaderLockRow.Type,
+        code: string,
+      ) {
+        const refuse = (message: string) =>
+          new InvalidState({ entity: "PurchaseOrder", key: String(header.poNo), message });
+        const [supplier] = yield* sql`
+          SELECT code, currency_code AS "currencyCode", inactive FROM suppliers WHERE code = ${code}
+        `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
+        if (!supplier) return yield* new NotFound({ entity: "Supplier", key: code });
+        if (supplier.inactive) return yield* refuse(`${supplier.code} is inactive`);
+        const order = yield* getPurchaseOrder(header.poNo);
+        const lines = order.lines.filter((l) => l.status !== "cancelled");
+        if (order.status !== "open") {
+          return yield* refuse(`PO ${header.poNo} is ${order.status}: its supplier stays`);
+        }
+        if (order.sends.length > 0) {
+          return yield* refuse(
+            `PO ${header.poNo} has been sent to ${order.supplierName}: cancel it with them and raise a new one`,
+          );
+        }
+        if (
+          order.receipts.length > 0 ||
+          lines.some((l) => l.receivedQty > 0 || l.sentQty > 0) ||
+          order.charges.some((c) => c.invoiceId !== null)
+        ) {
+          return yield* refuse(
+            `PO ${header.poNo} has goods or an invoice against it: its supplier stays`,
+          );
+        }
+        if (lines.some((l) => l.priceBasis !== "per_unit")) {
+          return yield* refuse(
+            `PO ${header.poNo} has board on it, priced and graded for ${order.supplierName}: take its lines off first`,
+          );
+        }
+        if (
+          supplier.currencyCode !== header.currencyCode &&
+          (lines.length > 0 || order.charges.length > 0)
+        ) {
+          return yield* refuse(
+            `${supplier.code} sells in ${supplier.currencyCode} and PO ${header.poNo} is priced in ${header.currencyCode}: take its lines and charges off first`,
+          );
+        }
+        return supplier;
+      });
+
       const updatePurchaseOrder = Effect.fn("PurchasingRepo.updatePurchaseOrder")(
         function* (input: UpdatePurchaseOrderInput) {
           const header = yield* lockHeader(input.poNo);
           yield* refuseWhilePrinted(header.poNo, header.printedAt);
-          yield* checkSupplierAddress(header.supplierCode, input.supplierAddressId);
+          const supplier =
+            input.supplierCode === undefined || input.supplierCode === header.supplierCode
+              ? null
+              : yield* supplierToMoveTo(header, input.supplierCode);
+          yield* checkSupplierAddress(
+            supplier?.code ?? header.supplierCode,
+            input.supplierAddressId,
+          );
           const deliverTo = input.deliverTo ?? header.deliverTo;
           yield* checkDeliveryAddress(input.customerDeliveryAddressId);
           yield* checkSalesOrder(input.salesOrderNo);
           const patch: Record<string, unknown> = {};
+          const currencyCode = supplier?.currencyCode ?? header.currencyCode;
+          if (supplier) {
+            patch.supplier_code = supplier.code;
+            // The address was the other supplier's.
+            patch.supplier_address_id = null;
+            if (currencyCode !== header.currencyCode) {
+              patch.currency_code = currencyCode;
+              patch.exchange_rate = null;
+            }
+          }
           if (
             deliverTo === "customer" &&
             (input.deliverTo !== undefined ||
@@ -2006,7 +2086,7 @@ export class PurchasingRepo extends Context.Service<
           if (input.deliverTo !== undefined) patch.deliver_to = input.deliverTo;
           if (input.salesOrderNo !== undefined) patch.sales_order_no = input.salesOrderNo;
           if (input.exchangeRate !== undefined) {
-            if (input.exchangeRate !== null && header.currencyCode === HOME_CURRENCY) {
+            if (input.exchangeRate !== null && currencyCode === HOME_CURRENCY) {
               return yield* new ValidationFailed({
                 message: `A ${HOME_CURRENCY} purchase order takes no exchange rate`,
               });
@@ -2988,9 +3068,10 @@ export class PurchasingRepo extends Context.Service<
           const named =
             input.attachmentIds === undefined ? sql`true` : sql.in("a.id", input.attachmentIds);
           yield* sql`
-            INSERT INTO purchase_order_sends (po_no, method, sent_to, note, sent_by, files)
+            INSERT INTO purchase_order_sends (po_no, method, sent_to, note, sent_by, digest, files)
             VALUES (${input.poNo}, ${input.method}, ${input.sentTo?.trim() ?? ""},
                     ${input.note?.trim() ?? ""}, ${yield* actorId},
+                    purchase_order_digest(${input.poNo}),
                     coalesce((SELECT jsonb_agg(jsonb_build_object(
                                 'fileName', a.file_name, 'drawing', a.drawing,
                                 'revision', a.revision,

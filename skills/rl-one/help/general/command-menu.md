@@ -1,6 +1,6 @@
 ---
 title: Command menu (⌘K)
-summary: Press ⌘K or Ctrl+K to open any screen, find a record by number or name, start a new one, or run an action.
+summary: Press ⌘K or Ctrl+K to open any screen, find a record by number or name, start a new one, run an action, or find a help page.
 screens: []
 roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly, driver]
 ---
@@ -44,6 +44,9 @@ sidebar, or **Jump to…** in the top bar.
   or spaces, it is looked for only among customers, suppliers and contacts.
   A sales order shows the day it was ordered and, while something is left to ship, the day it is
   next due; a job shows its due date.
+- **Help pages** come last: type what you want to do ("return goods to a supplier") and the page
+  that says how opens beside your screen. **Help with this screen** (type "help") opens the pages
+  about the screen you are on.
 - **RL One** actions: Copy link to this page, Toggle sidebar (⌘B), Compact view on or
   off, Notification settings, Light / Dark / System theme, Sign out, and for admins Preview as a role. Type one in full ("logout") and it goes
   to the top.

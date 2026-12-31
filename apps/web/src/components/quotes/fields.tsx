@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { readNumber } from "@/lib/format";
 import type { PriceTwin } from "@/lib/price-twin";
 import { foreignTwin } from "@/lib/price-twin";
+import { parseQuantityList } from "@/lib/quantity";
 import { cn } from "@/lib/utils";
 
 /**
@@ -277,6 +278,7 @@ export function NumberInput({
         twin={twin}
         decimals={decimals ?? (toCustomer ? 2 : undefined)}
         id={id}
+        reads="text"
         inputMode="decimal"
         autoComplete="off"
         disabled={disabled}
@@ -373,7 +375,7 @@ export function InchInput({
       <div className="relative flex items-center">
         <Input
           id={id}
-          inputMode="decimal"
+          reads="size"
           autoComplete="off"
           disabled={disabled}
           className={cn("h-9 pr-6 text-right tabular-nums", inputClassName)}
@@ -644,7 +646,7 @@ export function LineItem({
   );
 }
 
-/** A list of quantities typed as "250, 500, 1000". Commits when at least one parses. */
+/** Several quantities: "250, 500, 1000", "1,000 2,500". Commits when every one of them reads. */
 export function QuantityListInput({
   value,
   onChange,
@@ -661,32 +663,43 @@ export function QuantityListInput({
   const formatted = value.join(", ");
   const [text, setText] = useState(formatted);
   const [focused, setFocused] = useState(false);
+  /** Left in the box though it can't be read. */
+  const [refused, setRefused] = useState<string | null>(null);
   useEffect(() => {
-    if (!focused) setText(formatted);
-  }, [formatted, focused]);
+    if (!focused && refused === null) setText(formatted);
+  }, [formatted, focused, refused]);
   return (
-    <Input
-      id={id}
-      className="h-9 tabular-nums"
-      inputMode="numeric"
-      autoComplete="off"
-      disabled={disabled}
-      value={text}
-      aria-label={ariaLabel}
-      onFocus={() => setFocused(true)}
-      onChange={(e) => {
-        setText(e.target.value);
-        const list = e.target.value
-          .split(/[\s,;]+/)
-          .map((x) => Number(x.replace(/[^0-9.]/g, "")))
-          .filter((x) => Number.isFinite(x) && x > 0);
-        if (list.length) onChange(list);
-      }}
-      onBlur={() => {
-        setFocused(false);
-        setText(formatted);
-      }}
-    />
+    <div className="grid gap-1">
+      <Input
+        id={id}
+        className="h-9 tabular-nums"
+        reads="text"
+        inputMode="numeric"
+        autoComplete="off"
+        disabled={disabled}
+        value={text}
+        aria-label={ariaLabel}
+        aria-invalid={refused !== null || undefined}
+        onFocus={() => setFocused(true)}
+        onChange={(e) => {
+          setText(e.target.value);
+          setRefused(null);
+          const list = parseQuantityList(e.target.value);
+          if (list !== null) onChange(list);
+        }}
+        onBlur={() => {
+          setFocused(false);
+          const unread = text.trim() !== "" && parseQuantityList(text) === null;
+          setRefused(unread ? text : null);
+          if (!unread) setText(formatted);
+        }}
+      />
+      {refused !== null && (
+        <span role="alert" className="text-critical-ink text-[11px] leading-tight">
+          Type whole numbers with commas between, like 250, 500, 1000. Still using {formatted}.
+        </span>
+      )}
+    </div>
   );
 }
 

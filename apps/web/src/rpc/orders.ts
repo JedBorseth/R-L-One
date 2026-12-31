@@ -44,6 +44,18 @@ export const orderDespatchesQuery = (orderNo: number) =>
     { reactivityKeys: [salesOrdersKey] },
   );
 
+/** The newest orders a customer (or anyone) has with this PO or order number in them. */
+export const orderSearchQuery = (customerCode: string | null, search: string) =>
+  RlOneClient.query(
+    "pageSalesOrders",
+    {
+      ...(customerCode === null ? {} : { customerCode }),
+      ...(search === "" ? {} : { search }),
+      limit: 20,
+    },
+    { reactivityKeys: [salesOrdersKey] },
+  );
+
 /** The order's open lines with stock that can ship, as Shipping lists them. */
 export const orderDespatchableLinesAtom = (orderNo: number) =>
   wholeListAtom(

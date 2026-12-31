@@ -142,10 +142,9 @@ const NAMED_IDS = [
   { field: /(^|_)spec_id$/, table: "specs", name: "item_no" },
   { field: /^(material_id|grade_ids)$/, table: "materials", name: "grade" },
 ] as const;
+/** Columns saying who did something: most hold a staff member's id, some a name as typed. */
+const NAMES_STAFF = /_(by|user_id)$/;
 const namedIds = (field: string) => NAMED_IDS.find((n) => n.field.test(field));
-
-/** Columns holding who did something, by their sign-in's id: History shows their name. */
-const isPerson = (field: string) => /_by$/.test(field);
 
 /** A row's name as its table keeps it: a quantity of "6000.00" is 6,000. */
 const labelText = (label: unknown): unknown =>
@@ -253,21 +252,22 @@ export class ChangeHistoryRepo extends Context.Service<
           `.pipe(Effect.orDie);
           for (const row of found) if (row.name) names.set(`${table}/${row.id}`, row.name);
         }
-        const people = new Set(
-          page.flatMap((row) =>
-            Object.entries(row.changes)
-              .filter(([field]) => isPerson(field))
-              .flatMap(([, values]) => values.filter((v) => typeof v === "string" && v !== "")),
-          ) as ReadonlyArray<string>,
-        );
-        if (people.size > 0) {
-          const found = yield* sql<{ id: string; name: string | null }>`
-            SELECT id, name FROM auth_user WHERE ${sql.in("id", [...people])}
+        // Who printed, sent or approved it is kept by id: show their name, as beside the entry.
+        const staffIds = new Set<string>();
+        for (const row of page) {
+          for (const [field, values] of Object.entries(row.changes)) {
+            if (!NAMES_STAFF.test(field)) continue;
+            for (const value of values) if (typeof value === "string") staffIds.add(value);
+          }
+        }
+        const staff = new Map<string, string>();
+        if (staffIds.size > 0) {
+          const found = yield* sql<{ id: string; name: string }>`
+            SELECT id, name FROM auth_user WHERE ${sql.in("id", [...staffIds])}
           `.pipe(Effect.orDie);
-          for (const row of found) if (row.name) names.set(`auth_user/${row.id}`, row.name);
+          for (const row of found) staff.set(row.id, row.name);
         }
         const named = (field: string, raw: unknown): unknown => {
-          if (isPerson(field)) return names.get(`auth_user/${raw}`) ?? raw;
           const ids = namedIds(field);
           if (ids === undefined) return raw;
           if (Array.isArray(raw)) return raw.map((v) => named(field, v));
@@ -276,6 +276,7 @@ export class ChangeHistoryRepo extends Context.Service<
         // Notes and other text lose phone numbers and emails without `contacts.view`.
         const contacts = seesContacts(user);
         const value = (field: string, raw: unknown) =>
+          (NAMES_STAFF.test(field) && typeof raw === "string" ? staff.get(raw) : undefined) ??
           formatHistoryValue(field, named(field, contacts ? raw : maskContacts(raw)));
         return new ChangeHistoryPage({
           entries: page.map(

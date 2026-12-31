@@ -119,11 +119,14 @@ export function RecordReturnDialog({
   returns,
   open,
   onOpenChange,
+  onRecorded,
 }: {
   readonly despatch: DespatchDetail;
   readonly returns: ReadonlyArray<CustomerReturn>;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  /** Runs once the return is saved, before its page opens. */
+  readonly onRecorded?: ((ret: CustomerReturn) => Promise<void>) | undefined;
 }) {
   const id = useId();
   const navigate = useNavigate();
@@ -197,6 +200,7 @@ export function RecordReturnDialog({
     });
     if (Exit.isSuccess(exit)) {
       await makeAgain(exit.value, remakes);
+      await onRecorded?.(exit.value);
       setBusy(false);
       reset();
       onOpenChange(false);
@@ -288,6 +292,7 @@ export function RecordReturnDialog({
                         <Input
                           aria-label={`Quantity returned of ${line.partNo}`}
                           type="number"
+                          reads={Number.isInteger(left) ? "whole" : "number"}
                           inputMode="decimal"
                           min={0}
                           max={left}
@@ -647,6 +652,7 @@ export function CreditReturnDialog({
             <Field>
               <FieldLabel htmlFor={`${id}-credit`}>Credit note number</FieldLabel>
               <Input
+                reads="text"
                 id={`${id}-credit`}
                 inputMode="numeric"
                 value={creditNoteNo}

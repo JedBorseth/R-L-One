@@ -134,6 +134,30 @@ layer(testLayer(ProductionHandlers))("job lifecycle", (it) => {
     }),
   );
 
+  it.effect("says on the list that an open job's order has shipped in full", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const { client, woNo, lineId, partId } = yield* newJob({ order: true });
+      const listed = () =>
+        client
+          .listWorksOrders({ search: String(woNo) })
+          .pipe(Effect.map((rows) => rows.find((w) => w.woNo === woNo)));
+      expect(yield* listed()).toMatchObject({ status: "open", shippedInFull: false });
+      // Shipped from boxes already in stock: the job was never touched.
+      yield* sql`UPDATE sales_order_lines SET despatched_qty = 1000 WHERE id = ${lineId}`;
+      expect(yield* listed()).toMatchObject({ status: "open", shippedInFull: true });
+      yield* client.completeWorksOrder({ woNo, reason: "ZZ shipped from stock" });
+      expect(yield* listed()).toMatchObject({ status: "complete", shippedInFull: false });
+
+      const stockJob = yield* client.createStockWorksOrder({
+        partId,
+        quantity: 10,
+        dueOn: "2033-03-03" as IsoDate,
+      });
+      expect(stockJob.shippedInFull).toBe(false);
+    }),
+  );
+
   it.effect("asks why before completing a job with nothing booked", () =>
     Effect.gen(function* () {
       const { client, woNo, op, m1, operatorCode } = yield* newJob();

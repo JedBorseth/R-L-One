@@ -9,6 +9,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { HammerIcon, PrinterIcon, ReceiptTextIcon, Undo2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { whoCan } from "@/components/app/needs-role";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { ComplaintsSection, RaiseComplaintButton } from "@/components/complaints/complaints";
 import { type Column, DataTable } from "@/components/data-table";
@@ -183,6 +184,7 @@ function CustomerReturnView({ returnNo }: { readonly returnNo: number }) {
                 The customer has not been credited for these goods yet.
                 {r.reopenLines &&
                   " They ship again on a new BOL, which bills them again: check that the customer is not billed twice."}
+                {!mayCredit && ` Crediting a return needs ${whoCan("invoices.credit")}.`}
               </ReportWarning>
             )}
             <RecordTabs
