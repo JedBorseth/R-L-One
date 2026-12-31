@@ -40,7 +40,7 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
   {
     header: "Customer",
     cell: (t) => (
-      <OneLine className="max-w-52" text={`${t.customerName} (${t.customerCode})`}>
+      <OneLine className="max-w-40" text={`${t.customerName} (${t.customerCode})`}>
         <CustomerLink code={t.customerCode}>{t.customerName}</CustomerLink>
       </OneLine>
     ),
@@ -57,13 +57,14 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
   },
   {
     header: "Quote",
+    priority: 1,
     cell: (t) =>
       t.quoteNo ? <QuoteLink quoteNo={t.quoteNo}>{t.quoteReference ?? t.quoteNo}</QuoteLink> : "—",
     sort: (t) => (t.quoteNo ? (t.quoteReference ?? String(t.quoteNo)) : null),
   },
   {
     header: "Task",
-    cell: (t) => <OneLine className="max-w-44">{t.taskType}</OneLine>,
+    cell: (t) => <OneLine className="max-w-36">{t.taskType}</OneLine>,
     sort: (t) => t.taskType,
     csv: (t) => t.taskType,
   },
@@ -81,6 +82,7 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
   },
   {
     header: "Rating",
+    priority: 2,
     cell: (t) => (t.ratingPct == null ? "—" : `${t.ratingPct}%`),
     numeric: true,
     sort: (t) => t.ratingPct,
