@@ -14,7 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { containsPattern } from "../customers/sqlHelpers.ts";
+import { partFound } from "../customers/sqlHelpers.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 
@@ -186,12 +186,7 @@ export class CustomerLocationRepo extends Context.Service<
           ...(input.warehouseCode ? [sql`${warehouse} = ${input.warehouseCode}`] : []),
           ...(input.locationCode ? [sql`pl.location_code = ${input.locationCode}`] : []),
           ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
-          ...(input.search
-            ? [
-                sql`(p.part_no ILIKE ${containsPattern(input.search)} OR p.description ILIKE ${containsPattern(input.search)}
-                     OR v.description ILIKE ${containsPattern(input.search)})`,
-              ]
-            : []),
+          ...(input.search ? [partFound(sql, input.search, ["v.description"])] : []),
         ];
         return yield* sql`
           SELECT ${warehouse} AS "warehouseCode", pl.location_code AS "locationCode",

@@ -299,6 +299,12 @@ test("shows the customer's reference for finished stock on the count list", asyn
   await expect(code).toBeFocused();
   await code.fill(specNo);
   await expect(page.getByText(`${customerRef} · ${location} · book 40`)).toBeVisible();
+
+  // The customer's own number is no part number, and finds the line all the same.
+  await code.fill(customerRef);
+  await page.getByRole("button", { name: new RegExp(customerRef) }).click();
+  await expect(code).toHaveValue(new RegExp(specNo));
+  await expect(page.getByLabel("Quantity counted")).toBeFocused();
 });
 
 test("lists on a part's page the stocktakes it was counted on", async ({ page, request }) => {
@@ -548,6 +554,62 @@ test("leaves nothing of a refused count behind, and asks about the wrong locatio
   const after = await rpc<{ lineCount: number }>(request, "getStocktake", { id: take.id });
   expect(after.lineCount).toBe(2);
   await rpc(request, "cancelStocktake", { id: take.id });
+});
+
+test("says which open count is in the way of a new one, and counts the rest without it", async ({
+  page,
+  request,
+}) => {
+  const location = testCode("OV", 10);
+  await rpc(request, "upsertReferenceCode", {
+    kind: "location",
+    code: location,
+    description: "ZZ e2e overlap bay",
+  });
+  const stocked = async () => {
+    const partNo = testCode("OV-", 14);
+    const part = await rpc<{ id: number }>(request, "createPart", { kind: "other", partNo });
+    await rpc(request, "adjustStock", {
+      confirmSharedStock: true,
+      partId: part.id,
+      quantityDelta: 10,
+      reasonText: "ZZ e2e opening stock",
+      locationCode: location,
+    });
+    return partNo;
+  };
+  await stocked();
+  const old = await rpc<{ id: number }>(request, "createStocktake", {
+    scope: "material",
+    locationCode: location,
+  });
+  const added = await stocked();
+
+  await page.goto("/stock/stocktakes");
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+  await page.getByRole("button", { name: "New stocktake" }).click();
+  const dialog = page.getByRole("dialog", { name: "New stocktake" });
+  await dialog.getByRole("combobox", { name: "Location" }).click();
+  await page.getByRole("option", { name: new RegExp(location) }).click();
+  await dialog.getByRole("button", { name: "Freeze count list" }).click();
+  const blocked = dialog.getByRole("alert");
+  await expect(blocked).toContainText("has 1 of the 2 lines");
+  await expect(blocked.getByRole("link", { name: `Stocktake ${old.id}` })).toHaveAttribute(
+    "href",
+    `/stock/stocktakes/${old.id}`,
+  );
+  await blocked.getByRole("button", { name: "Freeze the other 1 line" }).click();
+  await expect(page.getByRole("heading", { name: /^Stocktake \d+/, level: 1 })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText("0 of 1")).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: added })).toBeVisible();
+  // Nobody has given it a cost, which the count says before it is posted at $0.00.
+  await page.setViewportSize({ width: 1800, height: 1000 });
+  await expect(page.getByRole("row").filter({ hasText: added })).toContainText("No cost");
+  for (const id of [Number(/(\d+)$/.exec(new URL(page.url()).pathname)?.[1]), old.id]) {
+    await rpc(request, "cancelStocktake", { id });
+  }
 });
 
 test("imports the count list it exports", async ({ page, request }) => {

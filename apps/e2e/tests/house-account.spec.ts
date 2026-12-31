@@ -117,6 +117,14 @@ test("sells the house account's stock items to any customer, with their stock as
   await expect(line).toContainText("Stock item");
   await line.getByLabel("Quantity", { exact: true }).fill("1000");
   await line.getByLabel("Due date", { exact: true }).fill(businessDaysFromToday(12));
+  // The line says what is already made: too little for this quantity, enough for less.
+  await expect(line).toContainText("750 in stock, held for no job");
+  await expect(line).toContainText("Not enough for 1,000");
+  await line.getByLabel("Quantity", { exact: true }).fill("700");
+  await line.getByRole("button", { name: "Sell from stock" }).click();
+  await expect(line).toContainText("Sold from the 750 in stock: no job is raised.");
+  await line.getByRole("button", { name: "Make them instead" }).click();
+  await line.getByLabel("Quantity", { exact: true }).fill("1000");
   // The buyer's first order of it takes the quoted break, not the other customer's price.
   await expect(line).toContainText("Quoted break of 1,000");
   await page.getByRole("button", { name: "Enter order" }).click();

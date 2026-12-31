@@ -10,7 +10,7 @@ import {
   UploadIcon,
   XIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
@@ -24,6 +24,7 @@ import { ReportFigure } from "@/components/report/stock-report";
 import { StatusBadge } from "@/components/status-badge";
 import { FormAlert } from "@/components/stock/form-alert";
 import { ImportCountsDialog } from "@/components/stock/import-counts-dialog";
+import { boardSize, PartNo } from "@/components/stock/part-no";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import {
   CountsTable,
@@ -92,7 +93,9 @@ const lineColumns = (
     header: "Part",
     cell: (l) => (
       <span className="flex items-center gap-1.5">
-        <PartLink partId={l.partId}>{l.partNo}</PartLink>
+        <PartLink partId={l.partId}>
+          <PartNo partNo={l.partNo} width16ths={l.width16ths} length16ths={l.length16ths} plain />
+        </PartLink>
         {l.addedDuringCount && (
           <span className="text-muted-foreground text-xs" title="Found during the count">
             found
@@ -161,7 +164,17 @@ const lineColumns = (
     ? [
         {
           header: "Unit cost",
-          cell: (l: StocktakeLine) => price(l.unitCost),
+          cell: (l: StocktakeLine) =>
+            l.unitCost === 0 ? (
+              <span
+                className="text-amber-700 dark:text-amber-300"
+                title="Its stock counts as $0.00. Set a cost on the part."
+              >
+                No cost
+              </span>
+            ) : (
+              price(l.unitCost)
+            ),
           numeric: true,
           sort: (l: StocktakeLine) => l.unitCost,
           priority: 2 as const,
@@ -278,6 +291,7 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
           "Sheet",
           "Location",
           "Part",
+          "Size",
           "Description",
           "Customer ref",
           "Unit",
@@ -293,6 +307,7 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
           l.sheetNo,
           l.locationCode,
           l.partNo,
+          boardSize(l.partNo, l.width16ths, l.length16ths),
           l.description,
           l.customerRef,
           l.unitCode,
@@ -575,6 +590,10 @@ function PostDialog({
   const moved = stocktake.lines.filter(
     (l) => (l.countedQty !== null || zeroUncounted) && lineFilters.moved(l),
   );
+  const missed = stocktake.lines.filter((l) => l.missedPallets > 0);
+  const uncosted = showCosts
+    ? stocktake.lines.filter((l) => (l.countedQty ?? 0) > 0 && l.unitCost === 0)
+    : [];
   const zeroed = stocktake.lines.filter((l) => l.countedQty === null && l.currentQty !== 0);
 
   const submit = async () => {
@@ -630,6 +649,38 @@ function PostDialog({
               </Label>
             </div>
           )}
+          {missed.length > 0 && (
+            <div className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2.5">
+              <p className="font-medium">
+                {missed.length === 1 ? "A line was" : `${qty(missed.length)} lines were`} counted
+                pallet by pallet with pallets missed. Posting empties the missed ones:
+              </p>
+              <ShortList
+                items={missed.map(
+                  (l) =>
+                    `${lineName(l)} at ${l.locationCode}: ${qty(l.missedPallets)} ${l.missedPallets === 1 ? "pallet" : "pallets"} not counted`,
+                )}
+              />
+            </div>
+          )}
+          {uncosted.length > 0 && (
+            <div className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2.5">
+              <p className="font-medium">
+                {uncosted.length === 1
+                  ? "1 counted line has"
+                  : `${qty(uncosted.length)} counted lines have`}{" "}
+                no cost, so {uncosted.length === 1 ? "its" : "their"} stock adds $0.00 to the value.
+                Set a cost on the part:
+              </p>
+              <ShortList
+                items={uncosted.map((l) => (
+                  <PartLink key={l.id} partId={l.partId}>
+                    {lineName(l)}
+                  </PartLink>
+                ))}
+              />
+            </div>
+          )}
           {moved.length > 0 && (
             <div className="bg-warning-soft text-warning-ink grid gap-2 rounded-lg px-3 py-2.5">
               <p>
@@ -637,7 +688,7 @@ function PostDialog({
                 {moved.length === 1 ? "line" : "lines"}:{" "}
                 {moved
                   .slice(0, 5)
-                  .map((l) => `${l.partNo} at ${l.locationCode}`)
+                  .map((l) => `${lineName(l)} at ${l.locationCode}`)
                   .join(", ")}
                 {moved.length > 5 ? ", …" : ""}.
               </p>
@@ -671,6 +722,23 @@ function PostDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** A line in a sentence: a board sheet's size with its part number, else the part number. */
+const lineName = (l: StocktakeLine) => {
+  const size = boardSize(l.partNo, l.width16ths, l.length16ths);
+  return size === null ? l.partNo : `${size} (${l.partNo})`;
+};
+
+/** Every item of a warning, scrolling when there are many. */
+function ShortList({ items }: { readonly items: ReadonlyArray<ReactNode> }) {
+  return (
+    <ul className="mt-1 max-h-32 list-disc overflow-y-auto pl-5">
+      {items.map((item, i) => (
+        <li key={i}>{item}</li>
+      ))}
+    </ul>
   );
 }
 

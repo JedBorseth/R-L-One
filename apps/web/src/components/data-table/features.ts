@@ -1,3 +1,4 @@
+import { sizedFinder } from "@rl-one/domain";
 import {
   type CellData,
   columnFacetingFeature,
@@ -35,16 +36,13 @@ export const filterFn_oneOf = constructFilterFn({
   autoRemove: (value: unknown) => !Array.isArray(value) || value.length === 0,
 });
 
-/** The search box of a list: text anywhere in a row, whatever spaces were pasted around it. */
+/**
+ * The search box of a list: text anywhere in a row, whatever spaces were pasted around it, and a
+ * size however it is typed ("48x96", "48 x 96", "48 1/2 X 96").
+ */
 export const filterFn_searchText = constructFilterFn({
-  filter: (dataValue: unknown, search: string) =>
-    String(dataValue ?? "")
-      .toLowerCase()
-      .includes(search),
-  resolveFilterValue: (value: unknown) =>
-    String(value ?? "")
-      .trim()
-      .toLowerCase(),
+  filter: (dataValue: unknown, found: (text: string) => boolean) => found(String(dataValue ?? "")),
+  resolveFilterValue: (value: unknown) => sizedFinder(String(value ?? "")),
   autoRemove: (value: unknown) => String(value ?? "").trim() === "",
 });
 

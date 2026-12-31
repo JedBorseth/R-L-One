@@ -5,6 +5,7 @@
  * Board sheets are bought and stocked in inches and show inches only.
  */
 
+<<<<<<< HEAD
 import {
   describePartNo,
   fractionsToDecimals,
@@ -13,6 +14,9 @@ import {
   partNoSize,
   sheetSizeText,
 } from "@rl-one/domain";
+=======
+import { inchesText, partNoSize } from "@rl-one/domain";
+>>>>>>> refs/pr/617
 import { formatNumber } from "@/lib/format";
 
 export { describePartNo, parseBoardPartNo, sheetSizeText };
@@ -51,6 +55,29 @@ export interface BoardSheet {
   readonly chop16ths: number;
 }
 
+<<<<<<< HEAD
+=======
+/**
+ * A board part number's grade and sheet size, width × length. RL One numbers new board
+ * parts in inches after the grade ("ECT 32 C-48x96", "ECT 32 C-39.25x78.5"); older ones,
+ * and those imported from OrderlineBOX, carry the size in zero-padded sixteenths
+ * ("ECT 32 C-0244x1004" is 15.25 × 62.75). Anything else (a finished part, a sundry) is
+ * null.
+ */
+export const parseBoardPartNo = (partNo: string | null | undefined): BoardSheet | null => {
+  const m = /^(.*\S)\s*-\s*(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)$/i.exec(partNo ?? "");
+  if (!m?.[2] || !m[3]) return null;
+  const deckle16ths = partNoSize(m[2]);
+  const chop16ths = partNoSize(m[3]);
+  if (deckle16ths <= 0 || chop16ths <= 0) return null;
+  return { grade: m[1] ?? "", deckle16ths, chop16ths };
+};
+
+/** A board sheet, width × length in inches: "48 × 80 in", "39.25 × 78.5 in". */
+export const sheetSizeText = (width16ths: number, length16ths: number) =>
+  `${inchText(width16ths)} × ${inchText(length16ths)} in`;
+
+>>>>>>> refs/pr/617
 /** A board part's sheet size from its part number ("48 × 80 in"), else null. */
 export const boardSizeOf = (partNo: string | null | undefined) => {
   const board = parseBoardPartNo(partNo);
@@ -147,6 +174,7 @@ export const unitWord = (unitCode: string): string => pricedPer[unitCode] ?? uni
 /** A quantity in its unit: "5,000" for pieces, "5 BDL" for anything else. */
 export const unitQuantity = (quantity: number, unitCode: string): string =>
   unitCode === "EAC" ? formatNumber(quantity) : `${formatNumber(quantity)} ${unitCode}`;
+<<<<<<< HEAD
 
 /** A sheet size typed in a search, and what was typed around it. */
 export interface SizeSearch {
@@ -195,3 +223,5 @@ export const perWord = (code: string) => (code === "EAC" ? "each" : code);
 
 /** A unit code as said after a quantity: "10 pcs", not "10 EAC". */
 export const countWord = (code: string) => (code === "EAC" ? "pcs" : code);
+=======
+>>>>>>> refs/pr/617

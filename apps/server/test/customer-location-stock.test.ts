@@ -258,6 +258,64 @@ layer(
     }),
   );
 
+  it.effect("moves whole pallets: count and job stay, and a customer's bay takes only theirs", () =>
+    Effect.gen(function* () {
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const { customerCode, partId } = yield* customerWithPart();
+      const other = yield* customerWithPart();
+      const bay = yield* fixtures.referenceCode("location", zz("L"));
+      const site = yield* fixtures.referenceCode("location", zz("L"), { customerCode });
+      const pallet = yield* stock.adjustStock({ partId, quantityDelta: 10, reasonText: "found" });
+      const held = yield* stock.adjustStock({ partId, quantityDelta: 6, reasonText: "found" });
+      const theirs = yield* stock.adjustStock({
+        partId: other.partId,
+        quantityDelta: 5,
+        reasonText: "found",
+      });
+      const woNo = yield* worksOrder(partId);
+      yield* stock.allocatePallet({ palletId: held.id, worksOrderNo: woNo });
+
+      const moved = yield* stock.movePallets({
+        palletIds: [pallet.id, held.id],
+        locationCode: bay,
+      });
+      expect(moved).toMatchObject([
+        { id: pallet.id, locationCode: bay, quantity: 10, jobNo: null },
+        { id: held.id, locationCode: bay, quantity: 6, jobNo: woNo },
+      ]);
+      // Pressed again it changes nothing.
+      yield* stock.movePallets({ palletIds: [pallet.id, held.id], locationCode: bay });
+      expect(physicalAt(yield* stock.customerLocationStock({ customerCode }))).toEqual({
+        [bay]: 16,
+      });
+
+      // One pallet that may not go there stops the whole move.
+      const refused = yield* stock
+        .movePallets({ palletIds: [pallet.id, theirs.id], locationCode: site })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("ValidationFailed");
+      expect(physicalAt(yield* stock.customerLocationStock({ customerCode }))).toEqual({
+        [bay]: 16,
+      });
+      const unknown = yield* stock
+        .movePallets({ palletIds: [pallet.id], locationCode: "ZZNOWHERE" })
+        .pipe(Effect.flip);
+      expect(unknown._tag).toBe("UnknownReference");
+
+      const { partId: boardId } = yield* fixtures.boardPart(zz("G"));
+      const sheets = yield* stock.adjustStock({
+        partId: boardId,
+        quantityDelta: 5,
+        confirmSharedStock: true,
+        reasonText: "found",
+      });
+      const board = yield* stock
+        .movePallets({ palletIds: [sheets.id], locationCode: bay })
+        .pipe(Effect.flip);
+      expect(board._tag).toBe("ValidationFailed");
+    }),
+  );
+
   it.effect("pages the location reports with no cap, every row once and in order", () =>
     Effect.gen(function* () {
       const stock = yield* RpcTest.makeClient(StockRpcs);

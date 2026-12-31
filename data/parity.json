@@ -4085,7 +4085,8 @@
       "plan": "phase-1",
       "rpcs": [
         "transferStock",
-        "splitPallet"
+        "splitPallet",
+        "movePallets"
       ],
       "screens": [
         "apps/web/src/routes/_staff/stock/index.tsx",

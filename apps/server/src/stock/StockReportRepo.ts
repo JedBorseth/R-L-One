@@ -25,7 +25,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
-import { containsPattern } from "../customers/sqlHelpers.ts";
+import { partFound } from "../customers/sqlHelpers.ts";
 import { nextDueOn } from "../sales/deliveries.ts";
 import { PART_CATEGORY } from "./categories.ts";
 import { type PartRangeInput, partFigures, partRangeWhere } from "./figures.ts";
@@ -168,11 +168,7 @@ export class StockReportRepo extends Context.Service<
           ...(input.kind ? [sql`p.kind = ${input.kind}`] : []),
           ...(input.stockBoardOnly ? [sql`${sql.literal(PART_CATEGORY)} = 'stockSheets'`] : []),
           ...partRangeWhere(sql, { partFrom: input.partFrom, partTo: input.partTo }),
-          ...(input.search
-            ? [
-                sql`(p.part_no ILIKE ${containsPattern(input.search)} OR p.description ILIKE ${containsPattern(input.search)})`,
-              ]
-            : []),
+          ...(input.search ? [partFound(sql, input.search)] : []),
           ...(show === "held"
             ? [sql`(s.physical <> 0 OR o.on_order <> 0 OR r.required <> 0)`]
             : show === "required"

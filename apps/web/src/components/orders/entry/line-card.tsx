@@ -544,6 +544,7 @@ export function LineCard({
             onChange={change}
           />
         )}
+        <FreeStockNote line={line} quantity={quantity} onChange={change} />
         <ItemOrderingNote ordering={item.ordering} quantity={quantity} />
 
         {makesJob(line) && (
@@ -751,6 +752,63 @@ function PalletCharge({
         </LinkButton>
       )}
     </fieldset>
+  );
+}
+
+/**
+ * Boxes of the item already in stock and held for no job, so they aren't made a second time: one
+ * press sells them instead. The count doesn't take off what other orders will sell from stock.
+ */
+function FreeStockNote({
+  line,
+  quantity,
+  onChange,
+}: {
+  readonly line: LineDraft;
+  readonly quantity: number | null;
+  readonly onChange: (patch: Partial<LineDraft>) => void;
+}) {
+  const { freeStockQty: free, boughtIn } = line.item;
+  const selling = line.orderType === "sales_only";
+  if (boughtIn || line.orderType === "works_only" || (free <= 0 && !selling)) return null;
+  const short = quantity !== null && quantity > free;
+  if (selling) {
+    return (
+      <p
+        className={cn("text-xs", short ? "text-warning-ink font-medium" : "text-muted-foreground")}
+      >
+        {short
+          ? `Only ${formatInteger(free)} in stock for the ${formatInteger(quantity)} ordered, and no job is raised for the rest.`
+          : `Sold from the ${formatInteger(free)} in stock: no job is raised.`}{" "}
+        <button
+          type="button"
+          className="text-primary font-medium underline-offset-4 hover:underline"
+          onClick={() => onChange({ orderType: "sales_and_works" })}
+        >
+          Make them instead
+        </button>
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+      <span className="font-medium">{formatInteger(free)} in stock, held for no job</span>
+      {short ? (
+        <span className="text-muted-foreground">
+          Not enough for {formatInteger(quantity)}. This line makes them all: enter fewer to make,
+          and sell the stock on a line of its own.
+        </span>
+      ) : (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => onChange({ orderType: "sales_only", orderBoard: false })}
+        >
+          Sell from stock
+        </Button>
+      )}
+    </div>
   );
 }
 
