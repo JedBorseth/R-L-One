@@ -18,6 +18,9 @@ import { fixtures, testLayer, zz } from "./support.ts";
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
+/** The same cases every run, so a pull request never fails on one it did not cause. */
+const SEED = 20261231;
+
 const cents = (n: number) => Math.round(n * 100);
 const sum = (values: ReadonlyArray<number>) => values.reduce((total, n) => total + n, 0);
 
@@ -62,7 +65,9 @@ const taxCode = (rates: ReadonlyArray<number>) =>
 
 /**
  * The totals are the lines', each line its price rounded once. Each tax is its rate on the total it
- * is charged on, whichever codes charge it, and a line's share of it is its own to a cent or two.
+ * is charged on, whichever codes charge it. The cents that rounding the lines one by one would leave
+ * over go to the largest, so a line can be off its own rate by half a cent for each line of the
+ * invoice, for each tax it is charged.
  */
 const expectAddsUp = (invoice: InvoiceDetail) => {
   const halfCent = 0.005 + 1e-6;
@@ -70,7 +75,10 @@ const expectAddsUp = (invoice: InvoiceDetail) => {
     const goods = worth(line.quantity, line.price!, line.priceUnitCode as Unit);
     expect(Math.abs(line.goodsValue! - goods)).toBeLessThanOrEqual(halfCent);
     const tax = (line.goodsValue! * line.taxRatePct) / 100;
-    expect(Math.abs(line.taxValue! - tax)).toBeLessThanOrEqual(0.02);
+    const taxes = invoice.taxes.filter((t) => t.taxCode === line.taxCode).length;
+    expect(Math.abs(line.taxValue! - tax)).toBeLessThanOrEqual(
+      halfCent * taxes * invoice.lines.length,
+    );
   }
   for (const { name, ratePct } of invoice.taxes) {
     const charged = invoice.taxes.filter((t) => t.name === name && t.ratePct === ratePct);
@@ -85,6 +93,32 @@ const expectAddsUp = (invoice: InvoiceDetail) => {
   expect(cents(invoice.total!)).toBe(goodsTotal + taxTotal);
   expect(sum(invoice.taxes.map((t) => cents(t.taxValue!)))).toBe(taxTotal);
 };
+
+/** Enters `lines` on a manual invoice, each at a tax code of its own, and credits it in full. */
+const expectManualInvoice = (lines: typeof Lines.Type, credits: typeof Credits.Type) =>
+  Effect.gen(function* () {
+    const client = yield* RpcTest.makeClient(InvoiceRpcs);
+    const customerCode = yield* fixtures.customer();
+    const invoice = yield* client.createManualInvoice({
+      customerCode,
+      lines: yield* Effect.forEach(lines, (l) =>
+        Effect.map(taxCode(TAXES[l.tax]!), (code) => ({
+          description: "ZZ boxes",
+          quantity: l.quantity,
+          price: l.tenThousandths / 10_000,
+          priceUnitCode: l.unit,
+          taxCode: code,
+        })),
+      ),
+    });
+    // Entered to 3 decimals, whatever was typed.
+    expect(invoice.lines.map((l) => l.price)).toEqual(
+      lines.map((l) => roundLinePrice(l.tenThousandths / 1e4)),
+    );
+    expectAddsUp(invoice);
+    yield* expectNetsToNothing(invoice, credits);
+    return invoice;
+  });
 
 /** Issues an invoice and credits all of it, a part at a time; the credits come to all of it. */
 const expectNetsToNothing = (invoice: InvoiceDetail, credits: typeof Credits.Type) =>
@@ -134,30 +168,29 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))(
     it.effect.prop(
       "a manual invoice adds up, and credited in full nets to nothing",
       { lines: Lines, credits: Credits },
-      ({ lines, credits }) =>
-        Effect.gen(function* () {
-          const client = yield* RpcTest.makeClient(InvoiceRpcs);
-          const customerCode = yield* fixtures.customer();
-          const invoice = yield* client.createManualInvoice({
-            customerCode,
-            lines: yield* Effect.forEach(lines, (l) =>
-              Effect.map(taxCode(TAXES[l.tax]!), (code) => ({
-                description: "ZZ boxes",
-                quantity: l.quantity,
-                price: l.tenThousandths / 10_000,
-                priceUnitCode: l.unit,
-                taxCode: code,
-              })),
-            ),
-          });
-          // Entered to 3 decimals, whatever was typed.
-          expect(invoice.lines.map((l) => l.price)).toEqual(
-            lines.map((l) => roundLinePrice(l.tenThousandths / 1e4)),
-          );
-          expectAddsUp(invoice);
-          yield* expectNetsToNothing(invoice, credits);
-        }),
-      { timeout: 60_000, arbitrary: { runs: 25 } },
+      ({ lines, credits }) => expectManualInvoice(lines, credits),
+      { timeout: 60_000, arbitrary: { runs: 25, seed: SEED } },
+    );
+
+    it.effect("four codes that share GST and PST leave both odd cents on the largest line", () =>
+      Effect.gen(function* () {
+        const lot = (tenThousandths: number) =>
+          ({ quantity: 1, tenThousandths, unit: "LOT", tax: 3 }) as const;
+        const invoice = yield* expectManualInvoice(
+          [lot(2_420_845), lot(260_745), lot(559_631), lot(1_265_110)],
+          {
+            parts: [
+              { by: "price", percent: 97 },
+              { by: "quantity", percent: 60 },
+            ],
+            rest: "quantity",
+          },
+        );
+        // GST 22.53 and PST 31.54 on 450.64. Rounded code by code the PST is 31.56: 2 cents too many.
+        expect(invoice).toMatchObject({ goodsTotal: 450.64, taxTotal: 54.07 });
+        // 242.09 at 12% is 29.0508: its GST 12.10 and PST 16.95, less the 2 cents.
+        expect(invoice.lines.map((l) => l.taxValue)).toEqual([29.03, 3.13, 6.72, 15.19]);
+      }),
     );
 
     it.effect.prop(
@@ -225,7 +258,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))(
             expect(Math.abs(off)).toBeLessThanOrEqual(cent + 1e-6);
           }
         }),
-      { timeout: 60_000, arbitrary: { runs: 12 } },
+      { timeout: 60_000, arbitrary: { runs: 12, seed: SEED } },
     );
   },
 );
