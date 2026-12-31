@@ -135,6 +135,8 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
         stocktakeId: take.id,
         code: `P${small.id}`,
         quantity: 40,
+        // The 100 counted by part number is the other pallet.
+        ifCounted: "add",
       });
       expect(second.line).toMatchObject({
         id: lineA.id,
@@ -149,6 +151,7 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
         stocktakeId: take.id,
         lineId: lineB.id,
         quantity: 5,
+        ifCounted: "add",
       });
       expect(mistake.line.countedQty).toBe(40);
       yield* client.deleteStocktakeCount({ id: mistake.count.id });
@@ -287,7 +290,7 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
       const where = yield* location();
       const part = yield* stock.createPart({ kind: "other", partNo: zz("M"), sheetCost: 1 });
       const still = yield* stock.createPart({ kind: "other", partNo: zz("S"), sheetCost: 1 });
-      const pallets = [];
+      const pallets: Array<{ readonly id: number }> = [];
       for (const p of [part, still]) {
         pallets.push(
           yield* stock.adjustStock({
@@ -302,20 +305,34 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
       const take = yield* client.createStocktake({ scope: "material", locationCode: where });
       const line = take.lines.find((l) => l.partId === part.id)!;
 
-      // Book 100; 40 goes out during the count, and the recount finds the 60 left.
-      yield* stock.adjustStock({
-        confirmSharedStock: true,
-        partId: part.id,
-        palletId: pallets[0]!.id,
-        quantityDelta: -40,
-        reasonText: "despatched",
-      });
-      const counted = yield* client.recordStocktakeCount({
-        stocktakeId: take.id,
-        lineId: line.id,
-        quantity: 60,
-      });
-      expect(counted.line).toMatchObject({ bookQty: 100, currentQty: 60, variance: 0 });
+      const ship = (quantity: number) =>
+        stock.adjustStock({
+          confirmSharedStock: true,
+          partId: part.id,
+          palletId: pallets[0]!.id,
+          quantityDelta: -quantity,
+          reasonText: "despatched",
+        });
+      const count = (quantity: number) =>
+        client.recordStocktakeCount({
+          stocktakeId: take.id,
+          lineId: line.id,
+          quantity,
+          ifCounted: "replace",
+        });
+      const now = Effect.map(
+        client.getStocktake({ id: take.id }),
+        (s) => s.lines.find((l) => l.partId === part.id)!,
+      );
+      // 10 left before the count, which found the other 90: nothing to ask about.
+      yield* ship(10);
+      expect((yield* now).movedSince).toMatchObject({ before: 100 });
+      const counted = yield* count(90);
+      expect(counted.line).toMatchObject({ bookQty: 100, currentQty: 90, variance: 0 });
+      expect(counted.line.movedSince).toBeNull();
+      // 30 more leave after it: posting the 90 would put them back.
+      yield* ship(30);
+      expect(yield* now).toMatchObject({ currentQty: 60, movedSince: { before: 90 } });
       yield* client.recordStocktakeCount({
         stocktakeId: take.id,
         code: still.partNo,
@@ -324,14 +341,26 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
 
       // The moved line has to be confirmed before anything posts.
       const refused = yield* client.postStocktake({ id: take.id }).pipe(Effect.flip);
+      const confirm = (currentQty: number) =>
+        client.postStocktake({ id: take.id, confirmMoved: [{ lineId: line.id, currentQty }] });
       expect(refused._tag).toBe("InvalidState");
       expect(refused.message).toContain(`${part.partNo} at ${where}`);
       expect((yield* client.getStocktake({ id: take.id })).status).toBe("counting");
+      // Saying so of another figure than the stock there now doesn't count.
+      expect((yield* confirm(90).pipe(Effect.flip))._tag).toBe("InvalidState");
 
-      const posted = yield* client.postStocktake({ id: take.id, confirmMoved: true });
-      expect(posted.lines.find((l) => l.partId === part.id)?.postedDelta).toBe(0);
+      // Counted again it needs no confirming, until stock moves once more.
+      yield* count(60);
+      expect((yield* now).movedSince).toBeNull();
+      yield* ship(5);
+      expect((yield* client.postStocktake({ id: take.id }).pipe(Effect.flip))._tag).toBe(
+        "InvalidState",
+      );
+
+      const posted = yield* confirm(55);
+      expect(posted.lines.find((l) => l.partId === part.id)?.postedDelta).toBe(5);
       expect(posted.lines.find((l) => l.partId === still.id)?.postedDelta).toBe(-2);
-      // 60 counted is 60 in stock, not another 40 off.
+      // 60 counted, and said to be right, is 60 in stock.
       expect((yield* stock.getPart({ id: part.id })).physical).toBe(60);
       expect((yield* stock.getPart({ id: still.id })).physical).toBe(98);
     }),
@@ -460,6 +489,7 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
         stocktakeId: mixed.id,
         code: part.partNo,
         quantity: 480,
+        ifCounted: "add",
       });
       yield* client.postStocktake({ id: mixed.id });
       // 480 of the 490 on the other two: the smaller one gives up the 10.
@@ -472,6 +502,7 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
         stocktakeId: empty.id,
         code: part.partNo,
         quantity: 480,
+        ifCounted: "add",
       });
       yield* client.postStocktake({ id: empty.id });
       expect(yield* quantities).toEqual([0, 300, 180]);
@@ -481,6 +512,7 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
         stocktakeId: back.id,
         code: part.partNo,
         quantity: 480,
+        ifCounted: "add",
       });
       yield* client.postStocktake({ id: back.id });
       expect(yield* quantities).toEqual([5, 300, 180]);
@@ -516,11 +548,10 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
       yield* count({ code: String(pallet.id), quantity: 900 });
       const again = yield* count({ code: `P${pallet.id}`, quantity: 1000 }).pipe(Effect.flip);
       expect(again).toMatchObject({
-        _tag: "PalletAlreadyCounted",
+        _tag: "AlreadyCounted",
         palletId: pallet.id,
         partNo,
-        quantity: 900,
-        countedBy: "ZZ Test",
+        earlier: [{ palletId: pallet.id, quantity: 900, countedBy: "ZZ Test" }],
       });
       const counted = Effect.map(
         client.getStocktake({ id: take.id }),
@@ -547,8 +578,8 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
       });
       expect(found.line).toMatchObject({ locationCode: there, bookQty: 0, countedQty: 3 });
 
-      // An import asks nothing, so it leaves those rows out and says why. A whole-line count, as
-      // the exported list holds, is refused on a line already counted.
+      // An import holds back rows for stock already counted, and refuses a whole-line count, as
+      // the exported list holds, on such a line.
       const imported = yield* client.importStocktakeCounts({
         stocktakeId: take.id,
         rows: [
@@ -558,12 +589,196 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
       });
       expect(imported).toMatchObject({
         recorded: 0,
-        rejected: [
-          { row: 1, message: `Pallet P${pallet.id} is already counted: 1050` },
-          { row: 2, message: `${partNo} at ${here} is already counted: 1050` },
-        ],
+        counted: [{ row: 1, partNo, sameRow: true }],
+        rejected: [{ row: 2, message: `${partNo} at ${here} is already counted: 1050` }],
       });
       expect(yield* counted).toBe(1050);
+      yield* client.cancelStocktake({ id: take.id });
+    }),
+  );
+
+  it.effect("asks before counting a part twice, however it was counted before", () =>
+    Effect.gen(function* () {
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const client = yield* RpcTest.makeClient(StocktakeRpcs);
+      const where = yield* location();
+      const stocked = Effect.gen(function* () {
+        const part = yield* stock.createPart({ kind: "other", partNo: zz("T") });
+        const pallet = yield* stock.adjustStock({
+          confirmSharedStock: true,
+          partId: part.id,
+          quantityDelta: 140,
+          reasonText: "opening",
+          locationCode: where,
+        });
+        return { partNo: part.partNo, palletId: pallet.id };
+      });
+      const [a, b, c] = [yield* stocked, yield* stocked, yield* stocked];
+      const take = yield* client.createStocktake({ scope: "material", locationCode: where });
+      type Answer = {
+        readonly ifCounted?: "add" | "replace";
+        readonly countsSeen?: ReadonlyArray<number>;
+      };
+      const count = (code: string, quantity: number, answer: Answer = {}) =>
+        client.recordStocktakeCount({ stocktakeId: take.id, code, quantity, ...answer });
+      const asked = (code: string, quantity: number, answer?: Answer) =>
+        count(code, quantity, answer).pipe(
+          Effect.flip,
+          Effect.map((error) => (error._tag === "AlreadyCounted" ? error.earlier : [])),
+        );
+
+      // Typed again to correct it: it asks, and replacing leaves the one count.
+      const first = yield* count(a.partNo, 140);
+      const earlier = yield* asked(a.partNo, 104);
+      expect(earlier).toMatchObject([
+        { id: first.count.id, palletId: null, quantity: 140, countedBy: "ZZ Test" },
+      ]);
+      const seen = earlier.map((e) => e.id);
+      const corrected = yield* count(a.partNo, 104, { ifCounted: "replace", countsSeen: seen });
+      expect(corrected.line).toMatchObject({ countedQty: 104, counts: 1 });
+      // Answered about a count that is no longer the one there: it asks again.
+      expect(yield* asked(a.partNo, 104, { ifCounted: "replace", countsSeen: seen })).toMatchObject(
+        [{ id: corrected.count.id, quantity: 104 }],
+      );
+      const more = yield* count(a.partNo, 6, {
+        ifCounted: "add",
+        countsSeen: [corrected.count.id],
+      });
+      expect(more.line).toMatchObject({ countedQty: 110, counts: 2 });
+
+      // One counts the part, the other its pallet, either way round.
+      yield* count(b.partNo, 140);
+      expect(yield* asked(`P${b.palletId}`, 140)).toMatchObject([{ palletId: null }]);
+      yield* count(`P${c.palletId}`, 140);
+      expect(yield* asked(c.partNo, 140)).toMatchObject([{ palletId: c.palletId }]);
+      const whole = yield* count(c.partNo, 139, { ifCounted: "replace" });
+      expect(whole.line).toMatchObject({ countedQty: 139, counts: 1 });
+
+      // Any count can be put right, whoever made it.
+      const lowered = yield* client.changeStocktakeCount({ id: whole.count.id, quantity: 13 });
+      expect(lowered).toMatchObject({ quantity: 13, countedAt: whole.count.countedAt });
+      yield* client.cancelStocktake({ id: take.id });
+      const late = yield* client
+        .changeStocktakeCount({ id: whole.count.id, quantity: 14 })
+        .pipe(Effect.flip);
+      expect(late._tag).toBe("InvalidState");
+    }),
+  );
+
+  it.effect("asks the second of two people counting one part at the same moment", () =>
+    Effect.gen(function* () {
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const client = yield* RpcTest.makeClient(StocktakeRpcs);
+      const where = yield* location();
+      const listed = yield* stock.createPart({ kind: "other", partNo: zz("W") });
+      yield* stock.adjustStock({
+        confirmSharedStock: true,
+        partId: listed.id,
+        quantityDelta: 50,
+        reasonText: "opening",
+        locationCode: where,
+      });
+      // On no list: both people find it, and each would add its line.
+      const found = yield* stock.createPart({ kind: "other", partNo: zz("Y") });
+      const take = yield* client.createStocktake({ scope: "material", locationCode: where });
+      for (const { partNo } of [listed, found]) {
+        const answers = yield* Effect.all(
+          [52, 50, 51].map((quantity) =>
+            client
+              .recordStocktakeCount({ stocktakeId: take.id, code: partNo, quantity })
+              .pipe(Effect.match({ onSuccess: () => "saved", onFailure: (e) => e._tag })),
+          ),
+          { concurrency: "unbounded" },
+        );
+        expect(answers.toSorted()).toEqual(["AlreadyCounted", "AlreadyCounted", "saved"]);
+      }
+      const after = yield* client.getStocktake({ id: take.id });
+      expect(after.lines.map((l) => l.counts)).toEqual([1, 1]);
+      yield* client.cancelStocktake({ id: take.id });
+    }),
+  );
+
+  it.effect("holds back the rows of a file imported a second time", () =>
+    Effect.gen(function* () {
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const client = yield* RpcTest.makeClient(StocktakeRpcs);
+      const where = yield* location();
+      const parts = [];
+      for (const _ of [1, 2, 3]) {
+        const part = yield* stock.createPart({ kind: "other", partNo: zz("N") });
+        const pallet = yield* stock.adjustStock({
+          confirmSharedStock: true,
+          partId: part.id,
+          quantityDelta: 10,
+          reasonText: "opening",
+          locationCode: where,
+        });
+        parts.push({ ...part, palletId: pallet.id });
+      }
+      const [a, b, c] = parts.map((part) => part.partNo) as [string, string, string];
+      const offList = yield* stock.createPart({ kind: "other", partNo: zz("O") });
+      const take = yield* client.createStocktake({ scope: "material", locationCode: where });
+      // Two stacks of one part add up; the same pallet twice doesn't.
+      const rows = [
+        { code: a, quantity: 6 },
+        { code: a, quantity: 4 },
+        { code: `P${parts[1]!.palletId}`, quantity: 9 },
+        { code: `P${parts[1]!.palletId}`, quantity: 9 },
+        { code: offList.partNo, quantity: 2 },
+      ];
+      const first = yield* client.importStocktakeCounts({ stocktakeId: take.id, rows });
+      expect(first).toMatchObject({ recorded: 4, counted: [], rejected: [{ row: 4 }] });
+      const totals = Effect.map(
+        client.getStocktake({ id: take.id }),
+        ({ lines }) => new Map(lines.map((l) => [l.partNo, l.countedQty])),
+      );
+      expect(yield* totals).toEqual(
+        new Map([
+          [a, 10],
+          [b, 9],
+          [c, null],
+          [offList.partNo, 2],
+        ]),
+      );
+
+      // Again, with one figure changed and one new row: the new one goes in, the others wait.
+      const again = yield* client.importStocktakeCounts({
+        stocktakeId: take.id,
+        rows: [
+          { code: a, quantity: 6 },
+          { code: a, quantity: 5 },
+          { code: c, quantity: 10 },
+        ],
+      });
+      expect(again).toMatchObject({
+        recorded: 1,
+        rejected: [],
+        counted: [
+          { row: 1, sameRow: true },
+          { row: 2, sameRow: false, earlier: [{ quantity: 6 }, { quantity: 4 }] },
+        ],
+      });
+      expect((yield* totals).get(a)).toBe(10);
+      const waiting = again.counted.map(({ code, quantity, earlier }) => ({
+        code,
+        quantity,
+        countsSeen: earlier.map((e) => e.id),
+      }));
+      const replaced = yield* client.importStocktakeCounts({
+        stocktakeId: take.id,
+        rows: waiting,
+        ifCounted: "replace",
+      });
+      expect(replaced).toMatchObject({ recorded: 2, counted: [] });
+      expect((yield* totals).get(a)).toBe(11);
+      // What was chosen about has changed since: it asks again.
+      expect(
+        yield* client.importStocktakeCounts({
+          stocktakeId: take.id,
+          rows: waiting,
+          ifCounted: "add",
+        }),
+      ).toMatchObject({ recorded: 0, counted: [{ row: 1 }, { row: 2 }] });
       yield* client.cancelStocktake({ id: take.id });
     }),
   );

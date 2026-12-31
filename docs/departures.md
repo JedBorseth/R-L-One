@@ -2659,27 +2659,30 @@ flag) or from an imported file (`PCKs028`), and values each sheet (`PCKp029`, `P
 material or both; one location; one customer), then takes counts on phones and tablets: a
 counter scans or types a part number or pallet number and the quantity, and each entry adds
 to its line, so several people count at once without overwriting each other and a part spread
-over several pallets is counted pallet by pallet. Stock found off the list gets a line with a
+over several pallets is counted pallet by pallet. Counts save one after another while the next is
+typed, each under its own key, so a lost connection neither loses nor doubles one. Stock found off the list gets a line with a
 book of 0. The supervisor sees every line's variance as counts come in and posts all the
 adjustments in one step, as `stocktake` movements in the stock audit with the stocktake as their
 reference; until then nothing changes stock. A part and location is on one open stocktake at a
 time. Posting sets each line's stock to its count from the stock there now (counted − now, not
 counted − the frozen book), so stock despatched or received during the count is not moved
 twice. A count taken before such a movement would undo it, though, so a line whose stock moved
-since the freeze is flagged ("Now" differs from "Book", and the "Moved" filter) and posting
-refuses until the supervisor confirms the moved lines were counted, or recounted, after the
-movement. Counts from a scanner that stores them, or a spreadsheet, are imported as rows of code,
+after its first count (after the freeze, for a line not counted) is flagged (the "Moved" filter)
+and posting refuses until it is counted again, or the supervisor ticks that very line, shown the
+count, the stock before and after the movement and what posting makes it. Counts from a scanner that stores them, or a spreadsheet, are imported as rows of code,
 quantity and location. The count list is split into numbered count sheets, as the old system's
 are (each location starts a sheet, optionally of at most so many lines), so a supervisor can
-print a sheet for each counter or area; the counts still come in by scan or import, not sheet
-by sheet.
+print a sheet for each counter or area, with a blank per pallet and no costs; the counts still
+come in by scan or import, not sheet by sheet.
 
 A pallet counted by its number is set to that count, whatever the line's other pallets do. Stock
 counted by part number is what is on the line's other pallets: a shortage there comes off free
 pallets first, smallest first, and a surplus joins the oldest free one. The variance value on the
 screen is worked out from the same pallet changes posting makes, each at its pallet's own cost
-(`movesOf` in `StocktakeRepo`), so what is shown is what the stock value moves by. A pallet is
-counted once: a second count asks whether it replaces the first or adds to it. A part on the list
+(`movesOf` in `StocktakeRepo`), so what is shown is what the stock value moves by. Nothing
+is counted twice unasked: a second count of a pallet, of a part by its number, or of a part whose
+pallets were counted (or the other way round) shows who counted how many and when, and asks whether
+it replaces those or adds to them. So does a file imported a second time. A part on the list
 only at another location is not counted at the chosen one until the counter says it is there too.
 An import lists every row it leaves out, with the reason, and reads the count list RL One exports.
 

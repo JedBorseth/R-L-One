@@ -12,7 +12,8 @@ export const lineFilters: Record<LineFilter, (line: StocktakeLine) => boolean> =
   all: () => true,
   uncounted: (l) => l.countedQty === null,
   variances: (l) => l.variance !== null && l.variance !== 0,
-  moved: (l) => l.currentQty !== l.bookQty,
+  // Moved after it was counted, so its count may be out of date; or, not counted, since frozen.
+  moved: (l) => l.movedSince !== null,
 };
 
 /** Lines grouped by count sheet, in sheet order; stock found during the count comes last. */

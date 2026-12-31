@@ -1,0 +1,79 @@
+import { StocktakeDetail, StocktakeLine, StocktakePallet } from "@rl-one/domain";
+import { extractText, getDocumentProxy } from "unpdf";
+import { beforeAll, expect, it, vi } from "vitest";
+import { countSheetsPdfFile } from "@/components/pdf/report/report-pdf-file";
+import { registerNodePdfFonts } from "../scripts/pdf/node-fonts.ts";
+
+// PDF renders outlast vitest's 5 s on a slow CI runner.
+vi.setConfig({ testTimeout: 30_000 });
+
+beforeAll(() => {
+  registerNodePdfFonts();
+});
+
+it("prints a blank for every pallet, and no costs", async () => {
+  const line = (id: number, partNo: string, bookQty: number) =>
+    new StocktakeLine({
+      id,
+      partId: id,
+      partNo,
+      kind: "other",
+      description: "ZZ counted widget",
+      width16ths: null,
+      length16ths: null,
+      unitCode: "EAC",
+      customerCode: null,
+      customerRef: null,
+      locationCode: "ZZ-BAY",
+      sheetNo: 1,
+      bookQty,
+      currentQty: bookQty,
+      movedSince: null,
+      countedQty: null,
+      counts: 0,
+      missedPallets: 0,
+      variance: null,
+      unitCost: 98.76,
+      countedValue: null,
+      varianceValue: null,
+      lastCountedAt: null,
+      lastCountedBy: null,
+      addedDuringCount: false,
+      postedDelta: null,
+    });
+  const lines = [line(1, "ZZ-MANY", 3000), line(2, "ZZ-ONE", 40)];
+  const pallets = [
+    ...Array.from({ length: 30 }, (_, i) => ({ lineId: 1, palletId: 9001 + i, quantity: 100 })),
+    { lineId: 2, palletId: 9100, quantity: 40 },
+  ].map((p) => new StocktakePallet(p));
+  const stocktake = new StocktakeDetail({
+    id: 77,
+    description: "ZZ count",
+    scope: "material",
+    locationCode: "ZZ-BAY",
+    customerCode: null,
+    status: "counting",
+    frozenAt: new Date(),
+    createdBy: null,
+    postedAt: null,
+    postedBy: null,
+    lineCount: 2,
+    countedLines: 0,
+    varianceLines: 0,
+    varianceValue: 0,
+    bookValue: 1234.5,
+    countedValue: 0,
+    counters: 0,
+    sheets: 1,
+    linesPerSheet: null,
+    lines,
+  });
+  const file = await countSheetsPdfFile({ stocktake, pallets, lines, showing: [] });
+  const pdf = await getDocumentProxy(new Uint8Array(await file.blob.arrayBuffer()));
+  const { text } = await extractText(pdf, { mergePages: true });
+  for (const { palletId } of pallets) expect(text).toMatch(new RegExp(`P${palletId}\\b[^P]*_{10}`));
+  // The item is named once, with its pallets under it.
+  expect(text.split("ZZ-MANY")).toHaveLength(2);
+  expect(text).toContain("Stock found that isn't listed above");
+  expect(text).not.toMatch(/98\.76|1,234\.50|\$/);
+});

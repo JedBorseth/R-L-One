@@ -26,28 +26,47 @@ Inventory → Stocktakes → the stocktake → **Count**. Needs `stock.edit`.
    Without the number, type the size ("36 x 48"), the customer's own number or part of the
    description: the lines like it show underneath. Tap the one you are counting.
 3. Type the **Quantity counted** (`1,044` is fine) and press Enter (or click **Add count**).
-4. Carry on with the next one. **Clear** empties the fields.
+4. Carry on with the next one straight away, even while the last one is still saving: counts are
+   saved one by one, in the order you typed them. **Clear** empties the fields.
 
-The boxes are emptied after every count, saved or not. A count that isn't saved shows in red as
-"Not saved", with the quantity, the part and why: enter it again.
+A green box names what was just saved: the quantity, the part and the location. Until then the
+screen says **Saving**. A count that isn't saved shows in red as "Not saved", with the quantity,
+the part and why, and stays until you press **OK**.
 
 It asks before saving, with nothing saved until you answer, when:
 
 - **the part is on the list at another location** than the one you tapped, or at several and you
   tapped none: pick where you counted it, or say it is at this location too;
-- **the pallet is already counted**: **Replace it** if this count is the right one, or **Add to
-  it** if part of the pallet was counted before.
+- **it is already counted**: the same pallet, the same part by its number, or a part by its number
+  when its pallets were counted (and the other way round). It shows who counted how many and when.
+  Press **Replace 140 with 104** if yours is the right count, or **Add 104 more** if it is stock
+  that wasn't in the first one: another place, or another pallet.
+
+You can carry on counting while a question waits. **Don't save this count** drops it.
+
+## When the connection drops
+
+The screen stays as it is, and you can carry on counting. A count sent without an answer shows as
+**No answer yet**: it may be saved or not. Don't enter it again. It is sent again by itself when
+the connection is back, counts once, and turns green. Counts not sent yet wait behind it, and are
+still there if the page is reloaded.
+
+## Correct a count
+
+- Under **My latest counts**, press the pencil to change how many it says, or the bin to delete it.
+- For an older count, or somebody else's, scan or type the part number and press **See or correct
+  its counts**.
 
 Your counts show underneath, newest first: **When**, **Part**, **Location**, **Quantity**,
-**Scanned** (or "From list"), **By**. Delete one you got wrong; the line goes back to its other
-counts, or to not counted.
+**Scanned** (or "From list"), **By**. After deleting one, the line goes back to its other counts,
+or to not counted.
 
 ## Good to know
 
 - Count by pallet number where you can: posting sets that pallet to your count. A part counted by
   part number is taken as the stock on its other pallets.
-- Each count adds to its line, so a part spread over several pallets is counted pallet by pallet,
-  and several people can count the same area without overwriting each other.
+- A part spread over several pallets is counted pallet by pallet, and several people can count at
+  once. When two count the same thing, the second is asked.
 - Stock you find that isn't on the list gets a line of its own, with a book of 0.
 - The supervisor sees counts arrive live on the stocktake's page.
 

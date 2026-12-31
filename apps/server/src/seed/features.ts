@@ -917,10 +917,11 @@ export const seedLateFeatures = Effect.fn("seed.lateFeatures")(function* (ctx: F
         stocktakeId: stores.id,
         lineId: line.id,
         quantity: counted - firstLot,
+        ifCounted: "add",
       });
     }
   }
-  yield* stamped(at(countDay, 16), client.postStocktake({ id: stores.id, confirmMoved: true }));
+  yield* stamped(at(countDay, 16), client.postStocktake({ id: stores.id }));
   yield* sql`
     UPDATE stocktakes SET frozen_at = ${at(countDay, 7)}, posted_at = ${at(countDay, 16)}
     WHERE id = ${stores.id}

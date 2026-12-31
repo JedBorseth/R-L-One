@@ -215,6 +215,21 @@ test("imports counts from a scanner file and says why a row was refused", async 
     .filter({ hasText: part.partNo });
   await expect(row).toContainText("15");
   await expect(row).toContainText("-5");
+
+  // The same file again: it says so, and counts nothing twice.
+  await page.getByRole("button", { name: "Import counts" }).click();
+  await dialog.getByLabel("Counts", { exact: true }).fill(`${part.partNo},15,${location}`);
+  await dialog.getByRole("button", { name: "Import 1 count" }).click();
+  const counted = dialog.getByRole("region", { name: "Already counted" });
+  await expect(counted).toContainText("this file was most likely imported before");
+  await counted.getByRole("button", { name: "Leave it out" }).click();
+  await expect(dialog).toBeHidden();
+  const { lines } = await rpc<{ lines: ReadonlyArray<{ countedQty: number | null }> }>(
+    request,
+    "getStocktake",
+    { id: take.id },
+  );
+  expect(lines.map((l) => l.countedQty)).toEqual([15]);
   await rpc(request, "cancelStocktake", { id: take.id });
 });
 

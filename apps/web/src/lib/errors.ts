@@ -96,8 +96,8 @@ const messages: { readonly [K in ContractErrorTag]: MessageFor<K> } = {
     "The line is below the minimum order value. Accept that to enter it anyway.",
   StocktakeOverlap: (e) =>
     `Some of this stock is already being counted on ${e.open.map((o) => `stocktake ${o.id}`).join(", ")}. Finish or cancel that count first.`,
-  PalletAlreadyCounted: (e) =>
-    `Pallet P${e.palletId} (${e.partNo}) is already counted: ${formatNumber(e.quantity)}. Replace that count or add to it.`,
+  AlreadyCounted: (e) =>
+    `${e.palletId === null ? e.partNo : `Pallet P${e.palletId} (${e.partNo})`} is already counted at ${e.locationCode}: ${formatNumber(e.earlier.reduce((sum, c) => sum + c.quantity, 0))}. Replace that count or add to it.`,
   BoardOnOrder: (e) => `${sentence(e.message.charAt(0).toUpperCase() + e.message.slice(1))}`,
   JobRouteChanged: (e) =>
     `Someone else changed the steps of job ${e.woNo}. Check the route as it is now, then move the step again.`,

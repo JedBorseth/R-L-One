@@ -22,12 +22,14 @@ import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { DetailPageSkeleton, QueryView } from "@/components/query-view";
 import { ReportFigure } from "@/components/report/stock-report";
 import { StatusBadge } from "@/components/status-badge";
+import { unsavedCounts, useCountQueue } from "@/components/stock/count-queue";
 import { FormAlert } from "@/components/stock/form-alert";
 import { ImportCountsDialog } from "@/components/stock/import-counts-dialog";
 import { boardSize, PartNo } from "@/components/stock/part-no";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import {
   CountsTable,
+  LineCountsDialog,
   parseStocktakeId,
   StocktakeNotFound,
   scopeLabels,
@@ -70,6 +72,7 @@ import {
   stocktakeAtom,
   stocktakeCountsAtom,
   stocktakeKey,
+  stocktakePalletsAtom,
 } from "@/rpc/stocktakes";
 
 export const Route = createFileRoute("/_staff/stock/stocktakes/$stocktakeId")({
@@ -87,6 +90,8 @@ const lineColumns = (
   posted: boolean,
   showCosts: boolean,
   showRefs: boolean,
+  /** Opens a line's counts. */
+  onCounts: (line: StocktakeLine) => void,
 ): ReadonlyArray<Column<StocktakeLine>> => [
   { header: "Location", cell: (l) => l.locationCode, sort: (l) => l.locationCode },
   {
@@ -127,10 +132,14 @@ const lineColumns = (
     header: "Now",
     cell: (l) => (
       <span
-        className={cn(
-          l.currentQty !== l.bookQty && !posted && "text-amber-700 dark:text-amber-300",
-        )}
-        title={l.currentQty !== l.bookQty ? "Stock moved since the list was frozen" : undefined}
+        className={cn(l.movedSince !== null && "text-amber-700 dark:text-amber-300")}
+        title={
+          l.movedSince !== null
+            ? `Stock moved ${dateTime(l.movedSince.at)}, after ${l.countedQty === null ? "the list was frozen" : "it was counted"}`
+            : l.currentQty !== l.bookQty && !posted
+              ? "Stock moved since the list was frozen"
+              : undefined
+        }
       >
         {qty(l.currentQty)}
       </span>
@@ -141,7 +150,18 @@ const lineColumns = (
   {
     header: "Counted",
     cell: (l) =>
-      l.countedQty === null ? <span className="text-muted-foreground">—</span> : qty(l.countedQty),
+      l.countedQty === null ? (
+        <span className="text-muted-foreground">—</span>
+      ) : (
+        <button
+          type="button"
+          className="decoration-muted-foreground/50 underline underline-offset-4 print:no-underline"
+          aria-label={`${qty(l.countedQty)}: counts of ${l.partNo} at ${l.locationCode}`}
+          onClick={() => onCounts(l)}
+        >
+          {qty(l.countedQty)}
+        </button>
+      ),
     numeric: true,
     sort: (l) => l.countedQty,
   },
@@ -257,10 +277,20 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
   const [filter, setFilter] = useState<LineFilter>("all");
   const [sheet, setSheet] = useState<number | undefined>(undefined);
   const [dialog, setDialog] = useState<"post" | "cancel" | "import" | null>(null);
+  const [countsOf, setCountsOf] = useState<number | null>(null);
+  const countsLine = stocktake.lines.find((l) => l.id === countsOf);
+  const unsaved = unsavedCounts(useCountQueue(stocktake.id).counts).length;
+  const columns = (showRefs: boolean) =>
+    lineColumns(stocktake.status === "posted", showCosts, showRefs, (l) => setCountsOf(l.id));
 
   const lines = stocktake.lines.filter(
     (l) => lineFilters[filter](l) && (sheet === undefined || l.sheetNo === sheet),
   );
+  const readPallets = useAtomSet(stocktakePalletsAtom, { mode: "promise" });
+  const showing = [
+    ...(sheet === undefined ? [] : [`Sheet ${sheet}`]),
+    ...(filter === "all" ? [] : [FILTER_LABELS[filter]]),
+  ];
   const sheets = countSheets(lines);
   const values = sheetValues(stocktake.lines);
   const progress =
@@ -350,6 +380,20 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
               </Link>
             </Button>
           )}
+          {counting && (
+            <PrintPdfDialog
+              label="Count sheets"
+              title={`Stocktake ${stocktake.id} count sheets`}
+              fileName={`stocktake-${stocktake.id}-count-sheets-${todayIso()}`}
+              make={async () => {
+                const [pallets, render] = await Promise.all([
+                  readPallets({ payload: { id: stocktake.id } }),
+                  import("@/components/pdf/report/render"),
+                ]);
+                return render.renderCountSheetsPdf({ stocktake, pallets, lines, showing });
+              }}
+            />
+          )}
           <PrintPdfDialog
             title={`Stocktake ${stocktake.id}`}
             fileName={`stocktake-${stocktake.id}-${todayIso()}`}
@@ -360,10 +404,7 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
                   description,
                   status: label(stocktake.status),
                   lines,
-                  showing: [
-                    ...(sheet === undefined ? [] : [`Sheet ${sheet}`]),
-                    ...(filter === "all" ? [] : [FILTER_LABELS[filter]]),
-                  ],
+                  showing,
                   showCosts,
                 }),
               )
@@ -423,10 +464,25 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
           </div>
           {counting && moved > 0 && (
             <p className="text-sm text-amber-700 dark:text-amber-300">
-              Stock moved on {qty(moved)} {moved === 1 ? "line" : "lines"} since the list was
-              frozen. Posting sets stock to the count from the stock there now, so a count taken
-              before the movement would undo it: recount those lines, and confirm them when you
-              post.
+              Stock moved on {qty(moved)} {moved === 1 ? "line" : "lines"} after{" "}
+              {moved === 1 ? "it was" : "they were"} counted, or since the list was frozen if not
+              counted. Posting sets stock to the count, so a count taken before the movement would
+              undo it: count those lines again (the Moved filter shows them). Posting asks about
+              each one.
+            </p>
+          )}
+          {counting && unsaved > 0 && (
+            <p className="text-sm text-amber-700 dark:text-amber-300">
+              {qty(unsaved)} {unsaved === 1 ? "count" : "counts"} typed on this device{" "}
+              {unsaved === 1 ? "is" : "are"} not saved yet.{" "}
+              <Link
+                to="/stock/stocktakes/$stocktakeId/count"
+                params={{ stocktakeId: String(stocktake.id) }}
+                className="underline underline-offset-4"
+              >
+                Open the count screen
+              </Link>{" "}
+              to see why.
             </p>
           )}
         </div>
@@ -472,7 +528,7 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
           <>
             <DataTable
               rows={lines}
-              columns={lineColumns(stocktake.status === "posted", showCosts, showRefs)}
+              columns={columns(showRefs)}
               rowKey={(l) => l.id}
               printAll
               empty={
@@ -508,7 +564,7 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
                 </h3>
                 <DataTable
                   rows={sheetLines}
-                  columns={lineColumns(stocktake.status === "posted", showCosts, showRefs)}
+                  columns={columns(showRefs)}
                   rowKey={(l) => l.id}
                   printAll
                   empty="Nothing on this sheet."
@@ -528,10 +584,28 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
       <Section title="Latest counts" className="print:hidden">
         <QueryView atom={stocktakeCountsAtom(stocktake.id)}>
           {(counts) => (
-            <CountsTable counts={counts} canDelete={counting && canCall("deleteStocktakeCount")} />
+            <>
+              <CountsTable
+                counts={counts}
+                canChange={counting && canCall("deleteStocktakeCount")}
+              />
+              {counts.length >= 50 && (
+                <p className="text-muted-foreground mt-2 text-sm">
+                  The latest 50. For any other, click its line's Counted figure above.
+                </p>
+              )}
+            </>
           )}
         </QueryView>
       </Section>
+      {countsLine && (
+        <LineCountsDialog
+          line={countsLine}
+          stocktakeId={stocktake.id}
+          canChange={counting && canCall("deleteStocktakeCount")}
+          onClose={() => setCountsOf(null)}
+        />
+      )}
       <PostDialog stocktake={stocktake} open={dialog === "post"} onClose={() => setDialog(null)} />
       <CancelDialog
         stocktake={stocktake}
@@ -582,14 +656,16 @@ function PostDialog({
   const post = useAtomSet(postStocktakeAtom, { mode: "promiseExit" });
   const showCosts = useAccess().can("costs.view");
   const [zeroUncounted, setZeroUncounted] = useState(false);
-  const [confirmMoved, setConfirmMoved] = useState(false);
+  /** The moved lines ticked, each with the stock it had then: ticked of another figure, it isn't. */
+  const [ticked, setTicked] = useState<ReadonlyMap<number, number>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const uncounted = stocktake.lineCount - stocktake.countedLines;
-  // Lines that will post and whose stock moved since the freeze.
+  // Lines that will post and whose stock moved after they were counted.
   const moved = stocktake.lines.filter(
     (l) => (l.countedQty !== null || zeroUncounted) && lineFilters.moved(l),
   );
+  const isTicked = (l: StocktakeLine) => ticked.get(l.id) === l.currentQty;
   const missed = stocktake.lines.filter((l) => l.missedPallets > 0);
   const uncosted = showCosts
     ? stocktake.lines.filter((l) => (l.countedQty ?? 0) > 0 && l.unitCost === 0)
@@ -603,7 +679,13 @@ function PostDialog({
       payload: {
         id: stocktake.id,
         ...(zeroUncounted ? { zeroUncounted: true } : {}),
-        ...(moved.length > 0 && confirmMoved ? { confirmMoved: true } : {}),
+        ...(moved.length > 0
+          ? {
+              confirmMoved: moved
+                .filter(isTicked)
+                .map((l) => ({ lineId: l.id, currentQty: l.currentQty })),
+            }
+          : {}),
       },
       reactivityKeys: stocktakeAndStockKeys,
     });
@@ -621,7 +703,7 @@ function PostDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent className="sm:max-w-[560px]">
         <DialogHeader>
           <DialogTitle>Post adjustments</DialogTitle>
           <DialogDescription>
@@ -683,27 +765,27 @@ function PostDialog({
           )}
           {moved.length > 0 && (
             <div className="bg-warning-soft text-warning-ink grid gap-2 rounded-lg px-3 py-2.5">
-              <p>
-                Stock moved since the list was frozen on {qty(moved.length)}{" "}
-                {moved.length === 1 ? "line" : "lines"}:{" "}
-                {moved
-                  .slice(0, 5)
-                  .map((l) => `${lineName(l)} at ${l.locationCode}`)
-                  .join(", ")}
-                {moved.length > 5 ? ", …" : ""}.
+              <p className="font-medium">
+                Stock moved after the count on {qty(moved.length)}{" "}
+                {moved.length === 1 ? "line" : "lines"}. Posting sets stock to the count, so a count
+                from before the movement would undo it. Count {moved.length === 1 ? "it" : "them"}{" "}
+                again, or tick each one whose count is what is there now:
               </p>
-              <div className="flex items-start gap-2">
-                <Checkbox
-                  id="confirm-moved"
-                  checked={confirmMoved}
-                  onCheckedChange={(next) => setConfirmMoved(next === true)}
-                />
-                <Label htmlFor="confirm-moved" className="leading-snug font-normal">
-                  {moved.length === 1 ? "This line was" : "These lines were"} counted after the
-                  stock moved (recounted), so{" "}
-                  {moved.length === 1 ? "its count is" : "their counts are"} the stock there now
-                </Label>
-              </div>
+              <ul className="grid max-h-64 gap-3 overflow-y-auto">
+                {moved.map((l) => (
+                  <MovedLine
+                    key={l.id}
+                    line={l}
+                    ticked={isTicked(l)}
+                    onTick={(on) => {
+                      const next = new Map(ticked);
+                      if (on) next.set(l.id, l.currentQty);
+                      else next.delete(l.id);
+                      setTicked(next);
+                    }}
+                  />
+                ))}
+              </ul>
             </div>
           )}
           <FormAlert message={error} />
@@ -712,16 +794,52 @@ function PostDialog({
           <Button variant="outline" onClick={onClose}>
             Keep counting
           </Button>
-          <Button
-            onClick={() => void submit()}
-            disabled={saving || (moved.length > 0 && !confirmMoved)}
-          >
+          <Button onClick={() => void submit()} disabled={saving || !moved.every(isTicked)}>
             <CheckCheckIcon />
             Post {qty(stocktake.varianceLines + (zeroUncounted ? zeroed.length : 0))} adjustments
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** A line whose stock moved after it was counted: the figures, and its own tick. */
+function MovedLine({
+  line: l,
+  ticked,
+  onTick,
+}: {
+  readonly line: StocktakeLine;
+  readonly ticked: boolean;
+  readonly onTick: (on: boolean) => void;
+}) {
+  if (l.movedSince === null) return null;
+  const net = l.currentQty - l.movedSince.before;
+  const becomes = l.countedQty ?? 0;
+  return (
+    <li className="flex items-start gap-2">
+      <Checkbox
+        id={`moved-${l.id}`}
+        className="mt-0.5"
+        checked={ticked}
+        onCheckedChange={(next) => onTick(next === true)}
+      />
+      <Label htmlFor={`moved-${l.id}`} className="block leading-snug font-normal">
+        <span className="font-medium">
+          {lineName(l)} at {l.locationCode}: {qty(becomes)} is there now
+        </span>
+        <span className="block">
+          {l.countedQty === null
+            ? "Not counted, so posted as 0."
+            : `Counted ${qty(l.countedQty)}${l.lastCountedAt ? `, ${dateTime(l.lastCountedAt)}` : ""}.`}{" "}
+          {net === 0
+            ? `Its pallets changed after that, last ${dateTime(l.movedSince.at)}; stock is still ${qty(l.currentQty)}.`
+            : `Stock went from ${qty(l.movedSince.before)} to ${qty(l.currentQty)} (${signed(net)}), last ${dateTime(l.movedSince.at)}.`}{" "}
+          Posting makes it {qty(becomes)}.
+        </span>
+      </Label>
+    </li>
   );
 }
 

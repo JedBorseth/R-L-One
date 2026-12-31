@@ -3370,7 +3370,8 @@
       "rpcs": [
         "createStocktake",
         "listStocktakes",
-        "getStocktake"
+        "getStocktake",
+        "listStocktakePallets"
       ],
       "screens": [
         "apps/web/src/routes/_staff/stock/stocktakes/index.tsx",
@@ -3381,7 +3382,7 @@
         "apps/e2e/tests/stock-parity.spec.ts"
       ],
       "gaps": [],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). A stocktake freezes the book stock per part and location as its count list and prints from the stocktake screen; counts come in on the count screen, not written on sheets (docs/departures.md, \"Stocktakes are counted live and posted in one step\")."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). A stocktake freezes the book stock per part and location as its count list and prints from the stocktake screen as count sheets with a blank per pallet and no costs; counts come in on the count screen, not written on sheets (docs/departures.md, \"Stocktakes are counted live and posted in one step\")."
     },
     "PCKp029": {
       "area": "stock",
@@ -3434,7 +3435,7 @@
         "apps/e2e/tests/stock-parity.spec.ts"
       ],
       "gaps": [],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). A stocktake freezes the book stock per part and location as its count list and prints from the stocktake screen; counts come in on the count screen, not written on sheets (docs/departures.md, \"Stocktakes are counted live and posted in one step\")."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). A stocktake freezes the book stock per part and location as its count list and prints from the stocktake screen as count sheets with a blank per pallet and no costs; counts come in on the count screen, not written on sheets (docs/departures.md, \"Stocktakes are counted live and posted in one step\")."
     },
     "PCKp024": {
       "area": "reports",
@@ -4116,6 +4117,7 @@
       "rpcs": [
         "recordStocktakeCount",
         "listStocktakeCounts",
+        "changeStocktakeCount",
         "deleteStocktakeCount",
         "getStocktake",
         "postStocktake",
@@ -4129,7 +4131,7 @@
         "apps/e2e/tests/stocktake.spec.ts"
       ],
       "gaps": [],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). Counts are entered by scanning or typing a part or pallet number on a phone or tablet, several counters at once; a supervisor posts every variance in one step (the old system updates per row). Posting sets each line's stock to its count from the stock there now, and lines whose stock moved since the list was frozen must be confirmed as counted after the movement first. A pallet counted by its number is the pallet posting changes, and a second count of it asks whether to replace or add. Approval of shared-stock adjustments (K6) and adjustment reasons (K4) are still open, so posting needs no approval and records the stocktake as the reason. The count list, its printed sheets and CSV export, show each finished item's customer reference, as the old system's entry rows do; the counting screen shows it when a part number is entered."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). Counts are entered by scanning or typing a part or pallet number on a phone or tablet, several counters at once; a supervisor posts every variance in one step (the old system updates per row). Posting sets each line's stock to its count from the stock there now, and each line whose stock moved after it was counted must be counted again or ticked by itself first. A pallet counted by its number is the pallet posting changes. A second count of a pallet or a part shows who counted how many and when, and asks whether to replace or add; any count can be corrected or deleted from its line. Counts save one after another while the next is typed, and one whose answer was lost is sent again without counting twice. Approval of shared-stock adjustments (K6) and adjustment reasons (K4) are still open, so posting needs no approval and records the stocktake as the reason. The count list, its printed sheets and CSV export, show each finished item's customer reference, as the old system's entry rows do; the counting screen shows it when a part number is entered."
     },
     "PCKs028": {
       "area": "stock",
@@ -4141,7 +4143,7 @@
         "apps/web/src/routes/_staff/stock/stocktakes/$stocktakeId.tsx"
       ],
       "gaps": [],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). Counts from a scanner that stores them, or a spreadsheet, are pasted or loaded from a CSV file as part or pallet number, quantity and optional location; each refused row says why.",
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). Counts from a scanner that stores them, or a spreadsheet, are pasted or loaded from a CSV file as part or pallet number, quantity and optional location; each refused row says why, and rows for stock already counted (a file imported twice) ask first.",
       "e2e": [
         "apps/e2e/tests/stock-parity.spec.ts"
       ]

@@ -136,13 +136,13 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKp046` | Location Stock | `phase-1` | `done` | 11 |  |
 | `PCKp048` | Customer Location Stock | `phase-1` | `done` | 2 |  |
 | `PCKp078` | Located Stock | `phase-1` | `done` | 2 |  |
-| `PCKp020` | Finished Parts Stocktake | `phase-1` | `done` | 3 |  |
+| `PCKp020` | Finished Parts Stocktake | `phase-1` | `done` | 4 |  |
 | `PCKp029` | Finished Parts Stocktake Valuation | `phase-1` | `done` | 2 |  |
 | `PCKp030` | Material Stocktake Valuation | `phase-1` | `done` | 2 |  |
 | `PCKp021` | Material Stocktake | `phase-1` | `done` | 3 |  |
 | `PCKt010` | Adjust Pallet Stock | `phase-1` | `done` | 19 |  |
 | `PCKt012` | Transfer Spec Stock | `phase-1` | `done` | 3 |  |
-| `PCKs007` | Enter Stock Take | `phase-1` | `done` | 6 |  |
+| `PCKs007` | Enter Stock Take | `phase-1` | `done` | 7 |  |
 | `PCKs028` | Import Stock Take | `phase-1` | `done` | 1 |  |
 | `PCKt019` | Transfer Customer Location Stock | `phase-1` | `e2e` | 2 | Stock moved to a customer location is not invoiced on transfer or on use: which of the two RL does is waiting on the owner, so it is invoiced only when a despatch picks its pallets by hand. |
 

@@ -1,30 +1,36 @@
-import { useAtomSet } from "@effect/atom-react";
 import {
-  type Code,
-  PalletAlreadyCounted,
+  type AlreadyCounted,
   type StocktakeDetail,
   type StocktakeLine,
   sizedFinder,
 } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import * as Cause from "effect/Cause";
-import * as Exit from "effect/Exit";
-import * as Schema from "effect/Schema";
-import { ArrowLeftIcon, CheckIcon, ScanBarcodeIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowLeftIcon, CheckIcon, Loader2Icon, ScanBarcodeIcon, WifiOffIcon } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useCatchUp } from "@/components/floor/live";
 import { DetailPageSkeleton, QueryView } from "@/components/query-view";
+import {
+  type CountEntry,
+  type QueuedCount,
+  unsavedCounts,
+  useCountQueue,
+} from "@/components/stock/count-queue";
 import { parseQuantity } from "@/components/stock/count-rows";
 import { FormAlert } from "@/components/stock/form-alert";
 import { boardSize, PartNo } from "@/components/stock/part-no";
-import { CountsTable, parseStocktakeId, StocktakeNotFound } from "@/components/stock/stocktake";
+import {
+  CountsTable,
+  LineCountsDialog,
+  parseStocktakeId,
+  StocktakeNotFound,
+} from "@/components/stock/stocktake";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
-import { describeCause } from "@/lib/errors";
 import { dateTime, qty } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { myCountsAtom, recordCountAtom, stocktakeAtom, stocktakeKey } from "@/rpc/stocktakes";
+import { myCountsAtom, stocktakeAtom } from "@/rpc/stocktakes";
 
 export const Route = createFileRoute("/_staff/stock/stocktakes/$stocktakeId_/count")({
   component: CountPage,
@@ -39,9 +45,19 @@ function CountPage() {
   const { stocktakeId } = Route.useParams();
   const id = parseStocktakeId(stocktakeId);
   if (id === null) return <StocktakeNotFound id={stocktakeId} />;
+  return <CountLoader id={id} />;
+}
+
+const isCounting = (stocktake: StocktakeDetail) => stocktake.status === "counting";
+
+function CountLoader({ id }: { readonly id: number }) {
+  const atom = stocktakeAtom(id);
+  useCatchUp(atom, { while: isCounting });
   return (
     <QueryView
-      atom={stocktakeAtom(id)}
+      atom={atom}
+      // What is being typed, and what isn't saved yet, stays in front of whoever is counting.
+      keepShown
       loading={<DetailPageSkeleton title={`Count stocktake ${id}`} />}
     >
       {(stocktake) => <CountView stocktake={stocktake} />}
@@ -63,39 +79,8 @@ const linesLike = (lines: ReadonlyArray<StocktakeLine>, typed: string) => {
   );
 };
 
-const isAlreadyCounted = Schema.is(PalletAlreadyCounted);
-
-/** One count as entered, taken out of the boxes when it is sent. */
-interface Entry {
-  readonly code: string;
-  readonly lineId: number | null;
-  readonly quantity: number;
-  readonly locationCode?: string;
-  readonly foundHere?: boolean;
-  readonly ifCounted?: "replace" | "add";
-}
-
-/** What has to be answered before a count is saved. */
-type Question =
-  | {
-      readonly kind: "where";
-      readonly entry: Entry;
-      /** The part's lines on the count list, none of them at the location chosen. */
-      readonly listed: ReadonlyArray<StocktakeLine>;
-      /** Locations to offer that the part isn't listed at. */
-      readonly others: ReadonlyArray<string>;
-    }
-  | { readonly kind: "again"; readonly entry: Entry; readonly earlier: PalletAlreadyCounted };
-
-interface Flash {
-  readonly partNo: string;
-  readonly locationCode: string;
-  readonly quantity: number;
-  readonly line: StocktakeLine;
-}
-
 function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
-  const record = useAtomSet(recordCountAtom, { mode: "promiseExit" });
+  const { queue, counts } = useCountQueue(stocktake.id);
   const codeRef = useRef<HTMLInputElement>(null);
   const qtyRef = useRef<HTMLInputElement>(null);
   const locations = [
@@ -112,16 +97,11 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
   const [lineId, setLineId] = useState<number | null>(null);
   const [quantity, setQuantity] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [flash, setFlash] = useState<Flash | null>(null);
-  const [question, setQuestion] = useState<Question | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [showCounts, setShowCounts] = useState(false);
 
   const canCount = useAccess().canCall("recordStocktakeCount");
 
-  // On opening, and back to the boxes once a question is answered.
-  useEffect(() => {
-    if (question === null) codeRef.current?.focus();
-  }, [question]);
+  useEffect(() => codeRef.current?.focus(), []);
 
   if (!canCount) {
     return (
@@ -140,6 +120,14 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
         <p className="text-muted-foreground">
           This stocktake is {stocktake.status}; it takes no more counts.
         </p>
+        <NotSaved
+          counts={counts.map((count) =>
+            count.state.tag === "where" || count.state.tag === "asking"
+              ? { ...count, state: { tag: "refused", why: "Its question was never answered." } }
+              : count,
+          )}
+          onDrop={(id) => queue?.drop(id)}
+        />
         <BackLink id={stocktake.id} />
       </main>
     );
@@ -176,7 +164,6 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
   };
 
   const submit = () => {
-    if (saving) return;
     setError(null);
     if (lineId === null && trimmed === "") {
       setError("Scan or type a part or pallet number.");
@@ -196,63 +183,35 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
       qtyRef.current?.focus();
       return;
     }
-    const entry: Entry = { code: picked ? picked.partNo : trimmed, lineId, quantity: value };
-    if (lineId !== null || isPallet) return void save(entry);
-    if (location !== null && (matches.length === 0 || match?.locationCode === location)) {
-      return void save({ ...entry, locationCode: location });
-    }
-    if (location === null && match) return void save({ ...entry, lineId: match.id });
+    const entry: CountEntry = {
+      code: picked ? picked.partNo : trimmed,
+      lineId,
+      quantity: value,
+      here: location,
+    };
+    // Taken out of the boxes at once: the next one is typed while this one saves.
     reset();
-    setQuestion({
-      kind: "where",
-      entry,
-      listed: matches,
-      others: (location === null ? locations : [location]).filter(
-        (l) => !matches.some((m) => m.locationCode === l),
-      ),
-    });
+    if (lineId !== null || isPallet) return queue?.add(entry);
+    if (location !== null && (matches.length === 0 || match?.locationCode === location)) {
+      return queue?.add({ ...entry, locationCode: location });
+    }
+    if (location === null && match) return queue?.add({ ...entry, lineId: match.id });
+    queue?.add(entry, "where");
   };
 
-  const save = async (entry: Entry) => {
-    setQuestion(null);
-    setError(null);
-    setSaving(true);
-    const exit = await record({
-      payload: {
-        stocktakeId: stocktake.id,
-        quantity: entry.quantity,
-        ...(entry.lineId !== null ? { lineId: entry.lineId } : { code: entry.code }),
-        ...(entry.locationCode ? { locationCode: entry.locationCode as typeof Code.Type } : {}),
-        ...(entry.foundHere ? { foundHere: true } : {}),
-        ...(entry.ifCounted ? { ifCounted: entry.ifCounted } : {}),
-      },
-      reactivityKeys: [stocktakeKey],
-    });
-    setSaving(false);
-    // Saved or refused, the boxes are emptied: digits left behind would join the next count.
-    reset();
-    if (Exit.isSuccess(exit)) {
-      setFlash({
-        partNo: exit.value.line.partNo,
-        locationCode: exit.value.line.locationCode,
-        quantity: entry.quantity,
-        line: exit.value.line,
-      });
-      return;
-    }
-    setFlash(null);
-    const failure = Cause.squash(exit.cause);
-    if (isAlreadyCounted(failure)) {
-      setQuestion({ kind: "again", entry, earlier: failure });
-      return;
-    }
-    const why = describeCause(exit.cause, {
-      NotFound: (e) =>
-        e.entity === "Part or pallet"
-          ? `There is no part or pallet ${e.key}. Check the number.`
-          : "The count list has changed. Refresh and try again.",
-    });
-    setError(`Not saved: ${qty(entry.quantity)} × ${entry.code}. ${why}`);
+  /** Back to the box that was being typed in, after what is in it. */
+  const carryOn = () => {
+    const box = trimmed === "" && lineId === null ? codeRef.current : qtyRef.current;
+    box?.focus();
+    box?.setSelectionRange(box.value.length, box.value.length);
+  };
+  const answer = (id: string, next: Partial<CountEntry>) => {
+    queue?.answer(id, next);
+    carryOn();
+  };
+  const drop = (id: string) => {
+    queue?.drop(id);
+    carryOn();
   };
 
   return (
@@ -281,7 +240,6 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
                 size="lg"
                 variant={value === location ? "default" : "outline"}
                 aria-pressed={value === location}
-                disabled={question !== null}
                 className="h-12 min-w-24 text-base"
                 onClick={() => {
                   setLocation(value);
@@ -295,16 +253,19 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
         </fieldset>
       )}
 
-      {question && (
+      {counts.map((count) => (
         <QuestionPanel
-          question={question}
-          onSave={(entry) => void save(entry)}
-          onDrop={() => setQuestion(null)}
+          key={count.id}
+          count={count}
+          lines={stocktake.lines}
+          locations={locations}
+          onAnswer={(next) => answer(count.id, next)}
+          onDrop={() => drop(count.id)}
         />
-      )}
+      ))}
 
       <form
-        className={cn("bg-card space-y-4 rounded-xl border p-4", question && "hidden")}
+        className="bg-card space-y-4 rounded-xl border p-4"
         onSubmit={(event) => {
           event.preventDefault();
           submit();
@@ -326,7 +287,6 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
               enterKeyHint="next"
               placeholder="Scan or type"
               className="h-14 pl-12 font-mono text-2xl md:text-2xl"
-              readOnly={saving}
               onChange={(event) => {
                 setLineId(null);
                 setCode(event.target.value);
@@ -366,62 +326,69 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
                       ? "Not a part number on the list. If it's one of the lines below, tap it."
                       : "Not on the list here: saving adds it as stock found."}
           </p>
+          {match && match.counts > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 justify-self-start"
+              onClick={() => setShowCounts(true)}
+            >
+              See or correct {match.counts === 1 ? "its count" : `its ${qty(match.counts)} counts`}
+            </Button>
+          )}
+          {match && showCounts && (
+            <LineCountsDialog
+              line={match}
+              stocktakeId={stocktake.id}
+              canChange
+              touch
+              onClose={() => setShowCounts(false)}
+            />
+          )}
         </div>
         <div className="grid gap-2">
           <Label htmlFor="count-quantity" className="text-base">
             Quantity counted
           </Label>
-          <Input
-            id="count-quantity"
-            ref={qtyRef}
-            value={quantity}
-            inputMode="decimal"
-            autoComplete="off"
-            enterKeyHint="done"
-            placeholder="0"
-            className="h-14 text-right text-2xl tabular-nums md:text-2xl"
-            readOnly={saving}
-            onFocus={(event) => event.target.select()}
-            onChange={(event) => setQuantity(event.target.value)}
-          />
+          {/* Beside the box, so a phone's keyboard, which has no Enter among its numbers, never
+              covers it. */}
+          <div className="flex gap-3">
+            <Input
+              id="count-quantity"
+              ref={qtyRef}
+              value={quantity}
+              inputMode="decimal"
+              autoComplete="off"
+              enterKeyHint="done"
+              placeholder="0"
+              className="h-14 min-w-0 flex-1 text-right text-2xl tabular-nums md:text-2xl"
+              onFocus={(event) => event.target.select()}
+              onChange={(event) => setQuantity(event.target.value)}
+            />
+            <Button type="submit" size="lg" className="h-14 px-5 text-lg sm:min-w-48">
+              <CheckIcon className="size-5" />
+              Add count
+            </Button>
+          </div>
         </div>
         <FormAlert message={error} />
-        <div className="flex gap-3">
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            className="h-14 flex-1 text-base"
-            onClick={() => {
-              setError(null);
-              reset();
-            }}
-          >
-            Clear
-          </Button>
-          <Button type="submit" size="lg" className="h-14 flex-[2] text-lg" disabled={saving}>
-            <CheckIcon className="size-5" />
-            Add count
-          </Button>
-        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          className="h-11 w-full text-base"
+          onClick={() => {
+            setError(null);
+            reset();
+          }}
+        >
+          Clear
+        </Button>
       </form>
 
-      {flash && (
-        <div
-          role="status"
-          className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-50"
-        >
-          <p className="text-lg font-semibold">
-            Counted {qty(flash.quantity)} × {flash.partNo} at {flash.locationCode}
-          </p>
-          <p className="text-sm">
-            Line total {qty(flash.line.countedQty)} · book {qty(flash.line.bookQty)}
-            {flash.line.variance !== null && flash.line.variance !== 0
-              ? ` · ${flash.line.variance > 0 ? "+" : ""}${qty(flash.line.variance)}`
-              : ""}
-          </p>
-        </div>
-      )}
+      <NotSaved counts={counts} onDrop={drop} />
+      <Sending counts={counts} onRetry={() => void queue?.run()} />
+      <Saved counts={counts} />
 
       {offered.length > 0 && (
         <section className="space-y-2">
@@ -439,7 +406,6 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
                     lineId === line.id && "bg-muted",
                   )}
                   onClick={() => {
-                    if (question || saving) return;
                     setLineId(line.id);
                     setCode("");
                     setQuantity("");
@@ -477,7 +443,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
           {(counts) => (
             <CountsTable
               counts={counts}
-              canDelete
+              canChange
               touch
               empty="You have not counted anything yet."
             />
@@ -488,93 +454,303 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
   );
 }
 
-/**
- * Asks before a count that would put stock in twice: a part at a location it isn't listed at,
- * or a pallet counted before. It holds the focus itself, not a button, so a scanner's Enter
- * can't answer it.
- */
-function QuestionPanel({
-  question,
-  onSave,
+/** A count in words, as it was typed: "104 × ZZ-PART-1". */
+const named = ({ entry }: QueuedCount) => `${qty(entry.quantity)} × ${entry.code}`;
+
+/** Counts refused by the server. Each stays until somebody has seen it. */
+function NotSaved({
+  counts,
   onDrop,
 }: {
-  readonly question: Question;
-  readonly onSave: (entry: Entry) => void;
-  readonly onDrop: () => void;
+  readonly counts: ReadonlyArray<QueuedCount>;
+  readonly onDrop: (id: string) => void;
 }) {
-  const ref = useRef<HTMLElement>(null);
-  useEffect(() => ref.current?.focus(), []);
-  const { entry } = question;
-  const what = `${qty(entry.quantity)} × ${entry.code}`;
-  const answer = (label: string, next: Partial<Entry>) => (
-    <Button
-      key={label}
-      type="button"
-      size="lg"
-      variant="outline"
-      className="h-auto min-h-14 w-full justify-start py-2 text-left text-base whitespace-normal"
-      onClick={() => onSave({ ...entry, ...next })}
-    >
-      {label}
-    </Button>
+  return counts.map((count) =>
+    count.state.tag !== "refused" ? null : (
+      <div
+        key={count.id}
+        role="alert"
+        className="bg-critical-soft text-critical-ink flex items-center justify-between gap-3 rounded-xl p-4"
+      >
+        <p>
+          <span className="font-semibold">Not saved: {named(count)}.</span> {count.state.why}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          className="text-foreground h-11 shrink-0"
+          aria-label={`OK, ${named(count)} is not saved`}
+          onClick={() => onDrop(count.id)}
+        >
+          OK
+        </Button>
+      </div>
+    ),
   );
+}
+
+/** What is on its way, and what has had no answer. */
+function Sending({
+  counts,
+  onRetry,
+}: {
+  readonly counts: ReadonlyArray<QueuedCount>;
+  readonly onRetry: () => void;
+}) {
+  const going = unsavedCounts(counts).filter((c) =>
+    ["waiting", "sending", "lost"].includes(c.state.tag),
+  );
+  const unsure = going.find((c) => c.unsure);
+  if (going.length === 0) return null;
+  const behind = going.filter((c) => c !== unsure);
+  const list = (some: ReadonlyArray<QueuedCount>) =>
+    `${some.slice(0, 4).map(named).join(", ")}${some.length > 4 ? ` and ${qty(some.length - 4)} more` : ""}`;
+  if (!unsure) {
+    return (
+      <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 px-1">
+        <Loader2Icon className="size-4 shrink-0 animate-spin" />
+        Saving {list(going)}
+      </p>
+    );
+  }
   return (
     <section
-      ref={ref}
-      tabIndex={-1}
-      aria-labelledby="count-question"
-      className="bg-warning-soft text-warning-ink space-y-3 rounded-xl p-4 outline-none"
+      aria-label="Waiting for the connection"
+      aria-live="polite"
+      className="bg-warning-soft text-warning-ink space-y-2 rounded-xl p-4"
     >
-      {question.kind === "where" ? (
-        <>
-          <h2 id="count-question" className="text-lg font-semibold">
-            Where did you count {what}?
-          </h2>
-          <p className="text-sm">
-            {question.listed.length > 0
-              ? `The books have it at ${question.listed.map((l) => l.locationCode).join(", ")}.`
-              : "It isn't on the count list, so it is added as stock found."}{" "}
-            Nothing is saved yet.
-          </p>
-          <div className="text-foreground space-y-2">
-            {question.listed.map((l) =>
-              answer(
-                `${l.locationCode} · book ${qty(l.bookQty)}${l.countedQty === null ? "" : ` · counted so far ${qty(l.countedQty)}`}`,
-                { lineId: l.id },
-              ),
-            )}
-            {question.others.map((l) =>
-              answer(question.listed.length > 0 ? `${l}: it is there too` : l, {
-                locationCode: l,
-                foundHere: true,
-              }),
-            )}
-          </div>
-        </>
-      ) : (
-        <>
-          <h2 id="count-question" className="text-lg font-semibold">
-            Pallet P{question.earlier.palletId} is already counted
-          </h2>
-          <p className="text-sm">
-            {qty(question.earlier.quantity)} × {question.earlier.partNo} at{" "}
-            {question.earlier.locationCode}
-            {question.earlier.countedBy ? `, by ${question.earlier.countedBy}` : ""},{" "}
-            {dateTime(question.earlier.countedAt)}. You entered {qty(entry.quantity)}. Nothing is
-            saved yet.
-          </p>
-          <div className="text-foreground space-y-2">
-            {answer(`Replace it: the pallet holds ${qty(entry.quantity)}`, {
-              ifCounted: "replace",
-            })}
-            {answer(
-              `Add to it: the pallet holds ${qty(question.earlier.quantity + entry.quantity)}`,
-              { ifCounted: "add" },
-            )}
-          </div>
-        </>
+      <p className="flex items-center gap-2 text-lg font-semibold">
+        <WifiOffIcon className="size-5 shrink-0" />
+        No answer yet for {named(unsure)}
+      </p>
+      <p>
+        The server couldn't be reached, so it may be saved or not. It is sent again by itself and
+        counts once: don't enter it again.
+        {behind.length > 0 && ` Waiting behind it: ${list(behind)}.`} You can carry on counting.
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        size="lg"
+        className="text-foreground h-11"
+        onClick={onRetry}
+      >
+        Try now
+      </Button>
+    </section>
+  );
+}
+
+/** The last counts saved, the newest one large: what was saved, not what was typed last. */
+function Saved({ counts }: { readonly counts: ReadonlyArray<QueuedCount> }) {
+  const saved = counts
+    .flatMap(({ id, entry, state }) => (state.tag === "saved" ? [{ id, entry, ...state }] : []))
+    .toReversed();
+  const [last, ...earlier] = saved;
+  if (!last) return null;
+  const what = ({ entry, result: { line } }: typeof last) =>
+    `Counted ${qty(entry.quantity)} × ${line.partNo} at ${line.locationCode}${
+      entry.lineId === null && entry.code.toUpperCase() !== line.partNo.toUpperCase()
+        ? ` (${entry.code})`
+        : ""
+    }`;
+  const { line } = last.result;
+  return (
+    <div
+      role="status"
+      className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-50"
+    >
+      <p className="text-lg font-semibold">{what(last)}</p>
+      <p className="text-sm">
+        Line total {qty(line.countedQty)} · book {qty(line.bookQty)}
+        {line.currentQty === line.bookQty ? "" : ` · stock now ${qty(line.currentQty)}`}
+        {line.variance !== null && line.variance !== 0
+          ? ` · ${line.variance > 0 ? "+" : ""}${qty(line.variance)}`
+          : ""}
+        {last.late && " · saved once, now that the connection is back"}
+      </p>
+      {earlier.length > 0 && (
+        <p className="mt-1 text-sm opacity-80">Before that: {earlier.map(what).join("; ")}</p>
       )}
-      <Button type="button" variant="ghost" size="lg" className="h-12 w-full" onClick={onDrop}>
+    </div>
+  );
+}
+
+/** How long a question's buttons wait: it may appear under a finger on its way to Add count. */
+const SETTLE_MS = 500;
+
+/**
+ * Asks before a count that would put stock in twice: a part at a location it isn't listed at,
+ * or something counted before. The next count can be typed meanwhile: the focus stays in the
+ * boxes, so a scanner's Enter never answers it.
+ */
+function QuestionPanel({
+  count,
+  lines,
+  locations,
+  onAnswer,
+  onDrop,
+}: {
+  readonly count: QueuedCount;
+  readonly lines: ReadonlyArray<StocktakeLine>;
+  readonly locations: ReadonlyArray<string>;
+  readonly onAnswer: (next: Partial<CountEntry>) => void;
+  readonly onDrop: () => void;
+}) {
+  const { entry, state } = count;
+  if (state.tag === "asking") {
+    return (
+      <AgainQuestion
+        // Asked again when somebody else counted it meanwhile.
+        key={state.earlier.earlier.map((c) => c.id).join()}
+        count={count}
+        asked={state.earlier}
+        onAnswer={onAnswer}
+        onDrop={onDrop}
+      />
+    );
+  }
+  if (state.tag !== "where") return null;
+  const listed = lines.filter((l) => l.partNo.toUpperCase() === entry.code.toUpperCase());
+  const others = (entry.here === null ? locations : [entry.here]).filter(
+    (l) => !listed.some((m) => m.locationCode === l),
+  );
+  return (
+    <Question
+      title={`Where did you count ${named(count)}?`}
+      answers={[
+        ...listed.map((l) => ({
+          label: `${l.locationCode} · book ${qty(l.bookQty)}${l.countedQty === null ? "" : ` · counted so far ${qty(l.countedQty)}`}`,
+          pick: () => onAnswer({ lineId: l.id }),
+        })),
+        ...others.map((l) => ({
+          label: listed.length > 0 ? `${l}: it is there too` : l,
+          pick: () => onAnswer({ locationCode: l, foundHere: true }),
+        })),
+      ]}
+      onDrop={onDrop}
+    >
+      <p>
+        {listed.length > 0
+          ? `The books have it at ${listed.map((l) => l.locationCode).join(", ")}.`
+          : "It isn't on the count list, so it is added as stock found."}{" "}
+        Nothing is saved yet.
+      </p>
+    </Question>
+  );
+}
+
+/** What was counted has a count already: who counted how many and when, and what to do. */
+function AgainQuestion({
+  count,
+  asked,
+  onAnswer,
+  onDrop,
+}: {
+  readonly count: QueuedCount;
+  readonly asked: AlreadyCounted;
+  readonly onAnswer: (next: Partial<CountEntry>) => void;
+  readonly onDrop: () => void;
+}) {
+  const { entry } = count;
+  const { palletId, partNo, locationCode, earlier } = asked;
+  const total = earlier.reduce((sum, c) => sum + c.quantity, 0);
+  const samePallet = palletId !== null && earlier.every((c) => c.palletId === palletId);
+  const byPallet = palletId === null && earlier.some((c) => c.palletId !== null);
+  const countsSeen = earlier.map((c) => c.id);
+  return (
+    <Question
+      title={
+        samePallet
+          ? `Pallet P${palletId} is already counted`
+          : palletId !== null
+            ? `${partNo} is already counted by part number, and P${palletId} is one of its pallets`
+            : `${partNo} at ${locationCode} is already counted`
+      }
+      answers={[
+        {
+          label: `Replace ${qty(total)} with ${qty(entry.quantity)}`,
+          pick: () => onAnswer({ ifCounted: "replace", countsSeen }),
+        },
+        {
+          label: `Add ${qty(entry.quantity)} more (${
+            samePallet
+              ? `the pallet holds ${qty(total + entry.quantity)}`
+              : byPallet || palletId !== null
+                ? "another pallet"
+                : "another place"
+          })`,
+          pick: () => onAnswer({ ifCounted: "add", countsSeen }),
+        },
+      ]}
+      onDrop={onDrop}
+    >
+      <ul className="list-disc pl-5">
+        {earlier.slice(0, 6).map((c) => (
+          <li key={c.id}>
+            {qty(c.quantity)}
+            {c.palletId !== null && !samePallet ? ` on P${c.palletId}` : ""}
+            {c.countedBy ? ` by ${c.countedBy}` : ""}, {dateTime(c.countedAt)}
+          </li>
+        ))}
+        {earlier.length > 6 && <li>and {qty(earlier.length - 6)} more</li>}
+      </ul>
+      <p>
+        You entered {qty(entry.quantity)}
+        {samePallet ? ` × ${partNo}` : ""}. Nothing is saved yet.
+      </p>
+    </Question>
+  );
+}
+
+function Question({
+  title,
+  children,
+  answers,
+  onDrop,
+}: {
+  readonly title: string;
+  readonly children: ReactNode;
+  readonly answers: ReadonlyArray<{ readonly label: string; readonly pick: () => void }>;
+  readonly onDrop: () => void;
+}) {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(true), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <section
+      aria-label={title}
+      aria-live="assertive"
+      className="bg-warning-soft text-warning-ink space-y-3 rounded-xl p-4"
+    >
+      <h2 className="text-lg font-semibold">{title}</h2>
+      <div className="space-y-1 text-sm">{children}</div>
+      <div className="text-foreground space-y-2">
+        {answers.map(({ label, pick }) => (
+          <Button
+            key={label}
+            type="button"
+            size="lg"
+            variant="outline"
+            disabled={!settled}
+            className="h-auto min-h-14 w-full justify-start py-2 text-left text-base whitespace-normal"
+            onClick={pick}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+      <Button
+        type="button"
+        variant="ghost"
+        size="lg"
+        disabled={!settled}
+        className="h-12 w-full"
+        onClick={onDrop}
+      >
         Don't save this count
       </Button>
     </section>
