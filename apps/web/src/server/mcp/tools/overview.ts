@@ -110,6 +110,15 @@ export const OVERVIEW_TOOLS: ReadonlyArray<McpTool> = [
       "can't see.",
     defaults: ({ today }) => ({ asOf: today }),
   }),
+  readTool("onTimeDeliveries", {
+    title: "List the deliveries on-time shipping counts",
+    description:
+      "The deliveries behind morningNumbers' on-time shipping for the days from to to, a row " +
+      "each: an order line, or one call-off of it, last shipped then, and every one late now " +
+      "with some still to ship. result is on_time, late (arrived after its due date, or still on " +
+      "its way past it), not_delivered (refused or brought back) or not_shipped (late, toShip " +
+      "left). daysLate is negative when early. customerCode narrows it to one customer.",
+  }),
   readTool("ordersByStage", {
     title: "Count open orders by stage",
     description:

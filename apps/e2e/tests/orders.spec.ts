@@ -29,7 +29,7 @@ async function rpc<A = unknown>(
 }
 
 /** A customer with one approved spec and one open order line due a week ago. */
-async function lateOrder(request: APIRequestContext) {
+async function lateOrder(request: APIRequestContext, customerPo?: string) {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Orders ${code}` });
   const spec = await rpc<{ specNo: string }>(request, "createSpec", {
@@ -49,7 +49,7 @@ async function lateOrder(request: APIRequestContext) {
     quantity: 1000,
     price: 1.5,
     dueOn: businessDaysFromToday(-7),
-    customerPo: `ZZPO-${code}`,
+    customerPo: customerPo ?? `ZZPO-${code}`,
   });
   return { code, specNo: spec.specNo, orderNo: created.order.orderNo };
 }
@@ -128,6 +128,56 @@ test("the status filter and the All orders tab change what is listed", async ({
   await expect(page).toHaveURL(/view=all/);
   await page.getByRole("textbox", { name: "Search" }).fill(code);
   await expect(row).toBeVisible();
+});
+
+test("Orders this month opens the orders it counts, cancelled ones left out", async ({
+  page,
+  request,
+}) => {
+  const { code, specNo, orderNo } = await lateOrder(request);
+  const cancelled = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+    specNo,
+    quantity: 100,
+    price: 1.5,
+    dueOn: businessDaysFromToday(5),
+  });
+  await rpc(request, "cancelSalesOrder", { orderNo: cancelled.order.orderNo });
+  const row = (no: number) => page.getByRole("row").filter({ hasText: String(no) });
+
+  await openOrderBook(page);
+  await page.getByRole("link", { name: "Orders this month" }).click();
+  await expect(page).toHaveURL(/\/orders\?.*view=taken/);
+  await expect(page).toHaveURL(/range=month/);
+  await expect(page.getByRole("tab", { name: "Orders taken" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  const search = page.getByRole("textbox", { name: "Search" });
+  await search.fill(code);
+  await expect(row(orderNo)).toBeVisible();
+  await expect(row(cancelled.order.orderNo)).toHaveCount(0);
+  await expect(page.getByTestId("list-count")).toHaveText("1 order");
+
+  // The cancelled one is a tab away.
+  await page.getByRole("tab", { name: "All orders" }).click();
+  await expect(row(cancelled.order.orderNo)).toContainText("Cancelled");
+  await expect(row(orderNo)).toBeVisible();
+});
+
+test("a long customer PO in the heading takes more lines on a phone", async ({ page, request }) => {
+  const customerPo = `ZZ-PAPERWORK-${"0123456789-".repeat(6)}END`;
+  const { orderNo } = await lateOrder(request, customerPo);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/orders/${orderNo}`);
+  const heading = page.getByRole("heading", { level: 1 });
+  await expect(heading).toContainText(customerPo, { timeout: 30_000 });
+  await expect(heading).toContainText("Late");
+  // All of it is on the screen, from edge to edge.
+  const box = (await heading.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(await heading.evaluate((h) => h.scrollWidth - h.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 test("an unknown order number says so", async ({ page }) => {

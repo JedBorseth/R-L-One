@@ -926,6 +926,14 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["late jobs", "due this week", "orders due analysis", "by machine", "sope016"],
       },
       {
+        title: "On-time shipping",
+        group: orderReports,
+        to: "/reports/on-time-shipping",
+        requires: "despatch.view",
+        icon: CalendarCheckIcon,
+        keywords: ["otif", "on time", "late deliveries", "promised", "delivery performance"],
+      },
+      {
         title: "Outstanding purchase orders",
         group: purchaseReports,
         to: "/reports/outstanding-purchase-orders",

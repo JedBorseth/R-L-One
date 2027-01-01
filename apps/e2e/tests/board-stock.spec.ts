@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { cellUnder } from "./long-table.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -66,9 +67,8 @@ test("shows a stock sheet below its minimum and raises the board PO for it", asy
   await expect(row).toContainText("32 ECT");
   await expect(row).toContainText(size);
   await expect(row).toContainText("Below min");
-  // Allocated is left out at this width.
-  await expect(row.getByRole("cell").nth(7)).toHaveText("30"); // available
-  await expect(row.getByRole("cell").nth(8)).toHaveText("100"); // min
+  await expect(await cellUnder(page, "Board inventory", row, "Available")).toHaveText("30");
+  await expect(await cellUnder(page, "Board inventory", row, "Min")).toHaveText("100");
 
   // Tick it: the re-order brings it back to its minimum, from the mill that sells the grade.
   await row.getByRole("checkbox", { name: `Order ${grade} ${size}` }).check();
@@ -86,7 +86,7 @@ test("shows a stock sheet below its minimum and raises the board PO for it", asy
   await expect(raised.getByRole("link", { name: /^PO \d+$/ })).toBeVisible();
 
   // The order counts towards the minimum: on order 70, available 100, no longer short.
-  await expect(row.getByRole("cell").nth(5)).toHaveText("70"); // on order
+  await expect(await cellUnder(page, "Board inventory", row, "On order")).toHaveText("70");
   await expect(row).toContainText("In stock");
 });
 
@@ -134,8 +134,8 @@ test("a job that needs more stock sheets than there are is on the list to buy, a
   await page.getByLabel("Search", { exact: true }).fill(grade);
   await expect(row).toContainText("Short for jobs", { timeout: 30_000 });
   await expect(row.getByRole("link", { name: String(line.worksOrderNo) })).toBeVisible();
-  await expect(row.getByRole("cell").nth(6)).toHaveText("200"); // required
-  await expect(row.getByRole("cell").nth(7)).toHaveText("-170"); // available
+  await expect(await cellUnder(page, "Board inventory", row, "Required")).toHaveText("200");
+  await expect(await cellUnder(page, "Board inventory", row, "Available")).toHaveText("-170");
 
   await row.getByRole("checkbox").check();
   const sheets = page.getByLabel(new RegExp(`^Sheets of ${grade}`));

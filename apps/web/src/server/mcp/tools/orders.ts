@@ -15,7 +15,8 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
     description:
       "Sales orders, newest first. search matches the order number, the customer's PO, or the " +
       "customer's code or name; status is open, complete or cancelled; fromDate and toDate are " +
-      "order dates, inclusive. awaitingAcknowledgement true gives the orders to acknowledge: open " +
+      "order dates, inclusive; taken true leaves cancelled orders out, as the dashboard's orders " +
+      "taken does. awaitingAcknowledgement true gives the orders to acknowledge: open " +
       "ones whose acknowledgement was never sent, or that changed since (acknowledgement: " +
       "not_sent, changed). Each row has the order's value, the value still to ship and nextDueOn, " +
       "the next delivery due; use getSalesOrder for its lines. repCodes narrows it to customers " +

@@ -611,7 +611,11 @@ function ReceiveGoodsBody({
           )}
         </form.AppField>
         {formLines.some((l) => l.shown && located(l.line)) && (
-          <ReceivingLocationField id="receive-put-in" location={putIn} />
+          <ReceivingLocationField
+            id="receive-put-in"
+            location={putIn}
+            withBoard={formLines.some((l) => l.shown && isStockedBoard(l.line))}
+          />
         )}
       </div>
 

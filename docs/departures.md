@@ -2189,7 +2189,9 @@ home screen does, each linking to the list or report behind it:
   are on the order line and its call-offs). Cancelled despatch notes are left out. A delivery late
   today with some still to ship counts as late in both periods, by the due date it has now, as the
   late order lines do: otherwise a line counts against us only once it goes, and the worst weeks
-  read best.
+  read best. It opens **Reports → On-time shipping**, which lists those deliveries, each once, from
+  the same query (`despatch/onTimeDeliveries.ts`); BOLs, By shipped line has a row for each
+  shipment, so it counts otherwise.
 - **Downtime this week** (Monday to today, the catch-up Monday included), with the reason and
   the machine with the most down hours, from the Downtime report.
 - **Quotes won** this week and this month: quotes marked won (the customer accepted) on those
@@ -2234,10 +2236,13 @@ available is under it, due a re-order at or under its re-order level, and short 
 minimum or not, with the jobs named: jobs cut from stock sheets are bought for here, not on Board
 to order. Board to order's inventory, the Material stock list and the Minimum stock list work
 available out the same way (`partFigures` in `apps/server/src/stock/figures.ts`). Filters narrow the
-list to sizes with sheets on hand or due a re-order, or add board bought for one job. The buyer ticks the
+list to sizes with sheets on hand or due a re-order, or add board bought for one job. Such a custom
+sheet counts what its jobs still have to buy in required and available, but it is bought on Board to
+order: it can't be ticked here and is never due a re-order. The buyer ticks the
 sizes (or all that are due), RL One proposes the sheets that bring each back up to the higher of
 its minimum and re-order level (or covers the jobs short of it), from the supplier it was last ordered from (else the cheapest
-that sells the grade) at that supplier's band price, and raises one board PO per supplier to
+that sells the grade) at that supplier's band price (with none, the last price paid them, which the
+buyer can change), and raises one board PO per supplier to
 general stock. The purchasing dashboard counts the sizes due a re-order ("Stock board below
 min"). Board on order for a job covers that job and adds nothing towards the minimum: goods in holds
 it for the job. Grades carry their ECT and Mullen burst test in their own fields, read from the name when

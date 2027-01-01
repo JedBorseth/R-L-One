@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import {
   businessDate,
+  IsoDate,
   RlOneRpcs,
   type StockBoardLine,
   stockBoardLevel,
@@ -8,6 +9,7 @@ import {
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { RpcHandlers } from "../src/handlers.ts";
 import { addDays } from "../src/production/Calendar.ts";
@@ -293,6 +295,35 @@ layer(testLayer(RpcHandlers), { timeout: "60 seconds" })("dashboard numbers", (i
                 c.pageQuotes({ status: "won", wonFrom: from, wonTo: today, ...at }),
               ),
             ).toBe(count);
+          }
+
+          // Orders taken, with one cancelled and one all shipped today: the list leaves out the same.
+          const placed: Record<string, number> = {};
+          for (const status of ["cancelled", "complete"]) {
+            const orderNo = yield* (yield* Sequences).next("sales_order");
+            placed[status] = orderNo;
+            yield* sql`
+              INSERT INTO sales_orders (order_no, customer_code, order_date, status)
+              VALUES (${orderNo}, ${customerCode}, ${today}::date, ${status})
+            `;
+          }
+          const { ordersTaken } = yield* c.dashboardSummary({ asOf: today });
+          const { months } = yield* c.orderBookSummary({ asOf: today, months: 1 });
+          const monday = addDays(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
+          const first = Schema.decodeUnknownSync(IsoDate)(`${today.slice(0, 8)}01`);
+          for (const { fromDate, count } of [
+            { fromDate: today, count: ordersTaken.today.count },
+            { fromDate: monday, count: ordersTaken.week.count },
+            { fromDate: first, count: ordersTaken.month.count },
+            { fromDate: first, count: months.at(-1)!.orders },
+          ]) {
+            const taken = yield* whole((at) =>
+              c.pageSalesOrders({ taken: true, fromDate, toDate: today, ...at }),
+            );
+            expect([fromDate, taken.length]).toEqual([fromDate, count]);
+            const nos = taken.map((o) => o.orderNo);
+            expect(nos).toContain(placed.complete);
+            expect(nos).not.toContain(placed.cancelled);
           }
 
           const { stages } = yield* c.ordersByStage({});

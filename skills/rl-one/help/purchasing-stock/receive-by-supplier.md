@@ -22,7 +22,9 @@ goods, and can [ask them](../general/ask-a-colleague.md) from the purchase order
 1. Choose the **Supplier** by name. Optionally narrow by **Due from** / **Due to**; a
    line you have typed on stays on the list.
 2. The **Lines due** list shows each open line with its PO, product, the customer, sales order,
-   customer PO and job it is for, and what is ordered, received and outstanding.
+   customer PO and job it is for, and what is ordered, received and outstanding. The **Job** always
+   shows, on a tablet too, when some of it is board for jobs; where there is no room for it as
+   well, **Due** is left out (**Show them** under the list brings it back).
 3. Type the **Delivery note no.** and **Received on** date (not one still to come).
 4. If all of it came, press **Receive all**: it fills in what is outstanding on every line shown that
    is still blank. Change the ones that came differently. Rolls and dies or plates are left blank:
@@ -33,7 +35,8 @@ goods, and can [ask them](../general/ask-a-colleague.md) from the purchase order
    and 1 of 50"). If it came differently, click it, type the pallets and press **Use these
    pallets**.
 6. **Put in** is the location the pallets go to; it starts on the main one. One choice covers the
-   whole delivery: move a pallet that goes somewhere else afterwards.
+   whole delivery: move a pallet that goes somewhere else afterwards. Board in the delivery is kept
+   by the sheet and stays at the main location, whatever is chosen here.
 7. For board bought for jobs, tick **Issue the board to its job now** if it goes straight to them.
    One tick covers the whole delivery, and is remembered for the next one. It shows only to people who
    can issue material.

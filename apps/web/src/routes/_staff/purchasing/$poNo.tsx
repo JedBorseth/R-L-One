@@ -70,6 +70,8 @@ import {
   displayStatus,
   dueState,
   errorTag,
+  hasNoPrice,
+  NO_PRICE,
   PoLineStatusBadge,
   PoStatusBadge,
   poCategoryLabels,
@@ -253,7 +255,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
     <>
       <PageHeader
         title={
-          <span className="flex items-center gap-3">
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>
               PO <span className="font-mono tracking-normal">{order.poNo}</span>
             </span>
@@ -568,7 +570,11 @@ function ValueSummary({
   );
   const progress = goodsValue > 0 ? orderedReceived / goodsValue : 0;
   const currency = useCadRates().buying(order);
-  const money = (v: number) => formatMoneyIn(v, currency);
+  const noPrice = live.filter(hasNoPrice);
+  /** With a quantity nobody has priced in it, a sum of nothing is not known and is no $0.00. */
+  const money = (v: number, qtyOf?: (l: PurchaseOrderLine) => number) =>
+    v === 0 && qtyOf && noPrice.some((l) => qtyOf(l) > 0) ? NO_PRICE : formatMoneyIn(v, currency);
+  const toCome = money(outstandingValue, (l) => l.outstandingQty);
 
   return (
     <Panel title="Summary">
@@ -576,8 +582,13 @@ function ValueSummary({
         <div>
           <div className="text-muted-foreground text-xs">Order value</div>
           <div className="mt-1 text-[1.75rem] leading-none font-semibold tracking-[-0.03em] tabular">
-            {money(totalValue)}
+            {money(totalValue, (l) => l.quantity)}
           </div>
+          {noPrice.length > 0 && totalValue > 0 && (
+            <div className="text-muted-foreground mt-1 text-xs">
+              {noPrice.length} {noPrice.length === 1 ? "line" : "lines"} with no price left out
+            </div>
+          )}
         </div>
         <div className="space-y-2">
           <ReceiptBar
@@ -588,12 +599,12 @@ function ValueSummary({
           />
           <div className="text-muted-foreground flex justify-between text-xs tabular">
             <span>{formatPercent(progress)} received</span>
-            <span>{money(outstandingValue)} to come</span>
+            <span>{toCome === NO_PRICE ? "No price for what is" : toCome} to come</span>
           </div>
         </div>
         <dl className="divide-border/70 divide-y text-sm">
-          <Row label="Received">{money(receivedValue)}</Row>
-          <Row label="Outstanding">{money(outstandingValue)}</Row>
+          <Row label="Received">{money(receivedValue, (l) => l.receivedQty)}</Row>
+          <Row label="Outstanding">{toCome}</Row>
           {order.charges.length > 0 && <Row label="Charges">{money(charges)}</Row>}
           <Row label="Currency">
             <Code>{order.currencyCode}</Code>
@@ -1158,19 +1169,22 @@ function LinesTable({
           {
             header: "Price",
             numeric: true,
-            cell: (l: PurchaseOrderLine) => (
-              <>
-                {formatMoneyIn(l.price, currency, price)}{" "}
-                <span className="text-muted-foreground">{perText(l)}</span>
-              </>
-            ),
+            cell: (l: PurchaseOrderLine) =>
+              hasNoPrice(l) ? (
+                NO_PRICE
+              ) : (
+                <>
+                  {formatMoneyIn(l.price, currency, price)}{" "}
+                  <span className="text-muted-foreground">{perText(l)}</span>
+                </>
+              ),
             sort: (l: PurchaseOrderLine) => l.price,
           },
           ...when((l) => rollPricePerMsf(l) !== null, {
             header: "Per MSF",
             priority: 3,
             numeric: true,
-            cell: (l) => formatMoneyIn(rollPricePerMsf(l), currency),
+            cell: (l) => (hasNoPrice(l) ? NO_PRICE : formatMoneyIn(rollPricePerMsf(l), currency)),
           }),
         ]
       : []),
@@ -1186,7 +1200,9 @@ function LinesTable({
             header: "Value",
             numeric: true,
             cell: (l: PurchaseOrderLine) => (
-              <span className="font-medium">{formatMoneyIn(l.value, currency)}</span>
+              <span className="font-medium">
+                {hasNoPrice(l) ? NO_PRICE : formatMoneyIn(l.value, currency)}
+              </span>
             ),
             sort: (l: PurchaseOrderLine) => l.value,
           },

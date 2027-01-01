@@ -39,6 +39,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { partFound } from "../customers/sqlHelpers.ts";
 import { requireOpenDay } from "../finance/periods.ts";
+import { millBoardNeeds } from "../production/millBoardNeeds.ts";
 import { BOARD_TO_ISSUE } from "../queues/boardSql.ts";
 import { holdsPart } from "../shared/customerLocations.ts";
 import { isHouseAccount } from "../shared/houseAccount.ts";
@@ -1359,14 +1360,14 @@ export class StockRepo extends Context.Service<
       ) {
         // The figure each mode compares with the minimum. Stock held or on order for a job is
         // that job's: it is not free, and it meets that job's need, not the minimum. Board is
-        // always less what open jobs still need, as on Board inventory (partFigures).
-        const available = sql`(CASE WHEN p.kind = 'board' THEN av.available
+        // always less what open jobs still need of it as stock, as on Board inventory (partFigures).
+        const available = sql`(CASE WHEN p.kind = 'board' THEN av.for_stock
                                     ELSE s.free + o.on_order_stock END)`;
         const measure = {
           all: available,
           physical: sql`(s.physical - s.set_aside)`,
           available,
-          availableLessOrders: sql`av.available`,
+          availableLessOrders: sql`av.for_stock`,
         }[input.mode ?? "available"];
         // Below the minimum, or at or below the re-order level when the part has one.
         const toReorder = sql`((${measure}) < p.min_stock
@@ -1381,6 +1382,8 @@ export class StockRepo extends Context.Service<
         ];
         const rolls =
           input.kind === undefined || input.kind === "roll" ? yield* rollNeeds(sql) : [];
+        const mill =
+          input.kind === undefined || input.kind === "board" ? yield* millBoardNeeds(sql) : [];
         return yield* sql`
           SELECT p.id AS "partId", p.part_no AS "partNo", p.kind,
                  ${sql.literal(PART_CATEGORY)} AS category,
@@ -1395,7 +1398,7 @@ export class StockRepo extends Context.Service<
                  ${toReorder} AS "toReorder"
           FROM parts p
           LEFT JOIN spec_versions v ON v.id = p.spec_version_id
-          ${partFigures(sql, rolls)}
+          ${partFigures(sql, rolls, mill)}
           WHERE ${sql.and(where)}
           ORDER BY p.part_no
         `.pipe(Effect.flatMap(decodeMinimumLines), Effect.orDie);

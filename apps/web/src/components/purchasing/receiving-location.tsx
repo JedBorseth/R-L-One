@@ -41,9 +41,12 @@ export function useReceivingLocation() {
 export function ReceivingLocationField({
   id,
   location: { code, choose, locations },
+  withBoard,
 }: {
   readonly id: string;
   readonly location: ReturnType<typeof useReceivingLocation>;
+  /** Board is in the delivery too: it goes to the main location whatever is chosen here. */
+  readonly withBoard: boolean;
 }) {
   if (locations.length === 0) return null;
   return (
@@ -63,6 +66,8 @@ export function ReceivingLocationField({
       </Select>
       <p className="text-muted-foreground text-xs">
         The stock location every pallet goes to. Move any that belong elsewhere on Finished stock.
+        {withBoard &&
+          " Board is kept by the sheet, not by location: it stays at the main location."}
       </p>
     </div>
   );

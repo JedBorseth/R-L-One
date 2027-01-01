@@ -89,9 +89,10 @@ import { orderBookPaging, orderBookSummaryQuery } from "@/rpc/orders";
 
 /**
  * `week`: open orders with a line due in the next 7 days, late ones included. `acknowledge`: open
- * orders whose acknowledgement was never sent, or changed since.
+ * orders whose acknowledgement was never sent, or changed since. `taken`: every order but the
+ * cancelled ones, as the figures of orders taken count them; `all` has those too.
  */
-const views = ["open", "week", "acknowledge", "all"] as const;
+const views = ["open", "week", "acknowledge", "taken", "all"] as const;
 type View = (typeof views)[number];
 // Not bare numbers: the router would parse `?range=90` into a number. Today, this week
 // and this month are what the dashboard's "Orders taken" figures link to.
@@ -276,6 +277,7 @@ function OrderStats() {
       )}
       <StatCard
         label="Orders this month"
+        link={{ to: "/orders", search: { view: "taken", range: "month", rep: "all" } }}
         icon={CalendarPlusIcon}
         value={thisMonth !== undefined ? formatInteger(thisMonth) : <ValueSkeleton />}
         delta={monthDelta}
@@ -611,6 +613,7 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
       ...(view === "open" ? { status: "open" as const } : {}),
       ...(view === "week" ? { status: "open" as const, dueBy: iso(weekAhead(today)) } : {}),
       ...(view === "acknowledge" ? { awaitingAcknowledgement: true } : {}),
+      ...(view === "taken" ? { taken: true } : {}),
       ...(repCodes ? { repCodes } : {}),
       ...(stage ? { stages: stage as ReadonlyArray<OrderStage> } : {}),
       ...(priceFlags ? { priceFlags: priceFlags as ReadonlyArray<OrderPriceFlag> } : {}),
@@ -650,10 +653,7 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
 
   const setView = (next: string) =>
     navigate({
-      search: ({ view: _, ...s }) =>
-        next === "all" || next === "acknowledge" || next === "week"
-          ? { ...s, view: next as View }
-          : s,
+      search: ({ view: _, ...s }) => (next === "open" ? s : { ...s, view: next as View }),
       replace: true,
     });
   const setRep = (next: string) =>
@@ -681,6 +681,9 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
               </TabsTrigger>
               <TabsTrigger value="acknowledge" className="px-3 text-[13px]">
                 To acknowledge
+              </TabsTrigger>
+              <TabsTrigger value="taken" className="px-3 text-[13px]">
+                Orders taken
               </TabsTrigger>
               <TabsTrigger value="all" className="px-3 text-[13px]">
                 All orders
@@ -771,7 +774,7 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
                           ? `No open orders${whose} due by ${formatDate(weekAhead(todayIso()))}${range === "all" ? "" : ` placed ${rangePhrase[range]}`}.`
                           : view === "open"
                             ? `No open orders${whose}${range === "all" ? "" : ` placed ${rangePhrase[range]}`}.`
-                            : `No orders${whose} placed ${range === "all" ? "yet" : rangePhrase[range]}.`
+                            : `No orders${whose} placed ${range === "all" ? "yet" : rangePhrase[range]}.${view === "taken" ? " Cancelled ones are under All orders." : ""}`
                   }
                 />
               }

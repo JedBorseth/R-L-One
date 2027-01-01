@@ -1,4 +1,4 @@
-import type { IsoDate, ListFollowedLinesInput } from "@rl-one/domain";
+import type { IsoDate, ListFollowedLinesInput, OnTimeDeliveriesInput } from "@rl-one/domain";
 import { wholeListAtom } from "@/lib/paged-list";
 import { customerListPaging } from "@/rpc/customers";
 import { despatchKey } from "@/rpc/despatch";
@@ -61,6 +61,12 @@ export const morningNumbersQuery = (today: string) =>
       staleTime: "5 minutes",
     },
   );
+
+/** The deliveries its on-time shipping counts: orders and despatches move them. */
+export const onTimeDeliveriesQuery = (input: OnTimeDeliveriesInput) =>
+  RlOneClient.query("onTimeDeliveries", input, {
+    reactivityKeys: [salesOrdersKey, despatchKey],
+  });
 
 /** Open orders by stage: orders, jobs, board in and on order, stock and despatches move it. */
 export const ordersByStageAtom = RlOneClient.query(

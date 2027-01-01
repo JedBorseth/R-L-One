@@ -233,7 +233,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           </>
         }
         title={
-          <span className="flex items-center gap-3">
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="font-mono tracking-tight">
               {itemNumber(spec.specNo, spec.versionNo)}
             </span>

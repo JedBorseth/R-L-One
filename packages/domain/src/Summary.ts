@@ -252,6 +252,50 @@ export const OnTimeShipping = Schema.Struct({
 });
 export type OnTimeShipping = typeof OnTimeShipping.Type;
 
+/** The deliveries `OnTimeShipping` counts for these days, both included. */
+export const OnTimeDeliveriesInput = Schema.Struct({
+  from: IsoDate,
+  to: IsoDate,
+  customerCode: Schema.optionalKey(AccountCode),
+});
+export type OnTimeDeliveriesInput = typeof OnTimeDeliveriesInput.Type;
+
+/**
+ * How a delivery counts: `on_time` for it, the rest against it. `late` arrived after its due date
+ * or is still on its way past it, `not_delivered` was refused or brought back, and `not_shipped`
+ * is late with some still to ship (`OnTimeShipping.overdue`).
+ */
+export const OnTimeResult = Schema.Literals(["on_time", "late", "not_delivered", "not_shipped"]);
+export type OnTimeResult = typeof OnTimeResult.Type;
+
+/** One delivery `OnTimeShipping` counts: an order line, or one instalment of it. */
+export const OnTimeDelivery = Schema.Struct({
+  salesOrderLineId: RowId,
+  /** The instalment it is, with its place in the schedule; null for a line with none. */
+  callOffId: Schema.NullOr(RowId),
+  callOffSeq: Schema.NullOr(Schema.Int),
+  orderNo: RowId,
+  lineNo: RowId,
+  customerPo: Schema.String,
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  partNo: Schema.String,
+  description: Schema.String,
+  /** The day first promised; of one not all shipped, the day it is due now. */
+  dueOn: IsoDate,
+  /** Its latest despatch and that BOL; null on one not all shipped. */
+  shippedOn: Schema.NullOr(IsoDate),
+  despatchNo: Schema.NullOr(RowId),
+  /** The day the last of it arrived; null while it is on its way, refused or not all shipped. */
+  deliveredOn: Schema.NullOr(IsoDate),
+  /** What is still to ship of one not all shipped, else 0. */
+  toShip: Schema.Number,
+  result: OnTimeResult,
+  /** Days past its due date, negative when early; null when it was not delivered. */
+  daysLate: Schema.NullOr(Schema.Int),
+});
+export type OnTimeDelivery = typeof OnTimeDelivery.Type;
+
 /** Down hours on one reason or machine. */
 export const DowntimeShare = Schema.Struct({
   /** The reason or machine code; null for down hours booked without a reason. */
@@ -552,6 +596,11 @@ export class SummaryRpcs extends RpcGroup.make(
   Rpc.make("morningNumbers", {
     payload: DashboardSummaryInput,
     success: MorningNumbers,
+  }),
+  /** The deliveries the morning numbers' on-time shipping counts, one by one. */
+  Rpc.make("onTimeDeliveries", {
+    payload: OnTimeDeliveriesInput,
+    success: Schema.Array(OnTimeDelivery),
   }),
   /** How suppliers delivered against their due dates, this month and last. */
   Rpc.make("supplierOnTime", {

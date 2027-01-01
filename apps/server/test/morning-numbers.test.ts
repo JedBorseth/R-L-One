@@ -303,6 +303,39 @@ layer(
         week: { from: mon, delivered: 7, onTime: 4, overdue: 2, rate: 0.4444 },
         month: { from: march(1), delivered: 8, onTime: 5, overdue: 2, rate: 0.5 },
       });
+      // The report the tile opens lists the same deliveries, each once, the late lines with some
+      // still to ship among them.
+      for (const figure of [numbers.onTime!.week, numbers.onTime!.month]) {
+        const listed = yield* summaries.onTimeDeliveries({ from: figure.from, to: day(asOf) });
+        const counted = (result: string) => listed.filter((l) => l.result === result).length;
+        expect(listed.length).toBe(figure.delivered + figure.overdue);
+        expect(new Set(listed.map((l) => `${l.salesOrderLineId}/${l.callOffId}`)).size).toBe(
+          listed.length,
+        );
+        expect([counted("on_time"), counted("not_shipped")]).toEqual([
+          figure.onTime,
+          figure.overdue,
+        ]);
+      }
+      const week = yield* summaries.onTimeDeliveries({ from: day(mon), to: day(asOf) });
+      const of = (lineId: number) =>
+        week
+          .filter((l) => l.salesOrderLineId === lineId)
+          .map((l) => [l.result, l.shippedOn, l.toShip, l.daysLate]);
+      expect(of(l1)).toEqual([["on_time", tue, 0, 0]]);
+      expect(of(l4)).toEqual([["late", thu, 0, 3]]);
+      expect(of(l5)).toEqual([["not_shipped", null, 100, 3]]);
+      expect(of(l11)).toEqual([["not_shipped", null, 90, 2]]);
+      expect(of(l6).length).toBe(2);
+      expect(of(l8)).toEqual([]);
+      const nobody = yield* fixtures.customer();
+      expect(
+        yield* summaries.onTimeDeliveries({
+          from: day(mon),
+          to: day(asOf),
+          customerCode: nobody,
+        }),
+      ).toEqual([]);
       expect(numbers.downtime).toEqual({
         from: mon,
         hours: 1.5,

@@ -37,6 +37,7 @@ Values and costs are left out for staff who can't see them.
 | Orders due | What's due late, this week and by week, by customer, item or machine | View sales orders | [Orders due](../despatch-finance/orders-due.md) |
 | Outstanding purchase orders, Purchase orders by supplier, Supplier returns | What suppliers owe and what was ordered | View purchase orders | [Purchasing reports](../purchasing-stock/purchasing-reports.md) |
 | Unmatched receipts and supplier invoices | Received, not invoiced, and invoiced, not received | See costs | [Purchasing reports](../purchasing-stock/purchasing-reports.md) |
+| On-time shipping | Each delivery the dashboard's on-time figure counts, and how it counts | View shipments | [On-time shipping](../despatch-finance/report-on-time-shipping.md) |
 | Production report, Production efficiency, Downtime, OEE by machine, Waste | Bookings, hours, stoppages and scrap | View jobs | [Production reports](../production/production-reports.md) |
 | Production valuation | Labour and overhead value of production | See costs | [Production valuation](../production/report-production-valuation.md) |
 | Gross profit by job | What each completed job sold for and cost, by customer or rep | See costs | [Gross profit by job](../production/report-job-profit.md) |
