@@ -1,5 +1,5 @@
 import { clamp, intText, marginOf, num, numOr, priceFromMargin } from "../common.ts";
-import { isFreeTooling } from "../one-time.ts";
+import { dieNotSaid, isFreeTooling } from "../one-time.ts";
 import type {
   BaseInputs,
   CalcColumn,
@@ -9,7 +9,7 @@ import type {
   QuotingContext,
   SpecRouteDraft,
 } from "../types.ts";
-import { dieCharges, dieText, isExistingDie, noCutterRate } from "./boxes/calc.ts";
+import { dieCharges, dieText, isDieUnsaid, isExistingDie, noCutterRate } from "./boxes/calc.ts";
 import { type DieSheet, newDieSheet, readDieSheet } from "./boxes/die-sheet.ts";
 import { DIE_CUTTER_LABELS, DIE_CUTTERS, strippedByHand } from "./boxes/geometry.ts";
 import { type CuttingDie, type DieCutter, readDie } from "./boxes/inputs.ts";
@@ -204,7 +204,13 @@ export const withLaminationDieCut = <I extends LaminationDieCutInputs>(
       ...result,
       columns: result.columns.map((c) => cutColumn(c, cutter)),
       rows: beforeCost(result.rows, cutting),
-      warnings: hasRate ? result.warnings : [...result.warnings, noCutterRate(dc.machine)],
+      warnings: [
+        ...result.warnings,
+        ...(hasRate ? [] : [noCutterRate(dc.machine)]),
+        ...(isDieUnsaid(dc.die) && result.columns.some((c) => c.costPerPc > 0)
+          ? [dieNotSaid()]
+          : []),
+      ],
       summary: [
         ...result.summary,
         {

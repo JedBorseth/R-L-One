@@ -62,6 +62,52 @@ describe("plates, dies and tooling", () => {
     expect(oneTime("slotted", { print: { ...print, toConfirm: undefined } })[0]?.amount).toBe(400);
   });
 
+  it("says when nothing says what a die costs, on every type that needs one", () => {
+    const said = (type: QuoteTypeId, patch: Record<string, unknown>) =>
+      runQuote(type, { ...quoteEngine(type).defaults(ctx), ...patch }, ctx).result.warnings.filter(
+        (w) => w.startsWith("Die cut, and nothing says what the die costs"),
+      );
+    const step = (workcenterId: string) => ({
+      ops: [{ workcenterId, desc: "ZZ cut", setupMin: 20, runPerHr: 500, basis: "units" }],
+    });
+    const after = (die: object) => ({ dieCut: { machine: "flatbed", stripDiff: 0, die } });
+    const answers = [
+      { cost: 250, number: "" },
+      { cost: 0, number: "ZZ-1" },
+      { cost: 0, number: "", toConfirm: true },
+      { cost: 0, number: "", status: "on_file" },
+    ];
+    for (const [type, patch] of [
+      ["diecut", (die: object) => ({ die })],
+      ["lamination", after],
+      ["custom_lamination", after],
+    ] as const) {
+      expect(said(type, patch({ cost: 0, number: "" })), type).toHaveLength(1);
+      for (const die of answers) expect(said(type, patch(die)), type).toEqual([]);
+      // Listed with the other one-time charges instead.
+      const oneTimeCharges = [{ label: "Cutting die", amount: 300 }];
+      const listed = { ...patch({ cost: 0, number: "" }), oneTimeCharges };
+      expect(said(type, listed), type).toEqual([]);
+    }
+    expect(said("partition", {})).toHaveLength(1);
+    expect(said("partition", { dieRef: "ZZ-1" })).toEqual([]);
+
+    // A custom quote has it among its tooling.
+    const die = { desc: "Cutting die", cost: 0, billing: "separate" };
+    for (const centre of ["wc_flatbed", "box:rotary"]) {
+      expect(said("custom", step(centre)), centre).toHaveLength(1);
+      expect(said("custom", { ...step(centre), tooling: [die] }), centre).toHaveLength(1);
+      expect(said("custom", { ...step(centre), dieRef: "ZZ-1" }), centre).toEqual([]);
+    }
+    for (const t of [{ cost: 90 }, { toConfirm: true }, { status: "on_file" }]) {
+      expect(said("custom", { ...step("wc_flatbed"), tooling: [{ ...die, ...t }] })).toEqual([]);
+    }
+    expect(said("custom", { ...step("wc_cnc"), style: "Die-cut" })).toEqual([]);
+    for (const type of ["slotted", "pad", "tray", "sheeter", "kitting", "custom"] as const) {
+      expect(said(type, {}), type).toEqual([]);
+    }
+  });
+
   it("holds a new die to be confirmed, its number known or not", () => {
     const die = { cost: 250, number: "", toConfirm: true };
     expect(oneTime("diecut", { die })).toEqual([

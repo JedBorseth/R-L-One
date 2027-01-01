@@ -57,6 +57,7 @@ import {
 } from "./price-answers";
 import { marginText, QuotePriceCautions } from "./price-cautions";
 import { marginTone } from "./price-table";
+import { savedWarnings } from "./quote-copy";
 import { useQuotingContext } from "./use-quoting";
 
 /**
@@ -784,12 +785,6 @@ export function TakeBackDialog({
 
 // ---------------------------------------------------------------------------------------
 // Approver: decide
-
-/** What the engine warned of when the quote was saved; none for staff who don't see the results. */
-const savedWarnings = (results: unknown): ReadonlyArray<string> => {
-  const warnings = (results as { readonly warnings?: unknown } | null)?.warnings;
-  return Array.isArray(warnings) ? warnings.filter((w) => typeof w === "string") : [];
-};
 
 /** The board the quote is on, as its engine names it; null for staff who don't see the inputs. */
 const boardOf = (quote: Quote, ctx: QuotingContext): string | null => {

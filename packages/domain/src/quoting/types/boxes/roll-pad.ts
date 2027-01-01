@@ -11,6 +11,7 @@ import {
   unitPriceText,
 } from "../../common.ts";
 import { refreshFigures } from "../../copied-rates.ts";
+import { dieNotSaid } from "../../one-time.ts";
 import { COUNT_AND_BAND } from "../../route-notes.ts";
 import type {
   CalcColumn,
@@ -28,6 +29,7 @@ import {
   dieText,
   fixed,
   freightPerPiece,
+  isDieUnsaid,
   money,
   noCutterRate,
   palletRows,
@@ -391,7 +393,10 @@ export const calcRollPad = (
     summary.push(...ships.summary);
     warnings.push(...ships.warnings);
   }
-  if (dieCut) summary.push({ label: "Cutting die", value: dieText(inp.die) });
+  if (dieCut) {
+    summary.push({ label: "Cutting die", value: dieText(inp.die) });
+    if (padSqft > 0 && isDieUnsaid(inp.die)) warnings.push(dieNotSaid());
+  }
 
   return {
     columns,

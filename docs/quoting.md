@@ -1887,6 +1887,10 @@ Each can also say what it is (`status`, `TOOLING_STATUSES`), printed after its n
 | Shared cost | your share | the amount, which is the customer's share |
 | One-time | nothing more: every one of them prints as one-time | the amount |
 
+**A die nothing was said about** is a warning on every type that cuts on one (`dieNotSaid` in
+`one-time.ts`): no cost, no number, not to be confirmed, and no status. The convert dialog repeats it,
+because converting would otherwise make the item with no die charge and nobody told.
+
 **A die's number and its cost** are two answers (`CuttingDie`; the staff's request, December 2026: "there
 will be times that we need to order a new die but we already have the die number for it"). The
 number names the die: it goes on the job and the item. The cost, or to be confirmed, or on file or

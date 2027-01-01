@@ -459,6 +459,25 @@ export interface RouteAccess {
   readonly anyTime?: boolean;
 }
 
+/** An item to create: its design, whose it is, and where it came from. */
+type NewItem = SpecDesignPatch & {
+  readonly customerCode: string;
+  readonly route?: ReadonlyArray<SpecRouteOpInput>;
+  /** The number of the quote the item comes from, which it takes. */
+  readonly quoted?: QuotedItem;
+  /** The item was read from an old file by AI. */
+  readonly aiConversion?: AiConversionInput;
+  /** Price per pallet; null for no pallet charge, or the last version's when there is one. */
+  readonly palletPrice?: number | null;
+};
+
+type StatusChange = SpecRef & {
+  readonly status: SpecStatus;
+  readonly lostReasonCode?: string;
+  /** With `approved`: also move the free stock of the version before it to this one. */
+  readonly transferStock?: boolean;
+};
+
 /** Specs, their versions, prices, routes, charges, status and samples. */
 export class SpecRepo extends Context.Service<
   SpecRepo,
@@ -487,16 +506,7 @@ export class SpecRepo extends Context.Service<
       NotFound | InvalidState
     >;
     readonly create: (
-      input: SpecDesignPatch & {
-        readonly customerCode: string;
-        readonly route?: ReadonlyArray<SpecRouteOpInput>;
-        /** The number of the quote the item comes from, which it takes. */
-        readonly quoted?: QuotedItem;
-        /** The item was read from an old file by AI. */
-        readonly aiConversion?: AiConversionInput;
-        /** Price per pallet; null for no pallet charge, or the last version's when there is one. */
-        readonly palletPrice?: number | null;
-      },
+      input: NewItem,
     ) => Effect.Effect<
       SpecDetail,
       NotFound | InvalidState | UnknownReference | ValidationFailed,
@@ -599,17 +609,42 @@ export class SpecRepo extends Context.Service<
       specNo: string,
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState, CurrentUser>;
     readonly setStatus: (
-      ref: SpecRef & {
-        readonly status: SpecStatus;
-        readonly lostReasonCode?: string;
-        /** With `approved`: also move the free stock of the version before it to this one. */
-        readonly transferStock?: boolean;
-      },
+      ref: StatusChange,
     ) => Effect.Effect<
       SpecDetail,
       NotFound | InvalidState | UnknownReference | ValidationFailed,
       CurrentUser
     >;
+    /**
+     * The same saves for a caller that makes several of them and has no use for the item after
+     * each: reading it back is three or four statements, and each is a trip to the database.
+     */
+    readonly unread: {
+      readonly create: (
+        input: NewItem,
+      ) => Effect.Effect<
+        { readonly specNo: ItemNo; readonly versionNo: number },
+        NotFound | InvalidState | UnknownReference | ValidationFailed,
+        CurrentUser
+      >;
+      readonly setQtyBreaks: (
+        ref: SpecRef & Seen,
+        breaks: ReadonlyArray<SpecQtyBreakInput>,
+        inPlace?: boolean,
+      ) => Effect.Effect<unknown, NotFound | InvalidState | ValidationFailed>;
+      readonly setCharges: (
+        ref: SpecRef & Seen,
+        charges: ReadonlyArray<SpecChargeInput>,
+        inPlace?: boolean,
+      ) => Effect.Effect<unknown, NotFound | InvalidState | UnknownReference | ValidationFailed>;
+      readonly setStatus: (
+        ref: StatusChange,
+      ) => Effect.Effect<
+        unknown,
+        NotFound | InvalidState | UnknownReference | ValidationFailed,
+        CurrentUser
+      >;
+    };
     /**
      * Moves one version's free finished stock to another version of the item, which must be
      * approved or live. Refused when there is none to move.
@@ -1453,7 +1488,7 @@ export class SpecRepo extends Context.Service<
           if (existing.archived) {
             yield* recordEvent(existing.id, "restored", { note: `Quote ${quoted.reference} won` });
           }
-          return { specId: existing.id, versionNo };
+          return { specId: existing.id, itemNo: quoted.itemNo, versionNo };
         }
         const own = quoted !== undefined && existing === undefined;
         const itemNo = own ? quoted.itemNo : yield* itemNumbers.next(customerCode);
@@ -1463,10 +1498,10 @@ export class SpecRepo extends Context.Service<
           VALUES (${itemNo}, ${customerCode}, ${versionNo}, ${yield* actorId})
           RETURNING id
         `);
-        return { specId: spec!.id, versionNo };
+        return { specId: spec!.id, itemNo, versionNo };
       });
 
-      const create = Effect.fn("SpecRepo.create")(function* (
+      const writeNew = Effect.fn("SpecRepo.create")(function* (
         input: SpecDesignPatch & {
           readonly customerCode: string;
           readonly route?: ReadonlyArray<SpecRouteOpInput>;
@@ -1475,12 +1510,15 @@ export class SpecRepo extends Context.Service<
           readonly palletPrice?: number | null;
         },
       ) {
-        const versionId = yield* transaction(
+        return yield* transaction(
           Effect.gen(function* () {
             yield* requireCustomer(input.customerCode);
             yield* checkDesign(input.customerCode, input);
             const createdBy = yield* actorId;
-            const { specId, versionNo } = yield* placeItem(input.customerCode, input.quoted);
+            const { specId, itemNo, versionNo } = yield* placeItem(
+              input.customerCode,
+              input.quoted,
+            );
             if (input.aiConversion !== undefined) {
               yield* sql`
                 UPDATE specs SET ${sql.update(aiInsertColumns(input.aiConversion))}
@@ -1521,11 +1559,12 @@ export class SpecRepo extends Context.Service<
                 FROM style_route_ops WHERE style_id = ${input.styleId}
               `.pipe(Effect.orDie);
             }
-            return versionId;
+            return { versionId, specNo: ItemNo.make(itemNo), versionNo };
           }),
         );
-        return yield* detail(versionId);
       });
+      const create = (input: Parameters<typeof writeNew>[0]) =>
+        Effect.flatMap(writeNew(input), ({ versionId }) => detail(versionId));
 
       /** A sample's job is made to the design as it stands, so that holds until it is done. */
       const requireNoSampleBeingMade = Effect.fn("SpecRepo.requireNoSampleBeingMade")(
@@ -1765,7 +1804,7 @@ export class SpecRepo extends Context.Service<
         return yield* detail(versionId);
       });
 
-      const setQtyBreaks = Effect.fn("SpecRepo.setQtyBreaks")(function* (
+      const writeQtyBreaks = Effect.fn("SpecRepo.setQtyBreaks")(function* (
         ref: SpecRef & Seen,
         breaks: ReadonlyArray<SpecQtyBreakInput>,
         inPlace = false,
@@ -1809,7 +1848,7 @@ export class SpecRepo extends Context.Service<
             min_order_value: b.minOrderValue ?? null,
           });
         }
-        const versionId = yield* transaction(
+        return yield* transaction(
           Effect.gen(function* () {
             const found = yield* inPlace ? findUnarchived(ref) : findEditable(ref);
             yield* checkSeen(found, "breaks", ref.seen);
@@ -1858,8 +1897,9 @@ export class SpecRepo extends Context.Service<
             return found.versionId;
           }),
         );
-        return yield* detail(versionId);
       });
+      const setQtyBreaks = (...of: Parameters<typeof writeQtyBreaks>) =>
+        Effect.flatMap(writeQtyBreaks(...of), detail);
 
       /**
        * Minimum order values in place, at any status: a commercial term like the break
@@ -1960,12 +2000,12 @@ export class SpecRepo extends Context.Service<
         return yield* detail(versionId);
       });
 
-      const setCharges = Effect.fn("SpecRepo.setCharges")(function* (
+      const writeCharges = Effect.fn("SpecRepo.setCharges")(function* (
         ref: SpecRef & Seen,
         charges: ReadonlyArray<SpecChargeInput>,
         inPlace = false,
       ) {
-        const versionId = yield* transaction(
+        return yield* transaction(
           Effect.gen(function* () {
             const found = yield* inPlace ? findUnarchived(ref) : findEditable(ref);
             yield* checkSeen(found, "charges", ref.seen);
@@ -2001,17 +2041,18 @@ export class SpecRepo extends Context.Service<
             return found.versionId;
           }),
         );
-        return yield* detail(versionId);
       });
+      const setCharges = (...of: Parameters<typeof writeCharges>) =>
+        Effect.flatMap(writeCharges(...of), detail);
 
-      const setStatus = Effect.fn("SpecRepo.setStatus")(function* (
+      const writeStatus = Effect.fn("SpecRepo.setStatus")(function* (
         input: SpecRef & {
           readonly status: SpecStatus;
           readonly lostReasonCode?: string;
           readonly transferStock?: boolean;
         },
       ) {
-        const versionId = yield* transaction(
+        return yield* transaction(
           Effect.gen(function* () {
             const found = yield* findVersion(input, true);
             const key = itemNumber(found.specNo, found.versionNo);
@@ -2023,6 +2064,10 @@ export class SpecRepo extends Context.Service<
               });
             }
             const from = found.status as SpecStatus;
+            // Approved already, by a second click or by someone else: what was asked for is done.
+            if (from === "approved" && input.status === "approved" && !input.transferStock) {
+              return found.versionId;
+            }
             if (!transitions[from].includes(input.status)) {
               return yield* new InvalidState({
                 entity: "Spec",
@@ -2084,8 +2129,9 @@ export class SpecRepo extends Context.Service<
             return found.versionId;
           }),
         );
-        return yield* detail(versionId);
       });
+      const setStatus = (...of: Parameters<typeof writeStatus>) =>
+        Effect.flatMap(writeStatus(...of), detail);
 
       const moveStock = Effect.fn("SpecRepo.moveStock")(function* (input: {
         readonly specNo: string;
@@ -2794,6 +2840,12 @@ export class SpecRepo extends Context.Service<
         setRoute,
         setCharges,
         setStatus,
+        unread: {
+          create: writeNew,
+          setQtyBreaks: writeQtyBreaks,
+          setCharges: writeCharges,
+          setStatus: writeStatus,
+        },
         move,
         renumber,
         archive,

@@ -649,6 +649,15 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
         .setSpecStatus({ specNo, status: "approved" })
         .pipe(asRoles(["estimating"]));
       expect(approved.status).toBe("approved");
+      // Pressed twice: it is approved, which is no error. Nor is stock said to have moved.
+      const twice = yield* rpc
+        .setSpecStatus({ specNo, status: "approved" })
+        .pipe(asRoles(["estimating"]));
+      expect(twice.status).toBe("approved");
+      const moving = yield* rpc
+        .setSpecStatus({ specNo, status: "approved", transferStock: true })
+        .pipe(asRoles(["estimating"]), Effect.flip);
+      expect(moving._tag).toBe("InvalidState");
     }),
   );
 
