@@ -1,4 +1,4 @@
-import type { IsoDate, SupplierReturn } from "@rl-one/domain";
+import { type IsoDate, type SupplierReturn, unitCount } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { SupplierFilter } from "@/components/account-filter";
 import { DateFilter, FilterBar } from "@/components/filters";
@@ -54,7 +54,7 @@ const baseColumns: ReadonlyArray<ReportColumn<SupplierReturn>> = [
   { header: "Part", value: (r) => r.partNo ?? "" },
   { header: "Description", value: (r) => r.description, className: "max-w-xs truncate" },
   { header: "Quantity", value: (r) => r.quantity, format: formatNumber, numeric: true },
-  { header: "Unit", value: (r) => r.unitCode },
+  { header: "Unit", value: (r) => r.unitCode, cell: (r) => unitCount(r.unitCode) },
   { header: "How", value: returnKind },
   { header: "Reason", value: (r) => r.reason, className: "max-w-xs truncate" },
 ];

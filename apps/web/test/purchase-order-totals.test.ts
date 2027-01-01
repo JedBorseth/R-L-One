@@ -24,6 +24,7 @@ const line = (poNo: number, over: Partial<PurchaseOrderBookLine>) =>
     currencyCode: "CAD",
     price: 1,
     quantity: 1000,
+    unitCode: "EAC",
     outstandingQty: 500,
     value: 1000,
     localValue: null,

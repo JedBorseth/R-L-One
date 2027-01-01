@@ -76,7 +76,7 @@ test("sets an item's delivery, codes, trims, scores, hand holes and packing on s
   await choose(page, "Deliver to", `1 · ZZ Dock ${code}`);
   await choose(page, "Contact", `Zed ZZBuyer${code}`);
   await choose(page, "Classification", `${classification} · ZZ cartons`);
-  await choose(page, "Selling price unit", "THO · Per thousand");
+  await choose(page, "Selling price unit", "Per 1,000");
   await sheet.getByLabel("Width trim (in)").fill("1");
   await sheet.getByLabel("Length trim (in)").fill("1");
   // A press sheet needs both sizes.
@@ -113,7 +113,7 @@ test("sets an item's delivery, codes, trims, scores, hand holes and packing on s
   // The page shows every field the sheet set.
   await expect(page.getByText(`1 · ZZ Dock ${code}`)).toBeVisible();
   await expect(page.getByText(`Zed ZZBuyer${code}`)).toBeVisible();
-  await expect(page.getByText("· per thousand", { exact: true })).toBeVisible();
+  await expect(page.getByText("Per 1,000", { exact: true })).toBeVisible();
   await expect(page.getByText("Width trim 1″ · length trim 1″")).toBeVisible();
   await expect(page.getByText("Sheet size 48″ × 66″ (W × L) · custom size")).toBeVisible();
   const saved = await rpc<SpecDetail>(request, "getSpec", { specNo });

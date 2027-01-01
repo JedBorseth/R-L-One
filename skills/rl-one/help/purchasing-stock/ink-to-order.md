@@ -49,7 +49,7 @@ pails: 30 litres short is 2 pails, 40 litres.
 
 1. Untick any ink you don't want to order now.
 2. Change **To order**, up or down, if you want a different amount. For ink in pails, type the
-   **pails** or the litres: RL One works out the other (3 pails = 60 LTR). Once changed,
+   **pails** or the litres: RL One works out the other (3 pails = 60 litres). Once changed,
    **Suggested** shows what it was. The PO is in litres.
 3. To top up the order, pick an ink in **Add an ink**: any ink in use from this supplier that isn't
    suggested. It starts at one pail (or its **Order at least** amount). The **x** takes it off.
@@ -76,13 +76,13 @@ on hand gives a wrong order, so count it here.
 1. Click the **On hand** figure of an ink: in its row above, or in **Count on hand**, which lists
    every ink in use, on the order or not. **Find an ink** narrows the list.
 2. Type the **Full pails** and pick the **Part pail** (1/4, 1/2 or 3/4) if there is one; RL One
-   works out the litres. Or click **Count in LTR instead** and type the amount. An ink not bought
+   works out the litres. Or click **Count in litres instead** and type the amount. An ink not bought
    in pails is counted in its own unit.
 3. Add a **Note** if you want, then **Save count**.
 
 What you count replaces on hand straight away, and the suggested order updates. The count goes in
 the ink's stock history as a stock adjustment, reference "Ink count", with the old and new amounts,
-who and when ("Ink count: was 40 LTR, counted 10 LTR"). A count that finds what RL One already had
+who and when ("Ink count: was 40 litres, counted 10 litres"). A count that finds what RL One already had
 changes nothing but still counts as the last count. Jobs already costed keep their cost.
 
 If stock moved after you typed the count (ink booked to a job, goods received), RL One refuses it:

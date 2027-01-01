@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 import { roundLinePrice } from "./Spec.ts";
+import { unitPer } from "./UnitWords.ts";
 
 /**
  * Price units that count pieces, and those that measure something else (docs/sales.md, "How a
@@ -206,8 +207,8 @@ export const unpriceable = (unit: PriceUnit, what: string | null) => {
   const measure = measureOf(unit);
   const instead = "price it each, per 1,000 or as a lot";
   return measure === null
-    ? `${unit.code} does not price pieces: ${instead}`
+    ? `a price ${unitPer(unit.code)} can't be worked out for pieces: ${instead}`
     : what === null
-      ? `a price per ${unit.code} needs an item with a ${MISSING[measure]}: ${instead}`
-      : `${what} has no ${MISSING[measure]} on file, so it can't be priced per ${unit.code}: ${instead}`;
+      ? `a price ${unitPer(unit.code)} needs an item with a ${MISSING[measure]}: ${instead}`
+      : `${what} has no ${MISSING[measure]} on file, so it can't be priced ${unitPer(unit.code)}: ${instead}`;
 };

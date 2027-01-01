@@ -31,11 +31,11 @@ const makeClient = RpcTest.makeClient(RlOneRpcs);
 type Client = Effect.Success<typeof makeClient>;
 
 /**
- * A member of staff with `roles` and a sign-in row. Purchasing opens every record followed here,
+ * A member of staff with `roles` and a sign-in row. Read-only opens every record followed here,
  * and nothing is ever sent to everyone who holds it: test files running at the same time tell all
  * of Sales of a customer's request, and all managers of a stopped machine or returned goods.
  */
-const staff = (name: string, roles: ReadonlyArray<Role> = ["purchasing"]) =>
+const staff = (name: string, roles: ReadonlyArray<Role> = ["readonly"]) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const id = `zz-${zz("F").toLowerCase()}`;

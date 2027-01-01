@@ -247,6 +247,6 @@ it("asks a supplier for each item at each quantity, in words for its units", () 
   const text = requestText(request, ["ZZ-CAD.pdf"], signOff(SENDER, company));
   expectSound(text);
   expect(text).toContain("   - 500 sheets\n   - 1,500 sheets\n   Please give your price per MSF.");
-  expect(text).toContain("   - 2,000\n   Please give your price per thousand.");
+  expect(text).toContain("   - 2,000\n   Please give your price per 1,000.");
   expect(text).toContain("Please reply by 02/03/27.");
 });

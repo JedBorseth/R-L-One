@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { DeliveryPostCode, FreightZone } from "@rl-one/domain";
+import { type DeliveryPostCode, type FreightZone, unitPer } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { PlusIcon } from "lucide-react";
@@ -81,7 +81,9 @@ function FreightSetupPage() {
           {
             header: "Own price",
             cell: (p: DeliveryPostCode) =>
-              p.price === null ? "Zone's" : `${money(p.price)} / ${p.priceUnit}`,
+              p.price === null
+                ? "Zone's"
+                : `${money(p.price)} ${p.priceUnit === null ? "" : unitPer(p.priceUnit)}`.trim(),
             sort: (p: DeliveryPostCode) => p.price,
             numeric: true,
           },

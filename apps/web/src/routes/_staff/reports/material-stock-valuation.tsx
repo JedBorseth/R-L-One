@@ -1,4 +1,4 @@
-import type { IsoDate, MaterialStockValuation } from "@rl-one/domain";
+import { type IsoDate, type MaterialStockValuation, unitCount } from "@rl-one/domain";
 import { materialKinds, materialValuationIncludes } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
@@ -109,7 +109,7 @@ const partColumns: ReadonlyArray<StockReportColumn<Row>> = [
   },
   { header: "Kind", value: (r) => label(r.kind) },
   { header: "Description", value: (r) => r.description, className: "max-w-xs truncate" },
-  { header: "Unit", value: (r) => r.unitCode },
+  { header: "Unit", value: (r) => r.unitCode, cell: (r) => unitCount(r.unitCode) },
 ];
 
 const palletColumns: ReadonlyArray<StockReportColumn<Row>> = [

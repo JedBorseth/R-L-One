@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import { PART_PAILS, pailsToQty, surprising } from "@rl-one/domain";
+import { PART_PAILS, pailsToQty, surprising, unitCount } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { PencilIcon } from "lucide-react";
 import { useId, useState } from "react";
@@ -79,7 +79,7 @@ function OnHandText({ ink }: { readonly ink: CountableInk }) {
   return (
     <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
       <span>
-        {formatNumber(ink.physical)} {ink.unitCode}
+        {formatNumber(ink.physical)} {unitCount(ink.unitCode, ink.physical)}
       </span>
       {ink.pailSize > 0 && (
         <span className="text-muted-foreground text-xs">
@@ -158,13 +158,13 @@ function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDon
       return setError(
         as === "pails"
           ? "Enter the full pails on the shelf (0 or more), and any part pail"
-          : `Enter what is on the shelf in ${ink.unitCode}`,
+          : `Enter what is on the shelf in ${unitCount(ink.unitCode)}`,
       );
     }
     const doubt = surprising(
       quantity,
       ink.physical,
-      (n) => `the ${n} ${ink.unitCode} the books have`,
+      (n) => `the ${n} ${unitCount(ink.unitCode)} the books have`,
     );
     if (!sure.ask(doubt)) return;
     setBusy(true);
@@ -179,7 +179,9 @@ function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDon
     });
     setBusy(false);
     if (Exit.isSuccess(exit)) {
-      toast.success(`${ink.colour}: on hand is now ${formatNumber(quantity)} ${ink.unitCode}`);
+      toast.success(
+        `${ink.colour}: on hand is now ${formatNumber(quantity)} ${unitCount(ink.unitCode, quantity)}`,
+      );
       onDone();
     } else {
       setError(describeExit(exit));
@@ -198,7 +200,8 @@ function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDon
       <div>
         <div className="font-medium">Count {ink.colour}</div>
         <div className="text-muted-foreground text-xs">
-          RL One has {formatNumber(ink.physical)} {ink.unitCode}. What you count replaces it.
+          RL One has {formatNumber(ink.physical)} {unitCount(ink.unitCode, ink.physical)}. What you
+          count replaces it.
         </div>
       </div>
       {as === "pails" ? (
@@ -231,13 +234,13 @@ function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDon
           </div>
           <div className="text-muted-foreground col-span-2 text-xs" aria-live="polite">
             {Number.isNaN(quantity)
-              ? `Pails of ${formatNumber(ink.pailSize)} ${ink.unitCode}`
-              : `= ${formatNumber(quantity)} ${ink.unitCode}`}
+              ? `Pails of ${formatNumber(ink.pailSize)} ${unitCount(ink.unitCode, ink.pailSize)}`
+              : `= ${formatNumber(quantity)} ${unitCount(ink.unitCode, quantity)}`}
           </div>
         </div>
       ) : (
         <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-amount`}>On the shelf ({ink.unitCode})</Label>
+          <Label htmlFor={`${id}-amount`}>On the shelf ({unitCount(ink.unitCode)})</Label>
           <Input
             id={`${id}-amount`}
             inputMode="decimal"
@@ -256,7 +259,9 @@ function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDon
           className="h-auto justify-start p-0 text-xs"
           onClick={() => setAs(as === "pails" ? "unit" : "pails")}
         >
-          {as === "pails" ? `Count in ${ink.unitCode} instead` : "Count in pails instead"}
+          {as === "pails"
+            ? `Count in ${unitCount(ink.unitCode)} instead`
+            : "Count in pails instead"}
         </Button>
       )}
       <div className="grid gap-1.5">

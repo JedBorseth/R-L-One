@@ -23,6 +23,7 @@ import {
   trimFor,
   trimSidesLabel,
   trimSidesOf,
+  unitChoice,
   unitsOnce,
 } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
@@ -1007,6 +1008,15 @@ function SpecDesignFields({
       ? [{ value: current, label: current }]
       : []),
   ];
+  const pieceUnits = unitsOnce(units, spec.priceUnitCode).filter((u) =>
+    isPieceUnit(priceUnitOf(u)),
+  );
+  const priceUnitOptions = [
+    ...pieceUnits.map((u) => ({ value: u.code, label: unitChoice(u) })),
+    ...(pieceUnits.some((u) => u.code === spec.priceUnitCode)
+      ? []
+      : [{ value: spec.priceUnitCode as string, label: unitChoice(spec.priceUnitCode) }]),
+  ];
   const palletOptions = [
     { value: NONE, label: "No pallet type" },
     ...palletTypes.map((p) => ({
@@ -1052,17 +1062,7 @@ function SpecDesignFields({
                 )}
               </form.AppField>
               <form.AppField name="priceUnitCode">
-                {(f) => (
-                  <f.SelectField
-                    label="Selling price unit"
-                    options={codeOptions(
-                      unitsOnce(units, spec.priceUnitCode).filter((u) =>
-                        isPieceUnit(priceUnitOf(u)),
-                      ),
-                      spec.priceUnitCode,
-                    )}
-                  />
-                )}
+                {(f) => <f.SelectField label="Selling price unit" options={priceUnitOptions} />}
               </form.AppField>
             </div>
             <div className={PAIRS}>

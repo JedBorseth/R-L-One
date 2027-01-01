@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { type OutsideProcessContract, unitsOnce } from "@rl-one/domain";
+import { type OutsideProcessContract, unitChoice, unitsOnce } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type FormEvent, useState } from "react";
 import { StatusBadge } from "@/components/app/page";
@@ -266,7 +266,7 @@ function ContractForm({
             <SelectContent>
               {unitsOnce(units, draft.unitCode).map((u) => (
                 <SelectItem key={u.code} value={u.code}>
-                  {u.description ? `${u.code} · ${u.description}` : u.code}
+                  {unitChoice(u)}
                 </SelectItem>
               ))}
             </SelectContent>

@@ -1,4 +1,4 @@
-import type { MaterialStockLine } from "@rl-one/domain";
+import { type MaterialStockLine, unitCount } from "@rl-one/domain";
 import { materialKinds, materialStockShows } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
@@ -55,7 +55,7 @@ const columns: ReadonlyArray<StockReportColumn<MaterialStockLine>> = [
   { header: "Type", priority: 2, value: (l) => categoryLabels[l.category] },
   { header: "Description", value: (l) => l.description, className: "max-w-xs truncate" },
   { header: "Grade", priority: 2, value: (l) => l.grade },
-  { header: "Unit", priority: 3, value: (l) => l.unitCode },
+  { header: "Unit", priority: 3, value: (l) => l.unitCode, cell: (l) => unitCount(l.unitCode) },
   { header: "Stock", value: (l) => l.physical, format: "qty" },
   { header: "Allocated", priority: 2, value: (l) => l.allocated, format: "qty" },
   { header: "Free", value: (l) => l.free, format: "qty" },

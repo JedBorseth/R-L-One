@@ -10,6 +10,8 @@ import {
   type Supplier,
   type SupplierAddress,
   supplierPoRef,
+  unitCount,
+  unitPer,
 } from "@rl-one/domain";
 import { gradeLiner, HEX_FLUTE, parseStockGrade } from "@rl-one/domain/quoting";
 import { drawingLabel } from "@/components/app/drawing-badge";
@@ -63,41 +65,9 @@ export const formatUnitPrice = (value: number | null, currency = "CAD", each = f
     ? "—"
     : formatAmount(value, currency).replace(/[\d,]+\.\d+/, linePrice(value, each ? 1 : 0));
 
-/** How a unit reads to a supplier: one, several, and what a price is for. */
-const UNIT_WORDS: Readonly<
-  Record<string, { readonly one: string; readonly many: string; readonly per: string }>
-> = {
-  EAC: { one: "pc", many: "pcs", per: "each" },
-  EA: { one: "pc", many: "pcs", per: "each" },
-  HUN: { one: "pc", many: "pcs", per: "per 100" },
-  THO: { one: "pc", many: "pcs", per: "per 1,000" },
-  TH: { one: "pc", many: "pcs", per: "per 1,000" },
-  LOT: { one: "pc", many: "pcs", per: "the lot" },
-  CAS: { one: "case", many: "cases", per: "per case" },
-  ROL: { one: "roll", many: "rolls", per: "per roll" },
-  PAL: { one: "pallet", many: "pallets", per: "per pallet" },
-  LB: { one: "lb", many: "lb", per: "per lb" },
-  LBS: { one: "lb", many: "lb", per: "per lb" },
-  KG: { one: "kg", many: "kg", per: "per kg" },
-  KGS: { one: "kg", many: "kg", per: "per kg" },
-  TON: { one: "ton", many: "tons", per: "per ton" },
-  TNE: { one: "tonne", many: "tonnes", per: "per tonne" },
-  TTH: { one: "pc", many: "pcs", per: "per 10,000" },
-  HTH: { one: "pc", many: "pcs", per: "per 100,000" },
-  FT2: { one: "sq ft", many: "sq ft", per: "per sq ft" },
-  MSF: { one: "MSF", many: "MSF", per: "per MSF" },
-  M2: { one: "sq m", many: "sq m", per: "per sq m" },
-  SM: { one: "sq m", many: "sq m", per: "per sq m" },
-  SQM: { one: "sq m", many: "sq m", per: "per sq m" },
-  MTR: { one: "metre", many: "metres", per: "per metre" },
-  LTR: { one: "litre", many: "litres", per: "per litre" },
-};
-
-/** "12 cases", "500 pcs"; a unit with no words of its own prints its code. */
-export const unitQuantity = (quantity: number, unitCode: string) => {
-  const words = UNIT_WORDS[unitCode];
-  return `${formatNumber(quantity)} ${words ? (quantity === 1 ? words.one : words.many) : unitCode}`.trim();
-};
+/** "12 cases", "500 pcs". */
+export const unitQuantity = (quantity: number, unitCode: string) =>
+  `${formatNumber(quantity)} ${unitCount(unitCode, quantity)}`.trim();
 
 /** Where the order goes: the PO's order address, else the supplier's own. */
 export const orderAddress = (
@@ -176,7 +146,9 @@ export const priceBasisText = (line: PurchaseOrderLine) =>
     ? "/ MSF"
     : line.priceBasis === "per_ton"
       ? "/ ton"
-      : (UNIT_WORDS[line.unitCode]?.per ?? `/ ${line.unitCode || "unit"}`);
+      : line.unitCode === ""
+        ? "/ unit"
+        : unitPer(line.unitCode);
 
 /**
  * A line nobody has priced: it is kept at 0. Not one whose price is hidden (null) from staff who

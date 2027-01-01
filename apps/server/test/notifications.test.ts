@@ -74,7 +74,11 @@ const decrypt = async (
   return decoder.decode(plain.slice(0, -1));
 };
 
-/** A member of staff with `roles` and a sign-in row, so they can write and be mentioned. */
+/**
+ * A member of staff with `roles` and a sign-in row, so they can write and be mentioned. Mostly
+ * "readonly": the tests below read everything on a person's bell, and other test files' price cuts,
+ * requests and returns are sent to everyone in Sales or Quoting, but never to a read-only account.
+ */
 const staff = (roles: ReadonlyArray<Role>, name = "ZZ Person") =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -141,7 +145,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("comments and notifications",
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(RlOneRpcs);
       const customer = yield* fixtures.customer(zz("CM"), { name: "ZZ Mention Co" });
-      const austin = yield* staff(["sales"], "ZZ Austin");
+      const austin = yield* staff(["readonly"], "ZZ Austin");
       const driver = yield* staff(["driver"], "ZZ Driver");
       const { keys, input } = yield* subscription();
       yield* client.subscribePush(input).pipe(as(austin));
@@ -201,9 +205,9 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("comments and notifications",
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(RlOneRpcs);
       const customer = yield* fixtures.customer(zz("CR"));
-      const angela = yield* staff(["sales"], "ZZ Angela");
-      const austin = yield* staff(["sales"], "ZZ Austin");
-      const luke = yield* staff(["estimating"], "ZZ Luke");
+      const angela = yield* staff(["readonly"], "ZZ Angela");
+      const austin = yield* staff(["readonly"], "ZZ Austin");
+      const luke = yield* staff(["readonly"], "ZZ Luke");
 
       yield* client
         .addComment({
@@ -245,7 +249,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("comments and notifications",
       const sql = yield* SqlClient.SqlClient;
       const client = yield* RpcTest.makeClient(RlOneRpcs);
       const customer = yield* fixtures.customer(zz("CE"));
-      const austin = yield* staff(["sales"], "ZZ Austin");
+      const austin = yield* staff(["readonly"], "ZZ Austin");
       for (const body of ["@ZZ Austin first", "@ZZ Austin second", "@ZZ Austin third"]) {
         yield* client.addComment({
           kind: "customer",
@@ -281,7 +285,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("comments and notifications",
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(RlOneRpcs);
       const customer = yield* fixtures.customer(zz("CP"));
-      const austin = yield* staff(["sales"], "ZZ Austin");
+      const austin = yield* staff(["readonly"], "ZZ Austin");
       const list = (input: { readonly before?: number; readonly limit?: number }) =>
         client.listNotifications(input).pipe(
           as(austin),
@@ -325,9 +329,9 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("comments and notifications",
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(RlOneRpcs);
       const customer = yield* fixtures.customer(zz("CE"));
-      const author = yield* staff(["sales"], "ZZ Author");
-      const other = yield* staff(["sales"], "ZZ Other");
-      const late = yield* staff(["sales"], "ZZ Late");
+      const author = yield* staff(["readonly"], "ZZ Author");
+      const other = yield* staff(["readonly"], "ZZ Other");
+      const late = yield* staff(["readonly"], "ZZ Late");
 
       const posted = yield* client
         .addComment({
@@ -418,7 +422,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("comments and notifications",
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(RlOneRpcs);
       const sql = yield* SqlClient.SqlClient;
-      const user = yield* staff(["sales"]);
+      const user = yield* staff(["readonly"]);
       const { input } = yield* subscription("gone");
       yield* client.subscribePush(input).pipe(as(user));
       const test = yield* client.sendTestPush({ endpoint: input.endpoint }).pipe(as(user));

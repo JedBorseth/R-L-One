@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { IsoDate, type QuotedOutwork, type Supplier } from "@rl-one/domain";
+import { IsoDate, type QuotedOutwork, type Supplier, unitChoice } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -334,7 +334,7 @@ function RaiseOutworkForm({
     ...units,
     ...[...new Set(contracts.map((c) => c.unitCode))]
       .filter((code) => !units.some((u) => u.value === code))
-      .map((code) => ({ value: code, label: code })),
+      .map((code) => ({ value: code, label: unitChoice(code) })),
   ];
 
   useDirtyDialog(useFormDirty(form));
