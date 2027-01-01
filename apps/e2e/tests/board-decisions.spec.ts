@@ -4,6 +4,7 @@ import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { newStyle, stubPrint } from "./print-helpers.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
+import { type Finding, finish, measureSizes } from "./sideways.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -558,11 +559,12 @@ test("shows a custom sheet jobs are short of the same on Board to order and Boar
   request,
 }) => {
   test.setTimeout(90_000);
-  const { grade, materialId, orderJob } = await twoJobsOnOneGrade(request);
+  const { grade, materialId, stockPartId, orderJob } = await twoJobsOnOneGrade(request);
   // The size both jobs' blanks are bought as: 350 sheets each, none on hand or on order.
+  const customNo = `ZZE2E-${testCode(8)}`;
   const custom = await rpc<{ id: number }>(request, "createPart", {
     kind: "board",
-    partNo: `ZZE2E-${testCode(8)}`,
+    partNo: customNo,
     description: "ZZ e2e custom sheet",
     materialId,
     deckle16ths: 602,
@@ -570,18 +572,15 @@ test("shows a custom sheet jobs are short of the same on Board to order and Boar
     isStockBoard: false,
   });
   await page.goto("/board-to-order");
-  const size = "37.625 × 46 in";
-  const needed = page
-    .getByRole("table", { name: "Board inventory" })
-    .getByRole("row")
-    .filter({ hasText: grade })
-    .filter({ hasText: size });
-  await expect(needed.getByRole("cell", { name: "700", exact: true })).toBeVisible({
-    timeout: 30_000,
-  });
+  const inventory = page.getByRole("table", { name: "Board inventory" });
+  // Shortest first: a long list draws its first rows only, and other tests' board is in it.
+  await inventory.getByRole("button", { name: "Available" }).click({ timeout: 30_000 });
+  const needed = inventory.getByRole("row").filter({ hasText: customNo });
+  await expect(needed.getByRole("cell", { name: "700", exact: true })).toBeVisible();
   await expect(needed.getByRole("cell", { name: "-700", exact: true })).toBeVisible();
 
   await page.goto(`/stock/board?q=${encodeURIComponent(grade)}`);
+  await expect(page.getByTestId(`board-${stockPartId}`)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId(`board-${custom.id}`)).toHaveCount(0);
   await page.getByRole("checkbox", { name: "Include custom sheets" }).click();
   const row = page.getByTestId(`board-${custom.id}`);
@@ -592,6 +591,9 @@ test("shows a custom sheet jobs are short of the same on Board to order and Boar
   // It is bought for its jobs, on Board to order, not ticked here as stock.
   await expect(row).toContainText("Short for jobs");
   await expect(row.getByRole("checkbox")).toBeDisabled();
+  const findings: Array<Finding> = [];
+  await measureSizes(page, "/stock/board (custom sheet short for jobs)", findings);
+  finish("custom-sheets", findings);
   await row.getByRole("link", { name: "Board to order" }).click();
   await expect(page.getByTestId(`proposal-${orderJob}`)).toBeVisible({ timeout: 30_000 });
 });
@@ -617,6 +619,10 @@ test("receives a whole delivery at once and issues its board to the jobs", async
   for (const woNo of jobs) {
     await expect(page.getByRole("link", { name: String(woNo), exact: true })).toBeVisible();
   }
+  // The jobs' column makes the list no wider than the office's screens.
+  const findings: Array<Finding> = [];
+  await measureSizes(page, "/goods-in/by-supplier (board for jobs)", findings);
+  finish("receive-by-supplier", findings);
   await page.getByRole("button", { name: "Receive all" }).click();
   for (const i of [0, 1]) await expect(quantities.nth(i)).toHaveValue("350");
   const issue = page.getByRole("checkbox", { name: "Issue the board to its job now" });

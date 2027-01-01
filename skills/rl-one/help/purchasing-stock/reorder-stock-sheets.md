@@ -30,8 +30,9 @@ sheets** tab of Purchasing → [To order](to-order.md), with the To order tabs a
   **Weeks cover**, **Status** (Short for jobs, Below min, Re-order, In stock, No stock), **Standard order**, **Standard value** (with costs) and
   **Standard supplier**. Weeks cover turns amber past the size's
   maximum. On a narrower screen **Allocated** and **Re-order** are left out (they are in each
-  ticked size's summary), and so are **Standard value** and **Standard supplier** (rest the mouse
-  on the standard order to see them).
+  ticked size's summary), and so are **Test** (rest the mouse on the grade
+  to see it), **Standard value** and **Standard supplier** (rest the mouse on the standard order to
+  see them).
 - **Standard order**: what is usually ordered of the size, as "500 sh · 13.33 MSF", then its value
   and supplier: the supplier's price, else the last one paid them for the size, else **No price on
   file**. "—" when none is set. The gear at the end of the row

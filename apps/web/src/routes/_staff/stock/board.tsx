@@ -192,7 +192,7 @@ const exportColumns = (
 ];
 
 /** Left out of a narrower screen; the CSV and print keep them. */
-const wideOnly = new Set(["Allocated", "Re-order", "Standard value", "Standard supplier"]);
+const wideOnly = new Set(["Test", "Allocated", "Re-order", "Standard value", "Standard supplier"]);
 
 interface BoardSort {
   readonly header: string;
@@ -794,6 +794,7 @@ function BoardStockLoaded({
                           text={[
                             l.grade,
                             l.fluteCode && `${l.fluteCode} flute`,
+                            boardTestLabel(l),
                             !l.isStockBoard && "custom sheet",
                             !l.active && "inactive",
                           ]
@@ -812,7 +813,7 @@ function BoardStockLoaded({
                           {!l.active && <span className="text-muted-foreground"> · inactive</span>}
                         </OneLine>
                       </td>
-                      <td className="text-muted-foreground px-3 py-2 whitespace-nowrap">
+                      <td className="text-muted-foreground hidden px-3 py-2 whitespace-nowrap 2xl:table-cell">
                         {boardTestLabel(l) ?? "—"}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap tabular">{sizeText(l)}</td>
@@ -880,13 +881,19 @@ function BoardStockLoaded({
                         )}
                       </td>
                       <td
-                        className="px-3 py-2 whitespace-nowrap tabular"
+                        // On two lines on a narrower screen, which leaves "Short for jobs" room.
+                        className="px-3 py-2 tabular 2xl:whitespace-nowrap"
                         data-testid={`standard-${l.partId}`}
                         title={standardText || undefined}
                       >
                         {standard ? (
                           <>
-                            {formatInteger(standard.sheets)} sh · {formatNumber(standard.msf)} MSF
+                            <span className="whitespace-nowrap">
+                              {formatInteger(standard.sheets)} sh ·
+                            </span>{" "}
+                            <span className="whitespace-nowrap">
+                              {formatNumber(standard.msf)} MSF
+                            </span>
                             {showMoney && standard.pricePerMsf === null && (
                               <span className="text-critical-ink 2xl:hidden"> · no price</span>
                             )}

@@ -383,7 +383,13 @@ function DeliveryForm({
           },
         ]
       : []),
-    { header: "Due", cell: (row) => date(row.dueOn), sort: (row) => row.dueOn },
+    {
+      header: "Due",
+      // The last to go, where there is no room for the jobs as well.
+      ...(forJobs ? { priority: 0 as const } : {}),
+      cell: (row) => date(row.dueOn),
+      sort: (row) => row.dueOn,
+    },
     {
       header: "Part",
       priority: 1,
@@ -419,7 +425,7 @@ function DeliveryForm({
     },
     {
       header: "Job",
-      // Whoever books board to its jobs sees which: it stays on a tablet, others make room for it.
+      // Whoever books board to its jobs sees which, on a tablet too: other columns make room.
       ...(forJobs ? {} : { priority: 2 as const }),
       cell: (row) => (row.worksOrderNo === null ? "—" : <JobLink woNo={row.worksOrderNo} />),
       sort: (row) => row.worksOrderNo,

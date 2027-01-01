@@ -23,7 +23,8 @@ goods, and can [ask them](../general/ask-a-colleague.md) from the purchase order
    line you have typed on stays on the list.
 2. The **Lines due** list shows each open line with its PO, product, the customer, sales order,
    customer PO and job it is for, and what is ordered, received and outstanding. The **Job** always
-   shows, on a tablet too, when some of it is board for jobs.
+   shows, on a tablet too, when some of it is board for jobs; where there is no room for it as
+   well, **Due** is left out (**Show them** under the list brings it back).
 3. Type the **Delivery note no.** and **Received on** date (not one still to come).
 4. If all of it came, press **Receive all**: it fills in what is outstanding on every line shown that
    is still blank. Change the ones that came differently. Rolls and dies or plates are left blank:
