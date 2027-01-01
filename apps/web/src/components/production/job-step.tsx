@@ -50,7 +50,7 @@ export function StepLine({
   readonly detail?: string | undefined;
   /** Where no tooltip of its own says it in full. */
   readonly title?: string;
-  /** In a narrow column: "Current", "After 1: JLP". Give it a `title`. */
+  /** In a narrow column: "Current", "After JLP", on two lines rather than cut. Give it a `title`. */
   readonly short?: boolean;
   readonly className?: string;
 }) {
@@ -73,7 +73,7 @@ export function StepLine({
       </span>
       <span
         className={cn(
-          "truncate",
+          short ? "min-w-0 wrap-break-word whitespace-normal" : "truncate",
           shown.state === "current"
             ? "text-success-ink font-semibold"
             : shown.state === "started"

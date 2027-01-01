@@ -97,6 +97,9 @@ export const orderTypeLabel: Record<SalesOrderType, string> = {
   stock: "Stock",
 };
 
+/** A percentage as staff read it: 99.6 is 99, and only all of it is 100. */
+export const wholePercent = (pct: number) => (pct >= 100 ? 100 : Math.min(Math.round(pct), 99));
+
 /** A slim bar for how much of a line has shipped. */
 export function ShippedBar({
   shipped,
@@ -113,7 +116,7 @@ export function ShippedBar({
       role="progressbar"
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={Math.round(pct)}
+      aria-valuenow={wholePercent(pct)}
       aria-label="Shipped"
       className={cn("bg-muted h-1 w-full overflow-hidden rounded-full", className)}
     >

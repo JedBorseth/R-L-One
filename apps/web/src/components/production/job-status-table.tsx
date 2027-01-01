@@ -603,7 +603,7 @@ export function JobStatusTable({
                         {done || shownStep(op.step) === null ? (
                           dash
                         ) : (
-                          <div data-whole="" className="max-w-30 in-data-fit-tight:max-w-27">
+                          <div data-whole="" className="w-max max-w-30 in-data-fit-tight:max-w-27">
                             <StepLine
                               step={op.step}
                               short
