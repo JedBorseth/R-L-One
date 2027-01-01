@@ -169,6 +169,9 @@ export const DespatchableLine = Schema.Struct({
    * the line first ships). Null for staff without `prices.view`.
    */
   outstandingValue: Schema.NullOr(Schema.Number),
+  /** The order's currency, which the value is in, and its rate (Canadian dollars per one unit). */
+  currencyCode: Schema.String,
+  exchangeRate: Schema.NullOr(Schema.Number),
   /** How many notes the line's order has (`addOrderNote`). */
   orderNoteCount: Schema.Int,
   /** The order's special instructions; "" when it has none. */
@@ -856,6 +859,9 @@ export const DespatchHistoryLine = Schema.Struct({
   why: Schema.optionalKey(Schema.NullOr(NotOnTimeWhy)),
   /** The invoice line's goods value; null with no invoice line, or without `prices.view`. */
   value: Schema.NullOr(Schema.Number),
+  /** The order's currency, which the value is in, and its rate (Canadian dollars per one unit). */
+  currencyCode: Schema.String,
+  exchangeRate: Schema.NullOr(Schema.Number),
   /**
    * The line's share of the despatch's net weight (gross when no net was recorded), by
    * quantity, in lb; null when the despatch has no weight.

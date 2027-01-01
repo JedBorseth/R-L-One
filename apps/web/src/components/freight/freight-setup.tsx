@@ -5,6 +5,7 @@ import {
   type FreightMethod,
   type FreightSettings,
   type PostCodeColour,
+  unitsOnce,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -343,7 +344,7 @@ function PostCodeForm({
                 label="Per"
                 options={[
                   { value: NONE, label: "—" },
-                  ...units
+                  ...unitsOnce(units, row?.priceUnit)
                     .filter((u) => u.active || u.code === row?.priceUnit)
                     .map((u) => ({ value: u.code, label: `${u.code} · ${u.description}` })),
                 ]}

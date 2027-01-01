@@ -45,7 +45,9 @@ keep (`rates.edit`).
 ## Details some tables have
 
 - **Units**: the kind of unit (Quantity, Measure, Weight, Volume, Pallet, Percent) and how many
-  one price covers (0 for a lot price).
+  one price covers (0 for a lot price). Two codes for the same unit (EAC and EA, M2 and SQM) show
+  once in the lists. A unit that covers one of something else than a piece (a case, a roll, a
+  litre) is for buying: a sale can't be priced in it.
 - **Tax codes**: the rate, optionally split into named parts (such as GST and PST), and a
   registration number that prints for that tax.
 - **Classifications**: a margin range (from % to %) and a nominal code.

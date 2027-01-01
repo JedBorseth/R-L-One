@@ -3,6 +3,7 @@ import { businessDate, poLineItemCode, supplierPoRef } from "@rl-one/domain";
 import type { ReportColumn } from "@/components/report/report";
 import { printTable, type ReportPrint } from "@/components/report/report-print";
 import { addDays, date, formatNumber } from "@/lib/format";
+import { countWord } from "@/lib/units";
 import {
   arrange,
   etaText,
@@ -44,7 +45,7 @@ const columns: ReadonlyArray<ReportColumn<ExpectedDelivery>> = [
   {
     header: "To come",
     numeric: true,
-    value: (d) => `${formatNumber(d.outstandingQty)} ${d.unitCode}`,
+    value: (d) => `${formatNumber(d.outstandingQty)} ${countWord(d.unitCode, d.outstandingQty)}`,
   },
   {
     header: "Pallets",

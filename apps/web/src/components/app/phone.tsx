@@ -1,4 +1,4 @@
-import { phoneCutShort } from "@rl-one/domain";
+import { phoneCutShort, telHref } from "@rl-one/domain";
 
 /**
  * A phone number to click and call. One missing its last digits (`phoneCutShort`) can't be
@@ -17,7 +17,7 @@ export function PhoneNumber({ value }: { readonly value: string }) {
   }
   return (
     <a
-      href={`tel:${value}`}
+      href={telHref(value)}
       className="tabular whitespace-nowrap underline-offset-4 hover:underline"
       onClick={(e) => e.stopPropagation()}
     >

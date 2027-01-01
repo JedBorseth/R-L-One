@@ -1,26 +1,25 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type {
-  Customer,
-  CustomerCode,
-  DeliveryAddress,
-  InvoiceableOrder,
-  IsoDate,
-  PieceMeasures,
-  PriceUnit,
-  ReferenceCode,
-} from "@rl-one/domain";
 import {
+  type Customer,
+  type CustomerCode,
+  type DeliveryAddress,
   depositsOff,
   HOME_CURRENCY,
   HOME_PRICE_CURRENCY,
+  type InvoiceableOrder,
+  type IsoDate,
   isPieceUnit,
   linePriceFrom,
   NO_MEASURES,
+  type PieceMeasures,
   type PriceCurrency,
+  type PriceUnit,
   pieceUnitFor,
   priceUnitOf,
+  type ReferenceCode,
   roundMoney,
   toCents,
+  unitsOnce,
   unpriceable,
 } from "@rl-one/domain";
 import { useStore } from "@tanstack/react-form";
@@ -275,7 +274,7 @@ const lineUnits = (
   measures: PieceMeasures,
   current: string,
 ) =>
-  options.filter(
+  unitsOnce(options, current).filter(
     (u) => u.code === current || linePriceFrom(1, unitOf(units, u.code), measures) !== null,
   );
 

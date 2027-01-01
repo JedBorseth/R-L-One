@@ -179,7 +179,7 @@ const statusColumn: Column<PurchaseOrderBookLine> = {
   sort: (l) => l.status,
 };
 
-/** What a line's price is for: "/ MSF" (board), "/ ton" (rolls), else its unit ("/ EAC"). */
+/** What a line's price is for: "/ MSF" (board), "/ ton" (rolls), else its unit ("/ each"). */
 const priceBasisText = (l: PurchaseOrderBookLine) =>
   l.priceBasis === "per_msf"
     ? "/ MSF"

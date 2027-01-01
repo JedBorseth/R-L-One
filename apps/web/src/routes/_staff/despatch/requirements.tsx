@@ -49,7 +49,7 @@ import {
 import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
 import { type CsvColumn, cents, csvOf, downloadCsv } from "@/lib/csv";
-import { date, dateTime, formatDate, money, qty, todayIso } from "@/lib/format";
+import { date, dateTime, formatDate, formatMoneyIn, qty, todayIso } from "@/lib/format";
 import { everyRow, wholeListAtom } from "@/lib/paged-list";
 import { boolean, day, followSearch, literal, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
@@ -146,7 +146,7 @@ const printColumns = (withValue: boolean): ReadonlyArray<ReportColumn<Despatchab
           header: "Value",
           numeric: true,
           value: (l: DespatchableLine) => l.outstandingValue,
-          format: money,
+          cell: (l: DespatchableLine) => formatMoneyIn(l.outstandingValue, l),
         } as const,
       ]
     : []),
@@ -176,7 +176,10 @@ const csvColumns = (prices: boolean): ReadonlyArray<CsvColumn<DespatchableLine>>
   { header: "Pallets", value: (l) => l.palletsRequired },
   { header: "Order notes", value: (l) => l.orderNoteCount },
   ...(prices
-    ? [{ header: "Value", value: (l: DespatchableLine) => cents(l.outstandingValue) } as const]
+    ? [
+        { header: "Value", value: (l: DespatchableLine) => cents(l.outstandingValue) } as const,
+        { header: "Currency", value: (l: DespatchableLine) => l.currencyCode } as const,
+      ]
     : []),
 ];
 
@@ -424,7 +427,7 @@ function DeliveryRequirementsPage() {
           {
             header: "Value",
             sort: (l: DespatchableLine) => l.outstandingValue,
-            cell: (l: DespatchableLine) => money(l.outstandingValue),
+            cell: (l: DespatchableLine) => formatMoneyIn(l.outstandingValue, l),
             numeric: true,
           },
         ]

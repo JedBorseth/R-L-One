@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { Driver, Truck } from "@rl-one/domain";
+import { type Driver, type Truck, telHref } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { PlusIcon } from "lucide-react";
@@ -98,7 +98,7 @@ const driverColumns: ReadonlyArray<Column<Driver>> = [
     header: "Mobile",
     cell: (d) =>
       d.mobile ? (
-        <a href={`tel:${d.mobile}`} className="tabular hover:underline">
+        <a href={telHref(d.mobile)} className="tabular hover:underline">
           {d.mobile}
         </a>
       ) : (

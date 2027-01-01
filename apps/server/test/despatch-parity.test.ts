@@ -430,7 +430,19 @@ layer(testLayer(DespatchHandlers))("despatch parity", (it) => {
         { partId, quantity: 100, price: 2, dueOn: "2026-12-05" },
         { partId, quantity: 100, price: 2, dueOn: "2026-12-10" },
       ]);
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        UPDATE sales_orders SET currency_code = 'USD', exchange_rate = 1.25
+        WHERE order_no = ${order.orderNo}
+      `;
       yield* pallet(partId, 300);
+      // The values of both lists say which dollars they are.
+      const [toShip] = yield* client.listDespatchableLines({ orderNo: order.orderNo });
+      expect(toShip).toMatchObject({
+        outstandingValue: 200,
+        currencyCode: "USD",
+        exchangeRate: 1.25,
+      });
       const despatch = yield* client.createDespatch({
         customerCode,
         despatchDate: date("2026-12-08"),
@@ -465,6 +477,8 @@ layer(testLayer(DespatchHandlers))("despatch parity", (it) => {
         quantity: 100,
         styleNo: "ZZ0201",
         boughtIn: false,
+        currencyCode: "USD",
+        exchangeRate: 1.25,
       });
 
       const late = yield* client.listDespatchHistory({ customerCode, lateOnly: true });

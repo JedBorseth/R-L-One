@@ -77,6 +77,7 @@ import {
   poCategoryLabels,
   poTypeLabels,
   ReceiptBar,
+  receivedShare,
 } from "@/components/purchasing/po-meta";
 import { deliveryAddress } from "@/components/purchasing/po-wording";
 import { ReceiveGoodsDialog } from "@/components/purchasing/receive-goods-dialog";
@@ -561,14 +562,9 @@ function ValueSummary({
   // What came, even past what was ordered: the supplier bills it all.
   const receivedValue = live.reduce((s, l) => s + lineValue(l, l.receivedQty), 0);
   const outstandingValue = live.reduce((s, l) => s + lineValue(l, l.outstandingQty), 0);
-  // Charges beside the lines are not goods, so nothing receives them.
   const charges = order.charges.reduce((s, c) => s + (c.value ?? 0), 0);
-  const goodsValue = totalValue - charges;
-  const orderedReceived = live.reduce(
-    (s, l) => s + lineValue(l, Math.min(l.receivedQty, l.quantity)),
-    0,
-  );
-  const progress = goodsValue > 0 ? orderedReceived / goodsValue : 0;
+  // Charges beside the lines are not goods, so nothing receives them.
+  const progress = receivedShare(live);
   const currency = useCadRates().buying(order);
   const noPrice = live.filter(hasNoPrice);
   /** With a quantity nobody has priced in it, a sum of nothing is not known and is no $0.00. */
@@ -592,8 +588,8 @@ function ValueSummary({
         </div>
         <div className="space-y-2">
           <ReceiptBar
-            received={orderedReceived}
-            ordered={goodsValue}
+            received={progress}
+            ordered={1}
             cancelled={order.status === "cancelled"}
             className="h-2"
           />
