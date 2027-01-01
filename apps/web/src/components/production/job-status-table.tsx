@@ -143,7 +143,9 @@ const statusColumns = (facts: StatusFacts): ReadonlyArray<StatusColumn> => [
   { id: "scrap", label: "Scrap", align: "right" },
   { id: "status", label: "Status" },
   ...(facts.late ? ([{ id: "late", label: "Late", priority: 1 }] as const) : []),
-  ...(facts.turns ? ([{ id: "turn", label: "Turn", priority: 1 }] as const) : []),
+  // Never left out, as Late is: which step is next is said nowhere else, while a late step's
+  // planned date is red and the page says that the job is late.
+  ...(facts.turns ? ([{ id: "turn", label: "Turn" }] as const) : []),
   ...(facts.completed ? ([{ id: "completed", label: "Completed", priority: 3 }] as const) : []),
   { id: "done", label: "Done", align: "center" },
   { id: "actions", label: "Actions", align: "right" },
@@ -601,7 +603,7 @@ export function JobStatusTable({
                         {done || shownStep(op.step) === null ? (
                           dash
                         ) : (
-                          <div data-whole="" className="max-w-30">
+                          <div data-whole="" className="max-w-30 in-data-fit-tight:max-w-27">
                             <StepLine
                               step={op.step}
                               title={stepSentence(op.step)}

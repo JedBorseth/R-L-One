@@ -46,7 +46,7 @@ import { tripsKey } from "@/rpc/trips";
 import { LoadedPallets, loadsOf, palletsToSend } from "./loaded-pallets";
 import { draftLabel, invoiceRaised, shipDateTick } from "./model";
 import { answersFor, NOT_ANSWERED, ShippingStops } from "./shipping-stops";
-import { type Rest, restUnanswered, ShortChoice } from "./short-choice";
+import { draftedRest, type Rest, restUnanswered, ShortChoice } from "./short-choice";
 import { notSentSupply, SUPPLIER_NOT_SENT, SupplierNotSent, unsentPos } from "./supplier-not-sent";
 import { useDespatchCustomer } from "./use-despatch-customer";
 
@@ -59,7 +59,7 @@ interface PickedLine {
   readonly loaded: ReadonlyArray<PalletTake>;
   /**
    * What becomes of the rest when less than the line is owed was loaded (PCKt028's complete tick):
-   * as the draft says when it closes the line, else unsaid until somebody picks.
+   * as said when it was drafted, else unsaid until somebody picks.
    */
   readonly rest: Rest | undefined;
   /** The customer's PO, for an order line that has none. */
@@ -148,7 +148,7 @@ export function ConfirmDraftBody({
       quantity: l.quantity,
       pallets: null,
       loaded: l.picks,
-      rest: l.completeLine ? "closed" : undefined,
+      rest: draftedRest(l),
       customerPo: "",
     })),
   );
@@ -417,9 +417,11 @@ export function ConfirmDraftBody({
                           billedAhead={line.billedAheadQty}
                           shipping={entry?.quantity ?? 0}
                           note={
-                            line.completeLine && entry?.rest === "closed"
-                              ? "the draft closes it"
-                              : undefined
+                            entry?.rest === undefined || entry.rest !== draftedRest(line)
+                              ? undefined
+                              : entry.rest === "closed"
+                                ? "the draft closes it"
+                                : "the draft says the rest follows"
                           }
                         />
                       </td>

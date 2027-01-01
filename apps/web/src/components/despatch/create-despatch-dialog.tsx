@@ -711,8 +711,9 @@ export function CreateDespatchBody({
                 ...(pallets[i] !== undefined ? { palletCount: pallets[i] } : {}),
                 ...(groupsFor(r.id).length > 0 ? { palletGroups: plain(groupsFor(r.id)) } : {}),
                 ...(dropShips[i] ? { dropShip: true } : {}),
-                ...(rests[r.id] === "closed" && shipsShort(r, value.quantities[i])
-                  ? { completeLine: true }
+                // Either answer: a draft keeps it, so confirming it doesn't ask again.
+                ...(rests[r.id] !== undefined && shipsShort(r, value.quantities[i])
+                  ? { completeLine: rests[r.id] === "closed" }
                   : {}),
                 ...keyedPo(r),
               },

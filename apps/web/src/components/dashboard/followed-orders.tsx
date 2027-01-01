@@ -305,8 +305,13 @@ const stageWords = (line: FollowedLine): string => {
     const on = line.deliveredOn ?? line.shippedOn;
     return `${PROBLEMS[line.deliveryProblem]}${line.deliveredOn && on ? `, ${formatDate(on)}` : ""}`;
   }
-  if (line.deliveredOn) return `Delivered ${formatDate(line.deliveredOn)}`;
-  return line.shippedOn ? `Shipped ${formatDate(line.shippedOn)}` : "Shipped";
+  // All that will ship has: a line closed short says how much of it that was.
+  const closedShort =
+    line.despatchedQty < line.quantity
+      ? `: ${formatNumber(line.despatchedQty)} of ${formatNumber(line.quantity)}, closed short`
+      : "";
+  if (line.deliveredOn) return `Delivered ${formatDate(line.deliveredOn)}${closedShort}`;
+  return `Shipped${line.shippedOn ? ` ${formatDate(line.shippedOn)}` : ""}${closedShort}`;
 };
 
 /** The six steps as a bar each, the ones done filled, and the one it is on in words. */

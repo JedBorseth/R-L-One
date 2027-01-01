@@ -79,7 +79,7 @@ On **Details**:
     tick box. **Book** books that step; the **…** menu changes it.
   - Some columns show only when a step has something in them: **Late** ("Behind plan" or "After
     due date"), **Suggested** (a day for a step with none), **Start by**, **Completed**, and
-    **Turn** on a job of several steps (**▶ 2/3 Current step** marks the one to run now, "3/3
+    **Turn** on a job of several steps, which always stays on screen (**▶ 2/3 Current step** marks the one to run now, "3/3
     After step 2, ZZM1" the ones that wait). A job with a supplier's step has **Supplier**,
     **PO**, **Due back** and **Sent**.
   - **Book to stock** (not on a sample's job): the job quantity against what is in stock, with

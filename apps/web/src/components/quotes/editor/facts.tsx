@@ -13,8 +13,11 @@ import {
 } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
 import { addDays, formatDate, formatMoney, formatNumber } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { freightWords } from "../freight-text";
 import { PalletChargeText } from "./pallet-price";
+import { boardPriceLines, listed } from "./panel-lines";
+import { CutLine } from "./result-panels";
 
 /**
  * The facts under the prices: the blank, the sheet to order, the board's price, the pallet,
@@ -40,18 +43,6 @@ const byQuantity = (result: CalcResult, of: (c: Column) => string | null) => {
     at: quantities.join(", "),
   }));
 };
-
-/** The board's price at each quantity: a bigger run buys at a cheaper tier. */
-const boardPrices = (result: CalcResult) =>
-  byQuantity(result, ({ values: { perMSF, tier, smallSheet } }) =>
-    typeof perMSF === "number" && perMSF > 0
-      ? `${formatMoney(perMSF)} per MSF${tier ? `, ${tier}` : ""}${
-          typeof smallSheet === "number"
-            ? `, with ${formatMoney(smallSheet)} for a small sheet`
-            : ""
-        }`
-      : null,
-  );
 
 /** "$1.600 each at 250, $0.040 at 10,000"; null with no freight on the quote. */
 export const freightText = (result: CalcResult): string | null => {
@@ -99,6 +90,7 @@ export function QuoteFacts({
   validDays,
   palletPrice = null,
   palletSize = "",
+  priceLists = [],
   onCompareBoard,
   onEditShipping,
   onEditTerms,
@@ -114,6 +106,8 @@ export function QuoteFacts({
   readonly palletPrice?: number | null | undefined;
   /** The pallet the price is for ("40 × 48"); blank says nothing. */
   readonly palletSize?: string | undefined;
+  /** The price books' names, as the engine says them. */
+  readonly priceLists?: ReadonlyArray<string> | undefined;
   /** Opens every supplier's prices, where there are any to see. */
   readonly onCompareBoard?: (() => void) | undefined;
   readonly onEditShipping?: (() => void) | undefined;
@@ -122,17 +116,22 @@ export function QuoteFacts({
   const first = result.columns.find((c) => c.key !== "small") ?? result.columns[0];
   const sheets = first?.orderSheets ?? [];
   const board = showPrices && showCosts ? line(result, /MSF$/) : null;
-  const boards = board === null ? [] : boardPrices(result);
+  const boards = board === null ? [] : boardPriceLines(result.columns, priceLists);
   const pallet = result.pallet;
   const typedPerPallet = pallet ? null : perPalletOfResult(result);
   // One-time charges are prices: staff without `prices.view` don't see them.
   const once = showPrices ? result.oneTime : [];
-  const freight = showPrices ? freightWords(quoteFreight(result), formatMoney) : "";
+  const freights = showPrices ? quoteFreight(result) : [];
+  // The same at every quantity: the quantities need no naming.
+  const sameFreight =
+    freights.length > 1 &&
+    freights.length === result.columns.filter((c) => c.qty > 0).length &&
+    freights.every((f) => f.total === freights[0]?.total);
   // The die cutter's own line on a die cut quote, every machine's on a box.
   const fits = line(result, /^Fits the machines?$/);
   const other = result.otherPrice;
   return (
-    <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-2.5 gap-y-1 text-[13px] leading-5 compact:gap-y-0.5">
+    <dl className="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-2.5 gap-y-1 text-[13px] leading-5 compact:gap-y-0.5">
       {blankFacts(result).map(([label, value]) => (
         <Fact key={label} label={label}>
           {value}
@@ -150,20 +149,37 @@ export function QuoteFacts({
       )}
       {fits && (
         <Fact label="Machine limits">
-          <span className={/^Yes/.test(fits) ? undefined : "text-warning-ink"}>{fits}</span>
+          {/^Not checked/.test(fits) ? (
+            <CutLine key={fits} text={fits} className="text-warning-ink" />
+          ) : (
+            <span className={/^Yes/.test(fits) ? undefined : "text-warning-ink"}>{fits}</span>
+          )}
         </Fact>
       )}
-      {board && (
-        <Fact label="Board price" action="Compare" onAction={onCompareBoard}>
-          {boards.length < 2
-            ? board.replace(" · ", " per MSF, ")
-            : boards.map((b) => (
-                <span key={b.text} className="block">
-                  {b.at}: {b.text}
-                </span>
-              ))}
-        </Fact>
-      )}
+      {board &&
+        (boards.flatMap((b) => b.prices).length < 2 ? (
+          <Fact label="Board price" action="Compare" onAction={onCompareBoard}>
+            {board.replace(" · ", " per MSF, ")}
+          </Fact>
+        ) : (
+          // Said once for the quantities that share it, a line for each price list. Each quantity's
+          // tier is on its price, and behind Compare.
+          <Fact label="Board $/MSF" action="Compare" onAction={onCompareBoard} actionFirst>
+            {boards.map(({ list, prices }) => (
+              <span key={list} className="block">
+                {list !== "" && `${list}: `}
+                {prices.map((p, i) => (
+                  <span key={`${p.perMsf} ${p.smallSheet}`} title={p.from || undefined}>
+                    {i > 0 && ", "}
+                    {formatMoney(p.perMsf)}
+                    {p.smallSheet > 0 && ` (with ${formatMoney(p.smallSheet)} for a small sheet)`}{" "}
+                    at {listed(p.quantities.map(intText))}
+                  </span>
+                ))}
+              </span>
+            ))}
+          </Fact>
+        ))}
       {pallet && (
         <Fact label="Pallet" action="Edit pallet and freight" onAction={onEditShipping}>
           {pallet.perPallet > 0
@@ -176,11 +192,13 @@ export function QuoteFacts({
           {intText(typedPerPallet)} per pallet
         </Fact>
       )}
-      {freight !== "" && (
+      {freights.length > 0 && (
         <Fact label="Freight" action="Edit freight" onAction={onEditShipping}>
-          {freight}
+          {sameFreight
+            ? `${formatMoney(freights[0]?.total ?? 0)} an order`
+            : freightWords(freights, formatMoney)}
           <span className="text-muted-foreground">
-            , charged with the order, not in the prices above
+            {sameFreight ? "" : ", charged with the order"}, not in the prices above
           </span>
         </Fact>
       )}
@@ -237,29 +255,34 @@ function Fact({
   label,
   action,
   onAction,
+  actionFirst = false,
   children,
 }: {
   readonly label: string;
   /** Its button's accessible name; the button says only its first word. */
   readonly action?: string | undefined;
   readonly onAction?: (() => void) | undefined;
+  /** The button at the end of the first line, where several lines would put it on one of its own. */
+  readonly actionFirst?: boolean;
   readonly children: ReactNode;
 }) {
+  const button = action && onAction && (
+    <button
+      type="button"
+      aria-label={action}
+      onClick={onAction}
+      className={cn("text-info-ink ml-2 font-medium hover:underline", actionFirst && "float-right")}
+    >
+      {action.split(" ")[0]}
+    </button>
+  );
   return (
     <>
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="min-w-0 break-words tabular-nums">
+        {actionFirst && button}
         {children}
-        {action && onAction && (
-          <button
-            type="button"
-            aria-label={action}
-            onClick={onAction}
-            className="text-info-ink ml-2 font-medium hover:underline"
-          >
-            {action.split(" ")[0]}
-          </button>
-        )}
+        {!actionFirst && button}
       </dd>
     </>
   );

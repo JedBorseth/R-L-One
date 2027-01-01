@@ -396,9 +396,11 @@ On the right, always in view. One row per quantity:
 - For a customer in US dollars, **Price each** has a box in each currency and the totals are under
   them. The US$ total is the US$ price, to 3 decimals, times the quantity, as on the customer's copy
   and the order.
-- **Board price** and **Pallet** under the rows say which quantity each figure is for: a bigger run
-  can buy its board at a cheaper tier, and spreads the truck over more pieces. The line beside the
-  board picker says how much board (MSF) its price is for: the first quantity's.
+- **Board price** under the rows is the board's price per MSF. When the quantities buy at different
+  prices it is **Board $/MSF**, a line for each supplier's price list, with the quantities each
+  price is for: a bigger run can buy its board at a cheaper tier. Point at a price for its tier, or
+  press **Compare**. **Freight** is said once when it is the same for every quantity. The line
+  beside the board picker says how much board (MSF) its price is for: the first quantity's.
 - **Target $ an hour**, beside the margin for all breaks, prices every quantity to earn that much
   an hour instead of by its margin. The margins follow. Clear it to go back to margins.
 - The margin **for all breaks** is under the rows (a markup on sheeter quotes). Changing it clears
@@ -434,8 +436,9 @@ on the quote.
 more each than a smaller one, and quantities with no cost. The same box shows when you send the
 quote, submit or approve it, mark it won or convert it. It warns; it doesn't stop you.
 
-Below them: warnings; **Items of this size exist** when any customer has an item with the same
-length, width and depth, this customer's first (open one, or **See same size items** for them all:
+Below them: warnings, the worst first. When there are several, each is cut to one line: point at it
+or press its arrow to read it all, or open **Board and costing**. Then **Items of this size
+exist** when any customer has an item with the same length, width and depth, this customer's first (open one, or **See same size items** for them all:
 it may only need ordering again); the blank, the sheet to order, the board's price (**Compare** opens every
 supplier's), **Machine limits** (whether the blank fits the machines ticked, or which were not checked
 because [Setup › Machines](../production/machines.md) has no sheet limits for them), the pallet, the

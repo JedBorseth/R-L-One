@@ -358,6 +358,43 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
     }),
   );
 
+  it.effect("records a line closed short on its BOL as the order's own menu does", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const { customerCode, partId } = yield* customerWithPart();
+      const order = yield* salesOrder(customerCode, [
+        { partId, quantity: 1250, price: 1 },
+        { partId, quantity: 100, price: 1 },
+      ]);
+      const [short, full] = order.lines.map((l) => l.lineId);
+      yield* pallet(partId, 2000);
+      const entries = sql<{ lineId: number; note: string; from: number; to: number }>`
+        SELECT sales_order_line_id AS "lineId", note, old_quantity::float8 AS "from",
+               new_quantity::float8 AS "to"
+        FROM sales_order_line_amendments
+        WHERE sales_order_line_id IN ${sql.in([short!, full!])}`;
+
+      // Shipped in part with the rest to follow: the line has not ended.
+      yield* client.createDespatch({
+        customerCode,
+        lines: [{ salesOrderLineId: short!, quantity: 1000, completeLine: false }],
+      });
+      expect(yield* entries).toEqual([]);
+
+      yield* client.createDespatch({
+        customerCode,
+        lines: [
+          { salesOrderLineId: short!, quantity: 100, completeLine: true },
+          { salesOrderLineId: full!, quantity: 100 },
+        ],
+      });
+      expect(yield* entries).toEqual([
+        { lineId: short, note: "Closed 150 short of 1,250", from: 1250, to: 1250 },
+      ]);
+    }),
+  );
+
   it.effect("ships whole and part quantities from several pallets, oldest first", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(DespatchRpcs);

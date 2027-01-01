@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
+import { businessToday } from "./dates.ts";
 import {
   breakQuantities,
   marginOf,
@@ -11,9 +12,11 @@ import {
   priceOf,
   pricePanel,
   priceRow,
+  retirePriceBook,
   rpc,
   sendButton,
   sendTick,
+  testCode,
 } from "./quotes-helpers.ts";
 
 /**
@@ -258,6 +261,149 @@ test("a slotted box quote fits a 1440 × 900 screen in compact view", async ({
     await expect(shipping.getByRole("region", { name: "Pallet and truck" })).toBeVisible();
   } finally {
     await page.context().close();
+  }
+});
+
+/**
+ * The same promise for a quote like the real ones: four quantities, each at a board price of its
+ * own off two suppliers' lists, freight, a pallet charge, machines with no sheet limits, an item
+ * of the same size and two warnings. What is promised is the whole of "Quantities and prices" on
+ * the screen, with nothing in it to scroll to.
+ *
+ * Deliberately not promised:
+ * - a banner over the tabs (Needs approval, Filled in from an item…) pushes the panel down by its
+ *   own height, and the panel then follows the page as it scrolls;
+ * - the foot of the inputs on the left: a listed board's price and notes stand under the picker;
+ * - what only some quotes have: a changed exchange rate, a fifth quantity, one-time charges, a
+ *   quantity worth adding, or another way to make it.
+ */
+test("the prices of a quote like the real ones fit a 1440 × 900 screen in compact view", async ({
+  browser,
+  request,
+}) => {
+  const grade = `ECT${100000 + Math.floor(Math.random() * 899999)}`;
+  const mark = testCode(6).slice(-4);
+  const small = { code: testCode(10), name: `ZZ Small ${mark}` };
+  const large = { code: testCode(10), name: `ZZ Large ${mark}` };
+  const note =
+    "ZZ orders this small are run on their own, with the set-up and delivery of a short run";
+  const tier = (key: string, label: string, minMsf: number, tierNote?: string) => ({
+    key,
+    label,
+    minMsf,
+    ...(tierNote === undefined ? {} : { note: tierNote }),
+  });
+  const book = (
+    of: { readonly code: string; readonly name: string },
+    tiers: ReadonlyArray<ReturnType<typeof tier>>,
+    prices: ReadonlyArray<number>,
+  ) =>
+    rpc(request, "upsertPriceBook", {
+      ...of,
+      currency: "CAD",
+      effectiveDate: businessToday(),
+      active: true,
+      body: {
+        tiers,
+        grades: [
+          {
+            id: "g1",
+            key: grade,
+            label: `ZZ ${grade}`,
+            wall: "SW",
+            flutes: ["C"],
+            liner: "kraft",
+            mediums: 1,
+            prices,
+          },
+        ],
+        adders: [],
+        surcharges: [],
+        sizeAdders: [],
+        setup: [],
+      },
+    });
+  // 500 to 5,000 boxes take about 3.5, 7, 17 and 35 MSF: two at each list's prices.
+  await book(
+    small,
+    [tier("a1", "1–5 MSF", 1, note), tier("a2", "5–20 MSF", 5), tier("a3", "20+ MSF", 20)],
+    [151, 121, 119],
+  );
+  await book(large, [tier("b1", "10+ MSF", 10), tier("b2", "25+ MSF", 25)], [112, 107]);
+
+  const customer = await newCustomer(request);
+  await rpc(request, "createSpec", {
+    customerCode: customer.code,
+    description: "ZZ same size",
+    length16ths: 192,
+    width16ths: 144,
+    depth16ths: 208,
+  });
+  const quote = await newQuote(request, {
+    quoteType: "slotted",
+    customerCode: customer.code,
+    title: "ZZ fits like a real one",
+  });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: {
+      L: 12,
+      W: 9,
+      D: 13,
+      flaps: "RSC",
+      board: { wall: "SW", flute: "C", grade, liner: "kraft", upgrades: {}, supplier: "auto" },
+      machines: { gluing: true, jumboprint: true },
+      freight: { truck: 250, perPallet: 0, orderQty: null },
+      columns: { mode: "qty", values: [500, 1000, 2500, 5000] },
+    },
+  });
+
+  const page = await pageAs(browser, ["admin", "estimating"]);
+  try {
+    await rpc(page.request, "setCompactView", { compact: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openQuote(page, quote);
+    await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
+    const panel = pricePanel(page);
+    await expect(priceOf(page, "5,000")).toBeVisible();
+
+    // It is the full quote this is about: each board price once, under the list it is off.
+    await expect(panel).toContainText(`${small.name}: $151.00 at 500, $121.00 at 1,000`);
+    await expect(panel).toContainText(`${large.name}: $112.00 at 2,500, $107.00 at 5,000`);
+    await expect(panel).toContainText("$250.00 an order, not in the prices above");
+    await expect(panel.getByRole("region", { name: "Same size items" })).toBeVisible();
+    await expect(panel).toContainText("Machine limits");
+    await expect(panel).toContainText("Pallet charge");
+    const warnings = panel.getByRole("listitem").filter({ hasText: /calculated blank|ZZ orders/ });
+    await expect(warnings).toHaveCount(2);
+    await expect(page.getByText("Needs approval before it goes to the customer")).toHaveCount(0);
+
+    // All of it on the screen, none of it behind a scroll bar of its own.
+    await expect(panel).toBeInViewport({ ratio: 1 });
+    expect(await panel.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+
+    // A warning cut to its line opens to all of it.
+    const long = warnings.filter({ hasText: note });
+    const whole = long.getByRole("button", { name: "Show all of this" });
+    const cutHeight = (await long.boundingBox())!.height;
+    await whole.click();
+    expect((await long.boundingBox())!.height).toBeGreaterThan(cutHeight);
+    await long.getByRole("button", { name: "Show less of this" }).click();
+    await expect(whole).toBeVisible();
+
+    // A changed rate says so, with the way back, on its own line.
+    const rates = panel.getByRole("region", { name: "Exchange rates", exact: true });
+    const buying = rates.getByRole("textbox", { name: "US$ buying rate", exact: true });
+    await buying.fill("1.5123");
+    const back = rates.getByRole("button", { name: "Use Setup's US$ buying rate" });
+    const middle = (b: { y: number; height: number } | null) => b!.y + b!.height / 2;
+    await expect(back).toBeVisible();
+    const apart = middle(await back.boundingBox()) - middle(await buying.boundingBox());
+    expect(Math.abs(apart)).toBeLessThanOrEqual(3);
+  } finally {
+    await page.context().close();
+    await retirePriceBook(request, small.code);
+    await retirePriceBook(request, large.code);
   }
 });
 

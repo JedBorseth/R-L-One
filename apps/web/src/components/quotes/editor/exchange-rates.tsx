@@ -1,5 +1,4 @@
 import type { QuoteRates } from "@rl-one/domain/quoting";
-import { RotateCcwIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NumberInput } from "../fields";
 
@@ -74,7 +73,7 @@ function RateRow({
 }) {
   const changed = value !== setup;
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
       <span className="text-muted-foreground shrink-0" title={hint}>
         {label}
       </span>
@@ -96,10 +95,11 @@ function RateRow({
               type="button"
               variant="ghost"
               size="xs"
+              // No icon: "Changed from Setup's 1.4434" and this fit the rate's own line.
+              className="text-info-ink px-1"
               aria-label={`Use Setup's ${label}`}
               onClick={() => onChange(setup)}
             >
-              <RotateCcwIcon />
               Use Setup's
             </Button>
           )}
