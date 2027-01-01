@@ -61,6 +61,14 @@ const PalletInches = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 20
 export const truckPallets = (truck: { floorSpots: number; stackHigh: number }) =>
   truck.floorSpots * truck.stackHigh;
 
+/** A truck's room, the same words everywhere: "24 pallet spaces (12 on the floor, 2 high)". */
+export const truckRoomText = (truck: { floorSpots: number; stackHigh: number }) => {
+  const spaces = truckPallets(truck);
+  return `${spaces} pallet ${spaces === 1 ? "space" : "spaces"}${
+    truck.stackHigh > 1 ? ` (${truck.floorSpots} on the floor, ${truck.stackHigh} high)` : ""
+  }`;
+};
+
 export const Truck = Schema.Struct({
   code: Schema.String,
   name: Schema.String,

@@ -9,7 +9,7 @@ import {
   type TripStop,
   type Truck,
   tripLabel,
-  truckPallets,
+  truckRoomText,
 } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -142,7 +142,7 @@ function TripFields({
   const truckOptions = [
     ...trucks.map((t) => ({
       value: t.code,
-      label: `${t.name} (${t.floorSpots} spots, ${qty(t.maxWeightLb)} lb)`,
+      label: `${t.name}: ${truckRoomText(t)}, ${qty(t.maxWeightLb)} lb`,
     })),
     ...(trip && !trucks.some((t) => t.code === trip.truckCode)
       ? [{ value: trip.truckCode, label: trip.truckName }]
@@ -200,10 +200,10 @@ function TripFields({
   );
 }
 
-/** What a truck can take, beside its name: "8 spaces, 10,000 lb, tail lift". */
+/** What a truck can take, beside its name: "8 pallet spaces, 10,000 lb, tail lift". */
 const truckLimits = (truck: Truck) =>
   [
-    `${truckPallets(truck)} spaces`,
+    truckRoomText(truck),
     `${qty(truck.maxWeightLb)} lb`,
     ...(truck.tailLift ? ["tail lift"] : []),
     ...(truck.shortVehicle ? ["short vehicle"] : []),
@@ -281,7 +281,8 @@ function PlannedTripCard({
       </p>
       <p className="text-muted-foreground tabular text-xs">
         {t.departAt}–{t.backAt}
-        {t.backNextDay && " the next day"} · about {qty(t.totalKm)} km · {t.spots} spots ·{" "}
+        {t.backNextDay && " the next day"} · about {qty(t.totalKm)} km · {t.spots}{" "}
+        {t.spots === 1 ? "spot" : "spots"} ·{" "}
         {tripWeightText({ ...t, stopsWithoutWeight, linesWithoutWeight: 0 })} ·{" "}
         {t.driverName ?? "no driver yet"}
       </p>
